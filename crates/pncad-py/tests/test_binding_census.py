@@ -3193,6 +3193,10 @@ NOT_BOUND = {
     # so their payload does not cross either.
     "LeveredTurn": INTERIOR,
     "TurnLever": INTERIOR,
+    # `PathError::DepartureOffDirection`'s, on the same footing: it
+    # crosses as `departure_off_direction` and its sentence, whose way
+    # out says what bound the direction.
+    "DirectionBoundBy": INTERIOR,
     "ContentBits": INTERIOR,
     # `BlendError::ConvexitySignFlip`'s payload, and part of the
     # run-out's odd edge (`OddEdge`).
@@ -4134,6 +4138,7 @@ MEMBERS_BOUND_AS = {
     # failure_count`, one `variant` each (`crates/pncad-py/src/
     # validation.rs`).
     "ValidationError::OutsideSessionBox": "ValidationFinding.variant",
+    "ValidationError::PastRoundingReach": "ValidationFinding.variant",
     "ValidationError::SessionBoxUnshown": "ValidationFinding.variant",
     "ValidationError::SessionBoxUncovered": "ValidationFinding.variant",
     "ValidationError::Band": "ValidationFinding.variant",

@@ -464,20 +464,20 @@ impl<T: Real> ExtentBall<T> {
     }
 
     /// **The ball about `at` holding a region**: out to `cover`'s far
-    /// distance from `at` ([`Cover::distance_range`]). A region with no
+    /// distance from `at` ([`Cover::farthest_from`]). A region with no
     /// cover (`None`) reads the poison ball ([`Self::of_covered`]), which
     /// a reading levered at it escalates.
     #[must_use]
     pub fn of_cover_from(cover: Option<&Cover<T>>, at: Point3<T>) -> Self {
         cover.map_or_else(
             || Self::of_covered(None),
-            |c| Self::new(at, c.distance_range(&Site::Point(at)).1),
+            |c| Self::new(at, c.farthest_from(&Site::Point(at))),
         )
     }
 
     /// **The ball about a region's world box's centre holding the
     /// region**: out to the nearer of `cover`'s far distance from that
-    /// centre ([`Cover::distance_range`]) and the box's corner. The box
+    /// centre ([`Cover::farthest_from`]) and the box's corner. The box
     /// is the cover's own ([`Cover::box_in`]), so it holds the region,
     /// and the corner bounds the region where its far distance reads
     /// loosely: the far distance of a meet is its nearer part's, which
@@ -487,7 +487,7 @@ impl<T: Real> ExtentBall<T> {
         let (lo, hi) = cover.box_in(&BoxAxes::World);
         let half = (hi - lo) * T::from_f64(0.5);
         let at = lo + half;
-        let far = cover.distance_range(&Site::Point(at)).1;
+        let far = cover.farthest_from(&Site::Point(at));
         Self::new(at, far.min(half.norm()))
     }
 
@@ -613,12 +613,12 @@ pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
 }
 
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
-/// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
+/// `pivot`**: its cover's far distance ([`Cover::farthest_from`]),
 /// poison where the carrier has no cover over the span.
 fn cover_far<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), pivot: Point3<T>) -> T {
     carrier
         .cover_over(ParamWindow::new(t0, t1))
-        .map_or_else(|_| poison(), |c| c.distance_range(&Site::Point(pivot)).1)
+        .map_or_else(|_| poison(), |c| c.farthest_from(&Site::Point(pivot)))
 }
 
 /// How many pieces an edge's span is cut into where its extent is read
@@ -2177,7 +2177,7 @@ impl<T: Real> Reach<T> {
     ///   arm levers its trileans at it. The plane×cylinder row reads a
     ///   face from its hinge instead (`hinge_lever`).
     /// - [`Self::Region`]: the cover's far distance from `pivot`
-    ///   ([`Cover::distance_range`]): exact on a segment and a circle arc.
+    ///   ([`Cover::farthest_from`]): exact on a segment and a circle arc.
     #[must_use]
     pub fn lever_from(&self, pivot: Point3<T>) -> Lever<T> {
         Lever::of_consumed_extent(self.reach_from(pivot))
@@ -2188,7 +2188,7 @@ impl<T: Real> Reach<T> {
             Self::Ball(ball) => ball.reach_from(pivot),
             Self::Measured { lever, .. } => *lever,
             Self::Face { across, .. } => across.length(),
-            Self::Region(cover) => cover.distance_range(&Site::Point(pivot)).1,
+            Self::Region(cover) => cover.farthest_from(&Site::Point(pivot)),
         }
     }
 
@@ -2476,8 +2476,12 @@ impl<T: Real> Reach<T> {
 /// The door takes the boundary's geometry (each edge's carrier and
 /// span, a lone vertex's point) and places the stations itself, so no
 /// caller hands it a length.
+///
+/// A reader takes a run from every edge of a face, so the stations are
+/// held in blocks ([`FarPoints`]) and a run reads only those whose block
+/// can hold the farthest.
 #[derive(Clone, Debug)]
-pub struct BoundaryStations<T: Real>(Vec<Point3<T>>);
+pub struct BoundaryStations<T: Real>(FarPoints<T>);
 
 impl<T: SpanLocate> BoundaryStations<T> {
     /// The stations of a face bounded by `edges` (each its carrier and
@@ -2509,13 +2513,13 @@ impl<T: SpanLocate> BoundaryStations<T> {
                 carrier.eval(t1),
             ]);
         }
-        Self(stations)
+        Self(FarPoints::of(stations))
     }
 
     /// The stations, in the order they were placed.
     #[cfg(any(test, feature = "test-support"))]
     pub fn points(&self) -> &[Point3<T>] {
-        &self.0
+        self.0.points()
     }
 
     /// The face's run from the edge on `carrier`, from below: the
@@ -2530,15 +2534,15 @@ impl<T: SpanLocate> BoundaryStations<T> {
     /// [`Self::run_from_edge`] of the edge whose locus is `locus`: a
     /// reader of several faces beside one edge builds the locus once.
     pub fn run_from(&self, locus: &EdgeLocus<T>) -> Lever<T> {
-        Lever::of_consumed_extent(
-            self.0
-                .iter()
-                .fold(T::zero(), |far, &p| far.max(locus.0.distance_below(p))),
-        )
+        let above = |ball: &ExtentBall<T>| {
+            let centre = locus.0.distance_above(ball.center())?;
+            Some(centre + ball.radius())
+        };
+        Lever::of_consumed_extent(self.0.farthest(|p| locus.0.distance_below(p), above))
     }
 
     /// **[`Self::run_from_edge`] with every station read against each
-    /// piece's whole cover** ([`Cover::distance_range`]), the reading
+    /// piece's whole cover** ([`Cover::nearest_from`]), the reading
     /// [`Pieced`] shares the work of: a reference a row holds the run
     /// to, value for value. An edge on a line, a circle or an ellipse has
     /// no pieces, and reads as [`Self::run_from_edge`].
@@ -2546,34 +2550,37 @@ impl<T: SpanLocate> BoundaryStations<T> {
     pub fn run_from_edge_by_covers(&self, carrier: &Curve3<T>, _span: (T, T)) -> Lever<T> {
         let locus = Locus::of(carrier);
         let covers: Vec<Option<Cover<T>>> = match &locus {
-            Locus::About(_) | Locus::Ellipse(_) => Vec::new(),
+            Locus::About(_) | Locus::Ellipse { .. } => Vec::new(),
             Locus::Pieces { over, .. } => span_pieces(carrier, *over)
                 .into_iter()
                 .map(|(_, cover)| cover)
                 .collect(),
         };
         let below = |p: Point3<T>| match &locus {
-            Locus::About(_) | Locus::Ellipse(_) => locus.distance_below(p),
+            Locus::About(_) | Locus::Ellipse { .. } => locus.distance_below(p),
             Locus::Pieces { .. } => covers
                 .iter()
                 .map(|cover| {
                     cover
                         .as_ref()
-                        .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0)
+                        .map_or_else(T::zero, |c| c.nearest_from(&Site::Point(p)))
                 })
                 .reduce(T::min)
                 .unwrap_or_else(T::zero),
         };
-        Lever::of_consumed_extent(self.0.iter().fold(T::zero(), |far, &p| far.max(below(p))))
+        let all = self.0.points().iter();
+        Lever::of_consumed_extent(all.fold(T::zero(), |far, &p| far.max(below(p))))
     }
 
     /// The face's run from `vertex`: the farthest of its stations from
     /// it, each distance exact.
     pub fn run_from_vertex(&self, vertex: Point3<T>) -> Lever<T> {
-        points_lever_from(vertex, self.0.iter().copied())
+        points_lever_from(vertex, self.0.points().iter().copied())
     }
 }
 
+mod far_points;
+use far_points::FarPoints;
 mod near_run;
 #[cfg(any(test, feature = "test-support"))]
 pub use near_run::with_near_run_start;
@@ -2611,6 +2618,14 @@ pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
         origin: oval_middle(carrier),
         dir: geom_core::UnitVec3::chord(carrier.deriv(T::zero()).cross(far - near)).0,
     })
+}
+
+/// **The whole circle a circle carrier is**, as a region is measured about
+/// it ([`Core`]), its axis read off its own points ([`centre_line`]) and
+/// not off its stored frame; `None` for any other carrier.
+pub(crate) fn circle_core<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Core<T>> {
+    let radius = carrier.as_circle()?.radius();
+    centre_line(carrier).map(|axis| Core { axis, radius })
 }
 
 /// **The middle of a centred oval's points at `0` and `π`**: an end of
@@ -2714,7 +2729,7 @@ impl<T: SpanLocate> EdgeLocus<T> {
 
 /// Each station is read as its own one-point cover about the locus, by
 /// the locus's own distance, or against the locus's pieces' covers
-/// ([`Cover::range_about`], [`Ellipse::distance_below`],
+/// ([`Cover::nearest_about`], [`Ellipse::distance_below`],
 /// [`Pieced::nearest_from`]).
 #[derive(Clone, Debug)]
 enum Locus<T: Real> {
@@ -2726,7 +2741,10 @@ enum Locus<T: Real> {
     /// is not read in pieces: a piece of an ellipse many times longer
     /// than wide is long beside the curve's width, and its cover reads
     /// next to nothing at a station between the ellipse's two sides.
-    Ellipse(Ellipse<T>),
+    Ellipse {
+        ellipse: Ellipse<T>,
+        on: PointsOn<T>,
+    },
     /// Any other carrier, over the span `over` of its parameter that
     /// holds the whole curve once ([`Locus::of`]), in `2^`
     /// [`LOCUS_HALVINGS`] pieces: the nearest any piece's cover stands
@@ -2737,7 +2755,35 @@ enum Locus<T: Real> {
         #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
         over: (T, T),
         pieces: Pieced<T>,
+        on: PointsOn<T>,
     },
+}
+
+/// Points of a carrier spaced evenly in its parameter over a span: a
+/// point's distance from the curve is at most its distance from any. Read
+/// on first ask, which a face read whole never makes.
+#[derive(Clone, Debug)]
+struct PointsOn<T: Real> {
+    carrier: Curve3<T>,
+    span: (T, T),
+    points: std::cell::OnceCell<Vec<Point3<T>>>,
+}
+
+impl<T: SpanLocate> PointsOn<T> {
+    fn new(carrier: &Curve3<T>, span: (T, T)) -> Self {
+        Self {
+            carrier: carrier.clone(),
+            span,
+            points: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn get(&self) -> &[Point3<T>] {
+        self.points.get_or_init(|| {
+            let starts = halved(self.span, 3, geom::mid_param).into_iter();
+            starts.map(|(t, _)| self.carrier.eval(t)).collect()
+        })
+    }
 }
 
 /// One turn of a closed conic's or a spiric oval's parameter.
@@ -2764,21 +2810,18 @@ impl<T: SpanLocate> Locus<T> {
         let pieced = |over: (T, T)| Self::Pieces {
             over,
             pieces: span_pieced(carrier, over).1,
+            on: PointsOn::new(carrier, over),
         };
         match carrier {
             Curve3::Line(line) => Self::About(Around::Line(*line)),
-            // A circle's axis is read off its own points, as any closed
-            // curve's centre line is, and not off its stored frame.
-            Curve3::Circle(circle) => centre_line(carrier).map_or_else(
+            Curve3::Circle(_) => circle_core(carrier).map_or_else(
                 || pieced(one_turn()),
-                |axis| {
-                    Self::About(Around::Circle(Core {
-                        axis,
-                        radius: circle.radius(),
-                    }))
-                },
+                |core| Self::About(Around::Circle(core)),
             ),
-            Curve3::Ellipse(ellipse) => Self::Ellipse(*ellipse),
+            Curve3::Ellipse(ellipse) => Self::Ellipse {
+                ellipse: *ellipse,
+                on: PointsOn::new(carrier, one_turn()),
+            },
             Curve3::Spiric { .. } => pieced(one_turn()),
             Curve3::Nurbs(spline) => pieced(spline.knot_values().domain()),
             Curve3::Periodic(spline) => pieced(spline.base_span_in()),
@@ -2791,15 +2834,27 @@ impl<T: SpanLocate> Locus<T> {
             // One point's range about a line or a circle is its distance;
             // a station held as a box is read at its nearest.
             Self::About(around) => {
-                Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
+                Cover::points(vec![p]).map_or_else(T::zero, |at| at.nearest_about(around))
             }
-            Self::Ellipse(ellipse) => ellipse.distance_below(p),
+            Self::Ellipse { ellipse, .. } => ellipse.distance_below(p),
             Self::Pieces { pieces, .. } => pieces
                 .nearest_from(&Site::Point(p))
                 .into_iter()
                 .map(|near| near.unwrap_or_else(T::zero))
                 .reduce(T::min)
                 .unwrap_or_else(T::zero),
+        }
+    }
+
+    /// A length no shorter than the distance `p` stands from the locus:
+    /// exact about a line or a circle, elsewhere the distance from the
+    /// nearest of some points of it. `None` where it reads none.
+    fn distance_above(&self, p: Point3<T>) -> Option<T> {
+        match self {
+            Self::About(around) => Some(Cover::points(vec![p])?.range_about(around).1),
+            Self::Ellipse { on, .. } | Self::Pieces { on, .. } => {
+                on.get().iter().map(|&q| (p - q).norm()).reduce(T::min)
+            }
         }
     }
 }
@@ -3870,7 +3925,7 @@ mod tests {
     /// The second assertion states why this row cannot tell the range's
     /// near bound from its far one: a station is a one-point cover, and
     /// a one-point cover's range about the line is one enclosure at both
-    /// ends. That the run reads the near bound (`range_about(..).0`) is
+    /// ends. That the run reads the near bound (`nearest_about`) is
     /// held by argument at `Locus::distance_below`, its one caller
     /// building one-point covers only, and by no row.
     #[test]
@@ -4087,7 +4142,7 @@ mod tests {
         let (carriers, points) = pieced();
         for (index, (carrier, span)) in carriers.iter().enumerate() {
             for (n, at) in points.iter().enumerate() {
-                let one = BoundaryStations(vec![*at]);
+                let one = BoundaryStations(FarPoints::of(vec![*at]));
                 let (run, reference) = (
                     one.run_from_edge(carrier, *span).length(),
                     one.run_from_edge_by_covers(carrier, *span).length(),
@@ -4106,7 +4161,11 @@ mod tests {
             let pad = 1e-3;
             let at = points[index % points.len()];
             let boxed = |x: f64| Interval::from_bounds(x - pad, x + pad);
-            let one = BoundaryStations(vec![Point3::new(boxed(at.x), boxed(at.y), boxed(at.z))]);
+            let one = BoundaryStations(FarPoints::of(vec![Point3::new(
+                boxed(at.x),
+                boxed(at.y),
+                boxed(at.z),
+            )]));
             let (run, reference) = (
                 one.run_from_edge(&lifted, span).length(),
                 one.run_from_edge_by_covers(&lifted, span).length(),
@@ -4323,15 +4382,15 @@ mod tests {
         }
         for (what, carrier, span, at, whole) in cases {
             let truth = sampled(&carrier, whole, at);
-            let run = BoundaryStations(vec![at])
+            let run = BoundaryStations(FarPoints::of(vec![at]))
                 .run_from_edge(&carrier, span)
                 .length();
             let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
-            let boxed = BoundaryStations(vec![Point3::new(
+            let boxed = BoundaryStations(FarPoints::of(vec![Point3::new(
                 Interval::from_f64(at.x),
                 Interval::from_f64(at.y),
                 Interval::from_f64(at.z),
-            )])
+            )]))
             .run_from_edge(
                 &lifted,
                 (Interval::from_f64(span.0), Interval::from_f64(span.1)),
@@ -4395,7 +4454,7 @@ mod tests {
             (3.0, 1.0),
             v(1.0, 0.0, 0.0),
         );
-        let one = BoundaryStations(vec![p(6.0, 0.0, 0.0)]);
+        let one = BoundaryStations(FarPoints::of(vec![p(6.0, 0.0, 0.0)]));
         let run = one
             .run_from_edge(&long, (0.0, core::f64::consts::TAU))
             .length();

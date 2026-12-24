@@ -132,7 +132,7 @@ fn witnessed(
 /// Red against: a resolver with no arm for the pair
 /// (`CertifyError::Unimplemented`); the wall's image built on a uniform
 /// chain of eight spans with no knot taken where it misses
-/// (`carrier_image::IMAGE_ROUNDS` 0), which misses the arc's bend in the
+/// (`carrier_image::UNBROKEN_ROUNDS` 0), which misses the arc's bend in the
 /// chart; limbs 1 and 2 read against one surface
 /// alone, which leaves an arc a thousand ε off the other to the tube.
 #[test]
@@ -569,7 +569,7 @@ fn the_stand_off_is_decided_on_the_runs_band() {
                 // at the landing and holds the path, and limb 3 does not
                 // link its tube along the side
                 // (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
-                let corner = eps <= 1e-12
+                let corner = eps <= test_utils::least_eps()
                     && *s < 1.0
                     && k < 1.0
                     && dy != 0.0

@@ -85,7 +85,7 @@ its question. Or an argument at the site why both lanes admit alike.
   (`FootRead::Found`). What reading each reader showed of the sort above:
   - **Moved to the means: `pair_section`'s `polished`.** It keeps the witness
     where no foot is found, and `foot_along` decides what it reads at either,
-    so neither the search nor the choice is a reading (F65).
+    so neither the search nor the choice is a reading (F66).
   - **No reader any more: `stored_beside`.** It takes the member's parameter
     and searches for nothing.
   - **`offset_derive`'s `nearest` rests on no far foot.** A gap at a seed no

@@ -22,7 +22,10 @@
 //!   no other meeting (one strictly inside the span, or one at the other
 //!   end) lies inside that end's reach: a second meeting in one stretch,
 //!   which C5 escalates, leaves the piece no end's, and the reading holds
-//!   it.
+//!   it. A span that lies in a boundary edge's zero from end to end has one
+//!   meeting there, named at one end, and the whole span is that end's: it is
+//!   in the zero of the face's boundary, and no point of it is the face's
+//!   beside that meeting.
 //! - **Every other piece** is cut at each meeting's stretch and read by
 //!   the walk: a piece clear of the carrier past the band holds no
 //!   meeting ([`Side::Clear`]); a piece inside a meeting's `within` is
@@ -58,15 +61,26 @@
 //!   `within`'s, proved). Past a meeting's `reach` the point is in no
 //!   stretch of that cell, so the pass decided it off the cell past `Kε`
 //!   (C5: every stretch of the span against a boundary edge holds the one
-//!   meeting the pass reports, or the pass refused it; a vertex the span
-//!   does not meet is decided off it). Between `within` and `reach` it
-//!   stands within `Kε/4` of the probe at `reach`, read off past `Kε`.
+//!   meeting the pass reports, or the pass refused it, or it is a run the
+//!   two share, below; a vertex the span does not meet is decided off it).
+//!   Between `within` and `reach` it stands within `Kε/4` of the probe at
+//!   `reach`, read off past `Kε`.
 //!
 //! So `d(q) + ε ≤ 2ε < 3Kε/4 < dist(q, ∂)` wherever `ε ≤ Kε/4`, which the
 //! reading checks of its band. Where a run's placement reads the foot on
 //! the trim or in band, which a foot past the band from the boundary
 //! should not read, another piece of the run is placed, up to
 //! [`PLACEMENT_TRIES`]; a placement that faults fails loud.
+//!
+//! **A run the span shares with a boundary edge has no meeting to cut it
+//! by**: the pass lists the edge as shared and reports no point along it, so
+//! the second premise fails there, and such a piece takes no side all the
+//! same. It is within `ε` of the edge and of the carrier, so its foot is
+//! within `2ε` of the edge, short of `Kε`: a placement reads it on the trim
+//! or in band, and the run is [`Side::Unplaced`]. It lends no side to its
+//! neighbours and takes none of theirs: the shared run ends at an end of the
+//! span or at a vertex of the boundary on the span, whose meeting's `within`
+//! parts the pieces past it into another run.
 //!
 //! A carrier with no closed-form distance and foot (a cone, a spline)
 //! reads no run, and the reading holds.
@@ -560,7 +574,8 @@ impl<T: Decide> Cut<T> {
             }
             // Any other meeting the end's reach runs to, strictly inside
             // the span or at its other end, the reach's own end included, is
-            // a second meeting of its stretch: no end's piece.
+            // a second meeting of its stretch: no end's piece. (Two that a run
+            // in the zero joins are one, and are listed once.)
             let second = stretched.iter().any(|(m, _)| {
                 !matches!(m.on_span, Hit::End(e) if e == which)
                     && !outside_reach(at, span.at(m.on_span), reach)

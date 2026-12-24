@@ -191,8 +191,8 @@ fn exact_off(case: &Shallow, (a, b): (f64, f64)) -> f64 {
 }
 
 /// The steep claim's allowance: the pose's rounding lever `L ÷ s` in
-/// units of the admission floor's own chain constant (`SHORT_CHAIN_ULPS`
-/// units of `UNIT_ROUNDOFF`, as `ADMISSION_FLOOR` is built). A test
+/// a short chain's units (`SHORT_CHAIN_ULPS` units of `UNIT_ROUNDOFF`,
+/// half the posed reading's rounding budget). A test
 /// oracle, not the run's ε (listed in `scripts/gates/bare-rounding-sites.tsv`).
 fn steep_allowance(lever: f64) -> f64 {
     geom_core::running::SHORT_CHAIN_ULPS * geom_core::running::UNIT_ROUNDOFF * lever
@@ -464,7 +464,7 @@ fn the_speed_bound_is_never_below_a_sampled_speed() {
 /// of semi-axes 800 m and 400 m about the origin, its own points read at
 /// five parameters. Its lever (up to 1600 m) passes the session box, so
 /// a caller holding only a band poses it shallow; read through the run's
-/// `R` ([`geom_core::Tol::rounding_reach`], about 5e6 m at the witness
+/// `R` ([`geom_core::Tol::rounding_reach`], about 2.5e6 m at the witness
 /// tolerance) it is steep, and its reach is the adjacent floats', well
 /// inside the 1e-12 zero.
 #[test]

@@ -961,6 +961,81 @@ impl Real for Interval {
         }
     }
 
+    /// The exact expansions enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::cone_foot`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+            Some([
+                stated_point(v[0])?,
+                stated_point(v[1])?,
+                stated_point(v[2])?,
+            ])
+        };
+        let stated = || {
+            let pts = [points(at)?, points(by)?, points(apex)?, points(k)?];
+            let alpha = stated_point(half_angle)?;
+            crate::real::cone_foot_in_range(pts, alpha)
+                .then(|| {
+                    crate::exact::cone_foot(
+                        pts,
+                        (alpha, half_angle),
+                        &|e| enclose_expansion(e, 0.0),
+                        &|b| Self::from_bounds(-b, b),
+                    )
+                })
+                .flatten()
+        };
+        stated().unwrap_or_else(|| crate::real::plain_cone_foot(at, by, apex, k, half_angle))
+    }
+
+    /// The exact expansions enclosed, and divided in interval arithmetic,
+    /// where every input is a stated point within `2^±100`
+    /// ([`crate::exact::tube_stand`]); the plain enclosure elsewhere,
+    /// which is sound.
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let exact = (|| {
+            let points = |v: [Self; 3]| -> Option<[f64; 3]> {
+                Some([
+                    stated_point(v[0])?,
+                    stated_point(v[1])?,
+                    stated_point(v[2])?,
+                ])
+            };
+            let [at, o, k, radii] = [
+                points(at)?,
+                points(o)?,
+                points(k)?,
+                points([rho, major, minor])?,
+            ];
+            if !crate::real::axis_foot_in_range([at, o, k, radii], 0.0) {
+                return None;
+            }
+            let [rho, big, small] = radii;
+            let (square, past, big_k) = crate::exact::tube_stand(rho, at, o, k, big, small)?;
+            let big_k = enclose_expansion(&big_k, 0.0);
+            // An exact square's enclosure: zero is the point zero, and any
+            // other is far above the least normal number.
+            let reach = (enclose_expansion(&square, 0.0) / big_k).sqrt();
+            Some(enclose_expansion(&past, 0.0) / big_k / (reach + minor))
+        })();
+        exact.unwrap_or_else(|| crate::real::plain_tube_stand(rho, at, o, k, major, minor))
+    }
+
     /// The exact expansions enclosed where every coefficient is a stated
     /// point whose digits an exact expansion keeps
     /// ([`crate::exact::quartic_sign_algebra`]); the plain enclosure
@@ -1251,6 +1326,10 @@ impl Real for Interval {
     /// projections holds trivially).
     fn sin_cos(self) -> (Self, Self) {
         (Self(self.0.sin()), Self(self.0.cos()))
+    }
+
+    fn left_out(self) -> Self {
+        self * Self::from_bounds(-1.0, 1.0)
     }
 
     /// An enclosure at every `self`. An enclosure wholly within the

@@ -40,7 +40,7 @@
 use geom_brep::LeverBounds;
 use geom_core::ladder::{Climb, Rung};
 use geom_core::period::Period;
-use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Tol, Vec3};
+use geom_core::{Band, Decide, Lever, Margin, NonzeroSign, Point3, Sign, Tol, Vec3};
 
 use super::sectors::reading_lever;
 use super::{BooleanError, BooleanReduction, NullCopies, Operand};
@@ -50,7 +50,7 @@ use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
 use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
-use crate::loop_winding::{RunClosing, RunMissesEnd, Unwound, Winding};
+use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::rows::FateRead;
 
 /// An edge of a kept coincident copy that bounds its region inside the
@@ -350,7 +350,7 @@ pub(super) enum Limit {
     CircleOnCurved,
     /// The winding of a ring the cut closes cannot be read: one of its
     /// edges has an area only as a certified enclosure, and no enclosure
-    /// of it can be built ([`Unwound`]).
+    /// of it can be built, or no curve yet ([`Unwound`]).
     RingUnread,
 }
 
@@ -473,13 +473,28 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
 /// ([`crate::validate::decide_levered`]).
 fn sign_at<T: Decide>(x: T, arm: LeverBounds<T>, band: Band) -> Result<Sign, BooleanError> {
     crate::validate::decide_levered((FateRead::Corner, FateRead::CornerStraddle), x, arm, band)
-        .map_err(|raised| corner_refused(raised.erased()))
+        .map_err(BooleanError::from)
 }
 
-/// A corner's sign that did not decide: the sectors' coincidence, the
-/// refusal an in-band corner reading has always been.
-fn corner_refused(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::coincidence(super::Coincide::Sectors, super::DeclarationRead::Moot, diag)
+/// Every fate reading asks one question, how the sectors at the point
+/// coincide.
+impl super::refusal_routes::OneQuestion for FateRead {
+    fn question(self) -> super::BooleanDecision {
+        match self {
+            Self::Corner
+            | Self::CornerStraddle
+            | Self::WedgeAfterLeaving
+            | Self::WedgeBeforeArriving
+            | Self::WedgeTurn
+            | Self::WedgeStraight
+            | Self::WedgeStraddle
+            | Self::WedgeBend
+            | Self::WedgeBendStraddle => super::BooleanDecision::Coincidence(
+                super::Coincide::Sectors,
+                super::DeclarationRead::Moot,
+            ),
+        }
+    }
 }
 
 /// A unit direction strictly inside `s`: its bounds' bisector. The
@@ -497,9 +512,7 @@ pub(super) fn bisector<T: Decide>(
     // The bounds' sum, levered at the nearer of the bounds' reaches: the
     // gap between one bound's point there and the other's reflection.
     let [(_, start), (_, end)] = s.reached_bounds();
-    match crate::validate::decide(FateRead::Corner, Margin::levered(len, start.min(end)), band)
-        .map_err(|e| corner_refused(e.erased()))?
-    {
+    match crate::validate::decide(FateRead::Corner, Margin::levered(len, start.min(end)), band)? {
         Sign::Positive => Ok(dir),
         Sign::Zero | Sign::Negative => Err(BooleanError::ClassificationInvariant {
             what: "a sector a half-turn wide reached the fate reading, whose bounds name no inside",
@@ -527,7 +540,7 @@ fn contained(e: super::ContainError, what: &'static str) -> BooleanError {
 }
 
 /// [`crate::star::corner::corner_holds`] under the cut's names, an
-/// undecided sign the sectors' coincidence ([`corner_refused`]).
+/// undecided sign the sectors' coincidence.
 pub(super) fn corner_holds<T: Decide>(
     d: Aim<T>,
     bounds: (Leaving<T>, Leaving<T>),
@@ -540,7 +553,7 @@ pub(super) fn corner_holds<T: Decide>(
         d,
         bounds,
         wraps,
-        |raised| corner_refused(raised.erased()),
+        BooleanError::from,
         n,
         band,
     )
@@ -793,7 +806,11 @@ fn tip_wraps<T: Decide>(
             band,
         )
         .map_err(|stop| match stop.miss {
-            geom_core::period::BranchMiss::Undecided(diag) => corner_refused(diag),
+            geom_core::period::BranchMiss::Undecided(diag) => BooleanError::coincidence(
+                super::Coincide::Sectors,
+                super::DeclarationRead::Moot,
+                diag,
+            ),
             geom_core::period::BranchMiss::OnMark(_) => unread(),
         })?;
     if count == -halves {
@@ -1453,7 +1470,7 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
                     .prev;
                 let closing = run(w)?;
                 let wound = body
-                    .planar_run_winding_decided(
+                    .planar_run_winding(
                         (h0, last),
                         RunClosing::of(Some(&closing)),
                         normal.vec(),
@@ -1532,7 +1549,7 @@ fn circular<T: Decide + crate::props::AtRestPolicy>(
     Ok(!winds_ccw(wound)?)
 }
 
-/// A ring the cut closes whose signed area decides zero.
+/// A ring the cut closes with no edge it does not run back along.
 const RING_NO_AREA: &str = "a fate cut closes a ring of no area";
 
 /// Whether a ring the cut closes winds counterclockwise, as its own
@@ -1540,20 +1557,20 @@ const RING_NO_AREA: &str = "a fate cut closes a ring of no area";
 ///
 /// # Errors
 ///
-/// [`BooleanError::Escalated`] ([`super::BooleanDecision::CutRingWinding`])
-/// where it reads in band; [`Limit::RingUnread`] where an edge of the
-/// ring has no reading; a ring of no area, the broken invariant it is.
-fn winds_ccw(wound: Winding) -> Result<bool, CutError> {
-    let decided = wound
-        .map_err(|Unwound::Uncertified| Limit::RingUnread)?
-        .map_err(|diag| BooleanError::Escalated {
-            decision: super::BooleanDecision::CutRingWinding,
-            diag,
-        })?;
-    match decided.sign {
-        Sign::Positive => Ok(true),
-        Sign::Negative => Ok(false),
-        Sign::Zero => Err(BooleanError::ClassificationInvariant { what: RING_NO_AREA }.into()),
+/// [`super::loop_turn_refused`]'s where its turn does not read;
+/// [`Limit::RingUnread`] where an edge of the ring has no reading; a ring
+/// that encloses nothing, the broken invariant it is.
+fn winds_ccw(wound: LoopWinding) -> Result<bool, CutError> {
+    match wound {
+        LoopWinding::Wound(turn) => {
+            Ok(turn.map_err(super::loop_turn_refused)? == NonzeroSign::Positive)
+        }
+        LoopWinding::Unsupported(Unwound::Uncertified | Unwound::Undescribed) => {
+            Err(Limit::RingUnread.into())
+        }
+        LoopWinding::EnclosesNothing => {
+            Err(BooleanError::ClassificationInvariant { what: RING_NO_AREA }.into())
+        }
     }
 }
 
@@ -2012,7 +2029,7 @@ mod tests {
     use crate::body::Body;
     use crate::boolean::{BooleanDecision, BooleanError};
     use crate::entity::FaceKey;
-    use crate::loop_winding::Unwound;
+    use crate::loop_winding::{LoopWinding, Unwound};
 
     /// A brick and its face facing `+z`.
     fn upward_face() -> (Body<f64>, FaceKey) {
@@ -2070,12 +2087,11 @@ mod tests {
         assert!(circular(&body, up, (&cw, span), band).unwrap(), "cw");
     }
 
-    /// **A ring whose winding reads in band escalates as its own
-    /// decision**: a circle's reading, twice its area over its length, is
-    /// its radius, so one of radius 5.5 ε reads mid-band (ε to 10 ε), and
-    /// refuses [`BooleanDecision::CutRingWinding`], not a broken
-    /// invariant. A ring with an edge that has no reading is a limit of
-    /// the cut.
+    /// **A ring whose turn a movement could reverse refuses naming its
+    /// edge**, not as a broken invariant: a circle turns whichever way
+    /// its centre reads, so one of radius 2.5 ε reads, and one of 0.9 ε
+    /// does not. A ring with an edge that has no reading is a limit of the
+    /// cut.
     #[test]
     fn a_ring_winding_in_band_escalates_as_its_own_decision() {
         let tol = Tol::witness();
@@ -2090,19 +2106,23 @@ mod tests {
             )
         };
         let err =
-            circular(&body, up, (&circle(5.5 * tol.eps()), (0.0, TAU)), band).expect_err("in band");
+            circular(&body, up, (&circle(0.9 * tol.eps()), (0.0, TAU)), band).expect_err("unread");
+        assert!(!circular(&body, up, (&circle(2.5 * tol.eps()), (0.0, TAU)), band).unwrap());
         assert!(
             matches!(
                 err,
                 CutError::Refused(BooleanError::Escalated {
-                    decision: BooleanDecision::CutRingWinding,
+                    decision: BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together([
+                        crate::LoopTurnEdge::Closing,
+                        crate::LoopTurnEdge::Closing,
+                    ])),
                     ..
                 })
             ),
             "{err:?}"
         );
         assert!(matches!(
-            winds_ccw(Err(Unwound::Uncertified)),
+            winds_ccw(LoopWinding::Unsupported(Unwound::Uncertified)),
             Err(CutError::Limit(Limit::RingUnread))
         ));
     }

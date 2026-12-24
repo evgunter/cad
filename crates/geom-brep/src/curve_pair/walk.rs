@@ -136,6 +136,8 @@ geom_core::decisions! {
         Basin,
         /// The least point stays where the span holds it.
         BasinHeld,
+        /// Two curves leave the band before they could turn parallel.
+        Crosses,
         /// Which of a span's ends is nearer.
         NearerEnd,
         /// A meeting is at a span's end.
@@ -595,6 +597,33 @@ pub(super) fn angle_past_turning<T: Decide>(
     da.normalize().cross(db.normalize()).norm() - T::from_f64(2.0) * curvature * e
 }
 
+/// **Whether two curves cross at the in-band pair `(s, t)`**, for a pair
+/// whose reading decided no angle (`super::kind`): `false` where that is not
+/// proved, which says nothing.
+///
+/// The proof is a polished pair's window ([`super::polish::bound`]) over
+/// `r = 4(σ + e)/g`: `g` the sine at the pair, `σ` the gap's part along the
+/// two tangents and `e` the band's escalation. The basin over `r`
+/// (`PairWalkRead::Crosses`) keeps the sine past `g/2`, so the curves leave
+/// the band within `2(σ + e)/(g/2) = r`: they are nowhere parallel in the
+/// band, and pass each other once. A touch's arc holds a parallel pair, so
+/// no point of it reads so, though its sine at the arc's ends is past the
+/// turn within `e` ([`angle_past_turning`]).
+pub(super) fn crosses<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    (s, t): (T, T),
+    band: Band,
+) -> bool {
+    let (ra, rb) = (Read::of(a), Read::of(b));
+    let along = super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t));
+    let e = band.escalate_width().at::<T>();
+    let r = T::from_f64(4.0) * along.excess(e) / along.sine();
+    let curvature = ra.curvature_near(s, r, Arcs::Around) + rb.curvature_near(t, r, Arcs::Around);
+    super::polish::bound((PairWalkRead::Crosses, None), along, curvature, (e, r))
+        .is_some_and(|window| geom_core::is_finite_length(window.reach))
+}
+
 /// **A polished parameter at its span's end is that end**: where the
 /// carrier's point at `u` is within the band of an end's point
 /// ([`Span::place_param`]), `u` is that end's own parameter, so the pair
@@ -961,17 +990,9 @@ fn one_spline_run<T: geom::StoresFoot>(
         let (points, refused) = beside_the_run(own, other, over, band);
         fault = fault.or(refused);
         for m in points {
-            let m = if first {
-                m
-            } else {
-                Meeting {
-                    point: m.point,
-                    on_a: m.on_b,
-                    on_b: m.on_a,
-                }
-            };
+            let m = if first { m } else { m.swapped() };
             match super::ring(super::points_of(&beside), m.point, band) {
-                super::Ring::In => {}
+                super::Ring::In(_) => {}
                 super::Ring::Out => beside.push(m),
                 super::Ring::Open(open) => {
                     fault = fault.or(Some(MeetFault::Escalated(open.stands())));
@@ -1203,12 +1224,14 @@ fn return_in<T: geom::StoresFoot>(
                 point: carrier.eval(part.at(kept)),
                 on_a: kept,
                 on_b,
+                kind: super::MeetingKind::AtEnd,
             }
         }
         (Back::On { .. }, Some((t, margin))) => Meeting {
             point: carrier.eval(t),
             on_a: super::Hit::On { t, margin },
             on_b,
+            kind: super::MeetingKind::AtEnd,
         },
         (Back::On { .. }, None) => {
             unreachable!("the door holds an answer to the value it carries")
