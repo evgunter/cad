@@ -390,7 +390,7 @@ fn every_predicate_a_subtract_logs_has_words_or_a_reason() {
             )),
             (false, None) | (true, Some(_)) => {}
         }
-        if text.contains(predicate) {
+        if text.contains(predicate.name()) {
             problems.push(format!("{predicate} renders its routing name: {text}"));
         }
         // The owners outside this crate, asked directly: words there
