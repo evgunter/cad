@@ -22,3 +22,10 @@ Open CASCADE's reader crashes on this file, so it gives no second opinion.
 `GEOMETRIC_CURVE_SET` (`#2148`) of 97 `TRIMMED_CURVE`s, and refuses at the
 first, `#2051`. A reader for `TRIMMED_CURVE` would not be enough:
 `resolve_shape` also refuses a solid and a curve set in one file.
+
+Whether curves beside a solid may be passed over with a report is the open
+question of `a-shape-aspects-own-representation-refuses-the-solids`, which
+recommends one unit for both rows. In `nist_ftc_06` the wireframe (`#2048`)
+is tied to the part's own representation by a
+`SHAPE_REPRESENTATION_RELATIONSHIP` (`#2154`), and dimensions and datum
+targets cite its curves.
