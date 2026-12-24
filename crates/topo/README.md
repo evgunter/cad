@@ -557,10 +557,9 @@ promises. Here is how each is checked.
   nets, on one basis up to reversing, swapping or rescaling the
   parameters, are decided to lie within ε of each other at every control
   point; none does where each face has a point decided to be past the
-  band from the other's whole patch. Any other pair is undecided. *Not
-  yet*: refusing an undecided pair, which passes today as two faces; and
-  comparing nets that a knot must first be inserted in, or a degree
-  raised
+  band from the other's whole patch. Any other pair is undecided. It refuses.
+  *Not yet*: comparing nets that a knot must first be inserted in, or a
+  degree raised
   (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
   A spline face beside one on an analytic surface is not read either
   (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).

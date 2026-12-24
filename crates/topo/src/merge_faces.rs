@@ -601,6 +601,19 @@ pub enum MergeCoplanarError {
         /// The face whose extent does not read.
         face: FaceKey,
     },
+    /// Two faces either side of a shared edge lie on splines, and neither
+    /// their nets nor their points decide whether one record holds both
+    /// ([`crate::boolean::PairVerdict::NetsUndecided`]): one surface on two
+    /// nets that the kernel does not compare yet reads so. Nets that a band
+    /// alone leaves open are [`MergeCoplanarError::Escalated`] with
+    /// [`MergeDecision::NeighbourCoincidence`]. Refused under both failure
+    /// regimes, since the merge would else pass the pair as two faces.
+    NeighbourNetsUndecided {
+        /// The two faces.
+        faces: [FaceKey; 2],
+        /// Why the nets do not decide.
+        why: geom_brep::one_net::NetsUndecided,
+    },
     /// After absorbing a group, the survivor's loops admit no unique
     /// positively-wound outline, so the outer/ring roles cannot be
     /// assigned; refused rather than guessed. The intra-face `kemr`
@@ -1083,6 +1096,8 @@ pub(crate) enum ContinuationUnread {
     /// The face whose consumed extent does not read, so the pair has
     /// no reach to settle its margins over.
     Extent(FaceKey),
+    /// Two spline faces whose nets and points decide nothing of the pair.
+    Nets([FaceKey; 2], geom_brep::one_net::NetsUndecided),
 }
 
 impl ContinuationUnread {
@@ -1092,6 +1107,13 @@ impl ContinuationUnread {
         match self {
             Self::Carrier(error) => carrier_refusal(error),
             Self::Extent(face) => MergeCoplanarError::PairExtentUnread { face },
+            Self::Nets(_, geom_brep::one_net::NetsUndecided::InBand(diag)) => {
+                MergeCoplanarError::Escalated {
+                    decision: MergeDecision::NeighbourCoincidence,
+                    diag,
+                }
+            }
+            Self::Nets(faces, why) => MergeCoplanarError::NeighbourNetsUndecided { faces, why },
         }
     }
 }
@@ -1496,6 +1518,12 @@ impl MergeCoplanarError {
                     Unsized::Defect.recourse(RefusedArm::SignCertain(None), at)
                 ))
                 .unwrap_or_default()
+            ),
+            Self::NeighbourNetsUndecided { .. } => write!(
+                f,
+                "two faces either side of an edge lie on spline surfaces that the coplanar \
+                 merge cannot tell to be one or two{}",
+                not_yet()
             ),
             Self::MergedFaceRoleAmbiguous { face, verdict } => match verdict {
                 OutlineVerdict::SeveralPositive { loops } => write!(
@@ -3034,77 +3062,30 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// read by the face-pair door where both kinds are in the ladder's
     /// inventory or both are splines
     /// ([`crate::boolean::carrier_pair_decided`]), and do not glue
-    /// elsewhere. *Not yet*: two splines whose nets do not settle the pair
-    /// do not glue either, where an undecided pair owes a refusal
-    /// (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
+    /// elsewhere. Two splines that the door leaves undecided refuse
+    /// ([`ContinuationUnread::Nets`]). *Not yet*: a spline beside an analytic
+    /// surface is not read, and passes as two
+    /// (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).
     fn pair_continues(
         &self,
         faces: [FaceKey; 2],
         records: [&crate::entity::Face; 2],
         band: Band,
     ) -> Result<Option<Continuation<T>>, ContinuationUnread> {
-        self.count_spline_pair(faces, records, band);
         if let Some(one_key) = Continuation::one_key(records) {
             return Ok(one_key);
         }
         let [f1, f2] = faces;
         match crate::boolean::carrier_pair_decided(self, f1, self, f2, band) {
+            Ok(Ok(crate::boolean::PairVerdict::NetsUndecided(why))) => {
+                Err(ContinuationUnread::Nets(faces, why))
+            }
             Ok(Ok(verdict)) => Ok(Continuation::read(verdict)),
             Ok(Err(error)) => Err(ContinuationUnread::Carrier(error)),
             Err(crate::boolean::PairUnread::OutsideInventory) => Ok(None),
             Err(crate::boolean::PairUnread::Extent(side)) => {
                 Err(ContinuationUnread::Extent(side.of(faces)))
             }
-        }
-    }
-
-    /// Prints each neighbouring pair with a spline in it once a process.
-    fn count_spline_pair(
-        &self,
-        [f1, f2]: [FaceKey; 2],
-        records: [&crate::entity::Face; 2],
-        band: Band,
-    ) {
-        let kind = |r: &crate::entity::Face| self.get_surface(r.surface).ok().map(|s| s.kind());
-        let kinds = records.map(kind);
-        let spline = Some(geom::SurfaceKind::Nurbs);
-        if !kinds.contains(&spline) {
-            return;
-        }
-        let said = if Continuation::<T>::one_key(records).is_some() {
-            "one-key".to_owned()
-        } else if kinds != [spline; 2] {
-            format!("beside {kinds:?}")
-        } else {
-            let read = geom_core::k_stats::detached(|| {
-                crate::boolean::carrier_pair_decided(self, f1, self, f2, band)
-            });
-            match read.0 {
-                Ok(Ok(crate::boolean::PairVerdict::One(_))) => "one".to_owned(),
-                Ok(Ok(crate::boolean::PairVerdict::NoOneRecord(_))) => "none".to_owned(),
-                Ok(Ok(crate::boolean::PairVerdict::NetsUndecided(why))) => {
-                    let why = format!("{why:?}");
-                    format!("UNDECIDED {}", why.chars().take(120).collect::<String>())
-                }
-                _ => "other".to_owned(),
-            }
-        };
-        let ends = |f| {
-            let mut at: Vec<String> = self
-                .proven_face(f)
-                .boundary()
-                .filter_map(|m| crate::readback::vertex_point(self, m.vertex()).ok())
-                .map(|p| format!("{:.6?}", p))
-                .collect();
-            at.sort();
-            at.join(";")
-        };
-        static SEEN: std::sync::Mutex<std::collections::BTreeSet<String>> =
-            std::sync::Mutex::new(std::collections::BTreeSet::new());
-        let key = format!("{said} {} | {}", ends(f1), ends(f2));
-        if SEEN.lock().is_ok_and(|mut seen| seen.insert(key)) {
-            let name = std::thread::current().name().unwrap_or("?").to_owned();
-            eprintln!("SPLINEPAIR\t{name}\t{said}\t{}", self.faces().count());
         }
     }
 

@@ -278,7 +278,9 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// [`RevolveError::MergeUndecided`]: the merge reads a pair of the
 /// turn's faces, or the join a vertex, inside the band, or no record of
 /// a run of faces it would leave on one record holds every cell it moves
-/// (`topo::MergeCoplanarError::ClassUnheld`).
+/// (`topo::MergeCoplanarError::ClassUnheld`), or two of
+/// its spline walls are not decided one surface or two
+/// (`topo::MergeCoplanarError::NeighbourNetsUndecided`).
 ///
 /// # Panics
 ///
@@ -321,6 +323,7 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
         .map_err(|refusal| match refusal {
             topo::MergeCoplanarError::Escalated { .. }
             | topo::MergeCoplanarError::Join { .. }
+            | topo::MergeCoplanarError::NeighbourNetsUndecided { .. }
             | topo::MergeCoplanarError::ClassUnheld { .. } => RevolveError::MergeUndecided {
                 refusal: Box::new(refusal),
             },

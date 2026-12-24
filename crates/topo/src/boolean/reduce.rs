@@ -939,6 +939,9 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
                 ", so whether it continues its neighbour's carrier is unread"
             ),
         },
+        UnmergedReading::Unread(unread @ ContinuationUnread::Nets(..)) => {
+            unread.merge_refusal().into()
+        }
         UnmergedReading::Refused(error) => error.into(),
     })
 }
