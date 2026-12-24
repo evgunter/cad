@@ -1200,7 +1200,7 @@ fn carrier_of(
             .iter()
             .map(|index| {
                 let index = doc.resolve(index).ok()?;
-                let at = pncad::document::eval_count(&index, &doc.var_env::<f64>()).ok()?;
+                let at = pncad::document::eval_count(&index, doc.nominal_env()).ok()?;
                 u32::try_from(at).ok()
             })
             .collect::<Option<Vec<u32>>>()?
@@ -2668,6 +2668,8 @@ pub enum PlaceAsk {
     /// Several sources read the body: each is offered as the body to
     /// place.
     Source {
+        /// The body to place.
+        body: Operand,
         /// The space the body stands in.
         space: VarId,
         /// The sources, in id order.
@@ -3625,7 +3627,7 @@ fn carried_turn(
                     .find(|(_, w)| w.coord == Coord::Spin(Some(axis)))
                     .and_then(|(_, w)| {
                         let held = doc.resolve(&w.by).ok()?;
-                        pncad::document::eval::<f64>(&held, &doc.var_env()).ok()
+                        pncad::document::eval::<f64>(&held, doc.nominal_env()).ok()
                     })
                     .is_some_and(|at| at == quarter_angle(q))
             });
@@ -4104,7 +4106,11 @@ impl PlacementEditor {
         let (body, space) = self.placing.take()?;
         match crate::world::place_asks(doc, &body) {
             crate::world::PlaceAsks::Source(sources) => {
-                self.asking = Some(PlaceAsk::Source { space, sources });
+                self.asking = Some(PlaceAsk::Source {
+                    body,
+                    space,
+                    sources,
+                });
                 None
             }
             crate::world::PlaceAsks::Name(source) => {
@@ -5731,11 +5737,36 @@ impl PlacementEditor {
         {
             self.awaiting_half = None;
         }
-        // A placement gone is no longer one to choose; with one left there
-        // is nothing to ask.
-        if let Some(PlaceAsk::Placement(placements)) = &self.asking
-            && placements.iter().any(|&at| committed.node(at).is_none())
-        {
+        // A question goes with what it is about: the body to place, or a
+        // placement to choose, gone. A Place that waits on a source is
+        // asked again: the sources offered are those that read the body
+        // now, one left is nothing to choose, and an anonymous source no
+        // placement reads any more needs no name.
+        let moot = match &mut self.asking {
+            None => false,
+            Some(PlaceAsk::Name { body, source, .. }) => {
+                committed.unresolved_read(*source).is_some()
+                    || crate::world::place_asks(committed, body)
+                        != crate::world::PlaceAsks::Name(*source)
+            }
+            Some(PlaceAsk::Source { body, sources, .. }) => {
+                match crate::world::place_asks(committed, body) {
+                    crate::world::PlaceAsks::Source(now)
+                        if now
+                            .iter()
+                            .all(|&source| committed.unresolved_read(source).is_none()) =>
+                    {
+                        *sources = now;
+                        false
+                    }
+                    _ => true,
+                }
+            }
+            Some(PlaceAsk::Placement(placements)) => {
+                placements.iter().any(|&at| committed.node(at).is_none())
+            }
+        };
+        if moot {
             self.asking = None;
         }
         let mut events = Vec::new();

@@ -2,10 +2,11 @@
 id: the-endpoint-census-blind-spot-seven-lists-too-few-path-spelled-reads
 kind: issue
 title: the endpoint census's blind spot 7 lists the path-spelled reads in its population as complete, and clearance's boundary_of reads one it does not name
-status: open
+status: closed
 opened: 2026-11-26
 priority: P3
 cost: E
+closed: 2026-12-22
 ---
 
 ## Finding
@@ -33,3 +34,7 @@ Fix: add `clearance.rs`'s `boundary_of` stated read to blind spot 7's
 list with its point-scalar argument, or word the list as examples
 rather than the whole population. A grep for `Bounds::(lo|hi)` over the
 population, taken at the fix's merge base, is the receipt.
+
+## Closed 2026-12-22
+
+The census is deleted, with the reads it counted.
