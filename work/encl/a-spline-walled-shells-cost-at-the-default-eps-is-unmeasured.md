@@ -1,12 +1,11 @@
 ---
 id: a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured
 kind: issue
-title: the offset fit's production cost on a spline-walled body at the default eps is unmeasured: the curved loft's shell, its one operand, stops at a top rim's at-rest certificate
-status: parked
+title: the offset fit's production cost on a spline-walled body at the default eps is unmeasured: the curved loft's shell now assembles and can be timed
+status: open
 opened: 2026-12-11
 priority: P2
 cost: M
-blocked_on: [a-moved-lofts-top-rim-refuses-its-at-rest-certificate]
 ---
 
 
@@ -45,15 +44,19 @@ re-certification, so about 5 s of the 47.8 s is the fits'. The rest
 is spent after them, on the seams and rims, before the rim refuses;
 this measurement does not split it further.
 
-So the body-level figure still has no operand that completes: the
-shell stops at ISOTAIL's
-`a-moved-lofts-top-rim-refuses-its-at-rest-certificate`, and this row
-waits on it. At 1e-12 the operand stops at the fit by design (the
+So on that date the body-level figure had no operand that completes: the
+shell stopped at ISOTAIL's
+`a-moved-lofts-top-rim-refuses-its-at-rest-certificate`, since fixed
+(the last section says what can be timed now). At 1e-12 the operand stops at the fit by design (the
 parent row's close records why no cap that costs seconds reaches the
 saddle wall there), so the body-level cost is a default-ε question.
 
-## When it un-parks
+## What to measure
 
 Shell the curved loft at 1e-9 and report: total wall, the four mints,
 everything after them broken out by stage, and one `validate` call's
 tier-3 cost over the result's `Approx` faces.
+
+## 2026-12-24, tracker clean-up
+
+Opened: the blocker is closed as fixed. The curved loft's shell now passes every rim at 1e-9 and is assembled, then discarded at tier 3 because a fitted face's volume is not measured yet. So the mints and every stage after them can be timed today. The cost of one completing `validate` call still waits on QUAD's fitted-face volume (`a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image`).

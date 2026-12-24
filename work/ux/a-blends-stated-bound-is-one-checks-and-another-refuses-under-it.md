@@ -2,11 +2,11 @@
 id: a-blends-stated-bound-is-one-checks-and-another-refuses-under-it
 kind: issue
 title: a blend's 'under 50 mm' is the clearance check's bound, and in about a quarter of cases another check refuses a size under it
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P2
 cost: M
-design: true
 refs: [a-failure-reads-in-kernel-vocabulary]
 ---
 
@@ -46,3 +46,13 @@ that refused:
 - or the bound, plus a note when a size under it is still refused.
 
 A design fork: designers, then Ev.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The refusal states no check's bound any more. PR 9168's later round has
+the blend door search for a size and build it (`bound_that_holds`,
+`crates/sweep/src/blend/build.rs`), and the lead says that size, "49.9
+mm builds" (`Offer::bound`, `crates/viewer/src/recourse.rs`), or none.
+The screen's own number is only where the search starts
+(`ClearanceFit::candidate`, shown by nothing). What the search costs is
+`a-blend-refusals-search-can-cost-fifty-builds`.

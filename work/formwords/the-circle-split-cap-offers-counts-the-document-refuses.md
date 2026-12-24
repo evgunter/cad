@@ -5,7 +5,7 @@ title: The circle_split count cap offers counts the document escalates on, at ev
 status: open
 opened: 2026-09-22
 priority: P3
-cost: D
+cost: M
 ---
 
 
@@ -133,3 +133,7 @@ The CHROME split-circle-eps lane, sweeping for viewer `app`-feature
 fixtures whose scale sits near a gated eps band
 (implementer-discipline §5/§6). The sweep found no second red row;
 it found this, one level out from the fixture.
+
+## Merged from `the-kernel-takes-any-count-has-four-homes-in-the-viewer` (2026-12-24)
+
+The viewer restates the rule "the cap is the form's; the kernel takes any count, and the document holds any" where it is only half true. The document admits a count only at a radius large enough for its pieces to be decided, which is this row's finding. Two homes are left: `MAX_CIRCLE_SPLIT`'s doc comment (`crates/viewer/src/forms.rs`), twice, and the doc comment of `drawing_a_locked_split_circle_above_the_cap_leaves_it_alone` (`crates/viewer/src/pane/profile.rs`), directly above a fixture comment that derives the interval of radii admitted. The home in `widgets.rs` is gone. Whoever adds the radius-aware bound or the sentence states the rule once, at the constant, and points the other here.

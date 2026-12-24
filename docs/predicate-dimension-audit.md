@@ -424,6 +424,7 @@ which is what actually moves the number.
 | certify.rs:1164 | nurbs_span_meter | knot-domain length × speed_lower_bound() — the net's arc-length lower bound, reparametrization-invariant | m | OK (metered door; the collapsed-arm gate on the meter) |
 | certify.rs:1175 | interval_span_forward (Nurbs) | span × (m/param) | m | OK |
 | certify.rs:917/925 | carrier_endpoint_start/end | point distance | m | OK |
+| `within_band.rs` `line_ends_lie` | `WithinBandRead::LineEnd` | a line's height over a plane at each end of its span: a length. At a point scalar it is certified in intervals and divided by the length of the plane's normal, which is 1 to rounding: a length over a number | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
 | certify.rs:1982/1954 | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) on a Positive second-order margin; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) at a second-order refusal, where a definite reading only renames the refusal | m | OK (note N4) |
@@ -1260,7 +1261,8 @@ Flagged, NOT fixed here (dispositions):
 - **F16** (added by M10-2, the measurement vocabulary)
   `editor-core/src/measure.rs` `assert_bound`: an assertion's
   comparison is `measured − bound` (negated for `AtMost`) in the
-  MEASURE's own dimension, classified against the linear band. For a
+  MEASURE's own dimension, classified against the linear band, `≥` and
+  `≤` one-sided (DESIGN `[verdicts.bound]`) and `=` on both sides. For a
   `Length` measure that comparand is honest metres and the site would
   take `of`; for an `Angle` measure it is **radians** against a metre
   band — the audit's class-(c) shape, and it is the same site, so the
@@ -1276,7 +1278,8 @@ Flagged, NOT fixed here (dispositions):
   bound the exposure meanwhile: the comparison is REPORT-ONLY (E10 v1
   — no gate, no geometry, no downstream outcome reads it), and its
   band arm is `Unevaluated`, which reports the indeterminacy rather
-  than picking a side. Carried as `decide_flagged(.., "F16")`.
+  than picking a side. Carried as `decide_bound_flagged(.., "F16")`,
+  and for `=` as `decide_flagged(.., "F16")`.
 
 - **F17** (added by M10-5, the clearance engine; the support compare
   by CLEAR's DIRSUPPORT unit) `topo/src/clearance.rs`
@@ -1291,7 +1294,8 @@ Flagged, NOT fixed here (dispositions):
   requested clearance, in METRES against the linear band; the second is
   the same shape at `c = 0`. Honest metres on both sides, so **neither
   site is flagged** and neither takes `decide_flagged` — this row is
-  the disposition. It is
+  the disposition. An upper bound's is `c − d`, how far inside it the
+  separation stands. It is
   written here rather than left implicit because the two sites are new
   names in the K roster and a reader asking "what dimension is a
   clearance margin" should find the answer in the ledger.
@@ -1300,20 +1304,14 @@ Flagged, NOT fixed here (dispositions):
   `Sign::Zero` differently, and each reading is a claim about a
   different question: under `clearance_margin` the bound is non-strict
   (`min-clearance ≥ c`, the assertion lane's convention) so a
-  separation equal to `c` at the run's tolerance DISCHARGES, while
+  separation equal to `c` at the run's tolerance DISCHARGES, as does
+  any above it, and the band stands past the bound alone
+  (`k_stats::decide_bound`, DESIGN `[verdicts.bound]`), while
   under `self_intersection_gap` E7 asks for a strictly positive
   distance between cells that do not touch in M (*Self-intersection
   scope*), so a coincidence at the run's tolerance is the violation the
   check exists to find. One name with
-  two readings would put two populations under one K row. Under
-  `clearance_margin` the bound is also read one-sided (DESIGN
-  `[verdicts.bound]`): where the band leaves `d − c` open, its part
-  past the bound alone (`min(d − c, 0)` for `≥`, `max(d − c, 0)` for
-  `≤`) is decided at the same site, and a Zero there answers as Zero
-  does. One reading of the two is recorded (`decide_one_sided`, each
-  run `detached`): the part's Zero, whose answer supersedes the whole
-  margin's escalation, or else the whole margin's verdict or
-  escalation, which stands for the part's.
+  two readings would put two populations under one K row.
 
   A third compare, `clearance_support_gap` (`separated_by_support`),
   is asked of a pair whose box margin is indeterminate, and by the
@@ -1342,13 +1340,12 @@ Flagged, NOT fixed here (dispositions):
   *Where a verdict is loose*). Either way the comparand is METRES
   against the linear band, and **the site is not flagged**: the parts'
   shortfall is the presentation's, a stated concession at its own sites,
-  and not a misreading of the dimension here. A `Sign::Positive`
-  discharges the pair under either bound, and under a non-strict lower
-  bound so does `min(L − c, 0)` decided Zero, the one-sided reading
-  above: every separation is then at or above `c` within the band's
-  zero. `L` bounds the separation from nowhere above, so nothing else
-  is a coincidence or a violation, and the pair goes on to the box
-  margin's indeterminate arm.
+  and not a misreading of the dimension here. Only the reading that clears the pair of its
+  bound is used, by the one sign table (`Ask::reading_at`): `L` no more
+  than ε short of a lower bound, or K·ε past an upper one or the strict
+  question's zero. `L` bounds the separation from
+  nowhere above, so any other reading is no coincidence and no
+  violation, and the pair goes on to the box margin's indeterminate arm.
   `n` only chooses which bound is decided; it is a raw `f64` read of the
   cells' centre normals and centres, and the choice among three
   directions decides nothing.
@@ -1360,7 +1357,7 @@ Flagged, NOT fixed here (dispositions):
   (`census::depth_gap::gaps_in_depth`, the comparand of
   `census_backstop_depth_gap`). `G` is METRES and bounds the two faces'
   separation from below, so **the site is not flagged** and it is read
-  as `L` is, discharging the root whole. It
+  as `L` is: only where it clears the bound, which discharges the root whole. It
   has its own name because its population is a face pair's depth
   margins, not a cell pair's support margins.
   A fifth compare, `clearance_radial_gap` (`parted_about_loci`), is
@@ -1375,7 +1372,8 @@ Flagged, NOT fixed here (dispositions):
   or a circle is 1-Lipschitz, so `R` bounds the cells' separation from
   below, in METRES, and **the site is not flagged**; read off a part,
   it bounds the faces' separation to within the parts' ε concessions,
-  as `L` does. It is read as `L` is. Its own name, so the cells'
+  as `L` does. It is read as `L` is: only where it clears the
+  bound. Its own name, so the cells'
   radial margins and their support margins are two populations.
 
 - **F18** (added by M10-8's fix pass, found by scoping the recorder's
