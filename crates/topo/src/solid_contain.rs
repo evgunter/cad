@@ -174,9 +174,9 @@
 //!   an edge it is read against (metres); in band ⇒ a corner, Zero ⇒ a
 //!   graze. **`SolidPointRead::Edge`**: either end of the
 //!   enclosed gap between the ray and a line edge's line, read by the
-//!   census's closest read (`census::line_passes`); the lower Positive ⇒
-//!   the ray passes the edge, the upper not Positive ⇒ the
-//!   ray meets the edge where **`SolidPointRead::EdgeSpan`** puts
+//!   census's closest read (`census::line_passes`); the two
+//!   ends are read by `edge_gap::Reach::between`, their straddle under
+//!   **`SolidPointRead::EdgeStraddle`**. The ray meets the edge where **`SolidPointRead::EdgeSpan`** puts
 //!   the closest point definitely inside the edge.
 //!   **`SolidPointRead::Winding`**: the turn of a face's loops about
 //!   the ray's hit (a planar face's, or a cylinder face's on an image of
@@ -284,6 +284,9 @@ geom_core::decisions! {
         Vertex,
         /// The ray meets an edge.
         Edge,
+        /// The two ends of a ray's enclosed distance from a line edge
+        /// disagree.
+        EdgeStraddle,
         /// The ray meets an edge within its span.
         EdgeSpan,
         /// Which way the boundary winds about the ray.
@@ -2806,16 +2809,10 @@ enum RootSide {
 ///
 /// - **A vertex** of a decided edge within the band of the ray is a
 ///   corner, and one on it a graze, marked where the ray comes closest
-///   to it. Its distance from the ray is enclosed by its rounding
-///   charge ([`geom_core::rounding_charge`] over the lengths it is read
-///   from), and the enclosure's lower end is decided, as an edge's gap
-///   is.
+///   to it.
 /// - **An edge** whose lines' gap is within the band ([`edge_gap`]) and
 ///   whose closest point lies definitely inside it is met; one whose
-///   gap nothing read sets the ray aside there. The gap is enclosed by its
-///   rounding over the sine of the lines' angle, so between lines nearly
-///   parallel it is wide: its lower end alone shows the edge passed, and
-///   its upper end alone shows it met. One whose
+///   gap nothing read sets the ray aside there. One whose
 ///   closest point lies definitely past an end is nearest the ray at
 ///   that end, which is read as its vertex. One whose closest point is
 ///   in band of an end is marked a graze there, which no reading here
@@ -2868,21 +2865,29 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         meets.read.insert(pass.edge);
         meets.clear.insert(pass.edge);
         let [near, far] = pass.gap;
-        let least =
-            geom_core::k_stats::decide_magnitude_reported(rows.edge(), Margin::of(near), band)
-                .map_err(N::erase);
-        if matches!(least, Ok((geom_core::k_stats::Magnitude::Positive, _))) {
-            continue;
-        }
+        let door = crate::census::magnitude_door(rows.edge(), band);
+        let gap = match Reach::between(
+            door(near).map_err(N::erase),
+            || door(far).map_err(N::erase),
+            |near, far| {
+                N::erase(geom_core::k_stats::straddle(
+                    rows.edge_straddle(),
+                    near,
+                    far,
+                    band,
+                ))
+            },
+        ) {
+            Reach::Past => continue,
+            Reach::Within(gap) => Ok(gap),
+            Reach::Unplaced(diag) => Err(diag),
+        };
         let faces = [pass.faces.0, pass.faces.1];
         let [lo, hi] = pass.along;
         let at = geom::mid_param(lo, hi);
         match edge_gap::start(ray, (lo, hi), rows, band) {
             edge_gap::Start::Behind => continue,
-            edge_gap::Start::Straddles => {
-                meets.mark(faces, at, Mark::Graze);
-                continue;
-            }
+            edge_gap::Start::Straddles => return Err(RayFault::Graze),
             edge_gap::Start::Ahead => {}
         }
         // Where the lines come closest, against each end of the edge:
@@ -2918,10 +2923,7 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         if !inside {
             continue;
         }
-        // question-mark: not-a-search — an edge nothing places could be met, which every face it
-        // bounds rests on, so it ends the ray whatever the other edges read.
-        let gap = Gap::enclosed(rows.edge(), least, far, band)
-            .map_err(|diag| edge_gap::set_aside(pass.faces.0, diag))?;
+        let gap = gap.map_err(|diag| edge_gap::set_aside(pass.faces.0, diag))?;
         meets.meet(Met {
             edge: pass.edge,
             faces,
@@ -5744,6 +5746,9 @@ mod torus_predicate_rows;
 
 #[cfg(test)]
 pub(crate) mod near_parallel_rows;
+
+#[cfg(test)]
+mod review_rows;
 
 #[cfg(test)]
 mod partial_rows;

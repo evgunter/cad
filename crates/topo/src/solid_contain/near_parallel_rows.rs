@@ -181,8 +181,11 @@ fn read_over(
 /// side**, against the L's half-spaces, which cast no ray. The leans run over
 /// the angles at which the gap's rounding is some bands wide.
 ///
-/// Red where the edge is met on the lower end of the lines' gap alone: some
-/// of these points then read `In` a metre and a half outside.
+/// Red at ε 1e-9 where the edge is met on the lower end of the lines' gap
+/// alone: 24 of 6,491 then read `In` a metre and a half outside. At the least
+/// ε that defect turns about one point in 40,000 here, so a run seldom shows
+/// it; at 1e-6 the prism's planes are parallel to these rays, and nothing
+/// near the defect is asked.
 #[test]
 fn a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side() {
     let tol = Tol::witness();
@@ -287,8 +290,8 @@ pub(crate) fn misread(eps: f64) -> impl Iterator<Item = (Turn, [f64; 3])> {
 
 /// **The points a lower bound misread are outside.**
 ///
-/// Red where the edge is met on the lower end of the gap alone: at each of
-/// the two ε its own points read `In`.
+/// Red where the edge is met on the lower end of the gap alone, at ε 1e-9
+/// and at the least ε, each on its own points. At 1e-6 it holds nothing.
 #[test]
 fn the_points_a_lower_bound_misread_are_outside() {
     let tol = Tol::witness();
@@ -303,7 +306,8 @@ fn the_points_a_lower_bound_misread_are_outside() {
 }
 
 /// **They are outside over a box too**, of the L's height 3ε either way.
-/// Red as [`the_points_a_lower_bound_misread_are_outside`] is.
+/// Red as [`the_points_a_lower_bound_misread_are_outside`] is, and at the
+/// same ε.
 #[test]
 fn the_points_a_lower_bound_misread_are_outside_over_a_box() {
     let band = Band::linear(Tol::witness()).unwrap();
@@ -314,23 +318,32 @@ fn the_points_a_lower_bound_misread_are_outside_over_a_box() {
     }
 }
 
-/// **A gap enclosed across the band's edge is unplaced**: its upper end past
-/// the band and its lower end not, however near zero that one is; within,
-/// where the upper end is. Red where the lower end alone is read.
+/// **A distance known by its bounds is passed on the lower, met on the
+/// upper, and else unplaced** ([`Reach::between`]). At every ε. Red where
+/// either bound is read alone.
 #[test]
-fn a_gap_whose_upper_end_is_past_the_band_meets_nothing() {
-    use geom_core::k_stats::decide_magnitude_reported;
+fn a_distance_is_passed_on_its_lower_bound_and_met_on_its_upper() {
     use geom_core::test_support::StandIn::Reading;
     let band = Band::linear(Tol::witness()).unwrap();
-    let eps = band.zero();
+    let door = crate::census::magnitude_door::<_, f64>(Reading, band);
+    let door = |m: f64| door(m * band.zero()).map_err(geom_core::Escalation::erased);
     let read = |lo: f64, hi: f64| {
-        let least = decide_magnitude_reported(Reading, Margin::of(lo * eps), band)
-            .map_err(geom_core::Escalation::erased);
-        Gap::enclosed(Reading, least, hi * eps, band).map(Gap::is_zero)
+        let straddle = |lo, hi| geom_core::k_stats::straddle(Reading, lo, hi, band).erased();
+        match Reach::between(door(lo), || door(hi), straddle) {
+            Reach::Past => "past",
+            Reach::Within(gap) if gap.is_zero() => "zero",
+            Reach::Within(_) => "in band",
+            Reach::Unplaced(_) => "unplaced",
+        }
     };
-    assert_eq!(read(0.0, 0.5), Ok(true));
-    assert_eq!(read(0.5, 5.0), Ok(false));
-    assert_eq!(read(5.0, 5.0), Ok(false));
-    assert!(read(0.0, 32.0).is_err());
-    assert!(read(5.0, 32.0).is_err());
+    for (lo, hi, want) in [
+        (11.0, 32.0, "past"),
+        (0.0, 0.5, "zero"),
+        (0.5, 5.0, "in band"),
+        (5.0, 5.0, "in band"),
+        (0.0, 32.0, "unplaced"),
+        (5.0, 32.0, "unplaced"),
+    ] {
+        assert_eq!(read(lo, hi), want, "{lo} to {hi}");
+    }
 }

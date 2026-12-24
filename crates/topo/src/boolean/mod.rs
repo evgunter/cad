@@ -639,6 +639,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Order
             | R::Vertex
             | R::Edge
+            | R::EdgeStraddle
             | R::EdgeSpan
             | R::Winding
             | R::MetEdgeRepresents

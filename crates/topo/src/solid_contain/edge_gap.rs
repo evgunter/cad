@@ -7,15 +7,13 @@
 //! approach, the offset of a carrier crossing from a passage, a root's
 //! reach margin) is one of three ([`Reach`]):
 //!
-//! - **past** the band: decided Positive;
-//! - **within** it ([`Gap`]): decided Zero, or an escalation in the
-//!   band;
-//! - **unplaced**: any other escalation. An enclosure reaching past the
-//!   band's edge holds members that pass the edge and members that meet
-//!   it; a carrier's two bounds on one distance, the upper past the band
-//!   and the lower not, say neither; a poisoned margin says nothing. None is a reading, so
-//!   none stands for a crossing: the ray is set aside where the edge
-//!   could be met ([`set_aside`]).
+//! - **past** the band;
+//! - **within** it ([`Gap`]), Zero or in the band's gap;
+//! - **unplaced**: neither. No reading stands for a crossing, so the ray is
+//!   set aside where the edge could be met ([`set_aside`]).
+//!
+//! A distance known by a lower and an upper bound is read by one function
+//! over both ([`Reach::between`], which states the rule).
 //!
 //! **Which escalation is in the band** is the classifier's word, read
 //! here and nowhere else in the ray's edge arms
@@ -26,17 +24,15 @@
 //! here), and a poisoned margin is not.
 //!
 //! **What the types hold.** A [`Gap`] has no constructor outside this
-//! file: an arm gets one only for a distance whose upper bound lies within
-//! the band ([`Gap::bounded`], [`Gap::enclosed`]), or for a point its
-//! carrier read as on it ([`Gap::ON_CARRIER`]). So an arm cannot read an
-//! escalation, or a lower bound, as an edge met by writing a gap of its own. It can still forge the result
-//! it hands the door (`Reach::of(Ok(Magnitude::Zero))`); no type here
-//! forbids that, and the rows that go red under it are what hold it
-//! (`curved_edges::straddle_rows`, `topo`'s
-//! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
+//! file: an arm gets one only from [`Reach`], or for a point its carrier
+//! read as on it ([`Gap::ON_CARRIER`]). So an arm cannot write an edge met of
+//! its own. It can still hand [`Reach::of`] one bound as if it were the
+//! distance; no type here forbids that, and the rows that go red under it
+//! are what hold it (`curved_edges::straddle_rows`, `near_parallel_rows`,
+//! `review_rows`, `topo`'s `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
 use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Sign};
+use geom_core::{Band, Decide, Decided, Indeterminate, Sign};
 
 use super::{Mark, PointInSolidError, RayRows};
 use crate::entity::FaceKey;
@@ -68,53 +64,6 @@ impl Gap {
     /// The gap of a point its carrier's reading decided on it.
     pub(super) const ON_CARRIER: Self = Self(Within::Zero);
 
-    /// **The one way a distance known by bounds meets an edge**: `upper`,
-    /// its upper bound, read within the band. A lower bound shows an edge
-    /// passed and says nothing of how near it is; an upper one shows it met
-    /// and says nothing of how far. So over a box the edge is met where the
-    /// upper bound is within the band at every member, and passed where the
-    /// lower is past it at every one (the arm's to read, first); else it is
-    /// unplaced, on `refused` where the upper bound is past the band.
-    ///
-    /// # Errors
-    ///
-    /// The escalation that leaves it unplaced: `upper`'s own, or `refused`.
-    pub(super) fn bounded(
-        upper: Result<Magnitude, Indeterminate>,
-        refused: impl FnOnce() -> Indeterminate,
-    ) -> Result<Self, Indeterminate> {
-        match Reach::of(upper) {
-            Reach::Within(gap) => Ok(gap),
-            Reach::Unplaced(diag) => Err(diag),
-            Reach::Past => Err(refused()),
-        }
-    }
-
-    /// **The gap of a line edge**, `least` its lower end's reading, not past
-    /// the band, and `far` its upper end ([`Self::bounded`]).
-    ///
-    /// # Errors
-    ///
-    /// The escalation that leaves it unplaced: an end's own, or the two
-    /// ends' straddle of the band.
-    pub(super) fn enclosed<N: geom_core::decision::Names, T: Decide>(
-        name: N,
-        least: Result<(Magnitude, MarginDiag), Indeterminate>,
-        far: T,
-        band: Band,
-    ) -> Result<Self, Indeterminate> {
-        use geom_core::k_stats::{decide_magnitude_reported, straddle};
-        let upper = decide_magnitude_reported(name, Margin::of(far), band).map_err(N::erase);
-        Self::bounded(upper.map(|(read, _)| read), || match (least, upper) {
-            (Ok((_, lower)), Ok((_, upper))) => {
-                let end = |sign, margin| geom_core::Decided { sign, margin };
-                let (lower, upper) = (end(Sign::Zero, lower), end(Sign::Positive, upper));
-                N::erase(straddle(name, lower, upper, band))
-            }
-            (Err(refused), _) | (_, Err(refused)) => refused,
-        })
-    }
-
     /// Whether the gap is decided Zero.
     pub(super) const fn is_zero(self) -> bool {
         matches!(self.0, Within::Zero)
@@ -137,6 +86,44 @@ impl Reach {
         match read {
             Ok(Magnitude::Positive) => Self::Past,
             Ok(Magnitude::Zero) => Self::Within(Gap(Within::Zero)),
+            Err(diag) => Self::escalated(diag),
+        }
+    }
+
+    /// **A distance known only by its bounds, `lower` read and `upper` to
+    /// read, against the band**: the one statement of the rule, for a line
+    /// edge's enclosed gap and a curved edge's two bounds alike.
+    ///
+    /// - A lower bound past the band shows the edge passed, and shows
+    ///   nothing else: not past it, it does not say how near the edge is.
+    /// - An upper bound within the band shows the edge met, and shows
+    ///   nothing else: past it, it does not say how far.
+    /// - Otherwise the distance is unplaced, on the upper bound's escalation
+    ///   where it has one that is not in the band, else on the lower's, or
+    ///   where both are decided on their `straddle` of the band.
+    ///
+    /// So over a box the edge is passed where the lower bound is past the
+    /// band at every member, and met where the upper is within it at every
+    /// one.
+    ///
+    /// The census reads the same enclosure by `census::enclosure_reading`,
+    /// which this cannot be built on: an upper bound in the band's gap is
+    /// undecided there, since it asks whether two edges are at most ε apart,
+    /// and met here, and its refusal does not say which bound refused.
+    pub(super) fn between(
+        lower: Result<Decided, Indeterminate>,
+        upper: impl FnOnce() -> Result<Decided, Indeterminate>,
+        straddle: impl FnOnce(Decided, Decided) -> Indeterminate,
+    ) -> Self {
+        if lower.is_ok_and(|lower| lower.sign == Sign::Positive) {
+            return Self::Past;
+        }
+        match upper() {
+            Ok(upper) if upper.sign == Sign::Positive => Self::Unplaced(match lower {
+                Ok(lower) => straddle(lower, upper),
+                Err(refused) => refused,
+            }),
+            Ok(_) => Self::Within(Gap(Within::Zero)),
             Err(diag) => Self::escalated(diag),
         }
     }
@@ -194,7 +181,10 @@ pub(super) enum Start {
     /// containment's by its boundary pre-pass, an aimed ray's by lying
     /// beyond every face), so the passage reads nothing.
     Behind,
-    /// Its near end decided behind and its far end not: read nowhere.
+    /// Its near end decided behind and its far end not: the ray may pass
+    /// the edge at its start, before anything it crosses, so it reads
+    /// nothing ([`RayFault::Graze`]). A mark along the passage could lie
+    /// behind the start and be dropped, or past where the count turns.
     Straddles,
     /// Not decided behind at either end.
     Ahead,

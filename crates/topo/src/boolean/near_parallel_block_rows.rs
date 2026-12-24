@@ -14,8 +14,9 @@ use geom_core::{Band, Tol};
 /// vertices (`boolean::shell_witness`), here a point whose first ray runs
 /// nearly along an edge of the prism.
 ///
-/// Red where that edge is met on the lower end of the gap alone: the block
-/// is read inside the prism, and both results lose it.
+/// Red where that edge is met on the lower end of the gap alone, at ε 1e-9
+/// and at the least ε: the block is read inside the prism, and both results
+/// lose it. At 1e-6 it holds nothing of the defect.
 #[test]
 fn a_block_beside_a_prism_is_not_lost_from_their_boolean() {
     let tol = Tol::witness();
