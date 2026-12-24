@@ -9,8 +9,9 @@
 //! transversality, …) on top of it and never compare scalars directly.
 //! Evaluation code — generic over [`Real`](crate::real::Real) — can only compute: `Real`
 //! deliberately carries no comparisons. Code that needs to branch takes
-//! the separate [`Decide`] bound, and [`Decide::sign_within`] is the only
-//! passage from scalar values to control flow.
+//! the separate [`Decide`] bound, and its two decisions are the only
+//! passage from scalar values to control flow: [`Decide::sign_within`],
+//! and [`Decide::hull_bound_within`], the same verdict of a [`HullBound`].
 //!
 //! # Trichotomy, not boolean
 //!
@@ -1104,10 +1105,14 @@ impl<T: crate::real::Real> Lever<T> {
 /// lifted spelling used, so it decides and proves what that spelling
 /// did; the `T` it forms is the decision's and reaches no caller. A
 /// margin carrying a bound has no [`Margin::value`] exit.
+///
+/// **A bound formed in `T`** (the hull of a form's coefficients over a
+/// stretch) is a margin whose second parameter is [`HullBound`]
+/// ([`Margin::hull_bound`]), decided by [`Decide::hull_bound_within`].
 #[derive(Debug, Clone, Copy)]
 pub struct Margin<T, A = ()> {
     reading: T,
-    allowance: A,
+    terms: A,
 }
 
 /// **The `f64` term of a margin built from a bound.** Minted only by
@@ -1150,8 +1155,15 @@ impl Allowance {
     }
 }
 
+/// **The mark of a margin whose reading is a bound over a stretch**, and
+/// not a quantity a construction makes: an end of the hull of a form's
+/// coefficients, that no point of the stretch passes
+/// ([`Margin::hull_bound`]).
+#[derive(Debug, Clone, Copy)]
+pub struct HullBound(());
+
 mod sealed {
-    use super::{Allowance, Band, Decide, Decided, Indeterminate};
+    use super::{Allowance, Band, Decide, Decided, HullBound, Indeterminate};
 
     /// The decision of a reading under its terms, private to this module.
     pub trait Sealed: Copy {
@@ -1169,21 +1181,29 @@ mod sealed {
             self.apply(reading).sign_within(band)
         }
     }
+
+    impl Sealed for HullBound {
+        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
+            reading.hull_bound_within(band)
+        }
+    }
 }
 
 /// What a [`Margin`]'s second parameter may be: `()`, a margin read in
-/// `T` alone, or an [`Allowance`]. Sealed.
+/// `T` alone, an [`Allowance`], or a [`HullBound`]. Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 
 impl MarginTerms for () {}
 
 impl MarginTerms for Allowance {}
 
+impl MarginTerms for HullBound {}
+
 impl<T: Decide, A: MarginTerms> Margin<T, A> {
     /// The classify seam's one read of a margin: its sign against
     /// `band`, the bound (if any) applied.
     pub(crate) fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.allowance.sign_of(self.reading, band)
+        self.terms.sign_of(self.reading, band)
     }
 }
 
@@ -1193,22 +1213,19 @@ impl Margin<f64, Allowance> {
     /// a `T`.
     #[must_use]
     pub fn at_f64(self) -> f64 {
-        self.allowance.apply(self.reading)
+        self.terms.apply(self.reading)
     }
 }
 
 impl<T> Margin<T> {
     const fn plain(reading: T) -> Self {
-        Self {
-            reading,
-            allowance: (),
-        }
+        Self { reading, terms: () }
     }
 
     const fn with(reading: T, term: Term) -> Margin<T, Allowance> {
         Margin {
             reading,
-            allowance: Allowance(term),
+            terms: Allowance(term),
         }
     }
 }
@@ -1365,6 +1382,23 @@ impl<T: crate::real::Real> Margin<T> {
     /// construct a `Margin`, so it cannot launder a dimension.
     pub fn value(self) -> T {
         self.reading
+    }
+
+    /// **This margin, whose reading is a bound over a stretch** (the
+    /// hull of a form's coefficients, over norms bounded the same way):
+    /// decided by [`Decide::hull_bound_within`], whose verdict is the
+    /// plain margin's at every scalar.
+    ///
+    /// **What the caller owes**: that the reading is a bound of its form
+    /// over the whole stretch, on the side its verdict uses. The mark
+    /// gives up the proof of a `Zero` and the contradiction instrument's
+    /// question, so its sites are a list
+    /// (`scripts/gates/hull-bound-allowlist.sh`).
+    pub fn hull_bound(self) -> Margin<T, HullBound> {
+        Margin {
+            reading: self.reading,
+            terms: HullBound(()),
+        }
     }
 
     /// **This margin less an `f64` bound**: `self − less`, the bound
@@ -1691,17 +1725,19 @@ impl<T: crate::real::Real> InfSpeed<T> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MarginDiag(Reading);
 
-/// The symbolic tier's word on a Zero reading: proved, or left on a
-/// deferring session's list ([`crate::sym::deferred`]).
+/// The symbolic tier's word on a Zero reading: proved, not asked for a
+/// proof ([`Decide::hull_bound_within`]), or left on a deferring
+/// session's list ([`crate::sym::deferred`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Zero {
     Proven,
+    Unasked,
     Deferred(u32),
 }
 
 /// [`Zero`] in one word, so it rides in the reading's padding and the
-/// reading stays the size of its numbers: `0` none, `1` proven, `2 + i`
-/// the deferred entry `i`.
+/// reading stays the size of its numbers: `0` none, `1` proven, `2`
+/// unasked, `3 + i` the deferred entry `i`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ZeroWord(u32);
 
@@ -1712,7 +1748,8 @@ impl ZeroWord {
         Self(match zero {
             None => 0,
             Some(Zero::Proven) => 1,
-            Some(Zero::Deferred(i)) => 2 + i,
+            Some(Zero::Unasked) => 2,
+            Some(Zero::Deferred(i)) => 3 + i,
         })
     }
 
@@ -1720,7 +1757,8 @@ impl ZeroWord {
         match self.0 {
             0 => None,
             1 => Some(Zero::Proven),
-            i => Some(Zero::Deferred(i - 2)),
+            2 => Some(Zero::Unasked),
+            i => Some(Zero::Deferred(i - 3)),
         }
     }
 }
@@ -2451,6 +2489,19 @@ impl MarginDiag {
         self.with_zero(Some(Zero::Proven))
     }
 
+    /// This reading, a Zero the symbolic tier was not asked to prove.
+    pub(crate) const fn as_unasked(self) -> Self {
+        self.with_zero(Some(Zero::Unasked))
+    }
+
+    /// **Whether this is a Zero that may be exact**: no proof of it was
+    /// asked for, and the reading does not rule one out, as an enclosure
+    /// that leaves out 0 does.
+    fn may_be_exact(self) -> bool {
+        let ruled_out = matches!(self.0, Reading::Enclosure { lo, hi, .. } if lo > 0.0 || hi < 0.0);
+        matches!(self.zero(), Some(Zero::Unasked)) && !ruled_out
+    }
+
     /// This reading, a Zero left at `index` on a deferring session's
     /// list.
     pub(crate) const fn deferred_at(self, index: u32) -> Self {
@@ -2471,6 +2522,7 @@ impl MarginDiag {
         use crate::sym::deferred::{Pending, entry};
         match self.zero()? {
             Zero::Proven => Some(Pending::Proven),
+            Zero::Unasked => None,
             Zero::Deferred(index) => entry(index),
         }
     }
@@ -3745,6 +3797,10 @@ impl Indeterminate {
                 Some("a reading with no size on the side this decision accepts"),
                 KindLever::Door,
             ),
+            Shows::Offer(_) | Shows::Floor | Shows::Unresolved if margin.may_be_exact() => (
+                Some("a zero within the tolerance, which may be exact"),
+                KindLever::Door,
+            ),
             Shows::Offer(_) | Shows::Floor | Shows::Unresolved if undecided_value => {
                 (Some("a near-coincidence"), KindLever::Door)
             }
@@ -3951,6 +4007,32 @@ pub trait Decide: SpanLocate {
     /// band; callers attach their predicate name via
     /// [`Indeterminate::with_predicate`].
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate>;
+
+    /// **The sign of a value that is a bound over a stretch**
+    /// ([`HullBound`]): [`Decide::sign_within`]'s verdict, with the cheap
+    /// readings asked first.
+    ///
+    /// The two differ at [`crate::Sym`] alone, and only in what is asked
+    /// and in what order. A hull's expression runs over every coefficient
+    /// of a form, so its normal form is the dearest thing to ask of it.
+    /// - A `Zero` its number reads stands as measured. `sign_within` asks
+    ///   the identity test about it, to record whether it is proven.
+    /// - Where its number does not decide over a box, the read door's
+    ///   first-order enclosure is asked before the identity test. It
+    ///   encloses the value at every member, so it reads no definite sign
+    ///   on an identity, and the order moves no verdict.
+    ///
+    /// A `Zero` read either way is marked as asked for no proof, which a
+    /// refusal of it tells where its enclosure holds 0, and no debug build
+    /// checks a proof of it against its enclosure, there being none.
+    ///
+    /// # Errors
+    ///
+    /// [`Decide::sign_within`]'s.
+    fn hull_bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
+        // The trait's own default: a scalar with no expression has one read.
+        self.sign_within(band)
+    }
 
     /// **The certified enclosure this value would be classified on**,
     /// for the shape report's use only ([`crate::sym::report`]'s

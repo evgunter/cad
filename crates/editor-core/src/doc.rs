@@ -4099,29 +4099,47 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
     /// structurally. `PartialEq` on `Doc` remains IEEE-semantic
     /// (conflates `±0.0`); use THIS for replay pins and audits.
     pub fn bit_eq(&self, other: &Doc<P>) -> bool {
-        self.id == other.id
-            && self.mint == other.mint
-            && self.epsilon.to_bits() == other.epsilon.to_bits()
+        // Destructured, so a field added to `Doc` has to say here how
+        // it compares.
+        let Self {
+            id,
+            mint,
+            nodes,
+            vars,
+            var_names,
+            epsilon,
+            witnesses,
+            metadata,
+            appearance,
+            labels,
+            product,
+            // Derived from the fields above, and equal in every document.
+            kept: _,
+        } = self;
+        *id == other.id
+            && *mint == other.mint
+            && epsilon.to_bits() == other.epsilon.to_bits()
             // Witness bytes are exact data (no float semantics to
             // conflate) — structural equality IS bit equality here.
-            && self.witnesses == other.witnesses
-            && self.metadata == other.metadata
+            && *witnesses == other.witnesses
+            && *metadata == other.metadata
             // Appearance attrs are float-free by construction
             // (integers/bools/strings), and D7 metadata floats compare
             // BY BITS through `MetaValue`'s own `PartialEq` — so
             // structural equality IS bit equality here.
-            && self.appearance == other.appearance
-            && self.labels == other.labels
-            && self.nodes.len() == other.nodes.len()
-            && self.nodes.iter().all(|(id, node)| {
+            && *appearance == other.appearance
+            && *labels == other.labels
+            && *product == other.product
+            && nodes.len() == other.nodes.len()
+            && nodes.iter().all(|(id, node)| {
                 other
                     .nodes
                     .get(id)
                     .is_some_and(|theirs| node.bit_eq(theirs))
             })
-            && self.var_names == other.var_names
-            && self.vars.len() == other.vars.len()
-            && self.vars.iter().all(|(id, var)| {
+            && *var_names == other.var_names
+            && vars.len() == other.vars.len()
+            && vars.iter().all(|(id, var)| {
                 other
                     .vars
                     .get(id)

@@ -291,7 +291,11 @@ fn a_spheres_rim_nearly_tangent_at_its_far_end_certifies() {
 /// is read in them, so they are seats.
 #[test]
 fn a_turned_rim_whose_node_is_past_its_start_certifies() {
-    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band(),
+    );
     let by = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
     for rim in rims() {
         if !["the sphere", "the cone"].contains(&rim.what) {
@@ -377,7 +381,11 @@ fn turned_pad(rim: &Rim) -> f64 {
 /// where the step is within ε.
 #[test]
 fn a_shallow_end_reads_its_step_without_a_seats_rounding() {
-    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "the turn's axis", band());
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 0.0, 0.0),
+        geom_core::test_support::StandIn::Reading,
+        band(),
+    );
     let quarter = RigidMotion::rotation(axis.unwrap(), std::f64::consts::FRAC_PI_2);
     let lean = [0.1 * LEAN, 0.05 * LEAN, 0.0];
     for by in [RigidMotion::identity(), quarter.expect("a rotation")] {
@@ -406,7 +414,9 @@ fn a_turned_pairs_end_reads_the_same_step() {
             ([0.3, -1.0, -2.0], 2.8),
         ] {
             let axis = Vec3::new(axis[0], axis[1], axis[2]);
-            let axis = geom_core::UnitVec3::new(axis, "the turn's axis", band()).unwrap();
+            let axis =
+                geom_core::UnitVec3::new(axis, geom_core::test_support::StandIn::Reading, band())
+                    .unwrap();
             let by = RigidMotion::rotation(axis, angle).expect("a rotation");
             let (turned, _) = step(&rim, lean, &by);
             assert!(
@@ -450,7 +460,11 @@ fn a_shallow_tangent_end_is_cut_past_its_box() {
 /// answer, and a wall crossing at 11° certifies turned or not.
 #[test]
 fn a_turned_walls_loose_bound_ends_in_the_kernels_limit() {
-    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the turn's axis", band());
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, 2.0, 3.0),
+        geom_core::test_support::StandIn::Reading,
+        band(),
+    );
     let turn = RigidMotion::rotation(axis.unwrap(), 0.7).expect("a rotation");
     for rim in rims() {
         if !matches!(rim.what, "the sphere" | "the cone") {
