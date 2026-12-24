@@ -242,11 +242,13 @@ fn a_claim_held_on_its_allowed_side_is_no_finding_and_no_use_of_eps() {
     assert_eq!(lint(-3.0 * zero), (vec![Reason::InBand], None));
 }
 
-/// **A length read within the band answers to K at the band's far edge**:
-/// close below K·ε it is flagged, as a definite margin close above is, and
-/// not as a refusal. Up to ε it is a use of ε, tallied as any zero is.
+/// **A length in the band fires rule 1 though its reader answers on it**:
+/// the margin is in band, which is what re-opens K (ERROR-DESIGN E6), in
+/// the driver's population too, where rule 1 alone gates. It is named for
+/// what it is, and not as undecided. Up to ε it is a use of ε, tallied as
+/// any zero is.
 #[test]
-fn a_length_short_of_the_bands_edge_is_flagged_as_one_past_it_is() {
+fn a_length_read_within_the_band_fires_rule_one_past_eps() {
     let band = geom_core::Band::linear(Tol::witness()).unwrap();
     let (zero, escalate) = (band.zero(), band.escalate());
     let lint = |length: f64| {
@@ -273,10 +275,11 @@ fn a_length_short_of_the_bands_edge_is_flagged_as_one_past_it_is() {
     for length in [zero.next_up(), 3.0 * zero, 0.999 * escalate, escalate.next_down()] {
         assert_eq!(
             lint(length),
-            (vec![Reason::NearBandBelow], None),
+            (vec![Reason::LengthInBand], None),
             "{length:e}"
         );
     }
+    assert_eq!(Reason::LengthInBand.rule(), 1);
     for past in [escalate, 1.001 * escalate] {
         assert!(lint(past).0.contains(&Reason::NearBandAbove), "{past:e}");
     }

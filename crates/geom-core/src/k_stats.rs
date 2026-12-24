@@ -160,11 +160,13 @@
 //! catch an undecided reading and try another: a reader that tries
 //! sufficient readings in turn records its answer once and nothing of
 //! its route (ERROR-DESIGN E6). `scripts/gates/reader-door-catches.sh`
-//! registers every catch outside it. A site whose escalation a definite outcome of the same
-//! op superseded splices that reading with [`splice_superseded`], which
-//! carries its verdicts and samples and leaves the escalation out. The
-//! tangency certificate (`geom_brep::certify`) does; `topo`'s contact
-//! ladder does not yet
+//! registers every catch outside it. A one-sided test inside a search is
+//! no catch, since what follows holds either way: it is read through
+//! [`one_sided`] and leaves nothing. A site whose escalation a definite
+//! outcome of the same op superseded splices that reading with
+//! [`splice_superseded`], which carries its verdicts and samples and leaves
+//! the escalation out. The tangency certificate (`geom_brep::certify`) does;
+//! `topo`'s contact ladder does not yet
 //! (`work/contacthold/contact-verify-logs-a-second-order-escalation-its-outcome-overruled.md`).
 //!
 //! A predicate's own indeterminacy is produced here too. A predicate
@@ -1858,8 +1860,9 @@ impl InBandSign {
 /// **Its sample is evidence about K**, unlike a claim's
 /// ([`decide_bound`]): K·ε is the one threshold it is read against, and
 /// another K moves a length near it to the other answer. So a length
-/// within the band is a `SampleOutcome::Within`, which `tools/k-lint`
-/// flags in the sliver band as it flags a definite margin close above.
+/// within the band is a `SampleOutcome::Within`, and past ε
+/// `tools/k-lint` counts it with the margins in band, which is what it is,
+/// whatever its reader made of it.
 ///
 /// # Errors
 ///
@@ -2910,34 +2913,226 @@ pub fn supersede(recording: Detached, why: &'static str) {
     splice_superseded(recording);
 }
 
-/// **A step whose undecided readings stay unless `settled` says its
-/// outcome does not rest on them**, and then `why` ([`supersede`]).
+/// **A step that leaves nothing where `settled` says the question's answer
+/// does not rest on it**, and `why` says what the answer rests on then: its
+/// verdicts and its escalations go, since both are route (DESIGN
+/// `[verdicts.consumers]`), and its samples reach the sink. Otherwise its
+/// whole record stays, in place.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: a step's run, its escalations kept unless its caller says why not"
+    reason = "reader door, home: a step's run, kept whole unless its caller says why the answer does not rest on it"
 )]
 pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce(&R) -> bool) -> R {
-    let (out, recording) = detached(work);
+    let _ = why;
+    let (out, mut recording) = detached(work);
     if settled(&out) {
-        supersede(recording, why);
-    } else {
-        splice(recording);
+        recording.recorded = Recorded::default();
     }
+    splice(recording);
     out
 }
 
-/// **Whether `margin` is proved positive** ([`prove`]), as a step of a
-/// question that holds an answer either way: "not proved" is no refusal,
-/// and `why` says what answers then ([`step`]).
+/// **A one-sided test inside a search, read and not recorded**: is this
+/// piece clear, is this part past the band? Shown, it prunes; not shown, the
+/// search halves the piece or takes its general reading, and that holds
+/// whichever way the test would have gone. So the test is a lane choice
+/// (DESIGN `[verdicts.consumers]`) and leaves no verdict and no escalation:
+/// a box halves a piece that the nominal value shows clear whole, and
+/// neither record may say so. `why` says what holds where the test shows
+/// nothing. Its K samples reach the sink under `name`.
+///
+/// **Two things the door cannot check, and the caller owes:**
+///
+/// - **"Not shown" is not "false".** [`OneSided::shows`] answers `None` for an
+///   undecided reading, and a site that builds on `None` as if the opposite
+///   had been shown is silent here. It is a site for [`decide`].
+/// - **A search that stops on a test, and refuses or hands the reading on,
+///   rests on it**, and says so with [`OneSided::rests`], which puts the reading
+///   on the record. Without it a refusal claims to have met nothing
+///   undecided ([`AttemptEnd::Unread`]). A search that refuses after many
+///   tests rests on every undecided one that sent it there: a cluster
+///   summed, a piece halved until the budget ran out. It keeps them in a
+///   [`Wanting`].
+pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+    why: &'static str,
+) -> OneSided {
+    let _ = why;
+    let frame = Bracket::open();
+    let read = decide_reported(name, margin, band).map_err(N::erase);
+    OneSided {
+        read,
+        recorded: frame.finish(),
+    }
+}
+
+/// **A one-sided test's reading, off the record** ([`one_sided`]), until
+/// [`Self::rests`] puts it there.
+#[derive(Debug)]
+#[must_use = "a test read and not asked prunes nothing"]
+pub struct OneSided {
+    read: Result<Decided, Indeterminate>,
+    recorded: Recorded,
+}
+
+impl OneSided {
+    /// The sign the test shows, `None` where it is undecided.
+    #[must_use]
+    pub fn shows(&self) -> Option<Sign> {
+        self.read.ok().map(|decided| decided.sign)
+    }
+
+    /// Whether the test shows its margin past the band, the question most
+    /// searches ask. `false` is "not shown", and not "shown otherwise".
+    #[must_use]
+    pub fn shows_positive(&self) -> bool {
+        self.shows() == Some(Sign::Positive)
+    }
+
+    /// The undecided reading, where it is one: still off the record.
+    #[must_use]
+    pub fn undecided(&self) -> Option<Indeterminate> {
+        self.read.err()
+    }
+
+    /// **The search's outcome rests on this reading**: it goes on this
+    /// thread's open frame, in the role it was read in, and is handed back.
+    ///
+    /// # Errors
+    ///
+    /// The escalation, as [`decide_reported`] gives it.
+    pub fn rests(self) -> Result<Decided, Indeterminate> {
+        relog(&self.recorded);
+        self.read
+    }
+}
+
+/// **What a search went without**: the undecided one-sided tests
+/// ([`one_sided`]) that a refusal of it rests on, off the record until
+/// [`Self::rests`].
+///
+/// They leave one escalation, by the reader door's rule for several
+/// attempts ([`read_in_turn_with`]): the first that was read speaks, and it
+/// is final, or in the band, only where every one of them is, since a
+/// narrower box that settles any of them may answer.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use = "a refusal that drops what the search went without claims it met nothing undecided"]
+pub struct Wanting(Option<Want>);
+
+/// [`Wanting`]'s readings, where there are any.
+#[derive(Clone, Copy, Debug)]
+struct Want {
+    first: Indeterminate,
+    terminal: bool,
+    in_band: bool,
+    /// Whether one is an enclosure that a narrower box may decide: no box
+    /// narrows a point.
+    may_settle: bool,
+}
+
+impl Wanting {
+    /// Adds `read` after those held, where it is undecided.
+    pub fn note(&mut self, read: &OneSided) {
+        *self = self.then(Self::over(read.undecided()));
+    }
+
+    /// **A one-sided test of several readings, off the record**: what `work`
+    /// answers, and what it left undecided. Its verdicts are the test's
+    /// route, and leave nothing. `why` is [`one_sided`]'s.
+    pub fn reading<R>(why: &'static str, work: impl FnOnce() -> R) -> (R, Self) {
+        let _ = why;
+        let frame = Bracket::open();
+        let out = work();
+        let undecided = frame.finish().escalations;
+        (out, Self::over(undecided.into_iter().map(|e| e.source)))
+    }
+
+    /// These readings, in order.
+    fn over(undecided: impl IntoIterator<Item = Indeterminate>) -> Self {
+        undecided.into_iter().fold(Self::default(), |held, first| {
+            held.then(Self(Some(Want {
+                first,
+                terminal: first.terminal_sliver,
+                in_band: first.in_band(),
+                may_settle: !first.terminal_sliver
+                    && first.margin.kind() != crate::MarginKind::Value,
+            })))
+        })
+    }
+
+    /// These readings, and `later`'s after them.
+    pub fn then(self, later: Self) -> Self {
+        Self(match (self.0, later.0) {
+            (Some(a), Some(b)) => Some(Want {
+                first: a.first,
+                terminal: a.terminal && b.terminal,
+                in_band: a.in_band && b.in_band,
+                may_settle: a.may_settle || b.may_settle,
+            }),
+            (a, b) => a.or(b),
+        })
+    }
+
+    /// Whether a narrower box may decide one of them. Where none may,
+    /// every member's search goes the same way.
+    #[must_use]
+    pub fn may_settle(&self) -> bool {
+        self.0.is_some_and(|want| want.may_settle)
+    }
+
+    /// The first of them, still off the record.
+    #[must_use]
+    pub fn undecided(&self) -> Option<Indeterminate> {
+        self.0.map(|want| want.first)
+    }
+
+    /// **The search refuses on them**: their one escalation goes on this
+    /// thread's open frame, and is handed back. `None` where every test was
+    /// decided.
+    pub fn rests(self) -> Option<Indeterminate> {
+        self.0.map(|want| {
+            let Want { first, .. } = want;
+            let alone = first.terminal_sliver == want.terminal && first.in_band() == want.in_band;
+            record_escalation(if alone {
+                first
+            } else if want.in_band {
+                first.a_split_may_decide()
+            } else {
+                first.beside_unsettled()
+            })
+        })
+    }
+}
+
+/// **[`one_sided`] for a proof's inequality**, read as [`prove`] reads one: at
+/// the least band, with no `Band` parameter.
+pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    why: &'static str,
+) -> OneSided {
+    one_sided(name, margin, Band::least(), why)
+}
+
+/// **Whether `margin` is proved positive** ([`prove`]), for a question of
+/// two ways that is asked one way and then the other: which way two curves
+/// run, which side of an arc a point is on. The sign shown is on the record,
+/// since the answer is read off it, and an undecided one is not: "not
+/// proved" either way is the caller's to say, and `why` says what is asked
+/// then. A test that only prunes a search is [`prove_one_sided`].
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    matches!(
-        step(why, || prove(name, margin), |_| true),
-        Ok(Sign::Positive)
-    )
+    let read = prove_one_sided(name, margin, why);
+    let shown = read.shows_positive();
+    if read.undecided().is_none() {
+        let _ = read.rests();
+    }
+    shown
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for

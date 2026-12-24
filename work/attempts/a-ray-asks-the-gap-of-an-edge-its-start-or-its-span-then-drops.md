@@ -2,11 +2,10 @@
 id: a-ray-asks-the-gap-of-an-edge-its-start-or-its-span-then-drops
 kind: issue
 title: a ray asks the gap of an edge that its start or its span then drops
-status: parked
+status: open
 opened: 2026-12-24
 priority: P1
 cost: E
-blocked_on: [a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past]
 ---
 
 
@@ -40,21 +39,12 @@ out of its budget.
 
 ## The fix
 
-Read the span and the start through the one-sided door
-(`k_stats::aside`, the blocker's), and ask the gap after them. The third
-row dropped those readings outright, and in the last two rows a test
-stopped at its first moved pin, so they count what ran before it. Where the ray is marked a graze on
-an undecided one, the reading rests, so the count is a lower bound on
-what stays.
+`edge_meets` reads the span through `k_stats::one_sided` since PR 10499.
+Read the start through it too (`edge_gap::start`, which
+`curved_edges::fold` also reads), and ask the gap after both. The third
+measurement dropped those readings outright, and in the last two a test
+stopped at its first moved pin, so they count what ran before it: the
+none is a lower bound.
 
-`edge_gap::start` is read by `curved_edges::fold` too.
-
-**Beside it, `edge_gap::shown` is a one-sided test** (settled by reading
-its one consumer, `ray_crossings`' `reaches_root_in_band`). "Not shown"
-leaves the root to no edge, and the ray reads nothing where its count
-reaches it, which holds whatever the truth. So a margin across the
-band's edge need not set the whole ray aside, as it does today, and one
-from 2 ε to 20 ε, which no member shows, is "not shown". It wants no cut
-at ε in `k_stats::decide_past`. A ray that stops on a mark so left has
-to rest on the reading, or its claim to have met nothing undecided is
-false (`k_stats::AttemptEnd::Unread`).
+Beside it, and of the same kind:
+`the-reach-margin-of-a-met-edges-root-sets-a-ray-aside-where-not-shown-would-do`.
