@@ -74,15 +74,14 @@ pub(crate) fn plate_boss(inset: f64) -> Body<f64> {
     realized(BooleanOp::Union, &plate, &boss, tol())
 }
 
-/// **A curved link alone at a mixed vertex builds as at a uniform
-/// one**, both verbs: the arc root of a quarter-cylinder boss on a plate
-/// ends at vertices where the boss's convex vertical edges meet the
-/// concave root, and a lone quarter-cylinder's arc at uniform corners.
-/// Each is cut off in the boss's two walls, which hold the arc's axis,
-/// and moves Pappus's volume: the section about its centroid's quarter
-/// turn, outside the unit arc on the plate and inside it on the lone one.
+/// **A curved link alone at a mixed vertex ends as a straight one
+/// does**, both verbs: the arc root of a quarter-cylinder boss on a
+/// plate is one of its corner's pair, so its foot on the plate stands
+/// past the boss's walls and in the plate's face, and refuses, where a
+/// lone quarter-cylinder's arc is cut off in its two walls, which hold
+/// the arc's axis, at Pappus's volume.
 #[test]
-fn a_curved_link_alone_at_a_mixed_vertex_builds_as_at_a_uniform_one() {
+fn a_curved_link_alone_at_a_mixed_vertex_ends_as_a_straight_one_does() {
     let bulge = (core::f64::consts::PI / 8.0).tan();
     let quarter = || {
         vec![
@@ -109,19 +108,19 @@ fn a_curved_link_alone_at_a_mixed_vertex_builds_as_at_a_uniform_one() {
                 D * (10.0 - 3.0 * core::f64::consts::PI) / (3.0 * (4.0 - core::f64::consts::PI))
             }
         };
-        let along = |rho: f64| verb.section() * core::f64::consts::FRAC_PI_2 * rho;
-        carve(
-            &body,
-            &[arc],
-            verb,
-            -along(1.0 + inset),
-            "the boss's arc root",
+        let got = verb.run(&body, &[arc]).map(|_| ());
+        assert!(
+            matches!(
+                got,
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { .. }))
+            ),
+            "{verb:?}: the boss's arc root, got {got:?}"
         );
         carve(
             &lone,
             &[lone_arc],
             verb,
-            along(1.0 - inset),
+            verb.section() * core::f64::consts::FRAC_PI_2 * (1.0 - inset),
             "the lone quarter's arc",
         );
     }

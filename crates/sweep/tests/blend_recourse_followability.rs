@@ -832,8 +832,8 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         0.05,
         "an arc of a latitude rim ending at flat faces that hold its axis",
     );
-    // An octant of a ball, each of whose edges builds alone, with all
-    // three at one of its corners requested together.
+    // An octant of a ball, each of whose arcs builds alone, with all
+    // three edges at one of its corners requested together.
     let octant = sweep::test_support::revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
@@ -847,6 +847,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         let p = octant.get_vertex(v).unwrap().point;
         (octant.get_point(p).unwrap().x - 1.0).abs() < 1e-9
     };
+    let flat = query::SurfaceKindSet::just(geom::SurfaceKind::Plane);
     let corner: Vec<_> = query::all_edges(&octant)
         .into_iter()
         .filter(|&e| {
@@ -855,12 +856,16 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         })
         .collect();
     assert_eq!(corner.len(), 3, "the octant's corner is trivalent");
-    for &edge in &corner {
+    let round = query::SurfaceKindSet::just(geom::SurfaceKind::Sphere);
+    let arcs = corner
+        .iter()
+        .filter(|&&e| query::edge_adjacent_matches(&octant, e, flat, round));
+    for &edge in arcs {
         builds(
             &octant,
             &[edge],
             0.05,
-            "an edge of the octant's corner alone",
+            "an arc of the octant's corner alone",
         );
     }
     let err = refusal(

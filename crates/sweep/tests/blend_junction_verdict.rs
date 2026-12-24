@@ -146,10 +146,10 @@ fn a_band_crossing_a_period_cut_carries_on_as_one_face() {
     let on_circle = |p: Point3<f64>, q: Point3<f64>| {
         near(p.x * p.x + p.y * p.y, 1.0) && near(q.x * q.x + q.y * q.y, 1.0)
     };
-    // A wedge out of the post, its walls through the axis, at whose ends
-    // the band is cut off.
+    // A wedge out of the post's upper half, its walls through the axis,
+    // which cut the band off.
     let slice = extruded(
-        SketchPlane::xy(),
+        SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.5)),
         vec![ProfileLoop::polygon([
             Point2::new(0.0, 0.0),
             Point2::new(2.0, -0.5),

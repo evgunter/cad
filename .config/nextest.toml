@@ -3054,8 +3054,29 @@ failure-output = "immediate-final"
 # A row PR 10519 edits, timed by its gate (hosted runner, alone, on the
 # bar's scale):
 #    0.27 s  topo boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal
+# A partial revolve's open rims, and the rows that pinned their refusal (this
+# box, dev, alone):
+#   23.64 s  sweep::all blend_partial_revolve_rims::a_partial_revolves_rim_fillets_at_interval
+#   18.93 s  sweep::all blend_partial_revolve_rims::a_partial_revolves_rim_fillets_to_its_share_of_the_full_revolve
+#    8.67 s  sweep::all blend_partial_revolve_rims::a_partial_revolves_rims_fillet_together
+#    4.26 s  sweep::all blend_partial_revolve_rims::a_partial_revolves_rim_chamfers_to_its_share_of_the_full_revolve
+#    3.12 s  sweep::all blend_partial_revolve_rims::half_a_revolves_rims_blend_with_both_cut_faces_in_one_plane
+#    2.87 s  sweep::all blend_partial_revolve_rims::a_partial_revolves_plane_and_cylinder_rims_move_pappuss_volume
+#    2.11 s  sweep::all blend_partial_revolve_rims::a_pocket_in_the_cut_face_refuses_only_where_the_band_runs_out
+#    1.87 s  sweep::all review_verbs_rim_lever_probes::the_554_pair_agrees_across_a_randomized_dihedral
+#    1.07 s  sweep::all blend_partial_revolve_rims::each_arc_of_an_octant_rolls_alone
+#    0.80 s  sweep::all band_mixed_corner::a_mixed_corner_the_carve_does_not_build_refuses_typed
+#    0.68 s  sweep::all band_mixed_vertex::a_curved_link_alone_at_a_mixed_vertex_ends_as_a_straight_one_does
+#    0.66 s  sweep::all verbs_rim_closed_lever::full_and_partial_revolve_decide_the_same_honest_dihedral
+#    0.60 s  sweep::all review_fillet_e2_probes::an_open_plane_sphere_arc_and_a_plane_cylinder_rim_carve
+#    0.59 s  sweep::all blend_partial_revolve_rims::a_pie_pockets_floor_arc_blends_into_its_walls
+#    0.51 s  sweep::all verbs_arms1_r1_probes::the_partial_zone_rolls_its_latitudes_and_refuses_its_meridians
+#    0.48 s  sweep::all blend_partial_revolve_rims::a_run_ending_on_an_arc_is_cut_off_through_the_arcs_axis
+#    0.44 s  sweep::all blend_partial_revolve_rims::a_half_discs_arc_blends_cut_off_in_its_diameters_wall
+#    0.36 s  sweep::all verbs_rim_r1_probes::a_near_full_period_open_arc_decides_its_sign_at_the_honest_lever
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=blend_partial_revolve_rims::a_partial_revolves_rim_fillets_at_interval) | test(=blend_partial_revolve_rims::a_partial_revolves_rim_fillets_to_its_share_of_the_full_revolve) | test(=blend_partial_revolve_rims::a_partial_revolves_rims_fillet_together) | test(=blend_partial_revolve_rims::a_partial_revolves_rim_chamfers_to_its_share_of_the_full_revolve) | test(=blend_partial_revolve_rims::half_a_revolves_rims_blend_with_both_cut_faces_in_one_plane) | test(=blend_partial_revolve_rims::a_partial_revolves_plane_and_cylinder_rims_move_pappuss_volume) | test(=blend_partial_revolve_rims::a_pocket_in_the_cut_face_refuses_only_where_the_band_runs_out) | test(=review_verbs_rim_lever_probes::the_554_pair_agrees_across_a_randomized_dihedral) | test(=blend_partial_revolve_rims::each_arc_of_an_octant_rolls_alone) | test(=band_mixed_corner::a_mixed_corner_the_carve_does_not_build_refuses_typed) | test(=band_mixed_vertex::a_curved_link_alone_at_a_mixed_vertex_ends_as_a_straight_one_does) | test(=verbs_rim_closed_lever::full_and_partial_revolve_decide_the_same_honest_dihedral) | test(=review_fillet_e2_probes::an_open_plane_sphere_arc_and_a_plane_cylinder_rim_carve) | test(=blend_partial_revolve_rims::a_pie_pockets_floor_arc_blends_into_its_walls) | test(=verbs_arms1_r1_probes::the_partial_zone_rolls_its_latitudes_and_refuses_its_meridians) | test(=blend_partial_revolve_rims::a_run_ending_on_an_arc_is_cut_off_through_the_arcs_axis) | test(=blend_partial_revolve_rims::a_half_discs_arc_blends_cut_off_in_its_diameters_wall) | test(=verbs_rim_r1_probes::a_near_full_period_open_arc_decides_its_sign_at_the_honest_lever))) |
   (binary_id(topo) & test(=chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate)) |
   (binary_id(geom-brep::all) & test(=analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars)) |
   (binary_id(geom-brep::all) & test(=implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs)) |

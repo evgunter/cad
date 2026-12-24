@@ -19,9 +19,6 @@
 //!   with a ZERO quadrature pad — red if the band is not the exact
 //!   torus the derivation assumes, or if any face leaves the
 //!   closed-form inventory.
-//! - **The differential pair**: the SAME profile revolved partially
-//!   leaves the rim an open plane–sphere arc, which refuses through its
-//!   own gate — red if the annulus path ever widens to open chains.
 //! - **The naming totality** — every output entity of the annulus band
 //!   is a recorded mint or a survivor, and every retirement names a
 //!   SOURCE key (the conditional dead-edge push's only evidence).
@@ -315,47 +312,3 @@ fn the_filleted_dome_matches_its_closed_form_volume_with_no_quadrature_pad() {
     );
 }
 
-/// **The differential pair.** The same profile revolved PARTIALLY
-/// leaves the equator an open plane–sphere arc; the annulus band is a
-/// closed-rim construction and that request refuses through its own
-/// gate, unchanged.
-#[test]
-fn the_partial_revolve_of_the_same_profile_still_refuses() {
-    let body = revolved(dome_profile(1.0), Revolution::Partial(2.0));
-    let arcs: Vec<EdgeKey> = body
-        .edges()
-        .map(|(k, _)| k)
-        .filter(|k| {
-            let e = body.get_edge(*k).unwrap();
-            let (start, end) = body.edge_vertices(*k).unwrap();
-            if start == end {
-                return false;
-            }
-            let surf = |he| {
-                let l = body.get_half_edge(he).unwrap().parent_loop;
-                let f = body.get_loop(l).unwrap().face;
-                body.face_surface(f).unwrap().clone()
-            };
-            let (a, b) = (surf(e.he_plus), surf(e.he_minus));
-            let ps = |x: &Surface<f64>, y: &Surface<f64>| {
-                matches!(x, Surface::Plane { .. }) && matches!(y, Surface::Sphere { .. })
-            };
-            ps(&a, &b) || ps(&b, &a)
-        })
-        .collect();
-    assert!(
-        !arcs.is_empty(),
-        "the partial revolve leaves open plane–sphere arcs"
-    );
-    match fillet_edges(
-        &sweep::test_support::at_rest(&body, tol()),
-        &arcs[..1],
-        0.05,
-        tol(),
-    )
-    .map_err(|r| r.error)
-    {
-        Err(BlendError::UnsupportedChain { .. } | BlendError::UnbuiltEnd(_)) => {}
-        other => panic!("expected the open plane–sphere arc's own refusal, got {other:?}"),
-    }
-}
