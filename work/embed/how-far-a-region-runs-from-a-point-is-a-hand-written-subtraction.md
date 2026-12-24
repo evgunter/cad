@@ -49,7 +49,7 @@ not the arc's own length. That is the form it is stored in
 
 **Measured (2026-12-24).**
 
-- `Chord::curved`, against PR 10420's reading: the row's 24 cases take the same
+- `Chord::curved`, against PR 10420's reading: the row's six curves, each at four distances out, take the same
   cuts. Of 2,898 random pairs, half of them an edge against its own curve run on
   past a gap, 2,893 take the same cuts, 2 fewer and 1 one more, and 2 fall short
   of PR 10420's low end, ten thousand units out with the edges under a nanometre
