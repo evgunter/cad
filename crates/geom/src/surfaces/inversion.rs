@@ -77,6 +77,10 @@ use crate::surfaces::{NurbsSurface, SurfaceProjection, SurfaceProjectionRun, Sur
 /// The most halvings of a knot-span cell, both directions together
 /// (D9). Each cut goes across the direction the cell runs farther
 /// along.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a cell that deep is answered by Newton alone, as one at
+/// [`INVERT_FLOOR`] is.
 pub const INVERT_DEPTH: u32 = 64;
 
 /// The most cells one inversion keeps (D9): the blocks and cells that
@@ -92,6 +96,10 @@ pub const INVERT_SAME_FOOT: f64 = 1e-9;
 
 /// The share of the radius a cell that is not proved is cut down to in
 /// space before Newton alone answers it (module docs, D9).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a cell cut finer may be proved, so the share can move which feet are
+/// found, and a wall's image is entered at one of them.
 pub const INVERT_FLOOR: f64 = 1.0 / 1024.0;
 
 /// Every foot of a point on a surface within a radius

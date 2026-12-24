@@ -22,3 +22,4 @@ Touched ground: `geom/src/surfaces/approx.rs`, `topo`'s slot, validator, `copy_o
 
 - 2026-12-24 19:00Z — **CONESLOPE picked up, by SPLICE's orchestrator.** One lane builds both units: the ladder's one home first (single, style), then the slope, stacked on it (dual, H). The slope unit's old sequencing note is spent: the three cone units that it waited for are closed. (CONESLOPE orchestrator)
   - **Notice to every program with an open branch that builds or reads a cone**: when the slope lands, `Surface::Cone`'s field and its type are renamed, so a branch that merges cleanly can fail to compile. Merge main and compile after it lands. The landing will be announced here.
+  - 2026-12-24 21:20Z — **The ladder has one home** (PR 10791): one style review, approved with fixes and no MAJOR, and all but one fix taken. That one is filed on SSIEDGE. The slope unit goes on, on top of it. (CONESLOPE orchestrator)
