@@ -10265,7 +10265,10 @@ mod wiring_rows {
         use super::ClearanceLaneOf as _;
         use crate::injective::kept::rows::taken_by;
         let tol = geom_core::Tol::witness();
-        let built = crate::tongue_rows::at_f64::rows::the_tongue(0.01, 0.1, 0.0, 1.0);
+        let built = {
+            use crate::revolved_notch_bodies::at_f64::rows::{POSES, clear, the_revolved_notch};
+            the_revolved_notch(clear(), POSES[0])
+        };
         let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
         let lane = ClearanceLane::<f64>::certified();
         let side = super::Side {

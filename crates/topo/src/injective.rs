@@ -23672,6 +23672,9 @@ fn first_order(
             arm: CertificateArm::Departure,
         });
     }
+    if two && let Some(read) = flat_walls_part(x, y, near, band) {
+        return read;
+    }
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let (px, py) = match kept {
         Some([kx, ky]) => (
@@ -23814,40 +23817,6 @@ fn first_order(
             return Outcome::Certified {
                 corner: corner(&pieces),
             };
-        }
-    }
-    // A flat wall off the other face's plane, at its vertices: presented or
-    // not, and whatever the cell.
-    if two
-        && creased
-        && let &[(ix, iy)] = near.edges.as_slice()
-    {
-        for (sep, wall, edge) in [(x, y, iy), (y, x, ix)] {
-            if std::env::var("MUT").is_ok_and(|m| m == "off") {
-                continue;
-            }
-            let Some(psi) = implicit_of(sep, band).map(Psi::Carrier) else {
-                continue;
-            };
-            let Some(Departs::At(side, rate)) =
-                wall_at_its_vertices(sep, wall, edge, near, &psi, band)
-            else {
-                continue;
-            };
-            if !parts([rate], &psi, extent, band) {
-                continue;
-            }
-            match held_to_turns(&classes, |_| true, &psi, sep, side) {
-                Ok(()) => return Outcome::Certified { corner: false },
-                Err(Held::Contradicted(edge)) => {
-                    return Outcome::Refuse(EngineRefusal::TurnContradicted {
-                        a: x.face,
-                        b: y.face,
-                        edge,
-                    });
-                }
-                Err(Held::Unread) => {}
-            }
         }
     }
     // A corner of a straight angle or more, at a vertex shared alone, in
@@ -24553,6 +24522,54 @@ enum Held {
     Unread,
 }
 
+/// **Two flat faces near one shared crease, parted whole**: either face
+/// signed off the other's plane at its vertices ([`wall_at_its_vertices`]),
+/// its departure held to the band over the pair's extent ([`parts`]) and its
+/// side to tier 3's turn at the edge ([`held_to_turns`]). `None` where neither
+/// is, and the cells are then read.
+///
+/// It is asked before either face is presented, and reads neither cell but for
+/// what the pair is near there. Two faces that share the one edge and nothing
+/// else are near no more than that in their first cells, so they are asked
+/// once; a pair that shares more is asked where its cells have left the rest.
+fn flat_walls_part(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Option<Outcome> {
+    let &[(ix, iy)] = near.edges.as_slice() else {
+        return None;
+    };
+    if std::env::var("MUT").is_ok_and(|m| m == "off") {
+        return None;
+    }
+    let edge = x.boundary.edges.get(ix)?.key;
+    let class = class_of(x, edge);
+    if !matches!(class, None | Some(crate::EdgeClass::Crease(_))) {
+        return None;
+    }
+    let extent = extent_of(x, y, near);
+    [(x, y, iy), (y, x, ix)]
+        .into_iter()
+        .find_map(|(sep, wall, i)| {
+            let psi = Psi::Carrier(implicit_of(sep, band)?);
+            let Departs::At(side, rate) = wall_at_its_vertices(sep, wall, i, near, &psi, band)?
+            else {
+                return None;
+            };
+            if !parts([rate], &psi, extent, band) {
+                return None;
+            }
+            match held_to_turns(&[(edge, class)], |_| true, &psi, sep, side) {
+                Ok(()) => Some(Outcome::Certified { corner: false }),
+                Err(Held::Contradicted(edge)) => {
+                    Some(Outcome::Refuse(EngineRefusal::TurnContradicted {
+                        a: x.face,
+                        b: y.face,
+                        edge,
+                    }))
+                }
+                Err(Held::Unread) => None,
+            }
+        })
+}
+
 /// **A flat wall signed by its partner's plane at its vertices**: `wall`, a
 /// plane face whose every edge is a line, against the plane `psi` of the face
 /// `sep`, where the pair's one shared edge near the cell is the wall's `edge`
@@ -24571,10 +24588,21 @@ enum Held {
 ///   past the band.
 ///
 /// A point of the hull off the segment between the two ends has a share of
-/// another vertex, so it stands on that side too, and the wall meets the
-/// plane, to that concession, on the shared edge alone. Its departure is one
-/// sine at every point, the two planes' own, which the caller holds to the
-/// band over the pair's extent ([`parts`]).
+/// another vertex, so were the ends on the plane it would stand on that side
+/// too, and the wall meet the plane on the shared edge alone.
+///
+/// **What ε at the two ends leaves.** The part of the wall on the plane's
+/// other side is made of pieces, `psi` lowest on each at a vertex, so each
+/// holds an end of the shared edge. It runs out along the wall's edges at that
+/// end to where `psi` reaches zero, `ε` over the sine such an edge leaves the
+/// plane at, and between them no farther. That is the module's own grant ("A
+/// corner at a listed vertex"): two faces may meet unread no farther than ε
+/// over the lesser departure sine from a corner. So the departure read here is
+/// the least sine the wall leaves the plane at: the two planes' own, and that
+/// of each edge that ends at an end of the shared one and is not it. The
+/// caller holds it to the band over the pair's extent ([`parts`]), as it does
+/// the axes of a corner presented there: an edge that leaves the end all but
+/// along the shared edge's line refuses.
 ///
 /// **Why beside [`sign_on`].** That reads the wall as it is presented in the
 /// cell, and a wall far smaller than the cell may be presented by nothing. One
@@ -24612,21 +24640,31 @@ fn wall_at_its_vertices(
     if !(held(sep) && held(wall)) && !std::env::var("MUT").is_ok_and(|m| m == "held") {
         return None;
     }
-    let mut side = None;
-    for v in b.edges.iter().flat_map(|r| r.ends) {
-        if ends.contains(&v) {
-            continue;
-        }
+    let value = |v: VertexKey| {
         let at = plane_point(frame, *b.vertices.get(&v)?, [None; 2]);
-        let read = psi.value(wall.surface.eval(at.x, at.y))?;
-        let read = interval_sign_as(read, InjectiveRead::DepartureSide, band)
-            .filter(|&s| s != Sign::Zero)?;
-        if *side.get_or_insert(read) != read && !std::env::var("MUT").is_ok_and(|m| m == "side") {
-            return None;
+        let at = wall.surface.eval(at.x, at.y);
+        Some((at, psi.value(at)?))
+    };
+    let mut side = None;
+    let mut least = on.axis().cross(frame.axis()).norm();
+    for r in &b.edges {
+        for (v, from) in [(r.ends[0], r.ends[1]), (r.ends[1], r.ends[0])] {
+            if ends.contains(&v) {
+                continue;
+            }
+            let (at, off) = value(v)?;
+            let read = interval_sign_as(off, InjectiveRead::DepartureSide, band)
+                .filter(|&s| s != Sign::Zero)?;
+            if *side.get_or_insert(read) != read && !std::env::var("MUT").is_ok_and(|m| m == "side")
+            {
+                return None;
+            }
+            if ends.contains(&from) && !std::env::var("MUT").is_ok_and(|m| m == "reach") {
+                least = least.min(off.abs() / (at - value(from)?.0).norm());
+            }
         }
     }
-    let sine = on.axis().cross(frame.axis()).norm();
-    let Departs::At(_, sine) = departing(sine)? else {
+    let Departs::At(_, sine) = departing(least)? else {
         return None;
     };
     Some(Departs::At(side?, sine))
@@ -36276,102 +36314,233 @@ mod presentation_rows {
         }
     }
 
-    /// **A flat wall is signed off its partner's plane at its vertices**
-    /// ([`wall_at_its_vertices`]): a dovetail standing square on the edge
-    /// from `(3, −2)` to `(4, −2)` of a square, and the same dented at a far
-    /// vertex, each read whole on the one side with a sine of 1. Not read:
-    /// - with a far vertex on the partner's plane, and `1.1ε` across it;
-    /// - where tier 3 holds no reading of a shared vertex on that plane, as
-    ///   where it stands past ε off it;
+    /// The square on the edge from `(3, −2)` to `(4, −2)` in the plane `z = 0`,
+    /// its vertices 1 and 2 `held` on its plane by tier 3.
+    fn floor_at_an_edge(held: &[u64]) -> (Surface<Interval>, Boundary) {
+        let (plane, mut b) = polygon_face(&[(3.0, -2.0), (4.0, -2.0), (4.0, -1.0), (3.0, -1.0)]);
+        b.facts = Some(facts_at_the_edge(held));
+        (plane, b)
+    }
+
+    fn facts_at_the_edge(held: &[u64]) -> Facts {
+        Facts {
+            vertices_on_plane: held.iter().map(|&k| (vertex(k), None)).collect(),
+            edge_runs: BTreeMap::from([(edge(1), geom_core::predicate::fixture_lever(iv0(1.0)))]),
+            ..Facts::default()
+        }
+    }
+
+    /// A wall on that edge, in the plane through it leaning to `(cos, sin)`
+    /// of `lean` over the floor, on the square's side: the polygon from the
+    /// edge through `far`, each point as far along the edge and up the wall.
+    fn wall_at_an_edge(lean: f64, far: &[(f64, f64)]) -> (Surface<Interval>, Boundary) {
+        let mut pts = vec![(3.0, 0.0), (4.0, 0.0)];
+        pts.extend(far);
+        let n = pts.len();
+        let of = |i: usize| if i < 2 { i as u64 + 1 } else { i as u64 + 11 };
+        let sides: Vec<Seg> = (0..n)
+            .map(|i| {
+                let j = (i + 1) % n;
+                let key = if i == 0 { 1 } else { i as u64 + 30 };
+                (key, pts[i], pts[j], [of(i), of(j)])
+            })
+            .collect();
+        let up = [0.0, lean.cos(), lean.sin()];
+        let (plane, mut b) = faced([0.0, -2.0, 0.0], [1.0, 0.0, 0.0], up, &sides);
+        b.walk = Some(Walk::ringless((0..n).map(|i| (i, true)).collect()));
+        b.facts = Some(facts_at_the_edge(&[1, 2]));
+        for (i, &(x, h)) in pts.iter().enumerate() {
+            let p = Point3::new(iv0(x), iv0(-2.0 + h * up[1]), iv0(h * up[2]));
+            b.vertices.insert(vertex(of(i)), p);
+        }
+        (plane, b)
+    }
+
+    /// What two faces are read as ([`flat_walls_part`]) near their shared
+    /// edge 1 and the vertices `near`, each face first.
+    fn walls_read(
+        f: &(Surface<Interval>, Boundary),
+        g: &(Surface<Interval>, Boundary),
+        near: &[u64],
+    ) -> [bool; 2] {
+        let local = holding(&[0], &[1, 2]);
+        let cell = ((1.0, 6.0), (-3.0, 3.0));
+        let (x, y) = (
+            cell_keyed(1, f, &local, cell.0, cell.1),
+            cell_keyed(2, g, &local, cell.0, cell.1),
+        );
+        let near = Near {
+            edges: vec![(0, 0)],
+            vertices: near.iter().map(|&k| vertex(k)).collect(),
+        };
+        [(&x, &y), (&y, &x)].map(|(x, y)| {
+            matches!(
+                flat_walls_part(x, y, &near, band()),
+                Some(Outcome::Certified { .. })
+            )
+        })
+    }
+
+    /// **Two flat faces on one shared edge are parted at one's vertices**
+    /// ([`flat_walls_part`]), whichever comes first: a dovetail standing on
+    /// the edge of a square, square to it, leaning over it and away from it,
+    /// and the same dented at a far vertex, whose hull is what is read.
+    /// Not read, either order:
+    /// - a wall with a far vertex on the square's plane, `3ε` off it inside
+    ///   the band, or `1.1ε` across it, and the square with one so off the
+    ///   wall's;
+    /// - where tier 3 holds one shared vertex on no plane, as where it stands
+    ///   past ε off it;
     /// - near a second shared vertex.
     ///
     /// Red where a shared vertex is taken to be on the plane unheld, or a
-    /// vertex on the plane or over it is taken to be off it.
+    /// vertex on the plane, in band of it or over it to be off it.
     #[test]
-    fn a_flat_wall_is_signed_off_its_partners_plane_at_its_vertices() {
-        let eps = Tol::witness().eps();
-        let square = |held: &[u64]| {
-            let (plane, mut b) =
-                polygon_face(&[(3.0, -2.0), (4.0, -2.0), (4.0, -1.0), (3.0, -1.0)]);
-            b.facts = Some(Facts {
-                vertices_on_plane: held.iter().map(|&k| (vertex(k), None)).collect(),
-                ..Facts::default()
-            });
-            (plane, b)
-        };
-        // The dovetail in the plane `y = −2`, its height the chart's own.
-        let wall = |far: (f64, f64)| {
-            let pts = [(3.0, 0.0), (4.0, 0.0), far, (2.0, 1.0)];
-            let sides: Vec<Seg> = [(1, 0, 1), (32, 1, 2), (33, 2, 3), (34, 3, 0)]
-                .map(|(key, i, j)| {
-                    let of = |i: usize| [1, 2, 13, 14][i];
-                    (key, pts[i], pts[j], [of(i), of(j)])
-                })
-                .to_vec();
-            let (plane, mut b) = faced([0.0, -2.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], &sides);
-            b.walk = Some(Walk::ringless((0..4).map(|i| (i, true)).collect()));
-            b.facts = Some(Facts {
-                vertices_on_plane: [1, 2].map(|k| (vertex(k), None)).into(),
-                ..Facts::default()
-            });
-            for (k, (x, z)) in [1, 2, 13, 14].into_iter().zip(pts) {
-                b.vertices
-                    .insert(vertex(k), Point3::new(iv0(x), iv0(-2.0), iv0(z)));
+    fn two_flat_faces_on_one_edge_are_parted_at_ones_vertices() {
+        let dovetail = [(5.0, 1.0), (2.0, 1.0)];
+        let floor = floor_at_an_edge(&[1, 2]);
+        for lean in [0.1, core::f64::consts::FRAC_PI_2, 3.0] {
+            for far in [&dovetail[..], &[(3.5, 0.5), (2.0, 1.0)]] {
+                let read = walls_read(&floor, &wall_at_an_edge(lean, far), &[1, 2]);
+                assert_eq!(read, [true; 2], "leaning {lean}, {far:?}");
             }
-            (plane, b)
-        };
-        let local = holding(&[0, 1, 2, 3], &[1, 2]);
-        let cell = ((1.0, 6.0), (-3.0, 3.0));
-        for (what, far, held, near, reads) in [
-            ("square on it", (5.0, 1.0), &[1, 2][..], &[1, 2][..], true),
-            ("dented", (3.5, 0.5), &[1, 2], &[1, 2], true),
-            (
-                "a far vertex on the plane",
-                (5.0, 0.0),
-                &[1, 2],
-                &[1, 2],
-                false,
-            ),
-            (
-                "a far vertex across it",
-                (5.0, -1.1 * eps),
-                &[1, 2],
-                &[1, 2],
-                false,
-            ),
-            (
-                "a shared vertex not held on it",
-                (5.0, 1.0),
-                &[1],
-                &[1, 2],
-                false,
-            ),
-            (
-                "a second shared vertex",
-                (5.0, 1.0),
-                &[1, 2, 13],
-                &[1, 2, 13],
-                false,
-            ),
-        ] {
-            let (square, wall) = (square(held), wall(far));
-            let (x, y) = (
-                cell_keyed(1, &square, &local, cell.0, cell.1),
-                cell_keyed(2, &wall, &local, cell.0, cell.1),
-            );
-            let near = Near {
-                edges: vec![(0, 0)],
-                vertices: near.iter().map(|&k| vertex(k)).collect(),
+        }
+        let square_on = wall_at_an_edge(core::f64::consts::FRAC_PI_2, &dovetail);
+        assert_eq!(
+            walls_read(&floor_at_an_edge(&[1]), &square_on, &[1, 2]),
+            [false; 2]
+        );
+        assert_eq!(walls_read(&floor, &square_on, &[1, 2, 13]), [false; 2]);
+        // Bent at the edge: the far part of each face crosses the other's
+        // plane, so neither signs the other.
+        let eps = Tol::witness().eps();
+        for h in [0.0, 3.0 * eps, -1.1 * eps] {
+            let bent = |mut f: (Surface<Interval>, Boundary)| {
+                let v = f.1.edges[2].ends[0];
+                f.1.vertices
+                    .insert(v, Point3::new(iv0(5.0), iv0(-2.0 + h), iv0(h)));
+                f
             };
-            let psi = Psi::Carrier(implicit_of(&x, band()).expect("a plane"));
-            let read = wall_at_its_vertices(&x, &y, 0, &near, &psi, band());
-            let square_on = matches!(read, Some(Departs::At(_, s)) if (mid(s) - 1.0).abs() < 1e-12);
+            let faces = [
+                bent(floor_at_an_edge(&[1, 2])),
+                bent(wall_at_an_edge(core::f64::consts::FRAC_PI_2, &dovetail)),
+            ];
             assert_eq!(
-                (read.is_some(), square_on),
-                (reads, reads),
-                "{what}: {read:?}"
+                walls_read(&faces[0], &faces[1], &[1, 2]),
+                [false; 2],
+                "{h:e} off"
             );
         }
+    }
+
+    /// **Two flat faces that meet past the end of their shared edge are not
+    /// certified**: a floor and a wall square to each other, each with an edge
+    /// that leaves the shared one's end all but along its line, to two bands off
+    /// the other's plane 4 m on. Each face's vertex at that end stands `0.9ε`
+    /// past the other's plane, as tier 3 lets it, so both hold the planes' common
+    /// line on for some 0.17 m past the end. With either face's edge leaving
+    /// square, it leaves the line there, and the pair is certified. Red where
+    /// a face's departure is read off the two planes' angle alone.
+    #[test]
+    fn two_flat_faces_that_meet_past_their_shared_edges_end_are_not_certified() {
+        let tol = Tol::witness();
+        let rise = 2.0 * tol.k() * tol.eps();
+        let dip = 0.9 * tol.eps();
+        let at_the_end = |mut f: (Surface<Interval>, Boundary), y: f64, z: f64| {
+            f.1.vertices
+                .insert(vertex(2), Point3::new(iv0(4.0), iv0(-2.0 + y), iv0(z)));
+            f
+        };
+        let floor = |far: &[(f64, f64)]| {
+            let far: Vec<_> = far.iter().map(|&(x, h)| (x, h - 2.0)).collect();
+            let mut pts = vec![(3.0, -2.0), (4.0, -2.0)];
+            pts.extend(far);
+            let (plane, mut b) = polygon_face(&pts);
+            b.facts = Some(facts_at_the_edge(&[1, 2]));
+            at_the_end((plane, b), -dip, 0.0)
+        };
+        let wall = |far: &[(f64, f64)]| {
+            at_the_end(
+                wall_at_an_edge(core::f64::consts::FRAC_PI_2, far),
+                0.0,
+                -dip,
+            )
+        };
+        let shallow = [(8.0, rise), (8.0, 1.0), (3.0, 1.0)];
+        let square = [(4.0, 1.0), (3.0, 1.0)];
+        // Where the shallow edge crosses the other face's plane.
+        let past = 4.0 * dip / (rise + dip);
+        assert!(
+            (0.16..0.18).contains(&past),
+            "they meet {past} m past the end"
+        );
+        for (f, w, reads) in [
+            (&shallow[..], &shallow[..], false),
+            (&square, &shallow, true),
+            (&shallow, &square, true),
+        ] {
+            let read = walls_read(&floor(f), &wall(w), &[1, 2]);
+            assert_eq!(read, [reads; 2], "{f:?} against {w:?}");
+        }
+    }
+
+    /// **Two flat faces folded on each other over their edge are not
+    /// certified**, nor half of ε and 3 ε apart a metre from it, inside the
+    /// band; a hundred bands apart they are. Red where a side is read with
+    /// no departure held to the band.
+    #[test]
+    fn two_flat_faces_folded_over_their_edge_are_not_certified() {
+        let tol = Tol::witness();
+        let floor = floor_at_an_edge(&[1, 2]);
+        for (lean, clear) in [
+            (0.0, false),
+            (0.5 * tol.eps(), false),
+            (3.0 * tol.eps(), false),
+            (100.0 * tol.k() * tol.eps(), true),
+        ] {
+            let wall = wall_at_an_edge(lean, &[(5.0, 1.0), (2.0, 1.0)]);
+            assert_eq!(
+                walls_read(&floor, &wall, &[1, 2]),
+                [clear; 2],
+                "{lean:e} apart"
+            );
+        }
+    }
+
+    /// **A face with an arc is not read at its vertices**: a half disc on the
+    /// shared edge, its one arc bulging through the other's plane though its
+    /// other vertex stands clear of it. Red where the arc's face is taken to
+    /// lie in its vertices' hull.
+    #[test]
+    fn a_flat_face_with_an_arc_is_not_read_at_its_vertices() {
+        let square = wall_at_an_edge(core::f64::consts::FRAC_PI_2, &[(4.0, 1.0), (3.0, 1.0)]);
+        let mut bulging = floor_at_an_edge(&[1, 2]);
+        assert_eq!(walls_read(&bulging, &square, &[1, 2]), [true; 2]);
+        // From `(4, −2)` to `(4, −1)`, three quarters round a circle that
+        // dips to `y = −2.2`, past the wall's plane.
+        let toward = Vec3::new(
+            iv0(-core::f64::consts::FRAC_1_SQRT_2),
+            iv0(-core::f64::consts::FRAC_1_SQRT_2),
+            iv0(0.0),
+        );
+        let circle = Curve3::circle(
+            Point3::new(iv0(4.5), iv0(-1.5), iv0(0.0)),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+            geom_core::Size::fixture(iv0(core::f64::consts::FRAC_1_SQRT_2)),
+            toward,
+        );
+        bulging.1.edges[1].arc = Some(geom_brep::RunEdge::new(
+            circle,
+            (iv0(0.0), iv0(1.5 * core::f64::consts::PI)),
+        ));
+        // The wall reaches below the floor, so only the floor could sign.
+        let tipped = wall_at_an_edge(
+            core::f64::consts::FRAC_PI_2,
+            &[(5.0, -1.0), (5.0, 1.0), (2.0, 1.0)],
+        );
+        assert_eq!(walls_read(&bulging, &tipped, &[1, 2]), [false; 2]);
+        let straight = floor_at_an_edge(&[1, 2]);
+        assert_eq!(walls_read(&straight, &tipped, &[1, 2]), [true; 2]);
     }
 
     /// **A cell holding part of a dented face is never read `Vacuous`**: a

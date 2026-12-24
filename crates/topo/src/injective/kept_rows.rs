@@ -113,7 +113,10 @@ pub(in super::super) fn words(of: &Result<Presentation<'_>, Unpresented>) -> Str
 fn a_question_presents_a_cell_once_for_the_pairs_that_read_it_again() {
     use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     let tol = geom_core::Tol::witness();
-    let built = crate::tongue_rows::at_f64::rows::the_tongue(0.01, 0.1, 0.0, 1.0);
+    let built = {
+        use crate::revolved_notch_bodies::at_f64::rows::{POSES, clear, the_revolved_notch};
+        the_revolved_notch(clear(), POSES[0])
+    };
     let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
     let faces = built.body.faces().map(|(k, _)| k).collect();
     let band = geom_core::Band::linear(tol).expect("the witness band");
