@@ -1174,7 +1174,7 @@ const SPAN_STEPS: u32 = 8;
 /// and its section is refused as the value's answer
 /// ([`ValueAnswer::GeneralRung`]).
 fn section_marched<T: geom::StoresFoot>(
-    march: impl geom_brep::SsiLaneOf<T>,
+    march: Option<impl geom_brep::SsiLaneOf<T>>,
     (new, held): (&Surface<T>, &Surface<T>),
     (old, span): (&Curve3<T>, (T, T)),
     region: &geom_brep::Reach<T>,
@@ -1184,14 +1184,14 @@ fn section_marched<T: geom::StoresFoot>(
     if !geom_brep::is_analytic(new) || !geom_brep::is_analytic(held) {
         return Ok(Err(unserved()));
     }
-    let read = geom_brep::pair_section(new, held, Some(region.ball()), Some(march), band);
+    let read = geom_brep::pair_section(new, held, Some(region.ball()), march, band);
     let section = match read {
         Ok(geom_brep::SectionRead::Built(section)) => section,
         Ok(geom_brep::SectionRead::Elsewhere(_)) => return Ok(Err(unserved())),
         Err(geom_brep::SectionError::Escalated(source)) => return Err(source),
         Err(e) => return Ok(Err(SectionVerdict::Closed(e))),
     };
-    let carried = match section.carry(Some(march), band) {
+    let carried = match section.carry(march, band) {
         Ok(carried) => carried,
         Err(geom_brep::CarryError::Escalated(source)) => return Err(source),
         Err(e) => return Ok(Err(SectionVerdict::Carry(e))),
@@ -1201,6 +1201,7 @@ fn section_marched<T: geom::StoresFoot>(
     let mut picked: Option<(usize, bool)> = None;
     for k in 1..4 {
         let at = old.ders1(span.0 + quarter * T::integer(k));
+        // question-mark: not-a-search — every quarter point must pick alike.
         let here = match continuing_at(components, (new, held), at, band)? {
             Ok(here) => here,
             Err(verdict) => return Ok(Err(verdict)),
@@ -1285,6 +1286,7 @@ fn continuing_at<T: geom::StoresFoot>(
         let back = its_back != old_back;
         let cosine = along(if back { -tangent } else { tangent }, d);
         // Decided against the old edge, it is a crossing beside it.
+        // question-mark: not-a-search — every component's sense is needed.
         if decide("offset_section_sense", Margin::of(cosine), band)? == Sign::Negative {
             continue;
         }
@@ -1375,7 +1377,7 @@ fn feet_of_span<T: geom::StoresFoot>(
     let start = foot(t0);
     let mut last = start;
     for k in 1..=SPAN_STEPS {
-        let t = t0 + (t1 - t0) * (T::from_f64(f64::from(k)) / T::from_f64(f64::from(SPAN_STEPS)));
+        let t = t0 + (t1 - t0) * T::share(geom_core::Share::of(k, SPAN_STEPS));
         let at = foot(t);
         last = match c.period() {
             Some(turn) => turn.near(at, last),
@@ -1489,7 +1491,7 @@ pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
                 section_closed(a, b, (old, span), region, extent, band).map_err(&esc)?,
                 general,
             ) {
-                (Err(SectionVerdict::Value(ValueAnswer::GeneralRung)), Some(march)) => {
+                (Err(SectionVerdict::Value(ValueAnswer::GeneralRung)), march @ Some(_)) => {
                     section_marched(march, (a, b), (old, span), region, band).map_err(esc)?
                 }
                 (closed, _) => closed.map(bare),
@@ -2115,7 +2117,7 @@ fn bisect(
 /// curve's [`NurbsCurve3::speed_upper_bound`] read at `Interval`, whose
 /// upper end bounds the exact quotient bound from above.
 fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
-    geom_core::Bounds::hi(
+    geom_core::interval::certified_hi(
         geom_core::scalar_map::Included::included::<geom_core::Interval>(c)
             .speed_upper_bound()
             .get(),
