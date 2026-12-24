@@ -24,11 +24,12 @@
 
 use geom::curves::fit::FitError;
 use geom::{BlendDescription, SurfaceKind};
+use geom_core::descent::{Descent, Stop};
 use geom_core::spline::{Built, SplineError};
+use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{BandError, KERNEL_LIMIT_RECOURSE, NOT_YET_ENDING, Point3, Real, Tol, Vec3};
 use std::sync::Arc;
 
-use crate::descent::{Descent, Stop, Work};
 use crate::offset_fit::{BestBound, bisect, mark};
 use crate::ssi::residual::ImplicitForm;
 use certificate::{Unread, measure};
@@ -202,10 +203,8 @@ pub enum BlendFitError {
     /// The next round of the fit would have carried more stations than
     /// its cap, or more in total than its budget.
     WallReached {
-        /// The most stations a fit may have ([`BLEND_FIT_STATION_CAP`]), or
-        /// the most that all its rounds may have between them
-        /// ([`BLEND_FIT_WORK`]).
-        limit: usize,
+        /// Which limit stopped the next round.
+        out: RanOut,
         /// The tolerance it had to reach, in metres.
         tolerance: f64,
         /// The smallest bound any round reached, if one was finite.
@@ -287,18 +286,15 @@ impl core::fmt::Display for BlendFitError {
                 limb.fault()
             ),
             Self::WallReached {
-                limit,
+                out,
                 tolerance,
                 best: b,
             } => {
                 write!(
                     f,
-                    "the blend's fit reached its limit of {limit} stations{}",
-                    if *limit == BLEND_FIT_WORK {
-                        " over all its rounds"
-                    } else {
-                        ""
-                    }
+                    "the blend's fit reached its limit of {} {}",
+                    out.allowed(),
+                    out.cap().unit()
                 )?;
                 best(f, b, tolerance)
             }
@@ -398,11 +394,24 @@ impl std::error::Error for BlendCertError {}
 /// How many cells the first round has.
 const SEED_CELLS: usize = 16;
 
-/// The most stations one round may have.
-pub const BLEND_FIT_STATION_CAP: usize = 4096;
+/// The most stations one round may have. No call hands the fit an
+/// allowance, so no factor reaches this or [`BLEND_FIT_WORK`].
+pub const BLEND_FIT_STATION_CAP: Cap = Cap::new(
+    &Counted {
+        name: "blend_fit_station_cap",
+        unit: "stations",
+    },
+    4096,
+);
 
 /// The most stations all the rounds of a fit may have between them.
-pub const BLEND_FIT_WORK: usize = 4 * BLEND_FIT_STATION_CAP;
+pub const BLEND_FIT_WORK: Cap = Cap::new(
+    &Counted {
+        name: "blend_fit_work",
+        unit: "stations over all its rounds",
+    },
+    4 * BLEND_FIT_STATION_CAP.size(),
+);
 
 /// **The fit door**: the spec of the described band over `stretch`,
 /// fitted until its certificate is within the run's ε. Nothing it holds
@@ -467,7 +476,7 @@ fn fit_to(
     let mut params: Vec<f64> = (0..=SEED_CELLS)
         .map(|k| k as f64 / SEED_CELLS as f64)
         .collect();
-    let mut work = Work::new(BLEND_FIT_WORK);
+    let mut work = Counter::new(Allowed::fixed(BLEND_FIT_WORK));
     let mut descent = None;
     loop {
         // question-mark: not-a-search — a station of the guide with no section has none
@@ -500,10 +509,10 @@ fn fit_to(
             .filter(|(bound, _)| bound.is_finite())
             .map(|(bound, &grid)| BestBound { bound, grid });
         let next = bisect(&params, &mark(&params, coarse.into_iter()));
-        let wall = if next.len() > BLEND_FIT_STATION_CAP {
-            Some(BLEND_FIT_STATION_CAP)
+        let wall = if next.len() > BLEND_FIT_STATION_CAP.size() {
+            Some(Allowed::fixed(BLEND_FIT_STATION_CAP).ran_out(params.len()))
         } else if !work.admits(next.len()) {
-            Some(BLEND_FIT_WORK)
+            Some(work.ran_out())
         } else {
             None
         };
@@ -513,9 +522,9 @@ fn fit_to(
             (Some(Stop::Stall), None) => {
                 return Err(BlendFitError::RefinementStalled { tolerance, best });
             }
-            (Some(Stop::Wall(limit)), None) => {
+            (Some(Stop::Wall(out)), None) => {
                 return Err(BlendFitError::WallReached {
-                    limit,
+                    out,
                     tolerance,
                     best,
                 });
