@@ -1918,3 +1918,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 08:47Z **PR 10436 merged into main** (its kernel job green on the head it merged).
 
 2026-12-24 08:49Z **The notch at 1e-12 is not built:** its argument holds, but the test has at least four refused pairs and it frees one. Row to P2 with the argument; two P2 rows for the others (the groove's end wall and its mirror; a pair at a vertex alone). The shared-edge lane takes `cell_region` on the rectangle instead (from the reflex-curves lane), into main, H, dual. **The `newell_plane` swap:** topo at 1e-12 and the 113 named sweep rows at 1e-6 show nothing newly red; its PR opens when sweep's default run is in, then the tip once and a rerun.
+
+2026-12-24 08:53Z **PR 10210's new rule**: a row in the fast set now bounds the bar's splits (1,065; the old rule refuses at 1,375), a must-refuse row for the corner square. It leaves the P1 open for cells read by a curve, and says so; that is its lane's next unit, before 10452.
