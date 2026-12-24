@@ -37,3 +37,23 @@ The landing census put the exit at `graph_read`'s return for a reflex corner
 are reflex, this is near
 `a-torus-corner-of-a-section-row-and-a-spiric-wall-at-a-reflex-angle-is-read-by-no-corner`,
 filed on PR 9971. That is the first thing to measure.
+
+## With PR 10438 (2026-12-24)
+
+Asked on it (`8bcd6333d9`) with PRs 10151 and 10383, f64, ε 1e-9: every
+torus/plane pair across a section edge is certified in
+`the_corner_bar_builds_its_lenses`, `the_donuts_corner_bar_builds_at_its_end_squares`
+and `every_op_refuses_or_answers_its_closed_form`. The rods and the doors
+test were not run.
+
+**`every_op_refuses…` still refuses two bodies**, the equator donut's union with
+its box and the donut less it, each on a torus and a plane that share a vertex
+alone (`5v1` with `10v1` or `3v3`, at 9v1 and 10v1). The torus's corner there is
+a parallel and a spiric at a right angle, read by nothing (`Structural`).
+
+That is the corner PR 10243 reads as a quadrant, but it admits only a section
+row beside the line on a torus, not a wall image (`quadrant_reads`). With it
+merged the two still refuse; with the spiric admitted too both are `Embedded`,
+in 264 and 248 splits. The change is scratch, on `embedgate/exits-with-10243`
+under `EXWALL`: whether the quadrant's argument holds for a wall image was not
+shown.
