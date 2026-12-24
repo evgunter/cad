@@ -5733,7 +5733,7 @@ mod limb2_quick {
 
 /// **Breaks graded toward a sheet's apexes**: at `2⁻ᵏ` of `[lo, hi]`
 /// from each end `at_apex` marks. Only the part at an apex reads its
-/// distance from the apex ([`projected::Meters::apex_root`]), which falls
+/// distance from the apex ([`projected::Meters::certified`]), which falls
 /// only as that part shrinks; with these breaks the first round holds it
 /// at `f64`'s spacing there, where the rounds' halving would take one
 /// round per level. A schedule of cuts, not a decision: any cuts give a

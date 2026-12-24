@@ -2971,18 +2971,45 @@ fn point(x: f64) -> Interval {
 }
 
 impl Meters<geom_core::Interval> {
-    /// **The cone's apex reading**: `√|f|`, a bound on the distance of a
-    /// part whose `|f|` is at most `f` from the implicit cone, taken
-    /// where the lever does not decide positive (a part reaching the
-    /// apex). In the meridian half-plane `f = a·b`, with
-    /// `a = ρ cos α − z sin α` and `b = ρ cos α + z sin α` the distances
-    /// from the two generator lines, both on the implicit cone, so the
-    /// distance is at most `min(|a|, |b|) ≤ √|f|`. `None` off the cone.
-    fn apex_root(self, f: Interval) -> Option<Interval> {
-        match self {
-            Self::Cone { .. } => Some(f.sqrt()),
-            _ => None,
-        }
+    /// **A nappe's reading**: a bound on the distance from the nappe
+    /// `nappe` of a part whose `|f|` is at most `f`, the least of three,
+    /// each true of the part. In the meridian half-plane `f = a·b`, with
+    /// `a = ρ cos α − σz sin α` the distance from the nappe's generator
+    /// line and `b = ρ cos α + σz sin α` the distance from the other's.
+    ///
+    /// - [`Self::over`] (`over`), a bound on `|a|`: the nappe's own
+    ///   distance where the foot on that line, `ρ sin α + σz cos α` along
+    ///   it, is not behind the apex, so read only where the part's box
+    ///   certifies that. Beside the other nappe of a narrow cone the lever
+    ///   `b` is positive and the foot is behind the apex, and the distance
+    ///   is then the apex's, up to `1/sin 2α` times `|a|`.
+    /// - `√|f|` and twice the part's depth behind the apex's plane,
+    ///   `max(0, −σz)`. A point with `σz ≥ 0` has `b ≥ |a|` and its foot
+    ///   ahead of the apex, so it is within `√|f|`. The mirror image of a
+    ///   point behind the plane has its `|f|`, is ahead of it, and is
+    ///   `2|σz|` away. `√|f|` alone is the double cone's distance, which
+    ///   is zero on the other nappe.
+    /// - The part's reach from the apex, a point of the nappe.
+    fn nappe_reading(
+        (sin, cos): (Interval, Interval),
+        nappe: Nappe,
+        (f, over): (Interval, Option<Interval>),
+        rho: (Interval, Interval),
+        z: (f64, f64),
+        positive: impl Fn(Interval) -> bool,
+    ) -> Interval {
+        let least: Interval = axial_floor(z, Locus::Nappe(nappe));
+        let (near, far) = match nappe {
+            Nappe::Opening => z,
+            Nappe::Mirror => (-z.1, -z.0),
+        };
+        let ahead = near >= 0.0 || positive(rho.0 * sin + least * cos);
+        let root = f.sqrt() + point(2.0) * point((-near).max(0.0));
+        let height = point(near).abs().max(point(far).abs());
+        let reach = (rho.1.powi(2) + height.powi(2)).sqrt();
+        let either = root.min(reach);
+        over.filter(|_| ahead)
+            .map_or(either, |over| over.min(either))
     }
 
     /// **A part's reading in certification arithmetic**
@@ -2992,12 +3019,12 @@ impl Meters<geom_core::Interval> {
     /// - on a sheet, the least of [`Self::over`], [`Self::sheet_at_height`]
     ///   and [`Self::sheet_apex_reach`] that read, each a bound on the
     ///   part's distance from this sheet; the apex reach always reads;
-    /// - on the double cone the lesser of [`Self::over`] and
-    ///   [`Self::apex_root`], both bounds on its distance;
-    /// - elsewhere [`Self::over`], else [`Self::apex_root`]; `None` where
-    ///   neither reads. The cone's apex reading is the double cone's
-    ///   distance, which must not undercut a nappe's own reading away
-    ///   from the apex.
+    /// - on the double cone the lesser of [`Self::over`] and `√|f|`:
+    ///   `f = a·b` with `|a|` and `|b|` the distances from the meridian
+    ///   half-plane's two generator lines, both on the cone, so the
+    ///   distance is at most `min(|a|, |b|) ≤ √|f|`;
+    /// - on a nappe [`Self::nappe_reading`], which always reads;
+    /// - elsewhere [`Self::over`]; `None` where it does not read.
     pub(crate) fn certified(
         self,
         f: Interval,
@@ -3031,7 +3058,19 @@ impl Meters<geom_core::Interval> {
                 let root = f.sqrt();
                 Some(over.map_or(root, |over| over.min(root)))
             }
-            _ => over.ok().or_else(|| self.apex_root(f)),
+            Self::Cone {
+                sin,
+                cos,
+                locus: Locus::Nappe(nappe),
+            } => Some(Self::nappe_reading(
+                (sin, cos),
+                nappe,
+                (f, over.ok()),
+                rho,
+                z,
+                &positive,
+            )),
+            _ => over.ok(),
         }
     }
 
@@ -3246,8 +3285,8 @@ impl Meters<geom_core::Interval> {
         self.certified(point(f_sup), (point(rho_lo), point(rho_hi)), z, |lever| {
             lower(lever) > 0.0
         })
-        // `+∞` off the cone and the sheet only: on them the apex reading
-        // always reads.
+        // `+∞` off the cone and the sheet only: on them the reach from an
+        // apex always reads.
         .map_or(f64::INFINITY, upper)
     }
 }
