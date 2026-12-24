@@ -3846,13 +3846,37 @@ pub(in crate::boolean) mod tests {
         }
         let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
         raises::<super::super::ZipRead>(BooleanDecision::SelfCheck(SelfCheck::SeamSense));
-        raises::<super::super::insert::InsertRead>(sectors);
         raises::<super::super::node::NodeRead>(sectors);
         raises::<crate::CrossingsApartRead>(BooleanDecision::VertexOnVertex);
         raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
             SphereQuestion::CutIn,
         ));
         raises::<crate::FateRead>(sectors);
+    }
+
+    /// The insertion's readings ask how the sectors at the point coincide,
+    /// but for the germ line, which the pair search has read definite: in
+    /// band there, it is the kernel's own check.
+    #[test]
+    fn an_insertion_reading_raises_under_its_own_question() {
+        use super::super::insert::InsertRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::MovedRay, sectors),
+            (R::BesideFlush, sectors),
+            (R::SharedCutOrder, sectors),
+            (R::GermLine, BooleanDecision::SelfCheck(SelfCheck::GermLine)),
+        ] {
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
     }
 
     /// The rider's readings ask six questions, each reading one: named
@@ -4152,6 +4176,7 @@ pub(in crate::boolean) mod tests {
             (R::NodeEdgeSector, sectors),
             (R::NodeRimWedge, sectors),
             (R::GermLine, sectors),
+            (R::PierceGermLine, sectors),
             (R::HeldPierceCurved, BooleanDecision::PierceCurvature),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)

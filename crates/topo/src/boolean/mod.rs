@@ -760,7 +760,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::boolean::insert::InsertRead as R;
         return Some(match read {
             R::MovedRay => Coincide::Sectors.subject(),
-            R::BesideFlush | R::SharedCutOrder => return None,
+            R::BesideFlush | R::SharedCutOrder | R::GermLine => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
