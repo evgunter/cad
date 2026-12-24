@@ -1,0 +1,698 @@
+diff --git a/crates/geom-brep/src/props/quad/ellipse.rs b/crates/geom-brep/src/props/quad/ellipse.rs
+index b04c8b9aa77..34b3a63d714 100644
+--- a/crates/geom-brep/src/props/quad/ellipse.rs
++++ b/crates/geom-brep/src/props/quad/ellipse.rs
+@@ -448,7 +448,7 @@ fn grid_width(n: &[RVec3], g: &[Interval], (mu, mv): (usize, usize)) -> f64 {
+             // A quarter span's slope is four times its variation, and half a
+             // cell is a sixty-fourth of the span.
+             let pad = (pt(along_u) + pt(along_v)) * pt(4.0 / 64.0);
+-            sum = sum + pt(certified_lo(pad).min((top - low).max(0.0)));
++            sum = sum + pt(if rev("REV_CAP") { certified_lo(pad) } else { certified_lo(pad).min((top - low).max(0.0)) });
+         }
+     }
+     certified_lo(sum * pt(1.0 / 16.0))
+@@ -826,8 +826,8 @@ impl Rule {
+             gap.c
+                 .iter()
+                 .fold(Interval::zero(), |sum, c| sum + pt(c.mag()))
+-                + pt(2.0) * s * r
+-                + r.sqr(),
++                + if rev("REV_TAIL") { pt(0.0) } else { pt(2.0) * s * r
++                + r.sqr() },
+         )
+     }
+ 
+@@ -952,3 +952,11 @@ std::thread_local! {
+ 
+ #[cfg(test)]
+ mod rows;
++
++#[cfg(test)]
++mod probe_rev;
++
++#[cfg(test)]
++fn rev(k: &str) -> bool { std::env::var_os(k).is_some() }
++#[cfg(not(test))]
++fn rev(_: &str) -> bool { false }
+diff --git a/crates/geom-brep/src/props/quad/ellipse/probe_rev.rs b/crates/geom-brep/src/props/quad/ellipse/probe_rev.rs
+new file mode 100644
+index 00000000000..8c82184f819
+--- /dev/null
++++ b/crates/geom-brep/src/props/quad/ellipse/probe_rev.rs
+@@ -0,0 +1,643 @@
++//! canal-rev-i's probes.
++#![allow(warnings, clippy::all)]
++use super::super::net::{PatchNet, PatchRect, RVec3, norm};
++use super::super::rational::{grid_patch, rational_patch};
++use super::super::run::{CellLane, CellRounds, CellsRun};
++use super::super::test_target::patch;
++use super::{READINGS, Rule, Tensor, grid_width};
++use crate::props::PropsError;
++use crate::props::bracket::pt;
++use geom_core::interval::certification::Certification;
++use geom_core::interval::{Interval, certified_hi, certified_lo};
++use geom_core::spline::KnotVector;
++use geom_core::{Band, Tol};
++use std::time::Instant;
++use test_utils::fuzz::Rng;
++
++type R4 = (f64, f64, f64, f64);
++fn read(net: &PatchNet<'_>, r: R4, round: usize, grid: bool) -> Result<(Interval, Interval), PropsError> {
++    let rect = PatchRect::new(r).unwrap();
++    let band = Band::linear(Tol::witness()).unwrap();
++    let every = |lane: &CellLane<'_>| (lane.read)(CellRounds::Every(round));
++    let run: CellsRun = if grid {
++        grid_patch::<f64, _>(net, rect, 1.0, 0.0, band, every)?
++    } else {
++        rational_patch::<f64, _>(net, rect, 1.0, 0.0, band, every)?
++    };
++    Ok((
++        run.cells.iter().fold(run.rest, |s, c| s + c.unwrap().flux),
++        run.area.unwrap(),
++    ))
++}
++
++// ---- the oracle: Cox-de Boor and Gauss-Legendre, in f64 ----
++fn gauss(n: usize) -> Vec<(f64, f64)> {
++    (0..n)
++        .map(|i| {
++            let mut x = (std::f64::consts::PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos();
++            let mut d = 1.0;
++            for _ in 0..100 {
++                let (mut a, mut b) = (1.0, x);
++                for k in 2..=n {
++                    let k = k as f64;
++                    (a, b) = (b, ((2.0 * k - 1.0) * x * b - (k - 1.0) * a) / k);
++                }
++                d = n as f64 * (x * b - a) / (x * x - 1.0);
++                let s = b / d;
++                x -= s;
++                if s.abs() < 1e-16 {
++                    break;
++                }
++            }
++            (0.5 * (x + 1.0), 1.0 / ((1.0 - x * x) * d * d))
++        })
++        .collect()
++}
++/// Basis values and slopes on span `s` at `t`.
++fn basis(k: &[f64], p: usize, s: usize, t: f64) -> (Vec<f64>, Vec<f64>) {
++    let mut lvl = vec![1.0];
++    let mut below = vec![];
++    for d in 1..=p {
++        below = lvl.clone();
++        let mut next = vec![0.0; d + 1];
++        for r in 0..d {
++            let (a, b) = (k[s + 1 + r - d], k[s + 1 + r]);
++            let x = lvl[r] / (b - a);
++            next[r] += (b - t) * x;
++            next[r + 1] += (t - a) * x;
++        }
++        lvl = next;
++    }
++    let mut slope = vec![0.0; p + 1];
++    for r in 0..p {
++        let (a, b) = (k[s + 1 + r - p], k[s + 1 + r]);
++        let x = p as f64 * below[r] / (b - a);
++        slope[r] -= x;
++        slope[r + 1] += x;
++    }
++    (lvl, slope)
++}
++/// Flux, area, and the integral of |S||n| (a scale for rounding).
++fn oracle(ku: &KnotVector, kv: &KnotVector, p: &[[f64; 3]], w: &[f64], r: R4, sub: usize) -> [f64; 3] {
++    let g = gauss(20);
++    let nv = kv.control_count();
++    let axis = |k: &KnotVector, lo: f64, hi: f64| {
++        let (kk, d) = (k.knots(), k.degree());
++        let mut out = vec![];
++        for s in 0..kk.len() - 1 {
++            let (a, b) = (kk[s].max(lo), kk[s + 1].min(hi));
++            if kk[s] < kk[s + 1] && a < b {
++                for q in 0..sub {
++                    let h = (b - a) / sub as f64;
++                    for (x, wt) in &g {
++                        let t = a + h * (q as f64 + x);
++                        let (n, dn) = basis(kk, d, s, t);
++                        out.push((s - d, n, dn, wt * h));
++                    }
++                }
++            }
++        }
++        out
++    };
++    let (au, av) = (axis(ku, r.0, r.1), axis(kv, r.2, r.3));
++    let mut sum = [0.0; 3];
++    for (iu, nu, du, wu) in &au {
++        for (iv, nvv, dv, wv) in &av {
++            let mut h = [[0.0f64; 4]; 3];
++            for i in 0..nu.len() {
++                for j in 0..nvv.len() {
++                    let k = (iu + i) * nv + iv + j;
++                    let q = [p[k][0] * w[k], p[k][1] * w[k], p[k][2] * w[k], w[k]];
++                    for c in 0..4 {
++                        h[0][c] += nu[i] * nvv[j] * q[c];
++                        h[1][c] += du[i] * nvv[j] * q[c];
++                        h[2][c] += nu[i] * dv[j] * q[c];
++                    }
++                }
++            }
++            let ww = h[0][3];
++            let s: [f64; 3] = std::array::from_fn(|c| h[0][c] / ww);
++            let su: [f64; 3] = std::array::from_fn(|c| (h[1][c] - s[c] * h[1][3]) / ww);
++            let sv: [f64; 3] = std::array::from_fn(|c| (h[2][c] - s[c] * h[2][3]) / ww);
++            let n = [
++                su[1] * sv[2] - su[2] * sv[1],
++                su[2] * sv[0] - su[0] * sv[2],
++                su[0] * sv[1] - su[1] * sv[0],
++            ];
++            let a = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
++            let sz = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
++            let q = wu * wv;
++            sum[0] += q * (s[0] * n[0] + s[1] * n[1] + s[2] * n[2]);
++            sum[1] += q * a;
++            sum[2] += q * a * sz;
++        }
++    }
++    sum
++}
++
++fn knots(rng: &mut Rng, p: usize, spans: usize) -> KnotVector {
++    let mut k = vec![0.0; p + 1];
++    let mut t = 0.0;
++    for _ in 1..spans {
++        t += 10f64.powf(-2.0 * rng.unit());
++        for _ in 0..1 + (rng.unit() * p as f64) as usize {
++            k.push(t);
++        }
++    }
++    t += 0.7;
++    k.extend(vec![t; p + 1]);
++    KnotVector::clamped(k, p).unwrap()
++}
++
++struct Net {
++    ku: KnotVector,
++    kv: KnotVector,
++    p: Vec<[f64; 3]>,
++    w: Vec<f64>,
++}
++impl Net {
++    fn iv(&self) -> Vec<RVec3> {
++        self.p.iter().map(|p| p.map(pt)).collect()
++    }
++}
++fn width(x: Interval) -> f64 {
++    certified_hi(x) - certified_lo(x)
++}
++
++#[test]
++fn p1_oracle() {
++    for seed in 0..600u64 {
++        let mut rng = Rng::from_seed(0xc0de + seed);
++        let kind = seed % 6;
++        let d = |r: &mut Rng| 1 + (r.unit() * 4.0) as usize;
++        let (p, q) = (d(&mut rng), d(&mut rng));
++        let sp = |r: &mut Rng| if kind == 3 { 1 + (r.unit() * 3.0) as usize } else { 1 };
++        let (su, sv) = (sp(&mut rng), sp(&mut rng));
++        let (ku, kv) = (knots(&mut rng, p, su), knots(&mut rng, q, sv));
++        let (nu, nv) = (ku.control_count(), kv.control_count());
++        // kinds: 0 mild, 1 folded, 2 strong weights, 3 many spans, 4 far, 5 thin and tiny
++        let bump = [0.3, 3.0, 0.5, 0.6, 0.4, 0.3][kind as usize];
++        let spread = [1.0, 1.0, 5.0, 1.5, 1.5, 2.0][kind as usize] * rng.unit() * 2.0;
++        let off = if kind == 4 { 10f64.powf(6.0 * rng.unit()) } else { 0.0 };
++        let size = if kind == 5 { 10f64.powf(-6.0 * rng.unit()) } else { 1.0 };
++        let thin = if kind == 5 { 10f64.powf(-6.0 * rng.unit()) } else { 1.0 };
++        let (mut pts, mut w) = (vec![], vec![]);
++        for i in 0..nu {
++            for j in 0..nv {
++                let mut b = || bump * (rng.unit() - 0.5);
++                pts.push([
++                    size * (i as f64 / (nu - 1) as f64 + b()) + off,
++                    size * thin * (j as f64 / (nv - 1) as f64 + b()) - 0.3 * off,
++                    size * (0.5 + b()) + 0.7 * off,
++                ]);
++                w.push((spread * (rng.unit() - 0.5)).exp());
++            }
++        }
++        // A pole, on some: one whole side is one point.
++        if seed % 7 == 0 {
++            for j in 1..nv {
++                pts[j] = pts[0];
++            }
++        }
++        let n = Net { ku, kv, p: pts, w };
++        let (a, b) = (n.ku.domain(), n.kv.domain());
++        let mut r = (a.0, a.1, b.0, b.1);
++        if seed % 5 == 0 {
++            r = (a.0 + 0.13 * (a.1 - a.0), a.1 - 0.21 * (a.1 - a.0), b.0, b.1 - 0.37 * (b.1 - b.0));
++        }
++        let iv = n.iv();
++        let net = patch(&n.ku, &n.kv, &iv, &n.w);
++        let (o1, o2) = (oracle(&n.ku, &n.kv, &n.p, &n.w, r, 3), oracle(&n.ku, &n.kv, &n.p, &n.w, r, 5));
++        let slack = |k: usize| 4.0 * (o1[k] - o2[k]).abs() + 2e-13 * [o2[2], o2[1]][k] * if kind == 4 { 1.0 + off } else { 1.0 };
++        for round in 0..3 {
++            let t = Instant::now();
++            READINGS.with(|c| c.set(0));
++            let (f, ar) = read(&net, r, round, false).unwrap();
++            let (tr, rd) = (t.elapsed(), READINGS.with(|c| c.get()));
++            let bad = |x: Interval, k: usize| (certified_lo(x) - o2[k]).max(o2[k] - certified_hi(x)) > slack(k);
++            if bad(f, 0) || bad(ar, 1) {
++                println!("P1 MISS seed {seed} kind {kind} {p}x{q} round {round}: flux {f:?} area {ar:?} truth {o2:?} slack {:e} {:e}", slack(0), slack(1));
++            }
++            if round < 2 {
++                let t = Instant::now();
++                let (gf, ga) = read(&net, r, round, true).unwrap();
++                let tg = t.elapsed();
++                let (x, y) = (width(f) / width(gf), width(ar) / width(ga));
++                println!("P1 {seed} kind {kind} {p}x{q} spans {su}x{sv} round {round} reads {rd} fluxratio {x:.3e} arearatio {y:.3e} relflux {:.2e} relarea {:.2e} slackrel {:.1e} {:.1e} time {:.2}", width(f)/o2[2], width(ar)/o2[1], slack(0)/o2[2], slack(1)/o2[1], tr.as_secs_f64()/tg.as_secs_f64());
++                if x > 1.0 || y > 1.0 {
++                    println!("P1 WIDER seed {seed} kind {kind} {p}x{q} round {round}: flux {:e} vs {:e}; area {:e} vs {:e}; scale {o2:?}", width(f), width(gf), width(ar), width(ga));
++                }
++            }
++        }
++    }
++}
++
++/// The plate `(u, v, 1 + e u^2 v)`-like, over a weight that cancels.
++#[test]
++fn p2_plate_over_a_weight() {
++    for ratio in [1.5f64, 2.0, 4.0, 10.0, 100.0] {
++        for e in [0.0, 1e-9, 1e-7, 1e-5] {
++            let kv = KnotVector::unit_segment(std::num::NonZeroUsize::new(2).unwrap());
++            let (a, b) = (1.0, ratio);
++            let ws = [a, 0.5 * (a + b), b];
++            let xs = [0.0, a / (a + b), 1.0];
++            let (mut p, mut w) = (vec![], vec![]);
++            for i in 0..3 {
++                for j in 0..3 {
++                    p.push([xs[i], xs[j], 1.0 + e * (i * j) as f64]);
++                    w.push(ws[i] * ws[j]);
++                }
++            }
++            let n = Net { ku: kv.clone(), kv, p, w };
++            let iv = n.iv();
++            let net = patch(&n.ku, &n.kv, &iv, &n.w);
++            for round in 0..3 {
++                READINGS.with(|c| c.set(0));
++                let (f, ar) = read(&net, (0.0, 1.0, 0.0, 1.0), round, false).unwrap();
++                let rd = READINGS.with(|c| c.get());
++                let (gf, ga) = read(&net, (0.0, 1.0, 0.0, 1.0), round, true).unwrap();
++                println!("P2 ratio {ratio} e {e:e} round {round} reads {rd}: flux {:.2e} grid {:.2e}; area {:.2e} grid {:.2e}", width(f), width(gf), width(ar), width(ga));
++            }
++        }
++    }
++}
++
++/// Control points held as intervals `d` wide.
++#[test]
++fn p3_wide_nets() {
++    for (p, q) in [(1, 1), (2, 1), (2, 2), (3, 2), (3, 3), (4, 2), (4, 4)] {
++        for d in [1e-12, 1e-9, 1e-6, 1e-4, 1e-2] {
++            for off in [0.0, 10.0] {
++                let mut rng = Rng::from_seed((p * 10 + q) as u64);
++                let kn = |p| KnotVector::unit_segment(std::num::NonZeroUsize::new(p).unwrap());
++                let (ku, kv) = (kn(p), kn(q));
++                let (mut c, mut w) = (vec![], vec![]);
++                for i in 0..=p {
++                    for j in 0..=q {
++                        let mut b = || 0.2 * (rng.unit() - 0.5);
++                        c.push([i as f64 / p as f64 + b() + off, j as f64 / q as f64 + b(), 0.5 + b()]);
++                        w.push((0.5 * (rng.unit() - 0.5)).exp());
++                    }
++                }
++                let iv: Vec<RVec3> = c.iter().map(|x| x.map(|x| Interval::from_bounds(x - d, x + d))).collect();
++                let net = patch(&ku, &kv, &iv, &w);
++                let r = (0.0, 1.0, 0.0, 1.0);
++                READINGS.with(|c| c.set(0));
++                let got = read(&net, r, 0, false);
++                let rd = READINGS.with(|c| c.get());
++                let grid = read(&net, r, 0, true);
++                match (got, grid) {
++                    (Ok((f, a)), Ok((gf, ga))) => {
++                        println!("P3 {p}x{q} d {d:e} off {off} reads {rd}: flux {:.3e} grid {:.3e} ratio {:.2}; area {:.3e} grid {:.3e} ratio {:.2}", width(f), width(gf), width(f)/width(gf), width(a), width(ga), width(a)/width(ga));
++                        for _ in 0..10 {
++                            let m: Vec<[f64; 3]> = c.iter().map(|x| x.map(|x| x + d * 0.999 * (2.0 * (rng.unit() > 0.5) as u8 as f64 - 1.0))).collect();
++                            let o = oracle(&ku, &kv, &m, &w, r, 2);
++                            for (x, k) in [(f, 0), (a, 1)] {
++                                if (certified_lo(x) - o[k]).max(o[k] - certified_hi(x)) > 1e-12 * o[2] {
++                                    println!("P3 MISS {p}x{q} d {d:e}: {x:?} truth {}", o[k]);
++                                }
++                            }
++                        }
++                    }
++                    (x, y) => println!("P3 {p}x{q} d {d:e}: rule {:?} grid {:?}", x.map(|_| ()), y.map(|_| ())),
++                }
++            }
++        }
++    }
++}
++
++/// The row that catches the tail of `square_gap`: `M = 1 + e T_6`, `σ = 1`.
++#[test]
++fn p4_square_gap_tail() {
++    let kn = KnotVector::unit_segment(std::num::NonZeroUsize::new(2).unwrap());
++    let pts = vec![[pt(0.0); 3]; 9];
++    let net = patch(&kn, &kn, &pts, &[1.0; 9]);
++    let rule = Rule::of(&net).unwrap();
++    let e = 1.0 / 2048.0;
++    let zero = [Interval::zero(); 3];
++    let mut m = Tensor { nu: 8, nv: 1, c: vec![zero; 8] };
++    m.c[0][2] = pt(1.0);
++    m.c[6][2] = pt(e);
++    let s = Tensor { nu: 1, nv: 1, c: vec![pt(1.0)] };
++    let gap = rule.square_gap(&m, &s);
++    println!("P4 gap {gap:e}, the true sup {:e}", (1.0 + e) * (1.0 + e) - 1.0);
++    assert!(gap >= (1.0 + e) * (1.0 + e) - 1.0);
++}
++
++/// The cap: a normal that turns and keeps its length, and a shallow arc.
++#[test]
++fn p5_grid_cap() {
++    let (mu, mv) = (8, 8);
++    let n: Vec<RVec3> = (0..81).map(|k| { let t = 0.2 * (k / 9) as f64; [pt(t.cos()), pt(t.sin()), pt(0.0)] }).collect();
++    let g = vec![pt(1.0); 81];
++    println!("P5 turning normal of one length: {:e}", grid_width(&n, &g, (mu, mv)));
++    for th in [1.5f64, 0.8, 0.4, 0.2, 0.1, 0.03, 0.01] {
++        let (c, s) = ((0.5 * th).cos(), (0.5 * th).sin());
++        let arc = [[c, -s, 1.0], [1.0 / c, 0.0, c], [c, s, 1.0]];
++        let (ku, kv) = (KnotVector::unit_segment(std::num::NonZeroUsize::new(2).unwrap()), KnotVector::unit_segment(std::num::NonZeroUsize::MIN));
++        let (mut p, mut w) = (vec![], vec![]);
++        for a in arc {
++            for z in [0.0, 1.0] {
++                p.push([a[0], a[1], z]);
++                w.push(a[2]);
++            }
++        }
++        let net_ = Net { ku, kv, p, w };
++        let iv = net_.iv();
++        let net = patch(&net_.ku, &net_.kv, &iv, &net_.w);
++        let rule = Rule::of(&net).unwrap();
++        let (frame, piece) = Rule::piece(&net, (0.0, 1.0), (0.0, 1.0)).unwrap();
++        let held = rule.read(&frame, &piece, true);
++        let grid = read(&net, (0.0, 1.0, 0.0, 1.0), 0, true).unwrap();
++        READINGS.with(|c| c.set(0));
++        let own = read(&net, (0.0, 1.0, 0.0, 1.0), 0, false).unwrap();
++        // The pad with no cap, for this ruled piece: the turn of the normal over 16.
++        println!("P5 arc {th}: held {:.3e}, uncapped about {:.3e}, grid {:.3e}, rule {:.3e}, reads {}", held.grid, th * 2.0 * (0.5f64 * th).tan() / th / 16.0, width(grid.1), width(own.1), READINGS.with(|c| c.get()));
++    }
++}
++
++/// What a face costs where the rule declines, against the grid alone.
++#[test]
++fn p6_cost() {
++    for case in ["band", "plane at 1", "plane at 0", "weights 1e3", "bicubic", "parallelogram"] {
++        for spans in [8usize, 32, 128, 256] {
++            let mut rng = Rng::from_seed(7);
++            let q = if case == "bicubic" { 3 } else { 2 };
++            let ku = knots_uniform(3, spans);
++            let kv = KnotVector::unit_segment(std::num::NonZeroUsize::new(q).unwrap());
++            let (nu, nv) = (ku.control_count(), q + 1);
++            let (mut p, mut w) = (vec![], vec![]);
++            for i in 0..nu {
++                for j in 0..nv {
++                    let x = i as f64 / (nu - 1) as f64 * spans as f64 * 0.1;
++                    let y = j as f64 / q as f64;
++                    let wob = 0.02 * (rng.unit() - 0.5);
++                    p.push(match case {
++                        "plane at 1" => [x + wob, y + wob, 1.0],
++                        "plane at 0" => [x + wob, y + wob, 0.0],
++                        "parallelogram" => [ku.knots()[i + 1..i + 4].iter().sum::<f64>() / 3.0, y, 1.0],
++                        _ => [x + wob, y + wob, 1.0 + if j == 1 { 0.4 } else { 0.0 } + 0.2 * x.sin()],
++                    });
++                    w.push(match case {
++                        "weights 1e3" => if (i + j) % 2 == 0 { 1.0 } else { 3000.0 },
++                        "bicubic" => 1.0 + 0.3 * ((i + j) % 2) as f64,
++                        "parallelogram" => 1.0 + (i % 2) as f64 * 1e-3,
++                        _ => if j == 1 { 0.8 } else { 1.0 },
++                    });
++                }
++            }
++            let n = Net { ku, kv, p, w };
++            let iv = n.iv();
++            let net = patch(&n.ku, &n.kv, &iv, &n.w);
++            let d = n.ku.domain();
++            let r = (d.0, d.1, 0.0, 1.0);
++            READINGS.with(|c| c.set(0));
++            let t = Instant::now();
++            let a = read(&net, r, 0, false);
++            let (ta, rd) = (t.elapsed(), READINGS.with(|c| c.get()));
++            let t = Instant::now();
++            let b = read(&net, r, 0, true);
++            let tb = t.elapsed();
++            let rect = PatchRect::new(r).unwrap();
++            let cost = |grid: bool| {
++                let band = Band::linear(Tol::witness()).unwrap();
++                let f = |l: &CellLane<'_>| Ok::<usize, PropsError>((l.cost)(0));
++                if grid { grid_patch::<f64, _>(&net, rect, 1.0, 0.0, band, f) } else { rational_patch::<f64, _>(&net, rect, 1.0, 0.0, band, f) }.unwrap()
++            };
++            println!("P6 {case} {spans} spans: rule {ta:?} ({rd} reads, charged {}), grid {tb:?} (charged {}), widths {:?}", cost(false), cost(true),
++                a.ok().zip(b.ok()).map(|(a, b)| (width(a.0), width(b.0), width(a.1), width(b.1))));
++        }
++    }
++}
++fn knots_uniform(p: usize, spans: usize) -> KnotVector {
++    let mut k = vec![0.0; p + 1];
++    k.extend((1..spans).map(|i| i as f64));
++    k.extend(vec![spans as f64; p + 1]);
++    KnotVector::clamped(k, p).unwrap()
++}
++
++/// No area at all, a cusp, a sliver.
++#[test]
++fn p7_degenerate() {
++    let k2 = || KnotVector::unit_segment(std::num::NonZeroUsize::new(2).unwrap());
++    let shapes: Vec<(&str, Box<dyn Fn(f64, f64) -> [f64; 3]>)> = vec![
++        ("line", Box::new(|x, y| [x + y, 2.0 * (x + y), 1.0])),
++        ("point", Box::new(|_, _| [1.0, 2.0, 3.0])),
++        ("sliver 1e-9", Box::new(|x, y| [x, 1e-9 * y, 1.0 + 0.3 * x * x])),
++        ("cusp", Box::new(|x, y| [x * x, y * y, 1.0])),
++        ("fold", Box::new(|x, y| [(x - 0.5) * (x - 0.5), y, 1.0])),
++        ("saddle fold", Box::new(|x, y| [x * y, (x - 0.5) * (y - 0.5), 1.0])),
++    ];
++    for (name, f) in shapes {
++        let (mut p, mut w) = (vec![], vec![]);
++        for i in 0..3 {
++            for j in 0..3 {
++                p.push(f(i as f64 / 2.0, j as f64 / 2.0));
++                w.push([1.0, 0.8, 1.1][i] * [1.0, 0.9, 1.2][j]);
++            }
++        }
++        let n = Net { ku: k2(), kv: k2(), p, w };
++        let iv = n.iv();
++        let net = patch(&n.ku, &n.kv, &iv, &n.w);
++        let r = (0.0, 1.0, 0.0, 1.0);
++        READINGS.with(|c| c.set(0));
++        let got = read(&net, r, 1, false);
++        let rd = READINGS.with(|c| c.get());
++        let grid = read(&net, r, 1, true);
++        println!("P7 {name} reads {rd}: rule {got:?}\n   grid {grid:?}\n   oracle {:?}", oracle(&n.ku, &n.kv, &n.p, &n.w, r, 40));
++    }
++}
++
++/// A real fillet against the oracle.
++#[test]
++fn p8_fillet() {
++    for eps in [1e-6, 1e-8] {
++        let fit = super::rows::fillet(eps);
++        let [ku, kv] = [fit.knot_values_u(), fit.knot_values_v()].map(|k| KnotVector::clamped(k.values().to_vec(), k.degree()).unwrap());
++        let p: Vec<[f64; 3]> = fit.control().iter().map(|p| [p.x, p.y, p.z]).collect();
++        let n = Net { ku, kv, p, w: fit.weights().to_vec() };
++        let iv = n.iv();
++        let net = patch(&n.ku, &n.kv, &iv, &n.w);
++        let (a, b) = (n.ku.domain(), n.kv.domain());
++        let r = (a.0, a.1, b.0, b.1);
++        let (o, o2) = (oracle(&n.ku, &n.kv, &n.p, &n.w, r, 1), oracle(&n.ku, &n.kv, &n.p, &n.w, r, 2));
++        for round in 0..2 {
++            let (f, ar) = read(&net, r, round, false).unwrap();
++            println!("P8 {eps:e} round {round}: flux [{:e}, {:e}] about the oracle's {:e} (moves {:e}); area [{:e}, {:e}] about {:e} (moves {:e})",
++                certified_lo(f) - o2[0], certified_hi(f) - o2[0], o2[0], o[0] - o2[0], certified_lo(ar) - o2[1], certified_hi(ar) - o2[1], o2[1], o[1] - o2[1]);
++        }
++    }
++}
++
++/// The carriers whose stopping widths `review_r1_rational_probes` pins:
++/// where each ends now, at the tightest ε the repo runs.
++#[test]
++fn p9_pinned_floors() {
++    use super::super::patch::nurbs_patch_face;
++    use super::super::test_target::to_target;
++    let w = std::f64::consts::FRAC_1_SQRT_2;
++    let kn = |p| KnotVector::unit_segment(std::num::NonZeroUsize::new(p).unwrap());
++    let cyl = |r: f64, h: f64, l: f64| (kn(2), kn(1),
++        vec![[r, 0.0, 0.0], [r, 0.0, h], [r, r, 0.0], [r, r, h], [0.0, r, 0.0], [0.0, r, h]],
++        vec![1.0, 1.0, w * l, w * l, l * l, l * l], 2.0 * h + 3.1416 * r);
++    let turn = |rr: f64, r: f64| {
++        let (mut p, mut ws) = (vec![], vec![]);
++        for ((x, z), a) in [((rr + r, 0.0), 1.0), ((rr + r, r), w), ((rr, r), 1.0)] {
++            for ((c, s), b) in [((1.0, 0.0), 1.0), ((1.0, 1.0), w), ((0.0, 1.0), 1.0)] {
++                p.push([x * c, x * s, z]);
++                ws.push(a * b);
++            }
++        }
++        (kn(2), kn(2), p, ws, 3.1416 * (rr + 2.0 * r))
++    };
++    let square = |z: [f64; 4], ws: [f64; 4], per: f64| (kn(1), kn(1),
++        vec![[0.0, 0.0, z[0]], [0.0, 1.0, z[1]], [1.0, 0.0, z[2]], [1.0, 1.0, z[3]]], ws.to_vec(), per);
++    for (name, (ku, kv, p, ws, per)) in [
++        ("moebius", cyl(1.0, 2.0, 10.0)),
++        ("huge cylinder", cyl(1e3, 2e3, 1.0)),
++        ("torus", turn(2.0, 0.5)),
++        ("octant", turn(0.0, 1.0)),
++        ("hypar", square([0.0, 1.0, 1.0, 0.0], [0.1, 1.0, 1.0, 10.0], 6.0)),
++        ("square 1e3", square([1.0; 4], [1e-3, 1e3, 1e3, 1e-3], 4.0)),
++    ] {
++        let n = Net { ku, kv, p, w: ws };
++        let iv = n.iv();
++        for eps in [1e-9, 1e-12] {
++            let run = nurbs_patch_face::<f64>(&patch(&n.ku, &n.kv, &iv, &n.w), (0.0, 1.0, 0.0, 1.0), per, 0.0, Band::linear(Tol::witness()).unwrap(), &mut to_target(eps));
++            match run {
++                Ok(r) => println!("P9 {name} eps {eps:e}: {:?} rounds {} spent {} flux width {:e} area {:e}", r.end, r.rounds, r.spent, width(r.bounds.flux), width(r.bounds.area)),
++                Err(e) => println!("P9 {name} eps {eps:e}: {e:?}"),
++            }
++        }
++    }
++}
++
++/// A pad that is no number: the grid refuses it by type. The rule?
++#[test]
++fn p10_refused_pad() {
++    use super::super::patch::nurbs_patch_face_rounds;
++    use super::super::run::RoundWindow;
++    let kn = |p| KnotVector::unit_segment(std::num::NonZeroUsize::new(p).unwrap());
++    for size in [1.0f64, 1e200] {
++        for defect in [0.0, 1e-3, 1e300, f64::INFINITY, f64::NAN] {
++            let c: Vec<RVec3> = (0..9).map(|k| [size * (k / 3) as f64, size * (k % 3) as f64, size * (1.0 + 0.1 * (k % 2) as f64)].map(pt)).collect();
++            let w: Vec<f64> = (0..9).map(|k| 1.0 + 0.1 * (k % 2) as f64).collect();
++            let (ku, kv) = (kn(2), kn(2));
++            let net = patch(&ku, &kv, &c, &w);
++            let r = (0.0, 1.0, 0.0, 1.0);
++            let band = Band::linear(Tol::witness()).unwrap();
++            let door = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| nurbs_patch_face_rounds::<f64>(&net, r, 8.0 * size, defect, band, RoundWindow::at(0), &mut |_, _| Ok(false)).map(|r| r.bounds)));
++            let grid = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| grid_patch::<f64, _>(&net, PatchRect::new(r).unwrap(), 8.0 * size, defect, band, |l: &CellLane<'_>| (l.read)(CellRounds::Every(0))).map(|r| (r.rest, r.area))));
++            println!("P10 size {size:e} defect {defect:e}:\n   rule {:?}\n   grid {:?}", door.map_err(|_| "PANIC"), grid.map_err(|_| "PANIC"));
++        }
++    }
++}
++
++/// The grid read a cell at a time against the face whole: what
++/// `rational_patch` does where the rule declines every cell.
++#[test]
++fn p11_declined_cells() {
++    for spans in [32usize, 128, 512, 1024] {
++        let ku = knots_uniform(2, spans);
++        let kv = KnotVector::unit_segment(std::num::NonZeroUsize::new(2).unwrap());
++        let nu = ku.control_count();
++        let (mut p, mut w) = (vec![], vec![]);
++        for i in 0..nu {
++            for j in 0..3 {
++                p.push([i as f64 * 0.1, j as f64 * 0.5, 1.0 + 0.1 * ((i + j) % 2) as f64]);
++                w.push(if (i + j) % 2 == 0 { 1.0 } else { 3000.0 });
++            }
++        }
++        let n = Net { ku, kv, p, w };
++        let iv = n.iv();
++        let net = patch(&n.ku, &n.kv, &iv, &n.w);
++        let r = (0.0, spans as f64, 0.0, 1.0);
++        let t = Instant::now();
++        read(&net, r, 0, true).unwrap();
++        let whole = t.elapsed();
++        let t = Instant::now();
++        for k in 0..spans {
++            read(&net, (k as f64, k as f64 + 1.0, 0.0, 1.0), 0, true).unwrap();
++        }
++        let apart = t.elapsed();
++        let t = Instant::now();
++        READINGS.with(|c| c.set(0));
++        read(&net, r, 0, false).unwrap();
++        println!("P11 {spans} spans: the grid whole {whole:?}, a cell at a time {apart:?}; the lane {:?} ({} reads)", t.elapsed(), READINGS.with(|c| c.get()));
++    }
++}
++
++/// One reading's time at each node count.
++#[test]
++fn p12_reading() {
++    for d in [2usize, 3, 4] {
++        let k = KnotVector::unit_segment(std::num::NonZeroUsize::new(d).unwrap());
++        let m = d + 1;
++        let p: Vec<[f64; 3]> = (0..m * m).map(|k| [(k / m) as f64, (k % m) as f64, 1.0 + 0.1 * (k % 2) as f64]).collect();
++        let w: Vec<f64> = (0..m * m).map(|k| 1.0 + 0.1 * (k % 3) as f64).collect();
++        let n = Net { ku: k.clone(), kv: k, p, w };
++        let iv = n.iv();
++        let net = patch(&n.ku, &n.kv, &iv, &n.w);
++        let rule = Rule::of(&net).unwrap();
++        let (f, piece) = Rule::piece(&net, (0.0, 1.0), (0.0, 1.0)).unwrap();
++        for area in [false, true] {
++            let t = Instant::now();
++            for _ in 0..200 {
++                std::hint::black_box(rule.read(&f, &piece, area).size);
++            }
++            println!("P12 degree {d} area {area}: {:?} a reading", t.elapsed() / 200);
++        }
++    }
++}
++
++/// Whether the tail and the cap show in an enclosure: run with `REV_TAIL`
++/// or `REV_CAP` set.
++#[test]
++fn p13_faults_end_to_end() {
++    let kn = |p| KnotVector::unit_segment(std::num::NonZeroUsize::new(p).unwrap());
++    let (mut miss, mut worst) = (0, f64::NEG_INFINITY);
++    let mut rng = Rng::from_seed(99);
++    for case in 0..4000 {
++        // Near the identity, area-preserving to first order: S = id + rot ψ.
++        let amp = 10f64.powf(-0.5 - 2.5 * rng.unit());
++        let (p, q) = (4, 4);
++        let psi: Vec<f64> = (0..25).map(|_| rng.unit() - 0.5).collect();
++        let at = |i: usize, j: usize| psi[i * 5 + j];
++        // ψ of degree 4 by 4; its slopes raised back to degree 4.
++        let dv = |i: usize, j: usize| { let s = |k: usize| 4.0 * (at(i, k + 1) - at(i, k)); let j_ = j as f64 / 4.0; (if j > 0 { j_ * s(j - 1) } else { 0.0 }) + (if j < 4 { (1.0 - j_) * s(j) } else { 0.0 }) };
++        let du = |i: usize, j: usize| { let s = |k: usize| 4.0 * (at(k + 1, j) - at(k, j)); let i_ = i as f64 / 4.0; (if i > 0 { i_ * s(i - 1) } else { 0.0 }) + (if i < 4 { (1.0 - i_) * s(i) } else { 0.0 }) };
++        let (mut c, mut w) = (vec![], vec![]);
++        for i in 0..=p {
++            for j in 0..=q {
++                c.push([i as f64 / 4.0 + amp * dv(i, j), j as f64 / 4.0 - amp * du(i, j), 0.0]);
++                w.push(1.0);
++            }
++        }
++        let n = Net { ku: kn(p), kv: kn(q), p: c, w };
++        let iv = n.iv();
++        let net = patch(&n.ku, &n.kv, &iv, &n.w);
++        let rule = Rule::of(&net).unwrap();
++        let (f, piece) = Rule::piece(&net, (0.0, 1.0), (0.0, 1.0)).unwrap();
++        let r = rule.read(&f, &piece, true);
++        if !(r.defect.is_finite() && certified_hi(r.area_rest[0] + r.area_rest[1]).is_finite()) { continue; }
++        let held = r.area_held();
++        let o = oracle(&n.ku, &n.kv, &n.p, &n.w, (0.0, 1.0, 0.0, 1.0), 1);
++        let out = (certified_lo(held) - o[1]).max(o[1] - certified_hi(held));
++        worst = worst.max(out / width(held));
++        if out > 1e-13 { miss += 1; if miss < 4 { println!("P13 tail MISS amp {amp:e}: {held:?} truth {} defect {:e}", o[1], r.defect); } }
++    }
++    println!("P13 tail: {miss} misses, worst (outside over width) {worst:e}");
++    for th in [0.6f64, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2] {
++        let (c, s) = ((0.5 * th).cos(), (0.5 * th).sin());
++        let (mut p, mut w) = (vec![], vec![]);
++        for a in [[c, -s, 1.0], [1.0 / c, 0.0, c], [c, s, 1.0]] {
++            for z in [0.0, 1.0] { p.push([a[0], a[1], z]); w.push(a[2]); }
++        }
++        let n = Net { ku: kn(2), kv: kn(1), p, w };
++        let iv = n.iv();
++        let net = patch(&n.ku, &n.kv, &iv, &n.w);
++        let r = (0.0, 1.0, 0.0, 1.0);
++        let (a, b) = (read(&net, r, 0, false).unwrap().1, read(&net, r, 0, true).unwrap().1);
++        println!("P13 cap arc {th}: area {:.3e} grid {:.3e} {}", width(a), width(b), if width(a) > width(b) + 1e-12 { "WIDER" } else { "" });
++    }
++}
+diff --git a/crates/geom-brep/src/props/quad/ellipse/rows.rs b/crates/geom-brep/src/props/quad/ellipse/rows.rs
+index e97db7a9412..1f49f660e29 100644
+--- a/crates/geom-brep/src/props/quad/ellipse/rows.rs
++++ b/crates/geom-brep/src/props/quad/ellipse/rows.rs
+@@ -324,7 +324,7 @@ fn chebyshev_coefficients_come_back_from_the_nodes() {
+ 
+ /// A 1 mm fillet between crossing cylinders of radii 10 and 6 mm, fitted to
+ /// `eps`.
+-fn fillet(eps: f64) -> geom::NurbsSurface<f64> {
++pub(super) fn fillet(eps: f64) -> geom::NurbsSurface<f64> {
+     let axis = |z: Vec3<f64>, x: Vec3<f64>, radius: f64| BlendSupport {
+         surface: Surface::Cylinder {
+             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z, x),
