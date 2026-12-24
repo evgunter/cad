@@ -533,7 +533,7 @@ fn flank_read<T: geom_brep::ScalarLanes>(
     idx: usize,
     key_from_start: bool, // true: the noncoplanar bound is the START
     reference: &BoolSector<T>,
-    touch: Option<super::sectors::TangentTouch<T>>,
+    touch: Option<super::sectors::GluedBeside<T>>,
     band: Band,
 ) -> Result<super::sectors::BoundRead, BooleanError> {
     let which = if key_from_start {
@@ -617,7 +617,7 @@ fn flank_keys<T: geom_brep::ScalarLanes>(
     own: &[BoolSector<T>],
     (f_s, f_e): (usize, usize),
     reference: &BoolSector<T>,
-    touch: impl Fn(crate::entity::FaceKey) -> Option<super::sectors::TangentTouch<T>>,
+    touch: impl Fn(crate::entity::FaceKey) -> Option<super::sectors::GluedBeside<T>>,
     band: Band,
 ) -> Result<[FlankKey; 2], BooleanError> {
     let reads = [
@@ -1089,7 +1089,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                     records,
                     a_sectors,
                     b_sectors,
-                    |o1, f1, o2, f2| declared.touch(o1, f1, o2, f2),
+                    |o1, f1, o2, f2| declared.beside(o1, f1, o2, f2),
                     band,
                     am.map(|m| m.start_holder),
                     bm.map(|m| m.start_holder),
@@ -1902,7 +1902,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                     // The one rule past first order, across a glued
                     // touch where there is one
                     // ([`super::sectors::touch_or_departure`]).
-                    let touch = declared.touch(
+                    let touch = declared.beside(
                         operand_of(own),
                         own_sec.face,
                         operand_of(other),
@@ -2232,7 +2232,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         own_secs,
         (f_s, f_e),
         ref_sector,
-        |face| declared.touch(own_op, face, ref_op, ref_sector.face),
+        |face| declared.beside(own_op, face, ref_op, ref_sector.face),
         band,
     )?;
     let comparison = if a_side { Operand::A } else { Operand::B };
@@ -2336,7 +2336,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     let (sa, sb) = pair_codes(
         &a_sectors[a],
         &b_sectors[b],
-        declared.touch(
+        declared.beside(
             super::Operand::A,
             a_sectors[a].face,
             super::Operand::B,
@@ -2366,7 +2366,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
         crate::entity::FaceKey,
         super::Operand,
         crate::entity::FaceKey,
-    ) -> Option<super::sectors::TangentTouch<T>>,
+    ) -> Option<super::sectors::GluedBeside<T>>,
     band: Band,
     a_holder: Option<usize>,
     b_holder: Option<usize>,

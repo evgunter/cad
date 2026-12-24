@@ -56,6 +56,32 @@ pub(crate) fn span_on_locus<T: Decide + geom::StoresFoot>(
     let Some(window) = window(locus, x, view) else {
         return Ok(LocusMeetings::Unread);
     };
+    span_on_window(span, (locus, window), band)
+}
+
+/// **An edge's span read against a whole circle `rim`** two faces were glued
+/// on, as [`span_on_locus`] reads it against a locus.
+///
+/// # Errors
+///
+/// As [`span_on_locus`].
+pub(crate) fn span_on_rim<T: Decide + geom::StoresFoot>(
+    span: &Span<'_, T>,
+    rim: &geom::Curve3<T>,
+    band: Band,
+) -> Result<LocusMeetings<T>, ReaderFault> {
+    match rim.period() {
+        Some(period) => span_on_window(span, (rim, (T::zero(), period.length())), band),
+        None => Ok(LocusMeetings::Unread),
+    }
+}
+
+/// The meetings of `span` with `locus` over `window`.
+fn span_on_window<T: Decide + geom::StoresFoot>(
+    span: &Span<'_, T>,
+    (locus, window): (&geom::Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<LocusMeetings<T>, ReaderFault> {
     let meetings = match meet(span, &Span::new(locus, window), band) {
         Ok(meetings) => meetings,
         Err(refusal) => {

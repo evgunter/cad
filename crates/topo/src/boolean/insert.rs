@@ -443,7 +443,7 @@ fn across_tangent<T: geom_brep::ScalarLanes>(
     raw: &PairRecord,
     loci: (super::Locus, super::Locus),
     (a, b): (&[BoolSector<T>], &[BoolSector<T>]),
-    touch: impl Fn(FaceKey, FaceKey) -> Option<super::sectors::TangentTouch<T>>,
+    touch: impl Fn(FaceKey, FaceKey) -> Option<super::sectors::GluedBeside<T>>,
     band: Band,
 ) -> Result<PairRecord, BooleanError> {
     let across = |sectors: &[BoolSector<T>], i: usize, read: (SideCode, SideCode), locus| {
@@ -597,7 +597,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                 w,
                 l,
                 (a_sectors, b_sectors),
-                |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb),
+                |fa, fb| declared.beside(Operand::A, fa, Operand::B, fb),
                 band,
             )
         })
