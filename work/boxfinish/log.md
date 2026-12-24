@@ -6381,3 +6381,47 @@ distance measured from an end that slides counts the box twice.
 - **The end root's window is a search:** go. "Whole" is asked once, against
   the band, and what it newly refuses at `f64` is counted. No closed form for
   the halving until box and member are measured to halve differently.
+
+## 2026-12-24 23:49Z: PRs 10682, 10838, 10841 and 10887 in; the switch deletion takes its main
+
+- **Merged:** PR 10887 (a mirrored edge may read none; the test alone),
+  PR 10838 (a rim's cuts have an order), PR 10841 (the re-valuation reads a
+  question's steps apart) and PR 10682 (a split pairs its crossings face by
+  face). Each compiled with main, every target, before it merged, but PR 10838
+  and PR 10841, which were read against main's changes alone.
+- **PR 10841 merged on a check that did not check.** The hosted runs left out
+  the slow set, so 9 unit rows ran and none of the 12 document rows. A green
+  probe is read by its count of tests, not by its colour. The rows run on
+  a6d8a9c36aa now, and what moved is pinned again first.
+- **The switch deletion** has its main: a6d8a9c36aa. Next: it compares with
+  that main, names what is unexplained, and hands over its head and body.
+- **Correction to 23:12Z, the class from the census heights.** It does not
+  happen there. `read_candidate` takes a clear pair's whole record off at
+  every scalar, the nominal's signs are among the box's, and an open pair
+  leaves its escalation, so the leaf is split. Run over a box beside a cube:
+  main certifies 0.961, 0.844 and 0.777 of the three boxes, the branch all of
+  each. The class holds for readers that `read_candidate` does not wrap.
+- **PR 10873's review found a MAJOR:** 8 of 350 pairs of rectangles that main
+  certifies are lost where the second edge starts at the end that slides. My
+  first cure was unsound, and the lane said so. Its own is agreed: the reading
+  is taken at every end of both spans and at the middle, and all are met.
+- **PR 10884 (a pick kept off the record)** is out for its one FULL review,
+  letter M, at 01522054cab. PR 10885 (the boxed plate's volume) is read whole
+  and takes no second review.
+- **The lofts' survey:** 25 of 52 documents with a loft certify. Nothing cut
+  from a loft or joined to one does. Its rows come with the walk's PR. The flat
+  wall of a loft is stored as a spline, and no walk over a box reads one: that
+  is a design question, and goes to designers.
+- **The half ball on a rod** certifies as one leaf at half-widths 1e-10 to
+  1e-5 on its branch. It comes in two PRs.
+
+**Classes.**
+- A "no" from one line says only that that line does not show two things
+  apart; a "yes" from either is an answer. So "whichever decides, answers" is
+  unsound for a question whose two answers are not both provable from one side.
+- Read from every shared end and met together, a reading loses the box's own
+  movement, which any one end carries whole.
+- A difference between two period copies is a stretch of the circle only short
+  of half a turn. Over a box astride the point opposite, it is the other arc.
+- A reading whose recording is dropped by `detached` is an `unlogged` reading
+  that names no row in the ledger.
