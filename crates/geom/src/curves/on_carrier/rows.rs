@@ -641,6 +641,14 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
         ),
         (
+            "topo/src/offset_derive.rs",
+            2,
+            "`passes_nearest` answers a place on a carrier near a point: a marched \
+             section's component is chosen by its gap and its tangent there, the ends' \
+             feet are sought from it, and a corner on two surfaces alone is put at it, \
+             which lies on both wherever along the section it stopped",
+        ),
+        (
             "topo/src/solid_contain/curved_edges.rs",
             1,
             "the ray's foot iteration carries its point to the closest approach, which \
