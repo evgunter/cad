@@ -193,7 +193,6 @@ with no section is read by the side reading charged for the face's bend.
 escalation of the family that decided it.
 - geom-brep:
   `MeetKind::{Escalated, Touch}`,
-  `PoseRefusal::InBand`,
   `Span::place_root`,
   and `ApartAxes::posed`, which takes its caller's name as text.
 - geom: `Curve3::on_carrier`'s refusal.
@@ -237,6 +236,8 @@ a split.
   key. Three consumers ask three things of a site, each its own map: a
   node's ray the sectors, a site on its section the section, a germ's foot
   the join.
+- `PoseRefusal::InBand` is done: its rung was the typed fact already, and
+  its reading is a `PoseMargin`, built in the pose module only.
 - `census::WedgeRefusal` is done. `Inside` holds the wedge's own reading,
   its names out of `CensusRead` as `LineWedgeRead`, and `Undecided` a
   `WedgeMargin`, filled in the census's module only, from the refusal of the

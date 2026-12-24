@@ -3319,6 +3319,44 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
     (body, cube.top_face)
 }
 
+/// **Two blocks driven through each other, their tops on one plane
+/// record**: a plus seen from above, whose tops' edges cross at four points.
+/// Two solids at rest each by itself.
+///
+/// # Panics
+///
+/// Where the graft or the shared record refuses.
+#[allow(clippy::expect_used)]
+pub fn crossed_blocks_on_one_top(tol: Tol) -> Body<f64> {
+    use crate::one_record::{Wearer, mint};
+    let block = |[(x0, x1), (y0, y1)]: [(f64, f64); 2]| {
+        prism_z::<f64>(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 0.0, 1.0, tol)
+    };
+    let (one, two) = (
+        block([(0.0, 3.0), (1.0, 2.0)]),
+        block([(1.0, 2.0), (0.0, 3.0)]),
+    );
+    let mut body = one.body;
+    let keys = crate::graft_disjoint_all_keyed(&mut body, &two.body).expect("the graft");
+    let tops = [one.top_face, keys.face(two.top_face).expect("its top")];
+    let class = tops.map(|face| {
+        let record = body.proven_face(face).record();
+        Wearer {
+            record: record.surface,
+            face,
+            facing: record.sense.same_sense(),
+            moves: core::iter::once(face).collect(),
+        }
+    });
+    let band = Band::linear(tol).expect("a band");
+    let token = mint(&body, &class, band)
+        .expect("one plane holds both")
+        .expect("two records");
+    body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
+        .expect("the shared record");
+    body
+}
+
 /// **Two unit cubes meeting along one vertical edge**, each cube's edge
 /// there re-carried as one degree-1 spline between its ends: the body, a
 /// shell each, and the two edges, whose carriers are copies on one net.

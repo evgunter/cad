@@ -923,6 +923,7 @@ impl<T: Decide> SectionNode<T> {
         let mut along = None;
         for (j, ray) in self.rays().into_iter().enumerate() {
             let ray = ray.map(Real::without_tangent);
+            // question-mark: which — the answer names the ray that runs along `dir`.
             let sine = decide(
                 SectionSiteRead::NodeRay,
                 Margin::levered(dir.cross(ray).norm(), lever),
@@ -932,6 +933,7 @@ impl<T: Decide> SectionNode<T> {
             if sine != Sign::Zero {
                 continue;
             }
+            // question-mark: which — the same ray's sense, on the line the read above put it on.
             let sense = decide(
                 SectionSiteRead::NodeRaySense,
                 Margin::levered(dir.dot(ray), lever),
@@ -2916,6 +2918,7 @@ impl<T: Decide> PairSection<T> {
         for (slot, &p) in at.iter_mut().zip(&ends) {
             // Which end: the nearer of the carrier's two ends, decided;
             // a tie in the band escalates.
+            // question-mark: not-a-search — both cut ends must be placed on the branch.
             let side = geom_core::k_stats::decide_reported(
                 SectionSiteRead::CutEndSide,
                 Margin::of((p - end).norm() - (p - start).norm()),
@@ -2944,6 +2947,7 @@ impl<T: Decide> PairSection<T> {
                 .padded(b.pad)
                 .map_err(|_| CarryError::Desync(TUBE_PADS_NO_BAND))?;
             let there = if at_start { start } else { end };
+            // question-mark: not-a-search — both cut ends must stand at the branch's ends.
             let gap = geom_core::k_stats::decide_reported(
                 SectionSiteRead::CutEndAtEnd,
                 Margin::of((p - there).norm()),
@@ -5376,6 +5380,7 @@ fn at_node<T: Decide>(
     let mut found = None;
     let mut apart = Vec::with_capacity(nodes.len());
     for (n, node) in nodes.iter().enumerate() {
+        // question-mark: which — the answer names the node the site stands at.
         let d = geom_core::k_stats::decide_reported(
             SectionSiteRead::SiteAtNode,
             Margin::norm3(p - node.point),

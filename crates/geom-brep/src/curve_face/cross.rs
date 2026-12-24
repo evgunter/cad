@@ -1081,8 +1081,8 @@ impl CrossWhy {
     #[must_use]
     pub fn diag(self) -> Option<Indeterminate> {
         match self {
-            Self::Pose(PoseRefusal::InBand { diag, .. })
-            | Self::Method {
+            Self::Pose(PoseRefusal::InBand { diag, .. }) => Some(diag.reading()),
+            Self::Method {
                 fault: MeetFault::Escalated(diag) | MeetFault::Touch(diag),
                 ..
             } => Some(diag),

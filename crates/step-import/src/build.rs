@@ -1155,7 +1155,7 @@ fn served_pair(
                 },
                 cause,
             ),
-            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source),
+            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source.reading()),
             Err(e) => unbuilt(
                 file,
                 id,

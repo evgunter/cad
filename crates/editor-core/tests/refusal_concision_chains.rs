@@ -2519,14 +2519,18 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             "WallSection(Section)",
             R::WallSection {
                 face,
-                why: W::Section(geom_brep::SectionError::Escalated(diag())),
+                why: W::Section(geom_brep::SectionError::Escalated(
+                    geom_brep::SectionMargin::fixture(diag(), geom_brep::SectionQuestion::Pose),
+                )),
             },
         ),
         (
             "WallSection(Carry)",
             R::WallSection {
                 face,
-                why: W::Carry(geom_brep::CarryError::Escalated(diag())),
+                why: W::Carry(geom_brep::CarryError::Escalated(
+                    geom_brep::CarryMargin::fixture(diag()),
+                )),
             },
         ),
         (
