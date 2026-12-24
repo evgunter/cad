@@ -61,6 +61,8 @@ mod a_drives_table_and_what_is_outside_it;
 mod a_nodes_answer_at_the_symbolic_scalar_is_its_own;
 #[path = "a_plane_direction_crosses_a_records_map_as_lifted_does.rs"]
 mod a_plane_direction_crosses_a_records_map_as_lifted_does;
+#[path = "a_point_reads_its_foot_on_an_axis_to_its_own_digits.rs"]
+mod a_point_reads_its_foot_on_an_axis_to_its_own_digits;
 #[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
 mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "ambiguity_k_env.rs"]
@@ -179,6 +181,8 @@ mod sym_contradiction_instrument_rows;
 mod sym_deferred_rows;
 #[path = "sym_drive_memo.rs"]
 mod sym_drive_memo;
+#[path = "sym_resting_rows.rs"]
+mod sym_resting_rows;
 #[path = "sym_root_rows.rs"]
 mod sym_root_rows;
 #[path = "sym_rule_e_rows.rs"]
