@@ -196,7 +196,11 @@ fn asked(
         let fresh = (FacePoses::default(), FacePoses::default());
         let poses = (&fresh.0, &fresh.1);
         let alone = match near.edges[..] {
-            [one] => parted_near_one(x, y, &near, one, band(), poses, None),
+            [one] => {
+                let alone = Near::along(x.boundary, one, &near.vertices);
+                Some(first_order(x, y, &alone, band(), true, poses, None))
+                    .filter(|read| matches!(read, Outcome::Certified { .. }))
+            }
             _ => parted_at_one_edge(x, y, &near, band(), poses, None),
         }
         .is_some();

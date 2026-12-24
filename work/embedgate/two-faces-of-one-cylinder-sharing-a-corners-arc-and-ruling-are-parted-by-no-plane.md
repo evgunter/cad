@@ -2,11 +2,12 @@
 id: two-faces-of-one-cylinder-sharing-a-corners-arc-and-ruling-are-parted-by-no-plane
 kind: issue
 title: Two faces of one cylinder that share a corner's arc and ruling are parted by no separator near both, so a half rod on a rod is refused at rest
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 branch: embedgate/two-shared-sides
+closed: 2026-12-24
 ---
 
 ## Finding
@@ -32,3 +33,8 @@ A pair near two shared edges that nothing parts is asked near each edge alone
 (`injective::parted_at_one_edge`), where the edges share an end as well. A
 certificate near one edge says the cells meet on it alone, which is more than
 was asked.
+
+## Closed
+
+By PR 10264. What the two readings cost where neither parts the pair is
+`a-pair-near-two-shared-edges-is-asked-twice-more-where-neither-reading-can-part-it`.

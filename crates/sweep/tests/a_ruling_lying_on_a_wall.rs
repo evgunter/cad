@@ -731,10 +731,10 @@ fn walls_over(body: &topo::Body<f64>, turn: f64, z: f64) -> usize {
 /// **A half rod and a rod on its wall unite into a body that is `Embedded`**,
 /// in both orders. Its walls are pieces of one cylinder, and at a corner of
 /// the kept wall two of them share the rim's arc and a ruling, which no one
-/// plane holds and off which neither's carrier is any use. That the body is
-/// valid is read apart from the question: one wall, and one alone, lies over
-/// each cell of the cylinder that the members' rims and rulings cut, and none
-/// over the missing half. Red if a pair near two shared edges is asked near
+/// plane holds and off which neither's carrier is any use. That its walls do
+/// not overlap is read apart from the question: one wall, and one alone, lies
+/// over each cell of the cylinder that the members' rims and rulings cut, and
+/// none over the missing half. The caps and the flat face are not read so. Red if a pair near two shared edges is asked near
 /// both alone (`injective::parted_at_one_edge`).
 #[test]
 fn a_half_rod_and_a_rod_on_its_wall_are_embedded() {
