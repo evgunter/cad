@@ -1316,7 +1316,7 @@ mod tests {
 
     crate::decisions! {
         /// What this file's rows decide.
-        enum StatsAsked {
+        enum ScopeAsked {
             RouteBefore,
             RouteEscalation,
             RouteVerdict,
@@ -1381,15 +1381,15 @@ mod tests {
         let b = band();
         let bracket = Bracket::open();
         assert_eq!(
-            decide(StatsAsked::VlogA, Margin::of(1.0f64), b),
+            decide(ScopeAsked::VlogA, Margin::of(1.0f64), b),
             Ok(Sign::Positive)
         );
         assert_eq!(
-            decide(StatsAsked::VlogB, Margin::of(-1.0f64), b),
+            decide(ScopeAsked::VlogB, Margin::of(-1.0f64), b),
             Ok(Sign::Negative)
         );
         assert_eq!(
-            decide(StatsAsked::VlogC, Margin::of(0.0f64), b),
+            decide(ScopeAsked::VlogC, Margin::of(0.0f64), b),
             Ok(Sign::Zero)
         );
         let log = bracket.finish();
@@ -1397,17 +1397,17 @@ mod tests {
             log.verdicts,
             vec![
                 Verdict {
-                    predicate: StatsAsked::VlogA.erased(),
+                    predicate: ScopeAsked::VlogA.erased(),
                     sign: Sign::Positive,
                     role: Role::Choice,
                 },
                 Verdict {
-                    predicate: StatsAsked::VlogB.erased(),
+                    predicate: ScopeAsked::VlogB.erased(),
                     sign: Sign::Negative,
                     role: Role::Choice,
                 },
                 Verdict {
-                    predicate: StatsAsked::VlogC.erased(),
+                    predicate: ScopeAsked::VlogC.erased(),
                     sign: Sign::Zero,
                     role: Role::Choice,
                 },
@@ -1427,30 +1427,30 @@ mod tests {
         assert_eq!(open_frames(), 0);
         // No bracket: decisions record nothing, and the stack stays empty.
         assert_eq!(
-            decide(StatsAsked::VlogD, Margin::of(2.0f64), b),
+            decide(ScopeAsked::VlogD, Margin::of(2.0f64), b),
             Ok(Sign::Positive)
         );
         assert_eq!(open_frames(), 0);
         let bracket = Bracket::open();
         let mid = f64::midpoint(b.zero(), b.escalate());
-        let escalated = decide(StatsAsked::VlogE, Margin::of(mid), b).unwrap_err();
+        let escalated = decide(ScopeAsked::VlogE, Margin::of(mid), b).unwrap_err();
         assert_eq!(
-            decide(StatsAsked::VlogF, Margin::of(-1.0f64), b),
+            decide(ScopeAsked::VlogF, Margin::of(-1.0f64), b),
             Ok(Sign::Negative)
         );
         let log = bracket.finish();
         assert_eq!(log.verdicts.len(), 1);
-        assert_eq!(log.verdicts[0].predicate, StatsAsked::VlogF.erased());
+        assert_eq!(log.verdicts[0].predicate, ScopeAsked::VlogF.erased());
         assert_eq!(
             log.escalations,
             vec![Escalation {
                 source: escalated.erased()
             }]
         );
-        assert_eq!(log.escalations[0].predicate(), StatsAsked::VlogE.erased());
+        assert_eq!(log.escalations[0].predicate(), ScopeAsked::VlogE.erased());
         assert_eq!(
             log.escalations[0].source.predicate,
-            Some(StatsAsked::VlogE.erased())
+            Some(ScopeAsked::VlogE.erased())
         );
         assert_eq!(open_frames(), 0);
     }
@@ -1465,15 +1465,15 @@ mod tests {
         let mid = f64::midpoint(b.zero(), b.escalate());
         let bracket = Bracket::open();
         assert_eq!(
-            decide(StatsAsked::ScopeBefore, Margin::of(1.0f64), b),
+            decide(ScopeAsked::ScopeBefore, Margin::of(1.0f64), b),
             Ok(Sign::Positive)
         );
         let inside = unlogged("F41", || {
             assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
             (
-                decide(StatsAsked::ScopeVerdict, Margin::of(-1.0f64), b),
-                decide(StatsAsked::ScopeEscalation, Margin::of(mid), b).is_err(),
-                check_unlogged(StatsAsked::ScopeCheck, -1.0f64, b, "F41"),
+                decide(ScopeAsked::ScopeVerdict, Margin::of(-1.0f64), b),
+                decide(ScopeAsked::ScopeEscalation, Margin::of(mid), b).is_err(),
+                check_unlogged(ScopeAsked::ScopeCheck, -1.0f64, b, "F41"),
             )
         });
         assert_eq!(
@@ -1482,7 +1482,7 @@ mod tests {
             "the scope hands its readings back unchanged"
         );
         assert_eq!(
-            decide(StatsAsked::ScopeAfter, Margin::of(-1.0f64), b),
+            decide(ScopeAsked::ScopeAfter, Margin::of(-1.0f64), b),
             Ok(Sign::Negative)
         );
         let log = bracket.finish();
@@ -1490,8 +1490,8 @@ mod tests {
         assert_eq!(
             names,
             [
-                StatsAsked::ScopeBefore.erased(),
-                StatsAsked::ScopeAfter.erased()
+                ScopeAsked::ScopeBefore.erased(),
+                ScopeAsked::ScopeAfter.erased()
             ]
         );
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);
@@ -1511,7 +1511,7 @@ mod tests {
         for refused in [true, false] {
             let bracket = Bracket::open();
             assert_eq!(
-                decide(StatsAsked::RouteBefore, Margin::of(1.0f64), b),
+                decide(ScopeAsked::RouteBefore, Margin::of(1.0f64), b),
                 Ok(Sign::Positive)
             );
             let inside = unlogged_but_escalations(
@@ -1519,8 +1519,8 @@ mod tests {
                 || {
                     assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
                     (
-                        decide(StatsAsked::RouteVerdict, Margin::of(-1.0f64), b),
-                        decide(StatsAsked::RouteEscalation, Margin::of(mid), b).is_err(),
+                        decide(ScopeAsked::RouteVerdict, Margin::of(-1.0f64), b),
+                        decide(ScopeAsked::RouteEscalation, Margin::of(mid), b).is_err(),
                     )
                 },
                 |_| refused,
@@ -1534,12 +1534,12 @@ mod tests {
             let names: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
             assert_eq!(
                 names,
-                [StatsAsked::RouteBefore.erased()],
+                [ScopeAsked::RouteBefore.erased()],
                 "refused {refused}"
             );
             let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
             let want: &[Option<Predicate>] = if refused {
-                &[Some(StatsAsked::RouteEscalation.erased())]
+                &[Some(ScopeAsked::RouteEscalation.erased())]
             } else {
                 &[]
             };
@@ -1557,8 +1557,8 @@ mod tests {
         let mid = f64::midpoint(b.zero(), b.escalate());
         start_recording();
         unlogged("F41", || {
-            let _ = decide(StatsAsked::ScopeSampleA, Margin::of(Probe(1.0)), b);
-            let _ = check_unlogged(StatsAsked::ScopeSampleB, Probe(mid), b, "F41");
+            let _ = decide(ScopeAsked::ScopeSampleA, Margin::of(Probe(1.0)), b);
+            let _ = check_unlogged(ScopeAsked::ScopeSampleB, Probe(mid), b, "F41");
         });
         let got: Vec<_> = take_samples()
             .iter()
@@ -1567,8 +1567,8 @@ mod tests {
         assert_eq!(
             got,
             [
-                (StatsAsked::ScopeSampleA.erased(), 1.0),
-                (StatsAsked::ScopeSampleB.erased(), mid)
+                (ScopeAsked::ScopeSampleA.erased(), 1.0),
+                (ScopeAsked::ScopeSampleB.erased(), mid)
             ]
         );
     }
@@ -1580,17 +1580,17 @@ mod tests {
     fn a_nested_bracket_records_its_own_frame_and_leaves_the_outer_untouched() {
         let b = band();
         let outer = Bracket::open();
-        decide(StatsAsked::VlogG, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogG, Margin::of(1.0f64), b).unwrap();
         let inner = Bracket::open();
         assert_eq!(open_frames(), 2);
-        decide(StatsAsked::VlogH, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogH, Margin::of(1.0f64), b).unwrap();
         let inner_log = inner.finish();
-        decide(StatsAsked::VlogI, Margin::of(-1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogI, Margin::of(-1.0f64), b).unwrap();
         let outer_log = outer.finish();
-        assert_eq!(names(&inner_log), [StatsAsked::VlogH.erased()]);
+        assert_eq!(names(&inner_log), [ScopeAsked::VlogH.erased()]);
         assert_eq!(
             names(&outer_log),
-            [StatsAsked::VlogG.erased(), StatsAsked::VlogI.erased()]
+            [ScopeAsked::VlogG.erased(), ScopeAsked::VlogI.erased()]
         );
         assert_eq!(open_frames(), 0);
     }
@@ -1604,14 +1604,14 @@ mod tests {
         let outer = Bracket::open();
         {
             let _inner = Bracket::open();
-            decide(StatsAsked::VlogJ, Margin::of(1.0f64), b).unwrap();
+            decide(ScopeAsked::VlogJ, Margin::of(1.0f64), b).unwrap();
             assert_eq!(open_frames(), 2);
         }
         assert_eq!(open_frames(), 1);
-        decide(StatsAsked::VlogK, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogK, Margin::of(1.0f64), b).unwrap();
         let log = outer.finish();
         assert_eq!(log.verdicts.len(), 1);
-        assert_eq!(log.verdicts[0].predicate, StatsAsked::VlogK.erased());
+        assert_eq!(log.verdicts[0].predicate, ScopeAsked::VlogK.erased());
         assert_eq!(open_frames(), 0);
     }
 
@@ -1624,17 +1624,17 @@ mod tests {
         let b = band();
         let unwound = std::panic::catch_unwind(|| {
             let _bracket = Bracket::open();
-            decide(StatsAsked::VlogL, Margin::of(1.0f64), b).unwrap();
+            decide(ScopeAsked::VlogL, Margin::of(1.0f64), b).unwrap();
             assert_eq!(open_frames(), 1);
             panic!("unwinding through the bracket");
         });
         assert!(unwound.is_err());
         assert_eq!(open_frames(), 0);
         let after = Bracket::open();
-        decide(StatsAsked::VlogM, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogM, Margin::of(1.0f64), b).unwrap();
         let log = after.finish();
         assert_eq!(log.verdicts.len(), 1);
-        assert_eq!(log.verdicts[0].predicate, StatsAsked::VlogM.erased());
+        assert_eq!(log.verdicts[0].predicate, ScopeAsked::VlogM.erased());
     }
 
     /// **Out-of-order closes are defined, in every profile.** The outer
@@ -1646,27 +1646,27 @@ mod tests {
     fn an_outer_bracket_closed_first_discards_the_inner_frame_and_the_inner_pops_nothing() {
         let b = band();
         let base = Bracket::open();
-        decide(StatsAsked::VlogBase, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogBase, Margin::of(1.0f64), b).unwrap();
         let outer = Bracket::open();
-        decide(StatsAsked::VlogP, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogP, Margin::of(1.0f64), b).unwrap();
         let inner = Bracket::open();
-        decide(StatsAsked::VlogQ, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogQ, Margin::of(1.0f64), b).unwrap();
         let got_outer = outer.finish();
         assert_eq!(
             names(&got_outer),
-            [StatsAsked::VlogP.erased()],
+            [ScopeAsked::VlogP.erased()],
             "the outer returns its own frame only"
         );
         assert_eq!(open_frames(), 1);
-        decide(StatsAsked::VlogAfter, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogAfter, Margin::of(1.0f64), b).unwrap();
         let got_inner = inner.finish();
         assert_eq!(got_inner, Recorded::default(), "the inner stole a frame");
         assert_eq!(open_frames(), 1);
         assert_eq!(
             names(&base.finish()),
             [
-                StatsAsked::VlogBase.erased(),
-                StatsAsked::VlogAfter.erased()
+                ScopeAsked::VlogBase.erased(),
+                ScopeAsked::VlogAfter.erased()
             ]
         );
         assert_eq!(open_frames(), 0);
@@ -1680,7 +1680,7 @@ mod tests {
         let b = band();
         let outer = Bracket::open();
         let inner = Bracket::open();
-        decide(StatsAsked::VlogR, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogR, Margin::of(1.0f64), b).unwrap();
         drop(outer);
         assert_eq!(open_frames(), 0);
         assert_eq!(inner.finish(), Recorded::default());
@@ -1697,15 +1697,15 @@ mod tests {
         let b = band();
         let a = Bracket::open();
         let stale = Bracket::open();
-        decide(StatsAsked::VlogStaleOwn, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogStaleOwn, Margin::of(1.0f64), b).unwrap();
         let ra = a.finish();
         assert!(ra.verdicts.is_empty(), "the outer recorded nothing itself");
         let c = Bracket::open();
         let d = Bracket::open();
-        decide(StatsAsked::VlogDOwn, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogDOwn, Margin::of(1.0f64), b).unwrap();
         assert_eq!(stale.finish(), Recorded::default());
         assert_eq!(open_frames(), 2, "the stale close moved the stack");
-        assert_eq!(names(&d.finish()), [StatsAsked::VlogDOwn.erased()]);
+        assert_eq!(names(&d.finish()), [ScopeAsked::VlogDOwn.erased()]);
         assert!(names(&c.finish()).is_empty());
         assert_eq!(open_frames(), 0);
     }
@@ -1717,12 +1717,12 @@ mod tests {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let outer = Bracket::open();
-        decide(StatsAsked::VlogOuterEsc, Margin::of(mid), b).unwrap_err();
+        decide(ScopeAsked::VlogOuterEsc, Margin::of(mid), b).unwrap_err();
         let inner = Bracket::open();
-        decide(StatsAsked::VlogInnerEsc, Margin::of(mid), b).unwrap_err();
-        decide(StatsAsked::VlogInnerOk, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogInnerEsc, Margin::of(mid), b).unwrap_err();
+        decide(ScopeAsked::VlogInnerOk, Margin::of(1.0f64), b).unwrap();
         let inner_log = inner.finish();
-        decide(StatsAsked::VlogOuterOk, Margin::of(-1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogOuterOk, Margin::of(-1.0f64), b).unwrap();
         let outer_log = outer.finish();
         let esc = |r: &Recorded| {
             r.escalations
@@ -1730,10 +1730,10 @@ mod tests {
                 .map(Escalation::predicate)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(esc(&inner_log), [StatsAsked::VlogInnerEsc.erased()]);
-        assert_eq!(names(&inner_log), [StatsAsked::VlogInnerOk.erased()]);
-        assert_eq!(esc(&outer_log), [StatsAsked::VlogOuterEsc.erased()]);
-        assert_eq!(names(&outer_log), [StatsAsked::VlogOuterOk.erased()]);
+        assert_eq!(esc(&inner_log), [ScopeAsked::VlogInnerEsc.erased()]);
+        assert_eq!(names(&inner_log), [ScopeAsked::VlogInnerOk.erased()]);
+        assert_eq!(esc(&outer_log), [ScopeAsked::VlogOuterEsc.erased()]);
+        assert_eq!(names(&outer_log), [ScopeAsked::VlogOuterOk.erased()]);
     }
 
     /// The guard cannot cross a thread (the `compile_fail` block on
@@ -1748,13 +1748,13 @@ mod tests {
     fn work_on_another_thread_records_nowhere_while_this_thread_holds_a_bracket() {
         let b = band();
         let outer = Bracket::open();
-        decide(StatsAsked::VlogHere, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogHere, Margin::of(1.0f64), b).unwrap();
         std::thread::scope(|s| {
             s.spawn(|| {
-                decide(StatsAsked::VlogElsewhere, Margin::of(1.0f64), b).unwrap();
+                decide(ScopeAsked::VlogElsewhere, Margin::of(1.0f64), b).unwrap();
             });
         });
-        assert_eq!(names(&outer.finish()), [StatsAsked::VlogHere.erased()]);
+        assert_eq!(names(&outer.finish()), [ScopeAsked::VlogHere.erased()]);
     }
 
     /// An untouched bracket finishes to the default record.
@@ -1769,13 +1769,13 @@ mod tests {
     fn opening_a_second_bracket_does_not_drop_the_first_frame() {
         let b = band();
         let first = Bracket::open();
-        decide(StatsAsked::VlogN, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogN, Margin::of(1.0f64), b).unwrap();
         let second = Bracket::open();
-        decide(StatsAsked::VlogO, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogO, Margin::of(1.0f64), b).unwrap();
         assert_eq!(second.finish().verdicts.len(), 1);
         let log = first.finish();
         assert_eq!(log.verdicts.len(), 1);
-        assert_eq!(log.verdicts[0].predicate, StatsAsked::VlogN.erased());
+        assert_eq!(log.verdicts[0].predicate, ScopeAsked::VlogN.erased());
     }
     /// **A detached run's recording survives the thread it was taken
     /// on** — the composing door's whole reason. The decision is made
@@ -1786,25 +1786,25 @@ mod tests {
     fn a_detached_run_on_another_thread_splices_into_this_frame() {
         let b = band();
         let outer = Bracket::open();
-        decide(StatsAsked::VlogBefore, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogBefore, Margin::of(1.0f64), b).unwrap();
         let recording = std::thread::scope(|s| {
-            s.spawn(|| detached(|| decide(StatsAsked::VlogOnAWorker, Margin::of(1.0f64), b)).1)
+            s.spawn(|| detached(|| decide(ScopeAsked::VlogOnAWorker, Margin::of(1.0f64), b)).1)
                 .join()
                 .unwrap()
         });
         assert_eq!(
             names(recording.recorded()),
-            [StatsAsked::VlogOnAWorker.erased()],
+            [ScopeAsked::VlogOnAWorker.erased()],
             "the detached frame did not capture the worker's decision"
         );
         splice(recording);
-        decide(StatsAsked::VlogAfter, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogAfter, Margin::of(1.0f64), b).unwrap();
         assert_eq!(
             names(&outer.finish()),
             [
-                StatsAsked::VlogBefore.erased(),
-                StatsAsked::VlogOnAWorker.erased(),
-                StatsAsked::VlogAfter.erased()
+                ScopeAsked::VlogBefore.erased(),
+                ScopeAsked::VlogOnAWorker.erased(),
+                ScopeAsked::VlogAfter.erased()
             ],
             "the spliced recording did not land in the caller's decision order"
         );
@@ -1979,16 +1979,16 @@ mod tests {
     #[test]
     fn splice_appends_in_the_order_the_calls_are_made() {
         let b = band();
-        let second = detached(|| decide(StatsAsked::VlogSlot1, Margin::of(1.0f64), b)).1;
-        let first = detached(|| decide(StatsAsked::VlogSlot0, Margin::of(1.0f64), b)).1;
+        let second = detached(|| decide(ScopeAsked::VlogSlot1, Margin::of(1.0f64), b)).1;
+        let first = detached(|| decide(ScopeAsked::VlogSlot0, Margin::of(1.0f64), b)).1;
         let outer = Bracket::open();
         splice(first);
         splice(second);
         assert_eq!(
             names(&outer.finish()),
             [
-                StatsAsked::VlogSlot0.erased(),
-                StatsAsked::VlogSlot1.erased()
+                ScopeAsked::VlogSlot0.erased(),
+                ScopeAsked::VlogSlot1.erased()
             ]
         );
     }
@@ -2000,13 +2000,13 @@ mod tests {
     fn a_detached_run_leaves_the_open_frame_alone() {
         let b = band();
         let outer = Bracket::open();
-        decide(StatsAsked::VlogMine, Margin::of(1.0f64), b).unwrap();
-        let (_, recording) = detached(|| decide(StatsAsked::VlogTheirs, Margin::of(1.0f64), b));
+        decide(ScopeAsked::VlogMine, Margin::of(1.0f64), b).unwrap();
+        let (_, recording) = detached(|| decide(ScopeAsked::VlogTheirs, Margin::of(1.0f64), b));
         let log = outer.finish();
-        assert_eq!(names(&log), [StatsAsked::VlogMine.erased()]);
+        assert_eq!(names(&log), [ScopeAsked::VlogMine.erased()]);
         assert_eq!(
             names(recording.recorded()),
-            [StatsAsked::VlogTheirs.erased()]
+            [ScopeAsked::VlogTheirs.erased()]
         );
     }
 
@@ -2017,7 +2017,7 @@ mod tests {
     fn a_detached_escalation_splices_as_an_escalation() {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
-        let (_, recording) = detached(|| decide(StatsAsked::VlogEsc, Margin::of(mid), b));
+        let (_, recording) = detached(|| decide(ScopeAsked::VlogEsc, Margin::of(mid), b));
         let outer = Bracket::open();
         splice(recording);
         let log = outer.finish();
@@ -2027,7 +2027,7 @@ mod tests {
                 .iter()
                 .map(Escalation::predicate)
                 .collect::<Vec<_>>(),
-            [StatsAsked::VlogEsc.erased()]
+            [ScopeAsked::VlogEsc.erased()]
         );
     }
 
@@ -2040,19 +2040,19 @@ mod tests {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let (_, recording) = detached(|| {
-            let _ = decide(StatsAsked::VlogSuperseded, Margin::of(mid), b);
-            decide(StatsAsked::VlogDecided, Margin::of(1.0f64), b).unwrap();
+            let _ = decide(ScopeAsked::VlogSuperseded, Margin::of(mid), b);
+            decide(ScopeAsked::VlogDecided, Margin::of(1.0f64), b).unwrap();
         });
         let outer = Bracket::open();
-        let _ = decide(StatsAsked::VlogLive, Margin::of(mid), b);
+        let _ = decide(ScopeAsked::VlogLive, Margin::of(mid), b);
         splice_superseded(recording);
-        decide(StatsAsked::VlogAfter, Margin::of(1.0f64), b).unwrap();
+        decide(ScopeAsked::VlogAfter, Margin::of(1.0f64), b).unwrap();
         let log = outer.finish();
         assert_eq!(
             names(&log),
             [
-                StatsAsked::VlogDecided.erased(),
-                StatsAsked::VlogAfter.erased()
+                ScopeAsked::VlogDecided.erased(),
+                ScopeAsked::VlogAfter.erased()
             ]
         );
         assert_eq!(
@@ -2060,7 +2060,7 @@ mod tests {
                 .iter()
                 .map(Escalation::predicate)
                 .collect::<Vec<_>>(),
-            [StatsAsked::VlogLive.erased()],
+            [ScopeAsked::VlogLive.erased()],
             "the superseded escalation reached the frame, or the live one left it"
         );
     }
