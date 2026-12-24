@@ -82,16 +82,23 @@ pub(crate) fn status_ui(
     notation: Notation,
     loses: crate::widgets::Loses<'_>,
 ) -> StatusClicks {
-    headline_ui(ui, row, theme, notation);
+    let _no_way_on = headline_ui(ui, row, theme, notation, None);
     words_ui(ui, row, on_screen, theme, notation, loses)
 }
 
 /// **A status section's first line**: the node's state, and nothing of
-/// why.
-fn headline_ui(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notation) {
+/// why. Where why is said elsewhere, `at` is where, and a link: answers
+/// whether it was followed.
+fn headline_ui(
+    ui: &mut egui::Ui,
+    row: &NodeRow,
+    theme: &Theme,
+    notation: Notation,
+    at: Option<String>,
+) -> bool {
     let standing = row.standing.and_then(crate::parts::Standing::badge);
     if matches!(row.status, RowStatus::Ok) && row.readout.is_none() && standing.is_none() {
-        return;
+        return false;
     }
     Pieces::default().add(ui, ("headline", String::new()), |ui| {
         crate::widgets::row(ui, |ui| {
@@ -100,8 +107,10 @@ fn headline_ui(ui: &mut egui::Ui, row: &NodeRow, theme: &Theme, notation: Notati
             if let Some(badge) = standing {
                 ui.label(toned(badge, theme, frame::Tone::Advisory));
             }
-        });
-    });
+            at.is_some_and(|at| ui.link(at).clicked())
+        })
+        .inner
+    })
 }
 
 /// **What a status section says under its first line** ([`status_ui`]).
@@ -410,14 +419,23 @@ impl ViewerBehavior<'_> {
     /// `editor` says that the profile editor is drawn on the node under
     /// it. What the run says of the profile's steps is then said there,
     /// where the step is ([`Self::steps_said_ui`]), and the section names
-    /// the state alone.
+    /// the state and the way there: the rows may be more than fit.
     pub(crate) fn node_status_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, editor: bool) {
         let Some(row) = self.status_row(node) else {
             return;
         };
         let unlit = crate::marks::requirement_unlit(self.site, node);
-        if editor && super::profile::steps_said(self.session, node).is_some() {
-            headline_ui(ui, &row, &self.theme, *self.notation);
+        let place = editor.then(|| super::profile::steps_said(self.session, node));
+        if let Some(place) = place.flatten() {
+            // An outline only unfinished in its loops has none.
+            let at = match (&row.status, place) {
+                (RowStatus::Unfinished { .. }, super::profile::Place::Loops) => {
+                    "with no loops".to_owned()
+                }
+                _ => place.said(),
+            };
+            self.drafts.show_steps_said |=
+                headline_ui(ui, &row, &self.theme, *self.notation, Some(at));
         } else {
             let clicks = status_ui(
                 ui,

@@ -839,8 +839,8 @@ fix it, which `recourse` turns into offers.
   sight. A refused step is said under its row, what a loop needs to close
   under that loop's rows, beside **Add step**, and what is wrong with the
   loops together under all of them. The status section over the editor
-  names the state alone, and everywhere that the editor is not open says
-  the whole.
+  names the state, with a link that brings those words into view ("failed
+  at step 31 of loop 1"), and says the whole where the editor is not open.
 - **A broken requirement is no failure, and is drawn where one is.**
   Its node evaluated, and its answer is that the part is not what was
   asked for. `nodes::Requirement` is that one value: broken, undecided,

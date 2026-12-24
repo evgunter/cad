@@ -289,6 +289,46 @@ mod driven {
         }
     }
 
+    /// **Where what is said of the steps is out of view, the status line
+    /// brings it there**: a refused step under rows that do not fit, and an
+    /// open loop over another, each in a low window, with the profile
+    /// selected from the graph.
+    ///
+    /// Red where the state stands with no way to its reason.
+    #[test]
+    fn the_status_line_leads_to_what_is_said_of_a_step_out_of_view() {
+        let low = egui::vec2(1280.0, 560.0);
+        let mut d = begun("rv10160-lead", CORNERS.len());
+        let at = verb_of(&d, 5);
+        pick(&mut d, at, "head toward");
+        let away = |d: &mut Driver| {
+            d.resize(low);
+            d.settle().expect("settles");
+            click_at(d, egui::pos2(100.0, 500.0));
+            click(d, "Profile 1", 0);
+        };
+        away(&mut d);
+        let pane = |d: &Driver, words: &str| {
+            let run = |run: &&viewer::app::drive::Landed| {
+                run.text.contains(words) && run.clip.left() > 800.0 && run.visible().is_some()
+            };
+            d.screen().iter().filter(run).count()
+        };
+        let refused = "refused at step 6:";
+        assert_eq!(pane(&d, refused), 0, "premise: {}", d.dump());
+        click(&mut d, "at step 6 of loop 0", 0);
+        assert_eq!(pane(&d, refused), 1, "{}", d.dump());
+
+        click(&mut d, "Undo", 0);
+        d.resize(egui::vec2(1280.0, 2400.0));
+        d.settle().expect("settles");
+        click(&mut d, "Add circle loop", 0);
+        away(&mut d);
+        assert_eq!(pane(&d, "loop 0 is not closed yet"), 0, "{}", d.dump());
+        click(&mut d, "at the end of loop 0", 0);
+        assert_eq!(pane(&d, "loop 0 is not closed yet"), 1, "{}", d.dump());
+    }
+
     /// **Text that a field refused is not lost without a word** when
     /// another row of the same loop is removed.
     ///

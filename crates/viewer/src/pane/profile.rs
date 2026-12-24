@@ -78,6 +78,7 @@ impl ViewerBehavior<'_> {
                 .map(|(_, slot)| (slot, self.drafts.expr_text.clone())),
             focus: self.drafts.step_focus,
             again: self.drafts.reenter_held(node),
+            show_said: core::mem::take(&mut self.drafts.show_steps_said),
             ..FieldNews::default()
         };
         let held = news.standing.is_some();
@@ -355,6 +356,8 @@ struct HeldArgs<'d, 'o> {
     standing: Option<(usize, StepArg, String, Option<crate::session::Refusal>)>,
     /// The row that the profile is refused at, and what says so.
     refused: Option<(usize, StepsSaid)>,
+    /// Whether that is to be brought into view.
+    show_said: bool,
     /// The committed slot fields drawn in the row being drawn, with
     /// their names.
     drawn: Vec<(usize, SlotRow, String)>,
@@ -461,7 +464,7 @@ impl ArgDoors for HeldArgs<'_, '_> {
         });
         super::hold::block(ui, ("step refused", self.node, self.index, row), |ui| {
             if let Some((_, said)) = self.refused.as_ref().filter(|(at, _)| *at == row) {
-                said.ui(ui, &self.theme, self.slots.as_deref_mut());
+                said.ui(ui, &self.theme, self.slots.as_deref_mut(), self.show_said);
             }
         });
         let rows = self.slot_rows(row);
@@ -529,6 +532,8 @@ pub(crate) struct FieldNews {
     /// A text to enter again, at the argument as the person reads it: in,
     /// once the variable it was refused for is declared.
     pub(crate) again: Option<(SlotId, String)>,
+    /// Whether what is said of the steps is to be brought into view.
+    pub(crate) show_said: bool,
     /// The field the refused text stands in, where it was drawn this
     /// frame: whose Escape is that text's own.
     pub(crate) standing_field: Option<egui::Id>,
@@ -726,6 +731,7 @@ pub(crate) fn edit_door_ui(
                 Place::Step(at, step) if at == index => Some((step, said.clone())),
                 _ => None,
             },
+            show_said: news.show_said,
             drawn: Vec::new(),
             typed: Vec::new(),
             standing_field: None,
@@ -819,7 +825,7 @@ pub(crate) fn edit_door_ui(
         }
         super::hold::block(ui, ("verdict", node, index), |ui| {
             if place == Place::Loop(index) {
-                said.ui(ui, &theme, args.slots.as_deref_mut());
+                said.ui(ui, &theme, args.slots.as_deref_mut(), news.show_said);
                 let adds = adds_step(edit.rows(index));
                 way_on_ui(ui, &theme, preview, adds);
             }
@@ -966,7 +972,7 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, PEN_UNDRAWN, &theme, frame::Tone::Advisory);
         }
         if place == Place::Loops {
-            said.ui(ui, &theme, slots.as_deref_mut());
+            said.ui(ui, &theme, slots.as_deref_mut(), news.show_said);
         }
     });
     formed
@@ -992,6 +998,16 @@ impl Place {
             Self::Step(at, _) | Self::Loop(at) if at >= loops.len() => Self::Loops,
             Self::Step(at, step) if step >= loops[at].len() => Self::Loop(at),
             place => place,
+        }
+    }
+
+    /// The words for the way here, after the node's state: "failed at
+    /// step 5 of loop 0".
+    pub(crate) fn said(self) -> String {
+        match self {
+            Self::Step(at, step) => format!("at step {step} of {}", loop_name(at)),
+            Self::Loop(at) => format!("at the end of {}", loop_name(at)),
+            Self::Loops => "in its loops".to_owned(),
         }
     }
 
@@ -1099,9 +1115,15 @@ impl StepsSaid {
         }
     }
 
-    /// The words, drawn.
-    fn ui(&self, ui: &mut egui::Ui, theme: &Theme, slots: Option<&mut (dyn SlotDoors + '_)>) {
-        match self {
+    /// The words, drawn, and brought into view where `show`.
+    fn ui(
+        &self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        slots: Option<&mut (dyn SlotDoors + '_)>,
+        show: bool,
+    ) {
+        let drawn = ui.scope(|ui| match self {
             Self::ByTheRun => {
                 if let Some(slots) = slots {
                     slots.steps_said(ui);
@@ -1114,6 +1136,9 @@ impl StepsSaid {
                 ui.weak(state);
             }
             Self::Quiet => {}
+        });
+        if show {
+            drawn.response.scroll_to_me(None);
         }
     }
 }
@@ -1403,7 +1428,7 @@ pub(crate) fn preview_verdict(
     (theme, notation): (Theme, Notation),
     preview: &Result<ProfilePreview, PreviewError>,
 ) {
-    StepsSaid::of(Some(preview), notation).ui(ui, &theme, None);
+    StepsSaid::of(Some(preview), notation).ui(ui, &theme, None, false);
     if matches!(preview_place(preview), Place::Loop(_)) {
         way_on_ui(ui, &theme, Some(preview), false);
     }

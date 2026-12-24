@@ -98,6 +98,10 @@ pub(crate) struct Drafts {
     /// focuses on its next drawing**, once: a segment of the edited
     /// profile clicked in the viewport.
     pub(crate) step_focus: Option<(usize, usize)>,
+    /// **What is said of the edited profile's steps is brought into view
+    /// at the editor's next drawing**, once: the way to it on the status
+    /// line was followed.
+    pub(crate) show_steps_said: bool,
     /// **The profile step (loop, place) the viewport lights** on the
     /// edited profile's drawing: the step being edited, else the one
     /// whose row the pointer is over. Written by the editor each frame
@@ -1400,6 +1404,7 @@ impl Default for Drafts {
             variable_focus: None,
             slot_focus: None,
             step_focus: None,
+            show_steps_said: false,
             step_lit: None,
             new_variable_offer: None,
             reentry: None,
@@ -2106,6 +2111,7 @@ impl Drafts {
             variable_focus: _,
             slot_focus: _,
             step_focus: _,
+            show_steps_said: _,
             step_lit: _,
             placement_value_door: _,
             dropped: _,
@@ -2474,6 +2480,7 @@ impl Drafts {
             variable_focus: _,
             slot_focus: _,
             step_focus: _,
+            show_steps_said: _,
             step_lit: _,
             placement_fields: _,
             placement_value_door: _,
