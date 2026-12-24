@@ -1,0 +1,99 @@
+#![allow(missing_docs, clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout, unused)]
+//! throwaway probe (designer C): which booleans build over a box of a dimension
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Real, RigidMotion, Tol, Vec3};
+use sweep::Revolution;
+use topo::FinishedBody as _;
+use sweep::test_support::{brick, finished, revolved_about_y_at};
+use std::sync::Mutex;
+
+static LAST: Mutex<String> = Mutex::new(String::new());
+
+fn short(s: &str) -> String {
+    let s: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    s.chars().take(420).collect()
+}
+
+macro_rules! probe {
+    ($T:ty, $lift:expr, $name:expr, $widths:expr) => {{
+        let tol = Tol::witness();
+        let lift: fn(f64, f64) -> $T = $lift;
+        let p = |x: f64, y: f64| Point2::new(lift(x, 0.0), lift(y, 0.0));
+        let z = || lift(0.0, 0.0);
+        // a body moved along x and y by (possibly boxed) amounts, then finished
+        let moved = |what: &str, b: topo::Body<$T>, dx: $T, dy: $T| {
+            let m = RigidMotion::translation(Vec3::new(dx, dy, lift(0.0, 0.0))).unwrap();
+            // finished at a point, then moved by the (boxed) motion, which carries the verdict
+            finished(what, b, tol).moved(&m, tol).unwrap_or_else(|e| panic!("{what}: the finished body's move refused: {e:?}"))
+        };
+        let ball = || revolved_about_y_at::<$T>(vec![(p(0.0, -1.0), lift(1.0, 0.0)), (p(0.0, 1.0), z())], Revolution::Full, tol);
+        let rod = |r: $T| {
+            revolved_about_y_at::<$T>(
+                vec![(p(0.0, -2.0), z()), (Point2::new(r.clone(), lift(-2.0, 0.0)), z()), (Point2::new(r, lift(2.0, 0.0)), z()), (p(0.0, 2.0), z())],
+                Revolution::Full, tol)
+        };
+        let torus = || revolved_about_y_at::<$T>(vec![(p(1.5, -0.5), lift(1.0, 0.0)), (p(1.5, 0.5), lift(1.0, 0.0))], Revolution::Full, tol);
+        let only = std::env::args().nth(1);
+        for w in $widths {
+            let rows: Vec<(&str, Box<dyn Fn() -> String>)> = vec![
+                ("1a coaxial rod, radius boxed", Box::new(|| {
+                    let (a, b) = (moved("ball", ball(), z(), z()), moved("rod", rod(lift(0.3, w)), z(), z()));
+                    out(topo::boolean::union(&a, &b, tol).map(|m| m.body().is_some()))
+                })),
+                ("1b coaxial rod, ball slid along the axis by a box", Box::new(|| {
+                    let (a, b) = (moved("ball", ball(), z(), lift(0.0, w)), moved("rod", rod(lift(0.3, 0.0)), z(), z()));
+                    out(topo::boolean::union(&a, &b, tol).map(|m| m.body().is_some()))
+                })),
+                ("2a off-axis rod (0.1), radius boxed", Box::new(|| {
+                    let (a, b) = (moved("ball", ball(), lift(0.1, 0.0), z()), moved("rod", rod(lift(0.3, w)), z(), z()));
+                    out(topo::boolean::union(&a, &b, tol).map(|m| m.body().is_some()))
+                })),
+                ("2b off-axis rod, offset boxed", Box::new(|| {
+                    let (a, b) = (moved("ball", ball(), lift(0.1, w), z()), moved("rod", rod(lift(0.3, 0.0)), z(), z()));
+                    out(topo::boolean::union(&a, &b, tol).map(|m| m.body().is_some()))
+                })),
+                ("3 torus less a brick (spiric), plane distance boxed", Box::new(|| {
+                    let a = moved("torus", torus(), lift(0.0, w), z());
+                    let b = finished("brick", brick::<$T>((0.5, 3.0), (-1.0, 1.0), (-3.0, 3.0), tol), tol);
+                    out(topo::boolean::subtract(&a, &b, tol).map(|m| m.body().is_some()))
+                })),
+                ("4 brick less a brick, one slid by a box", Box::new(|| {
+                    let a = moved("brick a", brick::<$T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol), lift(0.0, w), z());
+                    let b = finished("brick b", brick::<$T>((0.5, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol), tol);
+                    out(topo::boolean::subtract(&a, &b, tol).map(|m| m.body().is_some()))
+                })),
+            ];
+            for (row, f) in rows {
+                if let Some(o) = &only { if !row.starts_with(o.as_str()) { continue; } }
+                let t = std::time::Instant::now();
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f()));
+                let r = r.unwrap_or_else(|_| format!("PANIC (a fixture's finish or build): {}", short(&LAST.lock().unwrap())));
+                println!("{} | w={:e} | {} | {:.2}s | {}", $name, w, row, t.elapsed().as_secs_f64(), r);
+            }
+        }
+    }};
+}
+
+fn out<E: core::fmt::Debug>(r: Result<bool, E>) -> String {
+    match r {
+        Ok(b) => format!("BUILDS (body={b})"),
+        Err(e) => format!("REFUSES: {}", short(&format!("{e:?}"))),
+    }
+}
+
+fn main() {
+    std::panic::set_hook(Box::new(|i| {
+        *LAST.lock().unwrap() = format!("{i}");
+    }));
+    if std::env::args().nth(2).as_deref() == Some("sym") {
+        use geom_core::{ParamSymbol, Sym, SymBudget, SymRules};
+        geom_core::sym::with_session_rules(SymBudget { max_terms: 4096, max_degree: 128 }, SymRules::shipped(), || {
+            probe!(Sym<Interval>, |c, w| if w == 0.0 { Sym::from_f64(c) } else {
+                Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(c - 0.5 * w, c + 0.5 * w), c - 0.5 * w, c + 0.5 * w)
+            }, "Sym<Interval>", [0.0, 1e-10, 1e-8, 1e-6, 1e-3]);
+        });
+        return;
+    }
+    probe!(f64, |c, _w| c, "f64", [0.0]);
+    probe!(Interval, |c, w| if w == 0.0 { Interval::from_f64(c) } else { Interval::from_bounds(c - 0.5 * w, c + 0.5 * w) }, "Interval", [0.0, 1e-10, 1e-8, 1e-6, 1e-3]);
+}
