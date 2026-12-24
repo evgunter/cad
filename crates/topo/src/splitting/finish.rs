@@ -1597,8 +1597,8 @@ pub enum HalfSpaceReading {
     /// the plane.
     Point(geom_core::MarginDiag),
     /// A curved edge with both ends ON whose carrier is not a conic, so no
-    /// reading at its midpoint decides its span, and whose control points,
-    /// where it has them, do not hold it either.
+    /// reading at its midpoint decides its span, and whose cover reaches
+    /// across the plane, or which has none.
     NotConic,
     /// An edge with no certified carrier to read.
     Uncertified,
@@ -3066,13 +3066,11 @@ fn edge_mid_offset<T: Decide>(
 ///   symmetric about the span's middle, so the middle is its extreme
 ///   (a closed conic's one vertex is a tangency, since the reduce cut it
 ///   at any other meeting). A point read in band then holds the span
-///   within the band, which is not across. A NURBS edge with both ends
-///   ON (an open conic's arc on the section, or one the plane's own) is
-///   held by its control points, none of them decided across: its weights
-///   are positive, so it stays in their hull. One with a control point
-///   across refuses (`NotConic`), its curve perhaps not across; so does a
-///   curved edge of any other carrier: the carrier gate admits a spiric
-///   whole, so no reading here vouches for its midpoint. An edge with no
+///   within the band, which is not across. An edge on any other curved
+///   carrier with both ends ON (an open conic's arc on the section, or
+///   one the plane's own) is held by its cover over its span
+///   ([`edge_farthest_across`]). One whose cover reaches across refuses
+///   (`NotConic`), its curve perhaps not across. An edge with no
 ///   certified carrier refuses (`Uncertified`).
 /// - **A face**: a face of a kind the split cuts
 ///   ([`super::classify::armed`]) is ruled: its offset is affine along
@@ -3173,40 +3171,61 @@ fn edge_held<T: Decide>(
     if !carrier.is_curved() {
         return Ok(());
     }
-    if ends_on {
-        match carrier {
-            geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {}
-            geom::Curve3::Nurbs(curve) => {
-                let across = curve.control().iter().any(|&p| {
-                    let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
-                    crate::validate::decide(
-                        SplitFinishRead::EdgeSide,
-                        geom_core::Margin::of(offset),
-                        band,
-                    )
-                    .is_ok_and(|sign| PlaneSide::of_sign(sign) == side.opposite())
-                });
-                return if across {
-                    Err(HalfSpaceReading::NotConic)
-                } else {
-                    Ok(())
-                };
-            }
-            _ => return Err(HalfSpaceReading::NotConic),
-        }
-    }
-    // A point read in band is no evidence of material across: only a
+    let conic = matches!(
+        carrier,
+        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
+    );
+    let by_cover = ends_on && !conic;
+    let offset = if by_cover {
+        edge_farthest_across(carrier, span, side, plane).ok_or(HalfSpaceReading::NotConic)?
+    } else {
+        edge_mid_offset(carrier, span, plane)
+    };
+    // An offset read in band is no evidence of material across: only a
     // decided sign refuses.
     match crate::validate::decide_reported(
         SplitFinishRead::EdgeSide,
-        geom_core::Margin::of(edge_mid_offset(carrier, span, plane)),
+        geom_core::Margin::of(offset),
         band,
     ) {
-        Ok(d) if PlaneSide::of_sign(d.sign) == side.opposite() => {
-            Err(HalfSpaceReading::Point(d.margin))
-        }
+        Ok(d) if PlaneSide::of_sign(d.sign) == side.opposite() => Err(if by_cover {
+            HalfSpaceReading::NotConic
+        } else {
+            HalfSpaceReading::Point(d.margin)
+        }),
         _ => Ok(()),
     }
+}
+
+/// The signed offset from `plane` of the farthest `carrier`'s cover over
+/// `span` reaches away from `side`: no point of the edge stands farther
+/// across. `None` for a carrier with no cover there, and for `On`, which
+/// has no far side.
+fn edge_farthest_across<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    side: PlaneSide,
+    plane: &super::SplitPlane<T>,
+) -> Option<T> {
+    let ends = (carrier.eval(span.0), carrier.eval(span.1));
+    let window = geom::cover::ParamWindow::new(span.0, span.1);
+    // cover-reader: refuses — how far the edge reaches across the plane: a looser cover reaches farther across and refuses an edge that holds
+    let (lo, hi) = crate::cover::edge_cover_over(carrier, window, ends)
+        .ok()?
+        .range_along(plane.normal.get());
+    let along = match side {
+        PlaneSide::Above => lo,
+        PlaneSide::Below => hi,
+        PlaneSide::On => return None,
+    };
+    // The range is `n·p`, and the world origin's own offset from the
+    // plane turns it into `n·(p − q)`.
+    let origin = geom::plane_offset(
+        plane.origin,
+        plane.normal.get(),
+        geom_core::Point3::origin(),
+    );
+    Some(along + origin)
 }
 
 /// Classifies one component shell (module docs): section-face seeds,
@@ -4508,14 +4527,13 @@ mod half_space_rows {
         assert!(matches!(reading, HalfSpaceReading::Point(_)), "{reading:?}");
     }
 
-    /// **A spline between two ON ends is held by its control points**: a
-    /// cubic arch whose ends lie on the plane `y = 0` and which bulges
-    /// above it holds above and refuses below, and one whose middle is
-    /// above and whose hull reaches below refuses on both sides, where its
+    /// **A spline between two ON ends is held by its cover**: a cubic
+    /// arch whose ends lie on the plane `y = 0` and which bulges above it
+    /// holds above and refuses below, and one whose middle is above and whose cover reaches below refuses on both sides, where its
     /// midpoint would hold it above. A circle arc is read at its midpoint.
     /// Red where a spline is read there too.
     #[test]
-    fn a_spline_with_both_ends_on_is_held_by_its_control_points() {
+    fn a_spline_with_both_ends_on_is_held_by_its_cover() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let p = |x, y| Point3::new(x, y, 0.0);

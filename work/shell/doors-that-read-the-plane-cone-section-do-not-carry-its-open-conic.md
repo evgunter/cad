@@ -84,6 +84,6 @@ parabola and hyperbola", PR 5652) bears on how far to spread it.
   face's crossings are walked by their height along the branch, and each
   chord is the arc between two of them (`splitting/join.rs`
   `open_conic_pairs`). Two readers past the chord had no spline arm: an
-  edge with both ends on the plane is now held by its control points
+  edge with both ends on the plane is now held by its cover
   (`splitting/finish.rs` `edge_held`), and a section polygon with such an
   edge by the area it encloses (`certify_enclosed_area`).
