@@ -410,7 +410,7 @@ than it did.
 | Site | The floor | The cap |
 |---|---|---|
 | `pair_section/ruling.rs` | `SectionError::Escalated`, the margin of the cell that can be halved no further | `SectionError::SweepSpent`, with the token of `CELLS` |
-| `topo` `clearance.rs` | `EngineRefusal::Floor`, at a `CellFloor` (`Cell`, `Run`, `Witness`) | `EngineRefusal::Budget`, a `CellBudget` (`Depth`, `Pairs`, `WitnessCells`) |
+| `topo` `clearance.rs` | `EngineRefusal::Floor`, at a `CellFloor` (`Cell`, `Run`, `Head`, `Witness`) | `EngineRefusal::Budget`, a `CellBudget` (`Depth`, `Pairs`, `HeadCuts`, `WitnessCells`) |
 | `editor-core` `drive.rs` | `RefusalReason::Resolution` | `RefusalReason::Budget` (`Depth`, `Leaves`) |
 | `carrier_image.rs` | `ImageRefusal::Miss`, where no span can take a knot | `WallImageStop::Spent`, with the token of the build's rounds or knots |
 
@@ -472,6 +472,7 @@ a refusal or a value that other readers share. They are left for unit 6.
 - **One `None`, `false` or undecided for both:** `topo/spline_region.rs`
   (`CELL_DEPTH`), `topo/injective.rs` (`LEAVES`, twice),
   `topo/cell_region.rs` (`NEAR_CUTS` with a step that cannot be taken),
+  `topo/cover/stretches.rs` (`area_sense`: `STRETCHES`, with no width left),
   `contact.rs` (`DEPTH`, `READS`), `sweep/blend/reach.rs` (`CELL_BUDGET`,
   `EDGE_PIECES`, three times).
 - **An enclosure is answered with at either stop**, so a refusal made from it
