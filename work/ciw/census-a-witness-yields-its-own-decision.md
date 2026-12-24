@@ -174,9 +174,13 @@ coincidence, so it names none.
 | `GermJoinRead::SeamGermSide` | no side code |
 | `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
 | `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
+| `ContainRead::Vertex` at a short piece's midpoint (now `ReduceUnraisedRead::PieceMidpointAtEnd`) | the piece is read where it leaves a corner |
+| `RimWedgeRead::CoverPiece` (now `RimWedgeUnraisedRead`, as the next) | the stretch has no length and is passed over |
+| `RimWedgeRead::CoverCrossing` | a candidate more, which must still decide on the locus and inside the edge |
 
-Four of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
-`DividerSection` and `SeamGermSide`. `Ray`'s site argues it: in the bisector
+Six of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
+`DividerSection`, `SeamGermSide`, `CoverPiece` and `CoverCrossing`, the last
+two argued at their sites. `Ray`'s site argues it: in the bisector
 pose a node's four rays are two square pairs of opposite ones, so one at most
 is along the ray, and no one match refuses. `HeldCarrierDatum`'s
 argues it too: an undecided carrier is "not this one", which reads the
@@ -194,14 +198,13 @@ escalation of the family that decided it.
   `Span::place_root`, `directions_parallel`,
   and `ApartAxes::posed`, which takes its caller's name as text.
 - geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.
-- topo's root: `TangentVerdict::InBand`, `RimUnread::InBand` and `rim_wedge`'s readings
-  (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
-  `OrderFault`, `same_sense`,
+- topo's root: `TangentVerdict::InBand`, the rim routing's wedge
+  (`classify_shared_rim`, raised as `Rim`),
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
-  `link::Unread`, `census::WedgeRefusal::Undecided` and
+  `link::Unread`,
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
-  `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
+  and `DescribeRefusal::OffFace`.
 
 Two of these sites choose the question by comparing the key today:
 `join.rs` (`CcDecision::Parallel` raises `CylinderAxes`) and
@@ -216,17 +219,32 @@ consumer's map is over the error's variants instead, which is PR 9460's
 "typed fact it branched on" ("A higher crate that asks its own question of
 a lower crate's escalation maps it with a total function from the lower
 typed key, or from the typed fact it branched on, onto its own enum"). For
-that the variant has to be the door's to build: its undecided arm holds a
-struct with a private field, built only in the door's module from the
-`Escalation<D>` of the families the door reads, with no blanket
-`From<Indeterminate>`. The map lives in `boolean/`, total over the variants
-with no `_` arm. Two consumers that ask different questions each have a map;
-one consumer that asks two is a split. In order: `RimUnread` (reviewed, as
-the others copy it), `WedgeRefusal`, whose inputs arrive erased
-(`NormalAtError::Escalated`, `SectorFault::Rung`) and are typed first, and
-`SectionError`. `OrderFault` is not one of them: every reading it holds is
-a `GermOrderRead`, whose side and order ask how the sectors coincide and
-whose sense asks the directions' sense, so it carries that family.
+that the variant has to be the door's to build. Its own family's readings
+stay typed, one variant holding the `Escalation<D>` under the family's own
+map; what it carries of a lower door is a second variant, a struct with a
+private field, built only in the door's module from that door's typed
+refusal. No blanket `From<Indeterminate>`, and in a public error no public
+`From<Escalation<D>>` either: that mints the variant from any crate. The map
+lives in `boolean/`, total over the variants with no `_` arm. Two consumers
+that ask different questions each have a map; one consumer that asks two is
+a split.
+
+- `RimUnread` is done. `InBand` holds the door's `RimWedgeRead`, and
+  `MidpointInBand` a margin of the containment door, erased there already
+  (`ContainError` holds no typed escalation). `Touch::holds`' reading, which
+  asks the junction end's question, is `TouchExtentRead`, and the two
+  readings never raised are `RimWedgeUnraisedRead`.
+- `census::WedgeRefusal` is done. `Inside` holds the wedge's own reading,
+  its names out of `CensusRead` as `LineWedgeRead`, and `Undecided` a
+  `WedgeMargin`, filled in the census's module only, from the refusal of the
+  face's normal, the wedge's shape or a run's end on a span. The first two
+  say which decision they branched on (`NormalDecision`, `SectorRung`), and
+  the third stays erased.
+- `SectionError` last. Its variant is built in many modules of geom-brep, so
+  its constructor is `pub(crate)` there and not one module's. The Boolean
+  asks two questions of it (`join.rs`: `CcDecision::Parallel` is
+  `CylinderAxes`, any other the section's), so the parallel reading has a
+  variant of its own.
 
 **4. Already typed, with a total map**: `NormalAtError`
 (`BooleanDecision::of_normal`), `LeverEscalation` (`of_lever`),
@@ -262,13 +280,12 @@ Under way: steps 1 to 3.
    `VertexFaceSide` split with `reduce.rs`; `Parallel` and `ShareApex`
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
-   narrow ones first: `RimUnread` with `rim_wedge`'s
-   readings, `VertexRefusal` (done but for its `Side`),
-   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. `BoundSideFault` and
+   narrow ones first: `VertexRefusal` (done but for its `Side`),
+   `link::Unread`, `WedgeRefusal` (done), `DescribeRefusal`. `BoundSideFault` and
    `ReadFault` are done but for what they hold of geom-brep's: `Bend`
    (`conic_bend_side`) is still bare, and `Departure` and `Parting` carry a
    `LeverEscalation`, which has its map. Then the ones read
-   in ten files or more: `TangentLocusError`, `JoinError`, `OrderFault`,
+   in ten files or more: `TangentLocusError`, `JoinError`,
    `MeetKind`, `PoseRefusal`, and `SectionError` last (40
    files name it, tests included, so its tests move in a PR before it).
    With them go the three sites that choose a question by comparing a key.
