@@ -9567,7 +9567,7 @@ enum OpposedArea {
 /// holds none of them.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: a proof that the pair is apart, whose record goes with the clear pair, and which decides nothing where it fails (F63)"
+    reason = "reader door, dropped: a proof that the pair is apart, whose record goes with the clear pair, and which decides nothing where it fails (F64)"
 )]
 fn opposed_area<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -9591,7 +9591,7 @@ fn opposed_area<T: geom_brep::ScalarLanes>(
         }
     }
     let apart = || face_interiors_meet(body, geo, fa.key, fb.key, Facing::Opposite, band);
-    if empty || matches!(geom_core::k_stats::unlogged("F63", apart), Ok(false)) {
+    if empty || matches!(geom_core::k_stats::unlogged("F64", apart), Ok(false)) {
         OpposedArea::Apart
     } else {
         OpposedArea::Unread
@@ -24247,7 +24247,7 @@ mod two_carrier_records {
                                 match verdict {
                                     crate::contact::ContactVerdict::Tangent(
                                         crate::contact::TangentRuling::Row { row, .. },
-                                    ) => row.predicate(),
+                                    ) => row.predicate().key(),
                                     crate::contact::ContactVerdict::NotTangent { .. } => {
                                         "not tangent"
                                     }
@@ -25185,31 +25185,49 @@ mod point_touch {
     /// A unit circle nearly parallel to the plane it touches, its
     /// sagitta over the radius `2k·ε` (`k` the band's escalate over
     /// zero): `κ_rel` clears the band and the touch point sits off the
-    /// circle's centre plane by about `4kε`, which the reading keeps.
-    /// At `3ε` the separation is undecided; at `0.5ε` the circle lies in
-    /// the plane through its centre (a curve touch, refused typed), or
-    /// stands apart a metre off or `1.5kε` off.
+    /// circle's centre plane by about `4kε`, which the reading keeps,
+    /// on the arc of ±1 rad, whose ends stand about `18ε` off the plane.
+    /// On the arc of ±0.5 rad the ends stand `4.9ε` off, in the band's
+    /// gap, held by no meeting and far past the band from the touch:
+    /// they escalate (C5: an end the band reads in its gap owns no
+    /// meeting). At `3ε` the separation is undecided; at `0.5ε` the
+    /// circle lies in the plane through its centre (a curve touch,
+    /// refused typed), or stands apart a metre off or `1.5kε` off.
     #[test]
     fn a_circle_nearly_parallel_to_a_plane_is_read_at_its_touch_point() {
         let band = Band::linear(Tol::witness()).unwrap();
         let (eps, k) = (band.zero(), band.k());
-        for (what, sagitta, off, want) in [
-            ("sagitta 2kε, touching", 2.0 * k, None, "met"),
-            ("sagitta 3ε, touching", 3.0, None, "escalated"),
+        for (what, sagitta, off, half, want) in [
+            ("sagitta 2kε, touching", 2.0 * k, None, 1.0, "met"),
+            (
+                "sagitta 2kε, touching, the ends in the gap",
+                2.0 * k,
+                None,
+                0.5,
+                "escalated",
+            ),
+            ("sagitta 3ε, touching", 3.0, None, 0.5, "escalated"),
             (
                 "sagitta 0.5ε, through the centre",
                 0.5,
                 Some(0.0),
+                0.5,
                 "unsupported",
             ),
-            ("sagitta 0.5ε, a metre off", 0.5, Some(1.0), "stale"),
-            ("sagitta 0.5ε, 1.5kε off", 0.5, Some(1.5 * k * eps), "stale"),
+            ("sagitta 0.5ε, a metre off", 0.5, Some(1.0), 0.5, "stale"),
+            (
+                "sagitta 0.5ε, 1.5kε off",
+                0.5,
+                Some(1.5 * k * eps),
+                0.5,
+                "stale",
+            ),
         ] {
             let frame = CylFrame::tilted(1.0, (2.0 * sagitta * eps).acos());
             let tp = frame.at::<f64>(0.0, 0.0);
             let got = match rim_on_brick(
                 frame,
-                (-0.5, 0.5),
+                (-half, half),
                 off.unwrap_or(tp.x),
                 (tp.y - 0.5, tp.y + 0.5),
                 (tp.z - 0.5, tp.z + 0.5),
