@@ -73,38 +73,28 @@ distance between the edge and its description.
 
 ## Closed
 
-Two changes, each needed.
-
-- **The sweep** (`Sweeper::cut_at`,
-  `crates/geom-brep/src/pair_section/ruling.rs`) places a cut of the turn
-  where the ball's side of both sheets decides as well as the discriminant,
-  through the one ladder it had. A cut in the band of the boundary refused
-  the whole sweep before, so no sweep that answered moves.
-- **The importer** (`swept_region`, `crates/step-import/src/build.rs`) hands
-  the section of two ruled surfaces the edge's ball widened by an eighth,
-  and by no less than four escalation widths. With the first change alone,
-  the march's exit from the ball is read in the band where the edge ends on
-  it: `gripper_trigger.step` then refuses at `#345` at ε 1e-7.
+The sweep (`Sweeper::cut_at`,
+`crates/geom-brep/src/pair_section/ruling.rs`) places a cut of the turn
+where the ball's side of both sheets decides as well as the discriminant,
+through the one ladder it had. A cut in the band of the boundary refused the
+whole sweep before, so no sweep that answered moves.
 
 A section reading that does escalate at the file's band is named
 `Reading::EdgeSection`, and a printed middle that has no foot on the built
 spline is reported by its distance from it.
 
-- `AeroFrame_Cap.step`'s `#923` refuses at 2.44313788189137e-7 m at its own
-  ε_in of 2e-8: the printed curve is that far from the section, a gap in the
-  file, and the number no longer follows the band (the same at ε 1e-12). At
-  1e-6 it gets past the edge and refuses at `#1075` on a snap relation in
-  the band.
+- `AeroFrame_Cap.step`'s `#923` refuses at 2.443e-7 m at its own ε_in of
+  2e-8, and at 2.444e-7 m read at 1e-7: the printed curve is that far from
+  the section, a gap in the file, and the number no longer follows the band.
 - `gripper_trigger.step` gets past `#351` and refuses at `#393`
-  (`an-imported-tangency-with-no-closed-form-locus-refuses`), at ε 1e-6,
-  1e-7, 1e-9 and 1e-12.
-
+  (`an-imported-tangency-with-no-closed-form-locus-refuses`), at its own
+  ε_in and at ε 1e-12.
 - A native body met it too (`canal/survey-probes`): two crossing rods, radii
   10 and 6 mm, united, exported and read back, refused at 9.99999e-9 m at
   ε 1e-9. It reads back with its census and volume, and is the test
-  `two_united_crossing_rods_read_back`. Either change alone cures it, and
-  with neither it refuses as reported.
+  `two_united_crossing_rods_read_back`.
 
-A loop that runs along the ball's boundary for a whole cell is still
-undecided, and still reports the band's edge:
-`a-loop-running-along-the-sweep-balls-boundary-refuses-at-a-coarse-band`.
+At a band wide beside the edge the march can still refuse at the edge's own
+end, and a loop running along the ball's boundary still reports the band's
+edge:
+`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`.

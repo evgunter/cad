@@ -439,10 +439,8 @@ fn a_ringed_wall_misstated_refuses_typed() {
 /// **Two crossing rods read back**: a rod of radius 10 mm and one of
 /// radius 6 mm leaving it square from its axis, united, the wide rod's seam
 /// under the narrow one. An edge of theirs ends where the ruling sweep
-/// places a cut. Red if the sweep's ball ends at that edge and the cut is
-/// left on the ball's boundary: the edge then refuses at the band's own
-/// top. Either the importer's wider ball or the sweep's cut clear of it is
-/// enough here.
+/// places a cut, which is on the boundary of the ball it is swept in. Red if
+/// that cut is left there: the edge then refuses at the band's own top.
 #[test]
 fn two_united_crossing_rods_read_back() {
     let rod = |plane, r: f64, h: f64| {

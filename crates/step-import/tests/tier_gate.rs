@@ -217,7 +217,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
+const EPS_ROWS: [(&str, f64, &str, Disposition); 45] = [
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). At ambient 1e-6 both
@@ -352,11 +352,18 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
     // map residual escalates at the at-rest gate
     // (`wrap_tip_review_witnesses.rs`'s `refuses_at_the_band`); at the
     // default and fine bands it imports.
+    // -- the gripper trigger's section edges ---------------------------
+    // At ambient 1e-6 the march of `#351`'s section cannot tell whether it
+    // has left the ball that ends at the edge itself (the row the custom
+    // shaft names below).
+    (GRIPPER_TRIGGER, 1e-9, "file", Refused(UNBUILT_TANGENCY)),
+    (GRIPPER_TRIGGER, 1e-6, "file", Refused(MARCH_EXIT_IN_BAND)),
+    (GRIPPER_TRIGGER, 1e-12, "file", Refused(UNBUILT_TANGENCY)),
     // -- the custom shaft's 0.1 mm hole --------------------------------
     // At ambient 1e-6 the hole is a hundred bands across, and its loop
     // runs within the band along the boundary of the ball its section is
     // swept in
-    // (`a-loop-running-along-the-sweep-balls-boundary-refuses-at-a-coarse-band`).
+    // (`an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-a-coarse-band`).
     (CUSTOM_SHAFT, 1e-9, "file", Pass(1, 1, 15, 33, 22)),
     (CUSTOM_SHAFT, 1e-6, "file", Refused(SECTION_IN_BAND)),
     (CUSTOM_SHAFT, 1e-12, "file", Pass(1, 1, 15, 33, 22)),
@@ -373,6 +380,9 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
 const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step";
 /// An edge whose surfaces' section escalates at the band it is read at.
 const SECTION_IN_BAND: &str = "(step_import::Reading::EdgeSection) lies in the band";
+const GRIPPER_TRIGGER: &str = "tests/fixtures/wild/low_cost_robot/gripper_trigger.step";
+const UNBUILT_TANGENCY: &str = "a tangency of its cylinder and its torus with no closed-form locus";
+const MARCH_EXIT_IN_BAND: &str = "has left the domain's slab is undecided";
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
 const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
 const CYL_DECLINED_LOOSE_IN_BAND: &str =
@@ -965,10 +975,7 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/wild/openbot/glue_connector_top_A.step",
         Refused("(DEGENERATE_TOROIDAL_SURFACE) is outside the imported subset"),
     ),
-    (
-        "tests/fixtures/wild/low_cost_robot/gripper_trigger.step",
-        Refused("a tangency of its cylinder and its torus with no closed-form locus"),
-    ),
+    (GRIPPER_TRIGGER, EpsSensitive),
     (
         "tests/fixtures/wild/zoo/cube.step",
         Refused("expected UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(value)"),

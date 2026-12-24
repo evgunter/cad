@@ -119,6 +119,13 @@ impl Chart {
         }
     }
 
+    /// The surface's own frame.
+    fn frame(self) -> geom::Frame<f64> {
+        match self {
+            Self::Sphere { frame, .. } | Self::Cone { frame, .. } => frame,
+        }
+    }
+
     /// A point on the axis.
     fn origin(self) -> Point3<f64> {
         match self {
@@ -949,9 +956,7 @@ fn spoke_azimuth(
         return Ok(nearest);
     }
     let surface = chart.surface();
-    let (Surface::Sphere { frame, .. } | Surface::Cone { frame, .. }) = surface else {
-        unreachable!("a chart is a sphere's or a cone's")
-    };
+    let frame = chart.frame();
     let arcs = super::ring_arcs(solid, fi, 1, &surface, read.file)?;
     let preferred = frame.azimuth(chart.origin() + nearest).near(0.0);
     let clear = crate::chart::clear_azimuth(preferred, &arcs);
@@ -1004,10 +1009,7 @@ fn wrap_azimuth(
 ) -> Result<Vec3<f64>, StepImportError> {
     let face_id = solid.faces[fi].id;
     let (axis, origin, u_ref) = (chart.axis_unit(), chart.origin(), chart.u_ref());
-    let frame = match chart.surface() {
-        Surface::Sphere { frame, .. } | Surface::Cone { frame, .. } => frame,
-        _ => unreachable!("a chart is a sphere's or a cone's"),
-    };
+    let frame = chart.frame();
     let radial = |p: Point3<f64>| geom::Line { origin, dir: axis }.offset(p);
     // How far round the axis `p` lies from `u_ref`: the turn's size,
     // then the turn itself, so the least turn wins and an exact tie

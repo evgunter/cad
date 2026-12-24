@@ -1583,7 +1583,8 @@ impl<'a> Resolver<'a> {
         // are not inside one another, and the re-mint's one loop is
         // outer by construction.
         let mut band = false;
-        let outer = if loops.len() > 1 && !matches!(surface, Surface::Plane { .. }) {
+        let curved = surface.kind() != geom::SurfaceKind::Plane;
+        let outer = if loops.len() > 1 && curved {
             // A spline patch whose bounds only a promotion could read, and
             // whose promotion the recognizer could not decide at ε_in, is
             // the recognizer's ambiguity.

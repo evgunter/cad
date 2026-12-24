@@ -611,7 +611,6 @@ fn choose(
             (file, eps_band),
         );
     }
-    let region = swept_region((sa, sb), region, file.band());
     // Where the build finds no curve between two faces undecided as one
     // locus, what would decide the edge is whether they are one. A printed
     // curve off the one it found keeps its own refusal.
@@ -640,32 +639,6 @@ fn off_its_description(refused: &StepImportError) -> bool {
             ..
         }
     )
-}
-
-/// **The region an edge's section is swept in**: the edge's own, and for
-/// two ruled surfaces its ball widened by an eighth, and by no less than
-/// four escalation widths of the file's band. Their section is swept by
-/// its rulings, cut at the region's ball and marched to it, and the edge's
-/// own ball touches the edge where it reaches farthest: where the march
-/// leaves the ball there reads in the band at every ε. The widened ball holds the edge clear of its boundary
-/// at the edge's own scale, and outside the band where the edge is a few
-/// bands long.
-fn swept_region(
-    (sa, sb): (&Surface<f64>, &Surface<f64>),
-    region: geom_brep::Reach<f64>,
-    band: geom_core::Band,
-) -> geom_brep::Reach<f64> {
-    let ruled = |s: &Surface<f64>| matches!(s, Surface::Cylinder { .. } | Surface::Cone { .. });
-    match region {
-        geom_brep::Reach::Region(cover) if ruled(sa) && ruled(sb) => {
-            let radius = geom_brep::ExtentBall::of_cover(&cover).radius();
-            geom_brep::Reach::Ball(geom_brep::ExtentBall::of_cover_within(
-                &cover,
-                (0.125 * radius).max(4.0 * band.escalate()),
-            ))
-        }
-        other => other,
-    }
 }
 
 /// [`topo::section_near`] of the pair at `band`, through the printed
@@ -2920,61 +2893,6 @@ mod unit_direction_rows {
 mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
-
-    /// **An edge ending on the plane of two cylinders' axes has a section**:
-    /// the edge's own ball passes through the edge's end, where the march
-    /// would leave it in the band at every ε. `swept_region` holds both ends
-    /// inside past the band, for an edge millimetres long and for one shorter
-    /// than a few bands.
-    #[test]
-    fn a_ruled_section_is_swept_clear_of_its_edges_end() {
-        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
-        let cylinder = |origin: Point3<f64>, axis, u_ref, radius: f64| Surface::Cylinder {
-            frame: geom::Frame::new(origin, axis, u_ref),
-            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
-        };
-        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
-        let (r, big, across) = (0.02_f64, 0.0275_f64, 0.014);
-        let a = cylinder(Point3::origin(), y, z, r);
-        let b = cylinder(Point3::new(-across, 0.0, 0.0), z, x, big);
-        let on_both = |x: f64| {
-            Point3::new(
-                x,
-                (big * big - (x + across).powi(2)).sqrt(),
-                -(r * r - x * x).sqrt(),
-            )
-        };
-        let reads = |region: &geom_brep::Reach<f64>| {
-            geom_brep::pair_section(
-                &a,
-                &b,
-                Some(region.ball()),
-                Some(geom_brep::SsiLane::marched()),
-                band,
-            )
-        };
-        for length in [3.5e-3, 3.0 * band.escalate()] {
-            let (end, start) = (on_both(0.0), on_both(length));
-            let (dir, len) = (end - start).checked_direction().unwrap();
-            let chord = Curve3::line(start, geom_core::UnitVec3::stated(dir).unwrap());
-            let region = || geom_brep::Reach::of_span(&chord, (0.0, len)).unwrap();
-            let widened = swept_region((&a, &b), region(), band);
-            for p in [start, end] {
-                let ball = widened.ball();
-                let clear = ball.radius() - (p - ball.center()).norm();
-                assert!(
-                    clear > band.escalate(),
-                    "{length}: {clear} m inside the ball"
-                );
-            }
-            let swept = reads(&widened);
-            assert!(
-                matches!(swept, Ok(geom_brep::SectionRead::Built(_))),
-                "{length}: {:?}",
-                swept.err()
-            );
-        }
-    }
 
     /// **A spline edge's root against a plane, read as an import reads it**
     /// (`root_read(root_on(..))`): a quadratic touching the plane `z = 0`,
