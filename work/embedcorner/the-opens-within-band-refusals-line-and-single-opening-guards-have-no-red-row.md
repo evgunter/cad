@@ -2,8 +2,9 @@
 id: the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row
 kind: issue
 title: Six guards of the opens-within-band refusal's argument have no row that reddens without them
-status: open
+status: closed
 opened: 2026-12-18
+closed: 2026-12-23
 priority: P3
 cost: M
 refs: [the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge, the-control-tongues-needle-face-is-never-presented-beside-its-corners]
@@ -59,3 +60,9 @@ walk reaches, with the guard dropped, a cell that does not hold `V`, a
 face with a curved edge, an edge at `W` cleared of the cell's own ball
 but not of a sub-cell's, or a separator leaning off `E` by its reading's
 error.
+
+## Closed (2026-12-23, `embed/no-run-gate`, PR 8537)
+
+Moot: the refusal is removed with the lever its argument rested on, so
+there is no guard left to hold. The two hinge rows stay, as bodies the
+certificate reads `Embedded`.

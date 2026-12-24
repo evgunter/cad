@@ -12,22 +12,23 @@
 //! forwards to the crate-private inherent door of the same name.
 
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, PcurveCache};
-use geom_core::{Band, Decide, Point3, Real, Tol};
+use geom_core::{Band, Decide, Point3, Real, Tol, Vec3};
 
 use crate::boolean::{BooleanError, EdgeJoin};
 use crate::{
-    Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement, LoopKey, ShellKey,
-    SolidKey, SurfaceKey, VertexKey,
+    AtRestPolicy, Body, CurveKey, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, JointElement,
+    LoopKey, ShellKey, SolidKey, SurfaceKey, VertexKey,
 };
 
 // The construction tier's own vocabulary: the sites, surfaces and
 // results its doors take and return, which nothing outside the tier
 // names. The doors' refusal and its payloads (`EulerOpError`,
 // `BadArgument`, `RechartDoor`) stay at the crate root.
-pub use crate::attach::Rechart;
+pub use crate::attach::{Rechart, Redescription};
 pub use crate::euler::{FaceSurface, MefCreated, MefSite, MevCreated, MevSite, MvfsCreated};
 pub use crate::euler_kill::{KefResult, KevResult, KvfsResult, MergedMember, MfkrhCreated};
 pub use crate::euler_ring::{KemrResult, KfmrhResult, MekrResult, MekrSite};
+pub use crate::loop_winding::{LoopWinding, Unwound};
 pub use crate::null::{NewVertexSide, NullEdge, NullFacePair};
 pub use crate::split::SplitEdgeCreated;
 pub use crate::surgery::Surgery;
@@ -2119,11 +2120,13 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// Each face's sense is [`FaceSurface`]'s rule, per face; its
     /// pcurve rows are [`Body::set_face_surface`](crate::construction::Construct::set_face_surface)'s (kept on the same
-    /// chart, dropped on another); a re-described edge's rows on a face
-    /// that keeps its chart are kept as found, for the tier-3 pcurve
-    /// pass to re-certify against the new carrier, where
-    /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) re-mints that face
-    /// (`work/topo/set-face-surfaces-describing-keeps-a-moved-edges-rows-on-a-kept-chart`).
+    /// chart, dropped on another). On a face that keeps its chart a
+    /// listed edge's row follows its listing: a row is stated over the
+    /// edge's curve and the face's chart, so it is kept where the edge
+    /// keeps its curve ([`Redescription::KeepsCurve`]) and dropped where
+    /// it takes another ([`Redescription::TakesCurve`]). A kept edge's
+    /// span is the body's: read as refused, it is a kernel bug, and
+    /// panics as [`Body::restate_stored_edge`](crate::construction::Construct::restate_stored_edge) does.
     ///
     /// Minting order (D9): the new charts' surfaces in `charts` order,
     /// then the listed edges' curves in list order.
@@ -2162,7 +2165,7 @@ pub trait Construct<T: geom_core::Real> {
     fn set_face_surfaces_describing(
         &mut self,
         charts: Vec<Rechart<T>>,
-        redescriptions: &[(EdgeKey, EdgeCurveSpec<T>)],
+        redescriptions: &[(EdgeKey, Redescription<T>)],
         tol: Tol,
     ) -> Result<Vec<SurfaceKey>, EulerOpError>
     where
@@ -2386,6 +2389,19 @@ pub trait Construct<T: geom_core::Real> {
     fn begin_surgery(&mut self) -> Surgery<'_, T>
     where
         T: Real;
+    /// **Which way a planar loop turns** about `normal`, the outward
+    /// normal of its face: the one reading (`crate::loop_winding`) that
+    /// every operation takes, for a kernel crate whose surgery has to
+    /// tell a face's outline from the loop round a hole.
+    ///
+    /// # Panics
+    ///
+    /// Where `l`, or a record the walk reads from it, does not resolve,
+    /// the cycle does not close, or a member's edge does not claim it
+    /// (D2 row 4).
+    fn planar_loop_winding(&self, l: LoopKey, normal: Vec3<T>, band: Band) -> LoopWinding
+    where
+        T: AtRestPolicy;
 }
 
 impl<T: geom_core::Real> Construct<T> for Body<T> {
@@ -2787,7 +2803,7 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
     fn set_face_surfaces_describing(
         &mut self,
         charts: Vec<Rechart<T>>,
-        redescriptions: &[(EdgeKey, EdgeCurveSpec<T>)],
+        redescriptions: &[(EdgeKey, Redescription<T>)],
         tol: Tol,
     ) -> Result<Vec<SurfaceKey>, EulerOpError>
     where
@@ -2884,5 +2900,12 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         T: Real,
     {
         Body::begin_surgery(self)
+    }
+
+    fn planar_loop_winding(&self, l: LoopKey, normal: Vec3<T>, band: Band) -> LoopWinding
+    where
+        T: AtRestPolicy,
+    {
+        Body::planar_loop_winding(self, l, normal, band)
     }
 }

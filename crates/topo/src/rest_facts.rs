@@ -5,8 +5,8 @@
 //! - **An edge's class** ([`EdgeClass`]): what check 4's whole-edge fold
 //!   read there, beside a spline face as beside an analytic one.
 //! - **Where a crease closes** ([`geom_brep::contact::CreaseCloses`]): the
-//!   ends of its edge its two faces close at, and the order each was read
-//!   at, as the same fold decided it.
+//!   ends of its edge its two faces close at, as the same fold decided
+//!   them.
 //! - **A face's run from each edge and vertex of its boundary**
 //!   ([`geom_brep::BoundaryStations`]): how far the face runs from that
 //!   cell, measured across it and from below. Two faces that share the
@@ -254,6 +254,14 @@ impl Coincidences {
         }
     }
 
+    /// Whether edges `a` and `b` are handed on as overlapping along a
+    /// length.
+    pub(crate) fn overlap(&self, a: EdgeKey, b: EdgeKey) -> bool {
+        let [a, b] = crate::census::ordered(a, b);
+        let run = crate::CensusContact::EdgeEdgeOverlap { a, b };
+        self.0.iter().any(|t| t.contact == run)
+    }
+
     /// The meetings, for the gate that reads them.
     pub(crate) fn into_touches(self) -> Vec<SelfTouch> {
         self.0
@@ -317,9 +325,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// at. The corners about a vertex of a closed two-manifold form one
     /// cycle, each next to the two it shares an edge with, so two faces
     /// that share the vertex and no edge at it are not neighbours in a
-    /// cycle of at least four. A vertex the rule misses keeps no run,
-    /// and a pair near it alone then reads no extent and is not
-    /// certified: the miss refuses, it does not permit.
+    /// cycle of at least four. A vertex the rule misses keeps no run.
+    /// No production reading reads these runs: the embedding question
+    /// levers nothing at a run (PR 8634), and only the test meters
+    /// beside the facts read them
+    /// (`work/embed/tier-3-computes-face-runs-no-production-code-reads.md`).
     pub(crate) fn keep_fan_runs(&mut self, body: &Body<T>, wedges: &crate::WedgeReach<'_, T>)
     where
         T: geom_core::Decide,
