@@ -52,6 +52,7 @@ use super::{
 use crate::ExtentBall;
 use crate::PcurveCache;
 use crate::intersect::SectionError;
+use crate::ssi::pose::Anchor;
 use crate::ssi::{BoundaryChart, BranchEnd, PairCorner, PairKnown, PairRegion, PairRow, PairStand};
 
 /// **A row the caller hands in as known**: each wall's image of one
@@ -184,6 +185,33 @@ pub(super) fn section(
     pose: SplinePairPose<f64>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
+    // The pair read about a point of its own (`ssi::pose`), and its
+    // section written back to the pose it was asked of.
+    let grid = Anchor::of_net(&[&pose.nets[0], &pose.nets[1]], None);
+    if grid.is_world() {
+        return section_read(pose, grid, band);
+    }
+    let [na, nb] = pose.nets.clone().map(|n| grid.wall(&n));
+    let posed = SplinePairPose {
+        a: Surface::Nurbs(std::sync::Arc::new(na.clone())),
+        b: Surface::Nurbs(std::sync::Arc::new(nb.clone())),
+        nets: [na, nb],
+        known: pose.known.clone(),
+    };
+    // As a search's certificate holds the pair: each operand's net.
+    let pair = pose
+        .nets
+        .clone()
+        .map(|n| Surface::Nurbs(std::sync::Arc::new(n)));
+    section_read(posed, grid, band)?.written_back(PairPose::SplinePair(Box::new(pose)), &pair, grid)
+}
+
+/// [`section`] on the pose as it is read, about `grid`.
+fn section_read(
+    pose: SplinePairPose<f64>,
+    grid: Anchor,
+    band: Band,
+) -> Result<PairSection<f64>, SectionError> {
     let ball = pose.ball();
     let other = SplinePairPose {
         nets: [pose.nets[1].clone(), pose.nets[0].clone()],
@@ -215,9 +243,10 @@ pub(super) fn section(
     };
     let reading = crate::ssi::Section::of_known(na, nb, domain, band, known)
         .map_err(super::whole_reading_refused)?
+        .on_grid(grid)
         .read_all()
         .map_err(super::whole_reading_refused)?;
-    listed(pose, reading)
+    listed(pose, grid, reading)
 }
 
 /// **The whole reading as the section's components** (module docs).
@@ -228,6 +257,7 @@ pub(super) fn section(
 /// rectangles.
 fn listed(
     pose: SplinePairPose<f64>,
+    grid: Anchor,
     reading: crate::ssi::PairReading,
 ) -> Result<PairSection<f64>, SectionError> {
     let open = |rims: [ChartReach; 2]| ComponentShape::Open {
@@ -268,7 +298,7 @@ fn listed(
                 });
             }
         };
-        let witness = crate::ssi::pair::branch_witness((&pose.nets[0], &pose.nets[1]), b);
+        let witness = crate::ssi::pair::branch_witness((&pose.nets[0], &pose.nets[1]), b, grid);
         components.push(SectionComponent {
             shape,
             winds: [false, false],

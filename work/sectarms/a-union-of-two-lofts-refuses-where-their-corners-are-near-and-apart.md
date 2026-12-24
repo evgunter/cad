@@ -4,7 +4,7 @@ kind: issue
 title: A union of two lofts refuses where a corner of one is near a corner of the other and not at it
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P0
 ---
 
 Two lofts stacked with a corner of one's foot on a side of the other unite

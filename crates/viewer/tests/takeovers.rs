@@ -839,7 +839,7 @@ fn rv3_a_fresh_pick_after_undoing_an_unlanded_takeover() {
     let fresh = top(&session);
     let shown = viewer::nodes::pick_resolution(
         session.committed_doc(),
-        &pncad::document::evaluate::<f64>(
+        &editor_core::test_support::evaluate::<f64>(
             session.committed_doc(),
             None,
             &pncad::document::CancelToken::new(),

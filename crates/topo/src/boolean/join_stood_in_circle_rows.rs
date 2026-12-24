@@ -20,7 +20,7 @@ use super::{carried_site_refusal, site_refusal};
 use crate::chord_join::SectionEndReading;
 use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed};
 use crate::{Body, FaceKey, JoinError};
-use geom_brep::SiteRefusal;
+use geom_brep::{SiteMargin, SiteQuestion, SiteRefusal};
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Tol, Vec3};
 
 /// A face of a body.
@@ -127,12 +127,18 @@ fn escalated(
     margin: MarginDiag,
     terminal_sliver: bool,
 ) -> SiteRefusal {
-    SiteRefusal::Escalated(Indeterminate {
+    let about = if predicate == geom::CarrierRead::Gap.erased() {
+        SiteQuestion::CarrierGap
+    } else {
+        SiteQuestion::Place
+    };
+    let reading = Indeterminate {
         margin,
         terminal_sliver,
         band: band(),
         predicate: Some(predicate),
-    })
+    };
+    SiteRefusal::Escalated(SiteMargin::fixture(reading, about))
 }
 
 /// What `refusal` reads as on the pair `a`, `b`: the face a
