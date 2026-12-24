@@ -1869,3 +1869,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 
 2026-12-24 08:07Z **PR 10444 merged into main** (a tracker row and a slow-set entry for the editor test over the fast bar).
 Correction: PR 10444 adds the tracker row only, for the UX program; the test itself is not moved.
+
+2026-12-24 08:07Z **The point reading is the only guard on a one-shell body** (meetings lane, main's code): a blind pocket whose shallow point sinks 1e-7 to 1e-6 m through the block's bottom is refused, rightly, in 15 of 15 cases, by `BoundaryCrossesItself` alone. So the reading must be right by itself and its fix is wanted whatever follows. Next body: a pocket with one keel edge, steep faces beside it, where the link table gives the wrong `Rest`; P0 if it passes. **The seven near-flat bodies stay refused** with 10399 and 10464 in; the vertex reading declines their pair, reason being logged.
