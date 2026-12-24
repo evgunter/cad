@@ -186,7 +186,7 @@ fn draw(rng: &mut fuzz::Rng, doc: &ProfileDoc, at: usize) -> Option<Edit> {
             let all = doc.var_ids();
             DocEdit::RenameVar {
                 var: all[rng.below(all.len())].into(),
-                name: Some(VarName::new(&format!("rv{at}")).unwrap()),
+                name: Some(VarName::new(format!("rv{at}")).unwrap()),
             }
         }
         9 | 10 => {
