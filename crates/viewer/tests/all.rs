@@ -70,6 +70,9 @@ mod assembly_walk;
 mod assertion_tool;
 #[path = "blend_authoring.rs"]
 mod blend_authoring;
+#[cfg(feature = "app")]
+#[path = "blend_remedy.rs"]
+mod blend_remedy;
 #[path = "bundle_editor.rs"]
 mod bundle_editor;
 #[path = "camera_ops.rs"]
@@ -375,6 +378,10 @@ mod whole_rim_pick;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "review_10254.rs"]
 mod review_10254;
+#[path = "review_10401.rs"]
+mod review_10401;
+#[path = "review_10479.rs"]
+mod review_10479;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]

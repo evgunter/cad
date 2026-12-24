@@ -1249,7 +1249,7 @@ pub(crate) fn run_checks(
         .map_err(|m| mispaired_checks(py, m))?;
     // The registry's own word for a canceled run; one that ran out of
     // its budget is refused as every whole-document door refuses it.
-    if evaluation.canceled_run() {
+    if evaluation.canceled() {
         return Err(checks_err(
             py,
             &d::ChecksError::Canceled(d::coincide::Canceled),

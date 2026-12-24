@@ -46,6 +46,7 @@ mod wire;
 pub(crate) use wire::Arrivals;
 pub(crate) use wire::DECISION_WORDS;
 pub use wire::EvalRead;
+pub(crate) use wire::no_body;
 pub(crate) use wire::pose::{entity_pose, read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
@@ -156,9 +157,10 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// lesser id, the node inserted first): order is data, not
     /// schedule.
     pub order: Vec<RecipeNodeId>,
-    /// Per-node results, one for every node of [`Self::order`]. Held inside the evaluator: a reader outside
-    /// it reads a node through [`Self::usable`], [`Self::stand`],
-    /// [`Self::stands`] or [`Self::node_error`].
+    /// Per-node results, one for every node of [`Self::order`]. Held
+    /// inside the evaluator: a reader outside it reads a node through
+    /// [`Self::usable`], [`Self::stand`], [`Self::stands`] or
+    /// [`Self::node_error`].
     pub(in crate::eval) nodes: results::Settled<T>,
     /// **What each failed profile wrote**, beside its refusal in
     /// [`Self::nodes`] ([`Self::written`]); filled by profile evaluation
@@ -534,7 +536,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     ///
     /// As [`Self::usable`], but never [`NodeStanding::Members`].
     pub fn stand(&self, id: RecipeNodeId) -> Result<Stand<'_, T>, NodeStanding> {
-        stand_in(self.result(id), id, || Self::absent(id))
+        stand_in(self.result(id), id, || self.absent(id))
     }
 
     /// **Every node, and what stands for it** ([`Self::stand`]), in id
@@ -548,7 +550,16 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
 
     /// Every node of the document has its result, so an id without one is
     /// not of it.
-    fn absent(id: RecipeNodeId) -> NodeStanding {
+    ///
+    /// # Panics
+    ///
+    /// For a node of the document that a run of some readers alone was
+    /// not asked for ([`ReadEvaluation::into_evaluation`]).
+    fn absent(&self, id: RecipeNodeId) -> NodeStanding {
+        assert!(
+            !self.order.contains(&id),
+            "a node is read that nothing asked this run for: {id:?}"
+        );
         NodeStanding::NotInDocument { node: id }
     }
 
@@ -562,7 +573,7 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// The node's [`NodeStanding`]: not in the document, a family,
     /// failed, or poisoned through its nearest failed ancestor.
     pub fn usable(&self, id: RecipeNodeId) -> Result<&NodeValue<T>, NodeStanding> {
-        usable_in(self.result(id), id, || Self::absent(id))
+        usable_in(self.result(id), id, || self.absent(id))
     }
 
     /// **Whether two nodes' bodies are in different spaces** (D10
@@ -3129,9 +3140,20 @@ impl NodeErrorKind {
         match self {
             Self::Blend { site, .. } | Self::Boolean { site, .. } => &site.entries,
             Self::FoldStep { refusal, .. } => refusal.site(),
+            // A family refuses where its member did.
+            Self::MemberRefused { source, .. } => source.site(),
             _ => &[],
         }
     }
+}
+
+/// A family's member said by the values of its indices: `k = 1`.
+pub(crate) fn member_at(at: &[(crate::VarId, i64)], by: crate::Speaker<'_>) -> crate::Sentence {
+    crate::Sentence::joined(
+        at.iter()
+            .map(|&(index, value)| sentence!(by.read(index), format_args!(" = {value}"))),
+        ", ",
+    )
 }
 
 // LIB-DOORS F6 (reopened on review): the human-readable rendering the
@@ -3593,12 +3615,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 )
             }
             Self::MemberRefused { at, source } => {
-                let at = crate::Sentence::joined(
-                    at.iter().map(|&(index, value)| {
-                        sentence!(by.read(index), format_args!(" = {value}"))
-                    }),
-                    ", ",
-                );
+                let at = member_at(at, by);
                 say!(f, "the member at ", at, " refused: ", Said(&**source, by))
             }
             Self::TwoBinders { a, b } => say!(
@@ -4441,6 +4458,15 @@ pub struct EvalOptions {
     /// enters no key: a run under it is the same run at any budget.
     /// [`DEFAULT_MEMBER_BUDGET`] by default.
     pub member_budget: u64,
+    /// **Whether a refused operation is asked what builds in its place**:
+    /// a blend too big for its face then says the size that fits
+    /// ([`crate::FailureLever::Slot`]), found by building blends, up to
+    /// [`sweep::blend::build::MOST_EDGES`] edges of them. For a run whose
+    /// refusals a person reads: `true` by default, and `false` in every
+    /// run a door makes for its own answer ([`Stop::options`]), a drive's
+    /// leaves among them. The cancel token is polled between two builds.
+    /// It enters no key: only a refusal reads it, and no memo serves one.
+    pub remedies: bool,
 }
 
 /// **A schedule a test sets** ([`EvalOptions::rehearsal`]).
@@ -4522,11 +4548,14 @@ impl Stop {
         }
     }
 
-    /// `opts`, held to this stop's budget.
+    /// `opts`, held to this stop's budget, and searching for no remedy
+    /// ([`EvalOptions::remedies`]): the door reads its runs for its own
+    /// answer, and nobody is shown their refusals' levers.
     #[must_use]
     pub fn options(&self, opts: EvalOptions) -> EvalOptions {
         EvalOptions {
             member_budget: self.member_budget,
+            remedies: false,
             ..opts
         }
     }
@@ -5016,6 +5045,7 @@ impl Default for EvalOptions {
             #[cfg(any(test, feature = "test-support"))]
             rehearsal: None,
             member_budget: DEFAULT_MEMBER_BUDGET,
+            remedies: true,
         }
     }
 }
@@ -5408,6 +5438,8 @@ impl PriorRefusal {
                 rehearsal: _,
             // Decides how far the run gets, never a value.
             member_budget: _,
+            // Read by a refusal alone, and no value is one.
+            remedies: _,
         } = opts;
         #[cfg(any(test, feature = "test-support"))]
         if prior.twist != RunLane::of(opts).twist {
@@ -5970,6 +6002,16 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.stands()
     }
 
+    /// **This, for a door that takes an evaluation**: it reads the nodes
+    /// asked for, and what those read, and no others.
+    ///
+    /// The evaluation answers for those alone: asked what stands for
+    /// another node of the document, it panics, as [`Self::stand`] does.
+    #[must_use]
+    pub fn into_evaluation(self) -> Evaluation<T> {
+        self.0
+    }
+
     /// The run of the nodes asked for, for the name tables a speaker
     /// reads: no door may take it for a whole document's.
     pub(crate) fn evaluated(&self) -> &Evaluation<T> {
@@ -6420,6 +6462,8 @@ where
             pin: false,
             #[cfg(any(test, feature = "test-support"))]
             rehearsal: None,
+            // Read for its values beside this run's, which is the one shown.
+            remedies: false,
             ..opts.clone()
         };
         let request = Request {
@@ -6448,6 +6492,7 @@ where
                 pin: false,
                 #[cfg(any(test, feature = "test-support"))]
                 rehearsal: None,
+                remedies: false,
                 ..opts.clone()
             };
             let request = Request {
@@ -6573,6 +6618,7 @@ where
         #[cfg(any(test, feature = "test-support"))]
         twist: opts.computing_twist,
         boolean_sweep: opts.boolean_sweep,
+        remedies: opts.remedies.then_some(cancel),
         parts: &reached,
         lane: wire::LaneEnv {
             params: &env,
@@ -6621,6 +6667,9 @@ where
                     .collect();
                 (why, past)
             }),
+            unread: (order.iter().copied())
+                .filter(|&id| doc.read_by(id).is_empty())
+                .collect(),
             order,
             env: env.clone(),
             reads: Arc::new(doc.output_ports()),
@@ -6737,17 +6786,8 @@ where
     };
     // Appearance resolution (M4 PR 7) is a total post-pass over the
     // result DAG.
-    walk.underway.ends(left, |order, nodes| {
-        let unfinished = (nodes.iter())
-            .filter(|(_, result)| match (result.value(), result.error()) {
-                (Some(value), _) => value.payload.is_empty_outline(),
-                (None, refused) => refused.is_some_and(|e| e.kind.is_unfinished()),
-            })
-            .map(|(&id, _)| id)
-            .filter(|&id| doc.read_by(id).is_empty())
-            .collect();
-        (resolve_appearance(doc, order, nodes), unfinished)
-    })
+    walk.underway
+        .ends(left, |order, nodes| resolve_appearance(doc, order, nodes))
 }
 
 /// What stands for each of `nodes`, by id.
@@ -7164,8 +7204,11 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
         parted: doc
             .appearance()
             .keys()
-            .map(|key| key.at)
-            .filter(|&body| doc.reaches_instance(body))
+            .filter(|key| {
+                doc.read_of(crate::doc::NameCarrier::of_key(key))
+                    .parts(&key.name)
+            })
+            .cloned()
             .collect(),
     };
     appearance::resolve(doc.appearance(), order, &states, &reads)
@@ -7305,6 +7348,15 @@ where
         }
         _ => eval_node(doc, env, id, results, prior, (op_env, beside), &[], tol),
     };
+    // A cancel stops a refused node's search for what builds in its place
+    // ([`EvalOptions::remedies`]), and a refusal that says less than the
+    // whole search would is no result to keep.
+    if op_env.remedies.is_some()
+        && matches!(step.result, NodeResult::Failed(_))
+        && cancel.is_canceled()
+    {
+        return Err(Canceled);
+    }
     #[cfg(debug_assertions)]
     own_bodies(id, &step);
     Ok(step)

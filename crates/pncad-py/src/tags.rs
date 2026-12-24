@@ -1760,6 +1760,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::SlitLineCrossed => "slit_line_crossed",
         BooleanErrorKind::SlitFaceGlued => "slit_face_glued",
         BooleanErrorKind::CurvedFaceClosesAcrossSlit => "curved_face_closes_across_slit",
+        BooleanErrorKind::RecordedEdgeUngluedFace => "recorded_edge_unglued_face",
         BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
         BooleanErrorKind::LineWedges => "line_wedges",
@@ -3037,7 +3038,11 @@ pub fn eval_reason_tag(reason: EvalReason) -> &'static str {
                 node_standing_tag(&standing)
             }
         },
-        EvalReason::Owed(Owed::Stopped) => "node_not_evaluated",
+        // One word, whatever the run was doing: Python is handed a run at
+        // its end, where a node that is owed was stopped before.
+        EvalReason::Owed(Owed::Running | Owed::Waiting { .. } | Owed::Queued | Owed::Stopped) => {
+            "node_not_evaluated"
+        }
     }
 }
 
@@ -3258,7 +3263,9 @@ pub fn resolve_indeterminate_tag(cause: &ResolveIndeterminate) -> &'static str {
 /// reached the node, and re-evaluating is the whole of the recourse.
 pub fn resolve_owed_tag(owed: Owed) -> &'static str {
     match owed {
-        Owed::Stopped => "target_not_evaluated",
+        Owed::Running | Owed::Waiting { .. } | Owed::Queued | Owed::Stopped => {
+            "target_not_evaluated"
+        }
     }
 }
 

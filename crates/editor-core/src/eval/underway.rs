@@ -176,6 +176,8 @@ pub(super) struct Of<T: topo::AtRestPolicy + Decide> {
     pub(super) order: Vec<RecipeNodeId>,
     /// What each node the run is asked for reads, itself in the document.
     pub(super) upstream: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
+    /// The nodes that nothing in the document reads.
+    pub(super) unread: BTreeSet<RecipeNodeId>,
     /// Where the member budget ran out, and the nodes it leaves unrun.
     pub(super) exhausted: Option<(Halted, BTreeSet<RecipeNodeId>)>,
     pub(super) env: crate::expr::VarEnv<T>,
@@ -367,6 +369,24 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         whole
     }
 
+    /// **Every node that has settled, and what stands for it**, as a run
+    /// that was asked for those alone ([`Self::reads`]): what speaks a
+    /// refusal about one, or reads a name it carries.
+    #[must_use]
+    pub fn reads_settled(&self) -> ReadEvaluation<T> {
+        let run = &*self.0;
+        ReadEvaluation(run.evaluation(run.nodes.clone(), run.written.clone()))
+    }
+
+    /// The operation and the port the run read `var` at
+    /// ([`Evaluation::read_port`]).
+    pub(crate) fn read_port(&self, var: crate::VarId) -> Option<(RecipeNodeId, u8)> {
+        let of = &*self.0.of;
+        (of.reads.get(&var))
+            .or_else(|| of.sourced.get(&var))
+            .copied()
+    }
+
     /// **Why the run stopped**, `None` while it goes on.
     #[must_use]
     pub fn halted(&self) -> Option<Halted> {
@@ -505,16 +525,13 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         self.progress().halted.get_or_insert(why);
     }
 
-    /// The run at its end: whole, `order`'s appearance and unfinished
-    /// outlines told by `whole`, or stopped, over what `prior` left. A
-    /// run stopped once nothing was owed any more is whole.
+    /// The run at its end: whole, its appearance told by `appearance`, or
+    /// stopped, over what `prior` left. A run stopped once nothing was
+    /// owed any more is whole.
     pub(super) fn ends(
         mut self,
         prior: Option<Left<'_, T>>,
-        whole: impl FnOnce(
-            &[RecipeNodeId],
-            &Settled<T>,
-        ) -> (AppearanceResolution, BTreeSet<RecipeNodeId>),
+        appearance: impl FnOnce(&[RecipeNodeId], &Settled<T>) -> AppearanceResolution,
     ) -> Ran<T> {
         if self.0.halted.is_none()
             && let Some((why, _)) = self.0.of.exhausted
@@ -535,17 +552,16 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
             std::mem::take(&mut run.nodes),
             std::mem::take(&mut run.written),
         );
-        let (appearance, unfinished) = whole(&run.of.order, &nodes);
+        let appearance = appearance(&run.of.order, &nodes);
         let mut ev = run.evaluation(nodes, written);
         ev.appearance = appearance;
-        ev.unfinished = unfinished;
         Ok(ev)
     }
 }
 
 impl<T: topo::AtRestPolicy + Decide> Progress<T> {
     /// An evaluation of `nodes`, which hold all they read; no appearance
-    /// resolved, and no outline told unfinished.
+    /// resolved.
     fn evaluation(
         &self,
         nodes: Settled<T>,
@@ -553,6 +569,14 @@ impl<T: topo::AtRestPolicy + Decide> Progress<T> {
     ) -> Evaluation<T> {
         let of = &*self.of;
         let parts_sym: Built = self.built.values().flatten().cloned().collect();
+        let unfinished = (nodes.iter())
+            .filter(|(id, _)| of.unread.contains(id))
+            .filter(|(_, result)| match (result.value(), result.error()) {
+                (Some(value), _) => value.payload.is_empty_outline(),
+                (None, refused) => refused.is_some_and(|e| e.kind.is_unfinished()),
+            })
+            .map(|(&id, _)| id)
+            .collect();
         Evaluation {
             epoch: of.epoch,
             document: of.document,
@@ -565,7 +589,7 @@ impl<T: topo::AtRestPolicy + Decide> Progress<T> {
             order: of.order.clone(),
             nodes,
             written,
-            unfinished: BTreeSet::new(),
+            unfinished,
             recomputed: self.recomputed,
             reused: self.reused,
             part_evaluations: parts_sym.len(),

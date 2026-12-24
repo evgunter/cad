@@ -647,7 +647,10 @@ fn options_doors() -> Vec<Roster> {
         pin: _,
         #[cfg(feature = "test-support")]
             computing_twist: _,
+        #[cfg(feature = "test-support")]
+            rehearsal: _,
         member_budget: _,
+        remedies: _,
     } = &eval;
 
     vec![
@@ -767,7 +770,25 @@ fn options_doors() -> Vec<Roster> {
                                  the computing frame no part of meaning compares both",
                     },
                 ),
+                #[cfg(feature = "test-support")]
+                (
+                    "rehearsal",
+                    Spelling::NotBound {
+                        would_be: &["rehearsal"],
+                        reason: "the schedule a test sets, which no answer turns on: the \
+                                 kernel's rows that draw schedules hold them all to one answer",
+                    },
+                ),
                 ("member_budget", Bound(&["member_budget"])),
+                (
+                    "remedies",
+                    Spelling::NotBound {
+                        would_be: &["remedies"],
+                        reason: "a refused blend's search for the size that builds, which this \
+                                 door always asks for: its refusals are read, and the search \
+                                 is bounded",
+                    },
+                ),
             ],
         ),
     ]

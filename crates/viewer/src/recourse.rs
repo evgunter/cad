@@ -511,7 +511,7 @@ pub enum Answered {
     /// `None` for a node with no body.
     Door(BodyAsked, Option<ProductAct>),
     /// `None` where one press gives the copy one.
-    OwnSpace(RecipeNodeId, Option<&'static str>),
+    OwnSpace(RecipeNodeId, Option<std::borrow::Cow<'static, str>>),
     /// The label, or the steps in words where no one press does it.
     IntoWorld(Result<String, String>),
     /// Whether it does.

@@ -11,8 +11,10 @@ is a value, so every client is a consumer of the same few doors.
   (`src/kept.rs`): which variables a node defines, whose space it is in,
   what reads it, what a variable's value is, which members a family has.
   Each table is built the first time it is asked of, so a client may ask
-  of every node on every frame. A write of the nodes, the variables or
-  their names goes through a door that drops them all. Outside the crate
+  of every node on every frame. Which of two spaces that read alike one
+  is depends on the client's words for a node, so it hands them in
+  (`Doc::space_index`). A write of the nodes, the variables, their names or
+  the nodes' labels goes through a door that drops them all. Outside the crate
   there is no other way to write one. Inside it a whole map could be put
   in another's place, which drops none, and no code does that.
 - **Every change is a `DocEdit`** through `apply` (`src/edit.rs`), which
@@ -198,6 +200,34 @@ section is how it is met today (`src/eval/crew.rs`).
 `evaluate_seen` shows the caller the run in progress (`Underway`) each
 time a node starts or settles. In it a node is settled, running, waiting
 for a node that it names, queued, or stopped.
+
+## Whose a name is
+
+An instance's copy carries its part's names as the part spells them, in
+the part's ids, and an operation over the copy carries them inside its
+own. Every document's mint chain starts empty, so a part and a host whose
+first edits are equal mint equal ids, and a spelling alone does not say
+whose it is. **Every door that reads a name's node, read or step as the
+document's own first asks whose the name is where it is read**, and asks
+it again of each name inside that one (`ReadIn::whose` in `src/doc.rs`):
+
+- What is read there says, where it reaches either the node or an
+  instance (`Doc::spelled_at`).
+- Where that does not say, an id that the document minted is its own, live
+  or deleted, and any other is a part's.
+
+So a part's name stays a part's once its copy is deleted, or once the read
+has moved off it: it is stranded, what reads it refuses and says so, and
+the document still saves. The price is at the load door. A file whose name
+holds an id that nothing minted is loaded as one whose part is gone, and
+the name is stranded in the same way. A door that writes a name is
+stricter, and takes a part's only where an instance's copy brings it in
+(`ReadIn::brings_in`).
+
+A read re-pointed from the host's body to a copy leaves one thing open:
+whether the part has something by the same name. No document says that of
+another, so the edit's notice says it depends on the part
+(`Took::IntoPart`).
 
 ## The profile-parameter lift (PP1–PP6)
 

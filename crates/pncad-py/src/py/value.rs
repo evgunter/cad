@@ -1706,6 +1706,24 @@ pub(crate) struct Evaluation {
     stop: d::Stop,
 }
 
+/// **What a door reads of a run**: all of it where it finished, and of
+/// one that stopped the nodes the door asked for.
+pub(crate) enum Read<'e> {
+    Whole(&'e d::Evaluation<f64>),
+    Part(Box<d::Evaluation<f64>>),
+}
+
+impl core::ops::Deref for Read<'_> {
+    type Target = d::Evaluation<f64>;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Whole(run) => run,
+            Self::Part(run) => run,
+        }
+    }
+}
+
 impl Evaluation {
     /// **The table a name door reads `name` in, and the name there**: a
     /// node or a variable as itself; one member of a family, `xs[i]`, by
@@ -1724,7 +1742,7 @@ impl Evaluation {
             super::doc::SelectAt::Plain(at) => Ok((at.at(), name)),
             super::doc::SelectAt::Member(read) => {
                 let (at, member) = read.member(&self.doc)?;
-                let whole = pncad::select::family_entity(self.whole(py)?, at, &member, &name)
+                let whole = pncad::select::family_entity(&*self.at(py, at)?, at, &member, &name)
                     .ok_or_else(|| {
                         super::readback::readback_err(
                             py,
@@ -1737,13 +1755,22 @@ impl Evaluation {
         }
     }
 
+    /// [`Self::at`], of the read a selection is taken from.
+    fn selected_from(&self, py: Python<'_>, node: &super::doc::SelectAt) -> PyResult<Read<'_>> {
+        let at = match node {
+            super::doc::SelectAt::Plain(at) => at.at(),
+            super::doc::SelectAt::Member(read) => read.member(&self.doc)?.0,
+        };
+        self.at(py, at)
+    }
+
     /// **`at` read as one body**: a selector reads one body, and a
     /// family read whole raises `SelectRefusal` (`reason="family"`),
     /// naming the member read to write, `xs[i]`.
     fn one_body(&self, py: Python<'_>, at: pncad::select::At) -> PyResult<()> {
-        let run = self.whole(py)?;
-        pncad::select::one_body(run, at)
-            .map_err(|refusal| super::select::select_refusal(py, &refusal, &self.doc, run))
+        let run = self.at(py, at)?;
+        pncad::select::one_body(&run, at)
+            .map_err(|refusal| super::select::select_refusal(py, &refusal, &self.doc, &*run))
     }
 
     /// **The run, where it finished**: what every door asks that reads
@@ -1756,16 +1783,36 @@ impl Evaluation {
             .map_err(|run| stopped_err(py, &self.doc, run))
     }
 
-    /// Whether the run was canceled, as the refusal of a door that has a
-    /// word for it.
-    pub(crate) fn canceled_run(&self) -> bool {
-        self.canceled()
+    /// **The run at `at` and what that reads**: what every door asks that
+    /// reads one node's result, or one variable's. A node the document
+    /// lacks is the door's to say.
+    ///
+    /// Raises `EvaluationError` `node_not_evaluated`, naming the node,
+    /// where the run stopped before it.
+    pub(crate) fn at(&self, py: Python<'_>, at: pncad::select::At) -> PyResult<Read<'_>> {
+        let node = match at {
+            pncad::select::At::Node(node) => Some(node),
+            pncad::select::At::Read(var) => self.doc.operation_of(var),
+        };
+        self.reads(py, node.as_slice())
     }
 
-    /// `node`, which the run stopped before.
-    fn owed_err(&self, py: Python<'_>, node: NodeId, owed: d::Owed) -> PyErr {
-        let refusal = d::NotStanding::Owed { node: node.0, owed };
-        eval_err(py, refusal.spoken(&self.doc), EvalReason::Owed(owed), node)
+    /// [`Self::at`], of every one of `nodes`.
+    pub(crate) fn reads(&self, py: Python<'_>, nodes: &[d::RecipeNodeId]) -> PyResult<Read<'_>> {
+        match &self.ran {
+            Ok(ev) => Ok(Read::Whole(ev)),
+            Err(run) => (run.reads(nodes))
+                .map(|read| Read::Part(Box::new(read.into_evaluation())))
+                .map_err(|(node, owed)| owed_err(py, &self.doc, NodeId(node), owed)),
+        }
+    }
+
+    /// The run at every node it settled: what a refusal is spoken off.
+    fn settled(&self) -> Read<'_> {
+        match &self.ran {
+            Ok(ev) => Read::Whole(ev),
+            Err(run) => Read::Part(Box::new(run.reads_settled().into_evaluation())),
+        }
     }
 
     /// The document's nodes in the run's order.
@@ -1843,7 +1890,7 @@ impl Evaluation {
             }
         };
         let dim = formula.dim();
-        match self.whole(py)?.reading_formula(&self.doc, &formula) {
+        match self.settled().reading_formula(&self.doc, &formula) {
             Ok(value) => Ok(Measurement {
                 dimension: measurement_dimension_tag(dim),
                 value,
@@ -1902,7 +1949,7 @@ impl Evaluation {
                     ));
                 }
                 (Err(d::NotStanding::Owed { owed, .. }), _) | (_, Err((_, owed))) => {
-                    return Err(self.owed_err(py, *node, owed));
+                    return Err(owed_err(py, &self.doc, *node, owed));
                 }
             },
         };
@@ -1928,19 +1975,20 @@ impl Evaluation {
     /// `True` means the token passed as [`super::value::evaluate`]'s
     /// `cancel=` was observed set at a yield point, so
     /// [`Self::order`] is still the FULL deterministic order (order is
-    /// data, not schedule) while the results hold the completed
-    /// PREFIX only. Every node past that prefix answers `False` from
+    /// data, not schedule) while the results hold the nodes that had
+    /// SETTLED only. Every other node answers `False` from
     /// [`Self::succeeded`] and raises `node_not_evaluated` from
     /// [`Self::value`] — a canceled run is a PARTIAL ANSWER, never a
     /// failed one, and no node in it is marked failed by the
-    /// cancelation. A door that asks the whole document (`product`, a
-    /// name door) raises on it ([`Self::whole`]).
+    /// cancelation. A door that reads one node answers for it as `value`
+    /// does; one that asks the whole document (`product`, `run_checks`)
+    /// raises on such a run ([`Self::whole`]).
     ///
     /// `False` without a `cancel=` token is not a claim worth
     /// doubting: `evaluate` mints a fresh token nobody can reach, so
     /// a run with no token cannot be canceled.
     #[getter]
-    fn canceled(&self) -> bool {
+    pub(crate) fn canceled(&self) -> bool {
         (self.ran.as_ref().err()).and_then(d::Underway::halted) == Some(d::Halted::Canceled)
     }
 
@@ -1949,7 +1997,7 @@ impl Evaluation {
     /// the budget, the listing steps the families before it were
     /// charged, and the budget (`evaluate`'s `member_budget=`). Such a
     /// run is a PARTIAL ANSWER as a canceled one is: the results hold
-    /// the prefix before `at`, and `at` and every node after it raise
+    /// every node before `at`, and `at` and every node after it raise
     /// `node_not_evaluated`. Unlike a cancel, the same document at the
     /// same budget runs out at the same family again; the recourse is a
     /// larger `member_budget=` or a smaller count.
@@ -1971,11 +2019,7 @@ impl Evaluation {
     /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
         self.value(py, node)?;
-        if self.canceled_run() {
-            let canceled = d::ChecksError::Canceled(d::coincide::Canceled);
-            return Err(super::checks::checks_err(py, &canceled));
-        }
-        let ev = self.whole(py)?;
+        let ev = self.at(py, node.0.into())?;
         let Some(value) = ev.value(node.0) else {
             return Ok(Vec::new());
         };
@@ -2007,7 +2051,7 @@ impl Evaluation {
     /// Whether the node is an outline that is only unfinished and that
     /// nothing reads (`Evaluation::unfinished`).
     fn unfinished(&self, py: Python<'_>, node: &NodeId) -> PyResult<bool> {
-        Ok(self.whole(py)?.unfinished(node.0))
+        Ok(self.at(py, node.0.into())?.unfinished(node.0))
     }
 
     /// The evaluation order: every node the evaluation ran or would
@@ -2032,22 +2076,32 @@ impl Evaluation {
     /// [`Self::select`] and [`Self::select_where`], which
     /// answer in the same alphabet.
     ///
-    /// Empty when the node has no value, no name table, or no edges.
+    /// Empty when the node has no value, no name table, or no edges;
+    /// a node the run stopped before raises ([`Self::at`]).
     /// The fillet's insert is what refuses an EMPTY selection, so the
     /// emptiness surfaces there rather than here.
     fn all_edges(&self, py: Python<'_>, node: super::doc::AtArg) -> PyResult<Vec<String>> {
-        names(py, pncad::select::all_edges(self.whole(py)?, node.at()))
+        names(
+            py,
+            pncad::select::all_edges(&*self.at(py, node.at())?, node.at()),
+        )
     }
 
     /// Every FACE name of `node`'s output, [`Self::all_edges`]'s
     /// sibling — same contract, same alphabet.
     fn all_faces(&self, py: Python<'_>, node: super::doc::AtArg) -> PyResult<Vec<String>> {
-        names(py, pncad::select::all_faces(self.whole(py)?, node.at()))
+        names(
+            py,
+            pncad::select::all_faces(&*self.at(py, node.at())?, node.at()),
+        )
     }
 
     /// Every VERTEX name of `node`'s output, same contract.
     fn all_vertices(&self, py: Python<'_>, node: super::doc::AtArg) -> PyResult<Vec<String>> {
-        names(py, pncad::select::all_vertices(self.whole(py)?, node.at()))
+        names(
+            py,
+            pncad::select::all_vertices(&*self.at(py, node.at())?, node.at()),
+        )
     }
 
     /// Every BODY name `node`'s evaluation carries, same contract.
@@ -2055,7 +2109,10 @@ impl Evaluation {
     /// split's halves are two reads (`Doc.output(split, 0 | 1)`) with a
     /// row each.
     fn all_bodies(&self, py: Python<'_>, node: super::doc::AtArg) -> PyResult<Vec<String>> {
-        names(py, pncad::select::all_bodies(self.whole(py)?, node.at()))
+        names(
+            py,
+            pncad::select::all_bodies(&*self.at(py, node.at())?, node.at()),
+        )
     }
 
     /// **Materialize a STRUCTURAL selection**: every name of `node`'s
@@ -2068,15 +2125,16 @@ impl Evaluation {
     /// happens through this door, never by parsing a name (name text
     /// is an identifier, not a value).
     ///
-    /// Infallible like `select`: empty when `node` has no value, no
-    /// name table, or nothing matches.
+    /// Empty when `node` has no value, no name table, or nothing
+    /// matches; a node the run stopped before raises ([`Self::at`]).
     fn select(
         &self,
         py: Python<'_>,
         node: super::doc::SelectAt,
         selector: &super::select::Selector,
     ) -> PyResult<Vec<String>> {
-        let run = self.whole(py)?;
+        let run = self.selected_from(py, &node)?;
+        let run = &*run;
         let found = match node {
             super::doc::SelectAt::Member(read) => {
                 let (at, member) = read.member(&self.doc)?;
@@ -2124,11 +2182,13 @@ impl Evaluation {
     ) -> PyResult<Vec<String>> {
         let tol = Tol::witness();
         let atoms: Vec<pncad::select::GeomPred> = geom.into_iter().map(|g| g.0).collect();
+        let run = self.selected_from(py, &node)?;
+        let run = &*run;
         let found = match node {
             super::doc::SelectAt::Member(read) => {
                 let (at, member) = read.member(&self.doc)?;
                 pncad::select::select_where_member(
-                    self.whole(py)?,
+                    run,
                     at,
                     &member,
                     &selector.0,
@@ -2139,24 +2199,12 @@ impl Evaluation {
             super::doc::SelectAt::Plain(at) => {
                 let at = at.at();
                 self.one_body(py, at)?;
-                pncad::select::select_where(
-                    self.whole(py)?,
-                    at,
-                    &selector.0,
-                    &atoms,
-                    &self.params,
-                    tol,
-                )
+                pncad::select::select_where(run, at, &selector.0, &atoms, &self.params, tol)
             }
         };
         match found {
             Ok(found) => names(py, found),
-            Err(refusal) => Err(super::select::select_refusal(
-                py,
-                &refusal,
-                &self.doc,
-                self.whole(py)?,
-            )),
+            Err(refusal) => Err(super::select::select_refusal(py, &refusal, &self.doc, run)),
         }
     }
 
@@ -2186,7 +2234,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<super::readback::Pose> {
         let (at, name) = self.named_at(py, node, name)?;
-        pncad::select::face_frame(self.whole(py)?, at, &name)
+        pncad::select::face_frame(&*self.at(py, at)?, at, &name)
             .map(super::readback::Pose)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2208,7 +2256,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<super::readback::Pose> {
         let name = super::doc::name_from_text(name)?;
-        pncad::select::edge_frame(self.whole(py)?, node.at(), &name)
+        pncad::select::edge_frame(&*self.at(py, node.at())?, node.at(), &name)
             .map(super::readback::Pose)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2225,7 +2273,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<(Length, Length, Length)> {
         let name = super::doc::name_from_text(name)?;
-        pncad::select::vertex_position(self.whole(py)?, node.at(), &name)
+        pncad::select::vertex_position(&*self.at(py, node.at())?, node.at(), &name)
             .map(lengths)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2255,7 +2303,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<super::select::SurfaceKind> {
         let name = super::doc::name_from_text(name)?;
-        pncad::select::face_carrier_kind(self.whole(py)?, node.at(), &name)
+        pncad::select::face_carrier_kind(&*self.at(py, node.at())?, node.at(), &name)
             .map(super::select::surface_kind)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2278,7 +2326,7 @@ impl Evaluation {
         name: &str,
     ) -> PyResult<super::readback::Denotation> {
         let (at, name) = self.named_at(py, node, name)?;
-        pncad::select::denotation(self.whole(py)?, at, &name)
+        pncad::select::denotation(&*self.at(py, at)?, at, &name)
             .map(super::readback::Denotation)
             .map_err(|err| super::readback::readback_err(py, &err, &self.doc))
     }
@@ -2328,8 +2376,9 @@ impl Evaluation {
             // its axis; a split's two halves are no one read. A node with
             // no value this run is read at its one output, if it has one,
             // and answers its standing.
-            super::doc::AtArg::Node(node) => match (self.ran.as_ref().ok())
-                .and_then(|ev| ev.at_var(node.0))
+            super::doc::AtArg::Node(node) => match self
+                .settled()
+                .at_var(node.0)
                 .or_else(|| self.doc.read_of_node(node.0))
             {
                 Some(read) => read,
@@ -2340,7 +2389,7 @@ impl Evaluation {
                                 py,
                                 &gone,
                                 &self.doc,
-                                self.whole(py)?,
+                                &*self.settled(),
                             );
                         }
                         Some(Err(refusal)) => {
@@ -2357,20 +2406,23 @@ impl Evaluation {
                 }
             },
         };
-        let eval = match &self.ran {
-            Ok(eval) => eval,
-            Err(run) => return Ok(super::resolve::unreached(&self.doc, run, read)),
-        };
-        let resolution = pncad::select::resolve(
-            pncad::select::RunCtx {
-                doc: &self.doc,
-                eval,
-            },
-            read,
-            &name,
-        )
+        let resolved = match &self.ran {
+            Ok(eval) => {
+                let run = pncad::select::RunCtx {
+                    doc: &self.doc,
+                    eval,
+                };
+                pncad::select::resolve(run, read, &name).map(Ok)
+            }
+            Err(run) => pncad::select::resolve_underway(&self.doc, run, read, &name),
+        }
         .map_err(|refusal| super::select::resolve_refusal(py, &refusal, &self.doc))?;
-        super::resolve::resolution(py, &resolution, &self.doc, eval)
+        match resolved {
+            Ok(resolution) => {
+                super::resolve::resolution(py, &resolution, &self.doc, &*self.settled())
+            }
+            Err(owed) => Ok(super::resolve::unreached(&self.doc, owed)),
+        }
     }
 
     /// **What is under this ray?** — the nearest face hit across
@@ -2507,7 +2559,7 @@ impl Evaluation {
             originating_system: originating_system.unwrap_or(defaults.originating_system),
             uncertainty_m: uncertainty.map(|u| u.0.meters()).or(defaults.uncertainty_m),
         };
-        pncad::export::step_for_node(self.whole(py)?, node.0, &options, tol)
+        pncad::export::step_for_node(&*self.at(py, node.0.into())?, node.0, &options, tol)
             .map_err(|err| export_err(py, *node, &err, &self.doc))
     }
 
@@ -2516,20 +2568,17 @@ impl Evaluation {
     }
 }
 
+/// `node` of `doc`, which the run asked for it stopped before.
+pub(crate) fn owed_err(py: Python<'_>, doc: &d::ProfileDoc, node: NodeId, owed: d::Owed) -> PyErr {
+    let refusal = d::NotStanding::Owed { node: node.0, owed };
+    eval_err(py, refusal.spoken(doc), EvalReason::Owed(owed), node)
+}
+
 /// **`run`, which stopped, asked for what it did not reach**: raised as
 /// the first node it owes, spoken from `doc`.
 pub(crate) fn stopped_err(py: Python<'_>, doc: &d::ProfileDoc, run: &d::Underway<f64>) -> PyErr {
-    let owed = run.first_owed();
-    let refusal = d::NotStanding::Owed {
-        node: owed.0,
-        owed: owed.1,
-    };
-    eval_err(
-        py,
-        refusal.spoken(doc),
-        EvalReason::Owed(owed.1),
-        NodeId(owed.0),
-    )
+    let (node, owed) = run.first_owed();
+    owed_err(py, doc, NodeId(node), owed)
 }
 
 /// Raise `ExportError` with variant `compose_refused` for a read-out
@@ -3316,8 +3365,8 @@ impl CancelToken {
 /// `member_budget` is the run's member budget: the listing steps every
 /// family of the run may take together (one per index value bound while
 /// a family's members are listed). Omitted, the kernel's one default
-/// (`DEFAULT_MEMBER_BUDGET`). A run that runs out returns its prefix
-/// with `Evaluation.exhausted` set.
+/// (`DEFAULT_MEMBER_BUDGET`). A run that runs out returns what it
+/// settled with `Evaluation.exhausted` set.
 ///
 /// `resolver` and `member_budget` are the `EvalOptions` fields this
 /// door takes. The others are not one kind of thing, and the surface
@@ -3351,7 +3400,10 @@ pub(crate) fn evaluate(
         pin: defaults.pin,
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
+        #[cfg(feature = "test-support")]
+        rehearsal: defaults.rehearsal,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
+        remedies: defaults.remedies,
     };
     let token = cancel.map_or_else(d::CancelToken::new, CancelToken::token);
     let recipe = &doc.inner;

@@ -375,7 +375,11 @@ impl ViewerBehavior<'_> {
                 if let Some(unheld) = unheld {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
+                let flip = self.axis_row_ui(ui, node);
                 self.slot_rows_ui(ui, node, &rows);
+                // After the rows, whose fields enter what was typed in
+                // them as the press leaves them.
+                self.ops.extend(flip);
             }
             EditSurface::Profile => self.edit_profile_ui(ui, node),
             EditSurface::Placement(rows) => {
@@ -763,6 +767,36 @@ impl ViewerBehavior<'_> {
         for row in rows {
             self.slot_row_ui(ui, node, row);
         }
+    }
+
+    /// **A revolve's axis, as a row above its values**: the line it turns
+    /// about in words ([`crate::axispick::axis_said`]), the door that picks
+    /// another in the picture, and **Flip**, which turns it the other way
+    /// by negating its angle. Nothing for a node with no such line. The
+    /// numbers a moved axis has are rows of their own under it. Answers a
+    /// press of Flip, for the caller to push once the angle's own field is
+    /// drawn.
+    #[must_use = "a press of Flip does nothing until its op is pushed"]
+    fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
+        let doc = self.session.committed_doc();
+        let said = crate::axispick::axis_said(doc, node)?;
+        let (mut pick, mut flip) = (false, false);
+        crate::widgets::row(ui, |ui| {
+            ui.label(format!("{AXIS_ROW}: {said}"));
+            pick = (ui.small_button(PICK_AXIS))
+                .on_hover_text("click the line it turns about in the picture")
+                .clicked();
+            flip = (ui.small_button(FLIP))
+                .on_hover_text("turn the other way about the same line: the angle is negated")
+                .clicked();
+        });
+        if pick && let Some(tool) = crate::axispick::AxisTool::of(doc, node) {
+            self.tools.open_axis(tool);
+        }
+        flip.then_some(SessionOp::NegateSlot {
+            node,
+            slot: SlotId::RevolveAngle,
+        })
     }
 
     /// **`New variable…` creates a variable's row** (`crates/viewer/
@@ -1366,7 +1400,7 @@ impl ViewerBehavior<'_> {
                             }
                         }
                         Some(steps) => {
-                            crate::widgets::trial_words(ui, steps, held.waits, &self.theme);
+                            crate::widgets::trial_words(ui, &steps, held.waits, &self.theme);
                         }
                     }
                 }
@@ -2780,6 +2814,15 @@ fn drawn_on_ui(
     });
     opened
 }
+
+/// The name a revolve's axis row opens with.
+pub(crate) const AXIS_ROW: &str = "axis";
+
+/// The button on a revolve's axis row that picks another line.
+pub(crate) const PICK_AXIS: &str = "Re-pick…";
+
+/// The button on a revolve's axis row that turns it the other way.
+pub(crate) const FLIP: &str = "Flip";
 
 /// The button that takes a profile off its frame.
 pub(crate) const DRAW_FREE: &str = "Draw free";
@@ -5268,6 +5311,78 @@ mod verdict_tests {
                 "{standing:?} painted {:?}",
                 painted.len()
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod negated_text_tests {
+    #![allow(clippy::expect_used)]
+
+    use pncad::document::{Pose2Def, SketchAxis, SlotId};
+    use pncad::geom_core::Tol;
+
+    use crate::props::negated_text;
+    use crate::session::{DocSession, SessionOp};
+    use crate::test_support::{ang, len, square_profile};
+
+    /// **An angle negated reads as a person would write it, and negated
+    /// again as it was**, whatever it was written as.
+    ///
+    /// *Red if* the minus binds to the first term of a sum, or a second
+    /// one is put before the first.
+    #[test]
+    fn an_angle_is_negated_and_back_whatever_it_is_written_as() {
+        let tol = Tol::witness();
+        let doc = pncad::document::Doc::empty_derived("negated", tol);
+        let (doc, profile) = square_profile(&doc, 0.02, tol);
+        let mut session = DocSession::inline(doc, tol);
+        let revolve = session
+            .perform(SessionOp::AddRevolve {
+                profile,
+                axis: Pose2Def::moved(SketchAxis::X, [len(0.0), len(0.05)], ang(0.0)),
+                angle: ang(1.0),
+            })
+            .made
+            .expect("a revolve");
+        let slot = SlotId::RevolveAngle;
+        let set = |session: &mut DocSession, text: &str| {
+            let outcome = session.perform(SessionOp::SetSlotExpression {
+                node: revolve,
+                slot,
+                text: text.to_owned(),
+            });
+            assert!(outcome.refusal.is_none(), "{text}: {:?}", outcome.refusal);
+        };
+        let sweep = pncad::document::VarName::from_static("sweep");
+        let declared = session.perform(SessionOp::DeclareVar {
+            name: sweep,
+            value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Angle, 1.0),
+        });
+        assert!(declared.refusal.is_none(), "{:?}", declared.refusal);
+        let shared = |session: &DocSession| {
+            let doc = session.committed_doc();
+            format!("{:?}", doc.var(doc.var_named("sweep").expect("declared")))
+        };
+        let variable = shared(&session);
+        for (written, want) in [
+            // The variable's readers are not its own to turn round.
+            ("sweep", "-sweep"),
+            ("90 deg", "-90 deg"),
+            ("turn", "-turn"),
+            ("turn + 5 deg", "-(turn + 5 deg)"),
+            ("-(turn) + 5 deg", "-(-turn + 5 deg)"),
+        ] {
+            set(&mut session, written);
+            let was = session.committed_doc().slot_expansion(revolve, slot);
+            let negated = negated_text(session.committed_doc(), revolve, slot).expect("a slot");
+            assert_eq!(negated, want, "{written}");
+            set(&mut session, &negated);
+            let back = negated_text(session.committed_doc(), revolve, slot).expect("a slot");
+            set(&mut session, &back);
+            let is = session.committed_doc().slot_expansion(revolve, slot);
+            assert_eq!(is, was, "{written} and back by {negated} and {back}");
+            assert_eq!(shared(&session), variable, "{written} leaves the variable");
         }
     }
 }
