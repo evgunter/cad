@@ -95,6 +95,8 @@ geom_core::decisions! {
         Crossing,
         /// A point of a side is on the partner.
         OnPartner,
+        /// A box beside what two walls share holds the section only there.
+        ApartReach,
     }
 }
 
