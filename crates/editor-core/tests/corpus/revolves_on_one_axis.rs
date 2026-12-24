@@ -17,7 +17,7 @@ use editor_core::{
     ProgramTarget, RecipeNodeId, VarDecl, VarName,
 };
 
-use crate::fixture::{ang, len2};
+use crate::fixture::{ang, len};
 
 use super::{CorpusDoc, PlacePart, Recorder, placed_in};
 
@@ -28,18 +28,23 @@ pub const RADII: (f64, f64) = (0.25, 0.5);
 /// The first ring's height and the second's, meters.
 pub const HEIGHTS: (f64, f64) = (1.0, 0.5);
 
-/// A ring `ρ ∈ RADII`, `y ∈ [lo, hi]`, revolved about the axis the
-/// variables `ax` and `ay` place.
-fn ring(r: &mut Recorder, (lo, hi): (f64, f64)) -> RecipeNodeId {
+/// The variable [`with_the_seat_reading_one`]'s heights read.
+pub const SEAT: &str = "seat";
+
+/// A ring `ρ ∈ RADII` between the heights `lo` and `hi`, each at the
+/// bore and at the wall, revolved about the axis the variables `ax` and
+/// `ay` place.
+fn ring(r: &mut Recorder, [lo, hi]: [[Formula; 2]; 2]) -> RecipeNodeId {
     let (inner, outer) = RADII;
     let x = |rho: f64| AXIS_AT.0 + rho;
-    let to = |rho, y| ProgramTarget::Point(len2([x(rho), y]));
+    let to = |rho, y| ProgramTarget::Point([len(x(rho)), y]);
+    let ([lo_bore, lo_wall], [hi_bore, hi_wall]) = (lo, hi);
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([x(inner), lo])),
-            ProgramStep::LineTo(to(outer, lo)),
-            ProgramStep::LineTo(to(outer, hi)),
-            ProgramStep::LineTo(to(inner, hi)),
+            ProgramStep::At([len(x(inner)), lo_bore]),
+            ProgramStep::LineTo(to(outer, lo_wall)),
+            ProgramStep::LineTo(to(outer, hi_wall)),
+            ProgramStep::LineTo(to(inner, hi_bore)),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])],
         ids: Vec::new(),
@@ -56,6 +61,18 @@ fn ring(r: &mut Recorder, (lo, hi): (f64, f64)) -> RecipeNodeId {
 
 /// The revolves-on-one-axis corpus document.
 pub fn document() -> CorpusDoc {
+    seated("revolves_on_one_axis", [[false; 2]; 2])
+}
+
+/// **The scene with some of the four ends of its glued pair reading one
+/// height** ([`SEAT`]): the first ring's top and the second's base, each
+/// at the bore and at the wall. Beside the registry.
+pub fn with_the_seat_reading_one(reads: [[bool; 2]; 2]) -> CorpusDoc {
+    seated("revolves_on_one_axis_seat", reads)
+}
+
+/// The scene, `reads` as [`with_the_seat_reading_one`] takes it.
+fn seated(name: &'static str, reads: [[bool; 2]; 2]) -> CorpusDoc {
     let mut r = Recorder::new();
     for (name, value) in [("ax", AXIS_AT.0), ("ay", AXIS_AT.1)] {
         r.push(DocEdit::DeclareVar {
@@ -63,8 +80,21 @@ pub fn document() -> CorpusDoc {
             def: VarDecl::Free(FreeVar::continuous(Dimension::Length, value)),
         });
     }
-    let first = ring(&mut r, (0.0, HEIGHTS.0));
-    let second = ring(&mut r, (HEIGHTS.0, HEIGHTS.0 + HEIGHTS.1));
+    if reads.iter().flatten().any(|&reads| reads) {
+        r.push(DocEdit::DeclareVar {
+            name: VarName::from_static(SEAT),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Length, HEIGHTS.0)),
+        });
+    }
+    let [top, base] = reads.map(|ends| {
+        ends.map(|reads| match reads {
+            true => Formula::named(VarName::from_static(SEAT), Dimension::Length),
+            false => len(HEIGHTS.0),
+        })
+    });
+    let level = |y| [len(y), len(y)];
+    let first = ring(&mut r, [level(0.0), top]);
+    let second = ring(&mut r, [base, level(HEIGHTS.0 + HEIGHTS.1)]);
     let stacked = placed_in(
         &mut r,
         &Operand::output(first, 0),
@@ -80,7 +110,7 @@ pub fn document() -> CorpusDoc {
     r.place_part(whole);
 
     CorpusDoc {
-        name: "revolves_on_one_axis",
+        name,
         about: "two rings whose revolves read one pair of axis variables, stacked and unioned",
         edits: Some(r.edits),
         doc: r.doc,

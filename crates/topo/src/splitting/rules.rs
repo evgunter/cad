@@ -1126,7 +1126,7 @@ mod tests {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EntersRead::Enters.key()),
+            Some(geom_brep::EntersRead::Enters.erased()),
             "{label}"
         );
         assert_eq!(

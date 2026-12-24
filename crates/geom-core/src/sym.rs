@@ -1028,6 +1028,10 @@ mod rational;
 /// stayed numeric, what blocked it.
 #[path = "sym/report.rs"]
 pub mod report;
+/// The Zeros a value's form was chosen on: the mark a deferring
+/// session's values carry.
+#[path = "sym/resting.rs"]
+pub mod resting;
 /// The re-valuation instrument: a decision's DAG evaluated at another
 /// parameter point, against the build there (test-only).
 #[cfg(feature = "sym-revalue-testing")]
@@ -1174,16 +1178,15 @@ enum SymOp {
     /// keying by bits would re-introduce the false theorem this op
     /// exists to prevent.
     Opaque,
-    /// **A place** ([`Real::from_place`]): a number the code chose to
-    /// evaluate at, minted under a name as an opaque value is and
-    /// carrying its number beside the name ([`SymNode::place`]). It is a
-    /// constant of the run that chose it, so a read over that run's box
-    /// takes its number as its enclosure; it is not a function of the
-    /// parameters, since a build at other values would choose another,
-    /// so the normal form keeps it an indeterminate of its own (the
-    /// node's id, which hashes its name and number together) and the
-    /// re-valuation instrument reads no value for it.
-    Place,
+    /// **One number for the whole box** ([`Numbered`]), minted under a
+    /// name as an opaque value is and carrying its number beside the name
+    /// ([`SymNode::numbered`]). A read over the run's box takes its number
+    /// as its enclosure; it is not a function of the parameters, since a
+    /// build at other values would take another, so the normal form keeps
+    /// it an indeterminate of its own (the node's id, which hashes its
+    /// name and number together) and the re-valuation instrument reads no
+    /// value for it.
+    Numbered(Numbered),
     Lit,
     Pi,
     Add,
@@ -1256,6 +1259,19 @@ enum SymOp {
     Group,
 }
 
+/// Which number a [`SymOp::Numbered`] node holds. One walk alone tells
+/// them apart: what a Zero that did not discharge kept
+/// ([`deferred::Undischarged`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Numbered {
+    /// **A place** ([`Real::from_place`]): a number the code chose to
+    /// evaluate at. A reading may turn on which number was chosen.
+    Place,
+    /// **A margin's bound** ([`Real::from_bound`]), formed for one
+    /// decision. A Zero that keeps one was not read at a choice.
+    Bound,
+}
+
 impl SymOp {
     /// The op's tag in the content hash — an explicit number per
     /// variant, so reordering the enum cannot silently re-key a DAG.
@@ -1290,7 +1306,8 @@ impl SymOp {
             Self::Quotient => 28,
             Self::Reading => 29,
             Self::Group => 30,
-            Self::Place => 31,
+            Self::Numbered(Numbered::Place) => 31,
+            Self::Numbered(Numbered::Bound) => 32,
         }
     }
 
@@ -1299,7 +1316,7 @@ impl SymOp {
         match self {
             Self::Param
             | Self::Opaque
-            | Self::Place
+            | Self::Numbered(_)
             | Self::Lit
             | Self::Pi
             | Self::Free
@@ -1381,11 +1398,12 @@ impl SymNode {
         indet_opaque(self.kids[0].0, self.payload)
     }
 
-    /// A place's node: its name in an opaque node's layout, and its
-    /// number's bits in the second child slot, which holds no node.
-    fn place(scope: u128, ordinal: u64, x: f64) -> Self {
+    /// A [`SymOp::Numbered`] node: its name in an opaque node's layout,
+    /// and its number's bits in the second child slot, which holds no
+    /// node.
+    fn numbered(of: Numbered, scope: u128, ordinal: u64, x: f64) -> Self {
         SymNode {
-            op: SymOp::Place,
+            op: SymOp::Numbered(of),
             payload: ordinal,
             kids: [
                 SymId(scope),
@@ -1395,23 +1413,23 @@ impl SymNode {
         }
     }
 
-    /// The number a [`SymOp::Lit`] or [`SymOp::Place`] node holds; `None`
-    /// for any other node.
+    /// The number a [`SymOp::Lit`] or [`SymOp::Numbered`] node holds;
+    /// `None` for any other node.
     fn held_number(&self) -> Option<f64> {
         match self.op {
             SymOp::Lit => Some(f64::from_bits(self.payload)),
-            SymOp::Place => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
+            SymOp::Numbered(_) => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
             _ => None,
         }
     }
 
-    /// The indeterminate a [`SymOp::Place`] node is: the node's own id,
-    /// which hashes its name and its number together, so it is this
+    /// The indeterminate a [`SymOp::Numbered`] node is: the node's own
+    /// id, which hashes its name and its number together, so it is this
     /// node's alone and a reader holding the indeterminate finds the node
-    /// (and its number) in the expression table. Two places are two
+    /// (and its number) in the expression table. Two of them are two
     /// unknowns whatever their numbers, and one name that two sessions
     /// bound to two numbers is two unknowns too.
-    fn place_indet(&self) -> u128 {
+    fn numbered_indet(&self) -> u128 {
         self.id().bits()
     }
 
@@ -2516,7 +2534,7 @@ struct Session {
     /// **The Zeros a deferring session left for later**
     /// ([`with_deferred_session`](self::deferred::with_deferred_session)): `None` in every other session, which
     /// discharges each decision as it is taken.
-    deferred: Option<std::collections::HashMap<u32, deferred::Pending>>,
+    deferred: Option<deferred::Deferred>,
     /// Which table this session's nodes are in ([`table`]): the
     /// drive's, or one of its own.
     table: u64,
@@ -4072,10 +4090,10 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         // the node carries (`SymOp::Opaque`'s docs).
         SymOp::Opaque => Some(Form::poly(Poly::indet(node.opaque_indet()))),
         // A place: its OWN indeterminate too, so no identity is proved
-        // through the number this run chose (`SymOp::Place`'s docs). The
+        // through the number this run chose (`Numbered::Place`'s docs). The
         // indeterminate is the node's id, through which the read door's
         // form enclosure alone finds its number (`signed::enclose_form`).
-        SymOp::Place => Some(Form::poly(Poly::indet(node.place_indet()))),
+        SymOp::Numbered(_) => Some(Form::poly(Poly::indet(node.numbered_indet()))),
         SymOp::Lit => {
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }
@@ -5121,12 +5139,13 @@ fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
 }
 
 /// **Whether the early form of `id` keeps a node of `op`**, an
-/// [`SymOp::Opaque`] value (computed apart from the parameter symbols)
-/// or a [`SymOp::Place`] (a number the code chose), each of which the
-/// tier keeps as an unknown of its own. Read off the form's
-/// indeterminates, through every atom's arguments; where the walk froze
-/// a node on its budget, or poisoned the form, the form says nothing
-/// past that node, and the node's DAG is read for such a node instead.
+/// [`SymOp::Opaque`] value (computed apart from the parameter symbols),
+/// a [`Numbered::Place`] (a number the code chose) or a
+/// [`Numbered::Bound`] (a margin's), each of which the tier keeps as an
+/// unknown of its own. Read off the form's indeterminates, through every
+/// atom's arguments; where the walk froze a node on its budget, or poisoned
+/// the form, the form says nothing past that node, and the node's DAG is
+/// read for such a node instead.
 /// A frozen node over the parameter symbols alone keeps none: it is a
 /// form too big for this budget. `None` outside a session.
 fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
@@ -5138,7 +5157,7 @@ fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
             .values()
             .filter(|n| n.op == op)
             .map(|n| match op {
-                SymOp::Place => n.place_indet(),
+                SymOp::Numbered(_) => n.numbered_indet(),
                 _ => n.opaque_indet(),
             })
             .collect();
@@ -5732,6 +5751,10 @@ impl<T: Real> Real for Sym<T> {
         Self::place(T::from_place(x), x)
     }
 
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self::bound(T::from_bound(b), b.get())
+    }
+
     /// The lane scalar's.
     fn told_reading(&self) -> crate::told::Reading {
         self.own_number().told_reading()
@@ -5970,10 +5993,21 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
     }
 }
 
+/// **What a margin is, and so when the identity test is asked of it**.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asks {
+    /// A value of the construction: asked wherever its number reads no
+    /// definite sign, a `Zero` included, which it may prove.
+    Value,
+    /// A bound over a stretch: asked last ([`Decide::hull_bound_within`]).
+    HullBound,
+}
+
 impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
-    /// can read the outcome it returns.
-    fn decide_sign(self, band: Band) -> Result<Decided, Indeterminate> {
+    /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s,
+    /// at [`Asks::HullBound`].
+    fn decide_sign(self, asks: Asks, band: Band) -> Result<Decided, Indeterminate> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
@@ -5981,22 +6015,43 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
         let numeric = self.own_number().sign_within(band);
-        if let Some(deferred) =
-            deferred::defer(self.node(), numeric, self.own_number().enclosure_probe())
-        {
+        if let Some(deferred) = deferred::defer(
+            self.node(),
+            self.rests(),
+            numeric,
+            self.own_number().enclosure_probe(),
+        ) {
             count_decision(false);
             return deferred;
         }
-        if matches!(
-            &numeric,
-            Ok(Decided {
-                sign: Sign::Positive | Sign::Negative,
-                ..
-            })
-        ) {
+        let stands = match (&numeric, asks) {
+            (Err(_), _) => false,
+            (Ok(_), Asks::HullBound) => true,
+            (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
+        };
+        // A bound's own order, and why it moves no verdict:
+        // `Decide::hull_bound_within`.
+        let unasked = |d: Decided| match (asks, d.sign) {
+            (Asks::HullBound, Sign::Zero) => Decided {
+                margin: d.margin.as_unasked(),
+                ..d
+            },
+            _ => d,
+        };
+        let settled = if stands {
+            numeric.ok()
+        } else if asks == Asks::HullBound {
+            self.own_number()
+                .over_a_box()
+                .and_then(|over| read::read_first_order(self.node(), over, band))
+        } else {
+            None
+        };
+        if let Some(decided) = settled {
+            let decided = Ok(unasked(decided));
             count_decision(false);
-            report::record(&numeric, false, None, self.own_number().enclosure_probe());
-            return numeric;
+            report::record(&decided, false, None, self.own_number().enclosure_probe());
+            return decided;
         }
         let domain_violation = matches!(&numeric, Err(e) if e.margin.is_invalid());
         // A margin the point reading refutes is no identity, and the
@@ -6039,6 +6094,7 @@ impl<T: Decide> Sym<T> {
             && let Some(over) = self.own_number().over_a_box()
             && let Some(read) = read::read(self.node(), over, band)
         {
+            let read = read.map(unasked);
             if read.is_ok() {
                 report::record(&read, false, None, self.own_number().enclosure_probe());
                 return read;
@@ -6076,6 +6132,13 @@ mod tests {
     use crate::predicate::Margin;
     use crate::tolerance::Tol;
 
+    crate::decisions! {
+        /// What this module's rows decide.
+        enum SymAsked {
+            SymTest,
+        }
+    }
+
     /// **The SHIPPED budget**, so these rows exercise the dials a drive
     /// actually runs at. They used to use `max_degree: 16` while the
     /// shipped value was 128 — a unit test that never touched the
@@ -6097,7 +6160,7 @@ mod tests {
     }
 
     fn decides_zero(m: Sym<f64>) -> bool {
-        crate::k_stats::decide("sym_test", Margin::of(m), band()) == Ok(Sign::Zero)
+        crate::k_stats::decide(SymAsked::SymTest, Margin::of(m), band()) == Ok(Sign::Zero)
     }
 
     /// **Sine, cosine and tangent of a rational multiple of π fold where
@@ -8558,6 +8621,13 @@ mod reading_rows {
         }
     }
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum SymReadAsked {
+            SymTest,
+        }
+    }
+
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness tolerance has a linear band")
     }
@@ -8566,7 +8636,7 @@ mod reading_rows {
     /// moves.
     fn proven_zero(m: Sym<f64>) -> bool {
         let before = session_counts().expect("a session").symbolic;
-        let _ = crate::k_stats::decide("sym_test", Margin::of(m), band());
+        let _ = crate::k_stats::decide(SymReadAsked::SymTest, Margin::of(m), band());
         session_counts().expect("a session").symbolic > before
     }
 
