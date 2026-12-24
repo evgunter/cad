@@ -7,8 +7,8 @@ use crate::fixture::{self, insert, len, len2};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::{
     Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
-    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, VarDecl, VarId,
-    VarName, apply, load, save,
+    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, ValuePayload,
+    VarDecl, VarId, VarName, apply, load, save,
 };
 use geom_core::Tol;
 use profile::ProfileError;
@@ -280,10 +280,11 @@ fn an_outline_wrong_at_a_sample_changes_no_answer() {
     assert_eq!(drive(&beside), drive(&plain));
 }
 
-/// **The deeper fault is said first of a profile that has both**: a loop
-/// at depth two beside a second outer loop. Main said the outer loops.
+/// **An island in a hole and an outline standing apart are regions**,
+/// and stay no fault beside an outline still being drawn, which is all
+/// that is said then. Red where either is refused.
 #[test]
-fn nesting_too_deep_is_said_before_several_outer_loops() {
+fn regions_apart_and_in_a_hole_stand_beside_an_unfinished_outline() {
     let square = |x: f64, r: f64| {
         vec![
             at(x - r, -r),
@@ -293,15 +294,22 @@ fn nesting_too_deep_is_said_before_several_outer_loops() {
             home(),
         ]
     };
-    let loops = vec![
+    let mut loops = vec![
         square(0.0, 3.0),
         square(0.0, 2.0),
         square(0.0, 1.0),
         square(9.0, 1.0),
     ];
+    let (doc, id) = insert(empty(), of(loops.clone()));
+    let ev = eval::<f64>(&doc);
+    let Some(ValuePayload::Profile(drawn)) = ev.value(id).map(|v| &v.payload) else {
+        panic!("the profile evaluates: {:?}", ev.node_error(id));
+    };
+    assert_eq!(drawn.validated.regions().len(), 3);
+
+    loops.push(vec![at(20.0, 0.0), to(21.0, 0.0)]);
     let (doc, id) = insert(empty(), of(loops));
-    let text = said(&doc, id);
-    assert!(text.contains("depth 2"), "{text}");
+    assert!(eval::<f64>(&doc).unfinished(id), "{}", said(&doc, id));
 }
 
 /// **A profile that reads a deleted variable can be drawn on another
