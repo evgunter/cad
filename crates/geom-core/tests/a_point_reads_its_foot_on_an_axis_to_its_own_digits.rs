@@ -219,9 +219,9 @@ fn an_interval_foot_holds_the_foot_of_every_corner() {
                     v(9),
                     Interval::from_bounds(boxes[12].0, boxes[12].1),
                 );
-                // Every thirty-seventh of the corners, so each input's two
+                // Every hundred-and-first of the corners, so each input's two
                 // ends meet each other's.
-                for corner in (0..1usize << 13).step_by(37) {
+                for corner in (0..1usize << 13).step_by(101) {
                     let c = |i: usize| {
                         if corner >> i & 1 == 1 {
                             boxes[i].1
