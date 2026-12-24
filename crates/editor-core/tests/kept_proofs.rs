@@ -1013,39 +1013,41 @@ fn a_ring_elsewhere_on_a_rows_axis_leaves_the_edit_it_is_offered() {
     assert!(offered_a_mate(&doc, of_ring), "the premise");
 }
 
-/// **Nor does one that states an axis of two identity copies**, which the
-/// row reads: a post stands on a ring's axis, and a disc on that of its
-/// identity copy, with a washer on the disc by its values. A mate elsewhere, onto the post, makes the two one, and
-/// so the disc's axis reaches the ring's.
+/// **A mate elsewhere that states an axis of two identity copies says
+/// which edit a row is offered**, on a cut as on the document: a post
+/// stands on a ring's axis, and a disc on that of its identity copy, with
+/// a washer on the disc by its values. A mate onto the post makes the two
+/// one, so the disc's axis reaches the ring's. Made and undone, it asks
+/// the row again and then nothing; moved along the axis, it states the
+/// same, and nothing is asked.
 #[test]
-fn a_mate_elsewhere_onto_identity_copies_leaves_the_edit_a_row_is_offered() {
+fn a_mate_elsewhere_onto_identity_copies_is_what_a_row_is_offered_an_edit_by() {
     use crate::corpus::{Recorder, placed_in};
-    for elsewhere in [false, true] {
-        let mut r = Recorder::new();
-        let (upper, ring) = (ring(&mut r, 0.25, 0.5), ring(&mut r, 2.0, 3.0));
-        let ((post, post_wall), (lower, wall)) = (disc(&mut r), disc(&mut r));
-        let (other, other_wall) = disc(&mut r);
-        let beside = ring.body();
-        let on_ring = on_the_axis(axis_in(post, &post_wall), ring.axis(), 2.0);
-        let stood = placed_in(&mut r, &beside, Operand::output(post, 0), on_ring);
-        let (doc, copy) = fixture::stood_in(r.doc.clone(), stood, ring.revolve);
-        r.doc = doc;
-        let on_copy = on_the_axis(axis_in(lower, &wall), axis_in(copy, &post_wall), 4.0);
-        let lower = placed_in(&mut r, &beside, Operand::output(lower, 0), on_copy);
-        if elsewhere {
-            let on_post = on_the_axis(
-                axis_in(other, &other_wall),
-                axis_in(stood, &post_wall),
-                20.0,
-            );
-            placed_in(&mut r, &beside, Operand::output(other, 0), on_post);
-        }
-        let of_ring = r.doc.output(ring.revolve, 1).expect("an axis");
-        let above = [len(0.0), len(5.0), len(0.0)];
-        let (doc, upper) = by_values(r.doc, upper.revolve, ring.revolve, above);
-        let (doc, _) = united(doc, &[lower, upper]);
-        assert_eq!(offered_a_mate(&doc, of_ring), elsewhere, "the premise");
-    }
+    let mut r = Recorder::new();
+    let (upper, ring) = (ring(&mut r, 0.25, 0.5), ring(&mut r, 2.0, 3.0));
+    let ((post, post_wall), (lower, wall)) = (disc(&mut r), disc(&mut r));
+    let (other, other_wall) = disc(&mut r);
+    let beside = ring.body();
+    let on_ring = on_the_axis(axis_in(post, &post_wall), ring.axis(), 2.0);
+    let stood = placed_in(&mut r, &beside, Operand::output(post, 0), on_ring);
+    let (doc, copy) = fixture::stood_in(r.doc.clone(), stood, ring.revolve);
+    r.doc = doc;
+    let on_copy = on_the_axis(axis_in(lower, &wall), axis_in(copy, &post_wall), 4.0);
+    let lower = placed_in(&mut r, &beside, Operand::output(lower, 0), on_copy);
+    let above = [len(0.0), len(5.0), len(0.0)];
+    let (doc, upper) = by_values(r.doc.clone(), upper.revolve, ring.revolve, above);
+    r.doc = united(doc, &[lower, upper]).0;
+    let of_ring = r.doc.output(ring.revolve, 1).expect("an axis");
+    let without = r.doc.clone();
+    let onto_post = |up| on_the_axis(axis_in(other, &other_wall), axis_in(stood, &post_wall), up);
+    let mated = placed_in(&mut r, &beside, Operand::output(other, 0), onto_post(20.0));
+    assert!(!offered_a_mate(&without, of_ring), "the premise");
+    assert!(offered_a_mate(&r.doc, of_ring), "the premise");
+    let (before, after) = (Asked::of(&without), Asked::of(&r.doc));
+    assert!(!asked_after(&before, &after).is_empty());
+    let slide = r.doc.slots(mated)[0];
+    let moved = write(&r.doc, mated, slide, len(30.0));
+    assert_eq!(asked_after(&after, &Asked::of(&moved)), vec![]);
 }
 
 /// **A line along a piece of another profile is cut with that profile**,
