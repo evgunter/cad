@@ -6182,7 +6182,7 @@ pub(crate) mod rest {
     /// That the two lie on one plane is the body's structure, and is not
     /// decided here. Two faces on surfaces of their own stay as they are,
     /// however near their planes, for [`one_material`] to read or refuse.
-    fn stitched<T: Decide>(
+    pub(super) fn stitched<T: Decide>(
         p: Point3<T>,
         mut sectors: Vec<super::FaceSector<T, Dir<T>>>,
         open: impl Iterator<Item = Dir<T>>,
