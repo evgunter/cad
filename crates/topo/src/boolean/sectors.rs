@@ -108,7 +108,7 @@ pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever, Rides}
 /// A partner vertex's face, as a bound's record names it
 /// ([`Rides`]): the operand it is in, and its key there.
 pub(super) type PartnerFace = (Operand, FaceKey);
-use crate::bound_side::{BoundSideFault, FaceDatum, FirstOrder, ReadFault, Side};
+use crate::bound_side::{BoundSideFault, BoundSideRead, FaceDatum, FirstOrder, ReadFault, Side};
 pub(super) use crate::bound_side::{BoundSupport, FaceBend, FaceShape, sagitta_charge};
 use crate::link::metric::Reading;
 
@@ -1006,24 +1006,30 @@ fn code_of(side: Side) -> SideCode {
     }
 }
 
+impl super::refusal_routes::OneQuestion for BoundSideRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::ChordSide | Self::WitnessSide => {
+                BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot)
+            }
+            Self::SectorSideCurved => BooleanDecision::PierceCurvature,
+        }
+    }
+}
+
 /// The boolean's refusal of a bound's side the reading did not decide.
 fn bound_refusal<T: Decide>(fault: BoundSideFault<T>, band: Band) -> BooleanError {
     match fault {
         BoundSideFault::Read(fault) => read_refusal(fault, band),
         BoundSideFault::Charge(verdict) => BooleanError::CurvedSectorSideUnsupported { verdict },
-        BoundSideFault::ChargeEscalated(diag) => BooleanError::Escalated {
-            decision: BooleanDecision::PierceCurvature,
-            diag,
-        },
+        BoundSideFault::ChargeEscalated(why) => why.into(),
     }
 }
 
 /// [`bound_refusal`] before any charge.
 fn read_refusal<T: Decide>(fault: ReadFault<T>, band: Band) -> BooleanError {
     match fault {
-        ReadFault::Chord(diag) | ReadFault::Witness(diag) => {
-            BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-        }
+        ReadFault::Chord(why) | ReadFault::Witness(why) => why.into(),
         ReadFault::Unwitnessed(_) => BooleanError::ClassificationInvariant {
             what: "a tied edge bound against a sphere or a cylinder has no point to witness its \
                    side",

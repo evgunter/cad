@@ -237,10 +237,13 @@ Under way: steps 1 to 3.
    with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
 4. *Group 3, one error type a PR*, producer and its readers together. The
    narrow ones first: `DepartureRefusal`, `RimUnread` with `rim_wedge`'s
-   readings, `StarFault`, `BoundSideFault`, `VertexRefusal` (done but for its `Side`),
-   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. Then the ones read
+   readings, `StarFault`, `VertexRefusal` (done but for its `Side`),
+   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. `BoundSideFault` and
+   `ReadFault` are done but for what they hold of geom-brep's: `Bend`
+   (`conic_bend_side`) is still bare, and `Departure` and `Parting` carry a
+   `LeverEscalation`, which has its map. Then the ones read
    in ten files or more: `TangentLocusError`, `JoinError`, `OrderFault`,
-   `MeetKind`, `PoseRefusal`, `ReadFault`, and `SectionError` last (40
+   `MeetKind`, `PoseRefusal`, and `SectionError` last (40
    files name it, tests included, so its tests move in a PR before it).
    With them go the three sites that choose a question by comparing a key.
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,

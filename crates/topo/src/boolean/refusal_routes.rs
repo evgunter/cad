@@ -3870,6 +3870,29 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// A corner bound's side of a face asks one of two questions, by what
+    /// was read of it.
+    #[test]
+    fn a_bound_side_reading_raises_under_its_own_question() {
+        use crate::BoundSideRead as R;
+        let b = band();
+        let mid = geom_core::Margin::of(f64::midpoint(b.zero(), b.escalate()));
+        let side = BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot);
+        for (reading, question) in [
+            (R::ChordSide, side),
+            (R::WitnessSide, side),
+            (R::SectorSideCurved, BooleanDecision::PierceCurvature),
+        ] {
+            let escalation =
+                crate::validate::decide(reading, mid, b).expect_err("a margin inside the band");
+            assert_eq!(
+                BooleanError::from(escalation).escalated(),
+                Some((question, escalation.erased())),
+                "{reading:?}"
+            );
+        }
+    }
+
     /// A vertex's side of a face asks one of three coincidences, each
     /// reading one, and looks the declaration up under its own.
     #[test]
