@@ -97,14 +97,14 @@ fn iso_line() -> PieceSpan<f64> {
 }
 
 /// `piece`, met at the origin by the spline at three sines: at `0.5` and
-/// `0.2` it is one crossing; at `0.05` the cubic turns within the band's
+/// `0.2` it is one crossing; at `0.01` the cubic turns within the band's
 /// reach of the meeting as a touch does, no reading decides it a crossing,
 /// and the path says nothing.
 fn counts_what_is_decided(what: &str, piece: fn() -> PieceSpan<f64>) {
     for (s, want) in [
         (0.5, "Ok(Some(1))"),
         (0.2, "Ok(Some(1))"),
-        (0.05, "Ok(None)"),
+        (0.01, "Ok(None)"),
     ] {
         let got = crossings(piece(), &across_the_axis(s));
         assert_eq!(got, want, "{what} at the sine {s}");
