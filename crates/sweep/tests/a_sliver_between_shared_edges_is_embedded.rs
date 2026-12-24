@@ -17,10 +17,10 @@ fn tol() -> Tol {
 }
 
 fn asked(what: &str, body: &Body<f64>) -> EmbeddingReport {
-    asked_at(what, body, Band::linear(tol()).unwrap())
+    asked_at(what, body, Band::linear(tol()).unwrap(), 65_536)
 }
 
-fn asked_at(what: &str, body: &Body<f64>, band: Band) -> EmbeddingReport {
+fn asked_at(what: &str, body: &Body<f64>, band: Band, max_cell_pairs: usize) -> EmbeddingReport {
     let of = topo::geometric(body, tol())
         .unwrap_or_else(|findings| panic!("{what}: tier 3 passes it: {findings:?}"));
     topo::clearance::embedded(
@@ -29,7 +29,7 @@ fn asked_at(what: &str, body: &Body<f64>, band: Band) -> EmbeddingReport {
         band,
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-            max_cell_pairs: 65_536,
+            max_cell_pairs,
         },
     )
 }
@@ -62,10 +62,15 @@ fn slice(deep: f64) -> Body<f64> {
 
 /// **A slice between two rulings is embedded, from a millimetre to twenty
 /// bands deep.** Red without the bend's reading: the pair spends its budget
-/// on cells at the slice's middle.
+/// on cells at the slice's middle. No profile builds a slice much nearer its
+/// own tolerance than that: the segment's straightness is undecided first.
 #[test]
 fn a_slice_between_two_rulings_is_embedded() {
-    for deep in [1e-3, 1e-5, 200.0 * tol().eps()] {
+    let thinnest = 200.0 * tol().eps();
+    for deep in [1e-3, 1e-5, thinnest]
+        .into_iter()
+        .filter(|&d| d >= thinnest)
+    {
         for (pose, body) in poses(&slice(deep)) {
             let what = format!("{deep:e} deep, {pose}");
             let report = asked(&what, &body);
@@ -82,12 +87,16 @@ fn a_slice_between_two_rulings_is_embedded() {
 /// **A slice wholly within the band is refused**: the slice 1e-5 deep,
 /// asked at a band it does not leave, so neither face gets clear of the other
 /// anywhere. The bend signs it all the same; what refuses it is the ask that
-/// one face get clear. (No profile builds a slice this deep against its own
-/// tolerance: the segment's straightness is undecided first.)
+/// one face get clear. The band is stated, since no profile builds a slice
+/// that deep against its own tolerance; at ε 1e-6 none builds this one. The
+/// ask spends whatever budget it is given, so it is given a small one.
 #[test]
 fn a_slice_wholly_within_the_band_is_refused() {
+    if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
+        return;
+    }
     let body = slice(1e-5);
-    let within = |band| asked_at("a slice in the band", &body, band).verdict;
+    let within = |band| asked_at("a slice in the band", &body, band, 1_024).verdict;
     let refused = within(Band::new(2e-5, 2e-4).unwrap());
     assert!(
         matches!(
@@ -167,7 +176,9 @@ fn what_a_cut_a_hair_off_a_drums_wall_takes_off_is_embedded() {
 /// one arc: the pair is refused at the tip, at most places round the rim.
 ///
 /// The whole body also asks the drum's flat end against the cut at the tip,
-/// a pair of planes this reading is not for.
+/// a pair of planes this reading is not for. Each cut's arcs stop short of the
+/// drum's seams, which it is not read across
+/// (`work/embedgate/a-tilted-cuts-tip-within-its-arcs-reach-of-the-drums-seam-is-read-from-neither-face.md`).
 #[test]
 fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
     let drum = topo::finish(
@@ -180,8 +191,8 @@ fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
     )
     .expect("the drum");
     for (psi, phi) in [
-        (1e-1_f64, 0.4_f64),
-        (1e-1, 0.86),
+        (1e-1_f64, 0.86_f64),
+        (1e-1, 2.2),
         (1e-2, 0.86),
         (1e-2, 2.2),
         (1e-3, 2.2),

@@ -22,6 +22,11 @@ seam than the cut's arcs reach (`acos(1 − tan ψ)`: 0.45 and 0.14 rad), so an
 arc crosses the seam. At 1e-3 the arcs stop short of it (0.045) and the cut
 finishes.
 
+Being within reach does not always refuse. At ψ 1e-1, φ 0.32, 0.4 and 2.75 are
+within it too and finish as built. The body at φ 0.4 is refused at the same pair
+once turned about a generic axis (the wall and the cut asked alone, main's
+base); the other two were not asked turned.
+
 ## Likely cause, not traced
 
 `bowed_across` reads each part of a cell towards an end of the face's extent.
