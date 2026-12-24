@@ -97,6 +97,9 @@ pub(super) enum Posed {
     ConeHeight = 17,
     /// [`Real::cone_foot`]'s standing off the cone.
     ConeOffset = 18,
+    /// [`Real::tube_stand`], over `at`, `o`, `k`, `rho`, `major` and
+    /// `minor` (twelve operands).
+    TubeStand = 19,
 }
 
 impl Posed {
@@ -116,6 +119,7 @@ impl Posed {
             Self::ConeRadialZ,
             Self::ConeHeight,
             Self::ConeOffset,
+            Self::TubeStand,
         ]
         .into_iter()
         .find(|p| *p as u64 == payload)
@@ -207,6 +211,10 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             Posed::ConeRadialZ => cone_foot(x).radial[2],
             Posed::ConeHeight => cone_foot(x).height,
             Posed::ConeOffset => cone_foot(x).offset,
+            Posed::TubeStand => {
+                let (at, o, k) = dot_of(x);
+                T::tube_stand(x[9], at, o, k, x[10], x[11])
+            }
         },
     })
 }
@@ -631,6 +639,21 @@ impl<T: Real> Sym<T> {
             height: read(Posed::ConeHeight, plain.height, values.height),
             offset: read(Posed::ConeOffset, plain.offset, values.offset),
         }
+    }
+
+    /// [`Real::tube_stand`]: a reading over the plain formula.
+    pub(super) fn posed_tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let plain = crate::real::plain_tube_stand(rho, at, o, k, major, minor);
+        let [a, b, c, d, e, f, g, h, i] = dot_operands(at, o, k);
+        let operands = [a, b, c, d, e, f, g, h, i, rho, major, minor];
+        Self::reading(Posed::TubeStand, plain, &operands)
     }
 
     /// **A posed reading**: the node of `posed` over the plain formula's

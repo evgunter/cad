@@ -72,3 +72,26 @@ the piece at the pole.
 
 `splice/the-chart-curvature-bound-over-reads-a-flat-chart-at-uneven-speed` is
 the same bound read loose on a flat chart.
+
+## Measured again after PR 9707 (2026-12-24): most of it is cured
+
+PR 9707 cuts a span cell that bounds no curvature into quarters, and reads a
+cell whose net lies in one plane as flat. "What" and "Measured" above describe
+the reader before it. The same 24 `sweep` tests were run again at
+`6ae19ab4db`, which holds PRs 9707 and 10275, counting each piece an edge's
+reading is left undecided on. This count takes in pieces whose touch is
+undecided, which the first did not.
+
+| Group | Before | Now |
+|---|---|---|
+| Swaying and carvetail lofts, the `r1` body | 62 | 0 |
+| Twisted loft | 80 | 56, on 1 test: 36 at `f64`, 20 at `Interval` |
+| Collapsed side or pinned corner | 166 | 71, on 11 tests: 61 on the crossing, 10 on the touch |
+
+All 24 tests pass. 28 of the 71 are on lunes and a pinned sub-arc, which the
+first count did not have. Likely cause, not traced: PR 9707 reads arc rows,
+which went to the turn bound before.
+
+**What is left of the likely shape:** its second half, the pole, and the
+twisted loft, which got an arm of 5e-6 to 7e-5 m only at 32 cuts. Why the 56
+stay unread now was not traced.
