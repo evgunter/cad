@@ -1929,3 +1929,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 
 2026-12-24 08:56Z **PR 10363 reviewed (single): NOT-MERGEABLE-AS-IS, for cost.** No pair that meets can be certified. But a right yes can spend the whole pair budget: at ε 1e-6 and 5° its own pose goes from a refusal in 5 ms to 65,535 splits, since cells beside the vertex stay in band farther out than the cell that certifies. The yes has to be given only where the walk can finish; rows that run the walk. Seven smaller points. A fresh reviewer reads the fix. 10402 waits behind it.
 **PR 10284, item 1: my ruling was too strict.** "A decided side stands" refuses the ridge body at three ε. The depth is conceded within ε even where the first order has a sign, so the tie is asked after the rate, and the rate's refusal stands where the tie doesn't concede. Items 2 to 7 done; pushing after its checks.
+
+2026-12-24 08:57Z **PR 10474 merged into main** (the editor test back on the slow list). **PR 10466's two reviews started here** on 7901fd53cc, identical briefs.
