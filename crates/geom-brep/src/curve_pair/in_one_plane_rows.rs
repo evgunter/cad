@@ -24,7 +24,8 @@ use super::on_surface::Charted;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
 use super::{
     Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, MeetingKind, Meetings, Method,
-    PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method, walk,
+    PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, meet_by_route, method,
+    walk,
 };
 use crate::SketchLine;
 use crate::keys::SurfaceKey;
@@ -851,7 +852,7 @@ fn no_tilt_or_height_is_read() {
         let rows = decided(&record);
         assert!(got.is_ok(), "{pair:?}: {got:?}");
         assert!(!rows.is_empty() && !read(&rows), "{pair:?}: {rows:?}");
-        let (_, record) = k_stats::detached(|| meet(&e.span(0), &e.span(1), band()));
+        let (_, record) = k_stats::detached(|| meet_by_route(&e.span(0), &e.span(1), band()));
         assert!(read(&decided(&record)), "{pair:?}: the 3-D door");
     }
 }

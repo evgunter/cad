@@ -25,7 +25,7 @@ use test_utils::fuzz::{self, Rng};
 use super::pose::EdgePairPose;
 use super::{
     Candidate, Found, Hit, MeetRefusal, Meeting, Meetings, Ring, Span, WindowBound, WindowSpans,
-    meet, posed, ring,
+    meet, meet_by_route, posed, ring,
 };
 
 type Boxed = Sym<Interval>;
@@ -259,7 +259,7 @@ fn a_shallow_crossing_is_solved_for() {
             [0.0, (1.0 - nu * nu).sqrt(), nu],
         );
         let bracket = Bracket::open();
-        let met = meet(
+        let met = meet_by_route(
             &Span::new(&c, (0.0, FRAC_PI_2)),
             &Span::new(&l, (0.0, 1.0)),
             band(),
@@ -573,7 +573,7 @@ fn answered(
     let (sl, cl) = tilt.sin_cos();
     let l = line(Point3::new(at, 0.0, 0.0), [-st * cl, ct * cl, sl]);
     let bracket = Bracket::open();
-    let _ = meet(
+    let _ = meet_by_route(
         &Span::new(conic, (0.0, 1.5)),
         &Span::new(&l, (0.0, 1.0)),
         band(),
@@ -636,15 +636,10 @@ fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
     assert!(!zero(1.4 * Z), "past it");
 }
 
-/// **Beside the crossing's threshold the box's record parts from its
-/// member's**, pinned as it stands: the member answers by
-/// `EdgePairPose::FoundOne`, the box straddles the row and solves, and
-/// both read the one meeting with nothing undecided. A touch
-/// (`EdgePairPose::TouchZero`), two meetings' sides (`EdgePairPose::RootSide`)
-/// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
-/// way, 22 boxes of 20,000 drawn, and no answer with them. An answering
-/// reading that a box cannot take is
-/// `work/attempts/a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record.md`'s.
+/// **Beside the crossing's threshold a box leaves its member's record**: the
+/// member is shown to have no other meeting by `EdgePairPose::FoundOne`, the
+/// box straddles that reading and solves, and both read the one meeting. Red
+/// where the route is on the log.
 #[test]
 fn both_runs_leave_one_record_beside_the_crossings_threshold() {
     fn read<T: StoresFoot>(tilt: T) -> (Option<usize>, Vec<(geom_core::Predicate, Sign)>, usize) {
@@ -667,10 +662,7 @@ fn both_runs_leave_one_record_beside_the_crossings_threshold() {
     let boxed = over_a_box(steep, 0.01 * steep, read);
     assert_eq!((member.0, member.2), (Some(1), 0), "the member answers");
     assert_eq!((boxed.0, boxed.2), (Some(1), 0), "and so does the box");
-    let what = "two records of one crossing";
-    test_utils::pinned_red::row(1e-9, &[1e-9], what, &["one record"], || {
-        assert_eq!(boxed.1, member.1, "one record");
-    });
+    assert_eq!(boxed.1, member.1, "one record");
 }
 
 /// **The run in the plane counts `π` and the conic's speed**: through a
