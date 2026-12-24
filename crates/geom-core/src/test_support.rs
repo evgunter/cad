@@ -5,6 +5,32 @@ use crate::{
     Told,
 };
 
+/// **A value's two ends as a row reads them**, whether or not the value
+/// certifies, `NaN` at poison. For assertions alone: production reads
+/// [`Bounds::ends`](crate::Bounds::ends), which answers the refusal.
+pub trait RawEnds: crate::SpanLocate {
+    /// The lower end.
+    fn lo(self) -> f64 {
+        raw_ends(self).0
+    }
+
+    /// The upper end.
+    fn hi(self) -> f64 {
+        raw_ends(self).1
+    }
+}
+
+impl<T: crate::SpanLocate> RawEnds for T {}
+
+fn raw_ends<T: crate::SpanLocate>(x: T) -> (f64, f64) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "place: a row states what it reads, a clamped value's ends among them"
+    )]
+    let ends = x.unasked_ends();
+    ends.unwrap_or((f64::NAN, f64::NAN))
+}
+
 /// The upper end of a reporting margin: the point margin, or the
 /// enclosure's upper end; `NaN` for a poisoned reading, which no bound
 /// comparison passes. The rows that pin a refusal's bound against a
@@ -46,6 +72,18 @@ pub fn upper(margin: MarginDiag) -> f64 {
 #[must_use]
 pub fn at_the_frame_cost_band(tol: Tol) -> bool {
     tol.eps() <= 1e-12
+}
+
+crate::decisions! {
+    /// **A fixture's stand-in decision**: what a row hands a door, or
+    /// writes in a hand-built cause, where which decision it is does not
+    /// matter. No production site decides under it.
+    pub enum StandIn {
+        /// A reading.
+        Reading,
+        /// A second reading, told from the first.
+        Another,
+    }
 }
 
 /// **Whether `cause` escalated `predicate` with its margin's upper end in
@@ -216,7 +254,7 @@ pub fn bernstein_restriction_as_retired(
 /// than trusting ordinary ends.
 #[must_use]
 pub fn refused_point(x: f64) -> crate::Interval {
-    use crate::{Bounds as _, Real as _};
+    use crate::Real as _;
     let p = crate::Interval::from_bounds(-1.0, 1.0).sqrt() * crate::Interval::from_bounds(0.0, 0.0)
         + crate::Interval::from_bounds(x, x);
     assert!(
@@ -610,7 +648,6 @@ pub fn unit_gram_sign(x: f64, y: f64) -> f64 {
 /// not, each read exactly ([`unit_gram_sign`]).
 #[must_use]
 pub fn box_holds_a_unit(x: crate::Interval, y: crate::Interval) -> bool {
-    use crate::Bounds;
     let near = |i: crate::Interval| {
         if i.lo() <= 0.0 && 0.0 <= i.hi() {
             0.0

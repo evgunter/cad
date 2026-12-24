@@ -6,7 +6,7 @@
 //! Plain `Interval` is read on the straight loft at the box of no width
 //! alone. It cannot see that a value with width equals itself, so it
 //! leaves a span's own end undecided against itself
-//! (`pcurve_span_covered`) over any box, and beside an oblique side, whose
+//! (`geom_brep::PlacementRead::SpanCovered`) over any box, and beside an oblique side, whose
 //! length rounding alone gives width. A drive's leaves run at
 //! `Sym<Interval>`, where that is an identity, and E6 certifies none at
 //! `Interval` alone.

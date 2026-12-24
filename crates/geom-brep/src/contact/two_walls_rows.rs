@@ -423,9 +423,10 @@ fn a_lean_just_past_the_band_beside_a_ripple_is_a_crossing() {
             minus.step[i][0] = 1.0;
         }
         let pair = [plus, minus];
+        let in_band = format!("Err {:?}", Some(ContactRead::Touch.erased()));
         let reads = match lean {
             x if x < 1.0 => "Touching",
-            x if x < 10.0 => "Err Some(\"contact_touch\")",
+            x if x < 10.0 => &*in_band,
             _ => "Positive",
         };
         assert_eq!(

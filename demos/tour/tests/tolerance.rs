@@ -108,6 +108,30 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
         line
     }
 
+    /// **Half of an eight-leaf drive of the real study certifies.** The
+    /// plate's holes are cylinders, and each leaf reads the edges of their
+    /// caps, discs whose boundary points all lie on the rim. Red (no leaf,
+    /// and minutes a leaf) where a disc is read as running nothing from its
+    /// rim: a run of 0 at `f64` and an enclosure of it over the box decide a
+    /// rim's class two ways.
+    #[test]
+    fn half_of_eight_leaves_certify() {
+        let tol = Tol::witness();
+        if tol.eps() != 1e-9 {
+            println!("counted at the default ε alone");
+            return;
+        }
+        let doc = demo_tour::plate::real_study(tol).doc;
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let config = pncad::analysis::DriveConfig {
+            max_leaves: 8,
+            ..parallel()
+        };
+        let stop = pncad::document::Stop::default();
+        let read = drive(&doc, &analyzed, &config, &stop, tol).expect("the nominal builds");
+        assert_eq!((read.certified().len(), read.refused().len()), (4, 4));
+    }
+
     /// **The plate's verdicts are the bits they were before a measure
     /// became one primitive** (INTENT stage 2 test 13): the web is a
     /// definition over the distance measure now, and every verdict
@@ -159,10 +183,10 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
     ///
     /// Red under each of: the circle verb storing `radius.abs()`
     /// (`profile::path::circle_loop`), which refuses the hole's own
-    /// extrude at `carrier_matches_mapped_source`; and the door's arc
+    /// extrude at `geom_brep::CertifyRead::MappedSource`; and the door's arc
     /// arm turned onto the start vertex's normalized offset in place of
     /// the recorded radial (`sweep::swept::sketch_direction`), which
-    /// refuses the same extrude at `carrier_endpoint_start`.
+    /// refuses the same extrude at `geom_brep::CertifyRead::EndpointStart`.
     #[test]
     fn the_cut_plate_evaluates_over_its_study_box_with_no_node_refusing() {
         use demo_tour::plate::cut_plate;

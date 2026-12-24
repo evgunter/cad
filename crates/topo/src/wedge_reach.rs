@@ -63,6 +63,25 @@ use crate::entity::{EdgeKey, EntityId, FaceKey};
 use crate::live::BoundaryMember;
 use crate::validate::decide;
 
+geom_core::decisions! {
+    /// How far a face runs from an edge.
+    pub enum WedgeReachRead {
+        /// A boundary point is on one side of the half-plane.
+        ///
+        /// A side of the half-plane a face's boundary is counted
+        /// across ([`RimPieces::crosses_oddly`]): a point's or a
+        /// cover's signed height off it, read for its sign alone.
+        ///
+        /// An enclosure sign ([`Band::enclosure_sign`]), not a
+        /// concession of ε: a side is read only where the whole
+        /// enclosure excludes zero, and an enclosure that holds
+        /// zero is no side and no crossing — never a coincidence,
+        /// an incidence or any other fact about the body. Nothing
+        /// reads `Zero` from this site.
+        Spans,
+    }
+}
+
 /// The reach of the wedge between `faces` along the edge on `carrier`
 /// over `(t0, t1)`, from the carrier's middle (module docs): from below
 /// the farthest of the faces' boundary vertices and the edge's own ends
@@ -610,12 +629,76 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
         }
     }
 
+    /// **How far `face` runs from this edge where the edge's own closed
+    /// curve is its whole boundary** (a disc on its rim, a sphere's cap or
+    /// the rest of the sphere, a tilted cut), from below; `None` for any
+    /// other face, which is not raised.
+    ///
+    /// **When the boundary is the whole curve.** The face has one loop, it
+    /// uses each edge of it once, and past every one of those edges lies one
+    /// and the same other surface. So the loop is a closed curve in the two
+    /// surfaces' meet. Of a plane and a cylinder, a cone or a sphere, where
+    /// the edge is an arc of a circle or an ellipse, that meet is the one
+    /// conic, so the loop is all of it, however many arcs it is cut into.
+    /// The body states each of these, so it is read alike at every scalar
+    /// and nothing is compared. An edge on a line or a spline is not raised.
+    ///
+    /// **How far it then runs.** The conic links the line through its centre
+    /// square to its plane once, so every surface it bounds meets that line,
+    /// flat or not and on either side. No point of the line is nearer the
+    /// conic than its centre is ([`oval_run`]).
+    ///
+    /// [`spanned`] answers for more faces, by counting how often the boundary
+    /// crosses a half-plane, on boundary pieces lifted out of the body. The
+    /// count is decided, which at a symbolic scalar freezes other readings,
+    /// so it is not asked here
+    /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
+    fn spanned_run(&self, face: FaceKey) -> Option<Lever<T>> {
+        let body = self.reader.body;
+        let kind = |key| body.get_surface(key).ok().map(|s| s.kind());
+        let own = body.get_face(face)?.surface;
+        let mut loops = 0;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut across = None;
+        for (_, members, _) in body.proven_face(face).boundary_by_loop() {
+            loops += 1;
+            for member in members {
+                // loop-discard: audited — the face is not raised and keeps its
+                // stations' run: a lone vertex is no part of the edge's curve
+                let BoundaryMember::Edge { edge, .. } = member else {
+                    return None;
+                };
+                if !seen.insert(edge.key()) {
+                    return None;
+                }
+                let [a, b] = edge_faces(body, edge.key());
+                let other = body.get_face(if a == face { b } else { a })?.surface;
+                if *across.get_or_insert(other) != other {
+                    return None;
+                }
+            }
+        }
+        let across = across.filter(|&key| loops == 1 && key != own)?;
+        use geom::SurfaceKind as K;
+        let quadric = |k| matches!(k, K::Cylinder | K::Cone | K::Sphere);
+        let one_conic = match (kind(own)?, kind(across)?) {
+            (K::Plane, k) | (k, K::Plane) => quadric(k),
+            _ => false,
+        };
+        let on_a_conic = matches!(self.carrier, Curve3::Circle(_) | Curve3::Ellipse(_));
+        (one_conic && on_a_conic).then(|| oval_run(self.carrier))?
+    }
+
     /// Each face's run from the edge's carrier
-    /// ([`WedgeReach::runs_from_edge`]), read once.
+    /// ([`WedgeReach::runs_from_edge`]), read once, a face the edge's own
+    /// closed curve bounds at that curve's centre ([`Self::spanned_run`]):
+    /// its stations all lie on the curve, and read no run.
     pub(crate) fn runs(&self) -> [Lever<T>; 2] {
         *self.runs.get_or_init(|| {
-            self.reader
-                .runs_from_edge(self.faces, self.carrier, self.interval)
+            let stations = self
+                .reader
+                .runs_from_edge(self.faces, self.carrier, self.interval);
+            [0, 1].map(|k| self.spanned_run(self.faces[k]).unwrap_or(stations[k]))
         })
     }
 
@@ -779,21 +862,10 @@ pub fn edge_faces<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> [FaceKey
     })
 }
 
-/// The funnel site of a side of the half-plane a face's boundary is
-/// counted across ([`RimPieces::crosses_oddly`]): a point's or a cover's signed
-/// height off it, read for its sign alone.
-///
-/// An enclosure sign ([`Band::enclosure_sign`]), not a concession of
-/// ε: a side is read only where the whole enclosure excludes zero, and
-/// an enclosure that holds zero is no side and no crossing — never a
-/// coincidence, an incidence or any other fact about the body. Nothing
-/// reads `Zero` from this site.
-pub(crate) const SELF_INTERSECTION_SPANS: &str = "self_intersection_spans";
-
 /// The side `x` is decided on by its enclosure alone, or `None`.
 fn enclosure_side<T: Decide>(x: T) -> Option<Sign> {
     match decide(
-        SELF_INTERSECTION_SPANS,
+        WedgeReachRead::Spans,
         Margin::sign_of(x),
         Band::enclosure_sign(),
     ) {
@@ -874,7 +946,7 @@ impl<'e, T: Decide> RimPieces<'e, T> {
     /// another, so nothing is asked of how the carriers are stored: the
     /// count is of the curves themselves, and at a box scalar it holds for
     /// every member, each side being decided by an enclosure that excludes
-    /// zero ([`SELF_INTERSECTION_SPANS`]).
+    /// zero (`WedgeReachRead::Spans`).
     ///
     /// The half-plane is the part of a plane through `line` on one side of
     /// it, the plane's normal the line's direction crossed with `off`. Each
@@ -935,6 +1007,17 @@ impl<'e, T: Decide> RimPieces<'e, T> {
     }
 }
 
+/// **How far a face that meets the centre line of the closed curve
+/// `carrier` lies on runs from that curve**, from below: the line's distance
+/// from it ([`geom_brep::centre_line`], which argues it), a circle's radius,
+/// an ellipse's smaller half-axis. `None` for a carrier with no centre.
+fn oval_run<T: Decide>(carrier: &Curve3<T>) -> Option<Lever<T>> {
+    if let Curve3::Circle(circle) = carrier {
+        return Some(geom_brep::face_run_lever(circle.radius()));
+    }
+    geom_brep::oval_clearance(carrier, geom_brep::centre_line(carrier)?)
+}
+
 /// The fixed vector of [`RimPieces::crosses_oddly`]'s half-plane.
 fn world_off<T: Decide>() -> Vec3<T> {
     Vec3::new(
@@ -949,14 +1032,13 @@ fn world_off<T: Decide>() -> Vec3<T> {
 /// and the face's boundary, `edges`, crosses a half-plane bounded by
 /// that curve's centre line an odd number of times, the face meets the
 /// line ([`RimPieces::crosses_oddly`]), and runs from the curve at least as far as
-/// the line stands from it ([`geom_brep::centre_line`], which argues
-/// it). `None` for any other face.
+/// the line stands from it ([`oval_run`]). `None` for any other face.
 pub(crate) fn spanned<T: Decide>(rim: &RimPieces<'_, T>, carrier: &Curve3<T>) -> Option<Lever<T>> {
     let line = geom_brep::centre_line(carrier)?;
     if !rim.crosses_oddly(&line)? {
         return None;
     }
-    geom_brep::oval_clearance(carrier, line)
+    oval_run(carrier)
 }
 
 #[cfg(test)]
@@ -1188,7 +1270,7 @@ mod wedge_reach_rows {
         match crate::edge_wedge(&body, ruling, band()) {
             Some(geom_brep::WedgeVerdict::InBand(refusal)) => assert_eq!(
                 refusal.diag().predicate,
-                Some("contact_crossing"),
+                Some(geom_brep::ContactRead::Crossing.key()),
                 "refused by the contact's reader"
             ),
             other => panic!("a straddle of the band, got {other:?}"),
@@ -1239,7 +1321,8 @@ mod wedge_reach_rows {
                         .verdicts
                         .iter()
                         .filter(|v| {
-                            v.predicate == crate::cover::COVER_HOLDS_POINT && v.sign == sign
+                            v.predicate == crate::cover::CoverRead::HoldsPoint.key()
+                                && v.sign == sign
                         })
                         .count()
                 };
@@ -1397,7 +1480,7 @@ mod wedge_reach_rows {
             log.recorded()
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == crate::cover::COVER_HOLDS_POINT)
+                .filter(|v| v.predicate == crate::cover::CoverRead::HoldsPoint.key())
                 .count()
         };
         let (finished, log) = read(super::WedgeReach::new(&body, band()));
@@ -1407,7 +1490,7 @@ mod wedge_reach_rows {
             "the finished reader reads the covers"
         );
         let (unfinished, log) = read(super::WedgeReach::unfinished(&body, band()));
-        assert_eq!(unfinished.unwrap_err().predicate, Some(rows.name));
+        assert_eq!(unfinished.unwrap_err().decision(), rows.name);
         assert_eq!(covers_read(&log), 0, "the unfinished reader reads no cover");
     }
 }

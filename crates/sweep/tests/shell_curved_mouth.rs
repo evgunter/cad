@@ -564,12 +564,8 @@ fn a_tangent_dome_shells_at_its_tangent_circle() {
             vertex_at(&hollow, a, h).is_some(),
             "r = {r}: the cavity's corner is on the tangent circle"
         );
-        let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .expect("props");
+        let props = topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
+            .expect("props");
         assert!(
             (props.enclosure.volume - sealed_want).abs()
                 <= 1e-12 * r.powi(3) + props.enclosure.volume_pad,
@@ -655,12 +651,8 @@ fn a_dome_short_of_tangent_shells_at_its_upper_root() {
                 .any(|y| (y - corner).abs() < 0.1 * (corner - centre)),
             "gap = {gap:e}: the cavity's corner is on the upper root {corner}, got {got:?}"
         );
-        let props = topo::mass_properties(
-            &topo::test_support::finished("the measured body", topo::Body::clone(&hollow), tol),
-            tol,
-            topo::test_support::pinned_resolution(tol),
-        )
-        .expect("props");
+        let props = topo::mass_properties(&hollow, tol, topo::test_support::pinned_resolution(tol))
+            .expect("props");
         let want = outer - cavity;
         assert!(
             (props.enclosure.volume - want).abs() <= 1e-12 + props.enclosure.volume_pad,

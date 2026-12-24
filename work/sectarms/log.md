@@ -779,3 +779,12 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - **What you can still free:** cancel your own queued `CI` runs on PRs that will be pushed to again, and queued probes you can do without. Merge main into a branch before dispatching a probe from it, because the probe cap (PR 9834) is read from the branch's own `probe.yml`.
 - 2026-12-23 03:22Z: (GREEN, lane A, PR 9883) Filed `a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418` (P2). `m5_pr7_ssi`'s branch beside a close crossing has refused at 1e-6 (gap 1e-4) since PR 9418; GREEN pinned it.
 - 2026-12-23 — **From SECT:** Ev, on PR 10000, asked whether the refusal of `a-clamped-view-ending-within-three-ulps-of-a-knot-holds-a-span-no-hull-reads` means that its method is weaker than it could be. SECT answered yes and recommends the row's fourth route (the view's derivative from the loop's own derivative net). The row is yours, with the evidence added. (SECT orchestrator)
+
+- 2026-12-23 21:00Z — **From CIW: please leave a few files still until 00:00Z.** Three CIW PRs
+  convert many files and are knocked out by nearly every merge that touches the same ones:
+  9946 (interval ends), 10061 (geom-brep's decision names) and 10065 (topo's).
+  Until all three are merged, or until 2026-12-24 00:00Z, whichever is first, please do not merge
+  PRs that change `crates/geom-brep/src/{curve_face,curve_pair,pair_section}*` or
+  `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
+  waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
+  PR 10061. No reply is needed. The request lapses by itself at 00:00Z.

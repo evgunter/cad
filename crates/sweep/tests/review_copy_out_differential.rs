@@ -393,7 +393,7 @@ fn plane_frames<T: geom_core::Real>(body: &Body<T>) -> Vec<T> {
 /// `Dual::still`): the walls' tangents are not zero.
 #[test]
 fn a_squared_frames_tangent_at_dual_interval_holds_dual64s() {
-    use geom_core::Bounds as _;
+    use geom_core::test_support::RawEnds as _;
     let boxed = plane_frames(&tilted_prism::<Dual<Interval>>());
     let point = plane_frames(&tilted_prism::<Dual<f64>>());
     assert_eq!(boxed.len(), point.len(), "the two builds' plane faces");

@@ -347,7 +347,7 @@ mod tests {
             matches!(
                 verdict,
                 geom_brep::WedgeVerdict::InBand(refusal)
-                    if refusal.diag().predicate == Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle)
+                    if refusal.diag().predicate == Some(geom_brep::DIHEDRAL_WEDGE_ROWS.straddle.key())
             ),
             "the fold reads the wrap edge's corner, over no run: {verdict:?}"
         );

@@ -271,7 +271,7 @@ fn a_shallow_dome_holds_along_its_circle_at_f64() {
 /// **At `Interval`, the vessel is embedded at each gap, in the five
 /// poses.** Its hollow is not built: the shell's inward offset of a face
 /// reads an undecided enclosure
-/// (`offset_axial_pole`, the class of
+/// (`topo::OffsetAxialRead::Pole`, the class of
 /// `work/shell/a-turned-lunes-shell-refuses-at-interval-on-its-offsets-axial-pole.md`),
 /// pinned as built and off the grid, so the row is completed the day it
 /// builds.
@@ -299,7 +299,7 @@ fn a_shallow_dome_holds_along_its_circle_at_interval() {
                 matches!(
                     &got,
                     Err(topo::ShellError::Face { error, .. })
-                        if format!("{error:?}").contains("offset_axial_pole")
+                        if format!("{error:?}").contains(topo::OffsetAxialRead::Pole.key())
                 ),
                 "{v:?} at Interval: the shell's inward offset refuses, so no hollow is read; \
                  it now answers {got:?}, so complete this row with the hollow at Interval"

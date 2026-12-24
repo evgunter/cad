@@ -73,65 +73,52 @@
 
 use std::borrow::Cow;
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
 use geom::{Curve3, Surface};
 
-/// The name each piece's crossing is decided under: the sine bounded off
-/// zero, levered over the least arm over its piece.
-pub const CONTACT_CROSSING: &str = "contact_crossing";
-
-/// The name each piece's touch is decided under: the sine bounded within
-/// the band, levered over the greatest arm over its piece.
-pub const CONTACT_TOUCH: &str = "contact_touch";
-
-/// The decision of which side of a cone's apex plane an end of a ruling
-/// keeps ([`along`]).
-pub const CONTACT_APEX: &str = "contact_ruling_apex";
-
-/// The decision of whether a spindle's carrier is one of its meridians
-/// ([`Field::Meridian`]).
-pub const CONTACT_MERIDIAN: &str = "contact_meridian";
-
-/// The row a touch is refused under where its readings at the reach's
-/// bounds from below and from above disagree ([`crate::decide_at_reach`]).
-pub const CONTACT_TOUCH_STRADDLE: &str = "contact_touch_straddle";
+geom_core::decisions! {
+    /// How two faces meet along an edge, over the whole of it.
+    pub enum ContactRead {
+        /// A piece crosses: the sine is off zero, at the edge's least
+        /// arm.
+        Crossing,
+        /// A piece touches: the sine is zero, at the edge's greatest
+        /// arm.
+        Touch,
+        /// Which side of a cone's apex plane an end of a ruling
+        /// keeps.
+        RulingApex,
+        /// A spindle's carrier is one of its meridians.
+        Meridian,
+        /// A touch's readings at the reach's two bounds disagree.
+        TouchStraddle,
+        /// An end piece's first order is not zero.
+        EndOrder,
+        /// The edge a spline wall holds as a row lies on the plane it
+        /// meets there.
+        RowOnPlane,
+        /// Which way an edge runs along a spline wall's row.
+        RowWay,
+        /// Where a breakpoint lies on the edge, against an end of it or
+        /// another curve's breakpoint.
+        RowSpan,
+        /// The edge's class does not turn on the order its curves'
+        /// breakpoints fall in, where that order is not decided.
+        RowOrder,
+        /// The pairings of the curves' pieces at one place are few
+        /// enough to read: a bound on the work, and no length in band.
+        RowPairings,
+    }
+}
 
 /// A touch's rows at the reach: a touch and a crossing are two actions.
-const CONTACT_TOUCH_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
-    name: CONTACT_TOUCH,
-    straddle: CONTACT_TOUCH_STRADDLE,
+const CONTACT_TOUCH_ROWS: crate::ReachRows<ContactRead, crate::EverySign> = crate::ReachRows {
+    name: ContactRead::Touch,
+    straddle: ContactRead::TouchStraddle,
     acts: crate::EverySign,
 };
-
-/// The decision of an end piece's first order not zero ([`end_read`]):
-/// the sine's quotient by that order at the end, bounded off zero.
-pub const CONTACT_END_ORDER: &str = "contact_end_order";
-
-/// The decision that the edge a spline wall holds as a row lies on the
-/// plane it meets there ([`plane_cover`]): its distance from the plane,
-/// bounded over each stretch, within the band.
-pub const CONTACT_ROW_ON_PLANE: &str = "contact_row_on_plane";
-
-/// The decision of which way an edge runs along a spline wall's row
-/// ([`net_cover`]): the length it runs, signed.
-pub const CONTACT_ROW_WAY: &str = "contact_row_way";
-
-/// The decision of a breakpoint's place on the edge, against an end of it
-/// or another curve's breakpoint ([`net_cover`]): the length of the edge
-/// between them.
-pub const CONTACT_ROW_SPAN: &str = "contact_row_span";
-
-/// The refusal of an edge whose class turns on the order its curves'
-/// breakpoints fall in, where that order is not decided ([`net_cover`]):
-/// one pairing of the pieces there reads otherwise than the pieces beside
-/// it.
-pub const CONTACT_ROW_ORDER: &str = "contact_row_order";
-
-/// The refusal of an edge with more pairings of its curves' pieces at one
-/// place than are read ([`net_cover`]). It is a bound on the work and no
-/// length in band.
-pub const CONTACT_ROW_PAIRINGS: &str = "contact_row_pairings";
 
 /// How many times the cover halves a piece it cannot decide.
 const DEPTH: u8 = 10;
@@ -922,7 +909,8 @@ fn touch<T: Decide>(
         crate::Levered::first(magnitude),
         touching,
         band,
-    )?;
+    )
+    .map_err(Escalation::erased)?;
     Ok(match decided.sign {
         Sign::Zero => geom_core::k_stats::Magnitude::Zero,
         Sign::Positive | Sign::Negative => geom_core::k_stats::Magnitude::Positive,
@@ -957,8 +945,10 @@ fn factor_crosses<T: Decide>(
     let arm = f
         .crossing
         .get()
-        .ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
-    crate::dihedral::decide_positive(CONTACT_CROSSING, Margin::levered(x, arm), band).map(|_| ())
+        .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
+    crate::dihedral::decide_positive(ContactRead::Crossing, Margin::levered(x, arm), band)
+        .map(|_| ())
+        .map_err(Escalation::erased)
 }
 
 /// **The crossing's sign over `factors`**: positive, then negative, each
@@ -973,7 +963,7 @@ fn crossing_sign<T: Decide>(
     band: Band,
 ) -> Option<NonzeroSign> {
     let read = geom_core::k_stats::read_in_turn(
-        CONTACT_CROSSING,
+        ContactRead::Crossing,
         [Sign::Positive, Sign::Negative],
         |sign| {
             Ok::<_, core::convert::Infallible>(
@@ -1024,7 +1014,7 @@ fn classify<T: Decide>(
         return PieceRead::Crossing(sign);
     }
     PieceRead::Undecided(
-        cause.unwrap_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band)),
+        cause.unwrap_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band)),
     )
 }
 
@@ -1033,7 +1023,7 @@ fn classify<T: Decide>(
 /// band, as a distance within ε of the vertex (their part of the form
 /// bounded over the piece and decided a touch at `conceding`),
 /// and the quotient by the next order decided off zero
-/// (`"contact_end_order"`), with the crease's sign. Order one, then two.
+/// (`geom_brep::ContactRead::EndOrder`), with the crease's sign. Order one, then two.
 /// In Bernstein form the quotient is exact:
 /// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. Answers the
 /// sign and the order it was read at; `None` where the lower orders are not
@@ -1075,22 +1065,22 @@ fn end_read_factor<T: Decide>(
         let (lo, hi) = quotient.hull();
         // The quotient's sign, tried positive (its least bounded off zero)
         // and then negative (its greatest): the reader door's question,
-        // which records its answer once. Every `CONTACT_END_ORDER`
+        // which records its answer once. Every `ContactRead::EndOrder`
         // decision is one of its attempts, so the door's name is the
         // decision's.
         let read = geom_core::k_stats::read_in_turn(
-            CONTACT_END_ORDER,
+            ContactRead::EndOrder,
             [(Sign::Positive, lo), (Sign::Negative, -hi)],
             |(sign, x)| {
                 Ok::<_, core::convert::Infallible>(
                     crate::dihedral::decide_positive(
-                        CONTACT_END_ORDER,
+                        ContactRead::EndOrder,
                         Margin::levered(x * least, arm),
                         band,
                     )
                     .map(|_| sign)
                     .map_err(|cause| geom_core::k_stats::Ended {
-                        ending: cause.into(),
+                        ending: cause.erased().into(),
                         report: (),
                     }),
                 )
@@ -1245,7 +1235,8 @@ fn settle_open<T: Decide>(read: &mut [(Piece<T>, PieceRead)], band: Band) {
         .collect();
         let agree = !beside.is_empty() && beside.iter().all(|(_, got)| got.same(read[k].1));
         if !agree {
-            read[k].1 = PieceRead::Undecided(crate::dihedral_side::unread(CONTACT_ROW_ORDER, band));
+            read[k].1 =
+                PieceRead::Undecided(crate::dihedral_side::unread(ContactRead::RowOrder, band));
         }
     }
 }
@@ -1276,7 +1267,7 @@ pub(crate) fn decide_cover<T: Decide>(
 ) -> Result<Contact<T>, Indeterminate> {
     let origins = first.iter().map(|p| p.origin);
     let (Some(first_origin), Some(last_origin)) = (origins.clone().min(), origins.max()) else {
-        return Err(crate::dihedral_side::unread(CONTACT_TOUCH, band));
+        return Err(crate::dihedral_side::unread(ContactRead::Touch, band));
     };
     // The ends of the edge a piece touches, in the cover's order.
     let ends = |p: &Piece<T>| {
@@ -1362,7 +1353,7 @@ pub(crate) fn decide_cover<T: Decide>(
         return Err(cause);
     }
     let Some((_, verdict)) = read.first() else {
-        return Err(crate::dihedral_side::unread(CONTACT_TOUCH, band));
+        return Err(crate::dihedral_side::unread(ContactRead::Touch, band));
     };
     // The verdict's closest call: the least crossing, or the greatest
     // touch. Each piece was decided at its own arms, so recording it
@@ -1563,7 +1554,7 @@ enum Field<T: Real> {
 /// carrier is its meridian where the carrier is a circle whose plane holds
 /// the axis, whose centre lies off the centre square to the axis by `|R|`,
 /// and whose radius is `r`, each decided within the band
-/// (`"contact_meridian"`, one decision on the greatest of the four
+/// (`geom_brep::ContactRead::Meridian`, one decision on the greatest of the four
 /// departures); one decided off it reads `∇F`, signed, whatever the
 /// others read.
 ///
@@ -1606,7 +1597,9 @@ fn field<T: Decide>(
     ]
     .into_iter()
     .fold(T::zero(), |m, x| m.max(x.abs()));
-    match crate::dihedral::decide_magnitude(CONTACT_MERIDIAN, Margin::of(departure), band)? {
+    match crate::dihedral::decide_magnitude(ContactRead::Meridian, Margin::of(departure), band)
+        .map_err(Escalation::erased)?
+    {
         geom_core::k_stats::Magnitude::Zero => Ok(Field::Meridian(centre)),
         geom_core::k_stats::Magnitude::Positive => Ok(signed),
     }
@@ -1619,7 +1612,7 @@ fn field<T: Decide>(
 /// the parameter and vanishes at the apex. The cone's normal there is held
 /// as the sum of the gradients at the line's two ends, each a
 /// non-negative multiple of it unless the apex lies inside the piece: the
-/// ends' heights along the axis from the apex (`"contact_ruling_apex"`)
+/// ends' heights along the axis from the apex (`geom_brep::ContactRead::RulingApex`)
 /// decided of one sign, or one of them zero, the end at the apex. The
 /// sum is as long as the longer of the two, the end farther from the
 /// apex. The piece has no gradient (`Ok(None)`) where they are of
@@ -1663,8 +1656,12 @@ fn along<T: Decide>(
     // The side of the apex plane each end of the line keeps.
     let side = |k: usize| -> Result<Sign, Indeterminate> {
         let p = geom_core::Point3::new(h.x[0].0[k], h.x[1].0[k], h.x[2].0[k]);
-        let decided =
-            crate::dihedral::decide_reported(CONTACT_APEX, Margin::of((p - apex).dot(axis)), band)?;
+        let decided = crate::dihedral::decide_reported(
+            ContactRead::RulingApex,
+            Margin::of((p - apex).dot(axis)),
+            band,
+        )
+        .map_err(Escalation::erased)?;
         Ok(decided.sign)
     };
     let apex = match (side(0)?, side(last)?) {
@@ -1929,7 +1926,7 @@ impl<T: Decide> PosedRow<T> {
     /// # Errors
     ///
     /// Which way the image runs along the row, in band
-    /// ([`CONTACT_ROW_WAY`]), read as the length the edge runs along it.
+    /// ([`ContactRead::RowWay`]), read as the length the edge runs along it.
     fn of(
         chart: &geom::NurbsSurface<T>,
         image: &crate::Pcurve<T>,
@@ -1952,9 +1949,10 @@ impl<T: Decide> PosedRow<T> {
         let speeds = row_speeds(&chart)?;
         let breaks: Vec<T> = chart.knot_values_u().breakpoints().collect();
         let run = run_between(&breaks, &speeds, (at0 + rate * t0, at0 + rate * t1));
-        let way = match crate::dihedral::decide_nonzero(CONTACT_ROW_WAY, Margin::of(run), band) {
+        let way = match crate::dihedral::decide_nonzero(ContactRead::RowWay, Margin::of(run), band)
+        {
             Ok(way) => way,
-            Err(cause) => return Some(Err(cause)),
+            Err(cause) => return Some(Err(cause.erased())),
         };
         let (chart, backwards) = match way {
             NonzeroSign::Positive => (chart, false),
@@ -2103,10 +2101,11 @@ struct EdgeSpan<T> {
 
 impl<T: Decide> EdgeSpans<T> {
     /// Where the length of the edge from `from` to `to`, signed, lies
-    /// against the band ([`CONTACT_ROW_SPAN`]).
+    /// against the band ([`ContactRead::RowSpan`]).
     fn place(&self, from: T, to: T, band: Band) -> Result<geom_core::Sign, Indeterminate> {
         let run = run_between(&self.breaks, &self.speeds, (from, to));
-        crate::dihedral::decide(CONTACT_ROW_SPAN, Margin::of(run), band)
+        crate::dihedral::decide(ContactRead::RowSpan, Margin::of(run), band)
+            .map_err(Escalation::erased)
     }
 
     /// `carrier` over the edge `(t0, t1)`: a line over the edge alone, a
@@ -2361,7 +2360,7 @@ impl<T: Decide> Stretch<T> {
 /// # Errors
 ///
 /// Where an open cut has more pairings than are read
-/// ([`CONTACT_ROW_PAIRINGS`]).
+/// ([`ContactRead::RowPairings`]).
 fn stretches<T: Decide>(
     edge: &EdgeSpans<T>,
     rows: &[&PosedRow<T>],
@@ -2389,7 +2388,7 @@ fn stretches<T: Decide>(
         if cut.open && on_edge {
             read.extend(
                 pairings(cut, &curves, &at, &along)
-                    .ok_or_else(|| crate::dihedral_side::unread(CONTACT_ROW_PAIRINGS, band))?,
+                    .ok_or_else(|| crate::dihedral_side::unread(ContactRead::RowPairings, band))?,
             );
         }
         for ((at, of), breaks) in at.iter_mut().zip(&cut.of).zip(&curves) {
@@ -2411,7 +2410,7 @@ fn stretches<T: Decide>(
         let parts: Option<Vec<_>> = at.iter().enumerate().map(part).collect();
         read.push(Stretch {
             ends: (cut.upto, next.t),
-            parts: parts.ok_or_else(|| crate::dihedral_side::unread(CONTACT_ROW_SPAN, band))?,
+            parts: parts.ok_or_else(|| crate::dihedral_side::unread(ContactRead::RowSpan, band))?,
             open: false,
         });
     }
@@ -2530,7 +2529,7 @@ enum Partner<'a, T: Real> {
 /// (`normal`), the plus face's where `plane_plus`. A plane's normal is one
 /// vector everywhere, so this is the dihedral's sine all along the edge,
 /// which is decided within the band of the plane on each stretch
-/// ([`CONTACT_ROW_ON_PLANE`]).
+/// ([`ContactRead::RowOnPlane`]).
 ///
 /// `None` as [`net_cover`].
 ///
@@ -2590,10 +2589,11 @@ fn net_pieces<T: Decide>(
             let least = stretch.restrict(0, w).hull().0;
             let gap = lo.abs().max(hi.abs()) / least;
             // question-mark: not-a-search — every stretch of the edge must lie on the plane.
-            if crate::dihedral::decide_magnitude(CONTACT_ROW_ON_PLANE, Margin::of(gap), band)?
+            if crate::dihedral::decide_magnitude(ContactRead::RowOnPlane, Margin::of(gap), band)
+                .map_err(Escalation::erased)?
                 != geom_core::k_stats::Magnitude::Zero
             {
-                return Err(crate::dihedral_side::unread(CONTACT_ROW_ON_PLANE, band));
+                return Err(crate::dihedral_side::unread(ContactRead::RowOnPlane, band));
             }
         }
         let along = stretch.restrict_vec(0, &on_edge.tangent);
@@ -2624,7 +2624,7 @@ fn net_pieces<T: Decide>(
             })
         };
         let (raw, up, down) =
-            formed().ok_or_else(|| crate::dihedral_side::unread(CONTACT_CROSSING, band))?;
+            formed().ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
         let sine = if flip { raw.scaled(-T::one()) } else { raw };
         let map = ParamMap::Affine(stretch.ends.0, stretch.ends.1);
         let origin = u32::try_from(index).unwrap_or(u32::MAX);
@@ -3789,7 +3789,7 @@ mod tests {
         let pair = [steep(0.5, 1.0), steep(0.5 + 5.0 * e, -1.0)];
         let got = read_strips::<f64>(&pair, &line([0.0; 3], [1.0, 0.0, 0.0]), (0.0, 1.0));
         assert!(
-            matches!(&got, Err(cause) if cause.predicate == Some(CONTACT_ROW_ORDER)),
+            matches!(&got, Err(cause) if cause.predicate == Some(ContactRead::RowOrder.key())),
             "{got:?}"
         );
     }

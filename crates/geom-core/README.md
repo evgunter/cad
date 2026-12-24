@@ -33,15 +33,15 @@ topology.
 ## Numbers in and out of a scalar (DUAL-DESIGN DL5)
 
 A scalar `T` may carry more than a number: a dual its tangent, `Sym` its
-expression. Reading an `f64` off it (`Bounds::lo`, `hi`) drops the rest,
+expression. Reading an `f64` off it (`Bounds::ends`) drops the rest,
 and turning an `f64` back into a `T` claims that there was nothing to
 drop. These clauses say when each is honest.
 
 ### DL5.1: the read
 
 **An `f64` that never goes back into `T` may be read at any scalar.** At
-a dual the read gives the base scalar's bracket, bit for bit. What it
-yields either leaves (an error field, a box, a report) or only picks
+a dual the read gives the base scalar's answer, its ends bit for bit or
+the refusal. What it yields either leaves (an error field, a box, a report) or only picks
 what is tried or built (a branch, an index, a candidate), and neither
 owes a tangent. The branch taken carries `T` values with tangents of
 their own, as `min` returns its winner's.
@@ -503,6 +503,7 @@ recourse for each decision. This is how the doors apply them.
 | *Make the two one construction* | only where the refused side is a coincidence that a shared construction would decide |
 | *Move the geometry*, in the decision's own lever | always |
 | *Tighten the tolerance* | only where the refused margin is a size the user may intend, and a smaller ε decides it. It is conditional and carries the value: "if this size is intended, tighten the tolerance below m/K". So never where the sign is certain, and never on a decision that passes only at Zero, whose margin is a miss and not a size |
+| *Allow more work* | only where a cap was reached (DESIGN `[failure]`), and then first, beside the decision's own lever, since it changes nothing in the model. Never where refining had stopped narrowing the question |
 | *Loosen the tolerance* | only where nothing else could be offered: a limit of the kernel's approximation. It says that this may be a kernel bug worth reporting |
 
 A decision whose refused side is a coincidence that a construction could
