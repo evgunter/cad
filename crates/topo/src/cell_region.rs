@@ -2266,8 +2266,11 @@ pub(crate) mod margin_rows {
     /// `0.4ε` off either vertex first, it and both its vertices carry
     /// `1.4ε`. At
     /// `1e19 ε` out, where the rounding is about a thousand times ε, the
-    /// stops read the band. Nearer in, at `1e17 ε`, a stored edge can still
-    /// lie within ε of its stored plane, and one does.
+    /// stops read the band. A reading claims the stored line against the
+    /// stored plane and no more, and each vertex's distance from the line's
+    /// end is added to it. So nearer in, at `1e17 ε`, an edge the rounding
+    /// happens to leave within ε of the plane reads so, and at ε 1e-9 one of
+    /// the four does.
     ///
     /// Red where a moved edge's stops read the band, where either vertex's
     /// distance from its end is dropped, and, farthest out, where the
