@@ -264,6 +264,38 @@ fn a_cap_whose_rim_is_tangent_to_a_wall_is_parted_from_it() {
     }
 }
 
+/// **The half caps that two operations leave are parted from the wall they
+/// touch at one vertex** ([`rim_read_on`]), each a straight edge square to a rim
+/// of radius 1, the wall as it stands to that rim in the body:
+/// - two unit rods, both cut off flat at the point where their axes meet, one
+///   less the other: the rim leaves along the wall's ruling where they cross
+///   square, and 30° off it where they cross at 60°. The cap is inside the wall;
+/// - a rod of radius 2 less one of radius 1 tangent to it inside, each cut off by
+///   a plane through the tangent point: the rim leaves round the wall, or half a
+///   radian off that where the planes are tilted, and bends in from it because
+///   its radius is the less.
+///
+/// Over cells of a hundredth and a tenth, either face first. Red if the rim is
+/// not read on.
+#[test]
+fn the_half_caps_that_two_rods_leave_are_parted_from_their_walls() {
+    // The wall of radius `r` whose ruling leaves `V` at `off` from the rim.
+    let wall = |r: f64, off: f64| Wall {
+        centre: [1.0 - r, 0.0, 0.0],
+        axis: [0.0, off.sin(), off.cos()],
+    };
+    for (what, wall) in [
+        ("capped rods, square", wall(1.0, 0.0)),
+        ("capped rods at 60°", wall(1.0, PI / 6.0)),
+        ("tangent rods, flat", wall(2.0, FRAC_PI_2)),
+        ("tangent rods, tilted", wall(2.0, FRAC_PI_2 - 0.5)),
+    ] {
+        for (d, wall_first) in [(0.01, true), (0.1, false)] {
+            assert!(HALF.certified(wall, d, wall_first), "{what}, {d}");
+        }
+    }
+}
+
 /// **A cap that crosses the wall is not parted from it** ([`rim_read_on`]):
 /// - its rim bends away from it, out through the wall;
 /// - its straight edge starts 3° to the face's side of the rim run on, comes
