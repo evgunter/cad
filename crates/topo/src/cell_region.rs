@@ -71,7 +71,7 @@ use geom_core::interval::Interval;
 use geom_core::{Band, Bounds, CertifiedBounds, Decide, Margin, Point3, Sign, Vec3};
 
 use crate::Body;
-use crate::clearance::{longest_between, piece_farthest_from_carrier, piece_off_plane};
+use crate::clearance::{longest_between, piece_off_plane};
 use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
 use crate::containment::{conic_floor, held_arc_floor};
 use crate::entity::FaceKey;
@@ -826,11 +826,12 @@ impl EdgeErrors {
                 .into_iter()
                 .any(|pair| locus.covers(curve.stored_carrier(), curve.params(), pair, band))
         });
-        let within = own || Self::reads_within(arc, &lifted, band);
-        let Some(miss) = within
-            .then(|| geom_brep::distance_within(&lifted, band.zero()))
-            .flatten()
-        else {
+        let miss = if own {
+            geom_brep::distance_within(&lifted, band.zero())
+        } else {
+            lies_within(arc, &lifted, band)
+        };
+        let Some(miss) = miss else {
             return Self::BAND;
         };
         let pin = if own {
@@ -854,27 +855,31 @@ impl EdgeErrors {
         };
         Self { along, at_ends }
     }
+}
 
-    /// **Whether the edge is read within the band's zero of the face's
-    /// carrier, over its whole span**: the reading an edge certificate takes
-    /// of each operand ([`geom_brep::edge_operand`]), over the brackets of
-    /// the edge and the face as stored, so any rounding a move left between
-    /// them is in it. `false` for every other answer: past the band, in its
-    /// gap, not read, not certified.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped: the reading only picks the margin a stop is decided at, and one that is not `within` leaves it the band, so no answer rests on a reading in band; logged, it would tell an edge whose certificate was read from the same edge moved or never certified, whose answers are the same"
-    )]
-    fn reads_within(
-        arc: &RunEdge<Interval>,
-        surface: &geom::Surface<Interval>,
-        band: Band,
-    ) -> bool {
-        let (read, _) = geom_core::k_stats::detached(|| {
-            geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
-        });
-        matches!(read, Ok(geom_brep::BandReading::Within { .. }))
-    }
+/// **How far any point of the edge may lie from the surface, from above**,
+/// where the edge is read within the band's zero of it over its whole span:
+/// the reading an edge certificate takes of each operand
+/// ([`geom_brep::edge_operand`]), over the brackets of the edge and the
+/// surface as stored, so any rounding a move left between them is in it, and
+/// that reading's own bound in metres ([`geom_brep::distance_within`]).
+/// `None` for every other answer: past the band, in its gap, not read, not
+/// certified.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: what is used is `within`, certified, and every other answer, one in the band's gap among them, leaves the caller without a bound; logged, it would tell an edge whose certificate was read from the same edge moved or never certified, whose answers are the same"
+)]
+pub(crate) fn lies_within(
+    arc: &RunEdge<Interval>,
+    surface: &geom::Surface<Interval>,
+    band: Band,
+) -> Option<f64> {
+    let (read, _) = geom_core::k_stats::detached(|| {
+        geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
+    });
+    matches!(read, Ok(geom_brep::BandReading::Within { .. }))
+        .then(|| geom_brep::distance_within(surface, band.zero()))
+        .flatten()
 }
 
 /// **Whether `distance` less `reach` is decided past the band** on
@@ -1024,21 +1029,34 @@ impl NearPiece {
 }
 
 /// **A connected set of a face's carrier, read about a piece**: every
-/// point of the carrier within `reach.within` metres of `piece`.
+/// point of the carrier within [`Self::within`] metres of `piece`.
 ///
-/// **Premise: every point of the piece lies within `within` of the
-/// carrier, and its ball of radius `within` cuts the carrier in one
+/// **Premise: every point of the piece lies within that of the
+/// carrier, and its ball of that radius cuts the carrier in one
 /// piece** ([`cuts_in_one_piece`]). Then the cuts, moving continuously
 /// along the connected piece, make one connected set. A piece that
-/// leaves the carrier by more than `within` has points whose ball cuts
+/// leaves the carrier by more has points whose ball cuts
 /// nothing, and the set can fall into parts on both sides of the trim.
-/// [`near_is_free`] checks both halves, the first from above
-/// ([`piece_farthest_from_carrier`]), and answers no where either is
-/// not shown.
+/// The first half holds by how the reach is made, given `off`; the second is
+/// [`near_is_free`]'s to check.
 #[derive(Clone, Debug)]
 pub(crate) struct Near {
     pub(crate) piece: NearPiece,
-    pub(crate) reach: Reach,
+    /// How far any point of the piece lies from the carrier, from above.
+    pub(crate) off: f64,
+    /// How far from the piece the station that places the set stands, from
+    /// above.
+    pub(crate) holding: f64,
+    /// A distance from the piece to every stop of the trim ([`Reach::apart`]).
+    pub(crate) apart: f64,
+}
+
+impl Near {
+    /// How far from its piece the set reaches: far enough to hold every foot
+    /// of the piece, and its station.
+    pub(crate) fn within(&self) -> f64 {
+        self.off.max(self.holding)
+    }
 }
 
 /// **How far a set read about a piece reaches, and how far the trim is
@@ -1138,20 +1156,19 @@ pub(crate) fn cuts_in_one_piece(
 /// [`cuts_in_one_piece`] holds the set to one nappe. So nothing is asked of
 /// the face's vertices, as a path asks nothing of them ([`path_on_face`]).
 ///
-/// `None` where the piece is not shown within the set's reach of the
-/// carrier, where the carrier is not shown cut in one piece at that reach
+/// `None` where the carrier is not shown cut in one piece at the set's reach
 /// ([`cuts_in_one_piece`]), and where a stop does not clear.
 pub(crate) fn near_is_free(
     (surface, boundary): (&Surface<Interval>, &[BoundaryStop]),
     near: &Near,
     band: Band,
 ) -> Option<ClearedBy> {
-    let within = near.reach.within;
-    let one_set = piece_farthest_from_carrier(surface, &near.piece)
-        .is_some_and(|off| off <= within)
-        && cuts_in_one_piece(surface, &near.piece, within, band);
-    one_set
-        .then(|| clears_every_stop(&near.piece, boundary, near.reach, band))
+    let reach = Reach {
+        within: near.within(),
+        apart: near.apart,
+    };
+    cuts_in_one_piece(surface, &near.piece, reach.within, band)
+        .then(|| clears_every_stop(&near.piece, boundary, reach, band))
         .flatten()
 }
 
@@ -1476,34 +1493,36 @@ pub(crate) mod margin_rows {
     /// **Which side of the trim a set about a piece lies on** ([`super::Near`]):
     /// the two doors that a reader asks apart, a set at a time and one station
     /// for a run of them ([`near_is_free`], then [`witness`]), asked of
-    /// one set and its station at `uv`. The set is read out to the station's
-    /// distance to the piece.
+    /// one set and its station at `uv`. The set reaches `within` of the piece,
+    /// and as far as the piece lies off the carrier and its station off it.
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: test support that reads no
     // bracket; the bound carries the rows' bodies to the two doors, which read it
     pub(crate) fn set_side<T: geom_brep::ScalarLanes + CertifiedBounds>(
         body: &Body<T>,
         face: FaceKey,
         (stored, surface, boundary): (&Surface<T>, &Surface<Interval>, &[BoundaryStop]),
-        near: &Near,
+        (piece, within): (&super::NearPiece, f64),
         uv: (f64, f64),
         band: Band,
     ) -> CellRegion {
         use geom_brep::{NearRun, RunPart};
-        // The station's distance to the piece, from above: the set read is
-        // every carrier point within the greater of it and `within`.
-        let Some(off) = NearRun::of(
-            near.piece.run_from(),
+        let station = NearRun::of(
+            piece.run_from(),
             &[RunPart::Vertex(surface.eval_at(uv.0, uv.1))],
         )
         .and_then(|run| run.high())
-        .and_then(|(h, _)| h.ends()) else {
+        .and_then(|(h, _)| h.ends());
+        let off = crate::clearance::piece_farthest_from_carrier(surface, piece);
+        let (Some(station), Some(off)) = (station, off) else {
             return CellRegion::Undecided;
         };
-        let holding = Near {
-            piece: near.piece.clone(),
-            reach: Reach::of(near.reach.within.max(off.hi())),
+        let near = Near {
+            piece: piece.clone(),
+            off,
+            holding: within.max(station.hi()),
+            apart: 0.0,
         };
-        if near_is_free((surface, boundary), &holding, band).is_none() {
+        if near_is_free((surface, boundary), &near, band).is_none() {
             return CellRegion::Undecided;
         }
         witness(body, face, (stored, boundary), uv, band)
@@ -1785,13 +1804,13 @@ pub(crate) mod margin_rows {
                 &body,
                 face,
                 (stored, &surface, &boundary),
-                &Near {
-                    piece: {
+                (
+                    &{
                         let (line, span) = exact_segment(a, z);
                         NearPiece::over(line, span)
                     },
-                    reach: Reach::of(within),
-                },
+                    within,
+                ),
                 uv(mid),
                 band(),
             )
@@ -1872,16 +1891,13 @@ pub(crate) mod margin_rows {
         let geom::Surface::Plane { frame } = *stored else {
             unreachable!()
         };
-        move |piece, within, [x, y]| {
+        move |piece: super::NearPiece, within, [x, y]| {
             let d = Point3::new(x, y, 1.0) - frame.origin();
             set_side(
                 body,
                 face,
                 (stored, &surface, &boundary),
-                &Near {
-                    piece,
-                    reach: Reach::of(within),
-                },
+                (&piece, within),
                 (d.dot(frame.u_ref()), d.dot(frame.v_ref())),
                 band(),
             )
