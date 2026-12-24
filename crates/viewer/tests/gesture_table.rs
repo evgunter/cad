@@ -182,7 +182,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
         },
         SessionOp::SetSlotUnit {
             node,
-            slot: SlotId::Distance,
+            slots: vec![SlotId::Distance],
             unit: MM.def(),
         },
         SessionOp::SetSlotExpression {

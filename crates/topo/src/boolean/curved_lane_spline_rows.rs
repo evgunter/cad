@@ -471,7 +471,7 @@ fn an_uncovered_spline_touching_a_wall_escalates() {
             assert_eq!(e, edge, "located at the spline");
             assert_eq!(
                 diag.predicate,
-                Some("spline_composite_past_the_band"),
+                Some(geom_brep::CompositeRead::PastTheBand.key()),
                 "the composite's reading escalates"
             );
         }
@@ -523,7 +523,7 @@ pub(super) fn sweep_declared(
         &super::SweepKnobs::default(),
         None,
         &mut Vec::new(),
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )
     .map(|_| ())
@@ -581,7 +581,7 @@ fn a_covered_spline_touch_lands_in_the_deferred_list() {
         &super::SweepKnobs::default(),
         None,
         &mut deferred,
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )
     .unwrap();
@@ -835,7 +835,7 @@ fn dual_on_face(
         &super::SweepKnobs::default(),
         None,
         &mut Vec::new(),
-        &crate::separating::OperandAxes::new(crate::boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )?;
     let contacts = acc.finish().0;
@@ -1048,7 +1048,8 @@ fn splits_at(
     boundary: (&[Point3<f64>; 3], bool),
     want: [(f64, f64); 2],
 ) {
-    use geom_core::{Bounds, Dual, Interval, Real, TangentSlot};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual, Interval, Real, TangentSlot};
     let over_f64 = split_with_the_boundary(Dual::variable(0.0), swept, boundary);
     let slide = Dual::variable(Interval::from_f64(0.0));
     let over_interval = split_with_the_boundary(slide, swept, boundary);
@@ -1136,7 +1137,8 @@ fn an_edge_parallel_to_a_spline_faces_boundary_refuses_at_a_dual() {
             .find(|&e| {
                 let curve = super::certified(a.proven_edge(e)).unwrap();
                 let at = curve.carrier().eval(curve.params().0);
-                matches!(curve.carrier(), Curve3::Circle(_)) && geom_core::Bounds::hi(at.z) < 0.5
+                matches!(curve.carrier(), Curve3::Circle(_))
+                    && geom_core::test_support::RawEnds::hi(at.z) < 0.5
             })
             .expect("the rim at z = 0");
         let (mut b, face, _) =
@@ -1164,7 +1166,7 @@ fn an_edge_parallel_to_a_spline_faces_boundary_refuses_at_a_dual() {
         matches!(
             &family,
             Err(BooleanError::Escalated { diag, .. })
-                if diag.predicate == Some("curve_face_lift_slope")
+                if diag.predicate == Some(geom_brep::LiftRead::Slope.key())
         ),
         "{family:?}"
     );

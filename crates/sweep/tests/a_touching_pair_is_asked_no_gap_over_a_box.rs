@@ -3,7 +3,7 @@
 //! box a hundredth of the tolerance wide, so every touch is decided alike
 //! at every member. Red where the census's backstop asks the touching
 //! faces for a gap: the search leaves the direction from an axis undecided
-//! over the box (`census_backstop_depth_toward`).
+//! over the box (`DepthGapRead::Toward`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;

@@ -227,8 +227,8 @@ impl<T: Real> Placing<T> {
 /// `geom_brep::Tangency::pairing` and — since FILLET-H6 hoisted the
 /// must-carry rule out of two hand-rolled spellings here —
 /// `geom_brep::tangent_second_order` each reach the recorder that way,
-/// so `dihedral_arm`, `dihedral_wedge`, `material_wedge_side` and
-/// `tangent_second_order` appear in this crate's K stream with no
+/// so `geom_brep::WedgeRead::Arm`, `geom_brep::WedgeRead::Wedge`, `geom_brep::WedgeRead::MaterialSide` and
+/// `geom_brep::WedgeRead::SecondOrder` appear in this crate's K stream with no
 /// `k_stats::decide` anywhere in `crates/sweep/src` to grep for. That
 /// is the intended shape (one home per predicate, wherever the
 /// predicate lives), not a leak — but a reader counting this crate's
@@ -2042,7 +2042,8 @@ pub(crate) const ARC_SHEET_PAST_THE_BAND: &str = "a revolved arc's spindle sheet
 mod tests {
     use super::*;
     use geom_core::sym::{session_counts, with_session_rules};
-    use geom_core::{Bounds, Interval, ParamSymbol, Sym, SymBudget};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
 
     /// A line from `a` to `b` with the stride validation mints from its
     /// points where no axis is proven: the chord's unit and norm
@@ -3099,7 +3100,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(in_band()),
                 band: band(),
-                predicate: Some("tangent_second_order"),
+                predicate: Some(geom_brep::WedgeRead::SecondOrder.key()),
                 terminal_sliver: false,
             },
         )
@@ -3113,7 +3114,7 @@ pub(crate) mod must_carry_fixtures {
             Indeterminate {
                 margin: MarginDiag::value(-0.5),
                 band: band(),
-                predicate: Some("wedge_chart_span"),
+                predicate: Some(geom_brep::WedgeChartRead::Span.key()),
                 terminal_sliver: false,
             },
         )

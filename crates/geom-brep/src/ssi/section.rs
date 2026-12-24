@@ -35,6 +35,7 @@
 //! the stretch ([`Stretch`]), its distance and its refined sign read as
 //! the whole side's are.
 
+use crate::ssi::boundary::BoundaryRead;
 use geom::NurbsCurve3;
 use geom_core::Bounds;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
@@ -44,7 +45,7 @@ use geom_core::k_stats::decide;
 use geom_core::spline::compose::{CurveCertData, canonical_composite};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{RingRefinement, restrict_segment};
-use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Decide, Ends, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
 
 use super::SsiError;
 use super::exhaust::{ParamSpan, SweepFloor, isolate_section};
@@ -128,14 +129,14 @@ impl BandVerdict {
 /// The verdict of the decision `predicate` on `margin` where it does
 /// not pass: refused in the band or definitely, or undecided. `None`
 /// where it passes positive.
-pub(crate) fn band_verdict<T: Decide>(
-    predicate: &'static str,
+pub(crate) fn band_verdict<N: geom_core::decision::Names, T: Decide>(
+    predicate: N,
     margin: Margin<T>,
     band: Band,
 ) -> Option<BandVerdict> {
     match decide_reported(predicate, margin, band) {
         Ok(decided) => Refused::of(decided, band).map(BandVerdict::Refused),
-        Err(cause) => Some(BandVerdict::Undecided(cause)),
+        Err(cause) => Some(BandVerdict::Undecided(N::erase(cause))),
     }
 }
 
@@ -579,20 +580,15 @@ pub(crate) fn one_signed(i: Interval) -> bool {
 }
 
 /// The sign of a certified enclosure clear of zero: `Some(true)` above
-/// it. A refused bracket carries ordinary endpoints, so it is asked
-/// first.
+/// it.
 pub(crate) fn sign(i: Interval) -> Option<bool> {
-    (i.is_certified() && (i.lo() > 0.0 || i.hi() < 0.0)).then(|| i.lo() > 0.0)
+    i.ends().filter(|i| i.mig() > 0.0).map(|i| i.lo() > 0.0)
 }
 
 /// The largest magnitude in a certified enclosure; `NaN` for a refused
 /// one.
 pub(crate) fn magnitude(i: Interval) -> f64 {
-    if i.is_certified() {
-        max_bound(i.lo().abs(), i.hi().abs())
-    } else {
-        f64::NAN
-    }
+    i.ends().map_or(f64::NAN, Ends::mag)
 }
 
 /// **Plane × one NURBS curve**: whether the curve lies in the plane
@@ -719,14 +715,14 @@ fn read_section(
         })
     };
     match decide(
-        "ssi_boundary_on_partner",
+        BoundaryRead::OnPartner,
         Margin::of(pieces.metres(sup)),
         band,
     ) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) => return on(true),
-        Err(cause) if cause.margin.is_invalid() => {
-            return Err(super::TraceDecision::BoundarySection.escalated(cause));
+        Err(cause) if cause.source().margin.is_invalid() => {
+            return Err(super::TraceDecision::BoundarySection.escalated(cause.erased()));
         }
         // In band: the curve lies within the band's reach of the plane,
         // and the caller reports it as a region, not a crossing.
@@ -829,7 +825,7 @@ fn roots(
 }
 
 /// A root's transversality along its curve: the slope, a sine, levered
-/// by `arm` (`ssi_boundary_crossing`). It passes on a positive sign;
+/// by `arm` (`BoundaryRead::Crossing`). It passes on a positive sign;
 /// zero or in band is a graze.
 ///
 /// # Errors
@@ -848,7 +844,7 @@ pub(crate) fn decide_crossing(root: SectionRoot, arm: f64, band: Band) -> Result
     }
     // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
     let margin = Margin::levered(root.slope, geom_core::Lever::unsourced(arm));
-    let Some(verdict) = band_verdict("ssi_boundary_crossing", margin, band) else {
+    let Some(verdict) = band_verdict(BoundaryRead::Crossing, margin, band) else {
         return Ok(());
     };
     Err(SsiError::BoundaryGraze {
@@ -927,9 +923,10 @@ const SECTION_SETTLE_ITERS: usize = 128;
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use geom::NurbsCurve3;
-    use geom_core::Bounds as _;
+
     use geom_core::interval::certification::Certification as _;
     use geom_core::spline::KnotVector;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Interval, Point3, SupSpeed, Vec3};
 
     use super::{BoundarySection, SIDE_SIGN_HALVINGS, SignBudget, SsiError, refined_sign};
