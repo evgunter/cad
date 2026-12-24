@@ -2,8 +2,9 @@
 id: a-flush-reading-finds-no-point-on-a-nurbs-member-edge
 kind: issue
 title: The flush rule's Track reads every point as off a NURBS member edge, because Curve3::param_near has no parameter for a NURBS carrier
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -49,3 +50,7 @@ still builds the graft, but it stops at its rim's tangency, before any
 flush reading. No other live demo or row reaches this reading.
 
 Moved from SPLICECARRIER to SPLICE on 2026-11-02, by `git mv`, when SPLICECARRIER merged back into SPLICE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the four tracks of SPLICE's 2026-10-28 split came in under one budget.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-unions-flush-reading-cannot-follow-a-nurbs-carrier`
+
+One lane would do both in one change. What this row asks is carried there.

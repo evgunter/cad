@@ -368,6 +368,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
                     circle: false,
                     bend: Vec3::zero(),
                 },
+                ends: None,
             };
             FaceSector::tangent(surface, sense, m, p, fan, band()).expect("an edge's face")
         };
@@ -1432,6 +1433,7 @@ fn crescent_cut<T: Decide>(
                 along: geom_core::UnitVec3::squared(d0),
                 reach: ex(2.0),
                 edge: line(up),
+                ends: None,
             };
             let sense = geom_brep::FaceSense::of_same_sense(true);
             FaceSector::tangent(wall, sense, m, p, fan, band()).expect("a half plane")
@@ -2085,12 +2087,256 @@ fn two_seams_round_a_whole_turn_leave_one() {
     assert_eq!(read(p, crossed), TouchVerdict::Crossing);
 }
 
+/// **Only a seam that another sheet runs over is joined**
+/// ([`second_order::joined`]), each condition alone: the rod's wall in two
+/// from 20 to 160 degrees, cut at 90, and the bore's across it from 50 to
+/// 130. Not joined: two edges on the seam's ray, with a sliver between them;
+/// a carrier or a sense not shared; a spline; no sheet at the ray, or one
+/// only beside it, or crossing it; and a sheet that ends on the seam by the
+/// seam's own edge, on either side of it. One that ends there by another
+/// edge joins them. The link's horns are kept. Red where any one is not
+/// asked for.
+#[test]
+fn only_a_seam_that_a_sheet_runs_over_is_joined() {
+    let p = Point3::<f64>::origin();
+    let k = edges(8);
+    let mut keys = slotmap::SlotMap::<crate::SurfaceKey, ()>::with_key();
+    let [wall, other] = [keys.insert(()), keys.insert(())];
+    let (rod, bore) = rod_and_bore(p, 1.0);
+    let ray = |deg: f64| {
+        let (s, c) = deg.to_radians().sin_cos();
+        v::<f64>(0.0, 2.0 * c, 2.0 * s)
+    };
+    let arc = |edge| curve(k[edge], v(-0.5, 0.0, 0.0));
+    let x = v::<f64>(1.0, 0.0, 0.0);
+    let part = |on: &geom::Surface<f64>, sense, (a, ea): (f64, usize), (b, eb): (f64, usize)| {
+        let ends = [arc(ea), arc(eb)];
+        corner_along(p, (on.clone(), sense), x, (ray(a), ray(b)), ends)
+    };
+    // About `−x`, so back from the greater angle.
+    let under = |(a, ea): (f64, usize), (b, eb): (f64, usize)| {
+        let wall = (bore.clone(), false);
+        corner_along(p, wall, -x, (ray(b), ray(a)), [arc(eb), arc(ea)])
+    };
+    let first = || part(&rod, true, (20.0, 0), (90.0, 1)).on_carrier(wall);
+    let second = || part(&rod, true, (90.0, 1), (160.0, 2)).on_carrier(wall);
+    let over = || under((50.0, 3), (130.0, 4));
+    let joined = |pieces| {
+        let link = Link::of_tangent(p, pieces).expect("a link");
+        second_order::joined(&link, Reading::plain(band()))
+    };
+    for (what, pieces) in [
+        ("a seam run over", vec![first(), second(), over()]),
+        ("listed the other way", vec![over(), second(), first()]),
+        (
+            "ended by its own edge below",
+            vec![first(), second(), under((50.0, 3), (90.0, 4))],
+        ),
+        (
+            "ended by its own edge above",
+            vec![first(), second(), under((90.0, 3), (130.0, 4))],
+        ),
+    ] {
+        let got = joined(pieces).expect(what);
+        assert_eq!(got.cone.sectors.len(), 2, "{what}");
+    }
+    let spline = geom::test_support::unit_patch();
+    let halves = |a, b| [a, b].map(|s: TangentPiece<f64>| s.on_carrier(wall));
+    let [low, high] = halves(
+        part(&spline, true, (20.0, 0), (90.0, 1)),
+        part(&spline, true, (90.0, 1), (160.0, 2)),
+    );
+    let across = v::<f64>(1.0, 0.0, 1.0) * core::f64::consts::FRAC_1_SQRT_2;
+    for (what, pieces) in [
+        (
+            "two edges on one ray",
+            vec![
+                first(),
+                part(&rod, true, (90.0, 5), (160.0, 2)).on_carrier(wall),
+                over(),
+            ],
+        ),
+        (
+            "two carriers",
+            vec![
+                first(),
+                part(&rod, true, (90.0, 1), (160.0, 2)).on_carrier(other),
+                over(),
+            ],
+        ),
+        (
+            "two senses",
+            vec![
+                first(),
+                part(&rod, false, (90.0, 1), (160.0, 2)).on_carrier(wall),
+                over(),
+            ],
+        ),
+        ("a spline", vec![low, high, over()]),
+        ("no sheet", vec![first(), second()]),
+        (
+            "a sheet beside the ray",
+            vec![first(), second(), under((100.0, 3), (130.0, 4))],
+        ),
+        (
+            "a sheet across the plane",
+            vec![first(), second(), whole(p, across)],
+        ),
+        (
+            "ended by the seam below",
+            vec![first(), second(), over(), under((50.0, 3), (90.0, 1))],
+        ),
+        (
+            "ended by the seam above",
+            vec![first(), second(), over(), under((90.0, 1), (130.0, 4))],
+        ),
+    ] {
+        assert!(joined(pieces).is_none(), "{what}");
+    }
+    let mut horned = vec![first(), second(), over()];
+    horned.extend(thorn(p, [k[5], k[6], k[7]], v::<f64>));
+    let got = joined(horned).expect("a seam beside a thorn");
+    assert_eq!((got.cone.sectors.len(), got.horns.len()), (2, 3));
+}
+
+/// Two solids that touch at the point ([`two_corners`]), by where each one's
+/// curved face runs, in degrees from `+y` toward `+z`.
+#[derive(Clone, Copy, Debug)]
+struct Corners {
+    /// The rod's wall, over the material of the solid behind it.
+    rod: [f64; 2],
+    /// An edge between two faces of it, off its two ends.
+    seam: Option<f64>,
+    /// The bore's wall, under the material of the solid ahead of it.
+    bore: [f64; 2],
+    /// Every face turned over: what is left of the space about the two.
+    hollow: bool,
+    /// The bore's solid before the rod's.
+    swapped: bool,
+}
+
+/// **Two solids that touch at a corner of each**, one curved face on the
+/// other's plane: behind `x = 0` the rod's wall (radius 1, axis `y`,
+/// outward `+x`) and a plane wall down from each of its ends, ahead of it
+/// the bore's (radius 1, axis `z`) and a plane wall up from each. At an
+/// angle `t` the bore stands `sin² t − cos² t` over the rod, so the two
+/// solids share a point near `p` exactly where both walls run at an angle
+/// off the diagonals toward `±y`.
+fn two_corners<T: Decide>(p: Point3<T>, at: Corners) -> Vec<TangentPiece<T>> {
+    let k = edges(7);
+    let key = {
+        let mut keys = slotmap::SlotMap::<crate::SurfaceKey, ()>::with_key();
+        keys.insert(())
+    };
+    let turn = if at.hollow { -1.0 } else { 1.0 };
+    let (rod, bore) = rod_and_bore(p, 1.0);
+    let solid = |wall: geom::Surface<T>, [a, b]: [f64; 2], out: f64, [ea, eb, el]: [EdgeKey; 3]| {
+        let ray = |deg: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            v::<T>(0.0, 2.0 * c, 2.0 * s)
+        };
+        let bent = |edge, deg: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            curve(edge, v(if out > 0.0 { -s * s } else { -c * c }, 0.0, 0.0))
+        };
+        // Away from the material, whose side of the plane is `-out·x`.
+        let up = (v::<T>(-2.0 * out, 0.0, 0.0), line(el));
+        // Counterclockwise about the outward normal of the solid, and the
+        // other way about its complement's.
+        let face = |wall, sense: bool, m: Vec3<T>, from: (Vec3<T>, Bound<T>), to| {
+            let (from, to) = if at.hollow { (to, from) } else { (from, to) };
+            let sense = sense != at.hollow;
+            let m = m * T::from_f64(turn);
+            corner_along(p, (wall, sense), m, (from.0, to.0), [from.1, to.1])
+        };
+        let (first, last) = ((ray(a), bent(ea, a)), (ray(b), bent(eb, b)));
+        let side = |deg: f64, to: f64| {
+            let (s, c) = deg.to_radians().sin_cos();
+            v::<T>(0.0, -s * to, c * to)
+        };
+        // About `+x` the fan runs from `a` to `b`; about `−x`, back.
+        let (lo, hi) = (side(a, -1.0), side(b, 1.0));
+        if out > 0.0 {
+            let x = v(1.0, 0.0, 0.0);
+            let mut faces = match at.seam {
+                Some(s) => {
+                    let cut = (ray(s), bent(k[6], s));
+                    vec![
+                        face(wall.clone(), true, x, first, cut).on_carrier(key),
+                        face(wall, true, x, cut, last).on_carrier(key),
+                    ]
+                }
+                None => vec![face(wall, true, x, first, last)],
+            };
+            faces.push(face(plane(p, lo), true, lo, up, first));
+            faces.push(face(plane(p, hi), true, hi, last, up));
+            faces
+        } else {
+            vec![
+                face(wall, false, v(-1.0, 0.0, 0.0), last, first),
+                face(plane(p, lo), true, lo, first, up),
+                face(plane(p, hi), true, hi, up, last),
+            ]
+        }
+    };
+    let mut out = solid(rod, at.rod, 1.0, [k[0], k[1], k[2]]);
+    let bore = solid(bore, at.bore, -1.0, [k[3], k[4], k[5]]);
+    if at.swapped {
+        out.splice(0..0, bore);
+    } else {
+        out.extend(bore);
+    }
+    out
+}
+
+/// **Two sides of a seam that wind past a whole turn are not joined**
+/// ([`two_corners`]): the rod's wall winds 400 or 480 degrees, over itself,
+/// and the bore's block stands on its seam and through it. No body is so,
+/// and the link never rests. Joined, the wall would be the 40 or 120 degrees
+/// left over, clear of the block, and rest. A whole turn less a little is
+/// joined. Red where the two are joined whatever they add up to.
+#[test]
+fn two_sides_that_wind_past_a_turn_are_not_joined() {
+    let p = Point3::<f64>::origin();
+    let of = |rod, seam, bore| Corners {
+        rod,
+        seam: Some(seam),
+        bore,
+        hollow: false,
+        swapped: false,
+    };
+    let joined = |at| {
+        let link = Link::of_tangent(p, two_corners(p, at)).expect("a link");
+        second_order::joined(&link, Reading::plain(band())).is_some()
+    };
+    assert!(joined(of([0.0, 355.0], 200.0, [170.0, 300.0])));
+    for at in [
+        of([0.0, 400.0], 200.0, [170.0, 300.0]),
+        of([0.0, 480.0], 240.0, [200.0, 300.0]),
+        of([0.0, 480.0], 230.0, [200.0, 300.0]),
+    ] {
+        assert!(!joined(at), "{at:?}");
+        let got = read(p, two_corners(p, at));
+        assert!(!matches!(got, TouchVerdict::Rest(_)), "{at:?}: {got:?}");
+        let left = [at.rod[0], at.rod[1] - 360.0];
+        let left = Corners {
+            rod: left,
+            seam: None,
+            ..at
+        };
+        let got = read(p, two_corners(p, left));
+        assert!(matches!(got, TouchVerdict::Rest(_)), "{left:?}: {got:?}");
+    }
+}
+
 /// **Random seams never change an answer** ([`slot`]): random mouths and
 /// ends, above the rod's wall and below it, up to two seams on the rod and
 /// one on the bore, each half the time on another edge's ray, and half the
-/// time a plane across. A pose and the same pose without a seam are never a
-/// rest and a crossing, and few are read one way and not the other. Red
-/// where a join loses a sheet, or bounds it by the wrong edge.
+/// time a plane across, a third of those along a seam. A pose and the same
+/// pose without a seam are never a rest and a crossing, and few are read one
+/// way and not the other. The answer is one whichever way the link lists its
+/// faces. Red where a join loses a sheet, bounds it by the wrong edge, or
+/// keeps the seam's ray in its fan.
 #[test]
 fn random_seams_never_change_an_answer() {
     let p = Point3::<f64>::origin();
@@ -2136,13 +2382,21 @@ fn random_seams_never_change_an_answer() {
             continue;
         }
         met += usize::from(at.seams[0] == Some(mouth));
-        let across = (unit() < 0.5).then(|| unit() * core::f64::consts::PI);
-        let answer = |at| {
+        let across = (unit() < 0.5).then(|| match at.seams[0] {
+            Some(seam) if unit() < 0.3 => if at.mirrored { -seam } else { seam }.to_radians(),
+            _ => unit() * core::f64::consts::PI,
+        });
+        let answer = |at, turned: bool| {
             let mut link = slot(p, at);
             link.extend(across.map(|a| whole(p, v(0.0, -a.sin(), a.cos()))));
+            if turned {
+                link.reverse();
+            }
             read(p, link)
         };
-        let (want, got) = (answer(plain), answer(at));
+        let (want, got) = (answer(plain, false), answer(at, false));
+        let back = answer(at, true);
+        assert_eq!(got, back, "{i}: {at:?}, {across:?}; {}", fuzz::replay());
         // A corner near half a turn, or a mouth near where the walls meet
         // again, may be too near the band to read whole and not in parts, or
         // in parts and not whole.

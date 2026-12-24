@@ -2,8 +2,9 @@
 id: the-joins-in-band-class-reading-ends-two-ways
 kind: issue
 title: The join door ends the join's in-band class reading on the regularity reading's question and lever, with a tolerance offer
-status: open
+status: closed
 opened: 2026-11-04
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -47,3 +48,7 @@ Neither ending is the kernel's defect.
 
 The join door ends the class reading as the boolean does, on the class
 question and its own lever, with no tolerance offer.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-non-ruling-class-reading-in-band-at-the-join-ends-not-yet`
+
+One lane makes the join's in-band class reading end once, on its own lever, at both doors.

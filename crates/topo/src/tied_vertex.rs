@@ -168,7 +168,7 @@ fn sense<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> Result<Sign, 
 /// rung; the disposition table cites this paragraph), as `WedgeCheck` is
 /// not: `pncad` re-exports `topo` whole, so a Rust caller can match it,
 /// and the prelude row and the Python word are the façade crate's to
-/// write (`work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md`).
+/// write (`work/bind/payload-rungs-behind-struct-payloads.md`).
 ///
 /// **The falsifier is a Python caller who must tell apart an in-band
 /// tie, a curvature that did not read, two sides that curve alike, and
@@ -363,10 +363,7 @@ fn lune<T: Decide>(
     })?;
     Some(
         match geom_brep::extent::decide_between(
-            (
-                TiedVertexRead::LuneWidth.key(),
-                TiedVertexRead::LuneWidthStraddle.key(),
-            ),
+            (TiedVertexRead::LuneWidth, TiedVertexRead::LuneWidthStraddle),
             height.lower,
             height.upper,
             band,
@@ -409,10 +406,7 @@ pub(crate) fn read_tie<T: Decide>(
     let (direction, size) = square.direction_and_length();
     let (arm, reach) = (x.extent.min(y.extent), x.reach.min(y.reach));
     match geom_brep::decide_at_lever(
-        (
-            TiedVertexRead::Parting.key(),
-            TiedVertexRead::PartingStraddle.key(),
-        ),
+        (TiedVertexRead::Parting, TiedVertexRead::PartingStraddle),
         geom_brep::LeverBounds::Between {
             below: arm,
             above: reach,

@@ -31,18 +31,16 @@ use geom_brep::LeverBounds;
 use geom_core::UnitVec3;
 use geom_core::ladder::{Climb, Rung, climb_agreeing};
 
+/// A sector's fan: its wedges, each its two rays.
+type Wedges<T> = Vec<(Dir<T>, Dir<T>)>;
+
 /// A tangent link: a link of the picture of directions.
 type TangentLink<T> = Link<T, Dir<T>>;
 
 /// The side of the plane through the point of unit normal `n` that the
 /// unit direction `v` reaches at the arm `arm` ([`metric::rise_sign`]).
 fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>) -> Option<Sign> {
-    metric::rise_sign(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
-        arm,
-        (v, n),
-        rd,
-    )
+    metric::rise_sign((LinkRead::Plane, LinkRead::PlaneStraddle), arm, (v, n), rd)
 }
 
 /// A plane's normal or a sheet's direction the link holds as a bare
@@ -62,7 +60,7 @@ fn parting_sign<T: Decide>(
     band: Band,
 ) -> Option<Sign> {
     metric::settle_at_arm(
-        (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+        (LinkRead::Plane, LinkRead::PlaneStraddle),
         arm,
         |l| Distance::parting_at(u, w, n, l),
         Reading::plain(band),
@@ -81,10 +79,7 @@ fn second<T: Decide>(
     charge: impl Fn(geom_core::Lever<T>) -> Reading<T>,
 ) -> Result<Sign, metric::Refusal> {
     metric::settle_charged_at_arm(
-        (
-            LinkRead::SecondOrder.key(),
-            LinkRead::SecondOrderStraddle.key(),
-        ),
+        (LinkRead::SecondOrder, LinkRead::SecondOrderStraddle),
         arm,
         rd.band,
         |l| (Distance::departure(Departure::Parted(x), n, l), charge(l)),
@@ -605,6 +600,12 @@ fn misses<T: Decide>(
 /// bend that each read alone. A spline is not joined: one is cut where it
 /// creases, so its two sides may be two planes.
 ///
+/// **The two are at most a whole turn together**, decided ([`Place`] of
+/// `a`'s first ray in `b`: outside it, or `b`'s last). A fan is kept by its
+/// two ends, so two that wind further would be joined as the turn or less
+/// left over, and the sheets on each other there would go unread. They stay
+/// two sectors, which lie on each other.
+///
 /// Every seam could be joined so. It is where the cut may hide a pair
 /// ([`lenses`]): another sheet on the plane reaches the edge's ray, holding
 /// it inside or ending there by an edge of its own, an arc that only leaves
@@ -615,12 +616,18 @@ fn misses<T: Decide>(
 /// Two sectors cut along two edges join along one of them, and the other
 /// stays their one bound, at both ends of a whole turn.
 ///
-/// Joining is sound at every seam, so a reading in band decides only
-/// whether a pair is found: one that places no sheet on the ray joins
-/// nothing for it, and the link refuses as it did.
+/// The joined fan is cut afresh from its two ends, as a corner's is
+/// ([`super::corner_fan`]), so a sheet has one fan whichever seams cut it and
+/// in whatever order the link lists its faces.
+///
+/// Joining is sound at every seam of at most a whole turn, so a reading in
+/// band decides only whether a pair is found: one that places no sheet on
+/// the ray joins nothing for it, and the link refuses as it did.
 pub(super) fn joined<T: Decide>(link: &TangentLink<T>, rd: Reading<T>) -> Option<TangentLink<T>> {
     let p = link.cone.p;
-    let parts = |sectors: &[Sector<T, Dir<T>>], faces: &[LinkFace<T>]| -> Option<[usize; 2]> {
+    let parts = |sectors: &[Sector<T, Dir<T>>],
+                 faces: &[LinkFace<T>]|
+     -> Option<([usize; 2], Wedges<T>)> {
         let tangent = |k: usize| faces[k].tangent.and_then(|t| Some((t.carrier?, t.bounds?)));
         let ends = |k: usize| Some((sectors[k].wedges.first()?.0, sectors[k].wedges.last()?.1));
         let on =
@@ -632,53 +639,69 @@ pub(super) fn joined<T: Decide>(link: &TangentLink<T>, rd: Reading<T>) -> Option
                 (x.kept_with(edge) && on(k, q, r)) || (y.kept_with(edge) && on(k, w, r))
             })
         };
+        // The fan of `a` and then `b`, which meet on the ray `r`, where the
+        // two are decided at most a whole turn: `a`'s first ray lies outside
+        // `b`, or on its last and not on `r`.
+        let fan = |a: usize, b: usize, r: Dir<T>| -> Option<Wedges<T>> {
+            let ((x, _), (_, y)) = (ends(a)?, ends(b)?);
+            let m = sectors[a].outward;
+            let off = |q: Dir<T>| {
+                matches!(
+                    Picture::turn(r, p, m, q, rd.into()).ok(),
+                    Some(Sign::Positive | Sign::Negative)
+                ) || Picture::ahead(r, p, q, rd.into()).ok() == Some(Sign::Negative)
+            };
+            let whole = match sectors[b].place(p, x, rd.into()).ok()? {
+                Place::Outside => false,
+                Place::Bound if on(b, y, x) && off(x) => true,
+                Place::Bound | Place::Inside => return None,
+            };
+            // A whole turn is one from `x`, no cusp: no bend is read.
+            let none = Vec3::zero();
+            let cut = super::corner_fan(sectors[a].apex, m, (x, y), [none; 2], whole, rd.band);
+            let Ok(super::CornerTurn::Fan(mut wedges)) = cut else {
+                return None;
+            };
+            if let Some(last) = wedges.last_mut() {
+                last.1 = y;
+            }
+            Some(wedges)
+        };
         let n = sectors.len();
         (0..n)
             .flat_map(|a| (0..n).map(move |b| [a, b]))
-            .find(|&[a, b]| {
+            .find_map(|[a, b]| {
                 let (Some((ka, [_, out])), Some((kb, [back, _])), Some((_, r)), Some((q, _))) =
                     (tangent(a), tangent(b), ends(a), ends(b))
                 else {
-                    return false;
+                    return None;
                 };
                 let spline = matches!(
                     faces[a].surface,
                     geom::Surface::Nurbs(_) | geom::Surface::Approx(_)
                 );
                 let third = |k: &usize| *k != a && *k != b;
-                a != b
+                let seam = a != b
                     && ka == kb
                     && !spline
                     && faces[a].sense == faces[b].sense
                     && out.edge == back.edge
                     && on(a, r, q)
-                    && (0..n)
-                        .filter(third)
-                        .all(|k| !meets(k, r, out) && !meets(k, r, back))
+                    && (0..n).filter(third).all(|k| !meets(k, r, out))
                     && (0..n).filter(third).any(|k| {
                         link.cone.side(&sectors[k], r, rd.into()) == Some(Sign::Zero)
                             && matches!(
                                 sectors[k].place(p, r, rd.into()),
                                 Ok(Place::Inside | Place::Bound)
                             )
-                    })
+                    });
+                seam.then(|| fan(a, b, r)).flatten().map(|f| ([a, b], f))
             })
     };
     let (mut sectors, mut faces) = (link.cone.sectors.clone(), link.faces.clone());
-    while let Some([a, b]) = parts(&sectors, &faces) {
-        let (tail, end) = (
-            sectors[b].wedges.clone(),
-            faces[b].tangent.and_then(|t| t.bounds),
-        );
-        let m = sectors[a].outward;
-        let wedges = &mut sectors[a].wedges;
-        wedges.extend(tail);
-        // Under half a turn it is one wedge, as a corner's fan is.
-        if let (Some(&(x, _)), Some(&(_, y))) = (wedges.first(), wedges.last())
-            && Picture::turn(x, p, m, y, rd.into()).ok() == Some(Sign::Positive)
-        {
-            *wedges = vec![(x, y)];
-        }
+    while let Some(([a, b], wedges)) = parts(&sectors, &faces) {
+        let end = faces[b].tangent.and_then(|t| t.bounds);
+        sectors[a].wedges = wedges;
         if let (Some(t), Some([_, end])) = (&mut faces[a].tangent, end)
             && let Some([_, last]) = &mut t.bounds
         {

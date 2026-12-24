@@ -4,7 +4,7 @@ kind: issue
 title: borders.rs spells a join's seam handover twice (eager seams extension and lazy joined_from chase) and reads split lineage from three sources
 status: open
 opened: 2026-10-13
-priority: P3
+priority: P1
 cost: M
 design: true
 ---
@@ -149,3 +149,4 @@ adds two findings:
 So option 3 leaves a P1 standing against N2. That row carries
 `design: true` until this question is decided.
 
+Re-banded P1 (2026-12-24, tracker clean-up): a blocker takes the band of what waits on it, and `a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early` (P1) waits on the question above.

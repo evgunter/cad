@@ -2,8 +2,9 @@
 id: a-kernel-diff-the-tour-depends-on-skips-the-tour-walk
 kind: issue
 title: a diff to a crate demos/tour path-depends on skips both tour-walk jobs, so a kernel change reaches main without the walk
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -16,3 +17,7 @@ That is how PR 9446 (ONEROUND `oneround/loop-stops`) merged: its runs at head `5
 The filter's own comments treat the demo rows as "keyed on the diff directly" and leave the rest to the nightly. The walk costs about 22 minutes at release, so running it on every kernel diff is a cost decision; the gap is that the decision is implicit.
 
 Done when: either the demo rows also run when a diff touches a member `demos/tour` (or `demos/wild`) path-depends on (the classifier already derives seeds from the member graph), or the filter states that kernel diffs leave the walk to the nightly, and the lane template says so where an implementer reads what CI covers.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-pr-gate-never-compiles-the-tours-probe-feature-and-a-crates-only-diff-never-compiles-its-budget-feature`
+
+One decision settles both: what of `demos/tour` a crates-only diff compiles or walks on the PR gate.

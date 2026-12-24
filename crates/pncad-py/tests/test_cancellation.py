@@ -38,8 +38,7 @@ They are readings of an opt-level-0 extension, which the nightly still
 builds. The PR gate builds it at opt-level 1, where the same run is
 several times shorter: the cancelling row then stops a run under way less
 often, and the GIL row's counting window is narrower
-(`work/bind/the-cancelling-mid-run-row-checks-its-prefix-less-often-on-a-faster-wheel`,
-`work/bind/the-gil-release-rows-window-narrows-with-the-wheels-speed`).
+(`work/bind/the-cancelling-mid-run-row-checks-its-prefix-less-often-on-a-faster-wheel`).
 """
 
 import threading

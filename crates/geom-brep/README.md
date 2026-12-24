@@ -114,6 +114,11 @@ no tube is needed (`intersect::tube_bounds`).
   parameters it is *undecided*, and the caller divides the box (E6). For
   the same reason an enclosure that holds zero proves no bound, and is
   never read as a margin of zero.
+- **A line against a plane is asked at its two ends.** Its height over the
+  plane is affine, so no point between the ends stands further off than
+  the further end. Each end is read in certification arithmetic at every
+  scalar. An end that does not pass proves nothing yet, and goes on to the
+  reader's later stages.
 - **A refusal is typed, and nothing is retried.** The certificate halves
   its spans until one rule stops it (`descent`), and the refusal says
   what stopped it.
@@ -442,6 +447,13 @@ The fourth has one question and one answer, for every reader:
   surface all along is that end's meeting, however far off it was found.
   A root so linked to both ends belongs to neither. Otherwise one touch
   near a vertex would be counted twice.
+- **An end in the band's gap owns no meeting.** An end the band reads in
+  its gap, neither on the other object nor decided off it, owns no
+  meeting: it is owed a meeting that holds it or lies within the band's
+  escalation width of it, and otherwise escalates on its own reading. A
+  run with a point in the gap, an end included, or whose certificate did
+  not finish, joins neither way, and a root whose place turns on such a
+  run escalates over it.
 - **A root is solved or proposed.** A closed form gives a root that
   later work may differentiate. A search gives a proposal: a candidate,
   and the bracket that it is proved to lie in. Where it stands on its
@@ -742,7 +754,14 @@ use it. *Not yet*: the intersection search (C3;
   columns, and the bounded approximation loop.
 - **A loft or a sweep defines its surface.** The NURBS *is* the wall and
   approximates nothing, so it owes no residual. Only what is derived
-  from it carries a certificate.
+  from it carries a certificate. A wall that has a kind of its own is
+  stored as that kind (DESIGN [surfaces]), which the verb that builds it
+  reads off its own inputs, by a margin. *Not yet*: a loft stores every
+  wall as a NURBS, a flat one
+  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`) and a
+  cylinder or a cone
+  (`work/sectarms/a-lofts-cylinder-or-cone-wall-is-stored-as-a-spline.md`)
+  included.
 - By decision there is no surface fitting to scattered data, no
   reduction of degree, and no boolean in the chart beyond trim loops.
 
@@ -758,8 +777,8 @@ numbers are cited from code.
 3. **Splitting an edge** divides its carrier: a NURBS by inserting a
    knot, a conic by its interval (`EdgeCurveSpec::split_specs`).
 4. **Contact** between bodies is in `crates/topo/README.md`.
-5. **Merging faces** joins runs on one surface by the same ladder, and
-   never by comparing numbers. A curved run that closes its chart's
+5. **Merging faces** joins runs on one surface by the same ladder, on a
+   margined verdict. A curved run that closes its chart's
    whole period refuses.
 6. **Meshing** draws a curved face in its chart, from its loops' stored
    pcurves, with a proved chord bound: in closed form on an analytic
@@ -775,6 +794,15 @@ numbers are cited from code.
    it stopped. It is never an uncertified quadrature, and never refuses
    for being wide. *Not yet*: a rational pcurve, which refuses
    `QuadratureUnsupported`.
+   A face past its closed chart's seam is integrated over the chart's net
+   repeated over the laps that its boundary touches. The seam's row there
+   is the hull of the two rows that close, so the gap between them is in
+   the enclosure, and so is the rounding of a knot moved a lap on.
+   *Not yet*: a wall with unequal weights whose knots do not move a lap
+   exactly, or whose seam's two rows differ in weight, which refuses
+   `QuadratureUnsupported`
+   (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
    (D9).

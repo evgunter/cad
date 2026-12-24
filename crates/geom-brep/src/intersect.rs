@@ -868,7 +868,7 @@ pub enum SectionError {
     /// components pinch there, named, and are not counted.
     Pinched {
         /// The reading.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// A crossing of the carriers the closed form cannot place on either
     /// side of a line it reads the section by, named: the side decided
@@ -876,7 +876,7 @@ pub enum SectionError {
     /// [`Self::Escalated`]).
     Unordered {
         /// The reading.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// A plane and a spline's section is a march, and the reader handed
     /// no march door ([`crate::pair_section`](fn@crate::pair_section)): the scalar named
@@ -1249,7 +1249,7 @@ pub(crate) fn section_size<T: Real>(x: T, what: &'static str) -> Result<Size<T>,
 }
 
 /// A row that decided a section's class, and the margin it decided on.
-pub(crate) type DecidingRow = (&'static str, MarginDiag);
+pub(crate) type DecidingRow = (geom_core::Predicate, MarginDiag);
 
 /// [`plane_cylinder_section_read`], with the row `SectionPoseRead::PlaneCylinderGap` and
 /// the margin it decided `Zero` on, where the section is the tangent
@@ -1270,7 +1270,7 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
             }
             RuledSection::TangentLine { line, gap } => (
                 PlaneCylinderSection::TangentLine(Curve3::Line(line)),
-                Some((PC_PARALLEL_GAP[0], gap)),
+                Some((PC_PARALLEL_GAP[0].erased(), gap)),
             ),
             RuledSection::Empty { .. } => (PlaneCylinderSection::Empty, None),
         };
@@ -1521,9 +1521,9 @@ pub(crate) struct RuledFrame<T: Real> {
 /// which is how the tangent-locus lane refuses a pair the axis row
 /// leaves in band ([`crate::tangent_locus`]).
 /// `SectionPoseRead::PlaneCylinderGap` and its floor row ([`ruled_gap`]).
-pub(crate) const PC_PARALLEL_GAP: [&str; 2] = [
-    SectionPoseRead::PlaneCylinderGap.key(),
-    SectionPoseRead::PlaneCylinderGapFloor.key(),
+pub(crate) const PC_PARALLEL_GAP: [SectionPoseRead; 2] = [
+    SectionPoseRead::PlaneCylinderGap,
+    SectionPoseRead::PlaneCylinderGapFloor,
 ];
 
 pub(crate) fn ruled_gap<T: Decide>(
@@ -1537,6 +1537,7 @@ pub(crate) fn ruled_gap<T: Decide>(
         Margin::levered(frame.c, frame.lever).value(),
         band,
     )
+    .map_err(geom_core::Escalation::erased)
 }
 
 /// A plane×cylinder pair: the plane's origin `q` and unit normal `n`,
@@ -1770,7 +1771,7 @@ pub fn plane_sphere_section_read<T: Decide>(
     plane: &impl SectionPlane<T>,
     sphere: &Surface<T>,
     band: Band,
-) -> Result<(PlaneSphereSection<T>, (&'static str, Decided)), SectionError> {
+) -> Result<(PlaneSphereSection<T>, (geom_core::Predicate, Decided)), SectionError> {
     let Some(site) = plane.site() else {
         return Err(SectionError::WrongLane {
             expected: "plane×sphere",
@@ -1821,7 +1822,7 @@ pub fn plane_sphere_section_read<T: Decide>(
         Sign::Zero => PlaneSphereSection::TangentPoint(foot),
         Sign::Negative => PlaneSphereSection::Empty,
     };
-    Ok((section, (SectionPoseRead::PlaneSphereGap.key(), gap)))
+    Ok((section, (SectionPoseRead::PlaneSphereGap.erased(), gap)))
 }
 
 // ---------------------------------------------------------------------
@@ -1924,7 +1925,7 @@ pub fn sphere_sphere_section_read<T: Decide>(
     a: &Surface<T>,
     b: &Surface<T>,
     band: Band,
-) -> Result<(SphereSphereSection<T>, (&'static str, Decided)), SectionError> {
+) -> Result<(SphereSphereSection<T>, (geom_core::Predicate, Decided)), SectionError> {
     let wrong = || SectionError::WrongLane {
         expected: "sphere×sphere",
     };
@@ -1971,7 +1972,7 @@ pub fn sphere_sphere_section_read<T: Decide>(
             match external.sign {
                 Sign::Positive => Ok((
                     SphereSphereSection::Empty,
-                    (SectionPoseRead::SpheresExternal.key(), external),
+                    (SectionPoseRead::SpheresExternal.erased(), external),
                 )),
                 // Externally tangent: `d = r₁ + r₂ ≥` the definite
                 // identity margin, so the division is safe. The contact
@@ -1982,7 +1983,7 @@ pub fn sphere_sphere_section_read<T: Decide>(
                 // matters, and one formula serves both.
                 Sign::Zero => Ok((
                     SphereSphereSection::TangentPoint(at.foot()),
-                    (SectionPoseRead::SpheresExternal.key(), external),
+                    (SectionPoseRead::SpheresExternal.erased(), external),
                 )),
                 Sign::Negative => {
                     let internal = decide_reported(
@@ -1991,7 +1992,7 @@ pub fn sphere_sphere_section_read<T: Decide>(
                         band,
                     )
                     .map_err(|e| SectionError::Escalated(e.erased()))?;
-                    let row = (SectionPoseRead::SpheresInternal.key(), internal);
+                    let row = (SectionPoseRead::SpheresInternal.erased(), internal);
                     match internal.sign {
                         Sign::Negative => Ok((SphereSphereSection::Empty, row)),
                         // Internally tangent: `d = |Δr|` and the
@@ -2429,14 +2430,12 @@ pub(crate) fn parallel_cylinder_gap_reported<T: Decide>(
     band: Band,
 ) -> Result<(Sign, MarginDiag), Indeterminate> {
     decide_across_reported(
-        [
-            CcDecision::ParallelGap.key(),
-            CcDecision::ParallelGapFloor.key(),
-        ],
+        [CcDecision::ParallelGap, CcDecision::ParallelGapFloor],
         r1 + r2 - d,
         swing,
         band,
     )
+    .map_err(geom_core::Escalation::erased)
 }
 
 // ---------------------------------------------------------------------
@@ -2959,14 +2958,14 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
     // convention's edge) and decided negative (outside it).
     for (name, margin, at_edge, outside) in [
         (
-            SectionPoseRead::PlaneConeSin.key(),
+            SectionPoseRead::PlaneConeSin,
             sin_a,
             "the cone's half-angle is zero within the tolerance, so the apex lane's \
              division by sin α is not decided",
             "the cone's half-angle is negative, outside its convention 0 < α < π/2",
         ),
         (
-            SectionPoseRead::PlaneConeCos.key(),
+            SectionPoseRead::PlaneConeCos,
             cos_a,
             "the cone's half-angle is a right angle within the tolerance, so the \
              axis-normal circle's division by cos α is not decided",
@@ -2974,7 +2973,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
              0 < α < π/2",
         ),
         (
-            SectionPoseRead::PlaneConeSeam.key(),
+            SectionPoseRead::PlaneConeSeam,
             seam_width,
             "the cone's seam lies along its axis within the tolerance, so where its \
              azimuth zero lies is not decided",
@@ -2982,7 +2981,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         ),
     ] {
         match decide(name, Margin::levered(margin, extent), band)
-            .map_err(SectionError::Escalated)?
+            .map_err(|e| SectionError::Escalated(e.erased()))?
         {
             Sign::Positive => {}
             // Decided `Zero`, a tighter band may part the cone from its
@@ -3015,14 +3014,14 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         // the apex point only where it clears by as much.
         let (verdict, section_margin) = decide_across_reported(
             [
-                SectionPoseRead::PlaneConeApexSection.key(),
-                SectionPoseRead::PlaneConeApexSectionFloor.key(),
+                SectionPoseRead::PlaneConeApexSection,
+                SectionPoseRead::PlaneConeApexSectionFloor,
             ],
             Margin::levered(discr, extent).value(),
             apex_gap,
             band,
         )
-        .map_err(SectionError::Escalated)?;
+        .map_err(|e| SectionError::Escalated(e.erased()))?;
         // Where the real plane's section starts or reaches from the apex
         // (step 2's doc): the apex outcome stands in for it only within
         // the zero band.
@@ -3030,7 +3029,7 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
         let size = apex_gap.abs();
         let (name, bound) = match verdict {
             Sign::Positive => (
-                SectionPoseRead::PlaneConeApexPair.key(),
+                SectionPoseRead::PlaneConeApexPair,
                 pair_bound(
                     reach,
                     (apex, a, half_angle.get(), seam_width),
@@ -3039,15 +3038,16 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                 ),
             ),
             Sign::Zero => (
-                SectionPoseRead::PlaneConeApexTangent.key(),
+                SectionPoseRead::PlaneConeApexTangent,
                 Margin::of(size / steep),
             ),
             Sign::Negative => (
-                SectionPoseRead::PlaneConeApexPoint.key(),
+                SectionPoseRead::PlaneConeApexPoint,
                 Margin::of(size / discr.abs()),
             ),
         };
-        if decide_magnitude(name, bound, band).map_err(SectionError::ApexStandOff)?
+        if decide_magnitude(name, bound, band)
+            .map_err(|e| SectionError::ApexStandOff(e.erased()))?
             == Magnitude::Zero
         {
             let rows = PlaneConeRows {
@@ -3646,14 +3646,14 @@ fn plane_torus_read<T: Decide>(
             let d = T::zero() - site.offset(c);
             match decide_across_reported(
                 [
-                    SectionPoseRead::PlaneTorusAxisGap.key(),
-                    SectionPoseRead::PlaneTorusAxisGapFloor.key(),
+                    SectionPoseRead::PlaneTorusAxisGap,
+                    SectionPoseRead::PlaneTorusAxisGapFloor,
                 ],
                 d,
                 r * a.dot(n),
                 band,
             )
-            .map_err(SectionError::Escalated)?
+            .map_err(|e| SectionError::Escalated(e.erased()))?
             {
                 (Sign::Zero, contained) => {
                     // The plane contains the axis: the two meridian
@@ -3780,14 +3780,14 @@ fn axis_normal_reported<T: Decide>(
     };
     let (cap, margin) = decide_across_reported(
         [
-            SectionPoseRead::PlaneTorusCap.key(),
-            SectionPoseRead::PlaneTorusCapFloor.key(),
+            SectionPoseRead::PlaneTorusCap,
+            SectionPoseRead::PlaneTorusCapFloor,
         ],
         r - h.abs(),
         tilt.value(),
         band,
     )
-    .map_err(SectionError::Escalated)?;
+    .map_err(|e| SectionError::Escalated(e.erased()))?;
     Ok(Some((
         match cap {
             Sign::Positive => {
@@ -3920,20 +3920,22 @@ fn coaxial_cone_sphere<T: Decide>(
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
         (
-            SectionPoseRead::ConeSphereSin.key(),
+            SectionPoseRead::ConeSphereSin,
             sin_a,
             "the cone's half-angle is zero within the tolerance",
             "the cone's half-angle is negative, outside its convention 0 < α < π/2",
         ),
         (
-            SectionPoseRead::ConeSphereCos.key(),
+            SectionPoseRead::ConeSphereCos,
             cos_a,
             "the cone's half-angle is a right angle within the tolerance",
             "the cone's half-angle is past a right angle, outside its convention \
              0 < α < π/2",
         ),
     ] {
-        match decide(name, Margin::levered(margin, below), band).map_err(SectionError::Escalated)? {
+        match decide(name, Margin::levered(margin, below), band)
+            .map_err(|e| SectionError::Escalated(e.erased()))?
+        {
             Sign::Positive => {}
             Sign::Zero => return Err(SectionError::ConeAtTheBand { what: at_edge }),
             Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
@@ -4084,20 +4086,22 @@ fn coaxial_cone_torus<T: Decide>(
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
         (
-            SectionPoseRead::ConeTorusSin.key(),
+            SectionPoseRead::ConeTorusSin,
             sin_a,
             "the cone's half-angle is zero within the tolerance",
             "the cone's half-angle is negative, outside its convention 0 < α < π/2",
         ),
         (
-            SectionPoseRead::ConeTorusCos.key(),
+            SectionPoseRead::ConeTorusCos,
             cos_a,
             "the cone's half-angle is a right angle within the tolerance",
             "the cone's half-angle is past a right angle, outside its convention \
              0 < α < π/2",
         ),
     ] {
-        match decide(name, Margin::levered(margin, below), band).map_err(SectionError::Escalated)? {
+        match decide(name, Margin::levered(margin, below), band)
+            .map_err(|e| SectionError::Escalated(e.erased()))?
+        {
             Sign::Positive => {}
             Sign::Zero => return Err(SectionError::ConeAtTheBand { what: at_edge }),
             Sign::Negative => return Err(SectionError::DegenerateOperand { what: outside }),
@@ -4325,14 +4329,14 @@ pub fn cone_cylinder_section<T: Decide>(
     // convention's edge) and decided negative (outside it).
     for (name, margin, at_edge, outside) in [
         (
-            SectionPoseRead::ConeCylinderSin.key(),
+            SectionPoseRead::ConeCylinderSin,
             sin_a,
             "the cone's half-angle is zero within the tolerance, so the station's \
              division by sin α is not decided",
             "the cone's half-angle is negative, outside its convention 0 < α < π/2",
         ),
         (
-            SectionPoseRead::ConeCylinderCos.key(),
+            SectionPoseRead::ConeCylinderCos,
             cos_a,
             "the cone's half-angle is a right angle within the tolerance, so cot α's \
              sign — and with it which nappe each circle is on — is not decided",
@@ -4340,7 +4344,7 @@ pub fn cone_cylinder_section<T: Decide>(
              0 < α < π/2",
         ),
         (
-            SectionPoseRead::ConeCylinderSeam.key(),
+            SectionPoseRead::ConeCylinderSeam,
             seam_width,
             "the cone's seam lies along its axis within the tolerance, so the circles' \
              azimuth zero is not decided",
@@ -4348,7 +4352,7 @@ pub fn cone_cylinder_section<T: Decide>(
         ),
     ] {
         match decide(name, Margin::levered(margin, extent), band)
-            .map_err(SectionError::Escalated)?
+            .map_err(|e| SectionError::Escalated(e.erased()))?
         {
             Sign::Positive => {}
             // Decided `Zero`, a tighter band may part the cone from its
@@ -4426,14 +4430,14 @@ pub fn cone_cylinder_section<T: Decide>(
         + big_r.get() * a.cross(b.get()).norm().powi(2);
     let (sign, coaxial) = decide_across_reported(
         [
-            SectionPoseRead::ConeCylinderCoaxial.key(),
-            SectionPoseRead::ConeCylinderCoaxialFloor.key(),
+            SectionPoseRead::ConeCylinderCoaxial,
+            SectionPoseRead::ConeCylinderCoaxialFloor,
         ],
         d,
         swing,
         band,
     )
-    .map_err(SectionError::Escalated)?;
+    .map_err(|e| SectionError::Escalated(e.erased()))?;
     match sign {
         // Coaxial: each circle on the cone's own frame at its station.
         Sign::Zero => Ok(ConeCylinderSection::CoaxialCircles(
@@ -4631,8 +4635,13 @@ mod section_error_standing_rows {
             error,
         };
         let band = Band::new(1e-9, 1e-8).expect("a valid band");
-        let diag = crate::dihedral::decide("t", Margin::of(5e-9_f64), band)
-            .expect_err("a margin between the band's edges is undecided");
+        let diag = crate::dihedral::decide(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(5e-9_f64),
+            band,
+        )
+        .map_err(geom_core::Escalation::erased)
+        .expect_err("a margin between the band's edges is undecided");
         let rows: [(&str, SectionError, Result<Refusal, Aborts>); 21] = [
             (
                 "wrong lane",
@@ -4710,12 +4719,16 @@ mod section_error_standing_rows {
             ),
             (
                 "pinched, mixed",
-                SectionError::Pinched { predicate: "p" },
+                SectionError::Pinched {
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
+                },
                 Err(Aborts),
             ),
             (
                 "unordered, decided zero",
-                SectionError::Unordered { predicate: "p" },
+                SectionError::Unordered {
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
+                },
                 Ok(Refusal::InBand),
             ),
             (
@@ -4966,7 +4979,7 @@ mod plane_pair_rows {
         let got = plane_plane_section(&floor, &tilted, arm, Point3::origin(), band());
         assert!(
             matches!(&got, Err(SectionError::Escalated(d)) if d.predicate
-                == Some(crate::carrier_pose::PoseRead::PlanesParallel.key())),
+                == Some(crate::carrier_pose::PoseRead::PlanesParallel.erased())),
             "a tilt in band escalates on the pose's parallelism, got {got:?}"
         );
     }

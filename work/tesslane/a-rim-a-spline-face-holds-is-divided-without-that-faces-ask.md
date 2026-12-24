@@ -3,6 +3,8 @@ id: a-rim-a-spline-face-holds-is-divided-without-that-faces-ask
 kind: issue
 title: the one division reads no ask of a face beside a rim that is not of its run (a spline face, or a lattice face of another run): such a rim is chorded at the run's count, which may be coarser than that face's lattice
 status: open
+priority: P3
+cost: M
 opened: 2026-12-15
 ---
 
