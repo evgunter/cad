@@ -236,6 +236,19 @@ impl Rolled {
         let (y, z) = (near * a.cos(), near * a.sin());
         Point3::new(self.x * (far * far - y * y).sqrt(), y, z)
     }
+
+    /// Where the ball touches the pipe's wall and the wall about x, there.
+    fn feet(&self, a: f64) -> [Point3<f64>; 2] {
+        let c = self.centre(a);
+        let (s, t) = (
+            PIPE / (PIPE + self.side * BALL),
+            self.small / (self.small + BALL),
+        );
+        [
+            Point3::new(c.x * s, c.y * s, c.z),
+            Point3::new(c.x, c.y * t, c.z * t),
+        ]
+    }
 }
 
 /// The blended body is at rest under every tier and holds `volume`; each
@@ -272,6 +285,7 @@ fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Rolled], volume: f64) {
             body.face_surface(band).unwrap().approx().unwrap(),
             BALL,
             &|a| rolled.centre(a),
+            [&|a| rolled.feet(a)[0], &|a| rolled.feet(a)[1]],
         );
         let around: Vec<EdgeKey> = body
             .edges()
@@ -401,8 +415,11 @@ fn a_balls_hole_beside_its_centre_is_filleted() {
     };
     let surface = body.face_surface(band).unwrap().approx().unwrap();
     let (far, near) = (big - BALL, small + BALL);
-    assert_rolled(what, surface, BALL, &|a: f64| {
+    let centre = |a: f64| {
         let (x, y) = (off + near * a.cos(), near * a.sin());
         Point3::new(x, y, (far * far - x * x - y * y).sqrt())
-    });
+    };
+    let on_ball = |a: f64| Point3::origin() + (centre(a) - Point3::origin()) * (big / far);
+    let on_hole = |a: f64| Point3::new(off + small * a.cos(), small * a.sin(), centre(a).z);
+    assert_rolled(what, surface, BALL, &centre, [&on_ball, &on_hole]);
 }

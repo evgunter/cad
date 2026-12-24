@@ -15,9 +15,9 @@ use sweep::test_support::{disc_of_arcs, finished, sketch_from_axes};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::EdgeKey;
 
-/// How far `p` is from the closed path `centre`, whose period is `2π`.
-fn from_path(p: Point3<f64>, centre: &dyn Fn(f64) -> Point3<f64>) -> f64 {
-    let away = |a: f64| (p - centre(a)).norm();
+/// How far `p` is from `path`.
+fn from_path(p: Point3<f64>, path: Path<'_>) -> f64 {
+    let away = |a: f64| (p - path(a)).norm();
     let steps = 360;
     let step = std::f64::consts::TAU / f64::from(steps);
     let near = (0..steps)
@@ -36,13 +36,23 @@ fn from_path(p: Point3<f64>, centre: &dyn Fn(f64) -> Point3<f64>) -> f64 {
     away(0.5 * (lo + hi))
 }
 
+/// A closed path of period `2π`.
+pub type Path<'a> = &'a dyn Fn(f64) -> Point3<f64>;
+
 /// The band's surface is within ε of the ball of radius `ball` whose centre
-/// runs on `centre`, at a grid of the band's points.
+/// runs on `centre`, and each of its two edges within ε of the ball's
+/// contact with a support, which runs on one of `feet`: at a grid of the
+/// band's points.
+///
+/// A ball too large by δ still touches both supports, so between contacts a
+/// right angle apart the surface moves by `(√2 − 1)δ` at most; its contacts
+/// move along the supports by δ there.
 pub fn assert_rolled(
     what: &str,
     band: &geom::ApproxSurface<f64>,
     ball: f64,
-    centre: &dyn Fn(f64) -> Point3<f64>,
+    centre: Path<'_>,
+    feet: [Path<'_>; 2],
 ) {
     let window = band.window();
     let at = |(a, b): (f64, f64), i: i32, n: i32| a + (b - a) * f64::from(i) / f64::from(n);
@@ -53,12 +63,26 @@ pub fn assert_rolled(
             (from_path(p, centre) - ball).abs()
         })
         .fold(0.0, f64::max);
-    println!("{what}: the band is within {worst} of the ball");
+    let edge = |v: f64, foot: Path<'_>| {
+        (0..=96)
+            .map(|i| from_path(band.fit().eval(at(window.u, i, 96), v), foot))
+            .fold(0.0, f64::max)
+    };
+    let [a, b] = feet;
+    let (v0, v1) = window.v;
+    let strayed = edge(v0, a)
+        .max(edge(v1, b))
+        .min(edge(v0, b).max(edge(v1, a)));
+    println!("{what}: the band is within {worst} of the ball, its edges {strayed} of the feet");
     // 1e-15 m is the arithmetic of the two readings.
     let eps = Tol::witness().eps() + 1e-15;
     assert!(
         worst <= eps,
         "{what}: the band strays {worst} from the ball"
+    );
+    assert!(
+        strayed <= eps,
+        "{what}: the band's edges stray {strayed} from the ball's contacts"
     );
 }
 
@@ -126,8 +150,11 @@ pub fn assert_a_cut_out_of_square_is_filleted(arcs: usize, departure: f64) {
         panic!("{what}: one band: {:?}", made.band_faces);
     };
     let surface = body.face_surface(face).unwrap().approx().unwrap();
-    assert_rolled(what, surface, ball, &|a: f64| {
+    let centre = |a: f64| {
         let (x, y) = ((radius - ball) * a.cos(), (radius - ball) * a.sin());
         Point3::new(x, y, height + (x * sin - ball) / cos)
-    });
+    };
+    let on_wall = |a: f64| Point3::new(radius * a.cos(), radius * a.sin(), centre(a).z);
+    let on_cut = |a: f64| centre(a) + Vec3::new(-sin, 0.0, cos) * ball;
+    assert_rolled(what, surface, ball, &centre, [&on_wall, &on_cut]);
 }
