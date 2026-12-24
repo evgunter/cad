@@ -435,7 +435,8 @@ fn a_point_beside_a_seam_has_its_foot_on_either_side_of_it() {
 
 /// **A side that no other closes on is the end of the net**: a point past
 /// it has its foot on it, whatever the run from the opposite side would
-/// reach. *Breaks if* a run is carried past an open side.
+/// reach. *Breaks if* a run is carried past an open side, or the later of
+/// two runs is kept unread.
 #[test]
 fn a_point_past_an_open_side_keeps_its_foot_on_it() {
     let net = bump_patch();
@@ -455,4 +456,28 @@ fn a_point_past_an_open_side_keeps_its_foot_on_it() {
             foot.v
         );
     }
+    // A wave risen at its far side, from well below its near one: the far
+    // side leads into the wave's valley, farther off than the near side.
+    let wave = [
+        (0.0, 0.0),
+        (1.0, 4.0),
+        (2.0, 4.0),
+        (3.0, 0.0),
+        (4.0, 4.0),
+        (5.0, 8.0),
+    ];
+    let wave = NurbsSurface::new(
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+        wave.into_iter()
+            .flat_map(|(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+            .collect(),
+        vec![1.0; 12],
+    )
+    .unwrap();
+    let below = Point3::new(-4.0, 0.5, -20.0);
+    let valley = wave.project_from_seed(below, 1.0, 0.5).best.unwrap();
+    assert!(valley.u > 0.4 && valley.u < 0.9, "the valley: {}", valley.u);
+    let foot = wave.project(below).best.unwrap();
+    assert!(foot.u == 0.0 && foot.distance < valley.distance);
 }
