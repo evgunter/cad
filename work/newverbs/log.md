@@ -283,3 +283,8 @@ Nothing dispatched.
   of a width goes. The host checks what the page promises. A reader's
   coordinates are rounded by the library today, up to half a unit, and
   the lane looks for a way to be exact.
+- 2026-12-24 — **A draft in a document and in Python is built and in
+  review** (PR 10322, stacked on 10205, one full review). It merges after
+  the kernel's fix pass, which it follows. V1 of the verbs README gains one
+  sentence that decides nothing: a draft's birth record is the lineage,
+  since it makes nothing.
