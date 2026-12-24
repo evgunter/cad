@@ -438,6 +438,9 @@ mod rows {
     /// `(u, v)` pair.
     type Coefficients = ((f64, f64), (f64, f64), (f64, f64));
 
+    /// A harmonic piece: its coefficients, its place at `0` and its span.
+    type Piece = (Coefficients, (f64, f64), (f64, f64));
+
     fn harmonic<T: Real>((a, b, l): Coefficients, at: (f64, f64)) -> Pcurve<T> {
         let v = |(x, y)| Vec2::new(T::from_f64(x), T::from_f64(y));
         Pcurve::free_harmonic(
@@ -460,7 +463,7 @@ mod rows {
     /// if it reads places and not rates.
     #[test]
     fn a_harmonic_pieces_area_from_its_chord_is_within_its_slack() {
-        let pieces: [(Coefficients, (f64, f64), (f64, f64)); 7] = [
+        let pieces: [Piece; 7] = [
             (
                 ((1.0, 0.0), (0.0, 1.0), (0.0, 0.0)),
                 (0.4, -0.2),

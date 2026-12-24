@@ -293,8 +293,9 @@ fn a_split_between_the_lumps_clears_their_sphere_patches() {
 
 /// The two lumps a ring torus (`R = 8`, `r = 2`, about `z`) leaves of the
 /// bar `[5, 11] × [−0.2, 0.25] × zs`, each holding a patch of the torus
-/// bounded by spiric arcs, whose carrier's tube spans `x ∈ [−10, 10]`. The ring's seams are its top and bottom circles and a
-/// meridian a radian off the bar, so none is on a patch.
+/// bounded by spiric arcs, whose carrier's tube spans `x ∈ [−10, 10]`. The
+/// ring's seams are its top and bottom circles and a meridian a radian off
+/// the bar, so none is on a patch.
 fn ring_lumps(zs: (f64, f64)) -> AtRestBody<f64> {
     let ring = sweep::test_support::revolved_about_y(
         vec![(Point2::new(8.0, -2.0), 1.0), (Point2::new(8.0, 2.0), 1.0)],
