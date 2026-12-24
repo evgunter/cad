@@ -4035,8 +4035,8 @@ type OwnedPiece<T> = (Curve3<T>, (T, T));
 ///   no vertex on a common azimuth there, as a cap's outer rim and an
 ///   off-centre hole's
 ///   (`band_rims_sharing_a_face::an_off_centre_holes_rim_is_read_at_its_trim`).
-///   On a wall between two rims a seam joins a vertex of each, a station
-///   of both, and the screen reads the pair exactly.
+///   On a wall between two rims a seam joins a vertex of each, so the
+///   screen has a station on both at the closest approach.
 /// - A MIXED rim's link reads its own trim on `face` between its feet,
 ///   as its carve mints it ([`junction::mixed_trims`]); a straight link's over
 ///   the stored window projected onto it. A corner arc's whole trim
