@@ -4,8 +4,9 @@
 //!
 //! **What is read.** The face's surface boundary in the loop: its edges
 //! less those the face lies on both sides of, a vertex's corner running
-//! past a dropped edge to the next kept one. Every two of those edges
-//! whose padded boxes meet ([`crate::boxes::edge_box`]) are read through
+//! past a dropped edge to the next kept one. Every two of those edges, or
+//! parts of one, whose padded boxes meet ([`crate::boxes::edge_box`], or
+//! the box of a part's own cover) are read through
 //! [`geom_brep::curve_pair::meet`], each span named at its own vertices'
 //! points. A meeting at an end of each on one point key is the loop's own
 //! corner or a pinch the corner arm reads (`validate`'s
@@ -49,9 +50,10 @@
 //! **An edge against itself.** An edge that may meet itself is read as the
 //! parts of it that run on ([`parts_that_run_on`]), each against the
 //! others. Two parts beside each other share a cut, which is no corner and
-//! no meeting. An edge with no such parts is undecided.
+//! no meeting. An edge with no such parts is undecided, and says why
+//! ([`PartsUnread`]).
 //!
-//! **A pair the reader walks** ([`Method::Walk`]: a spiric, NURBS or
+//! **A pair the reader walks** ([`walked`]: a spiric, NURBS or
 //! periodic carrier) is asked first whether it stands apart, which the
 //! walk cannot show of two long edges close beside each other. Where it
 //! meets, the sectors are read where the two edges run level
@@ -65,9 +67,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::CurveKind;
-use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetUnread, Meeting, Method, Sense, Span, SpanEnd, method,
-};
+use geom_brep::curve_pair::{Hit, MeetUnread, Meeting, PartsUnread, Sense, Span, SpanEnd, walked};
 use geom_core::{Band, Indeterminate, Point3, Vec3};
 
 use crate::body::Body;
@@ -101,6 +101,9 @@ pub enum SelfMeetingUnread {
     /// The meeting reader did not run to an answer, and no margin says
     /// how far it was.
     Unread(MeetUnread),
+    /// An edge that may meet itself has no parts to be read against each
+    /// other.
+    Unparted(PartsUnread),
     /// The two parts meet and leave along one ray, and how they part one
     /// order down is not decided.
     Tied(crate::TieRefused),
@@ -155,7 +158,7 @@ impl ReadEnd {
     }
 
     /// Whether the two are one place: a point key, or a cut.
-    fn is(self, other: Self) -> bool {
+    fn same_place(self, other: Self) -> bool {
         match (self, other) {
             (Self::Vertex(_, p), Self::Vertex(_, q)) => p == q,
             (x, y) => x == y,
@@ -177,7 +180,7 @@ impl<T: geom_core::Real> Read<'_, T> {
         const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
         ENDS.into_iter()
             .flat_map(|x| ENDS.map(|y| (x, y)))
-            .filter(|&(x, y)| self.end(x).is(other.end(y)))
+            .filter(|&(x, y)| self.end(x).same_place(other.end(y)))
             .collect()
     }
 
@@ -329,8 +332,8 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
         // the others, and against itself not at all.
         match geom_brep::curve_pair::parts_that_run_on(&span, band) {
             Ok(parts) => reads.extend(read.parts(&parts, [p0, p1], band)),
-            Err(geom_core::bisect::Exhausted) => {
-                unshown.push(edge);
+            Err(why) => {
+                unshown.push((edge, why));
                 reads.push(read);
             }
         }
@@ -349,11 +352,8 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
         undecided: None,
     };
     arm.unsided_pinches();
-    for edge in unshown {
-        let why = MeetFault::Unsettled(geom_brep::roots::Unsettled::Exhausted);
-        if let Some(why) = MeetUnread::of(why) {
-            arm.undecide([Cell::Edge(edge); 2], SelfMeetingUnread::Unread(why));
-        }
+    for (edge, why) in unshown {
+        arm.undecide([Cell::Edge(edge); 2], SelfMeetingUnread::Unparted(why));
     }
     for (k, own) in boxes.iter().enumerate() {
         let mut others = tree.overlapping(LOOP_EDGE_PAIRS, own);
@@ -443,7 +443,9 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             Err(refusal) => (refusal.found, refusal.shared),
         };
         // Two parts of one edge along each other: the edge turns back on
-        // itself, and no side of it is read.
+        // itself, and no side of it is read. The reader names no such run
+        // today, since the parts of a spline share no parameters; it stands
+        // because the run's reading below would find any edge along itself.
         if shared.is_some() && a.edge == b.edge {
             let alike = SelfMeetingUnread::Tied(crate::TieRefused::CurveAlike);
             self.undecide([Cell::Edge(a.edge); 2], alike);
@@ -497,7 +499,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             })
         };
         let ((x, kx), (y, ky)) = (at(a, m.on_a), at(b, m.on_b));
-        let at_the_cut = |x: SpanEnd, y: SpanEnd| a.end(x).is(b.end(y));
+        let at_the_cut = |x: SpanEnd, y: SpanEnd| a.end(x).same_place(b.end(y));
         if matches!((m.on_a, m.on_b), (Hit::End(x), Hit::End(y)) if at_the_cut(x, y)) {
             // The loop's own corner, the corner arm's pinch, or the cut
             // between two parts of one edge.
@@ -510,9 +512,7 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             return None;
         }
         let (mut s, mut t) = (a.span.at(m.on_a), b.span.at(m.on_b));
-        let kinds = [a, b].map(|read| read.span.carrier().kind());
-        let walked = matches!(method(kinds[0], kinds[1]), Method::Walk);
-        if walked && kx.is_none() && ky.is_none() {
+        if walked(&a.span, &b.span) && kx.is_none() && ky.is_none() {
             // Beside a touch the walk names a pair where the two stand at an
             // angle; the sides are read where they run level.
             let spans = (&a.span, &b.span);

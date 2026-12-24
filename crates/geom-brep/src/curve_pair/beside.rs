@@ -240,7 +240,9 @@ fn leave_apart<T: geom::StoresFoot>(
 
 /// The least metres the run `(l, r)` of `carrier` goes along the unit `d`,
 /// were each point of it to go on at the least rate any does: positive only
-/// where every one of them goes on.
+/// where every one of them goes on. [`mod@super::apart`]'s parts read the same
+/// of a spline's control net; this is any carrier's, a spiric's too, and one
+/// margin at the scalar for the funnel to decide.
 fn run_along<T: geom::StoresFoot>(carrier: &Curve3<T>, (l, r): (T, T), d: Vec3<T>) -> T {
     let h = (r - l).abs();
     let turn = geom::carrier_speed::accel_hi_over(carrier, (l, r)) * h * T::from_f64(0.5);

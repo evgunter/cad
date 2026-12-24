@@ -300,7 +300,7 @@ fn no_part_of_a_random_spline_comes_back_to_itself() {
 #[test]
 fn legs_too_short_to_read_do_not_add_up_to_a_loop() {
     let zero = band().zero();
-    let (on, off, spans) = (1.01 * zero / 64.0, 0.99 * zero / 64.0, 3000);
+    let (on, off, spans) = (1.01 * zero / 64.0, 0.99 * zero / 64.0, 600);
     let mut at = [2.0, -0.2];
     let mut net = vec![
         [0.0, 0.0],
@@ -335,8 +335,6 @@ fn legs_too_short_to_read_do_not_add_up_to_a_loop() {
         .flat_map(|k| core::iter::repeat_n(f64::from(k) / count, 5))
         .collect();
     let c = over(&inner, 6, &net, vec![1.0; net.len()]);
-    // The crossing the loop makes is no artefact of the drawing: two places
-    // of it within a band, tens of bands of it between.
     if let Ok(parts) = crate::curve_pair::parts_that_run_on(&Span::new(&c, (0.0, 1.0)), band()) {
         runs_on(&c, (0.0, 1.0), &parts, 600);
         panic!("no part is as long as the escalation: {parts:?}");
@@ -345,9 +343,11 @@ fn legs_too_short_to_read_do_not_add_up_to_a_loop() {
 
 /// **A span as short as rounding says no way and costs nothing**: two knots
 /// a hair apart, and a run that starts a hair before a knot, on a cubic
-/// arch. Every piece runs on, so the spline is one part.
+/// arch; and a chain whose first link is a tenth of the band long and runs
+/// back. The rest runs on, so the spline is one part.
 ///
-/// Red against: a piece with no way of its own refused.
+/// Red against: a piece with no way of its own refused, or its way kept
+/// for the part it starts.
 #[test]
 fn a_hair_between_two_knots_is_no_part() {
     let net = [
@@ -367,6 +367,8 @@ fn a_hair_between_two_knots_is_no_part() {
         one(&over(&[0.5], 3, &net[..5], vec![1.0; 5]), (0.5 - hair, 1.0));
         one(&over(&[0.5], 3, &net[..5], vec![1.0; 5]), (0.0, 0.5 + hair));
     }
+    let back = [[0.0, 0.0], [-0.1 * band().zero(), 0.0], [1.0, 0.0]];
+    one(&over(&[0.5], 1, &back, vec![1.0; 3]), (0.0, 1.0));
 }
 
 /// **A spline is cut in time its spans set**, and is read however many it

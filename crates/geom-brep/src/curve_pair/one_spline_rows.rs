@@ -1170,7 +1170,8 @@ fn two_sides_of_a_corner_stand_apart_past_it() {
 /// **What crosses beside a corner that a line parts is not shown apart**:
 /// one side comes back over the other's near half, from past its own; and
 /// two sides that share both ends, one's second half over the other's
-/// first. Each stands apart where it stays on its own side.
+/// first. Each stands apart where it stays on its own side, whichever side
+/// is named first.
 ///
 /// Red against: the far half of the second side not asked of the near half
 /// of the first, or the two halves at opposite ends not asked of each
@@ -1190,22 +1191,19 @@ fn a_side_that_comes_back_over_a_corners_other_side_is_not_apart() {
         ],
     );
     let apart = |poles: &[[f64; 2]], d: usize, ends: &[(SpanEnd, SpanEnd)]| {
-        super::apart_past_ends(
-            &whole(&floor),
-            &whole(&drawn(d, poles)),
-            ends,
-            Vec3::unit_z(),
-            band(),
-        )
+        let side = drawn(d, poles);
+        let (a, b) = (whole(&floor), whole(&side));
+        [(&a, &b), (&b, &a)]
+            .map(|(a, b)| super::apart_past_ends(a, b, ends, Vec3::unit_z(), band()))
     };
     let back = |y: f64| [[0.0, 0.0], [0.0, 1.0], [0.6, 1.0], [0.5, y]];
-    assert!(apart(&back(0.5), 3, &one));
-    assert!(!apart(&back(-1.0), 3, &one));
+    assert_eq!(apart(&back(0.5), 3, &one), [true; 2]);
+    assert_eq!(apart(&back(-1.0), 3, &one), [false; 2]);
     let over = |s: f64| {
         let way = [[0.0, 0.0], [0.0, 2.0], [0.0, 4.0], [1.0, 4.0], [2.0, 2.0]];
         let rest = [[2.0, 2.0 * s], [5.0, 3.0 * s], [8.0, 3.0 * s], [8.0, 0.0]];
         [way.to_vec(), rest.to_vec()].concat()
     };
-    assert!(apart(&over(1.0), 2, &both));
-    assert!(!apart(&over(-1.0), 2, &both));
+    assert_eq!(apart(&over(1.0), 2, &both), [true; 2]);
+    assert_eq!(apart(&over(-1.0), 2, &both), [false; 2]);
 }

@@ -1275,6 +1275,20 @@ fn a_spline_edge_touching_itself() {
     crosses("past it", &body, &[Cell::Edge(e)]);
 }
 
+/// **A spline edge with a cusp is undecided**, and says that it turns back:
+/// its two sides meet nowhere else, and no reading of the pairs says a word.
+///
+/// Red against: an edge with no parts read against the others alone.
+#[test]
+fn a_spline_edge_with_a_cusp() {
+    let cusped = [(0.0, 0.0), (4.0, -2.0), (0.0, -2.0), (4.0, 0.0)];
+    let (body, _, e) = splined_sheet::<f64>(&SQUARE, &[(0, cusped)]);
+    let turns_back = |why: &SelfMeetingUnread| {
+        *why == SelfMeetingUnread::Unparted(geom_brep::curve_pair::PartsUnread::TurnsBack)
+    };
+    undecided("the cusp", &body, &[Cell::Edge(e[0])], turns_back);
+}
+
 /// **A spline edge through one of its own loop's corners** touches it, the
 /// face apart to either side, or crosses there; through its own corner it
 /// is read the same way, against itself.

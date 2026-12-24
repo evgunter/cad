@@ -176,6 +176,12 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
     }
 }
 
+/// Whether [`meet`] reads `a` and `b` by the walk ([`Method::Walk`]).
+pub fn walked<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> bool {
+    let [a, b] = [a, b].map(|span| span.carrier().kind());
+    matches!(method(a, b), Method::Walk)
+}
+
 /// A meeting at a point, a crossing or a touch: a point of both spans,
 /// and where it sits on each. A shared run, the other kind of meeting,
 /// is [`Meetings::shared`].

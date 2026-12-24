@@ -3846,6 +3846,11 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
     match why {
         Why::Escalated(source) => pinch_corner_end(&source.margin),
         Why::Unread(why) => meeting_end(*why),
+        Why::Unparted(_) => geom_brep::recourse::End::Text(
+            geom_core::move_recourse!("so the edge neither turns back nor comes close to itself")
+                .into(),
+            Ok(Refusal::Limit),
+        ),
         Why::Tied(cause) => cause.end(),
         Why::Unsided => geom_brep::recourse::End::Text(
             geom_core::move_recourse!("so the two parts of the boundary clearly stand apart")
@@ -6090,6 +6095,10 @@ impl ValidationError {
                     }
                     crate::SelfMeetingUnread::Unread(why) =>
                         Cow::Owned(format!(" could not be decided: {}", meeting_words(*why))),
+                    crate::SelfMeetingUnread::Unparted(why) => Cow::Owned(format!(
+                        " could not be decided along one of its edges: {}",
+                        why.sentence()
+                    )),
                     crate::SelfMeetingUnread::Tied(_) => Cow::Borrowed(
                         " is not decided where two of its parts leave a point along one \
                          direction, by how they curve apart there"
@@ -11407,6 +11416,8 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
             Err(Some(diag)) => Err(SectorUnread::Escalated(diag)),
             Err(None) => Ok(RayPair::Unread),
         };
+        // Two places on one edge ask no overlap below: the edge's overlap with
+        // itself says nothing of how the two part.
         let vertex = match (x.from, y.from) {
             (SideFrom::Vertex(vx), SideFrom::Vertex(vy)) if vx == vy => vx,
             _ if self.one_point_key(x, y) => return Ok(RayPair::Unread),
@@ -11417,8 +11428,6 @@ impl<T: geom::StoresFoot> TieReads<'_, T> {
             _ => {
                 return match tie::read_tie(&lx, &ly, None, band) {
                     Ok(found) => turned(&found),
-                    // Two places on one edge: its overlap with itself says
-                    // nothing of how the two part.
                     Err(crate::TieRefused::CurveAlike)
                         if x.edge != y.edge
                             && crate::census::curved_overlap(self.body, x.edge, y.edge, band)
