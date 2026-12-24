@@ -1969,3 +1969,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 09:25Z **PR 10151 merged into main**, its hosted kernel tests green on the merged head and compiled with the day's main. Merge 5 takes it by its second small merge; 10452's part C and the torus lane's next work may start on it.
 
 2026-12-24 09:27Z **Main's P0 (a self-touch read by its edges' end slopes):** the failing rows are up (`embedgate/a-shared-edge-lies-on-its-two-faces`), red turned or not at three ε, plus a true touch read undecided at 1e-12. **Nothing in tier 3 bounds a fitted curve's end slope:** a slope 2.7 ε/h off, gone after h, strays under ε, and h has no floor. So the slope is no evidence; the direction is to come from the two surfaces, else from where the curve is, else a typed undecided. `subtract` refuses all 24 steeper keels at 1e-9 and 1e-6. Design next, with the count of bodies newly refused.
+
+2026-12-24 09:28Z **PR 10509 read and merged into the gate** (test code only: two source scans green again; compiled, clippy and 152 tests by its lane). Half 2's table and refusal log are on `embedgate/slow-set-half-2`.
