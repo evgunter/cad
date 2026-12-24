@@ -4,6 +4,7 @@
 //! how a direction collapses ([`Collapse`]), span-local de Boor, and the
 //! exact Newton–Cotes weights.
 
+use super::cells::cell_locator;
 use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, cross};
@@ -850,11 +851,11 @@ pub(super) fn knots_inside(knots: &[f64], lo: f64, hi: f64) -> impl Iterator<Ite
 }
 
 /// The knot-span intervals of a vector clipped to `[lo, hi]`, each
-/// with a strictly interior locator point.
+/// with its [`cell_locator`].
 pub(super) fn clipped_spans(kv: &KnotVector, lo: f64, hi: f64) -> Vec<(f64, f64, f64)> {
     range_spans(kv.knots(), lo, hi)
         .into_iter()
-        .map(|(a, b)| (a, b, geom::mid_param(a, b)))
+        .map(|(a, b)| (a, b, cell_locator(a, b)))
         .collect()
 }
 

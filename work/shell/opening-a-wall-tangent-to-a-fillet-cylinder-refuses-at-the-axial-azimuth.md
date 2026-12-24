@@ -2,11 +2,11 @@
 id: opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth
 kind: issue
 title: Opening a planar extruded wall that meets a fillet's cylinder tangentially refuses TogetherAxialCorner at the axial azimuth gate
-status: review
+status: dispatched
 opened: 2026-12-06
 priority: P0
 cost: H
-branch: shell/rounded-box
+branch: shell/tangent-rim
 ---
 
 
