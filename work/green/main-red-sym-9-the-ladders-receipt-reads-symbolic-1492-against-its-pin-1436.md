@@ -79,3 +79,8 @@ settings of the ladder, against `[1437, 2166, 0, 4]` and
   21 → 20. Main `05e52453b8`, without PR 9580, read `[1445, 2170, 0, 4]`,
   so +8 and +4 came before it, and +12 and +24 between it and
   `9fb01da604`.
+- **The ladder's receipt is still red, and is not re-pinned**
+  (`sym_9_the_drive_writes_the_ladders_receipt`): on the same tree it reads
+  `SymCounts { symbolic: 1598, numeric: 2637, retried: 5, frozen: 42 }`
+  at each of the three ε, against the pin 1638. That is 40 theorems fewer,
+  while the bracket's leaf proves more. The cause is not known.
