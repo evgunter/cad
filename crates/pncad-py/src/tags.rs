@@ -120,7 +120,7 @@ use pncad::analysis::{
 use pncad::document::{
     AtRestEvidence, AttrKind, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
     Distribution, DistributionFault, DistributionField, EditError, EvalError, FlattenError,
-    InlineError, InterfaceCrossing, LeverRefusal, LoftFault, Maintenance, MateFault,
+    InlineError, InterfaceCrossing, LeverRefusal, LineMove, LoftFault, Maintenance, MateFault,
     MetaVersionError, NoChartWhy, NodeErrorClass, NodeErrorKind, NodeStanding, ParseError,
     PersistError, PinRefusal, ProductReadFault, ProgramRefusal, ReachRefusal, RecordedProgramError,
     ResolveFault, SectionIdFault, ShellClassifyError, SlotId, SnapshotError, SplitError,
@@ -586,7 +586,7 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
 pub fn line_fault_tag(fault: &pncad::document::LineFault) -> &'static str {
     use pncad::document::LineFault as F;
     match fault {
-        F::OtherProfile { .. } => "other_profile",
+        F::OtherCoordinates { .. } => "other_coordinates",
         F::NoSuchPiece { .. } => "no_such_piece",
         F::Arc { .. } => "arc",
         F::Unminted { .. } => "unminted",

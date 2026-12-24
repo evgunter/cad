@@ -2962,7 +2962,7 @@ mod tests {
             },
             SnapshotError::AxisLine {
                 node: node(),
-                fault: crate::LineFault::OtherProfile { of: at(9).id() },
+                fault: crate::LineFault::OtherCoordinates { of: at(9).id() },
             },
             SnapshotError::ReadCycle { at: at(9) },
             SnapshotError::WitnessSite { node: node() },

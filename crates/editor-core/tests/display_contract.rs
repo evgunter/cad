@@ -1200,7 +1200,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
         (
             SnapshotError::AxisLine {
                 node: held(5, "Revolve"),
-                fault: editor_core::LineFault::OtherProfile {
+                fault: editor_core::LineFault::OtherCoordinates {
                     of: editor_core::RecipeNodeId::new(0, 6),
                 },
             },

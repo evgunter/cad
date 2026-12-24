@@ -3132,10 +3132,10 @@ class Var:
     def kind(self) -> str | None:
         """What the variable holds, fixed at minting: a scalar's
         dimension word ("length", "angle", "scalar", "count"), a
-        pose's ("point", "direction", "axis", "plane", "frame") or a
-        shape's ("body", "bodies", "profile", "path"), or a space's ("space").
-        None for a handle read
-        where the document held no such variable."""
+        pose's ("point", "direction", "axis", "plane", "frame"), a
+        profile's line ("axis_line"), a shape's ("body", "bodies",
+        "profile", "path"), or a space's ("space"). None for a handle
+        read where the document held no such variable."""
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
     def __getitem__(self, index: _CountArg | tuple[_CountArg, ...]) -> IndexedRead:

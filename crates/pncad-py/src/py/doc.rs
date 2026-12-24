@@ -849,6 +849,7 @@ impl Doc {
                     d::VarDef::Output { .. }
                     | d::VarDef::Select(_)
                     | d::VarDef::Pose(_)
+                    | d::VarDef::Pose2(_)
                     | d::VarDef::Pick(_)
                     | d::VarDef::Source(_) => held.kind().dimension(),
                 });

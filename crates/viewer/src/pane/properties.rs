@@ -5,9 +5,9 @@
 
 use eframe::egui;
 use pncad::document::{
-    Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, Formula, Frame, FreeVar, HeldNodes,
-    MateRef, Node, OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker,
-    VarId, VarName,
+    BoundShape, Claim, Dimension, Doc, Evaluation, Formula, Frame, FreeVar, HeldNodes, MateRef,
+    Node, OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId,
+    VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -1675,19 +1675,6 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **A component's right-click doors**: the doors menu of its one
-    /// slot, opened from its field alone (the vector's `…` is the whole
-    /// value's). Its doors are only read while it is opening or open.
-    fn slot_context_doors(&mut self, node: RecipeNodeId, row: &SlotRow, field: &egui::Response) {
-        if !field.secondary_clicked() && !field.context_menu_opened() {
-            return;
-        }
-        let rows = [(row, "")];
-        let (doors, writable) = self.value_doors(node, &rows, true);
-        let picked = crate::widgets::doors_context(field, &doors);
-        self.door_picked(&field.ctx, node, &rows, &writable, picked);
-    }
-
     /// **The one value field: a number AND an expression.**
     ///
     /// It is a `DragValue` — the scrub gesture is the widget's whole
@@ -3250,11 +3237,9 @@ pub(crate) fn reading_faults(
 ///   member that refused with its refusal;
 /// * the range `reading`, when one has been taken for this field.
 ///
-/// Every one of them is drawn under the row rather than in it. The
-/// row holds the slot's fields — three, for a vector — and a sentence
-/// in it would be laid out from the last field's right-hand edge. Each
-/// note names the slot it is about, because a vector says them once per
-/// component. What drives a driven slot is its field's to say
+/// Every one of them is drawn under the row rather than in it: a
+/// sentence in the row would be laid out from the field's right-hand
+/// edge. Each note names the slot it is about. What drives a driven slot is its field's to say
 /// ([`slot_showing`]), and the doors to the variables it reads are its
 /// row's ([`edit_doors`]).
 ///

@@ -238,7 +238,7 @@ impl<S> Pose2Def<S> {
 pub enum LineFault {
     /// The line is of a profile in other coordinates than the one the
     /// revolve turns: neither that profile nor one drawn on its frame.
-    OtherProfile {
+    OtherCoordinates {
         /// The profile the line is of.
         of: RecipeNodeId,
     },
@@ -274,7 +274,7 @@ impl LineFault {
     /// What to do about it, where the fault itself says no way out.
     pub(crate) fn recourse(&self) -> &'static str {
         match self {
-            Self::OtherProfile { .. } => {
+            Self::OtherCoordinates { .. } => {
                 "turn about a line of the profile being turned, or of a profile drawn on the \
                  same frame"
             }
@@ -289,7 +289,7 @@ impl LineFault {
 impl crate::Say for LineFault {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::OtherProfile { of } => crate::say!(
+            Self::OtherCoordinates { of } => crate::say!(
                 f,
                 "it is a line of ",
                 by.node(*of),
@@ -389,11 +389,11 @@ impl<P: ProfilePayload> Doc<P> {
                     .filter(|&of| !self.share_coordinates(of, turned)),
                 _ => None,
             })?;
-            return Some(LineFault::OtherProfile { of });
+            return Some(LineFault::OtherCoordinates { of });
         };
         let of = self.profile_of_step(piece.step)?;
         if !self.share_coordinates(of, turned) {
-            return Some(LineFault::OtherProfile { of });
+            return Some(LineFault::OtherCoordinates { of });
         }
         let Some(Node::Profile(payload) | Node::Path(payload)) = self.nodes.get(&of) else {
             unreachable!("a step is held by the program found holding it")

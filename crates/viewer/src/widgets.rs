@@ -1778,7 +1778,7 @@ struct OpenEdit {
 pub(crate) enum FieldRoom {
     /// The room a field over a number has, its literal head ahead of
     /// it ([`NumberField::room`]): a row of several fields that does
-    /// not wrap (a vector's components).
+    /// not wrap (a point's coordinates).
     Number,
     /// What the row leaves the field, where that is more than
     /// [`Self::Number`]: a row whose field is all it holds besides its

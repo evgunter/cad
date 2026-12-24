@@ -16,7 +16,7 @@ test_utils::loud_skip_marker!(
 #[cfg(feature = "app")]
 mod driven {
     use crate::common;
-    use pncad::document::{Axis3, SlotId};
+    use pncad::document::SlotId;
     use viewer::app::drive::{DriveError, Driver};
     use viewer::session::Selection;
 

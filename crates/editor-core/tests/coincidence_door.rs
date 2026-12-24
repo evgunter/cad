@@ -3578,7 +3578,7 @@ fn two_blocks_resting_on_one_floor_are_one_plane_at_their_bases() {
 
 /// **Two revolves reading one pair of axis variables glue unproven, one
 /// axis and two radii** (INTENT stage 6, `revolves_on_one_axis`). Both
-/// rings' `axis_through` slots read `ax` and `ay`; the second stands on
+/// rings' axis lines slide by `ax` and `ay`; the second stands on
 /// the first in its space. The union reads the two bores and the two
 /// walls on one carrier each and glues the second's base to the first's
 /// top, every row unproven. The two axes are one line in the symbols,

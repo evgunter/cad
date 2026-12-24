@@ -109,7 +109,7 @@ pub fn admits_read(doc: &Doc<ProfileProgram>, read: &Operand, wanted: NodeKindWa
         Operand::Name(name) => doc.var_named(name.as_str()),
         // A pick reads one piece of a copy, and a source one body.
         Operand::Pick { .. } | Operand::Source(_) => return wanted == NodeKindWanted::Body,
-        Operand::Select { .. } | Operand::Pose(_) => return false,
+        Operand::Select { .. } | Operand::Pose(_) | Operand::Pose2(_) => return false,
     };
     match wanted {
         NodeKindWanted::Body => holds_body(doc, var),

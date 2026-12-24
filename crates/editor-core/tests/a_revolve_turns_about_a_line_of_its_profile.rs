@@ -123,7 +123,8 @@ fn stands_at_every_scalar(doc: &ProfileDoc, node: RecipeNodeId) {
     };
     let token = CancelToken::new();
     assert_eq!(why(&eval(doc), node), None, "f64");
-    let dual = evaluate::<Dual64>(doc, None, &token, &EvalOptions::default(), tol);
+    let dual: Evaluation<Dual64> =
+        editor_core::test_support::evaluate_bound(doc, None, &token, &EvalOptions::default(), tol);
     assert_eq!(why(&dual, node), None, "Dual64");
     let interval = evaluate::<Interval>(doc, None, &token, &nominal, tol);
     assert_eq!(why(&interval, node), None, "Interval");
@@ -147,7 +148,7 @@ fn surfaces(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<topo::Surface<f64>>
     };
     let body = body.body();
     body.faces()
-        .map(|f| body.face_surface(f).expect("a live face").clone())
+        .map(|(f, _)| body.face_surface(f).expect("a live face").clone())
         .collect()
 }
 
@@ -314,8 +315,8 @@ fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgra
 /// that closes the loop moves where the first piece starts, and the
 /// revolve about it turns about the piece as drawn. A square of side one
 /// with its corner at the origin rounded, its bottom side the first
-/// piece: turned about that side it is a cylinder of radius one with one
-/// rounded rim.
+/// piece: turned about that side it is a cylinder of radius one with its
+/// foot rounded into the axis.
 #[test]
 fn a_first_piece_that_the_closing_fillet_moves_is_read_as_finished() {
     let steps = vec![
@@ -352,8 +353,8 @@ fn a_first_piece_that_the_closing_fillet_moves_is_read_as_finished() {
     assert!(
         faces
             .iter()
-            .any(|s| matches!(s, topo::Surface::Torus { .. })),
-        "the corner's arc sweeps a torus: {faces:?}"
+            .any(|s| matches!(s, topo::Surface::Spindle { .. })),
+        "the corner's arc, tangent to the axis, sweeps a spindle: {faces:?}"
     );
     stands_at_every_scalar(&doc, turned);
 }
@@ -505,7 +506,7 @@ fn a_line_of_a_profile_on_the_same_frame_is_in_its_coordinates() {
         };
         assert_eq!(
             refused(&elsewhere, on),
-            LineFault::OtherProfile { of: other },
+            LineFault::OtherCoordinates { of: other },
             "a profile drawn on another frame shares no coordinates"
         );
     }
@@ -538,7 +539,7 @@ fn a_line_of_other_coordinates_refuses_at_both_doors() {
     let side = leg(&doc, other, 1);
     assert_eq!(
         refused(&doc, about(turned, Pose2Def::along(side.clone()))),
-        LineFault::OtherProfile { of: other }
+        LineFault::OtherCoordinates { of: other }
     );
     let line = doc.axis_line(doc.node(turned).unwrap()).unwrap().0;
     let shared = DocEdit::InsertNode {
@@ -556,7 +557,7 @@ fn a_line_of_other_coordinates_refuses_at_both_doors() {
     let own = leg(&doc, half, 1).step.full().to_string();
     let error = load_refusal(&doc, &own, &side.step.full().to_string());
     assert!(
-        matches!(&error, SnapshotError::AxisLine { fault: LineFault::OtherProfile { of }, .. }
+        matches!(&error, SnapshotError::AxisLine { fault: LineFault::OtherCoordinates { of }, .. }
             if *of == other),
         "{error:?}"
     );

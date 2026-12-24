@@ -3,7 +3,7 @@ id: 1c20a55875fd2760f4d43eb67ee0d135
   "snapshot": {
     "id": "1c20a55875fd2760f4d43eb67ee0d135",
     "mint": {
-      "chain": "d706b882b28294805b78cba048db5765e42e21246ea2af50b5d629de71037ea4",
+      "chain": "51bb88cf2ccaf65204f968498cd27321c12a8257bbf68ee356d285f3cdf15e7b",
       "log": [
         {
           "var": "1:aec2bdcb4d5191ab"
@@ -103,6 +103,9 @@ id: 1c20a55875fd2760f4d43eb67ee0d135
         },
         {
           "constraint": "33:d706b882b2829480"
+        },
+        {
+          "var": "34:51bb88cf2ccaf652"
         }
       ]
     },
@@ -142,11 +145,7 @@ id: 1c20a55875fd2760f4d43eb67ee0d135
       "15:81f547f781fd9e3a": {
         "Revolve": {
           "profile": "10:356bfca698b97073",
-          "axis_through": [
-            "11:b017152c6d6b7575",
-            "12:7f759686f0fb6383"
-          ],
-          "axis_heading": "13:80ca6bccb17fd5d4",
+          "axis": "34:51bb88cf2ccaf652",
           "angle": "14:02f6783c6cd86a1e"
         }
       },
@@ -430,6 +429,21 @@ id: 1c20a55875fd2760f4d43eb67ee0d135
           "Output": {
             "node": "26:c51c8aec705ad9ac",
             "port": 0
+          }
+        }
+      },
+      "34:51bb88cf2ccaf652": {
+        "kind": "Axis2",
+        "def": {
+          "Pose2": {
+            "Moved": {
+              "axis": "X",
+              "slides": [
+                "11:b017152c6d6b7575",
+                "12:7f759686f0fb6383"
+              ],
+              "spin": "13:80ca6bccb17fd5d4"
+            }
           }
         }
       }

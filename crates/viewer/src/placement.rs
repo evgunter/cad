@@ -188,6 +188,7 @@ partial_mirror! {
         Bodies => "a value, never a pose",
         Profile => "a value, never a pose",
         Path => "a value, never a pose",
+        Axis2 => "a line of a profile, never a 3-D pose",
         Face => "a pick, which the pose is read off",
         Edge => "a pick, which the pose is read off",
         Vertex => "a pick, which the pose is read off",
@@ -1757,7 +1758,9 @@ impl SeatReads {
                 pose::PoseDef::Flip { pose } => built(Built::Turned, pose, None),
                 _ => Self::Unsaid,
             },
-            Operand::Name(_) | Operand::Pick { .. } | Operand::Source(_) => Self::Unsaid,
+            Operand::Name(_) | Operand::Pick { .. } | Operand::Source(_) | Operand::Pose2(_) => {
+                Self::Unsaid
+            }
         }
     }
 

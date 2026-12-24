@@ -85,7 +85,7 @@ fn a_revolves_rows_are_its_axis_line_and_its_angle() {
     );
     assert_eq!(
         rows[0].value,
-        Ok(MemberValues::One(SlotValue::Continuous(0.02)))
+        Ok(viewer::Reading::One(SlotValue::Continuous(0.02)))
     );
 }
 
