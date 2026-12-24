@@ -303,6 +303,7 @@ macro_rules! door_at {
                     band(),
                     |c, w, s, b| super::limb2_offset_sup(c, w, s, super::Limb2Locus::Face, b),
                 )
+                .map(drop)
             },
             certify_round: |round, net, image| {
                 let c = <$t as Real>::from_f64;
