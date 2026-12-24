@@ -188,6 +188,8 @@ mod node_rows;
 #[cfg(test)]
 mod rest_rows;
 #[cfg(test)]
+mod rim_rows;
+#[cfg(test)]
 mod side_rows;
 mod sides;
 mod sweep;
@@ -635,11 +637,11 @@ fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
             ..
         },
         Some(pcurve),
-    ) = (b.certificate.tube, b.pcurve_b.as_ref())
+    ) = (b.certificate().tube, b.pcurve_b.as_ref())
     else {
         return None;
     };
-    let mid = geom::mid_param(b.params.0, b.params.1);
+    let mid = geom::mid_param(b.params().0, b.params().1);
     // A node's box is no window of the arc's own: limb 3 holds the arc
     // one there by the node's reading alone.
     let window = crate::ssi::certify::chart_tube(pcurve, (pad_u, pad_v), nodes, layout)?
@@ -982,7 +984,7 @@ fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
         // classification's pinch did before the points were listed.
         crate::ssi::SsiError::CellBudget { .. }
         | crate::ssi::SsiError::ExhaustivenessInconclusive(_) => SectionError::Pinched {
-            predicate: NurbsSectionRead::CriticalUnread.key(),
+            predicate: NurbsSectionRead::CriticalUnread.erased(),
         },
         // An arc's tube enclosure beside a decided point is decided a
         // sliver, or left undecided across the band: the decided point
@@ -993,7 +995,7 @@ fn crossing_refused(e: crate::ssi::SsiError) -> SectionError {
             || e.tube_enclosure_undecided() =>
         {
             SectionError::Pinched {
-                predicate: SectionLimbRead::TubeTransversality.key(),
+                predicate: SectionLimbRead::TubeTransversality.erased(),
             }
         }
         other => super::whole_reading_refused(other),
@@ -1066,7 +1068,7 @@ pub(super) fn loop_free(
             cut_ends: None,
         });
         verdicts.push(super::ZeroVerdict {
-            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.key()),
+            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.erased()),
             margin: c.margin,
         });
     }
@@ -1213,7 +1215,7 @@ fn listed(
         .any(|f| f.width.is_nan() || f.width > band.zero())
     {
         return Err(SectionError::Pinched {
-            predicate: NurbsSectionRead::NodeBox.key(),
+            predicate: NurbsSectionRead::NodeBox.erased(),
         });
     }
     let nodes: Vec<SectionNode<f64>> = frames
@@ -1255,7 +1257,7 @@ fn listed(
                             .get(n)
                             .zip(at_node.get_mut(n))
                             .ok_or(SectionError::Pinched {
-                                predicate: NurbsSectionRead::NodeRay.key(),
+                                predicate: NurbsSectionRead::NodeRay.erased(),
                             })?;
                     let ray = ray_at(&b, pose.net(), (e, node), extent, band)?;
                     list.push((read.len(), e == 0, ray));
@@ -1291,7 +1293,7 @@ fn listed(
         for &(k, start, ray) in ends {
             if claimed[ray] {
                 return Err(SectionError::Pinched {
-                    predicate: NurbsSectionRead::NodeRay.key(),
+                    predicate: NurbsSectionRead::NodeRay.erased(),
                 });
             }
             claimed[ray] = true;
@@ -1311,7 +1313,7 @@ fn listed(
         }
         if claimed != [true; 4] {
             return Err(SectionError::Pinched {
-                predicate: NurbsSectionRead::NodeRay.key(),
+                predicate: NurbsSectionRead::NodeRay.erased(),
             });
         }
     }
@@ -1375,7 +1377,7 @@ fn listed(
     let verdicts = decided
         .iter()
         .map(|c| super::ZeroVerdict {
-            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.key()),
+            decision: super::SectionDecision::Tangency(NurbsSectionRead::CriticalValue.erased()),
             margin: c.margin,
         })
         .collect();
@@ -1412,7 +1414,7 @@ fn ray_at(
     band: Band,
 ) -> Result<usize, SectionError> {
     let pinched = || SectionError::Pinched {
-        predicate: NurbsSectionRead::NodeRay.key(),
+        predicate: NurbsSectionRead::NodeRay.erased(),
     };
     let last = before_node(b, end)?;
     // A sector is the points on one side of each of two lines, the
@@ -1430,11 +1432,11 @@ fn ray_at(
     };
     // The end tangent, leaving the node.
     let (t, sense) = if end == 0 {
-        (b.params.0, 1.0)
+        (b.params().0, 1.0)
     } else {
-        (b.params.1, -1.0)
+        (b.params().1, -1.0)
     };
-    let tangent = b.carrier.ders1(t).1 * sense;
+    let tangent = b.carrier().ders1(t).1 * sense;
     named_ray(along, tangent, node, extent, band)
 }
 
@@ -1458,7 +1460,7 @@ fn before_node(b: &SsiBranch, end: usize) -> Result<UvRect, SectionError> {
             ..
         },
         Some(pcurve),
-    ) = (b.certificate.tube, b.pcurve_b.as_ref())
+    ) = (b.certificate().tube, b.pcurve_b.as_ref())
     else {
         return Err(unread(
             "an arc to a node holds no chart tube on the wall's pcurve",
@@ -1507,7 +1509,7 @@ pub(super) fn named_ray(
     band: Band,
 ) -> Result<usize, SectionError> {
     let pinched = || SectionError::Pinched {
-        predicate: NurbsSectionRead::NodeRay.key(),
+        predicate: NurbsSectionRead::NodeRay.erased(),
     };
     let rays = node.rays();
     let lead = |i: usize, j: usize| along(rays[i] - rays[j]);
@@ -1601,7 +1603,7 @@ mod tests {
             cause: cause(predicate),
         };
         let pinched = SectionError::Pinched {
-            predicate: crate::ssi::certify::SectionLimbRead::TubeTransversality.key(),
+            predicate: crate::ssi::certify::SectionLimbRead::TubeTransversality.erased(),
         };
         let sliver = SsiError::TubeStraddles {
             verdict: Refused::of(
@@ -1617,8 +1619,8 @@ mod tests {
         };
         assert_eq!(crossing_refused(sliver), pinched);
         for predicate in [
-            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.key(),
-            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.key(),
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased(),
+            crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
         ] {
             assert_eq!(
                 crossing_refused(escalated(predicate)),
@@ -1626,7 +1628,7 @@ mod tests {
                 "{predicate}"
             );
         }
-        let in_band = crate::ssi::certify::SectionLimbRead::TubeTransversality.key();
+        let in_band = crate::ssi::certify::SectionLimbRead::TubeTransversality.erased();
         assert_eq!(
             crossing_refused(escalated(in_band)),
             SectionError::Escalated(cause(in_band))

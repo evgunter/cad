@@ -1,11 +1,11 @@
 ---
 id: three-readers-of-one-point-along-a-carrier
 kind: issue
-title: Three readers decide whether points are one point, each its own way, and splitting/order.rs keeps the sub-ε chain residual the carrier cluster now escalates
+title: splitting/order.rs sorts a chain of sub-eps gaps by insertion order where the chain as a whole is in band
 status: open
 opened: 2026-10-15
 priority: P3
-cost: M
+cost: E
 ---
 
 Found by PR 5188's review (style Q1 and Q4).
@@ -37,3 +37,7 @@ The curve-pair reader (PR 5154) replaced `carrier_cross`'s candidate search with
 The other two readers in the table are untouched.
 
 Moved from TWICE to HONEONE on 2026-11-20, by `git mv`, when TWICE merged into HONEONE: TWICE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEONE carries.
+
+## What remains (2026-12-24, tracker clean-up)
+
+`carrier_cross`'s reader is gone. What is left to do is the residual that `crates/topo/src/splitting/order.rs` `sort_along` still discloses in its docs (`coincident_runs` replaced `group_coincident`): a chain of Zero gaps whose span is in band sorts in an order that is not a function of the positions alone. `vtxfac::ring_groups` joins through a chain on purpose and is not a defect.

@@ -19,6 +19,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{RoleSeg, StableName};
+use pncad::select::{Level, ReadIn};
 
 use super::{
     Current, DocSession, OpOutcome, PlaceTarget, Refusal, Relation, SessionOp, Takeover, retarget,
@@ -507,7 +508,10 @@ impl Bench {
         let minted = doc
             .node_space(placement)
             .and_then(|space| doc.operation_of(space))
-            .filter(|&space| doc.node(space).is_some_and(crate::graph::is_new_space))
+            .filter(|&space| {
+                doc.node(space)
+                    .is_some_and(pncad::document::Node::is_new_space)
+            })
             .filter(|_| self.minted.contains(&placement));
         retarget(run, placement, &PlaceTarget::space(VarId::WORLD)).map_err(refused)?;
         let emptied = minted.filter(|&id| {
@@ -726,7 +730,7 @@ impl Bench {
         Some(
             if super::target_change_held(doc, placement, PlaceTarget::NewSpace).is_err() {
                 "Its own mates or values read the world, so it cannot leave alone: edit the placement \
-                 and strike or re-pick them first"
+                 and remove or re-pick them first"
             } else if doc
                 .output(placement, 0)
                 .is_some_and(|copy| world::product_read_of(doc, copy).is_some())
@@ -734,7 +738,7 @@ impl Bench {
                 "The product reads it, so take it out of the product first, then give it a space \
                  of its own"
             } else {
-                "Another body reads it where it stands: strike or re-pick what reads it first"
+                "Another body reads it where it stands: remove or re-pick what reads it first"
             },
         )
     }
@@ -1348,18 +1352,35 @@ fn piece_picked(
         VarDef::Select(select) => select
             .names
             .iter()
-            .any(|name| of_a_piece(name, lists, is_it))
+            .any(|name| of_a_piece(doc.read_in(select.body.read), name, lists, is_it))
             .then_some(var),
         _ => None,
     })
 }
 
 /// Whether `name` is an entity of a piece one of the `⊔`s `lists` holds by
-/// a read `is_it` answers to, under whatever `⊔` lists that one.
-fn of_a_piece(name: &StableName, lists: &[RecipeNodeId], is_it: &dyn Fn(VarId) -> bool) -> bool {
+/// a read `is_it` answers to, under whatever `⊔` lists that one. `read` is
+/// where the name is read: a part's own `⊔`, brought in by an instance's
+/// copy, is none of this document's.
+fn of_a_piece(
+    read: ReadIn<'_, ProfileProgram>,
+    name: &StableName,
+    lists: &[RecipeNodeId],
+    is_it: &dyn Fn(VarId) -> bool,
+) -> bool {
+    if read.parts(name) {
+        return false;
+    }
     let list = lists.contains(&name.node);
     name.path.iter().any(|seg| match seg {
-        RoleSeg::From { read, of } => (list && is_it(*read)) || of_a_piece(of, lists, is_it),
+        RoleSeg::From { read: member, of } => {
+            let within = read.within(Level {
+                at: name.node,
+                read: Some(*member),
+                name: of,
+            });
+            (list && is_it(*member)) || of_a_piece(within, of, lists, is_it)
+        }
         _ => false,
     })
 }

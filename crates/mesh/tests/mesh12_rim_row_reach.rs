@@ -288,7 +288,7 @@ fn the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap() {
                     matches!(
                         &door,
                         Err(PropsError::Escalated { cause, .. })
-                            if cause.predicate == Some(geom_brep::RimRead::Side.key())
+                            if cause.predicate == Some(geom_brep::RimRead::Side.erased())
                     ),
                     "the gap is undecidable at the door too: {door:?}"
                 );
@@ -296,7 +296,7 @@ fn the_shape_door_admits_the_rim_only_cap_and_the_flux_lane_reads_the_gap() {
                     matches!(
                         &flux,
                         Err(PropsError::Escalated { cause, .. })
-                            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopClosed.key())
+                            if cause.predicate == Some(geom_brep::SphereFaceRead::LoopClosed.erased())
                     ),
                     "{flux:?}"
                 );

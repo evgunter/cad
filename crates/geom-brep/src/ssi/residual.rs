@@ -5,7 +5,7 @@
 //! rectangle (C5).
 //!
 //! The forms are the curve × face table's
-//! ([`geom_core::spline::compose::CanonicalSurface`]): `z`,
+//! ([`geom_core::canonical_form::CanonicalSurface`]): `z`,
 //! `x² + y² − R²`, `cos²α·(x² + y²) − sin²α·z²`, `x² + y² + z² − r²` and
 //! `(x² + y² + z² + R² − r²)² − 4R²(x² + y²)`, in metres, metres² three
 //! times and metres⁴. The plane's divisor is 1: its form is the
@@ -26,7 +26,7 @@
 //!   only where `R > r`, which [`ImplicitForm::of`] decides of the operand
 //!   before anything reads it. On the cone it is `ρ cos α + |z| sin α`,
 //!   zero at the apex alone, so the ceiling there is the lesser of that
-//!   quotient and `√|f|` ([`Meters::apex_root`]).
+//!   quotient and `√|f|` ([`Meters::certified`]).
 //!
 //! **The cone's zero set is the double cone**, both nappes through the
 //! apex, as every section of carriers reads it (C5). Its form is a
@@ -41,10 +41,10 @@
 //! `‖∇f‖` over the region it is read on ([`ImplicitForm::gradient_sup`]).
 
 use geom::{Surface, SurfaceKind};
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::Magnitude;
-use geom_core::spline::compose::CanonicalSurface;
 use geom_core::{Band, Bounds, Ends, Indeterminate, Interval, Margin, Point3, Vec3};
 
 use super::enclose::Box3;
@@ -288,6 +288,18 @@ impl ImplicitForm {
             centre: [self.origin.x, self.origin.y, self.origin.z],
             axis,
         })
+    }
+
+    /// **What a reading over the window `w` seats the wall by**
+    /// ([`super::enclose::NurbsBoxes::seated_at`]), the one home of that
+    /// choice: a reading over a box is taken in the seat of what
+    /// [`Self::turns_with`] names, and a reading at a point in the world's
+    /// frame. A seat tightens a box that sits askew to the axes. A point
+    /// has no box to tighten, so the seat's turn would only add its
+    /// rounding, which a Newton step to a node can carry past ε.
+    pub(crate) fn seated_over(&self, w: super::enclose::UvWindow) -> Option<Turns> {
+        let point = w.u.start() == w.u.end() && w.v.start() == w.v.end();
+        self.turns_with().filter(|_| !point)
     }
 
     /// **This partner written in `seat`**, a frame that stands on what

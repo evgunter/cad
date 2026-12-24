@@ -54,8 +54,8 @@ pub use crate::authoring::{p2, p3, polygon, real, v2, v3, validated};
 //
 // Every kernel verb derives its band from `Band::linear(tol)` at its
 // own entry (the paragraph above), which is `Band::new(ε, K·ε)`.
-// `Tol`'s invariant is ε finite and at least `EPS_MIN` and K finite
-// and greater than one, so `Band::new`'s `zero` check cannot fire —
+// `Tol`'s invariant is `geom_core::tolerance::admissible`: ε finite and
+// positive, K finite, so `Band::new`'s `zero` check cannot fire —
 // the only `InvalidValue` reachable from a prelude door is
 // `field: Escalate`, the K·ε overflow residue that `Band::linear`'s
 // own docs call unreachable for any physically meaningful tolerance.
@@ -151,7 +151,7 @@ pub use crate::authoring::{p2, p3, polygon, real, v2, v3, validated};
 // with no consumer, which is what a curated list does not publish.
 pub use geom_core::{
     Affine3, Band, BandError, Indeterminate, MarginDiag, MarginKind, Mat3, Point2, Point3, Real,
-    RigidMotion, Tol, Tolerance, Vec2, Vec3,
+    RigidMotion, Tol, Tolerance, Vec2, Vec3, decisions,
 };
 // The D6 quantity layer: value types, unit constants
 // (`25.0 * MM`), and the display formatter. NAME DISCIPLINE: this
@@ -601,7 +601,7 @@ pub use topo::{
 // spellable from this list, save `ContactContradicted`'s verdict and
 // `MaterialOnBothSides`'s ruling (`topo::ContactVerdict`,
 // `topo::TangentRuling`, filed:
-// `work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md`).
+// `work/bind/payload-rungs-behind-struct-payloads.md`).
 //
 // All four cross to Python as well, and this list is what made that
 // spellable. `ValidationError.findings` carries one word per failure —
@@ -631,12 +631,14 @@ pub use topo::{
 // `SettleVerdict` what `Stop::Settled` says a deciding predicate
 // decided; each is the one name in Rust and Python (Python's
 // `MassMeasurement.verdict` is a `SettleVerdict`, spelled as its words).
+// `HoldsAt` is what a claim the model does not determine would hold at,
+// carried with the refusal that names it.
 // `ShellRole` is a sign's verdict, carried with its carrier, and
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    Budget, MassMeasurement, MassProperties, MassPropsError, Question, Settle, SettleVerdict,
-    ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
+    Budget, HoldsAt, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
+    SettleVerdict, ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 
 // --- 7. Tessellation and export -------------------------------

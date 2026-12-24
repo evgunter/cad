@@ -53,6 +53,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+mod beside;
 pub mod on_surface;
 mod polish;
 pub mod pose;
@@ -60,6 +61,7 @@ pub mod span;
 mod tangent;
 mod walk;
 
+pub use beside::{BesideRead, apart_past_ends};
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
@@ -67,8 +69,8 @@ pub use pose::PairWindowRead;
 pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::SpanRead;
 pub use span::{
-    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
-    place_nearest,
+    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
+    SpanRefusal, place_nearest,
 };
 pub use walk::PairWalkRead;
 
@@ -81,9 +83,9 @@ use crate::roots::{RootRefusal, Unsettled};
 /// Whether `predicate` is decided by the curve-pair reader: a name of a
 /// family declared in this module or under it.
 #[must_use]
-pub fn decided_by_curve_pair(predicate: &str) -> bool {
-    fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
-        D::of_key(predicate).is_some()
+pub fn decided_by_curve_pair(predicate: geom_core::Predicate) -> bool {
+    fn of<D: geom_core::decision::Decision>(predicate: geom_core::Predicate) -> bool {
+        D::of(predicate).is_some()
     }
     [
         of::<MeetRead>,
@@ -93,6 +95,7 @@ pub fn decided_by_curve_pair(predicate: &str) -> bool {
         of::<PolishRead>,
         of::<PairWalkRead>,
         of::<OnSurfaceRead>,
+        of::<BesideRead>,
     ]
     .iter()
     .any(|decided| decided(predicate))
@@ -704,6 +707,24 @@ fn ring<T: Decide>(
     open.map_or(Ring::Out, Ring::Open)
 }
 
+/// **Whether `point` is ringed by a meeting at `found`** ([`Ring`]): an
+/// open ring is taken for a closed one, its distances standing
+/// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
+pub(crate) fn ringed_by<T: Decide>(
+    found: impl IntoIterator<Item = Point3<T>>,
+    point: Point3<T>,
+    band: Band,
+) -> bool {
+    match ring(found, point, band) {
+        Ring::Out => false,
+        Ring::In => true,
+        Ring::Open(open) => {
+            let _ = open.stands();
+            true
+        }
+    }
+}
+
 /// The points of `found`.
 fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = Point3<T>> + '_ {
     found.iter().map(|m| m.point)
@@ -1220,7 +1241,7 @@ fn window_off<T: geom::StoresFoot>(
         (_, _, Some(diag)) | (Err(diag), _, None) | (Ok(_), Err(diag), None) => diag,
         (Ok(_), Ok(_), None) => {
             return Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: MeetRead::WindowContact.key(),
+                row: MeetRead::WindowContact.erased(),
             }));
         }
     }))
@@ -1556,6 +1577,8 @@ pub(crate) mod far_graze_rows;
 mod found_meeting_rows;
 #[cfg(test)]
 mod ladder_rows;
+#[cfg(test)]
+mod leaning_pair_rows;
 #[cfg(test)]
 mod lever_rows;
 #[cfg(test)]
