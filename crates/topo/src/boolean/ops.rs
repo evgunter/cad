@@ -2601,10 +2601,9 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     read
 }
 
-/// [`pair_verdict`] by the two surfaces' section. Where that is the
-/// march's to list, `clears` is asked first whether the two faces' own
-/// reading clears the pair, and the march is run only where it does not:
-/// the section is then left unmarched, for the caller to answer.
+/// [`pair_verdict`] by the two surfaces' section, `clears` whether the two
+/// faces' own reading clears the pair, asked before a march
+/// ([`super::section_cert::unless_cleared`]).
 ///
 /// # Errors
 ///
@@ -2660,16 +2659,15 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             })
         }
         Some(held) => of_pair_section(held, band, |_| {
-            if clears() {
-                return super::section_cert::Section::Unmarched;
-            }
-            match sections.carried((a, fa.face), (b, fb.face)) {
-                Some(Ok(carried)) => of_carried(Ok(carried)),
-                Some(Err(Uncarried::Carry(e))) => of_carried(Err(e)),
-                Some(Err(Uncarried::Section(_) | Uncarried::Component)) | None => {
-                    super::section_cert::Section::Unmarched
+            super::section_cert::unless_cleared(clears, || {
+                match sections.carried((a, fa.face), (b, fb.face)) {
+                    Some(Ok(carried)) => of_carried(Ok(carried)),
+                    Some(Err(Uncarried::Carry(e))) => of_carried(Err(e)),
+                    Some(Err(Uncarried::Section(_) | Uncarried::Component)) | None => {
+                        super::section_cert::Section::Unmarched
+                    }
                 }
-            }
+            })
         }),
         None => classify_known(
             &fa.surface,

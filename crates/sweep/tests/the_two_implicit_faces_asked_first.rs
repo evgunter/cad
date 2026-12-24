@@ -10,10 +10,10 @@ use core::f64::consts::PI;
 
 use crate::common::oracles::volume_slack;
 use geom::SurfaceKind;
-use geom_core::{Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{finished, revolved_about_y, tube_frame};
 use sweep::{Revolution, TubeWindow, tube_along_arc};
-use topo::Body;
+use topo::{Body, BooleanError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -143,5 +143,143 @@ fn bends_and_a_pipe_on_one_rim_build() {
             "{what}: volume {} against {want}",
             m.volume
         );
+    }
+}
+
+/// `body` turned by `angle` about the line through the origin along `axis`,
+/// and moved by `by`.
+fn moved(body: &Body<f64>, (axis, angle): (Vec3<f64>, f64), by: Vec3<f64>) -> Body<f64> {
+    let to = Affine3::translation(by) * Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+    topo::transform_rigid(body, &geom_core::test_support::rigid(&to, tol())).expect("it moves")
+}
+
+/// A solid turned about `y`: its profile's corners after the axis's lower
+/// point, each with the bulge toward the next.
+fn turned(profile: &[(f64, f64, f64)]) -> Body<f64> {
+    let on = |&(x, y, bulge): &(f64, f64, f64)| (Point2::new(x, y), bulge);
+    revolved_about_y(profile.iter().map(on).collect(), Revolution::Full, tol())
+}
+
+/// A rod of radius `r` about `y`, `half` a length to either side.
+fn rod(r: f64, half: f64) -> Body<f64> {
+    turned(&[
+        (0.0, -half, 0.0),
+        (r, -half, 0.0),
+        (r, half, 0.0),
+        (0.0, half, 0.0),
+    ])
+}
+
+/// What the interior-loop guard reads of the two bodies' curved faces.
+fn curved(a: &Body<f64>, b: &Body<f64>) -> Vec<String> {
+    let (a, b) = (
+        finished("A", a.clone(), tol()),
+        finished("B", b.clone(), tol()),
+    );
+    let flat = |body: &Body<f64>, face| {
+        body.face_surface(face).expect("a face").kind() == SurfaceKind::Plane
+    };
+    topo::test_support::no_event_section_report(&a, &b, tol())
+        .expect("the section pass reads every pair")
+        .into_iter()
+        .filter(|(f, g, _)| !flat(&a, *f) && !flat(&b, *g))
+        .map(|(_, _, verdict)| verdict)
+        .collect()
+}
+
+/// **Two walls that touch inside both faces, to within the band, refuse
+/// every op by name.** A ball resting in a hollow of a rod's wall from
+/// within, and a thinner rod laid across it from without, each touching at
+/// one point off every edge, exactly or a third of ε short or deep. No edge
+/// crosses a face, so the no-crossings path's extent scan is all that reads
+/// the contact.
+#[test]
+fn a_contact_inside_both_faces_refuses_by_name() {
+    let eps = tol().eps();
+    let wall = rod(2.0, 2.0);
+    let ball = turned(&[(0.0, -0.5, 1.0), (0.0, 0.5, 0.0)]);
+    // Off the seam of the wall, which stands on the plane `z = 0`.
+    let out = Vec3::new(0.6, 0.0, 0.8);
+    for gap in [0.0, eps / 3.0, -eps / 3.0] {
+        for (what, other) in [
+            ("a ball within", moved(&ball, (out, 0.4), out * (1.5 - gap))),
+            (
+                "a rod across",
+                moved(&rod(0.5, 1.0), (out, 0.6), out * (2.5 + gap)),
+            ),
+        ] {
+            let (a, b) = (
+                finished("the wall", wall.clone(), tol()),
+                finished(what, other, tol()),
+            );
+            for (op, r) in [
+                ("∪", topo::union(&a, &b, tol())),
+                ("∩", topo::intersect(&a, &b, tol())),
+                ("A ∖ B", topo::subtract(&a, &b, tol())),
+                ("B ∖ A", topo::subtract(&b, &a, tol())),
+            ] {
+                assert!(
+                    matches!(&r, Err(BooleanError::FallbackExtentUnsupported { what, .. })
+                        if what.contains("tangent")),
+                    "{what}, {gap:e} off, {op}: {r:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A loop round a pole or an apex, or through it, is not cleared**, read
+/// off bodies whose faces hold one: a ball's cap and a cone's tip, each
+/// against a rod or a ball whose section with it is one loop inside both, in either
+/// order. A rod's loop at the pole is certified, so the two faces are not
+/// asked; the ball through the apex reads as a touch there, and the faces,
+/// asked, do not clear it. Round the apex the loop winds the cone, so it
+/// crosses the cone's seam, an edge, and clears as that.
+#[test]
+fn a_loop_at_a_pole_or_an_apex_is_not_cleared() {
+    let half = 0.75_f64.sqrt();
+    let cap = turned(&[
+        (0.0, 0.5, 0.0),
+        (half, 0.5, (PI / 12.0).tan()),
+        (0.0, 1.0, 0.0),
+    ]);
+    let tip = turned(&[(0.0, 0.0, 0.0), (0.5, 1.0, 0.0), (0.0, 1.0, 0.0)]);
+    let ball = |r: f64| turned(&[(0.0, -r, 1.0), (0.0, r, 0.0)]);
+    let x = Vec3::unit_x();
+    // Along `x`, its seam away from the cap.
+    let across = |by| moved(&rod(0.3, 1.0), (Vec3::unit_z(), -0.5 * PI), by);
+    for (what, a, b, reads) in [
+        (
+            "a rod across the pole",
+            &cap,
+            across(Vec3::new(0.0, 1.25, 0.05)),
+            "Err(Loop)",
+        ),
+        (
+            "a rod's loop through the pole",
+            &cap,
+            across(Vec3::new(0.0, 1.0 + 0.08_f64.sqrt(), 0.1)),
+            "Err(Loop)",
+        ),
+        (
+            "a ball round the apex",
+            &tip,
+            moved(&ball(0.3), (x, 1.0), Vec3::new(0.05, 0.0, 0.0)),
+            "Ok([Essential(",
+        ),
+        (
+            "a ball through the apex",
+            &tip,
+            moved(&ball(0.26_f64.sqrt()), (x, 1.0), Vec3::new(-0.5, 0.1, 0.0)),
+            "Err(Tangent(",
+        ),
+    ] {
+        for (a, b) in [(a, &b), (&b, a)] {
+            let read = curved(a, b);
+            assert!(
+                !read.is_empty() && read.iter().all(|v| v.starts_with(reads)),
+                "{what}: {read:?}"
+            );
+        }
     }
 }

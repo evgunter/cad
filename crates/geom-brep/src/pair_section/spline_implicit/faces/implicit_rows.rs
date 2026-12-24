@@ -9,6 +9,9 @@ use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::implicit_fuzz::{Face, cleared, moved, traced, upright};
 use super::patch::Patch;
+use super::{FaceEnds, FacesDeclined, FacesRead, read_implicit};
+use crate::ssi::boundary::ChartEnd;
+use crate::ssi::{ChartAxis, ChartSide};
 
 pub(super) fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -281,6 +284,10 @@ fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
         face(surface, round, along)
     };
     let ring = face(torus(upright(), 1.0, 0.3), round, round);
+    let cap = Face {
+        along: (0.5, 1.0),
+        ..ball(upright(), 1.0)
+    };
     for (what, a, b) in [
         (
             "a post along a ball's axis",
@@ -291,6 +298,21 @@ fn a_loop_across_a_seam_a_pole_or_an_apex_declines() {
             "a post across a ball's pole",
             post(frame([0.1, 0.0, 0.0], z, x), 0.1, 2.0),
             ball(upright(), 1.0),
+        ),
+        (
+            "a post round a cap's pole",
+            post(frame([0.1, 0.0, 0.0], z, x), 0.2, 2.0),
+            cap.clone(),
+        ),
+        (
+            "a rod's loop through a cap's pole",
+            post(frame([-0.1, 0.0, 1.0 + 0.08_f64.sqrt()], y, z), 0.3, 0.6),
+            cap,
+        ),
+        (
+            "a cone's tip inside a ball",
+            cone((0.0, 0.6)),
+            ball(frame([0.0, 0.1, -0.1], x, y), 0.4),
         ),
         (
             "a post through a ball off its poles",
@@ -380,7 +402,7 @@ fn two_walls_tangent_along_their_rim_decline() {
 }
 
 /// **A patch stands on its surface to within what it says, over the whole
-/// of the face and ε past its ends**, for each kind, on arcs up to a whole
+/// of the face and the band past its ends**, for each kind, on arcs up to a whole
 /// turn.
 #[test]
 fn a_patch_holds_its_face_and_stands_on_the_surface() {
@@ -420,12 +442,95 @@ fn a_patch_holds_its_face_and_stands_on_the_surface() {
         for (v, end) in [(0.0, f.along.0), (1.0, f.along.1)] {
             let p = patch.wall.eval(0.0, v);
             let past = (p - f.at(f.turn.0, end)).norm();
-            assert!(past < 3.0 * eps, "{name}: {past:e} past an end");
+            assert!(
+                past < 3.0 * band().escalate(),
+                "{name}: {past:e} past an end"
+            );
             if !matches!(f.surface, Surface::Torus { .. }) {
                 let height = (p - f.frame().origin()).dot(f.frame().axis());
                 let beyond = if v == 0.0 { end - height } else { height - end };
-                assert!(beyond > 0.9 * eps, "{name}: {beyond:e} past an end");
+                assert!(
+                    beyond > 0.9 * band().escalate(),
+                    "{name}: {beyond:e} past an end"
+                );
             }
+        }
+    }
+}
+
+/// **A torus partner's edges and the angles that hold it stand together**:
+/// a pair that clears clears still where the face is held ε past its edges'
+/// images, and declines where it is held well past the band, or where the
+/// images pass what holds the face.
+#[test]
+fn a_ring_held_far_past_its_edges_declines() {
+    let zero = band().zero_width().get();
+    // The blend is the wall, and the loop's outer half its partner.
+    let [blend, wall] = the_bottles((0.0, PI));
+    let held = |metres: f64| {
+        let mut read = wall.read();
+        let FaceEnds::Ring { holds, .. } = &mut read.ends else {
+            panic!("a torus's ends");
+        };
+        holds.tube.0 -= metres / 0.275;
+        holds.tube.1 += metres / 0.275;
+        read
+    };
+    let blend_face = blend.read();
+    // The loop's wall is no wall here, so the blend alone can clear.
+    let of = |metres: f64| {
+        let mut partner = held(metres);
+        partner.chart.turn = (0.0, f64::NAN);
+        read_implicit(
+            [(&blend.surface, &blend_face), (&wall.surface, &partner)],
+            band(),
+        )
+    };
+    assert!(matches!(of(0.0), FacesRead::Clear(_)));
+    assert!(matches!(of(zero), FacesRead::Clear(_)));
+    for metres in [100.0 * zero, -zero] {
+        assert_eq!(
+            of(metres),
+            FacesRead::Declined(FacesDeclined::Unread),
+            "{metres:e} past the edges"
+        );
+    }
+}
+
+/// **A side within the band of a pole or an apex is no edge of the face**:
+/// a face's heights are rounded where it stands, so one that holds the pole
+/// can be held to a little short of it, on either side of a cone's apex. One
+/// that ends well short of it ends at an edge. Red with the patch longer by
+/// ε alone, which holds less rounding than the band admits.
+#[test]
+fn a_face_held_a_rounding_short_of_a_pole_reaches_it() {
+    let (zero, outer) = (band().zero_width().get(), band().escalate());
+    let ball = Surface::Sphere {
+        frame: upright(),
+        radius: radius(1.0),
+    };
+    let cone = Surface::Cone {
+        frame: upright(),
+        half_angle: HalfAngle::new(0.5).unwrap(),
+    };
+    let sides = [ChartEnd::Low, ChartEnd::High].map(|end| ChartSide {
+        fixed: ChartAxis::V,
+        end,
+    });
+    for (short, edge) in [(0.0, false), (zero * 2.0, false), (outer * 2.0, true)] {
+        for (what, surface, along, bounds) in [
+            ("a cap", &ball, (0.5, 1.0 - short), [true, edge]),
+            ("a cap below", &ball, (short - 1.0, 0.5), [edge, true]),
+            ("a tip", &cone, (short, 1.0), [edge, true]),
+            ("a tip below", &cone, (-1.0, -short), [true, edge]),
+        ] {
+            let chart = face(surface.clone(), (0.0, TAU), along).read().chart;
+            let patch = Patch::of(surface, &chart, band()).expect("it reads");
+            assert_eq!(
+                sides.map(|side| patch.bounds(side)),
+                bounds,
+                "{what}, {short:e} short"
+            );
         }
     }
 }

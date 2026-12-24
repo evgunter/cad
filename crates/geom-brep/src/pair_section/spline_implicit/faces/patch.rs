@@ -44,10 +44,13 @@ pub(super) struct Patch {
     pub(super) off: f64,
     /// Whether each side of its rectangle bounds the face, so that no loop
     /// inside the face reaches it: `[about the axis, along the meridian]`,
-    /// each `[low, high]`. A pole or an apex is no such side, though no
-    /// reading has turned on it: a loop through one runs along a meridian
-    /// there, where the turn about the axis moves no point, so a cell
-    /// beside it is not regular and the sweep has declined.
+    /// each `[low, high]`. A pole or an apex is no such side. No reading
+    /// turns on that, so no row can tell it from a side that bounds: a loop
+    /// round one crosses the seam, where the face is held a whole turn, and
+    /// a loop through one runs along a meridian there, so that neither the
+    /// turn, which moves no point there, nor the meridian leaves the
+    /// partner, the cell that holds the place is not regular, and the sweep
+    /// has declined.
     bounds: [[bool; 2]; 2],
 }
 
@@ -114,12 +117,17 @@ fn segment(a: [Interval; 2], b: [Interval; 2]) -> Net {
 }
 
 impl Patch {
-    /// The patch of `surface` over `chart`, the band's zero longer along the
-    /// meridian at each end the surface goes on past. `None` for a plane, a
+    /// The patch of `surface` over `chart`, the band's outer width longer
+    /// along the meridian at each end the surface goes on past. A face's
+    /// heights are rounded where it stands, and no tolerance is admitted
+    /// whose band does not hold the rounding of the session box's farthest
+    /// coordinates (`geom_core::tolerance::ADMISSION_FLOOR`), so the patch holds the face,
+    /// and one that comes within the band of a pole or an apex is read as
+    /// holding it. `None` for a plane, a
     /// spindle and a spline, for a cone's face on both its nappes, and for a
     /// rectangle that is not finite.
     pub(super) fn of(surface: &Surface<f64>, chart: &FaceChart<f64>, band: Band) -> Option<Self> {
-        let slack = band.zero_width().get();
+        let slack = band.escalate();
         let finite = |(a, b): (f64, f64)| a.is_finite() && b.is_finite() && a < b;
         if !finite(chart.turn) || !finite(chart.along) {
             return None;

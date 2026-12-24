@@ -41,6 +41,13 @@ The ends it does not read:
 - **the wall face's own outline** inside its chart: the whole rectangle is
   read, so a loop or a graze in a trimmed-off part of it declines.
 
+A graze that is past an end which it does read can refuse too:
+
+- **where a critical point cannot be joined to the wall's boundary**
+  (`FacesDeclined::Enclosed`), as in two donuts
+  (`work/secttorus/`, their placement 1);
+- **where the work budget ends** (`FacesDeclined::Budget`).
+
 A scalar other than `f64` runs no such stage (`SsiLaneOf::faces`).
 
 ## Done when

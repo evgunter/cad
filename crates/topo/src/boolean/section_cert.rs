@@ -824,10 +824,23 @@ pub(crate) fn classify<T: crate::props::AtRestPolicy>(
     )
 }
 
+/// **The faces before a march**: `marched`, but where `cleared` holds. The
+/// two faces then clear the pair already, and its section is left unmarched
+/// for the caller to answer (`ops::pair_verdict`).
+pub(super) fn unless_cleared<T: Real>(
+    cleared: &dyn Fn() -> bool,
+    marched: impl FnOnce() -> Section<T>,
+) -> Section<T> {
+    if cleared() {
+        Section::Unmarched
+    } else {
+        marched()
+    }
+}
+
 /// [`classify`] with what the boolean knows of a spline pair handed in
 /// (`known`, read by the spline pair's arm alone), and `cleared`, asked
-/// before an implicit pair is marched: where it holds, the pair is cleared
-/// already and its section is left unmarched.
+/// before an implicit pair is marched ([`unless_cleared`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
     f: &geom::Surface<T>,
@@ -841,10 +854,7 @@ pub(crate) fn classify_known<T: crate::props::AtRestPolicy>(
 ) -> Section<T> {
     use geom::Surface as S;
     let marched = move |s: &geom_brep::PairSection<T>| {
-        if cleared() {
-            return Section::Unmarched;
-        }
-        of_carried(s.carry(lane, band).as_ref())
+        unless_cleared(cleared, || of_carried(s.carry(lane, band).as_ref()))
     };
     match (f, g) {
         // Served, its coaxial pose read here on the value's pose.
