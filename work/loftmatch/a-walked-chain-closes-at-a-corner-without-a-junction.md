@@ -37,3 +37,5 @@ and predicate 6 judges it there. Add a test through
 `test_support::walked_links` on rewired links and through the door on
 the cube.
 
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
