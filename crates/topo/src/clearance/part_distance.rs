@@ -674,10 +674,13 @@ mod feet_log {
         let (a, b) = t?;
         let of = |k: u32| {
             let u = a + (b - a) * f64::from(k) / 8.0;
-            let p = stretch_of(at, Some((u, u)))?.mid;
+            let PartAt::Edge(edge) = at else { return None };
+            let p = edge.carrier().eval(Interval::from_bounds(u, u));
             piece_farthest_from_carrier(w.surface, &NearPiece::Point(p))
         };
-        Some((far, (0..=8).filter_map(of).fold(0.0, f64::max)))
+        let read: Vec<f64> = (0..=8).filter_map(of).collect();
+        // A sample that did not read is no distance.
+        Some((far, if read.len() == 9 { read.into_iter().fold(0.0, f64::max) } else { f64::NAN }))
     }
     pub(super) fn cleared(at: &PartAt<'_, Interval>, t: Option<(f64, f64)>, w: &FaceRead<'_>, by: ClearedBy) {
         with(|l| {
@@ -1986,10 +1989,22 @@ pub(super) fn within_band_from(
 ) -> Within {
     let mut feet = Feet::on(carrier, w.surface, head_level(band));
     let way = Way::along(span, from_end);
+    let clock = std::time::Instant::now();
+    let mut looks = 0u32;
     let guess = leave(feet.rate_at(way.from), way, Window::of(band), |t| {
+        looks += 1;
         feet.apart((w, boundary), t)
     });
-    head_to(guess, &mut feet, way, (w, boundary), region, band)
+    let guessed = clock.elapsed().as_secs_f64();
+    let head = head_to(guess, &mut feet, way, (w, boundary), region, band);
+    if crate::probe_mut("log") {
+        eprintln!(
+            "HEAD guess {guessed:.3}s in {looks} looks, certified {:.3}s, from {:e} way {way:?} guess {guess:?} {head:?}",
+            clock.elapsed().as_secs_f64() - guessed,
+            way.from,
+        );
+    }
+    head
 }
 
 /// **The head certified along `way`, by way of `goal`**
@@ -2018,7 +2033,12 @@ fn head_to(
     // may lie a rounding out of order, and the second is then the first.
     let mut stack = Vec::new();
     let mut from = way.from;
-    for to in course(feet, way, goal, face, region, window) {
+    let clock = std::time::Instant::now();
+    let places = course(feet, way, goal, face, region, window);
+    if crate::probe_mut("log") {
+        eprintln!("COURSE {:.3}s to {places:?}", clock.elapsed().as_secs_f64());
+    }
+    for to in places {
         if (Way { from, ..way }).passes(to) {
             stack.push(Way { from, to });
             from = to;
@@ -2051,6 +2071,9 @@ fn head_to(
         if piece_within(feet, piece, face.0, face.1, region) {
             reached = piece.to;
             continue;
+        }
+        if crate::probe_mut("log") {
+            eprintln!("HEADCUT {piece:?}");
         }
         let length = feet.length_of(piece);
         if gives_up(feet, face, region, rest(reached), length, window) {
