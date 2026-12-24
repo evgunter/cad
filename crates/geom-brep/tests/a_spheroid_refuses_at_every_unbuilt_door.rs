@@ -122,17 +122,18 @@ fn a_true_image_on_a_spheroid_is_refused_for_its_chart() {
     }
 }
 
-/// The edge certificate reads an operand's distance, so it names the
-/// kind it cannot read.
+/// The edge certificate bounds the operand's implicit form along the
+/// carrier, and has no bound of a spheroid's: it names the kind, and does
+/// not call the edge off the surface.
 #[test]
-fn an_edge_on_a_spheroid_is_a_kernel_limit() {
+fn an_edge_on_a_spheroid_has_no_bound() {
     let plane = Surface::Plane { frame: frame() };
     for s in spheroids() {
         let got = geom_brep::analytic_edge_limbs(&equator(), (0.0, 1.0), &s, &plane, band());
         assert!(
             matches!(
                 got,
-                Err(AnalyticRung3Refusal::KernelLimit {
+                Err(AnalyticRung3Refusal::NoOffsetBound {
                     operand: SurfaceKind::Spheroid,
                     ..
                 })
