@@ -1,0 +1,309 @@
+diff --git a/crates/geom-brep/src/props/quad/cover.rs b/crates/geom-brep/src/props/quad/cover.rs
+index 520b6af88b6..5ec2888e4d2 100644
+--- a/crates/geom-brep/src/props/quad/cover.rs
++++ b/crates/geom-brep/src/props/quad/cover.rs
+@@ -39,6 +39,8 @@ use crate::chart_cover::repeated::{NoRepeat, metres_along, repeat_rows, touched}
+ use crate::props::PropsError;
+ use crate::ssi::ChartAxis;
+ 
++pub fn r10576(m: &str) -> bool { std::env::var("R10576").is_ok_and(|x| x == m) }
++
+ fn refuse(what: &'static str) -> PropsError {
+     PropsError::QuadratureUnsupported { what }
+ }
+@@ -129,6 +131,7 @@ fn repeated_u(
+     };
+     // The seam's row holds both laps' own.
+     let hull = |a: Point3<Interval>, b: Point3<Interval>| {
++        if r10576("oneside") { return a; }
+         Point3::new(
+             Interval::hull(a.x, b.x),
+             Interval::hull(a.y, b.y),
+@@ -277,6 +280,7 @@ pub fn face_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
+             return Err("a face beside the seam of a closed spline chart that is one point there");
+         }
+         if !(before || after) {
++            if r10576("noshort") { continue; }
+             window[k] = if from_start {
+                 (start, geom::mid_param(hi, end))
+             } else {
+@@ -297,7 +301,7 @@ pub fn face_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
+             None => bracketed(chart).map_err(what)?,
+         };
+         let (mut over, drift) = repeated_u(&turned(one), laps, (first, last)).map_err(what)?;
+-        if drift > 0.0 {
++        if drift > 0.0 && !r10576("nohold") {
+             over = held_past(&over, drift).ok_or(DEFECT)?;
+         }
+         net = Some(turned(over));
+@@ -903,4 +907,71 @@ mod tests {
+             );
+         }
+     }
++
++    /// r10576: `held_past` against a drift far above rounding.
++    #[test]
++    fn r10576_held() {
++        let base = bracketed(&wall(1.0, 0.0, 1.0)).unwrap();
++        let cells = celled_u(&base, &runs(base.knot_values_u()).unwrap()).unwrap();
++        for d in [1e-3, 1e-5] {
++            for sign in [[1.0, -1.0, 1.0], [-1.0, 1.0, 1.0], [1.0, 1.0, -1.0]] {
++                let k = [0.25 + sign[0] * d, 0.5 + sign[1] * d, 0.75 + sign[2] * d];
++                let kv = [vec![0.0; 3], vec![k[0]; 2], vec![k[1]; 2], vec![k[2]; 2], vec![1.0; 3]].concat();
++                let ku = Knots::from(KnotVector::clamped(kv, 2).unwrap()).map(Interval::point).unwrap();
++                let moved = NurbsSurface::new(ku, cells.knot_values_v().clone(), cells.control().to_vec(), cells.weights().to_vec()).unwrap();
++                let held = held_past(&moved, d).unwrap();
++                let (mut out, mut least) = ([0usize; 6], [f64::INFINITY; 6]);
++                for i in 0..400 { for v in [0.0, 0.13, 0.5, 0.77, 1.0] {
++                    let u = (f64::from(i) + 0.5) / 400.0;
++                    let near = |a: f64, b: f64| (a - b).abs() < 2.0 * d;
++                    if [0.25, 0.5, 0.75].iter().any(|&b| near(u, b)) { continue; }
++                    let (p, q) = (Interval::point(u), Interval::point(v));
++                    let (a, b) = (cells.ders(p, q), held.ders(p, q));
++                    let pa = [a.point - Point3::new(Interval::point(0.0), Interval::point(0.0), Interval::point(0.0)), a.du, a.dv, a.duu, a.duv, a.dvv];
++                    let pb = [b.point - Point3::new(Interval::point(0.0), Interval::point(0.0), Interval::point(0.0)), b.du, b.dv, b.duu, b.duv, b.dvv];
++                    for (n, (x, y)) in pa.iter().zip(&pb).enumerate() {
++                        for (x, y) in [(x.x, y.x), (x.y, y.y), (x.z, y.z)] {
++                            let m = (certified_lo(x) - certified_lo(y)).min(certified_hi(y) - certified_hi(x));
++                            least[n] = least[n].min(m);
++                            if m < 0.0 { out[n] += 1; }
++                        }
++                    }
++                } }
++                println!("R held d {d:e} {sign:?}: outside [S,Su,Sv,Suu,Suv,Svv] {out:?} least margin {least:?}");
++            }
++        }
++    }
++
++    /// r10576: both channels closed, knots that round in both, a gap in each.
++    #[test]
++    fn r10576_both() {
++        let sq = [(1.0, 0.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (1.0, 0.0)];
++        let gap = 0.2 * band().zero();
++        let kn = |p: f64| KnotVector::clamped([vec![0.0; 3], [0.25, 0.5, 0.75].map(|k| k * p).to_vec(), vec![p; 3]].concat(), 2).unwrap();
++        for (p, q) in [(1.1, 0.7), (1.0, 1.1), (1.1, 1.0)] {
++            let mut c = Vec::new();
++            for (i, &(x, y)) in sq.iter().enumerate() { for (j, &(r, z)) in sq.iter().enumerate() {
++                let g = if i == 5 { gap } else { 0.0 } + if j == 5 { gap } else { 0.0 };
++                c.push(Point3::new(x * (3.0 + r) + g, y * (3.0 + r) + g, z + g));
++            } }
++            let chart = NurbsSurface::new(kn(p), kn(q), c, vec![1.0; 36]).unwrap();
++            let s = geom::Surface::Nurbs(std::sync::Arc::new(chart.clone()));
++            for (ru, rv) in [((0.9, 1.3), (-0.2, 0.3)), ((-0.3, 0.1), (0.8, 1.2)), ((0.9, 1.3), (0.0, 0.4)), ((0.0, 0.4), (0.8, 1.2)), ((0.2, 1.2), (0.3, 1.3))] {
++                let f = face_in_cover(&chart, [(ru.0 * p, ru.1 * p), (rv.0 * q, rv.1 * q)], band()).unwrap().unwrap();
++                let net = f.net.expect("net");
++                let (mut worst, mut wide) = (0.0_f64, 0.0_f64);
++                for i in 0..=60 { for j in 0..=60 {
++                    let at = |(a, b): (f64, f64), n: i32| a + (b - a) * f64::from(n) / 60.0;
++                    let (u, v) = (at(f.window[0], i), at(f.window[1], j));
++                    let own = crate::eval_at_in_cover(&s, (u, v), band());
++                    let read = net.eval(Interval::point(u), Interval::point(v));
++                    for (o, r) in [(own.x, read.x), (own.y, read.y), (own.z, read.z)] {
++                        worst = worst.max(certified_lo(r) - o).max(o - certified_hi(r));
++                        wide = wide.max(certified_hi(r) - certified_lo(r));
++                    }
++                } }
++                println!("R both ({p},{q}) {ru:?} {rv:?}: window {:?}, outside by {worst:e}, widest {wide:e} (gap {gap:e})", f.window);
++            }
++        }
++    }
+ }
+diff --git a/crates/geom-brep/src/props/quad/mod.rs b/crates/geom-brep/src/props/quad/mod.rs
+index e560e5ac65c..b2766e51eff 100644
+--- a/crates/geom-brep/src/props/quad/mod.rs
++++ b/crates/geom-brep/src/props/quad/mod.rs
+@@ -80,7 +80,7 @@ mod trimmed;
+ pub use area::boundary_chord_perimeter_lo;
+ 
+ pub use super::trig::trig_at_limit;
+-pub use cover::{FaceInCover, face_in_cover, trim_in_cover};
++pub use cover::{FaceInCover, r10576, face_in_cover, trim_in_cover};
+ pub use green::bspline_green_integral;
+ pub use net::{PatchNet, RVec3};
+ #[cfg(any(test, feature = "test-support"))]
+diff --git a/crates/topo/Cargo.toml b/crates/topo/Cargo.toml
+index 73eba0ee7a6..4a51443ef05 100644
+--- a/crates/topo/Cargo.toml
++++ b/crates/topo/Cargo.toml
+@@ -124,6 +124,10 @@ topo = { path = ".", features = ["sweep-testing", "test-support"] }
+ 
+ # ONE test binary for the whole suite (see tests/all.rs). Each extra test
+ # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.
++[[test]]
++name = "r10576"
++path = "tests/r10576_rows.rs"
++
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
+diff --git a/crates/topo/src/cell_region.rs b/crates/topo/src/cell_region.rs
+index f5a1bf055be..50167db1317 100644
+--- a/crates/topo/src/cell_region.rs
++++ b/crates/topo/src/cell_region.rs
+@@ -259,7 +259,7 @@ pub(crate) fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
+         body,
+         face,
+         stored,
+-        geom_brep::eval_at_in_cover(stored, (u, v), band),
++        if geom_brep::props::quad::r10576("witness") { stored.eval_at(u, v) } else { geom_brep::eval_at_in_cover(stored, (u, v), band) },
+         (band, at),
+     ) {
+         Some(FaceContainment::In) => CellRegion::Inside,
+@@ -354,7 +354,7 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
+     band: Band,
+ ) -> Option<FaceContainment> {
+     let surface = body.face(face)?.surface().ok()?;
+-    let station = geom_brep::eval_at_in_cover(surface, (u, v), band);
++    let station = if geom_brep::props::quad::r10576("station") { surface.eval_at(u, v) } else { geom_brep::eval_at_in_cover(surface, (u, v), band) };
+     place(body, face, surface, station, (band, band))
+ }
+ 
+diff --git a/crates/topo/src/clearance.rs b/crates/topo/src/clearance.rs
+index 8630c17b5fc..d599feb9999 100644
+--- a/crates/topo/src/clearance.rs
++++ b/crates/topo/src/clearance.rs
+@@ -6355,6 +6355,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
+     // where the window is the chart's own knot domain.
+     let beside_a_seam = |stored: &Surface<T>| match (stored.spline_chart(), boundary.loops) {
+         // An outer loop that winds bounds no part of the cover.
++        _ if geom_brep::props::quad::r10576("domain") => Ok(None),
+         (Some(chart), [Some(u), Some(v)]) if boundary.closes => {
+             face_in_cover(chart, [u, v], band).map(|read| read.map(|at| (at.net, at.window)))
+         }
+@@ -6930,7 +6931,7 @@ fn ring_decks<T: Decide>(
+             .into_iter()
+             .any(|axis| geom_brep::spline_net_closes(net, axis, band))
+     };
+-    if f.record().rings.is_empty() || !stored.spline_chart().is_some_and(closed) {
++    if geom_brep::props::quad::r10576("norings") || f.record().rings.is_empty() || !stored.spline_chart().is_some_and(closed) {
+         return Ok(BTreeMap::new());
+     }
+     match body.face_lift(f.key(), band) {
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 9fb6f33ddcd..17212bf6d23 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -802,7 +802,7 @@ pub mod test_support {
+     pub use crate::test_support_closed_wall::{
+         barrel, barrel_moved, barrel_section, barrel_solid, barrel_solid_closed_in,
+         barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_solid_with_a_pocket,
+-        barrel_volume, barrel_weighted, straight_barrel,
++        barrel_volume, barrel_weighted, straight_barrel, r_dome, r_dome_solid, r_patch_top, r_turn_first, r_whole, r_witness,
+     };
+     #[cfg(feature = "test-support")]
+     pub use crate::test_support_fixtures::restate_geometry;
+diff --git a/crates/topo/src/test_support_closed_wall.rs b/crates/topo/src/test_support_closed_wall.rs
+index fba33c89930..a0dadbb80a4 100644
+--- a/crates/topo/src/test_support_closed_wall.rs
++++ b/crates/topo/src/test_support_closed_wall.rs
+@@ -188,12 +188,12 @@ fn generator(
+     (key, axis): (SurfaceKey, ChartAxis),
+     u: f64,
+ ) -> EdgeCurveSpec<f64> {
+-    let foot = at(wall, u, 0.0);
+-    // Its weights are every column's. The net's first column stands at `(s, 0, z)`, `s` its row's scale.
+-    let rows = &wall.control()[..3];
+-    let control = rows
+-        .iter()
+-        .map(|p| Point3::new(p.x * foot.x, p.x * foot.y, p.z));
++    let base = { let p = period(wall); u - (u / p - 1.0).ceil().max(0.0) * p };
++    let control: Vec<Point3<f64>> = (0..3).map(|r| {
++        let c: Vec<_> = wall.control().iter().skip(r).step_by(3).copied().collect();
++        let w = vec![1.0; c.len()];
++        NurbsCurve3::new(wall.knot_values_u().clone(), c, w).unwrap().eval(base)
++    }).collect();
+     let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+     EdgeCurveSpec {
+         description: EdgeDescriptionSpec::chart_image(
+@@ -206,7 +206,7 @@ fn generator(
+         carrier: Curve3::Nurbs(Arc::new(
+             NurbsCurve3::new(
+                 KnotVector::clamped(knots, 2).unwrap(),
+-                control.collect(),
++                control,
+                 wall.weights()[..3].to_vec(),
+             )
+             .unwrap(),
+@@ -677,3 +677,82 @@ pub fn barrel_solid_split_on_the_seam(
+     .unwrap();
+     capped(body, [floor.face, seed.face], Vec::new(), tol)
+ }
++
++// ---- r10576 scratch ----
++/// A wall whose rows collapse at the top.
++pub fn r_dome(period: f64) -> NurbsSurface<f64> {
++    closed_wall([(1.0, 0.0), (1.1, 0.6), (0.0, 1.0)], period, 0.0)
++}
++/// The anchor of `face`'s outer loop moved `n` on.
++pub fn r_turn_first(body: &mut Body<f64>, face: crate::FaceKey, n: usize) {
++    let lk = body.get_face(face).unwrap().outer;
++    let crate::entity::LoopBoundary::Cycle { mut first } = body.loops[lk].boundary else { panic!() };
++    for _ in 0..n { first = body.half_edges[first].next; }
++    body.loops[lk].boundary = crate::entity::LoopBoundary::Cycle { first };
++}
++/// One wall face, a whole turn cut at `a` alone; `loose` kills the cut.
++pub fn r_whole(wall: &NurbsSurface<f64>, axis: ChartAxis, a: f64, loose: bool, tol: Tol) -> Body<f64> {
++    let (net, sense) = laid(wall, axis);
++    let mut body = Body::<f64>::new();
++    let seed = body.mvfs(at(wall, a, 0.0), sense).unwrap();
++    let key = body.set_face_surface(seed.face, FaceSurface::New { surface: Surface::Nurbs(Arc::new(net)), sense }).unwrap();
++    let fan = |he| MevSite::Fan { he1: he, he2: he };
++    let chords = |he1, he2| MefSite::Chords { he1, he2 };
++    let (s, near, far) = if a == 0.0 {
++        let m = 0.5 * period(wall); (m, (0.0, m), (m, period(wall)))
++    } else { (0.0, (a, period(wall)), (0.0, a)) };
++    let r1 = body.mev(MevSite::Lone { r#loop: seed.r#loop }, at(wall, s, 0.0), iso_rim(wall, key, axis, near, 0.0), tol).unwrap();
++    let floor = body.mef(chords(r1.he_minus, r1.he_plus), iso_rim(wall, key, axis, far, 0.0), FaceSurface::Inherit, tol).unwrap();
++    let up = body.mev(fan(r1.he_plus), at(wall, a, 1.0), { let mut g = generator(wall, (key, axis), a); if !loose { if let EdgeDescriptionSpec::Chart { wrap, .. } = &mut g.description { *wrap = true; } } g }, tol).unwrap();
++    let top_s = body.mev(fan(up.he_minus), at(wall, s, 1.0), iso_rim(wall, key, axis, near, 1.0), tol).unwrap();
++    let cut = body.mef(chords(top_s.he_minus, top_s.he_plus), iso_rim(wall, key, axis, far, 1.0), FaceSurface::Inherit, tol).unwrap();
++    // The top is the face whose loop is the two rims alone.
++    let len = |b: &Body<f64>, f| { let l = b.get_face(f).unwrap().outer; let crate::entity::LoopBoundary::Cycle{first}=b.loops[l].boundary else {panic!()}; let (mut n, mut h)=(1,b.half_edges[first].next); while h!=first {n+=1;h=b.half_edges[h].next;} n };
++    let top = [seed.face, cut.face, floor.face].into_iter().filter(|&f| f != floor.face).find(|&f| len(&body, f) == 2);
++    let (mut floor_f, mut top_f) = (floor.face, top);
++    if top_f.is_none() { // floor may be the wall
++        let two: Vec<_> = [seed.face, cut.face, floor.face].into_iter().filter(|&f| len(&body, f) == 2).collect();
++        floor_f = two[0]; top_f = Some(two[1]);
++    }
++    if loose { body.kemr(up.he_plus, up.he_minus).unwrap(); }
++    capped(body, [floor_f, top_f.unwrap()], Vec::new(), tol)
++}
++/// The dome's solid, its wall in two faces meeting at the apex.
++pub fn r_dome_solid(wall: &NurbsSurface<f64>, axis: ChartAxis, (a, b): (f64, f64), tol: Tol) -> Body<f64> {
++    let (net, sense) = laid(wall, axis);
++    let mut body = Body::<f64>::new();
++    let seed = body.mvfs(at(wall, a, 0.0), sense).unwrap();
++    let key = body.set_face_surface(seed.face, FaceSurface::New { surface: Surface::Nurbs(Arc::new(net)), sense }).unwrap();
++    let on = (key, axis);
++    let fan = |he| MevSite::Fan { he1: he, he2: he };
++    let first = body.mev(MevSite::Lone { r#loop: seed.r#loop }, at(wall, b, 0.0), rim(wall, on, (a, b), 0.0), tol).unwrap();
++    let floor = body.mef(MefSite::Chords { he1: first.he_minus, he2: first.he_plus }, rim(wall, on, (b, a + period(wall)), 0.0), FaceSurface::Inherit, tol).unwrap();
++    let up = body.mev(fan(first.he_plus), Point3::new(0.0, 0.0, 1.0), generator(wall, on, a), tol).unwrap();
++    body.mef(MefSite::Chords { he1: floor.he_plus, he2: up.he_minus }, generator(wall, on, b), FaceSurface::Inherit, tol).unwrap();
++    let plane = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), -Vec3::unit_z(), Vec3::unit_x()) };
++    body.set_face_surfaces_describing(vec![Rechart::new(plane, floor.face, FaceSense::ALONG)], &[], tol).unwrap();
++    crate::mint_pcurves(&mut body, tol).unwrap();
++    body
++}
++/// The barrel with its top on a flat open patch of half-width `h`, its sides turned by a sixteenth's half.
++pub fn r_patch_top(h: f64, tol: Tol) -> (Result<Body<f64>, String>, crate::FaceKey) {
++    let wall = barrel(1.0, 0.0);
++    let open = walled(&wall, ChartAxis::U, (0.3, 0.95), tol);
++    let (mut body, [floor, top]) = (open.body, open.ends);
++    let (s, c) = Real::sin_cos(std::f64::consts::PI / 16.0);
++    let lin = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
++    let q = |x: f64, y: f64| Point3::new(h * (c * x - s * y), h * (s * x + c * y), 1.0);
++    let net = NurbsSurface::new(lin(), lin(), vec![q(-1., -1.), q(-1., 1.), q(1., -1.), q(1., 1.)], vec![1.0; 4]).unwrap();
++    let plane = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), -Vec3::unit_z(), Vec3::unit_x()) };
++    let ptop = Surface::Plane { frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()) };
++    let ends = vec![Rechart::new(plane, floor, FaceSense::ALONG), Rechart::new(ptop, top, FaceSense::ALONG)];
++    if let Err(e) = body.set_face_surfaces_describing(ends, &[], tol) { return (Err(format!("describe {e:?}")), top); }
++    if let Err(e) = body.set_face_surface_unvouched_for_tests(top, FaceSurface::New { surface: Surface::Nurbs(Arc::new(net)), sense: FaceSense::ALONG }) { return (Err(format!("set {e:?}")), top); }
++    if let Err(e) = crate::mint_pcurves(&mut body, tol) { return (Err(format!("mint {e:?}")), top); }
++    (Ok(body), top)
++}
++/// `witness` at `(u, v)`, and whether the chart door is taken there.
++pub fn r_witness(body: &Body<f64>, face: crate::FaceKey, uv: (f64, f64), band: geom_core::Band) -> String {
++    let stored = body.face(face).unwrap().surface().unwrap();
++    format!("{:?}", crate::cell_region::witness(body, face, (stored, &crate::cell_region::lift_boundary(body, face, band)), uv, band))
++}
