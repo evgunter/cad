@@ -27,7 +27,7 @@
 //!   ([`ValidationError::CycleSideUndecided`], D4 ¶1), and is exempt
 //!   otherwise.
 //! - **A spline face** is read whole, and by no door: by the proof its
-//!   volume rests on ([`crate::spline_trim::loops::one_region`]), so the
+//!   volume rests on ([`crate::spline_trim::loops::loops_bound_a_region`]), so the
 //!   two never differ. It shows the loops wound apart, every two of them
 //!   apart along their whole length, and every ring in the outer loop and
 //!   in no other ring, and names the first that is not shown. Loops not
@@ -134,7 +134,7 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
 }
 
 /// **A spline face's loops, where they do not bound one region of it**:
-/// the finding of [`crate::spline_trim::loops::one_region`], the proof the
+/// the finding of [`crate::spline_trim::loops::loops_bound_a_region`], the proof the
 /// face's volume rests on too, so the two never differ. `None` where they
 /// do, and where the face has no reading to ask (the module docs): a loop
 /// that winds the chart or has no lift, or a chart or an image the trim
@@ -164,7 +164,7 @@ fn spline_region_error<T: Decide>(
         })
     };
     let unread = |boundary| Some(ValidationError::LoopPlaceUnread { face, boundary });
-    let why = crate::spline_trim::loops::one_region(body, face, band).err()?;
+    let why = crate::spline_trim::loops::loops_bound_a_region(body, face, band).err()?;
     // Check 9's contact arms read a spline face's loops in space, where
     // their edges are of kinds those arms read: a pair they refused is
     // reported once.

@@ -42,7 +42,7 @@ chain), and its place through the spline trim's ring rule
 ## Closed: tier 3 asks the volume's proof
 
 `one_region::region_errors` asks a spline face with a ring for
-`spline_trim::loops::one_region`, the proof that the face's volume rests
+`spline_trim::loops::loops_bound_a_region`, the proof that the face's volume rests
 on: a ring wound as its outer loop is refused `RingWoundWithFace`, one
 outside it `RingOutsideOuter`, one inside another `RingInsideRing`, and two
 loops not shown apart `LoopsNotShownApart`. Built bodies hold each

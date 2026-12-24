@@ -28,7 +28,7 @@ check 9's banner and in `validate_geometric`'s not-yet-checked list:
   cylinder or sphere wall. There is no plane to intersect in; the
   meeting question is a curve-on-surface one (the two loops' chart
   images, or the SSI rungs), and arms 1–3 still run there. On a spline
-  chart the region arm reads it (`spline_trim::loops::one_region`), but
+  chart the region arm reads it (`spline_trim::loops::loops_bound_a_region`), but
   where a loop winds the chart.
 - **An `Ellipse`, `Spiric` or NURBS edge** on a planar face — a tilted
   section's elliptical cap, a spline profile. `meet_segment` returns

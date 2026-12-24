@@ -20,7 +20,7 @@ face is exempt, silently, as validate's not-yet-checked list says
 
 - **A spline face with a ring, one of whose loops winds the chart or has
   no lift** (a seamless tube with a window). The other spline faces are
-  read by `spline_trim::loops::one_region`, the proof their volume rests
+  read by `spline_trim::loops::loops_bound_a_region`, the proof their volume rests
   on, which places every loop in one sheet and so has no reading of these.
   The volume refuses such a face, so no finished body holds one.
 - **An edge its door does not admit** (each door's `admits`, read by

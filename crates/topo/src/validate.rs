@@ -2113,7 +2113,7 @@ pub enum ValidationError {
     },
     /// **Tier 3, one region per face, on a spline chart**: a ring runs the
     /// way round that the face's outer loop does, so it bounds no hole
-    /// ([`crate::spline_trim::loops::one_region`]).
+    /// ([`crate::spline_trim::loops::loops_bound_a_region`]).
     RingWoundWithFace {
         /// The face.
         face: FaceKey,
@@ -6394,7 +6394,7 @@ impl ValidationError {
     /// ending reads. Each such arm follows its ending, not its ladder.
     ///
     /// Row 2 is spelled [`Refusal::Limit`] until the ladder carries its own
-    /// arm (`work/onecopy/row-2-is-a-typed-standing-in-code.md`).
+    /// arm (`work/standing/row-2-is-a-typed-standing-in-code.md`).
     /// Exhaustive at every level: no arm, the finding's or a payload's,
     /// falls through to a catch-all.
     ///

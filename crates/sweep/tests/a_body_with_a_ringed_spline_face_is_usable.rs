@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::common::approx::{approx_cap, plain, planar_patch, top_face, with_spline_cap};
 use geom::Surface;
+use geom_brep::props::{PropsCheck, PropsError};
 use geom_core::{Band, Point3, Tol};
 use sweep::test_support::{finished, loft_prism, lofted_cylinder};
 use topo::{AtRestBody, BooleanError, BooleanResult, MassPropsError, SolidContainment};
@@ -267,11 +268,12 @@ fn a_ringed_cap_is_measured_stated_or_fitted() {
     }
 }
 
-/// **Loops that bound no one region have no volume**: a ring through its
-/// outer loop, one that shares a stretch of its side, one closer to it
-/// than the band tells from touching, one across another and one inside
-/// another each refuse the measure of the body, on its spline top. A ring a
-/// little further in than the band is a hole like any other.
+/// **Loops that bound no one region have no volume**, stated or fitted: a
+/// ring through its outer loop, one that shares a stretch of its side, one
+/// closer to it than the band tells from touching, one across another and
+/// one inside another each refuse the measure of the body, by name, on its
+/// spline top. A ring a little further in than the band is a hole like any
+/// other.
 ///
 /// Red against: a lane that sums whatever loops it is handed, or that
 /// places a ring by one of its points: the first two then measure, the
@@ -279,27 +281,60 @@ fn a_ringed_cap_is_measured_stated_or_fitted() {
 #[test]
 fn rings_that_bound_no_region_have_no_volume() {
     let eps = tol().eps();
-    let beside = |gap: f64| rim((0.4 + gap, 0.8), (0.8, 1.2));
-    for (what, rims) in [
-        ("through the outer loop", vec![rim((1.2, 1.9), (0.8, 1.2))]),
-        ("along the outer loop", vec![beside(0.0)]),
-        ("within the band", vec![beside(8.0 * eps)]),
-        (
-            "across a ring",
-            vec![rim((0.6, 1.1), (0.6, 1.1)), rim((1.0, 1.4), (1.0, 1.4))],
-        ),
-        (
-            "inside a ring",
-            vec![rim((0.6, 1.4), (0.6, 1.4)), rim((0.9, 1.1), (0.9, 1.1))],
-        ),
-    ] {
-        let body = planted(stated(), &rims);
-        let refusal = measured(&body).expect_err(what);
+    // Its first corner stands clear of the side it runs beside, so the ring
+    // is placed, and the way between the loops is what is read.
+    let beside = |gap: f64| rim((1.2, 1.6 - gap), (0.8, 1.2));
+    for cap_is in ["stated", "fitted"] {
+        let cap = || match cap_is {
+            "stated" => stated(),
+            _ => approx_cap(0.05, eps),
+        };
+        let source = |what: &str, rims: &[Vec<Point3<f64>>]| {
+            let refusal = measured(&planted(cap(), rims)).expect_err(what);
+            let MassPropsError::Face { source, .. } = refusal else {
+                panic!("{cap_is}, {what}: {refusal:?}");
+            };
+            source
+        };
+        for (what, rims, says) in [
+            (
+                "through the outer loop",
+                vec![rim((1.2, 1.9), (0.8, 1.2))],
+                "not shown apart",
+            ),
+            ("along the outer loop", vec![beside(0.0)], "not shown apart"),
+            (
+                "across a ring",
+                vec![rim((0.6, 1.1), (0.6, 1.1)), rim((1.0, 1.4), (1.0, 1.4))],
+                "not shown apart",
+            ),
+            (
+                "inside a ring",
+                vec![rim((0.6, 1.4), (0.6, 1.4)), rim((0.9, 1.1), (0.9, 1.1))],
+                "one ring of a spline face lies inside another",
+            ),
+        ] {
+            let got = source(what, &rims);
+            assert!(
+                matches!(got, PropsError::QuadratureUnsupported { what } if what.contains(says)),
+                "{cap_is}, {what}: {got:?}"
+            );
+        }
+        let got = source("within the band", &[beside(8.0 * eps)]);
         assert!(
-            matches!(refusal, MassPropsError::Face { .. }),
-            "{what}: {refusal:?}"
+            matches!(
+                got,
+                PropsError::Escalated {
+                    check: PropsCheck::Inventory,
+                    ..
+                }
+            ),
+            "{cap_is}, within the band: {got:?}"
+        );
+        let past = measured(&planted(cap(), &[beside(12.0 * eps)]));
+        assert!(
+            past.is_ok_and(|m| m.met().is_ok()),
+            "{cap_is}, past the band"
         );
     }
-    let past = measured(&planted(stated(), &[beside(12.0 * eps)]));
-    assert!(past.is_ok_and(|m| m.met().is_ok()), "past the band");
 }
