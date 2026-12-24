@@ -202,15 +202,16 @@ pub enum BlendFitError {
     /// The next round of the fit would have carried more stations than
     /// its cap, or more in total than its budget.
     WallReached {
-        /// The most stations a fit may have, or the most that all its
-        /// rounds may have between them.
+        /// The most stations a fit may have ([`BLEND_FIT_STATION_CAP`]), or
+        /// the most that all its rounds may have between them
+        /// ([`BLEND_FIT_WORK`]).
         limit: usize,
         /// The tolerance it had to reach, in metres.
         tolerance: f64,
         /// The smallest bound any round reached, if one was finite.
         best: Option<BestBound>,
     },
-    /// Two rounds in a row did not lower the bound.
+    /// Two rounds in a row had a bound and did not lower it.
     RefinementStalled {
         /// The tolerance it had to reach, in metres.
         tolerance: f64,
@@ -290,7 +291,15 @@ impl core::fmt::Display for BlendFitError {
                 tolerance,
                 best: b,
             } => {
-                write!(f, "the blend's fit reached its limit of {limit} stations")?;
+                write!(
+                    f,
+                    "the blend's fit reached its limit of {limit} stations{}",
+                    if limit == BLEND_FIT_WORK {
+                        " over all its rounds"
+                    } else {
+                        ""
+                    }
+                )?;
                 best(f, b, tolerance)
             }
             Self::RefinementStalled { tolerance, best: b } => {
@@ -465,6 +474,7 @@ fn fit_to(
         // in any later round, whose stations hold this one's.
         let round = Round::of(&band, guide.fit(&band, &params)?);
         work.spend(params.len());
+        let unread = matches!(round, Round::Unread(_));
         let (achieved, unproved, coarse) = match round {
             Round::Unread(cells) => (f64::INFINITY, None, cells),
             Round::Read(fit, report) => {
@@ -481,7 +491,11 @@ fn fit_to(
             geom::BlendForm::Ball => 3,
             geom::BlendForm::Chamfer => 2,
         };
-        let rounds = Descent::after(descent.take(), achieved, (params.len(), across));
+        // A round that could not be read says nothing of whether refining pays.
+        let rounds = match descent.take() {
+            Some(rounds) if unread => rounds,
+            before => Descent::after(before, achieved, (params.len(), across)),
+        };
         let best = Some(rounds.lowest())
             .filter(|(bound, _)| bound.is_finite())
             .map(|(bound, &grid)| BestBound { bound, grid });
