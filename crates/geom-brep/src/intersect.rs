@@ -2469,7 +2469,10 @@ pub enum PlaneConeSection<T: Real> {
     /// plane's section starting within the zero band of the apex on both
     /// nappes: two generator lines through the apex, each along a ruling
     /// over the cone's squared frame, unit to rounding and never the zero
-    /// vector, so a reader needs no decision that it has a direction.
+    /// vector, so a reader needs no decision that it has a direction. Each
+    /// stores the reach's foot on it ([`Reach::foot_on`]), not the apex: a
+    /// reader that needs the apex's parameter reads it from the cone
+    /// ([`geom::Line::param`]).
     ApexLinePair {
         /// The generator at azimuth `φ + δ`.
         l1: Curve3<T>,
@@ -2478,7 +2481,9 @@ pub enum PlaneConeSection<T: Real> {
     },
     /// Apex on the plane, plane tangent along one generator, and the
     /// real plane's section starting within the zero band of the apex —
-    /// classification data, not a constructible edge (C7 / M5 PR 9).
+    /// classification data, not a constructible edge (C7 / M5 PR 9). The
+    /// line stores the reach's foot on it, not the apex, as
+    /// [`Self::ApexLinePair`]'s do.
     ApexTangentLine(Curve3<T>),
     /// Apex on the plane, plane through it clearing the cone, and the
     /// real plane's section within the zero band of the apex: the apex
@@ -3089,7 +3094,16 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                 cos_a,
             };
             let phi = fan.azimuth(n);
-            let gen_at = |u: T| -> Curve3<T> { Curve3::line(apex, fan.ruling(u)) };
+            // Held where the section is consumed, as the plane × cylinder
+            // rulings are, and not at the apex, which stands as far off as
+            // the cone is slender: an edge on the ruling stores its origin.
+            let gen_at = |u: T| -> Curve3<T> {
+                let ruling = geom::Line {
+                    origin: apex,
+                    dir: fan.ruling(u),
+                };
+                Curve3::line(reach.foot_on(ruling), ruling.dir)
+            };
             return Ok((
                 if verdict == Sign::Zero {
                     // A graze's one root is the extremum of g·n over the
@@ -3203,7 +3217,10 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                     // the major axis, in the plane by construction. The
                     // arc there is stored at its own scale however far
                     // the centre lies; the centre lies from it along
-                    // `δσ·û` and is not computed here.
+                    // `δσ·û` and is not computed here. The vertex is
+                    // itself derived, and off a slender cone's wall it can
+                    // stand as far as the apex:
+                    // work/conic/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md
                     // copysign-mint: owed — the apex gap signed by c (δσ), naming the near vertex;
                     // the nominal census not re-asked since it arrived;
                     // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md

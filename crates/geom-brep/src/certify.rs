@@ -562,6 +562,20 @@ pub enum CertifyError {
         /// The box's extent less the points' reach, metres (negative).
         margin: MarginDiag,
     },
+    /// **The edge's carrier's stored extent is past the box the run's
+    /// rounding reach reads** (`SessionBoxRead::StoredReach`; the geom-core
+    /// README, "Stored lengths"): a stored point, out to its radii along
+    /// an axis, past the session box scaled by the reach over its
+    /// diagonal, on a carrier not held about a point of the edge. A limit
+    /// of the kernel (`[failure.taxonomy]` row 2), not a finding that the
+    /// edge is wrong. Asked once the box holds the edge
+    /// ([`crate::session_box::edge_in_box`]), before any residual: an edge
+    /// past the box has the box's refusal.
+    PastRoundingReach {
+        /// Which stored point, the bound less its extent, the bound, and
+        /// the least ε whose bound holds it.
+        past: crate::session_box::PastReach,
+    },
     /// **The edge's cover reaches definitely past the session box**
     /// (`SessionBoxRead::Reach`) and no point known to lie on it does: a
     /// limit (`[failure.taxonomy]` row 2), not a finding that the edge
@@ -1115,6 +1129,7 @@ impl core::fmt::Display for CertifyError {
                 margin.readable_below_zero(),
                 geom_core::tolerance::SESSION_BOX_EXTENT
             ),
+            Self::PastRoundingReach { past } => write!(f, "the edge cannot be read: {past}"),
             Self::SessionBoxUnshown { margin } => write!(
                 f,
                 "the kernel's bound on the edge reaches {} m past the {:e} m session box, and no \
@@ -1578,6 +1593,7 @@ impl CertifyError {
             Self::AnalyticRung3(refusal) => return Some(refusal.decided()),
             Self::Row { refusal, .. } => refusal.decision()?,
             Self::OutsideSessionBox { .. }
+            | Self::PastRoundingReach { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::SessionBoxUncovered { .. }
             | Self::UnresolvedSurface { .. }
@@ -1645,6 +1661,12 @@ impl CertifyError {
             ))),
             Self::SessionBoxUnshown { .. } => Some(f(crate::recourse::End::Text(
                 crate::session_box::SESSION_BOX_RECOURSE.into(),
+                Ok(geom_core::ladder::Refusal::Limit),
+            ))),
+            // A limit of the kernel: the geometry moves, and a looser
+            // tolerance is named only as the last resort.
+            Self::PastRoundingReach { past } => Some(f(crate::recourse::End::Text(
+                past.recourse().into(),
                 Ok(geom_core::ladder::Refusal::Limit),
             ))),
             // A stored-data fault reads the door's defect culprit, a
@@ -5192,7 +5214,9 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
 /// interval — only the description changes — and is read at its
 /// [`EdgeCurve::mid_point`]. Anything else (a line, or no certified
 /// carrier yet) becomes the chord `p0 → p1`
-/// ([`EdgeCurveSpec::line_between`]), whose midpoint is on it.
+/// ([`EdgeCurveSpec::line_between`]), whose midpoint is on it. A row of
+/// both walls is stated over the edge's own certified interval, straight
+/// or curved ([`IntersectionDraft::shared_row`]).
 #[derive(Clone, Debug)]
 pub struct IntersectionDraft<T: Real> {
     /// The point the dihedral classifies at and the description pins.
@@ -5201,12 +5225,15 @@ pub struct IntersectionDraft<T: Real> {
     param_start: T,
     param_end: T,
     kept: bool,
+    /// The interval of the edge's certified curve, where it has one.
+    own: Option<(T, T)>,
 }
 
 impl<T: SpanLocate> IntersectionDraft<T> {
     /// Reads the edge from its certified curve, if it has one, and the
     /// points of `start(he_plus)` and `end(he_plus)`.
     pub fn of(existing: Option<&EdgeCurve<T>>, p0: Point3<T>, p1: Point3<T>) -> Self {
+        let own = existing.map(EdgeCurve::params);
         match existing.filter(|c| c.carrier().is_curved()) {
             Some(c) => {
                 let (t0, t1) = c.params();
@@ -5216,6 +5243,7 @@ impl<T: SpanLocate> IntersectionDraft<T> {
                     param_start: t0,
                     param_end: t1,
                     kept: true,
+                    own,
                 }
             }
             None => {
@@ -5226,6 +5254,7 @@ impl<T: SpanLocate> IntersectionDraft<T> {
                     param_start: chord.param_start,
                     param_end: chord.param_end,
                     kept: false,
+                    own,
                 }
             }
         }
@@ -5243,18 +5272,10 @@ impl<T: Real> IntersectionDraft<T> {
     /// description alone where the draft kept the edge's own carrier and
     /// interval, the whole chord spec where it drew one.
     pub fn into_intersection(self, pair: SurfacePair) -> DraftedIntersection<T> {
-        let witness = CurveSelector::Witness(self.witness);
-        self.into_selected(pair, witness)
-    }
-
-    /// The `Intersection` of `pair` that `selector` picks, over this
-    /// draft's carrier.
-    pub fn into_selected(
-        self,
-        pair: SurfacePair,
-        selector: CurveSelector<T>,
-    ) -> DraftedIntersection<T> {
-        let description = EdgeDescriptionSpec::Intersection { pair, selector };
+        let description = EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Witness(self.witness),
+        };
         if self.kept {
             DraftedIntersection::Kept(description)
         } else {
@@ -5275,14 +5296,16 @@ impl<T: Decide> IntersectionDraft<T> {
     /// spline or both analytic, and each image a row of its wall's chart
     /// ([`pair_rows`]): on a spline wall an iso row along a domain side of
     /// its chart, on an analytic wall any row of its chart. `None`
-    /// otherwise, and for a draft that drew a chord: no row is stated over
-    /// one.
+    /// otherwise, and for an edge with no certified curve.
     ///
-    /// Asked of the geometry alone: the images are what the walls' charts
-    /// state for this carrier, whoever built the edge. The answer is a
-    /// pick (DL5.3): the shared row's own certificate, which certifies each
-    /// wall's image over the draft's carrier and interval, checks it where
-    /// the description is written, and its refusal is that edge's finding.
+    /// Asked of the geometry alone, and never of the carrier's shape: the
+    /// images are what the walls' charts state for the edge's own certified
+    /// carrier over its own interval, whoever built the edge, so the row is
+    /// stated over those ([`DraftedIntersection::Kept`]) and not over a
+    /// chord the draft drew. The answer is a pick (DL5.3): the shared row's
+    /// own certificate, which certifies each wall's image over that carrier
+    /// and interval, checks it where the description is written, and its
+    /// refusal is that edge's finding.
     ///
     /// A spline wall's row is read on a domain side only, which a rim
     /// between two walls grafted at a shared section needs. D2's
@@ -5295,11 +5318,8 @@ impl<T: Decide> IntersectionDraft<T> {
         walls: [(SurfaceKey, &Surface<T>, crate::ChartImage<T>); 2],
         band: Band,
     ) -> Option<CurveSelector<T>> {
-        if !self.kept {
-            return None;
-        }
+        let span = self.own?;
         let [(ka, wa, ia), (kb, wb, ib)] = walls;
-        let span = (self.param_start, self.param_end);
         pair_rows([(wa, ia.pcurve()), (wb, ib.pcurve())], span, band)?;
         let row = crate::description::SharedRow::new(
             pair,
@@ -6584,7 +6604,9 @@ impl<T: Real> ReadSpec<T> {
 }
 
 /// **Check 0**: the session box of `spec`'s carrier over its stated span
-/// with its two ends ([`crate::session_box::edge_in_box`]).
+/// with its two ends ([`crate::session_box::edge_in_box`]), then the
+/// carrier's stored extent against the scaled box
+/// ([`crate::session_box::stored_past_reach`]).
 fn in_the_box<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     ends: (Point3<T>, Point3<T>),
@@ -6601,7 +6623,11 @@ fn in_the_box<T: Decide>(
         BoxRefusal::Point { margin } => CertifyError::OutsideSessionBox { margin },
         BoxRefusal::Unshown { margin } => CertifyError::SessionBoxUnshown { margin },
         BoxRefusal::Uncovered(why) => CertifyError::SessionBoxUncovered { why: why.cause() },
-    })
+    })?;
+    if let Some(past) = crate::session_box::stored_past_reach(spec.carrier.stored_extent(), band) {
+        return Err(CertifyError::PastRoundingReach { past });
+    }
+    Ok(())
 }
 
 /// The certification engine (check sequence documented on
@@ -8836,6 +8862,13 @@ mod tests {
     /// drift the residual IS `|dz|`, linear in the mint's error, and
     /// any re-association shows at full strength.
     fn d2_iso_delta(anchor: f64) -> (i64, ChartCurve<f64>) {
+        d2_iso_certified(anchor).expect("the nurbs iso certifies")
+    }
+
+    /// [`d2_iso_delta`], or the certification's refusal: an anchor past
+    /// the band's scaled box stores its line's origin past it, and
+    /// check 0 refuses it (the geom-core README, "Stored lengths").
+    fn d2_iso_certified(anchor: f64) -> Result<(i64, ChartCurve<f64>), CertifyError> {
         // Fixture "nurbs-iso": an iso curve of a described NURBS
         // wall over an interval that does NOT start at zero.
         //
@@ -8896,8 +8929,7 @@ mod tests {
             crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             d2_band(2.5e-10),
             NurbsLane::certified(),
-        )
-        .expect("the nurbs iso certifies");
+        )?;
         let iso_chart = iso_cert
             .description()
             .chart()
@@ -8915,7 +8947,25 @@ mod tests {
         );
         let iso_delta = ulps(iso_cert.max_residual, iso_legacy);
 
-        (iso_delta, iso_chart)
+        Ok((iso_delta, iso_chart))
+    }
+
+    /// Whether `anchor` stores the iso fixture's line origin (about
+    /// `anchor` along z) past the scaled box of the band it is certified
+    /// under (`d2_band`'s, whose zero is 1e-9 at every run ε, so about
+    /// 731 km), where its certification refuses at check 0. Pins the
+    /// refusal for such an anchor.
+    fn d2_past_the_reach(anchor: f64) -> bool {
+        let band = d2_band(2.5e-10);
+        let past = anchor > geom_core::tolerance::stored_extent_bound(band.zero(), band.k());
+        if past {
+            let got = d2_iso_certified(anchor).map(|_| ());
+            assert!(
+                matches!(got, Err(CertifyError::PastRoundingReach { .. })),
+                "anchor {anchor:e} past the reach: {got:?}"
+            );
+        }
+        past
     }
 
     /// The iso fixture's minted chart image at a given anchor — the
@@ -9068,7 +9118,16 @@ mod tests {
                 0x3fd5_5555_5555_5145,
             ),
         ];
-        let measured: Vec<(f64, u64, u64)> = PINNED
+        // An anchor past its band's scaled box refuses at check 0 and
+        // mints nothing. The band is the row's own at every run ε: the
+        // 1e6 anchor stores its line's origin past the box (about 731 km)
+        // and is pinned to that refusal at every ε, and the rest mint.
+        let pinned: Vec<(f64, u64, u64)> = PINNED
+            .iter()
+            .copied()
+            .filter(|&(anchor, _, _)| !d2_past_the_reach(anchor))
+            .collect();
+        let measured: Vec<(f64, u64, u64)> = pinned
             .iter()
             .map(|&(anchor, _, _)| {
                 let (chart, _) = d2_iso_chart(anchor);
@@ -9079,8 +9138,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            measured,
-            PINNED.to_vec(),
+            measured, pinned,
             "the iso mint's arithmetic moved. The mint is \
              `(v0 − slope·t0) + slope·t`, written that way ON PURPOSE — \
              re-expressing it is what D2 forbids, and restating these \
@@ -9090,11 +9148,15 @@ mod tests {
 
     #[test]
     fn d2_iso_move_is_unbounded_in_the_anchor_offset() {
-        let measured: Vec<(f64, i64)> = D2_ANCHOR_SWEEP
+        let pinned: Vec<(f64, i64)> = D2_ANCHOR_SWEEP
+            .iter()
+            .copied()
+            .filter(|&(t0, _)| !d2_past_the_reach(t0))
+            .collect();
+        let measured: Vec<(f64, i64)> = pinned
             .iter()
             .map(|&(t0, _)| (t0, d2_iso_delta(t0).0))
             .collect();
-        let pinned: Vec<(f64, i64)> = D2_ANCHOR_SWEEP.to_vec();
         assert_eq!(
             measured, pinned,
             "the anchor-offset sweep moved: measured (t0, iso ULP) = {measured:?}, \
@@ -9125,7 +9187,10 @@ mod tests {
     /// is the bound the D1 argument needs: the collapse evaluates the
     /// quantity the description STATES, but at a far enough anchor
     /// both evaluations are dominated by the carrier's own
-    /// representation error, and no meter can repair that.
+    /// representation error, and no meter can repair that. That row
+    /// is now its refusal: its line's origin stands past the scaled box
+    /// of the row's band (`d2_past_the_reach`), and the kernel reads
+    /// nothing there.
     const D2_ANCHOR_SWEEP: [(f64, i64); 4] =
         [(0.0, D2_A0), (1.7, D2_A1), (1.0e3, D2_A2), (1.0e6, D2_A3)];
     /// Anchor 0: the two expressions are identical (`slope·t0 = 0`).

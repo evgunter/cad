@@ -402,8 +402,8 @@ pub enum ChartRegionError {
         /// The loop.
         r#loop: LoopKey,
     },
-    /// A face's outer loop is a lone vertex: the face has no outline,
-    /// so no region to read ([`crate::NoOutline`]).
+    /// A face's outer loop is one point, or a loop of it is not drawn
+    /// yet: the face has no outline, so no region to read ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
     /// A loop's chart image has fewer than three straight segments, so it
     /// is no polygon the area test reads. Mixed: a loop collapsed in its
@@ -743,8 +743,8 @@ impl ChartRegionError {
             ),
             Self::NoOutline(_) => write!(
                 f,
-                "chart-region: a face's outline is a single vertex, so the face bounds no \
-                 region to read{}",
+                "chart-region: a face's outline is a single point or not drawn yet, so \
+                 the face bounds no region to read{}",
                 geom_brep::recourse::defect_after(
                     // reads-at: at_rest — a stored body is at rest at every run door
                     geom_brep::recourse::at_rest(at)
@@ -1482,15 +1482,15 @@ fn pair_cover<T: geom_brep::ScalarLanes>(
 
 /// Every boundary vertex of a face's region, outer loop then ring
 /// cycles, cycle order (fixed schedule, D9), one per half-edge as
-/// [`loop_uv_polygon`] images them: [`face_area`]'s cycles. A lone ring
-/// bounds no area and has no half-edge to pair.
+/// [`loop_uv_polygon`] images them: [`face_area`]'s cycles. A point ring
+/// bounds no area and pairs with nothing.
 fn face_boundary_points<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Vec<geom_core::Point3<T>>, ChartRegionError> {
     Ok(face_area(body, face)?
         .cycles()
-        .flat_map(|(lp, _)| lp.edges().into_iter().map(|m| m.point))
+        .flat_map(|(lp, _)| lp.cycle_loop().edges().into_iter().map(|m| m.point))
         .collect())
 }
 
@@ -2891,7 +2891,7 @@ type LoopUv<T> = (Vec<Point2<T>>, Vec<Option<ChartAxis>>);
 fn loop_uv_polygon<T: Decide + Bounds>(
     body: &Body<T>,
     face: FaceKey,
-    lp: crate::CycleLoop<'_, T>,
+    lp: crate::AreaCycle<'_, T>,
     surface: &Surface<T>,
     read: ChartRead,
     band: Band,
@@ -2899,7 +2899,7 @@ fn loop_uv_polygon<T: Decide + Bounds>(
     let lk = lp.key();
     let mut poly = Vec::new();
     let mut axes = Vec::new();
-    let cycle = lp.cycle();
+    let cycle = lp.cycle_loop().cycle();
     // The minted rows as the loop's lift places them
     // ([`crate::Body::loop_lift`]); a loop with no lift reads as rowless
     // here, and each half refuses or derives below.
@@ -4583,6 +4583,7 @@ mod tests {
                 face: FaceKey::default(),
                 r#loop: LoopKey::default(),
                 vertex: crate::entity::VertexKey::default(),
+                undescribed: None,
             }),
             ChartRegionErrorKind::Escalated => ChartRegionError::Escalated(diag),
             ChartRegionErrorKind::RayExhausted => ChartRegionError::RayExhausted,
@@ -7354,14 +7355,16 @@ mod from_computed_rows {
         // The plane mint reads each trim's incidence before it images it,
         // and those reads re-value with the scale too: 12 kept. Each
         // edge's certification asks the session box of the edge first,
-        // and those decisions re-value with the scale: 36 kept. The two
+        // and those decisions re-value with the scale: 36 kept. It then
+        // asks the carrier's stored extent, against a bound that enters as
+        // the band's literal (`Band::stored_extent_width`): 36 kept. The two
         // outlines are read whole before the witness, in the trims' own
         // coordinates (302 decisions, and 100 of their rays'), and the walk
         // stops at its first clearance past an edge's end (7, for 10).
         assert_eq!(
             found,
             Revalued {
-                kept: 1616,
+                kept: 1652,
                 opaque: 117,
                 laundered: 0,
             },

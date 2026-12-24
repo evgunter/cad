@@ -120,7 +120,7 @@
 //! In the plane × plane
 //! lane, on a planar face the split divides, or on a ruling section, a
 //! self-loop is a lone site, and is `mef`'s self-loop with no carrier
-//! ([`crate::null`]), which bounds nothing. A tangent ruling has no
+//! ([`crate::null`]), which has no curve to bound anything with. A tangent ruling has no
 //! self-loop: its two ends coincide along the ruling, which refuses.
 
 use crate::loop_winding::LoopWindingRead;
@@ -6055,8 +6055,10 @@ impl ChordJoiner {
             }
         };
         let outer = body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?.outer;
-        // The promoted loop is the null edge alone, which winds no area to
-        // disagree with the sense set on it, and the seam zip reads each
+        // Until the chords land the promoted face's one loop is the null
+        // edge, a point loop, so it has no outline
+        // (`crate::live::NoOutline`): what it covers is not said, and
+        // every area reader refuses it. The loop winds no area to disagree with the sense set on it, and the seam zip reads each
         // wall-off face's conic against its partner's
         // (`boolean::zip::one_vertex_sense`).
         self.promote_ring(body, oldf, ring, tol)?;
@@ -7124,7 +7126,7 @@ mod tests {
         // (`work/shell/the-closed-form-net-builder-rounds-at-a-km-radius-not-at-the-span.md`).
         test_utils::kernel_limit::pinned_row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "a_rim_patchs_turn_is_levered_at_its_arcs_not_their_whole_turn",
             || {
                 let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");

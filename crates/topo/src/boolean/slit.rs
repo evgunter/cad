@@ -1738,10 +1738,7 @@ fn pole_beyond<T: Decide>(
             Margin::of(normal.dot(p - at)),
             band,
         )
-        .map_err(|diag| BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(super::SphereQuestion::CutIn),
-            diag: diag.erased(),
-        })
+        .map_err(BooleanError::from)
     };
     // A circle read in band may not be the one the pole lies beyond, so
     // its reading is kept until every other circle has been read.
@@ -2868,8 +2865,6 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
         // Read on the value channel, as the side's coefficient is.
         let arm_free = geom_brep::TangentFree::of(arm_read.bounds());
         let arm = arm_free.bounds();
-        let sectors =
-            |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
         // Bent alike, the wall's sheet and the floor's are one to the
         // order read ([`coplanar_wall_inside`]).
         let coplanar = || coplanar_wall_inside(normal, floor, arm, band, refused);
@@ -2882,7 +2877,7 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
                 arm,
                 band,
             )
-            .map_err(|e| sectors(e.erased()))
+            .map_err(BooleanError::from)
         };
         let surface = |face: FaceKey| body.proven_face(face).expect_described();
         let side = into.dot(floor);
@@ -2891,8 +2886,7 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
             geom_brep::Levered::first(side),
             arm,
             band,
-        )
-        .map_err(|e| sectors(e.erased()))?
+        )?
         .sign
         {
             Sign::Negative => true,
@@ -3024,6 +3018,36 @@ fn spline_floor<T: Decide>(
     }
 }
 
+/// Each rider reading asks one question, whatever the site.
+impl super::refusal_routes::OneQuestion for SlitRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::ClosePoleSide => BooleanDecision::Sphere(super::SphereQuestion::CutIn),
+            Self::RiderOnCurved => {
+                BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot)
+            }
+            Self::RiderWallSide
+            | Self::RiderWallSideStraddle
+            | Self::RiderWallCoplanar
+            | Self::RiderWallBendAcross
+            | Self::RiderWallBendAcrossStraddle => {
+                BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
+            }
+            Self::PassAfterLeaving
+            | Self::PassBeforeArriving
+            | Self::PassTurn
+            | Self::PassStraight
+            | Self::PassStraddle
+            | Self::PassBend
+            | Self::PassBendStraddle => BooleanDecision::RiderPass,
+            Self::ClosedDisc => BooleanDecision::ClosedDisc,
+            Self::PartingOrder | Self::PartingOnePoint | Self::PartingStraddle => {
+                BooleanDecision::PartingOrder
+            }
+        }
+    }
+}
+
 /// The bend across's rows at the wall's reach
 /// ([`geom_brep::decide_at_reach`]): outside, inside on a flat floor, and
 /// the coplanar reading are three actions.
@@ -3067,9 +3091,6 @@ fn coplanar_wall_inside<T: Decide>(
             Margin::levered(normal.dot(floor), lo),
             band,
         )
-    })
-    .map_err(|diag| {
-        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
     })? {
         geom_core::NonzeroSign::Negative => Ok(false),
         geom_core::NonzeroSign::Positive => Err(refused(EdgeInFaceGap::Tangent)),
@@ -3489,10 +3510,7 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     {
         Ok(Sign::Zero) => Err(refused(EdgeInFaceGap::DiscSide)),
         Ok(sign) => Ok(sign),
-        Err(diag) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::ClosedDisc,
-            diag: diag.erased(),
-        }),
+        Err(undecided) => Err(undecided.into()),
     };
     // A conic's second derivative in its angle is the centre less the
     // point (`p = c + a cos θ u + b sin θ v`).
@@ -4008,17 +4026,12 @@ fn parting_order<T: Decide>(
     at_one_point: impl FnOnce() -> BooleanError,
 ) -> Result<bool, BooleanError> {
     use geom_core::k_stats::{decide_flagged_reported, decide_reported, straddle};
-    let escalated = |diag| BooleanError::Escalated {
-        decision: BooleanDecision::PartingOrder,
-        diag,
-    };
     let (inf, sup) = geom::carrier_speed::speed_range(carrier);
     let order = if geom_core::structure_ascends(T::zero(), inf.get()) {
         decide_reported(SlitRead::PartingOrder, Margin::metered(a - b, inf), band)
     } else {
         decide_flagged_reported(SlitRead::PartingOrder, a - b, band, "F45")
-    }
-    .map_err(|e| escalated(e.erased()))?;
+    }?;
     match order.sign {
         Sign::Positive => return Ok(true),
         Sign::Negative => return Ok(false),
@@ -4028,16 +4041,11 @@ fn parting_order<T: Decide>(
         SlitRead::PartingOnePoint,
         Margin::metered_sup(a - b, sup),
         band,
-    )
-    .map_err(|e| escalated(e.erased()))?;
+    )?;
     match one.sign {
         Sign::Zero => Err(at_one_point()),
-        Sign::Positive => Err(escalated(
-            straddle(SlitRead::PartingStraddle, order, one, band).erased(),
-        )),
-        Sign::Negative => Err(escalated(
-            straddle(SlitRead::PartingStraddle, one, order, band).erased(),
-        )),
+        Sign::Positive => Err(straddle(SlitRead::PartingStraddle, order, one, band).into()),
+        Sign::Negative => Err(straddle(SlitRead::PartingStraddle, one, order, band).into()),
     }
 }
 
@@ -4291,10 +4299,7 @@ fn pass_into<T: Decide>(
             aim.placed_at(p),
             bounds,
             || Err(unread()),
-            |diag| BooleanError::Escalated {
-                decision: BooleanDecision::RiderPass,
-                diag,
-            },
+            BooleanError::from,
             n,
             band,
         )?;
