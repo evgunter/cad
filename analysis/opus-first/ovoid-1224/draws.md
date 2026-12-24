@@ -101,3 +101,6 @@ PR 10480: MERGED 14:44Z. PR 10340: MERGED 14:46Z (a merge of main at ade6b7aa5c,
 PR 10553: MERGED.
 
 PR 10614 (ellipse pairs in validation), letter H, tier dual (logged in its row before the draw): byte 60, 2026-12-24T15:05Z, arm OO (R2 a second Opus). Frozen head 3b19c3d020, base 9260f6b234. R1 lane e2, R2 lane n6. Protocol 1a8bbd3642.
+
+PR 10614: e2 (R1) reported 15:48Z, 5f20290865, NOT-MERGEABLE-AS-IS 1/6/8 (dispatched 15:07Z). MAJOR DEMONSTRATED. n6 still runs.
+PR 10328: narrow read of the fixes dispatched 15:32Z to a fresh Opus (u3), at 5e75527c1f.
