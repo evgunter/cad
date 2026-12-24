@@ -74,3 +74,62 @@ fn a_straight_lofts_finish_logs_alike_at_every_scalar() {
     let (boxed, _) = geom_core::sym::with_session(budget, finish_record::<Sym<Interval>>);
     same("Sym<Interval>", boxed);
 }
+
+/// **A joint that opens as `v²` closes at its second order, and its finish
+/// logs that alone.** Three sections of a triangle with a vertex in the
+/// middle of one side, moved out by nothing, by `middle` and by a fifth of a
+/// metre, so the two walls beside it are flush at their strut's start. The
+/// middle section stands at a `v` of the loft's own
+/// ([`sweep::loft_parameters`]), and a `middle` of `0.2·v²`, solved for,
+/// turns the walls as `v²`. Red where an end is read one order at a time,
+/// and order one's rejection stays on the log beside order two's answer.
+#[test]
+fn a_joint_opening_at_its_second_order_logs_no_escalation() {
+    let tol = Tol::witness();
+    let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
+    let sections = |middle: f64| {
+        [0.0, middle, 0.2].map(|out| {
+            let corner = |x: f64, y: f64| (Point2::new(x, y), 0.0);
+            vec![bulge_loop(vec![
+                corner(0.0, 0.0),
+                corner(1.0, -out),
+                corner(2.0, 0.0),
+                corner(1.0, 1.0),
+            ])]
+        })
+    };
+    let square = |middle| {
+        let v = sweep::loft_parameters(
+            &sections(middle),
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol,
+        )
+        .unwrap()[1];
+        0.2 * v * v
+    };
+    let middle = (0..40).fold(0.05, |middle, _| square(middle));
+    assert!(
+        (square(middle) - middle).abs() < 1e-15,
+        "{middle} is no square"
+    );
+    let body = sweep::test_support::loft_body_construction::<f64>(
+        &sections(middle),
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol,
+    )
+    .expect("the loft builds")
+    .body;
+    let bracket = geom_core::k_stats::Bracket::open();
+    let _finished = topo::test_support::finished("the loft", body, tol);
+    let log = bracket.finish();
+    assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+    let read = geom_brep::ContactRead::EndOrder.erased();
+    assert!(
+        log.verdicts.iter().any(|v| v.predicate == read),
+        "no end is read"
+    );
+}
