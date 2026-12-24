@@ -1393,6 +1393,8 @@ fn an_image_refined_at_a_landing_breaks_there_in_the_round_that_misses() {
     use crate::carrier_image::carrier_image;
     let wall = flat_wall();
     let (mut kept, mut broken) = (0, 0);
+    // The least image that refines: its chain and the one break.
+    let mut least = usize::MAX;
     for eps in [1e-6, 1e-5, 1e-4] {
         let band = geom_core::Band::new(eps, 10.0 * eps).unwrap();
         for (along, from) in [
@@ -1411,6 +1413,7 @@ fn an_image_refined_at_a_landing_breaks_there_in_the_round_that_misses() {
                     continue;
                 }
                 broken += 1;
+                least = least.min(image.control().len());
                 let knots = image.knot_values();
                 let whole = knots
                     .runs()
@@ -1428,6 +1431,13 @@ fn an_image_refined_at_a_landing_breaks_there_in_the_round_that_misses() {
     assert!(
         kept > 0 && broken > 0,
         "the ladder crosses the share: {kept} kept, {broken} broken"
+    );
+    // The break is the first knot such an image takes. One that waits a
+    // round halves the span first, and has a control point more.
+    assert_eq!(
+        least,
+        CLOSED_FORM_CHAIN + IMAGE_DEGREE,
+        "the first miss at a landing is mended by the break alone"
     );
 }
 

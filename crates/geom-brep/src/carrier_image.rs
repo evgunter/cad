@@ -86,12 +86,12 @@
 //!   before it ([`miss`]), never a foot searched for from the image.
 //!   The carrier's own standoff from the wall is no part of it. A chain
 //!   whose every reading is within [`IMAGE_MISS`] of the band's zero is
-//!   the image. Otherwise each
-//!   knot span holding a larger one takes a knot at its middle, or,
-//!   where the path crosses a knot line of the wall there across which
-//!   the wall is less smooth than the image, or lands on a side, a break
-//!   at the crossing, whose foot is put on the line so each span beside
-//!   it lies in one cell of the wall ([`crossing`]). The break is the knot at the
+//!   the image. Otherwise each knot span holding a larger one takes a
+//!   knot at its middle, or a break where the path has one there: at its
+//!   crossing of a knot line of the wall across which the wall is less
+//!   smooth than the image ([`crossing`]), or at its landing on a side
+//!   ([`landing`]). The foot at a break is put on the line, so each span
+//!   beside it lies in one cell of the wall. The break is the knot at the
 //!   image's degree (C⁰), whatever the wall's continuity across the
 //!   line: only a knot of full multiplicity has a control point at the
 //!   knot, which is what puts the image's point there on the line to
@@ -165,7 +165,8 @@ const ENTRY: f64 = 0.5;
 const FOLLOW_HALVINGS: u32 = 16;
 
 /// How many halvings place a path's crossing of a wall's knot line
-/// ([`crossing`]), or its landing on a side ([`landing`]), and so the
+/// ([`crossing`]), or its landing on a side ([`landing`]), both by
+/// [`first_past`], and so the
 /// resolution a break is placed to: `2⁻⁶⁰` of the span between the two
 /// feet, or adjacent floats where those come first (D9).
 ///
@@ -857,8 +858,8 @@ where
     let domain = read.domain;
     let (t0, t1) = domain;
     let degree = chain_degree(carrier);
-    let spans = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;
-    let chain_knots = spans.len();
+    let mut chain = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;
+    let chain_knots = chain.len();
     let tol = IMAGE_MISS * band.zero();
     let lines = knot_lines(wall.net, degree);
     let enter = entry_fraction(carrier, domain);
@@ -869,7 +870,6 @@ where
     // The crossings of the wall's knot lines the chain holds a knot at:
     // the unit fraction, the line's axis and its value.
     let mut on_line: Vec<(f64, usize, f64)> = Vec::new();
-    let mut chain = spans;
     // The last round's largest miss: a chain refined until its
     // collocation no longer solves (knots a rounding apart, at a
     // tight tolerance) has reached its cap, and is refused as one
@@ -877,7 +877,9 @@ where
     let mut missed: Option<f64> = None;
     let stalled =
         |missed: Option<f64>| missed.map_or(ImageRefusal::Fit, |worst| at_cap(worst, band));
-    for round in 0..=IMAGE_ROUNDS {
+    let mut round = 0;
+    // Ends in an image, a refusal of the path or the chain, or [`capped`].
+    loop {
         let knots = KnotVector::clamped(chain.clone(), degree).map_err(|_| stalled(missed))?;
         // The chain on the carrier's own span, before any foot is read
         // at its parameters: knots that collide there are the span's
@@ -1014,8 +1016,8 @@ where
         }
         chain.extend(add);
         chain.sort_by(f64::total_cmp);
+        round += 1;
     }
-    Err(ImageRefusal::Fit.into())
 }
 
 /// **The stretches of the path past a seam by no more than `within`, in
@@ -1121,8 +1123,8 @@ fn rectangle<T: Decide + Bounds>(wall: &NurbsSurface<T>) -> [(f64, f64); 2] {
 
 /// **Where the path crosses a line of the wall between two feet**: the
 /// unit fraction of the crossing, found by halving the way between the
-/// feet [`CROSSING_HALVINGS`] times with the path followed to each
-/// middle, with the line's multiplicity, axis and value. `None` where the feet lie on
+/// feet ([`first_past`]), with the line's multiplicity, axis and value.
+/// `None` where the feet lie on
 /// one side of every line, or a middle's foot is not reached. A foot on
 /// a line, its neighbour off it, is the crossing itself. Of two lines
 /// crossed, the first listed.
@@ -1161,21 +1163,11 @@ where
         }
     }
     let start = along(&a, axis) > k;
-    let (mut near, mut far) = (a, b);
-    for _ in 0..CROSSING_HALVINGS {
-        let at = 0.5 * (near.at + far.at);
-        if !(near.at < at && at < far.at) {
-            break;
-        }
-        // question-mark: not-a-search — the halving follows the path between two feet it already
-        //   holds; a foot reached is the next halving's premise.
-        let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS).ok()?;
-        if (along(&foot, axis) > k) == start {
-            near = foot;
-        } else {
-            far = foot;
-        }
-    }
+    let far = first_past(
+        (a, b),
+        |near, at| follow(read, wall, near, at, band, FOLLOW_HALVINGS).ok(),
+        |foot| (along(foot, axis) > k) != start,
+    )?;
     Some((far.at, multiplicity, axis, k))
 }
 
@@ -1204,30 +1196,46 @@ where
     let along = Foot::along;
     let (axis, side) = lands(wall.sides(), &a, &b)?;
     // `off` is the foot off the side, `on` the one pressed against it.
-    let (mut off, mut on) = if along(&a, axis) == side {
+    let (off, pressed) = if along(&a, axis) == side {
         (b, a)
     } else {
         (a, b)
     };
-    let pressed = on.at;
+    let on = first_past(
+        (off, pressed),
+        |off, at| follow(read, wall, off, at, band, FOLLOW_HALVINGS).ok(),
+        |foot| along(foot, axis) == side,
+    )?;
+    // A path on the side at that foot alone has no stretch pressed
+    // against it between the two: it leaves the side there, or touches
+    // it, and has no corner short of the foot.
+    (on.at != pressed.at).then_some((on.at, degree, axis, side))
+}
+
+/// **The first foot `past` holds of on the way from `near` to `far`**, of
+/// which it holds: the way is halved [`CROSSING_HALVINGS`] times, the path
+/// followed by `follow` from the last foot short of it to each middle.
+/// `None` where a middle's foot is not reached.
+fn first_past(
+    (mut near, mut far): (Foot, Foot),
+    follow: impl Fn(Foot, f64) -> Option<Foot>,
+    past: impl Fn(&Foot) -> bool,
+) -> Option<Foot> {
     for _ in 0..CROSSING_HALVINGS {
-        let at = 0.5 * (off.at + on.at);
-        if !((off.at < at && at < on.at) || (on.at < at && at < off.at)) {
+        let at = 0.5 * (near.at + far.at);
+        if !((near.at < at && at < far.at) || (far.at < at && at < near.at)) {
             break;
         }
         // question-mark: not-a-search — the halving follows the path between two feet it already
         //   holds; a foot reached is the next halving's premise.
-        let foot = follow(read, wall, off, at, band, FOLLOW_HALVINGS).ok()?;
-        if along(&foot, axis) == side {
-            on = foot;
+        let foot = follow(near, at)?;
+        if past(&foot) {
+            far = foot;
         } else {
-            off = foot;
+            near = foot;
         }
     }
-    // A path on the side at that foot alone has no stretch pressed
-    // against it between the two: it leaves the side there, or touches
-    // it, and has no corner short of the foot.
-    (on.at != pressed).then_some((on.at, degree, axis, side))
+    Some(far)
 }
 
 /// The side of the wall's rectangle one of two feet is on and the other

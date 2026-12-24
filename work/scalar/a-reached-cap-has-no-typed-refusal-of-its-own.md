@@ -79,7 +79,8 @@ reached, since a larger cap would not help it.
 3. The sites where a spent bound starts another construction. Read in the
    code and not run; no input is known that shows one:
    - `carrier_image`'s second build, with breaks where the path lands on a
-     side: take the breaks whenever it lands on one;
+     side: a span that misses where the path lands takes its break in that
+     round;
    - limb 2's `HullStop::Work`, which `ssi/refine.rs` answers with a refit
      and `ssi/ends.rs::branches` with the march: part of the construction,
      so its docs say so;
@@ -182,7 +183,8 @@ stated today is past the point where they stop changing on every input run:
   answer lost;
 - `STEP_HALVINGS` and `BRACKET_TRIES`, one call each, and two answers lost.
 
-One row at half has no cap named, since it outruns the search's own limit:
+One row at half is moved by two caps together and by neither alone,
+`SEARCH_STEPS` and `REFINE_STEPS`, both construction (below):
 `curved_coincident_fates::a_slanted_rod_and_a_coaxial_rod_are_cut_alike_in_either_order`,
 2 calls of `curve_meet`.
 
@@ -250,7 +252,9 @@ and the breaks crowd there, down to 6e-12 of a radian apart.
 `KRAWCZYK_ROUNDS`, `CROSSING_HALVINGS`, `SETTLE`, `STRIP_PIECES_LOG2`,
 `SSI_HULL_WORK`, `SSI_HULL_CUTS`, `COVER_PER_BOX`, `COVER_FLOOR`, and
 `REGULARITY_CELLS`, which is the regularity sweep's own constant, no longer
-`SSI_MAX_CELLS`. `frank_wolfe`'s 64 and `BRACKET_HALVINGS` move an enclosure
+`SSI_MAX_CELLS`. The two-operand touch rounds stopped on `SSI_HULL_WORK` too,
+where more work only narrows the enclosure they answer with: that is a cap, and
+has a constant of its own, `TOUCH_WORK`. `frank_wolfe`'s 64 and `BRACKET_HALVINGS` move an enclosure
 or a pad alone, and need nothing.
 
 ### What the reading finds
@@ -287,6 +291,13 @@ built, stored or decided. Each is read in the code, and no input is known:
   `carrier_distance::RUN_BUDGET`, `inversion::INVERT_FLOOR`,
   `trace_plane_nurbs_within`, and `editor-core`'s drive caps through stackup's
   worst case.
+- **Six more that the list classes as a route or as what was reached:**
+  `boolean/trace.rs::TAKEN_HALVINGS` (a value used to build);
+  `Tiling::of`'s `take(COPIES + 3)` (tiles dropped with no word); the 32 of the
+  clearance `coincidence` loop (its last iterate is reported);
+  `curve_face/end_root.rs::HALVINGS` (goes on to the next pivot); the pose
+  window's `PIECE_BUDGET` (the route of `MAX_TURNS`); and
+  `sweep/blend/build.rs::HALVINGS` (a reported size).
 
 ### The list
 

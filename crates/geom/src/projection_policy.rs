@@ -201,7 +201,8 @@ pub fn mutant(site: &str) -> bool {
     MUTANT == Some(site)
 }
 
-/// Fixed Newton iteration cap (D9 — never data-dependent).
+/// The Newton steps a projection takes at most, a fixed number (D9 — never
+/// data-dependent).
 ///
 /// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
 /// a projection that spends them answers with the best iterate it held,

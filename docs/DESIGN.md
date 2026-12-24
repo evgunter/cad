@@ -2141,8 +2141,7 @@ cap is a constant of its own question, times one work factor, which the
 call states and the document does not record.
 *Not yet:* the code has neither the refusal nor the factor, and other
 bounds than the ones whose docs say so can still pick what is built or
-decided once spent. No input is known at which one does, and unit 6 gives
-each its class
+decided once spent, though no input is known at which one does
 (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 
 **Every public mutation path preserves tier 1, checked at every

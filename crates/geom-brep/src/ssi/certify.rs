@@ -1188,11 +1188,13 @@ pub const SSI_HULL_WORK: usize = 4096;
 /// adversarial wall clears at 38 (42) cuts for m = 64, 254 (324) for
 /// m = 256 and 1432 (2444) for m = 1024 at the default ε, and at 218
 /// (342), 986 (1494) and 4058 (6102) at ε 1e-6 (the same probe as
-/// [`SSI_HULL_WORK`]'s figures): this cap clears every m = 64 row and
-/// spends itself on m = 1024, and on the steepest m = 256 rows at 1e-6.
+/// [`SSI_HULL_WORK`]'s figures): this many clear every m = 64 row and
+/// are spent on m = 1024, and on the steepest m = 256 rows at 1e-6.
 ///
 /// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// as [`SSI_HULL_WORK`] is.
+/// a limb refused with these spent is refitted, or its branch marched, as
+/// one that spent [`SSI_HULL_WORK`] is, so the number picks which carrier
+/// is certified.
 pub const SSI_HULL_CUTS: usize = 1024;
 
 /// Where a hull limb's subdivision stopped.
@@ -1223,7 +1225,7 @@ pub(crate) enum Subdivided<P = ()> {
 /// past it, or it stops on the crate's stop rule ([`crate::descent`]):
 /// its rounds stall against the lowest bound over the whole carrier, or
 /// the next round would pass [`SSI_HULL_WORK`] (the cumulative budget),
-/// or no span is left to halve under [`SSI_HULL_CUTS`] (the cap); or
+/// or no span is left to halve under [`SSI_HULL_CUTS`]; or
 /// the bound over the whole carrier is refused. An idle round takes no
 /// action of its own here: the next round halves the worst spans as any
 /// round does. Every round's bound is certified, so the limb is read on
@@ -1872,7 +1874,9 @@ const COVER_PER_BOX: usize = 16;
 /// follows one near-tangent box down as far as a long one does.
 ///
 /// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// as [`COVER_PER_BOX`] is.
+/// a short chain that spends it leaves its rung unproved, and the climb
+/// goes on to a narrower tube, so it picks the tube that a certificate
+/// records.
 const COVER_FLOOR: usize = 1 << 11;
 
 /// **Why limb 3 stopped halving a rung's cover short of a graph**
@@ -5485,7 +5489,7 @@ mod tests {
     /// the run builds 12 hulls and recomputes 3072 spans, under
     /// [`super::SSI_HULL_WORK`].
     #[test]
-    fn a_run_of_unbounded_hulls_halves_to_the_cut_cap() {
+    fn a_run_of_unbounded_hulls_halves_until_the_cuts_are_spent() {
         assert_eq!(
             subdivided(|_| f64::INFINITY),
             (f64::INFINITY, 12, crate::HullStop::Work)

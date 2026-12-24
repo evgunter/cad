@@ -34,9 +34,15 @@ use super::residual::{ImplicitForm, Turns};
 /// The most times a box `K` does not fit is cut to `K ∩ X` and read
 /// again (D9, a fixed rule).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the box that the last round leaves is the one whose centre places a
-/// touch or a node, and the carriers that end there with it.
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`),
+/// on each route that spends it with the zero proved alone:
+/// - the regularity sweep takes nothing from the box ([`Isolated::Unsettled`]):
+///   it halves the cell, and the point is placed from a smaller one;
+/// - a point asked for by itself ([`decide`]) is placed at the centre of the
+///   box the last round leaves, where that box decides it, and the carriers
+///   that end there with it;
+/// - a node at a side ([`located`]) and a tangency of two quadrics
+///   ([`super::crossing`]) are read over that box as it stands.
 pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;
 
 /// The wall's chart as the node reading reads it: its jet over a closed
