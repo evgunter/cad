@@ -3084,6 +3084,55 @@ mod tests {
         recorded(&boxed);
     }
 
+    /// **The same at the run's own ε**: an ellipse 100 m long and a fraction
+    /// of a millimetre wide, short of a turn by a gap at its slow vertex that
+    /// the least speed reads in the band and the greatest reads past it.
+    /// The gap, one the least speed reads past the band too, and a box
+    /// between them leave one record.
+    #[test]
+    fn an_arc_short_by_its_greatest_speed_alone_reads_alike_at_the_runs_band() {
+        use geom_core::k_stats::Bracket;
+        use geom_core::{Interval, Real};
+        let tol = geom_core::Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let long = 100.0;
+        let wide = 0.9 * (tol.eps() * long).sqrt();
+        // A gap the least speed reads `n` of the band's escalation wide.
+        let gap = |n: f64| n * band.escalate() / wide;
+        fn read<T: Decide>((long, wide): (f64, f64), half: T, band: Band) -> (bool, Vec<Sign>) {
+            let at = T::from_f64;
+            let (zero, one) = (T::zero(), T::one());
+            let e = geom::Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(
+                    Point3::new(zero, zero, zero),
+                    Vec3::new(zero, zero, one),
+                    Vec3::new(one, zero, zero),
+                ),
+                geom_core::Size::fixture(at(long)),
+                geom_core::Size::fixture(at(wide)),
+            ));
+            let span = (half, at(core::f64::consts::TAU) - half);
+            let settled = conic_turn_of(&e, span, WALK_ROWS.conic(), band).is_ok();
+            let bracket = Bracket::open();
+            let got = conic_of(&e, span, WALK_ROWS.conic(), band);
+            let log = bracket.finish();
+            assert!(matches!(got, Ok(Some(_))), "an arc");
+            assert!(log.escalations.is_empty(), "{log:?}");
+            let wound = LoopRead::ConicWound.erased();
+            let said = log.verdicts.iter().filter(|v| v.predicate == wound);
+            let others = geom_core::test_support::StandIn::Reading.erased();
+            let left = |p| p != wound && p != others;
+            assert!(!log.verdicts.iter().any(|v| left(v.predicate)), "{log:?}");
+            (settled, said.map(|v| v.sign).collect())
+        }
+        let sizes = (long, wide);
+        let arc = vec![Sign::Zero];
+        assert_eq!(read(sizes, 0.5 * gap(0.5), band), (false, arc.clone()));
+        assert_eq!(read(sizes, 0.5 * gap(1.5), band), (true, arc.clone()));
+        let boxed = Interval::from_bounds(0.5 * gap(0.7), 0.5 * gap(1.5));
+        assert_eq!(read(sizes, boxed, band), (false, arc), "over the box");
+    }
+
     /// **A straddle is one escalation on the frame, carrying the
     /// enclosure of its two bounds** (`k_stats::straddle`), under
     /// `on_frame`: the walk's straddle row, or the question's name where

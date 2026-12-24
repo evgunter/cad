@@ -106,7 +106,10 @@ fn bar<T: crate::props::AtRestPolicy>(length: T) -> Body<T> {
 
 /// **A bar's whole census records alike over lengths its long edges read
 /// charged and at a member they read uncharged** ([`span_charge`]): at
-/// `ε = 3·10⁻¹³` the turn is near 760 m, inside the session box. Red where
+/// `ε = 3·10⁻¹³` the turn is near 760 m. That band is finer than any a run
+/// admits (`.config/least-eps`): at one it admits the turn is past any bar
+/// this row could draw in the session box, so the row holds the mechanism,
+/// and no body a user can certify. Red where
 /// the spans' comparisons stay on the record, under other names at the
 /// member than over the box.
 #[test]
