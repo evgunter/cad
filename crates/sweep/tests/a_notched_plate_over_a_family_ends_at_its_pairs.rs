@@ -11,9 +11,7 @@
 use geom_core::{Band, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
-use topo::clearance::{
-    Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
-};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 
 type Boxed = Sym<Interval>;
 
@@ -92,23 +90,18 @@ fn within<R: Send + 'static>(most: usize, ask: impl FnOnce() -> R + Send + 'stat
     asked.join().expect("the question ends")
 }
 
-/// **Refused at its pairs, over a tenth**: every member is clear, and the
-/// walls held a tenth wide are not parted within 65,536 pairs. The
-/// question ends, in about 0.23 GB. Red if the crossing proof's search
-/// reads every undecided piece of a path until its parameters stop
-/// halving: one search then logs a decision a piece without end, and the
-/// watch on the memory fails the row at 1 GB.
+/// **Embedded, over a tenth**: every member's outline is a simple polygon, the
+/// tip 0.45 or more short of the plate's edge. Asked under the watch on the
+/// memory, at 1 GB.
+///
+/// It no longer reaches the crossing proof's search: each pair across an edge
+/// is certified in its first cells, and the proof is asked only of pairs that
+/// are not. The search is held by `topo`'s `crossing_search_rows`, which ask it
+/// directly: `a_family_wider_than_the_band_ends_in_a_few_pieces` on values a
+/// tenth wide, and `a_notched_plate_over_a_family_ends_at_its_verdict` on this
+/// outline over a hundredth.
 #[test]
-fn a_notched_plate_over_a_tenth_is_refused_at_its_pairs() {
+fn a_notched_plate_over_a_tenth_is_embedded() {
     let got = within(1 << 30, || verdict((0.45, 0.55)));
-    assert!(
-        matches!(
-            got,
-            Embedding::Refused(EngineRefusal::Budget {
-                stop: CellBudget::Pairs { .. },
-                ..
-            })
-        ),
-        "refused at its pairs, {got:?}"
-    );
+    assert_eq!(got, Embedding::Embedded);
 }

@@ -101,7 +101,7 @@ Opt 1, ε 1e-9, budgets 40 / 65,536, each alone. "Main" was read at
 
 With main's search put back in that build and capped, each of the five
 passes 3,000,000 readings in one search. The first is the slow row
-`a_notched_plate_over_a_tenth_is_refused_at_its_pairs`, which watches the
+`a_notched_plate_over_a_tenth_is_embedded` (it was refused at its pairs), which watches the
 memory the question holds: under main's search it fails at 1 GB, at
 ε 1e-6, 1e-9 and 1e-12. The topo rows'
 `notched` stands the same outline up by `prism_ops`; it is another body,
@@ -132,3 +132,12 @@ without their `a_`:
 A second growth, in the distance ask and not this search, is
 `a-faces-bracket-against-the-band-grows-the-symbolic-table-by-every-station-it-places`,
 which also holds the bound on one ask's log.
+
+**Since `embedgate/flat-wall-by-its-vertices` (2026-12-24)** the walk certifies
+the sweep plate's pairs before the proof is asked, so that row reads
+`Embedded` and no longer reaches the search. No body row reaches it over a
+tenth: topo's own plate has no finite window that wide. The search is held by the
+two rows that ask it directly,
+`a_family_wider_than_the_band_ends_in_a_few_pieces` (values a tenth wide) and
+`a_notched_plate_over_a_family_ends_at_its_verdict` (the plate over a hundredth).
+With no stop at the family's width both are red at ε 1e-6, 1e-9 and 1e-12.

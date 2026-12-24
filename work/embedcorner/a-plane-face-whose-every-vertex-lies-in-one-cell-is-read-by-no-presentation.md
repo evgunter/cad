@@ -117,3 +117,24 @@ nothing wrongly; it reads more faces whole in early cells, which is
 what moved the two pinned refusals. A derived bound would read the far
 side as `Local::of` does in the cells actually walked: the cell's reach
 plus rounding.
+
+## Not needed on one shared edge between two flat faces (2026-12-24, `embedgate/flat-wall-by-its-vertices`)
+
+Two plane faces near one shared edge are now read without being presented
+(`injective.rs`, `flat_walls_part`): one bounded by lines alone is signed off
+the other's plane at its vertices, at any width, convex or not. This row's
+witness and its twin `a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex`
+pass with it on a trial merge of the gate, and are refused there without it.
+
+**What stays open here:** a face held whole that shares two edges or a vertex
+alone, or whose partner is curved
+(`a-small-flat-wall-against-a-curved-partner-is-read-only-under-twice-the-band`),
+is still read whole only under twice the band (`whole`). The factor's question
+stands for those.
+
+**The two pins that kept the factor** now ask other bodies, since every pair of
+a polyhedron's faces across one edge is certified in its first cell.
+`self_intersection_ends_at_its_first_refusal` asks a pipe, and the comb it asked
+holds and has a row of its own.
+`a_budget_refusal_names_its_two_faces_and_ends_the_ask` asks a rod for the
+departure leg, and the plate still refuses, for its depth.

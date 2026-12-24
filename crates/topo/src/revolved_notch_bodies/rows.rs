@@ -108,7 +108,7 @@ fn sine() -> f64 {
 }
 
 /// The narrow arm's width: its end five bands over `P`.
-fn clear() -> f64 {
+pub(crate) fn clear() -> f64 {
     5.0 * band() / sine()
 }
 

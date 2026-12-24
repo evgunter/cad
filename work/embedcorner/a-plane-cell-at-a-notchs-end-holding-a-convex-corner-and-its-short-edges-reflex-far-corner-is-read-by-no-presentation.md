@@ -4,7 +4,7 @@ kind: issue
 title: A plane cell at a notch's end, holding a convex corner whose short other edge turns reflex at its far end, is read by no presentation: the three-edge arm's strip end refuses at its cap's lean, Local at every depth to the floor
 status: open
 opened: 2026-12-10
-priority: P2
+priority: P1
 cost: M
 refs: [two-plane-faces-converging-on-the-lying-pyramids-corner-reach-the-depth-floor, three-corner-readings-admit-no-far-end-of-their-other-edge, a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation]
 ---
@@ -92,3 +92,17 @@ reads. A cell at `V7` holds no shared cell.
   EMBEDWALK's in-band class (the referring row's `## Traced
   (2026-12-10)`). A body whose notch's end has no grazing neighbour is
   still owed for a measurement of what this reading buys.
+
+## It holds one gate test at 1e-12, and only there (2026-12-24, `embedgate/flat-wall-by-its-vertices`)
+
+Asked on a trial merge of the at-rest gate, with two flat faces on one
+shared edge now read at one's vertices (`injective.rs`,
+`flat_walls_part`). The witness passes at ε = 1e-9 and 1e-6 at every pose.
+At 1e-12 it is refused at this row's own pair and edge, `9v1` against
+`13v3` across `16v1`. No other gate test is known to need this reading.
+
+- **The pair in this row's last bullet is read.** `9v1` against the
+  groove's end wall is parted at that wall's vertices.
+- **Why this pair is not.** The two faces also share the apex `M`, which
+  lies on their shared edge's own line. It is a third vertex on both
+  planes, and that reading refuses one.

@@ -10696,7 +10696,7 @@ mod wiring_rows {
 
     /// **A list of windows and a copy of it each keep their own cells**
     /// ([`super::Bound::one_list`]), as a door asks a body against itself
-    /// (`editor-core`'s copies the list): a tongue over a plate asked both ways
+    /// (`editor-core`'s copies the list): the revolved notch asked both ways
     /// answers alike, cell for cell, and the copy's windows are given back
     /// what they presented. Red where the two sides are taken for one list
     /// because they are one body: a store is then asked of the other list's
@@ -10706,8 +10706,9 @@ mod wiring_rows {
     fn a_list_and_its_copy_each_keep_their_own_presentations() {
         use super::ClearanceLaneOf as _;
         use crate::injective::kept::rows::taken_by;
+        use crate::revolved_notch_bodies::at_f64::rows::{POSES, clear, the_revolved_notch};
         let tol = geom_core::Tol::witness();
-        let built = crate::tongue_rows::at_f64::rows::the_tongue(0.01, 0.1, 0.0, 1.0);
+        let built = the_revolved_notch(clear(), POSES[0]);
         let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
         let lane = ClearanceLane::<f64>::certified();
         let side = super::Side {
