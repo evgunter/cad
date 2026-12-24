@@ -41,10 +41,14 @@
 #     itself (`scripts/read_door_value_classes.py`) reads clippy's forced
 #     report of the library passes in ci.yml's clippy step and holds that
 #     the reason over each use starts with a known class.
+#  3. THE ENDS READ WITHOUT ASKING. `clippy.toml` names
+#     `geom_core::SpanLocate::unasked_ends` the same way: the ends of a
+#     value that may not certify. Its classes are listed there, and the
+#     same class check holds them.
 #
 # WHAT IT DOES NOT SEE:
 #  - a comparison on the scalar's own number inside `sym/`, e.g.
-#    `Bounds::lo(m.own_number()) > 0.0` or a `certified_bracket()` of it
+#    an end of `m.own_number().ends()` or a `certified_bracket()` of it
 #    compared: `Sym::own_number` is visible to the tier alone, which
 #    computes every operation on the number and reads it for every trait
 #    it implements (`Bounds`, `SpanLocate`, `Real`), so a sign taken by
@@ -56,7 +60,7 @@
 #    class for it;
 #  - what a `door` site reads: the class is asserted at the site, and
 #    only `value` is held to what it reads;
-#  - a bracket read through `Bounds::lo`/`hi`/`certified_bracket` (or
+#  - a bracket read through `Bounds::ends`/`certified_bracket` (or
 #    `Decide::enclosure_probe`) of a generic `T` that is a `Sym<Interval>`
 #    at run time, compared by hand: the wider census of raw bracket reads,
 #    measured on `work/boxfinish/nothing-stops-a-new-reader-from-consulting-a-box-values-bracket-outside-the-read-door.md`
@@ -105,10 +109,13 @@ gate() {
   local f
   for f in clippy.toml "$SYM"; do gate_require_file "$f"; done
   local bad=0
-  if ! grep -qF 'path = "geom_core::Sym::value"' clippy.toml; then
-    printf 'clippy.toml: disallowed-methods does not name geom_core::Sym::value\n'
-    bad=1
-  fi
+  local door
+  for door in geom_core::Sym::value geom_core::SpanLocate::unasked_ends; do
+    if ! grep -qF "path = \"$door\"" clippy.toml; then
+      printf 'clippy.toml: disallowed-methods does not name %s\n' "$door"
+      bad=1
+    fi
+  done
   local files
   mapfile -t files < <(tier_files)
   GATE_SCAN_FILES=${#files[@]}
@@ -170,16 +177,16 @@ if total != 1:
     bad=1
   fi
   if [ "$bad" -ne 0 ]; then
-    gate_error "a decision of a box value is not held to the read door (above): a sign over a box is read in Sym::decide_sign and the door (crates/geom-core/src/sym/read.rs), each site marked with its class, and the value channel is listed in clippy.toml"
+    gate_error "a decision of a box value is not held to the read door (above): a sign over a box is read in Sym::decide_sign and the door (crates/geom-core/src/sym/read.rs), each site marked with its class, and the value channel and the blind read of a value's ends (SpanLocate::unasked_ends) are listed in clippy.toml"
     exit 1
   fi
-  gate_ok "the read door holds: every sign read in the tier carries its class, decide_sign asks the door once, and the value channel is a listed door"
+  gate_ok "the read door holds: every sign read in the tier carries its class, decide_sign asks the door once, and the value channel and the blind read of ends are listed doors"
 }
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
   mkdir -p "$1/$SYM_DIR"
-  printf 'disallowed-methods = [\n    { path = "geom_core::Sym::value", reason = "r" },\n]\n' > "$1/clippy.toml"
+  printf 'disallowed-methods = [\n    { path = "geom_core::Sym::value", reason = "r" },\n    { path = "geom_core::SpanLocate::unasked_ends", reason = "r" },\n]\n' > "$1/clippy.toml"
   cat > "$1/$SYM" <<'EOF'
 impl<T: Decide> Sym<T> {
     fn decide_sign(self, band: Band) -> Result<Decided, Indeterminate> {
@@ -240,7 +247,11 @@ plant_a_shared_test_path() {
 }
 
 plant_door_unlisted() {
-  printf 'disallowed-methods = []\n' > "$1/clippy.toml"
+  sed -i '/geom_core::Sym::value/d' "$1/clippy.toml"
+}
+
+plant_blind_ends_unlisted() {
+  sed -i '/unasked_ends/d' "$1/clippy.toml"
 }
 
 gate_selftest() {
@@ -252,9 +263,10 @@ gate_selftest() {
   gate_selftest_case "$want" plant_orphan_marker
   gate_selftest_case "$want" plant_door_unasked
   gate_selftest_case "$want" plant_door_unlisted
+  gate_selftest_case "$want" plant_blind_ends_unlisted
   gate_selftest_case "$want" plant_second_value_site
   gate_selftest_case "$want" plant_a_shared_test_path
-  printf 'read-door selftest OK: passes a clean fixture with a test-only module and a marker over two comment lines; fires on an unmarked sign read, a method-path read, an unknown class, a marker with no read under it, a decide_sign that does not ask the door, the value channel dropped from clippy.toml, a second `value` site, and a test-only module a production `#[path]` also names\n'
+  printf 'read-door selftest OK: passes a clean fixture with a test-only module and a marker over two comment lines; fires on an unmarked sign read, a method-path read, an unknown class, a marker with no read under it, a decide_sign that does not ask the door, the value channel or the blind read of ends dropped from clippy.toml, a second `value` site, and a test-only module a production `#[path]` also names\n'
 }
 
 gate_parse_args "$@"

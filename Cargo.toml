@@ -323,10 +323,8 @@ debug = false
 # nothing. Dev already defaults this ON (see
 # the note above the `[profile.dev.package]` block); this makes release
 # agree. The detached `demos/` workspaces already set this for the same
-# reason; being detached, their stanzas never reached the kernel, and
-# `demos/tour`'s note that it is "the ONLY release build of the kernel
-# in CI" is still true — this stanza adds no release build, it changes
-# what one contains.
+# reason; being detached, their stanzas never reached the kernel. This
+# stanza adds no release build, it changes what one contains.
 #
 # `overflow-checks` is a SEPARATE knob and is deliberately left at its
 # release default of OFF: cargo emits `-C overflow-checks=off` under

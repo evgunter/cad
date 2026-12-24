@@ -29,7 +29,7 @@ use geom_core::{RigidMotion, Turns};
 use profile::{SketchPlane, circle_split};
 use sweep::test_support::{brick, extruded, finished, sketch_at};
 use topo::splitting::{SplitPart, SplitPlane, split};
-use topo::{Body, POSE_UNIT_NORM, subtract, union};
+use topo::{Body, subtract, union};
 
 const R: f64 = 0.1875;
 
@@ -113,7 +113,7 @@ fn cutaway_plane() -> SplitPlane<f64> {
     let band = Band::linear(tol()).expect("the witness tolerance forms a band");
     SplitPlane {
         origin: Point3::new(1.5, 1.0, 0.75),
-        normal: UnitVec3::new(authored_normal(), POSE_UNIT_NORM, band)
+        normal: UnitVec3::new(authored_normal(), topo::PoseQueryRead::UnitNorm.key(), band)
             .expect("the cutaway normal has a length"),
     }
 }
@@ -128,10 +128,13 @@ fn round(plane: SketchPlane<f64>, c: Point2<f64>, h: f64) -> Body<f64> {
 /// Splits `body` by the cutaway plane and checks what every split
 /// owes: material on both sides, each half valid at tiers 1 and 3,
 /// and the halves partitioning the volume. Returns the halves.
-fn halves(what: &str, body: &Body<f64>) -> [Body<f64>; 2] {
+fn halves(
+    what: &str,
+    body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> [Body<f64>; 2] {
     let v = topo::test_support::pinned_volume(
         "the body's volume",
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
     )
     .volume;

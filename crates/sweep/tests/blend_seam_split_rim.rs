@@ -222,9 +222,9 @@ fn band_torus(body: &Body<f64>, face: FaceKey) -> (Point3<f64>, f64, f64) {
     }
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     let props = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -353,7 +353,7 @@ fn each_side_of_a_revolved_rim_is_one_face() {
 fn a_seam_split_rim_removes_what_its_one_edge_twin_removes() {
     let r = 0.05;
     let (lantern, bored) = (lantern(), bored_lantern());
-    let (v_lantern, v_bored) = (volume(&lantern), volume(&bored));
+    let (v_lantern, v_bored) = (volume(&*lantern), volume(&*bored));
     for (name, vertex, _) in rims() {
         let split = lantern.rim(0, vertex);
         assert_eq!(split.len(), 1, "{name} is ONE edge on the lantern");
@@ -426,7 +426,7 @@ fn the_three_rims_fillet_in_sequence_to_one_valid_solid() {
         "every face stays closed-form"
     );
     assert!(
-        props.enclosure.volume < volume(&lantern()),
+        props.enclosure.volume < volume(&*lantern()),
         "three convex fillets remove material"
     );
 }

@@ -348,11 +348,7 @@ fn r2_closed_forms_over_varied_radii_walls_and_windows() {
         let v = theta * major * area_sec;
         let a = theta * major * 2.0 * PI * (minor + inner) + caps;
         let p = topo::mass_properties(
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&t.body),
-                Tol::witness(),
-            ),
+            &t.body,
             Tol::witness(),
             topo::test_support::pinned_resolution(Tol::witness()),
         )
@@ -428,36 +424,9 @@ fn r2_hollow_plus_bore_is_the_solid_tube() {
             Tol::witness(),
         )
         .expect("bore builds");
-        let vh = topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&hollow.body),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
-        let vs = topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&solid.body),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
-        let vb = topo::test_support::pinned_volume(
-            "props",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&bore.body),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
+        let vh = topo::test_support::pinned_volume("props", &hollow.body, Tol::witness()).volume;
+        let vs = topo::test_support::pinned_volume("props", &solid.body, Tol::witness()).volume;
+        let vb = topo::test_support::pinned_volume("props", &bore.body, Tol::witness()).volume;
         assert!(
             rel(vh + vb, vs) < 1e-11,
             "R {major} ro {minor} wall {wall} arc {arc:?}: hollow {vh} + bore {vb} != solid {vs}"
@@ -801,8 +770,8 @@ mod certified {
     }
 
     fn encloses(v: Interval, pad: f64, exact: f64, what: &str) {
-        let lo = geom_core::Bounds::lo(v) - pad;
-        let hi = geom_core::Bounds::hi(v) + pad;
+        let lo = geom_core::test_support::RawEnds::lo(v) - pad;
+        let hi = geom_core::test_support::RawEnds::hi(v) + pad;
         assert!(
             lo <= exact && exact <= hi,
             "{what}: {exact} not in [{lo}, {hi}]"

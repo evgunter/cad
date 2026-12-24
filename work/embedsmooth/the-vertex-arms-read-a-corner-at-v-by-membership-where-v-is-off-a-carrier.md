@@ -30,8 +30,8 @@ The corner's point, the defect this row measures, was closed for both callers by
 This branch pins the two callers this row names and measures them.
 
 - **Pinned, red on the membership reading.**
-  - `the_one_shared_vertex_arm_reads_a_corner_by_its_value_within_the_band`: the arm's only unit witness, the wedge plane against a cone at its apex. The plane face's corner is moved `k·ε` off the vertex while the cone's apex stays at the vertex.
-  - `a_notchs_second_piece_reads_its_corner_by_its_value_within_the_band`: the fat bar's notch, read by `notch_apart` alone. `V` is moved `k·ε` off the end square's plane, as review A's bodies hold their vertex off the cube face.
+  - `the_one_shared_vertex_arm_reads_a_corner_by_its_value_and_slide_within_the_band`: the arm's only unit witness, the wedge plane against a cone at its apex. The plane face's corner is moved `k·ε` off the vertex while the cone's apex stays at the vertex.
+  - `a_notchs_second_piece_reads_its_corner_by_its_value_and_slide_within_the_band`: the fat bar's notch, read by `notch_apart` alone. `V` is moved `k·ε` off the end square's plane, as review A's bodies hold their vertex off the cube face.
   - Under the membership mutant (a listed vertex read zero by membership, PR 9461's own mutant), both go red, and only on the legs past ε.
 - **Measured: what the two callers certify, and what they would under membership.** Both readings were run side by side at every ask through either caller, over `topo` and `sweep`, every test including the slow set.
   - No ask outside the new rows changes verdict.

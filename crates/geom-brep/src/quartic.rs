@@ -26,7 +26,10 @@ use crate::roots::{RootRefusal, Roots, Unsettled};
 /// selection, not a decision, and each arm reads `b` clamped to its own
 /// side of zero (`min(b, 0)` where `b ≤ 0` is read, `max(b, 0)` where
 /// `b > 0` is), so each divisor is at least `√disc` in magnitude
-/// wherever its arm is read.
+/// wherever its arm is read. The clamps are kept for an enclosure the
+/// read door does not narrow ([`geom_core::Real::meet_readings`] says
+/// which): over a `b` that straddles zero wider than `√disc`, the plain
+/// divisors reach zero and both roots read the whole line.
 ///
 /// - `f64`: the arm `b`'s sign picks, and `b` is its own clamp there, so
 ///   each root is the plain spelling's bits.
@@ -223,7 +226,7 @@ fn cbrt<T: geom_core::Real>(x: T) -> T {
 /// cubic then has a TRIPLE root, i.e. a zero discriminant, which this
 /// branch's caller has decided definitely negative. And if a rounding
 /// ever did produce it, the NaN is loud where it lands: the caller's
-/// `line_quadric_torus_split_lead` reads a NaN margin as `Invalid` and
+/// `LineQuadricRead::TorusSplitLead` reads a NaN margin as `Invalid` and
 /// escalates, rather than returning a plausible root.
 fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: bool) -> T {
     let three = T::from_f64(3.0);
@@ -345,12 +348,12 @@ fn cubic_largest_real_root<T: geom_core::Real>(c2: T, c1: T, c0: T, three_real: 
 /// [`RootRefusal::Unsettled`], the rungs above that certify no count:
 /// each is a reading legal input reaches.
 #[allow(clippy::too_many_lines)] // one closed form and its ladder
-pub fn depressed_quartic_roots<T: Decide>(
+pub fn depressed_quartic_roots<N: geom_core::decision::Names, T: Decide>(
     p: T,
     q_hat: T,
     s: T,
     lever: T,
-    rows: &QuarticRows,
+    rows: &QuarticRows<N>,
     band: Band,
 ) -> Result<QuarticRoots<T>, RootRefusal> {
     let two = T::from_f64(2.0);
@@ -359,13 +362,16 @@ pub fn depressed_quartic_roots<T: Decide>(
     // `p² − 4s` is `−D/16` and cancels as `D` does, so it is read from
     // `D`: the biquadratic arm's split and the resolvent's linear term.
     let p2_less_4s = T::zero() - depth / T::from_f64(16.0);
-    let disc_sign = decide(rows.disc(), Margin::over_lever(disc, lever.powi(11)), band)?;
+    let disc_sign =
+        decide(rows.disc(), Margin::over_lever(disc, lever.powi(11)), band).map_err(N::erase)?;
     let count = match disc_sign {
         Sign::Negative => 2usize,
         Sign::Zero => return Err(Unsettled::Tangency.into()),
         Sign::Positive => {
-            let shape = decide(rows.shape(), Margin::over_lever(p, lever), band)?;
-            let depth_sign = decide(rows.depth(), Margin::over_lever(depth, lever.powi(3)), band)?;
+            let shape =
+                decide(rows.shape(), Margin::over_lever(p, lever), band).map_err(N::erase)?;
+            let depth_sign = decide(rows.depth(), Margin::over_lever(depth, lever.powi(3)), band)
+                .map_err(N::erase)?;
             match (shape, depth_sign) {
                 (Sign::Negative, Sign::Negative) => 4,
                 (Sign::Positive, _) | (_, Sign::Positive) => 0,
@@ -381,53 +387,55 @@ pub fn depressed_quartic_roots<T: Decide>(
     // The two quadratic factors of the depressed quartic, as
     // `(y² + α y + β)(y² − α y + γ)`. The biquadratic arm is the
     // `α = 0` one and is taken on its own closed form.
-    let (f0, f1) =
-        if decide(rows.odd(), Margin::over_lever(q_hat, lever.powi(2)), band)? == Sign::Zero {
-            // `y⁴ + p y² + s`: with `α = 0` the factorization's own
-            // relations collapse to `β + γ = p` and `βγ = s`, so the two
-            // factors are `y² + β` and `y² + γ` with `β`, `γ` the roots of
-            // `X² − pX + s`. Those are the NEGATIVES of the roots of the
-            // quadratic in `y²`, which is the sign this arm is easy to get
-            // backwards and which no in-band case would have caught.
-            let inner = p2_less_4s;
-            let split = Margin::over_lever(inner, lever.powi(3));
-            match decide(rows.split(), split, band)? {
-                Sign::Positive => {}
-                // A repeated `y²`, or none at all with a count that says
-                // otherwise: neither is a certified pair of factors.
-                Sign::Zero | Sign::Negative => return Err(Unsettled::Tangency.into()),
-            }
-            let [lo, hi] = quadratic_roots(T::one(), T::zero() - p / two, s, inner / four);
-            ((T::zero(), hi), (T::zero(), lo))
-        } else {
-            // Ferrari: `z = α²` is a root of `z³ + 2p z² + (p² − 4s) z − q̂²`,
-            // whose constant term is negative, so its LARGEST real root is
-            // positive — the one root whose square root splits the quartic
-            // over the reals. On four real quartic roots the resolvent has
-            // three and the largest is at least a third of their sum; on two
-            // it has exactly ONE, and that one can be as small as `≈ q̂²/c1`
-            // (a ray all but perpendicular to the axis), which is where
-            // `cubic_largest_real_root`'s conditioning has to come from its
-            // own construction rather than from the choice. The resolvent
-            // shares the quartic's discriminant, so the branch is the sign
-            // already decided above rather than a second decision.
-            let z = cubic_largest_real_root(
-                two * p,
-                p2_less_4s,
-                T::zero() - q_hat.powi(2),
-                disc_sign == Sign::Positive,
-            );
-            match decide(rows.split_lead(), Margin::over_lever(z, lever), band)? {
-                Sign::Positive => {}
-                Sign::Zero | Sign::Negative => return Err(Unsettled::Resolvent.into()),
-            }
-            let alpha = z.max(T::zero()).sqrt();
-            let half_gap = q_hat / alpha;
-            (
-                (alpha, (p + z - half_gap) / two),
-                (T::zero() - alpha, (p + z + half_gap) / two),
-            )
-        };
+    let (f0, f1) = if decide(rows.odd(), Margin::over_lever(q_hat, lever.powi(2)), band)
+        .map_err(N::erase)?
+        == Sign::Zero
+    {
+        // `y⁴ + p y² + s`: with `α = 0` the factorization's own
+        // relations collapse to `β + γ = p` and `βγ = s`, so the two
+        // factors are `y² + β` and `y² + γ` with `β`, `γ` the roots of
+        // `X² − pX + s`. Those are the NEGATIVES of the roots of the
+        // quadratic in `y²`, which is the sign this arm is easy to get
+        // backwards and which no in-band case would have caught.
+        let inner = p2_less_4s;
+        let split = Margin::over_lever(inner, lever.powi(3));
+        match decide(rows.split(), split, band).map_err(N::erase)? {
+            Sign::Positive => {}
+            // A repeated `y²`, or none at all with a count that says
+            // otherwise: neither is a certified pair of factors.
+            Sign::Zero | Sign::Negative => return Err(Unsettled::Tangency.into()),
+        }
+        let [lo, hi] = quadratic_roots(T::one(), T::zero() - p / two, s, inner / four);
+        ((T::zero(), hi), (T::zero(), lo))
+    } else {
+        // Ferrari: `z = α²` is a root of `z³ + 2p z² + (p² − 4s) z − q̂²`,
+        // whose constant term is negative, so its LARGEST real root is
+        // positive — the one root whose square root splits the quartic
+        // over the reals. On four real quartic roots the resolvent has
+        // three and the largest is at least a third of their sum; on two
+        // it has exactly ONE, and that one can be as small as `≈ q̂²/c1`
+        // (a ray all but perpendicular to the axis), which is where
+        // `cubic_largest_real_root`'s conditioning has to come from its
+        // own construction rather than from the choice. The resolvent
+        // shares the quartic's discriminant, so the branch is the sign
+        // already decided above rather than a second decision.
+        let z = cubic_largest_real_root(
+            two * p,
+            p2_less_4s,
+            T::zero() - q_hat.powi(2),
+            disc_sign == Sign::Positive,
+        );
+        match decide(rows.split_lead(), Margin::over_lever(z, lever), band).map_err(N::erase)? {
+            Sign::Positive => {}
+            Sign::Zero | Sign::Negative => return Err(Unsettled::Resolvent.into()),
+        }
+        let alpha = z.max(T::zero()).sqrt();
+        let half_gap = q_hat / alpha;
+        (
+            (alpha, (p + z - half_gap) / two),
+            (T::zero() - alpha, (p + z + half_gap) / two),
+        )
+    };
     // Each factor `y² + a y + c` contributes its own two roots when its
     // discriminant is definitely positive, none when definitely
     // negative. A ZERO discriminant is a double root, which contradicts
@@ -437,7 +445,7 @@ pub fn depressed_quartic_roots<T: Decide>(
     for (a, c) in [f0, f1] {
         let inner = a.powi(2) - four * c;
         // question-mark: not-a-search — both quadratic factors' splits; every root is needed.
-        match decide(rows.split(), Margin::over_lever(inner, lever), band)? {
+        match decide(rows.split(), Margin::over_lever(inner, lever), band).map_err(N::erase)? {
             Sign::Negative => continue,
             Sign::Zero => return Err(Unsettled::Tangency.into()),
             Sign::Positive => {}
@@ -544,7 +552,8 @@ mod quadratic_rows {
     //! discriminant decided positive bound both roots, at every scalar.
 
     use super::quadratic_roots;
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     /// **A wall's crossing over a box whose `b` straddles zero wider than
     /// `√disc` is bounded, and holds every point's roots.** The traced

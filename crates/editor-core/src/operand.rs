@@ -695,6 +695,20 @@ impl<R> Bodies<R> {
         }
     }
 
+    /// The read at `seat` under `seats`, `None` where no read sits there.
+    pub(crate) fn row_in(&self, seats: Seats, seat: OperandSlot) -> Option<&R> {
+        match self {
+            Self::Family(read) => (seat == seats.whole).then_some(read),
+            Self::Spelled(reads) => {
+                let (OperandSlot::Member(i) | OperandSlot::Cut(i)) = seat else {
+                    return None;
+                };
+                let spelled = reads.get(i).filter(|_| (seats.each)(i) == seat)?;
+                Some(spelled.read())
+            }
+        }
+    }
+
     /// [`Self::rows`], writable.
     pub fn rows_mut(&mut self) -> Vec<(OperandSlot, &mut R)> {
         self.rows_mut_in(Seats::MEMBERS)

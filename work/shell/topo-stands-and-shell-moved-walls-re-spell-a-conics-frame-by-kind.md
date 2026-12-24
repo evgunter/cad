@@ -4,6 +4,8 @@ kind: issue
 title: stands::line_meetings and shell::moved_walls re-spell a conic's frame per kind instead of reading Curve3::conic
 status: open
 opened: 2026-11-03
+priority: P4
+cost: E
 ---
 
 Found by the PCERT sweep for the `harmonic3-circle-and-ellipse-arms-re-spell-conic-of`

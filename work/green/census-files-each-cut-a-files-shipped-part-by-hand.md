@@ -27,4 +27,5 @@ endpoint census), so nine spellings stand:
 
 Moved from TCOST to GREEN on 2026-11-20, by `git mv`, when TCOST merged into GREEN: TCOST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GREEN carries.
 
+**2026-12-22**: `certified_endpoint_census.rs` is deleted (branch `certread/ends-final`), so its `production_sources` and `production` are no longer a candidate home; `scripts/gates/lib.sh` holds the reader.
 - 2026-12-17: `crates/editor-core/tests/node_standing.rs`'s cut is deleted with its census (branch `ciw/node-standing-is-a-type`).

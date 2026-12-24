@@ -1240,11 +1240,10 @@ fn kef_panics_on_a_corrupt_edge_bijection() {
 //    ends each call in a typed refusal of its own or a panic naming the
 //    tier-1 premise it broke (D2 row 4), never an unannounced panic.
 //    These rows also run in debug on every code-tier run. The release
-//    side is the `corrupt input (release profile)` job in
-//    .github/workflows/ci.yml, which runs on every code-tier run too and
-//    is the ONLY lane that runs it: that job pins
-//    `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "false"`, and nothing else
-//    in the tree does.
+//    side is the `corrupt input (release profile)` jobs of
+//    .github/workflows/ci.yml, at opt-level 0, and nightly.yml, optimized:
+//    both pin `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: "false"`, and
+//    nothing else in the tree does.
 // =====================================================================
 
 /// Asserts that `op`'s outcome on a clone of the torn `body` is one the

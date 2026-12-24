@@ -2,11 +2,13 @@
 id: the-unit-picker-says-mixed
 kind: issue
 title: a row whose fields are written in two units reads only 'mixed', which says neither unit
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P3
 cost: E
 branch: ux/narrow-window
+pr: 10166
+closed: 2026-12-23
 ---
 
 
@@ -25,3 +27,7 @@ This is the `mixed` complaint left open on
 `path-rows-show-bare-numbers-in-mixed-units`. Wanted: the row says each
 field's unit (beside the field, or on the picker's hover), or a fresh row
 is written in the unit its neighbours are.
+
+## Closed (2026-12-23)
+
+PR 10166. No picker says "mixed": each number carries its own unit.

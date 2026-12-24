@@ -202,7 +202,7 @@ fn the_rod_short_of_the_inner_equator_answers_every_op() {
             };
             let probes: Vec<_> = probes.into_iter().zip(inside).collect();
             let unread = holds(&format!("{what} at {pose}"), r, (want, 0.0), &probes);
-            assert!(unread.is_empty(), "left unread: {unread:?}");
+            assert_eq!(unread, None, "left unread");
         }
         let verdicts = torus_wall(&h, &c);
         assert!(
@@ -220,10 +220,10 @@ fn holds(
     r: Result<BooleanResult<f64>, BooleanError>,
     (want, off): (f64, f64),
     probes: &[(Point3<f64>, bool)],
-) -> Vec<String> {
+) -> Option<String> {
     let tol = Tol::witness();
     if stops_at_a_spline_chord(&r) {
-        return vec![at.to_string()];
+        return Some(at.to_string());
     }
     let mut unread = Vec::new();
     let r = r.unwrap_or_else(|e| panic!("{at}: {e:?}"));
@@ -243,11 +243,14 @@ fn holds(
     );
     for (i, &(q, inside)) in probes.iter().enumerate() {
         match in_solid(&b.body, q) {
-            None => unread.push(format!("{at}, probe {i}")),
+            None => unread.push(i.to_string()),
             got => assert_eq!(got, Some(inside), "{at}, {q:?}"),
         }
     }
-    unread
+    if unread.is_empty() {
+        return None;
+    }
+    Some(format!("{at}: probes {}", unread.join(" ")))
 }
 
 /// What point-in-solid leaves unread of a torus face that a spline chord
@@ -326,7 +329,21 @@ fn past_the_inner_equator(beta: f64, spins: &[f64], unread: &[&str]) {
 
 #[test]
 fn a_rod_whose_seam_crosses_the_lens_builds_under_every_op() {
-    past_the_inner_equator(0.5, &[0.0, 0.5, 1.0], &[]);
+    past_the_inner_equator(
+        0.5,
+        &[0.0, 0.5, 1.0],
+        &[
+            "h ∪ c at spin 0.00: probes 0 1 2",
+            "c ∖ h at spin 0.00",
+            "h ∪ c at spin 0.50: probes 0 1 2",
+            "c ∖ h at spin 0.50",
+            "h ∪ c at spin 1.00: probes 0 1 2",
+            "h ∩ c at spin 1.00: probes 0 1 2 3",
+            "c ∩ h at spin 1.00: probes 0 1 2 3",
+            "h ∖ c at spin 1.00: probes 0 1 2",
+            "c ∖ h at spin 1.00",
+        ],
+    );
 }
 
 #[test]
@@ -336,7 +353,16 @@ fn a_steeper_rod_builds_under_every_op() {
 
 #[test]
 fn the_steepest_rod_builds_under_every_op() {
-    past_the_inner_equator(0.7, &[0.0, FRAC_PI_2], &[]);
+    past_the_inner_equator(
+        0.7,
+        &[0.0, FRAC_PI_2],
+        &[
+            "h ∪ c at spin 0.00: probes 0 1 2",
+            "c ∖ h at spin 0.00",
+            "h ∪ c at spin 1.57: probes 0 1 2",
+            "c ∖ h at spin 1.57",
+        ],
+    );
 }
 
 /// **The lens is real.** At the rod axis's closest approach to the

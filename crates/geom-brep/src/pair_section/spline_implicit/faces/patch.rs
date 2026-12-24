@@ -28,7 +28,7 @@ use geom_core::period::Period;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Margin, Point3, Real, Sign};
 
-use super::PATCH_GAP;
+use super::ImplicitPatch;
 use super::ends::FaceChart;
 use crate::ssi::boundary::ChartEnd;
 use crate::ssi::{ChartAxis, ChartSide};
@@ -137,7 +137,7 @@ impl Patch {
         let whole = Period::<f64>::angle().length();
         let part = |(a, b): (f64, f64), r: f64| {
             let gap = Margin::of((whole - (b - a)) * r);
-            matches!(decide(PATCH_GAP, gap, band), Ok(Sign::Positive))
+            matches!(decide(ImplicitPatch::Gap, gap, band), Ok(Sign::Positive))
         };
         let (lo, hi) = (chart.along.0 - slack, chart.along.1 + slack);
         let p = exactly;
@@ -197,11 +197,11 @@ impl Patch {
         };
         let turn = arcs(chart.turn);
         // The meridian's hull is no nearer the axis than the patch reaches.
-        let widest = meridian
-            .points
-            .iter()
-            .map(|([out, _], _)| out.hi().max(-out.lo()));
-        let turns = part(chart.turn, widest.fold(0.0, f64::max));
+        let mut widest = 0.0_f64;
+        for ([out, _], _) in &meridian.points {
+            widest = widest.max(out.ends()?.mag());
+        }
+        let turns = part(chart.turn, widest);
         let (o, x, y, z) = (
             frame.origin().map(p),
             frame.u_ref().map(p),
@@ -212,23 +212,28 @@ impl Patch {
         // How far a point of the net stands off its own, the widest a
         // weight is read of itself, and the net's reach from its first.
         let (mut off, mut loose, mut reach) = (0.0_f64, 0.0_f64, 0.0_f64);
-        let reads = |i: Interval| i.is_certified() && i.lo().is_finite() && i.hi().is_finite();
-        let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
-        let wide = |i: Interval| (i.hi() - mid(i)).max(mid(i) - i.lo());
+        // An enclosure's middle, how far it reaches off that, and its least;
+        // none of one that does not certify or is not finite.
+        let read = |i: Interval| {
+            let (lo, hi) = i.ends()?.pair();
+            let mid = geom::mid_param(lo, hi);
+            (lo.is_finite() && hi.is_finite()).then(|| (mid, (hi - mid).max(mid - lo), lo))
+        };
         for ([c, s], wu) in &turn.points {
             for ([out, up], wv) in &meridian.points {
                 let q = o + (x * *c + y * *s) * *out + z * *up;
-                let w = *wu * *wv;
-                if !([q.x, q.y, q.z, w].into_iter().all(reads) && w.lo() > 0.0) {
+                let [(px, dx, _), (py, dy, _), (pz, dz, _)] = [read(q.x)?, read(q.y)?, read(q.z)?];
+                let (w, dw, least) = read(*wu * *wv)?;
+                if least <= 0.0 {
                     return None;
                 }
-                let at = Point3::new(mid(q.x), mid(q.y), mid(q.z));
-                off = off.max(wide(q.x) + wide(q.y) + wide(q.z));
-                loose = loose.max(wide(w) / w.lo());
+                let at = Point3::new(px, py, pz);
+                off = off.max(dx + dy + dz);
+                loose = loose.max(dw / least);
                 let first = *control.first().unwrap_or(&at);
                 reach = reach.max((at - first).norm());
                 control.push(at);
-                weights.push(mid(w));
+                weights.push(w);
             }
         }
         // A point of the patch is a mean of the net's points by its weights.

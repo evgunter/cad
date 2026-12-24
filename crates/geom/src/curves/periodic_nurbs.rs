@@ -655,7 +655,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     fn length_over_turns(&self, a: T, b: T) -> Option<T> {
         let (a, b) = (self.data_param(a), self.data_param(b));
         let (lo, hi) = (a.min(b), a.max(b));
-        let ((from, _), (_, to)) = (lo.structure_bracket()?, hi.structure_bracket()?);
+        let (from, to) = (lo.structure_ends()?.lo(), hi.structure_ends()?.hi());
         let turns = Period::new(self.period.point_value()?);
         let start = self.base.domain().0;
         let (first, last) = (turns.turn_from(from, start)?, turns.turn_from(to, start)?);
@@ -822,7 +822,7 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         let Some(period) = self.period.point_value() else {
             return s;
         };
-        let Some((at, _)) = s.structure_bracket() else {
+        let Some((at, _)) = s.structure_ends().map(geom_core::Ends::pair) else {
             return s;
         };
         let shift = at - Period::new(period).at_or_above(at, lo);

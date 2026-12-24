@@ -2079,35 +2079,45 @@ impl PickIndex {
     }
 
     /// **The loops that bound the patch `id`, where they are drawn**, each
-    /// as its points in no order: its outline, and one for each hole in it.
-    /// Two that share a point are one.
-    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<Point3<f64>>> {
+    /// as its sides in no order, a side running the way the triangle it is
+    /// of does: its outline, and one for each hole in it. Two that share a
+    /// point are one.
+    pub fn patch_loops(&self, id: u32, display: &DisplayView) -> Vec<Vec<[Point3<f64>; 2]>> {
         let Some((part, triangles)) = self.patch_triangles(id, display) else {
             return Vec::new();
         };
-        // A side one triangle alone has is on the patch's boundary.
-        let mut sides: BTreeMap<[u32; 2], usize> = BTreeMap::new();
+        // A side one triangle alone has is on the patch's boundary: `None`
+        // for one that two have.
+        let mut sides: BTreeMap<[u32; 2], Option<[u32; 2]>> = BTreeMap::new();
         for &[a, b, c] in triangles {
             for [p, q] in [[a, b], [b, c], [c, a]] {
-                *sides.entry([p.min(q), p.max(q)]).or_default() += 1;
+                sides
+                    .entry([p.min(q), p.max(q)])
+                    .and_modify(|side| *side = None)
+                    .or_insert(Some([p, q]));
             }
         }
-        let mut loops: Vec<BTreeSet<u32>> = Vec::new();
-        for (side, _) in sides.into_iter().filter(|&(_, on)| on == 1) {
+        let mut loops: Vec<(BTreeSet<u32>, Vec<[u32; 2]>)> = Vec::new();
+        for side in sides.into_values().flatten() {
             let (met, apart): (Vec<_>, Vec<_>) = loops
                 .into_iter()
-                .partition(|points| side.iter().any(|at| points.contains(at)));
+                .partition(|(points, _)| side.iter().any(|at| points.contains(at)));
             loops = apart;
-            loops.push(met.into_iter().flatten().chain(side).collect());
+            let mut joined = (BTreeSet::from(side), vec![side]);
+            for (points, sides) in met {
+                joined.0.extend(points);
+                joined.1.extend(sides);
+            }
+            loops.push(joined);
         }
         let drawn = placement(display, part);
+        let at = |i: u32| part.mesh().positions.get(i as usize).copied().map(&drawn);
         loops
             .into_iter()
-            .map(|points| {
-                points
+            .map(|(_, sides)| {
+                sides
                     .into_iter()
-                    .filter_map(|i| part.mesh().positions.get(i as usize).copied())
-                    .map(&drawn)
+                    .filter_map(|[p, q]| Some([at(p)?, at(q)?]))
                     .collect()
             })
             .collect()
@@ -2141,6 +2151,25 @@ impl PickIndex {
             let drawn = placement(display, part);
             part.mesh().positions.iter().map(|&at| drawn(at)).collect()
         })
+    }
+
+    /// **What takes `source`'s space to where the drawn part `copy` stands**,
+    /// in the part's own space, where the part is a copy of `source`, a node
+    /// and a body of its value, at any depth: a copy has its source's own
+    /// coordinates, so it is the copy's frame over the source's. `None`
+    /// where the picture does not draw `copy`, or `eval`, the evaluation
+    /// this index was built from, holds no such source.
+    pub fn copy_carry(
+        &self,
+        eval: &Evaluation<f64>,
+        copy: (RecipeNodeId, u32),
+        source: (RecipeNodeId, u32),
+    ) -> Option<Affine3<f64>> {
+        let part = self.part_of(copy.0, copy.1)?;
+        let (var, at) = eval.body_read_of(source.0, source.1)?;
+        let source = eval.read_body(var, at).ok()?.ok()?;
+        let back = composed_map(source).map(|map| map.inverse());
+        Some(crate::scene::composed(in_space_of(part), back).unwrap_or_else(Affine3::identity))
     }
 
     /// **The middle of `node`'s drawing**, in its space's coordinates: of
@@ -3554,6 +3583,35 @@ fn placement(display: &DisplayView, part: &NodePick) -> impl Fn(Point3<f64>) -> 
     move |point| match &map {
         Some(map) => map.transform_point(point),
         None => point,
+    }
+}
+
+impl PickIndex {
+    /// The corners of what is drawn in `spaces`, each part as `display`
+    /// draws it; none of what it hides.
+    pub(crate) fn corners_in_spaces(
+        &self,
+        display: &DisplayView,
+        spaces: &[VarId],
+    ) -> Vec<Point3<f64>> {
+        self.parts()
+            .iter()
+            .filter(|part| {
+                !display.hides(part.node(), part.body())
+                    && self
+                        .spaces
+                        .get(&part.node())
+                        .is_some_and(|space| spaces.contains(space))
+            })
+            .flat_map(|part| {
+                part.mesh()
+                    .positions
+                    .iter()
+                    .copied()
+                    .map(placement(display, part))
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
 }
 

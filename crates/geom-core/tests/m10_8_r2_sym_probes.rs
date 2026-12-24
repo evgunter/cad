@@ -290,7 +290,7 @@ fn r2_the_bounded_early_reduction_on_the_normalize_shape() {
 /// **The positive control for R2's DEEP variant** (`CAD_M10_8_R2_DEEP`):
 /// `sqrt(sqrt(X)^2 - X)` is a residual whose whole body is ONE atom
 /// whose ARGUMENT is an identity — the shape M10-8's own shape report
-/// prints for `carrier_endpoint_start`. The shipped top-residual fold
+/// prints for `geom_brep::CertifyRead::EndpointStart`. The shipped top-residual fold
 /// cannot see it (the even power is inside the outer atom's argument);
 /// the deep fold reduces the argument to the zero form and takes the
 /// at-zero fold. Evidence-only: it prints.

@@ -2,8 +2,10 @@
 id: main-red-the-boolean-twins-row-reads-a-search-stepped-in-the-band-as-off-scale
 kind: issue
 title: Main red: the boolean twins row reads a search stepped in the band as off scale, and its repair branch leaves the row red on another margin
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-23
+pr: 10148
 priority: P3
 ---
 
@@ -66,3 +68,17 @@ band's part.
 The branch's landing, and an answer to that margin. Either the row compares a
 margin with the band's own part put back, or the predicate goes on the row's
 `KNOWN_NONLINEAR` list with that reason. Which one is not decided here.
+
+## Closed (2026-12-23, PR 10148)
+
+The row passes, and its test is unchanged. `near_surface` is gone. How much
+of the edge is read about a crossing is now chosen by a search that leaves
+neither decisions nor K samples (`Stored::part_about`, ledger row F60). The
+edge is not read whole either, so `curve_pair_pose_parallel`, off scale at
+`6934e90c20`, is on scale again **by the poses that this row asks**. The
+part's length is set by the doubling against the band, so it does not scale
+with the model, and that margin holds half of it. The row's crossings are
+read, and not measured, to stand far enough from every trim edge that no edge
+reaches that margin. A twin whose crossing stands near its trim could be red
+again
+(`work/scalar/a-crossings-record-turns-on-how-far-its-edge-runs.md`).

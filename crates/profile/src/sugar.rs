@@ -27,9 +27,10 @@
 //! sugar never guesses and never panics.
 
 use crate::gate::{Escalation, Gate};
-use geom_core::k_stats::{decide, decide_passing, prove};
+use geom_core::k_stats::{decide, decide_passing, decide_reported, prove};
+use geom_core::scalar_map::resting_on;
 use geom_core::{
-    Band, BandError, Circles, Decide, Margin, Point2, Real, Sign, Tol, UnitVec2, Vec2,
+    Band, BandError, Circles, Decide, Margin, MarginDiag, Point2, Real, Sign, Tol, UnitVec2, Vec2,
 };
 
 use crate::validate::{FilletLeg, NoCornerReason, OverrunLegs};
@@ -281,6 +282,7 @@ pub(crate) fn line_line_fillet_trims<T: Decide>(
             band,
             RUN_PASSES,
         )
+        .map(|read| read.sign)
         .map_err(TrimRefusal::Escalated)
     };
     let fit_in = fit(len1)?;
@@ -818,16 +820,24 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
             span: (t1 - center).dot(t2 - center),
             turning: sgn * (t1 - center).perp_dot(t2 - center),
         };
-        let at_in = leg_in.fit(pose, corner, head, &leg_out, sgn, radius);
-        let at_out = leg_out.fit(pose, corner, next, &leg_in, sgn, radius);
-        let fit = |at: LegFitAt<T>| {
+        let mut at_in = leg_in.fit(pose, corner, head, &leg_out, sgn, radius);
+        let mut at_out = leg_out.fit(pose, corner, next, &leg_in, sgn, radius);
+        let fit = |at: &mut LegFitAt<T>| {
             decide_passing(Gate::FilletLegFit, Margin::of(at.margin), band, RUN_PASSES)
+                .map(|read| {
+                    // The landed centre is the fillet's only where the
+                    // fit is Zero: it rests on that.
+                    if read.sign == Sign::Zero {
+                        at.landed = resting_on(&at.landed, read.margin);
+                    }
+                    read.sign
+                })
                 .map_err(ArcTrimRefusal::Escalated)
         };
         // An overrun decided on one leg is never emitted, so an
         // escalation on its other leg stops nothing a survivor builds;
         // where nothing survives, it is the answer.
-        let (fit_in, fit_out) = match (fit(at_in), fit(at_out)) {
+        let (fit_in, fit_out) = match (fit(&mut at_in), fit(&mut at_out)) {
             (Ok(fit_in), Ok(fit_out)) => (fit_in, fit_out),
             (Ok(Sign::Negative), Err(ArcTrimRefusal::Escalated(escalation)))
             | (Err(ArcTrimRefusal::Escalated(escalation)), Ok(Sign::Negative)) => {
@@ -1506,7 +1516,7 @@ impl<T: Real> Leg<T> {
                     }),
                     len,
                     // The curvature arm folded with the extent — the
-                    // `dihedral_wedge` lever-arm rule (D4 ¶1).
+                    // `geom_brep::WedgeRead::Wedge` lever-arm rule (D4 ¶1).
                     arm: len.min(radius),
                     side,
                 }
@@ -1785,13 +1795,13 @@ impl<T: Real> Leg<T> {
         let foot = arc.center - normal * h;
         // ρ is decided positive (`Gate::FilletEnclosingCarrier`); `h` is a
         // side no gate decided.
-        match decide(
+        let depth = decide_reported(
             Gate::FilletOffsetLineCircle,
             Margin::of(rho - h.abs()),
             band,
         )
-        .map_err(ArcTrimRefusal::Escalated)?
-        {
+        .map_err(ArcTrimRefusal::Escalated)?;
+        match depth.sign {
             // powi(2)-discipline squares: ρ and h both straddle zero
             // in general (ci.yml's "interval-square powi(2) allowlist").
             Sign::Positive => {
@@ -1803,7 +1813,7 @@ impl<T: Real> Leg<T> {
             }
             // Decided tangent: the single candidate IS the foot — no
             // sqrt of a rounding-signed zero.
-            Sign::Zero => Ok(OffsetCentres::tangent(foot)),
+            Sign::Zero => Ok(OffsetCentres::tangent(foot, depth.margin)),
             Sign::Negative => Err(ArcTrimRefusal::NoCorner {
                 reason: NoCornerReason::OffsetCarriersDisjoint,
             }),
@@ -1837,24 +1847,27 @@ impl<T: Real> ArcCarrier<T> {
         let dist = (other.center - self.center).norm_squared().sqrt();
         let placed = Circles::new(dist, r1, r2).at(self.center, other.center);
         let offsets = placed.pair();
-        let external = decide(
+        let external = decide_reported(
             Gate::FilletOffsetCirclesExternal,
             Margin::of(offsets.reach()),
             band,
         )
         .map_err(ArcTrimRefusal::Escalated)?;
-        let internal = decide(
+        let internal = decide_reported(
             Gate::FilletOffsetCirclesInternal,
             Margin::of(offsets.internal()),
             band,
         )
         .map_err(ArcTrimRefusal::Escalated)?;
-        if external == Sign::Negative || internal == Sign::Negative {
+        if external.sign == Sign::Negative || internal.sign == Sign::Negative {
             return Err(ArcTrimRefusal::NoCorner {
                 reason: NoCornerReason::OffsetCarriersDisjoint,
             });
         }
-        if external == Sign::Zero || internal == Sign::Zero {
+        let tangency = [external, internal]
+            .into_iter()
+            .find(|gap| gap.sign == Sign::Zero);
+        if let Some(tangency) = tangency {
             // Decided tangent: the radical foot lies on the link, so its
             // radial projections onto the two offset circles are their
             // nearest points, and the centre is midway between them.
@@ -1864,7 +1877,10 @@ impl<T: Real> ArcCarrier<T> {
                 centre + spoke * (offset / spoke.norm())
             };
             let (on_self, on_other) = (near(self.center, r1), near(other.center, r2));
-            return Ok(OffsetCentres::tangent(on_self.mid(on_other)));
+            return Ok(OffsetCentres::tangent(
+                on_self.mid(on_other),
+                tangency.margin,
+            ));
         }
         Ok(OffsetCentres::crossing(placed.crossings()))
     }
@@ -1899,7 +1915,7 @@ struct OffsetCentres<T: Real> {
     held: crate::Held,
 }
 
-impl<T: Real> OffsetCentres<T> {
+impl<T: Decide> OffsetCentres<T> {
     fn crossing(centres: [Point2<T>; 2]) -> Self {
         Self {
             centres: centres.to_vec(),
@@ -1907,9 +1923,10 @@ impl<T: Real> OffsetCentres<T> {
         }
     }
 
-    fn tangent(centre: Point2<T>) -> Self {
+    /// The one centre of offset carriers tangent where `zero` holds.
+    fn tangent(centre: Point2<T>, zero: MarginDiag) -> Self {
         Self {
-            centres: vec![centre],
+            centres: vec![resting_on(&centre, zero)],
             held: crate::Held::ByDecision,
         }
     }

@@ -8,7 +8,6 @@ closed: 2026-11-11
 priority: P1
 cost: M
 pr: 6832
-refs: [shared-vertex-crossings-that-tie-or-interleave-are-unprobed]
 ---
 
 ## What
@@ -32,7 +31,8 @@ others' cuts). Then:
   `join/pierce-pinch-families`.
 
 The same on main before
-`work/gauge/shared-vertex-crossings-that-tie-or-interleave-are-unprobed.md`'s
+GAUGE's closed (`docs/doc-ledger/gauge-leaves-the-tracker.md`)
+`shared-vertex-crossings-that-tie-or-interleave-are-unprobed`'s
 PR (measured). Pinned by
 `three_corners_alternating_round_the_cube_refuse_three_ops`
 (`crates/topo/tests/union_flush_onto_edge_contact.rs`), which carries
@@ -77,7 +77,7 @@ unchanged on the PR's head. What blocks it is FUSE's
 
 On main `0f42d98351` the pin passes. Its three refusals are the laminar
 interleave class of
-`work/gauge/shared-vertex-crossings-that-tie-or-interleave-are-unprobed.md`:
+`shared-vertex-crossings-that-tie-or-interleave-are-unprobed`:
 the band's pair is paired along both of its Out arcs, and the second
 and third corners sit on one each. Re-planned with the other pairing
 start (a local experiment), `cube ∖ y` builds: volume 0.97142669 =

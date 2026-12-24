@@ -2,10 +2,11 @@
 id: sphere-chart-trim-folds-any-number-of-rim-levels
 kind: issue
 title: sphere_chart_trim reads a trimmed sphere face as the latitude window its rim levels span however many levels there are, so a stepped outline (three or more rim latitudes) is misread; no door builds one today
-status: open
+status: closed
 opened: 2026-09-26
 priority: P4
 cost: E
+closed: 2026-12-23
 ---
 
 
@@ -56,3 +57,9 @@ distance is decided in metres. The sphere could share that test, with
 the pole junction as a side on the pole's latitude, the way the cone's
 apex jump is one. Counting rim levels, as this row proposes and as the
 cylinder and the props door do, would also close it.
+
+## Closed (`boxes/one-chart-window`, 2026-12-23)
+
+`sphere_chart_trim` is deleted; containment reads `sphere_region`, which
+never folded levels. The cover still spans a stepped outline by its
+rectangle, which is a superset and only looser.

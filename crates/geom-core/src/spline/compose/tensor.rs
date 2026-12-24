@@ -158,9 +158,9 @@ use super::super::range::ParamRange;
 use super::{
     BernsteinSpans, ComposeError, CurveCertData, bern_mul_row, binom_row, to_bezier_spans_extra,
 };
+use crate::Bounds;
 use crate::interval::certification::Certification;
-use crate::interval::{Interval, div_up, max_bound, norm_sq, norm_sup};
-use crate::real::Bounds;
+use crate::interval::{Interval, certified_hi, certified_lo, div_up, max_bound, norm_sq, norm_sup};
 
 // ---------------------------------------------------------------------
 // Data-in: the surface's structure + control net, in certification form
@@ -555,15 +555,19 @@ pub fn coefficient_norm_bound(num: [&[Interval]; 3], den: &[Interval]) -> f64 {
     if num.iter().any(|row| row.len() != den.len()) {
         return f64::NAN;
     }
-    let positive = den.iter().all(|d| d.is_certified() && d.lo() > 0.0);
-    let negative = den.iter().all(|d| d.is_certified() && d.hi() < 0.0);
+    let positive = den.iter().all(|&d| certified_lo(d) > 0.0);
+    let negative = den.iter().all(|&d| certified_hi(d) < 0.0);
     if !(positive || negative) {
         return f64::NAN;
     }
     den.iter()
         .enumerate()
         .map(|(k, d)| {
-            let floor = if positive { d.lo() } else { -d.hi() };
+            let floor = if positive {
+                certified_lo(*d)
+            } else {
+                -certified_hi(*d)
+            };
             div_up(norm_sup(&[num[0][k], num[1][k], num[2][k]]), floor)
         })
         .reduce(max_bound)
@@ -695,9 +699,9 @@ impl CoverRead {
     /// end of the span or nowhere. The upper break is the same. Every
     /// other cell is owed over the whole span.
     fn of_closed(breaks: &[f64], coeffs: &[Interval]) -> Self {
-        if !coeffs.iter().all(|c| c.is_certified()) {
+        let Some(coeffs) = coeffs.iter().map(|c| c.ends()).collect::<Option<Vec<_>>>() else {
             return Self::Refused;
-        }
+        };
         let lo = coeffs.iter().fold(f64::INFINITY, |m, c| m.min(c.lo()));
         let hi = coeffs.iter().fold(f64::NEG_INFINITY, |m, c| m.max(c.hi()));
         let (d0, d1) = (breaks[0], breaks[breaks.len() - 1]);
@@ -720,14 +724,15 @@ impl CoverRead {
             for cell in 0..breaks.len() - 1 {
                 let cell = CoverCell { cell, turns };
                 let [a, b] = cell.ends(breaks);
-                let below = hi <= a.lo() && coeffs.iter().any(|c| c.hi() < a.lo());
-                let above = b.hi() <= lo && coeffs.iter().any(|c| b.hi() < c.lo());
+                let (a, b) = (certified_lo(a), certified_hi(b));
+                let below = hi <= a && coeffs.iter().any(|c| c.hi() < a);
+                let above = b <= lo && coeffs.iter().any(|c| b < c.lo());
                 if !(below || above) {
                     whole.push(cell);
                     continue;
                 }
                 for (end, touched) in ends.iter().zip(&mut at_ends) {
-                    if a.lo() <= end.hi() && end.lo() <= b.hi() {
+                    if a <= end.hi() && end.lo() <= b {
                         touched.push(cell);
                     }
                 }
@@ -808,10 +813,7 @@ pub fn surface_curve_residual(
     // coefficient would hand back an ordinary number and shift every
     // channel by it, laundering the refusal out of the SURFACE's
     // coefficients (the carrier's own would still carry it).
-    let center: [f64; 3] = core::array::from_fn(|d| {
-        let c = carrier.coords[d][0];
-        if !c.is_certified() { f64::NAN } else { c.lo() }
-    });
+    let center: [f64; 3] = core::array::from_fn(|d| certified_lo(carrier.coords[d][0]));
 
     // Homogeneous channels on the shared breaks, the weight channel
     // carried; spatial channels center-shifted at the lift.
@@ -937,12 +939,7 @@ pub fn surface_curve_residual(
             let beside_v = cu.iter().flat_map(|&u| ev.iter().map(move |&v| (u, v)));
             for (u, v) in beside_u.chain(beside_v) {
                 let value = cell_residual(&surf, u, v, &rows).ends[e];
-                let reached = if value.is_certified() {
-                    value.hi()
-                } else {
-                    f64::NAN
-                };
-                bound = max_bound(bound, reached);
+                bound = max_bound(bound, certified_hi(value));
                 at[e] = Interval::hull(at[e], value);
             }
         }
@@ -964,6 +961,7 @@ pub fn surface_curve_residual(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::test_support::RawEnds as _;
 
     /// `x` in units of `2^-100`, exactly; `None` where it is finer.
     fn exact(x: f64) -> Option<i128> {

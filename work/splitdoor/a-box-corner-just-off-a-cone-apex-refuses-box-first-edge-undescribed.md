@@ -1,7 +1,7 @@
 ---
 id: a-box-corner-just-off-a-cone-apex-refuses-box-first-edge-undescribed
 kind: issue
-title: A box corner or edge within a fraction of the band of a cone's apex refuses EdgeUndescribed box first, while cone first builds
+title: A box corner within a fraction of the band of a cone's apex refuses CrossingAtConeApex, whichever body is first
 status: open
 opened: 2026-11-02
 priority: P2
@@ -61,3 +61,15 @@ arm flips to building, and the corner poses can join it.
 
 — SPLITDOOR
 
+## The edge pose builds (2026-12-23)
+
+On main `c05f211210` the edge pose builds box first too, `∩` and
+`box ∖ cone`, at both `z₀` and at ε 1e-6, 1e-9 and 1e-12, each volume
+right to rounding. It was refused at `efafc7599d` and builds at
+`5aa1890195`; the merge that cured it was not looked for. Its row is
+`an_edge_ending_just_off_the_apex_builds_either_way_round` now and holds
+all four operations to their volumes.
+
+**What is left here** is the corner poses, which refuse
+`CrossingAtConeApex`, pinned by
+`a_box_corner_a_fraction_of_the_band_off_the_apex_refuses_at_the_apex`.

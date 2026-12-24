@@ -54,10 +54,10 @@ fn the_plane_nurbs_lanes_computed_values_are_unknowns() {
                 .collect()
         };
         [
-            "plane_nurbs_transversality",
-            "ssi_hull_sup",
-            "ssi_hull_sup_chart",
-            "ssi_tube_transversality",
+            geom_brep::NurbsTransversality::Plane.key(),
+            geom_brep::SectionLimbRead::HullSup.key(),
+            geom_brep::SectionLimbRead::HullSupChart.key(),
+            geom_brep::SectionLimbRead::TubeTransversality.key(),
         ]
         .map(|p| (p, revalued(p)))
     });

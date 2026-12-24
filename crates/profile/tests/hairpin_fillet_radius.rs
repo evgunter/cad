@@ -20,7 +20,8 @@ test_utils::gated_to![
 ];
 
 use crate::common::{anchor_fit, tol, try_replay_at};
-use geom_core::{Bounds, Interval, Point2, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Real};
 use profile::{ConstructedLoop, ReplayErrorKind, Segment, Step, Target};
 
 const ULP: f64 = f64::EPSILON;

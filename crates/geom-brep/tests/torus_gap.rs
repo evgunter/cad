@@ -1388,7 +1388,7 @@ fn nearly_coaxial_tori_are_decided_at_a_loose_epsilon_and_refused_at_a_tight_one
         matches!(
             read(1e-12),
             Err(TorusPoseRefusal::Undecided { diag, .. })
-                if diag.predicate == Some("tt_critical_gap_budget")
+                if diag.predicate == Some(geom_brep::TorusPairRead::ToriGapBudget.key())
         ),
         "{:?}",
         read(1e-12)

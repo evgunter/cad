@@ -406,7 +406,6 @@ fn two_walls_tangent_along_their_rim_decline() {
 /// turn.
 #[test]
 fn a_patch_holds_its_face_and_stands_on_the_surface() {
-    let eps = band().zero_width().get();
     let tilted = Frame::new(
         Point3::new(0.3, -0.2, 0.5),
         Vec3::new(2.0, 3.0, 6.0) / 7.0,
@@ -539,9 +538,9 @@ fn a_face_held_a_rounding_short_of_a_pole_reaches_it() {
 /// metres apart, which clear, read again where a coordinate's rounding is
 /// past ε. They stand far from the origin on a turned frame, or on a
 /// cylinder of a large radius. The large radius is red without the charge
-/// against ε ([`super::PATCH_OFF`]): there the patch stands off by little
+/// against ε ([`super::ImplicitPatch::Off`]): there the patch stands off by little
 /// over ε, and no other check declines. Far off, the partner's ends are
-/// read as loosely and decline of themselves ([`super::PAST_AN_END`]).
+/// read as loosely and decline of themselves ([`super::FaceEndRead::Past`]).
 #[test]
 fn a_patch_the_band_does_not_hold_declines() {
     let eps = band().zero_width().get();

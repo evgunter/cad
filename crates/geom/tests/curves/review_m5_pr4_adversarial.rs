@@ -30,10 +30,10 @@ test_utils::gated_to![
 ];
 
 use geom::{NurbsCurve2, NurbsCurve3};
-use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
 use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Point2, Point3};
 use test_utils::fuzz;
 
@@ -923,7 +923,7 @@ fn f9_e2e_cylinder_fit_project_certify_decide() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let margin = eps - hull;
     let verdict = decide_flagged(
-        "review_cylinder_residual_within_eps",
+        geom_core::test_support::StandIn::Reading,
         margin,
         band,
         "review fixture: m^2 working band, not a shipped decision",
@@ -952,7 +952,7 @@ fn f9_e2e_cylinder_fit_project_certify_decide() {
         .sup_bound();
     let margin_c = eps - hull_c;
     let verdict_c = decide_flagged(
-        "review_cylinder_residual_within_eps",
+        geom_core::test_support::StandIn::Reading,
         margin_c,
         band,
         "review fixture: m^2 working band, not a shipped decision",

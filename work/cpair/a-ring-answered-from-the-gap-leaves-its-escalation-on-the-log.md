@@ -30,4 +30,20 @@ such a distance decides that. So the reading is recorded as that answer and
 not as an open question. An open ring that a later reading passes is
 superseded already.
 
-**Closes when** the hinge leaves no `curve_pair_meet_same` escalation.
+## A part that stays at its cut does the same
+
+`walk.rs` `leaves` answers `Ok(false)` where every piece of a part lies short
+of the band's far edge. Over a box of a small loop's size (`1e-10` to `3e-9`,
+the node's cubic of `one_spline_rows.rs`) every member has that one answer, and
+the pieces' own attempts stay on the log as many `curve_pair_walk_foot_clear`
+and `curve_pair_walk_foot_piece` escalations (measured by the review of PR
+10117). The cure is the same one: what the answer was read past is no open
+question of it.
+
+A bow tie whose middle slides from 0 to `28 ε` past its cut has its crossing at
+every member, and `f64` answers at each of the six members tried. `Interval`
+and `Sym<Interval>` refuse. No body is known to reach it.
+
+**Closes when** the hinge leaves no `curve_pair_meet_same` escalation, and the
+small loop's box no `curve_pair_walk_foot_clear` or
+`curve_pair_walk_foot_piece` one.
