@@ -842,10 +842,10 @@ fn clear_of_stop(stop: &BoundaryStop, ball: Ball, band: Band) -> bool {
 
 /// **The cuts a stop's near run may spend** ([`clears_every_stop`]): each
 /// stop's distance to the piece is refined until its low end clears the
-/// stop or these are spent, and the first stop that does not clear ends the
-/// step. So a set costs its face at most this many cuts per stop, beside a
-/// part's `1.5 · RUN_CUTS` (`injective::near_run`). Most stops that clear do
-/// so at their first reading, with no cut; the budget is for a
+/// stop, a point is found that does not, or these are spent, and the first
+/// stop that does not clear ends the step. So a set costs its face at most
+/// this many cuts per stop, beside a part's `1.5 · RUN_CUTS`
+/// (`injective::near_run`). Most stops clear with no run; the budget is for a
 /// pair whose first low end is loose. No row varies it: 64 is a
 /// sixty-fourth of `RUN_CUTS`, a share a face of a few dozen stops
 /// spends without passing the part's own.
