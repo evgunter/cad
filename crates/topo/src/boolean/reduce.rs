@@ -846,6 +846,36 @@ fn vertex_face_side<T: geom_brep::ScalarLanes>(
     )
 }
 
+/// **Where vertex `w` of the swept solid `x`, at `p`, lies against the
+/// plane of `face` of the other, `y`**, along the normal of `through`:
+/// its sign, and the margin that decided it.
+///
+/// A corner of a face glued one carrier with `face` lies in the plane by
+/// the glue's record (C4): it is `Zero` with no margin, nothing about it
+/// being measured. Any other vertex is read by [`vertex_face_side`],
+/// whose refusal reads the pair's declaration `read` ahead of the
+/// question that refused.
+///
+/// # Errors
+///
+/// [`vertex_refusal`]'s.
+fn vertex_on_plane<T: Decide + crate::props::AtRestPolicy>(
+    (x, x_is, tips): (&Body<T>, Operand, &SlitTips),
+    (w, p): End<T>,
+    (y, face, plane): (&Body<T>, FaceKey, &PlaneDesc<T>),
+    through: (Point3<T>, Vec3<T>),
+    declared: &super::GluedPairs<T>,
+    read: &dyn Fn(Coincide) -> DeclarationRead,
+    band: Band,
+) -> Result<(Sign, Option<MarginDiag>), BooleanError> {
+    if vertex_on_shared_carrier(x, x_is, w, face, declared) {
+        return Ok((Sign::Zero, None));
+    }
+    vertex_face_side((x, tips), (w, p), (y, face, plane), through, band)
+        .map(|side| (side.sign, Some(side.margin)))
+        .map_err(|refusal| vertex_refusal(refusal, (x_is, w), read, band))
+}
+
 /// The Boolean's refusal of a vertex of operand `x_is` the rule could
 /// not place on a planar face, `read` reading the pair's declaration
 /// ahead of a question: the refusal of the decision that refused it.
@@ -1417,25 +1447,25 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // ([`vertex_face_side`]: a tip or a vertex the record puts
                 // on the face reads `Zero`), say whether its ends straddle
                 // the plane and which side each piece leaves on.
-                let side = |w: VertexKey, p: Point3<T>| {
-                    vertex_face_side(
-                        (x, tips),
-                        (w, p),
+                let side = |end: End<T>| {
+                    vertex_on_plane(
+                        (x, x_is, tips),
+                        end,
                         (y, face, &plane),
                         (plane.origin, plane.normal),
+                        declared,
+                        &read,
                         band,
                     )
                 };
-                let on_face = |w| move |refusal| vertex_refusal(refusal, (x_is, w), &read, band);
-                let d1 = side(u, pu).map_err(on_face(u))?;
-                let d2 = side(v, pv).map_err(on_face(v))?;
+                let ((s1, on1), (s2, on2)) = (side((u, pu))?, side((v, pv))?);
                 let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
                 let answer = geom_brep::curve_face::cross(&span, &surface, band);
                 agree(&span, &answer)?;
                 // A line's offset is affine: both ends decided past the band
                 // on opposite sides put a crossing strictly inside the span.
                 let straddle = matches!(
-                    (d1.sign, d2.sign),
+                    (s1, s2),
                     (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)
                 );
                 let verdict = span_verdict(
@@ -1467,8 +1497,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             band,
                             tol,
                         )?;
-                        contacts.line_side((x_is, edge_key), (w, false), face, d1.sign);
-                        contacts.line_side((x_is, child), (w, true), face, d2.sign);
+                        contacts.line_side((x_is, edge_key), (w, false), face, s1);
+                        contacts.line_side((x_is, child), (w, true), face, s2);
                         break 'faces;
                     }
                     // **A crossing strictly inside a line whose ends do not
@@ -1511,7 +1541,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // ends are (`lying_in`), and the pieces the face
                         // holds are recorded once both directions have split
                         // it ([`settle_in_face`]).
-                        let (za, zb) = (d1.sign, d2.sign);
+                        let (za, zb) = (s1, s2);
                         if (za, zb) == (Sign::Zero, Sign::Zero) {
                             lying_in.push(LyingIn::Plane(face));
                             // An edge bounding a face glued one carrier with
@@ -1539,30 +1569,10 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         }
                         let mut hit = false;
                         if za == Sign::Zero {
-                            hit |= vertex_on_face(
-                                x_is,
-                                y,
-                                u,
-                                pu,
-                                face,
-                                Some(d1.margin),
-                                contacts,
-                                band,
-                                tol,
-                            )?;
+                            hit |= vertex_on_face(x_is, y, u, pu, face, on1, contacts, band, tol)?;
                         }
                         if zb == Sign::Zero {
-                            hit |= vertex_on_face(
-                                x_is,
-                                y,
-                                v,
-                                pv,
-                                face,
-                                Some(d2.margin),
-                                contacts,
-                                band,
-                                tol,
-                            )?;
+                            hit |= vertex_on_face(x_is, y, v, pv, face, on2, contacts, band, tol)?;
                         }
                         if hit && let Some(tr) = trace.as_deref_mut() {
                             tr.accept_last();
@@ -1603,18 +1613,18 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     });
                 };
                 let (chart_origin, chart_normal) = (frame.origin(), frame.axis());
-                let side = |w: VertexKey, p: Point3<T>| {
-                    vertex_face_side(
-                        (x, tips),
-                        (w, p),
+                let side = |end: End<T>| {
+                    vertex_on_plane(
+                        (x, x_is, tips),
+                        end,
                         (y, face, &plane),
                         (chart_origin, chart_normal),
+                        declared,
+                        &read,
                         band,
                     )
-                    .map_err(|refusal| vertex_refusal(refusal, (x_is, w), &read, band))
                 };
-                let (d1, d2) = (side(u, pu)?, side(v, pv)?);
-                let (s1, s2) = (d1.sign, d2.sign);
+                let ((s1, on1), (s2, on2)) = (side((u, pu))?, side((v, pv))?);
                 // The off end must lie where a parent's cover puts it.
                 let off_end_admitted = || {
                     let off = if s1 == Sign::Zero { s2 } else { s1 };
@@ -1622,9 +1632,9 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 };
                 ((s1 == Sign::Zero) != (s2 == Sign::Zero) && off_end_admitted()).then_some(
                     if s1 == Sign::Zero {
-                        (u, pu, d1.margin)
+                        (u, pu, on1)
                     } else {
-                        (v, pv, d2.margin)
+                        (v, pv, on2)
                     },
                 )
             };
@@ -1757,7 +1767,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             what: "planar lane: the one-sided touch lost its sides",
                         });
                     };
-                    if vertex_on_face(x_is, y, w, pw, face, Some(on), contacts, band, tol)?
+                    if vertex_on_face(x_is, y, w, pw, face, on, contacts, band, tol)?
                         && let Some(tr) = trace.as_deref_mut()
                     {
                         tr.accept_last();
@@ -1793,6 +1803,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             y,
                             end,
                             (face, &plane),
+                            declared,
                             &read,
                             contacts,
                             band,
@@ -4436,6 +4447,22 @@ fn on_declared_shared_carrier<T: crate::props::AtRestPolicy>(
     .into_iter()
     .flatten()
     .any(|pf| declared.verified_one_carrier(x_is, pf, x_is.other(), face))
+}
+
+/// [`on_declared_shared_carrier`] for a vertex: is `w` of `x` a corner of
+/// a face the glue door glued one carrier with `face`? The face lies on
+/// that carrier, and its corners with it.
+fn vertex_on_shared_carrier<T: crate::props::AtRestPolicy>(
+    x: &Body<T>,
+    x_is: Operand,
+    w: VertexKey,
+    face: FaceKey,
+    declared: &super::GluedPairs<T>,
+) -> bool {
+    x.vertex_orbit_linked(w).into_iter().any(|he| {
+        let corner = crate::sector_face::face_of(x, w, he);
+        declared.verified_one_carrier(x_is, corner, x_is.other(), face)
+    })
 }
 
 /// **An edge against a spline face** (C5's curve × face clause): the
@@ -7559,14 +7586,15 @@ fn vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<bool, BooleanError> {
-    // Decided on the plane at its margin, or a vertex of an edge the
-    // curve × face pose read lying in the plane (`None`).
+    // Decided on the plane at its margin, or in the plane with none
+    // (`None`): a vertex of an edge the curve × face pose read lying in
+    // it, or a corner of a face glued one carrier with it.
     let held = on_plane.map_or_else(
         || {
             crate::held::Held::constructed(
                 px,
-                "a vertex of an edge whose carrier the curve × face pose read lying in the \
-                 face's plane",
+                "a vertex of an edge the curve × face pose read lying in the face's plane, or a \
+                 corner of a face the glue door glued one carrier with it",
             )
         },
         |margin| crate::held::Held::decided(px, margin),
@@ -7958,7 +7986,8 @@ impl MintedRule {
 }
 
 /// Reads vertex `w` of `x`, at `p`, against planar `face` of `y`, `x`'s
-/// slit tips at rest `tips`: on the plane, it goes to [`vertex_on_face`]. Returns whether it
+/// slit tips at rest `tips` ([`vertex_on_plane`]): on the plane, it goes
+/// to [`vertex_on_face`]. Returns whether it
 /// recorded a contact; a side the band cannot decide refuses with the
 /// pair's declaration `read` ahead of the question that refused.
 #[allow(clippy::too_many_arguments)]
@@ -7967,23 +7996,25 @@ fn read_on_plane<T: Decide + crate::props::AtRestPolicy>(
     y: &mut Body<T>,
     (w, p): End<T>,
     (face, plane): (FaceKey, &PlaneDesc<T>),
+    declared: &super::GluedPairs<T>,
     read: &dyn Fn(Coincide) -> DeclarationRead,
     contacts: &mut ContactAcc,
     band: Band,
     tol: Tol,
 ) -> Result<bool, BooleanError> {
-    let on = vertex_face_side(
-        (x, tips),
+    let (sign, on) = vertex_on_plane(
+        (x, x_is, tips),
         (w, p),
         (y, face, plane),
         (plane.origin, plane.normal),
+        declared,
+        read,
         band,
-    )
-    .map_err(|refusal| vertex_refusal(refusal, (x_is, w), &read, band))?;
-    if on.sign != Sign::Zero {
+    )?;
+    if sign != Sign::Zero {
         return Ok(false);
     }
-    vertex_on_face(x_is, y, w, p, face, Some(on.margin), contacts, band, tol)
+    vertex_on_face(x_is, y, w, p, face, on, contacts, band, tol)
 }
 
 /// The swept solid `x`, its slit tips at rest, which operand it is, and
@@ -8061,6 +8092,7 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                     y,
                     (w, p),
                     (face, &plane),
+                    declared,
                     &read,
                     contacts,
                     band,
