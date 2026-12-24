@@ -97,6 +97,8 @@ mod driven {
             ToolKind::Assertion => "Require",
             // Opened off the selected node's own reads.
             ToolKind::Repick => READS,
+            // Opened on a selected profile, and not on this block.
+            ToolKind::RevolveAxis => unreachable!("{kind:?} has no door here"),
         };
         // The fold stays as it was left.
         if !d.shows(&kind.button()) {
@@ -301,6 +303,9 @@ mod driven {
         let mut taken = Vec::new();
         let mut d = a_block("one-editor-review-tap");
         for kind in ToolKind::ALL {
+            if kind == ToolKind::RevolveAxis {
+                continue;
+            }
             for down in [-7.0_f32, 7.0] {
                 open(&mut d, kind);
                 let at = d.find(way_out(kind), 0).expect("a way out") + egui::vec2(0.0, down);

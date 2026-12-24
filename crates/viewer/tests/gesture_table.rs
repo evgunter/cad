@@ -115,7 +115,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 89;
+const OP_COUNT: usize = 90;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -189,6 +189,10 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             node,
             slot: SlotId::Distance,
             text: "1.0 m".to_owned(),
+        },
+        SessionOp::NegateSlot {
+            node,
+            slot: SlotId::Distance,
         },
         SessionOp::SetVariable {
             var,
@@ -569,6 +573,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::ProveRange { .. } => (4, false),
         SessionOp::SetSlotUnit { .. } => (5, false),
         SessionOp::SetSlotExpression { .. } => (6, false),
+        SessionOp::NegateSlot { .. } => (87, false),
         SessionOp::SetVariable { .. } => (7, false),
         SessionOp::DeclareVar { .. } => (8, false),
         // A declaration and an entry, each fenced alone.
@@ -628,14 +633,14 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::AddMate { .. } => (27, false),
         SessionOp::NewDocument { .. } => (28, false),
         SessionOp::AddProfile { .. } => (30, false),
-        SessionOp::AddPath { .. } => (87, false),
+        SessionOp::AddPath { .. } => (88, false),
         SessionOp::AddDatum { .. } => (63, false),
         SessionOp::AddExtrude { .. } => (31, false),
         SessionOp::AddRevolve { .. } => (32, false),
         SessionOp::AddTube { .. } => (69, false),
         SessionOp::AddHollowTube { .. } => (70, false),
         SessionOp::AddLoft { .. } => (71, false),
-        SessionOp::AddSweep { .. } => (88, false),
+        SessionOp::AddSweep { .. } => (89, false),
         SessionOp::AddShell { .. } => (73, false),
         SessionOp::AddBoolean { .. } => (33, false),
         SessionOp::AddSplit { .. } => (34, false),
@@ -1212,6 +1217,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::ProveRange { .. }
         | SessionOp::SetSlotUnit { .. }
         | SessionOp::SetSlotExpression { .. }
+        | SessionOp::NegateSlot { .. }
         | SessionOp::SetVariable { .. }
         | SessionOp::Recount { .. }
         | SessionOp::SetVariableUnit { .. }

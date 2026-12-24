@@ -80,7 +80,7 @@ use crate::evalseam::{
     RangeReport, RangeRequest, RangeRun, RangeService, RangeState, TrialService,
 };
 use crate::g1;
-use crate::generation::{Generation, Moment, RunMemo, Settled, Waits};
+use crate::generation::{Generation, KeyedMemo, Moment, RunMemo, Settled, Waits};
 use crate::graph::RecipeGraph;
 use crate::history::{History, HistoryId, Rehome};
 use crate::layout::{self, Layout, LayoutFault, LayoutReport};
@@ -540,6 +540,22 @@ fn program_index(i: usize) -> u32 {
     narrowed
 }
 
+/// The lines of one profile, each with the kernel's verdict on it
+/// ([`DocSession::axis_lines`]).
+pub type AxisLines = Arc<Vec<crate::axispick::Candidate>>;
+
+/// **Why a profile has no lines on offer now.**
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoLines {
+    /// Its last change is still to be evaluated.
+    Waits(Waits),
+    /// Its outline is only unfinished: what it still needs, in the words
+    /// that its row in the graph has.
+    Unfinished(String),
+    /// It has no value.
+    NoValue,
+}
+
 /// The whole of what the document panels operate on.
 pub struct DocSession {
     history: History,
@@ -742,6 +758,16 @@ pub struct DocSession {
     /// What the act that brings the product into the world is called, or
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
+    /// **The lines a profile can turn about** ([`DocSession::axis_lines`]),
+    /// per value of the profile and turn.
+    axis_lines: KeyedMemo<
+        (
+            RecipeNodeId,
+            editor_core::eval::ContentKey,
+            crate::axispick::Turn,
+        ),
+        Option<AxisLines>,
+    >,
     /// **What each offered act was found to do** ([`DocSession::lands`],
     /// [`DocSession::clears`]), per moment.
     asked: RunMemo<crate::recourse::ActAsked, bool>,
@@ -1596,6 +1622,7 @@ impl DocSession {
             product_acts: RunMemo::default(),
             own_spaces: RunMemo::default(),
             into_world: RunMemo::default(),
+            axis_lines: KeyedMemo::default(),
             asked: RunMemo::default(),
             ways_out: crate::generation::GenerationMemo::default(),
             relating: crate::generation::GenerationMemo::default(),
@@ -2323,6 +2350,69 @@ impl DocSession {
             answer: last.unwrap_or_else(|| memo.get_or(self.moment(), key, ask)),
             waits: (!settled).then_some(Waits::Run),
         }
+    }
+
+    /// **The lines of `profile` a revolve can turn about, and what is
+    /// wrong with the others** ([`crate::axispick::candidates`]): for a
+    /// new revolve's whole turn, or for `revolve`'s own angle where one is
+    /// re-pointed. Asked once for a value of the profile and a turn.
+    ///
+    /// # Errors
+    ///
+    /// [`NoLines`]: the run landed has the profile otherwise than the
+    /// document does, or has no value of it.
+    pub fn axis_lines(
+        &self,
+        profile: RecipeNodeId,
+        revolve: Option<RecipeNodeId>,
+    ) -> Result<AxisLines, NoLines> {
+        use crate::axispick::Turn;
+        let turn = match revolve {
+            None => Turn::Whole,
+            Some(it) => crate::sketch::revolve_angle(self.committed_doc(), it)
+                .map_or(Turn::Unvalued, Turn::By),
+        };
+        let value = self.profile_as_it_stands(profile)?;
+        self.axis_lines
+            .get_or((profile, value.content_key, turn), || {
+                crate::axispick::candidates(value, turn, self.tol).map(Arc::new)
+            })
+            .ok_or(NoLines::NoValue)
+    }
+
+    /// **`profile`'s value in the run landed**, while that run has it as
+    /// the committed document does.
+    ///
+    /// # Errors
+    ///
+    /// [`NoLines`]: it has it otherwise, or has no value of it.
+    pub(crate) fn profile_as_it_stands(
+        &self,
+        profile: RecipeNodeId,
+    ) -> Result<&pncad::document::NodeValue<f64>, NoLines> {
+        let waits = Err(NoLines::Waits(Waits::Run));
+        let Some((doc, evaluation)) = self.landed_pair() else {
+            return waits;
+        };
+        if !crate::axispick::same_drawing(doc, self.committed_doc(), profile) {
+            return waits;
+        }
+        evaluation.value(profile).ok_or_else(|| {
+            // Not `Evaluation::unfinished`, which is false once a revolve
+            // reads the outline.
+            // failure-read: admitted — only whether the profile's outline is unfinished, and
+            // its words for that; any other failure is left to its row
+            let error = evaluation.node_error(profile);
+            match error.filter(|error| error.kind.is_unfinished()) {
+                Some(error) => NoLines::Unfinished(
+                    error
+                        .failure(doc, pncad::document::Speaker::of(doc))
+                        .headline
+                        .to_string(),
+                ),
+                None => NoLines::NoValue,
+            }
+        })
     }
 
     /// **What moves with `profile` put on another frame or taken off
@@ -3267,6 +3357,11 @@ impl DocSession {
             SessionOp::SetSlotUnit { node, slots, unit } => self.set_slot_unit(node, &slots, unit),
             SessionOp::SetSlotExpression { node, slot, text } => {
                 self.set_slot_expression(node, slot, &text)
+            }
+            SessionOp::NegateSlot { node, slot } => {
+                // A node without the slot takes any text to its refusal.
+                let text = props::negated_text(self.committed_doc(), node, slot);
+                self.set_slot_expression(node, slot, text.as_deref().unwrap_or("0"))
             }
             SessionOp::SetSlotVariable {
                 node,
@@ -5694,6 +5789,7 @@ impl DocSession {
                 )))
             }
             Repicked::Frame(var) => plain(Ok(Operand::Var(var))),
+            Repicked::Line(line) => plain(Ok(Operand::Pose2(Box::new(line)))),
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
                 plain(pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node)))
             }
@@ -9868,6 +9964,7 @@ impl core::fmt::Debug for DocSession {
             product_acts: _,
             own_spaces: _,
             into_world: _,
+            axis_lines: _,
             asked: _,
             ways_out: _,
             relating: _,
