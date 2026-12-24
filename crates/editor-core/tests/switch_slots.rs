@@ -12,11 +12,12 @@
 use crate::fixture;
 use editor_core::AuthoredNode;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
     NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName, evaluate,
+    RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -533,6 +534,7 @@ test_utils::f6_variants! {
         Fillet,
         Chamfer,
         Shell,
+        Draft,
         Split,
         Mirror,
         Subtract,
@@ -679,6 +681,12 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Shell {
             thickness: len(0.1),
             open: editor_core::Operand::select(nid(1), Vec::new()),
+        },
+        Node::Draft {
+            walls: editor_core::Operand::select(nid(1), Vec::new()),
+            neutral: nid(2).into(),
+            pull: nid(3).into(),
+            angle: ang(0.1),
         },
         Node::Split {
             target: nid(1).into(),

@@ -34,33 +34,43 @@ fn bits12(a: &Affine3<f64>) -> [u64; 12] {
 // The aiming door against the arithmetic it replaced
 // ---------------------------------------------------------------
 
-/// The retired aiming frame constructor's arithmetic, spelled out:
-/// `x = perp / |perp|`, `y = aim × x`, columns `(x, y, aim)`,
-/// translation `origin − O`.
-fn old_recipe(origin: Point3<f64>, aim: Vec3<f64>, reference: Vec3<f64>) -> Affine3<f64> {
+/// The aiming frame's arithmetic, spelled out: `x₀ = perp / |perp|`
+/// (`perp = reference × aim`), then its part square to the aim,
+/// `x = (aim × (x₀ × aim)) / |…|`, then `y = aim × x`, columns
+/// `(x, y, aim)`, translation `origin − O`. The retired recipe stopped at
+/// `x₀`, whose cross with the aim stands off square by its rounding over
+/// the roll's sine (`geom_core`'s mint invariant, the keep). Where the
+/// keep does not keep the three columns, `y` is normalized.
+fn recipe(origin: Point3<f64>, aim: Vec3<f64>, reference: Vec3<f64>) -> Affine3<f64> {
     let unit = aim / aim.norm();
     let perp = reference.cross(unit);
-    let len = perp.norm();
-    let x = perp / len;
+    let x0 = perp / perp.norm();
+    let x = unit.cross(x0.cross(unit)) + Vec3::zero();
+    let x = x / x.norm();
     let y = unit.cross(x);
-    Affine3::from_parts(Mat3::from_cols(x, y, unit), origin - Point3::origin())
+    let t = origin - Point3::origin();
+    let raw = Affine3::from_parts(Mat3::from_cols(x, y, unit), t);
+    // The keep's own test, read through the door: kept as given, or not.
+    match RigidMotion::check_rigid(&raw) {
+        Ok(m) if bits12(&m.to_affine()) == bits12(&raw) => raw,
+        _ => Affine3::from_parts(Mat3::from_cols(x, y / y.norm(), unit), t),
+    }
 }
 
-/// **The aiming door returns the retired recipe bit for bit.** It is
-/// now `RigidMotion::from_aim` plus `to_affine`, and the claim that
-/// costs nothing is that the twelve stored components did not move:
-/// the spelling changed, the arithmetic did not. Asserted from OUTSIDE
+/// **The aiming door returns its recipe bit for bit.** It is
+/// `RigidMotion::from_aim` plus `to_affine`, and the twelve stored
+/// components are the recipe's above. Asserted from OUTSIDE
 /// `geom-core`, over a sweep of eyes, targets and references, so it is
 /// the public door's bits and not an internal one's.
 #[test]
-fn point_at_is_the_retired_recipe_bit_for_bit() {
+fn point_at_is_its_recipe_bit_for_bit() {
     for k in 0..200 {
         let t = f64::from(k) * 0.37 + 0.11;
         let eye = Point3::new(t.sin() * 3.0, -t, t * t * 0.01);
         let target = Point3::new(t.cos(), t.sin() * 2.0, 1.0 + 0.5 * t.cos());
         let reference = Vec3::new(0.3 * t.cos(), 1.0, 0.2 * t.sin());
         let got = point_at(eye, target, reference, Tol::witness()).unwrap();
-        let want = old_recipe(eye, target - eye, reference);
+        let want = recipe(eye, target - eye, reference);
         assert_eq!(bits12(&got.to_affine()), bits12(&want), "point_at at k={k}");
     }
 }
