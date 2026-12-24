@@ -192,8 +192,7 @@ with no section is read by the side reading charged for the face's bend.
 `Indeterminate`.** These errors are retyped first, each to carry the
 escalation of the family that decided it.
 - geom-brep:
-  `SiteRefusal::Escalated`, `MeetKind::{Escalated, Touch}`,
-  `PoseRefusal::InBand`,
+  `MeetKind::{Escalated, Touch}`,
   `Span::place_root`,
   and `ApartAxes::posed`, which takes its caller's name as text.
 - geom: `Curve3::on_carrier`'s refusal.
@@ -204,8 +203,7 @@ escalation of the family that decided it.
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   and `DescribeRefusal::OffFace`.
 
-Two sites choose by comparing the key today: `join.rs`
-(`SITE_GAP` raises a stood-in circle's own refusal) and `ops::collinear_escalated`
+One site chooses by comparing the key today: `ops::collinear_escalated`
 (`census::is_span_precision`).
 
 **3a. A door that answers one thing from readings of several families**
@@ -230,6 +228,16 @@ a split.
   (`ContainError` holds no typed escalation). `Touch::holds`' reading, which
   asks the junction end's question, is `TouchExtentRead`, and the two
   readings never raised are `RimWedgeUnraisedRead`.
+- `SiteRefusal` and `CarryError` are done. Each holds a margin geom-brep
+  builds (`SiteMargin`, `CarryMargin`), and `SiteMargin` says whether it is
+  the site's gap off its component's carrier, from `CarrierEscalation::Gap`,
+  which `geom`'s on-carrier door now names apart from its other readings.
+  That is what the join reads a stood-in circle's miss on, in place of the
+  key. Three consumers ask three things of a site, each its own map: a
+  node's ray the sectors, a site on its section the section, a germ's foot
+  the join.
+- `PoseRefusal::InBand` is done: its rung was the typed fact already, and
+  its reading is a `PoseMargin`, built in the pose module only.
 - `census::WedgeRefusal` is done. `Inside` holds the wedge's own reading,
   its names out of `CensusRead` as `LineWedgeRead`, and `Undecided` a
   `WedgeMargin`, filled in the census's module only, from the refusal of the
@@ -295,7 +303,7 @@ Under way: steps 1 to 3.
    `Departure` and `Parting` a `LeverEscalation`, which has its map. Then the ones read
    in ten files or more: `JoinError`, `MeetKind`, `PoseRefusal`;
    `TangentLocusError` and `SectionError` are done.
-   With them go the two sites that choose a question by comparing a key.
+   With them goes the one site that chooses a question by comparing a key.
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
    an argument, so this step narrows that argument's type and which

@@ -356,6 +356,7 @@ pub use zip::{SharedClass, swap_split_roles, take_shared_points};
 // verify door — descriptions, oriented sources and the verification
 // arm in one function, shared by verify-at-use and the detector's
 // candidate-generation mode BY CONSTRUCTION.
+use crate::contact::TangentInBand;
 pub use crate::side_reader::AimedPair;
 pub use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
@@ -367,7 +368,7 @@ pub use carrier_pair::{
     carrier_pair_relation, cylinder_pair_data, flush_pair_relation, held_pair_decided,
     seated_pair_decided, seated_planes_over_ball,
 };
-pub use contact_verify::{TangentInBand, TangentMargin, rest_pair_verdict, tangent_pair_relation};
+pub use contact_verify::{rest_pair_verdict, tangent_pair_relation};
 pub use voids::{
     VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, insert_void, insert_voids,
 };
@@ -9784,6 +9785,21 @@ pub(crate) enum RestTangent<T: Real> {
         /// The extent the touch along it is read over ([`touch_reach_of`]).
         reach: contact_verify::TouchReach<T>,
     },
+}
+
+/// What a search for tangent lines makes of the pair: clear where the two
+/// faces are decided to share no span of one, standing where one may lie in
+/// both, and unread where no reading of the two carriers is built.
+impl<T: Real> From<RestTangent<T>> for geom_core::k_stats::CandidateRead {
+    fn from(rest: RestTangent<T>) -> Self {
+        match rest {
+            RestTangent::Apart
+            | RestTangent::NotTangent(_)
+            | RestTangent::NoLocus { skew: true } => Self::Clear,
+            RestTangent::Locus { .. } => Self::Stands,
+            RestTangent::NoLocus { skew: false } => Self::Unread,
+        }
+    }
 }
 
 /// **A face–face record on two carriers, read at rest** (C3): the
