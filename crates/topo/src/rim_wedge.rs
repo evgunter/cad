@@ -2557,14 +2557,14 @@ mod zz_draws {
             let rim = Rim::of_circle(&geom::Circle::new(geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()), Size::fixture(r)));
             let th = 6.283 * u();
             let gap = match (u() * 5.0) as u32 { 0 => 0.0, 1 => lg(u(), -11.0, -7.0) * if u() < 0.5 { 1.0 } else { -1.0 }, 2 => 2.0 * r * (u() - 0.5), _ => lg(u(), -10.0, 0.0) * r * if u() < 0.5 { 1.0 } else { -1.0 } };
-            let lift = match (u() * 4.0) as u32 { 0 | 1 => 0.0, 2 => lg(u(), -11.0, -7.0), _ => r * (u() - 0.5) };
+            let flat = std::env::var("RW_FLAT").is_ok(); let lift = if flat { 0.0 } else { match (u() * 4.0) as u32 { 0 | 1 => 0.0, 2 => lg(u(), -11.0, -7.0), _ => r * (u() - 0.5) } };
             let e = Vec3::new(th.cos(), th.sin(), 0.0); let t = Vec3::new(-th.sin(), th.cos(), 0.0);
             // a point near the rim that the edge goes through
             let q = Point3::origin() + e * (r + gap) + Vec3::unit_z() * lift;
             let circle = u() < 0.6;
             let (carrier, t0, t1, reach) = if circle {
                 let k = lg(u(), -5.0, 1.0);
-                let lean = match (u() * 4.0) as u32 { 0 => 0.0, 1 => lg(u(), -9.0, -3.0), 2 => lg(u(), -3.0, 0.0), _ => 1.5708 * u() };
+                let lean = if flat { 0.0 } else { match (u() * 4.0) as u32 { 0 => 0.0, 1 => lg(u(), -9.0, -3.0), 2 => lg(u(), -3.0, 0.0), _ => 1.5708 * u() } };
                 let f = frame(Point3::origin(), lean, 6.283 * u());
                 // tangent to the rim, or any way
                 let phi = if u() < 0.4 { let w = f.axis().cross(t); let a = w.dot(f.u_ref()).atan2(0.0) * 0.0; let v = f.axis().cross(f.u_ref()); let _ = a; (w.dot(v)).atan2(w.dot(f.u_ref())) } else { 6.283 * u() };
@@ -2577,7 +2577,7 @@ mod zz_draws {
                 (geom::Curve3::Circle(geom::Circle::new(g, Size::fixture(k))), phi - a, phi + b, k)
             } else {
                 let mut d = if u() < 0.4 { t } else { Vec3::new(u() - 0.5, u() - 0.5, 0.0) };
-                if u() < 0.5 { d = d + Vec3::unit_z() * lg(u(), -9.0, 0.0); }
+                if u() < 0.5 && !flat { d = d + Vec3::unit_z() * lg(u(), -9.0, 0.0); }
                 let len = lg(u(), -5.0, 1.0); let d = d * (len / d.norm()); let k = u();
                 match geom_brep::EdgeCurveSpec::line_between(q - d * k, q + d * (1.0 - k)) { s => (s.carrier.clone(), s.param_start, s.param_end, len) }
             };
