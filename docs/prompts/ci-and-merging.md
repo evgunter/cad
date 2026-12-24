@@ -45,8 +45,7 @@ which mode is on:
 - **Normal**: mark a PR ready whenever its gate would tell you something.
 - **Mindful**: keep a PR in draft until its review is in and its fixes
   are pushed.
-- **Busy**: as in mindful, and prefer a local run. `closure.yml` is off,
-  so run the tests of the dependents that you could break as well.
+- **Busy**: as in mindful, and prefer a local run. `closure.yml` is off.
 
 Any orchestrator changes the mode, by a one-word PR that merges at once.
 Turn busy on when PR jobs wait a median of more than about 10 minutes for
