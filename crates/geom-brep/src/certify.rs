@@ -4963,6 +4963,7 @@ pub fn edge_line<T: Decide>(
     band: Band,
 ) -> Result<EdgeLine<T>, Indeterminate> {
     for line in held {
+        if geom::rev(1) { continue; }
         let anchored = anchored(&line, ends);
         let Some(spare) = holding_spare(&line, &anchored, ends, surfaces, band) else {
             continue;
@@ -5312,10 +5313,10 @@ pub fn read_end<T: Decide>(
     band: Band,
 ) -> Result<(T, Decided), Indeterminate> {
     use geom_core::ladder::{Answering, Climb, Rung, climb};
-    let line = carrier.as_line();
+    let line = carrier.as_line().filter(|_| !geom::rev(2));
     // any-climb: pin — a_kept_lines_end_is_read_by_its_parts_where_its_point_is_open
     let read = climb(Answering::Any, 0..1 + usize::from(line.is_some()), |i| {
-        let gap = match line.filter(|_| i == 1) {
+        let gap = match line.filter(|_| i == 1 || geom::rev(4)) {
             Some(line) => line.gap_by_parts(t, vertex),
             None => carrier.eval(t).distance(vertex),
         };
@@ -5324,6 +5325,13 @@ pub fn read_end<T: Decide>(
             Err(cause) => Rung::kept(cause),
         }
     });
+    if let (Climb::Undecided(_), Some(l)) = (&read, line) {
+        if std::env::var("SAY").is_ok() {
+            let q = |n: &str, x: T| { let r = geom_core::k_stats::detached(|| decide_reported(name, Margin::of(x), band)).0; print!(" {n}={}", match r { Ok(d) => format!("{:?}", d.sign), Err(e) => format!("{:?}", e.margin).chars().skip(12).take(70).collect() }); };
+            let (w, d) = (vertex - l.origin, l.dir.get());
+            print!("END"); q("across", w.cross(d).norm()); q("dist", l.distance(vertex)); q("cx", w.cross(d).x); q("cy", w.cross(d).y); q("cz", w.cross(d).z); q("along", t - w.dot(d)); q("dd1", d.norm_squared() - T::one()); q("parts", l.gap_by_parts(t, vertex)); println!();
+        }
+    }
     match read {
         Climb::Answered { answer, .. } => Ok(answer),
         Climb::Undecided(cause) => Err(cause),

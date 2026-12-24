@@ -15972,7 +15972,7 @@ mod incidence {
             (
                 |t| carrier.eval(t),
                 |t, p| match surface {
-                    Surface::Plane { .. } => {
+                    Surface::Plane { .. } if !geom::rev(8) => {
                         crate::implicit::residual_along(surface, carrier, t).abs()
                     }
                     _ => super::chart_distance(surface, p),

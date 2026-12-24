@@ -168,7 +168,7 @@ pub(crate) fn residual_along<T: geom_core::SpanLocate>(
 ) -> T {
     let at_point = || implicit_residual(s, carrier.eval(t));
     match (s, carrier) {
-        (Surface::Plane { frame }, geom::Curve3::Line(line)) => T::meet_readings(
+        (Surface::Plane { frame }, geom::Curve3::Line(line)) if !geom::rev(16) => T::meet_readings(
             implicit_residual(s, line.origin) + frame.axis().dot(line.dir.get()) * t,
             at_point,
         ),
@@ -189,7 +189,7 @@ pub(crate) fn residual_beside<T: geom_core::SpanLocate>(
 ) -> T {
     let of_point = || implicit_residual(s, p);
     match (s, carrier) {
-        (Surface::Plane { frame }, geom::Curve3::Line(_)) => T::meet_readings(
+        (Surface::Plane { frame }, geom::Curve3::Line(_)) if !geom::rev(8) => T::meet_readings(
             residual_along(s, carrier, t) + frame.axis().dot(p - carrier.eval(t)),
             of_point,
         ),

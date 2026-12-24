@@ -2823,6 +2823,7 @@ pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
             // The height the line starts at and its rise, met with the
             // point's own ([`crate::implicit::residual_along`]).
             let height = |t: geom_core::Interval| {
+                if geom::rev(8) { return (q + d * t - o).dot(n); }
                 <geom_core::Interval as Real>::meet_readings((q - o).dot(n) + d.dot(n) * t, || {
                     (q + d * t - o).dot(n)
                 })
