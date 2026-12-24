@@ -492,9 +492,8 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// `P` against `T` first. The 0.3 band's `P`, `T` and `P`, `stepR`, each
 /// two faces that share nothing, refuse by their bracket, whose lower end
 /// is in the band (`crate::clearance`'s `least_distance`): at the band,
-/// but `P`, `stepR` at `Interval`, mirrored and at non-dyadic
-/// coordinates, whose bracket is undecided at its budget where measured
-/// so (the row's `at_budget`). Its whole body is refused by name before
+/// but `P`, `stepR` in a few poses, whose bracket is undecided at its
+/// budget where measured so (the row's `at_budget`). Its whole body is refused by name before
 /// any pair is walked: an edge of `S`'s boundary off the arc it shares
 /// with `P`, found within the band of `P`
 /// (`crate::clearance::part_distance`). The control is `Embedded`.
@@ -511,15 +510,17 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
     let tight = tol().eps() < 1e-10;
     // Where the 0.3 band's `P`, `stepR` is still undecided at the
     // bracket's budget rather than at the band, by pose (`POSES`' four,
-    // then the mirror), as measured at the ε the rows run at: at
-    // `Interval` only, mirrored at every ε but `1e-6`, and at non-dyadic
-    // coordinates at the default.
+    // then the mirror), as measured at the ε the rows run at. Which of the
+    // two turns on whether two levels running narrow the bracket, by its
+    // last digits
+    // (`work/embed/a-pair-in-the-band-is-refused-at-the-band-or-at-its-budget-by-the-brackets-last-digits.md`).
     let eps = tol().eps();
     let at_budget = |pose: usize| {
-        SCALAR == "Interval"
+        eps != 1e-6
             && match pose {
-                3 => eps == 1e-9,
-                4 => eps != 1e-6,
+                1 => SCALAR == "Interval",
+                3 => SCALAR == "Interval" && eps != 1e-9,
+                4 => true,
                 _ => false,
             }
     };
