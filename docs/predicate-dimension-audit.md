@@ -2575,8 +2575,8 @@ Flagged, NOT fixed here (dispositions):
     admission inside it: Zero on the record where a foot was found, and
     where none was its escalation, or no record and a typed refusal.
   - `Foot` (`Curve3::foot`, `Curve3::foot_within`) is a place, which holds
-    whether it was admitted. `Foot::on_carrier` answers On at an admitted
-    foot alone (`curve_carrier_unadmitted` otherwise), under
+    what holds its parameter. `Foot::on_carrier` never answers On at a seed
+    that nothing admitted (`curve_carrier_unadmitted`), under
     `curve_carrier_on`. `Foot::distance` is there only where a foot was
     found, so a ranking by distance refuses without one
     (`topo/src/offset_derive.rs` `nearest`). `Foot::gap` is an upper bound
