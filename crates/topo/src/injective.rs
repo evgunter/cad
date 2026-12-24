@@ -72130,20 +72130,20 @@ mod focal_rows {
     fn a_cones_corner_beside_an_open_section_is_its_quadrant_where_convex() {
         let (s, local) = (cone(), at_the_corner());
         let t = ALPHA.tan();
-        let hyperbola = |y: f64| Point3::new(0.4, y, 0.4f64.hypot(y) / t);
-        let parabola = |y: f64| {
-            let c = 0.5 * t;
-            let x = (y * y - c * c) / (2.0 * c);
-            Point3::new(x, y, x.hypot(y) / t)
-        };
-        let arc = |on: &dyn Fn(f64) -> Point3<f64>| {
-            let along = |y: f64| (on(y + 1e-6) - on(y - 1e-6)) / 2e-6;
-            conic_arc(
-                ALPHA,
-                [on(-0.6), on(0.6)],
-                [along(-0.6), along(0.6)],
-                (0.0, 1.0),
-            )
+        // Each section as `x` over `y`, with its rate: so the cone's point there
+        // and the section's tangent are exact.
+        let c = 0.5 * t;
+        let hyperbola = |_: f64| (0.4, 0.0);
+        let parabola = |y: f64| ((y * y - c * c) / (2.0 * c), y / c);
+        let arc = |of: &dyn Fn(f64) -> (f64, f64)| {
+            let on = |y: f64| {
+                let (x, dx) = of(y);
+                let r = x.hypot(y);
+                let along = Vec3::new(dx, 1.0, (x * dx + y) / (r * t));
+                (Point3::new(x, y, r / t), along)
+            };
+            let ((p, a), (q, b)) = (on(-0.6), on(0.6));
+            conic_arc(ALPHA, [p, q], [a, b], (0.0, 1.0))
         };
         let sections = [
             ("a hyperbola", arc(&hyperbola)),
