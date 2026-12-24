@@ -276,7 +276,7 @@ rests on the code that fills the variant:
   of a lower refusal, so there is no family's `Escalation` to take there.
 - `EndRootRefusal` (a junction's end) and `geom::CarrierRefusal` (a point
   on a carrier).
-- `SectionError`'s and `CarryError`'s public `From` conversions: from
+- `SectionError`'s public `From` conversions, and so what it hands on: from
   `PoseRefusal`, `TorusPoseRefusal` and `ConeTorusRefusal`, whose own
   readings are erased.
 
