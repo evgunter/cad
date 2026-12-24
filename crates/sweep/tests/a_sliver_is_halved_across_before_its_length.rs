@@ -58,23 +58,24 @@ fn a_slice_a_hundred_bands_thick_is_embedded_in_a_few_hundred_cells() {
     embedded_within("the slice", &slice, 1_000, tol);
 }
 
-/// **A sliver of uneven width takes no more cells than an even one**: the
-/// rule reads each cell's own width, so it needs no widest place.
-/// - Tenfold: a plane a little off a rod's axis, `100 ε` deep at one end of
-///   the rod and `10,000 ε` at the other. Its flat is ten times as wide at
-///   the deep end.
-/// - Pinched: a plane `100 ε` into the belly of a barrel, along its axis.
-///   Its flat comes to a point at each end.
+/// **A sliver ten times as wide at one end takes no more cells than an even
+/// one**: the rule reads each cell's own width, so it needs no widest place.
+/// A plane a little off a rod's axis cuts `100 ε` deep at one end and
+/// `10,000 ε` at the other. The rod is `3,000 √ε` long, so the sliver is as
+/// thin for its length, and the plane as far from the rod's rulings in
+/// bands, at every ε.
 #[test]
-fn a_sliver_of_uneven_width_is_embedded_in_a_few_hundred_cells() {
+fn a_sliver_ten_times_as_wide_at_one_end_is_embedded_in_a_few_hundred_cells() {
     let tol = Tol::witness();
     let eps = tol.eps();
-    let at = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
-
+    let long = 3_000.0 * eps.sqrt();
     let rod = extruded(
         SketchPlane::xy(),
-        vec![bulge_loop(vec![at(-R, 0.0, 1.0), at(R, 0.0, 1.0)])],
-        1.0,
+        vec![bulge_loop(vec![
+            (Point2::new(-R, 0.0), 1.0),
+            (Point2::new(R, 0.0), 1.0),
+        ])],
+        long,
         tol,
     );
     let (near, far) = (100.0 * eps, 10_000.0 * eps);
@@ -82,7 +83,7 @@ fn a_sliver_of_uneven_width_is_embedded_in_a_few_hundred_cells() {
         &finished("the rod", rod, tol),
         &split_plane(
             Point3::new(0.0, R - near, 0.0),
-            Vec3::new(0.0, 1.0, far - near),
+            Vec3::new(0.0, 1.0, (far - near) / long),
             tol,
         ),
         tol,
@@ -90,7 +91,15 @@ fn a_sliver_of_uneven_width_is_embedded_in_a_few_hundred_cells() {
     .expect("the rod is cut");
     let part = cut.above.body().expect("a sliver above");
     embedded_within("ten times as wide at one end", part, 1_000, tol);
+}
 
+/// **A sliver pinched at both ends takes no more cells than an even one.**
+/// A plane `100 ε` into the belly of a barrel, along its axis: its flat
+/// comes to a point at each end.
+#[test]
+fn a_sliver_pinched_at_both_ends_is_embedded_in_a_few_hundred_cells() {
+    let tol = Tol::witness();
+    let at = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     let (chord, sagitta) = (1.0, 1e-3);
     let barrel = revolved_about_y(
         vec![
@@ -102,12 +111,12 @@ fn a_sliver_of_uneven_width_is_embedded_in_a_few_hundred_cells() {
         Revolution::Full,
         tol,
     );
-    let belly = 0.3 + sagitta;
+    let belly = 0.3 + sagitta - 100.0 * tol.eps();
     // Turned off the axis plane the profile is in, where the seam is.
     let out = Vec3::new(0.6, 0.0, 0.8);
     let cut = split(
         &finished("the barrel", barrel, tol),
-        &split_plane(Point3::origin() + out * (belly - near), out, tol),
+        &split_plane(Point3::origin() + out * belly, out, tol),
         tol,
     )
     .expect("the barrel is cut");
