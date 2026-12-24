@@ -15,11 +15,13 @@ rule. The generator is not committed; a pose is below.
 
 **What happens.** The split succeeds over the box, but
 `SolidPointRead::Edge` (`crates/topo/src/solid_contain.rs`) is on the log
-undecided, so the leaf is refused. A later ray answered the same question. By
+undecided, so the leaf is refused (seen on the pose below; the other draws
+were read by the leaf's verdict alone). A later ray answered the same question. By
 ERROR-DESIGN E6 an abandoned attempt leaves no escalation.
 
-**It follows storage.** Of 1,007 plates split over a box on both trees, 23 are
-open on both, 3 only on the branch and 2 only on main. The bodies are the same
+**It follows storage.** Of 1,600 plates drawn on both trees, 40 are open
+here on both, 5 certify on main and are open on the branch, and 4 the other
+way. The bodies are the same
 and the faces are stored in another order. That the rays' aims follow that
 order is inferred from this, not traced.
 
