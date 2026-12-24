@@ -31032,7 +31032,6 @@ mod presentation_rows {
             walk: None,
             facts: None,
         }
-        .with_runs()
     }
 
     /// A strip that a cell of [`l_shape`] drops beside its low `u` side,
@@ -31375,8 +31374,7 @@ mod presentation_rows {
             ],
             extent: Some([(0.0, 1.0), (0.0, 1.0)]),
             ..l_shape()
-        }
-        .with_runs();
+        };
         let t = 1.5e-15;
         let read = |v| chart_near(&cylinder(), &b, &[1, 2, 3], &[], ((0.96, 1.0 - t), v));
         let above = read((0.5 + t, 0.9));
@@ -31431,8 +31429,7 @@ mod presentation_rows {
             ],
             extent: Some([(0.2, 2.0), (0.0, 1.0)]),
             ..l_shape()
-        }
-        .with_runs();
+        };
         let read = |lo| {
             let cell = ((lo, 1.0 - 1.5e-15), (start, 0.9));
             chart_near(&cylinder(), &b, &[0, 1, 4, 5], &[], cell)
@@ -31469,8 +31466,7 @@ mod presentation_rows {
                 rim(6, [6, 1], Axis::U, 0.0, (0.0, 0.5), (0.0, 0.0)),
             ],
             ..l_shape()
-        }
-        .with_runs();
+        };
         let share = band().escalate() / 4.0;
         let t = 1.5e-15;
         for (part, drops) in [(0.8, true), (1.25, false)] {
