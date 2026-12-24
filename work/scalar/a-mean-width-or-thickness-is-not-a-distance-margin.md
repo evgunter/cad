@@ -343,3 +343,47 @@ Counted once, at `ed2ecfdbd8f`, by an instrument that is not in the tree: every 
 An equilateral triangle of side 3.4ε refuses: its centre is 0.98ε from its edges, so a movement within ε takes its turn away (`turn.rs`, "What is asked"). The points moved are all of the loop's and not its corners alone, so an edge may bend.
 
 What is refused beyond the rule is a loop whose point the search misses (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
+
+## The spline face's side, measured (2026-12-24)
+
+`crates/topo/src/spline_trim/side.rs` reads which side of a spline face its
+loops bound, for check 6 and for `loops_bound_a_region`. It asks the loops'
+winding round a point that every edge stands clear of in space, and
+`crates/topo/src/clear_point.rs` searches for the point. The proof of what
+"clear" has to be is in the module docs. `chart_side` reads no width, and
+`Tiling`, `winding_refined` and `LoopWindingRead::EnclosureRefine` are gone.
+`LoopWindingRead::RingRun` stays for the cylinder's chart
+(`chord_join::chart_island_winding`, PR 10675).
+
+Counted by an instrument that is not in the tree, over the fast suites of
+`topo`, `sweep`, `verbs`, `editor-core`, `step-import` and `step-export`:
+every face that `chart_side` was asked about, before (at `8c8754a71`) and
+after (at `d2c8363bc6` merged with main).
+
+| | ε 1e-9 | ε 1e-6 |
+|---|---|---|
+| read both times, alike | all but the next two rows | the same |
+| read now, and not before | 5 faces (4 `Undecided`, 1 `Thin`) | the same 5 |
+| read before, and `Crosses` now | 2 faces | the same 2 |
+| read the other way | none | none |
+| median, worst at `f64`, before | 114 µs, 41 ms | 114 µs, 25 ms |
+| the same, after | 118 µs, 10.6 ms | 107 µs, 7.0 ms |
+| median, worst at `Interval`, before | 425 µs, 24 ms | 435 µs, 14 ms |
+| the same, after | 321 µs, 1.2 ms | 300 µs, 0.8 ms |
+
+The two that cross are `one_region_on_a_spline_sheet`'s
+`a_window_wound_as_the_outline_refuses_as_wound_with_the_face` (the loops
+wind twice round a point of the window) and
+`a_window_off_the_face_refuses_as_outside` (the ring stands outside the
+outline, and is wound the other way). Both bodies are refused by name, as
+they were.
+
+**What costs most is a refusal**, since the whole search runs. On 1,200
+seeded thin faces at each ε, one that reads takes 2 ms at the median and
+18 ms at most; one that refuses takes 50 ms and 170 ms. The search looks
+from at most 256 edges and 256 corners at a level, so its cost grows with
+the edges and not with their square.
+
+**Unread today, and passed by check 6:** 13 faces whose rows do not lift, 4
+with no outline, and 4 whose windings do not sum to zero, each at both ε.
+The refusal follows PR 10693.
