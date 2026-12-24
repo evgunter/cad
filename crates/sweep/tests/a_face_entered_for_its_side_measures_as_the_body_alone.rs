@@ -6,10 +6,12 @@
 //! check 6 does not read.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Affine3, Point3, RigidMotion, Tol, Vec3};
+use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3};
+use profile::{Profile, SketchPlane};
 use sweep::test_support::{ball_poled, finished, tube_frame};
-use sweep::{TubeWindow, tube_along_arc};
+use sweep::{ExtrudeSide, Extrusion, TubeWindow, extrude, tube_along_arc};
 use topo::boolean::{BooleanResult, intersect, subtract};
+use topo::test_support::read_points::assemblies;
 use topo::{AtRestBody, Body};
 
 fn body_of(r: Result<BooleanResult<f64>, topo::BooleanError>) -> AtRestBody<f64> {
@@ -36,41 +38,40 @@ fn reads_as_alone(what: &str, body: &Body<f64>, tol: Tol) {
     );
 }
 
-/// The half-space block below a tilted plane near the origin.
-fn block(tol: Tol) -> AtRestBody<f64> {
-    let turn = Affine3::<f64>::rotation_about_axis(
-        Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(1.0, 0.3, 0.0).normalize(),
-        0.7,
-    );
-    let block = topo::test_support::brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-3.0, 0.3), tol);
-    let block = topo::transform_rigid(&block, &geom_core::test_support::rigid(&turn, tol)).unwrap();
-    finished("the block", block, tol)
-}
-
 fn moved(body: &Body<f64>, tol: Tol) -> AtRestBody<f64> {
     let by = RigidMotion::translation(Vec3::new(3.0, -2.0, 1.0)).unwrap();
     finished("moved", topo::transform_rigid(body, &by).unwrap(), tol)
 }
 
-/// **A ball's dimple in a tilted block, and the ball's own piece**: the
-/// sphere face against its chart's normal and along it, off the origin.
+/// **A rod's end hollowed by a ball**: the sphere face against its
+/// chart's normal, its trim a spline no closed form reads, off the origin.
 #[test]
-fn a_dimples_sphere_face_measures_as_the_body_alone() {
+fn a_hollowed_ends_sphere_face_measures_as_the_body_alone() {
     let tol = Tol::witness();
+    let circle = profile::circle(Point2::new(0.1, 0.0), 0.3, tol).unwrap();
+    let profile = Profile::new(SketchPlane::xy(), vec![circle.into()])
+        .validate(tol)
+        .unwrap();
+    let depth = Extrusion::Distance {
+        depth: 2.0,
+        side: ExtrudeSide::Along,
+    };
+    let rod = extrude(&profile, depth, tol).unwrap().body.into_body();
+    let rod = finished("the rod", rod, tol);
     let pole = Vec3::new(0.0, 0.0, 1.0);
     let ball = ball_poled(1.0, Vec3::new(0.0, 0.0, 0.0), pole, tol);
     let ball = finished("the ball", ball, tol);
-    let block = block(tol);
-    let dimpled = moved(&body_of(subtract(&block, &ball, tol)), tol);
+    let hollowed = moved(&body_of(subtract(&rod, &ball, tol)), tol);
     assert!(
-        dimpled.faces().any(|(k, f)| !f.sense.same_sense()
-            && matches!(dimpled.face_surface(k), Ok(geom::Surface::Sphere { .. }))),
-        "the dimple's face is against its sphere's normal"
+        hollowed.faces().any(|(k, f)| !f.sense.same_sense()
+            && matches!(hollowed.face_surface(k), Ok(geom::Surface::Sphere { .. }))),
+        "the hollow's face is against its sphere's normal"
     );
-    reads_as_alone("the dimple", &dimpled, tol);
-    let piece = moved(&body_of(intersect(&ball, &block, tol)), tol);
-    reads_as_alone("the ball's piece", &piece, tol);
+    let (_, entered) = assemblies(&hollowed, || {
+        topo::geometric(&hollowed, tol).map(drop).unwrap()
+    });
+    assert_eq!(entered, 3, "the lane sides the sphere face and both walls");
+    reads_as_alone("the hollowed rod", &hollowed, tol);
 }
 
 /// **A torus cut along its axis**: check 6 reads no side of its wall, and
