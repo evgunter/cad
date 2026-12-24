@@ -17,3 +17,4 @@ wall, and nothing else of this slate. Both are now rows of NEWVERBS
 (`a-profile-holds-a-spline-segment-and-validates-it`,
 `a-spline-segment-extrudes-to-its-exact-wall`), and the two rows here that
 held them wait on them and keep the rest at P1.
+- 2026-12-24 — Note from OVOID (`a-profile-segment-is-an-ellipse-arc`): every sweep refuses an ellipse arc by name (`ExtrudeError::EllipseUnbuilt`, `RevolveError::EllipseUnbuilt`, `SegmentError::EllipseUnbuilt`), and the walls behind them are your `extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment` and `the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits`. `SweptKind` in `crates/sweep/src/swept.rs` holds lines and arcs only, so a new wall starts by giving it an arm.

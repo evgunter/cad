@@ -3056,7 +3056,8 @@ pub(crate) fn arcs_lie_along<T: Decide>(
 ) -> Result<bool, Escalation> {
     let (SegKind::Arc(host), SegKind::Arc(arc)) = (&first.kind, &second.kind) else {
         // They part by the arc's sagitta, which `Gate::SegmentStraightness`
-        // holds past the band.
+        // holds past the band. An ellipse arc's pair is refused before this
+        // is asked ([`pair_contacts`]).
         return Ok(false);
     };
     let ArcSpan::Chord { apex: middle, .. } = arc.span else {
