@@ -2737,7 +2737,7 @@ failure-output = "immediate-final"
 #   0.31 s  geom-brep::all torus_gap_near_tangent::a_core_by_the_partners_axis_reads_no_side_its_gap_contradicts
 # and its cell on the band's edge (the hosted kernel job on PR 10053):
 #  0.331 s  geom-brep pair_section::gap::tests::a_cell_on_the_bands_outer_edge_clears_or_refuses
-# The boolean's guard asked of two faces: its hard cases, and rows of its own (this box, opt 1, beside other builds):
+# The boolean's guard asked of two faces: its hard cases, and rows of its own (this box, opt 1, beside other builds; the hard cases alone):
 #   0.26 s  geom-brep pair_section::spline_implicit::faces::rows::a_loop_on_the_edge_is_the_edges_to_answer_across_the_band
 #   0.9 s  geom-brep pair_section::spline_implicit::faces::rows::a_loop_with_its_waist_at_the_end_declines
 #   0.26 s  geom-brep pair_section::spline_implicit::faces::rows::a_loop_at_a_pole_a_crown_or_an_apex_declines
@@ -2751,9 +2751,9 @@ failure-output = "immediate-final"
 #   0.73 s  sweep::all the_two_faces_asked_first::a_graze_past_the_end_of_a_planes_face_clears
 #   0.51 s  sweep::all the_two_faces_asked_first::a_loop_or_a_touch_on_the_rim_is_refused_by_the_rim
 #   1.2 s  sweep::all a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tubes_walls_stand_past_the_cylinders_face
-#   25 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_that_finish_decline_and_their_twins_clear
-#   15 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_beside_the_edge_decline
-#   15 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_that_run_long_decline
+#   62 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_that_finish_decline_and_their_twins_clear
+#   31 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_beside_the_edge_decline
+#   46 s  geom-brep pair_section::spline_implicit::faces::rows::the_hard_loops_that_run_long_decline
 # Every point of a net's image against its swept box and its pieces' box, at
 # `Interval` (this box, opt 1, alone):
 #   0.29 s  geom-brep pcurve_cache::projected::sweep_rows::the_swept_box_certifies_every_point_at_interval

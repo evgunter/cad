@@ -83,7 +83,7 @@ has not been re-read since the arm landed.
 
 `geom_brep`'s `pair_section::spline_implicit::faces` reads the wall where
 the partner's face can be, before the boundary pass, and clears a pair whose
-surfaces touch only past the face's end. Klein's wall 4 builds at ε 1e-6 and
-1e-9 (`demos/tour`, `klein::wall4_measures`). A loop just off a shared
+surfaces touch only past the face's end. Klein's wall 4 builds at ε 1e-6,
+1e-9 and 1e-12 (`demos/tour`, `klein::wall4_measures`). A loop just off a shared
 tangent rim still refuses. What the reading does not read yet is
 `sectarms/the-two-faces-reading-leaves-some-ends-of-a-face-unread`.
