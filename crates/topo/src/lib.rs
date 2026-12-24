@@ -328,6 +328,7 @@ pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
 pub(crate) mod spline_arc;
 pub(crate) mod spline_region;
+mod spline_stops;
 pub(crate) mod spline_trim;
 pub mod split;
 pub mod splitting;
@@ -806,10 +807,12 @@ pub mod test_support {
         match e {
             V::RingMeetsOuter { face, .. }
             | V::RingContactEscalated { face, .. }
+            | V::RingContactUnread { face, .. }
             | V::RingOutsideOuter { face, .. }
             | V::RingNestingUndecided { face, .. }
             | V::RingMeetsRing { face, .. }
             | V::RingPairContactEscalated { face, .. }
+            | V::RingPairContactUnread { face, .. }
             | V::RingInsideRing { face, .. }
             | V::RingPairNestingUndecided { face, .. }
             | V::PinchCornerCrossed { face, .. }
@@ -855,6 +858,8 @@ pub mod test_support {
     ///
     /// As [`crate::mass_properties`].
     pub use crate::props::raw_door::measure_body as measure_unvalidated;
+
+    pub use crate::props::raw_door::question_work;
 
     /// **The raw classification door**: [`crate::classify_shells`] over a
     /// body that has not passed tier 3, as [`measure_unvalidated`] is to
@@ -1983,3 +1988,5 @@ mod pending_face_rows;
 mod revolved_notch_bodies;
 #[cfg(test)]
 mod share_nothing_rows;
+#[cfg(test)]
+mod stand_rows;
