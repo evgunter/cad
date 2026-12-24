@@ -1577,10 +1577,13 @@ when it goes, nothing is said, unless a person has moved the part since.
     value holds, through a feature of a list as well; what an intersection
     shares, or a cut takes away again, it does not hold.
   - **A list that shapes the product keeps its bodies**: one that a cut's
-    tool or an operand of an intersection reads, at any depth. The cut would
-    be filled where the body was. So the press is refused, and names that
-    cut, unless the result stands in the list in the body's place. A cut that
-    the product does not show stops nothing.
+    tool or an operand of an intersection reads, at any depth, a piece of a
+    copy included. The cut or the intersection would change where the body
+    was. So the press is refused, and names it, unless the result stands in
+    the list in the body's place. A body that is only the tool of the press
+    stays in such a list, and goes on cutting there. Where the product is
+    empty, each body that nothing reads counts as shown; a cut that the
+    product does not show otherwise stops nothing.
   - **A list that is itself an operand gives up the others that it shows**,
     and only where nothing else reads it. Where something does, the press
     is refused and names the reader, which would lose the body too.

@@ -14,4 +14,6 @@ One list `[a, b]` is placed, and another, `[b, d]`, is placed far away. `a ∪ b
 
 A union has no first operand to a person, so its product should not turn on the order of the picks.
 
+**Two more, with a list on both sides of a cut** (the review of PR 10758, probe `q1_shaping`): `l = [b, d]` and `c` loose, the products `[l − (a − l), c]` and `[a − l, l, c]`. `c ∪ b` and `b ∪ c` do not end alike.
+
 **Closes when** both orders give one product, with a row for each.

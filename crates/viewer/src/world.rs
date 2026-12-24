@@ -130,6 +130,17 @@ pub struct ReadBody {
     pub piece: Option<pncad::document::Pick>,
 }
 
+impl ReadBody {
+    /// The whole value of `node`.
+    pub(crate) fn whole(node: RecipeNodeId) -> Self {
+        Self {
+            node,
+            covers: Covers::all(),
+            piece: None,
+        }
+    }
+}
+
 /// **What `var`, read as a body by `reader` with the indices `at`,
 /// shows** ([`ReadBody`]). A read of a split's port shows that half; an
 /// indexed read (`xs[i]`) the members its indices name, over every member
