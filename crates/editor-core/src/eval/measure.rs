@@ -14,16 +14,16 @@
 //! |-----------|------|-------------|-------|
 //! | `distance` | vertex x vertex | `‖p_b − p_a‖` | none — an exact norm |
 //! | `distance` | vertex x plane face | `\|(p − o)·n̂\|` | none — a metre projection on a unit normal |
-//! | `distance` | plane face x plane face | `\|(o_b − o_a)·n̂_a\|`, PARALLEL required | `carrier_pose_planes_parallel` at the centre separation |
-//! | `distance` | cylinder face x cylinder face | axis-line distance minus nothing: `‖Δo − (Δo·â)â‖`, PARALLEL required | `carrier_pose_axes_parallel` at the axis separation |
+//! | `distance` | plane face x plane face | `\|(o_b − o_a)·n̂_a\|`, PARALLEL required | `geom_brep::PoseRead::PlanesParallel` at the centre separation |
+//! | `distance` | cylinder face x cylinder face | axis-line distance minus nothing: `‖Δo − (Δo·â)â‖`, PARALLEL required | `geom_brep::PoseRead::AxesParallel` at the axis separation |
 //! | `distance` | point (a vertex or a point pose) x point, axis or plane pose | `‖q − p‖`, the point's offset from the line, `\|(p − o)·n̂\|` | none |
-//! | `distance` | axis pose x axis pose | their separation where parallel, else their common perpendicular's length | `carrier_pose_axes_parallel` levered over the faces they were read off |
+//! | `distance` | axis pose x axis pose | their separation where parallel, else their common perpendicular's length | `geom_brep::PoseRead::AxesParallel` levered over the faces they were read off |
 //! | `angle` | plane face x plane face | `atan2(‖n̂_a × n̂_b‖, n̂_a·n̂_b)` | none — a ratio of unit quantities |
 //! | `angle` | line edge x line edge | `atan2(‖d̂_a × d̂_b‖, d̂_a·d̂_b)` | none |
-//! | `gap` | plane face x plane face | `(o_i − o_o)·ŵ_o` (SIGNED), `ŵ_o` the outer face's OUTWARD normal (S10 sense folded, not the chart normal) | `carrier_pose_planes_parallel` |
-//! | `gap` | sphere face x sphere face | the inner's touching point, `d = ‖Δc‖` (below) | `carrier_pose_round_side`, `carrier_pose_round_larger` |
-//! | `gap` | cylinder face x cylinder face | the inner's touching point, `d` the axes' separation (below) | `carrier_pose_axes_parallel`, `carrier_pose_round_side`, `carrier_pose_round_larger` |
-//! | `gap` | plane face x sphere or cylinder face, either seat | `h ∓ r`, `h` the centre's or axis's offset along the plane's outward normal | `carrier_pose_round_side`; `carrier_pose_axis_along_plane` for a cylinder |
+//! | `gap` | plane face x plane face | `(o_i − o_o)·ŵ_o` (SIGNED), `ŵ_o` the outer face's OUTWARD normal (S10 sense folded, not the chart normal) | `geom_brep::PoseRead::PlanesParallel` |
+//! | `gap` | sphere face x sphere face | the inner's touching point, `d = ‖Δc‖` (below) | `geom_brep::PoseRead::RoundSide`, `geom_brep::PoseRead::RoundLarger` |
+//! | `gap` | cylinder face x cylinder face | the inner's touching point, `d` the axes' separation (below) | `geom_brep::PoseRead::AxesParallel`, `geom_brep::PoseRead::RoundSide`, `geom_brep::PoseRead::RoundLarger` |
+//! | `gap` | plane face x sphere or cylinder face, either seat | `h ∓ r`, `h` the centre's or axis's offset along the plane's outward normal | `geom_brep::PoseRead::RoundSide`; `geom_brep::PoseRead::AxisAlongPlane` for a cylinder |
 //! | `gap` | vertex x plane, sphere or cylinder face, either seat | the vertex's signed offset from the face's carrier, positive away from its material | none |
 //! | `gap` | line edge x plane face, either seat | the lower end's offset `min((e − o)·ŵ)` | none |
 //! | `gap` | line edge x sphere or cylinder face, either seat | the edge's lowest offset from the carrier, `±(d − r)` at the least of `d` along it or an end | none |
@@ -35,8 +35,8 @@
 //! A face pair reads the inner carrier's point that touches the outer
 //! at a tangency, along the outer's outward normal. Which point that is
 //! is the configuration the two meet in, decided from the values at
-//! `carrier_pose_round_side` (and, for two nested round carriers, which is the
-//! larger at `carrier_pose_round_larger`): two round carriers apart or nested, by
+//! `geom_brep::PoseRead::RoundSide` (and, for two nested round carriers, which is the
+//! larger at `geom_brep::PoseRead::RoundLarger`): two round carriers apart or nested, by
 //! whether the smaller one's centre or axis lies inside the larger, and
 //! a round carrier against a plane by which side of it the centre or
 //! axis lies. At every tangency the margin is a radius, so a touch
@@ -68,9 +68,9 @@
 //! # Which trileans this module consumes
 //!
 //! The pose's decisions (`geom_brep::carrier_pose`), among them its two
-//! parallelisms: `carrier_pose_planes_parallel` (`Margin::levered(‖n̂_a × n̂_b‖, arm)`,
+//! parallelisms: `geom_brep::PoseRead::PlanesParallel` (`Margin::levered(‖n̂_a × n̂_b‖, arm)`,
 //! the sine of the normals' disagreement priced at a lever arm) and
-//! `carrier_pose_axes_parallel` (the same shape on the axes). A vertex's
+//! `geom_brep::PoseRead::AxesParallel` (the same shape on the axes). A vertex's
 //! or an edge's material decides through the link's own door, every
 //! sign a point's distance from a plane (`topo::link`'s module docs). A
 //! measure whose decision escalates refuses typed rather than
@@ -585,7 +585,7 @@ pub(crate) enum PrimitiveRefusal {
         /// The second operand's class.
         b: &'static str,
         /// The funnel predicate that decided them non-parallel.
-        predicate: &'static str,
+        predicate: geom_core::Predicate,
     },
     /// A parallelism or coaxiality trilean landed in the band: the
     /// measurement's MEANING depends on a fact the run cannot decide,
@@ -623,7 +623,7 @@ pub(crate) fn primitive<T: geom_brep::ScalarLanes>(
 /// [`PrimitiveRefusal::NotParallel`]).
 fn not_parallel<T: geom_core::Real, X>(
     verb: &'static str,
-    predicate: &'static str,
+    predicate: geom_core::Predicate,
     a: &Carrier<'_, T>,
     b: &Carrier<'_, T>,
 ) -> Result<X, PrimitiveRefusal> {
@@ -689,7 +689,7 @@ fn parallel<T: Decide>(
 /// bound on the EXTENT of the two operands together, with no floor**
 /// (ERROR-DESIGN E3's amendment, ratified at revision E12).
 ///
-/// A `carrier_pose_planes_parallel` verdict is not consumed as "these normals
+/// A `geom_brep::PoseRead::PlanesParallel` verdict is not consumed as "these normals
 /// agree"; it is consumed as "the separation is CONSTANT across the
 /// faces", by [`gap`]'s sign and by the mate consumers. What that costs
 /// is a deviation `sin θ · L` where `L` is the length the faces span,
@@ -843,7 +843,7 @@ fn distance<T: Decide>(
         ) => {
             let planes = geom_brep::Directions::PlaneNormals;
             if !parallel(planes, *na, *nb, arm(a, b), band)? {
-                return not_parallel("distance", planes.name(), a, b);
+                return not_parallel("distance", planes.name().erased(), a, b);
             }
             Ok(magnitude((*ob - *oa).dot(na.get())))
         }
@@ -856,7 +856,7 @@ fn distance<T: Decide>(
         (Carrier::Cylinder { axis: la, .. }, Carrier::Cylinder { axis: lb, .. }) => {
             let axes = geom_brep::Directions::Axes;
             if !parallel(axes, la.dir, lb.dir, arm(a, b), band)? {
-                return not_parallel("distance", axes.name(), a, b);
+                return not_parallel("distance", axes.name().erased(), a, b);
             }
             Ok(la.distance(lb.origin))
         }
@@ -913,7 +913,7 @@ fn line_off_plane<T: Decide>(
         band,
     ) {
         Ok(geom_core::Sign::Zero) => Ok(()),
-        Ok(_) => not_parallel(verb, MeasureRead::LineParallelToPlane.key(), a, b),
+        Ok(_) => not_parallel(verb, MeasureRead::LineParallelToPlane.erased(), a, b),
         Err(e) => Err(PrimitiveRefusal::Escalated(e.erased())),
     }
 }
@@ -933,7 +933,7 @@ fn line_offset<T: Decide>(
 /// **`distance` over a pose** (D10 `[assertions.quiet]`): a point (a
 /// vertex's, or a point pose) from a point, an axis or a plane, and an
 /// axis from an axis as one scalar: their separation where the pose's
-/// axis verdict (`carrier_pose_axes_parallel`, levered over the faces
+/// axis verdict (`geom_brep::PoseRead::AxesParallel`, levered over the faces
 /// they were read off) reads them parallel, else the length of their
 /// common perpendicular. It is zero exactly where the axes are one line
 /// or meet. Two axes read off no face have no lever, and refuse.
@@ -2338,7 +2338,7 @@ mod tests {
     /// R1 probe: the ruling's margin at a tangency is ±r, so a real
     /// touch never lands in band. A thin rod of r = 0.5 internally
     /// tangent inside a fat one of R = 1 (d = 0.5), read thin-outer:
-    /// `carrier_pose_round_side`'s margin is d − r_out = 0.5 − 0.5 = 0. Red: a
+    /// `geom_brep::PoseRead::RoundSide`'s margin is d − r_out = 0.5 − 0.5 = 0. Red: a
     /// real tangency refuses in band.
     #[test]
     fn r1_probe_a_real_touch_never_lands_in_band() {
@@ -2490,7 +2490,7 @@ mod tests {
         );
     }
 
-    /// **R2 probe: a real touch lands in `carrier_pose_round_side`'s band.** A
+    /// **R2 probe: a real touch lands in `geom_brep::PoseRead::RoundSide`'s band.** A
     /// rod of 0.3 inside one of 0.6, touching inside, read with the thin
     /// one as outer: the margin `d − r_out` is `0.3 − 0.3 = 0`, so the
     /// gap refuses at a tangency. Red if it refuses.

@@ -249,11 +249,10 @@ fn a_dual_foot_is_its_bases_bit_for_bit() {
 /// `unlogged` passes it too (ledger row F55).
 #[test]
 fn the_searchs_route_is_off_the_verdict_log() {
-    use geom_core::decision::Decision as _;
-    fn route(log: &geom_core::scope::Recorded) -> Vec<&'static str> {
+    fn route(log: &geom_core::scope::Recorded) -> Vec<geom_core::Predicate> {
         let names = log.verdicts.iter().map(|v| v.predicate);
         names
-            .filter(|p| crate::FootRead::of_key(p).is_some())
+            .filter(|&p| <crate::FootRead as geom_core::Decision>::of(p).is_some())
             .collect()
     }
     fn at<V: StoresFoot + geom_core::Decide<Value = V>>(case: &Case, scalar: &str) -> usize
@@ -268,7 +267,7 @@ fn the_searchs_route_is_off_the_verdict_log() {
         );
         assert_eq!(
             route(log.recorded()),
-            Vec::<&str>::new(),
+            Vec::<geom_core::Predicate>::new(),
             "{} at {scalar}",
             case.what
         );

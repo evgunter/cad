@@ -122,8 +122,9 @@ fn silo_profile() -> ProfileLoop<f64> {
     lp
 }
 
-#[test]
-fn survives_near_full_wedge_pole_junction_unwrap() {
+/// The cone and the domed silo revolved by each of `thetas`, against the
+/// full acceptance oracles.
+fn wedges_unwrap_their_pole_junctions(thetas: &[f64]) {
     // Formerly finding_near_full_wedge_pole_junction_unwrap_fails: for
     // θ ∈ (3π/2, 2π) a loop with a pole/apex junction AND a rim used
     // to unwrap the final meridian's column nearest prev_u, where the
@@ -137,14 +138,7 @@ fn survives_near_full_wedge_pole_junction_unwrap() {
     // the cone up to 2π − 0.05, past which the question of whether its two
     // caps meet its wall takes over a second
     // (`work/embedgate/the-at-rest-ask-takes-seconds-on-two-cone-wedges-and-a-thin-torus.md`).
-    let thetas = [
-        1.5 * PI + 0.01,
-        4.72, // reviewer's verified failing boundary point
-        5.5,
-        2.0 * PI - 0.1,
-        2.0 * PI - 0.01,
-    ];
-    for theta in thetas {
+    for &theta in thetas {
         // Cone wall (apex junction): V = θ/6; A = base sector θ/2 +
         // lateral √2·θ/2 + two unit right-triangle caps.
         let turn = theta.min(2.0 * PI - 0.05);
@@ -165,6 +159,20 @@ fn survives_near_full_wedge_pole_junction_unwrap() {
             check_mesh_acceptance(&body, delta, Some((v_exact, a_exact)));
         }
     }
+}
+
+#[test]
+fn survives_wedge_past_three_quarters_pole_junction_unwrap() {
+    wedges_unwrap_their_pole_junctions(&[
+        1.5 * PI + 0.01,
+        4.72, // reviewer's verified failing boundary point
+        5.5,
+    ]);
+}
+
+#[test]
+fn survives_near_full_wedge_pole_junction_unwrap() {
+    wedges_unwrap_their_pole_junctions(&[2.0 * PI - 0.1, 2.0 * PI - 0.01]);
 }
 
 #[test]

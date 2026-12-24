@@ -5,7 +5,7 @@
 //! apex cutting the cone is the apex's node with four rays leaving it
 //! where the region holds the apex, and two cut generators where it does
 //! not; a plane through the apex tangent to the cone lists its generator
-//! with no carrier under `pn_apex_section`'s tangency, and one clearing
+//! with no carrier under `geom_brep::SectionPoseRead::PlaneConeApexSection`'s tangency, and one clearing
 //! the cone the apex alone; a parabola or a hyperbola lists each branch
 //! with no carrier, so the carry refuses naming the conic. Every pose is
 //! read with the cone about `z` through the origin and again moved to an
@@ -287,7 +287,8 @@ fn every_plane_cone_pose_lists_its_components() {
                 );
                 assert_eq!(
                     section.tangency().map(|z| z.decision.name()),
-                    (listed == Listed::Tangent).then_some("pn_apex_section"),
+                    (listed == Listed::Tangent)
+                        .then_some(geom_brep::SectionPoseRead::PlaneConeApexSection.key()),
                     "{what}: the decided tangency"
                 );
                 match listed {
@@ -553,7 +554,7 @@ fn each_pose_carries_as_its_components_say() {
 /// snapped to an ellipse.** The parabola's plane turned by `θ` toward
 /// the ellipses has the conic-type margin `D = −sin θ`, levered at the
 /// region's reach from the apex. Turned so the levered margin sits
-/// between the band's thresholds, the pose escalates `pn_conic_type`;
+/// between the band's thresholds, the pose escalates `geom_brep::SectionPoseRead::PlaneConeType`;
 /// turned four band-widths clear, it is the ellipse, whole. Both orders,
 /// both placements.
 #[test]
@@ -579,7 +580,7 @@ fn a_near_parabola_escalates_and_is_never_snapped_to_an_ellipse() {
             };
             let got = read(&turned(sliver));
             assert!(
-                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some("pn_conic_type")),
+                matches!(&got, Err(geom_brep::SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeType.key())),
                 "in band, plane first {plane_first}: the conic type escalates, got {got:?}"
             );
             let got = read(&turned(4.0 * b.escalate()));

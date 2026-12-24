@@ -20,9 +20,7 @@ use core::f64::consts::PI;
 use geom_core::{Affine3, Band, Point2, Point3, Tol, UnitVec3, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{
-    AtRestBody, Body, BooleanOp, EdgeKey, FaceKey, POSE_UNIT_NORM, SweepStrategy, sweep_traces,
-};
+use topo::{AtRestBody, Body, BooleanOp, EdgeKey, FaceKey, SweepStrategy, sweep_traces};
 
 pub(crate) const DRUM_RADIUS: f64 = 0.5;
 pub(crate) const TILT: f64 = 0.3;
@@ -41,7 +39,7 @@ pub(crate) fn drum_lower() -> AtRestBody<f64> {
         origin: Point3::new(0.0, 0.0, 0.5),
         normal: UnitVec3::new(
             Vec3::new(TILT.sin(), 0.0, TILT.cos()),
-            POSE_UNIT_NORM,
+            topo::PoseQueryRead::UnitNorm,
             Band::linear(tol).expect("the witness tolerance forms a band"),
         )
         .expect("a cut normal has a length"),

@@ -35,10 +35,10 @@ fn fixture_about(axis: Vec3<f64>, off: f64) -> (Surface<f64>, Vec<LoopEdge<f64>>
 /// **A torus with no axis refuses**, and not as a missing radial: a
 /// zero stated axis squares into a poisoned frame
 /// (`RigidMotion::squared` over a zero length), so the axis is no
-/// longer the exact zero `props_torus_axis` names as a defect. The
+/// longer the exact zero `geom_brep::MeridianRead::TorusAxis` names as a defect. The
 /// frame's poison reaches the boundary's circles first, whose axis
 /// class cannot be decided over it, so the read escalates there, under
-/// `props_circle_axis_class`, before any radial is read.
+/// `geom_brep::FaceRead::CircleAxisClass`, before any radial is read.
 #[test]
 fn a_torus_without_an_axis_refuses_where_its_poisoned_axis_is_first_read() {
     let (torus, outer) = fixture_about(Vec3::new(0.0, 0.0, 0.0), 2.0);
@@ -46,7 +46,7 @@ fn a_torus_without_an_axis_refuses_where_its_poisoned_axis_is_first_read() {
         Some(PropsError::Escalated { cause, .. }) => {
             assert_eq!(
                 cause.predicate,
-                Some("props_circle_axis_class"),
+                Some(geom_brep::FaceRead::CircleAxisClass.key()),
                 "{cause:?}"
             );
         }

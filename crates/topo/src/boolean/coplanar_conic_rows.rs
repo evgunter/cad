@@ -175,7 +175,7 @@ fn a_rim_arc_at_an_undecided_offset_refuses_typed() {
     match sweep(&a, &b) {
         Err(BooleanError::Escalated { diag, .. }) => assert_eq!(
             diag.predicate,
-            Some("curve_face_pose_plane_offset"),
+            Some(geom_brep::EdgeFacePose::PlaneOffset.key()),
             "the refusal names the offset: {diag:?}"
         ),
         other => panic!("expected the offset's escalation, got {other:?}"),

@@ -748,3 +748,158 @@ fn named_afresh(doc: &ProfileDoc, var: VarId, tol: geom_core::Tol) -> Option<Pro
             .map(|applied| applied.doc)
     })
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::test_support::{body_of, in_world, len};
+    use crate::{Dimension, Node, ProgramStep, ProgramTarget, VarName};
+    use geom_core::Tol;
+
+    /// A `Length` variable of [`bore_and_shaft`], by its name.
+    fn reads(name: &'static str) -> Formula {
+        Formula::named(VarName::from_static(name), Dimension::Length)
+    }
+
+    /// A ring turned about its sketch's `y` from `lo` to `hi`, its inner
+    /// wall's ends at `inner`, stood in the world.
+    fn turned(
+        doc: ProfileDoc,
+        inner: [Formula; 2],
+        outer: [Formula; 2],
+        (lo, hi): (f64, f64),
+    ) -> (ProfileDoc, RecipeNodeId) {
+        let tol = Tol::witness();
+        let [foot, top] = inner;
+        let [out_foot, out_top] = outer;
+        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([x, len(y)]));
+        let (doc, profile) = inserted(
+            doc,
+            Node::Profile(crate::ProfileProgram {
+                loops: vec![crate::LoopProgram::Chain(vec![
+                    ProgramStep::At([foot, len(lo)]),
+                    to(out_foot, lo),
+                    to(out_top, hi),
+                    to(top, hi),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])],
+                ids: Vec::new(),
+                on: None,
+            }),
+        );
+        let zero = || Formula::zero(Dimension::Length);
+        let (doc, revolve) = inserted(
+            doc,
+            Node::Revolve {
+                profile: profile.into(),
+                axis_through: [zero(), zero()],
+                axis_heading: Formula::turn_over(4).unwrap(),
+                angle: Formula::turn_over(1).unwrap(),
+            },
+        );
+        let body = body_of(&doc, revolve);
+        in_world(doc, body, &crate::Frame::IDENTITY, tol)
+    }
+
+    fn inserted(doc: ProfileDoc, node: crate::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
+        let edit = DocEdit::InsertNode {
+            node: Box::new(node),
+            fresh: Vec::new(),
+        };
+        let applied = crate::apply(&doc, &edit, Tol::witness()).expect("inserts");
+        (applied.doc, applied.record.minted.expect("mints a node"))
+    }
+
+    /// A housing whose bore's two ends are `foot` and `top`, and a shaft
+    /// of radius `shaft` in it, unioned: three variables at one half.
+    fn bore_and_shaft() -> (ProfileDoc, RecipeNodeId) {
+        let mut doc = ProfileDoc::empty_derived("bore_and_shaft", Tol::witness());
+        for name in ["foot", "top", "shaft"] {
+            let declare = DocEdit::DeclareVar {
+                name: VarName::from_static(name),
+                def: crate::VarDecl::Free(crate::FreeVar::continuous(Dimension::Length, 0.5)),
+            };
+            doc = crate::apply(&doc, &declare, Tol::witness()).unwrap().doc;
+        }
+        let bore = [reads("foot"), reads("top")];
+        let (doc, housing) = turned(doc, bore, [len(1.0), len(1.0)], (0.0, 1.0));
+        let zero = || Formula::zero(Dimension::Length);
+        let (doc, shaft) = turned(
+            doc,
+            [zero(), zero()],
+            [reads("shaft"), reads("shaft")],
+            (-2.0, 1.5),
+        );
+        inserted(
+            doc,
+            Node::Union {
+                members: crate::Bodies::spelled(vec![housing.into(), shaft.into()]),
+            },
+        )
+    }
+
+    /// **A re-asked proof answers for the edited document's own Zeros.**
+    /// The bore is one cylinder on the Zero `foot − top`, and holds one
+    /// of the two as its radius. Read for `shaft`, that one makes the two
+    /// radii one symbol while the Zero stays open, so neither single edit
+    /// proves the row; both together close it, though it is open still in
+    /// the document the check replayed.
+    ///
+    /// Red if a proof is taken off the verdict's margin alone, or its
+    /// Zeros are read in the document before the edit.
+    #[test]
+    fn a_re_asked_proof_answers_for_the_edited_documents_zeros() {
+        let tol = Tol::witness();
+        let (doc, union) = bore_and_shaft();
+        let stop = crate::Stop::default();
+        let ev: Evaluation<f64> = crate::evaluate(
+            &doc,
+            None,
+            &stop.cancel,
+            &stop.options(EvalOptions::default()),
+            tol,
+        );
+        let rows: Vec<NamedCoincidence> = ev
+            .value(union)
+            .expect("the union evaluates")
+            .coincidences
+            .iter()
+            .filter(|row| row.site == topo::DecisionSite::CarrierLadder)
+            .cloned()
+            .collect();
+        let [row] = rows.as_slice() else {
+            panic!("the bore's one row: {rows:?}")
+        };
+        let var = |name| doc.var_named(name).unwrap();
+        let (foot, top, shaft) = (var("foot"), var("top"), var("shaft"));
+        let one = |doc: &ProfileDoc, from| read_for(doc, from, shaft, tol).expect("one slot");
+        let edited = [
+            ("neither", doc.clone(), false),
+            ("the foot", one(&doc, foot), false),
+            ("the top", one(&doc, top), false),
+            ("both", one(&one(&doc, foot), top), true),
+        ];
+        let answers = replay::rungs(
+            &doc,
+            &[(union, rows.as_slice())],
+            (&[vec![true]], &[vec![true]], &[vec![None]]),
+            None,
+            tol,
+            &stop,
+            |_, open| {
+                let mut answers = Vec::new();
+                for (what, edited, _) in &edited {
+                    let cells = replay::cells_of(edited, row);
+                    let replay = open.replay(edited, &cells, None)?.expect("replayed");
+                    let proven =
+                        open.proves_by_its_cells((edited, &replay), (union, row), (true, None));
+                    answers.push((*what, proven));
+                }
+                Ok(answers)
+            },
+        )
+        .expect("not canceled");
+        assert_eq!(answers, edited.map(|(what, _, proven)| (what, proven)));
+    }
+}
