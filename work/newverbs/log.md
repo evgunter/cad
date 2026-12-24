@@ -467,3 +467,8 @@ Nothing dispatched.
   answers unproven at any node on its path that is no copy and no assembly
   that holds the step. A pick read through a named source is not followed:
   a row on COINCIDE, P2.
+- 2026-12-24 — **Draft is in the kernel** (PR 10205, `153c2cb7a4`):
+  `topo::draft_faces`, plane walls among plane neighbours. No row in an
+  experiment (dispatched under the protocol that closed). PR 10322 is on
+  main as its base now and is taking main in for its gate. Next after it:
+  `the-viewer-has-a-draft-tool`.
