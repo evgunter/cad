@@ -2337,3 +2337,4 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - The loop's reader takes main now, with 10104 in it.
 - **PR 10129** met main by hand twice (CIW's names, PR 10191's ring); its landing commit is made, and runs once more with 10104 beside it.
 - PR 10241's author falsified a claim of the orchestrator's fix brief: the share of open *cells* can fall with nothing closed, so the progress of a fit with no bound yet is the open share of its chart's *area*.
+- **PR 10173 slows no row**: the injectivity row that took 5,626 s on it takes 5,507 s on its base, on the same machine.
