@@ -94,3 +94,17 @@ pub enum Segment {
 pub fn outlines(reader: &ReaderId, font: &[u8], text: &str) -> Result<Line, Refusal> {
     readers::find(reader)?.outlines(font, text)
 }
+
+/// Probe door (review only).
+pub mod probe {
+    use crate::{Line, Refusal, answer, run};
+    /// Runs any module.
+    pub fn module(file: &[u8], request: &[u8], steps: u64, memory: usize) -> Result<Vec<u8>, Refusal> {
+        let m = run::translate(file)?;
+        run::answer_to(&m, run::Caps { steps, memory }, request)
+    }
+    /// Reads any answer.
+    pub fn read(bytes: &[u8], text: &str) -> Result<Line, Refusal> { answer::read(bytes, text) }
+    /// The request.
+    pub fn request(font: &[u8], text: &str) -> Vec<u8> { run::request(font, text) }
+}

@@ -1,0 +1,11 @@
+[package]
+name = "font-r2"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[workspace]
+[dependencies]
+text-outlines = { path = "../../crates/text-outlines" }
+wat = "1.264.0"
+[profile.release]
+debug = false
