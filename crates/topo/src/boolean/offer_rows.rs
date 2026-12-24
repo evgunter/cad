@@ -718,7 +718,6 @@ fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
     let prism = prism_z::<f64>(&profile, 0.25, 0.75, tol);
     let x = prism.body;
     let (u, v) = (prism.bottom[3], prism.bottom[0]);
-    let pt = |k: VertexKey| *x.get_point(x.get_vertex(k).unwrap().point).unwrap();
     let (edge_key, _) = x
         .edges()
         .find(|&(k, _)| {
@@ -727,7 +726,6 @@ fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
         })
         .map(|(k, e)| (k, e.clone()))
         .unwrap();
-    let (a, c) = crate::query::edge_ends(&x, edge_key);
     let mut y: crate::body::Body<f64> = crate::body::Body::new();
     let wall = cyl_wall_sheet(
         &mut y,
@@ -743,11 +741,7 @@ fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
         &mut y,
         Operand::A,
         x.proven_edge(edge_key),
-        a,
-        c,
         wall,
-        pt(a),
-        pt(c),
         &declared,
         &mut acc,
         band(),
@@ -795,19 +789,13 @@ fn arc_on_its_glued_wall() -> Result<(), BooleanError> {
             )
         })
         .unwrap();
-    let (a, c) = crate::query::edge_ends(&x, edge_key);
-    let pt = |k: VertexKey| *x.get_point(x.get_vertex(k).unwrap().point).unwrap();
     let mut acc = ContactAcc::default();
     curved_face_arm(
         &x,
         &mut y,
         Operand::A,
         x.proven_edge(edge_key),
-        a,
-        c,
         yw,
-        pt(a),
-        pt(c),
         &declared,
         &mut acc,
         band(),
