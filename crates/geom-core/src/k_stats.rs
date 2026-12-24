@@ -3452,6 +3452,20 @@ impl Replayable {
             _ => None,
         }
     }
+
+    /// **This record, relogged in place of the derivation it stands for,
+    /// where that is exact** ([`Self::here`], [`relog`]), and whether it
+    /// was: the one rule of when a kept record may stand for deriving
+    /// again. Where it was not exact nothing is logged, and the caller
+    /// derives.
+    ///
+    /// [`replay_or_derive`] asks here and then, in a test build, checks the
+    /// replay against a derivation. Its doc says when a holder may ask here
+    /// itself, without that check.
+    #[must_use = "a record that is not exact here is not logged: the caller derives"]
+    pub fn replay(&self) -> bool {
+        self.here().inspect(relog).is_some()
+    }
 }
 
 /// What [`replay_or_derive`] gave.
@@ -3488,6 +3502,12 @@ pub enum Got<R> {
 /// without leave the same records, and the two must `agree` and record the
 /// same decisions. A release build carries no such check.
 ///
+/// **Which holders take the check.** Every one that comes through this
+/// door. A holder whose derivation is too much to run again at each read
+/// in a test build asks [`Replayable::replay`] itself and is not checked.
+/// It owes a row of its own that holds a replayed record to a derived one,
+/// and says at its own type why it is not checked here.
+///
 /// # Panics
 ///
 /// In a test build, where the value derived again does not agree with the
@@ -3508,13 +3528,15 @@ pub fn replay_or_derive<R>(
     derive: impl FnOnce() -> R,
     agree: impl FnOnce(&R, &R) -> bool,
 ) -> Got<R> {
-    let held = held.and_then(|(held, record)| record.here().map(|here| (held, here)));
-    let Some((held, here)) = held else {
+    let Some((held, record)) = held.filter(|(_, record)| record.replay()) else {
         let (derived, record) = run_replayable(derive);
         return Got::Derived(derived, record);
     };
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
+        let here = record
+            .here()
+            .unwrap_or_else(|| unreachable!("a record just replayed here is exact here"));
         let (again, recording) = crate::sym::trial(&[PIN], || detached(derive));
         let recorded = recording.recorded();
         // By text where not by value: a margin that is no number is not
@@ -3539,7 +3561,6 @@ pub fn replay_or_derive<R>(
             "a held value differs from the one derived again"
         );
     }
-    relog(&here);
     Got::Held(held)
 }
 
