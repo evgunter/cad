@@ -5826,6 +5826,8 @@ mod review_rows;
 
 #[cfg(test)]
 mod partial_rows;
+#[cfg(test)]
+mod review_10879_rows;
 
 #[cfg(test)]
 mod edges_between_rows {
