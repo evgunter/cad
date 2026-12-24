@@ -188,10 +188,10 @@ pub use curves::{
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Position, Projection2, Projection3, ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide,
-    SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period,
-    crest_roots, ellipse_level_clearance, jet_product, level_clearance, spiric_curvature_sup,
-    spiric_f_range, spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds,
-    spiric_regime, spiric_window, spiric_window_rate_bounds, transcendental,
+    Sought, SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain,
+    conic_period, crest_roots, ellipse_level_clearance, jet_product, level_clearance,
+    spiric_curvature_sup, spiric_f_range, spiric_period, spiric_period_rate_bounds, spiric_radial,
+    spiric_rate_bounds, spiric_regime, spiric_window, spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset};

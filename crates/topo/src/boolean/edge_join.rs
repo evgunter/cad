@@ -1172,30 +1172,40 @@ impl<T: geom::StoresFoot> Station<'_, T> {
 
 /// **Whether `station` stands past `at` on `carrier`, up it or down it as
 /// `up` says**, at every candidate it stands for: the parameters' order,
-/// and where its foot was searched, the arc between metered at the speed
-/// floor a span on the carrier was certified at
-/// ([`geom::carrier_speed::speed_floor`]) against the foot's reach.
+/// and where its foot was searched, the arc between, metered at the least
+/// speed over it ([`geom::carrier_speed::speed_inf_between`]), against the
+/// foot's reach.
 ///
 /// # Errors
 ///
-/// The order's escalation.
+/// The order's escalation, or its straddle where some candidates stand past
+/// and others short.
 fn past<T: Decide>(
     carrier: &geom::Curve3<T>,
     station: StationOn<T>,
     at: T,
     up: bool,
 ) -> Result<bool, Indeterminate> {
+    use geom_core::k_stats::{decide_reported, param_order, straddle};
     let beyond = if up { station.t - at } else { at - station.t };
     let row = EdgeJoinRead::OneCarrierPast;
-    match (station.reach, geom::carrier_speed::speed_floor(carrier)) {
-        (Some(reach), Some(floor)) => {
-            geom_core::k_stats::prove(row, Margin::metered(beyond, floor).less(reach))
-        }
-        // A closed form's foot, a line's among them, has no other candidate.
-        (_, _) => geom_core::k_stats::param_order(row, beyond, T::zero()),
+    let Some(reach) = station.reach else {
+        let order = param_order(row, beyond, T::zero()).map_err(Escalation::erased)?;
+        return Ok(order == Sign::Positive);
+    };
+    let least = geom::carrier_speed::speed_inf_between(carrier, at, station.t);
+    let arc = || Margin::metered(beyond, least);
+    // A sign and no length: read as a proof is.
+    let band = Band::least();
+    let nearest = decide_reported(row, arc().less(reach), band).map_err(Escalation::erased)?;
+    if nearest.sign == Sign::Positive {
+        return Ok(true);
     }
-    .map(|sign| sign == Sign::Positive)
-    .map_err(Escalation::erased)
+    let farthest = decide_reported(row, arc().less(-reach), band).map_err(Escalation::erased)?;
+    if farthest.sign == nearest.sign {
+        return Ok(false);
+    }
+    Err(straddle(row, nearest, farthest, band).erased())
 }
 
 /// Whether two edges are one carrier through their shared vertex
@@ -1224,10 +1234,10 @@ enum OneCarrier<T> {
 /// onto the other's carrier ([`Piece::walk`]) and every station read on it
 /// ([`Station::on`]), the last past `w`, at every candidate it stands for,
 /// on the side away from the carrier's own edge, so the two do not overlap.
-/// Both are read, so the answer does not hang on which edge the join keeps: a short piece
-/// can lie within the band of a long one's carrier while the long one
-/// runs clear of the short one's. A station read definitely off answers
-/// [`OneCarrier::Off`] whatever the others read.
+/// Both are read ([`runs_on`]), so the answer does not hang on which edge the
+/// join keeps: a short piece can lie within the band of a long one's carrier
+/// while the long one runs clear of the short one's. A station read
+/// definitely off answers [`OneCarrier::Off`] whatever the others read.
 ///
 /// # Errors
 ///
@@ -1244,48 +1254,67 @@ fn one_carrier<T: geom::StoresFoot>(
     let (Some(onto_kept), Some(onto_gone)) = (kept.walk(gone, band), gone.walk(kept, band)) else {
         return Ok(OneCarrier::Unread);
     };
-    let mut zero: Option<geom_core::MarginDiag> = None;
+    // Off on either is the answer, whatever the other leaves undecided.
+    let kept_read = runs_on(kept, &onto_kept, band);
+    if matches!(kept_read, Ok(None)) {
+        return Ok(OneCarrier::Off);
+    }
+    let gone_read = runs_on(gone, &onto_gone, band);
+    if matches!(gone_read, Ok(None)) {
+        return Ok(OneCarrier::Off);
+    }
+    let (Some((far, a)), Some((_, b))) = (kept_read?, gone_read?) else {
+        return Ok(OneCarrier::Off);
+    };
+    Ok(OneCarrier::On {
+        far,
+        zero: geom_core::MarginDiag::worst(a, b),
+    })
+}
+
+/// **Whether `stations`, [`walk`]ed onto `onto`'s carrier, lie on it and run
+/// on past `w`**, away from `onto`'s own edge: the last one's parameter, and
+/// the most any of them misses by; `None` where one reads off, or the last
+/// reads on the edge's own side.
+///
+/// # Errors
+///
+/// The first reading left undecided, where none reads off. An undecided last
+/// station stands nowhere past `w`.
+fn runs_on<T: geom::StoresFoot>(
+    onto: &Piece<'_, T>,
+    stations: &[Station<'_, T>],
+    band: Band,
+) -> Result<Option<(T, geom_core::MarginDiag)>, geom::CarrierRefusal> {
+    let mut zero = None;
     let mut undecided = None;
-    let mut far = None;
-    for (onto, feet) in [(kept, &onto_kept), (gone, &onto_gone)] {
-        // The last station's reading, where it is on.
-        let mut last = None;
-        for station in feet {
-            last = match station.on(band) {
-                Ok(Some(on)) => {
-                    zero = geom_core::MarginDiag::worst_of(zero, Some(on.zero));
-                    Some(on)
-                }
-                Ok(None) => return Ok(OneCarrier::Off),
-                Err(why) => {
-                    undecided.get_or_insert(why);
-                    None
-                }
-            };
-        }
-        // An undecided last station stands nowhere past `w`; its refusal is
-        // the answer.
-        let Some(last) = last else {
-            continue;
+    let mut last = None;
+    for station in stations {
+        last = match station.on(band) {
+            Ok(Some(on)) => {
+                zero = geom_core::MarginDiag::worst_of(zero, Some(on.zero));
+                Some(on)
+            }
+            Ok(None) => return Ok(None),
+            Err(why) => {
+                undecided.get_or_insert(why);
+                None
+            }
         };
-        if std::ptr::eq(onto, kept) {
-            far = Some(last.t);
-        }
+    }
+    if let Some(last) = last {
         match past(onto.carrier(), last, onto.at_w, !onto.starts_at_w) {
             Ok(true) => {}
-            Ok(false) => return Ok(OneCarrier::Off),
+            Ok(false) => return Ok(None),
             Err(why) => {
                 undecided.get_or_insert(why.into());
             }
         }
     }
-    if let Some(why) = undecided {
-        return Err(why);
+    match undecided {
+        Some(why) => Err(why),
+        None => Ok(last.map(|on| on.t).zip(zero)),
     }
-    let (Some(zero), Some(far)) = (zero, far) else {
-        return Ok(OneCarrier::Off);
-    };
-    Ok(OneCarrier::On { far, zero })
 }
 
 /// `e`'s carrier tangent at its end `w`.
@@ -1757,10 +1786,7 @@ fn short_of_a_turn<T: Decide>(
     far: geom_core::Point3<T>,
     band: Band,
 ) -> Option<T> {
-    let Some((period, floor)) = carrier
-        .period()
-        .zip(geom::carrier_speed::speed_floor(carrier))
-    else {
+    let Some(period) = carrier.period() else {
         return Some(read);
     };
     let (start, turn, room) = if backward {
@@ -1770,9 +1796,12 @@ fn short_of_a_turn<T: Decide>(
         let turn = t0 + period.length();
         (t0, turn, turn - read)
     };
-    // The arc left to the turn, in metres, short at every candidate the
-    // parameter stands for.
-    let room = Margin::metered(room, floor);
+    // The arc left to the turn, metered at the least speed over it, short at
+    // every candidate the parameter stands for. The whole carrier's least
+    // speed would read a thin ellipse's arc at its fast vertex a fraction of
+    // its length.
+    let least = geom::carrier_speed::speed_inf_between(carrier, read, turn);
+    let room = Margin::metered(room, least);
     let row = EdgeJoinRead::FarShortOfATurn;
     let short = match reach {
         Some(reach) => geom_core::k_stats::decide(row, room.less(reach), band),

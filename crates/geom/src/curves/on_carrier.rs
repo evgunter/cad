@@ -182,10 +182,10 @@ geom_core::decisions! {
 /// **A foot is a place to read from, and finding one records nothing**:
 /// which decisions admitted it, or that none did, is the scalar's route
 /// (ledger row F55). So it hands out nothing that rests on having been
-/// found without saying so: [`Self::seed`] and [`Self::gap`] certify
-/// nothing of a nearest point, [`Self::distance`] is there only where a
-/// foot was found, and [`Self::on_carrier`] is a question of its own. A
-/// reader whose answer is the foot asks [`Curve3::settle_foot`].
+/// found without saying so: [`Self::seed`] certifies nothing,
+/// [`Self::gap`] bounds the distance from above and never from below, and
+/// [`Self::on_carrier`] is a question of its own. A reader whose answer is
+/// the foot asks [`Curve3::settle_foot`].
 #[derive(Clone, Copy, Debug)]
 pub struct Foot<'c, T: Real> {
     carrier: &'c Curve3<T>,
@@ -196,6 +196,32 @@ pub struct Foot<'c, T: Real> {
     /// The parameter was chosen, not found: the point's angle about a
     /// circle is undefined ([`Curve3::foot`]'s nearest kinds).
     chosen: bool,
+}
+
+/// **A place on a carrier to read at** ([`Curve3::seek_foot`]): a
+/// parameter and how far along another candidate for it could lie, which
+/// certify nothing. The parameter is not handed out: a caller has it only
+/// inside a reading ([`Self::read_by`]), whose answer is then what it
+/// stores. The foot as an answer is [`Curve3::settle_foot`]'s, another type.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[must_use = "a place decides nothing until it is read"]
+pub struct Sought<T> {
+    t: T,
+    along: Option<f64>,
+}
+
+impl<T: Copy> Sought<T> {
+    /// The place `t`, `along` how far along, in metres, another candidate
+    /// for it could lie, `None` where it has none.
+    pub const fn at(t: T, along: Option<f64>) -> Self {
+        Self { t, along }
+    }
+
+    /// `reading`'s answer at the place. The reading decides for every
+    /// candidate within the reach, or says why it need not.
+    pub fn read_by<R>(self, reading: impl FnOnce(T, Option<f64>) -> R) -> R {
+        reading(self.t, self.along)
+    }
 }
 
 /// What holds a foot's parameter.
@@ -273,25 +299,13 @@ impl<'c, T: Decide> Foot<'c, T> {
     }
 
     /// `|q − C(t)|`, an upper bound on the point's distance from the
-    /// carrier, whether or not a foot was found there: what
-    /// [`Self::on_carrier`] decides `On` on. A reader that ranks or
-    /// refuses on how far the point is reads [`Self::distance`].
+    /// carrier, whether or not a foot was found there, since it is the
+    /// distance to one point of it: what [`Self::on_carrier`] decides `On`
+    /// on. It is no lower bound even at an admitted foot, which can be a far
+    /// branch's: a reader that asks whether the point is farther than some
+    /// length asks the whole carrier ([`Curve3::clear_by_or`]).
     pub fn gap(&self) -> T {
         self.gap
-    }
-
-    /// **The point's distance from the carrier at its foot**, and how far
-    /// another candidate's can differ from it ([`Held::reach`]): the gap,
-    /// where a foot was found. `None` at a seed no search admitted, whose
-    /// gap bounds the distance from above and says nothing from below: a
-    /// reader whose answer rests on the distance refuses there, since a
-    /// run whose search found the foot can answer otherwise and neither
-    /// record says so.
-    pub fn distance(&self) -> Option<(T, Option<f64>)> {
-        match self.held {
-            Held::Model | Held::Admitted(_) => Some((self.gap, self.held.reach())),
-            Held::Seed(_) => None,
-        }
     }
 
     /// **Whether the point lies on the carrier** (module docs): on by the
@@ -1023,7 +1037,12 @@ impl<T: Decide> Curve3<T> {
     /// [`Foot`]: the admitted parameter with its reach, the held end the
     /// model's, and otherwise `from`, a seed no reading certifies, with
     /// why the search or the door refused. Nothing it decides is on the
-    /// record ([`Foot`]): what a foot certifies, it holds.
+    /// record ([`Foot`]): what a foot certifies, it holds. **An admission
+    /// left undecided is dropped with the rest, and no answer is built past
+    /// it**: the foot is then `from` with that refusal ([`Held::Seed`]), and
+    /// what a reader can take from such a foot holds of any parameter
+    /// ([`Self::foot`]'s gap, a place to read) or ends undecided on the
+    /// refusal ([`Foot::on_carrier`]).
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped (ledger row F55): a foot is a place, and what its search decided is the scalar's route"
@@ -1135,7 +1154,10 @@ impl<T: Decide> Curve3<T> {
     /// a dual's undecided slope
     /// ([`FootRefusal::FlatSlope`](super::one_foot::FootRefusal::FlatSlope)):
     /// a foot is there and has no tangent, which a caller that carries one
-    /// refuses on.
+    /// refuses on. What comes back is a place and no parameter
+    /// ([`Sought`]). An admission left undecided is dropped as any other
+    /// refusal is: the caller's other place is read on its own rows, and
+    /// nothing says of the point what the admission did not decide.
     ///
     /// The arguments are [`Self::search_foot`]'s.
     ///
@@ -1153,16 +1175,25 @@ impl<T: Decide> Curve3<T> {
         hold: Option<(T, T)>,
         band: Band,
         rounding_reach: f64,
-    ) -> Result<super::one_foot::Settled<T>, FootUnsettled>
+    ) -> Result<Sought<T>, FootUnsettled>
     where
         T: StoresFoot,
     {
-        use super::one_foot::FootRefusal::FlatSlope;
-        geom_core::k_stats::unlogged_but_escalations(
+        use super::one_foot::{FootRefusal::FlatSlope, HeldEnd, Settled};
+        let found = geom_core::k_stats::unlogged_but_escalations(
             "F55",
             || self.search_foot(q, seed, hold, band, rounding_reach),
             |found| matches!(found, Err(FootUnsettled::Refused(FlatSlope(Some(_))))),
-        )
+        )?;
+        Ok(match (found, hold) {
+            (Settled::Admitted { t, along }, _) => Sought::at(t, Some(along)),
+            // The interval's own end, one stated number.
+            (Settled::End(HeldEnd::Lo), Some((lo, _))) => Sought::at(lo, None),
+            (Settled::End(HeldEnd::Hi), Some((_, hi))) => Sought::at(hi, None),
+            (Settled::End(_), None) => {
+                unreachable!("an end is found only where an interval is held")
+            }
+        })
     }
 
     /// [`Self::settle_foot`] and [`Self::seek_foot`]'s one body: searched at `f64` on the value channel from `seed`'s place, held
@@ -1559,6 +1590,49 @@ impl<T: Decide> Curve3<T> {
         Ok(self
             .walk_kept(q, span, Clear::Ball(radius), band, |_| ())?
             .0)
+    }
+
+    /// **[`Self::clear_by`] over an interval or the whole carrier (`None`),
+    /// on every kind, with what `kept` reads at a parameter where it is not
+    /// clear**: whether the carrier stands farther from `q` than `radius`.
+    /// On a line and a circle, whose distance is in closed form
+    /// ([`Self::distance_within`], [`Self::clearance`]), the distance less
+    /// `radius` decides; on any other kind the walk does, and `kept` is
+    /// handed the middle of the piece it keeps, a seed near which the
+    /// carrier can come within the ball, and nothing more.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::clear_of`].
+    pub fn clear_by_or<R>(
+        &self,
+        q: Point3<T>,
+        span: Option<(T, T)>,
+        radius: T,
+        band: Band,
+        kept: impl FnOnce(T) -> R,
+    ) -> Result<(Clearance, Option<R>), CarrierRefusal> {
+        let exact = match span {
+            Some(span) => self.distance_within(q, span),
+            None => self.closed_form().and_then(|_| self.clearance(q)),
+        };
+        let Some(distance) = exact else {
+            let span = span.unwrap_or_else(|| self.domain());
+            return self.walk_kept(q, span, Clear::Ball(radius), band, |piece| kept(piece.mid));
+        };
+        let read = decide_reported(
+            CarrierRead::PieceClearBy,
+            Margin::of(distance - radius),
+            band,
+        )
+        .map_err(Escalation::erased);
+        Ok(match read {
+            Ok(Decided {
+                sign: Sign::Positive,
+                ..
+            }) => (Clearance::Clear, None),
+            read => (Clearance::Near(read), None),
+        })
     }
 
     /// [`Self::clear_of`]'s walk, `kept` read once, at the first piece the

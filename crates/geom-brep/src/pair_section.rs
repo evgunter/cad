@@ -4456,10 +4456,6 @@ impl<T: Decide> CarriedComponent<T> {
     /// [`SiteRefusal::Escalated`] where neither holds: a site past the
     /// carrier's curvature radius (the bend's refusal), or the residual
     /// in the band or past it, a witness standing off its foot.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the foot's decided step, then the carrier's end read where the step runs past it: one is spliced and the other superseded as the end decides"
-    )]
     fn foot_along(
         &self,
         p: Point3<T>,
@@ -4469,8 +4465,26 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
+        self.polished(p, witness, band)?
+            .read_by(|t, reach| self.foot_read_at(p, (t, reach), band))
+    }
+
+    /// [`Self::foot_along`]'s reading at the place `t`, for every candidate
+    /// within `reach` of it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the foot's decided step, then the carrier's end read where the step runs past it: one is spliced and the other superseded as the end decides"
+    )]
+    fn foot_read_at(
+        &self,
+        p: Point3<T>,
+        (t, reach): (T, Option<f64>),
+        band: Band,
+    ) -> Result<T, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         use geom::carrier_speed::{curvature_hi_over, speed_inf};
-        let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
             decide_reported, detached, gate_rejection, splice, splice_superseded,
@@ -4572,15 +4586,16 @@ impl<T: Decide> CarriedComponent<T> {
         p: Point3<T>,
         (t, reach): (T, Option<f64>),
         band: Band,
-    ) -> Result<(T, Option<f64>), SiteRefusal>
+    ) -> Result<geom::Sought<T>, SiteRefusal>
     where
         T: geom::StoresFoot,
     {
-        use geom::one_foot::{FootRefusal, FootUnsettled, HeldEnd, Settled};
+        use geom::one_foot::{FootRefusal, FootUnsettled};
         use geom_core::SpanLocate as _;
         use geom_core::k_stats::Pick;
+        let witness = geom::Sought::at(t, reach);
         if self.pad <= 0.0 {
-            return Ok((t, reach));
+            return Ok(witness);
         }
         let place = |x: T| x.without_tangent().middle().unwrap_or(f64::NAN);
         let ascending = place(self.span.0) <= place(self.span.1);
@@ -4592,22 +4607,8 @@ impl<T: Decide> CarriedComponent<T> {
         // A section site holds only a band: the session box stands for the
         // run's `R` until a `Tol` reaches it.
         let box_reach = geom_core::tolerance::SESSION_BOX_EXTENT;
-        let (at, along) = match self.carrier.seek_foot(p, t, hold, band, box_reach) {
-            Ok(Settled::Admitted { t, along }) => (t, Some(along)),
-            // The span's own end, held at `T`: one stated number, with no
-            // other candidate.
-            Ok(Settled::End(end)) => {
-                let Some((lo, hi)) = hold else {
-                    unreachable!("an end is found only where the span is held")
-                };
-                (
-                    match end {
-                        HeldEnd::Lo => lo,
-                        HeldEnd::Hi => hi,
-                    },
-                    None,
-                )
-            }
+        let foot = match self.carrier.seek_foot(p, t, hold, band, box_reach) {
+            Ok(foot) => foot,
             // A foot admitted at the base whose tangent has no bound: the
             // slope's enclosure straddles zero, and the site's place has
             // no derivative to carry. The slope decided zero is a site at
@@ -4618,25 +4619,28 @@ impl<T: Decide> CarriedComponent<T> {
             }
             // No foot: the witness stands, its own reach with it, and
             // `foot_along` decides what it reads there.
-            Err(_) => return Ok((t, reach)),
+            Err(_) => return Ok(witness),
         };
-        let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
         let window = self.pad + band.escalate();
         // Either place is read by `foot_along`, so which one is no reading.
-        match geom_core::k_stats::choose(
-            SectionSiteRead::SiteFootWindow,
-            Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
-                -window
-            } else {
-                // Lengths a point may have moved, summed: a foot with no
-                // other candidate adds none.
-                along.unwrap_or(0.0) + reach.unwrap_or(0.0) - window
-            }),
-            "F65",
-        ) {
-            Pick::Positive => Ok((at, along)),
-            Pick::Negative | Pick::Tie => Ok((t, reach)),
-        }
+        let pick = foot.read_by(|at, along| {
+            let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
+            geom_core::k_stats::choose(
+                SectionSiteRead::SiteFootWindow,
+                Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
+                    -window
+                } else {
+                    // Lengths a point may have moved, summed: a foot with no
+                    // other candidate adds none.
+                    along.unwrap_or(0.0) + reach.unwrap_or(0.0) - window
+                }),
+                "F65",
+            )
+        });
+        Ok(match pick {
+            Pick::Positive => foot,
+            Pick::Negative | Pick::Tie => witness,
+        })
     }
 
     /// **The end of this open component that the site stands past**,
@@ -5766,7 +5770,11 @@ mod wiring {
         component.pad = 2.0 * along - band().escalate();
         let seed = t + 1.5 * along;
         let got = component.polished(q, (seed, None), band());
-        assert_eq!(got, Ok((seed, None)), "the foot at {t} (reach {along:e})");
+        assert_eq!(
+            got,
+            Ok(geom::Sought::at(seed, None)),
+            "the foot at {t} (reach {along:e})"
+        );
     }
 
     /// **The window counts the seed's own reach too**: the same foot and
@@ -5782,9 +5790,16 @@ mod wiring {
         component.pad = 2.0 * along - band().escalate();
         let seed = t + 0.2 * along;
         let far = component.polished(q, (seed, Some(along)), band());
-        assert_eq!(far, Ok((seed, Some(along))), "the foot at {t}");
+        assert_eq!(
+            far,
+            Ok(geom::Sought::at(seed, Some(along))),
+            "the foot at {t}"
+        );
         let taken = component.polished(q, (seed, None), band()).unwrap();
-        assert!(taken.1.is_some() && taken.0 != seed, "{taken:?}");
+        assert!(
+            taken.read_by(|at, along| along.is_some() && at != seed),
+            "{taken:?}"
+        );
     }
 
     /// **A foot whose admission reaches past the band's zero is no place
