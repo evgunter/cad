@@ -2759,3 +2759,18 @@ with nothing written. What it was for is held by later runs on trees that hold t
 10765's (`geom-brep`, 32 slow rows), PR 10817's (83 of the loop and trim rows, and `topo` and
 `sweep` at 1e-6) and PR 10675's (`topo` whole). ε 1.37e-12 and `revalue_cut_cylinder` run here
 now, on main at `f5fdd8adbf5`.
+
+## 2026-12-24 21:42Z: PR 10817 (a spline face's side) is reviewed twice
+
+Both APPROVE-WITH-FIXES, no MAJOR; no side read the wrong way in some 5,700 readings against an
+orientation known by construction. The fix brief is one list off both
+(`briefs/fix-a-spline-faces-side-is-read-at-a-point.md` @ `7759adb8e0f`):
+
+- a cap picks an answer, where the point that would show a crossing cannot be tried for it;
+- the search has known misses: an edge with corners inside it, and a gear of over 256 edges, whose
+  every second corner is looked from. `Thin` names what the search did not find, so it is renamed
+  before PR 2 puts it to a user;
+- the rule that decides whether a point is clear is spelled once for the search and once for the
+  certificate, and the first hides what the second gets wrong: no row held the certificate's. **For
+  briefs: where a scratch reading picks what a certified one then reads, one function spells the
+  rule, and the certified reading has rows of its own, at places handed to it.**
