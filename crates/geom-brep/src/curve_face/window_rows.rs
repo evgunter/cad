@@ -813,6 +813,111 @@ fn a_window_past_an_end_in_band_is_held_to_the_end() {
     );
 }
 
+/// **A window astride an end over a box stays at that end**: a root boxed
+/// about the start of an arc and about its stop, its window a few of the
+/// box's widths. Red where the clip chooses the end by the sign of where the
+/// window stands: open over the box, it answers the hull of the two ends,
+/// the whole arc.
+#[test]
+fn a_window_astride_an_end_over_a_box_stays_at_that_end() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
+    let k = Interval::from_f64;
+    let c = Curve3::circle(
+        Point3::new(k(0.0), k(0.0), k(0.0)),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(k(1.0)),
+        Vec3::unit_x(),
+    );
+    let (t0, t1) = (0.7, 3.0);
+    let span = Span::new(&c, (k(t0), k(t1)));
+    let b = band(1e-9);
+    for h in [1e-6, 1e-3] {
+        for at in [t0, t1] {
+            let root = Interval::from_bounds(at - h, at + h);
+            let window = super::widened(&span, (root, root), b);
+            let pieces = super::on_span(&span, window, b);
+            assert!(!pieces.is_empty(), "±{h:e} about {at}: it meets the arc");
+            for (lo, hi) in pieces {
+                assert!(
+                    lo.lo() >= at - 4.0 * h && hi.hi() <= at + 4.0 * h,
+                    "±{h:e} about {at}: {lo:?} to {hi:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A window held to a span keeps every root that it holds on it**, at
+/// each member of a box and over the box: the part of the window on the
+/// span, or the reach of the end it stands past by a gap in band. It lies
+/// inside the span, however short the span is against the reach, and is
+/// wider than the window by one reach at most. Red where a side is clipped
+/// to the span alone, and where the reach is not held to the span.
+#[test]
+fn a_window_held_to_a_span_keeps_what_it_holds_and_stays_inside() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
+    let mut rng = test_utils::fuzz::start("held-window");
+    for case in 0..test_utils::fuzz::scaled(4000) {
+        let eps = [1e-6, 1e-9, 1e-12][case % 3];
+        let reach = 10.0 * eps * rng.range(1.0, 3.0);
+        // From a tenth of the reach to a turn.
+        let length = reach * 0.1 * (TAU / (reach * 0.1)).powf(rng.unit());
+        let t0 = rng.range(-1.0, 1.0);
+        let t1 = t0 + length;
+        // A window about a place at an end, past it by up to the reach's
+        // tenth, or anywhere.
+        let mid = match rng.below(3) {
+            0 => t0 + reach * rng.range(-1.1, 1.5),
+            1 => t1 + reach * rng.range(-1.5, 1.1),
+            _ => rng.range(t0, t1),
+        };
+        let half = reach * rng.range(1.0, 2.0);
+        let spread = reach * rng.range(0.0, 3.0);
+        let k = Interval::from_f64;
+        let boxed = Interval::from_bounds(mid - spread, mid + spread);
+        let over = super::held_to((k(t0), k(t1)), (boxed - k(half), boxed + k(half)), k(reach));
+        // Rounding of the ends and of the window's own sides.
+        let slack = 8.0 * f64::EPSILON * TAU;
+        for share in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+            let at = mid + spread * share;
+            let (lo, hi) = (at - half, at + half);
+            let held = super::held_to((t0, t1), (lo, hi), reach);
+            let said =
+                format!("case {case}: ({lo}, {hi}) on ({t0}, {t1}), reach {reach:e}: {held:?}");
+            assert!(t0 <= held.0 && held.0 < held.1 && held.1 <= t1, "{said}");
+            let (on_lo, on_hi) = if hi <= t0 {
+                (t0, (t0 + reach).min(t1))
+            } else if lo >= t1 {
+                ((t1 - reach).max(t0), t1)
+            } else {
+                (lo.max(t0), hi.min(t1))
+            };
+            assert!(
+                held.0 <= on_lo && on_hi <= held.1,
+                "{said}: it keeps ({on_lo}, {on_hi})"
+            );
+            assert!(
+                on_lo - held.0 <= reach + slack && held.1 - on_hi <= reach + slack,
+                "{said}: no more than a reach over ({on_lo}, {on_hi})"
+            );
+            assert!(
+                over.0.lo() <= held.0
+                    && held.0 <= over.0.hi()
+                    && over.1.lo() <= held.1
+                    && held.1 <= over.1.hi(),
+                "{said}: over the box {over:?}"
+            );
+        }
+        assert!(
+            over.0.hi() - over.0.lo() <= 2.0 * spread + slack
+                && over.1.hi() - over.1.lo() <= 2.0 * spread + slack,
+            "case {case}: no wider over a box than the box: {over:?}"
+        );
+    }
+}
+
 /// **A first harmonic's refused root slack is a window over each root,
 /// and off the arc it refuses nothing**: a circle of radius `0.5` in
 /// `z = 0` about `(0.5 + δ, 0, 0)`, crossing the unit sphere `δ = 1e-8`

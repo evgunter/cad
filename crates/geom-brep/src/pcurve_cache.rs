@@ -1128,7 +1128,7 @@ fn focal_section_azimuth<T: Real>(u0: T, beta: T, sense: T, e: T) -> T {
 /// The chart box of a [`Pcurve::FocalSection`] image over `[t0, t1]`:
 /// the azimuth's endpoint hull (it is monotone) and the second
 /// channel's harmonic box.
-fn focal_section_span_box<T: Real>(image: &FocalImage<T>, t0: T, t1: T) -> ChartWindow<T> {
+fn focal_section_span_box<T: SpanLocate>(image: &FocalImage<T>, t0: T, t1: T) -> ChartWindow<T> {
     let second = channel_span(image.second, t0, t1);
     let (ua, ub) = (image.azimuth(t0), image.azimuth(t1));
     ChartWindow {
@@ -1405,7 +1405,7 @@ fn point_hull<T: Real>(points: impl IntoIterator<Item = Point2<T>>) -> Option<Ch
 /// is outward-rounded and [`Real::min`]/[`Real::max`] are the envelope
 /// extremes, so each end encloses the true bound for every `t₀`, `t₁`
 /// in their enclosures.
-fn harmonic_span_box<T: Real>(
+fn harmonic_span_box<T: SpanLocate>(
     p0: Point2<T>,
     pa: Vec2<T>,
     pb: Vec2<T>,
@@ -1425,12 +1425,27 @@ fn harmonic_span_box<T: Real>(
 
 /// One channel's `(lo, hi)` over `[t0, t1]` from its four coefficients
 /// ([`harmonic_span_box`]).
-fn coefficient_span<T: Real>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T) {
+///
+/// **A straight channel takes no root**: where the values of `a` and `b`
+/// are both zero (an iso line's, a rim's) the box is the hull of the
+/// channel's own values at the span's ends, the same numbers, with the
+/// tangent a root at zero has not. The choice reads the values alone
+/// (DL5.3). An end's tangent is then the image's at an end of the span, in
+/// every parameter. For one that swings the channel, where the box turns a
+/// corner, it lies between the box's two slopes: the box holds that end
+/// value on both sides and meets it here. A swing so small that its
+/// squares underflow (each coefficient under about `1e-162`) is not zero
+/// in value, and its root still has no tangent.
+fn coefficient_span<T: SpanLocate>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T) {
     let (s0, c0) = t0.sin_cos();
     let (s1, c1) = t1.sin_cos();
     let (l0, l1) = (c + l * t0, c + l * t1);
-    let amp = (a.powi(2) + b.powi(2)).sqrt();
     let (e0, e1) = (a * c0 + b * s0, a * c1 + b * s1);
+    if a.point_value() == Some(0.0) && b.point_value() == Some(0.0) {
+        let (at0, at1) = (l0 + e0, l1 + e1);
+        return (at0.min(at1), at0.max(at1));
+    }
+    let amp = harmonic_sup_scalar(a, b);
     let dip = crate::implicit::chord_dip_charge(amp, t1 - t0);
     let lo = (e0.min(e1) - dip).max(T::zero() - amp);
     let hi = (e0.max(e1) + dip).min(amp);
@@ -1438,7 +1453,7 @@ fn coefficient_span<T: Real>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T) {
 }
 
 /// One channel's `(lo, hi)` over `[t0, t1]` ([`channels_span_box`]).
-fn channel_span<T: Real>(ch: Channel<T>, t0: T, t1: T) -> (T, T) {
+fn channel_span<T: SpanLocate>(ch: Channel<T>, t0: T, t1: T) -> (T, T) {
     match ch {
         Channel::Along(f) => f.extent(&geom::curves::boxes::ArcWindow::new(t0, t1)),
         ch => coefficient_span(ch.stated_coefficients(), t0, t1),
@@ -1451,7 +1466,11 @@ fn channel_span<T: Real>(ch: Channel<T>, t0: T, t1: T) -> (T, T) {
 /// ([`geom::ConicPoly::extent`]): an end as the polynomial reads it, a
 /// crest or trough inside the window as its extremes are, so a
 /// sub-span's box lies inside the span's.
-fn channels_span_box<T: Real>((u, v): (Channel<T>, Channel<T>), t0: T, t1: T) -> ChartWindow<T> {
+fn channels_span_box<T: SpanLocate>(
+    (u, v): (Channel<T>, Channel<T>),
+    t0: T,
+    t1: T,
+) -> ChartWindow<T> {
     let ((u_min, u_max), (v_min, v_max)) = (channel_span(u, t0, t1), channel_span(v, t0, t1));
     ChartWindow {
         u_min,
@@ -1855,21 +1874,6 @@ impl<T: Real> Pcurve<T> {
         }
     }
 
-    /// [`Pcurve::chart_box`] for the closed-form images, whose box needs
-    /// no span location — [`Pcurve::Harmonic`] and
-    /// [`Pcurve::FocalSection`] — at every [`Real`] scalar: the door for
-    /// a caller with none, which `chart_box` needs for its NURBS arms.
-    /// `None` for every other variant. The construction, its enclosure
-    /// argument and its restriction monotonicity are
-    /// `harmonic_span_box`'s and `focal_section_span_box`'s.
-    pub fn closed_form_span_box(&self, t0: T, t1: T) -> Option<ChartWindow<T>> {
-        match *self {
-            Pcurve::Harmonic { u, v } => Some(channels_span_box((u, v), t0, t1)),
-            Pcurve::FocalSection(ref image) => Some(focal_section_span_box(image, t0, t1)),
-            _ => None,
-        }
-    }
-
     /// The same image under a **map of the chart, axis by axis**
     /// ([`ChartMap`], `x ↦ ±x (+ shift)` on each axis): the constant
     /// term of a harmonic image, an iso line's or arc's start, and a
@@ -2223,6 +2227,21 @@ pub(crate) fn net_box<T: SpanLocate>(image: &NurbsCurve2<T>, t0: T, t1: T) -> Ch
 }
 
 impl<T: SpanLocate> Pcurve<T> {
+    /// [`Pcurve::chart_box`] for the closed-form images —
+    /// [`Pcurve::Harmonic`] and [`Pcurve::FocalSection`] — for a caller
+    /// that reads the `None` of every other variant as its own answer (a
+    /// lifted chain with such an image has no window), where
+    /// [`Pcurve::chart_box`] would box it. The construction, its enclosure
+    /// argument and its restriction monotonicity are
+    /// `harmonic_span_box`'s and `focal_section_span_box`'s.
+    pub fn closed_form_span_box(&self, t0: T, t1: T) -> Option<ChartWindow<T>> {
+        match *self {
+            Pcurve::Harmonic { u, v } => Some(channels_span_box((u, v), t0, t1)),
+            Pcurve::FocalSection(ref image) => Some(focal_section_span_box(image, t0, t1)),
+            _ => None,
+        }
+    }
+
     /// **The coordinate line the image lies on, and its rate along it**:
     /// the one definition of an image that holds one chart coordinate.
     /// An iso image's stored line ([`Pcurve::held_line`]), or a
@@ -12498,13 +12517,7 @@ pub(crate) fn own_interval<T: Real>(carrier: &Curve3<T>) -> (T, T) {
     match carrier {
         Curve3::Line(_) => (T::zero(), T::one()),
         Curve3::Circle(..) | Curve3::Ellipse(..) | Curve3::Spiric { .. } => (T::zero(), T::tau()),
-        Curve3::Nurbs(net) => {
-            let (a, b) = net.domain();
-            // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at
-            //   f64: own_interval: a net's knot-domain ends, knots of its bare KnotVector, which
-            //   holds no value in a scalar
-            (T::from_f64(a), T::from_f64(b))
-        }
+        Curve3::Nurbs(net) => net.knot_values().domain(),
         // One turn from the base knot.
         Curve3::Periodic(p) => p.base_span_in(),
     }

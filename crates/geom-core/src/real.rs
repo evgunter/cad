@@ -854,6 +854,10 @@ pub trait Real:
     /// evaluation of the squaring at this scalar, and the plain entry
     /// itself wherever that is not certified. Decides nothing.
     ///
+    /// Where `w` and `u` are certified points ([`Real::stated_point`]) the
+    /// frame is a choice: the one minted at `f64`, its columns enclosed by
+    /// [`Real::enclose_rotation`] as a stored frame's are.
+    ///
     /// A plain enclosure answers (`Interval`, by the squaring's centered
     /// form), and a dual over one answers its base's enclosure on the
     /// value channel with the plain squaring's derivative on the tangent

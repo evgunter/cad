@@ -534,21 +534,21 @@ fn winding_past() -> PcurveCertifyError {
     )
 }
 
-/// The span's midpoint `t_m` and a half-width `h` with every `t` the
-/// interval admits inside `[t_m − h, t_m + h]`: both read off the span's
-/// outer ends, `f64` structure (C6), `h` rounded outward.
+/// A point `t_m` of the span, the middle of its outer ends (`f64`
+/// structure, C6), and the half-width `h` about it: the farther of the
+/// span's two ends, held at `T`, so `h` moves as the ends do. At
+/// `Interval` `h` encloses the distance to the farther end over every
+/// value the ends admit, so its upper end reaches every `t` of the span,
+/// and where an end is no point its lower end does not. At `f64` the
+/// difference is rounded to nearest, so an end can lie outside
+/// `[t_m − h, t_m + h]` by that rounding, as every `f64` bound here can
+/// miss by one.
 fn centre<T: Real>(span: EdgeSpan<T>) -> (T, T) {
-    let (lo, hi) = span.outer;
-    let mid = geom_core::bracket_mid((lo, hi));
-    let h = (hi - mid).max(mid - lo).next_up();
-    (
-        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: the
-        //   span's midpoint, a selection: the residual is exact about whichever point it is handed
-        T::from_f64(mid),
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound: the span's
-        //   half-width about its midpoint, read off its outer ends, f64 structure (C6) rounded outward
-        T::from_f64(h),
-    )
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: the
+    //   span's midpoint, a selection: the residual is exact about whichever point it is handed
+    let mid: T = T::from_f64(geom_core::bracket_mid(span.outer));
+    let (t0, t1) = span.params;
+    (mid, (t1 - mid).abs().max((mid - t0).abs()))
 }
 
 /// The scalar a free channel is, or the cosine and sine an angle channel

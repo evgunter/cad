@@ -111,6 +111,8 @@ mod a_node_failure_carries_its_site;
 mod a_path_node;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
+#[path = "a_readers_log_follows_from_what_it_reads.rs"]
+mod a_readers_log_follows_from_what_it_reads;
 #[path = "a_rerun_asks_again_only_what_changed.rs"]
 mod a_rerun_asks_again_only_what_changed;
 #[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
@@ -1155,6 +1157,8 @@ mod review_10479;
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
 mod review_delta_dump;
+#[path = "review_door_readers.rs"]
+mod review_door_readers;
 #[path = "review_gather_records.rs"]
 mod review_gather_records;
 

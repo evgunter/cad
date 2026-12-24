@@ -67,7 +67,7 @@ pub(crate) fn decided_open<D: Decision, T: Decide>(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+mod slope_sign_rows {
     use geom::ConeSlope;
     use geom::surfaces::cone_slope::FLAT;
     use geom_core::k_stats::decide;

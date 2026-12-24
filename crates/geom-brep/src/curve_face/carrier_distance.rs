@@ -831,7 +831,9 @@ impl<T: Decide> ConeLine<T> {
 /// **The carrier's point at `t` read by its distance from the surface**:
 /// on within the band's zero, off past it, uncertified in its gap, and
 /// [`RunReading::Unread`] on a surface with no distance here (a spline,
-/// and a cone but for a line's).
+/// and a cone but for a line's). A line's height over a plane is read off
+/// its stored terms, as its pose reads it
+/// ([`crate::within_band::line_height`]).
 pub(super) fn end_reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -841,7 +843,14 @@ pub(super) fn end_reading<T: Decide>(
     if !reads(surface, carrier) {
         return RunReading::Unread;
     }
-    height(surface, carrier.eval(t)).map_or(RunReading::Unread, |(dist, _)| end_at(dist, band))
+    let dist = match (surface, carrier) {
+        (geom::Surface::Plane { frame }, geom::Curve3::Line(line)) => {
+            let from_plane = [line.origin - frame.origin(), line.dir.get(), frame.axis()];
+            Some(crate::within_band::line_height(from_plane, t))
+        }
+        _ => height(surface, carrier.eval(t)).map(|(dist, _)| dist),
+    };
+    dist.map_or(RunReading::Unread, |dist| end_at(dist, band))
 }
 
 /// [`end_reading`] of a point at distance `dist` from the surface.

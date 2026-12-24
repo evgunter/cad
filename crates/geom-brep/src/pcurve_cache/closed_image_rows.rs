@@ -2021,12 +2021,17 @@ fn patch_holds(
     (u, v): ((f64, f64), (f64, f64)),
     b: geom_core::Band,
 ) -> usize {
+    use geom_core::spline::basis::basis_funs_in;
     use geom_core::test_support::RawEnds as _;
     let lifted = chart.fixture_at(geom_core::lift::Certified);
     let (ku, kv, _, coords) =
         super::patch::patch(super::patch::PatchClass::Enclosed, &lifted, (u, v), b)
             .unwrap_or_else(|e| panic!("{:?} over {u:?} {v:?}: {e:?}", chart.kind()));
     let nv = kv.control_count();
+    let held = |k: &geom_core::spline::KnotVector| {
+        geom_core::spline::Knots::from(k.clone()).fixture_at(geom_core::test_support::fixture)
+    };
+    let (hu, hv) = (held(&ku), held(&kv));
     let mut g = fuzz::start("enclosing_patch_holds");
     let mut outside = 0;
     let n = 400;
@@ -2038,8 +2043,8 @@ fn patch_holds(
             (u.0 + (u.1 - u.0) * f, v.1 - (v.1 - v.0) * f)
         };
         let (su, sv) = (ku.span_at(uu).unwrap(), kv.span_at(vv).unwrap());
-        let bu = geom_core::spline::basis::basis_funs(su, Interval::from_bounds(uu, uu));
-        let bv = geom_core::spline::basis::basis_funs(sv, Interval::from_bounds(vv, vv));
+        let bu = basis_funs_in(hu.span(su.index()).unwrap(), Interval::from_bounds(uu, uu));
+        let bv = basis_funs_in(hv.span(sv.index()).unwrap(), Interval::from_bounds(vv, vv));
         let (fu, fv) = (su.first_control(), sv.first_control());
         let mut at = [Interval::from_bounds(0.0, 0.0); 3];
         for (a, &nu) in bu.iter().enumerate() {

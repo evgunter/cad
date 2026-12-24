@@ -110,6 +110,7 @@
 pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
+use geom_core::k_stats::{Pick, choose, choose_at};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
@@ -199,6 +200,42 @@ geom_core::decisions! {
         SiteInSpanPastNear,
         /// The two bounds of one overshoot disagree.
         SiteInSpanPastStraddle,
+    }
+}
+
+geom_core::decisions! {
+    /// **What a section's reading picks between sound candidates**: no
+    /// answer rests on a pick, so each is read off the log (ledger row F72
+    /// in `docs/predicate-dimension-audit.md`).
+    pub enum SectionChoice {
+        /// Which side of a region an occupant stands on, so which listing
+        /// of a pair's components is taken (`cylinders::placement`).
+        Listing,
+        /// Whether a generator reaches past the apex, one way or the other.
+        GeneratorSpan,
+        /// Whether a cone × cylinder circle is clear of the region.
+        CircleReach,
+        /// Which way an apex's second ruling is turned to stand
+        /// counterclockwise of its first.
+        ApexTurn,
+        /// Which surface an apex node says is above in its sector 0.
+        ApexAbove,
+        /// Which of an apex's two rulings an arc's azimuth is nearer.
+        ApexRuling,
+        /// Which nappe an arc through an apex lies on.
+        ApexNappe,
+    }
+}
+
+impl SectionChoice {
+    /// The pick by a length against `band`.
+    pub(crate) fn by_length<T: Decide>(self, length: T, band: Band) -> Pick {
+        choose_at(self, Margin::of(length), "F72", band)
+    }
+
+    /// The pick by the sign of a quantity that is no length.
+    fn by_sign<T: Decide>(self, quantity: T) -> Pick {
+        choose(self, Margin::sign_of(quantity), "F72")
     }
 }
 
@@ -1592,10 +1629,10 @@ fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain
 /// ([`SsiError::SideCoincidence`] undecided); that refusal decided Zero
 /// instead is a defect `side_region` asserts against, and is
 /// [`SectionError::Unaccounted`] by name; a cap of the kernel's that ran
-/// out ([`SsiError::ran_out`]: an arc's image on a wall) is that cap
-/// ([`SectionError::Spent`]); and any other refusal, the reading's
-/// incapacity among them, is [`SectionError::Unaccounted`], carrying its
-/// cause.
+/// out ([`SsiError::ran_out`]) is that cap
+/// ([`SectionError::Spent`]); and any other refusal,
+/// the reading's incapacity among them, is [`SectionError::Unaccounted`],
+/// carrying its cause.
 pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
     if let Some(predicate) = e.tangency() {
         return SectionError::Pinched { predicate };
@@ -4011,12 +4048,12 @@ impl CarryRefusal {
         use core::fmt::Display;
         let defect: &dyn Display = &geom_core::KERNEL_DEFECT_ENDING;
         match self {
-            Self::March(e) => write!(f, "{}", crate::recourse::read_at(e, at)),
+            Self::March(e) => write!(f, "{}", crate::recourse::read_at(&*e.as_section(), at)),
             Self::SideRow(e) => write!(
                 f,
                 "the section runs along a side of a spline wall within the band, and that \
                  side's row was not certified as its arc: {}",
-                crate::recourse::read_at(e, at)
+                crate::recourse::read_at(&*e.as_section(), at)
             ),
             Self::Unminted(why) => write!(f, "{}. {}", why.sentence(), why.recourse()),
             Self::NoLane { scalar } => write!(
@@ -7695,8 +7732,16 @@ mod wiring {
 #[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
 mod whole_reading_rows {
     use super::{CarryError, CarryRefusal, SectionError, whole_reading_refused};
-    use crate::{SsiError, WallImageStop};
+    use crate::{ConeTorusRefusal, SsiError, TorusPoseRefusal, WallImageStop};
     use geom_core::work::{Allowed, Cap, Counted};
+
+    /// Two walls' boundary pass out of its `pieces`.
+    fn face_pieces(pieces: usize) -> SsiError {
+        SsiError::PairBoundaryUnresolved {
+            pieces,
+            cause: crate::ssi::PairBoundaryCause::Budget,
+        }
+    }
 
     /// **A cap that ran out under a section's reading or its march is that
     /// cap**, by its token, and neither the reading's incapacity nor a
@@ -7723,12 +7768,59 @@ mod whole_reading_rows {
                 assert_eq!(CarryError::Refused(held).ran_out(), Some(out));
             }
         }
+        // A pose's sweep out of its cells is the section's cap and the
+        // march's.
+        let (torus, cone) = (TorusPoseRefusal::Spent(out), ConeTorusRefusal::Spent(out));
+        for said in [torus.clone().into(), cone.clone().into()] {
+            assert!(
+                matches!(&said, SectionError::Spent(got) if *got == out),
+                "{said:?}"
+            );
+        }
+        for said in [
+            SsiError::of_torus_pose(crate::ssi::TorusPair::TorusTorus, torus),
+            SsiError::of_cone_torus_pose(cone),
+        ] {
+            assert_eq!(said.ran_out(), Some(out), "{said:?}");
+        }
+        // The search's counts are the kernel's to a reader of a section.
+        for (e, name) in [
+            (SsiError::CellBudget { budget: 7 }, "section_search_cells"),
+            (face_pieces(7), "pair_boundary_pieces"),
+        ] {
+            let SectionError::Spent(got) = whole_reading_refused(e) else {
+                panic!("{name} spent are a cap")
+            };
+            assert_eq!((got.cap().name(), got.allowed()), (name, 7));
+        }
         let off = SsiError::WallImage(WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 });
         assert_eq!(off.ran_out(), None);
         assert!(matches!(
             whole_reading_refused(off),
             SectionError::Unaccounted { .. }
         ));
+    }
+
+    /// **A carried section whose march ran out of the search's cells says
+    /// that cap**, as the section itself does (`whole_reading_refused`),
+    /// and ends on it: neither's reader names the domain.
+    #[test]
+    fn a_march_out_of_the_searchs_cells_is_a_spent_cap_to_its_carrier() {
+        let cells = SsiError::CellBudget { budget: 7 };
+        let carried = CarryError::Refused(CarryRefusal::March(cells)).ran_out();
+        assert_eq!(carried.map(|out| out.allowed()), Some(7));
+        for held in [
+            CarryRefusal::March(SsiError::CellBudget { budget: 7 }),
+            CarryRefusal::SideRow(SsiError::CellBudget { budget: 7 }),
+            CarryRefusal::March(face_pieces(7)),
+        ] {
+            let text = held.render(crate::recourse::Reading::Build);
+            assert!(
+                text.contains("the kernel's bound of 7 ")
+                    && text.ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+                "{text}"
+            );
+        }
     }
 }
 
