@@ -735,6 +735,12 @@ enum Region {
     Gap,
 }
 
+/// **A parameter named on its span's turn from the start**
+/// ([`Span::on_turn`]), as [`Span::past_side`] reads one against the ends.
+/// Named once: on the turn's upper half the naming moves it by a rounding.
+#[derive(Clone, Copy)]
+struct OnTurn<T>(T);
+
 /// The side of one end a foot lies on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
@@ -1250,10 +1256,12 @@ impl<'a, T: Decide> Span<'a, T> {
         chords: [Result<Decided, Indeterminate>; 2],
         band: Band,
     ) -> Result<ApartPlace, Indeterminate> {
-        Ok(match self.past_side(t, chords, band)? {
-            None => ApartPlace::Inside,
-            Some(_) => ApartPlace::Past,
-        })
+        Ok(
+            match self.past_side(OnTurn(self.on_turn(t)), chords, band)? {
+                None => ApartPlace::Inside,
+                Some(_) => ApartPlace::Past,
+            },
+        )
     }
 
     /// **The place of a point at no end that the carrier reads on at `t`**
@@ -1284,10 +1292,12 @@ impl<'a, T: Decide> Span<'a, T> {
         walk: &mut Walk,
     ) -> Result<ApartPlace, CarrierRefusal> {
         match (t, foot.nearest()) {
-            (FootParam::Restarted(t), _) => match self.past_side(t, chords, band)? {
-                None => Ok(ApartPlace::Inside),
-                Some((chord, _)) => self.past_by_walk(foot.point(), chord, band, walk),
-            },
+            (FootParam::Restarted(t), _) => {
+                match self.past_side(OnTurn(self.on_turn(t)), chords, band)? {
+                    None => Ok(ApartPlace::Inside),
+                    Some((chord, _)) => self.past_by_walk(foot.point(), chord, band, walk),
+                }
+            }
             (FootParam::Own(_), Some(t)) => Ok(self.param_place(t, chords, band)?),
             (FootParam::Own(_), None) => Ok(clear_of_ends(chords)?),
         }
@@ -1551,8 +1561,8 @@ impl<'a, T: Decide> Span<'a, T> {
         t: T,
         band: Band,
     ) -> Result<(Place, Option<Decided>), Indeterminate> {
-        let t = self.on_turn(t);
-        Ok(match self.ends_place(self.carrier.eval(t), t, band)? {
+        let t = OnTurn(self.on_turn(t));
+        Ok(match self.ends_place(self.carrier.eval(t.0), t, band)? {
             EndsPlace::Inside => (Place::Inside, None),
             EndsPlace::End(which, chord) => (Place::End(which), Some(chord)),
             EndsPlace::Past(side) => (Place::Past, Some(side)),
@@ -1565,7 +1575,12 @@ impl<'a, T: Decide> Span<'a, T> {
     /// parameter's side, with the chord of the end it lies past. Each
     /// end's chord and then its side are read start first, and the first
     /// in the band's gap escalates.
-    fn ends_place(&self, q: Point3<T>, t: T, band: Band) -> Result<EndsPlace, Indeterminate> {
+    fn ends_place(
+        &self,
+        q: Point3<T>,
+        t: OnTurn<T>,
+        band: Band,
+    ) -> Result<EndsPlace, Indeterminate> {
         // An end at the point first, by the end rule: no side matters
         // beside it.
         match self.ends_read(q, band) {
@@ -1583,17 +1598,15 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// **Whether a point at no end lies past the span**, by the sides of
-    /// its parameter `t`, named on the turn from the start
-    /// ([`Self::on_turn`]): the first side decided past, with the chord to
+    /// its parameter `t`: the first side decided past, with the chord to
     /// the end that side was read against; `None` inside both ends.
     /// `chords` are as the end rule read them.
     fn past_side(
         &self,
-        t: T,
+        OnTurn(t): OnTurn<T>,
         chords: [Result<Decided, Indeterminate>; 2],
         band: Band,
     ) -> Result<Option<(Decided, Decided)>, Indeterminate> {
-        let t = self.on_turn(t);
         let ends = (self.t0, self.t1);
         let period = self.carrier.period();
         // On a closed carrier each end's side is also read on the copy a

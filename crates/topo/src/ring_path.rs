@@ -2309,10 +2309,15 @@ impl<T: Decide> ConicArc<T> {
 /// are as near, a rounding takes one at `f64`, and the copy says which end
 /// `t` is past. The lesser distance is the same number on both. A naming on
 /// the turn from the start would move the tie to the start instead, where a
-/// path does meet an arc, and no chord is read before this. The period
-/// is the carrier's answer, never one built here. The meter stays this
-/// lane's own: a root's distance from an end is levered by the slope its
-/// piece crosses the other's plane at ([`path_parity`]).
+/// path does meet an arc, and no chord is read before this.
+///
+/// On a span shorter than the escalation at `arm`, a `t` at one end has
+/// the other in the band's gap, and it reads zero, at an end. No reader
+/// flips a parity or reads a miss on a zero.
+///
+/// The period is the carrier's answer, never one built here. The meter
+/// stays this lane's own: a root's distance from an end is levered by the
+/// slope its piece crosses the other's plane at ([`path_parity`]).
 fn span_reading<T: Decide>(
     carrier: &geom::Curve3<T>,
     t: T,
