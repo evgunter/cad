@@ -42,11 +42,12 @@
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
 //!   transverse there, or, for the tangent arm, definitely determined
-//!   one order up (`tangent_second_order`). A spline face has no implicit
+//!   one order up (`geom_brep::WedgeRead::SecondOrder`). A spline face has no implicit
 //!   form to read its normal off, so beside one the pair is read as the
 //!   describer of its edges reads it, at the vertex's place on the face's
 //!   own chart, off each edge's image there ([`class_beside_a_spline`]).
-//!   A face with no one normal there refuses typed
+//!   A vertex on an interior crease of the chart is never joined; a face
+//!   with no one normal there otherwise refuses typed
 //!   ([`JoinReading::SplineFace`]).
 //! - **an iso family of one chart**: both faces on one surface key,
 //!   both edges `Chart` images in it on one iso family, and the chart
@@ -126,6 +127,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
 use super::ops::{Descendants, describe_minted_edges};
@@ -135,6 +137,24 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::readback::edge_sides_of;
+
+geom_core::decisions! {
+    /// Whether two edges join into one.
+    pub enum EdgeJoinRead {
+        /// A face is regular at the shared vertex.
+        RegularPoint,
+        /// The two faces meet at a crease.
+        CreaseAt,
+        /// The two edges are on one carrier.
+        OneCarrierPast,
+        /// The far end is on the first edge's carrier.
+        CarriedFar,
+        /// The joined edge comes a turn round.
+        FarATurnOn,
+        /// The joined edge is short of a turn.
+        FarShortOfATurn,
+    }
+}
 
 /// A joinable vertex's two edges: `gone` dies with the vertex, `kept`
 /// becomes the joined edge; `he` is `gone`'s half-edge that ends at the
@@ -376,9 +396,10 @@ pub enum JoinReading {
 /// ([`JoinReading::SplineFace`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SplineFaceUnread {
-    /// Its chart has no one normal at the vertex: the vertex lies on, or
-    /// within the band of, a crease of the chart, the line where a closed
-    /// chart's two ends meet, or a point where the chart's normal vanishes.
+    /// Its chart has no one normal at the vertex: the vertex lies within
+    /// the band of an interior crease of the chart, or on or within the band
+    /// of the line where a closed chart's two ends meet or of a point where
+    /// the chart's normal vanishes.
     NoNormal(geom_brep::CreaseReading),
     /// It has no image of the edge in its chart to read the vertex's
     /// place off.
@@ -597,8 +618,9 @@ pub(super) fn singular_at<T: Decide>(
         return Ok(false);
     };
     let arm = points.fold((p - first).norm(), |d, (_, x)| d.min((p - x).norm()));
-    geom_core::k_stats::decide("join_regular_point", Margin::of(arm), band)
+    geom_core::k_stats::decide(EdgeJoinRead::RegularPoint, Margin::of(arm), band)
         .map(|sign| sign != Sign::Positive)
+        .map_err(Escalation::erased)
 }
 
 /// What `e`'s carrier holds at its end `w`, decided ([`crease_at`]).
@@ -659,11 +681,11 @@ fn crease_read<T: Decide>(
 ) -> Result<Crease, Indeterminate> {
     let mut undecided = None;
     for k in creases {
-        match geom_core::k_stats::param_order("edge_join_crease_at", t, k) {
+        match geom_core::k_stats::param_order(EdgeJoinRead::CreaseAt, t, k) {
             Ok(Sign::Zero) => return Ok(Crease::Decided),
             Ok(Sign::Positive | Sign::Negative) => {}
             Err(why) => {
-                undecided.get_or_insert(why);
+                undecided.get_or_insert(why.erased());
             }
         }
     }
@@ -908,8 +930,12 @@ fn joinable<T: crate::props::AtRestPolicy>(
         [None, None] => return Ok(None),
     };
     let class = if [surf_f, surf_g].iter().any(|s| s.spline_chart().is_some()) {
-        class_beside_a_spline(body, w, [(e1, s1), (e2, s2)], p, reach, band)
+        match class_beside_a_spline(body, w, [(e1, s1), (e2, s2)], p, reach, band)
             .map_err(undecided)?
+        {
+            Some(class) => class,
+            None => return Ok(None),
+        }
     } else {
         geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
             .map_err(|e| regularity(e.diag()))?
@@ -941,6 +967,12 @@ fn joinable<T: crate::props::AtRestPolicy>(
 /// described by at their middles. Transverse only where both edges read
 /// it so.
 ///
+/// `None` where the vertex lies on an interior crease run of a spline
+/// face's chart: each edge has the face's normal on its own side of the
+/// run and the pair has no one class there, so the vertex is one the knot
+/// structure puts there, by its multiplicity and not by how far the
+/// normal turns (module docs, on an edge's own crease).
+///
 /// # Errors
 ///
 /// Either edge's reading undecided, or a spline face not read there.
@@ -951,7 +983,7 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
     p: geom_core::Point3<T>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-) -> Result<geom_brep::DihedralClass, JoinReading> {
+) -> Result<Option<geom_brep::DihedralClass>, JoinReading> {
     use crate::pcurves::SeamUnread;
     use geom_brep::DihedralClass::{Smooth, Transverse};
     let mut class = Transverse;
@@ -962,13 +994,17 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
             crate::pcurves::seam_face_at(body, side.half_edge, surface, at_w, band)
                 .ok_or(JoinReading::SplineFace(SplineFaceUnread::Unplaced))
         };
-        let read = crate::pcurves::seam_reading(
-            [face(sides.plus)?, face(sides.minus)?],
-            p,
-            reach,
-            band,
-        );
-        match read {
+        let faces = [face(sides.plus)?, face(sides.minus)?];
+        for side in &faces {
+            match side.interior_crease(band) {
+                None => {}
+                Some(Ok(_)) => return Ok(None),
+                Some(in_band) => {
+                    return Err(JoinReading::SplineFace(SplineFaceUnread::NoNormal(in_band)));
+                }
+            }
+        }
+        match crate::pcurves::seam_reading(faces, p, reach, band) {
             Ok(Transverse) => {}
             Ok(Smooth) => class = Smooth,
             Err(SeamUnread::Lever(e)) => return Err(JoinReading::Regularity(e.diag())),
@@ -980,7 +1016,7 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
             }
         }
     }
-    Ok(class)
+    Ok(Some(class))
 }
 
 /// One edge of a join at `w`, read off the arena once: its certified
@@ -1151,11 +1187,11 @@ fn one_carrier<T: geom::StoresFoot>(
         } else {
             Sign::Positive
         };
-        match geom_core::k_stats::param_order("edge_join_one_carrier_past", last, onto.at_w) {
+        match geom_core::k_stats::param_order(EdgeJoinRead::OneCarrierPast, last, onto.at_w) {
             Ok(past) if past == away => {}
             Ok(_) => return Ok(OneCarrier::Off),
             Err(why) => {
-                undecided.get_or_insert(why.into());
+                undecided.get_or_insert(why.erased().into());
             }
         }
     }
@@ -1607,7 +1643,7 @@ fn carried_far<T: Decide>(
         return None;
     }
     let past = if backward { tw - gx } else { gx - tw };
-    let pick = geom_core::k_stats::choose("edge_join_carried_far", Margin::of(past), "F39");
+    let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 
@@ -1695,7 +1731,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                             let start = carrier.eval(if backward { t1 } else { t0 });
                             matches!(
                                 geom_core::k_stats::decide(
-                                    "edge_join_far_a_turn_on",
+                                    EdgeJoinRead::FarATurnOn,
                                     Margin::of((far - start).norm()),
                                     band
                                 ),
@@ -1704,7 +1740,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                         };
                         let short = matches!(
                             geom_core::k_stats::decide(
-                                "edge_join_far_short_of_a_turn",
+                                EdgeJoinRead::FarShortOfATurn,
                                 Margin::of(past),
                                 band
                             ),
@@ -2516,7 +2552,7 @@ mod undecided_text {
         let diag = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("dihedral_arm"),
+            predicate: Some(geom_brep::WedgeRead::Arm.key()),
             terminal_sliver: false,
         };
         let refusal = JoinRefusal::Undecided(JoinUndecided {
@@ -2710,11 +2746,18 @@ mod undecided_text {
     /// lever alone, with the unreadable note where its margin is poison.
     #[test]
     fn the_booleans_undecided_join_ends_once() {
-        let regularity =
-            |margin| boolean_text(JoinReading::Regularity(diag("dihedral_arm", margin)));
+        let regularity = |margin| {
+            boolean_text(JoinReading::Regularity(diag(
+                geom_brep::WedgeRead::Arm.key(),
+                margin,
+            )))
+        };
         let chart_class = |margin| {
             boolean_text(JoinReading::ChartClass(
-                geom_brep::IsoFamilyRefusal::Undecided(diag("pcurve_chart_radial_moving", margin)),
+                geom_brep::IsoFamilyRefusal::Undecided(diag(
+                    geom_brep::ChartClass::RadialMoving.key(),
+                    margin,
+                )),
             ))
         };
         let cases = [

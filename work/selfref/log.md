@@ -30,3 +30,7 @@ The entry above, the U2 row and PR 9756's first body said the seam fillet's clos
 ## 2026-12-23 22:40Z: U7 is worked first (UX orchestrator, cross-program sitting)
 
 U7 (`a-revolves-axis-line-holds-a-point2-and-a-direction2`) no longer waits on U1, U3 and U4: a revolve reads its profile from outside, U2's record already answers a straight piece's start and ray, and a moved axis holds two lengths and an angle. Its row has the reasons. A UX lane builds it on `ux/axis-line`, because `work/ux/the-revolve-axis-is-not-drawn.md` waits on it. It adds `VarKind::Axis2`; U1's `Point2` and U4's `Direction2` come beside it later.
+
+## 2026-12-23: a `Doc` is written through three doors (UX, PR 10171)
+
+A document's nodes, variables and names are written only through `nodes_mut`, `vars_mut` and `var_names_mut` (`editor-core/src/kept.rs`), which drop the tables that the document keeps of itself. A unit here that writes a door in `edit.rs` or `persist/` goes through them. (UX orchestrator)
