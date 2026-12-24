@@ -136,3 +136,59 @@ fn what_a_failed_path_wrote_goes_with_its_failure() {
     s.pump();
     assert_eq!(ends(&s), worse);
 }
+
+/// A chain whose last number divides by nothing, in a profile: what the
+/// stand-in is, and what reads it.
+#[test]
+fn a_half_drawn_profile_is_never_a_whole_one() {
+    use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep};
+    let bad = || {
+        Formula::div(
+            common::len(1.0),
+            Formula::literal(0.0, Dimension::Scalar).expect("a number"),
+        )
+        .expect("a length over a number")
+    };
+    let at = |x: f64, y: f64| [common::len(x), common::len(y)];
+    let to = |x: f64, y: f64| ProgramStep::LineTo(pncad::document::ProgramTarget::Point(at(x, y)));
+    let square = |last: Vec<ProgramStep<Formula>>| {
+        let mut steps = vec![
+            ProgramStep::At(at(0.0, 0.0)),
+            to(0.02, 0.0),
+            to(0.02, 0.02),
+            to(0.0, 0.02),
+        ];
+        steps.extend(last);
+        LoopProgram::Chain(steps)
+    };
+    let close = || ProgramStep::LineTo(pncad::document::ProgramTarget::Start);
+    for (what, loops) in [
+        ("cut before its close", vec![square(vec![ProgramStep::LineTo(
+            pncad::document::ProgramTarget::Point([bad(), common::len(0.01)]),
+        ), close()])]),
+        ("closed, then a bad step", vec![square(vec![close(), ProgramStep::Line(bad())])]),
+        ("whole outer, bad hole", vec![square(vec![close()]), LoopProgram::Chain(vec![
+            ProgramStep::At(at(0.005, 0.005)), to(0.01, 0.005),
+            ProgramStep::LineTo(pncad::document::ProgramTarget::Point([bad(), common::len(0.01)])),
+            close(),
+        ])]),
+    ] {
+        let mut s = session();
+        let out = s.perform(SessionOp::AddProfile { loops });
+        if let Some(refusal) = out.refusal {
+            println!("{what}: refused at the door: {refusal:?}");
+            continue;
+        }
+        let profile = out.made.expect("made");
+        s.pump();
+        let extrude = session_insert(&mut s, SessionOp::AddExtrude { profile, distance: common::len(0.01) });
+        s.pump();
+        let (doc, run) = s.landed_pair().expect("landed");
+        assert!(run.value(profile).is_none() && run.value(extrude).is_none(), "{what}");
+        let drawn = sketch::committed(doc, run, 1.0e-4, None);
+        let one = drawn.drawn.iter().find(|d| d.node == profile).expect("drawn");
+        assert!(matches!(one.kind, sketch::OutlineDrawing::StandIn(_)), "{what}: {:?}", one.kind);
+        let sketch::OutlineDrawing::StandIn(mark) = &one.kind else { unreachable!() };
+        println!("{what}: loops {:?} lit {:?} said {}", one.loops.iter().map(|l| (l.vertices.len(), l.end.closes(), l.points.last().copied())).collect::<Vec<_>>(), mark.lit, run.node_error(profile).expect("fails").kind);
+    }
+}
