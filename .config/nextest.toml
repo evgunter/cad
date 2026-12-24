@@ -2317,6 +2317,17 @@ failure-output = "immediate-final"
 #    0.28 s  sweep::all draft_plane_walls::a_recorded_touch_refuses_where_the_draft_changes_its_face
 #    0.27 s  sweep::all draft_plane_walls::angle_zero_makes_a_wall_parallel_to_the_pull
 #    0.27 s  sweep::all draft_plane_walls::a_wall_that_passes_a_whole_pocket_refuses
+# A draft as a document node, and its corpus document's two replays (a
+# cloud box, one at a time):
+#    45.9 s  editor-core::all a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval::drafted_box
+#    28.5 s  editor-core::all the_lanes_record_alike_at_the_nominal_interval::drafted_box
+#    1.03 s  editor-core::all a_draft_is_a_document_node::a_drafted_pocket_is_its_frusta
+#    0.82 s  editor-core::all a_draft_is_a_document_node::a_refusal_names_its_walls_as_the_document_does
+#    0.40 s  editor-core::all a_draft_is_a_document_node::a_drafted_box_is_its_frustum_under_the_boxs_names
+#    0.29 s  editor-core::all a_draft_is_a_document_node::a_second_draft_sets_the_angle_and_reads_the_first_boxs_names
+#    0.27 s  editor-core::all a_draft_is_a_document_node::a_wall_the_plane_misses_a_cap_and_a_right_angle_refuse
+#    0.27 s  editor-core::all a_draft_is_a_document_node::a_drafted_edge_fillets_and_a_deleted_draft_hands_its_readers_the_box
+#    0.27 s  editor-core::all a_draft_is_a_document_node::the_interval_drafts_and_a_dual_refuses
 # Torus faces whose edges stand off their torus, read at f64 and at
 # Interval, and the meetings' reaches against the edges' own crossings
 # (a cloud box, at the gate's opt-level, side by side):
@@ -3488,6 +3499,7 @@ not (
   (binary_id(mesh::all) & (test(=reach_probes::a_cone_face_through_its_apex_meshes_on_the_cone_row) | test(=reach_probes::a_ringless_cone_face_near_its_apex_meshes_sound))) |
   (binary_id(sweep::all) & (test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_f64) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_boxed_hole_merge_to_one_ringed_face_at_interval) | test(=two_wedges_glued_round_a_hole_keep_one_ringed_face::two_wedges_round_a_hole_merge_to_one_ringed_face_at_sym))) |
   (binary_id(sweep::all) & (test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_circle_of_arcs_lofts_with_its_junctions_tangent) | test(=a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased))) |
+  (binary_id(editor-core::all) & (test(=a_zero_width_replay_records_alike_with_the_read_door_open_or_shut_interval::drafted_box) | test(=the_lanes_record_alike_at_the_nominal_interval::drafted_box) | test(=a_draft_is_a_document_node::a_drafted_pocket_is_its_frusta) | test(=a_draft_is_a_document_node::a_refusal_names_its_walls_as_the_document_does) | test(=a_draft_is_a_document_node::a_drafted_box_is_its_frustum_under_the_boxs_names) | test(=a_draft_is_a_document_node::a_second_draft_sets_the_angle_and_reads_the_first_boxs_names) | test(=a_draft_is_a_document_node::a_wall_the_plane_misses_a_cap_and_a_right_angle_refuse) | test(=a_draft_is_a_document_node::a_drafted_edge_fillets_and_a_deleted_draft_hands_its_readers_the_box) | test(=a_draft_is_a_document_node::the_interval_drafts_and_a_dual_refuses))) |
   (binary_id(sweep::all) & (test(=draft_plane_walls::a_drafted_part_can_be_filleted_at_interval) | test(=draft_plane_walls::a_drafted_box_matches_its_frustum_at_interval) | test(=draft_plane_walls::a_drafted_box_matches_its_frustum) | test(=draft_plane_walls::a_drafted_pocket_matches_its_frusta_at_interval) | test(=draft_plane_walls::a_drafted_part_can_be_filleted) | test(=draft_plane_walls::a_drafted_pocket_matches_its_frusta) | test(=draft_plane_walls::a_wall_in_two_faces_turns_as_one) | test(=draft_plane_walls::a_wall_that_reaches_another_solid_refuses) | test(=draft_plane_walls::a_bore_elsewhere_in_the_part_does_not_stop_a_draft) | test(=draft_plane_walls::a_wall_that_passes_a_whole_void_refuses) | test(=draft_plane_walls::a_positive_angle_turns_every_wall_to_face_the_pull) | test(=draft_plane_walls::a_vertex_of_four_faces_moves_whole_or_refuses) | test(=draft_plane_walls::a_curved_wall_and_a_curved_neighbour_refuse_naming_the_kind) | test(=draft_plane_walls::a_recorded_touch_refuses_where_the_draft_changes_its_face) | test(=draft_plane_walls::angle_zero_makes_a_wall_parallel_to_the_pull) | test(=draft_plane_walls::a_wall_that_passes_a_whole_pocket_refuses))) |
   (binary_id(topo) & (test(=separating::tests::a_leafs_box_of_turns_reads_the_axes_its_witness_does) | test(=separating::tests::a_wide_box_keeps_axes_its_witness_merges))) |
   (binary_id(topo) & test(=spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side)) |
