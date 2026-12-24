@@ -89,7 +89,8 @@ Every production site under `crates/topo/src/boolean` that raises a
 `BooleanError::Escalated` was read (about 110), before any was
 converted. Converted since: `zip.rs`, `insert.rs`,
 `ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
-`slit.rs`, `vtxfac.rs`, `sectors.rs`, `join.rs` and `fan.rs`. Until
+`slit.rs`, `vtxfac.rs`, `sectors.rs`, `join.rs`, `fan.rs`, and of
+`reduce.rs` its vertex-face readings. Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -117,7 +118,8 @@ one raise each states its question in full until then: `Period::decide`'s
 
 **2. One variant, two questions**: each is split before its enum can map.
 - `ReduceRead::VertexFaceSide`: `VertexOnFace`, `VertexOnCurvedFace` and
-  `VertexOnCoveredFace`.
+  `VertexOnCoveredFace`. Split: `VertexFaceRead::{Plane, Curved, Covered}`,
+  chosen where the arm is.
 - `FanRead::Parallel`: `CornerCrossing` for two unglued planes, otherwise
   `Sectors`. Split: the second is `FanRead::SheetsParallel`, chosen where
   the pair is, at the decide call.
@@ -140,11 +142,11 @@ the family with no such question is split off.
 - `DeclaredSectorRead::{LumpSenses, BoundSideOfLocus}`: `TangentSide`;
   `{JunctionSite, JunctionBoundRidesRim}`: `Rim`, each with the pair's read.
 - `FanNappeRead::Nappe`: `Sectors`, with the caller's read or none.
-- `ReduceRead::VertexFaceSide`, each of its three.
+- `VertexFaceRead`, each of its three; `VertexSectionRead`: `VertexOnSection`.
 
-`ReduceRead::VertexFaceSide` waited on two erasures below its site:
-`VertexRefusal`, which now carries it typed, and `MintedRefusal::InBand`,
-which is retyped with the split.
+A site that reads the declaration only to refuse on it hands over the
+lookup (`BooleanError::reading`), which is asked under the reading's own
+coincidence, so it names none.
 
 **2b. Readings no site raises.** They move to an enum with no question, so
 `?` on one does not compile. What an undecided one becomes today:
@@ -245,7 +247,8 @@ Under way: steps 1 to 3.
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
    an argument, so this step narrows that argument's type and which
    questions keep it, and no map is undone. The site still names the
-   coincidence once, to look the declaration up; a lookup under another
+   coincidence once, to look the declaration up, save where it raises by
+   `BooleanError::reading`; a lookup under another
    coincidence loses its offer silently. `recl.rs` and `vtxfac.rs` look up
    under `TangentSide` a read `junction_lump` raises under `Rim`, harmless
    while those doors admit no class. This step has the reading name it for
