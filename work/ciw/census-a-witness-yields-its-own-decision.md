@@ -119,9 +119,11 @@ shares) and `join.rs` (`FootRefusal::Heading`).
   `Sectors` in `vtxfac.rs`.
 
 **2a. The question also carries the declaration the site read**, which the
-reading does not determine. `question(read)` takes that typed
-`DeclarationRead`, never a `BooleanDecision`; a site that reads no
-declaration says so in the type.
+reading does not determine. The family's map names the coincidence
+(`refusal_routes::CoincidenceQuestion`), and the raise takes the typed
+`Option<DeclarationRead>` (`BooleanError::with_read`), never a
+`BooleanDecision`; `None` is a site that takes no declaration. A reading of
+the family with no such question is split off.
 - `FactoredCrossingRead::{EndOnPartner, PlaneSide}`: `VertexOnCurvedFace`.
   `PlaneSide` has the caller's read in `factored_crossing.rs`, and none at
   the node's landing there and in `node.rs`. `InBisector`:
@@ -147,7 +149,9 @@ declaration says so in the type.
 | `FanRead::PlaneNormal` | `ClassificationInvariant` |
 
 Four of them become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
-`DividerSection` and `SeamGermSide`. The PR that moves one reads whether its
+`DividerSection` and `SeamGermSide`. `Ray`'s site argues it: the four rays
+of a node are square to each other, so one at most is along the ray, and no
+one match refuses. For the other three, the PR that moves one reads whether its
 site argues that this is sound, and files an issue where it does not.
 
 **3. The reading is a lower home's and arrives as a bare
@@ -189,8 +193,8 @@ private.
 **The order, in small PRs.** Each touches a few files, compiles by
 itself, moves no margin, and is one row here. A PR of steps 2 and 3 lists
 each site it converts with its reading and its question before and after.
-Under way: step 1, and `zip.rs`, `insert.rs` and
-`ops/interior_cuts.rs` of step 2.
+Under way: step 1, and `zip.rs`, `insert.rs`,
+`ops/interior_cuts.rs`, `node.rs` and `factored_crossing.rs` of step 2.
 
 1. *Readers first.* `BooleanError` gets an accessor for its question and
    its reading, and the matches on `Escalated { decision, diag }` outside

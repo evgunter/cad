@@ -1302,6 +1302,15 @@ pub(super) trait OneQuestion: geom_core::decision::Decision {
     fn question(self) -> BooleanDecision;
 }
 
+/// **A family of readings whose questions are coincidences of the two
+/// solids**: which coincidence is the reading's own, and what the site
+/// read of the pair's declaration ahead of it is the site's to hand over
+/// ([`super::BooleanError::with_read`]).
+pub(super) trait CoincidenceQuestion: geom_core::decision::Decision {
+    /// The coincidence an undecided reading is raised under.
+    fn coincidence(self) -> Coincide;
+}
+
 impl BooleanDecision {
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {
@@ -3813,9 +3822,40 @@ pub(in crate::boolean) mod tests {
         let sectors = BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot);
         raises::<super::super::ZipRead>(BooleanDecision::SelfCheck(SelfCheck::SeamSense));
         raises::<super::super::insert::InsertRead>(sectors);
+        raises::<super::super::node::NodeRead>(sectors);
+        raises::<crate::CrossingsApartRead>(BooleanDecision::VertexOnVertex);
         raises::<super::super::ops::interior_cuts::InteriorCutRead>(BooleanDecision::Sphere(
             SphereQuestion::CutIn,
         ));
+    }
+
+    /// A reading whose question carries the site's read of the declaration
+    /// raises under its own coincidence with that read, and with none
+    /// where the site takes no declaration.
+    #[test]
+    fn a_coincidence_reading_raises_with_the_read_its_site_hands_over() {
+        use crate::FactoredCrossingRead as R;
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
+        for &reading in R::ALL {
+            let which = match reading {
+                R::InBisector => Coincide::EdgeOnCurvedFace,
+                R::PlaneSide | R::EndOnPartner => Coincide::VertexOnCurvedFace,
+            };
+            let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
+                .expect_err("a margin inside the band");
+            for (read, want) in [(Some(spent), spent), (None, DeclarationRead::Moot)] {
+                assert_eq!(
+                    BooleanError::with_read(escalation, read).escalated(),
+                    Some((
+                        BooleanDecision::Coincidence(which, want),
+                        escalation.erased()
+                    )),
+                    "{reading:?}"
+                );
+            }
+        }
     }
 
     /// The storing door's decisions (`geom_brep::certify`'s admit side and
