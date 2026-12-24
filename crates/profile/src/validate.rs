@@ -499,10 +499,9 @@ impl fmt::Display for NoCornerReason {
 /// D9: never a panic). All indices reference the *input* profile.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProfileError {
-    /// The run's tolerance could not form a classification band — a
-    /// misconfigured ε **or** K, the two arms
-    /// [`Band::linear`](geom_core::Band::linear)'s `# Errors` states
-    /// with their conditions.
+    /// The run's tolerance could not form a classification band, on
+    /// the condition [`Band::linear`](geom_core::Band::linear)'s
+    /// `# Errors` states.
     Band(BandError),
     /// The sketch plane's placement has a component that is not finite
     /// for every value it stands for (poison, an infinity, or an

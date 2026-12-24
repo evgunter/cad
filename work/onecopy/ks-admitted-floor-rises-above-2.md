@@ -2,10 +2,12 @@
 id: ks-admitted-floor-rises-above-2
 kind: issue
 title: K's admitted floor rises above 2 in the code ([verdicts], PR 6625)
-status: open
+status: closed
 opened: 2026-11-16
 priority: P1
 cost: M
+closed: 2026-12-24
+branch: onecopy/k-floor
 ---
 
 Ev ratified on PR 6625 (2026-11-16, "ok sounds good!") that K's admitted floor is **strictly above 2**. At K > 2 the at-rest gate alone makes a point's piece unique, at any chain length. At K = 2 two non-meeting pieces exactly 2ε apart still tie. DESIGN `[verdicts]` now says so, but the code still admits any K > 1.
@@ -20,3 +22,15 @@ Ev ratified on PR 6625 (2026-11-16, "ok sounds good!") that K's admitted floor i
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   the code admits runs that the ratified floor forbids, and two design
   pages carry the exception.
+
+## Closed (2026-12-24)
+
+The floor has one spelling, `geom_core::tolerance::K_FLOOR`, asked
+through `k_admissible` by `admissible`, `Tolerance`'s `validate` and
+`refuse_env_k` (it stood at three places in `tolerance.rs`, and nowhere
+else). The rows that reached a K ≤ 2 through admission are moved above 2
+or retired, the three K = 2 fixtures stand at 2.1, and no design page or
+doc comment names a lower K as admitted. Rows that build a `Band` at a
+stated K below 2, and claim nothing of a run, are left as they were. The
+arms that only such a band reaches are
+`arms-only-a-k-at-or-below-2-reached`.

@@ -8622,8 +8622,8 @@ mod rim_holding_rows {
     /// way** (`Track::runs_with`): an arc two escalate bands long on the
     /// base arc's circle lies on it, and the two stretches it compares
     /// differ by a quarter of its length, half an escalate band, inside
-    /// the band at the default ambiguity factor K = 10. At K ≤ 4 the same
-    /// half escalate band can fall in the zero band instead, which
+    /// the band at every admitted K. A shorter arc at K ≤ 4 can compare
+    /// two stretches inside the zero band instead, which
     /// [`an_arc_a_few_tolerances_long_at_a_small_k_refuses_typed`] holds.
     #[test]
     fn an_arc_a_few_tolerances_long_escalates_its_way() {

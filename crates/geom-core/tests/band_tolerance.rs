@@ -12,8 +12,8 @@
 //!
 //! **The probes commit an EXTREME tolerance, so each takes its own
 //! process.** They are `#[ignore]`d probes re-exec'd by
-//! `the_band_doors_hold_at_the_extremes_a_run_admits`, the `ambiguity_k_env.rs`
-//! pattern: the spawner touches no global itself, and a probe is inert
+//! `the_band_doors_hold_at_the_extremes_a_run_admits`, the
+//! `ambiguity_k_env.rs` pattern: the spawner touches no global itself, and a probe is inert
 //! in an ordinary run. Each probe commits its pair through the REAL
 //! [`Tolerance::init`] — which runs the same private `validate` the env
 //! path runs — so the premise *"the run's own validator admits this"*
