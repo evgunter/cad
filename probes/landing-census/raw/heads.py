@@ -25,6 +25,10 @@ def head(run):
     if 'edge-in-a-corner' in run: return 'not told: the lane\'s own tree'
     if run in('local',) or run.startswith(('p_','5116','5118','5120')): return '9053a00a6d'
     return 'not known'
+# held by the row embed/a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run: the stuck pair's extent read at zero, or the test passes with the length factor off
+RUN={'a_ball_scraping_the_wall_refuses_at_the_section_pass':'extent read at 5.6e-17','a_ball_scraping_the_tube_builds_through_a_cut_in':'extent read at 1.1e-19; passes with the factor off','a_rod_across_the_inner_bound_builds_at_its_volume':'extent read at 0','a_sphere_face_bounded_by_a_spline_section_meshes':'extent read at 0; passes with the factor off','a_cone_less_a_ball_a_tenth_of_a_millimetre_from_its_apex':'extent read at 0; passes with the factor off','a_cone_less_a_ball_a_millimetre_from_its_apex':'passes with the factor off','a_cone_less_a_ball_three_millimetres_from_its_apex':'passes with the factor off','the_spline_section_bodies_read_lifts_that_close':'passes with the factor off','a_loops_edges_read_simple_knots_at_every_scale':'passes with the factor off','every_reachable_crossing_pose_refuses_typed_or_answers_correctly':'passes with the factor off','a_ball_centred_inside_a_cylinder_wall_meshes':'passes with the factor off','a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip':'passes with the factor off','review3_a_meeting_off_the_carrier_says_so':'passes with the factor off'}
+OPEN={'a_ball_across_a_cylinder_wall_centre_inside':'open: passes with the factor off, but the extents seen in its first 70 s were 0.4 to 1.0'}
+def held(t): k=t.split('::')[-1]; return 'no-spanned-run: '+RUN[k] if k in RUN else OPEN.get(k,'')
 # tests that pass while a valid body in them is refused
 T0='trial merge'
 HID={'sweep::all torus_region_probe::random_queries_read_the_truth':'TORUS-MERIDIAN','sweep::all review_5956_r1_probes::r1_other_half_angles':'CONE-APEX','sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::b_meet_o_and_b_less_o':'SPLINE-WALL-CORNER','sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume':'GRAZE-CYL','topo boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane':'V-NEAR'}
@@ -32,13 +36,13 @@ def fix(name,key,first):
     rows=[r for r in csv.reader(open(P+name),delimiter='\t',quoting=csv.QUOTE_NONE) if not r[0].startswith('#')]; h=rows[0]
     n=h.index('head') if 'head' in h else len(h); h=h[:n]; i=h.index('test'); o=open(P+name,'w')
     if name=='reds.tsv': o.write('# NOT A WHOLE COUNT: the slow set has been read at the default eps alone, on any gate head. A slow test red only at 1e-6 or 1e-12 is not here unless a lane met it. The fast sets were read at the three. To close with merge 4.\n')
-    o.write('\t'.join(h+['head','latest reading, default eps','head of the latest','to be asked again'])+'\n'); U=[]
+    o.write('\t'.join(h+['head','latest reading, default eps','head of the latest','to be asked again']+(['held by'] if name=='reds.tsv' else []))+'\n'); U=[]
     if name=='reds.tsv':
         for r in rows[1:]:
             if r[i] in HID: r[h.index('class')]='h'; r[h.index('cause')]=HID.pop(r[i])
         for t,c in HID.items(): rows.append([{'class':'h','cause':c,'set':'slow set','test':t,'red legs':'none: the test passes','run':T0,'why':'a valid body in it is refused; see hidden.tsv and pair-readings.tsv'}.get(k,'') for k in h[:n]])
     for r in rows[1:]:
         r=r[:n]; hd=first(dict(zip(h,r))); a,b=L.get(r[i],('',''))
-        old=(a=='passes' and b!=M3); a=a and (a+', a valid body refused inside' if a=='passes' and r[0]=='h' else a); r+=[hd,a or 'as first read',b or hd,'yes: green, older than merge 3' if old else '']; U.append(hd); o.write('\t'.join(r)+'\n')
-    import collections; print(name,collections.Counter(U).most_common(14)); print(sum(1 for l in open(P+name) if l.rstrip('\n').endswith('merge 3')))
+        old=(a=='passes' and b!=M3); a=a and (a+', a valid body refused inside' if a=='passes' and r[0]=='h' else a); r+=[hd,a or 'as first read',b or hd,'yes: green, older than merge 3' if old else '']+([held(r[i])] if name=='reds.tsv' else []); U.append(hd); o.write('\t'.join(r)+'\n')
+    import collections; print(name,collections.Counter(U).most_common(14)); print(sum(1 for l in open(P+name) if 'green, older than merge 3' in l))
 fix('reds.tsv','run',lambda r:head(r['run'])); fix('rest.tsv','',lambda r:T)

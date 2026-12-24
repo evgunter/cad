@@ -45,6 +45,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   2026-12-23: `0df9d83fea` (merge-main-2) with PRs 9967, 10091, 10055, 10028 and
   10076, default ε. One row a test: its cause, who holds it, what it reads, the
   first refusal, and what freed it where that is plain. `raw/trialtab.py` writes it.
+- `reds.tsv`'s last column, "held by", marks the tests that wait for a run from a
+  closed fitted rim, and says on what: the stuck pair's extent read at zero, or only
+  that the test passes with the length factor off.
 - **A reading holds for its head alone.** `reds.tsv` and `rest.tsv` give the head
   of each row's reading and the latest reading with its own head. A green older
   than merge 3 is marked "to be asked again" (`raw/heads.py`).
