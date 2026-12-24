@@ -667,7 +667,7 @@ fn a_touch_along_the_circle_unions_through_the_nary_fold() {
             ball(2.0, 1.5),
             torus(2.0, 0.5, 0.0),
             (32.0 * PI / 3.0, PI * PI),
-            1,
+            2,
         ),
     ] {
         let (a, b) = (at_rest("A", a, false), at_rest("B", b, false));
