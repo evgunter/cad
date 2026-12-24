@@ -4,7 +4,7 @@ kind: issue
 title: Where both faces stand off the separator, each concedes its own distance within ε, and the pair may cross by twice it
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P2
 ---
 
 
@@ -49,3 +49,5 @@ Each wants a row that refuses 0.6 ε of each distance together and parts either 
 | 1e-12 | 9,187 | 3 | 8e-18 ε |
 
 They are `cut_corner_rows::rims_running_on_through_a_vertex_shared_alone_are_parted`, a row; `band_turn_overrun_fillet::a_concave_overrun_fills_at_the_oracles_volume`; and, at the other two ε, `band_turn_overrun_fillet_model::a_brick_across_the_fillet_cylinder_by_its_ruling_crosses_and_one_past_its_trim_is_clear`. Of 1,273 slow tests picked by name, none has two. So on these bodies every strip is a rounding.
+
+- 2026-12-24 — P2, from P1: by count nothing comes near ε. The tie's plane and the collapsed side have their fixes (PRs 10578 and 10599), and by argument only a strip beside another kind of depth is still open.
