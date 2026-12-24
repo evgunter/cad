@@ -10555,7 +10555,9 @@ impl AtRestPolicy for f64 {
         records: crate::ContactRecords,
         tol: Tol,
     ) -> Result<Self::Finished, crate::NotFinished> {
-        certifying::finish(crate::Built::completed(body, records), tol)
+        let done = certifying::finish(crate::Built::completed(body, records), tol)?;
+        crate::clearance::probe_gate(&done, tol);
+        Ok(done)
     }
 
     fn finish_assembled_completed(

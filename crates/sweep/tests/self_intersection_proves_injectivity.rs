@@ -13344,3 +13344,134 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
+
+/// Probe 1 (joint-probes lane): the mirrored three-arc disc's rows that
+/// hold a line, with their edges' stored carriers. Prints; asserts nothing.
+#[test]
+#[ignore = "probe: cargo nextest run -p sweep --test self_intersection_proves_injectivity --run-ignored only probe_three_arc_rows"]
+fn probe_three_arc_rows() {
+    for (what, pose) in generic_poses() {
+        let body = posed_arc_disc::<f64>(pose).expect("builds");
+        println!("### {what}");
+        for (fk, _) in body.faces() {
+            let s = body.face(fk).unwrap().surface().unwrap();
+            let kind = format!("{s:?}");
+            let kind: String = kind
+                .chars()
+                .take_while(|c| *c != ' ' && *c != '{' && *c != '(')
+                .collect();
+            if kind == "Plane" {
+                continue;
+            }
+            let Ok(lift) = topo::pcurves::Lift::read(&body, body.face(fk).unwrap().record().outer) else {
+                println!("{fk:?} no lift");
+                continue;
+            };
+            println!(
+                "face {fk:?} {kind} rows {} winding {:?}",
+                lift.rows().len(),
+                lift.winding()
+            );
+            for (i, row) in lift.rows().iter().enumerate() {
+                let he = body.get_half_edge(row.half_edge).unwrap();
+                let ek = he.edge;
+                let e = body.get_edge(ek).unwrap();
+                let carrier = body
+                    .get_curve_geom(e.curve)
+                    .unwrap()
+                    .certified()
+                    .map(|g| g.carrier().clone());
+                let held = row.coordinate_line();
+                let (a, b) = row.entry_exit_points();
+                println!(
+                    "  row {i} he {:?} edge {ek:?} plus {} lift {:?} held {:?} bits {:?} entry {:?} exit {:?} joint_point {:?}",
+                    row.half_edge,
+                    row.plus,
+                    row.lift,
+                    held.map(|h| (h.line.axis, h.line.value)),
+                    held.map(|h| h.line.value.to_bits()),
+                    (a.x, a.y),
+                    (b.x, b.y),
+                    {
+                        let j = lift.joint_point(i);
+                        (j.x, j.y)
+                    }
+                );
+                let pv = format!("{:?}", row.image);
+                println!(
+                    "     variant {} carrier {carrier:?}",
+                    &pv[..pv.len().min(160)]
+                );
+            }
+            match lift.runs() {
+                Ok(runs) => {
+                    for r in runs {
+                        println!(
+                            "  run axis {:?} members {:?}",
+                            r.axis,
+                            r.members
+                                .iter()
+                                .map(|(i, h)| (*i, h.line.value))
+                                .collect::<Vec<_>>()
+                        );
+                    }
+                }
+                Err(e) => println!("  runs: {e:?}"),
+            }
+        }
+    }
+}
+
+/// Probe 2 (joint-probes lane): the placed clip line against the meeting
+/// image's own end after `run_on`'s wrap, over cylinder and torus bodies.
+#[test]
+#[ignore = "probe"]
+fn probe_placed_against_joint() {
+    fn bodies<T: Scalar>() -> Vec<(String, Result<Body<T>, String>)> {
+        let mut v: Vec<(String, Result<Body<T>, String>)> = generic_poses()
+            .into_iter()
+            .map(|(w, p)| (format!("three-arc disc, {w}"), posed_arc_disc::<T>(p)))
+            .collect();
+        let ok = |b: topo::AtRestBody<T>| Ok(b.into_body());
+        v.push(("rod".into(), ok(rod::<T>((0.0, 1.0)))));
+        v.push((
+            "round rod phi 0.3".into(),
+            ok(round_rod::<T>(1.0, 1.0, 0.3)),
+        ));
+        v.push(("near full ring".into(), ok(near_full_ring::<T>())));
+        v.push(("ring drum".into(), Ok(ring_drum::<T>(1.0, 1.0))));
+        v.push(("stepped ring".into(), ok(stepped_ring::<T>())));
+        v.push((
+            "stepped drum off the grid".into(),
+            ok(stepped_drum_off_the_grid::<T>()),
+        ));
+        v.push(("half rod on a block".into(), ok(half_rod_on_a_block::<T>())));
+        v.push((
+            "rod on a half rod off the grid".into(),
+            ok(rod_on_a_half_rod_off_the_grid::<T>()),
+        ));
+        v.push(("oblique cut".into(), ok(oblique_cut::<T>())));
+        v.push((
+            "ruling across united 0.3".into(),
+            ok(a_ruling_across_united::<T>(0.3)),
+        ));
+        v
+    }
+    fn run<T: Scalar>(scalar: &str) {
+        for (what, body) in bodies::<T>() {
+            match body {
+                Ok(b) => {
+                    for line in topo::clearance::probe_placed_against_joint(&b) {
+                        if line.contains("Plane") {
+                            continue;
+                        }
+                        println!("[{scalar}] {what}: {line}");
+                    }
+                }
+                Err(e) => println!("[{scalar}] {what}: unbuilt {e}"),
+            }
+        }
+    }
+    run::<f64>("f64");
+    run::<Interval>("Interval");
+}

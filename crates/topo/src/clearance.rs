@@ -7134,13 +7134,66 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                     out.corners = hull.map(|h| h.corners).unwrap_or_default();
                     out.closes = rows.closes_in_chart();
                 }
-                for (row, image) in rows.iter().zip(ends) {
+                let mut lines: Vec<Option<IsoImage>> = rows
+                    .iter()
+                    .map(|row| row.image.placed().and_then(|p| iso_of(p, lift)))
+                    .collect();
+                // PROBE: a run's line is one enclosure of its members'.
+                if injective::jp::on("runs") || injective::jp::logging() {
+                    let way = |i: usize, axis: Axis| {
+                        let ([p, q], k) = (&ends[i], axis.other().index());
+                        let d = [q.x - p.x, q.y - p.y][k];
+                        (rows.rows()[i].plus, certified_lo(d) > 0.0, certified_hi(d) < 0.0)
+                    };
+                    let n = lines.len();
+                    let onward = |i: usize, j: usize| match (&lines[i], &lines[j]) {
+                        (Some(a), Some(b)) if i != j && a.0 == b.0 => {
+                            let ((p, up, dn), (q, uq, dq)) = (way(i, a.0), way(j, b.0));
+                            (up != dn) && (uq != dq) && ((up == p) == (uq == q))
+                        }
+                        _ => false,
+                    };
+                    let mut run: Vec<usize> = (0..n).collect();
+                    for i in 0..n {
+                        let j = (i + 1) % n;
+                        if onward(i, j) {
+                            let (to, from) = (run[i], run[j]);
+                            for r in &mut run {
+                                if *r == from {
+                                    *r = to;
+                                }
+                            }
+                        }
+                    }
+                    let mut hulls: BTreeMap<usize, Interval> = BTreeMap::new();
+                    for i in 0..n {
+                        if let Some(l) = &lines[i] {
+                            hulls
+                                .entry(run[i])
+                                .and_modify(|h| {
+                                    if !injective::jp::same(*h, l.1) {
+                                        injective::jp::note("a run's rows hold two values", injective::jp::gap(*h, l.1));
+                                    }
+                                    *h = geom_core::SpanLocate::enclosure_hull(*h, l.1);
+                                })
+                                .or_insert(l.1);
+                        }
+                    }
+                    if injective::jp::on("runs") {
+                        for i in 0..n {
+                            if let (Some(l), Some(h)) = (&mut lines[i], hulls.get(&run[i])) {
+                                l.1 = *h;
+                            }
+                        }
+                    }
+                }
+                for ((row, image), line) in rows.iter().zip(ends).zip(lines) {
                     let (t0, t1) = row.params();
                     images.insert(
                         row.half_edge,
                         (
                             image,
-                            row.image.placed().and_then(|p| iso_of(p, lift)),
+                            line,
                             row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift),
                         ),
                     );
@@ -7228,6 +7281,139 @@ pub(crate) fn boundary_for_rows<T: Decide + CertifiedBounds>(
     face: FaceKey,
 ) -> Option<Boundary> {
     boundary_of(body, face).map(|(_, b)| b)
+}
+
+/// Probe (joint-probes lane): at each row-meets-column joint of every
+/// face's outer lift, the placed line against the meeting image's own
+/// end after `run_on`'s wrap. One line per joint end; prints nothing.
+#[cfg(any(test, feature = "test-support"))]
+pub fn probe_placed_against_joint<T: Decide + CertifiedBounds>(body: &Body<T>) -> Vec<String> {
+    use core::f64::consts::TAU;
+    let mut out = Vec::new();
+    for (fk, _) in body.faces() {
+        let Some(f) = body.face(fk) else { continue };
+        let Ok(surface) = f.surface() else {
+            continue;
+        };
+        let periodic = [Axis::U, Axis::V].map(|a| injective::periodic(surface, a));
+        let kind = format!("{surface:?}")
+            .chars()
+            .take_while(|c| c.is_alphanumeric())
+            .collect::<String>();
+        let Ok(rows) = crate::pcurves::Lift::read(body, f.record().outer) else {
+            out.push(format!("{fk:?} {kind}: no lift"));
+            continue;
+        };
+        let n = rows.rows().len();
+        let closes = rows.closes_in_chart();
+        let lines: Option<Vec<String>> = certified_lift(|lift: Lift<'_, T>| {
+            let mut lines = Vec::new();
+            for i in 0..n {
+                let j = (i + 1) % n;
+                if j == 0 && !closes {
+                    continue;
+                }
+                let (ri, rj) = (&rows.rows()[i], &rows.rows()[j]);
+                let (Some(ii), Some(ij)) = (ri.image.placed().and_then(|p| iso_of(p, lift)), rj.image.placed().and_then(|p| iso_of(p, lift)))
+                else {
+                    continue;
+                };
+                if ii.0 == ij.0 {
+                    continue;
+                }
+                let pt = |r: &crate::pcurves::LiftedRow<T>, exit: bool| {
+                    let (a, b) = r.entry_exit();
+                    let q = r.image.eval(if exit { b } else { a });
+                    [lift.of(q.x), lift.of(q.y)]
+                };
+                // Row i's exit along the axis row j holds, against row j's line;
+                // row j's entry along the axis row i holds, against row i's line.
+                for (line, own, axis, who) in [
+                    (ij.1, pt(ri, true)[ij.0.index()], ij.0, "exit"),
+                    (ii.1, pt(rj, false)[ii.0.index()], ii.0, "entry"),
+                ] {
+                    let per = periodic[axis.index()];
+                    let mut gap = f64::NEG_INFINITY;
+                    let mut j_holds_p = true;
+                    let mut mismatch = 0usize;
+                    let mut overlap_all = true;
+                    let mut widest = 0.0f64;
+                    let ks: &[f64] = if per { &[-1.0, 0.0, 1.0] } else { &[0.0] };
+                    let ds: &[f64] = if per { &[-0.45, 0.0, 0.45] } else { &[0.0] };
+                    for &k in ks {
+                        for &d in ds {
+                            let c = geom::mid_param(certified_lo(line), certified_hi(line)) + (k + d) * TAU;
+                            let p = if per { injective::wrap(line, c) } else { line };
+                            let mp = geom::mid_param(certified_lo(p), certified_hi(p));
+                            let e = if per { injective::wrap(own, mp) } else { own };
+                            let hull = Interval::from_bounds(
+                                certified_lo(line).min(certified_lo(own)),
+                                certified_hi(line).max(certified_hi(own)),
+                            );
+                            let jw = if per { injective::wrap(hull, mp) } else { hull };
+                            let g = (certified_lo(e) - certified_hi(p)).max(certified_lo(p) - certified_hi(e));
+                            gap = gap.max(g);
+                            overlap_all &= g <= 0.0;
+                            j_holds_p &= certified_lo(jw) <= certified_lo(p) && certified_hi(p) <= certified_hi(jw);
+                            if !(certified_lo(jw) <= certified_lo(p) && certified_hi(p) <= certified_hi(jw)) {
+                                lines.push(format!("    J-miss k {k} d {d} P [{:e}, {:e}] Jw [{:e}, {:e}] hull [{:e}, {:e}]", certified_lo(p), certified_hi(p), certified_lo(jw), certified_hi(jw), certified_lo(hull), certified_hi(hull)));
+                            }
+                            widest = widest.max(certified_hi(p) - certified_lo(p));
+                            let moved_p = mp - geom::mid_param(certified_lo(line), certified_hi(line));
+                            let moved_e = geom::mid_param(certified_lo(e), certified_hi(e))
+                                - geom::mid_param(certified_lo(own), certified_hi(own));
+                            if (moved_p - moved_e).abs() > 1.0 {
+                                mismatch += 1;
+                            }
+                        }
+                    }
+                    lines.push(format!(
+                        "{fk:?} {kind} joint {i}->{j} {who} axis {axis:?} periodic {per} line [{:e}, {:e}] own [{:e}, {:e}] own-line {:e} max_gap {gap:e} overlap_all {overlap_all} J_holds_P {j_holds_p} turn_mismatch {mismatch} widest_P {widest:e}",
+                        certified_lo(line), certified_hi(line), certified_lo(own), certified_hi(own),
+                        geom::mid_param(certified_lo(own), certified_hi(own)) - geom::mid_param(certified_lo(line), certified_hi(line)),
+                    ));
+                }
+            }
+            lines
+        });
+        out.extend(lines.unwrap_or_else(|| vec![format!("{fk:?} {kind}: uncertified")]));
+    }
+    out
+}
+
+/// PROBE (joint-probes lane), not for merging: where `JP_GATE` names a file,
+/// the embedding question of every finished `f64` body, one line each:
+/// thread, faces, verdict, receipt, seconds.
+pub(crate) fn probe_gate(body: &Body<f64>, tol: geom_core::Tol) {
+    let Ok(path) = std::env::var("JP_GATE") else {
+        return;
+    };
+    let (Ok(band), Ok(of)) = (Band::linear(tol), crate::geometric(body, tol)) else {
+        return;
+    };
+    let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
+    let n = faces.len();
+    let started = std::time::Instant::now();
+    let report = embedded(
+        &of,
+        faces,
+        band,
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    let line = format!(
+        "{}\tfaces {n}\t{:?}\t{:?}\t{:.2}\n",
+        std::thread::current().name().unwrap_or("?"),
+        report.verdict,
+        report.receipt,
+        started.elapsed().as_secs_f64()
+    );
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = f.write_all(line.as_bytes());
+    }
 }
 
 /// Each window's rims as the sweep reads them, `side`'s faces read

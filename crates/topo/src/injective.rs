@@ -1225,6 +1225,108 @@ pub(crate) struct Boundary {
     pub(crate) facts: Option<Facts>,
 }
 
+/// PROBE (joint-probes lane), not for merging: `JP` names the switches that
+/// are on, comma separated (`door` is all of them but `spline`, which reads
+/// joints on a spline chart too); `JP_LOG` a file each
+/// event's first occurrence a thread is appended to.
+pub(crate) mod jp {
+    use super::{Interval, certified_hi, certified_lo};
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::sync::OnceLock;
+    pub(crate) fn on(what: &str) -> bool {
+        static ON: OnceLock<Vec<String>> = OnceLock::new();
+        let on = ON.get_or_init(|| {
+            std::env::var("JP")
+                .unwrap_or_default()
+                .split(',')
+                .map(str::to_owned)
+                .collect()
+        });
+        on.iter().any(|x| x == what || (x == "door" && what != "spline"))
+    }
+    fn log() -> Option<&'static str> {
+        static LOG: OnceLock<Option<String>> = OnceLock::new();
+        LOG.get_or_init(|| std::env::var("JP_LOG").ok()).as_deref()
+    }
+    pub(crate) fn logging() -> bool {
+        log().is_some()
+    }
+    thread_local!(static SEEN: RefCell<BTreeMap<&'static str, (u64, f64)>> =
+        const { RefCell::new(BTreeMap::new()) });
+    /// Notes `kind`, of `size`: a line when it is the thread's first or
+    /// twice its largest so far.
+    pub(crate) fn note(kind: &'static str, size: f64) {
+        let Some(path) = log() else { return };
+        let print = SEEN.with(|s| {
+            let mut s = s.borrow_mut();
+            let e = s.entry(kind).or_insert((0, f64::NEG_INFINITY));
+            e.0 += 1;
+            let print = e.0 == 1 || size > 2.0 * e.1.abs() || e.0.is_power_of_two();
+            e.1 = e.1.max(size);
+            print.then_some(*e)
+        });
+        if let Some((n, max)) = print {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = f.write_all(
+                    format!(
+                        "{}\t{kind}\tn {n}\tsize {size:e}\tmax {max:e}\n",
+                        std::thread::current().name().unwrap_or("?")
+                    )
+                    .as_bytes(),
+                );
+            }
+        }
+    }
+    /// How far apart two enclosures are, negative where they meet.
+    pub(crate) fn gap(a: Interval, b: Interval) -> f64 {
+        (certified_lo(a) - certified_hi(b)).max(certified_lo(b) - certified_hi(a))
+    }
+    pub(crate) fn same(a: Interval, b: Interval) -> bool {
+        certified_lo(a) == certified_lo(b) && certified_hi(a) == certified_hi(b)
+    }
+}
+
+/// PROBE: the joints of `edges` by the loops' own order, no key compared.
+fn walk_joints(
+    b: &Boundary,
+    lines: Lines,
+    edges: &[usize],
+    held: Axis,
+) -> Option<Vec<(usize, usize, Interval)>> {
+    let walk = b.walk.as_ref()?;
+    let periodic = lines.periodic[held.other().index()];
+    let end = |i: usize, plus: bool| {
+        let e = b.edges.get(i)?;
+        let ends = line_ends(e, held)?;
+        let up = (forward(e.uses.first()?, e.uses.first()?.iso?)? > 0.0) == plus;
+        Some((ends, up))
+    };
+    let mut out = Vec::new();
+    for rows in walk.loops() {
+        for (&(i, p), &(j, q)) in rows.iter().zip(rows.iter().cycle().skip(1)) {
+            if i == j || !edges.contains(&i) || !edges.contains(&j) {
+                continue;
+            }
+            let (Some((a, up)), Some((c, down))) = (end(i, p), end(j, q)) else {
+                continue;
+            };
+            if up != down {
+                continue;
+            }
+            let (i, j, hi, lo) = if up {
+                (i, j, a[1].1, c[0].1)
+            } else {
+                (j, i, c[1].1, a[0].1)
+            };
+            let lo = if periodic { wrap(lo, mid(hi)) } else { lo };
+            out.push((i, j, hull(hi, lo)));
+        }
+    }
+    Some(out)
+}
+
 pub(crate) mod kept;
 pub(crate) mod near_run;
 
@@ -4548,7 +4650,7 @@ fn turns_toward(x: Interval, near: f64) -> f64 {
 }
 
 /// `x` moved by whole turns to sit nearest `near`.
-fn wrap(x: Interval, near: f64) -> Interval {
+pub(crate) fn wrap(x: Interval, near: f64) -> Interval {
     wrap_by(x, turns_toward(x, near))
 }
 
@@ -8361,9 +8463,17 @@ fn vacuous(
             .filter(|&(s, _, _)| s.axis() != held)
             .map(|(s, at, e)| Clip::line(s, at, vec![e]))
             .collect();
-        touches
+        let read = touches
             && run_on(b, lines, &c, &partners)
+                .is_some_and(|r| covered(axis.of(rect), &r, lines.periodic[axis.index()]));
+        if read
+            && jp::logging()
+            && !line_ranges(b, lines, &c.edges, held)
                 .is_some_and(|r| covered(axis.of(rect), &r, lines.periodic[axis.index()]))
+        {
+            jp::note("run-on decided a vacuous cell", 0.0);
+        }
+        read
     })
 }
 
@@ -8444,8 +8554,13 @@ fn joints(
     edges: &[usize],
     held: Axis,
 ) -> Vec<(usize, usize, Interval)> {
-    if !lines.joined {
+    if !lines.joined && !jp::on("spline") {
         return Vec::new();
+    }
+    if jp::on("runs")
+        && let Some(found) = walk_joints(b, lines, edges, held)
+    {
+        return found;
     }
     let periodic = lines.periodic[held.other().index()];
     let ends: Vec<(usize, [(VertexKey, Interval); 2])> = edges
@@ -8459,6 +8574,12 @@ fn joints(
                 continue;
             }
             let lo = if periodic { wrap(lo, mid(hi)) } else { lo };
+            if jp::logging() {
+                jp::note("joint read", 0.0);
+                if !jp::same(lo, hi) {
+                    jp::note("joint of two readings", jp::gap(lo, hi));
+                }
+            }
             out.push((
                 i,
                 j,
@@ -8593,6 +8714,7 @@ fn reaching_ranges(
     out.extend(
         joints
             .iter()
+            .filter(|_| !jp::on("norange"))
             .filter(|(i, j, _)| run.contains(i) && run.contains(j))
             .map(|&(.., r)| r),
     );
@@ -8701,6 +8823,17 @@ fn sides_are_the_faces(
             let covers = run_on(b, lines, c, merged).is_some_and(|ranges| {
                 covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
             });
+            if jp::logging() {
+                let bare = line_ranges(b, lines, &c.edges, c.side.axis()).is_some_and(|ranges| {
+                    covered(axis.of(rect), &ranges, lines.periodic[axis.index()])
+                });
+                if covers && !bare {
+                    let past = merged.iter().any(|d| d.collapsed.is_some());
+                    jp::note(if past { "run-on decided a side, a collapse beside" } else { "run-on decided a side" }, 0.0);
+                } else if covers {
+                    jp::note("side covered bare", 0.0);
+                }
+            }
             match (covers, on_cell_side(c, cell)) {
                 (true, _) => Some(false),
                 (false, true) => Some(true),
@@ -8780,6 +8913,9 @@ fn run_on(b: &Boundary, lines: Lines, c: &Clip, merged: &[Clip]) -> Option<Vec<I
     let held = c.side.axis();
     let periodic = lines.periodic[held.other().index()];
     let mut out = line_ranges(b, lines, &c.edges, held)?;
+    if jp::on("norun") {
+        return Some(out);
+    }
     // The end `k` of the edge `ei`, run on to `d`'s line's far bound.
     let mut run = |ei: usize, k: usize, d: &Clip| -> Option<()> {
         let e = b.edges.get(ei)?;
@@ -8878,12 +9014,21 @@ fn ends_on_collapse(
                 Axis::U => (h, m),
                 Axis::V => (m, h),
             };
-            held.is_certified()
+            let stands = held.is_certified()
                 && end.is_certified()
                 && (!spline || (iso.held != side.axis() && reaches(end)))
                 && [certified_lo(end), certified_hi(end)]
                     .into_iter()
-                    .all(|m| parallel_at(surface, chart(certified_lo(held), m), point, band))
+                    .all(|m| parallel_at(surface, chart(certified_lo(held), m), point, band));
+            if jp::logging() && e.ends[k] == v {
+                jp::note(if stands { "collapse end at the point" } else { "collapse end off the point" },
+                    jp::gap(end, line));
+            }
+            stands
+                || (jp::on("nocollapse")
+                    && held.is_certified()
+                    && end.is_certified()
+                    && iso.held != side.axis())
         })
     };
     b.edges
@@ -9141,6 +9286,11 @@ fn present_chart_in<'a>(
             let edges: Vec<usize> = on.iter().flat_map(|c| c.edges.iter().copied()).collect();
             let joints = joints(b, lines, &edges, side.axis());
             let run = run_through(&joints, first.edges[0]);
+            if jp::logging() {
+                let one = edges.iter().all(|e| run.contains(e));
+                jp::note(if one { "merge: apart, one run" } else { "merge: apart, two lines" },
+                    common_lo - common_hi);
+            }
             if !edges.iter().all(|e| run.contains(e)) {
                 return Err(Unpresented::Local(None));
             }
@@ -15392,7 +15542,12 @@ fn one_vertex(gap: Interval, band: Band) -> bool {
 /// bounds it
 /// (`work/embed/a-corners-vertex-gap-past-its-rectangles-side-is-read-with-the-rectangles-partials.md`).
 fn on_vertex(a: [Interval; 2], b: [Interval; 2], (fu, fv, _): RectJet, band: Band) -> bool {
-    one_vertex((fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm(), band)
+    let gap = (fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm();
+    let one = one_vertex(gap, band);
+    if jp::logging() {
+        jp::note(if one { "on_vertex yes" } else { "on_vertex no" }, certified_hi(gap));
+    }
+    one || jp::on("noonvertex")
 }
 
 /// **The corner's other edge bends onto the face's side, read at order
