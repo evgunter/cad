@@ -117,6 +117,19 @@ impl Surface<Interval> {
                     dvv: zero,
                 }
             }
+            Surface::EllipticCylinder { frame, section } => {
+                let along = (
+                    n.dot(frame.u_ref()) * section.semi_u(),
+                    n.dot(frame.v_ref()) * section.semi_v(),
+                );
+                JetAlong {
+                    du: harmonic(along.1, -along.0)?,
+                    dv: n.dot(frame.axis()),
+                    duu: -harmonic(along.0, along.1)?,
+                    duv: zero,
+                    dvv: zero,
+                }
+            }
             Surface::Cone { frame, half_angle } => {
                 let (r, t, z) = legs(frame)?;
                 let (s_a, c_a) = half_angle.sin_cos();
@@ -226,6 +239,13 @@ mod tests {
                     ring: RingTorus::fixture(1.3, 0.4, tol),
                 },
                 (0.0, TAU),
+            ),
+            (
+                Surface::EllipticCylinder {
+                    frame,
+                    section: crate::SectionAxes::fixture(0.8, 1.7, tol),
+                },
+                (-1.5, 1.5),
             ),
             (
                 Surface::Spheroid {

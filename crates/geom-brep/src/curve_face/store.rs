@@ -533,6 +533,7 @@ where
             | Door::SpiricPlane
             | Door::Spiric
             | Door::Sheet
+            | Door::EllipticCylinder
             | Door::Spheroid => Err(StoreRefusal::Desync),
         }
     }

@@ -202,7 +202,8 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 arc(center + r * major_radius, r, axis, minor_radius, a, span)
             }
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {

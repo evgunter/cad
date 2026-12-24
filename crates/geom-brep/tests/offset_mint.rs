@@ -170,7 +170,8 @@ fn signed_dist(s: &Surface<f64>, q: Point3<f64>) -> f64 {
             torus_dist(center, axis, major_radius, minor_radius, q)
         }
         // No closed-form distance for a spheroid, a spline or its offset.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => f64::NAN,
@@ -242,7 +243,8 @@ fn bits(s: &Surface<f64>) -> Vec<u64> {
             out.push(minor_radius.to_bits());
             v(&mut out, u_ref);
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {

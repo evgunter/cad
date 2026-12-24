@@ -420,6 +420,7 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
         | geom::Surface::Sphere { .. }
         | geom::Surface::Torus { .. } => true,
         geom::Surface::Plane { .. }
+        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)

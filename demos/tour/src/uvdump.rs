@@ -245,6 +245,7 @@ fn chart_of(surface: &Surface<f64>) -> (&'static str, bool) {
         Surface::Cylinder { .. } => ("cylinder", true),
         Surface::Cone { .. } => ("cone", true),
         Surface::Sphere { .. } => ("sphere", true),
+        Surface::EllipticCylinder { .. } => ("elliptic cylinder", true),
         Surface::Spheroid { .. } => ("spheroid", true),
         Surface::Torus { .. } => ("torus", true),
         Surface::Spindle { .. } => ("spindle", true),

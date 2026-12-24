@@ -464,9 +464,10 @@ pub fn boundary_material_sign_holding<T: Decide>(
         }
         // As `curved_face_loops`: no closed form for a spline or for an
         // offset description over one.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            Err(PropsError::Unimplemented)
-        }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
 
@@ -673,9 +674,10 @@ pub fn iso_rectangle_sides<T: Decide>(
         }
         // As `curved_face`: no rim inventory for a spline or for an
         // offset description over one.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            Err(PropsError::Unimplemented)
-        }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
 
@@ -774,6 +776,7 @@ impl<T: Real> IsoChart<T> {
                 }))
             }
             Surface::Plane { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,
@@ -1208,9 +1211,10 @@ pub fn require_one_chart_branch<T: Decide>(
         // A sheet's singular points end its `v` window, so no edge on
         // the sheet holds one inside its span.
         Surface::Torus { .. } | Surface::Spindle { .. } => Ok(()),
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            Err(PropsError::Unimplemented)
-        }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
 
@@ -2545,9 +2549,10 @@ pub fn curved_face_holding<T: Decide>(
         // a spline has no entry and neither does an offset description
         // over one. `Approx` refuses here rather than answer as its
         // fitted kind would.
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            Err(PropsError::Unimplemented)
-        }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Err(PropsError::Unimplemented),
     }
 }
 
@@ -2677,7 +2682,10 @@ pub fn closed_surface<T: Real>(
                 minor: minor_radius,
             })
         }
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => None,
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Cone { .. } => None,
         // A spheroid is closed, and its measures are not built.
         Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
             return Err(PropsError::Unimplemented);

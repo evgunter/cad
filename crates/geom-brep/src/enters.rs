@@ -832,7 +832,7 @@ pub enum WallBendError {
 /// The sum is a certificate only where the principal curvatures cannot
 /// disagree in sign, so the kinds are matched rather than assumed:
 /// - `Plane`: no curvature, [`WallBend::Flat`].
-/// - `Cylinder`, `Cone`: developable — the curvature along the ruling
+/// - `Cylinder`, `EllipticCylinder`, `Cone`: developable — the curvature along the ruling
 ///   is structurally zero, so the sum IS the one bend.
 /// - `Sphere`: umbilic, both curvatures equal.
 /// - `Torus`, `Spindle`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
@@ -863,7 +863,10 @@ pub fn bends_into_material<T: Decide>(
 ) -> Result<WallBend, WallBendError> {
     match surface.kind() {
         geom::SurfaceKind::Plane => return Ok(WallBend::Flat),
-        geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone | geom::SurfaceKind::Sphere => {}
+        geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Sphere => {}
         kind @ (geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs

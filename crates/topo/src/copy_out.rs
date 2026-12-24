@@ -443,6 +443,7 @@ fn payload_of<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<usize> {
         | geom::Surface::Cylinder { .. }
         | geom::Surface::Cone { .. }
         | geom::Surface::Sphere { .. }
+        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Torus { .. }
         | geom::Surface::Spindle { .. } => None,

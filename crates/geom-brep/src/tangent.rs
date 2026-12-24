@@ -202,8 +202,9 @@ impl<T: geom_core::Decide> TangentSpanBounds<T> {
 /// a new surface row (the cone row below) cost nothing downstream.
 ///
 /// Two arms, both closed-form:
-/// - **`Line` carriers on `Plane`/`Cylinder`/`Sphere` pairs** — the
-///   class the C5 table's tangent arms mint (M5 PR 9), unchanged.
+/// - **`Line` carriers on `Plane`/`Cylinder`/`EllipticCylinder`/`Sphere`
+///   pairs** — the class the C5 table's tangent arms mint: on a cylinder
+///   of either kind, a ruling.
 /// - **`Circle` carriers on `Plane`/`Cylinder`/`Sphere`/`Torus`/`Cone`
 ///   pairs** — the class the fillet trimlines mint: the corner ball's
 ///   contact circles with its edge cylinders, and every rim blend's
@@ -251,13 +252,25 @@ pub fn tangent_certificate_lane<T: Real>(
     let straight = |s: &Surface<T>| {
         matches!(
             s,
-            Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Sphere { .. }
+            Surface::Plane { .. }
+                | Surface::Cylinder { .. }
+                | Surface::EllipticCylinder { .. }
+                | Surface::Sphere { .. }
         )
     };
     // A spindle sheet is left out: no door mints a tangent edge on one,
-    // its pair sections being `intersect::route`'s no-lane row.
-    let round =
-        |s: &Surface<T>| straight(s) || matches!(s, Surface::Torus { .. } | Surface::Cone { .. });
+    // its pair sections being `intersect::route`'s no-lane row. So is an
+    // elliptic cylinder, which turns about no axis.
+    let round = |s: &Surface<T>| {
+        matches!(
+            s,
+            Surface::Plane { .. }
+                | Surface::Cylinder { .. }
+                | Surface::Sphere { .. }
+                | Surface::Torus { .. }
+                | Surface::Cone { .. }
+        )
+    };
     match carrier {
         Curve3::Line(_) => straight(s1) && straight(s2),
         Curve3::Circle(..) => round(s1) && round(s2),
@@ -331,6 +344,22 @@ pub(crate) fn tangent_step_bounds<T: Real>(
                 // map or moves ρ: a ruling (the C5 tangent-arm mint)
                 // has exactly zero drift, and the bound says so.
                 Some(eight * d_perp2.max(T::zero()).sqrt() / radius.get().powi(2))
+            }
+            // The circular accounting at the section's sharpest radius,
+            // and the section's own bend changing along it:
+            // `κ = ab/g³`, `g² = a²sin²u + b²cos²u`, so
+            // `|dκ/ds| = 3ab|a² − b²||sin u cos u|/g⁶`, at most
+            // `(3/2)·ab|a² − b²|/m⁶` with `m` the shorter semi-axis, taken
+            // twice for a point beside the wall. A ruling has none.
+            Surface::EllipticCylinder { frame, section } => {
+                let axis = frame.axis();
+                let d_ax = dir.get().dot(axis);
+                let across = (dir.get().norm_squared() - d_ax.powi(2))
+                    .max(T::zero())
+                    .sqrt();
+                let (m, far) = (section.least(), section.greatest());
+                let bending = T::from_f64(3.0) * far * (far - m) * (far + m) / m.powi(5);
+                Some(across * (eight / section.sharpest().powi(2) + bending))
             }
             // No closed second-fundamental-form bound for a spline
             // stand-in, so no tangent span bound — `Approx` declines
@@ -474,7 +503,8 @@ fn circle_span_bounds<T: Real>(
             }
             // No closed form for the spline stand-in or the description
             // behind it.
-            Surface::Spheroid { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => None,

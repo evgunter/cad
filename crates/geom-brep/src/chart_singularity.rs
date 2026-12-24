@@ -309,10 +309,13 @@ pub fn sphere_poles<T: Real>(axis: geom::Line<T>, radius: T) -> [(Singularity, P
 /// spheroid's two poles, north first ([`sphere_poles`]), a cone's apex, and a spindle sheet's
 /// two apexes ([`sheet_apexes`]), from the chart's own frame; a spline
 /// net's collapsed sides ([`collapsed_sides`]), an `Approx` read through
-/// its fitted net; none for a plane, a cylinder or a ring torus.
+/// its fitted net; none for a plane, a cylinder of either kind or a ring torus.
 pub fn singular_points<T: Real>(surface: &Surface<T>) -> Vec<(Singularity, Point3<T>)> {
     match surface {
-        Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => Vec::new(),
+        Surface::Plane { .. }
+        | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Torus { .. } => Vec::new(),
         Surface::Sphere { .. }
         | Surface::Spheroid { .. }
         | Surface::Cone { .. }
@@ -339,7 +342,10 @@ fn analytic_points<T: Real>(chart: &ChartInverse<T>) -> Vec<(Singularity, Point3
         ChartArm::Spheroid { polar, .. } => sphere_poles(axis, polar).to_vec(),
         ChartArm::Cone { .. } => vec![(Singularity::Apex, axis.origin)],
         ChartArm::Spindle { major, minor } => sheet_apexes(axis, major, minor).to_vec(),
-        ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => Vec::new(),
+        ChartArm::Plane
+        | ChartArm::Cylinder { .. }
+        | ChartArm::EllipticCylinder { .. }
+        | ChartArm::Torus { .. } => Vec::new(),
     }
 }
 
@@ -1485,9 +1491,10 @@ impl<T: Decide> Shape<T> {
             ChartArm::Cone { half_angle } => ShapeKind::Cone(half_angle.sin(), half_angle.cos()),
             ChartArm::Spindle { major, minor } => ShapeKind::Sheet(major, minor),
             ChartArm::Spheroid { .. } => return None,
-            ChartArm::Plane | ChartArm::Cylinder { .. } | ChartArm::Torus { .. } => {
-                ShapeKind::Other
-            }
+            ChartArm::Plane
+            | ChartArm::Cylinder { .. }
+            | ChartArm::EllipticCylinder { .. }
+            | ChartArm::Torus { .. } => ShapeKind::Other,
         };
         Some(Self {
             axis: chart.frame().axis_line(),

@@ -1234,7 +1234,8 @@ fn implicit_turn<T: Decide>(
             let apart = w.norm() - length - off / c_a;
             Some(c_a * length / apart.max(T::zero()))
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => None,

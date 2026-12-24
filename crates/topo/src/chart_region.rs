@@ -3075,6 +3075,8 @@ fn certified_arms<T: Decide + Bounds>(
         Surface::Plane { .. } => (T::one(), T::one()),
         // Azimuth radians lever by exactly r everywhere; v is metres.
         Surface::Cylinder { radius, .. } => (radius.get(), T::one()),
+        // The eccentric anomaly levers by at least the shorter semi-axis.
+        Surface::EllipticCylinder { section, .. } => (section.least(), T::one()),
         Surface::Sphere { radius, .. } => {
             let v_abs = v_lo.abs().max(v_hi.abs());
             // **`cos` is monotone only on `[0, π/2]`, and the window

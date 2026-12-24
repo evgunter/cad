@@ -100,7 +100,8 @@ impl<T: Real> Meridian<T> {
     /// revolution, and for a sphere, whose distance is a function of the
     /// distance from its centre and is read there, about no axis
     /// ([`Surface::level_over`]). `None` for a spheroid: a point's distance
-    /// to an ellipse is a quartic's root, and no lane reads it.
+    /// to an ellipse is a quartic's root, and no lane reads it. An elliptic
+    /// cylinder is no surface of revolution.
     #[must_use]
     pub fn of(surface: &Surface<T>) -> Option<Self> {
         match surface {
@@ -120,6 +121,7 @@ impl<T: Real> Meridian<T> {
                 Some(Self::Lines { sin, cos })
             }
             Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Plane { .. }
             | Surface::Nurbs(_)

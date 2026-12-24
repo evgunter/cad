@@ -253,6 +253,7 @@ fn chart_map(s: &Surface<f64>, (u, v): (f64, f64)) -> (f64, f64) {
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => (-u, v),
@@ -275,6 +276,7 @@ fn chart_gap(s: &Surface<f64>, p: (f64, f64), q: (f64, f64)) -> f64 {
             Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Spindle { .. } => unwound(du).hypot(dv),
             Surface::Torus { .. } => unwound(du).hypot(unwound(dv)),

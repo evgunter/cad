@@ -96,6 +96,7 @@ pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
         // A point's distance from a spheroid is a quartic's root, and
         // neither it nor the reach is written yet.
         geom::Surface::Cone { .. }
+        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
@@ -142,6 +143,7 @@ pub fn distance<T: Real>(
             read(n, (q - frame.origin()).dot(n))
         }
         geom::Surface::Cone { .. }
+        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)

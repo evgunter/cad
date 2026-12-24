@@ -1344,6 +1344,7 @@ fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point
     match *chart.surface() {
         Surface::Cylinder { radius, .. } => Some(radius.get()),
         Surface::Sphere { frame, .. }
+        | Surface::EllipticCylinder { frame, .. }
         | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {

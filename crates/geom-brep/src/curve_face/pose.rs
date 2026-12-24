@@ -416,7 +416,9 @@ pub fn pose<T: ScalarLanes>(
                 Ok(Pose::Isolated(Form(Formed::LinePatch)))
             }
             Door::SplineFace => Err(PoseRefusal::Unbuilt(CONIC_OR_SPLINE_ON_A_SPLINE_FACE).into()),
-            Door::Spiric | Door::Sheet | Door::Spheroid => Err(PoseRefusal::Unbuilt(way).into()),
+            Door::Spiric | Door::Sheet | Door::EllipticCylinder | Door::Spheroid => {
+                Err(PoseRefusal::Unbuilt(way).into())
+            }
         }
     } else {
         Err(PoseRefusal::Unbuilt(way).into())
@@ -1427,6 +1429,11 @@ fn line<T: ScalarLanes>(
                 band,
             )
         }
+        geom::Surface::EllipticCylinder { frame, section } => {
+            line_elliptic_read(line, (&frame, section), span.params(), band)
+                .map_err(PoseRefusal::in_band(PoseRung::AxisParallel))?
+                .pose(span, on, surface, band)
+        }
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             line_sphere(span, on, line, (center, radius.get()), surface, band)
@@ -1602,6 +1609,25 @@ pub(super) fn line_wall_read<T: Decide>(
     // (`Real::meet_readings`) it reads a turned parallel line's drift as
     // zero at a fine band where that one does not.
     let speed = d.get().cross(wall.dir.get()).norm();
+    line_ruled_read((at_mid, speed), run, band, || {
+        let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
+        discriminant(&centred, (dp.norm_squared(), radius), band)
+    })
+}
+
+/// **The axis-parallel rung on a ruled wall**: a line whose signed
+/// distance from it is `at_mid` at the middle of its `run` and which
+/// leaves the rulings' direction at `speed`, then the `disc`riminant.
+///
+/// # Errors
+///
+/// As [`line_wall_read`].
+fn line_ruled_read<T: Decide>(
+    (at_mid, speed): (T, T),
+    run: T,
+    band: Band,
+    disc: impl FnOnce() -> LineQuadric<T>,
+) -> Result<LineQuadric<T>, Indeterminate> {
     let half_drift = speed * run / T::from_f64(2.0);
     match axis_drift(Margin::metered(run, geom_core::InfSpeed::new(speed)), band) {
         Ok(true) => return Ok(LineQuadric::Parallel { at_mid, half_drift }),
@@ -1618,8 +1644,51 @@ pub(super) fn line_wall_read<T: Decide>(
             };
         }
     }
-    let centred = super::line_quadric::wall_quadratic(line, (wall, radius), clamp);
-    Ok(discriminant(&centred, (dp.norm_squared(), radius), band))
+    Ok(disc())
+}
+
+/// **[`line_wall_read`] on an elliptic cylinder's wall**, its quadratic
+/// read about the line's deepest point held to the run.
+///
+/// Every line across the axis has two parallel tangents of the section,
+/// `h` from the axis, `h` the section's support along the line's normal
+/// ([`super::line_quadric::elliptic_quadratic`]). The wall pulled back to
+/// the circular cylinder of radius `h` keeps the line's roots and, along
+/// that normal, its distances: `h` less the line's distance from the axis
+/// is the depth the line reaches inside its tangent. So the circular
+/// wall's margins read here in metres with `h` for the radius.
+///
+/// The mid-run distance of the axis-parallel rung is a floor on the
+/// distance and that distance to first order beside the wall, so a line
+/// read apart is, and one read on the wall goes to the within-band reader.
+///
+/// # Errors
+///
+/// As [`line_wall_read`].
+pub(super) fn line_elliptic_read<T: Decide>(
+    line: geom::Line<T>,
+    (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
+    (t0, t1): (T, T),
+    band: Band,
+) -> Result<LineQuadric<T>, Indeterminate> {
+    let at = line.at(geom::mid_param(t0, t1));
+    let floor = crate::implicit::elliptic_distance_floor(*frame, section, at);
+    let outside = crate::implicit_residual(
+        &geom::Surface::EllipticCylinder {
+            frame: *frame,
+            section,
+        },
+        at,
+    );
+    // Inside, the floor negated: a line parallel to the axis meets no wall
+    // it stands inside of, so only the magnitude is the rung's.
+    let at_mid = outside.select_le_zero(T::zero() - floor, floor);
+    let speed = line.dir.get().cross(frame.axis()).norm();
+    line_ruled_read((at_mid, speed), (t1 - t0).abs(), band, || {
+        let (centred, support) =
+            super::line_quadric::elliptic_quadratic(line, (frame, section), (t0, t1));
+        discriminant(&centred, (centred.coeffs[0], support), band)
+    })
 }
 
 /// **A line against a sphere**: the discriminant alone ([`discriminant`]):

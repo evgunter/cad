@@ -109,6 +109,17 @@ pub fn analytic_surfaces() -> Vec<(SurfaceKind, AnalyticKind<Surface<f64>>)> {
                             },
                             scalars: 10,
                         },
+                        SurfaceKind::EllipticCylinder => AnalyticKind {
+                            build: |x, tol| Surface::EllipticCylinder {
+                                frame: crate::Frame::new(
+                                    pt(&x[0..3]),
+                                    dir(&x[3..6]),
+                                    dir(&x[8..11]),
+                                ),
+                                section: crate::SectionAxes::fixture(x[6], x[7], tol),
+                            },
+                            scalars: 11,
+                        },
                         SurfaceKind::Cone => AnalyticKind {
                             build: |x, _tol| Surface::Cone {
                                 frame: crate::Frame::new(

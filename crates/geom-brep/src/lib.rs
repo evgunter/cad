@@ -77,6 +77,7 @@ pub mod dihedral_side;
 pub mod edge_crossing;
 pub mod edge_nurbs;
 pub mod edge_wedge;
+pub mod elliptic_wall;
 pub mod enters;
 #[cfg(test)]
 mod exact_dyadic;
@@ -237,6 +238,7 @@ pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
     edge_wedge_over_as, rim_routing_wedge,
 };
+pub use elliptic_wall::{PlaneEllipticSection, plane_elliptic_section};
 pub use enters::EntersRead;
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,

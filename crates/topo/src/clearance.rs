@@ -6282,6 +6282,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             });
             superset(u, v)
         }
+        Surface::EllipticCylinder { .. } => {
+            return unsupported("an elliptic cylinder face, which no clearance reading takes yet");
+        }
         Surface::Spheroid { .. } => {
             return unsupported("a spheroid face, which no clearance reading takes yet");
         }

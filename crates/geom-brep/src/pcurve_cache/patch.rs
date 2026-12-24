@@ -114,7 +114,10 @@ impl PatchClass {
                 Some(Self::Enclosed)
             }
             // A spheroid's enclosing patch is not built.
-            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
         }
     }
 }
@@ -511,6 +514,7 @@ fn enclosed(
             (ka, kb, controls)
         }
         Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => {

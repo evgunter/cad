@@ -272,7 +272,7 @@ pub(crate) fn route_of(
 ) -> (Result<Route, TessellateError>, Option<Detached>) {
     match *surface {
         Surface::Plane { .. } => (Ok(Route::Planar), None),
-        Surface::Spheroid { .. } => (
+        Surface::EllipticCylinder { .. } | Surface::Spheroid { .. } => (
             Err(TessellateError::UnsupportedSurface {
                 face: fk,
                 kind: surface.kind(),

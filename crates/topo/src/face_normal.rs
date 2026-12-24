@@ -289,7 +289,8 @@ pub(crate) fn carrier_desc_on<T: Decide>(
                 outward: outward.same_sense(),
             })
         }
-        geom::Surface::Spheroid { .. }
+        geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => None,
@@ -519,6 +520,20 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 }),
             }
         }
+        geom::Surface::EllipticCylinder { .. } => {
+            // Its form's level sets are not its parallel surfaces, so the
+            // gradient is the normal on the wall alone: the elevation is
+            // read as itself, a distance to first order.
+            let elevation = geom_brep::implicit_residual(surface, p);
+            match decide(FaceNormalRead::OnChart, Margin::of(elevation), band) {
+                Ok(Sign::Zero) => Ok(Ok(surface_outward_normal(surface, p, f.sense()))),
+                Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
+                Err(diag) => Err(NormalAtError::Escalated {
+                    decision: NormalDecision::OnSurface,
+                    diag: diag.erased(),
+                }),
+            }
+        }
         geom::Surface::Cone {
             frame, half_angle, ..
         } => {
@@ -677,9 +692,11 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             let core = center + radial * (major_radius / radial.norm());
             clear(Margin::norm3(p - core))?;
         }
-        // Off a spheroid, its implicit gradient is not the normal at the
-        // foot: its level sets are not its parallel surfaces.
-        geom::Surface::Spheroid { .. }
+        // Off a spheroid or an elliptic cylinder, its implicit gradient is
+        // not the normal at the foot: its level sets are not its parallel
+        // surfaces.
+        geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => {

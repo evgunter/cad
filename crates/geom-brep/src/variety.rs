@@ -87,7 +87,8 @@ impl<'s, T: Decide> Variety<'s, T> {
             | Surface::Cylinder { .. }
             | Surface::Sphere { .. }
             | Surface::Cone { .. } => Some(Self { carrier }),
-            Surface::Spheroid { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)

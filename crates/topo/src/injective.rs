@@ -2107,7 +2107,8 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
 /// # Errors
 ///
 /// A free-form carrier, which no kind makes injective: its own pairs go
-/// to the monotone arm. A spheroid, whose readings are not built.
+/// to the monotone arm. A spheroid or an elliptic cylinder, whose
+/// readings are not built.
 pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), EngineRefusal> {
     match surface {
         Surface::Plane { .. }
@@ -2116,6 +2117,11 @@ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), 
         | Surface::Sphere { .. }
         | Surface::Torus { .. }
         | Surface::Spindle { .. } => Ok(()),
+        Surface::EllipticCylinder { .. } => Err(EngineRefusal::Unsupported {
+            carrier: "an elliptic cylinder face, which no reading takes yet",
+            face,
+            side: Which::First,
+        }),
         Surface::Spheroid { .. } => Err(EngineRefusal::Unsupported {
             carrier: "a spheroid face, which no reading takes yet",
             face,
@@ -4026,13 +4032,14 @@ fn overlap(a: Point3<Interval>, b: Point3<Interval>) -> bool {
 // these) and the presentations read the same table and the same turn.
 
 /// **Whether a chart axis is periodic**: the azimuth of a cylinder, cone,
-/// sphere, spheroid or spindle sheet, and a torus's both angles; no axis
+/// sphere, spheroid, elliptic cylinder or spindle sheet, and a torus's both angles; no axis
 /// of a plane or a free-form chart.
 pub(crate) fn periodic<T: Real>(surface: &Surface<T>, axis: Axis) -> bool {
     match surface {
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => axis == Axis::U,
         Surface::Torus { .. } => true,
@@ -5794,9 +5801,9 @@ fn present<'a: 'h, 'h>(
         Surface::Cylinder { .. }
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
-        // [`crate::clearance`]'s `window_of` refuses a spheroid, so none
-        // is presented.
-        | Surface::Spheroid { .. }
+        // [`crate::clearance`]'s `window_of` refuses a spheroid and an
+        // elliptic cylinder, so neither is presented.
+        | Surface::EllipticCylinder { .. } | Surface::Spheroid { .. }
         // One arm for the quadrics, though only a sphere has poses
         // ([`poses_of`] finds none on any other kind, and
         // [`present_posed`] answers `None`): the stored chart's reading
@@ -7218,6 +7225,7 @@ fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Torus { .. }
         | Surface::Nurbs(_)
@@ -7459,6 +7467,7 @@ fn singular_ends(
         Surface::Approx(ref a) => spline_ends(a.fit(), held),
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Cone { .. }
         | Surface::Torus { .. } => Some(Vec::new()),
     }
@@ -12650,6 +12659,7 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
         }
         Surface::Plane { .. }
         | Surface::Cylinder { .. }
+        | Surface::EllipticCylinder { .. }
         | Surface::Torus { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => true,
@@ -22142,7 +22152,8 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 /// by the surface's kind and the axis alone, whatever the constant. A
 /// torus's, a spindle sheet's and a sphere's both families, a cylinder's,
 /// a cone's and a spheroid's parallels. A spheroid's meridians are
-/// ellipses. A plane's, a spline's and a fitted surface's
+/// ellipses, as an elliptic cylinder's sections are, and its rulings are
+/// lines. A plane's, a spline's and a fitted surface's
 /// are not.
 ///
 /// **The one list of these kinds.** [`iso_circle`] asks this before it
@@ -22155,7 +22166,10 @@ fn iso_is_circle(surface: &Surface<Interval>, held: Axis) -> bool {
         Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Spheroid { .. } => {
             held == Axis::V
         }
-        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => false,
+        Surface::Plane { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => false,
     }
 }
 
@@ -23259,7 +23273,8 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         // apple sheet alone and is negative on both sides of the lemon
         // sheet, so a face on the lemon would be read inside it.
         // A spheroid's form is not enclosed yet.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => return None,

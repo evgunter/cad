@@ -190,7 +190,8 @@ impl ImplicitForm {
             SurfaceKind::Cone => Some("cone"),
             SurfaceKind::Sphere => Some("sphere"),
             SurfaceKind::Torus => Some("torus"),
-            SurfaceKind::Spheroid
+            SurfaceKind::EllipticCylinder
+            | SurfaceKind::Spheroid
             | SurfaceKind::Spindle
             | SurfaceKind::Nurbs
             | SurfaceKind::Approx => None,

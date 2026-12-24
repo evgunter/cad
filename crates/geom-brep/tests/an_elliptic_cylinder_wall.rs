@@ -1,0 +1,468 @@
+//! **What geom-brep reads of an elliptic cylinder's wall**, each against a
+//! closed form: its chart images, its edges' certificates, a line's
+//! crossings of it and what a plane cuts from it; and the doors that
+//! refuse it as not built.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::shared::tol::{band, eps};
+use core::f64::consts::{PI, TAU};
+use geom::{Curve3, CurveKind, SectionAxes, Surface, SurfaceKind};
+use geom_brep::curve_face::{MeetingKind, cross};
+use geom_brep::{
+    AnalyticRung3Refusal, DihedralClass, EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec,
+    OffsetError, PcurveCache, PcurveCertifyError, PlaneEllipticSection, Reach, ReachBounds,
+    SurfacePair, chart_pcurve_over, plane_elliptic_section,
+};
+use geom_core::test_support::fixture_lever;
+use geom_core::{Decide, NOT_YET_ENDING, Point3, Real, Tol, Vec3};
+
+/// `(a, b)`: each axis the longer, one far from round, and one past the
+/// band of round by as little as the door stores.
+fn sections() -> [(f64, f64); 4] {
+    [
+        (2.0, 1.25),
+        (0.75, 2.0),
+        (3.0, 0.25),
+        (1.5, 1.5 + 12.0 * eps()),
+    ]
+}
+
+/// The exactly orthonormal frame over thirds.
+fn frame<T: Real>() -> geom::Frame<T> {
+    let v = |x: f64, y: f64, z: f64| {
+        let third = |k: f64| T::from_f64(k) / T::from_f64(3.0);
+        Vec3::new(third(x), third(y), third(z))
+    };
+    geom::Frame::new(
+        Point3::new(T::from_f64(-0.5), T::from_f64(4.0), T::from_f64(1.25)),
+        v(2.0, 2.0, 1.0),
+        v(1.0, -2.0, 2.0),
+    )
+}
+
+fn wall<T: Real>(a: f64, b: f64) -> Surface<T> {
+    Surface::EllipticCylinder {
+        frame: frame(),
+        section: SectionAxes::fixture_at(a, b, Tol::witness()),
+    }
+}
+
+/// The plane through the wall's axis at the height `h`, its normal at the
+/// angle `lean` from the axis, toward the direction `turn` round it.
+fn plane(h: f64, lean: f64, turn: f64) -> Surface<f64> {
+    let f = frame::<f64>();
+    let out = f.u_ref() * turn.cos() + f.v_ref() * turn.sin();
+    let across = f.v_ref() * turn.cos() - f.u_ref() * turn.sin();
+    Surface::Plane {
+        frame: geom::Frame::new(
+            f.origin() + f.axis() * h,
+            f.axis() * lean.cos() + out * lean.sin(),
+            across,
+        ),
+    }
+}
+
+fn cut(plane: &Surface<f64>, wall: &Surface<f64>) -> PlaneEllipticSection<f64> {
+    plane_elliptic_section(plane, wall, &Reach::fixture(frame().origin(), 5.0), band())
+        .expect("a section away from the band")
+}
+
+/// The section's conic, whichever kind.
+fn conic(section: PlaneEllipticSection<f64>) -> Curve3<f64> {
+    match section {
+        PlaneEllipticSection::Ellipse(c) | PlaneEllipticSection::Circle(c) => c,
+        other => panic!("a tilted plane cuts a closed section, got {other:?}"),
+    }
+}
+
+fn ruling(s: &Surface<f64>, u: f64) -> Curve3<f64> {
+    Curve3::line(s.eval(u, 0.3), frame().axis_unit())
+}
+
+/// How far `p` is from the wall and the plane, by their own forms.
+fn off(p: Point3<f64>, on: [&Surface<f64>; 2]) -> f64 {
+    on.map(|s| geom_brep::implicit_residual(s, p).abs())
+        .into_iter()
+        .fold(0.0, f64::max)
+}
+
+/// **A tilted plane cuts one closed conic, on both surfaces all round and
+/// with the section's area**: the wall's area `πab` over the cosine of
+/// the lean, which no wrong pair of semi-axes on the locus keeps. A square
+/// cut is the wall's own section.
+///
+/// Mutants: the conjugate pair stored as the principal one; the lean's
+/// cosine dropped from either semi-axis.
+#[test]
+fn a_tilted_plane_cuts_the_section_ellipse() {
+    for (a, b) in sections() {
+        let w = wall::<f64>(a, b);
+        for (lean, turn) in [
+            (0.0, 0.0),
+            (0.3, 0.0),
+            (0.7, 1.1),
+            (1.2, PI / 2.0),
+            (0.4, -2.0),
+        ] {
+            let p = plane(0.8, lean, turn);
+            let c = conic(cut(&p, &w));
+            let far = (0..32)
+                .map(|i| off(c.eval(f64::from(i) * TAU / 32.0), [&p, &w]))
+                .fold(0.0, f64::max);
+            // A nearly round section may be stood in for by a circle.
+            assert!(
+                far <= 0.5 * eps() + 1e-12,
+                "({a}, {b}) at ({lean}, {turn}): off {far:e}"
+            );
+            let (x, y) = c.conic().expect("a conic").semi_axes();
+            let want = a * b / lean.cos();
+            assert!(
+                (x * y / want - 1.0).abs() < 1e-8,
+                "{} against {want}",
+                x * y
+            );
+        }
+    }
+}
+
+/// **A lean that rounds the section cuts a circle**: on a wall of
+/// semi-axes `r` and `r·cos θ`, the plane leaned by `θ` the way the
+/// shorter one runs cuts the circle of radius `r`. That is the outline a
+/// slanted extrusion of a circular arc sweeps its wall from.
+#[test]
+fn the_outline_a_slanted_extrusion_sweeps_is_a_circle() {
+    let (r, lean) = (2.0, 0.6_f64);
+    let w = wall::<f64>(r, r * lean.cos());
+    let PlaneEllipticSection::Circle(Curve3::Circle(c)) = cut(&plane(0.8, lean, PI / 2.0), &w)
+    else {
+        panic!("a circular section")
+    };
+    assert!((c.radius() - r).abs() < 1e-14);
+    // Leaned a hair further it is an ellipse, and nothing refuses between.
+    for more in [1.0, 3.0, 30.0, 1e6] {
+        let p = plane(0.8, lean + more * eps(), PI / 2.0);
+        let c = conic(cut(&p, &w));
+        assert!(off(c.eval(0.7), [&p, &w]) <= 0.5 * eps() + 1e-12);
+    }
+}
+
+/// **A plane along the axis cuts two rulings, touches along one or
+/// misses**, by its distance from the axis against the section's support:
+/// `x·n` on the section is at most `√(a²n_u² + b²n_v²)`.
+///
+/// Mutant: either semi-axis for the support.
+#[test]
+fn a_plane_along_the_axis_cuts_rulings_by_the_support() {
+    for (a, b) in sections() {
+        let w = wall::<f64>(a, b);
+        for turn in [0.0, 0.5, 2.2_f64] {
+            let f = frame::<f64>();
+            let n = f.u_ref() * turn.cos() + f.v_ref() * turn.sin();
+            let support = (a * turn.cos()).hypot(b * turn.sin());
+            let at = |d: f64| Surface::Plane {
+                frame: geom::Frame::new(f.origin() + n * d, n, f.axis()),
+            };
+            for d in [0.0, 0.6 * support, -0.9 * support] {
+                let p = at(d);
+                let PlaneEllipticSection::ParallelLines { l1, l2 } = cut(&p, &w) else {
+                    panic!("two rulings at {d}")
+                };
+                for l in [&l1, &l2] {
+                    for t in [-3.0, 0.0, 2.0] {
+                        assert!(off(l.eval(t), [&p, &w]) < 1e-11, "({a}, {b}) at {d}");
+                    }
+                }
+                assert!(l1.eval(0.0).distance(l2.eval(0.0)) > 0.1 * a.min(b));
+            }
+            for side in [1.0, -1.0] {
+                let p = at(side * support);
+                let PlaneEllipticSection::TangentLine(l) = cut(&p, &w) else {
+                    panic!("a touch at the support")
+                };
+                assert!(off(l.eval(1.0), [&p, &w]) < 1e-11);
+                assert!(matches!(
+                    cut(&at(side * (support + 1e-3)), &w),
+                    PlaneEllipticSection::Empty
+                ));
+            }
+        }
+    }
+}
+
+/// **A ruling and a planar section certify with their chart images**, at
+/// every deciding scalar: the ruling at one `u`, the section at one turn
+/// of it. The images' points are the carriers'.
+fn images_certify<T: Decide + geom_core::Bounds>() {
+    let lift = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Embed);
+    for (a, b) in sections() {
+        let (w, s) = (wall::<f64>(a, b), wall::<T>(a, b));
+        for (carrier, span) in [
+            (ruling(&w, 0.4), (-1.0, 2.0)),
+            (ruling(&w, 2.9), (0.0, 1.0)),
+            (conic(cut(&plane(0.8, 0.0, 0.0), &w)), (0.0, TAU)),
+            (conic(cut(&plane(0.8, 0.5, 0.9), &w)), (0.2, 3.0)),
+            (conic(cut(&plane(0.8, 2.6, 0.9), &w)), (0.2, 3.0)),
+        ] {
+            let c = lift(&carrier);
+            let (t0, t1) = (T::from_f64(span.0), T::from_f64(span.1));
+            let image = chart_pcurve_over(&c, t0, t1, &s, band())
+                .unwrap_or_else(|e| panic!("{}: no image: {e}", T::NAME));
+            let t = T::from_f64(0.3 * span.0 + 0.7 * span.1);
+            let uv = image.eval(t);
+            let gap = s.eval(uv.x, uv.y) - c.eval(t);
+            for x in [gap.x, gap.y, gap.z] {
+                let ends = x.ends().expect("a bracket");
+                assert!(ends.lo().abs().max(ends.hi().abs()) <= eps(), "{}", T::NAME);
+            }
+            PcurveCache::certify(image, t0, t1, &c, &s, band())
+                .unwrap_or_else(|e| panic!("{}: ({a}, {b}) {carrier:?}: {e}", T::NAME));
+        }
+    }
+}
+
+#[test]
+fn a_ruling_and_a_planar_section_certify_at_every_scalar() {
+    use geom_core::{Dual, Interval, Sym};
+    images_certify::<f64>();
+    images_certify::<Interval>();
+    images_certify::<Dual<f64>>();
+    images_certify::<Sym<f64>>();
+}
+
+/// **What is off the wall, or off its image, refuses**: a ruling moved off
+/// the wall reads off its chart whichever way it is moved, a line leaning
+/// from the rulings has no closed form, and a true image a whole turn off
+/// is no row.
+#[test]
+fn an_image_off_the_wall_or_off_its_turn_refuses() {
+    for (a, b) in sections() {
+        let w = wall::<f64>(a, b);
+        for u in [0.0, 0.8, PI / 2.0] {
+            let n = w.normal(u, 0.0);
+            for d in [30.0 * eps(), -30.0 * eps(), 0.1] {
+                let moved = Curve3::line(w.eval(u, 0.0) + n * d, frame().axis_unit());
+                let got = chart_pcurve_over(&moved, 0.0, 1.0, &w, band());
+                assert!(
+                    matches!(got, Err(PcurveCertifyError::Incidence(_))),
+                    "({a}, {b}) at {u} by {d:e}: {got:?}"
+                );
+            }
+            let good = ruling(&w, u);
+            let image = chart_pcurve_over(&good, 0.0, 1.0, &w, band()).unwrap();
+            let lifted = image.translate(TAU, 0.0).expect("a shift");
+            assert!(PcurveCache::certify(lifted, 0.0, 1.0, &good, &w, band()).is_err());
+        }
+    }
+}
+
+/// Certifies `description` on the pair, both surfaces stored.
+fn certified(
+    (s1, s2): (&Surface<f64>, &Surface<f64>),
+    carrier: Curve3<f64>,
+    (t0, t1): (f64, f64),
+    tangent: bool,
+) -> Result<EdgeCurve<f64>, geom_brep::CertifyError> {
+    let (k1, k2, map) = crate::shared::surf::arena2(s1.clone(), s2.clone());
+    let pair = SurfacePair::new(k1, k2);
+    let witness = carrier.eval(f64::midpoint(t0, t1));
+    let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
+    EdgeCurve::certify(
+        EdgeCurveSpec {
+            description: if tangent {
+                EdgeDescriptionSpec::TangentIntersection { pair, witness }
+            } else {
+                EdgeDescriptionSpec::Intersection {
+                    pair,
+                    selector: geom_brep::CurveSelector::Witness(witness),
+                }
+            },
+            carrier,
+            param_start: t0,
+            param_end: t1,
+        },
+        p0,
+        p1,
+        |k| map.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        ReachBounds::exact(fixture_lever(1.0)),
+        band(),
+        geom_brep::NurbsLane::certified(),
+    )
+}
+
+/// **The wall's edges certify as edges**: a rim where a plane cuts it, a
+/// ruling where a plane along its axis does, and the ruling a flat wall
+/// joins it along smoothly. A smooth joint is no crossing and a crossing
+/// is no smooth joint.
+#[test]
+fn a_rim_a_ruling_and_a_smooth_joint_certify() {
+    for (a, b) in sections() {
+        let w = wall::<f64>(a, b);
+        let cap = plane(0.8, 0.5, 0.9);
+        let rim = conic(cut(&cap, &w));
+        certified((&cap, &w), rim.clone(), (0.2, 3.0), false)
+            .unwrap_or_else(|e| panic!("({a}, {b}): the rim: {e}"));
+        assert!(certified((&cap, &w), rim, (0.2, 3.0), true).is_err());
+        let along = Surface::Plane {
+            frame: geom::Frame::new(frame().origin(), frame().u_ref(), frame().axis()),
+        };
+        let PlaneEllipticSection::ParallelLines { l1, .. } = cut(&along, &w) else {
+            panic!("two rulings")
+        };
+        certified((&along, &w), l1, (0.0, 1.0), false)
+            .unwrap_or_else(|e| panic!("({a}, {b}): the ruling: {e}"));
+        for u in [0.0, 0.7, PI / 2.0, 2.4] {
+            let flat = Surface::Plane {
+                frame: geom::Frame::new(w.eval(u, 0.0), w.normal(u, 0.0), frame().axis()),
+            };
+            certified((&flat, &w), ruling(&w, u), (0.0, 1.0), true)
+                .unwrap_or_else(|e| panic!("({a}, {b}) at {u}: the joint: {e}"));
+            assert!(certified((&flat, &w), ruling(&w, u), (0.0, 1.0), false).is_err());
+        }
+    }
+}
+
+/// **At the edge of the round range the stand-in's edges are still the
+/// wall's**: a wall whose semi-axes differ by just under ε is stored as
+/// the circular cylinder of their mean, and there the rim the section was
+/// swept from certifies, and a flat wall tangent to the exact one joins it
+/// smoothly at every place round the turn.
+///
+/// Mutant: a stand-in of either semi-axis.
+#[test]
+fn the_stand_in_keeps_every_rim_and_every_smooth_joint() {
+    for r in [0.01, 1.0, 50.0] {
+        let (a, b) = (r + 0.999 * eps(), r);
+        let round = Surface::over_ellipse(frame(), a, b, geom_core::SizeRole::Given, band())
+            .expect("a wall");
+        assert_eq!(round.kind(), SurfaceKind::Cylinder);
+        let exact = wall::<f64>(a, b);
+        let cap = plane(0.0, 0.0, 0.0);
+        let Surface::EllipticCylinder { frame: f, section } = exact else {
+            unreachable!("the wall")
+        };
+        let rim = Curve3::Ellipse(section.ellipse(&f));
+        certified((&cap, &round), rim.clone(), (0.0, PI), false)
+            .unwrap_or_else(|e| panic!("r = {r}: the rim: {e}"));
+        let image = chart_pcurve_over(&rim, 0.0, PI, &round, band()).expect("the rim's image");
+        PcurveCache::certify(image, 0.0, PI, &rim, &round, band()).expect("the rim's row");
+        for i in 0..16 {
+            let u = f64::from(i) * TAU / 16.0;
+            let (p, n) = (exact.eval(u, 0.0), exact.normal(u, 0.0));
+            let flat = Surface::Plane {
+                frame: geom::Frame::new(p, n, f.axis()),
+            };
+            let joint = geom_brep::classify_dihedral(
+                &flat,
+                &round,
+                p,
+                ReachBounds::exact(fixture_lever(10.0 * r)),
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("r = {r} at {u}: {e:?}"));
+            assert_eq!(joint.class(), DihedralClass::Smooth, "r = {r} at {u}");
+        }
+    }
+}
+
+/// **A line crosses the wall where its quadratic does**: the two crossings
+/// of a chord are the chart points it was drawn through, a line past the
+/// support misses, a ruling inside misses, a ruling on the wall lies, and
+/// a tangent touches once.
+///
+/// Mutants: the circular wall of either semi-axis; the support dropped
+/// from the depth, which reads a chord near an end of a `12 : 1` section
+/// as a graze.
+#[test]
+fn a_line_meets_the_wall_where_its_quadratic_does() {
+    for (a, b) in sections() {
+        let w = wall::<f64>(a, b);
+        for (u0, u1, v) in [
+            (0.1, 2.0, 0.5),
+            (0.0, PI, 0.0),
+            (-1.0, 0.9, 3.0),
+            (1.4, 1.7, 0.0),
+        ] {
+            let (p, q) = (w.eval(u0, -v), w.eval(u1, v));
+            let along = (q - p).norm();
+            let line = Curve3::line(p, geom::stated_direction((q - p) / along));
+            let span = geom_brep::curve_pair::Span::new(&line, (-1.0, along + 1.0));
+            let got = cross(&span, &w, band()).expect("a chord").meetings;
+            let at: Vec<f64> = got
+                .iter()
+                .map(|m| {
+                    assert!(matches!(m.kind, MeetingKind::Cross));
+                    m.place.point().distance(p)
+                })
+                .collect();
+            assert_eq!(at.len(), 2, "({a}, {b}) through {u0}, {u1}: {got:?}");
+            assert!(at[0] < 1e-11 && (at[1] - along).abs() < 1e-11, "{at:?}");
+        }
+        let (o, axis) = (frame::<f64>().origin(), frame().axis_unit());
+        for u in [0.3, 1.5, 4.0] {
+            let (p, n) = (w.eval(u, 0.0), w.normal(u, 0.0));
+            let along = geom::stated_direction(w.deriv_u(u, 0.0).normalize());
+            let reach = (-2.0, 2.0);
+            let meets =
+                |c: &Curve3<f64>| cross(&geom_brep::curve_pair::Span::new(c, reach), &w, band());
+            let past = Curve3::line(p + n * 1e-3, along);
+            assert!(meets(&past).expect("a miss").meetings.is_empty());
+            let touch = meets(&Curve3::line(p, along)).expect("a touch").meetings;
+            assert!(
+                matches!(&touch[..], [m] if matches!(m.kind, MeetingKind::Touch { .. })),
+                "({a}, {b}) at {u}: {touch:?}"
+            );
+            let inside = Curve3::line(o + (p - o) * 0.5, axis);
+            assert!(meets(&inside).expect("inside").meetings.is_empty());
+        }
+    }
+}
+
+/// **The doors with no reading of the kind say so**: both route tables but
+/// a line's row, the offset, and the edge certificate of a spline.
+#[test]
+fn the_unbuilt_doors_refuse_the_kind() {
+    for other in SurfaceKind::ALL {
+        for (x, y) in [
+            (SurfaceKind::EllipticCylinder, other),
+            (other, SurfaceKind::EllipticCylinder),
+        ] {
+            assert!(!geom_brep::route(x, y).implemented, "{x:?} × {y:?}");
+        }
+    }
+    for curve in CurveKind::ALL {
+        let route = geom_brep::curve_face::route(curve, SurfaceKind::EllipticCylinder);
+        assert_eq!(route.implemented, curve == CurveKind::Line, "{curve:?}");
+    }
+    let w = wall::<f64>(2.0, 1.25);
+    for d in [0.1, -0.1] {
+        let got = geom_brep::offset_surface(&w, d, band());
+        let Err(refused @ OffsetError::EllipticCylinder) = got else {
+            panic!("offset by {d}: {got:?}");
+        };
+        assert!(refused.to_string().ends_with(NOT_YET_ENDING), "{refused}");
+    }
+    let (p, q) = (w.eval(0.4, 0.0), w.eval(0.4, 1.0));
+    let net = Curve3::Nurbs(std::sync::Arc::new(
+        geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            vec![p, q],
+            vec![1.0, 1.0],
+        )
+        .expect("a segment"),
+    ));
+    let along = Surface::Plane {
+        frame: geom::Frame::new(p, frame().axis(), frame().u_ref()),
+    };
+    let got = geom_brep::analytic_edge_limbs(&net, (0.0, 1.0), &w, &along, band());
+    assert!(
+        matches!(
+            got,
+            Err(AnalyticRung3Refusal::NoOffsetBound {
+                operand: SurfaceKind::EllipticCylinder,
+                ..
+            })
+        ),
+        "{got:?}"
+    );
+}

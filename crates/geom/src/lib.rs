@@ -82,16 +82,17 @@
 //!   its sign again (DESIGN `[sizes]`). A torus's radii are likewise a
 //!   [`RingTorus`], decided a ring on that band, and a spindle sheet's
 //!   datums a [`SpindleSheet`], decided a sheet's on it, and a
-//!   spheroid's radii [`SpheroidRadii`].
+//!   spheroid's radii [`SpheroidRadii`]. An elliptic cylinder's
+//!   semi-axes are two [`Radius`]es ([`SectionAxes`]), not decided apart.
 //!   **A cone's half-angle is exact**: the field is a [`HalfAngle`],
 //!   strictly inside `(0, π/2)` by its one mint, with no band.
 //!   **At rest, `topo`'s tier-3 check 1 reads what no type holds**: a
 //!   stored point that is not a finite number, and a direction that is
 //!   the zero vector. Every scalar datum of an analytic surface or a
 //!   conic is held inside its convention by its type (a radius, a ring,
-//!   a sheet, a spheroid's radii, a half-angle, a conic's [`Size`](geom_core::Size)s, a
+//!   a sheet, a spheroid's radii, a section's semi-axes, a half-angle, a conic's [`Size`](geom_core::Size)s, a
 //!   spiric's torus's ring), so check 1 reads none. It reads no frame: the
-//!   `axis`/`u_ref` frame of a cylinder, cone, sphere, spheroid, torus, circle,
+//!   `axis`/`u_ref` frame of a cylinder of either kind, cone, sphere, spheroid, torus, circle,
 //!   ellipse or spiric is a [`Frame`], a `RigidMotion`, unit and square
 //!   by its type (fork 274 decision 1), so no gate reads it back from
 //!   its entries. At an enclosure scalar those entries enclose a
@@ -206,12 +207,13 @@ pub use projection_policy::{Along, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Pr
 #[doc(hidden)]
 pub use projection_policy::{MUTANT_SITES as PROJECT_MUTANT_SITES, mutant as projection_mutant};
 pub use surfaces::{
-    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, HalfAngle, HalfAngleRefusal,
-    INVERT_FLOOR, INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus, NotASheet, NotASpheroid,
-    NurbsSurface, OffsetCertificate, OffsetClassification, Radius, RadiusNotPositive,
-    RadiusRefusal, RingTorus, RunSide, SheetApex, SheetSide, SpanBeside, SpheroidEnd, SpheroidMiss,
-    SpheroidRadii, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface,
-    SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion, SurfaceInversionRefusal,
-    SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection, SurfaceProjectionRun,
-    SurfaceSpec, SurfaceWindow, meridian_side, sheet_apex, sheet_distance,
+    AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, CylinderForm, HalfAngle,
+    HalfAngleRefusal, INVERT_FLOOR, INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus,
+    NotASheet, NotASpheroid, NurbsSurface, OffsetCertificate, OffsetClassification, Radius,
+    RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SectionAxes, SheetApex, SheetSide,
+    SpanBeside, SpheroidEnd, SpheroidMiss, SpheroidRadii, SpindleEnd, SpindleMiss, SpindleSheet,
+    SpineMiss, SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription,
+    SurfaceInversion, SurfaceInversionRefusal, SurfaceJet, SurfaceJet3, SurfaceKind,
+    SurfacePairing, SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow,
+    meridian_side, sheet_apex, sheet_distance,
 };

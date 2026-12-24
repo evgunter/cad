@@ -1,0 +1,348 @@
+//! **An elliptic cylinder's section, as its surface holds it** (DESIGN
+//! `[surfaces]`, `[sizes]`), and the one door that states the cylinder
+//! over an ellipse.
+//!
+//! [`SectionAxes`] are the two semi-axes of the section square to the
+//! rulings, each a [`Radius`]: decided positive on the run's band and
+//! nothing more. **They are not decided apart**, so a section that is
+//! nearly round, or round, is held as any other. The two are in the
+//! frame's order, not by size, and neither the order nor the directions
+//! mean anything on a nearly round one: no reader divides by their
+//! difference, and whether two walls are one surface compares their
+//! sections as loci ([`Conic::pairing_gap`](crate::Conic::pairing_gap)),
+//! never their axes.
+//!
+//! [`Surface::over_ellipse`] is the door. Circular against elliptic is a
+//! choice of form for one wall (`[verdicts.consumers]`), so it never
+//! refuses for being near.
+
+use geom_core::k_stats::decide;
+use geom_core::lift::{Lift, TryLift};
+use geom_core::{Band, Decide, Margin, Real, Sign, SizeRole};
+
+use crate::rows::RadiusMint;
+use crate::surfaces::{NotARadius, Radius, Surface};
+use crate::{Ellipse, Frame};
+
+geom_core::decisions! {
+    /// **The form the cylinder over an ellipse takes**, as
+    /// [`Surface::over_ellipse`] reads it.
+    pub enum CylinderForm {
+        /// Whether a circular cylinder stands in for the wall: the margin
+        /// is the difference of the semi-axes, meters.
+        Round,
+    }
+}
+
+/// **The two semi-axes of an elliptic cylinder's section**, each decided
+/// positive where it was minted (the module docs).
+#[derive(Clone, Copy)]
+pub struct SectionAxes<T> {
+    /// `a`, along the frame's `u_ref`.
+    u: Radius<T>,
+    /// `b`, along the frame's `v_ref`.
+    v: Radius<T>,
+}
+
+/// The semi-axes render as their two numbers, `(a, b)`, so a reading of a
+/// surface by its `Debug` reads the datums.
+impl<T: Real> core::fmt::Debug for SectionAxes<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("")
+            .field(&self.semi_u())
+            .field(&self.semi_v())
+            .finish()
+    }
+}
+
+impl<T: Real> SectionAxes<T> {
+    /// The semi-axes along `u_ref` and `v_ref`, each already decided.
+    #[must_use]
+    pub fn new(u: Radius<T>, v: Radius<T>) -> Self {
+        Self { u, v }
+    }
+
+    /// `(a, b)`, as decided.
+    #[must_use]
+    pub fn radii(self) -> (Radius<T>, Radius<T>) {
+        (self.u, self.v)
+    }
+
+    /// `a`, along `u_ref`, in meters.
+    #[must_use]
+    pub fn semi_u(self) -> T {
+        self.u.get()
+    }
+
+    /// `b`, along `v_ref`, in meters.
+    #[must_use]
+    pub fn semi_v(self) -> T {
+        self.v.get()
+    }
+
+    /// The larger semi-axis: the greatest distance of a wall point from
+    /// the axis, and the greatest rate of the chart's `u`.
+    #[must_use]
+    pub fn greatest(self) -> T {
+        self.semi_u().max(self.semi_v())
+    }
+
+    /// The smaller: the least of the same two.
+    #[must_use]
+    pub fn least(self) -> T {
+        self.semi_u().min(self.semi_v())
+    }
+
+    /// **The section's radius of curvature at its sharpest**,
+    /// `min(a, b)²/max(a, b)`, at the ends of the longer axis.
+    #[must_use]
+    pub fn sharpest(self) -> T {
+        self.least() * (self.least() / self.greatest())
+    }
+
+    /// **These semi-axes at another scalar**, through a sealed lift.
+    #[must_use]
+    pub fn lifted<U: Real>(self, lift: &impl Lift<T, U>) -> SectionAxes<U> {
+        SectionAxes {
+            u: self.u.lifted(lift),
+            v: self.v.lifted(lift),
+        }
+    }
+
+    /// **These semi-axes at another scalar, where the lift has an image
+    /// for both** ([`TryLift`]).
+    #[must_use]
+    pub fn try_lifted<U: Real>(self, lift: &impl TryLift<T, U>) -> Option<SectionAxes<U>> {
+        Some(SectionAxes {
+            u: self.u.try_lifted(lift)?,
+            v: self.v.try_lifted(lift)?,
+        })
+    }
+
+    /// **The section at the height of `frame`'s origin**, wound about its
+    /// axis from its `u_ref`: the ellipse whose parameter is the chart's
+    /// `u`.
+    #[must_use]
+    pub fn ellipse(self, frame: &Frame<T>) -> Ellipse<T> {
+        Ellipse::new(*frame, self.u.size(), self.v.size())
+    }
+
+    /// **A fixture's semi-axes**, each as [`Radius::fixture`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Radius::fixture`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture(semi_u: T, semi_v: T, tol: geom_core::Tol) -> Self
+    where
+        T: Decide,
+    {
+        Self::new(Radius::fixture(semi_u, tol), Radius::fixture(semi_v, tol))
+    }
+
+    /// **A fixture's semi-axes at any scalar**, as [`Radius::fixture_at`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Radius::fixture`].
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at(semi_u: f64, semi_v: f64, tol: geom_core::Tol) -> Self {
+        SectionAxes::<f64>::fixture(semi_u, semi_v, tol).lifted(&geom_core::lift::Embed)
+    }
+}
+
+impl<T: Decide> Surface<T> {
+    /// **The cylinder over an ellipse**: the wall ruled along `frame`'s
+    /// axis whose section square to it has the semi-axes `semi_u` along
+    /// `u_ref` and `semi_v` along `v_ref`. The one door that states one,
+    /// for every producer.
+    ///
+    /// **The form.** Where the difference of the semi-axes reads Zero the
+    /// wall is stored as the circular cylinder of their mean radius `m`,
+    /// on the same frame. It stands in for the wall to within ε in both
+    /// things its edges read:
+    ///
+    /// - every wall point lies within `|a − b|/2` of it, and at the
+    ///   parameter it has on the wall it is off by exactly that much, so
+    ///   an edge's chart image is the wall's;
+    /// - its normal is turned from the wall's by an angle of sine at most
+    ///   `|a² − b²|/(a² + b²)`, which at the lever `m` is at most
+    ///   `|a − b|`, so a plane tangent to the wall is tangent to it.
+    ///
+    /// Everywhere else, in band and undecided included, the wall is
+    /// stored as [`Surface::EllipticCylinder`], which is exact at any
+    /// semi-axes. So no section refuses for being nearly round.
+    ///
+    /// At a dual the form is the value's, and the round form's radius
+    /// carries the mean of the two derivatives: a wall seeded away from
+    /// round at a round value (a section stretched along one axis) loses
+    /// the part of its derivative that no circular cylinder has. A lean
+    /// seeded at zero loses nothing, since the semi-axis it shortens has
+    /// derivative zero there.
+    ///
+    /// # Errors
+    ///
+    /// [`NotARadius`] for a semi-axis the band does not decide positive,
+    /// or that is no finite length.
+    pub fn over_ellipse(
+        frame: Frame<T>,
+        semi_u: T,
+        semi_v: T,
+        role: SizeRole,
+        band: Band,
+    ) -> Result<Self, NotARadius> {
+        let radius = |r: T| Radius::of(r, role, RadiusMint::Convention, band);
+        let round = decide(CylinderForm::Round, Margin::of(semi_u - semi_v), band);
+        if matches!(round, Ok(Sign::Zero)) {
+            return Ok(Self::Cylinder {
+                frame,
+                radius: radius((semi_u + semi_v) / T::from_f64(2.0))?,
+            });
+        }
+        Ok(Self::EllipticCylinder {
+            frame,
+            section: SectionAxes::new(radius(semi_u)?, radius(semi_v)?),
+        })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Band, Dual, Interval, Point3, Real, SizeRole, Sym, Tol, Vec3};
+
+    use super::SectionAxes;
+    use crate::{Conic as _, Frame, NotARadius, Surface};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).expect("the run's band")
+    }
+
+    fn frame<T: Real>() -> Frame<T> {
+        Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
+    }
+
+    fn over<T: geom_core::Decide>(a: T, b: T) -> Result<Surface<T>, NotARadius> {
+        Surface::over_ellipse(frame(), a, b, SizeRole::Given, band())
+    }
+
+    /// `(a, b)` where the door stores an ellipse's wall, else `None`.
+    fn elliptic<T: Real>(s: &Surface<T>) -> Option<(T, T)> {
+        match s {
+            Surface::EllipticCylinder { section, .. } => Some((section.semi_u(), section.semi_v())),
+            Surface::Cylinder { .. } => None,
+            other => panic!("the door states a cylinder, got {other:?}"),
+        }
+    }
+
+    /// **The door never refuses for being nearly round**: within ε it
+    /// stores the mean circle, and in band and past it the ellipse as
+    /// given, whichever semi-axis is the longer. A semi-axis that is no
+    /// length refuses as a radius does.
+    ///
+    /// Mutants: the in-band reading refusing, or taking the circle; the
+    /// circle of either semi-axis, which stands off by the whole
+    /// difference.
+    #[test]
+    fn a_nearly_round_section_takes_a_form_and_never_refuses() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for sign in [1.0, -1.0] {
+            let gap = sign * 0.999 * b.zero();
+            let Ok(Surface::Cylinder { radius, .. }) = over(1.0 + gap, 1.0) else {
+                panic!("a section within ε of round is stored as a circle")
+            };
+            assert!((radius.get() - (1.0 + gap / 2.0)).abs() <= 4.0 * f64::EPSILON);
+            for gap in [mid, 2.0 * b.escalate(), 0.5] {
+                let (a, c) = (1.0 + sign * gap, 1.0);
+                assert_eq!(elliptic(&over(a, c).unwrap()), Some((a, c)), "gap {gap}");
+            }
+        }
+        for (a, c) in [(0.0, 1.0), (1.0, -1.0), (mid, 1.0), (f64::NAN, 1.0)] {
+            assert!(matches!(over(a, c), Err(NotARadius::NotPositive(_))));
+        }
+        assert!(matches!(
+            over(1.0, f64::INFINITY),
+            Err(NotARadius::Unbounded(_))
+        ));
+    }
+
+    /// **At an enclosure and a symbol the form is the general one unless
+    /// round is shown**: overlapping boxes, which hold a circle and
+    /// ellipses both, are stored as they are; one symbol used twice is a
+    /// circle.
+    #[test]
+    fn an_undecided_box_is_stored_as_it_is() {
+        let iv = Interval::from_bounds;
+        let wide = over(iv(1.0, 1.5), iv(1.25, 2.0)).expect("no refusal");
+        let (a, c) = elliptic(&wide).expect("the general form");
+        assert_eq!((a.lo(), a.hi(), c.lo(), c.hi()), (1.0, 1.5, 1.25, 2.0));
+        assert!(elliptic(&over(iv(1.0, 1.0), iv(1.0, 1.0)).unwrap()).is_none());
+        let r = Sym::<Interval>::from_f64(1.5);
+        assert!(elliptic(&over(r, r).unwrap()).is_none());
+    }
+
+    /// **A circle leaned from zero keeps its derivative**: a radius `r`
+    /// swept at a lean `θ` seeded at zero has the semi-axes `r` and
+    /// `r·cos θ`, whose stand-in's radius has the derivative of both.
+    #[test]
+    fn a_lean_seeded_at_zero_keeps_its_derivative() {
+        let lean = Dual::variable(0.0_f64);
+        let r = Dual::constant(2.0);
+        let Ok(Surface::Cylinder { radius, .. }) = over(r, r * lean.cos()) else {
+            panic!("round at the value")
+        };
+        assert_eq!((radius.get().value, radius.get().deriv), (2.0, 0.0));
+    }
+
+    /// **What the stand-in is off by**, at the widest section it stands
+    /// in for: a wall point and the stand-in's at one parameter, and the
+    /// two normals at the lever of its radius, both within ε round the
+    /// whole turn.
+    ///
+    /// Mutant: a stand-in of radius `a`, off by `|a − b|`.
+    #[test]
+    fn the_stand_in_is_within_epsilon_in_place_and_in_turn() {
+        let eps = band().zero();
+        // Both ends of the scale a wall this near its band has.
+        for b in [1.0, 40.0 * eps] {
+            let a = b + 0.999 * eps;
+            let round = over(a, b).unwrap();
+            let Surface::Cylinder { radius, .. } = round else {
+                panic!("within ε of round")
+            };
+            let wall = Surface::EllipticCylinder {
+                frame: frame(),
+                section: SectionAxes::fixture(a, b, Tol::witness()),
+            };
+            for i in 0..64 {
+                let u = f64::from(i) * core::f64::consts::TAU / 64.0;
+                let gap = wall.eval(u, 0.0).distance(round.eval(u, 0.0));
+                assert!(gap <= 0.5 * eps + 1e-15, "off by {gap:e} at {u}");
+                let p = wall.eval(u, 0.0) - Point3::origin();
+                let turn = wall.normal(u, 0.0).cross(p.normalize()).norm();
+                assert!(turn * radius.get() <= eps, "turned {turn:e} at {u}");
+            }
+        }
+    }
+
+    /// **The section is the chart's `u`**: the ellipse at the frame's
+    /// height is the wall's level curve, parameter for parameter.
+    #[test]
+    fn the_section_ellipse_is_the_charts_level_curve() {
+        let section = SectionAxes::fixture(1.3, 0.5, Tol::witness());
+        let wall = Surface::EllipticCylinder {
+            frame: frame(),
+            section,
+        };
+        let e = section.ellipse(&frame());
+        for u in [-2.0, 0.0, 0.7, 3.0] {
+            assert!(e.point_at(u).distance(wall.eval(u, 0.0)) < 1e-15);
+        }
+        assert!((section.sharpest() - 0.25 / 1.3).abs() < 1e-15);
+        assert_eq!((section.greatest(), section.least()), (1.3, 0.5));
+    }
+}

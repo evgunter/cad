@@ -36,7 +36,7 @@ impl<T: Real> Surface<T> {
     /// # Errors
     ///
     /// [`Uncovered`] naming the kind: [`Unknown::Unbounded`] for a plane,
-    /// a cylinder or a cone, [`Unknown::PoisonedNet`] for a net that is
+    /// a cylinder of either kind or a cone, [`Unknown::PoisonedNet`] for a net that is
     /// not finite (NaN or `±∞` alike: a spline never reads
     /// `NonFinite`), and [`Unknown::NonFinite`] for an analytic datum
     /// that is not a finite number.
@@ -44,9 +44,10 @@ impl<T: Real> Surface<T> {
         let entity = Entity::Surface(self.kind());
         let refuse = |what| Uncovered::new(entity, what);
         match self {
-            Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => {
-                Err(refuse(Unknown::Unbounded))
-            }
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone { .. } => Err(refuse(Unknown::Unbounded)),
             Surface::Sphere { frame, radius } => {
                 Cover::sphere(frame, radius.get()).ok_or_else(|| refuse(Unknown::NonFinite))
             }
@@ -90,6 +91,8 @@ impl<T: Real> Surface<T> {
     /// - A cylinder's or a cone's is its ruled rectangle
     ///   ([`Cover::ruled`]): the convex hull of its two iso-`v` arcs,
     ///   the cone's apex an arc of radius zero.
+    /// - An elliptic cylinder's is the convex hull of its two iso-`v`
+    ///   arcs, which its rulings span.
     /// - A sphere's, a torus's or a spindle sheet's is its patch
     ///   ([`Cover::patch`]), whose support holds at either sign of the
     ///   radial factor: across a pole, or across a sheet's apex.
@@ -123,6 +126,17 @@ impl<T: Real> Surface<T> {
                 ]))
             }
             Surface::Cylinder { frame, radius } => finite(ruled(frame, &|v| (v, radius.get()))),
+            Surface::EllipticCylinder { frame, section } => {
+                let arc = |v: T| {
+                    let at = frame.with_origin(frame.origin() + frame.axis() * v);
+                    section.ellipse(&at).cover_over(CoverSpan::Window(u))
+                };
+                finite(
+                    arc(v.lo)
+                        .zip(arc(v.hi))
+                        .map(|(lo, hi)| lo.hull(hi).convex()),
+                )
+            }
             Surface::Cone { frame, half_angle } => {
                 let (sin, cos) = half_angle.sin_cos();
                 finite(ruled(frame, &|v| (v * cos, v * sin)))
@@ -170,8 +184,10 @@ impl<T: Real> Surface<T> {
     ///   the cover reads it `[0, r]` about the core, since the sheet's
     ///   points reach it.
     ///
-    /// `None` where [`Self::lies_at_a_level`] does not hold (a plane, a
-    /// cone, whose distance from its axis grows along each generator, a
+    /// `None` where [`Self::lies_at_a_level`] does not hold (a plane, an
+    /// elliptic cylinder, whose distance from its axis varies round its
+    /// section, a cone, whose distance from its axis grows along each
+    /// generator, a
     /// spheroid, whose distance from its centre does along its meridian,
     /// and a spline), and for a datum that is not a finite number.
     #[must_use]
@@ -191,6 +207,7 @@ impl<T: Real> Surface<T> {
                 Some(Level::Shell)
             }
             Surface::Plane { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Cone { .. }
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
@@ -210,6 +227,7 @@ impl<T: Real> Surface<T> {
             Surface::Approx(approx) => approx.fit().control(),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
             | Surface::Spheroid { .. }
@@ -225,8 +243,8 @@ impl<T: Real> Surface<T> {
     /// region `boundary`**, for a reader that has the face's boundary
     /// (an import before its body exists, and `topo`'s face cover before
     /// it meets in what it proves). A bound, never narrower than the
-    /// face: a plane's or a cylinder's face lies in its boundary's convex
-    /// hull (a plane's region is that hull; a cylinder's face is swept by
+    /// face: a plane's face, or that of a cylinder of either kind, lies in
+    /// its boundary's convex hull (a plane's region is that hull; a cylinder's face is swept by
     /// rulings between boundary points); a cone's is swept by rulings
     /// through its apex, and a face that reaches the apex (a cap stated by
     /// its rim alone) has no boundary there, so the apex joins the hull
@@ -247,8 +265,14 @@ impl<T: Real> Surface<T> {
         match self {
             // Rulings sweep a cylinder's face only along a direction: an
             // axis that is none bounds no face.
-            Surface::Cylinder { frame, .. } if !is_direction(frame.axis()) => Err(non_finite()),
-            Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(boundary.convex()),
+            Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. }
+                if !is_direction(frame.axis()) =>
+            {
+                Err(non_finite())
+            }
+            Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
+                Ok(boundary.convex())
+            }
             Surface::Cone { frame, .. } => {
                 let tip = Cover::points(vec![frame.origin()]).ok_or_else(non_finite)?;
                 Ok(match apex {

@@ -281,6 +281,10 @@ pub(super) fn translated_surface<T: Decide>(
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
             radius,
         },
+        Surface::EllipticCylinder { frame, section } => Surface::EllipticCylinder {
+            frame: frame.with_origin(shift(frame.origin())),
+            section,
+        },
         Surface::Spheroid {
             frame: carrier_frame,
             radii,

@@ -616,6 +616,19 @@ fn chart_image<T: Real>(
                 .plus(&radial(frame)?.times(&Trig::constant(radius.get())))
                 .plus(&Trig3::along(&free(&v)?, axis))
         }
+        Surface::EllipticCylinder { frame, section } => {
+            let (cos_u, sin_u) = angle(&u)?;
+            Trig3::constant(frame.origin() - geom_core::Point3::origin())
+                .plus(&Trig3::along(
+                    &cos_u.scaled(section.semi_u()),
+                    frame.u_ref(),
+                ))
+                .plus(&Trig3::along(
+                    &sin_u.scaled(section.semi_v()),
+                    frame.v_ref(),
+                ))
+                .plus(&Trig3::along(&free(&v)?, frame.axis()))
+        }
         Surface::Cone { frame, half_angle } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let (sin_a, cos_a) = half_angle.sin_cos();

@@ -60,6 +60,9 @@ pub enum ChartKind<T: Real = f64> {
         /// The radius.
         r: T,
     },
+    /// Elliptic cylinder; u = the section's eccentric anomaly, v = metres
+    /// along the axis.
+    EllipticCylinder,
     /// Spheroid; v = parametric latitude.
     Spheroid,
     /// Torus; v = minor angle (periodic).
@@ -91,6 +94,7 @@ impl<T: Real> Chart<T> {
             ChartArm::Cylinder { radius } => ChartKind::Cylinder { r: radius },
             ChartArm::Cone { half_angle } => ChartKind::Cone { half_angle },
             ChartArm::Sphere { radius } => ChartKind::Sphere { r: radius },
+            ChartArm::EllipticCylinder { .. } => ChartKind::EllipticCylinder,
             ChartArm::Spheroid { .. } => ChartKind::Spheroid,
             ChartArm::Torus { major, minor } => ChartKind::Torus { major, minor },
             ChartArm::Spindle { major, minor } => ChartKind::Spindle { major, minor },
@@ -140,7 +144,9 @@ impl<T: Real> Chart<T> {
     /// metres, which is the only honest unit to compare against ε.
     pub fn v_lever(&self) -> Option<T> {
         match self.kind {
-            ChartKind::Cylinder { .. } | ChartKind::Cone { .. } => Some(T::one()),
+            ChartKind::Cylinder { .. } | ChartKind::EllipticCylinder | ChartKind::Cone { .. } => {
+                Some(T::one())
+            }
             ChartKind::Sphere { r } => Some(r),
             ChartKind::Spheroid => None,
             ChartKind::Torus { minor, .. } | ChartKind::Spindle { minor, .. } => Some(minor),
@@ -159,6 +165,7 @@ impl<T: Real> Chart<T> {
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::EllipticCylinder
             | ChartKind::Spheroid
             | ChartKind::Spindle { .. } => false,
         }
@@ -212,6 +219,7 @@ impl Chart<f64> {
             ChartKind::Cylinder { .. }
             | ChartKind::Cone { .. }
             | ChartKind::Sphere { .. }
+            | ChartKind::EllipticCylinder
             | ChartKind::Spheroid
             | ChartKind::Torus { .. } => {
                 unreachable!("Chart::poles: only a spindle sheet has sheet apexes")

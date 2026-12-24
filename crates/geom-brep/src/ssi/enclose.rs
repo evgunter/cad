@@ -407,7 +407,8 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
         // `Approx` with the no-enclosure group: the implicit forms this
         // module encloses do not exist for a spline stand-in. A
         // spheroid's form has no enclosure yet.
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => Interval::refused(),
@@ -576,7 +577,8 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let parts = ConeParts::over(b, frame.origin(), frame.axis(), angle);
             Elevation::gate(parts).map_or(refused, |e| e.gradient())
         }
-        Surface::Spheroid { .. }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
         | Surface::Spindle { .. }
         | Surface::Nurbs(_)
         | Surface::Approx(_) => refused,
@@ -976,6 +978,7 @@ impl Hessian {
             }
             Surface::Torus { .. }
             | Surface::Cone { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)

@@ -177,6 +177,7 @@ impl<'a> ChartRow<'a> {
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => Ok(Self::Analytic(AnalyticRow::of(body, fk, surface)?)),
@@ -237,7 +238,7 @@ impl<'a> AnalyticRow<'a> {
                     what: "an analytic chart row for a plane or a spline surface",
                 });
             }
-            Surface::Spheroid { .. } => {
+            Surface::EllipticCylinder { .. } | Surface::Spheroid { .. } => {
                 return Err(TessellateError::UnsupportedSurface {
                     face: fk,
                     kind: surface.kind(),
@@ -268,6 +269,7 @@ impl<'a> AnalyticRow<'a> {
         if matches!(
             surface,
             Surface::Plane { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Spheroid { .. }
                 | Surface::Nurbs(_)
                 | Surface::Approx(_)
@@ -332,6 +334,7 @@ impl<'a> AnalyticRow<'a> {
                 }
             }
             Surface::Plane { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => {
@@ -616,6 +619,7 @@ impl<'a> AnalyticRow<'a> {
                 cert::cert_spindle(major_radius, minor_radius, uv, singular)
             }
             Surface::Plane { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Spheroid { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => {

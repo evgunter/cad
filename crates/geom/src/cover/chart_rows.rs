@@ -45,6 +45,13 @@ fn carriers(origin: P, axis: P, u_ref: P) -> Vec<(&'static str, Surface<f64>)> {
             },
         ),
         (
+            "elliptic cylinder",
+            Surface::EllipticCylinder {
+                frame,
+                section: crate::SectionAxes::fixture(0.7, 0.3, tol),
+            },
+        ),
+        (
             "cone",
             Surface::Cone {
                 frame,
@@ -289,7 +296,7 @@ fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() 
         let s = s.fixture_at(Embed);
         let v_mid = match what {
             "plane" => 0.4,
-            "cylinder" | "cone" => 1.0,
+            "cylinder" | "elliptic cylinder" | "cone" => 1.0,
             _ => 0.3,
         };
         let mut cells: Vec<((f64, f64), (f64, f64))> = widths
