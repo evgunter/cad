@@ -7739,7 +7739,7 @@ mod whole_reading_rows {
         // A pose's sweep out of its cells is the section's cap and the
         // march's.
         let (torus, cone) = (TorusPoseRefusal::Spent(out), ConeTorusRefusal::Spent(out));
-        for said in [torus.into(), cone.into()] {
+        for said in [torus.clone().into(), cone.clone().into()] {
             assert!(
                 matches!(&said, SectionError::Spent(got) if *got == out),
                 "{said:?}"
