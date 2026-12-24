@@ -53,9 +53,8 @@ geom_core::decisions! {
         /// (each arm's exemptions:
         /// `ValidationError::LoopRoleInverted`'s and
         /// `ValidationError::CurvedSenseInverted`'s, the spline
-        /// reading's including a chart that may fold over the
-        /// loops' window,
-        /// `crate::spline_trim::ChartSideUnread::Fold`). So where
+        /// reading's including loops that cross,
+        /// `crate::spline_trim::ChartSideUnread::Crosses`). So where
         /// one ray reads and another reads differently is a
         /// tie-break the band forbids the instrument to represent
         /// (`[verdicts]`). One verdict is no tie-break:
