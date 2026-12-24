@@ -4988,6 +4988,7 @@ fn at_node<T: Decide>(
     let mut found = None;
     let mut apart = Vec::with_capacity(nodes.len());
     for (n, node) in nodes.iter().enumerate() {
+        if std::env::var("TR").is_ok() { eprintln!("ZZ siteatnode p={p:?} node={:?} |d|={:?}", node.point, (p-node.point).norm()); }
         let d = geom_core::k_stats::decide_reported(
             SectionSiteRead::SiteAtNode,
             Margin::norm3(p - node.point),

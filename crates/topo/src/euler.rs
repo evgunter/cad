@@ -4425,6 +4425,13 @@ impl<T: Decide> Body<T> {
                 band,
             );
             let reach = reach_read.bounds();
+            if std::env::var("TR").is_ok() {
+                let fs = crate::edge_faces(self, edge_key);
+                eprintln!("ZZ rebase edge={edge_key:?} faces={fs:?} p={p_start:?} {p_end:?}");
+                for f in fs { if let Some(v) = self.face(f) { eprintln!("   face {f:?} kind {:?}", v.surface().ok().map(|s| s.kind()));
+                    for (l, c) in v.cycles() { for he in c { let h = self.get_half_edge(he).unwrap(); let e = self.proven_edge(h.edge);
+                        eprintln!("     {l:?} he={he:?} v={:?} at {:?} carrier={:?} params={:?}", h.start, self.resolve_vertex_point(h.start, crate::live::Proven), e.certified().map(|c| c.carrier().kind()), e.certified().map(|c| c.params())); } } } }
+            }
             let recertify = |start, end| {
                 let origin = Origin::Kernels(KernelSite::ReBasedRun);
                 crate::policy_lane::reattach(origin, curve, start, end, surfaces, reach, band, None)
@@ -4432,7 +4439,7 @@ impl<T: Decide> Body<T> {
             let Err(error) = recertify(p_start, p_end) else {
                 continue;
             };
-            if is_endpoint_residual(error) {
+            if is_endpoint_residual(error) || std::env::var("EX").is_ok_and(|x| x.contains('1')) {
                 // The carrier misses an endpoint AFTER the move. Ask
                 // the same question of the endpoints it has NOW: an
                 // identical answer means it already missed one, so

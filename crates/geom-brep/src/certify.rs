@@ -6406,6 +6406,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let (t0, t1) = (spec.param_start, spec.param_end);
 
     // ---- Check 3: endpoint pinning. ----
+    if std::env::var("TR").is_ok() { eprintln!("ZZ endpoints start={start:?} c(t0)={:?} |{:?}| end={end:?} c(t1)={:?} |{:?}|", spec.carrier.eval(t0), spec.carrier.eval(t0).distance(start), spec.carrier.eval(t1), spec.carrier.eval(t1).distance(end)); }
     let ends = [
         end_residual(
             CertifyRead::EndpointStart,

@@ -3684,6 +3684,10 @@ impl<T: Decide> SegmentCurve<T> {
             )
         });
         move |refusal| match (&refusal, read) {
+            (EulerOpError::DescriptionUncertified { error: geom_brep::CertifyError::Escalated { check: geom_brep::CertCheck::EndpointStart | geom_brep::CertCheck::EndpointEnd, cause, .. }, .. }, None)
+                if carried && std::env::var("EX").is_ok_and(|x| x.contains('3')) => JoinError::Escalated { face, diag: *cause },
+            (EulerOpError::DescriptionUncertified { error: geom_brep::CertifyError::Escalated { check: geom_brep::CertCheck::TransversalityArm, .. }, .. }, _)
+                if carried && std::env::var("EX").is_ok_and(|x| x.contains('3')) => JoinError::SectionArcTangent { arc: TangentArc::Minted { face, ends } },
             (EulerOpError::DescriptionUncertified { error, .. }, _)
                 if carried && reads_tangent(error) =>
             {

@@ -513,6 +513,23 @@ fn classify<T: Decide, A: MarginTerms>(
     classify_quoting(name, margin, band, |source| source)
 }
 
+#[allow(clippy::all)]
+fn zz_trace(name: Predicate, o: &Result<Decided, Indeterminate>, band: Band) {
+    let Ok(t) = std::env::var("TR") else { return };
+    let mut t = t.split(',').map(|x| x.parse::<f64>().unwrap());
+    let (lo, hi) = (t.next().unwrap(), t.next().unwrap());
+    let (m, v) = match o { Ok(d) => (d.margin, format!("{:?}", d.sign)), Err(e) => (e.margin, "GAP".into()) };
+    let ms = format!("{m:?}");
+    let x: f64 = ms.split(|c| c == '(' || c == ',' || c == ')').filter_map(|x| x.trim().parse::<f64>().ok()).next().unwrap_or(f64::NAN);
+    let r = x.abs() / band.zero();
+    if !(r >= lo && r <= hi) { return }
+    eprintln!("TR {name:?} {r:.12} {v}");
+    if std::env::var("BT").is_ok_and(|b| format!("{name:?}").contains(&b)) {
+        let bt = format!("{}", std::backtrace::Backtrace::force_capture());
+        for l in bt.lines().filter(|l| l.contains("crates/")).take(14) { eprintln!("      {}", l.trim()); }
+    }
+}
+
 /// The one classification body. [`classify`] is this with the
 /// escalation left as classified; a row whose refusal quotes another
 /// reading of the same decision ([`decide_across`]'s far row, which
@@ -535,6 +552,7 @@ fn classify_quoting<T: Decide, A: MarginTerms>(
     let prev = CURRENT.with(|c| c.replace(name));
     let outcome = margin.sign_within(band).map_err(|e| e.with_predicate(name));
     CURRENT.with(|c| c.set(prev));
+    zz_trace(name, &outcome, band);
     // THE STAGED-CEILING DIAL, and it exists only under the test-only
     // `identity-pass-testing` feature ([`IDENTITY_PASS`]): with the
     // feature off there is no branch here at all, which is the whole

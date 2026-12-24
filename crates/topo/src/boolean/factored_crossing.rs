@@ -249,11 +249,14 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         // most 2, so an end on the plane is on the partner or in its gap.
         let on = {
             let (centre, normal) = planes[i];
+            if std::env::var("TR").is_ok() { eprintln!("ZZ endonpartner x={x_is:?} edge={edge_key:?} v={w:?} face={face:?} plane{i} pw={pw:?} pw-c={:?} axis={axis:?} n={normal:?} d={:?} lever={:?} zeros={:?}", pw-centre, (pw - centre).dot(normal), axis.cross(normal).norm()*T::from_f64(2.0), [ends[k][0].sign, ends[k][1].sign]); }
             geom_core::k_stats::decide_reported(
                 FactoredCrossingRead::EndOnPartner,
-                Margin::of(
+                if ends[k][1 - i].sign == Sign::Zero && std::env::var("EX").is_ok_and(|x| x.contains('2')) {
+                    Margin::of((pw - node_at(y, pw)?.1).norm())
+                } else { Margin::of(
                     (pw - centre).dot(normal) * axis.cross(normal).norm() * T::from_f64(2.0),
-                ),
+                ) },
                 band,
             )
             .map_err(|e| on_face(e.erased()))?

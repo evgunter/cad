@@ -824,6 +824,126 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
     );
 }
 
+#[test]
+fn zz_probe() {
+    use Answer::{ArcTangent, Built};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let (zero, root) = (band.zero(), band.escalate().sqrt());
+    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    let (v_through, v_capped) = (4.0 * PI, 2.0 * PI);
+    
+    // In zeros of the band, then in `√escalate` (with that multiple).
+    let offsets = [0.3, 0.8, 1.0, 1.5, 4.0, 7.0, 10.0, 15.0, 40.0]
+        .map(|k| (k * zero, None))
+        .into_iter()
+        .chain([0.03, 0.3, 1.0, 2.0f64.sqrt(), 2.0].map(|f| (f * root, Some(f))));
+    for (d, roots) in offsets {
+        let k = d / zero;
+        // The shared piece beyond a plane `d` off the partner's axis.
+        let beyond = {
+            let s = (1.0 - d * d).sqrt();
+            2.0 * (s.powi(3) / 3.0 - d * d.acos() + s)
+        };
+        // What the pose owes: one answer in every cell, or the cells
+        // that refuse the arc where it answers by order.
+        enum Owes {
+            Alike,
+            ByOrder([bool; 6]),
+        }
+        let no = false;
+        for (what, a, b, (va, vb), shared, owes) in [
+            (
+                "one cap",
+                rod(-2.0, 2.0),
+                across(&rod(d, 2.0)),
+                (v_through, PI * (2.0 - d)),
+                beyond,
+                Owes::Alike,
+            ),
+            (
+                "one cap past the station",
+                rod(-2.0, 2.0),
+                across(&rod(-d, 2.0)),
+                (v_through, PI * (2.0 + d)),
+                16.0 / 3.0 - beyond,
+                Owes::Alike,
+            ),
+            (
+                "both caps",
+                rod(0.0, 2.0),
+                across(&rod(d, 2.0)),
+                (v_capped, v_capped),
+                4.0 / 3.0,
+                Owes::Alike,
+            ),
+            (
+                "both caps, B's past the station",
+                rod(0.0, 2.0),
+                across(&rod(-d, 2.0)),
+                (v_capped, v_capped),
+                4.0 / 3.0,
+                Owes::Alike,
+            ),
+            (
+                "the rim's vertex",
+                rod_at(0.0, 2.0, d),
+                across(&rod(-2.0, 2.0)),
+                (v_capped, v_through),
+                8.0 / 3.0,
+                Owes::Alike,
+            ),
+            (
+                "the rim's vertex, B capped",
+                rod_at(0.0, 2.0, d),
+                across(&rod(0.0, 2.0)),
+                (v_capped, v_capped),
+                4.0 / 3.0,
+                Owes::Alike,
+            ),
+            (
+                "the rim's vertex beyond B's cap",
+                rod_at(0.0, 2.0, -d),
+                across(&rod(0.0, 2.0)),
+                (v_capped, v_capped),
+                4.0 / 3.0,
+                Owes::ByOrder([no, no, no, true, no, true]),
+            ),
+            (
+                "the partner's seam",
+                rod(0.0, 2.0),
+                across(&rod_at(-2.0, 2.0, d)),
+                (v_capped, v_through),
+                8.0 / 3.0,
+                Owes::ByOrder([no, no, true, no, true, no]),
+            ),
+        ] {
+            if let Ok(f) = std::env::var("ONLY") { let mut f = f.split('|'); if f.next().unwrap() != what || (f.next().unwrap().parse::<f64>().unwrap() - k).abs() > 1e-3 * k { continue; } }
+            let (a, b) = (finished("A", a, tol), finished("B", b, tol));
+            let cells = [
+                ("A ∪ B", topo::union(&a, &b, tol), va + vb - shared),
+                ("B ∪ A", topo::union(&b, &a, tol), va + vb - shared),
+                ("A ∩ B", topo::intersect(&a, &b, tol), shared),
+                ("B ∩ A", topo::intersect(&b, &a, tol), shared),
+                ("A ∖ B", topo::subtract(&a, &b, tol), va - shared),
+                ("B ∖ A", topo::subtract(&b, &a, tol), vb - shared),
+            ];
+            let _ = (&owes, &roots);
+            for (op, r, want) in &cells {
+                let s = match r {
+                    Ok(BooleanResult::Body(out)) => {
+                        let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
+                        format!("BUILT ok={}", (m.enclosure.volume - want).abs() <= m.enclosure.volume_pad + 1e-9)
+                    }
+                    Ok(_) => "NOTBODY".into(),
+                    Err(e) => format!("ERR {:?} fault={} {:?}", e.kind(), e.refusal().is_err(), e),
+                };
+                println!("CELL|{what}|{k:.4}|{roots:?}|{op}|{s}");
+            }
+        }
+    }
+}
+
 /// **An arc beside a far node refuses as itself.** `A` is three parts
 /// joined: a unit rod about `z` capped at the origin, whose rim passes
 /// through the nodes it makes with `B`; a bridge; and a second unit rod
