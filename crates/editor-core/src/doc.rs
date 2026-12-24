@@ -1161,17 +1161,13 @@ impl PassedOn {
 /// carries: an operation over an instance's copy carries the part's
 /// names inside its own. It is answered from the read
 /// ([`Doc::spelled_at`]). Where the read does not say, a node this
-/// document never minted is a part's if an instance is where the name
-/// is read, and any other is this document's. That asks the mint log
-/// and not liveness: a node minted and since deleted is this document's
-/// still, and stays held to its rules.
+/// document minted is its own, deleted since or not, and stays held to
+/// its rules; any other is a part's, whose copy can be gone or no longer
+/// be what is read here.
 pub struct ReadIn<'d, P> {
     doc: &'d Doc<P>,
     /// The node the name is read at.
     site: Option<RecipeNodeId>,
-    /// Whether an instance's copy can have brought the name in: one the
-    /// site reaches or, with no site, one the document holds.
-    parted: bool,
 }
 
 impl<P> Clone for ReadIn<'_, P> {
@@ -1195,10 +1191,24 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
         match self.site.map(|site| self.doc.spelled_at(site, minter)) {
             Some(Some(Spelled::Here)) => Whose::Here,
             Some(Some(Spelled::Part(instance))) => Whose::Part(Some(instance)),
-            Some(None) | None if self.parted && !self.doc.has_minted(minter) => Whose::Part(None),
+            Some(None) | None if !self.doc.has_minted(minter) => Whose::Part(None),
             Some(None) => Whose::Unknown,
             // Read at no node, a name is the mint log's to place.
             None => Whose::Here,
+        }
+    }
+
+    /// **Whether `name` is of something `reach` holds**: the node that
+    /// minted it, or for a part's the instance it came in through, any
+    /// where the read does not say which.
+    pub(crate) fn reached(&self, name: &StableName, reach: &BTreeSet<RecipeNodeId>) -> bool {
+        use crate::names::Whose;
+        match self.whose(name) {
+            Whose::Here | Whose::Unknown => reach.contains(&name.node),
+            Whose::Part(Some(instance)) => reach.contains(&instance),
+            Whose::Part(None) => reach
+                .iter()
+                .any(|&id| matches!(self.doc.node(id), Some(Node::InstantiatePart { .. }))),
         }
     }
 
@@ -1229,11 +1239,11 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
     #[must_use]
     pub fn within(&self, level: crate::names::Level<'_>) -> Self {
         Self {
+            doc: self.doc,
             site: level
                 .read
                 .and_then(|read| self.doc.read_operation(read))
                 .or(Some(level.at)),
-            ..*self
         }
     }
 
@@ -1442,14 +1452,7 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        site.map_or(
-            ReadIn {
-                doc: self,
-                site: None,
-                parted: false,
-            },
-            |site| self.read_at(site),
-        )
+        ReadIn { doc: self, site }
     }
 
     /// **A name read in the body `body` reads as authored**
@@ -1487,7 +1490,6 @@ impl<P> Doc<P> {
         ReadIn {
             doc: self,
             site: Some(site),
-            parted: self.instance_upstream(site),
         }
     }
 
@@ -1498,17 +1500,6 @@ impl<P> Doc<P> {
         ReadIn {
             doc: self,
             site: None,
-            parted: self.holds_instance(),
-        }
-    }
-
-    /// A name read where an instance is, which one unsaid.
-    #[cfg(test)]
-    pub(crate) fn read_in_an_instance(&self) -> ReadIn<'_, P> {
-        ReadIn {
-            doc: self,
-            site: None,
-            parted: true,
         }
     }
 
@@ -2638,27 +2629,6 @@ impl<P> Doc<P> {
             .filter(|(_, held)| held.def().source().is_some_and(|body| body.read == var))
             .map(|(&id, _)| id)
             .collect()
-    }
-
-    /// **Whether the body `var` reads reaches an instance** — its
-    /// operation, or one upstream of it, is an `InstantiatePart`: its
-    /// names may then be a part's, in the part's ids.
-    pub fn reaches_instance(&self, var: VarId) -> bool
-    where
-        P: crate::program::ProfilePayload,
-    {
-        self.read_operation(var)
-            .is_some_and(|at| self.instance_upstream(at))
-    }
-
-    /// Whether `at` is an instance, or reads one.
-    fn instance_upstream(&self, at: RecipeNodeId) -> bool
-    where
-        P: crate::program::ProfilePayload,
-    {
-        core::iter::once(at)
-            .chain(strict_ancestors(self, at))
-            .any(|id| matches!(self.node(id), Some(Node::InstantiatePart { .. })))
     }
 
     /// **The pick `var` is defined by**, if it is one.

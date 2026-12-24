@@ -6371,6 +6371,10 @@ pub enum Took {
     /// A read was re-pointed, and the node that minted the name is no
     /// longer upstream of the node that carries it.
     Reach,
+    /// As [`Self::Reach`], and the read is now of an instance's copy. The
+    /// copy holds the name if its part minted the same id, which no
+    /// document says of another.
+    IntoPart,
     /// The operation defining the body read an appearance key reads
     /// its name in was deleted (NAMES N1: the key is the read's).
     Body,
@@ -6407,7 +6411,7 @@ impl Took {
                         "kept the pieces it names but continued one into the other at the \
                          corner it names",
                     ),
-                    Took::Reach => say!(
+                    Took::Reach | Took::IntoPart => say!(
                         f,
                         "re-pointed a read past ",
                         by.mention(self.1.minter()),
@@ -6420,6 +6424,23 @@ impl Took {
             }
         }
         Said(self, name)
+    }
+
+    /// What a strand row adds once it has said what the edit took: where
+    /// the name can still be found.
+    fn unless(self) -> &'static str {
+        match self {
+            Self::IntoPart => {
+                ", unless the part whose copy is read there now has something by the same name"
+            }
+            Self::Node
+            | Self::Step
+            | Self::Piece
+            | Self::Run
+            | Self::Corner
+            | Self::Reach
+            | Self::Body => "",
+        }
     }
 }
 
@@ -6440,7 +6461,8 @@ impl crate::Say for Maintenance {
                     Said(&took.said(name), by),
                     ", so the name resolves to nothing \
                  until it is rebound"
-                )
+                ),
+                took.unless()
             ),
             // The same sentence with the store where the carrying
             // node was: what a reader has to know is that the paint
@@ -6469,7 +6491,8 @@ impl crate::Say for Maintenance {
                     sentence!("; this edit ", Said(&took.said(name), by), ", so "),
                     by.mention(reader),
                     " refuses until the name \
-                     is rebound"
+                     is rebound",
+                    took.unless()
                 ),
                 _ => say!(
                     f,
@@ -6482,7 +6505,8 @@ impl crate::Say for Maintenance {
                     ),
                     by.var(var),
                     " refuses until \
-                     the name is rebound"
+                     the name is rebound",
+                    took.unless()
                 ),
             },
             Self::StrandedAppearance { body, name, took } => say!(
@@ -6497,7 +6521,8 @@ impl crate::Say for Maintenance {
                     Said(&took.said(name), by),
                     ", so the name resolves to nothing until it is rebound, re-attached in a \
                  live body or cleared"
-                )
+                ),
+                took.unless()
             ),
             Self::StrandedSpace { node, a, b } => say!(
                 f,
@@ -8170,22 +8195,41 @@ fn write_reads<P: crate::program::ProfilePayload>(
 /// there could. Payload rows in document order, within a node in
 /// [`Node::payload_names`]' order; then selection rows; then the
 /// appearance keys read in such a body, in key order.
-/// **Whether a re-point took `name` out of reach**: a node its
-/// derivation names (its own head, or the head of a name it embeds — a
-/// boolean's `From`) was reached before and is
-/// not after. Every embedded name is minted upstream of the name that
-/// embeds it, so a head still reached is no strand. A part's level names
-/// no node of the document (`read`, where the name is read).
+/// **What a re-point took of `name`**, read `before` it where `was` is
+/// reached and `after` it where `now` is ([`crate::doc::ReadIn`]): what
+/// its head or a name it carries is of was reached and is not. A carried
+/// name is judged where it is read, and what a part's name carries is the
+/// part's. `None` where the re-point took nothing.
 fn taken_out_of_reach<P: crate::program::ProfilePayload>(
-    read: crate::doc::ReadIn<'_, P>,
-    was: &std::collections::BTreeSet<RecipeNodeId>,
-    after: &std::collections::BTreeSet<RecipeNodeId>,
+    (before, was): (
+        crate::doc::ReadIn<'_, P>,
+        &std::collections::BTreeSet<RecipeNodeId>,
+    ),
+    (after, now): (
+        crate::doc::ReadIn<'_, P>,
+        &std::collections::BTreeSet<RecipeNodeId>,
+    ),
     name: &StableName,
-) -> bool {
-    read.spells(name)
-        .nodes
-        .iter()
-        .any(|node| was.contains(node) && !after.contains(node))
+) -> Option<Took> {
+    let judge =
+        |before: crate::doc::ReadIn<'_, P>, after: crate::doc::ReadIn<'_, P>, name: &StableName| {
+            if !before.reached(name, was) {
+                None
+            } else if !after.reached(name, now) {
+                Some(Took::Reach)
+            } else {
+                (!before.parts(name) && after.parts(name)).then_some(Took::IntoPart)
+            }
+        };
+    let took = core::cell::Cell::new(judge(before, after, name));
+    if !before.parts(name) {
+        name.spelled_outside(&|level| {
+            let (before, after) = (before.within(level), after.within(level));
+            took.set(took.get().or_else(|| judge(before, after, level.name)));
+            before.parts(level.name)
+        });
+    }
+    took.get()
 }
 
 fn stranded_by_repoint<P: crate::program::ProfilePayload>(
@@ -8199,7 +8243,6 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         reach.insert(at);
         Some(reach)
     };
-    let stranded = taken_out_of_reach;
     let mut selections: Vec<VarId> = Vec::new();
     let mut rows = Vec::new();
     for (&carrier, node) in new.nodes.iter() {
@@ -8217,11 +8260,15 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
                 node: carrier,
                 name,
             };
-            if stranded(before.read_of(held), &was, &after, name) {
+            if let Some(took) = taken_out_of_reach(
+                (before.read_of(held), &was),
+                (new.read_of(held), &after),
+                name,
+            ) {
                 rows.push(Maintenance::Strand {
                     node: before.spoken(carrier),
                     name: before.spoken_name(name),
-                    took: Took::Reach,
+                    took,
                 });
             }
         }
@@ -8270,29 +8317,27 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
                 .into_iter()
                 .find(|(at, _)| *at == slot)?
                 .1;
-            reach(before, old)
+            Some(old)
         };
-        let was = match before.selection(var) {
-            Some(_) => reach(before, var),
+        let old = match before.selection(var) {
+            Some(_) => Some(var),
             None => replaced(),
         };
-        let Some(was) = was else {
+        let Some((old, was)) = old.and_then(|old| Some((old, reach(before, old)?))) else {
             continue;
         };
-        // Where the names were read before the edit; a selection it
-        // authored is read where it is now.
-        let read_in = match before.selection(var) {
-            Some(_) => before,
-            None => new,
-        };
         for name in &select.names {
-            let held = NameCarrier::Select { var, name };
-            if stranded(read_in.read_of(held), &was, &after, name) {
+            let held = |var| NameCarrier::Select { var, name };
+            if let Some(took) = taken_out_of_reach(
+                (before.read_of(held(old)), &was),
+                (new.read_of(held(var)), &after),
+                name,
+            ) {
                 rows.push(Maintenance::StrandedSelection {
                     var: new.spoken_var(var),
                     readers: selection_readers(before, new, var),
                     name: before.spoken_name(name),
-                    took: Took::Reach,
+                    took,
                 });
             }
         }
@@ -8308,18 +8353,18 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         ) else {
             continue;
         };
+        let held = NameCarrier::of_key(key);
         if (at == id || crate::doc::strict_ancestors(new, at).contains(&id))
-            && stranded(
-                before.read_of(NameCarrier::of_key(key)),
-                &was,
-                &after,
+            && let Some(took) = taken_out_of_reach(
+                (before.read_of(held), &was),
+                (new.read_of(held), &after),
                 &key.name,
             )
         {
             rows.push(Maintenance::StrandedAppearance {
                 body: new.spoken_var(key.at),
                 name: before.spoken_name(&key.name),
-                took: Took::Reach,
+                took,
             });
         }
     }
