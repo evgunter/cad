@@ -1684,3 +1684,337 @@ fn n8_a_tool_through_a_feature() {
         }
     }
 }
+
+fn minus(doc: &D, from: BodyRead<Formula>, tool: BodyRead<Formula>) -> (D, RecipeNodeId) {
+    common::inserted(
+        doc,
+        Node::Subtract {
+            from,
+            tool: Bodies::Spelled(vec![Spell::One(tool)]),
+        },
+        t(),
+    )
+}
+fn plain(n: RecipeNodeId) -> BodyRead<Formula> {
+    BodyRead::plain(Operand::Node(n))
+}
+/// The combines of `x` and `y` in both orders, and the first cut by the
+/// second.
+fn thrice(s: &mut DocSession, x: RecipeNodeId, y: RecipeNodeId, what: &str) {
+    for (w, spec) in [
+        ("e ∪ b", u(&[x, y])),
+        ("b ∪ e", u(&[y, x])),
+        ("e - b", cut(x, &[y])),
+    ] {
+        match combine(s, spec.clone()) {
+            Err(_) => {
+                let r = s
+                    .perform(SessionOp::AddBoolean {
+                        spec,
+                        relates: Vec::new(),
+                    })
+                    .refusal;
+                println!(
+                    "== {what}: {w}: NO {}",
+                    r.map_or_else(|| "?".into(), |r| r.to_string())
+                );
+            }
+            Ok(_) => {
+                go(s, spec, &format!("{what}: {w}"));
+            }
+        }
+    }
+}
+
+/// PR 10758: what a piece reads, what the product does not show, a cut in a
+/// cut's tool, an intersection.
+#[test]
+fn q1_shaping() {
+    let (doc, [a, b, c, d]) = four_in_world();
+    let top = |doc: &D, of: &[RecipeNodeId]| {
+        let (doc, l) = list(doc, of.iter().map(|&n| one(n)).collect());
+        slot(&doc, l)
+    };
+    // The tool is a piece of a copy of a group, and the piece a list.
+    let (g, m) = list(&doc, vec![one(b), one(d)]);
+    let (g, group) = list(&g, vec![one(m)]);
+    let (g, p) = common::inserted(&g, common::world_place(group.into()), t());
+    let pick = |doc: &D, of: RecipeNodeId| {
+        BodyRead::plain(Operand::pick(
+            Operand::Node(p),
+            vec![doc.output(of, 0).expect("a body")],
+        ))
+    };
+    let (g1, x) = minus(&g, plain(a), pick(&g, m));
+    thrice(
+        &mut session(&top(&g1, &[x, c])),
+        c,
+        b,
+        "Q1 [a - (piece m of a copy), c], m=[b,d]",
+    );
+    let (g2, x) = minus(&g, plain(a), plain(p));
+    thrice(
+        &mut session(&top(&g2, &[x, c])),
+        c,
+        b,
+        "Q1 [a - (the copy), c], m=[b,d]",
+    );
+    // The product is a piece.
+    let (w, l) = list(&doc, vec![one(b), one(d)]);
+    let (w, x) = minus(&w, plain(a), plain(l));
+    let (w, both) = list(&w, vec![one(x), one(c)]);
+    let (w, p) = common::inserted(&w, common::world_place(both.into()), t());
+    let of = vec![w.output(x, 0).expect("x")];
+    let piece = pncad::document::apply(
+        &w,
+        &DocEdit::SetProduct {
+            product: Some(Operand::pick(Operand::Node(p), of)),
+        },
+        t(),
+    )
+    .expect("slot")
+    .doc;
+    thrice(
+        &mut session(&piece),
+        c,
+        b,
+        "Q1 product: the piece a - l of a copy",
+    );
+    let (w1, k) = list(
+        &w,
+        vec![
+            Spell::One(BodyRead::plain(Operand::pick(
+                Operand::Node(p),
+                vec![w.output(x, 0).expect("x")],
+            ))),
+            one(d),
+        ],
+    );
+    thrice(
+        &mut session(&slot(&w1, k)),
+        c,
+        b,
+        "Q1 product [the piece a - l of a copy, d]",
+    );
+    // Nothing in the product.
+    let (w, l) = list(&doc, vec![one(b), one(d)]);
+    let (w, x) = minus(&w, plain(a), plain(l));
+    let (w, _) = list(&w, vec![one(c)]);
+    let mut s = session(&w);
+    for (what, spec) in [("e ∪ b", u(&[c, b])), ("b ∪ e", u(&[b, c]))] {
+        match combine(&s, spec) {
+            Err(why) => println!(
+                "== Q1 no product, a - l drawn: {what}: NO {}",
+                why.chars().take(50).collect::<String>()
+            ),
+            Ok(op) => {
+                let was = vol(&session(&slot(s.committed_doc(), x)));
+                s.perform(op);
+                s.pump();
+                println!(
+                    "== Q1 no product, a - l drawn: {what}: a - l goes {was} -> {}",
+                    vol(&session(&slot(s.committed_doc(), x)))
+                );
+                s.perform(SessionOp::Undo);
+                s.pump();
+            }
+        }
+    }
+    // A cut in the tool of a cut.
+    let (w, l) = list(&doc, vec![one(b), one(d)]);
+    let (w, inner) = minus(&w, plain(a), plain(l));
+    let (w, big) = common::inserted(
+        &w,
+        Node::Union {
+            members: Bodies::Spelled(vec![one(a), one(b)]),
+        },
+        t(),
+    );
+    let (w, x) = minus(&w, plain(big), plain(inner));
+    thrice(
+        &mut session(&top(&w, &[x, c])),
+        c,
+        b,
+        "Q1 [(a∪b) - (a - l), c]",
+    );
+    let (w, l) = list(&doc, vec![one(b), one(d)]);
+    let (w, inner) = minus(&w, plain(a), plain(l));
+    let (w, x) = minus(&w, plain(l), plain(inner));
+    thrice(&mut session(&top(&w, &[x, c])), c, b, "Q1 [l - (a - l), c]");
+    // Far copies of the list itself.
+    let (w, l) = list(&doc, vec![one(b), one(d)]);
+    let (w, far) = place(&w, l, [0.0, 0.0, 0.5]);
+    let (w, x) = minus(&w, plain(l), plain(far));
+    thrice(
+        &mut session(&top(&w, &[x, c])),
+        c,
+        b,
+        "Q1 [l - a far copy of l, c]",
+    );
+    // Intersections.
+    for (what, others) in [("[l ∩ a, c]", vec![c]), ("[l ∩ a]", vec![])] {
+        let (w, l) = list(&doc, vec![one(b), one(d)]);
+        let (w, x) = common::inserted(
+            &w,
+            Node::Intersect {
+                members: Bodies::Spelled(vec![one(l), one(a)]),
+            },
+            t(),
+        );
+        let mut of = vec![x];
+        of.extend(others);
+        thrice(
+            &mut session(&top(&w, &of)),
+            c,
+            b,
+            &format!("Q1 product {what}"),
+        );
+    }
+    let (w, l) = list(&doc, vec![one(b), one(d)]);
+    let (w, x) = minus(&w, plain(a), plain(l));
+    thrice(
+        &mut session(&top(&w, &[x])),
+        c,
+        b,
+        "Q1 product [a - l], e in nothing",
+    );
+    thrice(
+        &mut session(&top(&w, &[x, l])),
+        c,
+        b,
+        "Q1 product [a - l, l], e in nothing",
+    );
+    thrice(
+        &mut session(&top(&w, &[x, l, c])),
+        c,
+        b,
+        "Q1 product [a - l, l, e]",
+    );
+}
+
+/// [`sweep`] over documents that cut, share and shell, the product a list
+/// of two of them.
+fn shaped_sweep(seed: u64, rounds: usize) {
+    let mut state = seed;
+    let mut below = |n: usize| {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        usize::try_from((state >> 33) % (n as u64)).expect("small")
+    };
+    let (start, world) = four_in_world();
+    for round in 0..rounds {
+        let mut doc = start.clone();
+        let mut nodes: Vec<(String, RecipeNodeId)> = ["a", "b", "c", "d"]
+            .iter()
+            .zip(world)
+            .map(|(n, id)| ((*n).to_owned(), id))
+            .collect();
+        for step in 0..4 + below(2) {
+            let first = below(nodes.len());
+            let mut second = below(nodes.len());
+            if second == first {
+                second = (first + 1) % nodes.len();
+            }
+            let ((n1, x), (n2, y)) = (nodes[first].clone(), nodes[second].clone());
+            let short = |n: &str| n.split('=').next().expect("a name").to_owned();
+            let (n1, n2) = (short(&n1), short(&n2));
+            let pair = || Bodies::Spelled(vec![one(x), one(y)]);
+            let (node, said) = match if step == 0 { 0 } else { below(8) } {
+                0 | 1 => (Node::Assemble { members: pair() }, format!("[{n1},{n2}]")),
+                2 => (common::world_place(x.into()), format!("copy({n1})")),
+                3 => (Node::Union { members: pair() }, format!("{n1}∪{n2}")),
+                4 | 5 => (
+                    Node::Subtract {
+                        from: plain(x),
+                        tool: Bodies::Spelled(vec![one(y)]),
+                    },
+                    format!("{n1}-{n2}"),
+                ),
+                6 => (Node::Intersect { members: pair() }, format!("{n1}∩{n2}")),
+                _ => (
+                    Node::shell(plain(x), len(0.001), Vec::new()),
+                    format!("shell({n1})"),
+                ),
+            };
+            let copy = matches!(node, Node::Place { .. });
+            let (mut next, id) = common::inserted(&doc, node, t());
+            if copy {
+                next = drawn::pinned(next, id, &drawn::translated([0.0, 0.0, 0.3]));
+            }
+            doc = next;
+            nodes.push((format!("n{}={said}", nodes.len()), id));
+        }
+        let (p, q) = (4 + below(nodes.len() - 4), below(4));
+        let (next, top) = list(&doc, vec![one(nodes[p].1), one(nodes[q].1)]);
+        let mut s = session(&slot(&next, top));
+        if vol(&s).contains("FAULT") {
+            continue;
+        }
+        let said: Vec<_> = nodes[4..].iter().map(|(n, _)| n.as_str()).collect();
+        let short = |n: &str| n.split('=').next().expect("a name").to_owned();
+        let head = format!(
+            "{} product [{},{}]",
+            said.join(" "),
+            short(&nodes[p].0),
+            nodes[q].0
+        );
+        for _ in 0..4 {
+            let (first, mut second) = (below(4), below(4));
+            if second == first {
+                second = (first + 1) % 4;
+            }
+            let (spec, op) = if below(4) == 0 {
+                (cut(nodes[first].1, &[nodes[second].1]), "-")
+            } else {
+                (u(&[nodes[first].1, nodes[second].1]), "∪")
+            };
+            let was = vol(&s);
+            let out = match combine(&s, spec) {
+                Err(why) => format!(
+                    "NO {}",
+                    why.split("why: ")
+                        .nth(1)
+                        .unwrap_or(&why)
+                        .chars()
+                        .take(24)
+                        .collect::<String>()
+                ),
+                Ok(op) => {
+                    let before = s.committed_doc().clone();
+                    s.perform(op);
+                    s.pump();
+                    let now = vol(&s);
+                    s.perform(SessionOp::Undo);
+                    s.pump();
+                    let same = s.committed_doc().bit_eq(&before);
+                    format!(
+                        "{was} -> {}{}",
+                        now.chars().take(40).collect::<String>(),
+                        if same { "" } else { " UNDO DIFFERS" }
+                    )
+                }
+            };
+            println!(
+                "@@ #{seed}.{round} {head} | {}{op}{} => {out}",
+                nodes[first].0, nodes[second].0
+            );
+        }
+    }
+}
+#[test]
+fn r1_sweep() {
+    shaped_sweep(5, 60);
+}
+#[test]
+fn r2_sweep() {
+    shaped_sweep(66, 60);
+}
+#[test]
+fn r3_sweep() {
+    shaped_sweep(777, 60);
+}
+#[test]
+fn r4_sweep() {
+    shaped_sweep(8888, 60);
+}
