@@ -174,7 +174,6 @@ fn assert_certified_in_one_leaf(label: &str, (receipt, reasons): (Receipt, Vec<R
 }
 
 #[test]
-#[ignore = "disabled red: work/isotail/a-loft-drive-at-interval-refuses-every-leaf-since-the-one-polynomial-weight-test"]
 fn a_point_polygon_loft_certifies_under_a_box_elsewhere() {
     assert_certified_in_one_leaf("point", drive_loft(|| rect(len(1.0)), [1.0, 0.0, 0.0]));
 }
@@ -186,7 +185,6 @@ fn an_arc_loft_refuses_the_root_under_a_box_elsewhere() {
 }
 
 #[test]
-#[ignore = "disabled red: work/isotail/a-loft-drive-at-interval-refuses-every-leaf-since-the-one-polynomial-weight-test"]
 fn a_loft_placed_on_a_rotated_frame_certifies_under_a_box_elsewhere() {
     assert_certified_in_one_leaf("rotated", drive_loft(|| rect(len(1.0)), [0.6, 0.8, 0.0]));
 }
@@ -230,5 +228,95 @@ fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
         rotated_run.node_error(rotated_loft).is_none(),
         "the rotated copy places in T: {:?}",
         rotated_run.node_error(rotated_loft)
+    );
+}
+
+/// The unit-height loft of the rectangle `[0, 2] × [0, 1]` whose far
+/// section has its corner `(2, 1)` lifted by the variable `t`, nominally
+/// zero, in `±half`: the wall over the side `y = 1` is a plane at zero and
+/// twists as `t` leaves it.
+fn drive_a_lifted_corner(half: f64) -> (Receipt, Vec<RefusalReason>) {
+    let mut r = Recorder::new();
+    let t = VarName::from_static("t");
+    r.push(DocEdit::DeclareVar {
+        name: t.clone(),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Length,
+            value: 1.0,
+            display_unit: UnitSym::canonical_for(Dimension::Length),
+            distribution: Some(Distribution::Uniform {
+                lo: -half,
+                hi: half,
+            }),
+        }),
+    });
+    let section = |corner: Formula| {
+        let to = |x: f64, y: Formula| {
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([len(x), y]))
+        };
+        LoopProgram::Chain(vec![
+            editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+            to(2.0, len(0.0)),
+            to(2.0, corner),
+            to(0.0, len(1.0)),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+        ])
+    };
+    let corners = [len(1.0), Formula::named(t, Dimension::Length)];
+    let [near, far] = corners.map(|corner| {
+        r.insert(Node::Profile(ProfileProgram {
+            loops: vec![section(corner)],
+            ids: Vec::new(),
+            on: None,
+        }))
+    });
+    r.insert(Node::Loft {
+        first: near.into(),
+        then: vec![editor_core::LoftSection {
+            id: None,
+            profile: far.into(),
+            station: vec![editor_core::StationMove::Slide {
+                along: editor_core::Axis3::Z,
+                by: len(1.0),
+            }],
+        }],
+        v_degree: Formula::count(1),
+        first_id: None,
+    });
+    let doc = r.doc;
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let verdict = drive(
+        &doc,
+        &analyzed,
+        &DriveConfig {
+            max_leaves: 16,
+            ..DriveConfig::default()
+        },
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the drive runs");
+    let reasons = verdict.refused().iter().map(|l| l.reason.clone()).collect();
+    (verdict.receipt(), reasons)
+}
+
+/// **The form a wall takes is on the record.** Over a box that keeps the
+/// wall flat the loft certifies in one leaf. Over one that twists it, a
+/// leaf that is past the band builds the net where the nominal built the
+/// plane: that is a turned decision, named
+/// ([`sweep::LoftRead::WallKind`]), and never a leaf that certifies.
+#[test]
+fn a_variable_that_twists_a_flat_wall_turns_its_kind() {
+    let eps = Tol::witness().eps();
+    assert_certified_in_one_leaf("flat", drive_a_lifted_corner(eps / 16.0));
+    let (receipt, reasons) = drive_a_lifted_corner(0.1);
+    assert_eq!(receipt.certified, 0, "{receipt:?}");
+    assert!(
+        reasons.iter().any(|reason| matches!(
+            reason,
+            RefusalReason::FlipCrossing { flipped }
+                if format!("{flipped:?}").contains("WallKind")
+        )),
+        "{reasons:?}"
     );
 }

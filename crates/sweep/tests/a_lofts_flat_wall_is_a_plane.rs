@@ -437,6 +437,85 @@ fn a_loft_with_plane_walls_is_cut_and_drilled() {
     }
 }
 
+/// **The merge leaves what an extrusion builds**: over an outline with a
+/// vertex inside a side, an extrusion sweeps the side whole, and a loft of
+/// several slabs builds each piece and glues them all to the same body.
+#[test]
+fn a_collinear_vertex_leaves_the_extrusions_faces() {
+    let outline = || {
+        polygon(&[
+            (-1.0, -1.0),
+            (0.25, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ])
+    };
+    let profile = Profile::new(SketchPlane::xy(), outline())
+        .validate(tol())
+        .expect("the outline validates");
+    let depth = Extrusion::Distance {
+        depth: 2.0,
+        side: ExtrudeSide::Along,
+    };
+    let extruded = extrude(&profile, depth, tol()).expect("the outline extrudes");
+    let lofted = loft(
+        "a collinear vertex",
+        &vec![outline(); 3],
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        1,
+    );
+    assert_eq!(planes_and_nets(&lofted.body), (6, 0));
+    assert_eq!(counts(&lofted.body), counts(&extruded.body));
+    at_rest("a collinear vertex", &lofted.body);
+}
+
+/// **An enclosure scalar reads the kinds `f64` does**, over the poses and
+/// sizes a box or a frustum is lofted at from point values, through two,
+/// three and four sections at each degree.
+#[test]
+fn an_enclosure_reads_the_same_kinds() {
+    use geom_core::Interval;
+    use sweep::test_support::{lift_places, lift_sections, loft_body_construction};
+    let mut apart = Vec::new();
+    for (pose, m) in poses() {
+        for size in [1e-2, 1.0, 1e2] {
+            for taper in [1.0, 0.7] {
+                for (count, degree) in [(2, 1), (3, 1), (3, 2), (4, 3)] {
+                    let share = |i: usize| i as f64 / (count - 1) as f64;
+                    let sections: Vec<Section> = (0..count)
+                        .map(|i| square(size * (1.0 + (taper - 1.0) * share(i))))
+                        .collect();
+                    let zs: Vec<f64> = (0..count).map(|i| size * share(i)).collect();
+                    let places = stacked(&m, &zs);
+                    let kinds = planes_and_nets(&loft(pose, &sections, &places, degree).body);
+                    let held = loft_body_construction::<Interval>(
+                        &lift_sections::<Interval>(&sections),
+                        &lift_places::<Interval>(&places, tol()),
+                        degree,
+                        tol(),
+                    )
+                    .unwrap_or_else(|e| panic!("{pose}, {size}: {e}"));
+                    let planes = held
+                        .body
+                        .faces()
+                        .filter(|&(f, _)| {
+                            matches!(held.body.face_surface(f), Ok(Surface::Plane { .. }))
+                        })
+                        .count();
+                    if planes != kinds.0 {
+                        apart.push((pose, size, taper, count, degree, planes, kinds));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        apart.is_empty(),
+        "planes at Interval, then at f64: {apart:#?}"
+    );
+}
+
 /// **A wedge in the band refuses, naming the seam or the rim.** Two flat
 /// slabs, or two flat sides, that turn by a few band widths at the reach
 /// of their faces are neither one plane nor a corner; each is stored as a
