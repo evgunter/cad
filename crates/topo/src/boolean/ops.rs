@@ -5003,9 +5003,19 @@ pub(super) struct Incidence {
     /// ([`Interior::is_copy`]).
     paths: std::cell::RefCell<BTreeMap<[EdgeKey; 2], Option<bool>>>,
     /// Each chord the join minted along an edge of the operand's own,
-    /// with that edge (`join::Connected::along`). The join made the
-    /// segment on the edge, so between the same two points the chord runs
-    /// the edge's path by record.
+    /// with that edge (`join::Connected::along`), still whole. That the
+    /// chord runs the edge from end to end is decided before the join: the
+    /// sector reading puts each end's germ on the edge
+    /// ([`super::Locus::OnEdge`]), the matcher joins two germs on one edge
+    /// alone (`join::partners`), and each stands at an end of it
+    /// (`join::locus_at_site`).
+    ///
+    /// A row is of the two as they were at the mint. A chord split since
+    /// has no row, and an edge split since no longer ends where its chord
+    /// does, so no piece is read as the whole. Without the first, a closed
+    /// edge and its chord, each split at one point, could pair two halves
+    /// that share both ends. Nothing between the join and here splits an
+    /// edge today.
     along: BTreeMap<EdgeKey, EdgeKey>,
 }
 
@@ -5198,7 +5208,16 @@ impl Incidence {
             section,
             scaffold: scaffold.clone(),
             paths: Default::default(),
-            along: along.iter().map(|&(edge, chord)| (chord, edge)).collect(),
+            along: {
+                let split: BTreeSet<EdgeKey> = super::edge_join::split_records(clone)
+                    .into_values()
+                    .collect();
+                along
+                    .iter()
+                    .filter(|(_, chord)| !split.contains(chord))
+                    .map(|&(edge, chord)| (chord, edge))
+                    .collect()
+            },
         }
     }
 }
@@ -13297,6 +13316,14 @@ mod join_row_rows {
             assert_eq!(by_record(&rows), (Ok(Vec::new()), 0), "{rows:?}");
         }
         assert_eq!(by_record(&[(copy, dead)]), (Err(PathUnread), 1));
+
+        // A chord split since the join made it has no row.
+        let along =
+            |b: &crate::Body<f64>| Incidence::of(b, &BTreeSet::new(), b, &[(e, copy)]).along;
+        assert_eq!(along(&a), [(copy, e)].into(), "a whole chord");
+        let mut cut = a.clone();
+        cut.split_edge(copy, 0.5, Tol::witness()).unwrap();
+        assert_eq!(along(&cut), Default::default(), "a chord cut in two");
 
         let views = [&KeyView::Direct, &KeyView::Absent];
         let (none, desc) = (BTreeSet::new(), super::Descendants::default());
