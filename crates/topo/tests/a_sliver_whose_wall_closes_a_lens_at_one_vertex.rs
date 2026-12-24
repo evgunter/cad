@@ -57,7 +57,7 @@ fn requires_the_pinned_refusal<T: AtRestPolicy>(p: &Posed<T>) {
     assert!(
         read.as_deref()
             .is_some_and(|read| the_sections_interval_width(p, read)),
-        "{}: at ε 1e-12 the split is pinned refusing on the section's Interval width \
+        "{}: at the least ε the split is pinned refusing on the section's Interval width \
          ({CONIC}); the pinned loss is gone or has changed, re-measure the pin: {}",
         p.what,
         read.as_deref().unwrap_or("the split builds")

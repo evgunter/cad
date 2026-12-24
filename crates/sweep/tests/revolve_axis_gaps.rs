@@ -27,12 +27,8 @@ const PI: f64 = core::f64::consts::PI;
 /// Volume and surface area of the built body.
 fn props(t: &Revolved<f64>) -> (f64, f64) {
     let tol = Tol::witness();
-    let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&t.body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .unwrap();
+    let p =
+        topo::mass_properties(&t.body, tol, topo::test_support::pinned_resolution(tol)).unwrap();
     (p.enclosure.volume, p.enclosure.surface_area)
 }
 
@@ -190,7 +186,9 @@ fn the_c_profile_revolves_to_a_column_with_a_cavity() {
         "the pocket is the degenerate no-crossing arm: got {crossing:?}"
     );
     assert!(
-        verdicts.iter().any(|v| v.predicate == "axis_gap"),
+        verdicts
+            .iter()
+            .any(|v| v.predicate == sweep::RevolveRead::AxisGap.key()),
         "the gap order is decided through the funnel"
     );
     assert_all_tiers(&t.body);
@@ -656,7 +654,7 @@ fn loop_zeros_maps_cover_every_face() {
 /// A kink `s·ε` off a wall of the revolve's profile leans that wall by
 /// about `s·ε` over its 1.2 m, so its cone stores an apex about
 /// `0.6/(s·ε)` m away, far past the rounding reach. The session-box door
-/// does not ask a cone's apex (`geom::stored_extent`), so both kinks
+/// does not ask a cone's apex (`geom::cover::stored`), so both kinks
 /// build at the default ε and coarser. At the least ε both stop first at
 /// the filed attachment defect below.
 #[test]

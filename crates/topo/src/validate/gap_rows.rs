@@ -38,7 +38,8 @@ fn read_apart(
 /// `b0 b1` apart at the band; else whether the `Interval` enclosure of
 /// the real gap lies past the band's zero, as the reading claims.
 fn judged([a0, a1, b0, b1]: [Point3<f64>; 4], band: Band) -> Option<bool> {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let (ea, eb) = ((a1 - a0).normalize(), (b1 - b0).normalize());
     if !gaps_apart((ea, (a0, a1)), (eb, (b0, b1)), band) {
         return None;

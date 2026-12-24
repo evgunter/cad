@@ -6,11 +6,11 @@
 //! - a face's boundary vertex within the band of an edge's LINE, a
 //!   metre past the edge's end (`pm_census_ef_cut_gap`), and
 //! - an edge's end within the band of a face's PLANE, half a metre
-//!   outside the face (`pm_census_ef_residual`),
+//!   outside the face (`topo::CensusRead::EdgeFace`),
 //!
 //! both of which once escalated, and the boundary edge leaving the
 //! edge's end the other way, nearly collinear, which the crossing
-//! reading of the two segments escalated (`curve_pair_pose_offset`).
+//! reading of the two segments escalated (`geom_brep::EdgePairPose::Offset`).
 //! None of the three can make a cut, a pierce or an overlap there, so
 //! the lane passes them by. What the census still escalates on these
 //! bodies is the edge-edge lane's.
@@ -43,15 +43,16 @@ const POSES: [(&str, &str, usize, f64, f64); 7] = [
 
 /// Whether `e` is an escalation of the edge-face or vertex-face lane:
 /// a residual, the point-on-span reading a vertex cut is made by
-/// (`curve_carrier_*`, `curve_pair_span_*`), or the crossing reading
+/// (`geom::CarrierRead`, `curve_pair_span_*`), or the crossing reading
 /// (`curve_pair_*`).
 fn edge_face_lane(e: &ValidationError) -> bool {
     matches!(e, ValidationError::CensusEscalated { cause }
-    if cause.predicate.is_some_and(|p| {
-        p.starts_with("pm_census_ef_")
-            || p == "pm_census_vf_residual"
-            || p.starts_with("curve_carrier_")
-            || p.starts_with("curve_pair_")
+    if cause.decided::<geom::CarrierRead>().is_some() || cause.predicate.is_some_and(|p| {
+        matches!(
+            <topo::CensusRead as geom_core::decision::Decision>::of_key(p),
+            Some(topo::CensusRead::VertexFace | topo::CensusRead::EdgeFace | topo::CensusRead::EdgeFaceSide | topo::CensusRead::PierceLever | topo::CensusRead::CrossChord | topo::CensusRead::CrossArcSpan | topo::CensusRead::CrossArcStraddle | topo::CensusRead::CurvedResidual | topo::CensusRead::WallSide)
+        )
+            || geom_brep::curve_pair::decided_by_curve_pair(p)
     }))
 }
 

@@ -33,9 +33,18 @@ The census reads where a point lies along a line edge in two ways.
   read against the other's end.
 
 On the rounded axis, `|û| = 1 + δ` with δ about a `u`, so the two families part. `t(p1)` is
-`len·(1 + δ)`, which is up to two ulps of the length off `len`. The carrier evaluates a
-parameter at `p0 + û·s`. At the least band this parting passes `ε` from about half a
-kilometre, so a reading that mixes the families escalates where neither alone would.
+`len·(1 + δ)`, which is up to three ulps of the length off `len`. The carrier evaluates a
+parameter at `p0 + û·s`.
+
+**On the admission floor of PR 9580 no verdict sees it.** The least `ε` is `1.37·10⁻¹²` m
+there, and over 1.6 million edges drawn in the session box, 100 m to 3.4 km long,
+`|len − t(p1)|` reached `1.364·10⁻¹²` at most: three ulps past 2048 m. With `t(p1)` for
+`len` at the carrier spans, the probe below escalates none of 300 pairs at the least `ε`, at
+400–850 m, 850–1360 m and 1300–2080 m. What is left is two numbers for one end.
+
+On the floor before it (least `ε` `1.97·10⁻¹³` m) the parting passed `ε` from about half a
+kilometre, so a reading that mixed the families escalated where neither alone would. The
+counts below are that floor's.
 
 ## The probe
 
@@ -52,8 +61,8 @@ fixed seeds. Counts are pairs that escalate and read no cell:
 
 At `10⁻¹²`, `t(p1)` and `len` both read every pair, 100 of 100. The pinned row
 `census::two_carrier_records::end_coordinate_rows::a_line_carriers_span_ends_at_its_arc_length`
-(slow set) draws 400–850 m edges. With `len`, 0 to 4 pairs in 300 escalate at the end (mean 2 over five seeds);
-with `t(p1)` at either site, 2 to 12 in 100 do.
+(slow set) draws 400–850 m edges. On that floor, with `len`, 0 to 4 pairs in 300 escalated at the end (mean 2 over five seeds);
+with `t(p1)` at either site, 2 to 12 in 100 did.
 
 The arc length is the end the carrier's readings agree with best. The foot parameter
 `t(p1)/|û|²`, which evaluates back onto the line nearest `p1`, does worse than either. So the

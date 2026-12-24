@@ -1028,6 +1028,18 @@ const CORPUS: &[(&str, Disposition)] = &[
         Refused("is an unrecorded contact"),
     ),
     (
+        "tests/fixtures/wild/framework/13_5_hinge_l_assy.stp",
+        Refused("a circle's radius, which must be positive"),
+    ),
+    (
+        "tests/fixtures/wild/framework/ExpansionCard_SelfTapping.stp",
+        Refused("(step_import::Reading::SnapRelation) lies in the band"),
+    ),
+    (
+        "tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
+        Refused("(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset"),
+    ),
+    (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",
         Refused("expected a doubled backslash"),
     ),

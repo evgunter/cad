@@ -84,7 +84,7 @@ fn the_shallow_arc_grid_census_is_mains_at_every_eps_row() {
     let want: (usize, usize, usize, usize) = match test_utils::eps_row(eps).as_str() {
         "1e-6" => (51, 9, 0, 0),
         "1e-9" => (54, 6, 0, 0),
-        "least" => (30, 18, 12, 0),
+        "least" => (29, 18, 13, 0),
         _ => return,
     };
     let mut got = (0, 0, 0, 0);

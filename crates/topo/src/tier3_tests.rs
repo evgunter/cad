@@ -12,6 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::solid_contain::SolidPointRead;
 use geom::{NurbsSurface, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::spline::KnotVector;
@@ -1161,7 +1162,7 @@ fn the_carrier_poison_read_reads_every_scalar() {
 /// **An elliptic arc's perimeter lever holds the arc, whichever
 /// semi-axis is stored first** (`geom_brep::props::closed_segment_term`,
 /// read by the merge's role assigner, check 6 and the boolean join's
-/// `ring_run_ccw`), on an ellipse the mint certifies with `minor >
+/// `ring_run_turn`), on an ellipse the mint certifies with `minor >
 /// major`. The lever is no less than an inscribed polygon's length and
 /// within a tenth of it. A lever of `|Δ|·major` reads it too short, a
 /// lower bound on the arc length, which overstates the metered width.
@@ -2369,7 +2370,7 @@ fn revert_maps_the_legal_cusp_to_the_legal_slit() {
 /// - in-band (κ_rel = 24ε levered at the faces' reach, half the
 ///   seam, so the sagitta margin is 3ε at every CI ε row) — the
 ///   honest escalation, naming
-///   `tangent_second_order`, and NOT a refusal: ε-tightening escalates
+///   `geom_brep::WedgeRead::SecondOrder`, and NOT a refusal: ε-tightening escalates
 ///   an edge, it never flips a valid body to invalid.
 #[test]
 fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
@@ -2397,12 +2398,11 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::SecondOrder,
                 cause: Indeterminate {
-                    predicate: Some("tangent_second_order"),
+                    predicate: Some(read),
                     ..
                 },
                 ..
-            }
-        )),
+            } if *read == geom_brep::WedgeRead::SecondOrder.key())),
         "{in_band:?}"
     );
 }
@@ -2416,9 +2416,9 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
 /// stations and the pairing of a corner are out of their reach by type
 /// (crate-private, or asked only of a tangency token), so what this row
 /// pins is the rest: a class read (`classify_dihedral`),
-/// a sign or a pairing (`.convexity(`, `"dihedral_sign"`, `.pairing(`,
+/// a sign or a pairing (`.convexity(`, `geom_brep::WedgeRead::Sign`, `.pairing(`,
 /// `gradient_alignment(`, `normals_alignment(`), a station minted by
-/// hand, a `"tangent_second_order"` decide or a material read inlined
+/// hand, a `geom_brep::WedgeRead::SecondOrder` decide or a material read inlined
 /// back into either file's production code reds here. The link's
 /// reading one order down (`link/second_order.rs`) reads another picture
 /// (a cone's cut at a tied ray, not a dihedral along an edge): it calls
@@ -2470,12 +2470,12 @@ fn check_4_and_the_rim_read_the_wedge_through_the_one_fold() {
         }
     };
     let reads = [
-        "\"tangent_second_order\"",
-        "tangent_second_order(",
+        "\"geom_brep::WedgeRead::SecondOrder\"",
+        "geom_brep::WedgeRead::SecondOrder(",
         "tangent_jet(",
         "classify_dihedral(",
         ".convexity(",
-        "\"dihedral_sign\"",
+        "\"geom_brep::WedgeRead::Sign\"",
         ".pairing(",
         "gradient_alignment(",
         "normals_alignment(",
@@ -2483,8 +2483,8 @@ fn check_4_and_the_rim_read_the_wedge_through_the_one_fold() {
         "material_kappa_rel(",
     ];
     let material = [
-        "\"material_cusp_side\"",
-        "\"material_wedge_side\"",
+        "\"geom_brep::WedgeRead::CuspSide\"",
+        "\"geom_brep::WedgeRead::MaterialSide\"",
         "folded_lever_arm(",
     ];
     scan(
@@ -2601,7 +2601,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some("tangent_second_order")
+                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.key())
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2613,12 +2613,11 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                 ValidationError::SliverDihedral {
                     check: crate::validate::WedgeCheck::SecondOrder,
                     cause: Indeterminate {
-                        predicate: Some("tangent_second_order"),
+                        predicate: Some(read),
                         ..
                     },
                     ..
-                }
-            )),
+                } if *read == geom_brep::WedgeRead::SecondOrder.key())),
         "in band: tier 3 escalates second-order: {tier3:?}"
     );
 }
@@ -3524,15 +3523,15 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
             .collect::<Vec<_>>()
     };
     assert!(
-        matches!(at(crate::side_reader::SIDE)[..], [aim] if aim < 6)
-            && at(crate::solid_contain::POINT_READ) == [0],
+        matches!(at(crate::side_reader::SideAtInfinityRead::Side.key())[..], [aim] if aim < 6)
+            && at(SolidPointRead::Read.key()) == [0],
         "the far probe must be answered at infinity by an aimed ray, got {answered:?}"
     );
     assert_eq!(
         read.iter()
-            .filter(|&&p| p != "bool_point_in_solid_plane")
+            .filter(|&&p| p != SolidPointRead::OnPlane.key())
             .collect::<Vec<_>>(),
-        [&crate::solid_contain::POINT_READ],
+        [&SolidPointRead::Read.key()],
         "the log holds the point's side and nothing of a ray"
     );
     assert_eq!(validate_geometric(&body, tol), Ok(()));
@@ -3660,6 +3659,30 @@ fn far_anchor_past_reach(far: f64, body: &Body<f64>, tol: Tol, what: &str) -> bo
          origins alone until the anchor unit lands: {got:?}"
     );
     true
+}
+
+/// **The gate asks a face its own carrier, whatever its edges read**: a
+/// 10 m slab at the origin whose six planes are stored half again past the
+/// scaled box, along themselves, and whose edges' lines are stored at their
+/// own ends. It is refused naming each of the six faces, by its plane's
+/// origin, and no edge; anchored at half the box instead, it is valid.
+/// *Breaks if* the gate asks only the edges' carriers, at every ε.
+#[test]
+fn a_face_alone_past_the_scaled_box_is_refused_by_the_gate() {
+    let tol = Tol::witness();
+    let bound = geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k());
+    let slab = |far| far_anchored_slab::<f64>(0.0, 10.0, 10.0, far, tol);
+    let found = validate_geometric(&slab(1.5 * bound), tol).expect_err("its planes are past");
+    assert!(
+        found.len() == 6
+            && found.iter().all(|e| matches!(
+                e,
+                ValidationError::PastRoundingReach { edge: None, past, .. }
+                    if past.what == geom::StoredPoint::PlaneOrigin
+            )),
+        "six faces, by their planes' origins: {found:?}"
+    );
+    validate_geometric(&slab(0.5 * bound), tol).unwrap_or_else(|e| panic!("within it: {e:?}"));
 }
 
 /// **A sign is read off the exact volume, not off a record's anchor.**
@@ -4721,4 +4744,29 @@ fn a_refused_recite_leaves_a_finished_body_its_records() {
     );
     assert_eq!(refused, Err("no"));
     assert_eq!(kiss.records(), &held, "the refusal changed nothing");
+}
+
+/// **A body whose net volume is zero through a quadrature is unresolved
+/// at the quadrature's limit by check 7**: a domed cube beside its own
+/// reverse in one solid. No aimed ray reads its side, and its volume's
+/// enclosure holds zero by the dome's quadrature width. Red with the
+/// quadrature's width read as the body's own rounding.
+#[test]
+fn a_net_zero_domed_body_is_unresolved_at_the_quadratures_limit() {
+    let tol = Tol::witness();
+    let (domed, _) = crate::test_support_fixtures::domed_cube();
+    let mut body = domed.clone();
+    crate::graft_disjoint_all_keyed(&mut body, &domed.revert().unwrap()).unwrap();
+    body.merge_all_solids().unwrap();
+    let errors = validate_geometric(&body, tol).unwrap_err();
+    assert!(
+        errors.iter().any(|e| matches!(
+            e,
+            ValidationError::VolumeSignUnresolved {
+                limit: crate::props::SignLimit::Quadrature,
+                ..
+            }
+        )),
+        "{errors:?}"
+    );
 }

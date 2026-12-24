@@ -22,8 +22,9 @@ coordinate on `a`'s axis. `a`'s side reads `s` against `a`'s own far coordinate.
 `b`'s side rebuilds the point `q = a.p0 + û_a·s` and reads `b`'s coordinate as
 `b.line().param(q)`. Where the bound is `b`'s stored end, that end is then read twice: once
 as the overlap read it on `a`'s axis, and again through `q`. The two readings part by the
-rebuild's rounding. At the least band this passes `ε` from a few hundred metres, and at
-`10⁻¹²` past a kilometre, and `pm_census_bound_end` escalates. It is the class ruling (b)
+rebuild's rounding. At the least band this can pass `ε` from about 2 km (`2.3·10⁻¹²` m at
+worst over 400 000 pairs of 2048–3400 m, and `1.364·10⁻¹²`, under `ε`, below that), and
+`CensusRead::BoundEnd` escalates. It is the class ruling (b)
 removed from the span ends (one stored point read as two coordinates), at a site that the
 PR's sweep missed.
 
@@ -37,7 +38,8 @@ main's form.
 
 The reviewer's measurement (20 000 pairs per cell, `a` placed anywhere it fits in the box,
 `b` on `a`'s line from 5–40 % to 50–95 % of it, no keys; escalations, never a silent "no
-vertex"):
+vertex"). `ε_min` in it is the floor's before PR 9580, `1.97·10⁻¹³` m; the least `ε` is now
+`1.37·10⁻¹²`, so the `10⁻¹²` rows are nearest to what holds:
 
 | ε | 100–300 m | 300–1000 m | 1–2 km | 2–3.4 km |
 | --- | --- | --- | --- | --- |

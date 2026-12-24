@@ -105,7 +105,7 @@ struct Pair<'b, T: Decide> {
     e: EdgeGeo<T>,
 }
 
-impl<'b, T: Decide> Pair<'b, T> {
+impl<'b, T: crate::props::AtRestPolicy> Pair<'b, T> {
     fn new(body: &'b Body<T>, face: FaceKey, [p0, p1]: [Point3<T>; 2]) -> Self {
         Self {
             body,
@@ -194,7 +194,7 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
     assert_eq!(place(5e-14), (None, vec![]), "a lever at most ε");
     assert_eq!(
         place(2.5e-12),
-        (None, vec!["pm_census_ef_pierce_lever"]),
+        (None, vec![CensusRead::PierceLever.key()]),
         "a lever in band"
     );
     let (t, rows) = place(1e-3);
@@ -210,7 +210,7 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
     );
     assert_eq!(
         rising(1.25e-12),
-        (None, vec!["pm_census_ef_pierce_lever"]),
+        (None, vec![CensusRead::PierceLever.key()]),
         "a negative lever in band"
     );
     let (t, rows) = rising(1e-3);

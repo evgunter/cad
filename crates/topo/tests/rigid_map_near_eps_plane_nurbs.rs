@@ -1,7 +1,7 @@
 //! **A rotation about the origin moves a plane × NURBS edge certified
 //! near ε.**
 //!
-//! The lane's limb 2 (`ssi_hull_sup_chart`) bounds the residual
+//! The lane's limb 2 (`geom_brep::SectionLimbRead::HullSupChart`) bounds the residual
 //! composite `S(P(t)) − C(t)` from the norms of its vector Bernstein
 //! coefficients, which a rigid map leaves unchanged up to rounding, so
 //! an edge certified a few percent under ε re-derives under it in every
@@ -339,7 +339,7 @@ fn the_certificate_re_derives_within_rounding_under_a_rotation() {
         let rel = |a: f64, b: f64| ((a - b) / b).abs();
         // The ladder rung, in metres: the chart pads beside it divide it
         // by the frame's box-norm speeds, which a rotation may move.
-        let rung = |t: geom_brep::SsiTube<f64>| match t {
+        let rung = |t: geom_brep::SsiTube| match t {
             geom_brep::SsiTube::Chart { rung, .. } => rung,
             other => panic!("{name}: the plane × NURBS lane proves a chart tube: {other:?}"),
         };

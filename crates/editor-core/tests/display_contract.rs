@@ -524,8 +524,8 @@ fn select_refusal_display_names_its_content_not_its_struct() {
         (
             SelectRefusal::InBand {
                 name: Box::new(face_name()),
-                predicate: editor_core::SEL_PLANE_DISTANCE,
-                source: in_band(editor_core::SEL_PLANE_DISTANCE),
+                read: editor_core::SelectionRead::PlaneDistance,
+                source: in_band(editor_core::SelectionRead::PlaneDistance.key()),
             },
             vec![
                 "the end cap",
@@ -842,7 +842,7 @@ fn a_dimension_reaches_refusal_prose_as_a_word_not_as_its_variant() {
             measured: Dimension::Length,
             bound: Dimension::Angle,
         },
-        &["bounds a length value", "with an angle expression"],
+        &["bounds a length with an angle", "bound it with a length"],
         &dumps,
     );
     assert_f6(
@@ -1351,7 +1351,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                     ),
                 ],
             },
-            vec!["the definition of w reads w back, through w → h → w"],
+            vec!["the definition of w reads w back, through w, then h, then w"],
         ),
         (
             SnapshotError::DefinitionTooLarge {
@@ -1797,7 +1797,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     let sign_words = as_strs(&sign_debug);
     assert_f6(
         &Diagnosis::PredicateFlip {
-            predicate: "name_frag_on_member_edge",
+            predicate: editor_core::names::NameRead::OnMemberEdge.key(),
             from: geom_core::predicate::Sign::Positive,
             to: geom_core::predicate::Sign::Negative,
         },
@@ -1808,7 +1808,10 @@ fn a_predicate_flip_names_its_signs_as_words() {
         // renders that one arm.
         &[
             sign_words.as_slice(),
-            &["PredicateFlip", "name_frag_on_member_edge"],
+            &[
+                "PredicateFlip",
+                editor_core::names::NameRead::OnMemberEdge.key(),
+            ],
         ]
         .concat(),
     );
@@ -1816,14 +1819,14 @@ fn a_predicate_flip_names_its_signs_as_words() {
     // it, never by its name: tier 3's check 7, wordless on purpose
     // (`edit_refusal_recourse::WORDLESS` says why).
     let unnamed = Diagnosis::PredicateFlip {
-        predicate: "positive_volume_exact",
+        predicate: topo::AtRestRead::VolumeExact.key(),
         from: geom_core::predicate::Sign::Zero,
         to: geom_core::predicate::Sign::Positive,
     }
     .to_string();
     assert!(
         unnamed.starts_with(&format!("the margin of {}", geom_core::UNNAMED_DECISION))
-            && !unnamed.contains("positive_volume_exact"),
+            && !unnamed.contains(topo::AtRestRead::VolumeExact.key()),
         "{unnamed}"
     );
 }
@@ -2064,7 +2067,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let path = [
         (
             Diagnosis::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 from: Sign::Negative,
                 to: Sign::Positive,
             },
@@ -2110,7 +2113,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
     let up = [
         (
             upstream(UpstreamCause::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 at: RecipeNodeId::new(0, tagged(10)),
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -2748,7 +2751,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                 source: geom_core::Indeterminate {
                     margin: geom_core::predicate::MarginDiag::INVALID,
                     band: geom_core::Band::new(1e-9, 1e-6).expect("a valid band"),
-                    predicate: Some("name_frag_on_member_edge"),
+                    predicate: Some(editor_core::names::NameRead::OnMemberEdge.key()),
                     terminal_sliver: false,
                 },
             },

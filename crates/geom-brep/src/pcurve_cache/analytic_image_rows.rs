@@ -679,7 +679,7 @@ fn a_cone_image_at_a_steep_sample_certifies() {
         crate::FittedLane::certified(),
     )
     .unwrap_or_else(|e| panic!("a correct image certifies at a coarse band: {e:?}"));
-    let width = geom_core::Bounds::hi(cert.max_residual);
+    let width = geom_core::test_support::RawEnds::hi(cert.max_residual);
     assert!(
         width < 0.5e-12,
         "the schedule's read at Interval is its evaluation's width, under half of 1e-12: {width:e}"

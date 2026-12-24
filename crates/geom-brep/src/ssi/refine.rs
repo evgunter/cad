@@ -25,7 +25,7 @@
 //!
 //! The rule is fixed (D9), and it stops on its own terms, which the
 //! refusal then names ([`RefineStop`]): where no selected gap can be
-//! halved, half of each falling in the band (`ssi_refine_halving`), its
+//! halved, half of each falling in the band (`MarchRead::RefineHalving`), its
 //! midpoint not settling, or settling outside the domain, and where the
 //! next round
 //! would give the branch more steps than its budget
@@ -49,6 +49,7 @@
 //! linear in the samples, and only the wall bounds the rounds
 //! (`work/ssiarith/ssi-refinement-can-spend-hours-on-one-branch-before-the-step-wall.md`).
 
+use crate::ssi::march::MarchRead;
 use geom::NurbsCurve3;
 use geom_core::linalg::svd::Svd;
 use geom_core::{Band, Margin, MarginDiag, Point3};
@@ -455,7 +456,7 @@ enum Halving<const N: usize> {
 /// where half the gap's chord clears the band.
 ///
 /// Where it does not settle, the march's transversality decision
-/// (`ssi_transversality`) is read at the gap's chord midpoint, the state
+/// (`MarchRead::Transversality`) is read at the gap's chord midpoint, the state
 /// Newton started from. Newton's last iterate is not read: where it
 /// stops is wherever its fixed iterations ran out, off the chart or far
 /// from the gap, where the decision's lever arm is not the gap's. A
@@ -473,7 +474,7 @@ where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
     let half = 0.5 * (sys.point(b) - sys.point(a)).norm();
-    if let Some(verdict) = band_verdict("ssi_refine_halving", Margin::of(half), band) {
+    if let Some(verdict) = band_verdict(MarchRead::RefineHalving, Margin::of(half), band) {
         return Halving::InBand(verdict);
     }
     let mid: [f64; N] = core::array::from_fn(|i| geom::mid_param(a[i], b[i]));

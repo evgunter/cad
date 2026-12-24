@@ -11,10 +11,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
+use geom_core::test_support::RawEnds;
 use geom_core::tolerance::{
     ADMISSION_FLOOR, SESSION_BOX_DIAGONAL, rounding_reach, stored_extent_bound,
 };
-use geom_core::{Bounds, Decide, Interval, Point3, Real, UNIT_ROUNDOFF, Vec3};
+use geom_core::{Decide, Interval, Point3, Real, UNIT_ROUNDOFF, Vec3};
 use test_utils::admission::{
     Draw, Floor, Held, Reading, V, at_corners, family, in_the_box, up_to_the_box,
 };
@@ -55,9 +56,9 @@ fn vector<T: Real>(v: V) -> Vec3<T> {
 
 /// **A ray's reach against a sphere** (`reach_margin`; a root it reads
 /// is a curved analytic carrier's, a plane's crossing is read by the
-/// face alone): the sphere through the corner `p`, of radius `l1`, its
-/// centre `l1` along `−b`; the ray from `q = p − l0·a` along `a`, its
-/// root at advance `l0` (the corner) and the met span `[0, l0/2]` read
+/// face alone): the sphere of radius `l1` about the stored centre `p`;
+/// the root its point `c = p + l1·b`; the ray from `q = c − l0·a` along
+/// `a`, its root at advance `l0` and the met span `[0, l0/2]` read
 /// at advance zero. The chart normal is the carrier's own
 /// ([`geom_brep::implicit_gradient`]) at the root.
 fn sphere_reach<T: Decide>(d: &Draw) -> Vec<T> {
@@ -66,13 +67,13 @@ fn sphere_reach<T: Decide>(d: &Draw) -> Vec<T> {
         Vec3::new(d.a[0], d.a[1], d.a[2]),
         Vec3::new(d.b[0], d.b[1], d.b[2]),
     );
-    let p = point::<f64>(d.p);
+    let centre = point::<f64>(d.p);
     let sphere = Surface::Sphere {
-        frame: geom::Frame::new(p - b * l1, b, b.orthonormal_basis().0),
+        frame: geom::Frame::new(centre, b, b.orthonormal_basis().0),
         radius: geom::Radius::fixture(l1, geom_core::Tol::witness()),
     };
     let surface: Surface<T> = sphere.fixture_at(geom_core::lift::Stated(T::from_f64));
-    let q = p - a * l0;
+    let q = centre + b * l1 - a * l0;
     let (q, dir) = (point::<T>([q.x, q.y, q.z]), vector::<T>(d.a));
     let root = T::from_f64(l0);
     let n = geom_brep::implicit_gradient(&surface, q + dir * root);
@@ -115,6 +116,9 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
     // carrier's least radius of curvature (`residual / radius`), outside
     // the rule's form, and the margin keeps its charge
     // (`reach_margin`, `bare-rounding: re-pose`).
+    // The centre keeps the sphere's radius, and the ray's start, up to the
+    // advance further out, is a point of the box too.
+    let radii = |[advance, radius, _]: [f64; 3]| [radius + advance, 0.0];
     let held = |d: &Draw| reads(d).into_iter().skip(2).collect::<Vec<_>>();
     let printed = |d: &Draw| reads(d).into_iter().take(2).collect::<Vec<_>>();
     family(
@@ -122,7 +126,7 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         "ray_reach clearance, terms",
         Held::ToTheBudget,
         lengths,
-        |rng, l| at_corners(&f, &admits, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
         held,
     );
     family(
@@ -130,15 +134,49 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         "ray_reach incidence, rise",
         Held::Printed,
         lengths,
-        |rng, l| at_corners(&f, &admits, rng, l),
+        |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
         printed,
     );
     family(
         &f,
         "ray_reach clearance, terms in the box",
         Held::ToTheBudget,
-        up_to_the_box(&f, lengths),
-        |rng, l| in_the_box(&f, &admits, rng, l),
+        up_to_the_box(lengths),
+        |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),
         held,
     );
+}
+
+/// **The ray's reach reads its exact pose** at both scalars: a sphere of
+/// radius 2 at the origin, a ray from (3, 4, 0) along `−y` met over the
+/// span `[0, 1]`, a root stated at advance 4, (3, 0, 0), 3 past it. The
+/// passage's clearance is `(25 − 4)/4` and the lengths read sum to
+/// `0 + 3 + 5 + 3 + 2`. The family measures the two lanes' distance, which
+/// a change made to the formula in both leaves alone. *Breaks if* the
+/// site's formula moves (review 2's `clearance · (1 + 1e-6)`).
+#[test]
+fn the_ray_reach_reads_its_exact_pose() {
+    fn lane<T: Decide>(ends: fn(T) -> (f64, f64)) {
+        let at = |x: f64| T::from_f64(x);
+        let sphere: Surface<f64> = Surface::Sphere {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
+        };
+        let sphere: Surface<T> = sphere.fixture_at(geom_core::lift::Stated(T::from_f64));
+        let r = reach_reading(
+            &sphere,
+            (point([3.0, 4.0, 0.0]), vector([0.0, -1.0, 0.0])),
+            vector([1.0, 0.0, 0.0]),
+            (at(4.0), at(0.0), (at(0.0), at(1.0))),
+        );
+        for (what, got, want) in [("clearance", r.clearance, 5.25), ("terms", r.terms, 13.0)] {
+            let (lo, hi) = ends(got);
+            assert!(
+                (lo, hi) == (want, want),
+                "{what}: reads [{lo:e}, {hi:e}], the closed form {want}"
+            );
+        }
+    }
+    lane::<f64>(|x| (x, x));
+    lane::<Interval>(|x| (x.lo(), x.hi()));
 }

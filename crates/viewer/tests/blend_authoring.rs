@@ -97,7 +97,7 @@ fn load_all(tools: &mut Tools, session: &DocSession, target: DrawnBody) -> Optio
     let index = plate_index(session);
     let (doc, eval) = session.landed_pair().expect("the inline seam landed");
     tools
-        .blend_mut()
+        .edges_mut()
         .expect("the blend tool is open")
         .load_all_edges(target, doc, eval, &index)
 }
@@ -484,6 +484,59 @@ fn the_all_edges_door_loads_a_pattern_members_edges() {
         BOX_EDGES,
         "one member's twelve edges"
     );
+    // The fillet of them is re-picked from them: the member it reads, and
+    // the entities by the names the family has for that member's.
+    let held = blend(&tools).held_edges().expect("held").names.clone();
+    let op = blend(&tools).fillet_op(len(BLEND)).expect("commits");
+    let fillet = commit(&mut session, &mut tools, op);
+    session.pump();
+    let tool = viewer::combine::RepickTool::aimed(
+        session.committed_doc(),
+        fillet,
+        pncad::document::OperandSlot::Selection,
+        tol,
+    )
+    .expect("a fillet's edges re-pick")
+    .reading(session.committed_doc(), session.evaluation());
+    let opened = tool.edges().and_then(BlendTool::held_edges).expect("held");
+    assert_eq!((opened.node, opened.body), (pattern, 1), "the member");
+    assert_eq!(opened.names, &held, "and its edges");
+    // One edge let go of, the rest are committed.
+    let mut rest = held.clone();
+    let edge = EdgeSelection {
+        name: rest.pop_first().expect("an edge"),
+        node: pattern,
+        body: 1,
+    };
+    tools.open_repick(tool);
+    let said = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(Selection::Edge(edge))],
+    );
+    assert!(said.is_empty(), "{said:?}");
+    let tool = tools.repick().expect("open");
+    let op = tool
+        .op(session.committed_doc(), session.evaluation())
+        .expect("eleven edges are held");
+    let steps = session.history().len();
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert_eq!(session.history().len(), steps + 1, "one step");
+    session.pump();
+    let reads = viewer::combine::RepickTool::aimed(
+        session.committed_doc(),
+        fillet,
+        pncad::document::OperandSlot::Selection,
+        tol,
+    )
+    .expect("a fillet's edges re-pick")
+    .reading(session.committed_doc(), session.evaluation());
+    let reads = reads.edges().and_then(BlendTool::held_edges).expect("held");
+    assert_eq!((reads.node, reads.body, reads.names), (pattern, 1, &rest));
+    // The fillet deleted, what it read goes with it.
+    let outcome = session.perform(SessionOp::DeleteNode { node: fillet });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
 }
 
 /// **A pattern target's stale picks drop, as one body's do.** A member's
@@ -1324,7 +1377,7 @@ fn the_strand_check_is_not_asked_without_an_answer() {
     // extrude failed.
     let standing = NodeStanding::Failed { node: target };
     let refused = tools
-        .blend_mut()
+        .edges_mut()
         .expect("the blend tool is open")
         .load_all_edges(
             whole(&session, target),
@@ -1398,7 +1451,7 @@ fn an_emptied_set_releases_its_target() {
     assert_eq!(blend(&tools).count(), 1);
 
     // `clear` is the same state by the panel's own door.
-    tools.blend_mut().expect("open").clear();
+    tools.edges_mut().expect("open").clear();
     assert_eq!(blend(&tools).target(), None);
     assert_eq!(blend(&tools).count(), 0);
 }
@@ -1606,7 +1659,7 @@ fn a_live_fillets_edges_re_pick_on_its_input_as_it_stood() {
     let op = tools
         .repick()
         .expect("the re-pick tool is open")
-        .op()
+        .op(session.committed_doc(), session.evaluation())
         .expect("edges are held");
     let outcome = session.perform(op);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
