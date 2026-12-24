@@ -2647,7 +2647,8 @@ enum OneCarrier {
     /// Definitely two carriers.
     Distinct,
     /// No reading: the ladder's escalation where there is one, or a pair
-    /// the ladder has no description or extent for (`None`).
+    /// the ladder has no description or extent for, or two spline faces
+    /// not decided one (`None`).
     Unread(Option<Indeterminate>),
 }
 
@@ -2665,22 +2666,22 @@ fn one_carrier<T: geom_brep::ScalarLanes>(
             ..
         })) if !diag.edge_reach().inside() => OneCarrier::Unread(Some(diag)),
         Ok(
-            Ok(CarrierRelation::SameOpposite)
+            Ok(Some(CarrierRelation::SameOpposite))
             | Err(CarrierEqError::Undecided {
                 relation: CarrierRelation::SameOpposite,
                 ..
             }),
         ) => OneCarrier::Same { aligned: false },
         Ok(
-            Ok(CarrierRelation::SameOriented)
+            Ok(Some(CarrierRelation::SameOriented))
             | Err(CarrierEqError::Undecided {
                 relation: CarrierRelation::SameOriented,
                 ..
             }),
         ) => OneCarrier::Same { aligned: true },
-        Ok(Ok(CarrierRelation::Distinct)) => OneCarrier::Distinct,
+        Ok(Ok(Some(CarrierRelation::Distinct))) => OneCarrier::Distinct,
         Ok(Err(refusal)) => OneCarrier::Unread(Some(refusal.reported())),
-        Err(_) => OneCarrier::Unread(None),
+        Ok(Ok(None)) | Err(_) => OneCarrier::Unread(None),
     }
 }
 
@@ -5836,9 +5837,10 @@ fn wall_along_face<T: crate::props::AtRestPolicy>(
     use geom_brep::CarrierRelation;
     let in_band = Err(BesideUnread::Touch(TouchUnread::InBand));
     match crate::boolean::carrier_pair_relation(body, wall, body, face, band) {
-        Ok(Ok(CarrierRelation::SameOpposite)) => return Ok(Beside::Clear),
-        Ok(Ok(CarrierRelation::SameOriented)) => return Ok(Beside::Behind),
-        Ok(Ok(CarrierRelation::Distinct)) | Err(crate::boolean::PairUnread::OutsideInventory) => {}
+        Ok(Ok(Some(CarrierRelation::SameOpposite))) => return Ok(Beside::Clear),
+        Ok(Ok(Some(CarrierRelation::SameOriented))) => return Ok(Beside::Behind),
+        Ok(Ok(Some(CarrierRelation::Distinct) | None))
+        | Err(crate::boolean::PairUnread::OutsideInventory) => {}
         Ok(Err(_)) => return in_band,
         Err(crate::boolean::PairUnread::Extent(_)) => {
             return Err(BesideUnread::Touch(TouchUnread::Curved(
@@ -12212,7 +12214,13 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
 /// [`crate::link::FaceSector::tangent`], and a lobe where the corner is
 /// its cone's apex, [`crate::link::ApexLobe`]), then one per pass along
 /// an edge it is held inside whose ends are no such corner, and where
-/// neither holds it, its whole tangent plane. A lone-vertex loop at a
+/// neither holds it, its whole tangent plane. A pass along an edge gives the
+/// half plane on its left; held inside two edges (a pinch), the face left of
+/// one ends at the other where that comes first
+/// ([`crate::link::ends_at_other`]), and its sector is the corner, or the
+/// horn, between them. More than two passes, three edges or one edge run
+/// along both ways beside another, are
+/// [`crate::CurvedUnread::Unreadable`]. A lone-vertex loop at a
 /// corner held is [`TouchUnread::LoneLoop`].
 fn tangent_sectors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -12222,7 +12230,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
     holds: &[Held],
     band: Band,
 ) -> Result<Vec<crate::link::TangentPiece<T>>, TouchUnread> {
-    use crate::link::{Bound, LineEnds, TangentFan};
+    use crate::link::{Bound, TangentFan};
     let face = body.get_face(f).ok_or(TouchUnread::Corrupt)?;
     let surface = match body.get_surface(face.surface) {
         Ok(surface) => surface.clone(),
@@ -12315,44 +12323,70 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         let above = crate::cover::face_reach_from(body, f, p, band).map_err(|_| unread)?;
         Ok(geom_brep::LeverBounds::Between { below, above })
     };
-    let held_edge = |e: EdgeKey| holds.contains(&Held::Edge(e));
-    for cycle in &cycles {
-        for &he in cycle {
-            let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
-            let end = body.half_edge_end(he).ok_or(TouchUnread::Corrupt)?;
-            if !held_edge(half.edge) || corner(half.start) || corner(end) {
+    // The passes that hold the point inside an edge. Beside another edge's,
+    // a pass's half plane is cut where the face ends at that edge.
+    let mut passes = Vec::new();
+    for &he in cycles.iter().flatten() {
+        let edge = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?.edge;
+        let ends = half_edge_ends(body, he)?;
+        if holds.contains(&Held::Edge(edge)) && !ends.into_iter().any(corner) {
+            passes.push((he, edge));
+        }
+    }
+    let pinched = match passes[..] {
+        [_] | [] => false,
+        [(_, a), (_, b)] => a != b,
+        _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+    };
+    // Each of two passes answers for its own side of the other, and nothing
+    // here holds the two answers to each other. Off the point where the two
+    // edges are tangent by more than the band, one may be a thin corner or a
+    // horn and the other a half plane that holds it: the pieces then do not
+    // close, and the link they are gathered into refuses
+    // ([`TouchUnread::Unanalysed`]).
+    for &(he, _) in &passes {
+        let own = half_edge_tangent(body, he, p, band)?;
+        if let Some(&(other, _)) = passes.iter().find(|&&(o, _)| pinched && o != he) {
+            let normal = foot_normal(body, f, p, band)?;
+            let next = half_edge_tangent(body, other, p, band)?;
+            let ([on, _], [_, back]) = (own.ways(body, geo, p)?, next.ways(body, geo, p)?);
+            let (own, next) = (own.bound, next.bound);
+            if crate::link::ends_at_other(p, normal, (on, own.bend), (back, next.bend), band)? {
+                let fan = TangentFan::Corner {
+                    d0: on,
+                    d1: back,
+                    bounds: [own, next],
+                    spur: false,
+                };
+                out.push(FaceSector::tangent(
+                    surface.clone(),
+                    face.sense,
+                    normal,
+                    p,
+                    fan,
+                    band,
+                )?);
                 continue;
             }
-            let (along, line, bend) = half_edge_tangent(body, he, p, band)?;
-            let at = |v| geo.vmap.get(&v).copied().ok_or(TouchUnread::Corrupt);
-            let ends = if line {
-                Some(LineEnds {
-                    ahead: at(end)?,
-                    behind: at(half.start)?,
-                })
-            } else {
-                None
-            };
-            let fan = TangentFan::Edge {
-                along: geom_core::UnitVec3::squared(along),
-                reach: reach()?,
-                edge: Bound {
-                    edge: half.edge,
-                    line,
-                    circle: on_circle(body, half.edge),
-                    bend,
-                },
-                ends,
-            };
-            out.push(FaceSector::tangent(
-                surface.clone(),
-                face.sense,
-                foot_normal(body, f, p, band)?,
-                p,
-                fan,
-                band,
-            )?);
         }
+        let fan = TangentFan::Edge {
+            along: geom_core::UnitVec3::squared(own.along),
+            reach: reach()?,
+            edge: own.bound,
+            ends: own
+                .bound
+                .line
+                .then(|| line_ends(body, geo, he))
+                .transpose()?,
+        };
+        out.push(FaceSector::tangent(
+            surface.clone(),
+            face.sense,
+            foot_normal(body, f, p, band)?,
+            p,
+            fan,
+            band,
+        )?);
     }
     if out.is_empty() && holds.contains(&Held::Inside) {
         let normal = foot_normal(body, f, p, band)?;
@@ -12460,6 +12494,26 @@ fn foot_normal<T: Decide>(
     }
 }
 
+/// The two vertices half-edge `he` runs between, its start first.
+fn half_edge_ends<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<[VertexKey; 2], TouchUnread> {
+    let start = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?.start;
+    Ok([start, body.half_edge_end(he).ok_or(TouchUnread::Corrupt)?])
+}
+
+/// The points half-edge `he`'s line runs between, by the way it runs.
+fn line_ends<T: Real>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    he: HalfEdgeKey,
+) -> Result<crate::link::LineEnds<T>, TouchUnread> {
+    let at = |v| geo.vmap.get(&v).copied().ok_or(TouchUnread::Corrupt);
+    let [behind, ahead] = half_edge_ends(body, he)?;
+    Ok(crate::link::LineEnds {
+        ahead: at(ahead)?,
+        behind: at(behind)?,
+    })
+}
+
 /// **How half-edge `he` leaves its start `v`, as the link's cone of
 /// directions holds it**: the departure record's unit direction at its
 /// edge's reach from the vertex, from below and from above
@@ -12479,18 +12533,32 @@ fn departure<T: Decide>(
     })
 }
 
-/// **Half-edge `he`'s unit direction at `p`**, a point inside its edge,
-/// whether the edge is a line, and its curvature vector there: the
-/// edge's tangent ([`curved::edge_tangent_at`]), turned to the half.
-/// Where it does not read it refuses as [`curved::edge_tangent_refusal`]
-/// says: a sign in band, or [`TouchUnread::EdgeTangent`] with its reason.
-/// Neither is a tangency a second-order reading would part.
+/// **How a half-edge runs through a point its edge holds inside it**
+/// ([`half_edge_tangent`]).
+#[derive(Clone, Copy, Debug)]
+struct HalfEdgeTangent<T: Real> {
+    /// The half.
+    he: HalfEdgeKey,
+    /// The unit direction along the half.
+    along: Vec3<T>,
+    /// The bound its edge is there.
+    bound: crate::link::Bound<T>,
+    /// The point's parameter on a curved edge; `None` on a line.
+    t: Option<T>,
+}
+
+/// **Half-edge `he` at `p`, a point inside its edge**: the edge's tangent
+/// ([`curved::edge_tangent_at`]), turned to the half, and the edge as a
+/// bound there. Where it does not read it refuses as
+/// [`curved::edge_tangent_refusal`] says: a sign in band, or
+/// [`TouchUnread::EdgeTangent`] with its reason. Neither is a tangency a
+/// second-order reading would part.
 fn half_edge_tangent<T: geom::StoresFoot>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: Point3<T>,
     band: Band,
-) -> Result<(Vec3<T>, bool, Vec3<T>), TouchUnread> {
+) -> Result<HalfEdgeTangent<T>, TouchUnread> {
     let half = body.get_half_edge(he).ok_or(TouchUnread::Corrupt)?;
     let edge = body.get_edge(half.edge).ok_or(TouchUnread::Corrupt)?;
     let mut refused = Vec::new();
@@ -12501,13 +12569,64 @@ fn half_edge_tangent<T: geom::StoresFoot>(
         }
         None => return Err(curved::edge_tangent_refusal(&refused)),
     };
-    let line = matches!(tangent, curved::EdgeTangent::Straight(_));
     let d = tangent.dir();
-    Ok((
-        if he == edge.he_plus { d } else { -d },
-        line,
-        tangent.bend(),
-    ))
+    let t = match tangent {
+        curved::EdgeTangent::Straight(_) => None,
+        curved::EdgeTangent::Curved { t, .. } => Some(t),
+    };
+    Ok(HalfEdgeTangent {
+        he,
+        along: if he == edge.he_plus { d } else { -d },
+        bound: crate::link::Bound {
+            edge: half.edge,
+            line: t.is_none(),
+            circle: on_circle(body, half.edge),
+            bend: tangent.bend(),
+        },
+        t,
+    })
+}
+
+impl<T: Decide> HalfEdgeTangent<T> {
+    /// **The two ways the edge leaves `p`, as the link's cone of directions
+    /// holds them**: on along the half, then back against it, each over
+    /// the edge's own reach from `p` to its end that way. A line's is the
+    /// chord to its end there, the end held.
+    fn ways(
+        self,
+        body: &Body<T>,
+        geo: &Geo<T>,
+        p: Point3<T>,
+    ) -> Result<[crate::link::Dir<T>; 2], TouchUnread> {
+        use crate::link::Dir;
+        let Some(t) = self.t else {
+            let crate::link::LineEnds { ahead, behind } = line_ends(body, geo, self.he)?;
+            let to = |far| Dir::to_far(p, far).ok_or(TouchUnread::Corrupt);
+            return Ok([to(ahead)?, to(behind)?]);
+        };
+        let curve = body
+            .edge(self.bound.edge)
+            .and_then(crate::live::EdgeView::certified)
+            .ok_or(TouchUnread::Corrupt)?;
+        let (t0, t1) = curve.params();
+        let on = geom_core::UnitVec3::squared(self.along);
+        let over = |u, (a, b)| {
+            let reach = geom_brep::LeverBounds::Between {
+                below: geom_brep::edge_extent_inf(curve.carrier(), a, b),
+                above: geom_brep::edge_extent_sup(curve.carrier(), a, b),
+            };
+            Dir::at(u, reach)
+        };
+        let forward = body
+            .get_edge(self.bound.edge)
+            .is_some_and(|edge| edge.he_plus == self.he);
+        let [ahead, behind] = if forward {
+            [(t, t1), (t0, t)]
+        } else {
+            [(t0, t), (t, t1)]
+        };
+        Ok([over(on, ahead), over(on.reversed(), behind)])
+    }
 }
 
 impl<T: geom_brep::ScalarLanes> Link<T> {
@@ -12571,7 +12690,7 @@ impl<T: geom_brep::ScalarLanes> Link<T> {
         let (mut planar, mut into, mut chords) = (Vec::new(), Vec::new(), Vec::new());
         for he in [halves.he_plus, halves.he_minus] {
             let f = body.face_of_half_edge(he).ok_or(TouchUnread::Corrupt)?;
-            let (along, _, _) = half_edge_tangent(body, he, p, band)?;
+            let along = half_edge_tangent(body, he, p, band)?.along;
             if planar_face(geo, f).is_some() {
                 into.push(outward(f)?.cross(along).normalize());
                 if !planar.contains(&f) {
@@ -14348,7 +14467,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             errors.push(ValidationError::CensusEscalated { cause: diag });
             return;
         }
-        Ok(Ok(geom_brep::CarrierRelation::Distinct))
+        Ok(Ok(Some(geom_brep::CarrierRelation::Distinct) | None))
         | Err(crate::boolean::PairUnread::OutsideInventory) => {}
         Ok(Ok(_) | Err(geom_brep::CarrierEqError::Undecided { .. })) => {
             confirm_patch(body, (a, b), (band, region), reading, errors);
@@ -24109,35 +24228,43 @@ mod two_carrier_records {
             closed_form(rows);
         }
 
-        /// The sheet starting at x = 4 + s on the plain plate [0, 4],
-        /// its sides wrong: the extents overlap by −s, so the record is
-        /// contradicted past escalate, escalated in band, stale within
-        /// zero or beyond the plate.
+        /// Each `s` of `offsets`, with what the record reads: the sheet
+        /// starting at x = 4 + s on the plain plate [0, 4], its sides
+        /// wrong, so that the two extents overlap by −s.
+        fn extent_ends(offsets: [(f64, &'static str); 3]) {
+            let row = |(s, want)| {
+                (
+                    format!("s {s:e}"),
+                    PLAIN.to_vec(),
+                    (4.0 + s, 5.0),
+                    false,
+                    want,
+                )
+            };
+            closed_form(offsets.into_iter().map(row).collect());
+        }
+
+        /// A sheet that starts short of the plate's end ([`extent_ends`]):
+        /// contradicted where the two overlap past escalate, escalated in
+        /// band, stale within zero.
         #[test]
-        fn an_extent_end_offset_reads_in_closed_form() {
+        fn an_extent_starting_short_of_the_end_reads_in_closed_form() {
             let b = Band::linear(Tol::witness()).unwrap();
             let (z, e) = (b.zero(), b.escalate());
-            closed_form(
-                [
-                    (-10.0 * e, "contradicted"),
-                    (-0.5 * (z + e), "escalated"),
-                    (-0.5 * z, "stale"),
-                    (0.0, "stale"),
-                    (0.5 * z, "stale"),
-                    (10.0 * e, "stale"),
-                ]
-                .into_iter()
-                .map(|(s, want)| {
-                    (
-                        format!("s {s:e}"),
-                        PLAIN.to_vec(),
-                        (4.0 + s, 5.0),
-                        false,
-                        want,
-                    )
-                })
-                .collect(),
-            );
+            extent_ends([
+                (-10.0 * e, "contradicted"),
+                (-0.5 * (z + e), "escalated"),
+                (-0.5 * z, "stale"),
+            ]);
+        }
+
+        /// A sheet that starts at the plate's end or past it
+        /// ([`extent_ends`]) is stale, however near.
+        #[test]
+        fn an_extent_starting_at_the_end_or_past_it_is_stale() {
+            let b = Band::linear(Tol::witness()).unwrap();
+            let (z, e) = (b.zero(), b.escalate());
+            extent_ends([(0.0, "stale"), (0.5 * z, "stale"), (10.0 * e, "stale")]);
         }
 
         /// A tab of width w across the line, and a notch apex grazing
