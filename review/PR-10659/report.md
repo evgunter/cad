@@ -79,7 +79,7 @@ import. The body says "I did not look into why", with no row. I found none by se
 | 1 | **Holds at ordinary proportions**: 63 native bodies with one flare and 24 with two, a waist, S-bends or a flared bore came back at 1e-9 and 1.37e-12 (60 and 24 at 1e-6), none refused or changed. Rings 0.02 to 50 m, arcs 0.001 to 5.5 rad. **Fails for m1 and m3.** Full turns and out of plane: n3. |
 | 2 | **Holds.** About 80,000 built pairs at each ε, up to 550 m from the origin, equal and nearly equal tubes, on or up to 1e4 ε off; and 240,000 nested, coaxial, parallel, linked and random pairs. No circle was over 1.01 ε off either wall, and every exact pair was found. Tangent circles: sine of the walls' angle at most about ε over the tube. PR 10471's fault is not here: nothing divides by a distance of centres. That it "crosses" at slope 1e-10 is m1. |
 | 3 | **Holds.** Never both, and no change by operand order, in the same runs. `shared_section_circle` and `coaxial_tangent_circle` answered none of the answered pairs. |
-| 4 | **Holds for what I ran.** All 134 committed STEP files: same outcome, census, volume bits and re-export. 79 imports of our own crossings 200 to 5000 ε off a circle, declared at 1e-7 to 1e-4 m, same on both. Sloped written flares, which this PR moves from refusing to importing, did not import on the base in any row that finished. |
+| 4 | **Holds for what I ran.** All 134 committed STEP files: same outcome, census, volume bits and re-export. 100 imports of our own crossings 200 to 5000 ε off a circle, 80 of them declared at 1e-7 to 1e-4 m, same on both. The 60 written flares (15 slopes at four stated uncertainties) import here, and all refuse on the base. |
 | 5 | Misses real. Question and lever: **false**, m2. |
 | 6 | Holds: only `step-import` calls them. The two that differ are not a defect of either geometry: both bodies hold the joint on one circle. The union stores it as `OnPair`, and cutting that edge asks a tangent description that a torus cannot certify (`TangentDriftUnargued`). The import stores a shared row, as `path_sweep` does. The weaker record is the union's: m4. All 21 Booleans on a *sloped* flare answer alike on both. |
 | 7 | The named body imports, so the removal is right for it. What still refuses of this kind: m1 and m3 at import, neither filed. |
@@ -125,6 +125,6 @@ misses, long fillets, written slopes, the 134 files, off-circle crossings, Boole
 throughout; native, ends and near also at 1e-6 and 1.37e-12. Base at 1e-9.
 `flare-slope-at-the-rim.patch` is a trial, in a third worktree. No product code is changed on this branch.
 
-Cut short or not run: the base's written slopes, since each marches to its cell budget; the native rows on the trial (24 back and none refused
+Cut short or not run: the native rows on the trial (24 back and none refused
 when time ran out); the body's own suites; clippy; the docs gate; no mutants. My written bulbs were spindle tori, so bulbs rest on the native
 rows and the PR's own tests.
