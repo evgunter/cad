@@ -5,7 +5,7 @@
 //! walk's duals included, so it sits outside the certification module.
 
 use geom::Surface;
-use geom_core::spline::compose::CanonicalSurface;
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::{Point3, Real, Vec3};
 
 use super::CompositeRefusal;
@@ -70,23 +70,15 @@ pub(crate) fn chart<U: Real, S: Real>(
         &cross,
     )
     .ok_or(unread("a spline face has no canonical form"))?;
-    let form = match meters {
-        Meters::Plane => CanonicalSurface::Plane,
-        Meters::Cylinder { radius } => CanonicalSurface::Cylinder { radius },
-        Meters::Sphere { radius } => CanonicalSurface::Sphere { radius },
-        Meters::Cone { sin, cos, .. } => CanonicalSurface::Cone {
-            cos2: cos.powi(2),
-            sin2: sin.powi(2),
-        },
-        Meters::Torus { major, minor } => CanonicalSurface::Torus { major, minor },
-        Meters::Spindle { .. } => {
-            return Err(unread("a spindle sheet's face has no composite lane yet"));
-        }
-    };
+    // A sheet's form is its whole torus's, whose zeros are not all the
+    // sheet's.
+    if matches!(meters, Meters::Spindle { .. }) {
+        return Err(unread("a spindle sheet's face has no composite lane yet"));
+    }
     Ok(Chart {
         origin,
         axes,
-        form,
+        form: meters.form(),
         meters,
     })
 }

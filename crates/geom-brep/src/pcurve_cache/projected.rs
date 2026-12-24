@@ -240,6 +240,7 @@
 
 use crate::pcurve_cache::PcurveInterval;
 use geom_core::UnitVec3;
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::decision::Escalation;
 use std::sync::Arc;
 
@@ -3557,6 +3558,25 @@ impl<S: Real> Meters<S> {
             }
             Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
         })
+    }
+
+    /// **The canonical form this converts**, its scalars this one's own:
+    /// the one door from a [`Surface`] to a [`CanonicalSurface`]. A sheet's
+    /// is its whole torus's, a wider zero set than the sheet, so each
+    /// caller that is handed one says what it does with it.
+    pub(crate) fn form(self) -> CanonicalSurface<S> {
+        match self {
+            Self::Plane => CanonicalSurface::Plane,
+            Self::Cylinder { radius } => CanonicalSurface::Cylinder { radius },
+            Self::Sphere { radius } => CanonicalSurface::Sphere { radius },
+            Self::Cone { sin, cos, .. } => CanonicalSurface::Cone {
+                cos2: cos.powi(2),
+                sin2: sin.powi(2),
+            },
+            Self::Torus { major, minor } | Self::Spindle { major, minor } => {
+                CanonicalSurface::Torus { major, minor }
+            }
+        }
     }
 
     /// An upper bound in metres on the distance of a part whose `|f|` is

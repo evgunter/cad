@@ -5,6 +5,7 @@ title: A wall's image reads its branch as the one within the band only at its en
 status: open
 priority: P2
 opened: 2026-12-09
+cost: M
 ---
 
 

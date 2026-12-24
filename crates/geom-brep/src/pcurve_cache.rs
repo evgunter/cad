@@ -181,9 +181,9 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::k_stats::{Replayable, decide, run_replayable};
 use geom_core::predicate::{Band, BandError};
-use geom_core::spline::compose::CanonicalSurface;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
     CertifiedEnclosure, Decide, Decided, Indeterminate, InfSpeed, Margin, Point2, Point3, Real,
@@ -195,7 +195,7 @@ pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
-use crate::locus_certificate::{Certified, Got};
+use crate::locus_certificate::Certified;
 #[cfg(test)]
 use crate::recourse::Reading;
 use crate::recourse::{
@@ -4554,38 +4554,9 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     let Some(meters) = projected::Meters::of(twin, locus, cross) else {
         return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
     };
-    let form = match *twin {
-        Surface::Plane { .. } => CanonicalSurface::Plane,
-        Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder {
-            radius: cross(radius.get()),
-        },
-        Surface::Sphere { radius, .. } => CanonicalSurface::Sphere {
-            radius: cross(radius.get()),
-        },
-        // The form's coefficients are the conversion's own sine and
-        // cosine, crossed once.
-        Surface::Cone { .. } => {
-            let projected::Meters::Cone { sin, cos, .. } = meters else {
-                unreachable!("a cone's conversion is the cone's")
-            };
-            CanonicalSurface::Cone {
-                cos2: cos.powi(2),
-                sin2: sin.powi(2),
-            }
-        }
-        // A sheet's form is its whole torus's: the conversion reads the
-        // sheet's factor of it (`projected::Meters::over`).
-        Surface::Torus { .. } | Surface::Spindle { .. } => {
-            let (major_radius, minor_radius) = twin.revolved_radii();
-            CanonicalSurface::Torus {
-                major: cross(major_radius),
-                minor: cross(minor_radius),
-            }
-        }
-        Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
-        }
-    };
+    // A sheet's form is its whole torus's: the conversion reads the
+    // sheet's factor of it (`projected::Meters::over`).
+    let form = meters.form();
     // The parts read the controls through their brackets, as the
     // composite does (`certified_coords`), and the knots and weights on
     // their value channel. The net is at `Interval`, where the bracket
@@ -4790,8 +4761,8 @@ mod span_memo {
     use crate::memo::Words;
     use geom::NurbsCurve3;
     use geom_core::Interval;
+    use geom_core::canonical_form::CanonicalSurface;
     use geom_core::spline::KnotVector;
-    use geom_core::spline::compose::CanonicalSurface;
 
     pub(super) type Spans = Result<Vec<projected::SpanHull>, PcurveCertifyError>;
 
@@ -7488,11 +7459,15 @@ impl<T: Decide> PcurveCache<T> {
         };
         crate::locus_certificate::read_or_derive(
             Certified::Row,
-            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some())),
+            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some()))
+                .map(|(held, recorded)| crate::locus_certificate::Held::own(held, recorded)),
             derive,
-            PcurveCertificate::same_as,
+            |held| match derive() {
+                Ok(again) if held.same_as(&again) => None,
+                Ok(_) => Some("another certificate".to_owned()),
+                Err(_) => Some("a refusal".to_owned()),
+            },
         )
-        .map(Got::certificate)
     }
 }
 
@@ -19707,8 +19682,8 @@ mod limb2_memo_rows {
         use geom::NurbsCurve3;
         use geom_core::CertifiedEnclosure as _;
         use geom_core::Interval;
+        use geom_core::canonical_form::CanonicalSurface;
         use geom_core::spline::KnotVector;
-        use geom_core::spline::compose::CanonicalSurface;
         let band = Band::new(1e-9, 1e-8).unwrap();
         let (c, s) = rim(1.25);
         let round = || {

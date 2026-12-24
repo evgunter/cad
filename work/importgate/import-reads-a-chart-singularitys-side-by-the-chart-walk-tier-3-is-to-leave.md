@@ -35,9 +35,8 @@ the face as no vertex, and tier 3 then refuses the imported body.
 Import reads the side by the doors' reading: a key-free entry to them
 over the spec's loops, or the normalization run after a body is built.
 Then `walk_loop`, `holds`, `nappe`'s walk and `Sides` retire from
-`geom_brep::chart_singularity`, which closes
-`work/restfront/a-loop-the-chart-singularity-walk-cannot-certify-is-exempt.md`
-by retirement. It lands with or after the RESTCURVE row above, never
+`geom_brep::chart_singularity`, which retires
+the walk's own limits with it (the merged section below). It lands with or after the RESTCURVE row above, never
 before it. Filed by RESTCURVE's region-arm lane.
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
@@ -124,3 +123,14 @@ tolerance", ending in `LOOP_SIDE`'s lever ("widen the face where its
 boundary passes it") and the tolerance that would read it.
 
 This row deletes the function as before.
+
+## Merged from `a-loop-the-chart-singularity-walk-cannot-certify-is-exempt` (2026-12-24, tracker clean-up)
+
+**What the walk cannot certify**, so import refuses it `unreadable` (`geom_brep::chart_singularity::walk_loop`, `Unread::Loop`):
+
+- a sample with no chart point, away from every singular point;
+- a step the refinement cannot certify within its budget or depth: a curve near the axis that the speed bound reads as possibly turning round it;
+- an edge with no speed bound, a rational spline;
+- a loop that winds more than once (`crates/geom-brep/tests/chart_singularity_locate.rs`, `a_loop_winding_twice_and_an_unsettled_carrier_are_exempt`). No face of this kernel has one, and tier 1 or 2 should refuse it.
+
+The doors' reading should take the first three. If the walk stays for any caller, its turn bound should follow the carrier locally.

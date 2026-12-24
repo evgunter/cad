@@ -463,8 +463,9 @@ pub(crate) mod metric {
         /// band's gap: a sign is decided past the escalation threshold
         /// `K·zero`, so with `K ≥ 3` and a tie within the zero band, a
         /// decided sign stands more than `zero` off at the apex too. `K`
-        /// is the run's own (any `K > 1`), so the slack is what holds a
-        /// decided sign where the gap is narrower
+        /// is the run's own, and its floor
+        /// ([`geom_core::tolerance::K_FLOOR`]) is under 3, so the slack is
+        /// what holds a decided sign where the gap is narrower
         /// (`link::tests::a_corner_off_the_point_by_its_tie_reads_nothing_in_band`).
         pub(crate) fn tied(band: Band, tie: T) -> Reading<T> {
             Reading {
@@ -1224,6 +1225,10 @@ pub(crate) enum TangentFan<T: Real> {
         along: UnitVec3<T>,
         reach: geom_brep::LeverBounds<T>,
         edge: Bound<T>,
+        /// The edge's two vertices where it is a line, whose rays run to
+        /// them; `None` for a curve, whose vertices are on neither ray, and
+        /// where a row states none.
+        ends: Option<LineEnds<T>>,
     },
     /// Inside the face: its whole tangent plane, read at the face's reach
     /// from the point, its fan turned from the part in the plane of one
@@ -1232,6 +1237,15 @@ pub(crate) enum TangentFan<T: Real> {
         reach: geom_brep::LeverBounds<T>,
         frame: [Vec3<T>; 3],
     },
+}
+
+/// **A line edge's two vertices, by the way a loop runs along it.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LineEnds<T: Real> {
+    /// The one the loop comes to, along its own direction.
+    pub(crate) ahead: Point3<T>,
+    /// The one it came from, back along it.
+    pub(crate) behind: Point3<T>,
 }
 
 /// Where a point on a sector's plane lies against the sector.
@@ -2775,8 +2789,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record, pending 6592's `Alike`
-        // (`work/onecopy/side-at-infinity-aimed-rays-disagree.md`). Every reference is read at
+        // stays live on the record. Every reference is read at
         // `q`'s distance first; only where none answers there is each read
         // again out at its wedge's reach ([`ArcReach::Out`]). A reference
         // refused at `q`'s distance is kept by its standing
@@ -3392,11 +3405,22 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 false,
                 Some(bounds),
             ),
-            TangentFan::Edge { along, reach, edge } => (
-                turned(outward, along, reach, true),
-                false,
-                Some([edge, edge]),
-            ),
+            TangentFan::Edge {
+                along,
+                reach,
+                edge,
+                ends,
+            } => {
+                let mut wedges = turned(outward, along, reach, true);
+                if let Some(LineEnds { ahead, behind }) = ends {
+                    let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
+                        unreachable!("a half plane's fan is four wedges");
+                    };
+                    *first = first.to_vertex(ahead);
+                    *last = last.to_vertex(behind);
+                }
+                (wedges, false, Some([edge, edge]))
+            }
             TangentFan::Inside { reach, frame } => {
                 let along = in_plane(apex, outward, frame, band)?;
                 (
@@ -3453,19 +3477,19 @@ pub(crate) struct ApexLobe<T: Real> {
     pub(crate) spur: bool,
 }
 
-/// **A cusp corner that is a horn about its ray**: its two edges leave
-/// the vertex along one tangent and the face lies between them, so to
-/// first order it is the ray alone, no sector. One order down it is the
-/// segment between its edges' bends across the ray, which
-/// [`second_order::thorns`] reads.
+/// **A face between two edges that leave the point along one tangent, a horn
+/// about its ray**: a cusp corner at its vertex, or a face held inside both
+/// edges ([`ends_at_other`]). To first order it is the ray alone, no sector.
+/// One order down it is the segment between its edges' bends across the ray,
+/// which [`second_order::thorns`] reads.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Horn<T: Real> {
-    /// The face's outward unit normal at the corner.
+    /// The face's outward unit normal at the point.
     pub(crate) outward: Vec3<T>,
-    /// The corner's vertex.
+    /// The corner's vertex, or the point inside the two edges.
     pub(crate) apex: Point3<T>,
-    /// The departure out of the vertex and the one back into it, each at
-    /// its edge's reach, with its edge.
+    /// The way out along the face's boundary and the way back in, each at
+    /// its edge's reach from the point, with its edge.
     pub(crate) ends: [(Dir<T>, Bound<T>); 2],
 }
 
@@ -3502,6 +3526,43 @@ fn in_plane<T: Decide>(
         }
     }
     Err(TouchUnread::InBand)
+}
+
+/// **Whether a face holding the point inside two edges ends, left of one of
+/// them, at the other** (`census::tangent_sectors`): `out` the way one pass
+/// of its loops leaves `p`, with its edge's bend, and `back` the way the
+/// other's edge runs back from `p`, against its pass, with that edge's bend.
+/// The face lies left of `out`, about its outward unit normal `m`, as far as
+/// the first edge back it meets. Its own pass's is at half a turn, so the
+/// other's comes first where it lies left of `out`; along `out` itself, where
+/// the two edges are tangent, it comes first where it bends to the left of
+/// `out`'s ([`second_order::cusp`]), the face then the horn between them.
+///
+/// # Errors
+///
+/// [`TouchUnread::InBand`] where a reading is in band. The other edge back
+/// along the pass's own is [`crate::CurvedUnread::Unreadable`]: the two
+/// passes then run one way, and a face left of both would lie on both sides
+/// of one. So are two edges that bend alike.
+pub(crate) fn ends_at_other<T: Decide>(
+    p: Point3<T>,
+    m: Vec3<T>,
+    (out, bend): (Dir<T>, Vec3<T>),
+    (back, other): (Dir<T>, Vec3<T>),
+    band: Band,
+) -> Result<bool, TouchUnread> {
+    let rd = Reading::plain(band);
+    match Picture::turn(out, p, m, back, rd.into()).ok() {
+        Some(Sign::Positive) => Ok(true),
+        Some(Sign::Negative) => Ok(false),
+        Some(Sign::Zero) => match Picture::ahead(out, p, back, rd.into()).ok() {
+            Some(Sign::Positive) => second_order::cusp(m, (out, back), [bend, other], band)
+                .map(|cusp| matches!(cusp, second_order::Cusp::Horn)),
+            Some(_) => Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+            None => Err(TouchUnread::InBand),
+        },
+        None => Err(TouchUnread::InBand),
+    }
 }
 
 /// **A corner's fan** about `apex` in the plane of unit normal `m`, from
@@ -3576,7 +3637,7 @@ fn turned<T: Decide>(
     half: bool,
 ) -> Vec<(Dir<T>, Dir<T>)> {
     octagon(outward, a.get(), half, |t| {
-        Dir::on_face(UnitVec3::squared(t), reach)
+        Dir::at(UnitVec3::squared(t), reach)
     })
 }
 
@@ -5336,7 +5397,7 @@ pub(crate) mod rest {
         let Some(far) = r.far() else {
             return false;
         };
-        let along = Dir::carried_to(frame.axis_unit(), r.arm());
+        let along = Dir::at(frame.axis_unit(), r.arm());
         Picture::turn(along, p, m, r, rd.into()).ok() == Some(Sign::Zero)
             && Round::of(&face.surface, face.sense)
                 .and_then(|round| Distance::off(&round, (far, far)))
