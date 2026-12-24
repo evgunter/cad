@@ -5,7 +5,7 @@ title: The rows of a cap bounded by one fitted section land once no length gates
 status: open
 opened: 2026-12-24
 priority: P2
-cost: S
+cost: E
 ---
 
 
