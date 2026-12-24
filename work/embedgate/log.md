@@ -1600,3 +1600,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 03:49Z **PR 10301 reviewed** (0 MAJOR, 1 MINOR): no unsound rest in some 24,000 posed links and bodies; the shipped call has no row. List of 5 sent. **PR 10294's review moves here** from its unstarted cloud session, on Opus, single.
 
 2026-12-24 03:51Z **PR 10348's code is dropped**: PR 10269's `fan_apart` frees one half of it and PR 10264's `parted_at_one_edge` the other, at three ε, each red with its fix off. 10348 becomes its four rows and one tracker finding, after both are on main; my own read.
+
+2026-12-24 03:55Z **PR 10311's first review is in** (0 MAJOR, 3 MINOR); the second runs here, and the list goes out after the blind coding. The torus-reflex lane was sent the freed place.
