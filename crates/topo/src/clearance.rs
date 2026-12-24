@@ -3911,6 +3911,18 @@ where
                 } else {
                     unreachable!("a pair the certificate reads meets, is near or is routed")
                 };
+                if injective::trace::armed() && pair.depth == 0 {
+                    eprintln!("ROOT {:?} x {:?}: a u {:?} v {:?} | b u {:?} v {:?} | near {:?} => {outcome:?}", x.face, y.face, pair.a.u, pair.a.v, pair.b.u, pair.b.v, near.as_ref().map(|n| &n.0));
+                }
+                if injective::trace::hit(x.face, y.face, (pair.a.u, pair.a.v), (pair.b.u, pair.b.v)) {
+                    if let Some((near, la, lb, routed)) = &near {
+                        eprintln!("PAIR depth {} {:?} x {:?}: a u {:?} v {:?} | b u {:?} v {:?} | near {near:?} routed {routed} => {outcome:?}", pair.depth, x.face, y.face, pair.a.u, pair.a.v, pair.b.u, pair.b.v);
+                        let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
+                        injective::trace::on(true);
+                        let _ = injective::certify_cells(&px, &py, near, band, (&x.poses, &y.poses), [&Default::default(), &Default::default()]);
+                        injective::trace::on(false);
+                    }
+                }
                 // `CUSP_DEPTH` is read against the pair's split count, not
                 // a cell's: the dial counts the pair's halvings
                 // whichever cell took them.
@@ -3996,6 +4008,16 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if injective::trace::armed() {
+                                eprintln!("STOP {stop:?} depth {} {:?} x {:?}: a u {:?} v {:?} | b u {:?} v {:?} arm {arm:?} shared {shared:?} near {near:?}", pair.depth, x.face, y.face, pair.a.u, pair.a.v, pair.b.u, pair.b.v, near = near.as_ref().map(|n| &n.0));
+                                if let Some((near, la, lb, _)) = &near {
+                                    let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
+                                    injective::trace::on(true);
+                                    injective::trace::face(&px); injective::trace::face(&py);
+                                    let _ = injective::certify_cells(&px, &py, near, band, (&x.poses, &y.poses), [&Default::default(), &Default::default()]);
+                                    injective::trace::on(false);
+                                }
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,

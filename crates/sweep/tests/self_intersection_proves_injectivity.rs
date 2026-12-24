@@ -13286,3 +13286,12 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
+
+#[test]
+fn zz_node_trace() {
+    let (what, b) = one_arc_node_bodies::<Interval>(1.0, core::f64::consts::FRAC_PI_2).swap_remove(0);
+    for (k, (solid, _)) in b.solids().enumerate() {
+        let r = injective(&b, Some(b.faces_of_solid(solid).unwrap()), BUDGET);
+        eprintln!("ANSWER {what} solid {k}: {:?} {:?}", r.verdict, r.receipt);
+    }
+}

@@ -5586,6 +5586,7 @@ pub(crate) fn corner_cut(
             }
             let at = inside(held, at)?;
             let above = side? > 0.0;
+            if trace::sw('c') && certified_hi(at) - certified_lo(at) > few_ulps(certified_lo(at)) { return None; }
             Some(if above {
                 certified_hi(at)
             } else {
@@ -5654,6 +5655,7 @@ pub(crate) fn line_cut(
     axis: Axis,
     cell: ChartRect,
 ) -> Option<f64> {
+    if trace::sw('l') { return None; }
     let (lo, hi) = axis.of(cell);
     let other = axis.other();
     let (olo, ohi) = other.of(cell);
@@ -5731,7 +5733,7 @@ fn turned_copies(r: Interval, near: f64, periodic: bool) -> impl Iterator<Item =
 /// are taken [`inward`]: an ε concession, since an edge that truly stops
 /// that short of the side reads as covering it.
 fn covered(want: (f64, f64), ranges: &[Interval], periodic: bool) -> bool {
-    let want = inward(want);
+    let want = if trace::sw('i') { want } else { inward(want) };
     if want.0 >= want.1 {
         return true;
     }
@@ -7908,9 +7910,9 @@ fn vacuous(
         // three ways. The row that removes it is
         // `work/embedchart/the-vacuous-touch-keeps-few-ulps-past-a-cells-side.md`.
         let touches = if side.low() {
-            x <= hi + few_ulps(hi)
+            x <= hi + if trace::sw('t') { 0.0 } else { few_ulps(hi) }
         } else {
-            x >= lo - few_ulps(lo)
+            x >= lo - if trace::sw('t') { 0.0 } else { few_ulps(lo) }
         };
         let (held, axis) = (side.axis(), side.axis().other());
         let same = same_side(side, outside.iter().map(|&(s, _, e)| (s, e)));
@@ -8324,7 +8326,7 @@ fn line_on_side(line: Interval, side: Side, cell: ChartRect, hull: bool) -> bool
     }
     // The bound nearest the cell: the high one beside its low side.
     let near = if side.low() { b } else { a };
-    near == at || a <= lo && hi <= b
+    near == at && !(trace::sw('s') && b - a > few_ulps(at)) || !trace::sw('w') && a <= lo && hi <= b
 }
 
 /// **Whether `span` lies whole inside the enclosure of one end of a run**
@@ -8774,10 +8776,14 @@ fn present_chart_in<'a>(
             .iter()
             .zip(&cores)
             .any(|(&r, &c)| in_an_ends_enclosure(span, r, c, lines.periodic[along.index()]));
-        if own && !straddles && joint {
+        if !trace::sw('n') && own && !straddles && joint {
             inside = true;
             clips.push(Clip::line(side, line, vec![ei]));
         }
+    }
+    if trace::is() {
+        eprintln!("  CHART face {:?} cell {cell:?} sheet {sheet:?} rect {:?} posed {posed}", piece.face, (x, y));
+        eprintln!("    beside {beside:?}\n    outside {outside:?}\n    clips {:?} inside {inside}", clips.iter().map(|c| (c.side, c.at, c.edges.clone())).collect::<Vec<_>>());
     }
     if !inside && !outside.is_empty() {
         return if vacuous(b, piece.surface, (x, y), &outside, &beside, posed) {
@@ -23540,7 +23546,7 @@ fn departure_of(
     faces: (&FacePoses, &FacePoses),
     kept: Option<[&kept::KeptCells; 2]>,
 ) -> Outcome {
-    if two && joint_box(x, y, near, band) {
+    if two && !trace::sw('j') && joint_box(x, y, near, band) {
         return Outcome::Certified { corner: false };
     }
     let got = first_order(x, y, near, band, two, faces, kept);
@@ -24030,6 +24036,17 @@ fn first_order(
             present(y, &ey, &near.vertices, band, &sy),
         ),
     };
+    if trace::is() {
+        for (n, p) in [("x", &px), ("y", &py)] {
+            match p {
+                Err(why) => eprintln!("  {n}: unpresented {why:?}"),
+                Ok(Presentation::Vacuous) => eprintln!("  {n}: vacuous"),
+                Ok(Presentation::Of(p)) => eprintln!("  {n}: Of map {:?} x {:?} y {:?} zero {:?} corner {}", p.map, p.x, p.y, p.zero, p.corner),
+                Ok(Presentation::Pair(p, q)) => for p in [p, q] { eprintln!("  {n}: Pair map {:?} x {:?} y {:?} zero {:?}", p.map, p.x, p.y, p.zero) },
+                Ok(Presentation::Sectors(ps)) => for p in ps { eprintln!("  {n}: Sector map {:?} x {:?} y {:?} zero {:?}", p.map, p.x, p.y, p.zero) },
+            }
+        }
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -81871,5 +81888,37 @@ mod carrier_lap_rows {
         );
         let p = zero(&circle).params.expect("params");
         assert!(p.lap_width.is_none(), "a conic's repeats by a turn: {p:?}");
+    }
+}
+
+/// Probe only.
+pub(crate) mod trace {
+    use super::*;
+    thread_local!(static ON: core::cell::Cell<bool> = const { core::cell::Cell::new(false) });
+    pub(crate) fn on(x: bool) { ON.with(|c| c.set(x)); }
+    pub(crate) fn is() -> bool { ON.with(|c| c.get()) }
+    /// Whether `NODE_SW` holds `c`.
+    pub(crate) fn sw(c: char) -> bool {
+        static S: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        S.get_or_init(|| std::env::var("NODE_SW").unwrap_or_default()).contains(c)
+    }
+    pub(crate) fn armed() -> bool { std::env::var_os("NODE_TRACE").is_some() }
+    /// `NODE_AT=au,av,bu,bv`: a point in each cell, for a pair of the faces named.
+    pub(crate) fn hit(x: FaceKey, y: FaceKey, a: ChartRect, b: ChartRect) -> bool {
+        let Ok(s) = std::env::var("NODE_AT") else { return false };
+        let f = std::env::var("NODE_FACES").unwrap_or_default();
+        if f != format!("{x:?},{y:?}") { return false; }
+        let p: Vec<f64> = s.split(',').map(|x| x.parse().unwrap()).collect();
+        let on = |(l, h): (f64, f64), x: f64| l <= x && x <= h;
+        on(a.0, p[0]) && on(a.1, p[1]) && on(b.0, p[2]) && on(b.1, p[3])
+    }
+    pub(crate) fn face(p: &Piece<'_>) {
+        eprintln!("FACE {:?} {:?} cell u {:?} v {:?} ball {:?} orient {:?} extent {:?}", p.face, p.surface, p.u, p.v, p.ball, p.boundary.orientation(), p.boundary.extent);
+        for (i, e) in p.boundary.edges.iter().enumerate() {
+            eprintln!("  edge {i} {:?} ends {:?} arc {:?}", e.key, e.ends, e.arc);
+            for u in &e.uses { eprintln!("     iso {:?} image {:?}", u.iso, u.image); }
+        }
+        for (k, v) in &p.boundary.vertices { eprintln!("  vertex {k:?} {v:?}"); }
+        eprintln!("  facts {:?}", p.boundary.facts);
     }
 }
