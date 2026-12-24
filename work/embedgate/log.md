@@ -2571,3 +2571,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 20:18Z **Merged into main: PR 10603.** **PR 10663 reviewed twice** (blind coding on the draws branch): approve with fixes both, no MAJOR; one list of seven sent. What the two found alike: where a tie cuts an edge the new ends check compares a point with itself, and the tie's own reading at tier 3 is what holds there. Ruled: say so and add the row, don't decide the span again. **PR 10210** at `13222451f3`: topo's slow set at 1.37e-12 has four reds, each on a row; its lane asks main for the same rows.
 
 2026-12-24 20:19Z **Merged into main: PR 10683** (two sheets that touch and each run on past the other).
+
+2026-12-24 20:22Z **PR 10699 reviewed twice** (blind coding on the draws branch): approve with fixes both, no MAJOR; no tie on a wrong side or end, no crossing deeper than ε certified. One list sent. The reviewers built the body `a-cut-rims-minted-key-is-compared-with-a-ties-body-edges` had no witness for: a drum touched at its rim's own vertex and once more elsewhere on the rim, refused.
