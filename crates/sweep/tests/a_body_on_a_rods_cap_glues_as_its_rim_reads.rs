@@ -580,19 +580,20 @@ fn slanted_rod(d: f64, s: f64) -> AtRestBody<f64> {
 
 /// **A rod whose far end is cut on a slant unions with what is built on its
 /// cap**, at the closed form in either order: its wall has an ellipse for an
-/// edge, which does not meet the rim, from a rod's length off to `10 µm`. Red
+/// edge, which does not meet the rim, from a rod's length off to `10⁴ ε`. Red
 /// where an ellipse beside a rim is a curve that the rim's reading does not
 /// place: no junction is glued, and the union refuses.
 #[test]
 fn a_rod_cut_on_a_slant_unions_with_a_body_on_its_cap() {
     let ball = 2.0 / 3.0 * PI;
-    for (d, s) in [(1.0, 0.3), (0.1, 0.05), (1e-5, 0.3)] {
+    let near = 1e4 * Tol::witness().eps();
+    for (d, s) in [(1.0, 0.3), (0.1, 0.05), (near, 0.3)] {
         let rod = slanted_rod(d, s);
         let mut tops = vec![
             ("half ball", half_ball(), Sphere, ball),
             ("quarter ball", quarter_ball(), Sphere, ball / 4.0),
         ];
-        if d > 1e-3 {
+        if d > near {
             tops.push(("bell", bell(), Torus, bell_volume()));
         }
         for (what, top, wall, volume) in &tops {
@@ -625,10 +626,10 @@ fn a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap() {
 }
 
 /// **A face that runs over its rim along a long arc is no junction there,
-/// however the rim leans.** A ring of radius `5 µm` whose rounded top comes in
+/// however the rim leans.** A ring of radius `5000 ε` whose rounded top comes in
 /// flat to its hole, and a peg in the hole. The peg's top ends on the ring's
 /// rim over `50°` of it, and beside that runs out over the rim both ways, its
-/// far edge an arc of radius `1 m` through the hole's middle. So over part of
+/// far edge an arc of radius `10⁹ ε` through the hole's middle. So over part of
 /// the rim the peg's top does not end there, and nothing glues. The peg leans
 /// about the arc's chord by up to `9e-5`, which takes no point of the rim off
 /// its top by the zero. Red where the arc's two meetings with the rim are lost,
@@ -636,7 +637,8 @@ fn a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap() {
 /// planes: the door then glues a junction.
 #[test]
 fn a_top_running_out_over_a_small_leaning_rim_is_no_junction() {
-    let r = 5e-6;
+    let far = 1e9 * Tol::witness().eps();
+    let r = 5e-6 * far;
     let ring = body(
         "the ring",
         vec![
@@ -648,9 +650,11 @@ fn a_top_running_out_over_a_small_leaning_rim_is_no_junction() {
     );
     let on_rim = |deg: f64| Point2::new(r * deg.to_radians().cos(), r * deg.to_radians().sin());
     let (half, over) = (5e-3_f64, 0.2 * r);
-    let sag = half * half / 2.0;
+    let sag = half * half / 2.0 * far;
+    let bulge = -(half.asin() / 2.0).tan();
+    let half = half * far;
     let outline = [
-        p(-half, -sag, -(half.asin() / 2.0).tan()),
+        p(-half, -sag, bulge),
         p(half, -sag, 0.0),
         p(half, over, 0.0),
         p(0.4 * r, over, 0.0),
