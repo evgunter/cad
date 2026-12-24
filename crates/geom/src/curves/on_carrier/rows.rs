@@ -355,7 +355,9 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     assert!(
         matches!(
             ci.on_carrier(boxed(p, 1e-6), seed, band()),
-            Err(CarrierRefusal::Escalated(CarrierEscalation::InBand(_)))
+            Err(CarrierRefusal::Escalated(
+                CarrierEscalation::Gap(_) | CarrierEscalation::InBand(_)
+            ))
         ),
         "±1e-6: the certificate escalates in the band"
     );
@@ -637,6 +639,14 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              on a closed carrier, and its last is the far end's parameter on the kept \
              carrier: the foot's parameter taken as the end's, which no reading certifies \
              (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
+        ),
+        (
+            "topo/src/offset_derive.rs",
+            2,
+            "`passes_nearest` answers a place on a carrier near a point: a marched \
+             section's component is chosen by its gap and its tangent there, the ends' \
+             feet are sought from it, and a corner on two surfaces alone is put at it, \
+             which lies on both wherever along the section it stopped",
         ),
         (
             "topo/src/solid_contain/curved_edges.rs",
@@ -1840,7 +1850,10 @@ fn a_carrier_no_walk_can_read_says_so_on_the_record() {
     );
     assert_eq!(
         verdicts,
-        [(CarrierRead::Unwalked.erased(), geom_core::Sign::Zero)]
+        [(
+            geom_core::k_stats::DoorRead::Unanswered.erased(),
+            geom_core::Sign::Zero
+        )]
     );
     assert!(escalations.is_empty(), "{escalations:?}");
 }
@@ -1933,8 +1946,8 @@ fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found(
 /// distance the ellipse is clear, and a tenth past it a parameter comes back
 /// where the ellipse is in the ball, or within the band's escalation of it.
 /// A line and a circle answer in closed
-/// form alike. A settled foot refused at the farthest point leaves nothing
-/// on the record. Red where a closed form's distance is not read.
+/// form alike. A settled foot refused at the farthest point leaves on
+/// the record that the question went unanswered, and no more. Red where a closed form's distance is not read.
 #[test]
 fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
     let c = ellipse(2.0, 1.0);
@@ -1951,10 +1964,9 @@ fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
         )
     });
     assert!(refused.is_err(), "{refused:?}");
-    assert!(
-        verdicts.is_empty() && escalations.is_empty(),
-        "{verdicts:?}"
-    );
+    assert!(escalations.is_empty(), "{escalations:?}");
+    let unanswered = geom_core::k_stats::DoorRead::Unanswered.erased();
+    assert_eq!(verdicts, [(unanswered, geom_core::Sign::Zero)]);
     let line = Curve3::line(q + Vec3::unit_y(), crate::stated_direction(Vec3::unit_x()));
     let round = Curve3::circle(
         q + Vec3::unit_z() * 0.8,

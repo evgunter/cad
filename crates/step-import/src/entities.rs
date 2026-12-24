@@ -4,9 +4,9 @@
 //!
 //! The mapping reads each record as the kernel description it is
 //! evidence of, at the file's band ([`crate::interpret`]): every
-//! `axis2_placement_3d` becomes a kernel frame, kept bit for bit where
-//! the file states it rigid within its rounding and built by
-//! `build_axes` from its ratio vectors otherwise (the move reported);
+//! `axis2_placement_3d` becomes a kernel frame, its two directions kept
+//! as the file states them where `build_axes` brings them no nearer
+//! square and built by it otherwise (a move beyond rounding reported);
 //! every elementary surface and conic becomes its kernel twin, a length
 //! a construction takes only positive read as one; control points,
 //! knots and weights are exact. A cone placed at its base circle is
@@ -658,11 +658,13 @@ impl<'a> Resolver<'a> {
     /// `AXIS2_PLACEMENT_3D('', #location, #axis, #ref_direction)` →
     /// the kernel frame `(origin, axis, u_ref)`, built by ISO 10303-42's
     /// `build_axes` from the file's ratio vectors
-    /// ([`geom_core::RigidMotion::from_axis_and_reference`]): the axis
+    /// ([`geom_core::RigidMotion::from_stated_directions`]): the axis
     /// normalized, the reference direction projected perpendicular to it
-    /// and normalized. That is what the fields mean, not a heal, so it
-    /// is applied to every placement. An unset axis is `(0, 0, 1)` and an
-    /// unset reference the first coordinate axis not parallel to the
+    /// and normalized. That is what the fields mean, not a heal, so every
+    /// placement is read so; one that it brings no nearer square keeps its
+    /// fields' bits. So the first import can move a frame by rounding, and
+    /// exporting and importing it again moves nothing. An unset axis is
+    /// `(0, 0, 1)` and an unset reference the first coordinate axis not parallel to the
     /// axis (`first_proj_axis`). Only a degenerate pair refuses: a
     /// reference parallel to its axis states no frame. Where the stated
     /// fields are no rigid frame within their own rounding, the move the
@@ -693,20 +695,11 @@ impl<'a> Resolver<'a> {
             Value::Null => first_proj_axis(axis),
             _ => self.direction(id, as_ref(id, ref_dir, expected)?)?,
         };
-        // A frame the file states rigid within its own rounding is
-        // admitted as the rigid motion it is, bit for bit (the f64 door,
-        // `check_rigid`): `build_axes` would move it by rounding alone.
-        // Any other is built by `build_axes`, its two directions' lengths
-        // read at the least band, as an exact comparison would: a ratio
-        // vector's length is no distance for the file's band to read, so
-        // only a vanishing one (a reference exactly along its axis) is
-        // degenerate, and the move is the build's to report.
-        if let Ok(rigid) =
-            geom_core::RigidMotion::check_rigid(&stated_affine(origin, axis, reference))
-        {
-            return Ok((geom::Frame::of_motion(&rigid), rigid, None));
-        }
-        let built = geom_core::RigidMotion::from_axis_and_reference(
+        // The two directions' lengths are read at the least band, as an
+        // exact comparison would: a ratio vector's length is no distance
+        // for the file's band to read, so only a vanishing one (a reference
+        // exactly along its axis) is degenerate.
+        let built = geom_core::RigidMotion::from_stated_directions(
             origin,
             axis,
             reference,

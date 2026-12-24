@@ -139,8 +139,10 @@ both reviews of PR 10667, matched by struts): "along an edge, the faces
 meet at a corner at sample 3 and smoothly at sample 4 … too near to
 classify", six times. Round to square to round at v-degree 2 builds, and so
 does square to round to square at v-degree 1, unless the circle touches the
-square's sides. Which of flat, fold and pinch its seams are was not
-measured, so whether a cut would build it is open.
+square's sides. Measured the same day: its seams do not change. They lie
+flat at the middle section and come back to the same side, so no vertex
+belongs there, and what it waits on is
+`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`.
 
 ## Weighed (2026-12-24)
 
@@ -186,3 +188,9 @@ is flat, 15° to 75° folds, 90° pinches, 105° to 135° is flat.
   strut piece that closes at both ends.
 - Not reproduced: the circle, hexagon, square witness. See which edge
   turns, and how, before it is pinned.
+- A sign that jumps at a knot of a wall, with no zero crossing of the sine
+  between, reads `Contact::Crossings` where the two walls' knots there are
+  one place, and `Contact::Mixed` where they stand a few ε apart
+  (`work/embedsmooth/a-creases-sign-that-jumps-at-a-knot-is-unread-or-mixed-by-the-offset-between-two-knots.md`).
+  Only the second is a finding, so whatever asks for the cut has to ask on
+  both.
