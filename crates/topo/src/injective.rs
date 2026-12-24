@@ -26321,6 +26321,10 @@ fn quadrant_is_signed(m: Vec3<Interval>, edges: [Vec3<Interval>; 2], straight: b
 ///   first-order arm parts the pair at any depth, and that the corners of an
 ///   untied pair are under a straight angle. The caller takes no such answer
 ///   there.
+/// - **What a certificate tells the caller is the same**
+///   ([`Outcome::Certified`]): the two faces' parts of the two cells meet on
+///   the shared cell alone, and whether a corner was read, here `other`'s
+///   ([`Pencil::Parted`]). Nothing read here is kept for another cell.
 fn arc_pencil<'p>(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -53238,8 +53242,8 @@ mod presentation_rows {
     /// ([`first_order`], [`arc_pencil`]'s "Beside a face not presented"): the
     /// wall past a straight angle is read as its carrier, and the corner over
     /// it is presented by the pencil. At every reach, whichever of the two is
-    /// asked first, and with a wall of another radius. Red (the pair splits) if the call
-    /// beside the unpresented face is withdrawn.
+    /// asked first. Red (the pair splits) if the call beside the unpresented
+    /// face is withdrawn.
     #[test]
     fn the_pencil_parts_a_corner_from_a_wall_past_a_straight_angle() {
         for h in REACHES {
@@ -53256,8 +53260,9 @@ mod presentation_rows {
     /// ellipse, over a wall that folds under it, at every reach; a corner
     /// whose shared arc ends inside the cell, past which it goes on across
     /// the carrier; and walls a few of the band's zeros off one pencil. Red
-    /// if the corner's quadrant, the arc's end or the pencil's residual is not
-    /// asked.
+    /// if the pencil's residual is not asked, or if neither the quadrant's
+    /// sign nor `P₂`'s over it is. Past the arc's end the corner is presented
+    /// against neither the arc nor the node, whatever the pencil asks.
     #[test]
     fn the_pencil_beside_a_face_not_presented_certifies_no_pair_that_meets() {
         let second = 3.0 * core::f64::consts::FRAC_PI_4;
@@ -53289,8 +53294,9 @@ mod presentation_rows {
     /// facts say** ([`one_arc_node`]): the corner between the two ellipses,
     /// both arcs shared with a wall that is the rest of its cylinder. Tier 3's
     /// facts are turned over, so an answer read off one of the arcs would name
-    /// a contradiction. Red if one of two shared arcs is taken for the node's
-    /// one.
+    /// a contradiction. [`one_arc_node`] does not hold it, and with its checks
+    /// gone the pencil would still read nothing: both arcs lie on the pencil's
+    /// two planes, so `P₂` vanishes along the second and has no side there.
     #[test]
     fn two_shared_arcs_beside_a_face_not_presented_are_not_read_by_one() {
         let second = 3.0 * core::f64::consts::FRAC_PI_4;
@@ -53307,13 +53313,10 @@ mod presentation_rows {
         );
     }
 
-    /// **Beside a face not presented, a contradiction is named and anything
-    /// not read is left to the walk**: the shared arc's class turned over is
-    /// named at the arc, tier 3's side turned over at the node, and with no
-    /// fact kept the pair splits, for a smaller cell or another arm may read
-    /// it. Red if a contradiction is split, which would spend the budget on a
-    /// wrong body, or if the refusal at once of two presented faces is taken
-    /// here.
+    /// **Beside a face not presented, a contradiction is named**: the shared
+    /// arc's class turned over is named at the arc, tier 3's side turned over
+    /// at the node. Red if a contradiction is split, which would spend the
+    /// budget on a wrong body.
     #[test]
     fn the_pencil_beside_a_face_not_presented_names_what_contradicts_it() {
         let posed = over_a_reflex(0.0, 1.4, 0.02);
@@ -53337,15 +53340,25 @@ mod presentation_rows {
             matches!(side, Ok(SharedCell::Vertex(v)) if v == vertex(1)),
             "the node's side: {side:?}"
         );
+    }
+
+    /// **Beside a face not presented, what the pencil does not read is left to
+    /// the walk**, where between two presented faces it refuses at once
+    /// ([`arc_pencil`]): a corner whose own edge leaves a hundredth of a radian
+    /// short of the second ellipse, which no quadrant of its cells clears; and
+    /// one tier 3 kept no side of. Red if the refusal at once is taken here.
+    #[test]
+    fn what_the_pencil_does_not_read_beside_a_face_not_presented_is_split() {
+        let second = 3.0 * core::f64::consts::FRAC_PI_4;
+        let short = over_a_reflex(0.0, second - 0.01, 0.02);
         let unkept = NodeWalls {
             tied: false,
-            ..posed
+            ..over_a_reflex(0.0, 1.4, 0.02)
+        };
+        for (what, posed) in [("short of the ellipse", short), ("no side", unkept)] {
+            let got = posed.ask();
+            assert!(matches!(got, Outcome::Split { .. }), "{what}: {got:?}");
         }
-        .ask();
-        assert!(
-            matches!(unkept, Outcome::Split { .. }),
-            "no fact: {unkept:?}"
-        );
     }
 
     /// **An untied pair at a vertex like it, whose corners do not overlap
