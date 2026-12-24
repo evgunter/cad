@@ -851,16 +851,15 @@ impl<'f, T: Decide> FirstOrder<'f, T> {
             read: Some(Ok(Contact::Crossing(crossed))),
             ..
         }) = held
+            && let Some(corner) = walk.corner_of(crossed, reach, band, side)
         {
-            if let Some(corner) = walk.corner_of(crossed, reach, band, side) {
-                if let Some(held) = held {
-                    let _read = held.take();
-                }
-                return Self::Crease(ProvenCrease {
-                    corner,
-                    closes: crossed.closes,
-                });
+            if let Some(held) = held {
+                let _read = held.take();
             }
+            return Self::Crease(ProvenCrease {
+                corner,
+                closes: crossed.closes,
+            });
         }
         Self::Stations(StationClasses { classes, held })
     }
