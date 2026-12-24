@@ -767,7 +767,7 @@ fn a_split_asks_no_node_of_the_hosts_for_a_copys_name() {
         .filter(|id| ![RecipeNodeId::WORLD, copy, fillet].contains(id))
         .collect();
     let done = cut(&doc, &block, "split-with-the-block").expect("nothing kept is named");
-    assert_eq!(done.remainder_maintenance, []);
+    assert_eq!(fixture::without_anonymous(&done.remainder_maintenance), []);
     assert_eq!(failure(&done.remainder, &opts, fillet), None);
 }
 
@@ -962,9 +962,12 @@ fn an_unsited_repair_takes_a_name_that_carries_a_copys() {
         .unwrap()
         .iter()
         .map(|(name, _)| name.clone())
-        .find(|name| matches!(name.path[0], RoleSeg::LateralFace(_)))
+        .find(|name| matches!(name.path[0], RoleSeg::Lateral(_)))
         .unwrap();
-    let RoleSeg::LateralFace(editor_core::ProfileEdgeRef::Piece { step, .. }) = side.path[0] else {
+    let RoleSeg::Lateral(run) = &side.path[0] else {
+        panic!("a swept side: {side:?}")
+    };
+    let Some(editor_core::ProfileEdgeRef::Piece { step, .. }) = run.single() else {
         panic!("a swept side: {side:?}")
     };
     assert!(!host.mint().has_step(step), "the premise: the part's step");

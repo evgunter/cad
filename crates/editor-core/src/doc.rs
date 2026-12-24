@@ -1223,6 +1223,24 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
         matches!(self.whose(name), crate::names::Whose::Part(_))
     }
 
+    /// **Whether an instance's copy brings `name` in here as the document
+    /// stands**: what a door asks of a name an edit writes, since a part's
+    /// that is gone is no name to write. With no site, any instance can.
+    pub(crate) fn brings_in(&self, name: &StableName) -> bool {
+        let instance =
+            |id: RecipeNodeId| matches!(self.doc.node(id), Some(Node::InstantiatePart { .. }));
+        match self.whose(name) {
+            crate::names::Whose::Part(Some(_)) => true,
+            crate::names::Whose::Part(None) => match self.site {
+                Some(site) => {
+                    instance(site) || strict_ancestors(self.doc, site).into_iter().any(instance)
+                }
+                None => self.doc.holds_instance(),
+            },
+            crate::names::Whose::Here | crate::names::Whose::Unknown => false,
+        }
+    }
+
     /// **The node of this document `name` came in at**: the one that
     /// minted it, or for a part's the instance whose copy brought it in,
     /// else the node it is read at.

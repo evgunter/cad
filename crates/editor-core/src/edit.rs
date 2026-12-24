@@ -1863,15 +1863,9 @@ fn mint_selection<P: crate::program::ProfilePayload>(
     }
     let read = doc.read_in(body.read);
     for name in names {
-        if read.parts(name) {
-            continue;
-        }
-        if !doc.nodes.contains_key(&name.node) {
-            return Err(EditError::DeclareNamesMissingNode {
-                name: doc.spoken_name(name),
-            });
-        }
-        check_name_steps(doc, read, name)?;
+        check_written_name(doc, doc, read, name, |name| {
+            EditError::DeclareNamesMissingNode { name }
+        })?;
     }
     mint_anonymous(
         doc,
@@ -7941,17 +7935,30 @@ fn check_appearance_name<P: crate::program::ProfilePayload>(
     body: VarId,
     name: &StableName,
 ) -> Result<(), EditError> {
-    let read = new.read_in(body);
-    if read.parts(name) {
+    check_written_name(doc, new, new.read_in(body), name, |name| {
+        EditError::AppearanceNamesMissingNode { name }
+    })
+}
+
+/// **A name an edit writes, read at `read` in `new`**: one an instance's
+/// copy brings in there is its part's to answer for; any other is headed
+/// at a live node (`missing`) and spells only steps this document minted
+/// ([`check_name_steps`]). Spoken from `doc`, the document the door was
+/// handed.
+fn check_written_name<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &Doc<P>,
+    read: crate::doc::ReadIn<'_, P>,
+    name: &StableName,
+    missing: impl FnOnce(SpokenName) -> EditError,
+) -> Result<(), EditError> {
+    if read.brings_in(name) {
         return Ok(());
     }
     if !new.nodes.contains_key(&name.node) {
-        return Err(EditError::AppearanceNamesMissingNode {
-            name: doc.spoken_name(name),
-        });
+        return Err(missing(doc.spoken_name(name)));
     }
-    check_name_steps(doc, read, name)?;
-    Ok(())
+    check_name_steps(doc, read, name)
 }
 
 /// Spec D3 carve-out (ruled): a payload's name refs must point at LIVE
@@ -7972,15 +7979,9 @@ fn check_payload_refs<P: crate::program::ProfilePayload>(
 ) -> Result<(), EditError> {
     let read = new.read_nowhere();
     for name in node.payload_names() {
-        if read.parts(name) {
-            continue;
-        }
-        if !new.nodes.contains_key(&name.node) {
-            return Err(EditError::DeclareNamesMissingNode {
-                name: doc.spoken_name(name),
-            });
-        }
-        check_name_steps(doc, read, name)?;
+        check_written_name(doc, new, read, name, |name| {
+            EditError::DeclareNamesMissingNode { name }
+        })?;
     }
     for at in node.payload_read_sites() {
         if !new.nodes.contains_key(&at) {
@@ -8326,13 +8327,17 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         let Some((old, was)) = old.and_then(|old| Some((old, reach(before, old)?))) else {
             continue;
         };
+        let authored = before.selection(var).is_none();
         for name in &select.names {
             let held = |var| NameCarrier::Select { var, name };
             if let Some(took) = taken_out_of_reach(
                 (before.read_of(held(old)), &was),
                 (new.read_of(held(var)), &after),
                 name,
-            ) {
+            )
+            // One written for the copy is the part's, as it says.
+            .filter(|&took| !(authored && took == Took::IntoPart))
+            {
                 rows.push(Maintenance::StrandedSelection {
                     var: new.spoken_var(var),
                     readers: selection_readers(before, new, var),
@@ -10743,11 +10748,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             // An unsited rebind reaches every payload site and key, so it
             // lets no part's name through.
             let read = body.map(|body| new.read_in(body));
-            let foreign = |name: &StableName| read.is_some_and(|read| read.parts(name));
             // The target must denote a LIVE node (node existence now;
             // name-level resolution at evaluation — the Declare
             // carve-out's split, spec D3).
-            if !foreign(to) {
+            if !read.is_some_and(|read| read.brings_in(to)) {
                 if !new.nodes.contains_key(&to.node) {
                     return Err(EditError::RebindTargetMissingNode {
                         name: doc.spoken_name(to),
@@ -10759,8 +10763,9 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             }
             // The source must have ONCE existed (ids are monotone and
             // never reused): dead-but-once-lived is exactly the
-            // NodeGone repair; never-minted is a typo.
-            if !foreign(from) && !new.has_minted(from.node) {
+            // NodeGone repair. Never minted, it is a part's, there or
+            // gone, which a sited repair reaches.
+            if !new.has_minted(from.node) && read.is_none() {
                 return Err(EditError::RebindUnknownName {
                     name: doc.spoken_name(from),
                 });

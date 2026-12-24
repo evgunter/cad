@@ -2924,8 +2924,7 @@ mod ladder {
         read: crate::VarId,
     ) -> Result<Live<'n, P>, Box<ResolveError>> {
         let read = doc.read_in(read);
-        // A part's is the part's to have deleted.
-        match ResolveError::node_gone(name, doc).filter(|_| !read.parts(name)) {
+        match ResolveError::node_gone(name, doc, read) {
             None => Ok(Live { name, read }),
             Some(gone) => Err(Box::new(gone)),
         }

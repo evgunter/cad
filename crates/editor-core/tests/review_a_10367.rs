@@ -21,8 +21,8 @@ use editor_core::appearance::{Attr, Rgba8};
 use editor_core::{
     BodyRead, CapEnd, DocEdit, DocRef, DocumentId, EntityKind, EvalOptions, Maintenance, Node,
     Operand, OperandSlot, PartResolver, ProfileDoc, ProfileProgram, RecipeNodeId, Recording,
-    RoleSeg, SlotId, SlotValue, StableName, Stop, VarDecl, VarName, continuation, inline, persist,
-    split,
+    RoleSeg, SlotId, SlotValue, StableName, Stop, Took, VarDecl, VarName, continuation, inline,
+    persist, split,
 };
 use geom_core::Tol;
 use std::sync::Arc;
@@ -320,6 +320,8 @@ fn a_repoint_says_what_it_strands(apart: bool, onto_the_copy: bool) {
 
 /// A placement of `from` with a fillet on an edge of it, handed `to`:
 /// whether the edit says the fillet's edge strands is whether it fails.
+/// Where the host's name is now read in the copy, only the part can say
+/// whether it has one alike, so the notice is given and says that.
 fn a_repoint_is_said(
     doc: ProfileDoc,
     (from, to): (RecipeNodeId, RecipeNodeId),
@@ -342,14 +344,22 @@ fn a_repoint_is_said(
             Tol::witness(),
         )
         .unwrap();
-    let said = applied
+    let took: Vec<Took> = applied
         .maintenance
         .iter()
-        .any(|m| matches!(m, Maintenance::StrandedSelection { .. }));
+        .filter_map(|m| match m {
+            Maintenance::StrandedSelection { took, .. } => Some(*took),
+            _ => None,
+        })
+        .collect();
     let failed = fixture::run(&applied.doc, opts)
         .node_error(fillet)
         .is_some();
-    assert_eq!(said, failed, "said stranded, and failed");
+    let into_a_part = matches!(doc.node(to), Some(Node::InstantiatePart { .. }));
+    match into_a_part {
+        true => assert_eq!(took, [Took::IntoPart], "said, and on what it hangs"),
+        false => assert_eq!(!took.is_empty(), failed, "said stranded, and failed"),
+    }
     assert_eq!(reopened(&applied.doc).map(drop), Ok(()));
 }
 

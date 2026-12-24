@@ -336,8 +336,14 @@ impl ResolveError {
     /// document has nothing to add to either — ids are not reused, so
     /// a node the prior run held and this one does not is deleted,
     /// which is what `Doc::has_minted` already says.
-    pub(crate) fn node_gone<P>(name: &StableName, doc: &Doc<P>) -> Option<Self> {
-        if doc.node(name.node).is_some() {
+    /// A name an instance's copy brings in where it is read (`read`, in
+    /// `doc`) is the part's to have deleted, and is not asked.
+    pub(crate) fn node_gone<P: crate::program::ProfilePayload>(
+        name: &StableName,
+        doc: &Doc<P>,
+        read: crate::doc::ReadIn<'_, P>,
+    ) -> Option<Self> {
+        if doc.node(name.node).is_some() || read.brings_in(name) {
             return None;
         }
         Some(Self::NodeGone {
@@ -1297,13 +1303,15 @@ pub fn stranded_at(
     if doc.node(node).is_some() {
         return None;
     }
-    Some(match ResolveError::node_gone(name, doc) {
-        Some(error) if name.node == node => Ok(Resolution::Failed(ResolutionFailure {
-            error,
-            offers: Vec::new(),
-        })),
-        _ => Err(ResolveRefusal::NodeNotHeld { node }),
-    })
+    Some(
+        match ResolveError::node_gone(name, doc, doc.read_nowhere()) {
+            Some(error) if name.node == node => Ok(Resolution::Failed(ResolutionFailure {
+                error,
+                offers: Vec::new(),
+            })),
+            _ => Err(ResolveRefusal::NodeNotHeld { node }),
+        },
+    )
 }
 
 /// Enriches one appearance loss with the full N5 ladder (spec D9's
@@ -1603,7 +1611,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
     }
 
     /// The PATH scope (the scope rule: [`upstream_nodes`]): the lane
-    /// table over [`derivation_nodes`], answering `PredicateFlip`,
+    /// table over the nodes the name mentions, answering `PredicateFlip`,
     /// `StructuralParam` or `RecipeEdit`, with the name's own
     /// qualifier vocabulary ahead of it:
     ///
@@ -1781,9 +1789,8 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
 ) -> Resolution {
     let name = crate::names::resolves_as(name);
     let read = new.doc.read_in(site);
-    let parts = read.parts(name);
     // 1. NodeGone: the minting node is not live.
-    if let Some(error) = ResolveError::node_gone(name, new.doc).filter(|_| !parts) {
+    if let Some(error) = ResolveError::node_gone(name, new.doc, read) {
         return Resolution::Failed(ResolutionFailure {
             error,
             offers: Vec::new(),
@@ -2824,7 +2831,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
 /// RULE of the with-history lanes, stated here once.
 ///
 /// The lanes read two scopes, in order. The PATH is
-/// [`derivation_nodes`] (N1: the nodes the name mentions); evidence
+/// the nodes the name mentions (N1), a part's levels aside; evidence
 /// there is a cause that DECIDED the name, answered as
 /// `PredicateFlip`, `StructuralParam` or `RecipeEdit`, whose sentences
 /// say "on the derivation path". UPSTREAM is this set: every node

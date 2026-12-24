@@ -5653,8 +5653,8 @@ pub(crate) fn rebinds_at_sites<P: crate::program::ProfilePayload>(
 struct MovedNames {
     /// By what [`rebind_site`] addresses.
     sited: BTreeMap<(Option<VarId>, StableName), StableName>,
-    /// The appearance keys'.
-    keys: BTreeMap<crate::appearance::AppearanceKey, StableName>,
+    /// The appearance keys', and whether each held a part's name.
+    keys: BTreeMap<crate::appearance::AppearanceKey, (StableName, bool)>,
 }
 
 impl MovedNames {
@@ -5663,7 +5663,8 @@ impl MovedNames {
         match carrier {
             NameCarrier::Store { body, name } => {
                 let key = crate::appearance::AppearanceKey::new(body, name.clone());
-                self.keys.insert(key, to);
+                self.keys
+                    .insert(key, (to, doc.read_of(carrier).parts(name)));
             }
             NameCarrier::Select { name, .. } | NameCarrier::Payload { name, .. } => {
                 self.sited
@@ -5680,12 +5681,11 @@ impl MovedNames {
         held: ProfileDoc,
         apply: &mut dyn FnMut(DocEdit<ProfileProgram>) -> Result<(), E>,
     ) -> Result<(), E> {
-        for (key, to) in self.keys {
+        for (key, (to, parts)) in self.keys {
             let Some(record) = held.appearance().get(&key) else {
                 continue;
             };
-            let read = held.read_in(key.at);
-            if read.parts(&key.name) || read.parts(&to) {
+            if parts || held.read_in(key.at).parts(&to) {
                 let onto = crate::appearance::AppearanceKey::new(key.at, to);
                 reattach_appearance(apply, &key, record, &onto)?;
             } else {
@@ -6717,7 +6717,7 @@ mod remap_error_reads {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod remap_keeps_a_parts_section {
-    use super::{NodeMap, ReadMap, RemapError, SectionMap, StepMap, Unmapped, remap_name_keeping};
+    use super::{RemapError, StepMap, Unmapped, remap_name_keeping};
     use crate::EntityKind;
     use crate::names::{PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle, StableName};
     use crate::node::{RecipeNodeId, SectionId};
@@ -6736,91 +6736,86 @@ mod remap_keeps_a_parts_section {
         }
     }
 
-    /// A part's name crosses whole, its node and a section among its
-    /// ids in the maps or not; read as the source's own, the same name is
-    /// mapped, and misses on what the maps lack.
+    /// A document of one space, then an instance of a part: the space's
+    /// id, which a part of the same first edit mints too, and the
+    /// instance's.
+    fn holding_an_instance() -> (crate::ProfileDoc, RecipeNodeId, RecipeNodeId) {
+        let tol = geom_core::Tol::witness();
+        let insert = |doc: &crate::ProfileDoc, node| {
+            let edit = crate::DocEdit::InsertNode {
+                node: Box::new(node),
+                fresh: Vec::new(),
+            };
+            let done = crate::edit::apply(doc, &edit, tol).expect("inserted");
+            let id = done.record.minted.expect("an insert mints its node");
+            (done.doc, id)
+        };
+        let id = crate::DocumentId::derive("remap-keeps-a-parts-names");
+        let (doc, space) = insert(&crate::ProfileDoc::empty(id, tol), crate::Node::Space);
+        let part = crate::DocRef {
+            id: crate::DocumentId::derive("remap-the-part"),
+            pin: crate::persist::content_pin(&doc, tol).expect("a pin"),
+        };
+        let (doc, instance) = insert(
+            &doc,
+            crate::Node::instantiate_part(
+                part,
+                crate::Operand::Var(crate::VarId::WORLD),
+                crate::stand().bundle(),
+            ),
+        );
+        (doc, space, instance)
+    }
+
+    /// A part's name crosses whole, its node an id both documents minted
+    /// and in the maps with a section of its own; read as the source's
+    /// own, the same name is mapped, and misses on what the maps lack.
+    /// And so does a level that a name of the source's own carries, its
+    /// node and the read it is carried in from mapped about it.
     #[test]
     fn a_parts_name_crosses_whole_and_the_sources_is_mapped() {
-        let source = crate::ProfileDoc::empty(
-            crate::DocumentId::derive("remap-keeps-a-parts-section"),
-            geom_core::Tol::witness(),
-        );
-        let (from, to) = (RecipeNodeId::new(1, 2), RecipeNodeId::new(1, 3));
-        let nodes: NodeMap = [(from, to)].into_iter().collect();
+        let (source, own, instance) = holding_an_instance();
+        let to = RecipeNodeId::new(1, 3);
         let (a, b, c) = (
             SectionId::new(4, 40),
             SectionId::new(5, 50),
             SectionId::new(6, 60),
         );
-        let sections: SectionMap = [(a, c)].into_iter().collect();
-        let name = wall(from, [a, b]);
-        let keep = |read| {
+        let read = |node| source.output(node, 0).expect("it defines one");
+        let now = crate::VarId::new(8, 80);
+        let keep = |name: &StableName, at| {
             remap_name_keeping(
-                &name,
-                &nodes,
+                name,
+                &[(own, to)].into_iter().collect(),
                 &StepMap::new(),
-                &sections,
-                &ReadMap::new(),
-                read,
+                &[(a, c)].into_iter().collect(),
+                &[(read(instance), now), (read(own), now)]
+                    .into_iter()
+                    .collect(),
+                source.read_at(at),
             )
         };
-        assert_eq!(
-            keep(source.read_nowhere()),
-            Ok(name.clone()),
-            "the maps are not asked"
-        );
-        assert_eq!(
-            keep(source.read_nowhere()),
-            Err(RemapError::Unmapped(Unmapped::Section(b))),
-            "a name of the source's own misses on it"
-        );
-    }
-
-    /// A name of the source's own that carries a part's is mapped about it:
-    /// its node and the read it carried the part's in from move, and the
-    /// part's name inside crosses whole. Where no part is, the inner name
-    /// misses.
-    #[test]
-    fn the_sources_level_is_mapped_about_a_parts() {
-        let tol = geom_core::Tol::witness();
-        let source =
-            crate::ProfileDoc::empty(crate::DocumentId::derive("remap-about-a-parts-level"), tol);
-        let edit = crate::DocEdit::InsertNode {
-            node: Box::new(crate::Node::Space),
-            fresh: Vec::new(),
-        };
-        let source = crate::edit::apply(&source, &edit, tol)
-            .expect("a space")
-            .doc;
-        let own = *source.ids().last().expect("the space");
-        let to = RecipeNodeId::new(1, 3);
-        let (was, now) = (crate::VarId::new(7, 70), crate::VarId::new(8, 80));
-        let parts = wall(
-            RecipeNodeId::new(9, 9),
-            [SectionId::new(4, 40), SectionId::new(5, 50)],
-        );
+        let missed = Err(RemapError::Unmapped(Unmapped::Section(b)));
+        let name = wall(own, [a, b]);
+        assert_eq!(keep(&name, instance), Ok(name.clone()), "a part's");
+        assert_eq!(keep(&name, own), missed, "the source's own");
         let about = |node, read| StableName {
             kind: EntityKind::Face,
             node,
             path: vec![RoleSeg::From {
                 read,
-                of: crate::names::NameRef::new(parts.clone()),
+                of: crate::names::NameRef::new(name.clone()),
             }],
         };
-        let keep = |read| {
-            remap_name_keeping(
-                &about(own, was),
-                &[(own, to)].into_iter().collect(),
-                &StepMap::new(),
-                &SectionMap::new(),
-                &[(was, now)].into_iter().collect(),
-                read,
-            )
-        };
-        assert_eq!(keep(source.read_nowhere()), Ok(about(to, now)));
         assert_eq!(
-            keep(source.read_nowhere()),
-            Err(RemapError::Unmapped(Unmapped::Node(parts.node)))
+            keep(&about(own, read(instance)), own),
+            Ok(about(to, now)),
+            "a part's, carried"
+        );
+        assert_eq!(
+            keep(&about(own, read(own)), own),
+            missed,
+            "its own, carried"
         );
     }
 }

@@ -40,6 +40,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 type E = DocEdit<ProfileProgram>;
 
+/// Whether `at` is an instance, or reads one.
+fn reads_a_part(doc: &ProfileDoc, at: RecipeNodeId) -> bool {
+    let part = |id| matches!(doc.node(id), Some(Node::InstantiatePart { .. }));
+    part(at) || doc.upstream(at).into_iter().any(|id| reads_a_part(doc, id))
+}
+
 struct Rng(u64);
 impl Rng {
     fn next(&mut self) -> u64 {
@@ -1312,7 +1318,10 @@ fn compare(a: &W, b: &W, oa: &Out, ob: &Out, words: &mut BTreeMap<String, usize>
                     if s.len() != t.len() {
                         out.push(format!("table len at {}", kindof(&a.doc, x)));
                     }
-                    if a.doc.reaches_instance(p) {
+                    if a.doc
+                        .read_operation(p)
+                        .is_some_and(|at| reads_a_part(&a.doc, at))
+                    {
                         let (mut sn, mut lv) = (BTreeSet::new(), vec![]);
                         for (i, j) in s.iter().zip(&t) {
                             if map.name(&i.1, &j.1) {
