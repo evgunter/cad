@@ -1,6 +1,7 @@
-//! **The quadric between two spline walls at a tangent edge**: the
-//! separator [`super::second_order_edge`] reads where neither face has a
-//! carrier it reads ([`super::implicit_of`]).
+//! **The quadric between two spline walls**: the separator read across an
+//! edge where neither face has a carrier ([`super::implicit_of`]) and they
+//! are tangent, along the whole edge ([`super::second_order_edge`]) or at the
+//! vertex where a crease closes to a cusp ([`super::closing_crease`]).
 //!
 //! **The separator.** At a point `q` of the shared edge, with `n` the
 //! faces' common normal there and `(t, b)` unit axes square to it, `t`
@@ -36,15 +37,9 @@
 //!
 //! **Why `s ≥ 0` at every point of the face.** The face's part of the cell
 //! lies in the rectangle ([`Presented`]), and `Z` is one of its sides, so
-//! each point is reached from `Z` by the rectangle's own line across it,
-//! run inward: a rectangle is convex, and the line stays in it. Where the
-//! surface runs in space, back over the edge or not, plays no part. That
-//! the face is on that one side of its edge's chart line is what makes `Z` a
-//! side ([`super::Zero::Side`]): a side past whose edges the face runs on is
-//! [`super::Zero::Past`], which is not read, and an edge the face lies on
-//! both sides of is refused by its two uses ([`super::between_splines`],
-//! [`super::closing_crease`]). Only the rate along those lines is read, at
-//! every point of `Z` at once.
+//! each point is reached from `Z` by the rectangle's own line across it, run
+//! inward. Where the surface runs in space, back over the edge or not, plays
+//! no part.
 //!
 //! With `d = r²/(2m)` the face's depth, four things are decided:
 //! - **the bend is one strict sign over the rectangle**, its sagitta at
@@ -65,7 +60,7 @@
 //! within ε. The heights are the shared edge's own error, held within ε
 //! apart from them (`crates/topo/README.md`, "The embedding question").
 //!
-//! Tier 3's tie at a closing crease's vertex ([`closed`]) is of the two
+//! Tier 3's tie at a closing crease's vertex ([`parted_at`]) is of the two
 //! rims, which bound the faces there; it adds no distance to these. It is a
 //! fact that the arm requires, and no term of its bound.
 //!
@@ -86,8 +81,8 @@
 //! reason to refuse at once.
 //!
 //! **What fails at a point fails in every cell that holds it.** The same
-//! reading over `q` alone is asked first ([`parted`]), and where it fails
-//! the pair refuses at once. Two things can fail there:
+//! reading over `q` alone is asked first ([`Quadric::reads`]), and where it
+//! fails the pair refuses at once. Two things can fail there:
 //! - the faces run against their bends there by more than the depth
 //!   concedes, so they cross from the edge on;
 //! - their relative curvature `Δκ` is too small for **this separator**.
@@ -97,6 +92,11 @@
 //!   other bends by all of `Δκ`, would part a pair between one band and
 //!   two. So a refusal here is a limit of the quadric, and does not say that
 //!   the faces do not part.
+//!
+//! At a closing crease the refusal waits on the faces being tangent at the
+//! vertex ([`tangent`]). The tie is of their rims, which may leave along the
+//! crease's own line, and then the faces may open there by any angle: a
+//! smaller cell reads that at first order.
 //!
 //! **Why the quadric is not a [`super::Psi`].** A `Psi` is read off a
 //! presentation's own enclosures, whose width over a cell is the bend times
@@ -108,11 +108,11 @@
 
 use geom::SurfaceJet;
 use geom_brep::{JetFrame, SplineRect};
-use geom_core::{Band, Bounds as _, Interval, Lever, Point3, Real as _, Sign, Vec3};
+use geom_core::{Band, Bounds as _, Interval, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
 use super::{
-    Axis, EndRead, InjectiveRead, Map, Partials, Presented, Side, Surface, at, curves_off, is_zero,
-    iv, lift, pmid, unit, vmid, zero_at,
+    Axis, EndRead, InjectiveRead, Map, Partials, Presented, Side, Surface, at, curves_off, decide,
+    is_zero, iv, lift, pmid, unit, vmid, zero_at,
 };
 
 /// **The separator**: `ψ = ν − ½·(tt·τ² + 2·tb·τβ + bb·β²)`, `(τ, β, ν)`
@@ -233,13 +233,18 @@ fn form(j: &Partials<Vec3<f64>>, n: Vec3<f64>, t: Vec3<f64>, b: Vec3<f64>) -> [f
     [of(along, along), of(along, across), of(across, across)]
 }
 
+/// The chart's unit normal, as a number.
+fn normal(j: &Partials<Vec3<f64>>) -> Option<Vec3<f64>> {
+    unit(j.x.cross(j.y))
+}
+
 impl Quadric {
     /// **The mean of the two faces' osculating paraboloids** at the point
     /// of the edge at `x`'s side parameter `cx` and `y`'s `cy`. `None`
     /// where a face is not regular there or their normals are square.
     pub(super) fn between(x: Beside<'_, '_>, cx: f64, y: Beside<'_, '_>, cy: f64) -> Option<Self> {
         let (jx, jy) = (x.numbers(cx)?, y.numbers(cy)?);
-        let (nx, ny) = (unit(jx.x.cross(jx.y))?, unit(jy.x.cross(jy.y))?);
+        let (nx, ny) = (normal(&jx)?, normal(&jy)?);
         // The normals as one line: which way it points decides nothing.
         let n = unit(if nx.dot(ny) < 0.0 { nx - ny } else { nx + ny })?;
         let along = jx.along(x.along());
@@ -381,6 +386,29 @@ impl Quadric {
                     && zero_at(InjectiveRead::EndDepth, a.depth + b.depth, band)
             })
     }
+
+    /// **What `ψ`, chosen where the sides are at `chosen`, reads of the
+    /// pair**: [`EndRead::Never`] where it does not part them at that point
+    /// alone, which every cell that holds the point reads too; else whether it
+    /// parts them over their whole cells, their edges read off `from`
+    /// ([`Self::on_edge`]).
+    fn reads(
+        &self,
+        (x, y): (Beside<'_, '_>, Beside<'_, '_>),
+        chosen: [f64; 2],
+        from: [f64; 2],
+        extent: Lever<Interval>,
+        band: Band,
+    ) -> EndRead {
+        let at = [(x, x.point(chosen[0])), (y, y.point(chosen[1]))];
+        if !self.parts(at[0], at[1], chosen, extent, band) {
+            EndRead::Never
+        } else if self.parts(x.whole(), y.whole(), from, extent, band) {
+            EndRead::Parted
+        } else {
+            EndRead::Undecided
+        }
+    }
 }
 
 /// **A parameter of each side at one point of the edge**: a middle or an
@@ -394,7 +422,7 @@ impl Quadric {
 fn common(x: Beside<'_, '_>, y: Beside<'_, '_>, band: Band) -> Option<(f64, f64)> {
     let stops = |f: Beside<'_, '_>| {
         let (lo, hi) = f.p.span(f.side);
-        [geom::mid_param(lo, hi), lo, hi]
+        [f.middle(), lo, hi]
     };
     let on = |from: Beside<'_, '_>, c: f64, to: Beside<'_, '_>| {
         let ray = lift(unit(from.numbers(c)?.along(from.along()))?);
@@ -431,27 +459,24 @@ pub(super) fn parted(
     let Some(psi) = Quadric::between(x, cx, y, cy) else {
         return EndRead::Undecided;
     };
-    if !psi.parts((x, x.point(cx)), (y, y.point(cy)), [cx, cy], extent, band) {
-        EndRead::Never
-    } else if psi.parts(x.whole(), y.whole(), [x.middle(), y.middle()], extent, band) {
-        EndRead::Parted
-    } else {
-        EndRead::Undecided
-    }
+    psi.reads((x, y), [cx, cy], [x.middle(), y.middle()], extent, band)
 }
 
 /// **Two spline faces beside a crease that closes at the vertex at `v`**,
 /// read by the quadric chosen there (the module docs, "An end and a closing
-/// crease"): whether it parts them over their whole cells. Both sides end at
-/// `v` within the band, or it reads nothing. A pair it does not part may be
-/// parted in a smaller cell, as the opening is less there.
-pub(super) fn closed(
+/// crease"). Both sides end at `v` within the band, or it reads nothing, as
+/// of a face that is no spline in its own chart.
+///
+/// [`EndRead::Never`] where it does not part them at `v` itself and they are
+/// tangent there ([`tangent`]). A pair parted at `v` and not over the cell may
+/// be parted in a smaller one, as the opening is less there.
+pub(super) fn parted_at(
     x: Beside<'_, '_>,
     y: Beside<'_, '_>,
     v: Point3<Interval>,
     extent: Lever<Interval>,
     band: Band,
-) -> bool {
+) -> EndRead {
     let end = |f: Beside<'_, '_>| {
         let (lo, hi) = f.p.span(f.side);
         f.smooth()
@@ -463,10 +488,33 @@ pub(super) fn closed(
             .flatten()
     };
     let (Some(cx), Some(cy)) = (end(x), end(y)) else {
-        return false;
+        return EndRead::Undecided;
     };
-    Quadric::between(x, cx, y, cy)
-        .is_some_and(|psi| psi.parts(x.whole(), y.whole(), [cx, cy], extent, band))
+    let Some(psi) = Quadric::between(x, cx, y, cy) else {
+        return EndRead::Undecided;
+    };
+    match psi.reads((x, y), [cx, cy], [cx, cy], extent, band) {
+        EndRead::Never if !tangent((x, cx), (y, cy), extent, band) => EndRead::Undecided,
+        read => read,
+    }
+}
+
+/// **Whether the two faces are tangent at one point of their edge**: the sine
+/// between their normals there, levered at the run, is within the band
+/// ([`InjectiveRead::Departure`], as [`super::parts`] reads a sine). The
+/// normals are numbers: this says only whether a pair refuses at once or
+/// splits, and nothing of what a certificate says.
+fn tangent(
+    (x, cx): (Beside<'_, '_>, f64),
+    (y, cy): (Beside<'_, '_>, f64),
+    extent: Lever<Interval>,
+    band: Band,
+) -> bool {
+    let of = |f: Beside<'_, '_>, c| normal(&f.numbers(c)?);
+    of(x, cx).zip(of(y, cy)).is_some_and(|(n, m)| {
+        let sine = Margin::levered(at(n.cross(m).norm()), extent);
+        matches!(decide(InjectiveRead::Departure, sine, band), Ok(Sign::Zero))
+    })
 }
 
 #[cfg(test)]
