@@ -348,8 +348,8 @@ impl<T: Decide> Dir<T> {
     /// length, `far` held: one way along a line edge the point lies inside.
     /// `None` where the line has no reach.
     pub(crate) fn to_far(base: Point3<T>, far: Point3<T>) -> Option<Self> {
-        let support = crate::bound_side::BoundSupport::Chord { base, far };
-        Self::of_bound(far - base, support).ok()
+        use crate::bound_side::BoundSupport;
+        Self::of_bound(far - base, BoundSupport::Chord { base, far }).ok()
     }
 
     /// **One way along a curved edge that holds the cone's point inside
