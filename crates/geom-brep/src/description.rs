@@ -327,8 +327,16 @@ impl BandRow {
 
     /// **The same row where the edge's carrier is the fit's boundary row
     /// run back**, at `t` the row's point at `u = −t`
-    /// ([`crate::nurbs_iso::reversed_column`]). The two trims of one band
-    /// each run with their support's loop, so against each other along it.
+    /// ([`crate::nurbs_iso::reversed_column`]).
+    ///
+    /// The direction is stated because no maker of the edge is free to
+    /// choose it. A trim is cut by a `mef` whose plus half stays in the
+    /// face that keeps its key, the support, and a carrier runs with its
+    /// edge's plus half; the two supports lie on the band's two sides, so
+    /// of a band's two trims one runs with `u` and the other against it. A
+    /// boolean's chord along an edge may also run it from its other end.
+    /// A [`SharedRow`] says the same of each of its two images, by the sign
+    /// of its rate.
     #[must_use]
     pub fn run_back(self) -> Self {
         Self {
@@ -346,7 +354,7 @@ impl BandRow {
     }
 }
 
-/// A key and an index: no number to walk.
+/// A key, an index and a direction: no number to walk.
 impl geom_core::scalar_map::HoldsNoScalar for BandRow {}
 
 /// **A row of each surface's chart that is the edge on both** — a rim

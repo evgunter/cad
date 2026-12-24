@@ -3753,11 +3753,29 @@ fn run_back<T: Decide>(
              carries no scaffold, and only lines and circles are minted as one)",
         )),
         description => Ok(EdgeCurveSpec {
-            description: chord_description(description, face, chart)?,
+            description: turned(chord_description(description, face, chart)?),
             carrier,
             param_start: t0,
             param_end: t1,
         }),
+    }
+}
+
+/// `description` over a carrier run back: a band's row says which way its
+/// carrier runs along the band, so it turns with it.
+fn turned<T: Real>(
+    description: geom_brep::EdgeDescriptionSpec<T>,
+) -> geom_brep::EdgeDescriptionSpec<T> {
+    use geom_brep::{CurveSelector, EdgeDescriptionSpec, Structural};
+    match description {
+        EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Structural(Structural::BandRow(row)),
+        } => EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Structural(Structural::BandRow(row.run_back())),
+        },
+        other => other,
     }
 }
 
@@ -8798,5 +8816,45 @@ mod apex_section_standing_rows {
             Err(Aborts),
             "a cone outside its convention"
         );
+    }
+}
+
+#[cfg(test)]
+mod run_back_rows {
+    use geom_brep::{
+        BandRow, BlendFoot, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec, Structural,
+        SurfacePair,
+    };
+    use geom_core::{Point3, UnitVec3};
+
+    use crate::entity::{FaceKey, SurfaceKey};
+
+    /// **A chord run back along a band's edge states the row run back**,
+    /// as its carrier is: from `t` on the edge to `−t` on the chord.
+    #[test]
+    fn a_chord_run_back_along_a_bands_row_turns_the_row() {
+        let mut arena = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
+        let (band, across) = (arena.insert(()), arena.insert(()));
+        let pair = SurfacePair::new(band, across);
+        let row = BandRow::new(pair, band, BlendFoot::First).unwrap();
+        let spec = EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair,
+                selector: CurveSelector::Structural(Structural::BandRow(row)),
+            },
+            carrier: geom::Curve3::line(Point3::new(0.0, 0.0, 0.0), UnitVec3::exact_x()),
+            param_start: 0.25,
+            param_end: 1.0,
+        };
+        let back = super::run_back(&spec, FaceKey::default(), None).unwrap();
+        assert_eq!((back.param_start, back.param_end), (-1.0, -0.25));
+        let EdgeDescriptionSpec::Intersection {
+            selector: CurveSelector::Structural(Structural::BandRow(turned)),
+            ..
+        } = back.description
+        else {
+            panic!("the chord states the edge's row")
+        };
+        assert_eq!(turned, row.run_back());
     }
 }
