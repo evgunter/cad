@@ -1522,6 +1522,9 @@ struct Chord {
     a: (f64, f64),
     b: (f64, f64),
     slope: Interval,
+    /// Half the width of the wider of its ends' brackets: how far a
+    /// vertex, its bracket's middle, may stand from the image's own end.
+    slack: f64,
 }
 
 /// How a chord's cuts meet a crossing of a `v`-knot, whose `u` is a
@@ -1550,6 +1553,7 @@ impl Chord {
             a: c.a,
             b: c.b,
             slope: (pt(vb) - pt(va)) / (pt(ub) - pt(ua)),
+            slack: c.slack,
         })
     }
 
@@ -2029,8 +2033,10 @@ struct ChordFlux {
 ///   (`G_uu = ∫_{v₀}^{ℓ} f_uu` by the same inner rule), so `φ''`'s
 ///   enclosure narrows with the piece and the remainder's width with
 ///   it, at `O(h⁴)` a piece. Crossings are cut at both bracket ends, so
-///   outside a bracket `ℓ` provably stays in one span. A piece inside a
-///   bracket, or one too narrow to locate its span, takes the
+///   outside a bracket `ℓ` provably stays in one span. A chord along a
+///   knot, tilted across it by a rounding, is read up to the knot and
+///   charged for the strip between them ([`knot_piece`]). A piece inside
+///   a bracket, or one too narrow to locate its span, takes the
 ///   first-order bound `h·|ℓ − v₀|·sup|f|` on its column instead.
 ///
 /// Nodes read through [`Collapse::AtSpan`], the piece's own midpoint
@@ -2434,6 +2440,56 @@ impl PieceIntegrand for QuotientIntegrand<'_> {
     }
 }
 
+/// The knot a chord meets at a piece's middle, with the span below it:
+/// the knot nearest `middle`, where `middle` holds it or stands off it by
+/// no more than `slack`, the reach by which the chord itself is known.
+/// `None` for the chart's lowest knot, whose column is empty.
+fn knot_met(vbreaks: &[f64], middle: Interval, slack: f64) -> Option<(f64, f64)> {
+    let reach = (middle + Interval::from_bounds(-slack, slack)).ends()?;
+    let off = |k: f64| (middle - pt(k)).mag();
+    vbreaks
+        .windows(2)
+        .map(|w| (w[0], w[1]))
+        .filter(|&(k0, k)| k0 < k && reach.lo() <= k && k <= reach.hi())
+        .min_by(|a, b| off(a.1).total_cmp(&off(b.1)))
+}
+
+/// **A piece whose chord runs along a `v`-knot**, tilted across it by a
+/// rounding, so that no one span holds the chord. `column` ends at `knot`
+/// and `band` holds `ℓ` over `[p, q]`:
+///
+/// ```text
+/// ∫_p^q G_f(u, ℓ(u)) du = ∫_p^q G_f(u, knot) du + ∫_p^q ∫_knot^{ℓ(u)} f dv du.
+/// ```
+///
+/// The first is the midpoint rule's with a constant top, whose `φ''` is
+/// `G_uu` alone. The second is at most `h·|band − knot|·sup|f|` over the
+/// strip between them, and is charged whole. The two leave no gap: every
+/// `ℓ(u)` is in `band`, on whichever side of the knot.
+fn knot_piece(
+    integrand: &dyn PieceIntegrand,
+    inner: &InnerRule<'_>,
+    column: &Column,
+    knot: f64,
+    band: Interval,
+    (p, q): (f64, f64),
+) -> Option<Piece> {
+    let (pi, qi, top) = (pt(p), pt(q), pt(knot));
+    let h = qi - pi;
+    let (m, piece) = (geom::mid_param(p, q), Interval::hull(pi, qi));
+    let mi = geom::mid_param(pi, qi);
+    let (g, inner_rem) = integrand.column(inner, column, Collapse::AtSpan { mid: m, t: &mi }, top);
+    let cu_piece = Collapse::AtSpan { mid: m, t: &piece };
+    let g_uu = integrand.column_uu(inner, column, cu_piece, top);
+    let over_u = Collapse::Over(ParamRange::certified(piece)?);
+    let strip = Collapse::Over(ParamRange::certified(Interval::hull(top, band))?);
+    let off = ((band - top) * integrand.f(over_u, strip)).mag();
+    Some(Piece::Rule {
+        value: h * (g + Interval::from_bounds(-off, off)),
+        remainder: h.sqr() * h / pt(24.0) * g_uu + h * inner_rem,
+    })
+}
+
 /// One piece by the composite rule ([`chord_polygon_flux`]'s docs);
 /// `None` where a window does not certify.
 #[allow(clippy::too_many_arguments)]
@@ -2452,16 +2508,24 @@ fn composite_piece(
     let band = Interval::hull(chord.ell(pi), chord.ell(qi));
     let m = geom::mid_param(p, q);
     let in_gap = gaps.iter().any(|&(g0, g1)| p >= g0 && q <= g1);
-    let located = (p < m && m < q && !in_gap)
-        .then(|| {
-            let lm = chord.ell(pt(m));
-            let (vk, vk1) = cell_of(vbreaks, mid(lm));
-            lm.ends()
-                .is_some_and(|lm| lm.lo() >= vk && lm.hi() <= vk1)
-                .then_some((vk, vk1))
-        })
-        .flatten();
+    let middle = (p < m && m < q && !in_gap).then(|| chord.ell(pt(m)));
+    let located = middle.and_then(|lm| {
+        let (vk, vk1) = cell_of(vbreaks, mid(lm));
+        lm.ends()
+            .is_some_and(|lm| lm.lo() >= vk && lm.hi() <= vk1)
+            .then_some((vk, vk1))
+    });
     let Some(cell) = located else {
+        if let Some(cell) = middle.and_then(|lm| knot_met(vbreaks, lm, chord.slack)) {
+            return knot_piece(
+                integrand,
+                inner,
+                &Column::under(vbreaks, cell),
+                cell.1,
+                band,
+                (p, q),
+            );
+        }
         let over_u = Collapse::Over(ParamRange::certified(Interval::hull(pi, qi))?);
         let col = Collapse::Over(ParamRange::certified(Interval::hull(v0, band))?);
         let f = integrand.f(over_u, col);
@@ -9180,5 +9244,153 @@ mod tests {
         let mut weighted = parabola();
         weighted.weights[1] = 2.0;
         refused(weighted, (0.1, 0.7), "with varying weights");
+    }
+
+    /// The integrand `f ≡ 1`, whose column is its own height.
+    struct Unit;
+
+    impl PieceIntegrand for Unit {
+        fn f(&self, _: Collapse<'_>, _: Collapse<'_>) -> Interval {
+            pt(1.0)
+        }
+        fn column(
+            &self,
+            _: &InnerRule<'_>,
+            _: &Column,
+            _: Collapse<'_>,
+            top: Interval,
+        ) -> (Interval, Interval) {
+            (top, pt(0.0))
+        }
+        fn column_uu(
+            &self,
+            _: &InnerRule<'_>,
+            _: &Column,
+            _: Collapse<'_>,
+            _: Interval,
+        ) -> Interval {
+            pt(0.0)
+        }
+        fn slopes(&self, _: Collapse<'_>, _: Collapse<'_>) -> (Interval, Interval) {
+            (pt(0.0), pt(0.0))
+        }
+    }
+
+    /// **A piece read up to a knot is charged for the strip past it**, and
+    /// only a chord within its own slack of the knot is read so. Over
+    /// `f ≡ 1` on `v ∈ [0, 1]` a level chord at `1 + d` has the integral
+    /// `1 + d`, all of the strip's: with a slack of `d` the reading holds
+    /// it and is `2d` wide, and with less it is the whole column's bound.
+    ///
+    /// Red against no charge, against half of it, and against a slack that
+    /// is not asked.
+    #[test]
+    fn a_piece_past_a_knot_is_charged_for_the_strip_within_its_slack() {
+        let d = 0.0625;
+        let read = |slack: f64| {
+            let chord = Chord {
+                a: (0.0, 1.0 + d),
+                b: (1.0, 1.0 + d),
+                slope: pt(0.0),
+                slack,
+            };
+            let inner = InnerRule { nc: &[], pieces: 1 };
+            composite_piece(&Unit, &inner, &[0.0, 0.5, 1.0], &chord, &[], 0.0, 1.0).unwrap()
+        };
+        let Piece::Rule { value, remainder } = read(d) else {
+            panic!("a chord within its slack of the knot is read up to it");
+        };
+        let value = value + remainder;
+        encloses(value, 1.0 + d, "the strip is in the charge");
+        assert!(value.width() <= 2.0 * d + 1e-12, "{value:?}");
+        for slack in [0.0, 0.5 * d] {
+            let Piece::Column(bound) = read(slack) else {
+                panic!("a chord {d} past the knot is known to {slack}");
+            };
+            assert!(bound >= 1.0 + d, "the whole column: {bound}");
+        }
+    }
+
+    /// **A side along a knot, its end an ulp off, is read as a side on it.** A quadrilateral of [`piecewise_chart`] with one side on a
+    /// knot of either direction, inside the chart or at its end, the region
+    /// on either side of it. The side's end is an ulp off three ways: the
+    /// part of a stored image that starts inside it
+    /// ([`TrimPiece::over`]), whose end box holds the knot off its middle,
+    /// as a chord that keeps its whole curve hands over; and two exact
+    /// ends, an ulp to each side, which no such image makes. The flux holds
+    /// [`reference::flux`] and is under `1e-2` wide at round 0, as with the
+    /// end on the knot, where the column under a side is wide by more than
+    /// a tenth.
+    #[test]
+    fn a_side_an_ulp_off_a_knot_is_read_as_a_side_on_it() {
+        let chart = piecewise_chart(3, 2);
+        let ku = KnotVector::clamped(chart.ku.clone(), 3).unwrap();
+        let kvv = KnotVector::clamped(chart.kv.clone(), 2).unwrap();
+        let (net, w) = (chart.net(), vec![1.0; chart.weights.len()]);
+        let flux = |chords: &[TrimChord]| {
+            trimmed(&patch(&ku, &kvv, &net, &w), chords, RoundWindow::at(0))
+                .unwrap_or_else(|e| panic!("the composite arm answers: {e:?}"))
+                .bounds
+                .flux
+        };
+        for along_v in [false, true] {
+            for (knot, other) in [(1.0, 0.3), (0.5, 0.2), (0.5, 0.8)] {
+                // The side lies on `knot` from `0.1` to `0.9`. The walk
+                // in this order is counter-clockwise, or runs back.
+                let at = |s: f64, t: f64| if along_v { (t, s) } else { (s, t) };
+                let [a, b, c, d] = [
+                    at(0.1, knot),
+                    at(0.9, knot),
+                    at(0.73, other),
+                    at(0.1, other),
+                ];
+                let walk = |mut chords: Vec<TrimChord>| {
+                    if along_v != (other < knot) {
+                        chords.reverse();
+                        for c in &mut chords {
+                            core::mem::swap(&mut c.a, &mut c.b);
+                            c.forward = !c.forward;
+                        }
+                    }
+                    flux(&chords)
+                };
+                let exact = |b: (f64, f64)| walk(vec![iso(a, b), iso(b, c), iso(c, d), iso(d, a)]);
+                let stored = |image: TrimChord| {
+                    let mut side = iso(a, b);
+                    side.b = image.a;
+                    walk(vec![side, image, iso(c, d), iso(d, a)])
+                };
+                let image = general(&[b, c], 0.0);
+                let part = image.piece.clone().unwrap().over((5.0e-16, 1.0)).unwrap();
+                let (u, v) = part.control()[0];
+                let end = (Interval::hull(u, pt(b.0)), Interval::hull(v, pt(b.1)));
+                let met = if along_v {
+                    vertex(end).0
+                } else {
+                    vertex(end).1
+                };
+                assert!(met != knot, "the part's end is off the knot: {met}");
+                let part = TrimChord {
+                    a: end,
+                    piece: Some(first_point_at(&part, end)),
+                    ..image
+                };
+
+                let mut corners = vec![a, b, c, d];
+                if along_v != (other < knot) {
+                    corners.reverse();
+                }
+                let truth = reference::flux(&chart, &corners);
+                for (name, flux) in [
+                    ("a part's end", stored(part)),
+                    ("an ulp under", exact(at(0.9, knot.next_down()))),
+                    ("an ulp over", exact(at(0.9, knot.next_up()))),
+                ] {
+                    let label = format!("{name}, on {knot} from {other}, along v {along_v}");
+                    encloses(flux, truth, &label);
+                    assert!(flux.width() < 1e-2, "{label}: {:e} wide", flux.width());
+                }
+            }
+        }
     }
 }
