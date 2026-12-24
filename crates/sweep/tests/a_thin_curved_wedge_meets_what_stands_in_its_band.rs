@@ -12,11 +12,11 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Tol, Vec2};
+use geom_core::{Point2, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::blend::{BlendError, Blended};
 use sweep::test_support::{RevolvedBody, at_rest};
-use topo::{Body, EdgeKey, validate_geometric};
+use topo::{Body, BooleanOp, EdgeKey, validate_geometric};
 
 type P = (f64, f64);
 type V = (f64, f64, f64);
@@ -216,29 +216,60 @@ fn a_cavity_between_two_spheres_is_met() {
     meets_and_clears("spheres", make, (&[0.15, 0.2], 0.5), Verb::Fillet, 0.012);
 }
 
-/// Two cylinders along a ruling, and a hole between them: the straight
-/// link's own region. A hole across the ball refuses, and one wholly
-/// behind it goes with the material, so the bar comes out as the solid
-/// one does.
+/// **Behind a gentle crest the band leaves its support's circle, and what
+/// stands there is met.** A post's straight wall runs into a convex round
+/// 40 degrees off smooth. The chamfer's generator runs under the round,
+/// and past the point where the round's circle would come back through the
+/// wall had the round gone on below the edge. A cavity just inside the
+/// wall there is in the band and outside the circle.
 #[test]
-fn a_hole_between_two_cylinders_is_met() {
+fn a_cavity_behind_a_gentle_crest_is_met() {
+    let (r, off, turn) = (0.6f64, 40f64.to_radians(), 2.2f64);
+    let centre = (2.0 - r * off.cos(), 2.0 - r * off.sin());
+    let top = off + turn;
+    let end = (centre.0 + r * top.cos(), centre.1 + r * top.sin());
+    let post = vec![
+        (0.5, 0.0, 0.0),
+        (2.0, 0.0, 0.0),
+        (2.0, 2.0, (turn / 4.0).tan()),
+        (end.0, end.1, 0.0),
+        (0.5, end.1, 0.0),
+    ];
+    let make = |deep: f64| {
+        let (x, y, h) = (2.0 - deep, 1.7, 0.02);
+        let cavity = vec![
+            (x - h, y - h, 0.0),
+            (x + h, y - h, 0.0),
+            (x + h, y + h, 0.0),
+            (x - h, y + h, 0.0),
+        ];
+        let part = turned(vec![post.clone(), cavity]);
+        let edge = part.one_edge_rim(0, 2);
+        (part.body, edge)
+    };
+    let beyond = 2.0 * r * off.sin();
+    for size in [beyond * 1.05, 1.0] {
+        meets_and_clears("a crest", make, (&[0.05, 0.1], 1.2), Verb::Chamfer, size);
+    }
+}
+
+/// Two cylinders along a ruling, and a cavity between them: the straight
+/// link's own region. A cavity across the ball refuses and so does one
+/// behind it, which no cap shows to be inside. A hole right through the
+/// bar behind the ball is shown inside at both caps and goes with the
+/// material, so the bar comes out as the solid one does.
+#[test]
+fn a_cavity_between_two_cylinders_is_met() {
     let lens = Crescent::equal(0.08, 0.8);
-    let bar_with = |hole: Option<f64>| {
-        let mut loops = vec![lens.outline(None)];
-        loops.extend(hole.map(|t| lens.hole(t)));
+    let prism = |loops: Vec<Vec<V>>, foot: f64, depth: f64| {
         let (outline, _) = profile(loops);
-        let bar = sweep::extrude(
-            &outline,
-            sweep::Extrusion::Distance {
-                depth: 1.0,
-                side: sweep::ExtrudeSide::Along,
-            },
-            tol(),
-        )
-        .expect("extrudes")
-        .body
-        .into_body();
-        let p = lens.at(0.0, 0.0);
+        let side = sweep::ExtrudeSide::Along;
+        let made = sweep::extrude(&outline, sweep::Extrusion::Distance { depth, side }, tol());
+        let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
+        topo::transform_rigid(&made.expect("extrudes").body.into_body(), &up).unwrap()
+    };
+    let p = lens.at(0.0, 0.0);
+    let corner = |bar: Body<f64>| {
         let on = |v| {
             let q = topo::readback::vertex_point(&bar, v).unwrap();
             (q.x - p.0).hypot(q.y - p.1) < 1e-9
@@ -252,14 +283,27 @@ fn a_hole_between_two_cylinders_is_met() {
             .expect("the corner's strut");
         (bar, edge)
     };
-    let make = |t: f64| bar_with(Some(t));
-    meets_and_clears("cylinders", make, (&[0.285], 0.5), Verb::Fillet, 0.012);
-    let after = |(bar, edge): (Body<f64>, EdgeKey)| {
+    let hollow = |t: f64| {
+        let bar = prism(vec![lens.outline(None)], 0.0, 1.0);
+        let tool = prism(vec![lens.hole(t)], 0.4, 0.2);
+        let bar = sweep::test_support::realized(BooleanOp::Subtract, &bar, &tool, tol());
+        corner(bar)
+    };
+    meets_and_clears(
+        "cylinders",
+        hollow,
+        (&[0.15, 0.285], 0.5),
+        Verb::Fillet,
+        0.012,
+    );
+    let after = |loops: Vec<Vec<V>>| {
+        let (bar, edge) = corner(prism(loops, 0.0, 1.0));
         let out = blended(&bar, edge, Verb::Fillet, 0.012).expect("the hole goes");
         validate_geometric(&out.body, tol()).expect("tier-3 valid");
         let body = topo::test_support::finished("the bar", out.body.into_body(), tol());
         topo::test_support::pinned_volume("the bar", &body, tol()).volume
     };
-    let (holed, solid) = (after(make(0.15)), after(bar_with(None)));
+    let holed = after(vec![lens.outline(None), lens.hole(0.15)]);
+    let solid = after(vec![lens.outline(None)]);
     assert!((holed - solid).abs() < 1e-12, "{holed} against {solid}");
 }

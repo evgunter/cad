@@ -29,7 +29,12 @@
 //! ball's centre through the feet, the outside of the ball and the disk
 //! through the edge point (a chamfer's: the supports and the strip's
 //! plane). Over plane supports these bounds ARE the cross-section; over
-//! a curved support they enclose it.
+//! a curved support they enclose it. A chamfer between coaxial supports
+//! adds the chord from the edge to its foot on each circle the band lies
+//! outside of, which cuts off what lies past the foot; and where its
+//! generator leaves a circle it is inside of behind the edge, that
+//! support bounds the region by the circle or the line across it at the
+//! edge, whichever a point is inside.
 //!
 //! - A straight link runs over the edge's window, closed at each end by
 //!   the plane of the face it runs into, and the window widens by the
@@ -272,6 +277,17 @@ enum SheetFn<T: Real> {
     /// `σ·(ρ·cos − |z − q|·sin)`, `|σ| = 1`: a cone about the axis with
     /// its apex at `z = q`, on both nappes.
     Cone { q: T, cos: T, sin: T, sigma: T },
+    /// `σ·min(|(ρ, z) − (p, q)| − r, α·ρ + β·z + γ)`, with `α² + β² = 1`
+    /// and `|σ| = 1`: inside a circle, or behind a line.
+    CircleOrBehind {
+        p: T,
+        q: T,
+        r: T,
+        alpha: T,
+        beta: T,
+        gamma: T,
+        sigma: T,
+    },
 }
 
 impl<T: Real> SheetFn<T> {
@@ -282,6 +298,18 @@ impl<T: Real> SheetFn<T> {
                 sigma * (((rho - p).powi(2) + (z - q).powi(2)).sqrt() - r)
             }
             Self::Cone { q, cos, sin, sigma } => sigma * (rho * cos - (z - q).abs() * sin),
+            Self::CircleOrBehind {
+                p,
+                q,
+                r,
+                alpha,
+                beta,
+                gamma,
+                sigma,
+            } => {
+                let circle = ((rho - p).powi(2) + (z - q).powi(2)).sqrt() - r;
+                sigma * circle.min(alpha * rho + beta * z + gamma)
+            }
         }
     }
 
@@ -289,6 +317,7 @@ impl<T: Real> SheetFn<T> {
     /// function is extreme at a corner, a distance from a point is
     /// nearest where the point clamps into the rectangle and farthest at
     /// a corner, and the cone's form is monotone in `ρ` and in `|z − q|`.
+    /// The lesser of two is enclosed by the lesser of their ends.
     fn range(&self, [r0, r1, z0, z1]: Rect<T>) -> (T, T) {
         let signed =
             |sigma: T, a: T, b: T| ((sigma * a).min(sigma * b), (sigma * a).max(sigma * b));
@@ -315,6 +344,20 @@ impl<T: Real> SheetFn<T> {
                 let z_far = a.abs().max(b.abs());
                 signed(sigma, r0 * cos - z_far * sin, r1 * cos - z_near * sin)
             }
+            Self::CircleOrBehind {
+                p,
+                q,
+                r,
+                alpha,
+                beta,
+                gamma,
+                sigma,
+            } => {
+                let rect = [r0, r1, z0, z1];
+                let (near, far) = rect_distance(rect, p, q);
+                let (lo, hi) = Self::Line { alpha, beta, gamma }.range(rect);
+                signed(sigma, (near - r).min(lo), (far - r).min(hi))
+            }
         }
     }
 
@@ -336,6 +379,23 @@ impl<T: Real> SheetFn<T> {
                 q,
                 cos,
                 sin,
+                sigma: sigma * w,
+            },
+            Self::CircleOrBehind {
+                p,
+                q,
+                r,
+                alpha,
+                beta,
+                gamma,
+                sigma,
+            } => Self::CircleOrBehind {
+                p,
+                q,
+                r,
+                alpha,
+                beta,
+                gamma,
                 sigma: sigma * w,
             },
         }
@@ -1616,19 +1676,48 @@ fn circular_reach<T: Decide + Bounds>(
         slack,
     };
     let mut bounds = Vec::new();
-    // The supports, read about the band's axis.
+    // The supports, read about the band's axis. A chamfer's generator may
+    // leave the circle of a support it is inside of behind the edge, where
+    // the support does not go on ([`super::arms::setback_room`]). There
+    // the band lies in the circle or behind the line across it at the
+    // edge, and a face on the support's surface is metered like any other,
+    // since it may stand in the band.
+    let ps = sheet(st.p);
     let mut exact = link.start() == link.end();
     let mut sides = Vec::new();
-    for f in [link.face_a, link.face_b] {
+    for (f, foot, other) in [(link.face_a, st.fa, st.fb), (link.face_b, st.fb, st.fa)] {
         let s = surface_of(body, f)?;
         exact &= matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
-        if let Some((g, slack)) = sheet_fn(&s, meridian, (lo, hi)) {
-            let w = sided(support_side(body, link.convexity, f)?, T::one());
-            bounds.push((Role::Side(f), in_sheet(g.scaled(w), slack)));
-            sides.push(surface_key(body, f)?);
+        let Some((g, slack)) = sheet_fn(&s, meridian, (lo, hi)) else {
+            continue;
+        };
+        let on = support_side(body, link.convexity, f)?;
+        let mut bound = g.scaled(sided(on, T::one()));
+        let past = {
+            let (r, z) = sheet(other);
+            ball.is_none() && certified_hi(bound.at(r, z)) >= 0.0
+        };
+        match bound {
+            SheetFn::Circle { p, q, r, .. } if past && on == geom_brep::SurfaceSide::Inner => {
+                // The circle's tangent at the edge, toward the foot.
+                let foot = sheet(foot);
+                let (dr, dz) = ((q - ps.1) / r, (ps.0 - p) / r);
+                let ahead = sign(dr * (foot.0 - ps.0) + dz * (foot.1 - ps.1));
+                let (alpha, beta) = (dr * ahead, dz * ahead);
+                bound = SheetFn::CircleOrBehind {
+                    p,
+                    q,
+                    r,
+                    alpha,
+                    beta,
+                    gamma: -(alpha * ps.0 + beta * ps.1),
+                    sigma: T::one(),
+                };
+            }
+            _ => sides.push(surface_key(body, f)?),
         }
+        bounds.push((Role::Side(f), in_sheet(bound, slack)));
     }
-    let ps = sheet(st.p);
     match ball {
         // A torus band: its spine circle through the ball's centre `c`, of
         // the ball's radius.

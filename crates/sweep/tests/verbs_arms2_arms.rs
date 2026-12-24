@@ -667,6 +667,44 @@ fn the_refusal_roster_names_every_arm_and_nothing_else() {
     );
 }
 
+/// **An arm's [`BlendArm::kinds`] are the ones its [`BlendArm::name`]
+/// says.** A name that spells its pair spells every kind the arm takes and
+/// no other; the coaxial arms' name a family, whose kinds are the ones
+/// the meridian sheet traces.
+#[test]
+fn an_arms_kinds_are_the_ones_its_name_says() {
+    use geom::SurfaceKind::{Cone, Cylinder, Nurbs, Plane, Sphere, Spindle, Torus};
+    let named = |k: &geom::SurfaceKind| k.name();
+    let sorted = |mut v: Vec<&'static str>| {
+        v.sort_unstable();
+        v.dedup();
+        v
+    };
+    let traced = sorted(
+        rows()
+            .iter()
+            .filter(|r| r.tau.is_none())
+            .flat_map(|r| [named(&r.a.kind()), named(&r.b.kind())])
+            .collect(),
+    );
+    for arm in BlendArm::ALL {
+        let pair = arm.name().split(" \u{2192}").next().unwrap();
+        let said = if pair == "coaxial surfaces of revolution" {
+            traced.clone()
+        } else {
+            sorted(
+                [Cone, Cylinder, Nurbs, Plane, Sphere, Spindle, Torus]
+                    .iter()
+                    .map(named)
+                    .filter(|k| pair.contains(k))
+                    .collect(),
+            )
+        };
+        let kinds = sorted(arm.kinds().iter().map(named).collect());
+        assert_eq!(kinds, said, "{arm:?}, named {pair}");
+    }
+}
+
 /// **The spine-kind recourse names a kind and a family for every arm.**
 /// [`FILLET3_SPINE_KIND_RECOURSE`] states the door's extent in the
 /// order the door itself tests it: the support KINDS the arm table

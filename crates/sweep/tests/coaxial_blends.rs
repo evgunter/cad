@@ -502,52 +502,91 @@ fn an_o_ring_groove_meets_a_flat_in_a_fillet_and_a_chamfer() {
     }
 }
 
-fn each_rim_alone(verb: Verb) {
+/// All of a part's rims in one call, each to its closed form, so a band
+/// carves a support an earlier one has cut already.
+fn each_part_whole<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
+    verb: Verb,
+    size: f64,
+    inspect: impl Fn(&Body<T>),
+) {
     for part in parts() {
-        for &corner in &part.corners {
-            for size in [0.03, 0.08] {
-                builds::<f64>(&part, &[corner], verb, size);
-            }
-        }
+        inspect(&builds::<T>(&part, &part.corners, verb, size).body);
     }
 }
 
-#[test]
-fn each_rim_of_each_part_fillets_to_its_closed_form() {
-    each_rim_alone(Verb::Fillet);
-}
-
-#[test]
-fn each_rim_of_each_part_chamfers_to_its_closed_form() {
-    each_rim_alone(Verb::Chamfer);
-}
-
-/// All of a part's rims in one call, so a band carves a support an
-/// earlier one has cut already.
-fn each_part_whole<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(verb: Verb) {
-    for part in parts() {
-        builds::<T>(&part, &part.corners, verb, 0.04);
-    }
+/// The blended part meshes watertight, its bands with it.
+fn meshes(body: &Body<f64>) {
+    let body = topo::test_support::finished("the blended part", body.clone(), tol());
+    let mesh = mesh::tessellate(&body, 1e-2, tol()).expect("meshes");
+    mesh::validate::check_mesh(&mesh).expect("watertight");
 }
 
 #[test]
 fn a_parts_rims_fillet_in_one_call() {
-    each_part_whole::<f64>(Verb::Fillet);
+    each_part_whole::<f64>(Verb::Fillet, 0.08, meshes);
 }
 
 #[test]
 fn a_parts_rims_chamfer_in_one_call() {
-    each_part_whole::<f64>(Verb::Chamfer);
+    each_part_whole::<f64>(Verb::Chamfer, 0.08, meshes);
 }
 
 #[test]
 fn a_parts_rims_fillet_at_interval() {
-    each_part_whole::<Interval>(Verb::Fillet);
+    each_part_whole::<Interval>(Verb::Fillet, 0.04, |_| ());
 }
 
 #[test]
 fn a_parts_rims_chamfer_at_interval() {
-    each_part_whole::<Interval>(Verb::Chamfer);
+    each_part_whole::<Interval>(Verb::Chamfer, 0.04, |_| ());
+}
+
+/// **A chamfer goes on past where its support's circle comes back behind
+/// the edge.** At a gentle crest the generator soon runs outside the
+/// circle a convex face is a stretch of, but only where the circle has
+/// gone on past the edge and the face has not, so nothing has stopped it.
+/// The wall under a crest `o` off smooth meets the circle again
+/// `2R·sin o` from the edge; one setback is short of that and two past it.
+#[test]
+fn a_chamfer_runs_behind_a_gentle_crest() {
+    let (r, off, turn) = (0.6f64, 10f64.to_radians(), 1.9f64);
+    let round = |from: f64| {
+        let centre = (2.0 - r * from.cos(), 1.2 - r * from.sin());
+        let top = from + turn;
+        (centre.0 + r * top.cos(), centre.1 + r * top.sin())
+    };
+    let end = round(off);
+    let under_a_wall = Part {
+        name: "a post rounded at its head",
+        profile: vec![
+            (0.5, 0.0, 0.0),
+            (2.0, 0.0, 0.0),
+            (2.0, 1.2, (turn / 4.0).tan()),
+            (end.0, end.1, 0.0),
+            (0.5, end.1, 0.0),
+        ],
+        corners: vec![(2, true)],
+    };
+    // The second round the first's mirror image in the edge's own height,
+    // so both circles are left at once and the band is a cylinder.
+    let end = round(0.5 * off);
+    let under_a_round = Part {
+        name: "two rounds in a gentle crest",
+        profile: vec![
+            (0.5, 2.4 - end.1, 0.0),
+            (end.0, 2.4 - end.1, (turn / 4.0).tan()),
+            (2.0, 1.2, (turn / 4.0).tan()),
+            (end.0, end.1, 0.0),
+            (0.5, end.1, 0.0),
+        ],
+        corners: vec![(2, true)],
+    };
+    let back = 2.0 * r * off.sin();
+    for part in [under_a_wall, under_a_round] {
+        for size in [0.95 * back, 1.05 * back, 0.5] {
+            builds::<f64>(&part, &part.corners, Verb::Chamfer, size);
+        }
+    }
 }
 
 /// The parts whose chamfer is no cone: two faces that leave the edge at
@@ -632,16 +671,63 @@ fn flattened_builds<T: Decide + CertifiedBounds + topo::CertifiedPolicy>(
 
 #[test]
 fn a_chamfer_whose_feet_are_level_or_plumb_is_a_plane_or_a_cylinder() {
-    flattened_builds::<f64>(|body| {
-        let body = topo::test_support::finished("the chamfered part", body.clone(), tol());
-        let mesh = mesh::tessellate(&body, 5e-3, tol()).expect("meshes");
-        mesh::validate::check_mesh(&mesh).expect("watertight");
-    });
+    flattened_builds::<f64>(meshes);
 }
 
 #[test]
 fn a_flattened_chamfer_builds_at_interval() {
     flattened_builds::<Interval>(|_| ());
+}
+
+/// **A flat chamfer round a rim of two arcs**: a ball with a smaller one
+/// bitten out of it, joined from two half turns, so the rim has a vertex
+/// on each joint. The bite's radius is the one that puts the two feet at
+/// one height. The band is one flat annulus and cuts what one rim's would.
+#[test]
+fn a_ridge_whose_rim_is_two_arcs_chamfers_to_a_flat() {
+    use core::f64::consts::{FRAC_PI_4, PI};
+    let d = 0.07f64;
+    let reach = FRAC_PI_4.cos();
+    // The ball's chord falls `asin(d/2)` more steeply than its wall leaves
+    // the rim, and the bite's `asin(d/2R)` less.
+    let steep = (0..50).fold(FRAC_PI_4, |steep, _| {
+        FRAC_PI_4 + (0.5 * d).asin() + (0.5 * d * steep.sin() / reach).asin()
+    });
+    let bite = reach / steep.sin();
+    let meridian = [
+        (0.0, -1.0, arc(135.0)),
+        (reach, reach, arc(-steep.to_degrees())),
+        (0.0, reach + bite * steep.cos() - bite, 0.0),
+    ];
+    let half = |turn: f64| {
+        let corners = meridian.iter().map(|&(x, y, b)| (Point2::new(x, y), b));
+        let turn = sweep::Revolution::Partial(turn);
+        keyed::revolved_about_y_at::<f64>(corners.collect(), turn, tol()).body
+    };
+    let part = sweep::test_support::realized(topo::BooleanOp::Union, &half(PI), &half(-PI), tol());
+    let on_ridge = |v| {
+        let p = topo::readback::vertex_point(&part, v).unwrap();
+        (p.x.hypot(p.z) - reach).abs() < 1e-9 && (p.y - reach).abs() < 1e-9
+    };
+    let rim: Vec<EdgeKey> = topo::query::all_edges(&part)
+        .into_iter()
+        .filter(|&e| {
+            let (a, b) = part.edge_vertices(e).unwrap();
+            on_ridge(a) && on_ridge(b)
+        })
+        .collect();
+    assert_eq!(rim.len(), 2, "each joint puts a vertex on the ridge");
+    let out = blended(&part, &rim, Verb::Chamfer, d).unwrap_or_else(|e| panic!("{e}"));
+    validate_geometric(&out.body, tol()).expect("tier-3 valid");
+    let [band] = out.band_faces[..] else {
+        panic!("one band, not {}", out.band_faces.len())
+    };
+    let kind = out.body.face_surface(band).unwrap().kind();
+    assert_eq!(kind, SurfaceKind::Plane);
+    assert_eq!(out.body.get_face(band).unwrap().rings.len(), 1);
+    let want = oracle::blend(&meridian, 1, Verb::Chamfer, d).moves;
+    let moved = volume(&out.body) - volume(&part);
+    assert!((moved - want).abs() < 1e-10, "moved {moved}, oracle {want}");
 }
 
 /// **A chamfer between flat and cone is not built as either**: a ridge
@@ -903,14 +989,15 @@ fn a_spindle_sheets_rims_refuse_on_kind() {
     for corner in [2, 3] {
         for verb in VERBS {
             let rim = post.one_edge_rim(0, corner);
-            let miss = match blended(&post.body, &[rim], verb, 0.05) {
+            let (supports, miss) = match blended(&post.body, &[rim], verb, 0.05) {
                 Err(
-                    BlendError::SpineUnsupported { miss, .. }
-                    | BlendError::ChamferArmUnsupported { miss, .. },
-                ) => miss,
+                    BlendError::SpineUnsupported { supports, miss, .. }
+                    | BlendError::ChamferArmUnsupported { supports, miss, .. },
+                ) => (supports, miss),
                 other => panic!("{verb:?}: refuses typed, got {:?}", other.map(|_| ())),
             };
             assert_eq!(miss, PairMiss::Kinds, "{verb:?} at corner {corner}");
+            assert!(supports.contains("spindle"), "{verb:?}: {supports}");
         }
     }
 }
@@ -931,7 +1018,7 @@ fn a_chamfers_room_does_not_come_back_once_it_is_lost() {
             normal: -into,
             side: Inner,
         }];
-        for radius in [0.2, 1.0, 5.0] {
+        for radius in [0.2, 0.5, 1.0, 5.0] {
             for (side, toward) in [(Inner, 1.0), (Outer, -1.0)] {
                 all.push(SupportTrace::Round {
                     center: p + into * (toward * radius),
@@ -952,8 +1039,7 @@ fn a_chamfers_room_does_not_come_back_once_it_is_lost() {
                 let mut lost = None;
                 for k in 1..=300 {
                     let d = f64::from(k) * 0.01;
-                    let feet = [a.setback_foot(p, ta, d), b.setback_foot(p, tb, d)];
-                    let room = setback_room(a, b, feet, d);
+                    let room = setback_room(p, [(a, ta), (b, tb)], d);
                     if room < -1e-12 {
                         lost.get_or_insert(d);
                     }
@@ -967,28 +1053,4 @@ fn a_chamfers_room_does_not_come_back_once_it_is_lost() {
         }
     }
     assert!(lost_somewhere > 100, "the sample reaches the stops");
-}
-
-/// The torus parts mesh, their bands with them.
-#[test]
-fn a_blended_part_meshes_watertight() {
-    for part in parts() {
-        for verb in VERBS {
-            let source = body::<f64>(&part.profile);
-            let rims: Vec<EdgeKey> = part
-                .corners
-                .iter()
-                .map(|&(i, _)| source.one_edge_rim(0, i))
-                .collect();
-            let out = blended(&source.body, &rims, verb, 0.05).expect("the part blends");
-            let mesh = mesh::tessellate(
-                &topo::test_support::finished("the blended part", Body::clone(&out.body), tol()),
-                1e-2,
-                tol(),
-            )
-            .unwrap_or_else(|e| panic!("{} {verb:?}: meshes, {e:?}", part.name));
-            mesh::validate::check_mesh(&mesh)
-                .unwrap_or_else(|e| panic!("{} {verb:?}: {e:?}", part.name));
-        }
-    }
 }
