@@ -81,6 +81,8 @@ mod carrier_touch;
 pub(crate) mod combine;
 mod face_reading;
 mod faces_first;
+#[cfg(test)]
+mod near_parallel_block_rows;
 mod stretch_reading;
 pub use arcs::ArcOrderRead;
 pub use carrier_pair::CarrierWitnessRead;
@@ -682,6 +684,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Order
             | R::Vertex
             | R::Edge
+            | R::EdgeStraddle
             | R::EdgeSpan
             | R::Winding
             | R::MetEdgeRepresents
@@ -2566,7 +2569,7 @@ enum CornerOn {
     /// face ([`sectors::OnReading`]).
     Tie(sectors::OnReading),
     /// The glue's record that the corner's edge is on the face, through
-    /// the edge's other face ([`sectors::Rides`]).
+    /// the edge's other face ([`sectors::BoundCurve::recorded`]).
     Recorded,
     /// A bound's side reading that refused, reading no side: its refusal
     /// (a line cone's representative handed to the face on it).
@@ -5764,16 +5767,16 @@ pub enum BooleanError {
     },
     /// The result keeps a curved face on both sides of an operand's
     /// slit or zero-area ring, whose two edges the zip glued into one
-    /// edge of that face with a free end, a strut, and deleting a strut
-    /// from a curved face is not built (`slit::close_struts`,
-    /// `crate::strut`'s `StrutRefusal::Curved`), or of a chart cut's
-    /// piece with a free end (`slit::close_cuts`). Of a strut with both
-    /// ends free, the lone ring's bridge is a line chord, which lies in
-    /// no curved face; the strut deleted with one free end by `kev`
-    /// mints nothing and is refused with it. A construction gap, with
-    /// no lever.
+    /// edge of that face with both ends free, a ring of its own
+    /// (`slit::close_struts`, `crate::strut`'s `StrutRefusal::Curved`), or
+    /// a chart cut's piece is one (`slit::close_cuts`). Deleting it leaves
+    /// a lone vertex, whose bridge to the outline is a line chord, which
+    /// lies in no curved face. A strut whose free end is a singular point of
+    /// the face's chart stops here too: the chart needs its vertex there. A
+    /// construction gap, with no lever.
     ///
-    /// A limit: a strut's deletion from a curved face not built (row 2).
+    /// A limit: a lone strut's deletion from a curved face not built
+    /// (row 2).
     CurvedFaceClosesAcrossSlit {
         /// The curved face, in the result's keys.
         face: FaceKey,
@@ -7772,7 +7775,8 @@ impl BooleanError {
                 f,
                 "the result keeps curved face {face} on both sides of edge {edge}, where an \
                  operand's slit or zero-area ring lay, so the face closes across it, and \
-                 deleting such an edge with a free end from a curved face is not built. {}",
+                 an edge whose ends meet no other, or that ends at a pole of the face's \
+                 chart, is not yet deleted from a curved face. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::RecordedEdgeUngluedFace {
@@ -10856,7 +10860,7 @@ fn nested_rim<T: geom_brep::ScalarLanes>(
 ) -> bool {
     matches!(routing, Ok(crate::rim_wedge::RimRouting::Seam))
         && matches!(
-            crate::rim_wedge::departures(a, fa, b, fb, crate::rim_wedge::Locus::Rim(rim), band),
+            crate::rim_wedge::departures(a, fa, b, fb, rim, band),
             Ok(crate::rim_wedge::Departure::Same)
         )
 }
@@ -10967,7 +10971,7 @@ fn junction_of<T: crate::props::AtRestPolicy>(
         return None;
     }
     let Ok((crate::rim_wedge::Departure::Opposite, touch)) =
-        crate::rim_wedge::touch(a, fa, b, fb, crate::rim_wedge::Locus::Rim(rim), band)
+        crate::rim_wedge::touch(a, fa, b, fb, rim, band)
     else {
         return None;
     };
@@ -11033,12 +11037,10 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
             Self::Radius
             | Self::Center
             | Self::AxisParallel
-            | Self::LineCollinear
             | Self::CoverAbut
             | Self::CoverOrder
             | Self::CoverRide
             | Self::RimTraversal
-            | Self::LineTraversal
             | Self::RimAxisSense
             | Self::CoverOnLocus => Coincide::Rim,
         }
@@ -11046,7 +11048,9 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
 }
 
 /// **What a rim's departures left unread, as the glue door refuses it**:
-/// a margin in band is the rim's coincidence; a face whose containment
+/// a margin of the rim's own in band is the rim's coincidence, and one of
+/// another reader's says an edge is in band of the rim
+/// ([`Coincide::RimEdge`]); a face whose containment
 /// door read no verdict and no margin is that face's, as the tangent
 /// line's own placement refuses it ([`locus_through_both_faces`]): its
 /// door's refusal carried whole, or a curved trim the chart door does not
@@ -11059,8 +11063,8 @@ fn rim_unread<T: Real>(
 ) -> TangencyFailure {
     TangencyFailure::Refused(match unread {
         crate::rim_wedge::RimUnread::InBand(why) => BooleanError::with_read(why, Some(read)),
-        crate::rim_wedge::RimUnread::MidpointInBand(margin) => {
-            BooleanError::coincidence(Coincide::Rim, read, margin.reading())
+        crate::rim_wedge::RimUnread::ReaderInBand(margin) => {
+            BooleanError::coincidence(Coincide::RimEdge, read, margin.reading())
         }
         crate::rim_wedge::RimUnread::Unplaced { side, why } => {
             let (operand, face, surface) = side.of(faces);
@@ -11109,22 +11113,15 @@ fn route_rim<T: geom_brep::ScalarLanes>(
     };
     match routing.map_err(in_band)? {
         crate::rim_wedge::RimRouting::Seam => {
-            match crate::rim_wedge::departures(
-                a,
-                fa,
-                b,
-                fb,
-                crate::rim_wedge::Locus::Rim(rim),
-                band,
-            )
-            .map_err(|e| rim_unread(e, read, [(Operand::A, fa, sa), (Operand::B, fb, sb)]))?
+            match crate::rim_wedge::departures(a, fa, b, fb, rim, band)
+                .map_err(|e| rim_unread(e, read, [(Operand::A, fa, sa), (Operand::B, fb, sb)]))?
             {
                 crate::rim_wedge::Departure::Opposite => Ok(()),
                 crate::rim_wedge::Departure::Same
                 | crate::rim_wedge::Departure::Mixed
                 | crate::rim_wedge::Departure::NoEdge
                 | crate::rim_wedge::Departure::Untouched
-                | crate::rim_wedge::Departure::EdgeKindUnread => Err(Unrouted),
+                | crate::rim_wedge::Departure::Unread => Err(Unrouted),
             }
         }
         crate::rim_wedge::RimRouting::Cusp(_) => Err(Unrouted),
