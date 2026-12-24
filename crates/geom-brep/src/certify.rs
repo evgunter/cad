@@ -3478,8 +3478,8 @@ pub struct StatedImage<T: Real> {
 /// discharge from `T: Decide` alone, as a value.
 ///
 /// Limbs 2 and 3 are C9 certification hull bounds and a spline wall's
-/// foot point is a bracket read, so the honest derivations
-/// ([`crate::plane_nurbs_limbs`], [`crate::analytic_edge_limbs`]) need
+/// foot point is a bracket read, so the honest derivations (the spline
+/// lanes' and [`crate::analytic_edge_limbs`]) need
 /// `T: Decide + Bounds + CertifiedEnclosure`, which a `Dual` does not
 /// meet. [`EdgeCurve::certify`] and [`EdgeCurve::recertify`] take it as
 /// a plain argument, and are themselves bounded on
@@ -3490,10 +3490,11 @@ pub struct StatedImage<T: Real> {
 /// [`geom_core::CertifiedBounds`], so holding a value of this type IS
 /// the statement that the scalar it is parameterised by may certify,
 /// and the limbs a door records are the ones the lane's functions
-/// derived and decided: [`crate::plane_nurbs_limbs`],
-/// [`crate::curved_nurbs_limbs`], [`crate::nurbs_pair_limbs`] and [`crate::plane_nurbs_incidence`]
-/// (an `OnPair`'s incidence alone), with [`crate::analytic_edge_limbs`]'s
-/// verdict. Its fields are private and no other constructor exists. A
+/// derived and decided: on a pair with a spline side, the images and the
+/// limbs proved on them (`edge_nurbs::spline_door`), those limbs run on
+/// images in hand (`spline_limbs`) and the edge's own crossing angle
+/// (`spline_crossing`); [`crate::plane_nurbs_incidence`] (an `OnPair`'s
+/// incidence alone); and [`crate::analytic_edge_limbs`]'s verdict. Its fields are private and no other constructor exists. A
 /// scalar that does not certify has no such type: the lane is declared
 /// over [`geom_core::Certifies`], so a function that names it carries
 /// the bound, and a pass that runs at every scalar holds a
