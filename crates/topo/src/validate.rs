@@ -4648,16 +4648,6 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             "Recourse: give the least value first".into(),
             Err(Aborts),
         ),
-        M::NegativeTolerance { .. } => reading(
-            "a claim on a volume was given a tolerance not certainly zero or more",
-            "Recourse: give a tolerance of zero or more".into(),
-            Err(Aborts),
-        ),
-        M::Undetermined { holds_at, eps, .. } => reading(
-            "whether the claim on the volume holds is not determined by the model",
-            crate::props::undetermined_recourse(*holds_at, *eps).into(),
-            Ok(Refusal::InBand),
-        ),
         M::Undecided { .. } => reading(
             "the measurement's question is still undecided where refinement stopped",
             geom_core::NOT_YET_ENDING.into(),
@@ -10321,7 +10311,7 @@ pub(crate) fn mergeable_at_rest_errors<T: crate::props::AtRestPolicy>(
 /// [`ValidationError::JoinUndecidedAtRest`] for every one it reads in
 /// `band`, in vertex-arena order. Answers at every scalar the join
 /// reads at; a dual's finish asks it of its base.
-pub(crate) fn joinable_at_rest_errors<T: crate::props::AtRestPolicy>(
+pub(crate) fn joinable_at_rest_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
 ) -> Vec<ValidationError> {
@@ -19004,7 +18994,7 @@ mod tests {
             .iter()
             .find(|(_, f)| f.rings.len() + 1 == loops.len())
             .map(|(k, f)| {
-                let keys: Vec<LoopKey> = f.loop_keys().collect();
+                let keys: Vec<LoopKey> = [f.outer].into_iter().chain(f.rings.clone()).collect();
                 (k, f.surface, keys)
             })
             .unwrap();

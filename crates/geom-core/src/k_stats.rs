@@ -5,8 +5,7 @@
 //!
 //! Every decision the kernel makes goes through one funnel, [`decide`]:
 //! it notes the predicate's static name in a thread-local, classifies
-//! the margin through [`Decide`] (`sign_within`, or `hull_bound_within`
-//! for a margin marked [`HullBound`](crate::HullBound)),
+//! the margin through the one sanctioned door ([`Decide::sign_within`]),
 //! and attaches the name to any indeterminate outcome. Each deciding
 //! crate re-exports or wraps this funnel as its single greppable
 //! `sign_within` call site (the `geom-brep` funnel pattern), so a
@@ -1432,10 +1431,8 @@ impl Answer for Sign {
 /// takes on it is classified and recorded where it is taken.
 ///
 /// It is implemented for the scalars, a margin's diagnostic and tuples of
-/// them, and for no `bool`, enum or bare `Option`, so an unrecorded choice
-/// does not fit it by accident: a value that may be absent is a type of its
-/// own, whose doc says that no choice is taken on its absence unrecorded.
-/// What it cannot see is a choice spelled as a number, or
+/// them, and for no `bool`, enum or `Option`, so an unrecorded choice does
+/// not fit it. What it cannot see is a choice spelled as a number, or
 /// which of several values was handed on: a reader whose attempts can
 /// hand on different values says which in its [`Answer`].
 pub trait Value {}
@@ -1504,8 +1501,6 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     // margin's flag, one declared unsettled never, an unread one that
     // caught nothing always.
     let mut terminal = true;
-    // The same, of whether each lies in the band.
-    let mut in_band = true;
     for item in attempts {
         let depth = ATTEMPTS.with(Cell::get) + 1;
         let (read, run) = detached(|| with_attempts(depth, || attempt(item, Earlier(&ended))));
@@ -1558,15 +1553,13 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
                 return Ok(Ok(read));
             }
         };
-        let (last, inside) = match (ending, undecided) {
+        terminal &= match (ending, undecided) {
             (AttemptEnd::Undecided(source), _) | (AttemptEnd::Unread, Some(source)) => {
-                (source.terminal_sliver, source.in_band())
+                source.terminal_sliver
             }
-            (AttemptEnd::Unsettled, _) => (false, false),
-            (AttemptEnd::Unread, None) => (true, true),
+            (AttemptEnd::Unsettled, _) => false,
+            (AttemptEnd::Unread, None) => true,
         };
-        terminal &= last;
-        in_band &= inside;
         // A claim of `Unread` or `Unsettled` does not hide a reading
         // its frame caught: the attempt ended undecided on the first.
         let ending = match (ending, undecided) {
@@ -1581,14 +1574,11 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     });
     Ok(Err(match first {
         Some(first) => Unanswered::Escalated {
-            escalation: record_escalation(
-                match (terminal, in_band) {
-                    (true, _) => first,
-                    (false, true) => first.a_split_may_decide(),
-                    (false, false) => first.beside_unsettled(),
-                }
-                .with_predicate(name),
-            ),
+            escalation: record_escalation(Indeterminate {
+                predicate: Some(name),
+                terminal_sliver: terminal,
+                ..first
+            }),
             attempts: ended,
         },
         None => Unanswered::Unrecorded { attempts: ended },
@@ -2214,7 +2204,10 @@ fn quoting_floor<T: Decide>(source: Indeterminate, floor: T, band: Band) -> Inde
         Ok(Decided { margin, .. }) => margin,
         Err(in_band) => in_band.margin,
     };
-    let quoted = source.on(floor);
+    let quoted = Indeterminate {
+        margin: floor,
+        ..source
+    };
     if quoted.offers_tolerance() {
         quoted
     } else {
@@ -3206,10 +3199,6 @@ impl Real for Probe {
 
     fn from_place(x: f64) -> Self {
         Self(x)
-    }
-
-    fn from_bound(b: crate::predicate::HeldBound) -> Self {
-        Self(b.get())
     }
 
     fn told_reading(&self) -> crate::told::Reading {

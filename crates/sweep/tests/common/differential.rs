@@ -417,6 +417,19 @@ pub fn finest_pad(tol: Tol, area: f64) -> f64 {
     VOLUME_PAD_BUDGET.max(tol.eps() * area / 2.0)
 }
 
+/// **[`outcome`] of an op on `a` and `b`**, its enclosure no wider than
+/// [`finest_pad`] over the two operands' area, which bounds the result's:
+/// for a row run at an ε too coarse for the shared budget.
+pub fn outcome_of(
+    r: Result<BooleanResult<f64>, BooleanError>,
+    want: f64,
+    tol: Tol,
+    (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
+) -> String {
+    let area = |x| topo::test_support::pinned_volume("an operand", x, tol).surface_area;
+    judged_within(r, Some(want), tol, finest_pad(tol, area(a) + area(b))).line
+}
+
 /// **`body` measured at the resolution `budget`'s claim needs**: the
 /// pinned resolution, and where a fixed ceiling is narrower than what it
 /// met (a resolution is read over the whole surface, so its half-width is

@@ -664,12 +664,8 @@ mod lever_rows {
 
     /// A motion off every axis: a turn about a skew axis, then a slide.
     fn skew() -> geom_core::RigidMotion<f64> {
-        let axis = geom_core::UnitVec3::new(
-            Vec3::new(1.0, -2.0, 0.5),
-            geom_core::test_support::StandIn::Reading,
-            band(),
-        )
-        .unwrap();
+        let axis =
+            geom_core::UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band()).unwrap();
         geom_core::RigidMotion::translation(Vec3::new(7.0, -3.0, 4.0))
             .unwrap()
             .compose(geom_core::RigidMotion::rotation(axis, 0.9).unwrap())
@@ -920,7 +916,7 @@ mod lever_rows {
             })) => {
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::CarrierEqRead::CylAxisParallel.erased()),
+                    Some(geom_brep::CarrierEqRead::CylAxisParallel.key()),
                     "{diag:?}"
                 );
                 assert_eq!(
@@ -1006,7 +1002,7 @@ mod lever_rows {
             })) => {
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::CarrierEqRead::CylAxisOffset.erased()),
+                    Some(geom_brep::CarrierEqRead::CylAxisOffset.key()),
                     "{diag:?}"
                 );
                 assert_eq!(
@@ -1035,12 +1031,7 @@ mod lever_rows {
         let zero = band().zero();
         let a = brick::<f64>((0.0, 10.0), (0.0, 0.1), (0.0, 1.0), tol);
         let fa = face_facing(&a, 1.0);
-        let x = geom_core::UnitVec3::new(
-            Vec3::new(1.0, 0.0, 0.0),
-            geom_core::test_support::StandIn::Reading,
-            band(),
-        )
-        .unwrap();
+        let x = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", band()).unwrap();
         let line = Vec3::new(0.0, 0.05, 1.0);
         let twin = |theta: f64| {
             geom_core::RigidMotion::translation(line + Vec3::new(0.0, 0.0, 0.5 * zero))
@@ -1228,7 +1219,7 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some(geom_brep::CarrierEqRead::CylReachStraddle.erased()),
+            Some(geom_brep::CarrierEqRead::CylReachStraddle.key()),
             "{at_door:?}"
         );
         assert_eq!(
@@ -1281,7 +1272,7 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some(geom_brep::CarrierEqRead::SphereReachStraddle.erased()),
+            Some(geom_brep::CarrierEqRead::SphereReachStraddle.key()),
             "{at_door:?}"
         );
         assert_eq!(
@@ -1369,7 +1360,7 @@ mod lever_rows {
         );
         assert_eq!(
             at_door.predicate,
-            Some(CarrierWitnessRead::TorusStraddle.erased()),
+            Some(CarrierWitnessRead::TorusStraddle.key()),
             "{at_door:?}"
         );
         let geom_core::ErrorTextReading::Enclosure { lo, hi } =

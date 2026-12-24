@@ -579,18 +579,18 @@ fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
         !undecided.contains(topo::AtRestRead::VolumeExact.key()),
         "the subtract's volume check is decided over the box: {undecided}"
     );
-    let count = |row: &editor_core::drive::VerdictVector, name: geom_core::Predicate| {
+    let count = |row: &editor_core::drive::VerdictVector, name: &str| {
         row.rows
             .last()
             .expect("a row")
             .verdicts
             .iter()
-            .filter(|v| v.predicate == name)
+            .filter(|v| format!("{v:?}").contains(name))
             .count()
     };
     for name in [
-        topo::ReduceRead::VertexFaceSide.erased(),
-        geom_brep::PlaneEqRead::Parallel.erased(),
+        topo::ReduceRead::VertexFaceSide.key(),
+        geom_brep::PlaneEqRead::Parallel.key(),
     ] {
         assert!(
             count(&leaf, name) > count(&witness, name),

@@ -461,8 +461,8 @@ fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side() {
 
 /// **The union of `members` holds the volume `closed`**, asked as the
 /// comparison (`[tolerance.measure]`): a [`topo::Settle::Contains`] of
-/// `closed` within `2·ε` over the body's area, twice what a move of its
-/// faces by less than ε changes, settled true. Answers
+/// `closed` within `2·K·ε` of boundary displacement over the body's
+/// area, the nearest claim the funnel decides, settled true. Answers
 /// the volume [`topo::test_support::pinned_volume`] reads, for
 /// [`touches`].
 fn volume_holds(doc: &ProfileDoc, what: &str, members: &[RecipeNodeId], closed: f64) -> f64 {
@@ -477,11 +477,11 @@ fn volume_holds(doc: &ProfileDoc, what: &str, members: &[RecipeNodeId], closed: 
         Tol::witness(),
     );
     let read = topo::test_support::pinned_volume("the measured body", &body, Tol::witness());
-    let within = 2.0 * Tol::witness().eps() * read.surface_area;
+    let within = 2.0 * Tol::witness().k() * Tol::witness().eps() * read.surface_area;
     let near = topo::Settle::Contains {
         lo: closed - within,
         hi: closed + within,
-        name: geom_core::test_support::StandIn::Reading.erased(),
+        name: "union_fold_slab_volume_near",
     };
     let asked = topo::mass_properties(
         &body,

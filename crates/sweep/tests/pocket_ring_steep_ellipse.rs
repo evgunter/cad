@@ -643,9 +643,9 @@ fn miss(
 /// valid margin ([`crate::common::escalation::in_band_on`]), rather than
 /// building. The same shape as `pinch_faces_tessellate`'s
 /// `REFUSES_AT_1E6`.
-const REFUSES_AT_1E6: (f64, geom_core::Predicate, &str) = (
+const REFUSES_AT_1E6: (f64, &str, &str) = (
     70.0,
-    topo::BoundSideRead::SectorSideCurved.erased(),
+    topo::BoundSideRead::SectorSideCurved.key(),
     "3.471e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
 );
 

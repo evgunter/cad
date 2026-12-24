@@ -2768,9 +2768,9 @@ pub(super) fn face_pair_straight<T: crate::props::AtRestPolicy>(
             Some(geom_brep::PlaneConeSection::ApexPoint(_)) => {
                 Err(unminted(geom_brep::NoCarrier::ApexTouch))
             }
-            // A circle or an ellipse at the face, where the region read
-            // an open conic or refused: the join holds no locus for it
-            // here, and refuses as the pair's carry does.
+            // A circle or an ellipse at the face, where the region
+            // reading refused: the join holds no locus for it here, and
+            // refuses as the pair's carry does.
             Some(
                 geom_brep::PlaneConeSection::AxisNormalCircle(_)
                 | geom_brep::PlaneConeSection::TiltedEllipse(_),
@@ -3009,14 +3009,13 @@ fn cone_apex_plane<T: Decide>(
     // Coaxial at the band, the rulings have no plane to span: no frame
     // is read.
     let axes = match geom_brep::ApartAxes::posed(
-        GermJoinRead::ApexCoaxial,
+        GermJoinRead::ApexCoaxial.key(),
         (b1, b2),
         reach.lever_from(apex),
         band,
     )
-    .map_err(|diag| {
-        BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag.erased())
-    })? {
+    .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
+    {
         geom_brep::AxesPose::Apart(axes) => axes,
         geom_brep::AxesPose::Coaxial(_) => {
             return Err(straight_refusal(
@@ -3396,7 +3395,7 @@ pub(super) fn section_unbuilt(
         // The cylinder pose's parallelism, the axes' own decision with
         // its lever a turn.
         Uncarried::Section(SectionError::Escalated(diag))
-            if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased()) =>
+            if diag.predicate == Some(geom_brep::CcDecision::Parallel.key()) =>
         {
             BooleanError::Escalated {
                 decision: BooleanDecision::CylinderAxes,
@@ -3408,10 +3407,8 @@ pub(super) fn section_unbuilt(
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
-            // A plane×cone section's parabola or hyperbola branch: its
-            // arcs are no exact carriers and no march fits them, so the
-            // carry refuses naming the conic, the Boolean's refusal of
-            // an open conic it has no crossing layer for.
+            // A plane×cone section's parabola or hyperbola branch whose
+            // arc over the region did not mint.
             if let geom_brep::CarryRefusal::Unminted(why) = refusal
                 && let Some(conic) = why.open_conic()
             {
@@ -3527,10 +3524,8 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
             | P::SplinePair(_)
             | P::PlaneSphere(_)
             | P::SphereSphere(_)
-            | P::PlaneCylinder(_) => true,
-            // A parabola or a hyperbola has no carrier on the value
-            // ([`open_conic_pose`]).
-            P::PlaneCone(pose) => !open_conic_pose(pose),
+            | P::PlaneCylinder(_)
+            | P::PlaneCone(_) => true,
             P::CylinderCylinder(_) => {
                 return Err(BooleanError::JoinDesync {
                     what: "a cylinder pair's pose read past its cylinder reading",
@@ -3540,25 +3535,14 @@ fn rides_carried<T: crate::props::AtRestPolicy>(
     })
 }
 
-/// **Whether a plane × cone pose is cut in a parabola or a hyperbola**,
-/// which has no carrier on the value (`NoCarrier::Parabola`,
-/// `Hyperbola`), so its germs ride no carried component: the table holds
-/// the pair off the value ([`held_off_the_value`]).
-fn open_conic_pose<T: geom_core::Real>(pose: &geom_brep::PlaneConePose<T>) -> bool {
-    matches!(pose.section(), geom_brep::PlaneConeSection::OpenConic(_))
-}
-
 /// **Whether the table holds the plane × cone pair `a`, `b` off the
-/// value**: its pose an open conic ([`open_conic_pose`]), or its reading
-/// over the operation's region refused. No germ of such a pair rides a
-/// carried component ([`rides_carried`], [`germ_branch`]). A germ inside
-/// both faces is read at the cone face's reach instead
-/// ([`pair_at_the_face`], [`face_pair_straight`]): straight where
-/// that reading is the line pair through the apex, its straight partner
-/// on one line of it ([`face_line_pair`]), and refused naming that
-/// reading otherwise. So the join can order a pair's germs on the line
-/// pair while the held section, read over the region, says hyperbola or
-/// holds a refusal.
+/// value**: its reading over the operation's region refused. No germ of
+/// such a pair rides a carried component ([`rides_carried`],
+/// [`germ_branch`]). A germ inside both faces is read at the cone face's
+/// reach instead ([`pair_at_the_face`], [`face_pair_straight`]):
+/// straight where that reading is the line pair through the apex, its
+/// straight partner on one line of it ([`face_line_pair`]), and refused
+/// naming that reading otherwise.
 ///
 /// `false` for a pair the table does not hold, and for any other pair.
 fn held_off_the_value<T: crate::props::AtRestPolicy>(
@@ -3567,20 +3551,14 @@ fn held_off_the_value<T: crate::props::AtRestPolicy>(
     b: (&Body<T>, FaceKey),
 ) -> bool {
     use geom::SurfaceKind::{Cone, Plane};
-    match sections.held(a, b) {
-        Some(Ok(section)) => matches!(
-            section.pose(),
-            geom_brep::PairPose::PlaneCone(pose) if open_conic_pose(pose)
-        ),
-        Some(Err(_)) => matches!(
+    matches!(sections.held(a, b), Some(Err(_)))
+        && matches!(
             (
                 keyed_surface(a.0, a.1).1.kind(),
                 keyed_surface(b.0, b.1).1.kind()
             ),
             (Plane, Cone) | (Cone, Plane)
-        ),
-        None => false,
-    }
+        )
 }
 
 /// [`section_unbuilt`] on the faces `fa` of `a` and `fb` of `b`.
@@ -3613,7 +3591,7 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
 /// The gap of a site off its component's carrier, read in band: on a
 /// stood-in circle, the circle's miss off the section
 /// ([`carried_site_refusal`]).
-const SITE_GAP: geom_core::Predicate = geom::CarrierRead::Gap.erased();
+const SITE_GAP: &str = geom::CarrierRead::Gap.key();
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section
@@ -6647,7 +6625,7 @@ mod edge_foot_rows {
                 matches!(
                     heading(Vec3::new(1.0, lean, 0.0), p),
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
                 ),
                 "{pl:?}: an in-band heading escalates"
             );
@@ -6740,7 +6718,7 @@ mod edge_foot_rows {
                 matches!(
                     &got,
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
                 ),
                 "{pl:?}: in band at speed ¼: {got:?}"
             );
@@ -6761,7 +6739,7 @@ mod self_check_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    fn assert_defect(err: &BooleanError, check: SelfCheck, predicate: geom_core::Predicate) {
+    fn assert_defect(err: &BooleanError, check: SelfCheck, predicate: &str) {
         assert!(
             matches!(
                 err,
@@ -6841,7 +6819,7 @@ mod self_check_rows {
         assert_defect(
             &err,
             SelfCheck::RingWinding,
-            crate::loop_winding::LoopWindingRead::RingRun.erased(),
+            crate::loop_winding::LoopWindingRead::RingRun.key(),
         );
     }
 
@@ -7515,12 +7493,12 @@ mod folded_run_rows {
         on.tie(halves[0], [halves[0], back]);
         assert_eq!(
             by(on.order((halves[0], halves[1]), &[])),
-            Some(crate::loop_winding::LoopWindingRead::RingRun.erased())
+            Some(crate::loop_winding::LoopWindingRead::RingRun.key())
         );
         let (on, run) = lobes(off);
         assert_eq!(
             by(on.order(run, &[])),
-            Some(super::GermJoinRead::RunCornerOnChord.erased())
+            Some(super::GermJoinRead::RunCornerOnChord.key())
         );
     }
 
@@ -7646,7 +7624,7 @@ mod folded_run_rows {
         } = crate::test_support_fixtures::unit_circle_from(from);
         let turns = |t: f64| t * param_end;
         if far {
-            let back = carrier.reversed();
+            let back = carrier.reversed().unwrap();
             EdgeCurveSpec::arc_of_circle(back, -turns(0.75), -turns(0.5)).unwrap()
         } else {
             EdgeCurveSpec::arc_of_circle(carrier, 0.0, turns(0.25)).unwrap()
@@ -7780,12 +7758,7 @@ mod folded_run_rows {
         } = planted();
         let section = (
             Point3::new(0.0, 1.0, 0.0),
-            UnitVec3::new(
-                Vec3::new(0.0, 1.0, 0.0),
-                geom_core::test_support::StandIn::Reading,
-                band(),
-            )
-            .unwrap(),
+            UnitVec3::new(Vec3::new(0.0, 1.0, 0.0), "folded_run_rows", band()).unwrap(),
         );
         let turn = super::ring_run_turn(
             (&on.red, Operand::A),
@@ -7879,12 +7852,7 @@ mod folded_run_rows {
 
     /// The unit vector along `(x, y, z)`.
     fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
-        UnitVec3::new(
-            Vec3::new(x, y, z),
-            geom_core::test_support::StandIn::Reading,
-            band(),
-        )
-        .unwrap()
+        UnitVec3::new(Vec3::new(x, y, z), "folded_run_rows", band()).unwrap()
     }
 
     /// **A ring of a cylinder's wall that goes out along a ruling and back
@@ -8665,7 +8633,7 @@ mod first_pair_rows {
 
     fn escalates_nearest(got: &Result<Option<(Slot, Slot)>, BooleanError>) -> bool {
         matches!(got, Err(BooleanError::Escalated { diag, .. })
-            if diag.predicate == Some(GermJoinRead::Nearest.erased()))
+            if diag.predicate == Some(GermJoinRead::Nearest.key()))
     }
 
     /// **A mutual pair's two entries must read one distance**
@@ -9300,7 +9268,7 @@ mod of_join_rows {
         Indeterminate {
             margin: MarginDiag::value(1.2e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::CertifyRead::EndpointEnd.erased()),
+            predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
             terminal_sliver: false,
         }
     }

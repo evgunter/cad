@@ -1112,7 +1112,7 @@ mod placed_rows {
             crate::test_support_fixtures::brick((0.0, 1.0), (0.0, 2.0), (0.0, 0.5), tol);
         let axis = geom_core::UnitVec3::new(
             geom_core::Vec3::new(1.0, 2.0_f64.sqrt(), 3.0_f64.sqrt()),
-            geom_core::test_support::StandIn::Reading,
+            "a turn off every axis",
             band,
         )
         .unwrap();
@@ -1205,7 +1205,7 @@ mod placed_rows {
                 .finish()
                 .verdicts
                 .iter()
-                .any(|v| v.predicate == geom_brep::SessionBoxRead::Reach.erased()),
+                .any(|v| v.predicate == geom_brep::SessionBoxRead::Reach.key()),
             "the refusal is logged"
         );
     }

@@ -2,11 +2,10 @@
 id: a-rows-certificate-and-the-check-at-rest-read-its-contact-over-different-lengths
 kind: issue
 title: A shared row's certificate and the check at rest read one junction's contact over different lengths, so a junction smooth at rest is refused at the certificate
-status: parked
+status: open
 opened: 2026-12-23
 priority: P1
 cost: M
-blocked_on: [10099, a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps]
 ---
 
 

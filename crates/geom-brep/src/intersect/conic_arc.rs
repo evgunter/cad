@@ -40,7 +40,7 @@
 //! window end `P` is `μ = η·cos²α/L` at its height `η = (P − V)·v̂`. Over
 //! `[μ₀, μ₁]` that is one polynomial quadratic, `w = 1`, whose middle
 //! control point is the numerator's blossom, where the end tangents meet:
-//! one span at any length. ([`ConicBranch::point`] and
+//! one span on `[0, 1]` at any length. ([`ConicBranch::point`] and
 //! [`ConicBranch::slope_of`] read the same family
 //! `X = L·μ²/(K·μ² + cos²α)` on either conic.)
 //!
@@ -49,18 +49,37 @@
 //! carried as `E = e^{t/2}`, so every quantity below is algebraic and
 //! the arc is minted at any scalar: a window end at height `η` has
 //! `e^t = S + √(1 + S²)` at `S = η/b ≥ 0` and `1/(√(1 + S²) − S)` below.
-//! The tangents of `[t₀, t₁]` meet at
-//! `(−L·sinh(t₀/2)·sinh(t₁/2)/K, b·sinh((t₀ + t₁)/2))/cosh h`,
-//! `h = (t₁ − t₀)/2`, `cosh h = (E₁/E₀ + E₀/E₁)/2`, and the span is the
-//! rational quadratic Bézier on the two ends and that shoulder with
-//! weights `(1, cosh h, 1)`: the weight that puts its mid-parameter
-//! point on the section's point at `(t₀ + t₁)/2`. **A window is cut
-//! into `2^k` spans equal in `t`, for the least `k` that brings each
-//! span's weight to at most [`SPAN_WEIGHT_MAX`]** (`√2`, the reciprocal
-//! of a quarter circle's weight), each break's `E` the geometric mean of
-//! its neighbours'. The spans carry one weight, and the hyperbola's
-//! boosts map each to the next, so with unit knot spacing the arc is
-//! `C¹` across its double interior knots.
+//! In `s = e^t` the branch is one homogeneous quadratic,
+//!
+//! ```text
+//! (X, η, 1)·s = (−L·(s − 1)²/(4K), b·(s² − 1)/2, s),
+//! ```
+//!
+//! so its control point on `[s₀, s₁]` is that quadratic's blossom, where
+//! the end tangents meet:
+//!
+//! ```text
+//! X = −L·(s₀ − 1)(s₁ − 1)/(2K·(s₀ + s₁)),  η = b·(s₀·s₁ − 1)/(s₀ + s₁),
+//! weight (s₀ + s₁)/2.
+//! ```
+//!
+//! **The arc is that one quadratic with simple knots put into it**, which
+//! moves no point of it: a degree-2 spline whose inner controls are the
+//! blossom at neighbouring knots. A simple knot of a quadratic is `C¹`
+//! by structure, which is what an edge's carrier owes
+//! (`docs/DESIGN.md` `[topology]`), so an arc of any length is one edge.
+//!
+//! The knots are the integers `0, 1, 5, 21, …`, each four of the last
+//! and one: structure, holding neither the pose's derivative nor its
+//! width, which the controls and the weights carry. Over `n` spans with
+//! last knot `N` the knot `k` stands at `ŝ = 1 + k·(ρ − 1)/N` times the
+//! arc's start, `ρ = e^{|t₁ − t₀|}`, `s` read as `1/s` where the arc
+//! descends. `n` is the least with `ρ < 4ⁿ`, so no span's ends stand
+//! more than 4 apart in `s`, and a span whose ends stand `q` apart has
+//! the weight `(1 + q)/(2√q)` once its own end weights are 1: at most
+//! [`SPAN_WEIGHT_MAX`]. The controls' weights run to `ρ` over the whole
+//! arc, each span's to 4, so **a reader reads the weights a span at a
+//! time**.
 
 //! # The window
 //!
@@ -79,6 +98,7 @@
 //! meter has every point within it.
 
 use core::num::NonZeroUsize;
+
 use geom::{Curve3, NurbsCurve3};
 
 use geom_core::spline::Built;
@@ -94,8 +114,8 @@ geom_core::decisions! {
     pub enum ConicArcRead {
         /// Which branch a seed is on.
         Branch,
-        /// A span's weight has settled.
-        SpanWeight,
+        /// A window's ends stand within the ratio its spans hold.
+        SpanRatio,
         /// A window's end is on the conic.
         WindowOn,
         /// A window has a length.
@@ -103,8 +123,14 @@ geom_core::decisions! {
     }
 }
 
-/// The largest weight a hyperbolic span is minted with (module docs).
-pub const SPAN_WEIGHT_MAX: f64 = core::f64::consts::SQRT_2;
+/// The most a hyperbolic span's middle weight comes to over the
+/// geometric mean of its end weights (module docs): `(1 + 4)/(2·√4)`,
+/// its ends [`SPAN_RATIO`] apart in `s = e^t`.
+pub const SPAN_WEIGHT_MAX: f64 = 1.25;
+
+/// The most a hyperbolic span's ends stand apart in `s = e^t`, as a
+/// ratio, and the ratio its knot steps grow by (module docs).
+const SPAN_RATIO: f64 = 4.0;
 
 /// Which open conic a plane×cone section is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -345,9 +371,14 @@ impl<T: Real> OpenConicSection<T> {
     /// construction and on the cone to the closed form's rounding.
     #[must_use]
     pub fn vertices(&self) -> Vec<Point3<T>> {
-        let mut out = vec![self.near().frame.origin()];
+        self.branches().iter().map(ConicBranch::vertex).collect()
+    }
+
+    /// The branches, in [`Self::vertices`]' order.
+    fn branches(&self) -> Vec<ConicBranch<T>> {
+        let mut out = vec![self.near()];
         if self.conic == OpenConic::Hyperbola {
-            out.push(self.far().frame.origin());
+            out.push(self.far());
         }
         out
     }
@@ -383,7 +414,21 @@ impl<T: Real> OpenConicSection<T> {
     }
 }
 
+/// A branch's vertex, and its arc or the refusal its mint took
+/// ([`OpenConicSection::arcs_over`]).
+pub(crate) type BranchArc<T> = (Point3<T>, Result<Curve3<T>, ConicArcError>);
+
 impl<T: Decide> OpenConicSection<T> {
+    /// **The section's arcs over `region`** ([`ConicBranch::arc_over`]),
+    /// one per branch the region holds a part of, each beside its
+    /// branch's vertex, or the refusal its mint took.
+    pub(crate) fn arcs_over(&self, region: crate::ExtentBall<T>, band: Band) -> Vec<BranchArc<T>> {
+        self.branches()
+            .into_iter()
+            .filter_map(|b| Some((b.vertex(), b.arc_over(region, band)?)))
+            .collect()
+    }
+
     /// **The branch `seed` stands beside**: the parabola's one branch,
     /// or the hyperbola's on `seed`'s side of its conjugate axis, read
     /// as `seed`'s signed distance from that axis in the plane, in
@@ -453,12 +498,12 @@ impl<T: Real> ConicBranch<T> {
     }
 }
 
-/// A span of a branch as a rational quadratic Bézier segment with
-/// weights `(1, weight, 1)`.
-struct Span<T: Real> {
-    ends: (Point3<T>, Point3<T>),
-    shoulder: Point3<T>,
-    weight: T,
+/// A degree-2 rational spline's data on simple inner knots: the knots
+/// from `0`, each once, the control points and their weights.
+struct ArcNet<T: Real> {
+    knots: Vec<T>,
+    control: Vec<Point3<T>>,
+    weights: Vec<T>,
 }
 
 impl<T: Real> ConicBranch<T> {
@@ -471,9 +516,22 @@ impl<T: Real> ConicBranch<T> {
     /// `η = (p − V)·v̂ = b·sinh t`: `e^t = S + √(1 + S²)` at `S = η/b ≥ 0`
     /// and `1/(√(1 + S²) − S)` below, each a sum of like signs.
     fn half_exp(&self, p: Point3<T>) -> T {
-        let s = self.frame.in_plane(p).1 / self.conjugate();
+        self.half_exp_at(self.frame.in_plane(p).1)
+    }
+
+    /// [`Self::half_exp`] at the height `eta`.
+    fn half_exp_at(&self, eta: T) -> T {
+        let s = eta / self.conjugate();
         let c = (T::one() + s.powi(2)).sqrt();
         s.select_le_zero(T::one() / (c - s), s + c).sqrt()
+    }
+
+    /// The branch's point at the height `eta` from its vertex.
+    fn at_height(&self, eta: T) -> Point3<T> {
+        match self.conic {
+            OpenConic::Parabola => self.point(eta * self.cos2 / self.l),
+            OpenConic::Hyperbola => self.hyperbolic_point(self.half_exp_at(eta)),
+        }
     }
 
     /// The hyperbola's point at `E = e^{t/2}`:
@@ -486,42 +544,127 @@ impl<T: Real> ConicBranch<T> {
             + self.frame.v_ref() * (self.conjugate() * (e.powi(2) - T::one() / e.powi(2)) / two)
     }
 
-    /// The hyperbola's span between `E₀ = e^{t₀/2}` and `E₁ = e^{t₁/2}`:
-    /// the end tangents meet at
-    /// `X = −L·sinh(t₀/2)·sinh(t₁/2)/(K·cosh h)`,
-    /// `η = b·sinh((t₀ + t₁)/2)/cosh h`, `h = (t₁ − t₀)/2`, and the
-    /// weight is `cosh h = (E₁/E₀ + E₀/E₁)/2`.
-    fn hyperbolic_span(&self, e0: T, e1: T) -> Span<T> {
-        let two = T::from_f64(2.0);
-        let ch = (e1 / e0 + e0 / e1) / two;
-        let (sh0, sh1) = ((e0 - T::one() / e0) / two, (e1 - T::one() / e1) / two);
-        let x = T::zero() - self.l * sh0 * sh1 / (self.k * ch);
-        let eta = self.conjugate() * ((e0 * e1 - T::one() / (e0 * e1)) / two) / ch;
-        Span {
-            ends: (self.hyperbolic_point(e0), self.hyperbolic_point(e1)),
-            shoulder: self.frame.origin() + self.frame.u_ref() * x + self.frame.v_ref() * eta,
-            weight: ch,
+    /// The hyperbola's arc from `E₀ = e^{t₀/2}` to `E₁ = e^{t₁/2}` in
+    /// `spans` spans (module docs). `ρ` and each knot's `s` are read
+    /// ascending or descending by the sign of `(E₁/E₀)² − 1`, whose two
+    /// arms agree at zero.
+    fn hyperbolic_net(&self, e0: T, e1: T, spans: usize) -> ArcNet<T> {
+        let (one, two) = (T::one(), T::from_f64(2.0));
+        let (start, ratio) = (e0.powi(2), (e1 / e0).powi(2));
+        let rise = ratio - one;
+        let growth = rise.select_le_zero(one / ratio, ratio) - one;
+        let mut knots = vec![T::zero()];
+        let mut at = T::zero();
+        for _ in 0..spans {
+            at = at * T::from_f64(SPAN_RATIO) + one;
+            knots.push(at);
+        }
+        // Each knot's `s`: over the start's, and its own.
+        let read: Vec<(T, T)> = knots
+            .iter()
+            .map(|k| {
+                let grown = one + growth * (*k / at);
+                (grown, rise.select_le_zero(start / grown, start * grown))
+            })
+            .collect();
+        let mut control = vec![self.hyperbolic_point(e0)];
+        let mut weights = vec![one];
+        for w in read.windows(2) {
+            let ((g0, s0), (g1, s1)) = (w[0], w[1]);
+            let sum = s0 + s1;
+            let x = T::zero() - self.l * (s0 - one) * (s1 - one) / (two * self.k * sum);
+            let eta = self.conjugate() * (s0 * s1 - one) / sum;
+            control.push(self.frame.origin() + self.frame.u_ref() * x + self.frame.v_ref() * eta);
+            weights.push((g0 + g1) / two);
+        }
+        control.push(self.hyperbolic_point(e1));
+        weights.push(one + growth);
+        ArcNet {
+            knots,
+            control,
+            weights,
         }
     }
 
-    /// The parabola's span `[μ₀, μ₁]`: the numerator's blossom over the
-    /// denominator's, `cos²α`, at unit weight.
-    fn parabolic_span(&self, m0: T, m1: T) -> Span<T> {
-        Span {
-            ends: (self.point(m0), self.point(m1)),
-            shoulder: self.frame.origin()
-                + self.frame.u_ref() * (self.l * m0 * m1 / self.cos2)
-                + self.frame.v_ref() * (self.l * (m0 + m1) * T::from_f64(0.5) / self.cos2),
-            weight: T::one(),
+    /// The parabola's arc over `[μ₀, μ₁]`, one span: the numerator's
+    /// blossom over the denominator's, `cos²α`, at unit weight.
+    fn parabolic_net(&self, m0: T, m1: T) -> ArcNet<T> {
+        let shoulder = self.frame.origin()
+            + self.frame.u_ref() * (self.l * m0 * m1 / self.cos2)
+            + self.frame.v_ref() * (self.l * (m0 + m1) * T::from_f64(0.5) / self.cos2);
+        ArcNet {
+            knots: vec![T::zero(), T::one()],
+            control: vec![self.point(m0), shoulder, self.point(m1)],
+            weights: vec![T::one(); 3],
         }
     }
 }
 
 impl<T: Decide> ConicBranch<T> {
+    /// **The arc of the branch over `region`**: from the branch's point
+    /// at the least height of the window below to the one at its
+    /// greatest, every point of the branch in the region strictly inside
+    /// it. `None` where the region holds none of the branch.
+    ///
+    /// The region meets the plane in a disc about its centre's foot
+    /// `(x, y)` in the frame `(û, v̂)` at the vertex. A point of the branch
+    /// stands `|X|` deep on the side `sign(L)`, `|X|` growing with `|η|`,
+    /// so with `r` the disc's radius a point in it has `|η − y| ≤ r` and
+    /// `|X| ≤ q = sign(L)·x + r`, that is
+    /// `|η| ≤ √(|L|·q − K·q²)/cos α`, both terms nonnegative at `K ≤ 0`.
+    /// The window is where both hold.
+    ///
+    /// The region is padded by three of the band's escalation widths, and
+    /// a branch is dropped only where the padded depth or window is
+    /// decided under two of them, so a branch dropped stands clear of the
+    /// region at every scalar, and one kept at `f64` has a window past the
+    /// band.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::arc`]'s: at `f64` a window whose ends the closed form does
+    /// not read to the band, at an enclosure one too wide to decide.
+    pub fn arc_over(
+        &self,
+        region: crate::ExtentBall<T>,
+        band: Band,
+    ) -> Option<Result<Curve3<T>, ConicArcError>> {
+        let pad: T = band.escalate_width().at();
+        let clear = |x: T| {
+            matches!(
+                // NO-DECISION: which branches to list, a listed one clear of the region sound.
+                (x - (pad + pad)).sign_within(band),
+                Ok(Decided {
+                    sign: Sign::Negative,
+                    ..
+                })
+            )
+        };
+        let centre = region.center();
+        let (x, y) = self.frame.in_plane(centre);
+        let off = (centre - self.frame.origin()).dot(self.frame.axis());
+        let reach = region.radius() + (pad + pad + pad);
+        let disc = reach.powi(2) - off.powi(2);
+        let r = disc.max(T::zero()).sqrt();
+        // copysign-mint: asked — which way the branch opens along û, signed by its own L as its
+        // points are ([`Self::point`])
+        let depth = x * self.l.unit_sign() + r;
+        if clear(depth) {
+            return None;
+        }
+        let depth = depth.max(T::zero());
+        let half = (self.l.abs() * depth - self.k * depth.powi(2)).sqrt() / self.cos2.sqrt();
+        let (lo, hi) = ((y - r).max(T::zero() - half), (y + r).min(half));
+        if clear(hi - lo) {
+            return None;
+        }
+        Some(self.arc(self.at_height(lo), self.at_height(hi), band))
+    }
+
     /// **The arc of the branch from `from` to `to`** (module docs): a
-    /// degree-2 rational `Curve3::Nurbs` with weights `(1, w, 1)` per
-    /// span, on the knot domain `[0, spans]`, running from the branch's
-    /// point at `from`'s height to its point at `to`'s.
+    /// degree-2 rational `Curve3::Nurbs` on simple inner knots, from the
+    /// branch's point at `from`'s height to its point at `to`'s, its
+    /// domain `[0, 1]` where it is one span.
     ///
     /// # Errors
     ///
@@ -536,11 +679,11 @@ impl<T: Decide> ConicBranch<T> {
         to: Point3<T>,
         band: Band,
     ) -> Result<Curve3<T>, ConicArcError> {
-        let spans: Vec<Span<T>> = match self.conic {
+        let net = match self.conic {
             OpenConic::Parabola => {
                 let (m0, m1) = (self.slope_of(from), self.slope_of(to));
                 window_on((from, to), (self.point(m0), self.point(m1)), band)?;
-                vec![self.parabolic_span(m0, m1)]
+                self.parabolic_net(m0, m1)
             }
             OpenConic::Hyperbola => {
                 let (e0, e1) = (self.half_exp(from), self.half_exp(to));
@@ -552,43 +695,16 @@ impl<T: Decide> ConicBranch<T> {
                     (self.hyperbolic_point(e0), self.hyperbolic_point(e1)),
                     band,
                 )?;
-                let halvings = halvings_to_settle((e1 / e0 + e0 / e1) / T::from_f64(2.0))?;
-                // The `2^k + 1` breaks equal in `t`: each midpoint's
-                // `E` is the geometric mean of its neighbours'.
-                let mut breaks = vec![e0, e1];
-                for _ in 0..halvings {
-                    breaks = breaks
-                        .windows(2)
-                        .flat_map(|w| [w[0], (w[0] * w[1]).sqrt()])
-                        .chain(breaks.last().copied())
-                        .collect();
-                }
-                breaks
-                    .windows(2)
-                    .map(|w| self.hyperbolic_span(w[0], w[1]))
-                    .collect()
+                let ratio = (e1 / e0).powi(2);
+                let spans = spans_to_settle(ratio.max(T::one() / ratio))?;
+                self.hyperbolic_net(e0, e1, spans)
             }
         };
-        let mut control = vec![spans[0].ends.0];
-        let mut weights = vec![T::one()];
-        // The knots `0, 1, …, spans`, ends of multiplicity three and
-        // interior ones double, counted up in `T`.
-        let mut at = T::zero();
-        let three = NonZeroUsize::MIN.saturating_add(2);
-        let mut runs = vec![(at, three)];
-        for (i, span) in spans.iter().enumerate() {
-            control.extend([span.shoulder, span.ends.1]);
-            weights.extend([span.weight, T::one()]);
-            at = at + T::one();
-            runs.push((
-                at,
-                if i + 1 == spans.len() {
-                    three
-                } else {
-                    NonZeroUsize::MIN.saturating_add(1)
-                },
-            ));
-        }
+        let ArcNet {
+            knots,
+            control,
+            weights,
+        } = net;
         if control
             .iter()
             .any(|p| !(p.x.is_bounded() && p.y.is_bounded() && p.z.is_bounded()))
@@ -596,6 +712,16 @@ impl<T: Decide> ConicBranch<T> {
         {
             return Err(ConicArcError::NotFinite);
         }
+        let three = NonZeroUsize::MIN.saturating_add(2);
+        let last = knots.len() - 1;
+        let runs = knots
+            .into_iter()
+            .enumerate()
+            .map(|(i, at)| {
+                let end = i == 0 || i == last;
+                (at, if end { three } else { NonZeroUsize::MIN })
+            })
+            .collect();
         let knots = geom_core::spline::Knots::new(runs, 2)
             .map_err(|e| ConicArcError::Carrier(Built::new(e)))?;
         let curve = NurbsCurve3::new(knots, control, weights)
@@ -604,40 +730,39 @@ impl<T: Decide> ConicBranch<T> {
     }
 }
 
-/// The most halvings a hyperbolic window takes: a window whose ends'
-/// `E = e^{t/2}` are finite has `|t₁ − t₀| < 1420`, and `2¹⁶` spans of
-/// weight `√2` cover `2¹⁶·2·acosh √2 > 10⁵` of `t`. A weight still not
-/// read at or under `√2` past them is not a finite window's
-/// ([`ConicArcError::SpansUnsettled`]).
-const MAX_HALVINGS: u32 = 16;
+/// The most spans a hyperbolic arc is cut into: `4⁵⁰⁰` is about
+/// `10³⁰¹`, near the last ratio of `s` whose square root times a length is
+/// a finite height. A ratio still not read under `4ⁿ` at it is not a
+/// finite window's ([`ConicArcError::SpansUnsettled`]).
+const MAX_SPANS: usize = 500;
 
-/// **The least `k` whose `2^k` equal spans each weigh at most `√2`**, for
-/// a whole span of weight `weight`: `cosh(h/2) = √((cosh h + 1)/2)` per
-/// halving. A count is structure, a heuristic's choice on the sign alone
-/// (ledger row F36). **At a tie the span halves once more**, an exact
-/// zero included: sound, since a halving doubles the span count and
-/// never costs exactness.
-fn halvings_to_settle<T: Decide>(mut weight: T) -> Result<u32, ConicArcError> {
-    let settled = |weight: T| {
+/// **The least `n` with `ratio < 4ⁿ`**, `ratio = e^{|t₁ − t₀|} ≥ 1` the
+/// whole window's: the spans that keep each one's weight at or under
+/// [`SPAN_WEIGHT_MAX`]. A count is structure, a heuristic's choice on the
+/// sign alone (ledger row F36). **At a tie the arc takes one more span**,
+/// an exact zero included: sound, since a knot put into the arc moves no
+/// point of it.
+fn spans_to_settle<T: Decide>(mut ratio: T) -> Result<usize, ConicArcError> {
+    let settled = |ratio: T| {
         use geom_core::k_stats::Pick;
         match geom_core::k_stats::choose(
-            ConicArcRead::SpanWeight,
-            Margin::of(weight - T::from_f64(SPAN_WEIGHT_MAX)),
+            ConicArcRead::SpanRatio,
+            Margin::of(ratio - T::from_f64(SPAN_RATIO)),
             "F36",
         ) {
             Pick::Negative => true,
             Pick::Positive | Pick::Tie => false,
         }
     };
-    let mut halvings = 0_u32;
-    while !settled(weight) {
-        if halvings == MAX_HALVINGS {
+    let mut spans = 1;
+    while !settled(ratio) {
+        if spans == MAX_SPANS {
             return Err(ConicArcError::SpansUnsettled);
         }
-        weight = ((weight + T::one()) / T::from_f64(2.0)).sqrt();
-        halvings += 1;
+        ratio = ratio / T::from_f64(SPAN_RATIO);
+        spans += 1;
     }
-    Ok(halvings)
+    Ok(spans)
 }
 
 /// The window's ends `given` against the branch's points `read` at their
@@ -681,26 +806,34 @@ mod tests {
     use geom_core::Interval;
     use geom_core::k_stats::Bracket;
 
-    use super::{SPAN_WEIGHT_MAX, halvings_to_settle};
+    use super::{SPAN_RATIO, SPAN_WEIGHT_MAX, spans_to_settle};
 
-    /// **F36's tie halves once more.** A span weighing exactly `√2` at
-    /// `f64` is a decided zero against [`SPAN_WEIGHT_MAX`], and an
-    /// enclosure astride `√2` is undecided: each halves once, doubling
-    /// the span count, where the float below `√2` settles at once. None
-    /// of it reaches the verdict log. Red where the tie reads settled.
+    /// **F36's tie takes one more span.** A window whose ends stand
+    /// exactly [`SPAN_RATIO`] apart at `f64` is a decided zero, and an
+    /// enclosure astride it is undecided: each is cut in two, where the
+    /// float below it is one span. None of it reaches the verdict log.
+    /// Red where the tie reads settled.
     #[test]
-    fn a_span_weighing_root_two_or_astride_it_halves_once_more() {
+    fn a_window_at_the_span_ratio_or_astride_it_takes_one_more_span() {
         let bracket = Bracket::open();
-        let below = f64::from_bits(SPAN_WEIGHT_MAX.to_bits() - 1);
-        assert_eq!(halvings_to_settle(below).unwrap(), 0);
-        assert_eq!(halvings_to_settle(SPAN_WEIGHT_MAX).unwrap(), 1, "exact √2");
-        let astride = Interval::from_bounds(below, f64::from_bits(SPAN_WEIGHT_MAX.to_bits() + 1));
-        assert_eq!(halvings_to_settle(astride).unwrap(), 1, "astride √2");
+        let below = f64::from_bits(SPAN_RATIO.to_bits() - 1);
+        assert_eq!(spans_to_settle(below).unwrap(), 1);
+        assert_eq!(spans_to_settle(SPAN_RATIO).unwrap(), 2, "exact");
+        let astride = Interval::from_bounds(below, f64::from_bits(SPAN_RATIO.to_bits() + 1));
+        assert_eq!(spans_to_settle(astride).unwrap(), 2, "astride");
         assert_eq!(
-            halvings_to_settle(Interval::from_bounds(below, below)).unwrap(),
-            0
+            spans_to_settle(Interval::from_bounds(below, below)).unwrap(),
+            1
         );
         let recorded = bracket.finish();
         assert!(recorded.verdicts.is_empty() && recorded.escalations.is_empty());
+    }
+
+    /// [`SPAN_WEIGHT_MAX`] is the weight of a span whose ends stand
+    /// [`SPAN_RATIO`] apart.
+    #[test]
+    fn the_greatest_weight_is_the_span_ratios() {
+        let weight = (1.0 + SPAN_RATIO) / (2.0 * SPAN_RATIO.sqrt());
+        assert_eq!(weight.to_bits(), SPAN_WEIGHT_MAX.to_bits());
     }
 }

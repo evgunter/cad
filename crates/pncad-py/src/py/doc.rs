@@ -5343,11 +5343,7 @@ impl DocEdit {
     /// for a node holding no program, and then everything an insert
     /// refuses of a profile: `slot_unknown_var_name` and its siblings
     /// over every argument, `profile_program_refused` for a program
-    /// that is no path's on a path node, a block that is not one, a
-    /// `circle_split` of fewer than two arcs, and a trace the profile
-    /// does not hold. The order of a chain's steps is not the door's: a
-    /// program that does not follow, close, replay or validate is held,
-    /// and refuses at `evaluate`.
+    /// that does not close, replay or validate.
     #[staticmethod]
     fn set_program(
         py: Python<'_>,

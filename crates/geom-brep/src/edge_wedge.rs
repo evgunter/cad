@@ -3737,16 +3737,15 @@ mod a_crease_within_a_bracketed_reach {
     /// **A crease between the reach's two ends is logged alike.** A
     /// rational wall creased 1 above the edge it stands on: the witness's
     /// reach is past the crease, so it reads no arm, and the box's reach
-    /// straddles it. Either lane decides no touch, leaves the crossing
-    /// unread, and escalates on it. Red where the box's arm is read over the
-    /// reach's lower end alone: the box decides the crossing the witness
-    /// leaves unread. Red too where the unread crossing is not logged.
+    /// straddles it. Red where the box's arm is read over the reach's lower
+    /// end alone: the witness logs `ContactRead::Touch`, the box
+    /// `ContactRead::Crossing`, and neither escalates.
     #[test]
     fn a_crease_between_the_reachs_ends_is_logged_alike() {
         fn over<T: Decide>(
             reach: T,
             lane: impl crate::NurbsLaneOf<T>,
-        ) -> (String, Vec<String>, Vec<Option<&'static str>>) {
+        ) -> (String, Vec<String>, usize) {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
             let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let prof = [(0.0, 0.0), (0.0, 0.5), (0.0, 1.0), (0.5, 1.5), (1.0, 2.0)];
@@ -3807,7 +3806,7 @@ mod a_crease_within_a_bracketed_reach {
                     .iter()
                     .map(|v| format!("{} {:?}", v.predicate, v.sign))
                     .collect(),
-                log.escalations.iter().map(|e| e.source.predicate).collect(),
+                log.escalations.len(),
             )
         }
         let witness = over::<f64>(1.2, crate::NurbsLane::certified());
@@ -3815,12 +3814,7 @@ mod a_crease_within_a_bracketed_reach {
             Interval::from_bounds(0.5, 1.5),
             crate::NurbsLane::certified(),
         );
-        let unread = vec![Some(crate::contact::ContactRead::Crossing.key())];
-        assert_eq!(
-            (witness.2, boxed.2),
-            (unread.clone(), unread),
-            "each lane escalates on the crossing it leaves unread"
-        );
+        assert_eq!((witness.2, boxed.2), (0, 0), "neither lane escalates");
         assert_eq!(witness.1, boxed.1, "one record in both lanes");
     }
 }

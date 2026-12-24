@@ -1054,7 +1054,6 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::BundleStale { .. }
         | Refusal::PlaceOnACopy { .. }
         | Refusal::SeveralSources { .. }
-        | Refusal::ListedInOperand { .. }
         | Refusal::OperandInAnotherSpace { .. }
         | Refusal::SpaceStillRead {
             placement: None, ..

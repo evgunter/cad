@@ -283,7 +283,7 @@ pub use fate::{SubstitutedFace, UncutFace};
 // join's own predicate.
 pub(crate) use edge_join::joinable_at_rest;
 pub use edge_join::{
-    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, SplineFaceUnread,
+    EdgeJoin, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided,
     is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
 };
 pub use holdings::{Held, HeldRefusal, Holdings};
@@ -429,7 +429,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether an edge's faces part one way from an end of the edge where they meet flush"
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
-            R::RowRegular => "whether a face leaves its edge in some direction all along it",
+            R::RowRegular => "whether a spline face leaves its edge in some direction all along it",
             R::RowWay | R::RowSpan => return None,
         });
     }
@@ -505,8 +505,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Order | R::Apart => CrossingDecision::Order.subject(),
             R::EndReach => CrossingDecision::OnEdge.subject(),
             R::BracketScalarOrder => return None,
-            // A meter, as `EndRunRead::Budget` is: no decision to name.
-            R::EndOwed => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -5230,13 +5228,12 @@ pub enum BooleanError {
     },
     /// **A germ pair whose section is an open conic**: a plane cutting a
     /// cone face in a parabola (parallel to a generator) or a hyperbola
-    /// (meeting both nappes). The section table serves either in closed
-    /// form, its arcs minted per window as rational-quadratic NURBS
-    /// (`geom_brep`'s C1), which carry no certificate of lying on both
-    /// surfaces: the section value lists each branch with no carrier, so
-    /// the pair's germs ride the plane wall lane, and a germ whose frame
-    /// the join reads is refused there, as the carry refuses the branch
-    /// (`join::face_pair_straight`, `join::section_unbuilt`).
+    /// (meeting both nappes), with no arc to carry. The section value
+    /// lists each branch as its exact arc over the operation's region
+    /// (`geom_brep`'s C1), and the germs ride it. This is the pair whose
+    /// arc did not mint (`join::section_unbuilt`), and the pair whose
+    /// region reading refused and which reads the open conic at the cone
+    /// face's own reach, off the value (`join::face_pair_straight`).
     ///
     /// A limit: a section not built (row 2).
     GermSectionOpenConic {
@@ -6955,8 +6952,8 @@ impl BooleanError {
             Self::GermSectionOpenConic { conic, .. } => write!(
                 f,
                 "a flat face of one part cuts a cone face of the other along a curve \
-                 that never closes ({}), which the Boolean cannot yet cross with other \
-                 edges. Recourse: tilt the parts so the flat face cuts the cone all the \
+                 that never closes ({}), and the Boolean cannot yet write its arc there. \
+                 Recourse: tilt the parts so the flat face cuts the cone all the \
                  way round, or keep it clear of the cone face",
                 conic.named(),
             ),

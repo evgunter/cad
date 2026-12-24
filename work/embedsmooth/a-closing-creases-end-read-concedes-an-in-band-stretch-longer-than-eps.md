@@ -2,11 +2,11 @@
 id: a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps
 kind: issue
 title: A closing crease's end read concedes an in-band stretch longer than ε to the crease
-status: dispatched
+status: parked
 opened: 2026-12-20
 priority: P1
 cost: M
-branch: embedsmooth/crease-ends
+blocked_on: [9707]
 ---
 
 

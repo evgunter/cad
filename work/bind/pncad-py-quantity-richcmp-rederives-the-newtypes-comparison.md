@@ -2,8 +2,7 @@
 id: pncad-py-quantity-richcmp-rederives-the-newtypes-comparison
 kind: issue
 title: py/quantity.rs __richcmp__ re-derives the quantity newtypes' IEEE comparison by hand instead of calling their PartialOrd
-status: closed
-closed: 2026-12-24
+status: open
 opened: 2026-12-05
 priority: P3
 cost: E
@@ -20,7 +19,3 @@ signed-zero rule), Python keeps the old one and nothing goes red.
 What fixing it is: compare the newtypes themselves (`self.0.partial_cmp(&rhs.0)`) so the rule has
 one home, and drop the comment that restates it. `Count`'s `__richcmp__` already does this
 through `cmp`.
-
-## Closed
-
-`__richcmp__` calls the newtypes' own `PartialOrd`.

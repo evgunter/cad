@@ -186,7 +186,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     {
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EntersRead::Enters.erased()),
+            Some(geom_brep::EntersRead::Enters.key()),
             "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
         );
         let text = format!("{:?}", diag.margin);
@@ -210,12 +210,10 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     }
     let (source, site_predicate) = match reposed {
         BooleanError::CrossingInsertion { source, .. } => {
-            (source, geom_brep::CertifyRead::MappedSource.erased())
+            (source, geom_brep::CertifyRead::MappedSource.key())
         }
         BooleanError::Join(j) => match j.error() {
-            topo::JoinError::Euler(source) => {
-                (source, geom_brep::CertifyRead::EndpointStart.erased())
-            }
+            topo::JoinError::Euler(source) => (source, geom_brep::CertifyRead::EndpointStart.key()),
             _ => panic!("{what}: the only admitted escape is a certification escalation; got {r}"),
         },
         _ => panic!(
@@ -447,7 +445,7 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
             assert!(
                 crate::common::frame_cost::escalated(
                     &diag,
-                    geom_brep::WedgeRead::Wedge.erased(),
+                    geom_brep::WedgeRead::Wedge.key(),
                     (1.05e-12, 1.25e-12)
                 ),
                 "the escape admits its seam wedge's geom_brep::WedgeRead::Wedge in (1.05e-12, 1.25e-12] alone; \

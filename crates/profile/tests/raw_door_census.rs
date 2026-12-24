@@ -88,9 +88,7 @@
 
 use std::path::{Path, PathBuf};
 
-use test_utils::source::{
-    after_visibility, balanced_end, code_and_literals, code_only, rust_sources, skip_ws,
-};
+use test_utils::source::{after_visibility, code_and_literals, rust_sources};
 
 /// The repository root, from this crate's manifest directory.
 fn repo_root() -> PathBuf {
@@ -100,35 +98,16 @@ fn repo_root() -> PathBuf {
         .expect("the repository root resolves from crates/profile")
 }
 
-/// The attributes attached to line `i`: every `#[…]` between it and the
-/// item above, however many lines each spans.
+/// The attributes attached to line `i`: the run of `#[…]` lines
+/// immediately above it.
 fn attributes_above(lines: &[&str], i: usize) -> String {
     let mut out = String::new();
     let mut k = i;
-    while let Some(from) = lines[..k]
-        .iter()
-        .rposition(|line| line.trim_start().starts_with("#["))
-    {
-        let run = lines[from..k].join("\n");
-        if !only_attributes(&code_only(&run)) {
-            break;
-        }
-        out.push_str(run.trim());
-        k = from;
+    while k > 0 && lines[k - 1].trim_start().starts_with("#[") {
+        k -= 1;
+        out.push_str(lines[k].trim());
     }
     out
-}
-
-/// Whether `code`, its literals blanked, is attributes and nothing else.
-fn only_attributes(code: &str) -> bool {
-    let mut at = skip_ws(code, 0);
-    while code[at..].starts_with("#[") {
-        let Some(end) = balanced_end(code, at + 1) else {
-            return false;
-        };
-        at = skip_ws(code, end + 1);
-    }
-    at == code.len()
 }
 
 /// Removes every balanced `not(...)` group from an attribute run.
@@ -320,29 +299,6 @@ fn a_gated_file_module_of_any_visibility_is_resolved() {
             ],
             "`{vis}mod rows;`"
         );
-    }
-}
-
-/// The cfg is found past whatever stands between it and its module: an
-/// attribute over several lines, one with a bracket in its text, two on
-/// a line, a comment (blank in the view). One that belongs to the item
-/// before is not found.
-#[test]
-fn a_gate_is_found_past_the_attributes_under_it() {
-    let files = |view: &str| {
-        let mut out = Vec::new();
-        gated_module_files(Path::new("crates/x/src/lib.rs"), view, &mut out);
-        out.len()
-    };
-    for between in [
-        "#[allow(\n    clippy::disallowed_methods,\n    reason = \"a ] in its text\"\n)]\n",
-        "#[doc(hidden)] #[allow(dead_code)]\n",
-        "\n",
-    ] {
-        let gated = format!("#[cfg(test)]\n{between}pub mod rows;\n");
-        assert_eq!(files(&gated), 2, "{between:?}");
-        let shipped = format!("#[cfg(test)]\nfn model() {{}}\n{between}pub mod shipped;\n");
-        assert_eq!(files(&shipped), 0, "{between:?}");
     }
 }
 

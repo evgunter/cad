@@ -2,8 +2,7 @@
 id: geometrywitness-eq-ignores-the-two-chart-axes-its-uv-fields-are-stated-in
 kind: issue
 title: GeometryWitness's hand-listed PartialEq leaves a_chart_axis and b_chart_axis outside equality, and nothing holds the omission a decision
-status: closed
-closed: 2026-12-24
+status: open
 opened: 2026-09-15
 priority: P3
 cost: E
@@ -79,10 +78,3 @@ entry is a second finding stacked on the first, not an exemption, and a
 sibling row reds if the walk ever stops finding it.
 
 - 2026-11-02 — moved from CLEARTAIL to CLEAR when CLEARTAIL merged back into CLEAR (the budget rule now counts P0/P1 only); id and body unchanged.
-
-## Closed
-
-The two chart-axis fields no longer exist, so the omission is gone. The
-equality now destructures `Self`, so a new field has to be answered for.
-This was the last entry of the census' `KNOWN_HAND_LISTED`, so that list
-is gone, and any hand-listed walk now reds.

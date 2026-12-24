@@ -4663,7 +4663,7 @@ mod tests {
             class,
             tie: (class == On).then(|| {
                 EntryTie::Tie(super::super::sectors::OnReading {
-                    predicate: geom_brep::EntersRead::Enters.erased(),
+                    predicate: geom_brep::EntersRead::Enters.key(),
                     decided: geom_core::Decided {
                         sign: geom_core::Sign::Zero,
                         margin: geom_core::MarginDiag::value(on_margin),
@@ -4689,7 +4689,7 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let tie = |by| {
             EntryTie::Tie(super::super::sectors::OnReading {
-                predicate: BoundSideRead::SectorSideCurved.erased(),
+                predicate: BoundSideRead::SectorSideCurved.key(),
                 decided: geom_core::Decided {
                     sign: geom_core::Sign::Zero,
                     margin: geom_core::MarginDiag::value(0.0),
@@ -4781,7 +4781,7 @@ mod tests {
                 };
                 assert_eq!(
                     diag.predicate,
-                    Some(geom_brep::EntersRead::Enters.erased()),
+                    Some(geom_brep::EntersRead::Enters.key()),
                     "{what}: logged under the predicate that decided the Zero"
                 );
                 assert_eq!(
@@ -5896,7 +5896,7 @@ mod tests {
             Err(EdgeInBand {
                 edge: graze[1].he,
                 face: Some(s.face),
-                predicate: Some(LinkRead::Plane.erased()),
+                predicate: Some(LinkRead::Plane.key()),
             }),
             "an edge in band of a partner's face, named with the face and its reading"
         );

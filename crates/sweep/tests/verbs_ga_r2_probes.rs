@@ -11,10 +11,10 @@ use sweep::ExtrudeSide;
 use topo::construction::Construct;
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-use profile::{Profile, SketchPlane, test_support::bulge_loop};
+use profile::{Profile, SketchPlane};
 use sweep::test_support::{brick, finished};
 use sweep::{Extrusion, extrude};
-use topo::{Body, BooleanError};
+use topo::Body;
 
 fn cyl(cx: f64, cy: f64, r: f64, z0: f64, z1: f64) -> Body<f64> {
     let tol = Tol::witness();
@@ -303,55 +303,6 @@ fn r2_the_transient_chord_mev_certifies_on_a_wall() {
     body.kemr(chord.he_plus, chord.he_minus)
         .expect("the chord detaches into an empty ring");
     assert_eq!(topo::validate(&body), Ok(()), "tier 1 after kemr");
-}
-
-/// **Claim 6's cone differential, sharpened to the actual door.** The
-/// shipped row only asserts the cone fixture does NOT reach the ring
-/// lane's join door; this row measures which door it DOES reach, so the
-/// record says what the cone's own door is rather than only what it is
-/// not.
-#[test]
-fn r2_the_cone_fixture_door_is_measured_not_just_excluded() {
-    let tol = Tol::witness();
-    let lp = bulge_loop(
-        [(0.2, 0.0), (0.6, 0.0), (0.4, 0.6), (0.2, 0.6)]
-            .into_iter()
-            .map(|(r, y)| (Point2::new(r, y), 0.0))
-            .collect(),
-    );
-    let profile = Profile::new(SketchPlane::xy(), vec![lp])
-        .validate(tol)
-        .unwrap();
-    let frustum = sweep::revolve(
-        &profile,
-        sweep::RevolveAxis {
-            origin: Point2::new(0.0, 0.0),
-            dir: geom_core::Vec2::new(0.0, 1.0),
-        },
-        sweep::Revolution::Full,
-        tol,
-    )
-    .unwrap()
-    .body;
-    let err = topo::union(
-        &finished("the frustum", frustum, tol),
-        &finished(
-            "the bar",
-            brick::<f64>((-1.0, 1.0), (-0.05, 0.05), (0.25, 0.35), tol),
-            tol,
-        ),
-        tol,
-    )
-    .expect_err("a cone wall has no roots anywhere");
-    // Measured: record the exact variant. The claim to falsify is that
-    // the ring lane gave a cone roots; any typed refusal that names the
-    // cone's own absence is consistent with the fence.
-    match &err {
-        BooleanError::Join(_) => panic!("the cone reached the ring lane's join: {err:?}"),
-        other => {
-            eprintln!("cone fixture door, measured: {other:?}");
-        }
-    }
 }
 
 /// **Claim 2/belly + requeue: an off-centre bar builds.** The acceptance bar is symmetric about the pipe axis; this

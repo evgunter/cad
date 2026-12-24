@@ -496,8 +496,8 @@ decided wherever it holds.
   decision's recourse ([tolerance.recourse]). At a box scalar it unwinds
   to the **subdivision driver** (`editor_core::drive`, ERROR-DESIGN E6),
   which splits the parameter box and replays; a pure model makes that
-  trivially correct. Where no smaller box could decide the question, the
-  refusal is terminal.
+  trivially correct. An enclosure wholly inside the band never refines,
+  so there it is terminal.
 - **K is a policy dial, not a correctness parameter.** It sets the
   refusal rate and the headroom that absorbs `f64` rounding
   ([simple.conditioned]); a formula whose error a vanishing quantity
@@ -705,6 +705,9 @@ call; there is no default.
   claim would hold at. *Today's means:* a bound on what such a move
   changes, which is ε times the boundary's area to first order, widens
   the enclosure, and the widened enclosure is read alone, as a sign's is.
+  *Not yet:* the door holds the difference over the area against the
+  band, and takes no tolerance
+  (`work/scalar/a-volume-relation-is-held-against-epsilon-as-a-mean-thickness.md`).
 - **A consumer that wants the number and nothing else passes a
   resolution**: the boundary displacement that the enclosure's width may
   amount to. That is a sizing and decides nothing against ε. The model
@@ -1294,7 +1297,9 @@ at every binding it runs (each member, each analysis sample, the
 nominal). Evaluation reports either as that node's typed error. So the
 edit door and the load door admit the same documents, a value edit owes
 either door nothing, and no edit is refused for a fault it did not
-write.
+write. *Not yet*: both doors still refuse a chain of steps for their
+order, one that has not closed among them
+(`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
 
 **The recipe keeps the form that was written.** `[recipe.forms]` Where
 people state the same thing in more than one natural way, the recipe may

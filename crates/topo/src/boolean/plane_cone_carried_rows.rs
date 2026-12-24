@@ -3,11 +3,10 @@
 //! germ inside both faces rides its components, and no frame is read of
 //! it, by its kinds or through the production path the germ takes. A
 //! plane through the apex is the apex's node, each of whose four rays is
-//! a component of its own; a germ at the node names no arc here. A pose
-//! that carries nothing is refused typed: the open conic, whose germs
-//! ride the plane wall lane, where its frame is read, by its
-//! conic ([`BooleanError::GermSectionOpenConic`]); the tangent generator
-//! at a germ's branch, as the carry's refusal.
+//! a component of its own; a germ at the node names no arc here. Each
+//! branch of a parabola or a hyperbola is a component too. The tangent
+//! generator carries nothing, and is refused typed at a germ's branch, as
+//! the carry's refusal.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -19,7 +18,7 @@ use super::section_table::SectionTable;
 use super::{BooleanError, HalfGerm, Locus};
 use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey};
-use geom_brep::{OpenConic, SectionPick};
+use geom_brep::SectionPick;
 use geom_core::test_support::Placed;
 use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -371,107 +370,112 @@ fn each_ray_of_the_apex_is_a_component_and_the_apex_is_the_node() {
     }
 }
 
-/// **A pose that carries nothing is refused typed**: against the cone
-/// about `z`, the plane `x = 0.3` (a hyperbola) and the plane through
-/// `(0.3, 0, 0)` parallel to a generator (a parabola) carry no component,
-/// so a germ inside both faces names none (`SectionPick::Only`, the plane
-/// wall lane's) and its frame refuses
-/// naming the conic ([`BooleanError::GermSectionOpenConic`], whose text
-/// names it and not the other); the plane through the apex tangent along
+/// **Each branch of an open conic is a component of its own, and the one
+/// pose that carries nothing is refused typed**: against the cone about
+/// `z`, the plane `x = 0.3` cuts a hyperbola, whose two branches name two
+/// components, each the same one along its arc, and the plane through
+/// `(0.3, 0, 0)` parallel to a generator a parabola, one component; no
+/// frame is read of either. The plane through the apex tangent along
 /// a generator refuses the germ's branch as the carry's refusal of the
 /// tangent generator ([`BooleanError::GermSectionUnbuilt`]). Both member
 /// orders, as written and placed on an oblique axis, the apex moved
-/// ([`Placed`]). Red against a `section_unbuilt` that reads the open conic's
-/// carry refusal as any other (the open conic then refuses unbuilt),
-/// against one that reads every unminted carrier as an open conic, and
-/// against a branch that reads an open conic's carry (it then refuses at
-/// the mint, where the plane wall lane takes it).
+/// ([`Placed`]). Red against an arm that lists an open conic with no
+/// carrier (its sites then refuse), against a `rides_carried` that leaves
+/// it to the frame lane, and against one that names every branch one
+/// component.
 #[test]
-fn a_pose_that_carries_nothing_refuses_typed() {
+fn an_open_conics_branches_are_components_and_a_tangency_refuses() {
     let h = core::f64::consts::FRAC_1_SQRT_2;
-    let rows = |at: Placed| {
-        [
-            (
-                "hyperbola",
-                placed_plane(at, Point3::new(0.3, 0.0, 0.0), Vec3::unit_x()),
-                at.point(Point3::new(0.3, 0.0, 0.3)),
-                Some((OpenConic::Hyperbola, "a hyperbola", "a parabola")),
-            ),
-            (
-                "parabola",
-                placed_plane(at, Point3::new(0.3, 0.0, 0.0), Vec3::new(h, 0.0, h)),
-                // The vertex, where the plane `x + z = 0.3` meets the
-                // generator along `(1, 0, 1)`.
-                at.point(Point3::new(0.15, 0.0, 0.15)),
-                Some((OpenConic::Parabola, "a parabola", "a hyperbola")),
-            ),
-            (
-                "tangent generator",
-                placed_plane(at, Point3::origin(), Vec3::new(h, 0.0, -h)),
-                at.point(Point3::new(0.5, 0.0, 0.5)),
-                None,
-            ),
-        ]
+    // On the hyperbola `z² = 0.09 + y²` in `x = 0.3`, and the parabola
+    // `z = 0.15 + y²/0.6`, `x = 0.3 − z`.
+    let hyperbola = |y: f64, nappe: f64| Point3::new(0.3, y, nappe * (0.09 + y * y).sqrt());
+    let parabola = |y: f64| {
+        let z = 0.15 + y * y / 0.6;
+        Point3::new(0.3 - z, y, z)
     };
+    let along_axis = (Point3::new(0.3, 0.0, 0.0), Vec3::unit_x());
+    let along_generator = (Point3::new(0.3, 0.0, 0.0), Vec3::new(h, 0.0, h));
     for at in [Placed::identity(), Placed::oblique()] {
         let cone = cone_placed(at);
-        for (what, plane, site, named) in rows(at) {
-            for plane_first in [true, false] {
-                let what = format!("{what}, {at:?}, plane first {plane_first}");
+        for plane_first in [true, false] {
+            let read = |(origin, normal): (Point3<f64>, Vec3<f64>), sites: &[Point3<f64>]| {
+                let plane = placed_plane(at, origin, normal);
                 let (sa, sb) = if plane_first {
                     (&plane, &cone)
                 } else {
                     (&cone, &plane)
                 };
                 let ((a, fa), (b, fb), table) = read_pair(sa, sb, at);
-                let got = germ_branch(
-                    &table,
-                    (&a, fa),
-                    (&b, fb),
-                    (Locus::InFace(fa), Locus::InFace(fb)),
-                    site,
-                    band(),
-                );
-                match named {
-                    Some((conic, name, other)) => {
-                        assert!(
-                            matches!(got, Ok(SectionPick::Only)),
-                            "{what}: an open conic names no component, got {got:?}"
-                        );
-                        let framed = face_pair_straight(&table, (&a, fa), (&b, fb), band());
-                        let Err(
-                            refused @ BooleanError::GermSectionOpenConic {
-                                conic: got_conic, ..
-                            },
-                        ) = &framed
-                        else {
-                            panic!(
-                                "{what}: the open conic's frame refuses by name, got {framed:?}"
-                            );
-                        };
-                        assert_eq!(*got_conic, conic, "{what}: the conic the refusal names");
-                        let text = refused.render(geom_brep::recourse::Reading::Build);
-                        assert!(
-                            text.contains(name) && !text.contains(other),
-                            "{what}: the text names {name} and not {other}: {text}"
-                        );
-                    }
-                    None => assert!(
-                        matches!(
-                            &got,
-                            Err(BooleanError::GermSectionUnbuilt {
-                                why: super::SectionUnbuilt::Carry(
-                                    geom_brep::CarryRefusal::Unminted(
-                                        geom_brep::NoCarrier::Tangent
-                                    )
-                                ),
-                                ..
-                            })
-                        ),
-                        "{what}: the tangent generator refuses its carry, got {got:?}"
-                    ),
+                let picks: Vec<_> = sites
+                    .iter()
+                    .map(|&site| {
+                        germ_branch(
+                            &table,
+                            (&a, fa),
+                            (&b, fb),
+                            (Locus::InFace(fa), Locus::InFace(fb)),
+                            at.point(site),
+                            band(),
+                        )
+                    })
+                    .collect();
+                let framed = face_pair_straight(&table, (&a, fa), (&b, fb), band());
+                (picks, framed)
+            };
+            let what = format!("{at:?}, plane first {plane_first}");
+            for (conic, plane, branches) in [
+                (
+                    "the hyperbola",
+                    along_axis,
+                    [1.0, -1.0]
+                        .map(|n| [-1.1, 0.0, 0.7].map(|y| hyperbola(y, n)))
+                        .to_vec(),
+                ),
+                (
+                    "the parabola",
+                    along_generator,
+                    vec![[-0.9, 0.0, 0.5].map(parabola)],
+                ),
+            ] {
+                let mut named = Vec::new();
+                for sites in &branches {
+                    let (picks, framed) = read(plane, sites);
+                    let first = match &picks[0] {
+                        Ok(pick @ SectionPick::Component(_)) => *pick,
+                        other => panic!("{what}: {conic} names a component, got {other:?}"),
+                    };
+                    assert!(
+                        picks.iter().all(|p| matches!(p, Ok(p) if *p == first)),
+                        "{what}: one branch of {conic}, one component, got {picks:?}"
+                    );
+                    assert!(
+                        !named.contains(&first),
+                        "{what}: a branch of {conic} of its own"
+                    );
+                    named.push(first);
+                    assert!(
+                        matches!(framed, Err(BooleanError::JoinDesync { .. })),
+                        "{what}: no frame of {conic}, which the value carries, got {framed:?}"
+                    );
                 }
             }
+            let (picks, _) = read(
+                (Point3::origin(), Vec3::new(h, 0.0, -h)),
+                &[Point3::new(0.5, 0.0, 0.5)],
+            );
+            assert!(
+                matches!(
+                    &picks[0],
+                    Err(BooleanError::GermSectionUnbuilt {
+                        why: super::SectionUnbuilt::Carry(geom_brep::CarryRefusal::Unminted(
+                            geom_brep::NoCarrier::Tangent
+                        )),
+                        ..
+                    })
+                ),
+                "{what}: the tangent generator refuses its carry, got {:?}",
+                picks[0]
+            );
         }
     }
 }

@@ -1274,11 +1274,15 @@ impl<E> Undecided<E> {
 
 /// **Whether an undecided reading lies inside the band**: a point
 /// margin, or an enclosure wholly inside one sliver band
-/// ([`Indeterminate::in_band`]). An enclosure straddling the band's edge,
-/// or a poisoned margin, is not.
+/// ([`Indeterminate::terminal_sliver`]). An enclosure straddling the
+/// band's edge, or a poisoned margin, is not.
 #[must_use]
 pub fn in_band(diag: &Indeterminate) -> bool {
-    diag.in_band()
+    match diag.margin.kind() {
+        crate::MarginKind::Value => true,
+        crate::MarginKind::Enclosure => diag.terminal_sliver,
+        crate::MarginKind::Invalid => false,
+    }
 }
 
 /// **Why [`argmin_decided`] picked no minimum.**

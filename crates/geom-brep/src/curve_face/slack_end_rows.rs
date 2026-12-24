@@ -321,18 +321,21 @@ fn an_arc_starting_off_the_surface_past_a_crossing_meets_nothing_there() {
 }
 
 /// **An arc whose end stands in the band's gap past a shallow crossing
-/// refuses over that end** (C5: an end the band reads in its gap owns no
-/// meeting, and a run with a point in the gap joins neither way;
-/// `Span::place_root`). The near-Villarceau circle on R 1 / r 0.25 and the
-/// ellipse on R 100 / r 0.01, every crossing, the arc starting 1e-2 to
-/// 1 m past it or stopping as far before it, where the exact oracle
-/// stands that end in the gap (ε 1e-9 to 1e-8). The crossing's run to
-/// the end reads that end in the gap, so the root's place turns on it:
-/// each arc refuses with a window over that end, escalated on the run's
-/// question whether its end is off. Red where such an arc answers, or
-/// refuses elsewhere or on another reading.
+/// reads its run to that end as not joined**
+/// (`carrier_distance::run_within_reading`, the
+/// arm naming the open half of
+/// `work/splice/an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out.md`).
+/// The near-Villarceau circle on R 1 / r 0.25 and the ellipse on
+/// R 100 / r 0.01, every crossing, the arc starting 1e-2 to 1 m past it
+/// or stopping as far before it, where the exact oracle stands that end
+/// in the gap (ε 1e-9 to 1e-8). The end decides nothing, and an
+/// uncertified run to it reads as not joined: no meeting at that end,
+/// and no refusal over it, each answer passing
+/// `conic_oracle::settled_meetings` (which owes no meeting to an end in
+/// the gap). What an end in the gap is owed is the issue's open question;
+/// this row pins that it is read as not joined, not an answer to it.
 #[test]
-fn an_arc_ending_in_the_bands_gap_refuses_there() {
+fn an_arc_ending_in_the_bands_gap_reads_its_run_as_not_joined() {
     let cases = [
         (
             "the circle on R 1 / r 0.25",
@@ -345,8 +348,7 @@ fn an_arc_ending_in_the_bands_gap_refuses_there() {
             torus(100.0, 0.01),
         ),
     ];
-    // Ends in the gap at the start and the stop, and how many refused.
-    let (mut read_in_gap, mut refused) = ([0usize; 2], [0usize; 2]);
+    let mut read_in_gap = [0usize; 2];
     for (name, carrier, surface) in &cases {
         let exact = truth(carrier, surface);
         for &root in &exact.roots {
@@ -363,21 +365,19 @@ fn an_arc_ending_in_the_bands_gap_refuses_there() {
                     if off <= band().zero() || off > band().escalate() {
                         continue;
                     }
-                    let side = usize::from(end == SpanEnd::Stop);
-                    read_in_gap[side] += 1;
+                    read_in_gap[usize::from(end == SpanEnd::Stop)] += 1;
                     let what =
                         format!("{name} at {root}, {end:?} {past:e} past, the end {off:e} off");
-                    let Err(refusal) = cross(&Span::new(carrier, params), surface, band()) else {
-                        panic!("{what}: refused over the end");
+                    let found = match cross(&Span::new(carrier, params), surface, band()) {
+                        Ok(found) => found.meetings,
+                        Err(refusal) => panic!("{what}: refused, {:?}", refusal.windows),
                     };
                     assert!(
-                        refusal
-                            .escalated_over(at, super::carrier_distance::EndRunRead::Off.erased()),
-                        "{what}: refused over the end, escalated on the run's question \
-                         whether its end is off, got {:?}",
-                        refusal.windows
+                        found.iter().all(|m| m.on_span.end() != Some(end)),
+                        "{what}: no meeting at that end, got {found:?}"
                     );
-                    refused[side] += 1;
+                    super::conic_oracle::settled_meetings(&found, &exact, params, band().zero())
+                        .unwrap_or_else(|why| panic!("{what}: {why}"));
                 }
             }
         }
@@ -387,7 +387,6 @@ fn an_arc_ending_in_the_bands_gap_refuses_there() {
         [50, 50],
         "ends in the gap, at the start and the stop"
     );
-    assert_eq!(refused, [50, 50], "refused, at the start and the stop");
 }
 
 /// **A root inside the span whose runs to both ends are neither on nor
@@ -645,9 +644,8 @@ fn a_far_roots_run_leaving_the_surface_beside_a_held_end_reads_off() {
                 super::conic_oracle::settled_meetings(
                     &found.meetings,
                     &exact,
-                    &carrier,
                     params,
-                    band(),
+                    band().zero(),
                 )
                 .unwrap_or_else(|why| panic!("{what}: {why}"));
                 answered += 1;

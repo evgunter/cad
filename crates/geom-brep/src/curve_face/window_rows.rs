@@ -548,17 +548,13 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
 /// standard against `conic_oracle::exact` (double-double),
 /// [`super::conic_oracle::settled_outside`]: every true crossing is met,
 /// and every found meeting stands on the surface within `ε` for a true
-/// crossing, the carrier within `ε` of the surface from one to the other;
-/// an end joined to a root holds a meeting or one joined to both ends;
-/// and an end in the band's gap holds a meeting or has one within `Kε`
-/// of its point.
+/// crossing, the carrier within `ε` of the surface from one to the other.
 /// Where along the arc it stands is not judged: a shallow crossing's
 /// number may lie many `ε` of arc from the root it stands for
 /// (`crates/geom-core/README.md`, DL5.2). No found meeting lies inside a
 /// window; the windows are ascending and apart.
 /// Red where the walk drops a refused piece's window (its crossing is then
-/// neither found nor windowed), a found meeting is kept inside one, or an
-/// end in the band's gap is answered with no meeting near it.
+/// neither found nor windowed), or a found meeting is kept inside one.
 #[test]
 fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
     use super::conic_oracle::{exact, settled_outside};
@@ -639,10 +635,16 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                 );
             }
             let unread: Vec<_> = windows.iter().map(|w| w.window).collect();
-            let distance = |t| truth.distance_at(t);
-            settled_outside(&found, &unread, (&truth.roots, distance), &c, span, b).unwrap_or_else(
-                |why| panic!("{label}, span {span:?}: {why} (found {found:?}, windows {unread:?})"),
-            );
+            settled_outside(
+                &found,
+                &unread,
+                (&truth.roots, |t| truth.distance_at(t)),
+                span,
+                eps,
+            )
+            .unwrap_or_else(|why| {
+                panic!("{label}, span {span:?}: {why} (found {found:?}, windows {unread:?})")
+            });
         }
     }
     assert!(windowed > 0, "the fuzz read no window at all");
@@ -650,8 +652,7 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
 
 /// **What the settled standard refuses, and what it lets pass**
 /// ([`super::conic_oracle::settled_outside`]): stated distances along a
-/// carrier at `ε = 1e-5` (no end in the band's gap, so the carrier's
-/// points are not read), and stated meetings. A meeting a hundred `ε`
+/// unit circle at `ε = 1e-5`, and stated meetings. A meeting a hundred `ε`
 /// of arc from its shallow root passes. Refused: one a stretch past the
 /// band from its root, two for one root, one in band where nothing
 /// crosses, and an end's whose run to its root leaves the band; and a
@@ -679,12 +680,8 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
     // Two crossings at a slope of 5e-3, so `ε` is 2e-3 of arc.
     let roots = [0.5, 1.5];
     let shallow = |t: f64| 5e-3 * (t - 0.5) * (1.5 - t);
-    let (b, unit) = (
-        band(eps),
-        Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()),
-    );
     let judge = |meetings: &[super::Meeting<f64>], windows: &[(f64, f64)]| {
-        settled_outside(meetings, windows, (&roots, shallow), &unit, (0.0, 2.0), b)
+        settled_outside(meetings, windows, (&roots, shallow), (0.0, 2.0), eps)
     };
     let second = meeting(1.5, Inside);
     judge(&[meeting(0.501, Inside), second], &[]).unwrap();
@@ -719,7 +716,7 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
     ] {
         refused(
             what,
-            settled_outside(&[meeting(1.0, on_span)], &[], (&[], graze), &unit, arc, b),
+            settled_outside(&[meeting(1.0, on_span)], &[], (&[], graze), arc, eps),
             why,
         );
     }
@@ -734,14 +731,7 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
     };
     refused(
         "a run that leaves the band",
-        settled_outside(
-            &[meeting(3.0, joined)],
-            &[],
-            (&[3.0], run),
-            &unit,
-            (1.0, 2.5),
-            b,
-        ),
+        settled_outside(&[meeting(3.0, joined)], &[], (&[3.0], run), (1.0, 2.5), eps),
         "is not joined to it within eps",
     );
 }
@@ -1091,7 +1081,7 @@ fn every_crossing_answered(
         );
     }
     let unread: Vec<_> = windows.iter().map(|w| w.window).collect();
-    super::conic_oracle::settled_outside(&found, &unread, (roots, &distance), c, span, b)
+    super::conic_oracle::settled_outside(&found, &unread, (roots, distance), span, b.zero())
         .unwrap_or_else(|why| panic!("{label}: {why} (found {found:?}, windows {windows:?})"));
 }
 

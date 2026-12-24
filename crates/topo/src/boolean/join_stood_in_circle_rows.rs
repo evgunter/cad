@@ -122,11 +122,7 @@ fn held(a: Face<'_>, b: Face<'_>) -> SectionTable<f64> {
     reader.finish()
 }
 
-fn escalated(
-    predicate: geom_core::Predicate,
-    margin: MarginDiag,
-    terminal_sliver: bool,
-) -> SiteRefusal {
+fn escalated(predicate: &'static str, margin: MarginDiag, terminal_sliver: bool) -> SiteRefusal {
     SiteRefusal::Escalated(Indeterminate {
         margin,
         terminal_sliver,
@@ -169,7 +165,7 @@ fn a_gap_in_band_of_a_stood_in_circle_names_the_plane() {
     let (cyl, wall) = wall();
     let gap = || {
         escalated(
-            geom::CarrierRead::Gap.erased(),
+            geom::CarrierRead::Gap.key(),
             MarginDiag::value(1.0000000272e-9),
             false,
         )
@@ -200,7 +196,7 @@ fn a_gap_in_band_of_a_torus_concentric_circle_names_the_plane() {
     let (ring, torus) = torus();
     let gap = || {
         escalated(
-            geom::CarrierRead::Gap.erased(),
+            geom::CarrierRead::Gap.key(),
             MarginDiag::value(1.0728716e-9),
             false,
         )
@@ -237,18 +233,18 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
     for (what, refusal, typed) in [
         (
             "an enclosure straddling the band",
-            escalated(geom::CarrierRead::Gap.erased(), straddle, false),
+            escalated(geom::CarrierRead::Gap.key(), straddle, false),
             false,
         ),
         (
             "a poisoned gap",
-            escalated(geom::CarrierRead::Gap.erased(), MarginDiag::INVALID, false),
+            escalated(geom::CarrierRead::Gap.key(), MarginDiag::INVALID, false),
             false,
         ),
         (
             "the gap's bounds straddling",
             escalated(
-                geom::CarrierRead::Straddle.erased(),
+                geom::CarrierRead::Straddle.key(),
                 MarginDiag::value(2e-9),
                 false,
             ),
@@ -257,7 +253,7 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
         (
             "the foot's bend",
             escalated(
-                geom_brep::SectionSiteRead::SiteFootBend.erased(),
+                geom_brep::SectionSiteRead::SiteFootBend.key(),
                 MarginDiag::value(2e-9),
                 false,
             ),
@@ -266,7 +262,7 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
         (
             "the foot along",
             escalated(
-                geom_brep::SectionSiteRead::SiteFootAlong.erased(),
+                geom_brep::SectionSiteRead::SiteFootAlong.key(),
                 MarginDiag::value(2e-9),
                 false,
             ),
@@ -275,7 +271,7 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
         (
             "the distance from a node",
             escalated(
-                geom_brep::SectionSiteRead::SiteAtNode.erased(),
+                geom_brep::SectionSiteRead::SiteAtNode.key(),
                 MarginDiag::value(2e-9),
                 false,
             ),
@@ -283,7 +279,7 @@ fn only_the_gap_read_as_the_inputs_is_typed() {
         ),
         (
             "a terminal sliver",
-            escalated(geom::CarrierRead::Gap.erased(), sliver, true),
+            escalated(geom::CarrierRead::Gap.key(), sliver, true),
             true,
         ),
     ] {

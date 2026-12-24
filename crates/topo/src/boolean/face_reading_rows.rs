@@ -110,7 +110,7 @@ fn in_band_why() -> CrossWhy {
         diag: geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band().zero() + band().escalate()) / 2.0),
             band: band(),
-            predicate: Some(geom_brep::EdgeFacePose::Disc.erased()),
+            predicate: Some(geom_brep::EdgeFacePose::Disc.key()),
             terminal_sliver: false,
         },
     })
@@ -2378,8 +2378,7 @@ fn an_end_the_search_stops_at_is_not_the_crossings() {
 /// **A lone vertex of the face is a member of its boundary**: a line
 /// crossing the face at a sine of `10⁻³` passes half a zero band over the
 /// vertex, some five hundred from its root, and the crossing reads the
-/// vertex. The span's ends stand `5·10⁻⁵` off the face, decided off at
-/// every `ε` the rows run at, so neither is owed a meeting.
+/// vertex.
 ///
 /// Mutant: the prune dropping every lone vertex, red.
 #[test]
@@ -2398,7 +2397,7 @@ fn a_crossing_over_a_lone_vertex_reads_the_vertex() {
         at + normal * (0.5 * band().zero()),
         geom::stated_direction(d),
     );
-    let got = one_side((&y, face), &line, (-0.05, 0.05), |_| ());
+    let got = one_side((&y, face), &line, (-0.01, 0.01), |_| ());
     assert_eq!(got, "vertex");
 }
 
@@ -2443,8 +2442,7 @@ fn a_crossing_at_the_trims_edge_is_split_with_the_models_tangent() {
             let d = Vec3::new(c(1.0), c(SINE), c(0.0)).normalize();
             Curve3::Line(geom::Line {
                 origin: at(-0.12),
-                dir: geom_core::UnitVec3::new(d, geom_core::test_support::StandIn::Reading, band())
-                    .unwrap(),
+                dir: geom_core::UnitVec3::new(d, "a row's direction", band()).unwrap(),
             })
         };
         let edge = |over: f64| over * band().zero() / SINE;

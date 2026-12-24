@@ -455,7 +455,7 @@ fn carry<E>(
     // Carried yields, each written once its node reads its binder.
     let mut yields: Vec<(VarId, VarId)> = Vec::new();
     let binders = source.binders();
-    let is_space = |id: &RecipeNodeId| source.node(*id).is_some_and(Node::is_new_space);
+    let is_space = |id: &RecipeNodeId| matches!(source.node(*id), Some(Node::Space));
     let olds: Vec<RecipeNodeId> = olds
         .iter()
         .copied()
@@ -3310,7 +3310,7 @@ pub fn split(
     let mut space_readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
     for (&id, reads) in &node_spaces {
         for &(_, space) in reads {
-            if doc.node(space).is_some_and(Node::is_new_space) {
+            if matches!(doc.node(space), Some(Node::Space)) {
                 space_readers.entry(space).or_default().push(id);
             }
         }
@@ -5665,8 +5665,7 @@ pub fn flatten(
         Some(space)
             if doc
                 .operation_of(space)
-                .and_then(|at| doc.node(at))
-                .is_some_and(Node::is_new_space) =>
+                .is_some_and(|at| matches!(doc.node(at), Some(Node::Space))) =>
         {
             space
         }

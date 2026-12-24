@@ -120,11 +120,11 @@ fn k() -> f64 {
 
 /// The offset row a pose refuses on: the far row while `1.35` bands sit
 /// inside the escalation edge, else the floor's.
-fn offset_row(s: &Section<f64>) -> geom_core::Predicate {
+fn offset_row(s: &Section<f64>) -> &'static str {
     let name = tangent(s);
     assert!(
-        name == geom_brep::TorusPairRead::AxesOffset.erased()
-            || name == geom_brep::TorusPairRead::AxesOffsetFloor.erased(),
+        name == geom_brep::TorusPairRead::AxesOffset.key()
+            || name == geom_brep::TorusPairRead::AxesOffsetFloor.key(),
         "refused on the offset, got {name}"
     );
     name
@@ -154,7 +154,7 @@ fn a_split_pose_refuses_on_the_offset() {
 /// row.
 #[test]
 fn inside_the_band_the_coaxial_reading_serves_across() {
-    let row = geom_brep::TorusPairRead::TubeReach.erased();
+    let row = geom_brep::TorusPairRead::TubeReach.key();
     for side in [1.0, -1.0] {
         let (s, (lo, hi)) = tori(0.4, 0.4, side * (k() + 1.0), band());
         let parallels = (
@@ -172,11 +172,7 @@ fn inside_the_band_the_coaxial_reading_serves_across() {
             assert_eq!(shape(&s).0, 0, "{row}: apart");
         }
         let (s, _) = tori(0.4, 0.4, side * (k() + 0.55), band());
-        assert_eq!(
-            tangent(&s),
-            geom_brep::TorusPairRead::TubeReachFloor.erased(),
-            "straddles"
-        );
+        assert_eq!(tangent(&s), format!("{row}Floor"), "straddles");
         let (s, _) = tori(0.4, 0.4, side * 0.3, band());
         assert_eq!(tangent(&s), row, "tangent");
     }
@@ -194,7 +190,7 @@ fn a_narrow_band_straddles_on_the_offset_floor() {
         let (s, _) = tori(0.95, 0.95, m, narrow);
         assert_eq!(
             tangent(&s),
-            geom_brep::TorusPairRead::AxesOffsetFloor.erased(),
+            geom_brep::TorusPairRead::AxesOffsetFloor.key(),
             "m = {m}: a straddle"
         );
     }
@@ -204,7 +200,7 @@ fn a_narrow_band_straddles_on_the_offset_floor() {
 /// a swing of `0.45` (the tilt reading `0.9` at its lever, which is
 /// twice the swing's), its far row named. A cone against a wall in that
 /// pose is the section value's, which reads no axis pose.
-fn parallel_rows(past: f64) -> [(geom_core::Predicate, Section<f64>); 1] {
+fn parallel_rows(past: f64) -> [(&'static str, Section<f64>); 1] {
     let z = zero();
     let gap = (k() + past) * z;
     let swing = 0.45 * z;
@@ -213,7 +209,7 @@ fn parallel_rows(past: f64) -> [(geom_core::Predicate, Section<f64>); 1] {
     let e = 2.7 + gap;
     let pin = cylinder(p(e, 0.0, 0.0), tilted(swing / (e + BALL)), 0.2);
     let torus_pin = super::section_cert_rows::classify(&torus(p(0.0, 0.0, 0.0), 2.0, 0.5), &pin);
-    [(geom_brep::TorusArmRead::WallNearOuter.erased(), torus_pin)]
+    [(geom_brep::TorusArmRead::WallNearOuter.key(), torus_pin)]
 }
 
 /// **The parallel rows read on the floor.** `K + 0.35` bands past the
@@ -222,16 +218,12 @@ fn parallel_rows(past: f64) -> [(geom_core::Predicate, Section<f64>); 1] {
 #[test]
 fn parallel_rows_serve_a_side_on_the_floor() {
     for (row, s) in parallel_rows(0.35) {
-        assert_eq!(
-            tangent(&s),
-            geom_brep::TorusArmRead::WallNearOuterFloor.erased(),
-            "{row}: straddles"
-        );
+        assert_eq!(tangent(&s), format!("{row}Floor"), "{row}: straddles");
     }
     for (row, s) in parallel_rows(0.9) {
         match (row, &s) {
             (row, Section::Components { parts, .. })
-                if row == geom_brep::TorusArmRead::WallNearOuter.erased() =>
+                if row == geom_brep::TorusArmRead::WallNearOuter.key() =>
             {
                 assert!(parts.is_empty(), "{row}: the pin is clear of the tube")
             }
@@ -266,7 +258,7 @@ fn a_wall_a_band_off_the_apex_refuses_on_the_sweep() {
         );
         assert_eq!(
             tangent(&s),
-            geom_brep::RulingRead::Discriminant.erased(),
+            geom_brep::RulingRead::Discriminant.key(),
             "K + {past}"
         );
     }
@@ -313,7 +305,7 @@ fn wide_walls_tilted_in_the_band_read_crossing_over_a_region_on_the_wall() {
             geom_brep::RulingRead::CutStraddle,
             geom_brep::RulingRead::Monotone,
             geom_brep::RulingRead::MonotoneStraddle,
-        ].iter().any(|read| *name == read.erased()));
+        ].iter().any(|read| *name == read.key()));
         let pinned = match measured(r) {
             Some(true) => empty,
             Some(false) => escalated,

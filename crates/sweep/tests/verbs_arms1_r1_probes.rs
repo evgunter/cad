@@ -392,7 +392,7 @@ fn near_limit_radii_refuse_typed() {
         Err(BlendError::BallDoesNotFit { margin, radius, .. }) => {
             assert_eq!(
                 margin.predicate,
-                sweep::blend::BlendDecision::BallRoom.erased()
+                sweep::blend::BlendDecision::BallRoom.key()
             );
             assert_eq!(margin.sign, geom_core::Sign::Negative);
             let m = margin

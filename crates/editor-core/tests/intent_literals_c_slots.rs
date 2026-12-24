@@ -950,11 +950,10 @@ fn sym_difference(
             ref other => panic!("{var}: {other:?}"),
         };
         geom_core::k_stats::decide(
-            geom_core::test_support::StandIn::Reading,
+            "intent_literals_c",
             geom_core::predicate::Margin::of(bound(a) - bound(b)),
             geom_core::predicate::Band::new(1.0e-9, 1.0e-8).unwrap(),
         )
-        .map_err(geom_core::Escalation::erased)
     })
 }
 

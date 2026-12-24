@@ -20,6 +20,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::oracles::simpson;
 use crate::common::solid_truth::{self, Op, Solid, Want};
 use crate::revolve_common::{axis_y, validated};
 
@@ -295,12 +296,13 @@ fn the_axis_normal_slab_builds_its_closed_forms() {
     }
 }
 
-/// **P3, the apex pin, never returns a body.** The pin
+/// **P3, the apex pin, builds its true bodies.** The pin
 /// `[−0.02, 0.02] × [0.5, 1.5] × [0.02, 0.06]` runs past the apex: its
 /// four long edges go from inside one nappe to inside the other and
 /// cross the lateral face near the apex, and its faces along the axis
-/// cut the cone in hyperbolas. Every op refuses at the germ pair's frame,
-/// naming the hyperbola.
+/// cut the cone in hyperbolas, `0.02` and `0.06` off it. Over each point
+/// of its section, `ρ` off the axis, the overlap runs from `y = 0.5` to
+/// the cone's wall at `1 − ρ`.
 ///
 /// The row is red against the mutant "the line × cone roots guard
 /// reverted" (`reduce.rs`'s same-side arm taking `Torus` alone), which
@@ -310,22 +312,22 @@ fn the_axis_normal_slab_builds_its_closed_forms() {
 /// returns tier-3-valid wrong bodies: measured, ∪ an `Assembly` of
 /// `π/3 + 0.0016`, ∩ `Empty`, A ∖ B the cone whole.
 #[test]
-fn the_apex_pin_refuses_every_op_never_a_body() {
-    let (c, _) = cone(None);
-    let (pin, _) = boxed((-0.02, 0.02), (0.5, 1.5), (0.02, 0.06));
-    for (op, got) in every_op(&c, &pin) {
-        assert!(
-            matches!(
-                &got,
-                Err(BooleanError::GermSectionOpenConic {
-                    conic: geom_brep::OpenConic::Hyperbola,
-                    ..
-                })
-            ),
-            "P3, {op}: the hyperbola's refusal, never a body: {:?}",
-            got.map(|r| r.body().map(|b| b.kind))
-        );
+fn the_apex_pin_builds_its_true_bodies() {
+    let overlap = simpson(&|x| simpson(&|z| 0.5 - x.hypot(z), 0.02, 0.06), -0.02, 0.02);
+    Builds {
+        what: "P3",
+        a: cone(None),
+        b: boxed((-0.02, 0.02), (0.5, 1.5), (0.02, 0.06)),
+        volumes: (V, 0.0016, overlap),
+        named: vec![
+            p(0.0, 0.7, 0.04),
+            p(0.0, 0.7, 0.0),
+            p(0.0, 1.2, 0.04),
+            p(0.0, 1.2, 0.0),
+        ],
+        region: (p(-0.05, 0.45, -0.05), p(0.05, 1.55, 0.1)),
     }
+    .check();
 }
 
 /// A solid of revolution about `y` posed by the rigid map
@@ -434,14 +436,37 @@ fn bite() -> AtRestBody<f64> {
     moved(&along_x, &Affine3::translation(Vec3::new(0.0, 0.45, 0.8)))
 }
 
+/// The bite's overlap with the preview cone. At the height `y` the cone
+/// is the disc `x² + z² ≤ (1 − y)²`, and the bite's section the chord
+/// `|z − 0.8| ≤ c` of the rod's disc less, below the axis, the gap
+/// `0 < z − 0.8 < √3·(0.45 − y)` its sector leaves: the overlap is
+/// `∫∫ 2·√((1 − y)² − z²) dz dy`, the inner integral in closed form and
+/// the outer by the midpoint rule, within `1e-9` at this count.
+fn bite_overlap() -> f64 {
+    let n = 200_000;
+    let step = 0.6 / f64::from(n);
+    let slice = |y: f64| {
+        let r = 1.0 - y;
+        let c = (0.09 - (y - 0.45) * (y - 0.45)).max(0.0).sqrt();
+        let area = |z: f64| {
+            let z = z.clamp(-r, r);
+            z * (r * r - z * z).sqrt() + r * r * (z / r).asin()
+        };
+        let gap = (3.0_f64.sqrt() * (0.45 - y)).clamp(0.0, c);
+        area(0.8 + c) - area(0.8 - c) - (area(0.8 + gap) - area(0.8))
+    };
+    (0..n)
+        .map(|k| slice(0.15 + step * (f64::from(k) + 0.5)))
+        .sum::<f64>()
+        * step
+}
+
 /// **A cone against an oblique cylinder rides its carried section.** The
 /// cone's wall (apex `(0, 1, 0)`, axis `−y`, `α = π/4`) against the
 /// bite's rod (axis `x` through `(y, z) = (0.45, 0.8)`, radius `0.3`) is
-/// classified and carried on the section value, its loop marched. P1, the
-/// bite, and P2, the bite with P2a's brick beside it as a second lump,
-/// then refuse at the bite's cap plane against the cone, a plane × cone
-/// germ on an open conic (`GermSectionOpenConic`), pinned op by op. Red
-/// if the pair's section stops carrying, or any op answers otherwise.
+/// classified and carried on the section value, its loop marched. The
+/// bite's cap plane cuts the cone in a hyperbola, and the rows after this
+/// one build each op at its volume ([`bite_overlap`]).
 #[test]
 fn the_bite_rides_the_carried_cone_cylinder_section() {
     let tol = Tol::witness();
@@ -471,35 +496,56 @@ fn the_bite_rides_the_carried_cone_cylinder_section() {
         !carried.components().is_empty(),
         "the cone × cylinder section carries its loop"
     );
+}
+
+/// The preview cone with `b` under `op`, held to `want`'s volume.
+fn a_bite_builds(
+    b: &AtRestBody<f64>,
+    want: f64,
+    op: impl Fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>,
+) {
+    let tol = Tol::witness();
     let (c, _) = cone(None);
+    let line = crate::common::differential::outcome_of(op(&c, b, tol), want, tol, (&c, b));
+    assert!(line.starts_with("OK SOUND"), "{line}");
+}
+
+/// P1, the bite, under `∪`.
+#[test]
+fn the_bite_builds_its_union() {
+    a_bite_builds(&bite(), V + 0.3 * PI - bite_overlap(), topo::union);
+}
+
+/// P1 under `∩`.
+#[test]
+fn the_bite_builds_its_intersection() {
+    a_bite_builds(&bite(), bite_overlap(), topo::intersect);
+}
+
+/// P1 under cone ∖ bite.
+#[test]
+fn the_cone_less_the_bite_builds() {
+    a_bite_builds(&bite(), V - bite_overlap(), topo::subtract);
+}
+
+/// P1 under bite ∖ cone, the operands' order turned.
+#[test]
+fn the_bite_less_the_cone_builds() {
+    let turned = |c: &AtRestBody<f64>, b: &AtRestBody<f64>, tol| topo::subtract(b, c, tol);
+    a_bite_builds(&bite(), 0.3 * PI - bite_overlap(), turned);
+}
+
+/// P2, the bite with a pin beside it as a second lump, under `∩`: the
+/// two overlaps' sum.
+#[test]
+fn a_bite_of_two_lumps_builds_its_intersection() {
+    let tol = Tol::witness();
     let (pin, _) = boxed((-0.7, -0.5), (-0.3, 0.1), (-0.1, 0.1));
     let bite_and_pin = match topo::union(&bite(), &pin, tol) {
         Ok(BooleanResult::Body(bb)) => bb.body,
         other => panic!("the bite and the pin, apart: {other:?}"),
     };
-    for (what, b) in [("P1", bite()), ("P2", bite_and_pin)] {
-        for (op, got) in every_op(&c, &b) {
-            // The operands' order is the op's: `B ∖ A` asks the bite first.
-            let kinds = if op == "B ∖ A" {
-                [geom::SurfaceKind::Plane, geom::SurfaceKind::Cone]
-            } else {
-                [geom::SurfaceKind::Cone, geom::SurfaceKind::Plane]
-            };
-            assert!(
-                matches!(
-                    &got,
-                    Err(BooleanError::GermSectionOpenConic {
-                        a_kind,
-                        b_kind,
-                        conic: geom_brep::OpenConic::Hyperbola,
-                        ..
-                    }) if [*a_kind, *b_kind] == kinds
-                ),
-                "{what}, {op}: {:?}",
-                got.map(|r| r.body().map(|b| b.kind))
-            );
-        }
-    }
+    a_bite_builds(&bite_and_pin, bite_overlap() + 0.004, topo::intersect);
 }
 
 /// **A plane tangent along a generator refuses, and a sector lying on

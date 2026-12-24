@@ -2,9 +2,8 @@
 id: main-red-the-impl-census-and-the-reader-census-meet-three-new-sites
 kind: issue
 title: Main red: the hand-written impl census meets DriveMemos and Form, and the reader census meets sym_constant_denominator_rows
-status: closed
+status: open
 opened: 2026-12-11
-closed: 2026-12-24
 ---
 
 
@@ -26,9 +25,3 @@ is in that PR's diff.
 
 Both are slow-set rows, so only the nightly and a PR whose diff selects
 them run them. Not bisected.
-
-## Closed (2026-12-24)
-
-These three sites are fixed on main. Four later impls had the census red
-again (`LazyArm`, `ChartArmCells`, the cut-corner rows' `Pair`,
-`OverBase`), and they destructure `Self` now.

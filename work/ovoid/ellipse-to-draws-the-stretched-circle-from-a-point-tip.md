@@ -2,12 +2,12 @@
 id: ellipse-to-draws-the-stretched-circle-from-a-point-tip
 kind: unit
 title: ellipse_to(Stretched { c, along, factor, winding, p }) draws the stretched circle from a Point tip, lowers to the ellipse segment and lifts back
-status: dispatched
+status: parked
 opened: 2026-11-22
 priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
-branch: ovoid/ellipse-to
+blocked_on: [a-profile-segment-is-an-ellipse-arc]
 ---
 
 

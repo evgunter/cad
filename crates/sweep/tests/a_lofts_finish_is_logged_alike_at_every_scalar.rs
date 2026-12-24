@@ -41,8 +41,7 @@ fn finish_record<T: geom_core::Decide + topo::AtRestPolicy>() -> Vec<String> {
 
 /// *Red where* the arm a crossing is levered at is read only over a reach
 /// that is one number: at `Interval` every wall's edge is then left
-/// undecided, and logs an escalation on its crossing, where `f64` logs the
-/// crossing decided.
+/// undecided, logged under its touch, where `f64` logs its crossing.
 #[test]
 fn a_straight_lofts_finish_logs_alike_at_every_scalar() {
     let at_f64 = finish_record::<f64>();

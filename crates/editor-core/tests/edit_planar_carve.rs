@@ -187,8 +187,8 @@ fn a_bore_vanishes_after_the_size_edit(chamfer: bool) {
                         from: geom_core::Sign::Positive,
                         to: geom_core::Sign::Negative,
                     } if [
-                        sweep::blend::BlendDecision::FaceClearance.erased(),
-                        sweep::blend::BlendDecision::RingClearance.erased(),
+                        sweep::blend::BlendDecision::FaceClearance.key(),
+                        sweep::blend::BlendDecision::RingClearance.key(),
         ].contains(&predicate)
                 ),
         "{verb}: the wall vanishes on a flip of the blend's clearance verdicts, got {diagnosis:?}"

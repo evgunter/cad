@@ -243,19 +243,17 @@ fn the_line_torus_door_misses_silently_outside_the_solid_within_the_band() {
     }
 }
 
-/// **A segment inside the solid whose ends stand in the band's gap under
-/// the surface refuses** (C5: an end the band reads in its gap owns no
-/// meeting; `work/germ/a-segment-just-inside-a-torus-reads-no-event.md`):
+/// **A segment inside the solid whose shallowest point stands 4ε–9ε deep
+/// reads as no event** (`work/germ/a-segment-just-inside-a-torus-reads-no-event.md`):
 /// a short segment `6ε` under the outer equator's top, in a generic
-/// direction, has two certified roots past its span and no meeting, and
-/// its ends, about `6ε` deep, are owed one or a refusal. A touch at a
+/// direction, answers two certified roots past its span. A touch at a
 /// point extreme needs the door to see edges within `2ε` only.
 #[test]
-fn a_segment_just_inside_the_torus_with_its_ends_in_the_gap_refuses() {
+fn a_segment_just_inside_the_torus_past_2_eps_reads_no_event() {
     let eps = band().zero();
     let at = Point3::new(0.0, 0.0, 2.5 - 6.0 * eps);
     assert_eq!(
         line_read(at, Vec3::new(1.0, 0.6, 0.0), 0.01 * eps.sqrt(), &donut()),
-        Read::Refused
+        Read::Silent
     );
 }

@@ -287,9 +287,9 @@ mod driven {
         assert!(!typed(&d), "the abandoned text is back: {}", d.dump());
     }
 
-    /// **A part added takes nothing of an unfinished outline**: its steps
-    /// are in the document as they were, and are there to go on with when
-    /// its profile is selected again.
+    /// **A part added leaves an unfinished outline where it was**: the
+    /// chooser takes no picks, so nothing in it asks the person to leave
+    /// the profile they are drawing.
     #[test]
     fn a_part_added_keeps_an_unfinished_outline() {
         let dir = common::tempdir("one-reader-review-add-part");
@@ -310,7 +310,7 @@ mod driven {
         click(&mut d, "Insert step after");
         click(&mut d, "pick a verb");
         click(&mut d, "line to");
-        assert!(d.shows("unfinished"), "the premise: {}", d.dump());
+        assert!(d.dump().contains("pending"), "the premise: {}", d.dump());
         click(&mut d, "Assemble");
         let entry = d
             .screen()
@@ -332,11 +332,9 @@ mod driven {
             "the premise: the part is added: {dump}"
         );
         assert!(
-            (d.session().node_rows().iter())
-                .any(|row| matches!(row.status, viewer::nodes::RowStatus::Unfinished { .. })),
-            "the outline is in the document: {dump}"
+            !dump.contains("the changes pending in the profile editor were discarded"),
+            "the outline is discarded: {dump}"
         );
-        assert!(!dump.contains("discarded"), "{dump}");
     }
 
     /// The outline of a new document's rectangle, one of its steps

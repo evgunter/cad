@@ -481,13 +481,14 @@ mod payloads {
         Indeterminate {
             margin: MarginDiag::value(3.0e-10),
             band: band(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            // UNDECIDED-NAME: the leaf cause every chain here wraps
+            predicate: Some("side_of_plane"),
             terminal_sliver: false,
         }
     }
 
     /// [`diag`] under a predicate name a door raises it with.
-    pub(super) fn named(predicate: geom_core::Predicate) -> Indeterminate {
+    pub(super) fn named(predicate: &'static str) -> Indeterminate {
         Indeterminate {
             predicate: Some(predicate),
             ..diag()
@@ -1979,25 +1980,25 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "Escalated",
             NodeErrorKind::Escalated {
-                source: named(editor_core::eval::EvalRead::RevolveFullTurn.erased()),
+                source: named(editor_core::eval::EvalRead::RevolveFullTurn.key()),
             },
         ),
         row(
             "MeasureEscalated",
             NodeErrorKind::MeasureEscalated {
-                source: named(geom_brep::PlaneEqRead::Parallel.erased()),
+                source: named(geom_brep::PlaneEqRead::Parallel.key()),
             },
         ),
         row(
             "PlacementAxisEscalated",
             NodeErrorKind::PlacementAxisEscalated {
-                source: named(editor_core::eval::EvalRead::DirectionNorm.erased()),
+                source: named(editor_core::eval::EvalRead::DirectionNorm.key()),
             },
         ),
         row(
             "PoseDirectionEscalated",
             NodeErrorKind::PoseDirectionEscalated {
-                source: named(topo::PoseQueryRead::UnitNorm.erased()),
+                source: named(topo::PoseQueryRead::UnitNorm.key()),
             },
         ),
         row(
@@ -2048,7 +2049,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
                 verb: "distance",
                 a: "plane",
                 b: "plane",
-                predicate: geom_core::test_support::StandIn::Reading.erased(),
+                predicate: "measure_parallel",
             },
         ),
         row(
@@ -2095,7 +2096,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named(geom_brep::WedgeRead::Wedge.erased()),
+                    named(geom_brep::WedgeRead::Wedge.key()),
                 ),
             },
         ),
@@ -2106,7 +2107,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named(geom_brep::WedgeRead::SecondOrder.erased()),
+                    named(geom_brep::WedgeRead::SecondOrder.key()),
                 ),
             },
         ),
@@ -2117,7 +2118,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named(geom_brep::WedgeRead::Wedge.erased()),
+                    named(geom_brep::WedgeRead::Wedge.key()),
                 ),
             },
         ),
@@ -2136,7 +2137,7 @@ fn extrude() -> Vec<(String, NodeErrorKind)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named(geom_brep::WedgeRead::SecondOrder.erased()),
+                    named(geom_brep::WedgeRead::SecondOrder.key()),
                 ),
             },
         ),
@@ -2283,7 +2284,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named(geom_brep::WedgeRead::Wedge.erased()),
+                    named(geom_brep::WedgeRead::Wedge.key()),
                 ),
             },
         ),
@@ -2294,7 +2295,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 vertex_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named(geom_brep::WedgeRead::SecondOrder.erased()),
+                    named(geom_brep::WedgeRead::SecondOrder.key()),
                 ),
             },
         ),
@@ -2305,7 +2306,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Wedge,
-                    named(geom_brep::WedgeRead::Wedge.erased()),
+                    named(geom_brep::WedgeRead::Wedge.key()),
                 ),
             },
         ),
@@ -2316,7 +2317,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
                 segment_index: 3,
                 escalation: geom_brep::WedgeEscalation::at(
                     geom_brep::WedgeRung::Bend,
-                    named(geom_brep::WedgeRead::SecondOrder.erased()),
+                    named(geom_brep::WedgeRead::SecondOrder.key()),
                 ),
             },
         ),
@@ -2376,7 +2377,7 @@ fn revolve() -> Vec<(String, NodeErrorKind)> {
 fn tube() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
     use sweep::TubeError as E;
-    let hollow = |p: geom_core::Predicate| geom_core::Indeterminate {
+    let hollow = |p: &'static str| geom_core::Indeterminate {
         predicate: Some(p),
         ..diag()
     };
@@ -2391,14 +2392,14 @@ fn tube() -> Vec<(String, NodeErrorKind)> {
             "Escalated",
             E::Escalated {
                 decision: sweep::TubeDecision::WindowSpan,
-                source: named(sweep::TubeDecision::WindowSpan.erased()),
+                source: named(sweep::TubeDecision::WindowSpan.key()),
             },
         ),
         (
             "Escalated(hollow)",
             E::Escalated {
                 decision: sweep::TubeDecision::WallGap,
-                source: hollow(sweep::TubeDecision::WallGap.erased()),
+                source: hollow(sweep::TubeDecision::WallGap.key()),
             },
         ),
         ("Revolve", E::Revolve(sweep::RevolveError::DegenerateAxis)),
@@ -2741,7 +2742,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                         geom_core::OrthonormalizeError {
                             axis: geom_core::OrthoAxis::V,
                             error: geom_core::UnitVec3Error::Escalated(payloads::named(
-                                geom::EllipseFrame::Basis.erased(),
+                                geom::EllipseFrame::Basis.key(),
                             )),
                         },
                     )),
@@ -2815,7 +2816,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 "DegeneratePath",
                 J::DegeneratePath {
                     face,
-                    site: topo::RingPathRead::ParallelSeam.erased(),
+                    site: topo::RingPathRead::ParallelSeam.key(),
                     cause: geom_core::UnitVec3Error::Degenerate,
                 },
             ),
@@ -2823,7 +2824,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 "DegeneratePath(NonFiniteLength)",
                 J::DegeneratePath {
                     face,
-                    site: topo::RingPathRead::ParallelSeam.erased(),
+                    site: topo::RingPathRead::ParallelSeam.key(),
                     cause: geom_core::UnitVec3Error::NonFiniteLength,
                 },
             ),
@@ -3285,7 +3286,7 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
                 source: Indeterminate {
                     margin: MarginDiag::value(5.0e-9),
                     band,
-                    predicate: Some(geom_core::RigidCheck::Col01Orth.erased()),
+                    predicate: Some(geom_core::RigidCheck::Col01Orth.key()),
                     terminal_sliver: false,
                 },
             },
@@ -3323,7 +3324,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
         cause: Indeterminate {
             margin,
             band,
-            predicate: Some(geom_brep::WedgeRead::Wedge.erased()),
+            predicate: Some(geom_brep::WedgeRead::Wedge.key()),
             terminal_sliver: false,
         },
     };
@@ -3520,7 +3521,7 @@ fn meter_escalations(curvature: &str) -> Vec<(&'static str, geom_brep::OffsetFit
             source: Indeterminate {
                 margin,
                 band,
-                predicate: Some(meter.erased()),
+                predicate: Some(meter.key()),
                 terminal_sliver: false,
             },
         })
@@ -4096,7 +4097,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::RadiusHeadroom {
                 face,
                 margin: decided(
-                    sweep::blend::BlendDecision::RadiusHeadroom.erased(),
+                    sweep::blend::BlendDecision::RadiusHeadroom.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4108,7 +4109,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::FaceClearanceUncertified {
                 face,
                 margin: decided(
-                    sweep::blend::BlendDecision::FaceClearance.erased(),
+                    sweep::blend::BlendDecision::FaceClearance.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4122,7 +4123,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::FaceClearanceUncertified {
                 face,
                 margin: decided(
-                    sweep::blend::BlendDecision::FaceClearance.erased(),
+                    sweep::blend::BlendDecision::FaceClearance.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4137,7 +4138,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 at: topo::EntityId::Face(face),
                 chain: sweep::blend::Convexity::Concave,
                 margin: decided(
-                    sweep::blend::BlendDecision::FaceClearance.erased(),
+                    sweep::blend::BlendDecision::FaceClearance.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4150,7 +4151,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 at: topo::EntityId::Edge(edge),
                 chain: sweep::blend::Convexity::Convex,
                 margin: decided(
-                    sweep::blend::BlendDecision::FaceClearance.erased(),
+                    sweep::blend::BlendDecision::FaceClearance.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4169,7 +4170,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::KnifeEdge {
                 meet: sweep::blend::Meet::Edge(edge),
                 margin: decided(
-                    sweep::blend::BlendDecision::KnifeRoom.erased(),
+                    sweep::blend::BlendDecision::KnifeRoom.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4181,7 +4182,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::BallDoesNotFit {
                 meet: sweep::blend::Meet::Edge(edge),
                 margin: decided(
-                    sweep::blend::BlendDecision::BallRoom.erased(),
+                    sweep::blend::BlendDecision::BallRoom.key(),
                     -0.2,
                     Sign::Negative,
                 ),
@@ -4192,7 +4193,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "SpineIrregular",
             E::SpineIrregular {
                 margin: decided(
-                    sweep::blend::BlendDecision::SpineRegularity.erased(),
+                    sweep::blend::BlendDecision::SpineRegularity.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4204,7 +4205,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::ChainNotG1 {
                 vertex,
                 margin: decided(
-                    sweep::blend::BlendDecision::ChainG1.erased(),
+                    sweep::blend::BlendDecision::ChainG1.key(),
                     1e-3,
                     Sign::Positive,
                 ),
@@ -4215,7 +4216,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "ConvexitySignFlip",
             E::ConvexitySignFlip {
                 edge,
-                margin: decided(geom_brep::WedgeRead::Sign.erased(), -1e-3, Sign::Negative),
+                margin: decided(geom_brep::WedgeRead::Sign.key(), -1e-3, Sign::Negative),
                 chain: sweep::blend::Convexity::Convex,
             },
         ),
@@ -4235,7 +4236,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::UnbuiltEnd(UnbuiltEnd::DependentNormals {
                 vertex,
                 margin: Some(decided(
-                    sweep::blend::BlendDecision::CornerIndependence.erased(),
+                    sweep::blend::BlendDecision::CornerIndependence.key(),
                     1e-12,
                     Sign::Zero,
                 )),
@@ -4262,7 +4263,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::UnbuiltEnd(UnbuiltEnd::FeetCross {
                 edge,
                 margin: decided(
-                    sweep::blend::BlendDecision::CutOffFeet.erased(),
+                    sweep::blend::BlendDecision::CutOffFeet.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4293,7 +4294,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 vertex,
                 odd: edge,
                 margin: decided(
-                    sweep::blend::BlendDecision::CapTransverse.erased(),
+                    sweep::blend::BlendDecision::CapTransverse.key(),
                     1e-3,
                     Sign::Positive,
                 ),
@@ -4313,7 +4314,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 meet: sweep::blend::Meet::Edge(edge),
                 supports: "a curved support pair off one axis",
                 miss: PairMiss::NotCoaxial(decided(
-                    sweep::blend::BlendDecision::SupportCoaxiality.erased(),
+                    sweep::blend::BlendDecision::SupportCoaxiality.key(),
                     1e-3,
                     Sign::Positive,
                 )),
@@ -4333,7 +4334,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 meet: sweep::blend::Meet::Edge(edge),
                 supports: "non-(plane–plane / cylinder–plane)",
                 miss: PairMiss::NotCoaxial(decided(
-                    sweep::blend::BlendDecision::SupportCoaxiality.erased(),
+                    sweep::blend::BlendDecision::SupportCoaxiality.key(),
                     1e-3,
                     Sign::Positive,
                 )),
@@ -4347,7 +4348,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::RadiusHeadroom,
-                source: escalated(sweep::blend::BlendDecision::RadiusHeadroom.erased()),
+                source: escalated(sweep::blend::BlendDecision::RadiusHeadroom.key()),
             },
         ),
         (
@@ -4358,7 +4359,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::FaceClearance,
-                source: escalated(sweep::blend::BlendDecision::FaceClearance.erased()),
+                source: escalated(sweep::blend::BlendDecision::FaceClearance.key()),
             },
         ),
         (
@@ -4366,7 +4367,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Joint { vertex },
                 decision: BlendDecision::ChainG1,
-                source: escalated(sweep::blend::BlendDecision::ChainG1.erased()),
+                source: escalated(sweep::blend::BlendDecision::ChainG1.key()),
             },
         ),
         (
@@ -4377,7 +4378,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::ContactArm,
-                source: escalated(geom_brep::WedgeRead::Arm.erased()),
+                source: escalated(geom_brep::WedgeRead::Arm.key()),
             },
         ),
         (
@@ -4388,7 +4389,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::ContactWedge,
-                source: escalated(geom_brep::WedgeRead::Wedge.erased()),
+                source: escalated(geom_brep::WedgeRead::Wedge.key()),
             },
         ),
         (
@@ -4399,7 +4400,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::ContactSecondOrder,
-                source: escalated(geom_brep::WedgeRead::SecondOrder.erased()),
+                source: escalated(geom_brep::WedgeRead::SecondOrder.key()),
             },
         ),
         (
@@ -4407,7 +4408,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Joint { vertex },
                 decision: BlendDecision::CornerIndependence,
-                source: escalated(sweep::blend::BlendDecision::CornerIndependence.erased()),
+                source: escalated(sweep::blend::BlendDecision::CornerIndependence.key()),
             },
         ),
         (
@@ -4415,7 +4416,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Chain,
                 decision: BlendDecision::RingClearance,
-                source: escalated(sweep::blend::BlendDecision::RingClearance.erased()),
+                source: escalated(sweep::blend::BlendDecision::RingClearance.key()),
             },
         ),
         (
@@ -4448,7 +4449,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "Size(band)",
             E::Size {
                 refusal: sweep::blend::BlendSizeRefusal::Band(decided(
-                    sweep::blend::BlendDecision::Size.erased(),
+                    sweep::blend::BlendDecision::Size.key(),
                     1e-12,
                     Sign::Zero,
                 )),
@@ -4527,7 +4528,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 face,
                 chain: sweep::blend::Convexity::Convex,
                 margin: decided(
-                    sweep::blend::BlendDecision::RingClearance.erased(),
+                    sweep::blend::BlendDecision::RingClearance.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4540,7 +4541,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 at: topo::EntityId::Face(face),
                 chain: sweep::blend::Convexity::Convex,
                 margin: decided(
-                    sweep::blend::BlendDecision::FaceClearance.erased(),
+                    sweep::blend::BlendDecision::FaceClearance.key(),
                     -1e-3,
                     Sign::Negative,
                 ),
@@ -4684,7 +4685,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::Segment(a),
                 gate: profile::Gate::VertexSeparation,
-                source: named(profile::Gate::VertexSeparation.erased()),
+                source: named(profile::Gate::VertexSeparation.key()),
             },
         ),
         (
@@ -4692,7 +4693,7 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: EscalationSite::SegmentPair(a, b),
                 gate: profile::Gate::CollinearOverlap,
-                source: named(profile::Gate::CollinearOverlap.erased()),
+                source: named(profile::Gate::CollinearOverlap.key()),
             },
         ),
         ("Structure", E::Structure(structure_refusal())),
@@ -4725,7 +4726,7 @@ fn structure_refusal_indeterminate() -> profile::StructureRefusal {
         },
         kind: StructureRefusalKind::Indeterminate {
             gate: profile::Gate::LoopOrientation,
-            source: payloads::named(profile::Gate::LoopOrientation.erased()),
+            source: payloads::named(profile::Gate::LoopOrientation.key()),
         },
     }
 }
@@ -4762,7 +4763,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         CornerReason, CornerRefusal, FilletLegCarrier, LegFit, NoCornerReason, OverrunLegs,
     };
     use profile::{CornerWindow, FilletLeg, ReplayError, ReplayErrorKind, TipState};
-    let path: Vec<(&'static str, P<f64>)> = vec![
+    let path: Vec<(&str, P<f64>)> = vec![
         (
             "JunctionTurnWithinTolerance",
             P::JunctionTurnWithinTolerance {
@@ -4961,7 +4962,7 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             P::Escalated {
                 site: profile::EscalatedAt::Door,
                 gate: profile::Gate::RaySide,
-                source: named(profile::Gate::RaySide.erased()),
+                source: named(profile::Gate::RaySide.key()),
             },
         ),
         (
@@ -5228,12 +5229,12 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         .map(|(n, p)| (n.to_owned(), p))
         .chain(routed.into_iter().map(|(site, gate)| {
             (
-                format!("Escalated({site:?}, {})", gate.erased()),
+                format!("Escalated({site:?}, {})", gate.key()),
                 P::Escalated {
                     site,
                     gate,
                     source: geom_core::Indeterminate {
-                        predicate: Some(gate.erased()),
+                        predicate: Some(gate.key()),
                         ..diag()
                     },
                 },
@@ -5309,7 +5310,7 @@ fn uncovered_face() -> topo::FaceUncovered {
 fn trace() -> Vec<(String, NodeErrorKind)> {
     use editor_core::{TraceCrossing, TracePassage, TraceRefusal, TraceStepFault as F};
     use topo::boolean::trace::TraceFault;
-    let diag = || payloads::named(topo::TraceRead::CrossingSense.erased());
+    let diag = || payloads::named(topo::TraceRead::CrossingSense.key());
     let faults = vec![
         ("Undrawn", F::Undrawn),
         ("Unevaluated", F::Unevaluated),
@@ -5354,7 +5355,7 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
         (
             "Carrier/Unsettled",
             F::Carrier(TraceFault::Unsettled(geom_brep::roots::Unsettled::Meter {
-                row: geom_core::test_support::StandIn::Reading.erased(),
+                row: "test_meter",
             })),
         ),
         (
@@ -5773,7 +5774,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated",
             NamingError::Escalated {
-                source: named(editor_core::names::NameRead::OnMemberEdge.erased()),
+                source: named(editor_core::names::NameRead::OnMemberEdge.key()),
             },
         ),
     ];
@@ -5820,7 +5821,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 ResolveError::Vanished {
                     name: name(),
                     diagnosis: Diagnosis::PredicateFlip {
-                        predicate: geom_core::test_support::StandIn::Reading.erased(),
+                        predicate: "side_of_plane",
                         from: Sign::Positive,
                         to: Sign::Negative,
                     },
@@ -5881,7 +5882,7 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 vanished(Diagnosis::Upstream {
                     node: RecipeNodeId::new(0, tagged(9)),
                     cause: editor_core::resolve::UpstreamCause::PredicateFlip {
-                        predicate: geom_core::test_support::StandIn::Reading.erased(),
+                        predicate: "side_of_plane",
                         at,
                         from: Sign::Negative,
                         to: Sign::Positive,
@@ -6591,7 +6592,7 @@ fn join_refusal() -> topo::JoinRefusal {
     topo::JoinRefusal::Undecided(topo::JoinUndecided {
         vertex: topo::VertexKey::default(),
         reading: topo::JoinReading::Regularity(payloads::named(
-            topo::EdgeJoinRead::RegularPoint.erased(),
+            topo::EdgeJoinRead::RegularPoint.key(),
         )),
     })
 }

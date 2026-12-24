@@ -2524,7 +2524,7 @@ fn spiric_on_curved<T: Decide>(
         .collect();
     Ok(
         match variety
-            .read_piece(&points, SlitRead::RiderOnCurved, band)
+            .read_piece(&points, SlitRead::RiderOnCurved.key(), band)
             .map_err(refused)?
         {
             Piece::Off => Placed::Off,
@@ -2751,7 +2751,7 @@ mod torus_rows {
                 Err(crate::boolean::BooleanError::Escalated { diag, .. })
                     if geom_core::test_support::escalated(
                         diag,
-                        geom_brep::SectionLimbRead::HullValue,
+                        geom_brep::SectionLimbRead::HullValue.key(),
                         (9.0e-9, band().escalate()),
                     )
             ),
@@ -5660,7 +5660,7 @@ mod curved_carrier_rows {
                 .into_iter()
                 .any(|q| matches!(
                     crate::validate::decide(
-                        geom_core::test_support::StandIn::Reading,
+                        "test_raw_residual",
                         Margin::of(geom_brep::implicit::implicit_residual(&wall, q).abs()),
                         band()
                     ),
@@ -5706,7 +5706,7 @@ mod curved_carrier_rows {
         let span = (2.944_616_507_758_367_7, 3.338_568_799_421_218_5);
         let off = |t: f64| {
             crate::validate::decide(
-                geom_core::test_support::StandIn::Reading,
+                "test_chord_off_wall",
                 Margin::of(geom_brep::implicit::implicit_residual(&wall, chord.eval(t))),
                 band(),
             )
@@ -5894,13 +5894,13 @@ mod curved_carrier_rows {
         let sliver = 1.0 - 0.5 * (band().zero() + band().escalate());
         assert!(
             matches!(mint(sliver), Err(geom::SpiricInvalid::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::MintTwoOvals.erased())),
+                if d.predicate == Some(geom::SpiricSite::MintTwoOvals.key())),
             "in the sliver the mint escalates on its own row: {:?}",
             mint(sliver)
         );
         assert!(
             matches!(section(sliver, 0.0), Err(geom_brep::SectionError::Escalated(d))
-                if d.predicate == Some(geom::SpiricSite::PlaneTorusTwoOvals.erased())),
+                if d.predicate == Some(geom::SpiricSite::PlaneTorusTwoOvals.key())),
             "in the sliver the section escalates on its own row: {:?}",
             section(sliver, 0.0)
         );
@@ -5959,7 +5959,7 @@ mod curved_carrier_rows {
 
     fn read(surface: &geom::Surface<f64>, q: Point3<f64>) -> Result<Sign, String> {
         crate::validate::decide(
-            geom_core::test_support::StandIn::Reading,
+            "test_spiric_sample",
             Margin::of(geom_brep::implicit::implicit_residual(surface, q)),
             band(),
         )
@@ -6264,7 +6264,8 @@ mod piece_rung_rows {
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+                // UNDECIDED-NAME: the piece's cause an unread piece refuses ahead of
+                predicate: Some("test_piece"),
                 terminal_sliver: false,
             },
         };

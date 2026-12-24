@@ -2,8 +2,7 @@
 id: materole-reads-in-words-only-in-rust
 kind: issue
 title: Python's MateRole has no __str__, so a script cannot read the kernel's sentence for what a mate did
-status: closed
-closed: 2026-12-24
+status: open
 opened: 2026-10-02
 priority: P3
 cost: E
@@ -29,7 +28,3 @@ returns the kernel's `Display`, the way `assembly.rs`'s pyclasses do
 (`fn __str__(&self) -> String { self.0.to_string() }`, ~:267). Add a
 stub line and a test that pins `str(role)` against the kernel's
 sentence for each variant.
-
-## Closed
-
-Moot: `MateRole` no longer exists in the kernel or in the bindings.

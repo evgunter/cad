@@ -21,7 +21,7 @@ fn diag() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(5e-9),
         band: band(),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: Some("t"),
         terminal_sliver: false,
     }
 }

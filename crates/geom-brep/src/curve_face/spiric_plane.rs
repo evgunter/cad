@@ -531,47 +531,19 @@ mod tests {
         Ok(Some(want.len()))
     }
 
-    /// Which reading `cross` refuses `curve` over `span` against the plane
-    /// on, where it refuses on an end that stands in the band's gap off
-    /// it, escalated (C5: an end the band reads in its gap owns no
-    /// meeting, and a root whose run to it the band does not read
-    /// escalates over that run): the run's question whether its end is
-    /// off, or the end pass's own reading of the end.
-    fn refused_on_a_gap_end(
-        curve: &Curve3<f64>,
-        span: (f64, f64),
-        origin: Point3<f64>,
-        normal: Vec3<f64>,
-    ) -> Option<&'static str> {
-        use super::super::carrier_distance::EndRunRead;
-        let Err(refusal) = cross(&Span::new(curve, span), &plane(origin, normal), band()) else {
-            return None;
-        };
-        [span.0, span.1].into_iter().find_map(|t| {
-            let off = (curve.eval(t) - origin).dot(normal.normalize()).abs();
-            let in_gap = off > band().zero() && off <= band().escalate();
-            [EndRunRead::Off.erased(), EndRunRead::At.erased()]
-                .into_iter()
-                .find(|&p| in_gap && refusal.escalated_over(t, p))
-        })
-    }
-
     /// **A plane all but parallel to the spiric's** (`[simple.conditioned]`):
     /// tilted by θ from 1e-2 down to 3e-8 about two axes of the oval's
     /// plane, each through a line that crosses the oval twice. The line
     /// where the planes meet is read in the oval's own plane, so a meeting
     /// stands off the exact one by the planes' own conditioning, `1/θ`, and
     /// no worse: every tilt answers both meetings, each on the plane to
-    /// within the band's zero and at the oracle's crossing along the oval,
-    /// but where an end of the arc stands in the band's gap off the plane
-    /// (two poses about `m`, at θ 1e-7 and 3e-8): there it refuses on that
-    /// end.
+    /// within the band's zero and at the oracle's crossing along the oval.
     #[test]
     fn a_plane_near_the_spirics_own_answers_to_its_digits() {
         let tilts = [
             1e-2, 3e-3, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6, 3e-7, 1e-7, 3e-8,
         ];
-        let (mut wrong, mut at_a_gap_end) = (Vec::new(), Vec::new());
+        let mut wrong = Vec::new();
         for theta in tilts {
             let (sin, cos) = f64::sin_cos(theta);
             for (label, origin, normal) in [
@@ -588,20 +560,11 @@ mod tests {
             ] {
                 match read_against_oracle(origin, normal) {
                     Ok(Some(2)) => {}
-                    Ok(None) => match refused_on_a_gap_end(&oval(), SPAN, origin, normal) {
-                        Some(reading) => at_a_gap_end.push(reading),
-                        None => wrong.push(format!("θ {theta}, {label}: Ok(None)")),
-                    },
                     other => wrong.push(format!("θ {theta}, {label}: {other:?}")),
                 }
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
-        assert_eq!(
-            at_a_gap_end,
-            [super::super::carrier_distance::EndRunRead::Off.erased(); 2],
-            "refused on an end in the gap, on its root's run"
-        );
     }
 
     /// **A near miss in the band is no miss** (`[simple.conditioned]`):
@@ -830,17 +793,14 @@ mod tests {
     /// refuses, and every gap of twice it or more answers the oracle's
     /// crossings, except where the line × torus ladder itself refuses on
     /// one of the door's lines (its band about the tube's top and bottom
-    /// circles is wide, `line_torus_roots`), and where an end of the arc
-    /// stands in the band's gap off the plane, which refuses on that end
-    /// (C5): on the root's run to it, or, where a point of that run is
-    /// decided off, on the end's own reading. The review's poses are pinned
+    /// circles is wide, `line_torus_roots`). The review's poses are pinned
     /// beside the sweep.
     #[test]
     fn an_oval_wholly_inside_the_band_off_the_plane_refuses() {
         let escalate = band().escalate();
         let span = (-3.1, 3.1);
         let mut wrong = Vec::new();
-        let (mut excused, mut at_a_gap_end) = (0, Vec::new());
+        let mut excused = 0;
         for (torus, long) in [
             ((5.0, 0.1, 4.85), true),
             ((5.0, 0.05, 4.94), true),
@@ -908,14 +868,6 @@ mod tests {
                                     {
                                         excused += 1;
                                     }
-                                    Ok(None) => {
-                                        match refused_on_a_gap_end(&curve, span, origin, normal) {
-                                            Some(reading) => at_a_gap_end.push(reading),
-                                            None => wrong.push(format!(
-                                                "{label}: a gap {gap} past it read Ok(None)"
-                                            )),
-                                        }
-                                    }
                                     got => wrong
                                         .push(format!("{label}: a gap {gap} past it read {got:?}")),
                                 }
@@ -930,18 +882,6 @@ mod tests {
             eprintln!("torus {torus:?}: arm {arm}, {wholly} ovals wholly in band");
         }
         eprintln!("{excused} past the band refused on the ladder's own band");
-        // Refused on the root's run to the end, or, where a point of that
-        // run is decided off, on the end's own reading (`cross`'s end pass).
-        let on = |p: &str| at_a_gap_end.iter().filter(|&&r| r == p).count();
-        let (off, at) = (
-            super::super::carrier_distance::EndRunRead::Off,
-            super::super::carrier_distance::EndRunRead::At,
-        );
-        assert_eq!(
-            (on(off.erased()), on(at.erased()), at_a_gap_end.len()),
-            (6, 2, 8),
-            "past the band, refused on an end in the gap: {at_a_gap_end:?}"
-        );
         // The review's poses: torus (5, 0.1) at 4.85, the plane through
         // the oval's lowest point 0.02 of the escalation under it.
         let torus = (5.0, 0.1, 4.85);

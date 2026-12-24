@@ -167,32 +167,3 @@ lifted wall goes through it. Hence cost H, not M.
 Not proposed: removing the triple knots once the lift makes them
 removable. That would merge the sub-arc walls into one face and
 reverse PR 5913's ruling.
-
-## Probed in the kernel (2026-12-24, `lathe/loft-probe`, `dc965ef8fb`)
-
-A wall that interpolates the sections' corresponding *points*, written so
-that an arc is one wall, has degree `2n + 1` around the section, `n` being
-the number of sections whose arcs differ in angle.
-
-- 60°, 170°, 110° finishes and is certified embedded at ε 1e-6, 1e-9 and
-  1e-12, with a crease under 1.6e-4° (the probe's floor) and a volume that
-  holds an independent quadrature. 300°, 200°, 340° finishes too.
-- With the cuts kept, the first finishes and its embedding is refused.
-- One wall through 200°, 340° and a full turn finishes.
-- Degree 13 is refused by the volume quadrature:
-  QUAD's `the-volume-of-a-spline-wall-refuses-above-degree-eleven`, which
-  has to land first. Six sections of narrow arcs that differ have no seam
-  today, and would otherwise stop building.
-- A Boolean whose hole lies inside one wall refuses
-  (QUAD's `a-ringed-spline-face-has-no-volume-lane`). Two that pass today
-  only because the hole straddles a cut, on the 340° wall and on the pinned
-  circle, would refuse.
-- At degree 7 a Boolean across a cap rim takes 4.8 times today's time, and
-  at degree 11 9.8 times.
-- **Not explained:** a pinned circle's volume after a cap-rim cut reads
-  1.088 ± 20.7 on the one wide wall, where today's four walls read
-  1.459296.
-
-The model's 80° crease on 300°, 200°, 340°, against 8.41° measured, is
-spacing along the loft: the kernel spaces the sections by chord length, and
-the same skin at even spacing creases 81.8°.

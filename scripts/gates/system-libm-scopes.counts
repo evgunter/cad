@@ -3,7 +3,7 @@
 # A new scope, or one gone, moves its line here in the PR that moves it.
 crates/editor-core/src/eval/memo.rs 1
 crates/editor-core/src/eval/mod.rs 7
-crates/editor-core/src/eval/wire.rs 4
+crates/editor-core/src/eval/wire.rs 3
 crates/editor-core/src/mate/reach.rs 1
 crates/editor-core/src/mate/solve.rs 1
 crates/geom-brep/src/certify.rs 4
@@ -65,7 +65,6 @@ crates/geom/src/lib.rs 1
 crates/mesh/src/sizing.rs 1
 crates/mesh/src/tessellate.rs 2
 crates/profile/src/gate.rs 1
-crates/profile/src/path/prefix.rs 1
 crates/profile/src/seg.rs 4
 crates/step-export/src/writer.rs 1
 crates/step-import/src/adopt.rs 1
@@ -109,7 +108,6 @@ crates/topo/src/offset_axial.rs 5
 crates/topo/src/pcurves/site.rs 1
 crates/topo/src/pcurves_rings.rs 1
 crates/topo/src/props.rs 6
-crates/topo/src/props/settle.rs 1
 crates/topo/src/readback.rs 1
 crates/topo/src/region.rs 4
 crates/topo/src/replace_face.rs 1

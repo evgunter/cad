@@ -195,6 +195,40 @@ struct AccelSpans<T> {
     creases: Vec<T>,
 }
 
+/// **A spline's speed bounds by span** ([`NurbsCurve3::speed_spans`]):
+/// each nonempty span's parameters and its bounds on `‖C′‖`, ascending,
+/// beside the whole curve's.
+#[derive(Debug)]
+pub(crate) struct SpeedSpans<T> {
+    spans: Vec<(T, T, T, T)>,
+    whole: (T, T),
+}
+
+impl<T: SpanLocate> SpeedSpans<T> {
+    /// Bounds on `‖C′‖` over the domain's parameters between `a` and
+    /// `b`, ascending: the least and the greatest of the bounds of the
+    /// spans the run is not proved clear of. A run proved clear of them
+    /// all, outside the domain, reads the whole curve's. (Past an end no
+    /// bound holds, this or the whole curve's: a curve is evaluated there
+    /// by its end span's own quotient.)
+    pub(crate) fn over(&self, (a, b): (T, T)) -> (T, T) {
+        self.spans
+            .iter()
+            .filter(|(lo, hi, ..)| !(proved_at_or_below(*hi, a) || proved_at_or_below(b, *lo)))
+            .map(|&(.., inf, sup)| (inf, sup))
+            .reduce(|(i, s), (j, t)| (i.min(j), s.max(t)))
+            .unwrap_or(self.whole)
+    }
+}
+
+/// Whether every reading of `x` is at or below every reading of `y`
+/// ([`SpanLocate::structure_ends`]); one that does not certify proves
+/// nothing.
+fn proved_at_or_below<T: SpanLocate>(x: T, y: T) -> bool {
+    let ends = |v: T| v.structure_ends().map(geom_core::Ends::pair);
+    matches!((ends(x), ends(y)), (Some((_, hi)), Some((lo, _))) if hi <= lo)
+}
+
 /// The speed meter's piece schedule (D9: structure, never a decision):
 /// both of `speed_lower_bound`'s piece readings and `speed_upper_bound`
 /// read each nonempty span as this many equal pieces, at every degree,
@@ -214,6 +248,8 @@ struct Memo<T: Real> {
     speed: OnceLock<geom_core::InfSpeed<T>>,
     /// `speed_upper_bound`.
     speed_sup: OnceLock<geom_core::SupSpeed<T>>,
+    /// [`NurbsCurve3::speed_spans`]; a 2-D curve's is never read.
+    speed_spans: OnceLock<Arc<SpeedSpans<T>>>,
     /// `accel_upper_bound`.
     accel: OnceLock<T>,
     /// `accel_upper_bound_over`'s table.
@@ -229,6 +265,7 @@ impl<T: Real> Default for Memo<T> {
         Self {
             speed: OnceLock::new(),
             speed_sup: OnceLock::new(),
+            speed_spans: OnceLock::new(),
             accel: OnceLock::new(),
             accel_spans: OnceLock::new(),
             scale: OnceLock::new(),
@@ -1534,10 +1571,7 @@ macro_rules! nurbs_curve {
             /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
-                let clear = |x: T, y: T| match (x.structure_ends().map(geom_core::Ends::pair), y.structure_ends().map(geom_core::Ends::pair)) {
-                    (Some((_, x_hi)), Some((y_lo, _))) => x_hi <= y_lo,
-                    _ => false,
-                };
+                let clear = proved_at_or_below::<T>;
                 if table.creases.iter().any(|&c| !(clear(c, t0) || clear(t1, c))) {
                     return T::from_f64(f64::INFINITY);
                 }
@@ -2222,31 +2256,6 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
 }
 
 impl<T: Real> NurbsCurve3<T> {
-    /// The same curve run back, reflected through 0: `C′(t) = C(−t)` on
-    /// `[−hi, −lo]`.
-    ///
-    /// The knots are [negated](Knots::negated) and the control points
-    /// and weights reversed, so the map is total and exact at every
-    /// scalar: negation does not round. Applied twice it gives the
-    /// source, but for a `-0.0` knot, which comes back `+0.0`.
-    ///
-    /// The reflection that keeps the domain, `t ↦ lo + hi − t`, is not
-    /// offered: `lo + hi − k` is not an `f64` for most knots
-    /// (`1 − fl(1/3)`), and a curve on rounded knots is not this one run
-    /// back. The seam certificate reads either relation
-    /// ([`KnotVector::is_reflection_of`]).
-    #[must_use]
-    pub fn reversed(&self) -> Self {
-        let n = self.control.len();
-        Self::from_validated_parts(
-            self.knots.negated(),
-            self.control.iter().rev().copied().collect(),
-            self.weights
-                .selected((0..n).rev())
-                .unwrap_or_else(|| unreachable!("a permutation of the net's own indices")),
-        )
-    }
-
     /// **The curve without its tangent, held with it**: its projection
     /// ([`geom_core::scalar_map::MapScalar::projected`]), made once per
     /// curve value outside a symbolic session, so what the projection
@@ -2261,6 +2270,47 @@ impl<T: Real> NurbsCurve3<T> {
 }
 
 impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **The speed's bounds span by span**
+    /// ([`crate::carrier_speed::window_speed`]'s on a spline): over each
+    /// nonempty span the greatest of its pieces'
+    /// [`spline::QuotientPiece::sup_norm`]
+    /// ([`Self::span_speed_upper_bounds`]'s) and the least of their
+    /// [`spline::QuotientPiece::inf_norm`], or the whole curve's floor
+    /// where that is higher. No spans where the whole curve's floor or
+    /// the statement refuses. Memoised on the same terms as
+    /// [`Self::speed_lower_bound`].
+    pub(crate) fn speed_spans(&self) -> Arc<SpeedSpans<T>> {
+        session_memo(&self.memo.speed_spans, || {
+            let whole = (
+                self.speed_lower_bound().get(),
+                self.speed_upper_bound().get(),
+            );
+            let by_span = if whole.0.is_poison() {
+                None
+            } else {
+                self.speed_pieces_by_span(self.is_rational())
+            };
+            let held = self.knots.values();
+            let spans = by_span
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|(i, pieces)| {
+                    let norms =
+                        |norm: fn(&spline::QuotientPiece<T, 3>) -> T| pieces.iter().map(norm);
+                    let inf = norms(spline::QuotientPiece::inf_norm).reduce(Real::min)?;
+                    let sup = norms(spline::QuotientPiece::sup_norm).reduce(Real::max)?;
+                    let inf = if inf.is_poison() {
+                        whole.0
+                    } else {
+                        inf.max(whole.0)
+                    };
+                    Some((held[*i], held[*i + 1], inf, sup))
+                })
+                .collect();
+            Arc::new(SpeedSpans { spans, whole })
+        })
+    }
+
     /// **The curve's rounding scale, held with it**: `read`'s answer,
     /// asked once per curve value outside a symbolic session. The caller
     /// owes a `read` that is a function of this curve alone: the one
@@ -2783,11 +2833,12 @@ mod tests {
         let c = swaying();
         let early = c.clone();
         let _ = (early.speed_lower_bound(), early.accel_upper_bound());
-        let _ = (c.speed_upper_bound(), c.accel_spans());
+        let _ = (c.speed_upper_bound(), c.accel_spans(), c.speed_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
         for of in [&c, &early] {
             assert!(of.memo.speed.get().is_some(), "the speed's lower bound");
             assert!(of.memo.speed_sup.get().is_some(), "the speed's upper bound");
+            assert!(of.memo.speed_spans.get().is_some(), "the speed's spans");
             assert!(of.memo.accel.get().is_some(), "the acceleration bound");
             assert!(of.memo.accel_spans.get().is_some(), "its spans");
             assert!(of.memo.projection.get().is_some(), "the projection");
@@ -2855,5 +2906,92 @@ mod tests {
             s.memo.accel.get().is_none(),
             "a session's read filled the memo"
         );
+    }
+}
+
+/// Rows for the speed bounds read over a stretch
+/// ([`crate::carrier_speed::window_speed`] on a spline).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod stretch_speed {
+    use super::{KnotVector, NurbsCurve3};
+    use crate::Curve3;
+    use crate::carrier_speed::{curvature_hi_over, speed_between, speed_range};
+    use geom_core::{Point3, Real, spline::Knots};
+    use std::sync::Arc;
+
+    /// The hyperbola `(b·cosh t, b·sinh t)` over `e^t ∈ [1/ρ, ρ]`: one
+    /// quadratic on simple knots at the powers of four, slow along its far
+    /// limb and fast at its start.
+    fn hyperbola(b: f64, half: i32) -> Curve3<f64> {
+        let breaks: Vec<f64> = (-half..=half).map(|i| 4.0_f64.powi(i)).collect();
+        let (first, last) = (breaks[0], breaks[breaks.len() - 1]);
+        let flat: Vec<f64> = [first; 2]
+            .into_iter()
+            .chain(breaks)
+            .chain([last; 2])
+            .collect();
+        let (control, weights) = flat[1..flat.len() - 1]
+            .windows(2)
+            .map(|w| {
+                let (p, q) = (w[0], w[1]);
+                let sum = p + q;
+                (
+                    Point3::new(b * (p * q + 1.0) / sum, b * (p * q - 1.0) / sum, 0.0),
+                    sum / 2.0,
+                )
+            })
+            .unzip();
+        let knots = Knots::from(KnotVector::clamped(flat, 2).unwrap());
+        Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(knots.fixture_at(f64::from_f64), control, weights).unwrap(),
+        ))
+    }
+
+    /// **A stretch is read at its own spans' speed**: on a hyperbola whose
+    /// speed ranges over ten orders, the bounds over each span hold the
+    /// speed at every sample of it and stand within the ratio of its own
+    /// ends' speeds, where the whole carrier's stand orders apart. A run
+    /// that starts before the domain reads the spans it meets. The
+    /// curvature bound over a span holds the curvature there and is
+    /// finite metres where the whole carrier's floor would read it under
+    /// a nanometre of radius. Red where a stretch reads the whole
+    /// carrier's bounds.
+    #[test]
+    fn a_stretch_is_read_at_its_own_spans_speed() {
+        let (b, half) = (1e-4, 7);
+        let carrier = hyperbola(b, half);
+        let (inf, sup) = speed_range(&carrier);
+        assert!(sup.get() / inf.get() > 1e7, "{inf:?} {sup:?}");
+        for i in -half..half {
+            let (lo, hi) = (4.0_f64.powi(i), 4.0_f64.powi(i + 1));
+            let run = (lo + (hi - lo) * 1e-3, hi - (hi - lo) * 1e-3);
+            let (inf, sup) = speed_between(&carrier, run.0, run.1);
+            let kappa = curvature_hi_over(&carrier, run);
+            for k in 0..=16 {
+                let s = run.0 + (run.1 - run.0) * f64::from(k) / 16.0;
+                let speed = carrier.deriv(s).norm();
+                assert!(
+                    inf.get() <= speed * (1.0 + 1e-9) && speed <= sup.get() * (1.0 + 1e-9),
+                    "span {i} at {s}: {speed} outside {inf:?} {sup:?}"
+                );
+                // On `(b·cosh t, b·sinh t)` the curvature is
+                // `1/(b·cosh(2t)^{3/2})`.
+                let cosh2t = (s * s + 1.0 / (s * s)) / 2.0;
+                let true_kappa = 1.0 / (b * cosh2t.powf(1.5));
+                assert!(
+                    true_kappa <= kappa * (1.0 + 1e-9) && 1.0 / kappa > 1e-8,
+                    "span {i} at {s}: curvature {true_kappa} against {kappa}"
+                );
+            }
+            assert!(
+                sup.get() / inf.get() < 17.0,
+                "span {i}: {inf:?} {sup:?} stand past its own ends' ratio"
+            );
+        }
+        let start = 4.0_f64.powi(-half);
+        let within = speed_between(&carrier, start, start * 2.0).0.get();
+        let before = speed_between(&carrier, -start, start * 2.0).0.get();
+        assert_eq!(before.to_bits(), within.to_bits(), "a run past the start");
     }
 }

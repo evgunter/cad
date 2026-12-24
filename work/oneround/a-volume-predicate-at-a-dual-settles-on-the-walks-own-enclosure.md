@@ -31,11 +31,3 @@ A sign taken by comparing a volume number by hand matches no pattern that review
 ## The shape of a fix
 
 The same as the roles': at a dual, settle the predicate at the base on the body copied out. Or refuse it at a dual by type, as `mass_properties` does. The switch (`work/boxfinish/a-replay-finish-admits-a-body-the-builds-own-finish-refuses.md`) leaves no structural certificate at a dual to measure, so the public door's half closes there by bound; `measure_to`'s does not.
-
-## The claims are the base's (2026-12-23)
-
-`deciding_walk` is `claim_walk` now, and at a dual it asks the claim of the
-base's body copied out (`AtRestPolicy::claim_at_base`), as the roles do. So
-no `Settle::AtMost`, `AtLeast` or `Contains` settles on a lane-free read.
-What is left of this row is `SignCertificate::outward_volume`, which still
-reports a dual's own enclosure, and the reviewer's blind spot.

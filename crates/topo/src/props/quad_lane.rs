@@ -232,14 +232,6 @@ pub(super) fn certified_edge<T: geom_core::CertifiedBounds>(e: &LoopEdge<T>) -> 
     geom_core::scalar_map::Reads::read_brackets(e)
 }
 
-/// A surface read at `Interval` by its brackets, one read of the whole
-/// record ([`geom_core::scalar_map::Reads::read_brackets`]).
-pub(super) fn certified_surface<T: geom_core::CertifiedBounds>(
-    surface: &Surface<T>,
-) -> Surface<Interval> {
-    geom_core::scalar_map::Reads::read_brackets(surface)
-}
-
 /// A traversed carrier and its span read at `Interval` by their brackets,
 /// one read of the pair ([`geom_core::scalar_map::Reads::read_brackets`]).
 pub(super) fn certified_traversed<T: geom_core::CertifiedBounds>(

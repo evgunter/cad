@@ -2,8 +2,7 @@
 id: a-count-promotion-refusal-names-a-function-the-parser-does-not-have
 kind: issue
 title: the count-promotion refusal tells a reader to use count_to_scalar, which the formula parser does not know
-status: closed
-closed: 2026-12-24
+status: open
 priority: P3
 cost: E
 opened: 2026-11-01
@@ -17,7 +16,3 @@ No program's `paths` claim `crates/editor-core/src/expr.rs` (`python3 scripts/wo
 
 
 Moved from `work/issues/` to `work/doctail/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
-
-## Closed
-
-The refusals name `scalar(…)`, the spelling the formula parser reads.

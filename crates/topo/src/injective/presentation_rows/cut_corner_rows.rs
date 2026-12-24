@@ -395,8 +395,7 @@ impl Pair<'_> {
 
 impl core::fmt::Debug for Pair<'_> {
     fn fmt(&self, to: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let Self { f, g, half: _ } = self;
-        write!(to, "{f:?} {g:?} sharing {:?}", self.common())
+        write!(to, "{:?} {:?} sharing {:?}", self.f, self.g, self.common())
     }
 }
 

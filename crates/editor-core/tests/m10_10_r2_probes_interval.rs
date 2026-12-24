@@ -67,7 +67,7 @@ fn signature(set: &[OverBand]) -> String {
         format!(
             "{{{}}}",
             set.iter()
-                .map(|e| e.predicate.to_string())
+                .map(|e| e.predicate)
                 .collect::<Vec<_>>()
                 .join(", ")
         )
@@ -192,7 +192,7 @@ fn r2_evidence_every_refused_leaf_of_the_plates_real_study_read_as_its_set() {
         *signatures.entry(signature(&set)).or_default() += 1;
         if let Some(e) = set
             .iter()
-            .find(|e| e.predicate == editor_core::AssertionRead::Bound.erased())
+            .find(|e| e.predicate == editor_core::AssertionRead::Bound.key())
         {
             assert_lo = assert_lo.min(e.enclosure.0);
             assert_hi = assert_hi.max(e.enclosure.1);
@@ -228,7 +228,7 @@ fn r2_evidence_every_refused_leaf_of_the_plates_real_study_read_as_its_set() {
             if shown < 12
                 && set
                     .iter()
-                    .any(|e| e.predicate != editor_core::AssertionRead::Bound.erased())
+                    .any(|e| e.predicate != editor_core::AssertionRead::Bound.key())
             {
                 shown += 1;
                 println!("   -- child of refused leaf #{i} bounded by something else:");

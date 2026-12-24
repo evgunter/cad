@@ -36,19 +36,18 @@
 //!
 //! It runs no predicate of its own but the shell door's
 //! ([`topo::classify_shells`]), which says of each counted body whether
-//! its pieces can be counted at all, and which the body keeps
-//! ([`Framed::countable`]).
+//! its pieces can be counted at all.
 
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{CertifiedBounds, Decide, Tol};
-use topo::ShellClassifyError;
+use topo::{ShellClassifyError, ShellRole, classify_shells};
 
 use crate::VarId;
 use crate::doc::Doc;
 use crate::eval::{
-    Evaluation, Framed, NodeStanding, NodeValue, Piece, SplitSide, Stand, Uncountable, ValuePayload,
+    Evaluation, Framed, NodeStanding, NodeValue, Piece, SplitSide, Stand, ValuePayload,
 };
 use crate::measure::{AssertionVerdict, MeasurePrimitive};
 use crate::node::{Node, RecipeNodeId};
@@ -851,26 +850,40 @@ fn uncountable<
     let Some(Some(body)) = walk.value(at).and_then(|value| body_at(value, at.port)) else {
         return Ok(None);
     };
-    let source = match body.countable(tol) {
-        Ok(()) => return Ok(None),
-        Err(Uncountable::NotFinished(findings)) => {
+    // The shell door takes a finished body: a box scalar's leaf is taken
+    // here (`Held::finished`).
+    let finished = match body.holding().finished(tol) {
+        Ok(finished) => finished,
+        Err(findings) => {
             return Ok(Some(CheckEvidence::NotAtRest {
                 errors: findings.as_slice().to_vec(),
             }));
         }
-        Err(Uncountable::Shells(source)) => source,
     };
-    match source {
-        ShellClassifyError::Band { error } => Err(ChecksError::Band { error }),
-        ShellClassifyError::Escalated { .. }
-        | ShellClassifyError::ZeroVolume { .. }
-        | ShellClassifyError::Straddles { .. }
-        | ShellClassifyError::RayInBand { .. }
-        | ShellClassifyError::Corner { .. } => Ok(Some(CheckEvidence::Escalated { source })),
-        ShellClassifyError::Props { .. }
-        | ShellClassifyError::Ray { .. }
-        | ShellClassifyError::SignUnresolved { .. } => {
-            Ok(Some(CheckEvidence::Unsupported { source }))
+    match classify_shells(&*finished, tol) {
+        Ok(classes) => {
+            debug_assert_eq!(
+                classes
+                    .iter()
+                    .filter(|c| c.role == ShellRole::Outer)
+                    .count(),
+                solids(Some(body)),
+                "a solid is one piece, bounded by one outer shell"
+            );
+            Ok(None)
         }
+        Err(ShellClassifyError::Band { error }) => Err(ChecksError::Band { error }),
+        Err(
+            source @ (ShellClassifyError::Escalated { .. }
+            | ShellClassifyError::ZeroVolume { .. }
+            | ShellClassifyError::Straddles { .. }
+            | ShellClassifyError::RayInBand { .. }
+            | ShellClassifyError::Corner { .. }),
+        ) => Ok(Some(CheckEvidence::Escalated { source })),
+        Err(
+            source @ (ShellClassifyError::Props { .. }
+            | ShellClassifyError::Ray { .. }
+            | ShellClassifyError::SignUnresolved { .. }),
+        ) => Ok(Some(CheckEvidence::Unsupported { source })),
     }
 }

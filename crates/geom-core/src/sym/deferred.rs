@@ -95,7 +95,7 @@ pub fn with_deferred_session<R>(
     })
 }
 
-/// The hook `Sym`'s decisions call with the numeric channel's answer
+/// The hook `Sym::sign_within` calls with the numeric channel's answer
 /// and the margin's enclosure: `None` outside a deferring session, where
 /// the decision goes on to the tier; inside one, that answer, a `Zero`'s
 /// margin stamped with its place on the list.
@@ -140,9 +140,9 @@ pub(crate) fn join(a: Pending, b: Pending) -> Option<u32> {
 /// in no other session.
 static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// The last number an entry can carry: the margin's word spends three
-/// values on "none", "proven" and "unasked".
-const LAST: u32 = u32::MAX - 3;
+/// The last number an entry can carry: the margin's word spends two
+/// values on "none" and "proven".
+const LAST: u32 = u32::MAX - 2;
 
 fn push(list: &mut HashMap<u32, Pending>, entry: Pending) -> Option<u32> {
     use std::sync::atomic::Ordering;
@@ -169,15 +169,14 @@ pub fn discharge(margin: MarginDiag) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Undischarged {
     /// The Zero that did not discharge keeps a place in its early form
-    /// ([`super::Numbered::Place`]): a number the code chose, so the
+    /// ([`super::SymOp::Place`]): a number the code chose, so the
     /// coincidence was read at that choice and may not hold at another.
     /// Read before an opaque value, since asserting such a coincidence
     /// would hide that.
     KeepsAPlace,
     /// The Zero that did not discharge keeps an opaque value in its
     /// early form: a value computed apart from the parameter symbols
-    /// ([`super::SymOp::Opaque`]), or a margin's bound
-    /// ([`super::Numbered::Bound`]), which no rebuilding of the variables
+    /// ([`super::SymOp::Opaque`]), which no rebuilding of the variables
     /// exposes.
     KeepsAnOpaqueAtom,
     /// The Zero that did not discharge is over the parameter symbols
@@ -249,11 +248,9 @@ fn why(open: Result<Option<Zero>, ()>) -> Result<(), Undischarged> {
         Ok(Some((node, _))) => node,
         Err(()) => return Err(Undischarged::Otherwise),
     };
-    use super::{Numbered, SymOp};
-    let keeps = |op| super::keeps_a(node, op) == Some(true);
-    Err(if keeps(SymOp::Numbered(Numbered::Place)) {
+    Err(if super::keeps_a(node, super::SymOp::Place) == Some(true) {
         Undischarged::KeepsAPlace
-    } else if keeps(SymOp::Opaque) || keeps(SymOp::Numbered(Numbered::Bound)) {
+    } else if super::keeps_a(node, super::SymOp::Opaque) == Some(true) {
         Undischarged::KeepsAnOpaqueAtom
     } else if super::froze_on_its_budget(node) == Some(true) {
         Undischarged::OverTheBudget
