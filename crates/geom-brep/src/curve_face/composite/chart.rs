@@ -89,6 +89,7 @@ pub(crate) fn chart<U: Real, S: Real>(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{CompositeRefusal, Point3, Vec3, chart};
 

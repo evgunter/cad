@@ -1922,7 +1922,7 @@ pub fn spline_collapsed_row<T: Real>(
 /// [`Unread::refusal`], the one ranking of what [`place_on_boundary`]
 /// and [`Sides::holds`] keep, stated on the type.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::panic)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod refusal_rows {
     use geom_core::{Band, Indeterminate, MarginDiag};
 

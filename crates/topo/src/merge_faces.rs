@@ -6973,6 +6973,7 @@ mod simply_connected_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod declared_reach_rows {
     use crate::body::Body;
     use crate::entity::{FaceKey, LoopBoundary, VertexKey};

@@ -7441,8 +7441,7 @@ fn face_flux_about<T: Decide>(
                 | Surface::Torus { .. }
                 | Surface::Nurbs(_)
                 | Surface::Approx(_) => true,
-                // A spheroid's measures are not built.
-                Surface::Spindle { .. } | Surface::Spheroid { .. } => false,
+                Surface::Spindle { .. } => false,
             };
             if loops.len() > 1 && !reads_rings {
                 return Err(MassPropsError::RingOnCurvedFace { face: face_key });

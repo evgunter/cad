@@ -5260,7 +5260,7 @@ mod wiring_rows {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod geometry_door_rows {
     use super::*;
 
