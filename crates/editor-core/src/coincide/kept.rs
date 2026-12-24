@@ -583,7 +583,15 @@ mod tests {
             bytes: vec![1],
         };
         witness.witnesses.insert(RecipeNodeId::WORLD, datum);
+        // The world is in every cut, and this is one more output of it.
+        let mut output = base.clone();
+        let mut vars: BTreeMap<VarId, crate::Var> = (*output.vars).clone();
+        let space = crate::Var::output(crate::VarKind::Length, RecipeNodeId::WORLD, 1);
+        vars.insert(var(2), space);
+        output.vars = vars.into();
+        output.kept = crate::kept::Kept::default();
         for (what, other) in [
+            ("output of a node it holds", output),
             ("id", id),
             ("tolerance", tolerance),
             ("witness", witness),
@@ -599,6 +607,19 @@ mod tests {
             let _ = store.run(&holding(f64::from(u32::try_from(value).unwrap())));
         }
         assert!(kept(&base), "as it was written, however long ago");
+        // A cut made before a variable it is for was there.
+        let store = KeptProofs::default();
+        let run = store.run(&doc);
+        let without = run.cut(&seeds);
+        run.keep(
+            (&seeds, &without),
+            &row(1),
+            (inputs(), Vec::new()),
+            proven(),
+        );
+        drop(run);
+        let with = store.run(&base).cut(&seeds);
+        assert!(!Arc::ptr_eq(&with, &without), "the variable is there now");
     }
 
     /// **Each question asked of the whole is asked again**: an answer
