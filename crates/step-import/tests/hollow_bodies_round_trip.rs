@@ -76,8 +76,8 @@ fn round_trips(name: &str, body: Body<f64>, voids: usize, closed_form: f64) {
             text.matches("= BREP_WITH_VOIDS(").count(),
             text.matches("= ORIENTED_CLOSED_SHELL(").count()
         ),
-        (1, voids),
-        "{name}: one solid with voids, one oriented shell per cavity"
+        (usize::from(voids > 0), voids),
+        "{name}: a solid with voids where there are any, one oriented shell per cavity"
     );
     let back = match import_step(&text, &common::own_import_options(), tol) {
         Ok(StepImport::Solid { body, .. }) => body,
