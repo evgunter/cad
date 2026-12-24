@@ -82,6 +82,14 @@ pub(crate) fn bends_past(
         && depth_within(sites.1, first, bend.lo(), metres_per_unit, band).is_some()
 }
 
+pub(crate) fn depth(rate: f64, least_second: f64, metres_per_unit: f64) -> Option<Interval> {
+    if !(rate.is_finite() && rate >= 0.0 && least_second.is_finite() && least_second > 0.0 && metres_per_unit > 0.0) {
+        return None;
+    }
+    let point = |x: f64| Interval::from_bounds(x, x);
+    Some(point(rate).powi(2) / (point(least_second) * point(2.0)) * point(metres_per_unit))
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod rows {
