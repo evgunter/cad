@@ -1,0 +1,35 @@
+test	refused bodies before the cap	seconds of those asks	splits of those asks	asks answered	seconds of all answered asks	left: cap less answered asks
+mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin	1	481	35475	7	508	392
+mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders	2	292 285	23585 23526	6	577	323
+mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops	1	439	37722	7	488	412
+mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in	1	493	42794	8	509	391
+mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes	1	503	41844	7	545	355
+mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes	1	488	39682	7	550	350
+mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis	1	766	65533	7	783	117
+sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op	2	277 275	20326 20247	8	571	329
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order	1	848	65532	17	848	52
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_moved_cones_apex_builds_in_every_order	1	468	65532	17	468	432
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order	1	802	65529	9	802	98
+sweep::all a_ringed_wall_divided_by_a_carried_chord::a_wall_holding_one_balls_ring_is_divided_by_the_others_chord	1	460	39705	17	551	349
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order	1	6	2	7	6	894
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_narrow_cone_crossing_the_cones_side_builds_with_k_first	1	5	0	5	5	895
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_a_cones_side_builds_in_every_order	1	4	0	7	4	896
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order	1	4	0	7	4	896
+sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_turned_in_the_tangent_plane_builds_in_every_order	1	8	2	7	8	892
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_on_the_wall	1	529	35475	13	582	318
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_outside	1	566	41844	13	659	241
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart	1	861	65533	14	894	6
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	1	327	16905	13	437	463
+sweep::all germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door	8	65 66 170 196 43 52 55 153	65522 65522 65530 65530 65522 65522 65522 65530	13	804	96
+sweep::all germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body	45	8 13 14 30 13 36 28 53 ...	1464 479 510 1067 648 1249 1397 2398 ...	94	700	200
+sweep::all spline_spiric_operands::no_spline_or_spiric_operand_builds_wrong	1	608	65518	23	608	292
+sweep::all spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right	1	472	65519	40	473	427
+sweep::all torus_touch_off_faces::near_misses_answer_by_the_closed_form_distance	1	975	65533	428	1027	0
+editor-core::all a_cut_through_a_conventional_vertex_reads_its_edge::a_cut_through_the_circles_vertex_names_as_one_a_hair_beside_it	0			131	16	884
+editor-core::all e6_split_reads_interval::moving_a_variable_moves_no_key_outside_its_readers	0			24070	720	180
+mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes	0			6	29	871
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order	0			5	7	893
+sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order	0			5	5	895
+sweep::all encl_curved_loft_shell::shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three	0			2	0	900
+sweep::all germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs	0			6	0	900
+topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded	0			0	0	900
