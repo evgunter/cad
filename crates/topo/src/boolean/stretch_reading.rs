@@ -38,11 +38,12 @@
 //!
 //! Let `d(q)` be a point's distance from the carrier `S`, `∂` the face's
 //! boundary curves, `ε` the band's zero and `Kε` its escalation, `ρ` the
-//! carrier's reach. **A point within the band of the carrier, and past the
-//! band from every boundary curve, keeps its side of the trim**: where
-//! `d(q) + ε < dist(q, ∂)` and `d(q) < ρ`, the foot of `q` on `S` is
-//! unique and lies farther than `ε` from every boundary curve, so off the
-//! face's trim on `S`, which every boundary curve stands within `ε` of.
+//! carrier's reach over the run. **A point within the band of the carrier,
+//! and past the band from every boundary curve, keeps its side of the
+//! trim**: where `d(q) + ε < dist(q, ∂)` and `d(q) < ρ`, the foot of `q` on
+//! `S` is unique and lies farther than `ε` from every boundary curve, so
+//! off the face's trim on `S`, which every boundary curve stands within `ε`
+//! of.
 //! Along a run every point of which satisfies it, the foot moves
 //! continuously on `S` and never meets the trim, so it stays on one side:
 //! one foot's placement is the run's.
@@ -68,8 +69,18 @@
 //! should not read, another piece of the run is placed, up to
 //! [`PLACEMENT_TRIES`]; a placement that faults fails loud.
 //!
-//! A carrier with no closed-form distance and foot (a cone, a spline)
-//! reads no run, and the reading holds.
+//! **On a cone `ρ` is read for the run**
+//! ([`geom_brep::curve_face::carrier_distance::reach_over`]): its reach
+//! varies along the run, and the step asks of each point only that `d(q)`
+//! is under the reach at its own foot. The length read is no greater than
+//! that at any of them, so one number serves them all. It is no positive
+//! length where the run may come to the apex, and the reading holds there.
+//! So a run read stands on one nappe. Where that is the one the face does
+//! not hold, its foot is on the cone's carrier all the same and the face's
+//! region places it `Out` ([`crate::contain`]), as it is.
+//!
+//! A carrier with no closed-form distance and foot (a spline) reads no
+//! run, and the reading holds.
 //!
 //! **A run held, and a run no piece of which places, carry why**, by type
 //! ([`MeetFault`]): a surface or a band the reading is not built for is a
@@ -89,7 +100,7 @@ use geom_core::{Band, Decide, Margin, Sign};
 
 use super::BooleanError;
 use super::carrier_touch::{Piece, Visit};
-use super::face_reading::{MedialDistance, distance};
+use super::face_reading::{MedialDistance, foot};
 use crate::body::Body;
 use crate::contain::{CurvedPlacement, FaceContainment};
 use crate::entity::FaceKey;
@@ -468,7 +479,7 @@ fn run_side<T: geom_brep::ScalarLanes>(
     let run = proved_order(run, |p| -(p.1 - p.0).abs());
     let mut kept = Evidence::default();
     for (a, b) in run.into_iter().take(PLACEMENT_TRIES) {
-        let Some((_, foot, _)) = distance(surface, carrier.eval(geom::mid_param(a, b))) else {
+        let Some((_, foot, _)) = foot(surface, carrier.eval(geom::mid_param(a, b))) else {
             kept.keep(Refusal::Limit, NO_NEAREST_POINT);
             continue;
         };

@@ -1139,6 +1139,7 @@ fn side_read<T: geom_core::Decide>(
     use crate::boolean::reduce::Placed;
     match got {
         Ok(FaceCrossings::Met { meetings, .. }) => match &meetings[..] {
+            [FaceMeeting::End] => "end".to_owned(),
             [FaceMeeting::Inside { p, placed, .. }] => match placed {
                 Placed::At(FaceContainment::OnEdge(_), _) => {
                     at_edge(*p);
@@ -2294,8 +2295,7 @@ fn past_the_cone_cap(over: f64) -> (Body<f64>, FaceKey, Point3<f64>, Vec3<f64>) 
 }
 
 /// **On a cone too**: a line leaving a cone cap across its rim at a sine of
-/// `10⁻²` reads as the table above says. A cone's distance is its elevation,
-/// which no end rule reads (`carrier_distance::height`).
+/// `10⁻²` reads as the table above says. A cone's distance is its elevation.
 ///
 /// Mutant: the cone read with no distance, red inside the zero band.
 #[test]
@@ -2314,18 +2314,74 @@ fn a_crossing_of_a_cone_is_read_against_its_rim_by_how_near_its_curve_passes() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// **A meeting at the span's own end is not the crossing's**: the line of
-/// the row above, ending on the rim, half a zero band off the cone. A cone's
-/// end rule reads chords alone, so the crossing, some fifty zero
-/// bands from that end, is strictly inside the span; the rim is the end
-/// vertex's, and the crossing reads `In` at its own point.
+/// How the crossing of a line reads that ends half a zero band off the face's
+/// carrier after crossing it at a sine of `10⁻²`, some fifty zero bands before: the
+/// line heads along `up`, past the face's boundary at `rim`, whose normal is
+/// `out`, and ends `beyond` zero bands past it.
+fn ending_past_the_rim(
+    (y, face): (&Body<f64>, FaceKey),
+    (rim, up, out): (Point3<f64>, Vec3<f64>, Vec3<f64>),
+    beyond: f64,
+) -> String {
+    let end = rim + up * (beyond * band().zero()) + out * (0.5 * band().zero());
+    let line = Curve3::line(end, geom::stated_direction((up + out * 1e-2).normalize()));
+    one_side((y, face), &line, (-0.1, 0.0), |_| ())
+}
+
+/// **A crossing whose run joins it to the span's end is that end's meeting,
+/// on a plane, a cylinder and a cone alike** (C5's end rule), and is read
+/// through the trim along its run:
 ///
-/// Mutant: the pass's meetings at an end taken, red.
+/// - the end 150 zero bands short of the boundary, on it, or 150 past it: the
+///   end vertex's;
+/// - the end 25 zero bands past it, so that the boundary lies between the end
+///   and a root on the face: refused, as the boundary's meeting on a run is
+///   not placed (`super::RUN_PAST_THE_BOUNDARY`).
+///
+/// On the cone, the same line over the mirror nappe, which the face does not
+/// hold, is the end vertex's at every place.
+///
+/// Mutant: a cone given no reach over the run, red at every place.
 #[test]
-fn a_meeting_at_the_spans_end_is_not_the_crossings() {
-    let (y, face, rim, d) = past_the_cone_cap(0.5);
-    let line = Curve3::line(rim, geom::stated_direction(d));
-    assert_eq!(one_side((&y, face), &line, (-0.1, 0.0), |_| ()), "in");
+fn a_crossing_joined_to_the_spans_end_reads_alike_on_every_carrier() {
+    let brick = crate::test_support::brick((-1.0, 0.0), (0.0, 1.0), (-1.0, 1.0), tol());
+    let low = low_y_face(&brick);
+    let mut wall = Body::new();
+    let sheet = cyl_wall_sheet(
+        &mut wall,
+        CylFrame::canonical(1.0),
+        (0.1, 1.3),
+        (0.0, 1.0),
+        tol(),
+    );
+    set_sheet_sense(&mut wall, sheet, geom_brep::FaceSense::ALONG, tol());
+    let (cap, cone) = cone_cap(core::f64::consts::FRAC_PI_4, 1.0, tol());
+    let round = Vec3::new(0.7f64.cos(), 0.7f64.sin(), 0.0);
+    let (rim, z) = (Point3::origin() + round + Vec3::unit_z(), Vec3::unit_z());
+    let h = core::f64::consts::FRAC_1_SQRT_2;
+    let (up, out) = ((round + z) * h, (round - z) * h);
+    let level = (Point3::origin(), Vec3::unit_x(), -Vec3::unit_y());
+    let past = super::RUN_PAST_THE_BOUNDARY;
+    let mut wrong = Vec::new();
+    for (beyond, want) in [(-150.0, "end"), (0.0, "end"), (25.0, past), (150.0, "end")] {
+        for (name, face, at, want) in [
+            ("the plane", (&brick, low), level, want),
+            ("the cylinder", (&wall, sheet), (rim, z, round), want),
+            ("the cone", (&cap, cone), (rim, up, out), want),
+            (
+                "the mirror nappe",
+                (&cap, cone),
+                (Point3::origin() - (rim - Point3::origin()), -up, -out),
+                "end",
+            ),
+        ] {
+            let got = ending_past_the_rim(face, at, beyond);
+            if !(got == want || want == past && got.contains(past)) {
+                wrong.push(format!("{name}, {beyond}: {got}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// **Nor is an end the search beside an unread edge comes to**: a line
@@ -2336,8 +2392,8 @@ fn a_meeting_at_the_spans_end_is_not_the_crossings() {
 /// reads on the first edge and splits nothing.
 ///
 /// The end rule gives this crossing to the end on a plane. The row hands the
-/// reading the crossing as strictly inside the span, as a surface whose end
-/// rule reads chords alone does.
+/// reading the crossing as strictly inside the span, as a carrier whose run
+/// is not read does (a spline).
 ///
 /// Mutant: a point the search finds at an end taken, red (`edge`).
 #[test]

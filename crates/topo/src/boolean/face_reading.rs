@@ -54,7 +54,9 @@ use geom_core::interval::certified_hi;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distance, reach};
+pub(super) use geom_brep::curve_face::carrier_distance::{
+    MedialDistance, distance, foot, reach, reach_over,
+};
 
 use super::BooleanDecision;
 use super::BooleanError;
@@ -940,7 +942,8 @@ pub(super) const RUN_BOX_APART: &str = "bool_touch_run_box_apart";
 /// holds every point of the run or none, so the span's end and the root
 /// the run joins to it stand on one side of the trim, and the end
 /// vertex's own placement reads both. `false` on a carrier with no
-/// distance and foot here.
+/// distance and foot here, and where the ball is not decided inside the
+/// carrier's reach over the run ([`reach_over`]), as beside a cone's apex.
 ///
 /// # Errors
 ///
@@ -968,10 +971,10 @@ fn run_clear_of_boundary<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (surface, carrier) = (surface.value_view(), carrier.value_view());
-    let Some(rho) = reach(&surface) else {
+    let Some(rho) = reach_over(&surface, &carrier, (lo, hi), band) else {
         return Ok(false);
     };
-    let Some((dist, foot, _)) = distance(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
+    let Some((dist, foot, _)) = foot(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
         return Ok(false);
     };
     let speed = geom::carrier_speed::speed_range(&carrier).1;
