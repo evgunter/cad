@@ -9231,8 +9231,8 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                         out.apart.extend([(fa, fb), (fb, fa)]);
                         return CandidateRead::Clear;
                     }
-                    // discard: not-a-search — the detector's posture: a pair whose interiors do not
-                    // decide is neither overlap nor apart, and the census reports what decided.
+                    // The detector's posture: a pair whose interiors do not decide is neither
+                    // overlap nor apart, and the census reports what decided.
                     Err(_) => return CandidateRead::Unread,
                 }
                 CandidateRead::Stands
