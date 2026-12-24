@@ -583,7 +583,9 @@ fn a_flat_cap_tangent_to_a_wall_touches_at_every_op() {
 /// Past it the rim clears the wall: each difference returns its operand,
 /// the common part is empty, and the union answers as the unbored boss's
 /// does. At `s = 0` the rim is tangent to the line in the cap and meets
-/// it at one point, read there.
+/// it at one point, read there, and leaves the wall to fourth order, so
+/// the union refuses at the result gate on the rim's own `κ_rel`
+/// (`work/reachhold/a-rim-tangent-to-a-tangent-line-refuses-in-band.md`).
 #[test]
 fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
     let band = geom_core::Band::linear(tol()).unwrap();
@@ -618,6 +620,20 @@ fn a_bore_rim_beside_the_glued_line_refuses_within_the_strip() {
                 assert!(
                     matches!(got, Ok(BooleanResult::Empty)),
                     "{label}: empty, got {:?}",
+                    got.map(|_| ())
+                );
+                continue;
+            }
+            if op.contains('∪') && s == 0.0 {
+                assert!(
+                    matches!(
+                        &got,
+                        Err(topo::BooleanError::Escalated {
+                            decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
+                            diag,
+                        }) if diag.predicate == Some(topo::PointTouchRead::KappaOnLine.erased())
+                    ),
+                    "{label}: the rim's κ_rel in band, got {:?}",
                     got.map(|_| ())
                 );
                 continue;

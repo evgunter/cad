@@ -24,7 +24,10 @@ clearly positive. The record is true, and nothing at second order shows
 it. The same holds of a straight edge that crosses the ruling so nearly
 along it that it never leaves the band of the wall.
 
-The pin is `an_edge_that_leaves_the_face_past_second_order_is_left_in_band`
+The union's pin is `a_bore_rim_beside_the_glued_line_refuses_within_the_strip`
+at `s = 0`, in
+`sweep/tests/a_touch_on_a_glued_tangent_line_reads_the_glues_decision.rs`.
+The records' is `an_edge_that_leaves_the_face_past_second_order_is_left_in_band`
 in `sweep/tests/a_touch_beside_its_face_record_is_confirmed_on_the_line.rs`.
 
 ## Owed

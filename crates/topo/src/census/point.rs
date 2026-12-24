@@ -207,16 +207,13 @@ pub(crate) fn plane_foot<T: Real>(
 /// degenerate residue, which escalates (`[topology.tiers]`'s classes),
 /// since a touch the sagitta cannot tell from a crossing is neither.
 fn separates<T: Decide>(
+    read: PointTouchRead,
     kappa: T,
     arm: geom_core::Lever<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<bool> {
-    match geom_core::k_stats::decide_nonzero(
-        PointTouchRead::Kappa,
-        Margin::sagitta(kappa, arm),
-        band,
-    ) {
+    match geom_core::k_stats::decide_nonzero(read, Margin::sagitta(kappa, arm), band) {
         Ok(sign) => Some(sign == geom_core::NonzeroSign::Positive),
         Err(cause) => {
             errors.push(ValidationError::CensusEscalated {
@@ -237,7 +234,9 @@ fn nondegenerate<T: Decide>(
     errors: &mut Vec<ValidationError>,
 ) -> Option<Touch<T>> {
     match touch {
-        Touch::At(_) if !separates(kappa, arm, band, errors)? => Some(Touch::Apart),
+        Touch::At(_) if !separates(PointTouchRead::Kappa, kappa, arm, band, errors)? => {
+            Some(Touch::Apart)
+        }
         touch => Some(touch),
     }
 }
@@ -608,13 +607,7 @@ fn leaves<T: geom_brep::ScalarLanes>(
     let arm = geom_brep::within_carrier_bend(extent, carrier, t)
         .min(geom_brep::curvature_lever_arm(surface, p));
     let kappa = geom_brep::curve_touch_kappa(surface, carrier, t).abs();
-    decided_as(
-        PointTouchRead::KappaOnLine,
-        Margin::sagitta(kappa, arm),
-        band,
-        errors,
-    )
-    .map(|sign| sign == Sign::Positive)
+    separates(PointTouchRead::KappaOnLine, kappa, arm, band, errors)
 }
 
 /// **A curved edge lying on a face's carrier, read in the carrier for a

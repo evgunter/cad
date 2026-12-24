@@ -163,10 +163,10 @@ fn the_record_of_an_edge_that_meets_the_line_in_the_face_is_confirmed() {
 /// **An edge that leaves the face more slowly than to second order is
 /// left in band**, though it meets the line in the face: `κ_rel` is the
 /// edge's own (C3). The rim of a bore is tangent to the ruling, so it
-/// leaves the wall to fourth order, and its union refuses. A straight
+/// leaves the wall to fourth order. A straight
 /// edge crosses the ruling so nearly along it that it stays in the band
 /// of the wall from end to end; crossing it at a tenth it is confirmed.
-/// The bore's union is right, and is owed
+/// The bore's union is right, and refuses
 /// (`work/reachhold/a-rim-tangent-to-a-tangent-line-refuses-in-band.md`).
 ///
 /// Mutant: the edge's `κ_rel` not asked, red: both finish.
@@ -176,21 +176,6 @@ fn an_edge_that_leaves_the_face_past_second_order_is_left_in_band() {
     let at = (Point3::new(1.0, 0.0, 0.5), q.wall);
     let got = gate("the bore", &q, Some((q.wall, q.cap)), at);
     assert_eq!(got, Gate::InBand, "the bore's rim");
-    let bore = circle((0.1, 0.0), 0.1, PI / 2.0);
-    let (disc, bored) = (done(disc(1.0)), done(boss(vec![rim(0.0), bore], 1.0)));
-    for (a, b) in [(&disc, &bored), (&bored, &disc)] {
-        let got = topo::union(a, b, tol());
-        assert!(
-            matches!(
-                got,
-                Err(topo::BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
-                    ..
-                })
-            ),
-            "the bored boss on the disc: {got:?}"
-        );
-    }
     let shallow = Band::linear(tol()).unwrap().zero().sqrt();
     for (slant, want) in [(0.1, Gate::Finishes), (shallow, Gate::InBand)] {
         let corners = [
@@ -200,7 +185,7 @@ fn an_edge_that_leaves_the_face_past_second_order_is_left_in_band() {
             (0.3 * slant, 0.3),
         ];
         let four = profile::test_support::bulge_loop(sweep::test_support::corners(&corners));
-        let mut body = self::disc(1.0);
+        let mut body = disc(1.0);
         let host = body.solids().next().unwrap().0;
         let piece = topo::graft_disjoint(&mut body, &boss(vec![four], 1.0)).unwrap();
         let p = Pose {
@@ -322,7 +307,7 @@ fn a_meeting_the_faces_trim_leaves_out_is_not_a_touch() {
         sweep: 2.0 * PI,
     };
     let start = Point2::new(0.3, 0.0);
-    let whole = profile::RawLoop::new([(start, profile::Segment::Arc(turn))]);
+    let whole: ProfileLoop<f64> = profile::RawLoop::new([(start, profile::Segment::Arc(turn))]);
     let p = pose(&disc(0.7), &boss(vec![whole.clone()], 1.0), 1.0);
     let got = alone(&p, Point3::new(1.0, -0.3, 0.5));
     assert_eq!(
