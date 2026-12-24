@@ -17,15 +17,30 @@ use sweep::{ExtrudeSide, Extrusion, extrude};
 
 use crate::revolve_common::{axis_y, validated};
 
-/// The rod of `the_door_reads_seam_regions_as_tier_3_does.rs`.
+/// The unit ball about the origin.
+fn unit_ball(tol: Tol) -> topo::AtRestBody<f64> {
+    let (o, z) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    finished("a", ball_poled(1.0, o, z, tol), tol)
+}
+
+/// The rod and the stub of `the_door_reads_seam_regions_as_tier_3_does.rs`.
 fn rod(tol: Tol) -> topo::AtRestBody<f64> {
-    let lp = profile::circle(Point2::new(0.1, 0.0), 0.3, tol).unwrap();
-    let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -2.0));
+    cylinder((0.1, 0.0), 0.3, (-2.0, 4.0), tol)
+}
+
+fn stub(tol: Tol) -> topo::AtRestBody<f64> {
+    cylinder((0.5, 0.2), 0.4, (0.3, 1.7), tol)
+}
+
+/// A cylinder along `z` about `(x, y)`, from `z` up by `depth`.
+fn cylinder((x, y): (f64, f64), r: f64, (z, depth): (f64, f64), tol: Tol) -> topo::AtRestBody<f64> {
+    let lp = profile::circle(Point2::new(x, y), r, tol).unwrap();
+    let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z));
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     let body = extrude(
         &profile,
         Extrusion::Distance {
-            depth: 4.0,
+            depth,
             side: ExtrudeSide::Along,
         },
         tol,
@@ -57,36 +72,44 @@ fn counted(op: impl FnOnce()) -> ((u64, u64), (u64, u64)) {
 ///
 /// **Nor does it bound a certified curve's speed again**: the result's
 /// faces read each of its four spline edges at `Interval` as the one
-/// curve the edge holds, so this thread passes over a net for a certified
-/// speed bound at most four times: the gate's side readings fill what
-/// the volume then reads. Red where a face reads a certified curve of
-/// its own, and where a length bound reads the speed's floor beside it.
+/// curve the edge holds, so this thread passes over a net at a scalar
+/// that proves four times: the gate's side readings fill what the volume
+/// then reads. Red where a face reads a certified curve of its own, where
+/// a length bound reads the speed's floor beside it, and where another
+/// certified reader takes a pass
+/// (`geom::test_support::certified_speed_cuts_by`). A pass on a worker
+/// thread is not counted, nor one at `f64`.
 /// Its components are loops: an open one's chord is held by
 /// `chord_join::wall_ring_rows`.
 #[test]
 fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
     let tol = Tol::witness();
-    let ball = finished(
-        "a",
-        ball_poled(1.0, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), tol),
-        tol,
-    );
-    let rod = rod(tol);
+    let (ball, rod) = (unit_ball(tol), rod(tol));
     let (cuts, (locus, row)) = geom::test_support::certified_speed_cuts_by(|| {
         counted(|| {
             let made = topo::boolean::union(&ball, &rod, tol).expect("the union");
             assert!(made.body().is_some(), "the union is one body");
         })
     });
-    assert!(
-        (1..=4).contains(&cuts),
-        "passes over a net for a certified speed bound: {cuts}"
-    );
+    assert_eq!(cuts, 4, "passes over a net for a certified speed bound");
     assert!(
         locus.0 >= 52 && locus.1 == 0,
         "locus (reads, derivations): {locus:?}"
     );
     assert!(row.0 >= 8, "the gate's row reads: {row:?}");
+}
+
+/// **Nor does the unit ball ∖ the stub bound a certified curve's speed
+/// again**: four spline edges and four passes, counted as above.
+#[test]
+fn the_unit_ball_less_the_stub_bounds_each_certified_curve_once() {
+    let tol = Tol::witness();
+    let (ball, stub) = (unit_ball(tol), stub(tol));
+    let (cuts, ()) = geom::test_support::certified_speed_cuts_by(|| {
+        let made = topo::boolean::subtract(&ball, &stub, tol).expect("the difference");
+        assert!(made.body().is_some(), "the difference is one body");
+    });
+    assert_eq!(cuts, 4, "passes over a net for a certified speed bound");
 }
 
 /// **A chord along an edge reads that edge's proof**: two half-round rods

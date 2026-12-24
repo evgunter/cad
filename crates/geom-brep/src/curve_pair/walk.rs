@@ -189,7 +189,7 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     }
 
     fn hi(&self) -> SupSpeed<T> {
-        self.span.speeds().1
+        self.span.speed_sup()
     }
 
     /// **A bound on the speed over the piece `p`**: on a spline the
@@ -401,7 +401,7 @@ fn near_runs<T: Decide>(
     span.carrier().point_walk(
         q,
         span.params(),
-        span.speeds().1,
+        span.speed_sup(),
         |p| -> PieceStep<core::convert::Infallible> {
             let (floor, ceiling) = (p.gap - p.reach, p.gap + p.reach);
             let clear = surely(PairWalkRead::FootClear, floor, band, Sign::Positive);

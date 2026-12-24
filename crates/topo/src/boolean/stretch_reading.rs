@@ -345,7 +345,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
         };
         let (spans, lone) = (boundary.spans(), boundary.lone_points());
         let located = geom_brep::curve_face::located_stretched(span, &spans, &lone, band);
-        let speed = span.speeds().1.get();
+        let speed = span.speed_sup().get();
         if let Some(u) = located.undecided_over(window, speed, band) {
             return match u.why {
                 BoundaryRefusal::Met(MeetKind::Fault { what }) => {

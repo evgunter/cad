@@ -208,8 +208,9 @@ struct AccelSpans<T> {
 /// `tests/curves/piece_coverage_meter.rs` that every piece is read.
 const SPEED_PIECE_SPLITS: usize = 32;
 
-/// **What a curve remembers of its own readings**, each filled on its
-/// first read outside a symbolic session ([`session_memo`]).
+/// **What a curve remembers of itself**: its rate meters, its rounding
+/// scale, and its two images at another scalar, each filled on its first
+/// read outside a symbolic session ([`session_memo`]).
 struct Memo<T: Real> {
     /// `speed_lower_bound`.
     speed: OnceLock<geom_core::InfSpeed<T>>,
@@ -282,8 +283,10 @@ type EndKey = (u64, u64, bool);
 
 /// **How many times this thread has cut a curve into its speed pieces**,
 /// a pass over the whole net each: a reader that must not bound one
-/// curve's speed twice is pinned by the count and not by a clock. Test
-/// builds only.
+/// curve's speed twice is pinned by the count and not by a clock. Every
+/// pass counts: a whole-curve bound's first read, and each ask of
+/// `length_upper_bound` and `span_speed_upper_bounds`, which no curve
+/// holds. Built for this crate's tests and under `test-support`.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) mod speed_cuts {
     use std::cell::Cell;
