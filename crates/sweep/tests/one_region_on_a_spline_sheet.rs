@@ -73,7 +73,9 @@ fn sheeted(mut body: Body<f64>) -> Body<f64> {
         })
         .collect();
     assert_eq!(charts.len(), 2, "a top and a bottom");
-    let specs = body.carried_redescriptions(&charts).unwrap();
+    let specs = topo::construction::Redescription::keeping_curves(
+        body.carried_redescriptions(&charts).unwrap(),
+    );
     body.set_face_surfaces_describing(charts, &specs, tol())
         .unwrap();
     body
