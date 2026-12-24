@@ -2523,12 +2523,15 @@ fn stepped_plate_and(
 /// Each split parent's wall sets, as [`splits`] reads them.
 type Splits = BTreeMap<String, Vec<Vec<String>>>;
 
+/// A node's [`Splits`], or why it refuses.
+type SplitsRead = Result<Splits, Box<NodeErrorKind>>;
+
 /// `node`'s split parents' wall sets, or why it refuses.
 fn read_splits(
     doc: &ProfileDoc,
     node: RecipeNodeId,
     labels: &BTreeMap<RecipeNodeId, &str>,
-) -> Result<Splits, Box<NodeErrorKind>> {
+) -> SplitsRead {
     let ev = run(doc);
     match failure(&ev, node) {
         None => Ok(splits(&ev, doc, node, labels)),
@@ -2542,7 +2545,7 @@ fn splits_by_order(
     doc: &ProfileDoc,
     ids: &[RecipeNodeId],
     labels: &BTreeMap<RecipeNodeId, &str>,
-) -> Vec<(Vec<usize>, Result<Splits, Box<NodeErrorKind>>)> {
+) -> Vec<(Vec<usize>, SplitsRead)> {
     permutations(&(0..ids.len()).collect::<Vec<_>>())
         .into_iter()
         .map(|order| {
@@ -2576,7 +2579,7 @@ fn right_in_every_order(
 /// agree.
 fn assert_right(
     label: &str,
-    read: &[(Vec<usize>, Result<Splits, Box<NodeErrorKind>>)],
+    read: &[(Vec<usize>, SplitsRead)],
     right: &[(&str, Vec<Vec<String>>)],
 ) {
     let right: Splits = right
