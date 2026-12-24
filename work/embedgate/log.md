@@ -2261,3 +2261,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 13:59Z **PR 10466: hosted run passes all 9,396 tests, not merged:** two of its own new rows are over the 0.25 s bar (0.349 and 0.267 s). The lane trims them, merges main in and pushes once. **The vertex tied inside an edge** is written (42d08faf9a, gate); its boss tests run with 10468 and 10640 merged locally.
 
 2026-12-24 14:02Z **The strip pencil's 1e-6 stop is the node, not the kept length:** cells 12 µm wide beside a node the cap cut off, with one arc shared, whose plane reads both faces on the same side. The draft goes out for what it does, that refusal pinned as `Budget(Pairs)` and the cell a P2 row; whether 1.37e-12 ends is owed before it freezes. **PR 10399's ten points are done**, sets running.
+
+2026-12-24 14:05Z **PR 10284 with the gate's tip:** the embedding, clearance, horn and tie rows of topo pass, 1,495 of 1,495. The run was stopped at its two-hour limit as sweep began; sweep's fast set runs again alone. **PR 10210's side checks are clean:** 240 asks of eight revolved bodies identical to main, and its six topo reds at 1e-12 are the nightly's.
