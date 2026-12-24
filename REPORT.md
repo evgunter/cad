@@ -62,7 +62,7 @@ Each refusal has two verdicts, the first "a face's boundary could not be mapped 
 
 **m8. The limits are not where a caller meets them.** BY-INSPECTION. `screw_sweep`'s doc (`screw.rs:673`) says "any positive number" of turns. The limit is about 680: `MOST_SPANS` is private and the number is in the PR body only. That the body starts at the axis' origin is in the module's docs and in none of `screw_sweep`, `turns` or `ScrewSection`.
 
-**m9. Sixteen of 38 mutants survive the screw tests**, among them the mirrored climb and the guard itself. See claim 9.
+**m9. Sixteen of 39 mutants survive the screw tests**, among them the mirrored climb and the guard itself. See claim 9.
 
 ### NOTE
 
@@ -82,7 +82,7 @@ Each refusal has two verdicts, the first "a face's boundary could not be mapped 
 6. **Other verbs are safe: HELD, with false words.** Split, booleans, fillet, chamfer and shell answer or refuse typed. No panic and no wrong body. Turned, mirrored across and mirrored along the axis: description and fit agree to 5.7e-11 m, the hand flips under mirrors, volumes agree. Exceptions: m2, m3. Copy-out not run.
 7. **The two side fixes: HELD by reading.** `mint.rs` offers the same candidates in the same order, lazily. `side_reader.rs` makes the normal unit, and I found no other production caller that passes an un-normalised one. I did not compare lofts with the merge base. No screw test fails without the `side_reader` fix; one takes about three minutes instead of seconds.
 8. **The interface suits its next users: PARTLY.** The spring is short and right. Tap and die refuse typed, which the README discloses. The three stances are clear. The limits are not stated where they bite (m8).
-9. **The tests can fail: PARTLY.** 38 mutants against the suite (12 of its 15 tests; the three start-angle ones skipped) and geom's 7 `screw_fit` tests. 22 killed, 16 survived. I did not run topo's, mesh's or step-export's own suites on them; no other test file sweeps a screw except the ellipse-refusal one.
+9. **The tests can fail: PARTLY.** 39 mutants against the suite (12 of its 15 tests; the three start-angle ones skipped) and geom's 7 `screw_fit` tests. 23 killed, 16 survived. I did not run topo's, mesh's or step-export's own suites on them; no other test file sweeps a screw except the ellipse-refusal one.
 
    | Survivor | Reading |
    |---|---|
@@ -138,7 +138,7 @@ Release builds, on 4 cores. All bodies at ε 1e-9 unless a line says otherwise.
 - Volumes: 250 random sections drawn at three ε, 238 built, 12 refused by the profile.
 - Turn gaps at three ε; slots; cusps and lunes; axes 0 to 1e6 m out; moves and mirrors; tall sections; wide `Interval` climbs; tap, die and spring programs.
 - Verbs, STEP round trips at 1.4, 2 and 3 turns, and stage times over 1 to 160 turns.
-- 38 mutants, and the unmutated suite once: 15 of 15, with geom's 7 of 7.
+- 39 mutants, and the unmutated suite once: 15 of 15, with geom's 7 of 7.
 
 Not run: the existing suites beyond those, which are the gate's; copy-out; lofts against the merge base; `Sym` and duals beyond the suite; volume containment over wide intervals; the `probe` arm; clippy and the doc gates; topo's, mesh's and step-export's suites under the mutants.
 
