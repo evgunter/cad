@@ -2,8 +2,9 @@
 id: injective-folds-a-faces-in-chart-normal-through-a-sign-four-ways
 kind: issue
 title: injective.rs spells 'the face lies left of the traversal about the outward normal' four ways, two folding a ±1 into an in-face normal
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -62,3 +63,7 @@ done in PR 7071:
   on its held axis) and `left_is_above` (a graph's side as a boolean).
 - **The census:** its four `injective.rs` entries are struck, and it now also keys
   on `interior_is_left`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+By PR 7071, as the section above says. Checked: `left_turn` is the one turn in `crates/topo/src/injective.rs`, and no `if b.sense { 1.0 }` fold is left there.
