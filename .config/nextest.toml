@@ -2921,7 +2921,7 @@ failure-output = "immediate-final"
 # a traced wall that a variable may lean asked of the coincidence door, and the
 # slides typed on their rows (cloud box, opt 1, beside others):
 #   2.1 s    sweep::all a_slid_extrude_is_its_prism::a_zero_slide_is_the_depth
-#   20 s     editor-core::all a_leaning_extrude::a_wall_that_may_lean_is_not_tangent_by_construction
+#   32 s     editor-core::all a_leaning_extrude::a_wall_that_may_lean_is_not_tangent_by_construction
 #   1.3 s    viewer::all leaning_extrude::driven::a_slide_typed_in_its_row_leans_the_extrude
 default-filter = """
 not (
