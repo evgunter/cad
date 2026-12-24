@@ -788,7 +788,7 @@ mod tests {
             },
             verdict: cases[0].0,
         }
-        .to_string();
+        .render(geom_brep::recourse::Reading::AtRest);
         assert_eq!(
             text,
             format!(
