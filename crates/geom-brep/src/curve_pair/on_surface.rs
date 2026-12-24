@@ -60,17 +60,30 @@ use crate::curve_pair::SpanEnd;
 
 use crate::keys::SurfaceKey;
 
-/// The row a leg's nearer extreme is read clear of an edge's plane on
-/// ([`OnSurface::stand`]).
-const LEG_CLEAR: &str = "on_surface_leg_clear_of_plane";
-
-/// The row a meeting's distance from an edge's end is read on, less what
-/// its reach can turn the edge's parameter ([`OnSurface::place`]).
-const END_CLEAR: &str = "on_surface_end_clear_of_reach";
-
-/// The row the surface an edge is read across along a parallel is picked on
-/// ([`SurfaceCurve::square`]).
-const SQUARE_ARM: &str = "on_surface_square_arm";
+geom_core::decisions! {
+    /// What two curves on one surface read of it.
+    pub enum OnSurfaceRead {
+        /// A circle has a radius to frame it by.
+        CircleFrame,
+        /// A parallel stands off the apex.
+        ParallelRadius,
+        /// Two points and the centre span a plane.
+        GreatCirclePlane,
+        /// A leg's nearer extreme is clear of an edge's plane.
+        ///
+        /// Read by [`OnSurface::stand`].
+        LegClear,
+        /// A meeting is clear of an edge's end.
+        ///
+        /// Its distance from the end, less what its reach can turn the
+        /// edge's parameter ([`OnSurface::place`]).
+        EndClear,
+        /// Which surface an edge is read across along a parallel.
+        ///
+        /// Picked by [`SurfaceCurve::square`].
+        SquareArm,
+    }
+}
 
 /// **A parallel's own plane stands for the surface's normals along it where
 /// they climb out of it by no more than one in this many**
@@ -177,11 +190,11 @@ impl<T: Decide> Section<T> {
     /// On a section read through a chart ([`Self::HalfPlane`],
     /// [`Self::TubeSide`], [`Self::Nappe`]): its curve's
     /// ([`SurfaceCurve::section_of`]).
-    fn of_its_own(
+    fn of_its_own<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
         reach: Option<T>,
-        row: &'static str,
+        row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
@@ -540,16 +553,16 @@ pub enum FamilyRefusal {
     NoSuchFamily(NoSuchFamily),
     /// The circle through the point is decided a point: the point stands
     /// on the circle's axis (a cone's apex, a sphere's pole on its own
-    /// axis), so it has no seam (`on_surface_circle_frame`, decided zero),
+    /// axis), so it has no seam (`OnSurfaceRead::CircleFrame`, decided zero),
     /// or a spindle sheet's parallel radius `R + r·cos v` is decided zero,
-    /// at the sheet's apex (`on_surface_parallel_radius`).
+    /// at the sheet's apex (`OnSurfaceRead::ParallelRadius`).
     PointCircle {
         /// The family asked for.
         family: &'static str,
     },
     /// Whether the point stands off the circle's axis the band left
-    /// undecided (`on_surface_circle_frame` or
-    /// `on_surface_parallel_radius`, in band).
+    /// undecided (`OnSurfaceRead::CircleFrame` or
+    /// `OnSurfaceRead::ParallelRadius`, in band).
     Escalated {
         /// The family asked for.
         family: &'static str,
@@ -606,7 +619,7 @@ impl<T: Decide> SurfaceCurve<T> {
     /// The circle of the family about `center` in the plane of `normal`,
     /// its seam toward `start`. Its frame is minted decided
     /// ([`RigidMotion::from_axis_and_reference`] at the least band, under
-    /// `on_surface_circle_frame`), the seam read from `start − center`
+    /// `OnSurfaceRead::CircleFrame`), the seam read from `start − center`
     /// itself, so a seam whose squared length the format holds decides,
     /// down to about `1e-154`: shorter, its square underflows and it reads
     /// as a point. Where `start` stands on the axis through `center` (a
@@ -629,8 +642,8 @@ impl<T: Decide> SurfaceCurve<T> {
     /// whose radius the format cannot hold refuses at its size rather than
     /// at its seam's length.
     #[allow(clippy::too_many_arguments)] // the chart, the family, the circle and its section
-    fn circle(
-        name: &'static str,
+    fn circle<N: geom_core::decision::Names>(
+        name: N,
         chart: Placed<T>,
         family: Family<T>,
         (center, normal): (Point3<T>, Vec3<T>),
@@ -638,6 +651,7 @@ impl<T: Decide> SurfaceCurve<T> {
         start: Point3<T>,
         section: Section<T>,
     ) -> Result<Self, FamilyRefusal> {
+        let name = name.predicate().name();
         let radius = geom_core::Size::new(radius).map_err(|refusal| match refusal {
             geom_core::SizeRefusal::Zero { .. } => FamilyRefusal::PointCircle { family: name },
             refusal => FamilyRefusal::Size {
@@ -649,7 +663,7 @@ impl<T: Decide> SurfaceCurve<T> {
             center,
             normal,
             start - center,
-            "on_surface_circle_frame",
+            OnSurfaceRead::CircleFrame.key(),
             Band::least(),
         )
         .map_err(|refused| {
@@ -729,14 +743,14 @@ impl<T: Decide> SurfaceCurve<T> {
                 // decided there before the mint, over the larger of the two
                 // terms that formed it, which is `r` (a sheet holds
                 // `|R| ≤ r`) and which no sum overflows
-                // (`on_surface_parallel_radius`, at the rounding a sum
+                // (`OnSurfaceRead::ParallelRadius`, at the rounding a sum
                 // carries): in the band it is the apex's point circle,
                 // unsettled it escalates, and only a radius decided past it
                 // reaches the mint.
                 let rho = major + minor * cos;
                 if matches!(chart.arm(), ChartArm::Spindle { .. }) {
                     match geom_core::k_stats::decide(
-                        "on_surface_parallel_radius",
+                        OnSurfaceRead::ParallelRadius,
                         Margin::over_lever(rho, minor),
                         Band::rounding(),
                     ) {
@@ -747,7 +761,7 @@ impl<T: Decide> SurfaceCurve<T> {
                         Err(diag) => {
                             return Err(FamilyRefusal::Escalated {
                                 family: "parallel",
-                                diag,
+                                diag: diag.erased(),
                             });
                         }
                     }
@@ -1018,7 +1032,7 @@ impl<T: Decide> SurfaceCurve<T> {
         // `t`, whatever `t`'s tilt off the tangent plane. A `t` along the
         // radius spans no plane: the tangent's sine off the radius,
         // `|ŵ × t| / |t|`, is decided against the rounding a computed
-        // cross product carries (`on_surface_great_circle_plane`), so a
+        // cross product carries (`OnSurfaceRead::GreatCirclePlane`), so a
         // normal of rounding alone refuses as no frame rather than naming
         // a plane of noise.
         let normal = (w.normalize()).cross(t);
@@ -1030,7 +1044,7 @@ impl<T: Decide> SurfaceCurve<T> {
             },
         };
         match geom_core::k_stats::decide(
-            "on_surface_great_circle_plane",
+            OnSurfaceRead::GreatCirclePlane,
             Margin::of(normal.norm() / t.norm()),
             Band::rounding(),
         ) {
@@ -1041,7 +1055,7 @@ impl<T: Decide> SurfaceCurve<T> {
             Err(diag) => {
                 return Err(FamilyRefusal::Escalated {
                     family: "great circle",
-                    diag,
+                    diag: diag.erased(),
                 });
             }
         }
@@ -1208,7 +1222,12 @@ impl<T: Decide> SurfaceCurve<T> {
         // At a tie `|rise|` is comparable with `|run|`, so far from zero: the
         // sphere holds.
         let most = rise.abs() * T::lit(LEVEL);
-        if choose(SQUARE_ARM, Margin::sign_of(run.abs() - most), "F60") == Pick::Positive {
+        if choose(
+            OnSurfaceRead::SquareArm,
+            Margin::sign_of(run.abs() - most),
+            "F60",
+        ) == Pick::Positive
+        {
             return Ok(Square {
                 left: Some(Left {
                     rise: rise.abs(),
@@ -1266,11 +1285,11 @@ impl<T: Decide> SurfaceCurve<T> {
     /// # Errors
     ///
     /// [`Unreached`]: a reading in band, or the straddle.
-    pub fn section_of(
+    pub fn section_of<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
         reach: Option<T>,
-        row: &'static str,
+        row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
         self.section_side_as(self.section, y, reach, row, band)
@@ -1284,12 +1303,12 @@ impl<T: Decide> SurfaceCurve<T> {
     /// # Errors
     ///
     /// As [`Self::section_of`]'s.
-    pub fn section_side_as(
+    pub fn section_side_as<N: geom_core::decision::Names>(
         &self,
         section: Section<T>,
         y: Point3<T>,
         reach: Option<T>,
-        row: &'static str,
+        row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
@@ -1870,9 +1889,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         // plane.
         let depth = hi.min(T::zero() - lo);
         let misses = Sign::Negative
-            == decide(LEG_CLEAR, Margin::of(depth), band).map_err(MeetRefusal::Grazes)?;
+            == decide(OnSurfaceRead::LegClear, Margin::of(depth), band)
+                .map_err(|e| MeetRefusal::Grazes(e.erased()))?;
         let past = if misses { T::zero() - depth } else { depth } - off;
-        decide_positive(LEG_CLEAR, Margin::of(past), band).map_err(MeetRefusal::Grazes)?;
+        decide_positive(OnSurfaceRead::LegClear, Margin::of(past), band)
+            .map_err(|e| MeetRefusal::Grazes(e.erased()))?;
         if misses {
             return Ok(None);
         }
@@ -1948,11 +1969,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// # Errors
     ///
     /// [`MeetRefusal`], as its variants say.
-    pub fn meet(
+    pub fn meet<N: geom_core::decision::Names>(
         &self,
         curve: &SurfaceCurve<T>,
         span: impl FnOnce() -> ((T, T), bool),
-        row: &'static str,
+        row: N,
         band: Band,
     ) -> Result<Met<T>, MeetRefusal<T>>
     where
@@ -2164,8 +2185,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 d.min((turn - d).abs())
             };
             let clear = round(t0).min(round(t1)) - T::pi() * reach / arm.get();
-            decide_positive(END_CLEAR, Margin::metered_sup(clear, sup), band)
-                .map_err(MeetRefusal::Place)?;
+            decide_positive(
+                OnSurfaceRead::EndClear,
+                Margin::metered_sup(clear, sup),
+                band,
+            )
+            .map_err(|e| MeetRefusal::Place(e.erased()))?;
         }
         Ok(at)
     }
@@ -2293,7 +2318,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some("on_surface_circle_frame")),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::CircleFrame.key())),
             other => panic!(
                 "a parallel straddling the apex escalates: {:?}",
                 other.map(|c| c.carrier())
@@ -2411,7 +2436,7 @@ mod tests {
     }
 
     /// **A sheet's parallel at its apex is decided before its mint**
-    /// (`on_surface_parallel_radius`): `R + r·cos v` reads rounding of
+    /// (`OnSurfaceRead::ParallelRadius`): `R + r·cos v` reads rounding of
     /// either sign there, `−2.2e-16` on the spindle `(0.5, 1)` at
     /// `v = acos(−1/2)`, where the mint alone refused it as a negative
     /// size. In the band it is the apex's point circle, on a spindle and
@@ -2443,7 +2468,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some("on_surface_parallel_radius")),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::ParallelRadius.key())),
             _ => panic!(
                 "a lemon's parallel between the band's ends escalates: {}",
                 told(&open)
@@ -2513,7 +2538,8 @@ mod tests {
     /// from its centre: zero on the edge, `1e-4` wide, in band.
     #[test]
     fn a_ring_meridians_side_is_decided_over_a_box() {
-        use geom_core::{Bounds, Interval, k_stats};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, k_stats};
         let boxed = |x: f64| {
             if x == 1.5 {
                 Interval::from_bounds(x - 1e-4, x + 1e-4)
