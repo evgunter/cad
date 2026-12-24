@@ -9255,41 +9255,72 @@ fn the_plate_built_far_off_the_origin_is_told_a_finding_at_interval() {
 }
 
 /// **A refusal for a budget names the two faces it was made on, and
-/// ends the ask**, on the plate above at three dials, each read alike
-/// at both scalars:
+/// ends the ask**, on the plate above and, for the first, a round rod,
+/// each read alike at both scalars:
 ///
-/// - no depth: the first touching pair that would split refuses
-///   `Uncertified` across the edge its two faces share;
+/// - no depth, the rod: the first touching pair that would split refuses
+///   `Uncertified` at the departure arm, its two half walls across a seam
+///   they share, the last pair of its level;
+/// - no depth, the plate: its faces are planes bounded by lines, each pair
+///   across an edge certified in the first cell at one's vertices, so the
+///   first to split shares nothing
+///   (the void's wall under the top) and refuses for its depth;
 /// - five cell pairs: the first level does not fit, and the refusal
 ///   names its first pair, the first face's, with the whole level
 ///   abandoned and no pair counted refused, since none was examined;
 /// - two hundred cell pairs: a split is refused at admission.
 ///
-/// The first and third refuse one cell pair and abandon the rest. Red
+/// All but the five-pair ask refuse one cell pair, and the plate's abandon
+/// the rest. Red
 /// where a site keeps its refusal and reads on: the receipt then
 /// refuses more, or abandons nothing.
 #[test]
 fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
     use topo::clearance::{Embedding, EmbeddingReport};
-    fn at<T: Scalar + geom_core::Certifies>() -> [EmbeddingReport; 3] {
+    fn at<T: Scalar + geom_core::Certifies>() -> [EmbeddingReport; 4] {
         let plate = void_touching_plate::<T>().into_body();
         let first = plate.faces().next().unwrap().0;
         let by_kind = plate.faces().count();
 
-        let no_depth = door(&plate, 0, BUDGET);
+        let rod = rod::<T>((0.0, 1.0)).into_body();
+        let no_depth = door(&rod, 0, BUDGET);
         let Embedding::Refused(EngineRefusal::Uncertified {
             a,
             b,
             shared: SharedCell::Edge(_),
-            ..
+            arm: CertificateArm::Departure,
         }) = no_depth.verdict
         else {
             panic!("no depth refuses a touching pair: {:?}", no_depth.verdict)
         };
         assert!(
-            touching_pairs(&plate).contains(&(a.min(b), a.max(b))),
+            touching_pairs(&rod).contains(&(a.min(b), a.max(b))),
             "{a:?} and {b:?} touch"
         );
+
+        let shallow = door(&plate, 0, BUDGET);
+        let Embedding::Refused(EngineRefusal::Budget {
+            stop: CellBudget::Depth { max_cell_depth: 0 },
+            a,
+            b,
+        }) = shallow.verdict
+        else {
+            panic!("no depth refuses the plate for it: {:?}", shallow.verdict)
+        };
+        assert!(
+            !touching_pairs(&plate).contains(&(a.min(b), a.max(b))),
+            "{a:?} and {b:?} share nothing"
+        );
+        for (what, r, last) in [("the rod", &no_depth, true), ("the plate", &shallow, false)] {
+            let r = r.receipt;
+            assert_eq!((r.refused, r.splits), (1, 0), "{what}: {r:?}");
+            assert_eq!(
+                r.abandoned,
+                r.candidates - r.discharged - r.refused,
+                "{what}: the rest of the level abandoned: {r:?}"
+            );
+            assert_eq!(r.abandoned == 0, last, "{what}: {r:?}");
+        }
 
         let no_level = door(&plate, DEFAULT_MAX_CELL_DEPTH, 5);
         let Embedding::Refused(EngineRefusal::Budget {
@@ -9305,19 +9336,17 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
             "the first pair of the level: {a:?} {b:?}"
         );
 
-        for (what, r, refused) in [("no depth", &no_depth, 1), ("no level", &no_level, 0)] {
-            let r = r.receipt;
-            assert_eq!(
-                (r.discharged, r.by_kind, r.refused, r.splits),
-                (by_kind, by_kind, refused, 0),
-                "{what}: every face by its kind, then the refusal: {r:?}"
-            );
-            assert_eq!(
-                r.abandoned,
-                r.candidates - by_kind - refused,
-                "{what}: the rest of the level abandoned: {r:?}"
-            );
-        }
+        let r = no_level.receipt;
+        assert_eq!(
+            (r.discharged, r.by_kind, r.refused, r.splits),
+            (by_kind, by_kind, 0, 0),
+            "no level: every face by its kind, then the refusal: {r:?}"
+        );
+        assert_eq!(
+            r.abandoned,
+            r.candidates - by_kind,
+            "no level: the rest of the level abandoned: {r:?}"
+        );
 
         let admission = door(&plate, DEFAULT_MAX_CELL_DEPTH, 200);
         let Embedding::Refused(EngineRefusal::Budget {
@@ -9333,7 +9362,7 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
         assert_ne!(a, b, "two faces");
         let r = admission.receipt;
         assert!(r.splits > 0 && r.refused == 1 && r.abandoned > 0, "{r:?}");
-        [no_depth, no_level, admission]
+        [no_depth, shallow, no_level, admission]
     }
     assert_eq!(at::<Interval>(), at::<f64>(), "one report at both scalars");
 }

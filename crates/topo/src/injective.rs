@@ -24592,17 +24592,15 @@ fn flat_walls_part(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Opt
 /// too, and the wall meet the plane on the shared edge alone.
 ///
 /// **What ε at the two ends leaves.** The part of the wall on the plane's
-/// other side is made of pieces, `psi` lowest on each at a vertex, so each
-/// holds an end of the shared edge. It runs out along the wall's edges at that
-/// end to where `psi` reaches zero, `ε` over the sine such an edge leaves the
-/// plane at, and between them no farther. That is the module's own grant ("A
-/// corner at a listed vertex"): two faces may meet unread no farther than ε
-/// over the lesser departure sine from a corner. So the departure read here is
-/// the least sine the wall leaves the plane at: the two planes' own, and that
-/// of each edge that ends at an end of the shared one and is not it. The
-/// caller holds it to the band over the pair's extent ([`parts`]), as it does
-/// the axes of a corner presented there: an edge that leaves the end all but
-/// along the shared edge's line refuses.
+/// other side is made of pieces, `psi` lowest on each at a vertex of the wall,
+/// so at an end of the shared edge. A piece reaches from there along the
+/// wall's edges to where `psi` comes back to zero, and is a polygon with no
+/// other corner, so it reaches no farther between them. That is the module's
+/// grant at a corner (the module docs, "A corner at a listed vertex"), at the
+/// sine such an edge leaves the plane at. So the departure read here is the
+/// least of those sines and the two planes' own, and the caller holds it to
+/// the band over the pair's extent ([`parts`]): an edge that leaves the end
+/// all but along the shared edge's line refuses.
 ///
 /// **Why beside [`sign_on`].** That reads the wall as it is presented in the
 /// cell, and a wall far smaller than the cell may be presented by nothing. One

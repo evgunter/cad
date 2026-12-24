@@ -105,18 +105,16 @@ pub(in super::super) fn words(of: &Result<Presentation<'_>, Unpresented>) -> Str
 }
 
 /// **A question presents a cell once for the pairs that read it again**: of
-/// what the certificates of a tongue over a plate read, asked whole, its
-/// stores give 176 of 416 at the default ε. Red where the walk's
+/// what the certificates of the revolved notch read, asked whole, its
+/// stores give more than a third. Red where the walk's
 /// certificates are not handed the stores, a store drops what the last level
 /// read, or the walk never tells its stores that a level is done.
 #[test]
 fn a_question_presents_a_cell_once_for_the_pairs_that_read_it_again() {
     use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use crate::revolved_notch_bodies::at_f64::rows::{POSES, clear, the_revolved_notch};
     let tol = geom_core::Tol::witness();
-    let built = {
-        use crate::revolved_notch_bodies::at_f64::rows::{POSES, clear, the_revolved_notch};
-        the_revolved_notch(clear(), POSES[0])
-    };
+    let built = the_revolved_notch(clear(), POSES[0]);
     let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
     let faces = built.body.faces().map(|(k, _)| k).collect();
     let band = geom_core::Band::linear(tol).expect("the witness band");

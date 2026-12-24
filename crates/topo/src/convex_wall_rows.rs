@@ -1,10 +1,9 @@
-//! **A small convex wall that shares one edge with a wide face**: a
+//! **A small flat wall that shares one edge with a wide face**: a
 //! square slab 40 across whose top is cut by a groove half its length
 //! long, closed at its inner end by the wall `End`. The wall's section is
 //! about `500ε` across, far under the smallest cell the question reads of the
-//! top, so every cell of the wall holds the whole of it. It is read as the
-//! half-plane of its one shared edge (`injective`'s `present_plane`), and
-//! the top's own plane signs it. The top runs on past that edge's two ends
+//! top, so every cell of the wall holds the whole of it. The top's
+//! own plane signs it at its vertices (`injective`'s `flat_walls_part`). The top runs on past that edge's two ends
 //! along its line.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -123,11 +122,11 @@ macro_rules! at_scalar {
             }
 
             /// **The wall and the top are embedded**, the top's plane
-            /// signing the whole wall though the top runs on along the
-            /// shared edge's line: a triangle, and a dovetail wider than its
-            /// edge. Red, `Uncertified`, where a convex
-            /// wall held with three edges or more in every cell is read by
-            /// nothing.
+            /// signing the whole wall at its vertices though the top runs
+            /// on along the shared edge's line: a triangle, and a dovetail
+            /// wider than its edge. Red, `Uncertified`, where the wall is
+            /// read only as a cell presents it: every cell holds three of
+            /// its edges or more.
             #[test]
             fn a_small_convex_wall_is_embedded_beside_the_face_it_closes() {
                 for (what, section) in [("triangle", TRIANGLE), ("dovetail", DOVETAIL)] {
@@ -140,9 +139,9 @@ macro_rules! at_scalar {
             /// edge's end, either end, is never embedded.** The pair is
             /// refused as a sliver by its distance off the shared edge,
             /// before any presentation of the wall is asked, so this row
-            /// stays green with no convexity decided. What holds the
-            /// presentation itself is `injective`'s
-            /// `a_whole_face_not_convex_or_shared_off_its_frame_is_local`.
+            /// stays green were the wall's vertices not held to one side. What
+            /// holds that reading itself is `injective`'s
+            /// `two_flat_faces_on_one_edge_are_parted_at_ones_vertices`.
             #[test]
             fn a_wall_that_crosses_the_top_past_its_edges_end_is_not_embedded() {
                 let got = asked(HOOK);
