@@ -88,8 +88,9 @@ fn answers<T: ScalarLanes + topo::AtRestPolicy>(a: &Body<T>, b: &Body<T>) -> Vec
 }
 
 /// **A wall two lofts share, built apart**: opposed, on one surface where
-/// the walls stand within ε of each other, undecided in band and past it,
-/// whichever corner the second loft starts at; and the fifteen other pairs
+/// the walls stand within ε of each other, undecided in band, and on no one
+/// record past it, every point of each then being past the band from the
+/// other, whichever corner the second loft starts at; and the fifteen other pairs
 /// have no one record, those that share an edge with the wall among them.
 #[test]
 fn a_wall_two_lofts_share_reads_one_within_the_band() {
@@ -102,7 +103,7 @@ fn a_wall_two_lofts_share_reads_one_within_the_band() {
             (0.99, "one, opposed"),
             (1.01, "undecided"),
             (9.9, "undecided"),
-            (10.1, "undecided"),
+            (10.1, "none"),
         ] {
             let b = beside(first, widths * tol().eps());
             let mut expected = vec!["none"; 15];
@@ -127,12 +128,9 @@ fn a_lofts_neighbouring_walls_have_no_one_record() {
     }
 }
 
-/// **Two walls that go on smoothly have no one record** where they are two
-/// nets end to end: the barrel with a corner in the middle of one side. The
-/// whole side is one surface, and neither wall's patch reaches over the
-/// other's.
-#[test]
-fn walls_end_to_end_on_a_smooth_side_have_no_one_record() {
+/// The barrel with a corner in the middle of one side: that side is two
+/// walls, each on its half of the barrel's.
+fn split_barrel() -> Body<f64> {
     let sections: Vec<_> = [1.0, 1.25, 1.0]
         .into_iter()
         .map(|w| {
@@ -141,7 +139,16 @@ fn walls_end_to_end_on_a_smooth_side_have_no_one_record() {
         })
         .collect();
     let built = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
-    let body = built.unwrap().body.into_body();
+    built.unwrap().body.into_body()
+}
+
+/// **Two walls that go on smoothly have no one record** where they are two
+/// nets end to end: the barrel with a corner in the middle of one side. The
+/// whole side is one surface, and neither wall's patch reaches over the
+/// other's.
+#[test]
+fn walls_end_to_end_on_a_smooth_side_have_no_one_record() {
+    let body = split_barrel();
     let walls = walls(&body);
     assert_eq!(walls.len(), 5);
     for (i, &fa) in walls.iter().enumerate() {
@@ -188,24 +195,20 @@ fn a_moved_or_mirrored_wall_reads_one_where_it_lands_on_a_wall() {
     }
 }
 
-/// **One surface on two nets is undecided**: the barrel's lower half lofted
-/// by itself, on the same parabolas. Each of its walls lies on the barrel's
-/// and is all of it on its patch, and the barrel's reaches past it, so one
-/// face has points off the other's patch and the other has none. *Red where*
-/// one face's points are enough for no one record.
+/// **A wall that is part of another is undecided**: each half of the split
+/// barrel's divided side lies on the barrel's whole one and is all of it on
+/// its patch, and the whole one reaches past it, so one face has points off
+/// the other's patch and the other has none. The three undivided sides read
+/// one. *Red where* one face's points are enough for no one record.
 #[test]
 fn a_wall_that_is_part_of_another_is_undecided() {
-    let sections = [1.0, 1.1875, 1.25].map(|w: f64| {
-        let q = [(-w, -w), (w, -w), (w, w), (-w, w)];
-        vec![ProfileLoop::polygon(q.map(|(x, y)| Point2::new(x, y)))]
-    });
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 0.5, 1.0]), 2, tol());
-    let half = built.unwrap().body.into_body();
-    let whole = barrel();
-    let mut expected = vec!["none"; 12];
-    expected.extend(["undecided"; 4]);
-    assert_eq!(answers(&whole, &half), expected);
-    assert_eq!(answers(&half, &whole), expected);
+    let (whole, split) = (barrel(), split_barrel());
+    let mut expected = vec!["none"; 15];
+    expected.extend(["one, aligned"; 3]);
+    expected.extend(["undecided"; 2]);
+    expected.sort_unstable();
+    assert_eq!(answers(&whole, &split), expected);
+    assert_eq!(answers(&split, &whole), expected);
 }
 
 /// What the door says of each wall of the barrel against each wall of the

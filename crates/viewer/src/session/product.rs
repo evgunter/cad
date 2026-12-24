@@ -507,7 +507,10 @@ impl Bench {
         let minted = doc
             .node_space(placement)
             .and_then(|space| doc.operation_of(space))
-            .filter(|&space| doc.node(space).is_some_and(crate::graph::is_new_space))
+            .filter(|&space| {
+                doc.node(space)
+                    .is_some_and(pncad::document::Node::is_new_space)
+            })
             .filter(|_| self.minted.contains(&placement));
         retarget(run, placement, &PlaceTarget::space(VarId::WORLD)).map_err(refused)?;
         let emptied = minted.filter(|&id| {

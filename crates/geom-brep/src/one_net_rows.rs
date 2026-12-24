@@ -157,6 +157,55 @@ fn every_spelling_of_one_surface_reads_one() {
     }
 }
 
+/// **The reading is the same whichever net is named first**, to the bit of
+/// its margin, over knots whose reversal and map onto `[0, 1]` round, with
+/// the nets a random share of the band apart about its edges.
+///
+/// *Breaks if* one net alone is turned, or the charge is levered at one
+/// net's size.
+#[test]
+fn either_net_may_be_named_first() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut unit = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let x = (seed >> 11) as f64 / (1_u64 << 53) as f64;
+        x
+    };
+    let mut said = std::collections::BTreeSet::new();
+    for round in 0..400 {
+        let a = wall(round % 2 == 0);
+        let (scale, shift) = (0.01 + 10.0 * unit(), 100.0 * unit() - 50.0);
+        let widths = if round % 4 < 2 {
+            0.9 + 0.2 * unit()
+        } else {
+            12.0 * unit()
+        };
+        let by = Vec3::new(0.0, 0.0, widths * eps());
+        let mut b = over(
+            &a,
+            |u| u * scale + shift,
+            |v| v * 0.3 - shift,
+            |_, p| p + by,
+        );
+        b = if round & 4 != 0 { b.reversed_u() } else { b };
+        b = if round & 8 != 0 { b.reversed_v() } else { b };
+        b = if round & 16 != 0 { b.transposed() } else { b };
+        let (one, other) = (one_surface(&a, &b, band()), one_surface(&b, &a, band()));
+        assert_eq!(one, other, "round {round}, {widths} widths");
+        said.insert(word(one));
+        for agree in [true, false] {
+            assert_eq!(surfaces_part(&a, &b, agree), surfaces_part(&b, &a, agree));
+        }
+    }
+    assert_eq!(
+        said.into_iter().collect::<Vec<_>>(),
+        ["in band", "one", "past"]
+    );
+}
+
 /// What the reading says, for a table of rows.
 fn word(read: Result<OneSurface, NetsUndecided>) -> &'static str {
     match read {

@@ -862,7 +862,8 @@ fn region_bound<T: geom_brep::ScalarLanes>(
 /// record retired with its moved faces; a face that wears a retired
 /// record and is not moved keeps it. A kept spline is then read against
 /// every cell the act moves ([`spline_cells_hold`]), whose refusal is the
-/// class's: no later record is tried on it.
+/// class's: no later record is tried on it
+/// (`work/sectarms/a-class-refused-by-a-certificate-does-not-try-its-next-record.md`).
 ///
 /// Returns none where the class wears one record: nothing moves.
 ///

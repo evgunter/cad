@@ -1238,13 +1238,14 @@ impl Outline {
             // callout stands on the place its refusal names.
             // A lit point is picked as a segment of no length, which
             // measures as the point.
-            OutlineDrawing::StandIn(mark) => {
+            OutlineDrawing::StandIn(mark) | OutlineDrawing::Unfinished(mark) => {
                 let mut loops: Vec<Vec<Point3<f64>>> = drawn(&profile);
                 loops.extend(mark.points().map(|[x, y]| {
                     let at = profile.plane.to_world(pncad::geom_core::Point2::new(x, y));
                     vec![at, at]
                 }));
-                (loops, mark.site_on(&profile.plane))
+                let failed = matches!(profile.kind, OutlineDrawing::StandIn(_));
+                (loops, mark.site_on(&profile.plane).filter(|_| failed))
             }
             // A datum's loops are sized where it is measured, so none
             // are kept in metres here.

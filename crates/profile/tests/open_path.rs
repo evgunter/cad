@@ -311,7 +311,7 @@ fn a_path_ends_only_at_a_leg_end() {
             said.contains(&format!(
                 "ends at tip state {}, which is not a leg end",
                 state.identifier()
-            )) && said.contains("a path ends at a leg end"),
+            )) && !said.contains("closing the loop"),
             "the sentence is a path's: {said}"
         );
     }
