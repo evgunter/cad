@@ -62,15 +62,19 @@ Degree (2, 2), weights 1, 22 × 4 control points, flux −2.4273606088578.
 
 A bulging closed wall cut 1 and 5 mm beside its seam read its volume 30 to
 460 times wider since PR 10039, at ε 1e-9 (2026-12-24). It was the question
-and not a loss: the driver asked for 1024 ε (1e-6 m of mean displacement), and
+and not a loss: the driver asked for 1024 ε (1.024e-6 m of mean displacement), and
 one to three rounds meet that and stop. The older, narrower figures came from
-cuts at every stored knot, which weren't charged to the budget. Asked for 1e-8 m, main reads each of
-the six in 2 to 8 s:
+cuts at every stored knot, which weren't charged to the budget. Asked for
+1e-8 m, main reads each of the six in 2 to 8 s. The volume's half width, m³:
 
-| `d` | subtract | common | unite |
+| `d`, operation | now, at 1.024e-6 m | before PR 10039 | now, at 1e-8 m |
 | --- | --- | --- | --- |
-| 1 mm | 2.8e-8 | 2.4e-8 | 3.0e-7 |
-| 5 mm | 3.5e-8 | 3.1e-8 | 4.0e-7 |
+| 1 mm, subtract | 1.2e-6 | 1.4e-8 | 2.8e-8 |
+| 1 mm, common | 4.1e-6 | 1.2e-8 | 2.4e-8 |
+| 1 mm, unite | 4.6e-6 | 1.4e-8 | 3.0e-7 |
+| 5 mm, subtract | 1.5e-6 | 5.0e-8 | 3.5e-8 |
+| 5 mm, common | 1.3e-6 | 4.4e-8 | 3.1e-8 |
+| 5 mm, unite | 2.3e-5 | 5.0e-8 | 4.0e-7 |
 
 The unite's body has a volume of 56 and the area of a 6 × 3 × 3 brick, and
 each of these is inside what 1e-8 m of its own area allows.
