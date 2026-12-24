@@ -1236,6 +1236,12 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
             PathErrorKind::UnderdeterminedLeg,
         ),
         (
+            "a line along a heading to the start from the entry itself",
+            vec![Step::At(p(1.0, 2.0)), east, Step::LineTo(Target::Start)],
+            2,
+            PathErrorKind::UnderdeterminedLeg,
+        ),
+        (
             "a far-end anchor with no fillet open",
             vec![east, Step::FarEndTo(p(2.0, 0.0))],
             1,
@@ -1279,7 +1285,7 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
 /// shape's `continues` on chains that reach each row of it, held
 /// against the replay's own construction ([`joint_agrees`]). A
 /// straight piece departing along a straight piece's own ray continues
-/// it (a line off a leg end, `.tangent()` then a line, `continue_to`,
+/// it (a line off a leg end, `.tangent()` then a line to a length or a point, `continue_to`,
 /// a fillet's run in off its leg), and so does a straight close
 /// declared to arrive tangent, onto a straight first piece; a
 /// direction bound by a `turn`, a director or a `line_to`'s target is
@@ -1318,6 +1324,23 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
             "a tangent kept",
             side(&[Step::Tangent, Step::Line(1.0)]),
             vec![false, true, false, false, false],
+        ),
+        (
+            "a tangent kept to a point",
+            side(&[Step::Tangent, Step::LineTo(Target::Point(p(2.0, 0.0)))]),
+            vec![false, true, false, false, false],
+        ),
+        (
+            "a heading written along the side, to a point",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::LineTo(Target::Point(p(1.0, 0.0))),
+                north,
+                Step::LineTo(Target::Point(p(1.0, 2.0))),
+                Step::LineTo(Target::Start),
+            ],
+            vec![false; 3],
         ),
         (
             "a line_to's end continued",

@@ -271,10 +271,10 @@ fn the_on_ray_check_is_banded_on_both_sides() {
     }
 }
 
-/// The refusal's message names the declared intent and the measured
+/// The refusal's message names the leg, its line and the measured
 /// miss — a build cannot see a message, so a row does.
 #[test]
-fn the_off_ray_message_names_the_intent_and_the_miss() {
+fn the_off_ray_message_names_the_line_and_the_miss() {
     let t = Tol::witness();
     let (_, eps_input) = band();
     let err = Open
@@ -286,7 +286,7 @@ fn the_off_ray_message_names_the_intent_and_the_miss() {
         .continue_to(Point2::new(2.0, 1000.0 * eps_input), t)
         .expect_err("definitely off the ray");
     let msg = err.to_string();
-    assert!(msg.contains("declared straight continuation"), "{msg}");
+    assert!(msg.contains("this straight leg's target"), "{msg}");
     assert!(msg.contains("not on its run's line"), "{msg}");
     assert!(msg.contains("across the line"), "{msg}");
     assert!(msg.contains("line_to"), "{msg}");

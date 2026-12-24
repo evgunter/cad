@@ -1279,12 +1279,43 @@ transition_table! {
             /// junction checks run; a within-band-tangent straight closer is
             /// the overdetermined tangent line close and refuses always).
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
-            fn line_to [<Tgt: super::LineTarget<T, F>>(self, target: Tgt, tol: Tol) -> Tgt::Out] {
-                <Tgt as super::LineTarget<T, F>>::line_from(self, target, tol)
+            fn line_to [
+                <Tgt: super::LineTarget<T, F, NoAng>>(self, target: Tgt, tol: Tol) -> Tgt::Out
+            ] {
+                <Tgt as super::LineTarget<T, F, NoAng>>::line_from(self, target, tol)
             }
             arms {
                 PlainPoint(p0) => do_line_to(p0, target, tol),
                 DirectedPoint(p0) => do_line_to(p0, target, tol),
+            }
+        }
+        row {
+            /// **The same leg from a bound direction, checked**
+            /// (PATHS-DESIGN §2 "Legs"): the target must lie on the ray
+            /// that `.tangent()`, `.cusp()`, `.turn(δ)`, `.angle(θ)` or
+            /// `.toward(dx, dy)` bound, by its distance from it. It is
+            /// `line(len)` with the leg's end written in place of its
+            /// length, so the joint is read as that leg's is:
+            /// `.tangent().line_to(p)` is a straight continuation, and
+            /// `.angle(θ).line_to(p)` a corner whose turn is classified
+            /// over the leg drawn.
+            ///
+            /// The vertex is the written target, never its projection.
+            ///
+            /// Refusals: a target off the ray
+            /// ([`PathError::ContinuationTargetOffRay`]), or behind the
+            /// departure ([`PathError::NonpositiveLeg`]); and, closing, a
+            /// seam that turns by nothing and is not declared
+            /// ([`PathError::SeamTurnWithinTolerance`]).
+            on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
+            fn line_to [
+                <Tgt: super::LineTarget<T, F, HasAng>>(self, target: Tgt, tol: Tol) -> Tgt::Out
+            ] {
+                <Tgt as super::LineTarget<T, F, HasAng>>::line_from(self, target, tol)
+            }
+            arms {
+                DirectedPlain(p0) => do_line_to(p0, target, tol),
+                DirectedIncoming(p0) => do_line_to(p0, target, tol),
             }
         }
     }
@@ -1294,53 +1325,22 @@ transition_table! {
         means "Carries the arriving leg straight on to a point on its line, or to the start to close the loop."
         bind (target) rows {
         row {
-            /// **The declared point-target continuation** (`directed point →
-            /// directed point`, and `→ closed loop` for [`Start`]): the same
-            /// leg the straight-continuation row emits, with its extent said
-            /// as an authored POINT instead of a length. The departure is the
-            /// directed point's own tangent — the RAY inherited bitwise, no
-            /// authored direction, no junction to classify — and the target
-            /// says where the leg stops.
+            /// **The declared point-target continuation**:
+            /// `.tangent().line_to(target)` in one call. The direction is
+            /// the point's own, declared and not read off the target,
+            /// which is checked to lie on the run's line
+            /// ([`PathError::ContinuationTargetOffRay`]). `line_to(p)` from
+            /// the point itself computes its direction and classifies it,
+            /// so a collinear target refuses there.
             ///
-            /// **The declaration is the verb.** `line_to(p)` computes a
-            /// direction toward `p` and classifies it, which is why a
-            /// collinear target refuses there: reading "this was meant to be
-            /// straight" off a direction that happened to land in band is the
-            /// value inference the ladder refuses. Here nothing is read off
-            /// the target's position: the leg is straight because the verb
-            /// says so, and the target is CHECKED against the ray it declared
-            /// — authored data verified against authored intent, the arc
-            /// verbs' consistency class. A target that misses refuses
-            /// [`PathError::ContinuationTargetOffRay`]; one behind the
-            /// departure is a non-positive leg, exactly as for `line(len)`.
+            /// `Start` ends a run that the tangent-arc close and the
+            /// rotation cannot: those two need a carrier to turn onto, and
+            /// an all-sides-subdivided outline has none. Closing still
+            /// wants a corner at the seam
+            /// ([`PathError::SeamTurnWithinTolerance`]).
             ///
-            /// The check is BANDED, as every check here is (ruled 2026-09-01):
-            /// coincident with the ray below ε_precision, definitely off it
-            /// above ε_input, escalating in between. It is the declaration
-            /// that makes the band legal — with the intent authored there is
-            /// no coincidence to read intent from.
-            ///
-            /// The minted vertex is the AUTHORED TARGET, not its projection
-            /// onto the ray (§4 item 3: every authored point lies on the final
-            /// path). For [`Start`] that is what closing MEANS — the loop
-            /// reaches its entry vertex exactly — and it is why the closer can
-            /// end a run the tangent-arc close and the rotation cannot: those
-            /// two need a carrier to turn onto, and an all-sides-subdivided
-            /// outline has none.
-            ///
-            /// Closing runs the SEAM check unchanged: the junction between
-            /// this leg and the entry's own departure is the loop's, and PQ4
-            /// still wants a corner there
-            /// ([`PathError::SeamTurnWithinTolerance`] when it is not one — a refusal
-            /// only a seam can produce). What the closer removes is the
-            /// DEPARTURE half of the old wall, which is the half a rotation
-            /// could never fix; that half is now an ordinary
-            /// [`PathError::JunctionTurnWithinTolerance`], the same refusal any other
-            /// departure gets.
-            ///
-            /// Carrier-blind, as the §2c axiom requires — off an ARC-carrier
-            /// point this authors a line tangent to that arc and constructs
-            /// the joint, exactly as the length form does.
+            /// Carrier-blind: off an arc this authors a line tangent to
+            /// that arc and constructs the joint, as `line(len)` does.
             on [T: Decide] PartialPath<T, HasPos<WithIncoming>, NoAng>;
             fn continue_to [<Tgt: super::ContinueTarget<T>>(
                 self,
@@ -3028,19 +3028,26 @@ type Applying<T> = Result<Applied<T>, ReplayErrorKind<T>>;
 // The flavor-generic target dispatchers. Each branch names exactly ONE
 // binder — the one well-typed at that (state, verb, target/mode).
 
-fn do_line_to<T: Decide, F: Flavor>(
-    p: PartialPath<T, HasPos<F>, NoAng>,
+fn do_line_to<T: Decide, F: Flavor, A>(
+    p: PartialPath<T, HasPos<F>, A>,
     t: Target<T>,
     tol: Tol,
 ) -> Applying<T> {
+    use super::LineTarget;
     match t {
-        Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(p.line_to(q, tol)?))),
-        Target::Start => Ok(Applied::Closed(p.line_to(Start, tol)?)),
+        Target::Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(LineTarget::line_from(
+            p, q, tol,
+        )?))),
+        Target::Start => Ok(Applied::Closed(LineTarget::line_from(p, Start, tol)?)),
         // Every closer takes it: the token declares the seam's JOINT,
         // not the shape of the leg reaching it (Ev, in-chat,
         // 2026-09-02), so a straight leg declares a tangent seam joint
         // exactly as a closing arc does.
-        Target::StartArriving => Ok(Applied::Closed(p.line_to(Start.arrives_tangent(), tol)?)),
+        Target::StartArriving => Ok(Applied::Closed(LineTarget::line_from(
+            p,
+            Start.arrives_tangent(),
+            tol,
+        )?)),
     }
 }
 
