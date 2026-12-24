@@ -6075,6 +6075,16 @@ impl BooleanError {
         )
     }
 
+    /// A refusal escalated on `diag` under the question `decision`, for a
+    /// row that compares or renders one without running the operation that
+    /// raises it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn escalated_on(decision: BooleanDecision, diag: Indeterminate) -> Self {
+        Self::Escalated { decision, diag }
+    }
+
     /// An escalation of the coincidence `which` between parts of the two
     /// solids, at a site whose door read the pair's declaration as
     /// `read` ahead of it ([`BooleanDecision::Coincidence`]): the refusal

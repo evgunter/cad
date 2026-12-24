@@ -458,14 +458,11 @@ fn a_hair_off_the_circle_answers_one_kind_in_both_orders() {
                     }
                     (3.0, _) => assert!(
                         matches!(
-                            got,
-                            Err(topo::BooleanError::Escalated {
-                                decision: topo::BooleanDecision::Coincidence(
-                                    topo::Coincide::TangentLocus,
-                                    _
-                                ),
-                                ..
-                            })
+                            got.as_ref().err().and_then(topo::BooleanError::escalated),
+                            Some((
+                                topo::BooleanDecision::Coincidence(topo::Coincide::TangentLocus, _),
+                                _
+                            ))
                         ),
                         "{label}: escalates on the coaxial pose, got {got:?}"
                     ),

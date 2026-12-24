@@ -299,11 +299,9 @@ fn the_near_tangent_family_builds_to_1e_6_and_escalates_at_1e_8() {
     for op in OPS {
         let e = refusal(op, &a, &b);
         assert!(
-            matches!(
-                &e,
-                topo::BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some(topo::ReduceRead::VertexFaceSide.erased())
-            ),
+            e.escalated().is_some_and(|(_, diag)| {
+                diag.predicate == Some(topo::ReduceRead::VertexFaceSide.erased())
+            }),
             "δ = 1e-8 under {op:?}: expected the vertex-side escalation, got {e:?}"
         );
     }
