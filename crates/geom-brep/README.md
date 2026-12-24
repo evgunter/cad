@@ -80,9 +80,10 @@ limbs.** An edge says which curve of the pair it is in one of two ways
 *Named by structure.* The curve is known in advance, such as the side of
 a swept wall. It was picked by construction, so nothing about finding it
 needs proof. What is certified is that it lies on each surface, by its
-image there, and that along its whole length the two walls either cross
-or touch. A row that does neither refuses, and so does one that reaches
-a cone's apex.
+image there. Whether the two walls cross or touch along it is no part of
+that (DESIGN `[edges]`). A row that reaches a cone's apex refuses. *Not
+yet*: a row whose walls are not decided to do one or the other refuses
+too (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
 
 A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.

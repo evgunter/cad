@@ -881,7 +881,9 @@ promises, and holds the tier before it.
      ([tolerance.residuals]), and descriptions are **prefer-intrinsic**
      ([edges]).
    - The **material wedge** at every edge is in (0, 2π), but for an end
-     (below).
+     (below): **an edge's two faces part**, past the band, on the side
+     where the material puts them. Whether their surfaces cross there or
+     touch is another question ([edges]), which no body has to answer.
    - **The side is settled, once for every reader**, on which the faces
      and edges meeting at an edge or vertex lie of one another. First
      order settles it wherever they leave along different directions.
@@ -1139,16 +1141,19 @@ The type is `EdgeDescription<T>`
   transversality margin, and a construction never classifies its own
   joins by measurement. A witness requires transversality along the
   locus, or, at a tangency of order k, the k-jet's margin at order k+1,
-  transverse to the locus. A locus certifiable as neither fails loudly,
-  at construction exactly as at import, and so does one that reads
-  definitely transverse at some stations and definitely smooth at
+  transverse to the locus. A witness certifiable as neither fails
+  loudly, at construction exactly as at import. So does any locus that
+  reads definitely transverse at some stations and definitely smooth at
   others, unless the smooth ones lie beside an end toward which its
   faces close (`crates/geom-brep/README.md`, C7). A door that makes a
   locus whose faces change how they meet ends an edge at the change
   ([topology.conventions]).
 - **Whether the surfaces cross or touch is read, not stored.** The
   certificate reads it (`Intersection`, or `TangentIntersection` to
-  order k), and the description keeps no second record of it. Where a
+  order k), and the description keeps no second record of it. An
+  operation that needs the answer reads it, and refuses where it is
+  undecided. A curve known in advance is certified, and a body is valid
+  ([topology.tiers]), with it undecided. Where a
   face is a fit, it is read from what the face describes
   (`crates/geom-brep/README.md`, C7). *Not yet:* `TangentIntersection`
   and `OnPair` are still variants of their own
