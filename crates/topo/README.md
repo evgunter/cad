@@ -748,6 +748,9 @@ it.
   first derivative left over)² ÷ (2 × the least second derivative).
 - The error of the shared vertex or edge itself is held within ε
   separately.
+- A face that passes a vertex more than once is read one corner each
+  time, off the order of its own loops. The two faces meet in one of
+  those corners at a time, so what is conceded is still one corner's.
 - Orders one and two are read. *Not yet*: a contact of order three
   (`work/embedcorner/a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair.md`).
 

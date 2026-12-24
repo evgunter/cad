@@ -11,7 +11,7 @@ use core::f64::consts::{FRAC_PI_2, PI, SQRT_2};
 
 use super::*;
 
-type V = [f64; 3];
+pub(super) type V = [f64; 3];
 
 const X: V = [1.0, 0.0, 0.0];
 
@@ -25,20 +25,20 @@ fn along(p: V, d: V, t: f64) -> V {
 
 /// An edge at the vertex: its heading in the face's chart, and its bend
 /// counter-clockwise there, per metre (a line at zero).
-type Arm = (f64, f64);
+pub(super) type Arm = (f64, f64);
 
 /// The face of the plane of `u` and `w`, counter-clockwise from the arm
 /// `out`, which its loop leaves the vertex on, round to `into`, which it
 /// arrives on. Its vertex is listed at the origin; the face is moved by
 /// `shift`, and the arm `into` ends `apart` from there in the chart.
 #[derive(Clone, Copy, Debug)]
-struct Face {
-    u: V,
-    w: V,
-    out: Arm,
-    into: Arm,
-    shift: V,
-    apart: [f64; 2],
+pub(super) struct Face {
+    pub(super) u: V,
+    pub(super) w: V,
+    pub(super) out: Arm,
+    pub(super) into: Arm,
+    pub(super) shift: V,
+    pub(super) apart: [f64; 2],
 }
 
 impl Face {
@@ -142,7 +142,7 @@ impl Face {
 
     /// The face slid by `slide` in its chart and lifted by `lift` off its
     /// plane.
-    fn posed(self, slide: [f64; 2], lift: f64) -> Self {
+    pub(super) fn posed(self, slide: [f64; 2], lift: f64) -> Self {
         let slid = along(along(self.shift, self.u, slide[0]), self.w, slide[1]);
         Self {
             shift: along(slid, self.normal(), lift),
@@ -150,7 +150,7 @@ impl Face {
         }
     }
 
-    fn built(&self, keys: (u64, u64)) -> (Surface<Interval>, Boundary) {
+    pub(super) fn built(&self, keys: (u64, u64)) -> (Surface<Interval>, Boundary) {
         let v3 = |[x, y, z]: V| Vec3::new(iv0(x), iv0(y), iv0(z));
         let point = |p: V| origin() + v3(p);
         let [out, into] = self.ends();
@@ -219,15 +219,15 @@ impl Face {
 
 /// Two faces, and the half width of the cells about the vertex they share
 /// alone that they are asked in.
-struct Pair<'a> {
-    f: &'a Face,
-    g: &'a Face,
-    half: f64,
+pub(super) struct Pair<'a> {
+    pub(super) f: &'a Face,
+    pub(super) g: &'a Face,
+    pub(super) half: f64,
 }
 
 /// A run of the planes' common line that both faces hold.
 #[derive(Clone, Copy, Debug)]
-struct Run {
+pub(super) struct Run {
     from: V,
     to: V,
 }
@@ -260,7 +260,7 @@ impl Pair<'_> {
     /// **The runs both faces hold**, within `half` of the vertex: the
     /// planes' common line cut where it crosses an arm or a middle ray, each
     /// stretch held as its middle is. A run a rounding long is none.
-    fn common(&self) -> Vec<Run> {
+    pub(super) fn common(&self) -> Vec<Run> {
         let (f, g) = (self.f, self.g);
         let (n, m) = (f.normal(), g.normal());
         let ([a, b, c], [d, e, h]) = (n, m);
@@ -305,7 +305,7 @@ impl Pair<'_> {
     /// ends and the corner moved ([`present_cut_corner`]), so no farther
     /// from the vertex than a slide and a lift of ε each. How far the
     /// farthest is from the vertex, over ε.
-    fn held_to_the_grant(&self) -> f64 {
+    pub(super) fn held_to_the_grant(&self) -> f64 {
         let eps = Tol::witness().eps();
         let common = self.common();
         if common.is_empty() {
@@ -630,10 +630,10 @@ fn rims_through_a_vertex_on_planes_closing_together_stop_parting() {
 }
 
 /// Draws from `lo..hi`, off a fixed seed.
-struct Drawn(u64);
+pub(super) struct Drawn(pub(super) u64);
 
 impl Drawn {
-    fn of(&mut self, lo: f64, hi: f64) -> f64 {
+    pub(super) fn of(&mut self, lo: f64, hi: f64) -> f64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -657,14 +657,14 @@ impl Drawn {
     }
 
     /// Two unit directions square to a drawn one.
-    fn plane(&mut self) -> (V, V) {
+    pub(super) fn plane(&mut self) -> (V, V) {
         let (a, b) = (self.of(-PI, PI), self.of(-1.4, 1.4));
         let ((sa, ca), (sb, cb)) = (a.sin_cos(), b.sin_cos());
         ([-sa, ca, 0.0], [-ca * sb, -sa * sb, cb])
     }
 
     /// A slide no longer than `most`.
-    fn slide(&mut self, most: f64) -> [f64; 2] {
+    pub(super) fn slide(&mut self, most: f64) -> [f64; 2] {
         let (s, c) = self.of(-PI, PI).sin_cos();
         let r = self.of(0.0, most);
         [r * c, r * s]

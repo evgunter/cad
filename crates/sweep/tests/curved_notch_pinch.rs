@@ -494,3 +494,25 @@ fn the_curved_notch_less_a_corner_pinch_meshes() {
         .unwrap_or_else(|e| panic!("holds the body's volume at {delta}: {e:?}"));
     }
 }
+
+/// **The curved notch less the corner pinch is embedded**, asked whole
+/// (`topo::clearance::embedded`): its bowed wall passes the pinch vertex
+/// twice, by the rim and one cut ellipse and by the other ellipse and a
+/// ruling, and three flat faces share that vertex with it alone. Red if the
+/// wall is not read there one corner a visit (`topo::injective`).
+#[test]
+fn the_curved_notch_less_a_corner_pinch_is_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let x = curved_notch_body(bulge());
+    let (y, _) = corner_pinch(3, 1, 0).expect("the pinch builds");
+    let res = topo::subtract(&x, &y, tol()).expect("the subtraction builds");
+    let b = &res.body().expect("a body").body;
+    let faces: Vec<_> = b.faces().map(|(f, _)| f).collect();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let got = embedded(&b.geometric(), faces, band, budgets).verdict;
+    assert_eq!(got, Embedding::Embedded);
+}
