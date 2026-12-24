@@ -1,0 +1,38 @@
+
+running 19 tests
+test analytic_rung3_certificate::a_cones_section_retires_the_tube_and_a_torus_operand_certifies ... ok
+test analytic_rung3_certificate::a_kept_locus_is_read_by_its_own_support_and_not_by_a_moved_carrier ... ok
+test analytic_rung3_certificate::a_mapped_edges_locus_is_derived_again_where_the_map_moved_it ... ok
+test analytic_rung3_certificate::a_carrier_through_a_crossing_of_two_branches_refuses_on_the_tube ... ok
+test analytic_rung3_certificate::a_carrier_off_the_plane_between_samples_refuses_on_the_plane_limb ... ok
+test analytic_rung3_certificate::a_schedule_defect_refuses_as_itself ... ok
+test analytic_rung3_certificate::a_read_records_what_a_derivation_records ... ok
+test analytic_rung3_certificate::a_short_shallow_chord_reads_its_curves_proof_and_check_4_still_refuses_it ... ok
+test analytic_rung3_certificate::an_edge_run_back_reads_the_forward_edges_proof ... FAILED
+test analytic_rung3_certificate::an_edges_limbs_read_only_its_own_interval_of_the_carrier ... ok
+test analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars ... ok
+test analytic_rung3_certificate::limb_two_halves_the_parts_whose_bound_does_not_clear ... ok
+test analytic_rung3_certificate::a_dense_interpolant_of_a_section_certifies_its_tube ... ok
+test analytic_rung3_certificate::rest_reads_a_locus_only_at_its_own_band_and_surfaces ... ok
+test analytic_rung3_certificate::rest_re_derives_an_analytic_rung3_edges_certificate ... ok
+test analytic_rung3_certificate::the_edge_door_checks_only_where_the_scalar_certifies ... ok
+test analytic_rung3_certificate::limb_two_halves_then_stops_on_a_breaks_miss ... ok
+test analytic_rung3_certificate::the_analytic_refusal_names_its_own_pair ... ok
+test analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net ... ok
+
+failures:
+
+---- analytic_rung3_certificate::an_edge_run_back_reads_the_forward_edges_proof stdout ----
+
+thread 'analytic_rung3_certificate::an_edge_run_back_reads_the_forward_edges_proof' (14249) panicked at crates/geom-brep/tests/analytic_rung3_certificate.rs:1059:5:
+assertion `left == right` failed
+  left: (0, 1)
+ right: (1, 0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    analytic_rung3_certificate::an_edge_run_back_reads_the_forward_edges_proof
+
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1380 filtered out; finished in 3.53s
+

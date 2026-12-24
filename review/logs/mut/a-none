@@ -1,0 +1,84 @@
+
+running 19 tests
+test analytic_rung3_certificate::a_cones_section_retires_the_tube_and_a_torus_operand_certifies ... ok
+test analytic_rung3_certificate::a_kept_locus_is_read_by_its_own_support_and_not_by_a_moved_carrier ... FAILED
+test analytic_rung3_certificate::a_mapped_edges_locus_is_derived_again_where_the_map_moved_it ... FAILED
+test analytic_rung3_certificate::a_carrier_through_a_crossing_of_two_branches_refuses_on_the_tube ... ok
+test analytic_rung3_certificate::a_read_records_what_a_derivation_records ... FAILED
+test analytic_rung3_certificate::a_schedule_defect_refuses_as_itself ... ok
+test analytic_rung3_certificate::a_carrier_off_the_plane_between_samples_refuses_on_the_plane_limb ... ok
+test analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars ... FAILED
+test analytic_rung3_certificate::a_short_shallow_chord_reads_its_curves_proof_and_check_4_still_refuses_it ... FAILED
+test analytic_rung3_certificate::an_edge_run_back_reads_the_forward_edges_proof ... FAILED
+test analytic_rung3_certificate::an_edges_limbs_read_only_its_own_interval_of_the_carrier ... ok
+test analytic_rung3_certificate::limb_two_halves_the_parts_whose_bound_does_not_clear ... ok
+test analytic_rung3_certificate::rest_re_derives_an_analytic_rung3_edges_certificate ... ok
+test analytic_rung3_certificate::limb_two_halves_then_stops_on_a_breaks_miss ... ok
+test analytic_rung3_certificate::rest_reads_a_locus_only_at_its_own_band_and_surfaces ... FAILED
+test analytic_rung3_certificate::the_edge_door_checks_only_where_the_scalar_certifies ... ok
+test analytic_rung3_certificate::a_dense_interpolant_of_a_section_certifies_its_tube ... ok
+test analytic_rung3_certificate::the_analytic_refusal_names_its_own_pair ... ok
+test analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net ... ok
+
+failures:
+
+---- analytic_rung3_certificate::a_kept_locus_is_read_by_its_own_support_and_not_by_a_moved_carrier stdout ----
+
+thread 'analytic_rung3_certificate::a_kept_locus_is_read_by_its_own_support_and_not_by_a_moved_carrier' (14569) panicked at crates/geom-brep/tests/analytic_rung3_certificate.rs:770:5:
+assertion `left == right` failed: the same net reads the kept locus once and derives none
+  left: (0, 1)
+ right: (1, 0)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- analytic_rung3_certificate::a_mapped_edges_locus_is_derived_again_where_the_map_moved_it stdout ----
+
+thread 'analytic_rung3_certificate::a_mapped_edges_locus_is_derived_again_where_the_map_moved_it' (14570) panicked at crates/geom-brep/tests/analytic_rung3_certificate.rs:886:5:
+assertion `left == right` failed: the control: its own support reads
+  left: (0, 1)
+ right: (1, 0)
+
+---- analytic_rung3_certificate::a_read_records_what_a_derivation_records stdout ----
+
+thread 'analytic_rung3_certificate::a_read_records_what_a_derivation_records' (14582) panicked at crates/geom-brep/tests/analytic_rung3_certificate.rs:924:5:
+assertion `left == right` failed: one derives, the other reads
+  left: (0, 0)
+ right: (0, 1)
+
+---- analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars stdout ----
+
+thread 'analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars' (14591) panicked at crates/geom-brep/tests/analytic_rung3_certificate.rs:1009:17:
+assertion `left == right` failed: the child over (0.0, 0.3751) reads
+  left: (0, 1)
+ right: (1, 0)
+
+---- analytic_rung3_certificate::a_short_shallow_chord_reads_its_curves_proof_and_check_4_still_refuses_it stdout ----
+
+thread 'analytic_rung3_certificate::a_short_shallow_chord_reads_its_curves_proof_and_check_4_still_refuses_it' (14588) panicked at crates/geom-brep/tests/analytic_rung3_certificate.rs:1110:44:
+the piece reads the arc's proof: AnalyticRung3(Escalated { operand: None, limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(1.9999829644583247e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::SectionLimbRead::TubeTransversality") } })
+
+---- analytic_rung3_certificate::an_edge_run_back_reads_the_forward_edges_proof stdout ----
+
+thread 'analytic_rung3_certificate::an_edge_run_back_reads_the_forward_edges_proof' (14595) panicked at crates/geom-brep/tests/analytic_rung3_certificate.rs:1059:5:
+assertion `left == right` failed
+  left: (0, 1)
+ right: (1, 0)
+
+---- analytic_rung3_certificate::rest_reads_a_locus_only_at_its_own_band_and_surfaces stdout ----
+
+thread 'analytic_rung3_certificate::rest_reads_a_locus_only_at_its_own_band_and_surfaces' (14612) panicked at crates/geom-brep/tests/analytic_rung3_certificate.rs:817:5:
+assertion `left == right` failed: its own band and surfaces read
+  left: (0, 1)
+ right: (1, 0)
+
+
+failures:
+    analytic_rung3_certificate::a_kept_locus_is_read_by_its_own_support_and_not_by_a_moved_carrier
+    analytic_rung3_certificate::a_mapped_edges_locus_is_derived_again_where_the_map_moved_it
+    analytic_rung3_certificate::a_read_records_what_a_derivation_records
+    analytic_rung3_certificate::a_short_shallow_chord_reads_its_curves_proof_and_check_4_still_refuses_it
+    analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars
+    analytic_rung3_certificate::an_edge_run_back_reads_the_forward_edges_proof
+    analytic_rung3_certificate::rest_reads_a_locus_only_at_its_own_band_and_surfaces
+
+test result: FAILED. 12 passed; 7 failed; 0 ignored; 0 measured; 1380 filtered out; finished in 3.42s
+

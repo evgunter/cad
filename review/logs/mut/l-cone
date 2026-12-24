@@ -1,0 +1,26 @@
+
+running 7 tests
+test locus_certificate::tests::a_certificate_covers_its_own_support_and_misses_each_changed_input ... ok
+test locus_certificate::tests::a_curve_run_back_reads_over_the_negated_interval_alone ... ok
+test locus_certificate::tests::a_certificate_covers_a_piece_of_its_span_and_nothing_past_it ... ok
+test locus_certificate::tests::a_loops_certificate_covers_past_its_turn_at_f64_alone ... ok
+test locus_certificate::tests::a_searchs_certificate_against_a_cone_covers_no_edge ... FAILED
+test locus_certificate::tests::nothing_is_read_at_the_symbolic_tier ... ok
+test locus_certificate::tests::a_curve_that_only_traces_the_same_points_reads_nothing ... ok
+
+failures:
+
+---- locus_certificate::tests::a_searchs_certificate_against_a_cone_covers_no_edge stdout ----
+
+thread 'locus_certificate::tests::a_searchs_certificate_against_a_cone_covers_no_edge' (14195) panicked at crates/geom-brep/src/locus_certificate.rs:1053:13:
+assertion `left == right` failed: [Cone { frame: Frame { origin: Point3 { x: 0.0, y: 0.0, z: 0.0 }, axis: Vec3 { x: 0.0, y: 0.0, z: 1.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, half_angle: 0.5 }, Cylinder { frame: Frame { origin: Point3 { x: 0.0, y: 0.0, z: 0.0 }, axis: Vec3 { x: 0.0, y: 0.0, z: 1.0 }, u_ref: Vec3 { x: 1.0, y: 0.0, z: 0.0 } }, radius: 1.0 }]
+  left: true
+ right: false
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    locus_certificate::tests::a_searchs_certificate_against_a_cone_covers_no_edge
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 2793 filtered out; finished in 0.01s
+
