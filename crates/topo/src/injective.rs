@@ -439,6 +439,9 @@
 //! wherever a face against that vertex is presented by its collapse.
 
 use geom_core::UnitVec3;
+use geom_core::canonical_form::{
+    Constants, FormTerm, Unweighted, centre_radii, cone, round, torus_by_centre,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom::{Curve3, Surface};
@@ -3352,7 +3355,12 @@ fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
         Some(n) => p.dotted(n, p.x, p.y).twice(axis),
         None => {
             let (fw, fww) = p.along_twice(axis);
-            psi.second(p.whole(), fw, fww)?
+            let boxed = psi.second(p.whole(), fw, fww)?;
+            let round = match axis {
+                Axis::U => about_cylinder(psi, p, p.x, p.y),
+                Axis::V => None,
+            };
+            round.map_or(boxed, |round| meet(round.second, boxed))
         }
     };
     Some(second / (psi.gradient_norm() * fw.norm_squared()))
@@ -12142,56 +12150,81 @@ fn square(c: Interval, a: Interval, b: Interval) -> [Interval; 5] {
 }
 
 /// `|w0 + w1·cos t + w2·sin t|²`: [`square`] summed over the axes.
-fn square3(w0: Vec3<Interval>, w1: Vec3<Interval>, w2: Vec3<Interval>) -> [Interval; 5] {
+fn square3(w0: Vec3<Interval>, w1: Vec3<Interval>, w2: Vec3<Interval>) -> Harmonics {
     let [x, y, z] = [
         square(w0.x, w1.x, w2.x),
         square(w0.y, w1.y, w2.y),
         square(w0.z, w1.z, w2.z),
     ];
-    core::array::from_fn(|i| x[i] + y[i] + z[i])
+    Harmonics::of(core::array::from_fn(|i| x[i] + y[i] + z[i]))
 }
 
-/// **The product of two of [`trig`]'s polynomials**, as [`trig4`]'s
-/// coefficients, each formed before any `t` is read. Harmonics `m` and
-/// `n` give `m + n` and `|m − n|`, by `cos a·cos b = ½(cos(a − b) +
-/// cos(a + b))` and its three siblings.
-fn harmonic_product(p: [Interval; 5], q: [Interval; 5]) -> [Interval; 9] {
-    // Each polynomial's (cos, sin) coefficient pair at harmonics 0, 1, 2.
-    let terms = |k: [Interval; 5]| [(k[0], at(0.0)), (k[1], k[2]), (k[3], k[4])];
-    let (mut cos, mut sin) = ([at(0.0); 5], [at(0.0); 5]);
-    let half = at(0.5);
-    for (m, (pc, ps)) in terms(p).into_iter().enumerate() {
-        for (n, (qc, qs)) in terms(q).into_iter().enumerate() {
-            cos[m + n] = cos[m + n] + (pc * qc - ps * qs) * half;
-            sin[m + n] = sin[m + n] + (ps * qc + pc * qs) * half;
-            // sin(−d) = −sin d: the difference's sine term turns with its order.
-            let (d, turned) = (m.abs_diff(n), (ps * qc - pc * qs) * half);
-            cos[d] = cos[d] + (pc * qc + ps * qs) * half;
-            sin[d] = if m >= n {
-                sin[d] + turned
-            } else {
-                sin[d] - turned
-            };
-        }
+/// **A trigonometric polynomial along a [`Trig`]**, by its harmonics'
+/// coefficients `(cos, sin)` from the constant up: what a carrier's form
+/// is written over there ([`geom_core::canonical_form`]), each coefficient
+/// formed before any `t` is read. A sum pads the shorter operand with
+/// zeros.
+#[derive(Clone, Debug)]
+struct Harmonics(Vec<(Interval, Interval)>);
+
+impl Harmonics {
+    /// [`trig`]'s polynomial of these coefficients.
+    fn of([k0, c1, s1, c2, s2]: [Interval; 5]) -> Self {
+        Self(vec![(k0, at(0.0)), (c1, s1), (c2, s2)])
     }
-    // `sin[0]` multiplies `sin 0 = 0`.
-    [
-        cos[0], cos[1], sin[1], cos[2], sin[2], cos[3], sin[3], cos[4], sin[4],
-    ]
+
+    /// Its value over `t`.
+    fn over(&self, t: Interval) -> Interval {
+        let (constant, turning) = self.0.split_at(self.0.len().min(1));
+        let k0 = constant.iter().fold(at(0.0), |sum, k| sum + k.0);
+        let turns = (1_u32..).map(|n| t * at(f64::from(n)));
+        turning.iter().zip(turns).fold(k0, |sum, (k, t)| {
+            let (s, c) = t.sin_cos();
+            sum + k.0 * c + k.1 * s
+        })
+    }
+
+    fn zip(&self, other: &Self, op: impl Fn(Interval, Interval) -> Interval) -> Self {
+        let k = |h: &Self, i: usize| h.0.get(i).copied().unwrap_or((at(0.0), at(0.0)));
+        let n = self.0.len().max(other.0.len());
+        Self(
+            (0..n)
+                .map(|i| (k(self, i), k(other, i)))
+                .map(|(x, y)| (op(x.0, y.0), op(x.1, y.1)))
+                .collect(),
+        )
+    }
 }
 
-/// `k0 + Σ (k(2n−1)·cos nt + k(2n)·sin nt)`, `n = 1..4`, over `t`.
-fn trig4(k: [Interval; 9], t: Interval) -> Interval {
-    let pairs = [
-        (1.0, k[1], k[2]),
-        (2.0, k[3], k[4]),
-        (3.0, k[5], k[6]),
-        (4.0, k[7], k[8]),
-    ];
-    pairs.into_iter().fold(k[0], |sum, (n, kc, ks)| {
-        let (s, c) = (t * at(n)).sin_cos();
-        sum + kc * c + ks * s
-    })
+impl FormTerm<Interval> for Harmonics {
+    fn plus(&self, other: &Self) -> Self {
+        self.zip(other, |x, y| x + y)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.zip(other, |x, y| x - y)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        let n = (self.0.len() + other.0.len()).saturating_sub(1);
+        let mut out = vec![(at(0.0), at(0.0)); n];
+        geom::curves::conic::trig_product(&self.0, &other.0, &mut out);
+        Self(out)
+    }
+
+    fn squared(&self) -> Self {
+        self.times(self)
+    }
+
+    fn scaled(&self, c: Interval) -> Self {
+        Self(self.0.iter().map(|k| (c * k.0, c * k.1)).collect())
+    }
+}
+
+impl Constants<Interval> for Harmonics {
+    fn raised(&self, c: Interval) -> Self {
+        self.zip(&Self(vec![(c, at(0.0))]), |x, y| x + y)
+    }
 }
 
 /// `w` less its part along `axis`, a unit vector to its enclosure
@@ -12258,7 +12291,7 @@ impl Trig {
     /// **`ψ` along the curve over `t`**, bounded: for a separator that
     /// is a signed distance, its value is formed as [`trig`]'s
     /// coefficients (a squared distance's where the separator is not
-    /// linear, a torus's quartic as [`trig4`]'s, divided by a lower bound
+    /// linear, a torus's quartic's to the fourth harmonic, divided by a lower bound
     /// of the factor it carries), so a
     /// curve lying on the separator's zero set reads rounding, at any
     /// width of `t`. `None` for the graph separator, which vanishes on
@@ -12284,15 +12317,13 @@ impl Trig {
             Psi::Carrier(Implicit::Plane { o, n }) => Some(linear(n, o)),
             Psi::Carrier(Implicit::Cylinder { o, axis, r }) => {
                 let (w0, w1, w2) = radial(o, axis.get());
-                let mut k = square3(w0, w1, w2);
-                k[0] = k[0] - r.powi(2);
+                let q = round(r.powi(2), &square3(w0, w1, w2), &Unweighted);
                 // Q = ρ² − r² = ψ·(ρ + r), and ρ + r ≥ r.
-                over(trig(k, t), r)
+                over(q.over(t), r)
             }
             Psi::Carrier(Implicit::Sphere { c, r }) => {
-                let mut k = square3(self.c - c, self.a, self.b);
-                k[0] = k[0] - r.powi(2);
-                over(trig(k, t), r)
+                let q = round(r.powi(2), &square3(self.c - c, self.a, self.b), &Unweighted);
+                over(q.over(t), r)
             }
             Psi::Carrier(Implicit::Cone {
                 apex,
@@ -12304,14 +12335,13 @@ impl Trig {
                 let (w0, w1, w2) = radial(apex, axis.get());
                 let h = |w: Vec3<Interval>| w.dot(axis.get());
                 let (h0, h1, h2) = (h(self.c - apex), h(self.a), h(self.b));
-                let (cc, ss) = (cos.powi(2), sin.powi(2));
-                let (rho, height) = (square3(w0, w1, w2), square(h0, h1, h2));
-                let k: [Interval; 5] = core::array::from_fn(|i| rho[i] * cc - height[i] * ss);
+                let height = Harmonics::of(square(h0, h1, h2));
+                let q = cone((cos.powi(2), sin.powi(2)), &square3(w0, w1, w2), &height);
                 // Q = ρ²cos² − h²sin² = ψ·(ρ cos α + ν h sin α), and the
                 // second factor is at least ν h sin α where that is
                 // positive.
                 let lever = trig([h0, h1, h2, zero, zero], t) * nappe * sin;
-                over(trig(k, t), lever)
+                over(q.over(t), lever)
             }
             Psi::Carrier(Implicit::Torus {
                 c,
@@ -12320,19 +12350,17 @@ impl Trig {
                 minor,
             }) => {
                 let (w0, w1, w2) = radial(c, axis.get());
-                let mut whole = square3(self.c - c, self.a, self.b);
-                whole[0] = whole[0] + major.powi(2) - minor.powi(2);
-                let mut k = harmonic_product(whole, whole);
-                let rho = square3(w0, w1, w2);
-                let four = major.powi(2) * at(4.0);
-                for i in 0..5 {
-                    k[i] = k[i] - rho[i] * four;
-                }
+                let q = torus_by_centre(
+                    centre_radii(major, minor),
+                    &square3(self.c - c, self.a, self.b),
+                    &square3(w0, w1, w2),
+                    &Unweighted,
+                );
                 // Q = (|w|² + R² − r²)² − 4R²ρ² = (d² − r²)(d̄² − r²), `d`
                 // the distance to the spine and d̄² = (ρ + R)² + h² ≥ R²,
                 // so Q = ψ·(d + r)(d̄² − r²), the factor at least r(R² − r²)
                 // on a ring.
-                over(trig4(k, t), minor * (major - minor) * (major + minor))
+                over(q.over(t), minor * (major - minor) * (major + minor))
             }
             Psi::Graph { .. } => None,
         }
@@ -22563,7 +22591,7 @@ impl Psi {
     /// their meet does, and it is never wider than either. Read per
     /// component alone, the slope's hull lands in every component `t`
     /// has, each may straddle zero, and the norm reads zero though it is
-    /// at least `m`'s part square to `t`. Where either does not certify,
+    /// at least `m`'s part square to `t`. Where the square does not certify,
     /// the per-component one is the reading. A reader of
     /// the angle between `∇ψ` and a direction divides [`Self::rate`] by
     /// this and the direction's norm: a vector gradient read over a box
@@ -22580,7 +22608,7 @@ impl Psi {
                 let per_component = (m - t * slope).norm();
                 let (a, c) = (m.dot(t), t.dot(t));
                 let square = m.dot(m) - a.powi(2) / c + c * (slope - a / c).powi(2);
-                if !(per_component.is_certified() && square.is_certified()) {
+                if !square.is_certified() {
                     return per_component;
                 }
                 let once =
@@ -22731,7 +22759,7 @@ fn centred(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
 /// azimuth harmonic's range is taken whole, so it is the rate's own range
 /// but for `v`'s functions read apart; on a chart with no frame, the
 /// world jets dotted. Any other `ψ` reads [`Psi::rate`] over the image's
-/// box.
+/// box, met for a cylinder about a cylinder with [`about_cylinder`]'s.
 fn rates_on<const N: usize>(
     psi: &Psi,
     p: &Presented<'_>,
@@ -22743,16 +22771,96 @@ fn rates_on<const N: usize>(
         let whole = x == p.x && y == p.y;
         let (fx, fy, _) = if whole { p.jet() } else { p.jet_on(x, y) };
         let image = if whole { p.whole() } else { p.image(x, y) };
-        return axes.map(|axis| {
-            let f = match axis {
-                Axis::U => fx,
-                Axis::V => fy,
-            };
-            psi.rate(image, f)
+        return axes.map(|axis| match axis {
+            Axis::U => {
+                let boxed = psi.rate(image, fx);
+                about_cylinder(psi, p, x, y).map_or(boxed, |round| meet(round.rate, boxed))
+            }
+            Axis::V => psi.rate(image, fy),
         });
     };
     let d = p.dotted_first(n, x, y);
     axes.map(|axis| d.along(axis))
+}
+
+/// How far off one cylinder's carrier another goes round its own axis
+/// ([`about_cylinder`]): `(ψ∘Φ)_u` and `(ψ∘Φ)_uu` over a rectangle.
+#[derive(Clone, Copy, Debug)]
+struct AboutCylinder {
+    rate: Interval,
+    second: Interval,
+}
+
+/// **A cylinder's distance from another's axis, differentiated round its
+/// own**: `ψ = |w| − R` for the carrier's axis through `o` along `a`,
+/// `w` the part of `Φ − o` square to `a`. `None` for any other pair, and in
+/// a pose, whose map is not the chart.
+///
+/// Read off the image's box, `(ψ∘Φ)_u = w·Φ_u/|w|` is as wide as the cell:
+/// the radius's own part of `w` is square to `Φ_u` at every point, but a
+/// box holds the two apart. On two cylinders with axes `δ` apart the rate
+/// itself is of size `δ`, so a cell decides its sign only when it is `δ/r`
+/// of a radian across. Here that part is taken out before anything is
+/// enclosed.
+///
+/// **The identity.** With `P` the projection square to `a`, the chart is
+/// `Φ = c + v·b + r·e`, `e = cos u·X + sin u·Y` in its stored frame, so
+/// `w = s + r·Pe` with `s = P(c − o) + v·Pb`, and `Φ_u = r·e′`,
+/// `Φ_uu = −r·e`. `P` is symmetric and its own square, so
+///
+/// - `w·Φ_u = r·s·e′ + r²·(e·e′ − (a·e)(a·e′)/|a|²)`;
+/// - `|PΦ_u|² + w·Φ_uu = r²·(|e′|² − |e|² + ((a·e)² − (a·e′)²)/|a|²) − r·s·e`.
+///
+/// Then `(ψ∘Φ)_u` is the first over `|w|`, and `(ψ∘Φ)_uu` is the second
+/// less `(ψ∘Φ)_u²`, over `|w|`. These are the values [`Psi::rate`] and
+/// [`Psi::second`] enclose, regrouped, so the two enclosures are met.
+/// `|w|² = |s|² + 2r·s·e + r²·(|e|² − (a·e)²/|a|²)` is read the same way: off
+/// a turned wall's box the distance may reach zero. Its terms move
+/// together, so where the axes stand far apart for `|w|` it may reach zero
+/// where the box's does not. Then nothing here certifies, and [`meet`]
+/// leaves the box's reading.
+///
+/// `r·s·e′` and `−r·s·e` are the chart's partials `Φ_u` and `Φ_uu` along
+/// `s`, and `r·a·e′`, `−r·a·e` those along `a`: [`Surface::jet_along`]
+/// reads each as one harmonic of `u`, the frame's two axes dotted before
+/// `u` is. Off `e`'s own box, which holds nothing square to `a`, a turned
+/// pair would keep nothing.
+///
+/// `e·e′` and `|e′|² − |e|²` are zero for a square frame of units. The
+/// stored one is that only to rounding, so neither is taken as zero. With
+/// `d = |Y|² − |X|²` and `m = X·Y` they are `½·sin 2u·d + cos 2u·m` and
+/// `cos 2u·d − 2·sin 2u·m`, and `|e|²` is `|X|² + sin² u·d + sin 2u·m`, each
+/// enclosed over every `u`.
+fn about_cylinder(
+    psi: &Psi,
+    p: &Presented<'_>,
+    x: (f64, f64),
+    y: (f64, f64),
+) -> Option<AboutCylinder> {
+    let Psi::Carrier(Implicit::Cylinder { o, axis, .. }) = *psi else {
+        return None;
+    };
+    let (Map::Chart, Surface::Cylinder { frame, radius, .. }) = (&p.map, p.surface) else {
+        return None;
+    };
+    let (a, r2) = (axis.get(), radius.get().powi(2));
+    let (fx, fy) = (frame.u_ref(), frame.v_ref());
+    let s = square_to(a, frame.origin() - o) + square_to(a, frame.axis()) * iv(y);
+    let (along_s, along_a) = (p.surface.jet_along(s, x, y)?, p.surface.jet_along(a, x, y)?);
+    let (a2, ae, ae1) = (a.norm_squared(), along_a.duu, along_a.du);
+    let (d, m) = (fy.norm_squared() - fx.norm_squared(), fx.dot(fy));
+    let any = iv((-1.0, 1.0));
+    let ee = fx.norm_squared() + iv((0.0, 1.0)) * d + any * m;
+    let w = (s.norm_squared() - along_s.duu * at(2.0) + r2 * ee - ae.powi(2) / a2).sqrt();
+    let across = any * d * at(0.5) + any * m;
+    let apart = any * d + any * m * at(2.0);
+    // `ae` is `−r·a·e`, so its product with `ae1` has the sign turned.
+    let rate = (along_s.du + r2 * across + ae * ae1 / a2) / w;
+    let bend = r2 * apart + (ae.powi(2) - ae1.powi(2)) / a2 + along_s.duu;
+    Some(AboutCylinder {
+        rate,
+        second: (bend - rate.powi(2)) / w,
+    })
 }
 
 /// [`rates_on`] along one axis.
@@ -22762,12 +22870,13 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 }
 
 /// **The meet of two enclosures of one value**: where both certify, the
-/// part they share; where either does not, the first, which is the
-/// reading the second only tightens. Two certified enclosures of one
+/// part they share; where one does, that one, so a reading that fails
+/// takes nothing from the other; where neither does, the first. Two certified enclosures of one
 /// value share it, so disjoint ones are a defect in one of them: that
 /// meet asserts in a debug build and reads not-a-number, which certifies
 /// nothing. The one meet of [`Psi::gradient_norm`]'s
-/// graph arm, of [`moved`] and of [`over_segment`].
+/// graph arm, of [`moved`], of [`over_segment`], and of
+/// [`about_cylinder`]'s readings with the box's.
 fn meet(a: Interval, b: Interval) -> Interval {
     let both = shared_part(a, b);
     debug_assert!(
@@ -22778,11 +22887,13 @@ fn meet(a: Interval, b: Interval) -> Interval {
 }
 
 /// [`meet`]'s reading without its assertion: where both certify, the
-/// part they share, not-a-number where they share none; where either
-/// does not, the first.
+/// part they share, not-a-number where they share none; where one does,
+/// that one; where neither does, the first.
 fn shared_part(a: Interval, b: Interval) -> Interval {
-    if !(a.is_certified() && b.is_certified()) {
-        return a;
+    match (a.is_certified(), b.is_certified()) {
+        (true, true) => {}
+        (false, true) => return b,
+        (_, false) => return a,
     }
     let (lo, hi) = (
         certified_lo(a).max(certified_lo(b)),
@@ -23085,9 +23196,10 @@ pub(crate) mod rates_on_rows {
     /// **Two disjoint enclosures meet in nothing decided.** Two certified
     /// enclosures of one value share it, so disjoint ones are a defect;
     /// their overlap is not-a-number, which certifies nothing, and
-    /// neither enclosure is taken. Where either does not certify, the
-    /// first is kept; where both overlap, the overlap. Red if the disjoint
-    /// branch returns either side, or an empty interval read as certified.
+    /// neither enclosure is taken. Where one does not certify, the
+    /// other is kept, whichever it is; where both overlap, the overlap. Red
+    /// if the disjoint branch returns either side, or an empty interval read
+    /// as certified, or if a failed first reading drops the second.
     #[test]
     fn two_disjoint_enclosures_meet_in_nothing_decided() {
         use super::shared_part;
@@ -23099,11 +23211,17 @@ pub(crate) mod rates_on_rows {
             certified_lo(shared) == 1.0 && certified_hi(shared) == 2.0,
             "overlapping: {shared:?}"
         );
-        let kept = shared_part(iv(0.0, 1.0), iv(f64::NAN, f64::NAN));
-        assert!(
-            certified_lo(kept) == 0.0 && certified_hi(kept) == 1.0,
-            "uncertified second: {kept:?}"
-        );
+        let (sure, failed) = (iv(0.0, 1.0), iv(f64::NAN, f64::NAN));
+        for (which, kept) in [
+            ("second", shared_part(sure, failed)),
+            ("first", shared_part(failed, sure)),
+        ] {
+            assert!(
+                certified_lo(kept) == 0.0 && certified_hi(kept) == 1.0,
+                "uncertified {which}: {kept:?}"
+            );
+        }
+        assert!(!shared_part(failed, failed).is_certified(), "neither");
     }
 
     /// **`meet` fails loud on disjoint enclosures** in a debug build.
@@ -24042,8 +24160,8 @@ fn segment_rect((a, b): ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
 /// family). The box alone reads a segment along which the two chart
 /// directions cancel as wide as their sum, so a path at a shallow slope
 /// to the carrier is undecided over pieces far shorter than its slope
-/// asks; the rate names the segment's one direction. A rate that does not
-/// certify leaves the box's reading. At `a = b`, `psi` at the point.
+/// asks; the rate names the segment's one direction. Where one of the
+/// two does not certify, the other is the reading. At `a = b`, `psi` at the point.
 fn over_segment(
     surface: &Surface<Interval>,
     psi: &Psi,
@@ -76033,6 +76151,251 @@ mod tied_rows {
         assert_eq!(read(None), EndRead::Never, "no run");
         assert_eq!(end_exit(read(None), false), EndExit::Refuse, "no run");
     }
+
+    /// The unit cylinder about `z` as a carrier, and a cylinder of radius
+    /// `r` about the parallel through `(d, 0)`, azimuth from `+x`, both
+    /// moved by `m`.
+    fn near_coaxial(
+        d: f64,
+        r: f64,
+        m: &geom_core::RigidMotion<Interval>,
+    ) -> (Psi, Surface<Interval>) {
+        let wall = |x: f64, r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(p3(x, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)).moved(m),
+            radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+        };
+        let Surface::Cylinder { frame, radius, .. } = wall(0.0, 1.0) else {
+            unreachable!("built a cylinder above")
+        };
+        let carrier = Implicit::Cylinder {
+            o: frame.origin(),
+            axis: frame.axis_unit(),
+            r: radius.get(),
+        };
+        (Psi::Carrier(carrier), wall(d, r))
+    }
+
+    fn motions() -> [geom_core::RigidMotion<Interval>; 2] {
+        let turn = geom_core::Affine3::rotation_about_axis(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+            0.7,
+        );
+        [geom_core::Affine3::identity(), turn].map(|m| {
+            geom_core::test_support::rigid(&m, Tol::witness()).fixture_at(Interval::from_f64)
+        })
+    }
+
+    /// **[`about_cylinder`] holds the closed form and is as narrow as the
+    /// axes are close**: with axes `d` apart, `ψ_u = −r·d·sin u/ρ` and
+    /// `ψ_uu = −r·d·cos u/ρ − ψ_u²/ρ`, `ρ² = d² + r² + 2dr·cos u`, at
+    /// points across each cell, as built and turned. Red if a term of the
+    /// identity is dropped or its sign turned, or if the radius's own part
+    /// comes back.
+    #[test]
+    fn a_cylinder_about_a_near_coaxial_carrier_is_differentiated_as_closely_as_the_axes_stand() {
+        for m in motions() {
+            for d in [4e-8, 1e-3, 0.3] {
+                let r = 1.0 - 0.7 * d;
+                let (psi, wall) = near_coaxial(d, r, &m);
+                for x in [(0.0, 0.1), (0.5, 0.9), (-1.6, -0.2), (2.0, 4.0)] {
+                    let p = piece(&wall, x, (-1.0, 2.0), Zero::None);
+                    let read = about_cylinder(&psi, &p, p.x, p.y).unwrap();
+                    for k in 0..=16 {
+                        let u = x.0 + (x.1 - x.0) * f64::from(k) / 16.0;
+                        let rho = (d * d + r * r + 2.0 * d * r * u.cos()).sqrt();
+                        let rate = -r * d * u.sin() / rho;
+                        let second = -r * d * u.cos() / rho - rate * rate / rho;
+                        for (what, i, f) in
+                            [("rate", read.rate, rate), ("second", read.second, second)]
+                        {
+                            assert!(
+                                i.ends()
+                                    .is_some_and(|e| e.lo() <= f + 1e-14 && f - 1e-14 <= e.hi()),
+                                "{what} at d {d:e}, u {u}: {f:e} in {i:?}"
+                            );
+                        }
+                    }
+                    // Past that the distance itself moves with `u`.
+                    let close = d <= 1e-3;
+                    for i in [read.rate, read.second].into_iter().filter(|_| close) {
+                        assert!(
+                            i.ends().is_some_and(|e| e.hi() - e.lo() <= 8.0 * d + 1e-13),
+                            "d {d:e}, u {x:?}: as narrow as the axes are close: {i:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **[`about_cylinder`] takes nothing of the stored frames for granted**:
+    /// about the unit cylinder round `z`, a wall whose axis is tilted, one
+    /// whose frame's stored axis and reference are each a thousandth too
+    /// long, and the tilted wall about a carrier whose own axis is. That
+    /// error is put in by hand: a frame is squared where it is built, so the
+    /// error there is a rounding, too small to show. Every wall's origin
+    /// stands along the carrier's axis from the carrier's, as well as off it.
+    ///
+    /// The chart is `c + v·b + r·(cos u·X + sin u·Y)` in the frame as stored,
+    /// `Y = b × X`, and both derivatives are read off it at points of each
+    /// cell by the plain vectors `w`, `Φ_u` and `Φ_uu`. Red if `e·e′` or
+    /// `|e′|² − |e|²` is taken as zero, if the tilt's `a·e` is, if `c − o`
+    /// is not projected, or if the carrier's axis is taken for a unit.
+    #[test]
+    fn a_cylinder_about_a_carrier_is_differentiated_in_the_frame_it_is_stored_in() {
+        let (sin, cos) = 0.3_f64.sin_cos();
+        let (d, up, r) = (0.05, 0.8, 0.9);
+        let long = 1.001;
+        let square =
+            |c: Point3<Interval>| geom::Frame::new(c, v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0));
+        let lengthened = |f: &geom::Frame<Interval>| {
+            let one = |x: Interval| x.ends().is_some_and(|e| e.lo() > 0.99);
+            f.fixture_at(|x| if one(x) { iv0(long) } else { x })
+        };
+        let tilt = ([sin, 0.0, cos], [cos, 0.0, -sin]);
+        for (what, (b, x), longer, long_axis) in [
+            ("tilted", tilt, false, false),
+            (
+                "a long frame",
+                ([0.0, 0.0, long], [long, 0.0, 0.0]),
+                true,
+                false,
+            ),
+            ("tilted, about a long axis", tilt, false, true),
+        ] {
+            let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+            let lifted = |[x, y, z]: [f64; 3]| v3(x, y, z);
+            let frame = if longer {
+                lengthened(&square(p3(d, 0.0, up)))
+            } else {
+                geom::Frame::new(p3(d, 0.0, up), lifted(b), lifted(x))
+            };
+            let wall = Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+            };
+            let about = square(p3(0.0, 0.0, 0.0));
+            let about = if long_axis { lengthened(&about) } else { about };
+            let psi = Psi::Carrier(Implicit::Cylinder {
+                o: about.origin(),
+                axis: about.axis_unit(),
+                r: iv0(1.0),
+            });
+            let (b, x) = (v(b), v(x));
+            let y = b.cross(x);
+            for cell in [(0.0, 0.1), (0.7, 0.8), (-1.6, -1.5), (2.0, 2.4)] {
+                for h in [-0.3, 0.0, 0.4] {
+                    let p = piece(&wall, cell, (h, h + 0.05), Zero::None);
+                    let read = about_cylinder(&psi, &p, p.x, p.y).unwrap();
+                    for k in 0..=8 {
+                        let t = f64::from(k) / 8.0;
+                        let (u, h) = (cell.0 + (cell.1 - cell.0) * t, h + 0.05 * t);
+                        let (s, c) = u.sin_cos();
+                        // Square to the carrier's axis, `z`.
+                        let flat = |q: Vec3<f64>| Vec3::new(q.x, q.y, 0.0);
+                        let w = flat(Vec3::new(d, 0.0, 0.0) + b * h + (x * c + y * s) * r);
+                        let (du, duu) = ((y * c - x * s) * r, (x * c + y * s) * -r);
+                        let rho = w.norm();
+                        let rate = w.dot(du) / rho;
+                        let bend = flat(du).norm_squared() + w.dot(duu);
+                        let second = (bend - rate * rate) / rho;
+                        for (name, i, f) in
+                            [("rate", read.rate, rate), ("second", read.second, second)]
+                        {
+                            assert!(
+                                i.ends()
+                                    .is_some_and(|e| e.lo() <= f + 1e-14 && f - 1e-14 <= e.hi()),
+                                "{what}, {name} at u {u}, v {h}: {f:e} in {i:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A wall far wider than the carrier keeps the box's sign.** The unit
+    /// cylinder about `z`, and a wall of radius 100 through its point at one
+    /// radian, read over a cell half a unit long and half a unit across: the
+    /// distance off the carrier goes round the wall at about `100·sin 1`, and
+    /// the box says so. Tilted by a twentieth, the wall's `|w|²` is about 1
+    /// and a sum of terms of size `10⁴` that each move by several over the
+    /// cell, so [`about_cylinder`]'s root does not certify there. Red if the
+    /// meet then drops the box's reading, as it does if it keeps its first
+    /// argument whether or not that certifies.
+    #[test]
+    fn a_wall_far_wider_than_its_carrier_keeps_the_sign_its_box_reads() {
+        let (r, at) = (100.0_f64, 1.0_f64);
+        let d = at.cos() - (r * r - at.sin().powi(2)).sqrt();
+        let start = (at.sin() / r).asin();
+        let (x, y) = ((start, start + 0.5 / r), (0.0, 0.5));
+        for (tilt, regrouped) in [(0.0_f64, true), (0.05, false)] {
+            let (sin, cos) = tilt.sin_cos();
+            let (psi, _) = near_coaxial(0.0, 1.0, &motions()[0]);
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(p3(d, 0.0, 0.0), v3(sin, 0.0, cos), v3(cos, 0.0, -sin)),
+                radius: geom::Radius::fixture(iv0(r), Tol::witness()),
+            };
+            let p = piece(&wall, x, y, Zero::None);
+            let boxed = psi.rate(p.whole(), p.jet().0);
+            assert!(certified_lo(boxed) > 0.0, "tilt {tilt}: the box: {boxed:?}");
+            let read = about_cylinder(&psi, &p, x, y).map(|read| read.rate);
+            assert_eq!(
+                read.is_some_and(|rate| rate.is_certified()),
+                regrouped,
+                "tilt {tilt}: the regrouped reading: {read:?}"
+            );
+            let met = rate_on(&psi, &p, Axis::U, x, y);
+            assert!(
+                certified_lo(met) >= certified_lo(boxed)
+                    && certified_hi(met) <= certified_hi(boxed),
+                "tilt {tilt}: no wider than the box: {met:?} against {boxed:?}"
+            );
+        }
+    }
+
+    /// **Two near-coaxial walls beside a shared ruling are signed where
+    /// they part and not where they cross**, the axes a centimetre apart at
+    /// the default ε. The two circles meet at azimuths `±θ` of the second
+    /// wall, which stands `3ε` outside the first between them.
+    ///
+    /// - The wall that runs from the ruling at `−θ` away from the other
+    ///   meeting parts from the carrier all along, from a sine of about
+    ///   `√(6ε·d)` at the ruling, and is signed in one cell most of a
+    ///   radian long. Red on the box's reading.
+    /// - Its twin leaves the ruling at `+θ` the other way, bulges `3ε` out
+    ///   and crosses the carrier at `−θ`. Red if it is signed.
+    #[test]
+    fn a_near_coaxial_wall_is_signed_beside_a_ruling_and_not_across_a_second_meeting() {
+        let eps = Tol::witness().eps();
+        let d = 1e7 * eps.min(1e-9);
+        let r = 1.0 - d + 3.0 * eps;
+        let meeting = ((1.0 - d * d - r * r) / (2.0 * d * r)).acos();
+        for m in motions() {
+            let (psi, wall) = near_coaxial(d, r, &m);
+            let from = |at: f64| {
+                let along = Along {
+                    edges: vec![key(1)],
+                    on_edges: true,
+                    ..Along::default()
+                };
+                let p = piece(&wall, (-0.8, at), (0.0, 1.0), Zero::Side(Side::XHi, along));
+                sign_on(&psi, None, &p, None, band())
+            };
+            assert!(
+                matches!(from(-meeting), Some(Departs::At(Sign::Negative, _))),
+                "parts from the ruling on: {:?}",
+                from(-meeting)
+            );
+            assert!(
+                from(meeting).is_none(),
+                "crosses again: {:?}",
+                from(meeting)
+            );
+        }
+    }
+
     /// **An end against a torus's carrier**: the ring `(2, ½)` about `z`
     /// as the separator, against the cylinder of radius `2.5` about the
     /// same axis, tangent to it along the outer equator (the shared
@@ -81177,19 +81540,16 @@ mod torus_carrier_rows {
         }
     }
 
-    /// **The quartic's three spellings agree**: `Trig::psi`'s (read at a
-    /// point of a curve held at that point, times its divisor),
-    /// `geom_core`'s `ImplicitSurface::Torus` and `CanonicalSurface::Torus`
-    /// (each composed along a degree-1 curve at the point), and the
-    /// closed form `(|w|² + R² − r²)² − 4R²ρ²`, at points on, inside and
+    /// **The quartic's two spellings agree**: `Trig::psi`'s (read at a
+    /// point of a curve held at that point, times its divisor) and
+    /// `geom_core`'s `CanonicalSurface::Torus` (composed along a degree-1
+    /// curve at the point), with the closed form `(|w|² + R² − r²)² − 4R²ρ²`, at points on, inside and
     /// outside the tube, to 1e-9 relative. Red if the certificate's
-    /// coefficients drift from the polynomial both of the others spell.
+    /// coefficients drift from the polynomial.
     #[test]
-    fn the_torus_quartic_reads_alike_in_its_three_spellings() {
+    fn the_torus_quartic_reads_alike_in_its_two_spellings() {
         use geom_core::canonical_form::CanonicalSurface;
-        use geom_core::spline::compose::{
-            CurveCertData, ImplicitSurface, canonical_composite, implicit_composite,
-        };
+        use geom_core::spline::compose::{CurveCertData, canonical_composite};
         let psi = upright();
         let kv = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots");
         let weights = [1.0, 1.0];
@@ -81212,17 +81572,6 @@ mod torus_carrier_rows {
             let coords: Vec<Vec<Interval>> =
                 [q.x, q.y, q.z].iter().map(|&x| vec![iv0(x); 2]).collect();
             let data = CurveCertData::new(&kv, &weights, &coords).expect("a curve at the point");
-            let implicit = implicit_composite(
-                &data,
-                &ImplicitSurface::Torus {
-                    center: [0.0; 3],
-                    axis: [0.0, 0.0, 1.0],
-                    major_radius: BIG,
-                    minor_radius: SMALL,
-                },
-            )
-            .expect("composes")
-            .bound();
             let canonical = canonical_composite(
                 &data,
                 &CanonicalSurface::Torus {
@@ -81234,12 +81583,102 @@ mod torus_carrier_rows {
             .bound();
             let near = |x: f64| (x - closed.abs()).abs() <= 1e-9 * closed.abs().max(1.0);
             assert!(
-                near(trig)
-                    && near(implicit.lo().abs().max(implicit.hi().abs()))
-                    && near(canonical.lo().abs().max(canonical.hi().abs())),
-                "at {q:?}: closed {closed}, Trig::psi {trig}, ImplicitSurface {implicit:?}, \
+                near(trig) && near(canonical.lo().abs().max(canonical.hi().abs())),
+                "at {q:?}: closed {closed}, Trig::psi {trig}, \
                  CanonicalSurface {canonical:?}"
             );
+        }
+    }
+
+    /// **Harmonics multiply as functions do, at every length**: the product
+    /// of a polynomial of the second harmonic by itself and by its square,
+    /// read to the sixth harmonic at an angle, is the values' product.
+    #[test]
+    fn harmonics_multiply_as_their_values_do() {
+        use geom_core::canonical_form::FormTerm as _;
+        let f = Harmonics::of([0.3, -0.7, 0.4, 0.9, -0.2].map(iv0));
+        let (square, cube) = (f.squared(), f.squared().times(&f));
+        assert_eq!((square.0.len(), cube.0.len()), (5, 7));
+        for t in [0.0, 0.7, 1.9, 3.3, 5.2] {
+            let v = f.over(iv0(t));
+            for (read, want) in [(square.over(iv0(t)), v * v), (cube.over(iv0(t)), v * v * v)] {
+                let miss = (read - want).abs().hi();
+                assert!(miss < 1e-12, "at {t}: {read:?} against {want:?}");
+            }
+        }
+    }
+
+    /// **A curve's `ψ` on a wall, a ball, a cone and a ring is the form
+    /// over its factor**, at angles round a circle whose centre and both
+    /// directions are off the axis, so that every harmonic is read. The
+    /// closed forms here are of the point's distance from the axis and
+    /// its height, squared by nothing of [`Trig::psi`]'s.
+    #[test]
+    fn a_curves_psi_is_the_form_over_its_factor() {
+        let axis = geom_core::UnitVec3::exact_z();
+        let (c, a, b) = (
+            Vec3::new(0.7, -0.4, 1.1),
+            Vec3::new(0.9, 0.3, -0.2),
+            Vec3::new(-0.1, 0.6, 0.5),
+        );
+        let curve = Trig {
+            c: pt(c),
+            a: a.map(iv0),
+            b: b.map(iv0),
+        };
+        let (sin, cos) = 0.5_f64.sin_cos();
+        let r = 0.8;
+        for t in [0.0, 0.7, 1.9, 3.3, 5.2] {
+            let q = c + a * f64::cos(t) + b * f64::sin(t);
+            let (rho, h) = (q.x.hypot(q.y), q.z);
+            assert!(h > 0.1, "the curve stays on the cone's upper nappe");
+            let kinds = [
+                (
+                    Implicit::Cylinder {
+                        o: pt(zero()),
+                        axis,
+                        r: iv0(r),
+                    },
+                    (rho - r) * (rho + r) / r,
+                ),
+                (
+                    Implicit::Sphere {
+                        c: pt(zero()),
+                        r: iv0(r),
+                    },
+                    (rho.hypot(h) - r) * (rho.hypot(h) + r) / r,
+                ),
+                (
+                    Implicit::Cone {
+                        apex: pt(zero()),
+                        axis,
+                        cos: iv0(cos),
+                        sin: iv0(sin),
+                        nappe: iv0(1.0),
+                    },
+                    (rho * cos - h * sin) * (rho * cos + h * sin) / (h * sin),
+                ),
+                (
+                    Implicit::Torus {
+                        c: pt(zero()),
+                        axis,
+                        major: iv0(BIG),
+                        minor: iv0(SMALL),
+                    },
+                    ((rho - BIG).powi(2) + h * h - SMALL * SMALL)
+                        * ((rho + BIG).powi(2) + h * h - SMALL * SMALL)
+                        / (SMALL * (BIG - SMALL) * (BIG + SMALL)),
+                ),
+            ];
+            for (kind, closed) in kinds {
+                let read = curve
+                    .psi(&Psi::Carrier(kind), iv0(t))
+                    .expect("a carrier reads");
+                assert!(
+                    (read.hi() - closed.abs()).abs() < 1e-12 * closed.abs().max(1.0),
+                    "{kind:?} at {t}: {read:?} against {closed}"
+                );
+            }
         }
     }
 
