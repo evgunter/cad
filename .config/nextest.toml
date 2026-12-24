@@ -1727,9 +1727,9 @@ failure-output = "immediate-final"
 # alone):
 #    1.35 s  editor-core::all a_point_read_by_its_rays_over_a_box_interval::a_box_whose_rays_end_differently_certifies_in_one_leaf
 #    4.64 s  editor-core::all a_point_read_by_its_rays_over_a_box_interval::a_box_over_which_a_side_turns_certifies_only_the_witnesss_side
-# The tilted cut with a pocket, two 64-leaf drives (read door shut and
-# open) of a two-boolean document (local, opt 0, 4 vCPUs, beside other rows):
-#  469 s    editor-core::all a_tilted_cut_with_a_pocket_parts_nowhere::no_leaf_of_the_cut_with_a_pocket_parts
+# The tilted cut with a pocket, two 16-leaf drives (read door shut and
+# open) of a two-boolean document (local, opt 0, 4 vCPUs, alone):
+#  179 s    editor-core::all a_tilted_cut_with_a_pocket_parts_nowhere::no_leaf_of_the_cut_with_a_pocket_parts
 # A Boolean over a wide box against its nominal, and three corpus variables
 # moved alone (the same box):
 #    9.6 s  editor-core::all a_boolean_over_a_wide_box_leaves_its_nominals_record_interval::a_boolean_over_a_wide_box_leaves_its_nominals_record

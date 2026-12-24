@@ -4,7 +4,7 @@ kind: issue
 title: A loft's leaf certifies an edge by another route than its witness, and is refused as parted
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 ---
 
 `loft_prism`, one variable moved ±1e-3 (ε 1e-9, read by

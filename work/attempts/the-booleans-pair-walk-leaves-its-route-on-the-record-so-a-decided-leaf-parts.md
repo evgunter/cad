@@ -2,8 +2,10 @@
 id: the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts
 kind: unit
 title: The Boolean's pair walk leaves its route on the record, so a leaf that decides everything is refused as parted
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+pr: 10503
 priority: P1
 cost: H
 parent: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
@@ -83,4 +85,8 @@ in a face's plane, whose later readings are searches of their own now.
 A shared reading leaves its decisions with every asker
 (`crates/topo/src/kept_reading.rs`).
 
-**Behind it**: `two-bodies-on-one-plane-that-never-touch-refuse-a-leaf-as-a-turn-where-only-its-boxes-meet`.
+**Behind it**, each with its own row:
+`two-bodies-on-one-plane-that-never-touch-refuse-a-leaf-as-a-turn-where-only-its-boxes-meet`,
+`an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing` (`die_pips` 15 at ±1e-3),
+`a-lofts-leaf-takes-another-certificate-for-an-edge-than-its-witness-and-is-refused-as-parted` (`loft_prism`, no Boolean),
+`a-vertex-on-the-plane-of-a-face-it-does-not-touch-holds-a-subtracts-leaf-open-at-every-width` (the pocket).

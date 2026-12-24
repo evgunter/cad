@@ -701,7 +701,6 @@ mod tests {
             assert!(record.escalations.is_empty(), "{:?}", record.escalations);
             (apart, record.verdicts.iter().map(signs).collect::<Vec<_>>())
         };
-        use geom_core::decision::Decision as _;
         let says = |sign| vec![(SeparatingRead::Apart.erased(), sign)];
         for axes in [[x, y, z], [z, y, x]] {
             assert_eq!(read(&beside, &axes), (true, says(Sign::Positive)));
