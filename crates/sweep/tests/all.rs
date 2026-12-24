@@ -350,6 +350,8 @@ mod a_tube_ending_on_a_ball;
 mod a_turned_drafted_revolve_keeps_its_volume;
 #[path = "a_turned_prism_with_a_flat_bulge_keeps_its_volume.rs"]
 mod a_turned_prism_with_a_flat_bulge_keeps_its_volume;
+#[path = "a_turned_revolve_with_a_flat_bulge_keeps_its_volume.rs"]
+mod a_turned_revolve_with_a_flat_bulge_keeps_its_volume;
 #[path = "a_turned_spindle_body_stays_finished.rs"]
 mod a_turned_spindle_body_stays_finished;
 #[path = "a_validated_arcs_turn_is_its_sweeps_sign.rs"]
