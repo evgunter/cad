@@ -845,12 +845,24 @@
 //! held by the ring of a meeting across the extreme, only `E`'s own gap stands for
 //! `z` in the walk to it.)
 //!
-//! **The band is a premise:** `e ≥ √5·z`. By 1 and 2 a `P` within the zero has
-//! `|R| ≤ z` and `|H| ≤ 2z` at `Q`, so `E` is within `e` of the arc there, and is on
-//! the list or held: by 2 a near miss alone is passed over, and never a meeting.
-//! By 5 `|R| ≤ z` too, and `N` is within `e`, so `Q` is within `√(e² + z²)` or so of
-//! `E`. A meeting is passed over only where the arc stops between `N` and `Q` with
-//! the two in that last part of `e`; no pose is known that does.
+//! **It never passes over a meeting, where `e ≥ 4z`**, as the kernel's `K` of 10
+//! gives. Let `P` be within the zero, so that `|R_P|` and `|H_P|` are at most `z`.
+//!
+//! - Where `E` is an end of the conic's span, its partner is its foot on the line,
+//!   and on the line's span. So it is no farther from the span than from the
+//!   carrier: within `e`, it is on the list or held.
+//! - Where `E` is an end of the line's, its partner `Q` is on the arc, and `E` is
+//!   within `4z` of the arc, on the list or held whatever is nearest it on the
+//!   carrier. For by 1 `|R_Q| ≤ z`, and the two are level (the router): `σr ≤ z`,
+//!   with `r` the nearer span's reach from the overlap's middle, so any two points
+//!   of that span are within `2r`.
+//!   - The arc the nearer: `P` and `Q` are within `2r`, and `H` moves by at most
+//!     `σ` for each metre between them. So `|H_Q| ≤ 3z`, and `E` is within `√10·z`
+//!     of `Q`.
+//!   - The line the nearer: the feet of `P` and `Q` are within `2r`, and `H` moves
+//!     by `σ/√(1 − σ²)` for each metre between them. Up to `σ² = 1/2` that is
+//!     `|H_Q| ≤ (1 + 2√2)z`, and `E` is within `4z` of `Q`. Past it `2r ≤ 2√2·z`,
+//!     and `E` is within `4z` of `P` itself.
 //!
 //! # A found meeting need not be a root
 //!

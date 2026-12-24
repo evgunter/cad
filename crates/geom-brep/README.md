@@ -382,10 +382,25 @@ arcs meet.
 - **A place on the section is read by the point's foot on the carried
   curve**, and not by the nearest witness. A foot that cannot be decided
   escalates.
-- **A component that reaches the edge of a spline's rectangle is not
-  inside the face**, where each side that it reaches is an edge of the
-  face. The boolean's *interior-loop guard* then clears it. Otherwise
-  the section is read whole.
+- **What the boolean's *interior-loop guard* asks is about the two
+  faces**: whether a closed loop of the section can lie inside both. So
+  it asks that first, and where the answer is no, a graze or a tangency
+  of the two surfaces elsewhere is nothing to it. Otherwise it reads the
+  whole section, with its refusals.
+  - A component that reaches the edge of a spline's rectangle is not
+    inside the face, where each side that it reaches is an edge of the
+    face.
+  - The part of a spline wall that is past the end of the other face can
+    hold no such loop, and is set aside. A part that is past the end
+    only to within the band is set aside too, but only at an end where
+    the other face has an edge, and only if a loop there could not run
+    on farther inside that face.
+  - Whatever the section does wholly within the band of that end is on
+    its edge: a loop, a touch, or a stretch along it. The guard says
+    nothing of it, and the reading of the edge against the wall answers
+    for it.
+  - Surfaces that coincide are clear only where all of the wall is set
+    aside.
 
 *Nodes.* A **node** is a point where the section crosses itself. There
 one surface's residual, read along the other surface, has a critical
