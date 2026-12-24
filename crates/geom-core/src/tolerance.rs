@@ -126,8 +126,8 @@ pub const COORDINATE_FLOOR: f64 = UNIT_ROUNDOFF * SESSION_BOX_EXTENT;
 /// **ε_min, the least ε a run at multiplier `k` admits**: the larger of
 /// the [`ADMISSION_FLOOR`] over the headroom factor `k − 1` and a
 /// coordinate's spacing at the box edge ([`COORDINATE_FLOOR`]). A smaller
-/// K costs a larger least ε, and K < 2 is allowed at that price; past
-/// K ≈ 17 the coordinate spacing binds and ε_min stops shrinking.
+/// K costs a larger least ε; past K ≈ 17 the coordinate spacing binds
+/// and ε_min stops shrinking.
 #[must_use]
 pub fn eps_min(k: f64) -> f64 {
     (ADMISSION_FLOOR / (k - 1.0)).max(COORDINATE_FLOOR)
@@ -138,15 +138,27 @@ pub fn eps_min(k: f64) -> f64 {
 /// reads [`eps_min`] of its own.
 pub const EPS_MIN: f64 = ADMISSION_FLOOR / (DEFAULT_K - 1.0);
 
-/// **Whether `(eps, k)` may be a run's tolerance**: ε finite, K finite
-/// and above 1, and `eps ≥ eps_min(k)` ([`eps_min`]), so ε is positive
-/// and its headroom `(k − 1)·eps` covers the [`ADMISSION_FLOOR`]. The
-/// one admission rule, asked by
-/// every door that commits or records a tolerance, at the K in force
-/// ([`k_admitted`]).
+/// **K's floor, itself not admitted** ([`k_admissible`]; DESIGN
+/// `[verdicts]`). At a larger K, two pieces decided at least `K·ε` apart
+/// cannot both lie within ε of one point, so a reading that names the
+/// piece a point lies on has one answer. At this K they still tie.
+pub const K_FLOOR: f64 = 2.0;
+
+/// **Whether `k` may be a run's ambiguity multiplier** at some ε:
+/// finite, and strictly above [`K_FLOOR`].
+#[must_use]
+pub fn k_admissible(k: f64) -> bool {
+    k.is_finite() && k > K_FLOOR
+}
+
+/// **Whether `(eps, k)` may be a run's tolerance**: ε finite, K
+/// [admissible](k_admissible), and `eps ≥ eps_min(k)` ([`eps_min`]), so
+/// ε is positive and its headroom `(k − 1)·eps` covers the
+/// [`ADMISSION_FLOOR`]. The one admission rule, asked by every door that
+/// commits or records a tolerance, at the K in force ([`k_admitted`]).
 #[must_use]
 pub fn admissible(eps: f64, k: f64) -> bool {
-    eps.is_finite() && k.is_finite() && k > 1.0 && eps >= eps_min(k)
+    eps.is_finite() && k_admissible(k) && eps >= eps_min(k)
 }
 
 /// **The rounding reach of a run at `(eps, k)`**: the
@@ -290,18 +302,16 @@ pub const DEFAULT_K: f64 = 10.0;
 pub struct Tolerance {
     /// Linear tolerance ε, in meters.
     pub eps: f64,
-    /// The ambiguity multiplier K (dimensionless, > 1): a band's
+    /// The ambiguity multiplier K (dimensionless, above [`K_FLOOR`]): a band's
     /// `escalate` threshold is K times its `zero` threshold (K·ε for
     /// linear bands, K·(ε/r) for angular ones). One value per run,
     /// never changed after commitment — exactly ε's invariant (D4 ¶1).
     /// Configured like ε: [`Tolerance::init`] or the [`ENV_K`] env var
     /// on first `get()`, defaulting to [`DEFAULT_K`] = 10 (Ev-directed
     /// at M2 PR 7; previously the hard `AMBIGUITY_K` const). Any
-    /// finite `K > 1` is accepted whose headroom `(K − 1)·ε` covers the
-    /// [`ADMISSION_FLOOR`] ([`admissible`]), so a K near 1 costs a larger
-    /// least ε ([`eps_min`]). Below `K ≈ 1.272` `extrude` admits chords the dihedral lever
-    /// cannot resolve against an admitted tilt, and such bodies refuse
-    /// at rest (`SliverDihedral`) rather than at the door. Like ε, K
+    /// [admissible K](k_admissible) is accepted whose headroom
+    /// `(K − 1)·ε` covers the [`ADMISSION_FLOOR`] ([`admissible`]), so a
+    /// smaller K costs a larger least ε ([`eps_min`]). Like ε, K
     /// is expected to become per-model persisted configuration with a
     /// recorded change operation in the document layer (the banked
     /// SetTolerance/change-ε principle extends to K) — future work,
@@ -327,11 +337,8 @@ pub enum ToleranceError {
         /// The K it was asked at.
         k: f64,
     },
-    /// The attempted `Tolerance`'s `k` is not finite and strictly
-    /// greater than 1 (K ≤ 1 would make every band's open ambiguity
-    /// interval (ε, K·ε) empty over the reals — rejected here for the
-    /// same reason [`crate::predicate::BandError::Empty`] rejects it
-    /// per band).
+    /// The attempted `Tolerance`'s `k` is not [`k_admissible`]: not
+    /// finite, or at or below [`K_FLOOR`].
     InvalidK {
         /// The rejected value.
         value: f64,
@@ -361,7 +368,7 @@ impl fmt::Display for ToleranceError {
             ),
             Self::InvalidK { value } => write!(
                 f,
-                "invalid tolerance: k = {value:e} (must be finite and > 1)"
+                "invalid tolerance: k = {value:e} (must be finite and > {K_FLOOR})"
             ),
             Self::AlreadyInitialized { current, attempted } => write!(
                 f,
@@ -393,7 +400,7 @@ pub enum ToleranceEnvErrorKind {
         /// The K it was asked at.
         k: f64,
     },
-    /// The value is a K, finite and above 1, whose headroom `(K − 1)·ε`
+    /// The value is an [admissible K](k_admissible) whose headroom `(K − 1)·ε`
     /// does not cover the [`ADMISSION_FLOOR`] at the run's `eps`.
     NoHeadroom {
         /// The parsed (rejected) K.
@@ -432,7 +439,7 @@ impl fmt::Display for ToleranceEnvError {
             ),
             ToleranceEnvErrorKind::Invalid { value } if self.var == ENV_K => write!(
                 f,
-                "tolerance env var {} = {} (= {value:e}) must be finite and > 1; \
+                "tolerance env var {} = {} (= {value:e}) must be finite and > {K_FLOOR}; \
                  the compiled default was used instead",
                 self.var,
                 crate::prose::Quoted(&self.raw)
@@ -647,15 +654,15 @@ fn resolve_var(
 /// touching the process environment or the global `OnceLock`; the
 /// `OnceLock` wrapper above is a thin shell over this.
 ///
-/// K ([`ENV_K`], finite and above 1) and then ε ([`ENV_EPS`],
-/// [`admissible`] at that K) are consulted; the returned `Vec` holds at most one error
-/// per var.
+/// K ([`ENV_K`], [`k_admissible`]) and then ε ([`ENV_EPS`],
+/// [`admissible`] at that K) are consulted; the returned `Vec` holds at
+/// most one error per var. The pair is [`admissible`]: an ε that falls
+/// back to [`DEFAULT_EPS`] has the headroom at every admissible K.
 fn resolve_from_env(
     lookup: impl Fn(&str) -> Option<String>,
 ) -> (Tolerance, Vec<ToleranceEnvError>) {
     let (k, k_err) = resolve_var(&lookup, ENV_K, DEFAULT_K, refuse_env_k);
     let (eps, eps_err) = resolve_var(&lookup, ENV_EPS, DEFAULT_EPS, |v| refuse_env_eps(v, k));
-    let (k, k_err) = admit_env_k(&lookup, eps, k, k_err);
     let env_errors = eps_err.into_iter().chain(k_err).collect();
     (Tolerance { eps, k }, env_errors)
 }
@@ -673,10 +680,9 @@ fn refuse_env_eps(value: f64, k: f64) -> Option<ToleranceEnvErrorKind> {
 }
 
 /// [`ENV_K`]'s `k` where the run's `eps` admits it ([`admissible`]),
-/// else the default K and a recorded refusal of `k`: an ε that fell back
-/// to [`DEFAULT_EPS`] (absent, or itself refused) can lack the headroom
-/// an env K near 1 leaves, and the run then keeps the default K, at
-/// which every admissible ε is admitted.
+/// else the default K and a recorded refusal of `k`: a document's ε can
+/// lack the headroom at a small env K, and the run then keeps the
+/// default K.
 fn admit_env_k(
     lookup: &impl Fn(&str) -> Option<String>,
     eps: f64,
@@ -701,7 +707,7 @@ fn admit_env_k(
 /// Why [`ENV_K`]'s parsed `value` is refused, or `None` where it is
 /// admissible.
 fn refuse_env_k(value: f64) -> Option<ToleranceEnvErrorKind> {
-    (!(value.is_finite() && value > 1.0)).then_some(ToleranceEnvErrorKind::Invalid { value })
+    (!k_admissible(value)).then_some(ToleranceEnvErrorKind::Invalid { value })
 }
 
 impl Tolerance {
@@ -723,14 +729,14 @@ impl Tolerance {
 
     /// Validates the run's admission rule ([`admissible`]): `eps` finite
     /// and strictly positive, else [`ToleranceError::InvalidValue`]; `k`
-    /// finite and above 1, else [`ToleranceError::InvalidK`]; and `eps`
+    /// [`k_admissible`], else [`ToleranceError::InvalidK`]; and `eps`
     /// at least [`eps_min`] of `k`, else [`ToleranceError::BelowFloor`].
     fn validate(self) -> Result<(), ToleranceError> {
         let value = self.eps;
         if !(value.is_finite() && value > 0.0) {
             return Err(ToleranceError::InvalidValue { value });
         }
-        if !(self.k.is_finite() && self.k > 1.0) {
+        if !k_admissible(self.k) {
             return Err(ToleranceError::InvalidK { value: self.k });
         }
         if !admissible(value, self.k) {
@@ -745,7 +751,7 @@ impl Tolerance {
     ///
     /// - [`ToleranceError::InvalidValue`] if `eps` is not finite and
     ///   strictly positive, [`ToleranceError::InvalidK`] if `k` is not
-    ///   finite and > 1, and [`ToleranceError::BelowFloor`] if the pair is
+    ///   [`k_admissible`], and [`ToleranceError::BelowFloor`] if the pair is
     ///   not [`admissible`] (all checked before touching the global state, so
     ///   a rejected call leaves initialization for later).
     /// - [`ToleranceError::AlreadyInitialized`] if the global tolerance was
@@ -1002,7 +1008,7 @@ mod tests {
     /// coordinate floor's crossover, and scaled by `(k − 1)·eps`.
     #[test]
     fn the_rounding_reach_is_the_box_exactly_where_the_headroom_covers_the_floor() {
-        for k in [1.5, 2.0, DEFAULT_K, 16.0, 40.0] {
+        for k in [2.5, DEFAULT_K, 16.0, 40.0] {
             let floor = ADMISSION_FLOOR / (k - 1.0);
             for scale in [1.0 + 1e-9, 2.0, 1e3, 1e6] {
                 assert!(
@@ -1171,15 +1177,32 @@ mod tests {
         );
         assert!(eps_admissible(EPS_MIN) && eps_admissible(DEFAULT_EPS));
         assert!(!eps_admissible(EPS_MIN.next_down()) && !eps_admissible(f64::NAN));
-        // K < 2 is admitted at the price of a larger least ε.
-        let (k, eps) = (1.5, 1e-11);
+        // A smaller K is admitted at the price of a larger least ε.
+        let (k, eps) = (2.5, 1e-11);
         assert!(
             admissible(eps, k) && admissible(eps_min(k), k),
-            "K = 1.5 at 1e-11"
+            "K = 2.5 at 1e-11"
         );
-        assert!(!admissible(1e-12, k), "K = 1.5 leaves 1e-12 no headroom");
+        assert!(!admissible(1e-12, k), "K = 2.5 leaves 1e-12 no headroom");
         assert!(eps_min(k) > EPS_MIN, "a smaller K costs a larger least ε");
-        assert!(!admissible(DEFAULT_EPS, 1.0) && !admissible(DEFAULT_EPS, f64::NAN));
+        assert!(!admissible(DEFAULT_EPS, f64::NAN));
+    }
+
+    /// **K is admitted strictly above 2** (DESIGN `[verdicts]`), at every
+    /// ε, and the first K above it at the default ε, which is what the
+    /// env path falls back to.
+    #[test]
+    fn k_is_admitted_strictly_above_two() {
+        for eps in [1e-6, DEFAULT_EPS, 1e-11, 1.0] {
+            for k in [2.0, 2.0f64.next_down(), 1.5, 1.0] {
+                assert!(!admissible(eps, k), "K = {k} at {eps:e}");
+            }
+            assert!(admissible(eps, 2.0f64.next_up()), "just above 2 at {eps:e}");
+        }
+        assert!(
+            !admissible(1e-12, 2.0f64.next_up()),
+            "just above 2 leaves 1e-12 no headroom"
+        );
     }
 
     /// **No ε is finer than a coordinate at the box's edge holds, whatever
@@ -1219,51 +1242,51 @@ mod tests {
     }
 
     /// **A refusal names the K it was asked at, and that K's least ε**: at
-    /// K = 1.5 the sentence quotes `eps_min(1.5)`, not the default K's.
+    /// K = 2.5 the sentence quotes `eps_min(2.5)`, not the default K's.
     #[test]
     fn a_refusal_names_its_k_and_its_least_eps() {
         let said = ToleranceError::BelowFloor {
             value: 1e-12,
-            k: 1.5,
+            k: 2.5,
         }
         .to_string();
         assert!(
-            said.contains("K = 1.5") && said.contains(&format!("{:.2e} m", eps_min(1.5))),
+            said.contains("K = 2.5") && said.contains(&format!("{:.2e} m", eps_min(2.5))),
             "{said}"
         );
         assert!(!said.contains(&format!("{EPS_MIN:.2e}")), "{said}");
     }
 
-    /// **An env K the run's ε lacks the headroom for is refused**,
-    /// recorded, and the run keeps the default K: the default ε at
-    /// K = 1.0001 leaves `1e-13` of room, under the floor.
+    /// **An env K a document's ε lacks the headroom for is refused**,
+    /// recorded, and the run keeps the default K ([`admit_env_k`]). An
+    /// env ε is asked at the env K instead, and is the one refused.
     #[test]
     fn an_env_k_without_headroom_falls_back_to_the_default() {
-        let (t, err) = resolve_from_env(table(&[(ENV_K, "1.0001")]));
-        assert_eq!((t.eps, t.k), (DEFAULT_EPS, DEFAULT_K), "default K kept");
-        let [err] = &err[..] else {
-            panic!("the refused K is recorded (exactly one error): {err:?}");
-        };
-        assert_eq!(err.var, ENV_K);
+        let env = table(&[(ENV_K, "2.5")]);
+        assert_eq!(admit_env_k(&env, 1e-11, 2.5, None), (2.5, None));
+        let (k, err) = admit_env_k(&env, 1e-12, 2.5, None);
+        assert_eq!(k, DEFAULT_K, "default K kept");
+        let err = err.expect("the refused K is recorded");
+        assert_eq!((err.var, err.raw.as_str()), (ENV_K, "2.5"));
         assert_eq!(
             err.kind,
             ToleranceEnvErrorKind::NoHeadroom {
-                value: 1.0001,
-                eps: DEFAULT_EPS
+                value: 2.5,
+                eps: 1e-12
             },
             "a K that is one, with no headroom, is told apart from one that is not a K"
         );
-        let (t, err) = resolve_from_env(table(&[(ENV_K, "1.5"), (ENV_EPS, "1e-11")]));
+        let (t, err) = resolve_from_env(table(&[(ENV_K, "2.5"), (ENV_EPS, "1e-11")]));
         assert_eq!(
             (t.eps, t.k, err.len()),
-            (1e-11, 1.5, 0),
-            "1e-11 at K = 1.5 is admitted"
+            (1e-11, 2.5, 0),
+            "1e-11 at K = 2.5 is admitted"
         );
-        let (t, err) = resolve_from_env(table(&[(ENV_K, "1.5"), (ENV_EPS, "1e-12")]));
+        let (t, err) = resolve_from_env(table(&[(ENV_K, "2.5"), (ENV_EPS, "1e-12")]));
         assert_eq!(
             (t.eps, t.k),
-            (DEFAULT_EPS, 1.5),
-            "1e-12 at K = 1.5 is refused"
+            (DEFAULT_EPS, 2.5),
+            "1e-12 at K = 2.5 is refused"
         );
         assert!(
             matches!(err[0].kind, ToleranceEnvErrorKind::BelowFloor { .. }),
@@ -1414,9 +1437,9 @@ mod tests {
 
     #[test]
     fn env_k_invalid_or_malformed_defaults_and_records() {
-        // K must be strictly greater than 1: 1.0, 0.5, and negatives
+        // K must be strictly greater than 2: 2 itself and anything below
         // fall back to the default and record.
-        for raw in ["1.0", "0.5", "-3"] {
+        for raw in ["2", "1.5", "1.0", "-3"] {
             let (t, err) = resolve_from_env(table(&[(ENV_K, raw)]));
             assert_eq!(t.k, DEFAULT_K);
             let [e] = &err[..] else {
@@ -1553,7 +1576,7 @@ mod tests {
 
     #[test]
     fn invalid_k_is_rejected_by_validate() {
-        for k in [1.0, 0.0, -2.0, f64::NAN, f64::INFINITY] {
+        for k in [2.0, 1.5, 1.0, 0.0, -2.0, f64::NAN, f64::INFINITY] {
             let attempted = Tolerance {
                 eps: DEFAULT_EPS,
                 k,

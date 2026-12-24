@@ -312,8 +312,6 @@ A run is admitted at one door (`Tolerance`). Two lengths meet there:
 The floor has to fit the headroom, and ε has to be at least the spacing
 of coordinates at the box's edge. So the least ε follows from K, and a
 smaller K costs a larger one. K must exceed 2 (DESIGN `[verdicts]`).
-*Not yet:* the door admits any K above 1
-(`work/onecopy/ks-admitted-floor-rises-above-2.md`).
 
 ### Re-posing, never charging
 

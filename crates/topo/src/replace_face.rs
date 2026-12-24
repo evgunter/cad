@@ -299,10 +299,8 @@ pub enum ReplaceFaceError<T: Real> {
     /// The run's tolerance admits no linear band, so no margined
     /// predicate on the face-replacement doors has a verdict to give.
     /// [`replace_faces_offset`] derives its band at the door from the
-    /// tolerance witness alone; this is that derivation's refusal. Both
-    /// of `Band::linear`'s arms reach it from a tolerance the run's
-    /// validator admits (an ε within a factor K of `f64::MAX`, or a
-    /// subnormal ε with K near 1).
+    /// tolerance witness alone; this is that derivation's refusal. An
+    /// admitted run reaches it at an ε within a factor K of `f64::MAX`.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     Band {

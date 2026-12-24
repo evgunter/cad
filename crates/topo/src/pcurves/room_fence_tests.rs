@@ -4,9 +4,9 @@ use geom_core::{Band, Point3, Vec3};
 
 const EPS: f64 = 1e-9;
 
-/// The tightest band the kernel admits in practice: `K = 1.5`.
+/// A band near the tightest a run admits: `K = 2.1`.
 fn tight() -> Band {
-    Band::new(EPS, 1.5 * EPS).unwrap()
+    Band::new(EPS, 2.1 * EPS).unwrap()
 }
 
 /// The fence at `vertex`, on the orbit a harmonic image on
@@ -39,13 +39,11 @@ fn room(surface: &Surface<f64>, vertex: Point3<f64>) -> bool {
 /// those ends sit within `2ε` of the vertex, so the fence decides a
 /// quarter of the chord the vertex's parallel spans half a step
 /// across (`d·sin(step/4)/2`) against the escalation, the band padded
-/// by the `ε` the ends' stand-off can move it. At `K = 1.5` a cone
-/// vertex `3ε` from the axis has an arc room `(π/2)·d` past four
-/// times the escalation, which the arc reading admitted, while a
-/// circle through it is under `4ε` across, so the integer pins
-/// nothing: it refuses. So does one `4ε` off, whose quarter chord
-/// `2ε` passes the escalation `1.5ε` but not its padding. At `6ε` it
-/// has room.
+/// by the `ε` the ends' stand-off can move it. At `K = 2.1` a cone
+/// vertex `4ε` from the axis refuses: its quarter chord, `2ε`, is short
+/// of the escalation. So does one `6ε` off, whose quarter chord `3ε`
+/// passes the escalation `2.1ε` but not its padding. At `7ε` it has
+/// room.
 #[test]
 fn at_a_small_k_a_cone_joint_near_the_axis_has_no_room() {
     let alpha: f64 = 0.3;
@@ -58,18 +56,18 @@ fn at_a_small_k_a_cone_joint_near_the_axis_has_no_room() {
         half_angle: geom::HalfAngle::fixture(alpha),
     };
     let at = |d: f64| Point3::new(d, 0.0, d / alpha.tan());
-    assert!(!room(&cone, at(3.0 * EPS)), "3ε from the axis: no room");
+    assert!(!room(&cone, at(4.0 * EPS)), "4ε from the axis: no room");
     assert!(
-        !room(&cone, at(4.0 * EPS)),
-        "4ε from the axis: the ends' stand-off leaves no room"
+        !room(&cone, at(6.0 * EPS)),
+        "6ε from the axis: the ends' stand-off leaves no room"
     );
-    assert!(room(&cone, at(6.0 * EPS)), "6ε from the axis: room");
+    assert!(room(&cone, at(7.0 * EPS)), "7ε from the axis: room");
 }
 
 /// The sphere's step is half a period, so its chord is the
-/// `sin(π/4)` one: at `K = 1.5` a vertex `4.5ε` from the axis, which
-/// the arc reading admitted, refuses, and one `8ε` off has room. One
-/// `6.6ε` off refuses: its quarter chord, `2.33ε`, is short of the
+/// `sin(π/4)` one: at `K = 2.1` a vertex `5ε` from the axis refuses,
+/// and one `10ε` off has room. One
+/// `8.5ε` off refuses: its quarter chord, `3.01ε`, is short of the
 /// escalation padded by the ends' `ε`, though the chord at `d − 2ε`
 /// would pass the escalation alone. The chord is the vertex's parallel's,
 /// at its distance from the axis, not a chord of the sphere's radius: at
@@ -85,7 +83,7 @@ fn at_a_small_k_a_sphere_joint_near_a_pole_has_no_room() {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let at = |d: f64| Point3::new(d, 0.0, (1.0 - d * d).sqrt());
-    assert!(!room(&sphere, at(4.5 * EPS)), "4.5ε from the axis: no room");
-    assert!(!room(&sphere, at(6.6 * EPS)), "6.6ε from the axis: no room");
-    assert!(room(&sphere, at(8.0 * EPS)), "8ε from the axis: room");
+    assert!(!room(&sphere, at(5.0 * EPS)), "5ε from the axis: no room");
+    assert!(!room(&sphere, at(8.5 * EPS)), "8.5ε from the axis: no room");
+    assert!(room(&sphere, at(10.0 * EPS)), "10ε from the axis: room");
 }

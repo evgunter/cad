@@ -1025,23 +1025,21 @@ mod tests {
 
     /// **A graze's side is read on its far extreme, and a belly in the
     /// gap keeps its margin, each door that reads the fault ending on it.**
-    /// A circle in a plane square to the query plane, at K = 2.
+    /// A circle in a plane square to the query plane, at K just above 2.
     ///
-    /// - Radius 2ε, its centre ε off: the parallel gate passes `R = 2ε`,
-    ///   the belly decides the graze (`R − |D| = ε`), and its side is the
-    ///   far extreme's sign, `±3ε`, past the band: one touch at the
-    ///   nearer extreme, `ε` the other side of the plane. (Read until
-    ///   PR 7543's fix pass on the centre's height `D = ±ε`, which decided
-    ///   zero and refused; the far extreme stands at least `R` past the
-    ///   plane, and the parallel gate passed `R`, so the side no longer
-    ///   escalates.)
+    /// - Radius 2.2ε, its centre 1.3ε off: the parallel gate passes
+    ///   `R = 2.2ε`, the belly decides the graze (`R − |D| = 0.9ε`), and
+    ///   its side is the far extreme's sign, `±3.5ε`, past the band: one
+    ///   touch at the nearer extreme, `0.9ε` the other side of the plane.
+    ///   Red where the side is read on the centre's height `D`, in the
+    ///   gap.
     /// - Radius 4ε, its centre 2.5ε off: the belly `R − |D| = 1.5ε` lies in
     ///   the gap and refuses, carrying it. Read as a margin, it ends as one:
     ///   the split's lever; the Boolean's edge-on-plane gap with its
     ///   tighter tolerance; the census's coincidence menu, not the defect
     ///   ending a poisoned margin takes.
     ///
-    /// At every ε a run at K = 2 admits, either side, either normal.
+    /// Either side, either normal, over the ε a run at that K admits.
     #[test]
     fn a_graze_side_is_read_on_its_far_extreme_and_a_belly_in_the_gap_keeps_its_margin() {
         use crate::boolean::refusal_routes::{BooleanDecision, DeclarationRead};
@@ -1057,7 +1055,7 @@ mod tests {
             ))
         };
         for e in [1e-3, 1e-6, 1e-9, 1e-11] {
-            let band = Band::new(e, 2.0 * e).unwrap();
+            let band = Band::new(e, 2.1 * e).unwrap();
             for (off, nz) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
                 let label = format!("ε = {e:e}, centre {off}·ε, normal {nz}·z");
                 let plane = crate::test_support_fixtures::split_plane(
@@ -1066,7 +1064,7 @@ mod tests {
                     geom_core::Tol::witness(),
                 );
                 // The graze: one touch, at the extreme nearer the plane.
-                let carrier = circle(2.0 * e, off * e);
+                let carrier = circle(2.2 * e, 1.3 * off * e);
                 let got = cross(
                     &Span::new(&carrier, (0.0, core::f64::consts::TAU)),
                     &plane.surface(),
@@ -1077,10 +1075,10 @@ mod tests {
                     panic!("{label}: {got:?}");
                 };
                 assert!(
-                    (touch.place.point().z + off * e).abs() <= 1e-6 * e,
+                    (touch.place.point().z + 0.9 * off * e).abs() <= 1e-6 * e,
                     "{label}: the touch at {:?}, not at the nearer extreme {:e}",
                     touch.place.point(),
-                    -off * e
+                    -0.9 * off * e
                 );
                 // The belly in the gap.
                 let carrier = circle(4.0 * e, 2.5 * off * e);

@@ -363,7 +363,7 @@ impl ContainError {
 /// corner: the boundary reading puts the point at an end on its raw
 /// chord to the end's point, the distance the vertex pass reads to the
 /// corner. So where every end lies at a corner the parting is the band's,
-/// reachable only at `K < 2`. Certification pins each end within the
+/// reachable only at `K < 2`, which no run admits. Certification pins each end within the
 /// run's zero band of its corner (`geom_brep`'s
 /// `carrier_endpoint_{start,end}`), and the ends here are read through
 /// the same `Curve3::eval`, so an end off both corners is read where a

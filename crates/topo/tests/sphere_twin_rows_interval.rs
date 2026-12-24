@@ -141,9 +141,9 @@ fn the_pole_crossing_half_cap_mints_at_f64_and_at_interval() {
 
 /// **The twin holds at a tight K, and tier 3 refuses the wrong sheet.**
 /// The cap is turned so every carrier end sits `0.99ε` off its vertex,
-/// and the run's K is `1.5` (`Tolerance::init`, this process only): the
+/// and the run's K is `2.01` (`Tolerance::init`, this process only): the
 /// joint across the pole then sits `≈ 2ε` in metres off the twin's
-/// exact azimuth, past `K·ε`. The walk still stores the same two twin
+/// exact azimuth, just short of `K·ε`. The walk still stores the same two twin
 /// joints, and the body reads clean. Restating the row after that
 /// joint on its OTHER sheet (its own twin) leaves the stored element
 /// naming a sheet the row is no longer on, which tier 3 refuses as a
@@ -199,14 +199,14 @@ fn a_turned_half_cap_at_a_tight_k_keeps_its_twin() {
         .ok()
         .and_then(|e| e.parse::<f64>().ok())
         .unwrap_or(geom_core::tolerance::DEFAULT_EPS);
-    let k = 1.5;
-    // K = 1.5 admits no ε below its own floor: a finer row commits that.
+    let k = 2.01;
+    // K = 2.01 admits no ε below its own floor: a finer row commits that.
     let eps = eps.max(geom_core::tolerance::eps_min(k));
     if geom_core::Tolerance::init(geom_core::Tolerance { eps, k }).is_err() {
         assert_eq!(
             Tol::witness().k(),
             k,
-            "this row commits K = 1.5 for its own process; run it under nextest"
+            "this row commits K = 2.01 for its own process; run it under nextest"
         );
     }
     tight_k::<f64>("f64", eps);

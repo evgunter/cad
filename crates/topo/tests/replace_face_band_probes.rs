@@ -68,9 +68,7 @@ fn probe_overflow_arm_through_the_doors() {
 }
 
 /// **`Band::linear`'s overflow arm reaches the face-replacement doors'
-/// `Band` arm** from a tolerance the run's validator admits. Its
-/// collapse arm needs an ε below the floor, which no run commits
-/// (geom-core's `the_floor_refuses_every_eps_that_collapses_linear`).
+/// `Band` arm** from a tolerance the run's validator admits.
 #[test]
 fn the_band_arm_is_reachable_through_the_doors() {
     spawn_probe("probe_overflow_arm_through_the_doors");

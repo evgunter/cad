@@ -463,7 +463,7 @@ pub(crate) mod metric {
         /// band's gap: a sign is decided past the escalation threshold
         /// `K·zero`, so with `K ≥ 3` and a tie within the zero band, a
         /// decided sign stands more than `zero` off at the apex too. `K`
-        /// is the run's own (any `K > 1`), so the slack is what holds a
+        /// is the run's own (any `K > 2`), so the slack is what holds a
         /// decided sign where the gap is narrower
         /// (`link::tests::a_corner_off_the_point_by_its_tie_reads_nothing_in_band`).
         pub(crate) fn tied(band: Band, tie: T) -> Reading<T> {

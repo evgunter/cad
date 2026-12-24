@@ -723,14 +723,14 @@ fn a_refused_part_keeps_the_other_parts_crossing() {
 }
 
 /// **A small loop is no kernel fault under any `K`**, the ratio of the band's
-/// escalation to its zero, which `CAD_AMBIGUITY_K` sets anywhere above one.
+/// escalation to its zero, which `CAD_AMBIGUITY_K` sets anywhere above two.
 /// Below three a piece's floor can lie in the zero while its ceiling lies past
 /// the edge: a reading left open, and no contradiction. Red where the floor is
 /// held to be in the gap.
 #[test]
 fn a_loop_near_a_narrow_bands_edge_is_no_contradiction() {
     let mut faults = Vec::new();
-    for k in [1.5, 2.0, 2.5, 3.0, 10.0] {
+    for k in [2.1, 2.5, 3.0, 10.0] {
         let narrow = Band::new(1e-9, k * 1e-9).unwrap();
         for step in 1..=60 {
             let far = 1.3 * k * f64::from(step) / 60.0;

@@ -3272,7 +3272,7 @@ mod tests {
     }
 
     /// A grazing bisector between keys read Out is the band's Zero
-    /// (reachable only at K ≤ 2), and it refuses rather than read "not
+    /// (reachable only at K ≤ 2, which no run admits), and it refuses rather than read "not
     /// crossed"; between keys In and Out it is a crossing.
     #[test]
     fn a_grazing_bisector_between_one_sided_keys_refuses() {

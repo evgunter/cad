@@ -230,27 +230,6 @@ fn a_run_from_the_runners_start_over_a_gap_joins_nothing() {
     }
 }
 
-/// **At `K` under 2 two ends in one meeting's zero can read apart, and that is
-/// the band's and no kernel fault.** The run admits such a `K`
-/// (`work/onecopy/ks-admitted-floor-rises-above-2.md`). A closed circle's seam
-/// stands inside a short arc of it, `0.9 ε` from each end. Red where two ends
-/// both in the zero are held to be one point.
-#[test]
-fn two_ends_in_one_zero_are_no_contradiction_at_a_low_k() {
-    let size = geom_core::Size::fixture(0.5);
-    let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
-    let half = 0.9 * eps() / 0.5;
-    let whole = Span::new(&c, (0.0, core::f64::consts::TAU));
-    let short = Span::new(&c, (-half, half));
-    for low in [1.2, 1.5, 1.7] {
-        let low = Band::new(eps(), low * eps()).unwrap();
-        for met in [meet(&whole, &short, low), meet(&short, &whole, low)] {
-            let fault = met.unwrap_err().fault;
-            assert!(matches!(fault, MeetFault::Escalated(_)), "{fault:?}");
-        }
-    }
-}
-
 /// **Two ends apart in one ring are refused**, whichever of them reads in the
 /// gap and whichever in the zero. The seam of a closed circle inside a short
 /// arc of it, `0.98 K·ε` from one end and `0.9 ε` from the other. Red where a

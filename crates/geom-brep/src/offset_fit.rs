@@ -716,13 +716,11 @@ pub enum OffsetFitError {
         tolerance: f64,
     },
     /// The run's tolerance could not form the linear band the door
-    /// meters classify against. Both of `Band::linear`'s arms reach it
-    /// from a tolerance the run's validator admits: an ε within a
-    /// factor K of `f64::MAX`, and a subnormal ε with K near 1 (see
-    /// `Band::linear`'s error docs for the exact region). Only the
+    /// meters classify against: an admitted run reaches it at an ε
+    /// within a factor K of `f64::MAX`. Only the
     /// [`Tol`] doors derive a band; the `_at` instruments take theirs
     /// as an argument. `tests/offset_fit_band_probes.rs` drives
-    /// [`fit_offset`] and [`certify_offset`] here at both arms.
+    /// [`fit_offset`] and [`certify_offset`] here.
     Band(BandError),
 }
 

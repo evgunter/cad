@@ -4238,8 +4238,8 @@ const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
 /// `s·a ≥ K·zero`. A reflex bisector `−(â + b̂)/|â + b̂|` then reads at
 /// least `(s_a + s_b)·a/2 ≥ K·zero/2`. A straight-band one, `n × b̂`,
 /// reads at least `a·cos δ` (δ, the deviation from π, has `sin δ·a`
-/// inside the band). So a Zero there is the ambiguity band's (K ≤ 2),
-/// and the reflex case would read the wrong side: it refuses
+/// inside the band). So a Zero there is the ambiguity band's (K ≤ 2,
+/// which no run admits), and the reflex case would read the wrong side: it refuses
 /// ([`super::sectors::bisector_zero_refusal`]) rather than resolve. A
 /// neighbour tied at first order reads its side one order down, which
 /// the argument does not bound: the bisector's Zero is then its
@@ -4732,7 +4732,7 @@ mod tests {
     }
 
     /// A bisector reading On between two bounds read Out is the band's
-    /// Zero (reachable only at K ≤ 2, which no suite runs), and it
+    /// Zero (reachable only at K ≤ 2, which no run admits), and it
     /// refuses as the nonzero gate's rejection of the Zero the bisector's
     /// own side reading decided, quoting that reading's margin, on the
     /// frame's log; an edge's On there, a real one, resolves; a bisector

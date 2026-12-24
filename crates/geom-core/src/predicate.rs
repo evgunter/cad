@@ -411,7 +411,7 @@ impl BandError {
             }
             Self::Empty { .. } => {
                 "Recourse: raise the escalate threshold above the zero threshold; a band \
-                 derived from the tolerance does, with its multiplier K > 1"
+                 derived from the tolerance does, with its multiplier K > 2"
             }
         }
     }
@@ -677,35 +677,18 @@ impl Band {
     ///
     /// # Errors
     ///
-    /// Two arms exist, and they want **opposite** repairs — which is why
-    /// the returned [`BandError`] names which one it is:
+    /// [`BandError::InvalidValue`] on `escalate` when K·ε overflows to
+    /// infinity: the run's ε is within a factor K of `f64::MAX`, the top
+    /// of the range [`Tolerance`](crate::tolerance::Tolerance) admits,
+    /// and unreachable for any physically meaningful tolerance (D4 ¶4's
+    /// session box is 1 km, ε ≈ 1e-9). The repair is a smaller ε.
     ///
-    /// - [`BandError::InvalidValue`] on `escalate` when K·ε overflows to
-    ///   infinity: the run's ε is within a factor K of `f64::MAX`. The
-    ///   one arm a run's tolerance reaches, at the top of the range
-    ///   [`Tolerance`](crate::tolerance::Tolerance) admits (any finite
-    ///   ε ≥ [`eps_min`] of its K, any finite
-    ///   K > 1), and unreachable for any
-    ///   physically meaningful tolerance (D4 ¶4's session box is 1 km,
-    ///   ε ≈ 1e-9). The repair is a smaller ε.
-    /// - [`BandError::Empty`] when K·ε rounds back onto ε, so `zero` ==
-    ///   `escalate` and the open interval between them is empty. Writing
-    ///   a subnormal ε as n·2⁻¹⁰⁷⁴, this is exactly fl(K·n) == n — the
-    ///   product is rounded onto the subnormal grid, so the increment
-    ///   can round away entirely. It needs a subnormal ε (in fact
-    ///   ε ≤ 2⁻¹⁰²³, since above that even the least admissible
-    ///   K = 1 + 2⁻⁵² clears the half-ulp) and a K near 1. **No normal ε
-    ///   collapses at any admitted K**, so no run's ε does (every
-    ///   admitted ε is at least its K's
-    ///   [`eps_min`], never below a coordinate's
-    ///   spacing at the box edge, which is normal): this arm is reached only through
-    ///   [`Band::linear_at`], at a scale the caller names: a K near 1 is
-    ///   admitted only with an ε whose angle over any finite arm is
-    ///   normal, so [`Band::angular_at`] never reaches it at an admitted
-    ///   run. The repair is to raise that scale, or K.
+    /// [`BandError::Empty`] is not reached: K is above
+    /// [`K_FLOOR`](crate::tolerance::K_FLOOR), and a K above 2 takes no
+    /// positive ε, subnormal or not, back onto itself.
     ///
-    /// Neither is a panic and neither is a silently invalid band: D9
-    /// makes the residue a typed error.
+    /// The residue is a typed error, not a panic and not a silently
+    /// invalid band (D9).
     ///
     /// **This is the one home of that derivation.** The refusals that
     /// carry a [`BandError`] outward cite it rather than restating it;
@@ -726,7 +709,7 @@ impl Band {
     /// ladder, a fixed scale a row is about — needs while still
     /// escalating the way the run does: K is the run's escalation policy,
     /// not a property of the scale being probed, and `CAD_AMBIGUITY_K`
-    /// admits any K > 1, so a literal multiplier beside a chosen ε pins
+    /// admits any K > 2, so a literal multiplier beside a chosen ε pins
     /// the row to one K rather than to the run's.
     ///
     /// It is exactly `Band::new(eps, tol.k() * eps)` — same product, same
@@ -749,10 +732,9 @@ impl Band {
     ///
     /// # Errors
     ///
-    /// The two arms [`Band::linear`] documents, read at the given ε
-    /// rather than the run's — [`BandError::InvalidValue`] on `escalate`
-    /// if K·`eps` overflows, [`BandError::Empty`] if K·`eps` rounds back
-    /// onto `eps` — plus one `Band::linear` cannot have:
+    /// The arm [`Band::linear`] documents, read at the given ε rather
+    /// than the run's — [`BandError::InvalidValue`] on `escalate` if
+    /// K·`eps` overflows — plus one `Band::linear` cannot have:
     /// [`BandError::InvalidValue`] on `zero` if `eps` is not itself
     /// finite and strictly positive. The run's ε is validated at commit;
     /// this one is the caller's and is validated here.
@@ -793,9 +775,9 @@ impl Band {
     ///   strictly positive — validated **first**, before ε is even read, so
     ///   the error names the actual input rather than a derived threshold.
     /// - Otherwise the [`BandError`] from [`Band::new`] over the derived
-    ///   threshold θ = ε/`lever_arm`, in three reachable forms. The arm
+    ///   threshold θ = ε/`lever_arm`, in two reachable forms. The arm
     ///   is a **caller argument** supplied per predicate, not a
-    ///   once-per-run configuration, so all three are reachable at an
+    ///   once-per-run configuration, so both are reachable at an
     ///   ordinary run ε by naming an extreme arm:
     ///   - [`BandError::InvalidValue`] on `zero` if θ overflows to
     ///     infinity, at a `lever_arm` below ε/`f64::MAX`. The repair is
@@ -807,15 +789,6 @@ impl Band {
     ///   - [`BandError::InvalidValue`] on `escalate` if θ is finite but
     ///     K·θ overflows — the same overflow residue [`Band::linear`]
     ///     documents, reached here through a tiny arm rather than a huge ε.
-    ///   - [`BandError::Empty`] if K·θ rounds back onto θ, by
-    ///     [`Band::linear`]'s condition applied to θ rather than to ε.
-    ///     **A large arm reaches it at an ordinary ε**: ε = 1e-9 with
-    ///     arm = 1e300 gives the subnormal θ = 1e-309, which every K
-    ///     below about 1 + 2.5e-15 collapses. K still has to be near 1
-    ///     — the default K = 10 collapses no θ — but ε need not be
-    ///     extreme, and the session-box extent this method recommends as
-    ///     the conservative universal arm is the documented road to a
-    ///     large one.
     ///
     /// Each is a typed error rather than a silently invalid band.
     pub fn angular_at(tol: Tol, lever_arm: f64) -> Result<Self, BandError> {
@@ -5516,7 +5489,7 @@ mod tests {
             Band::new(1e-8, 1e-9).unwrap_err().to_string(),
             "the band's zero threshold 1e-8 is not below its escalate threshold 1e-9, so the \
              band is empty. Recourse: raise the escalate threshold above the zero threshold; \
-             a band derived from the tolerance does, with its multiplier K > 1"
+             a band derived from the tolerance does, with its multiplier K > 2"
         );
         // The lever-arm variant (an invalid arm returns before the global
         // tolerance is read, so this stays pure).

@@ -2148,7 +2148,7 @@ fn every_persist_arm_projects_the_payload_it_carries() {
 ///
 /// Every `Frame` constructor derives its band from the process
 /// tolerance witness, whose invariant is ε finite and strictly
-/// positive with K > 1, so `Band::linear` cannot fail there and no
+/// positive with K > 2, so `Band::linear` cannot fail there and no
 /// argument a Python caller can pass changes that. The three
 /// `BandError` arms are therefore pinned here, with the payload each
 /// carries: which threshold (`field`), the rejected number (`value`),

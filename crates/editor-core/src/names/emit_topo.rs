@@ -3881,9 +3881,8 @@ impl<T: Decide> Segment<T> {
     /// [`NamingError::Escalated`] where a verdict falls in the band;
     /// [`NamingError::WayInZeroBand`] where the dot decides zero. A
     /// certified edge spans at least the escalate band, K zero bands, but
-    /// its ends may each lie up to a zero band off this line, so for a
-    /// small enough K (any finite K > 1 is accepted) its projection on the
-    /// line can fall in the zero band.
+    /// its ends may each lie up to a zero band off this line, so at
+    /// K ≤ √5 its projection on the line can fall in the zero band.
     pub(super) fn runs_with_as(
         &self,
         other: &Self,
@@ -4418,7 +4417,7 @@ impl<T: Decide> Track<T> {
     /// escalate band (`geom_brep::IntervalSpan::Forward`), so that quarter is at
     /// least a quarter of the escalate band, K/4 zero bands: for an edge
     /// under four escalate bands long the verdict may escalate, and at an
-    /// ambiguity factor K ≤ 4 (any finite K > 1 is accepted) it may
+    /// ambiguity factor K ≤ 4 (any finite K > 2 is accepted) it may
     /// decide zero.
     ///
     /// # Errors
@@ -8645,9 +8644,8 @@ mod rim_holding_rows {
 
     /// **At a small ambiguity factor the way an arc runs is a precision
     /// limit, refused typed, not a panic** (`Track::runs_with`): under
-    /// K = 1.5, which `Tolerance` accepts (any finite K > 1), an arc two
-    /// escalate bands long compares two stretches 0.75 zero bands apart,
-    /// inside the zero band.
+    /// K = 2.5, which `Tolerance` accepts, an arc 1.2 escalate bands long
+    /// compares two stretches 0.75 zero bands apart, inside the zero band.
     #[test]
     fn an_arc_a_few_tolerances_long_at_a_small_k_refuses_typed() {
         use super::EdgeCarrier;
@@ -8656,11 +8654,11 @@ mod rim_holding_rows {
         // A wide band, so the arc spans the witness tolerance's escalate
         // band too and the body that holds it builds.
         let zero = 1e-3;
-        let bnd = geom_core::Band::new(zero, 1.5 * zero).unwrap();
+        let bnd = geom_core::Band::new(zero, 2.5 * zero).unwrap();
         let line = |(b, e): (Body<f64>, EdgeKey)| EdgeCarrier::of_edge(&b, e).unwrap();
         let base = line(chord_arc(0.0, 90.0));
         let t = 30.0 * DEG;
-        let short = line(arc_on(&circle(), t, t + 2.0 * bnd.escalate()));
+        let short = line(arc_on(&circle(), t, t + 1.2 * bnd.escalate()));
         let way = base.runs_with_as(&short, NameRead::OnMemberEdge, bnd);
         assert!(
             matches!(
@@ -8670,7 +8668,7 @@ mod rim_holding_rows {
                     ..
                 })
             ),
-            "at K = 1.5 the arc's way decides zero and refuses typed, got {way:?}"
+            "at K = 2.5 the arc's way decides zero and refuses typed, got {way:?}"
         );
         let shown = way.unwrap_err().to_string();
         assert!(
@@ -8681,24 +8679,25 @@ mod rim_holding_rows {
 
     /// **At a small ambiguity factor a segment across a line can lie on
     /// it and run neither way, refused typed** (`Segment::runs_with`):
-    /// under K = 1.5 a segment 1.8 zero bands long, square across the
-    /// base line with each end 0.9 zero bands off it, spans the escalate
-    /// band, lies on the line at both ends, and projects to nothing.
+    /// under K = 2.1 a segment across the base line, each end 0.99 zero
+    /// bands off it and the two 0.8 apart along it, spans the escalate
+    /// band, lies on the line at both ends, and projects inside the zero
+    /// band.
     #[test]
     fn a_segment_across_a_line_at_a_small_k_refuses_typed() {
         use super::EdgeCarrier;
         use crate::names::discriminate::NameRead;
         use crate::names::emit::NamingError;
         let zero = 1e-3;
-        let bnd = geom_core::Band::new(zero, 1.5 * zero).unwrap();
+        let bnd = geom_core::Band::new(zero, 2.1 * zero).unwrap();
         let line = |(b, e): (Body<f64>, EdgeKey)| EdgeCarrier::of_edge(&b, e).unwrap();
         let base = line(chord_line(
             Point3::new(0.0, 0.0, 0.0),
             Point3::new(1.0, 0.0, 0.0),
         ));
         let across = line(chord_line(
-            Point3::new(0.5, 0.9 * zero, 0.0),
-            Point3::new(0.5, -0.9 * zero, 0.0),
+            Point3::new(0.5 - 0.4 * zero, 0.99 * zero, 0.0),
+            Point3::new(0.5 + 0.4 * zero, -0.99 * zero, 0.0),
         ));
         let way = base.runs_with_as(&across, NameRead::OnMemberEdge, bnd);
         assert!(

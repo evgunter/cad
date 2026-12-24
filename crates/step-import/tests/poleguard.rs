@@ -102,7 +102,7 @@ fn fixture(name: &str) -> String {
 }
 
 /// The span argument's premise, mechanical: `CAD_AMBIGUITY_K` is a
-/// legal per-run knob with floor 1.0, and every span-based pin in
+/// legal per-run knob with floor 2.0, and every span-based pin in
 /// this file and in `tier_gate.rs`'s poleguard cells assumes the
 /// ratified K = 10 > 2π. A run below 2π is a deliberate experiment;
 /// this row is what tells the experimenter the pins' premise moved

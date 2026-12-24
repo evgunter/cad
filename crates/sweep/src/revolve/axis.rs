@@ -749,7 +749,7 @@ pub(super) fn classify_segment<T: Decide>(
             if matches!(sr.sign, Sign::Zero) {
                 // A pinned start whose line runs parallel to the axis
                 // (a band whose escalation edge lies within twice its
-                // zero) has a radius the band read zero.
+                // zero, which no run admits) has a radius the band read zero.
                 let radius = va.radius.map_err(|decided| RevolveError::WallRadius {
                     loop_index,
                     segment_index: s.canonical_segment,

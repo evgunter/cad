@@ -1,5 +1,5 @@
-//! **Review probes, BLEND unit K** — the cap-rim crossover varied on
-//! both sides of `K* = √φ`, by the tilt's direction against the short
+//! **Review probes, BLEND unit K** — the cap rim near K's floor, varied
+//! by the tilt's direction against the short
 //! chord, and by the sketch plane's pose; each row re-execs this binary
 //! at a chosen `CAD_AMBIGUITY_K` (the `fillet_h6_cap_rim` pattern) and
 //! reads the outcome back off `RKPROBE` lines.
@@ -7,8 +7,8 @@
 //! The algebra the rows pin: the worst admitted vector `(ε, 0, K·ε)`
 //! tilts a line wall whose chord is PERPENDICULAR to the in-plane
 //! component by `sin θ = K/√(K² + 1)`. Levered at a rim of chord
-//! `f·K·ε` the wedge would be `f·K·sin θ` (in ε), Smooth at `≤ 1` below
-//! the crossover; levered at the faces' extent (`topo::wedge_reach`),
+//! `f·K·ε` the wedge would be `f·K·sin θ` (in ε), in band for `f` near
+//! 1; levered at the faces' extent (`topo::wedge_reach`),
 //! at least the wall's distance `ε·√(K² + 1)` to its far rim, it is at
 //! least the extrusion's height `K·ε` and transverse at every K, every
 //! tilt and every plane. A chord PARALLEL to the in-plane component has
@@ -19,7 +19,7 @@
 //! they are two places and not one. Tilted across the short chord they
 //! stand upright and the rectangle is `f·K·ε` across. Tilted along it
 //! both lean by `θ` and a rectangle that wide would stand them
-//! `f·K·ε·sin θ` apart, within ε at K = 1.1, so there the rectangle is
+//! `f·K·ε·sin θ` apart, inside the band, so there the rectangle is
 //! `f·K·ε/sin θ` across ([`short_side`]).
 //!
 //! The in-plane component is built at [`IN_PLANE`]·ε rather than at ε
@@ -55,9 +55,9 @@ const IN_PLANE: f64 = 1.0 - 1e-9;
 /// What the tilted slab's height adds over `K·ε/`[`IN_PLANE`], in
 /// metres: four times the tilted frame's rounding. Its coordinates are
 /// irrational and of order 1 m, so a certified enclosure of the caps'
-/// gap falls short of the gap by a few of their ulps whatever ε is:
-/// 3.0e-15 m, measured at ε = 1e-9, K = 1.1, where a billionth of `K·ε`
-/// is 1.1e-18 m. On `xy` the caps are level and nothing is added.
+/// gap falls short of the gap by a few of their ulps, about 3e-15 m,
+/// whatever ε is, where at ε = 1e-9 a billionth of `K·ε` is some
+/// 1e-18 m. On `xy` the caps are level and nothing is added.
 const TILTED_ROUNDING: f64 = 1.2e-14;
 
 fn rect(plane: SketchPlane<f64>, sx: f64, sy: f64) -> ValidatedProfile<f64> {
@@ -184,18 +184,14 @@ fn assert_all_transverse_and_valid(text: &str, label: &str) {
     );
 }
 
-/// **Either side of `K* = √φ ≈ 1.272`, at the tightest admitted arm
-/// and a comfortable one**: at `f = 1.002` a rim levered at its own
-/// chord would read 0.814 at K = 1.1 and 1.033 at K = 1.3 (Smooth, then
-/// in band); levered at the faces' extent every rim is transverse and
-/// the body valid at rest.
+/// **At the tightest admitted arm, from K's floor up**: at `f = 1.002`
+/// a rim levered at its own chord would read `1.9ε` at K = 2.1, in band;
+/// levered at the faces' extent every rim is transverse and the body
+/// valid at rest.
 #[test]
-fn the_crossover_sits_where_the_algebra_says() {
-    for k in ["1.1", "1.2", "1.25", "1.28", "1.3"] {
+fn the_tilt_across_the_short_chord_leaves_every_rim_transverse() {
+    for k in ["2.001", "2.1", "3"] {
         assert_all_transverse_and_valid(&at(k, "1.002", "x", "xy"), k);
-    }
-    for k in ["1.1", "1.3"] {
-        assert_all_transverse_and_valid(&at(k, "1.5", "x", "xy"), k);
     }
 }
 
@@ -208,7 +204,7 @@ fn the_crossover_sits_where_the_algebra_says() {
 /// tilt to hold that gap at `f·K·ε` ([`short_side`]).
 #[test]
 fn the_tilt_along_the_short_chord_leaves_every_rim_transverse() {
-    for k in ["1.1", "1.2", "1.3"] {
+    for k in ["2.001", "2.1", "3"] {
         assert_all_transverse_and_valid(&at(k, "1.002", "y", "xy"), k);
     }
 }
@@ -217,7 +213,7 @@ fn the_tilt_along_the_short_chord_leaves_every_rim_transverse() {
 /// transverse and the body valid at rest, as on `xy`.
 #[test]
 fn a_tilted_sketch_plane_moves_nothing() {
-    assert_all_transverse_and_valid(&at("1.1", "1.002", "x", "tilted"), "tilted K=1.1");
-    assert_all_transverse_and_valid(&at("1.3", "1.002", "x", "tilted"), "tilted K=1.3");
-    assert_all_transverse_and_valid(&at("1.1", "1.002", "y", "tilted"), "tilted y K=1.1");
+    assert_all_transverse_and_valid(&at("2.1", "1.002", "x", "tilted"), "tilted K=2.1");
+    assert_all_transverse_and_valid(&at("3", "1.002", "x", "tilted"), "tilted K=3");
+    assert_all_transverse_and_valid(&at("2.1", "1.002", "y", "tilted"), "tilted y K=2.1");
 }

@@ -4023,8 +4023,7 @@ mod motion_rows {
     /// 2000 `f64` rotations about random axes, by random angles, about
     /// random anchors in the box, read at `f64` and entered at
     /// `Interval` as points, are admitted at ε = 1e-12, at the least ε
-    /// the default `K` admits, at `K = 2` and at `K = 1.1` at their own
-    /// least ε: none undecided, none not rigid. The band would charge
+    /// the default `K` admits, and at `K = 2.1` at its own least ε: none undecided, none not rigid. The band would charge
     /// such a map its own rounding (the levered margin of a 12u defect
     /// is past the zero at 1e-12): it is never asked.
     #[test]
@@ -4034,12 +4033,8 @@ mod motion_rows {
             ("1e-12", Band::new(1e-12, 1e-11).unwrap()),
             ("EPS_MIN", Band::new(EPS_MIN, 10.0 * EPS_MIN).unwrap()),
             (
-                "K = 2",
-                Band::new(eps_min(2.0), 2.0 * eps_min(2.0)).unwrap(),
-            ),
-            (
-                "K = 1.1",
-                Band::new(eps_min(1.1), 1.1 * eps_min(1.1)).unwrap(),
+                "K = 2.1",
+                Band::new(eps_min(2.1), 2.1 * eps_min(2.1)).unwrap(),
             ),
         ];
         let mut seed = 0x5eed_u64;
