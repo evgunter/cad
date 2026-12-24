@@ -578,14 +578,19 @@ impl<T: Decide> ConeLine<T> {
     }
 
     /// **The run on the cone.** From one nappe the elevation is convex
-    /// along the line. So a run whose ends are decided on one side of the
-    /// plane through the apex square to the axis (`curve_face_end_run_apex`)
-    /// is one [`Stretch`]. Any other is split where the line crosses that
-    /// plane, the crossing read (`curve_face_end_run_at`) and each side of
-    /// it a stretch. Which nappe a side stands on is not asked: from the
-    /// crossing the line leaves the plane at `|σ|` either way, and toward it
-    /// nears the plane so. A run through the apex stays where it is on the
-    /// cone throughout.
+    /// along the line. So a run whose ends both stand to one side of the
+    /// plane through the apex square to the axis, past the band, is one
+    /// [`Stretch`]. Any other is split where the line crosses that plane,
+    /// the crossing read (`curve_face_end_run_at`) and each side of it a
+    /// stretch. Which nappe a side stands on is not asked: with the
+    /// parameter climbing, the line nears the plane at `|σ|` before the
+    /// crossing and leaves it so after. A run through the apex stays where
+    /// it is on the cone throughout.
+    ///
+    /// The split reads any run rightly, so which of the two is read is a
+    /// choice (`curve_face_end_run_apex`, ledger row F63) and nothing rests
+    /// on it. One stretch reads more tightly over an enclosure of a line
+    /// near level with the plane, whose crossing is enclosed widely.
     fn run(
         &self,
         (run, root): (Run<T>, Root),
@@ -594,10 +599,10 @@ impl<T: Decide> ConeLine<T> {
     ) -> Between {
         let nappe = |t: T| {
             let height = Margin::of(self.height_at(t));
-            match decide("curve_face_end_run_apex", height, band) {
-                Ok(Sign::Positive) => Some(crate::Nappe::Opening),
-                Ok(Sign::Negative) => Some(crate::Nappe::Mirror),
-                Ok(Sign::Zero) | Err(_) => None,
+            match k_stats::choose_at("curve_face_end_run_apex", height, "F63", band) {
+                k_stats::Pick::Positive => Some(crate::Nappe::Opening),
+                k_stats::Pick::Negative => Some(crate::Nappe::Mirror),
+                k_stats::Pick::Tie => None,
             }
         };
         if let (Some(at_root), Some(at_end)) = (nappe(run.root), nappe(run.end))
@@ -617,23 +622,13 @@ impl<T: Decide> ConeLine<T> {
             Ok(Sign::Positive | Sign::Negative) => return Between::Leaves,
             Err(diag) => open.or(Some(diag)),
         };
-        let away = self.along.abs().copysign(run.end - run.root);
-        let side = |climb: T| Side {
-            climb,
-            height: climb * (self.nearest - crossing),
+        let rate = self.along.abs();
+        let stretch = |climb: T, root: T, end: T| {
+            let height = climb * (self.nearest - crossing);
+            let run = Run { root, end };
+            self.on_side(Side { climb, height }, (run, Root::Read), open, band)
         };
-        let to = Run {
-            root: run.root,
-            end: at,
-        };
-        let from = Run {
-            root: at,
-            end: run.end,
-        };
-        let sides = (
-            self.on_side(side(T::zero() - away), (to, root), open, band),
-            self.on_side(side(away), (from, Root::Read), open, band),
-        );
+        let sides = (stretch(T::zero() - rate, lo, at), stretch(rate, at, hi));
         match sides {
             (Between::Leaves, _) | (_, Between::Leaves) => Between::Leaves,
             (Between::Stays, other) | (other, _) => other,
