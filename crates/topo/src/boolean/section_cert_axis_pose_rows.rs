@@ -200,7 +200,7 @@ fn a_narrow_band_straddles_on_the_offset_floor() {
 /// a swing of `0.45` (the tilt reading `0.9` at its lever, which is
 /// twice the swing's), its far row named. A cone against a wall in that
 /// pose is the section value's, which reads no axis pose.
-fn parallel_rows(past: f64) -> [(&'static str, Section<f64>); 1] {
+fn parallel_rows(past: f64) -> [(geom_core::Predicate, Section<f64>); 1] {
     let z = zero();
     let gap = (k() + past) * z;
     let swing = 0.45 * z;

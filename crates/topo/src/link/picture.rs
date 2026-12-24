@@ -327,7 +327,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let rd = self.against_plane(p, s, rd);
         Dir::side(
             self,
-            (LinkRead::Plane.erased(), LinkRead::PlaneStraddle.erased()),
+            (LinkRead::Plane, LinkRead::PlaneStraddle),
             s.outward,
             rd,
         )
@@ -344,14 +344,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         rd: ConeReading<T>,
     ) -> Result<Sign, Unsettled<T>> {
         let rd = rd.over(self.apart(x));
-        Dir::turn(
-            self,
-            (LinkRead::Wedge.erased(), LinkRead::WedgeStraddle.erased()),
-            m,
-            x,
-            rd,
-        )
-        .map_err(Into::into)
+        Dir::turn(self, (LinkRead::Wedge, LinkRead::WedgeStraddle), m, x, rd).map_err(Into::into)
     }
 
     fn turn_zero(self, _: Point3<T>, m: Vec3<T>, x: Self, _: ConeReading<T>) -> Unsettled<T> {
@@ -365,13 +358,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// At the lesser of the two extents, as [`Picture::turn`].
     fn ahead(self, _: Point3<T>, x: Self, rd: ConeReading<T>) -> Result<Sign, Unsettled<T>> {
         let rd = rd.over(self.apart(x));
-        Dir::ahead(
-            self,
-            (LinkRead::Ahead.erased(), LinkRead::AheadStraddle.erased()),
-            x,
-            rd,
-        )
-        .map_err(Into::into)
+        Dir::ahead(self, (LinkRead::Ahead, LinkRead::AheadStraddle), x, rd).map_err(Into::into)
     }
 
     fn ahead_zero(self, _: Point3<T>, x: Self, _: ConeReading<T>) -> Unsettled<T> {
@@ -387,14 +374,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// checks that it closes.
     fn side_along(self, _: Point3<T>, m: Vec3<T>, x: Self, rd: ConeReading<T>) -> Option<Sign> {
         let rd = rd.over(self.apart(x));
-        Dir::against(
-            self,
-            (LinkRead::Plane.erased(), LinkRead::PlaneStraddle.erased()),
-            m,
-            x,
-            rd,
-        )
-        .ok()
+        Dir::against(self, (LinkRead::Plane, LinkRead::PlaneStraddle), m, x, rd).ok()
     }
 
     fn against_plane(self, p: Point3<T>, s: &Sector<T, Self>, rd: ConeReading<T>) -> Reading<T> {
@@ -499,7 +479,7 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let name = arc.name();
         let rd = rd.over(self.apart(w));
         let d = metric::settle_at_sides(
-            (name, LinkRead::ArcStraddle.erased()),
+            (name, LinkRead::ArcStraddle),
             &[self.spreads(), w.spreads()],
             |side| (Distance::of_chord(self, w, side), rd),
         )?;

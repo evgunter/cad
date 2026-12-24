@@ -7786,7 +7786,7 @@ fn parted_in_depth<T: geom_brep::ScalarLanes>(
         return false;
     };
     depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .any(|gap| definitely_positive(ClearanceRead::DepthGap.erased(), lift(gap) - c, band))
+        .any(|gap| definitely_positive(ClearanceRead::DepthGap, lift(gap) - c, band))
 }
 
 /// **A window's face as the depth gap reads it** ([`parted_in_depth`]).
@@ -7899,7 +7899,7 @@ fn apart_about_loci(
         let (near_b, far_b) = cb.range_about(&site);
         [near_b - far_a, near_a - far_b]
             .into_iter()
-            .any(|gap| definitely_positive(ClearanceRead::RadialGap.erased(), gap - c, band))
+            .any(|gap| definitely_positive(ClearanceRead::RadialGap, gap - c, band))
     })
 }
 

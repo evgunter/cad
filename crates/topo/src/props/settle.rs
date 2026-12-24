@@ -24,7 +24,7 @@ pub enum Settle<T: Real> {
     /// positive is [`ShellRole::Outer`], negative [`ShellRole::Void`].
     Sign {
         /// The funnel predicate the decision is recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The volume at most a bound of the body's scalar, as an assertion
     /// states it. The margin `bound − V` is a volume, metered over the
@@ -34,7 +34,7 @@ pub enum Settle<T: Real> {
         /// The bound, a volume.
         bound: T,
         /// The funnel predicate the decision is recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The volume at least a bound of the body's scalar: the mirror of
     /// [`Settle::AtMost`].
@@ -42,7 +42,7 @@ pub enum Settle<T: Real> {
         /// The bound, a volume.
         bound: T,
         /// The funnel predicate the decision is recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The volume within `[lo, hi]`: both ends of the claim at once, a
     /// [`Settle::AtLeast`] of `lo` and a [`Settle::AtMost`] of `hi` under
@@ -53,7 +53,7 @@ pub enum Settle<T: Real> {
         /// The greatest volume claimed.
         hi: T,
         /// The funnel predicate the decisions are recorded under.
-        name: &'static str,
+        name: geom_core::Predicate,
     },
     /// The mean boundary displacement the enclosure may span over the
     /// measured surface as a whole: the measurement refines until the
@@ -340,12 +340,12 @@ pub(crate) fn relation_step<T: Decide>(
     e: VolumeEnclosure<T>,
     op: RelOp,
     bound: T,
-    name: &'static str,
+    name: geom_core::Predicate,
     band: Band,
 ) -> Step {
     let at_volume = |volume: T| {
         geom_core::k_stats::decide_reported(
-            name,
+            geom_core::Handed(name),
             Margin::over_lever(bound - volume, e.surface_area),
             band,
         )
@@ -405,13 +405,13 @@ pub(crate) fn contains_step<T: Decide>(
     e: VolumeEnclosure<T>,
     lo: T,
     hi: T,
-    name: &'static str,
+    name: geom_core::Predicate,
     band: Band,
 ) -> Step {
     // `hi − lo`, metered over the surface area as the relations' margins
     // are: definitely negative, and no volume lies in the claim.
     match geom_core::k_stats::decide_reported(
-        name,
+        geom_core::Handed(name),
         Margin::over_lever(hi - lo, e.surface_area),
         band,
     ) {

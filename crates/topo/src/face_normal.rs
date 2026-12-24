@@ -749,15 +749,7 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
     let chart = values.spline_chart().ok_or(SplineNormalError::NotSpline)?;
     let p = p.map(Real::without_tangent);
     placed_normal(chart, p, band, |reach| {
-        geom_brep::chart_point_normal_at(
-            chart,
-            sense,
-            uv,
-            p,
-            reach,
-            FaceNormalRead::OnSpline.erased(),
-            band,
-        )
+        geom_brep::chart_point_normal_at(chart, sense, uv, p, reach, FaceNormalRead::OnSpline, band)
     })
 }
 

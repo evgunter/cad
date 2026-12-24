@@ -181,10 +181,7 @@ fn ruling_chord<T: Decide>(
 ) -> Result<Decided, geom_core::Indeterminate> {
     let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
     arm.decide_levered_reading(
-        (
-            ApexSectorRead::Window.erased(),
-            ApexSectorRead::WindowStraddle.erased(),
-        ),
+        (ApexSectorRead::Window, ApexSectorRead::WindowStraddle),
         x,
         band,
     )
@@ -316,10 +313,7 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
     let n_r = across - axis * across.dot(axis);
     if arm
         .decide_levered(
-            (
-                ApexSectorRead::Tilt.erased(),
-                ApexSectorRead::TiltStraddle.erased(),
-            ),
+            (ApexSectorRead::Tilt, ApexSectorRead::TiltStraddle),
             n_r.norm() * apex.half_angle.sin(),
             band,
         )
@@ -392,8 +386,8 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
     let tilt = partner.axis().get() - n * partner.axis().get().dot(n);
     if arm.decide_levered(
         (
-            ApexSectorRead::PartnerTilt.erased(),
-            ApexSectorRead::PartnerTiltStraddle.erased(),
+            ApexSectorRead::PartnerTilt,
+            ApexSectorRead::PartnerTiltStraddle,
         ),
         tilt.norm(),
         band,
@@ -407,10 +401,7 @@ pub(crate) fn tangent_extrema_inside<T: Decide>(
         let d = d.normalize();
         let inside = |a: Vec3<T>, b: Vec3<T>| {
             arm.decide_levered(
-                (
-                    ApexSectorRead::Within.erased(),
-                    ApexSectorRead::WithinStraddle.erased(),
-                ),
+                (ApexSectorRead::Within, ApexSectorRead::WithinStraddle),
                 a.cross(b).dot(n),
                 band,
             )

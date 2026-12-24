@@ -745,7 +745,7 @@ pub(crate) enum PathRefusal {
     /// zero length, a non-finite one, or one that underflowed).
     Frame {
         /// The decision that read the direction.
-        site: &'static str,
+        site: geom_core::Predicate,
         /// Why it names none.
         cause: UnitVec3Error,
     },
@@ -3961,7 +3961,9 @@ mod tests {
         for (fault, want) in [
             (MeetFault::Unsettled(Unsettled::Exhausted), "unread"),
             (
-                MeetFault::Unsettled(Unsettled::Meter { row: "probe" }),
+                MeetFault::Unsettled(Unsettled::Meter {
+                    row: geom_core::test_support::StandIn::Reading.erased(),
+                }),
                 "unread",
             ),
             (MeetFault::Unsupported { pose: "probe" }, "unread"),

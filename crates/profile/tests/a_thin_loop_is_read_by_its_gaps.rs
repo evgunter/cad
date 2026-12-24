@@ -124,23 +124,29 @@ fn two_arcs_over_one_chord_are_a_loop_by_their_gap() {
         (0.2, Some(Read::Overlap)),
         (
             0.3,
-            Some(Read::Undecided(profile::Gate::PathJunctionTurn.key())),
+            Some(Read::Undecided(profile::Gate::PathJunctionTurn.erased())),
         ),
         (
             0.98,
-            Some(Read::Undecided(profile::Gate::PathJunctionTurn.key())),
+            Some(Read::Undecided(profile::Gate::PathJunctionTurn.erased())),
         ),
         (
             1.02,
-            Some(Read::Undecided(profile::Gate::CarrierCirclesInternal.key())),
+            Some(Read::Undecided(
+                profile::Gate::CarrierCirclesInternal.erased(),
+            )),
         ),
         (
             5.0,
-            Some(Read::Undecided(profile::Gate::CarrierCirclesInternal.key())),
+            Some(Read::Undecided(
+                profile::Gate::CarrierCirclesInternal.erased(),
+            )),
         ),
         (
             9.8,
-            Some(Read::Undecided(profile::Gate::CarrierCirclesInternal.key())),
+            Some(Read::Undecided(
+                profile::Gate::CarrierCirclesInternal.erased(),
+            )),
         ),
         (10.2, None),
         (12.0, None),
@@ -295,8 +301,8 @@ fn a_third_corner_on_the_arc_opposite_is_a_touch() {
     for (gap, want) in [
         (0.2, Read::Touch(2)),
         (-0.2, Read::Touch(2)),
-        (5.0, Read::Undecided(profile::Gate::CircleSide.key())),
-        (-5.0, Read::Undecided(profile::Gate::CircleSide.key())),
+        (5.0, Read::Undecided(profile::Gate::CircleSide.erased())),
+        (-5.0, Read::Undecided(profile::Gate::CircleSide.erased())),
         (12.0, Read::Valid { reversed: true }),
         (-12.0, Read::Valid { reversed: false }),
     ] {

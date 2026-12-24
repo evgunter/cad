@@ -85,7 +85,13 @@ fn near(label: &[Option<usize>], big_r: f64, w: Point3<f64>) -> Vec<usize> {
 
 /// `(R, r)`, `(R₂, r₂)`, `(e, h)`, the traced count written down, and
 /// what the row is.
-type Row = ((f64, f64), (f64, f64), (f64, f64), usize, &'static str);
+type Row = (
+    (f64, f64),
+    (f64, f64),
+    (f64, f64),
+    usize,
+    geom_core::Predicate,
+);
 
 /// **Every class the pose takes, against the trace.** The first torus
 /// about `z` at the origin, the partner about `z` through `(e, 0, h)`.

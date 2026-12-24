@@ -185,6 +185,31 @@ pub(crate) fn erased_as<N: Names>(_: N, escalation: N::Escalation) -> Indetermin
     N::erase(escalation)
 }
 
+/// **A decision its reader was handed**, by an outside caller (a
+/// measurement's question) or from the record of an earlier verdict, so
+/// it may be of any family: a door decides under it, and its undecided
+/// reading comes back as the bare [`Indeterminate`]. A site that knows
+/// its decision hands the door the variant instead, whose escalation is
+/// typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Handed(pub Predicate);
+
+impl Names for Handed {
+    type Escalation = Indeterminate;
+
+    fn predicate(self) -> Predicate {
+        self.0
+    }
+
+    fn escalation(self, source: Indeterminate, _: Mint) -> Indeterminate {
+        source
+    }
+
+    fn erase(escalation: Indeterminate) -> Indeterminate {
+        escalation
+    }
+}
+
 impl<D: Decision> Names for D {
     type Escalation = Escalation<D>;
 

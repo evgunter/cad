@@ -11159,7 +11159,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
             match decide($name, Margin::of($margin), band) {
                 Ok(Sign::Zero) => true,
                 Ok(_) => false,
-                Err(source) => return RingOuterVerdict::Escalated(source),
+                Err(source) => return RingOuterVerdict::Escalated(source.erased()),
             }
         };
     }
@@ -11179,7 +11179,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
             let Some(op) = vertex_point(body, ov) else {
                 continue;
             };
-            if coincides!(AtRestRead::RingVertexGap.erased(), (rp - op).norm()) {
+            if coincides!(AtRestRead::RingVertexGap, (rp - op).norm()) {
                 return RingOuterVerdict::Contact(RingContact::Vertex {
                     ring_vertex: rv,
                     outer_vertex: ov,
@@ -17657,22 +17657,22 @@ mod tests {
         let log = bracket.finish();
         let under = |row| log.verdicts.iter().filter(|v| v.predicate == row).count();
         assert_eq!(
-            under(AtRestRead::PinchCornerTurn.key()),
+            under(AtRestRead::PinchCornerTurn.erased()),
             2,
             "the turn, at both bounds"
         );
         assert_eq!(
-            under(AtRestRead::PinchCornerAfterLeaving.key()),
+            under(AtRestRead::PinchCornerAfterLeaving.erased()),
             2,
             "the far rows"
         );
         assert_eq!(
-            under(AtRestRead::PinchCornerBeforeArriving.key()),
+            under(AtRestRead::PinchCornerBeforeArriving.erased()),
             2,
             "the far rows"
         );
         assert_eq!(
-            under(AtRestRead::PinchCornerStraddle.key()),
+            under(AtRestRead::PinchCornerStraddle.erased()),
             4,
             "the side's floors alone"
         );

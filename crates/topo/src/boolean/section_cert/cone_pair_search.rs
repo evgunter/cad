@@ -820,7 +820,7 @@ enum Outcome {
     Answered,
     /// Answered, and no grid within the budget resolves the section.
     Untraced,
-    Refused(&'static str),
+    Refused(geom_core::Predicate),
 }
 
 /// How far from every degeneracy, in units of [`must_answer`]'s scale,
@@ -1120,7 +1120,7 @@ fn check(k: &Frame, pose: &Pose) -> (Outcome, Vec<String>) {
     let mut bad = Vec::new();
     let (parts, single) = match &sec {
         Section::Components { parts, single } => (parts.clone(), *single),
-        Section::Tangent(name) => {
+        &Section::Tangent(name) => {
             if !matches!(back, Section::Tangent(_)) {
                 bad.push(format!("one order R-tan, the other {back:?}"));
             }

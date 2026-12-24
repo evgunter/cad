@@ -585,9 +585,9 @@ fn the_pair_read(
         crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| built = Some(build())))
     {
         let named = [
-            (geom_brep::WedgeRead::Wedge.erased(), Unbuilt::DihedralWedge),
+            (geom_brep::WedgeRead::Wedge.key(), Unbuilt::DihedralWedge),
             (
-                geom_brep::NewellRead::PlaneResidual.erased(),
+                geom_brep::NewellRead::PlaneResidual.key(),
                 Unbuilt::NewellPlaneResidual,
             ),
             ("SurfaceResidual", Unbuilt::SurfaceResidual),
@@ -952,8 +952,8 @@ type HingeUnbuilt = (
 
 /// A carrier read off either of its edge's surfaces.
 const OFF_ITS_SURFACE: &[&str] = &[ON_1, ON_2];
-const ON_1: geom_core::Predicate = geom_brep::CertifyRead::OnSurface1.erased();
-const ON_2: geom_core::Predicate = geom_brep::CertifyRead::OnSurface2.erased();
+const ON_1: &str = geom_brep::CertifyRead::OnSurface1.key();
+const ON_2: &str = geom_brep::CertifyRead::OnSurface2.key();
 
 /// [`the_hinge`]'s pair `A`, `B` alone and, with `every_face`, every
 /// face, as built and with its corners mirrored across the hinge's
@@ -1076,7 +1076,7 @@ fn a_thin_wedge_whose_hinge_ends_at_an_obtuse_corner_is_embedded() {
     let lean = 5.0_f64.to_radians();
     let c2 = [1.0 + 5.0 * lean.cos(), 5.0 * lean.sin()];
     let c3 = [c2[0] - 1.46 * lean.sin(), c2[1] + 1.46 * lean.cos()];
-    const OFF_PLANE: geom_core::Predicate = geom_brep::NewellRead::PlaneResidual.erased();
+    const OFF_PLANE: &str = geom_brep::NewellRead::PlaneResidual.key();
     const UNPLANED: &[(&str, &[&str])] = &[("as built", &[OFF_PLANE]), ("mirrored", &[OFF_PLANE])];
     the_hinge_is_embedded(
         "the hinge with an obtuse corner",

@@ -413,31 +413,31 @@ fn ellipse_stretched(c: &Cone, d: f64) -> Spec {
 
 const PERTURBED: [Perturbed; 7] = [
     Perturbed {
-        name: geom_brep::RimRead::Fit.erased(),
+        name: geom_brep::RimRead::Fit.key(),
         build: rim_too_wide,
     },
     Perturbed {
-        name: geom_brep::ConeFaceRead::CircleTilt.erased(),
+        name: geom_brep::ConeFaceRead::CircleTilt.key(),
         build: rim_tilted,
     },
     Perturbed {
-        name: geom_brep::ConeFaceRead::CircleOffAxis.erased(),
+        name: geom_brep::ConeFaceRead::CircleOffAxis.key(),
         build: rim_off_axis,
     },
     Perturbed {
-        name: geom_brep::MeridianRead::OnSurface.erased(),
+        name: geom_brep::MeridianRead::OnSurface.key(),
         build: generator_turned,
     },
     Perturbed {
-        name: geom_brep::MeridianRead::OnSurface.erased(),
+        name: geom_brep::MeridianRead::OnSurface.key(),
         build: generator_turned_far,
     },
     Perturbed {
-        name: geom_brep::MeridianRead::OnSurface.erased(),
+        name: geom_brep::MeridianRead::OnSurface.key(),
         build: generator_off_apex,
     },
     Perturbed {
-        name: geom_brep::ConeFaceRead::EllipseOnCone.erased(),
+        name: geom_brep::ConeFaceRead::EllipseOnCone.key(),
         build: ellipse_stretched,
     },
 ];

@@ -3262,12 +3262,11 @@ fn junction_side<T: Decide>(
 /// tangent coordinate `x` is at most `R − √(R² − x²)`, rising in `x`:
 /// [`junction_side`]'s rim term.
 fn junction_side_premises<T: Decide>(spread: T, rim_radius: T, reach: T) -> bool {
-    let proven =
-        |name, m: T| geom_core::k_stats::prove(name, Margin::sign_of(m)) == Ok(Sign::Positive);
-    proven(
-        ReduceRead::JunctionReach.erased(),
-        reach * T::from_f64(0.5) - spread,
-    ) && proven(ReduceRead::JunctionRimReach.erased(), rim_radius - spread)
+    let proven = |name: ReduceRead, m: T| {
+        geom_core::k_stats::prove(name, Margin::sign_of(m)) == Ok(Sign::Positive)
+    };
+    proven(ReduceRead::JunctionReach, reach * T::from_f64(0.5) - spread)
+        && proven(ReduceRead::JunctionRimReach, rim_radius - spread)
 }
 
 /// The rest of `[t0, t1]` past the window at `end`, which ends at `at`.
@@ -5433,7 +5432,7 @@ fn spline_off_carrier<T: Decide>(
                 .map(|&(fu, fv)| sheet.eval(at(u[0], u[1], fu), at(v[0], v[1], fv)))
                 .collect();
             matches!(
-                variety.read_piece(&points, ReduceRead::SplineSheetOffCarrier.erased(), band),
+                variety.read_piece(&points, ReduceRead::SplineSheetOffCarrier, band),
                 Ok(Piece::Off)
             )
         })

@@ -4057,8 +4057,8 @@ mod tests {
             match (reading.pairing(), pairing) {
                 (Ok(got), Some(want)) => assert_eq!(got, want, "{what}"),
                 (Err(refused), None) => assert_eq!(
-                    refused.predicate,
-                    Some(geom_core::test_support::StandIn::Reading.erased()),
+                    refused.decision(),
+                    geom_core::test_support::StandIn::Reading,
                     "{what}"
                 ),
                 (got, want) => panic!("{what}: {got:?}, not {want:?}"),

@@ -95,7 +95,7 @@ fn classes(cone: &Surface<f64>, partner: &Surface<f64>) -> Classes {
 }
 
 /// Both orders refuse R-tan, under `row`.
-fn refuses(cone: &Surface<f64>, partner: &Surface<f64>, row: &str) {
+fn refuses(cone: &Surface<f64>, partner: &Surface<f64>, row: geom_core::Predicate) {
     assert_eq!(tangent(&classify(cone, partner)), row);
     assert_eq!(tangent(&classify(partner, cone)), row);
 }

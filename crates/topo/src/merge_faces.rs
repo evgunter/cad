@@ -4238,7 +4238,7 @@ mod tests {
                 .verdicts
                 .iter()
                 .map(|v| {
-                    assert_eq!(v.predicate, RingPlaceRead::Outline.key());
+                    assert_eq!(v.predicate, RingPlaceRead::Outline.erased());
                     v.sign == Sign::Positive
                 })
                 .collect();

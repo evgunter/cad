@@ -2524,7 +2524,7 @@ fn spiric_on_curved<T: Decide>(
         .collect();
     Ok(
         match variety
-            .read_piece(&points, SlitRead::RiderOnCurved.erased(), band)
+            .read_piece(&points, SlitRead::RiderOnCurved, band)
             .map_err(refused)?
         {
             Piece::Off => Placed::Off,

@@ -472,13 +472,8 @@ fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey, secant: bool) -> Option<L
 /// band (`FateRead::CornerStraddle`) refused as an in-band sign is
 /// ([`crate::validate::decide_levered`]).
 fn sign_at<T: Decide>(x: T, arm: LeverBounds<T>, band: Band) -> Result<Sign, BooleanError> {
-    crate::validate::decide_levered(
-        (FateRead::Corner.erased(), FateRead::CornerStraddle.erased()),
-        x,
-        arm,
-        band,
-    )
-    .map_err(corner_refused)
+    crate::validate::decide_levered((FateRead::Corner, FateRead::CornerStraddle), x, arm, band)
+        .map_err(corner_refused)
 }
 
 /// A corner's sign that did not decide: the sectors' coincidence, the
@@ -2203,7 +2198,7 @@ mod corner_bounds_rows {
     }
 
     /// The straddle a corner refuses with, under `name`.
-    fn straddles(got: Result<Holds, BooleanError>, name: &str) {
+    fn straddles(got: Result<Holds, BooleanError>, name: geom_core::Predicate) {
         match got {
             Err(BooleanError::Escalated {
                 decision: BooleanDecision::Coincidence(..),
@@ -2277,7 +2272,7 @@ mod corner_bounds_rows {
         assert!(matches!(at(LeverBounds::Exact(above)), Ok(Holds::In)));
         assert!(matches!(at(LeverBounds::Exact(below)), Ok(Holds::Along)));
         // Read at both, the corner refuses with the straddle.
-        straddles(at(arm), crate::rows::FateRead::WedgeStraddle.erased());
+        straddles(at(arm), crate::rows::FateRead::WedgeStraddle.key());
     }
 
     /// **A kept edge tangent to a bound is read one order down at both
@@ -2317,7 +2312,7 @@ mod corner_bounds_rows {
                 below: fixture_lever(1.0),
                 above: fixture_lever(5.0),
             }),
-            crate::rows::FateRead::WedgeBendStraddle.erased(),
+            crate::rows::FateRead::WedgeBendStraddle.key(),
         );
     }
 

@@ -641,7 +641,12 @@ pub(super) fn bisector_zero_refusal(on: OnReading, band: Band) -> BooleanError {
     };
     BooleanError::Escalated {
         decision: BooleanDecision::BisectorSide,
-        diag: geom_core::k_stats::gate_rejection(on.predicate, on.decided, band, passes),
+        diag: geom_core::k_stats::gate_rejection(
+            geom_core::Handed(on.predicate),
+            on.decided,
+            band,
+            passes,
+        ),
     }
 }
 

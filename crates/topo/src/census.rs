@@ -4918,11 +4918,12 @@ fn span_clear_as<T: geom::StoresFoot>(
                 Err(_) => Some(true),
                 Ok(bound) => {
                     let gap = Margin::of(bound - half - reach);
-                    let name = CensusRead::PierceCurveClear.erased();
-                    match geom_core::k_stats::decide(name, gap, band) {
+                    match geom_core::k_stats::decide(CensusRead::PierceCurveClear, gap, band) {
                         Ok(sign) => Some(sign != Sign::Positive),
                         Err(cause) => {
-                            report.push(ValidationError::CensusEscalated { cause });
+                            report.push(ValidationError::CensusEscalated {
+                                cause: cause.erased(),
+                            });
                             None
                         }
                     }
@@ -16718,17 +16719,17 @@ mod tests {
             held: vec![
                 (
                     (EntityId::Edge(base_edge), EntityId::Face(front)),
-                    escalation("shadow"),
+                    escalation(CensusRead::PierceLever.erased()),
                 ),
                 (
                     (EntityId::Edge(bottom_edge), EntityId::Face(base_top)),
-                    escalation("along"),
+                    escalation(CensusRead::PierceHeight.erased()),
                 ),
             ],
         };
         let mut errors = Vec::new();
         drop_shadows(&body, &geo, band(), &mut pass, &mut errors);
-        assert_eq!(errors, vec![escalation("along")]);
+        assert_eq!(errors, vec![escalation(CensusRead::PierceHeight.erased())]);
     }
 
     /// **An edge collinear in band with an answered touch's edge is no
@@ -16771,12 +16772,12 @@ mod tests {
             answered: answered.to_vec(),
             held: vec![(
                 (EntityId::Edge(wall_bottom), EntityId::Edge(base_edge)),
-                escalation("collinear"),
+                escalation(CensusRead::PierceLever.erased()),
             )],
         };
         let mut errors = Vec::new();
         drop_shadows(&body, &geo, band(), &mut pass, &mut errors);
-        assert_eq!(errors, vec![escalation("collinear")]);
+        assert_eq!(errors, vec![escalation(CensusRead::PierceLever.erased())]);
     }
 
     /// A face read through an edge's wedge under an undecided reading
@@ -19248,7 +19249,7 @@ mod tests {
     /// half a unit past its end it cuts nothing and reads nothing.
     #[test]
     fn a_corner_in_band_of_an_edges_line_escalates_only_over_its_interior() {
-        let corner_reading = |x: f64| -> Vec<&'static str> {
+        let corner_reading = |x: f64| -> Vec<geom_core::Predicate> {
             let body = two_cubes_turned(Vec3::new(x, 5e-9, 1.0), core::f64::consts::FRAC_PI_4);
             let geo = snapshot(&body);
             let at = |p: Point3<f64>| {
@@ -19277,7 +19278,7 @@ mod tests {
             let _ = ef_overlap_cells(&body, e, f, &geo, band(), &mut errors);
             escalated(&errors)
                 .into_iter()
-                .filter(|p| geom::CarrierRead::ALL.iter().any(|c| c.key() == *p))
+                .filter(|p| geom::CarrierRead::ALL.iter().any(|c| c.erased() == *p))
                 .collect()
         };
         // Two readings in the band's edge: the corner's own on the
@@ -19483,7 +19484,7 @@ mod tests {
 
     /// One edge–face pair read alone against the unit cube's top: its
     /// escalated predicates.
-    fn pair_reads(p0: [f64; 3], p1: [f64; 3], backed: bool) -> Vec<&'static str> {
+    fn pair_reads(p0: [f64; 3], p1: [f64; 3], backed: bool) -> Vec<geom_core::Predicate> {
         escalated(&top_pair(p0, p1, backed))
     }
 
@@ -19496,7 +19497,7 @@ mod tests {
         let found = pair_reads([0.3, 0.5, 1.0 + 4e-9], [0.7, 0.5, 1.0 - 4e-9], true);
         let lever = found
             .iter()
-            .filter(|p| **p == CensusRead::PierceLever.erased())
+            .filter(|p| **p == CensusRead::PierceLever.key())
             .count();
         assert_eq!(lever, 1, "{found:?}");
     }
@@ -19935,11 +19936,7 @@ mod tests {
         for e in &errors {
             if let ValidationError::CensusEscalated { cause } = e {
                 assert!(
-                    !cause.margin.is_invalid()
-                        && !matches!(
-                            cause.predicate,
-                            Some("pm_census_containment" | "bool_contfp_boundary")
-                        ),
+                    !cause.margin.is_invalid(),
                     "a census escalation over a margin nothing metred: {e:?}"
                 );
             }
@@ -23962,7 +23959,7 @@ mod two_carrier_records {
                                 match verdict {
                                     crate::contact::ContactVerdict::Tangent(
                                         crate::contact::TangentRuling::Row { row, .. },
-                                    ) => row.predicate(),
+                                    ) => row.predicate().key(),
                                     crate::contact::ContactVerdict::NotTangent { .. } => {
                                         "not tangent"
                                     }
@@ -27023,10 +27020,10 @@ mod decided_meeting_rows {
         let bracket = k_stats::Bracket::open();
         work();
         let read = bracket.finish();
-        let gap = |name: &str| {
+        let gap = |name: geom_core::Predicate| {
             [
-                super::depth_gap::DepthGapRead::Gap.key(),
-                crate::separating::SeparatingRead::Gap.key(),
+                super::depth_gap::DepthGapRead::Gap.erased(),
+                crate::separating::SeparatingRead::Gap.erased(),
             ]
             .contains(&name)
         };

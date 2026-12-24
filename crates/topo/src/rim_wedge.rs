@@ -309,16 +309,13 @@ fn same_circle<T: Decide>(
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate> {
     match read_identity(
         [
+            (RimWedgeRead::Radius, Margin::of(ra.radius() - rb.radius())),
             (
-                RimWedgeRead::Radius.erased(),
-                Margin::of(ra.radius() - rb.radius()),
-            ),
-            (
-                RimWedgeRead::Center.erased(),
+                RimWedgeRead::Center,
                 Margin::norm3(ra.center() - rb.center()),
             ),
             (
-                RimWedgeRead::AxisParallel.erased(),
+                RimWedgeRead::AxisParallel,
                 // The tilt pinned at `ra`'s centre, levered at both
                 // circles' far distance from there: their union's.
                 Margin::levered(
@@ -998,14 +995,16 @@ fn reach_as<T: Decide>(
             };
             let cos = along.dot(tangent) / (along.norm() * tangent.norm());
             let name = match locus {
-                Locus::Rim(_) => RimWedgeRead::RimTraversal.erased(),
-                Locus::Line(_) => RimWedgeRead::LineTraversal.erased(),
+                Locus::Rim(_) => RimWedgeRead::RimTraversal,
+                Locus::Line(_) => RimWedgeRead::LineTraversal,
             };
             // A riding edge runs the locus one way or the other: a
             // traversal decided square to it has no direction to read.
             // question-mark: not-a-search — reach reads every arc's traversal.
             let sign: geom_core::Sign =
-                crate::validate::decide_nonzero(name, Margin::of(cos), band)?.into();
+                crate::validate::decide_nonzero(name, Margin::of(cos), band)
+                    .map_err(geom_core::Escalation::erased)?
+                    .into();
             let span = match locus {
                 Locus::Line(_) => {
                     let (u, w) = (locus_param(locus, p0), locus_param(locus, p1));
@@ -1322,7 +1321,7 @@ pub(crate) fn rides<T: Decide>(
             read_identity(
                 [t0, t1].map(|t| {
                     let off = line.distance(curve.carrier().eval(t));
-                    (RimWedgeRead::LineCollinear.erased(), Margin::of(off))
+                    (RimWedgeRead::LineCollinear, Margin::of(off))
                 }),
                 band,
             )

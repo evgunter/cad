@@ -554,38 +554,22 @@ mod tests {
             )
         };
         assert!(matches!(
-            foot(
-                Operand::A,
-                (fa, fb),
-                geom_core::test_support::StandIn::Reading
-            ),
+            foot(Operand::A, (fa, fb), "A's"),
             Err(FootRefusal::Desync("A's"))
         ));
-        let b_read = foot(
-            Operand::B,
-            (fa, fb),
-            geom_core::test_support::StandIn::Reading,
-        );
+        let b_read = foot(Operand::B, (fa, fb), "B's");
         assert!(
             matches!(b_read, Err(FootRefusal::Desync("B's"))),
             "B read {b_read:?}"
         );
-        let other = foot(
-            Operand::A,
-            (ga, fb),
-            geom_core::test_support::StandIn::Reading,
-        );
+        let other = foot(Operand::A, (ga, fb), "A's other pair");
         assert!(
             matches!(other, Err(FootRefusal::Desync("A's other pair"))),
             "the other pair read {other:?}"
         );
         assert!(
             matches!(
-                foot(
-                    Operand::A,
-                    (fa, fb),
-                    geom_core::test_support::StandIn::Reading
-                ),
+                foot(Operand::A, (fa, fb), "again"),
                 Err(FootRefusal::Desync("A's"))
             ),
             "a second ask reads the held answer"
@@ -611,10 +595,10 @@ mod tests {
             )
         };
         assert!(matches!(
-            foot(FootLane::Carried, geom_core::test_support::StandIn::Reading),
+            foot(FootLane::Carried, "carried"),
             Err(FootRefusal::Desync("carried"))
         ));
-        let edge = foot(FootLane::Edge, geom_core::test_support::StandIn::Reading);
+        let edge = foot(FootLane::Edge, "edge");
         assert!(
             matches!(
                 edge,
@@ -623,7 +607,7 @@ mod tests {
             "the edge lane asked the carried lane's foot: {edge:?}"
         );
         assert!(matches!(
-            foot(FootLane::Carried, geom_core::test_support::StandIn::Reading),
+            foot(FootLane::Carried, "again"),
             Err(FootRefusal::Desync("carried"))
         ));
     }

@@ -240,7 +240,7 @@ fn a_methods_unsettled_tangency_is_the_zero_posture_and_its_meter_the_frontier()
     ));
     assert!(matches!(
         refused(method(MeetFault::Unsettled(Unsettled::Meter {
-            row: "a row"
+            row: geom_core::test_support::StandIn::Reading.erased()
         }))),
         CoveredPosture::Frontier
     ));

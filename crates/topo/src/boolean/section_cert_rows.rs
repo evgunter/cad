@@ -144,9 +144,9 @@ pub(super) fn on_both(w: Point3<f64>, f: &Surface<f64>, g: &Surface<f64>) {
     }
 }
 
-pub(super) fn tangent(s: &Section<f64>) -> &'static str {
+pub(super) fn tangent(s: &Section<f64>) -> geom_core::Predicate {
     match s {
-        Section::Tangent(name) => name,
+        &Section::Tangent(name) => name,
         other => panic!("not a tangency: {other:?}"),
     }
 }
@@ -884,7 +884,7 @@ fn sphere_pairs_every_class() {
 
 /// The touch `classify` gives `f` against `g`, and `g` against `f`:
 /// one and the same point, on both carriers within the band.
-fn touch_both_ways(f: &Surface<f64>, g: &Surface<f64>, name: &str) -> Touch<f64> {
+fn touch_both_ways(f: &Surface<f64>, g: &Surface<f64>, name: geom_core::Predicate) -> Touch<f64> {
     let t = touch(&classify(f, g));
     let u = touch(&classify(g, f));
     assert_eq!((t.name, u.name), (name, name), "{f:?} against {g:?}");

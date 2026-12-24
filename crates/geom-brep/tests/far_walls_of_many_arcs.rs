@@ -549,22 +549,16 @@ fn a_hand_built_far_wall_whose_rim_disagrees_refuses_before_its_turns() {
                 &format!("tilted {tilt}"),
                 with_bottom(tilted),
                 &[
-                    (
-                        "OffSurface",
-                        geom_brep::CylinderFaceRead::CircleTilt.erased(),
-                    ),
-                    (
-                        "Escalated",
-                        geom_brep::CylinderFaceRead::CircleTilt.erased(),
-                    ),
-                    ("NotIsoRectangle", geom_brep::RimRead::AxisParallel.erased()),
+                    ("OffSurface", geom_brep::CylinderFaceRead::CircleTilt.key()),
+                    ("Escalated", geom_brep::CylinderFaceRead::CircleTilt.key()),
+                    ("NotIsoRectangle", geom_brep::RimRead::AxisParallel.key()),
                 ],
             );
         }
         early(
             "a whole turn past its ends",
             with_bottom(rim::<T>(r, 0.0, 0.0, span + TAU)),
-            &[("SpanUncertified", geom_brep::RimRead::SpanWinding.erased())],
+            &[("SpanUncertified", geom_brep::RimRead::SpanWinding.key())],
         );
         early(
             "on the opposite normal, walked the wrong way",

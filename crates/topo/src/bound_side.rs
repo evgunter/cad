@@ -776,7 +776,7 @@ pub(crate) enum BoundSideFault<T: geom_core::Real> {
 /// [`first_order_as`]'s reading: a side with the bound's displacement off
 /// the face's tangent plane, in metres, and the predicate and decision
 /// it was read on; or a tie.
-type Settled<T> = Result<(Side, T, &'static str, Decided), Tie<T>>;
+type Settled<T> = Result<(Side, T, geom_core::Predicate, Decided), Tie<T>>;
 
 /// The first order of [`read`] before its charge: a side with the
 /// bound's displacement off the face's tangent plane in metres, or a tie.
@@ -823,7 +823,7 @@ fn first_order_as<T: Decide>(
             decided,
         }))
     };
-    match metric::settle_reported(predicate, d, rd) {
+    match metric::settle_reported(geom_core::Handed(predicate), d, rd) {
         Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -1355,7 +1355,7 @@ impl<T: Decide> Tie<T> {
 }
 
 /// The parting's reading, and a charge tie's jet ([`Tie::descend`]).
-const TANGENT_SECTOR_ORDER2: geom_core::Predicate = geom_brep::EntersRead::SectorOrder2.erased();
+const TANGENT_SECTOR_ORDER2: geom_brep::EntersRead = geom_brep::EntersRead::SectorOrder2;
 
 /// Whether the classifier's escalation is the gap: a point margin it
 /// read between the zero band and the escalation band, or an enclosure

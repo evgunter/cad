@@ -672,13 +672,13 @@ fn proved_order<I, T: Decide>(v: Vec<I>, key: impl Fn(&I) -> T) -> Vec<I> {
 
 /// Whether `s` is proved before `t`.
 fn before<T: Decide>(s: T, t: T) -> bool {
-    compare(StretchReadingRead::Order.erased(), s, t) == Some(Sign::Negative)
+    compare(StretchReadingRead::Order, s, t) == Some(Sign::Negative)
 }
 
 /// Whether `s` is proved at or before `t`.
 fn not_after<T: Decide>(s: T, t: T) -> bool {
     matches!(
-        compare(StretchReadingRead::Order.erased(), s, t),
+        compare(StretchReadingRead::Order, s, t),
         Some(Sign::Negative | Sign::Zero)
     )
 }

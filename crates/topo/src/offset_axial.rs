@@ -1263,8 +1263,8 @@ fn meeting_pairs<T: geom_brep::ScalarLanes>(
             let pair = CapPair::of(old_a.0, old_b.0, frame);
             match crate::validate::decide_levered(
                 (
-                    OffsetAxialRead::MeetingLine.erased(),
-                    OffsetAxialRead::MeetingLineStraddle.erased(),
+                    OffsetAxialRead::MeetingLine,
+                    OffsetAxialRead::MeetingLineStraddle,
                 ),
                 pair.sine.abs(),
                 frame.region.reach_from(frame.axis.origin),
@@ -2334,10 +2334,7 @@ fn cap_pair_corner<T: Decide>(
     // at both bounds and a disagreement is in band and escalates.
     for &arm in arms {
         match crate::validate::decide_levered(
-            (
-                OffsetAxialRead::CapPair.erased(),
-                OffsetAxialRead::CapPairStraddle.erased(),
-            ),
+            (OffsetAxialRead::CapPair, OffsetAxialRead::CapPairStraddle),
             sine.abs(),
             arm,
             band,
@@ -2381,10 +2378,7 @@ fn cap_pair_corner<T: Decide>(
     let mut resolvable = true;
     for &arm in arms {
         match crate::validate::decide_levered(
-            (
-                OffsetAxialRead::Corner.erased(),
-                OffsetAxialRead::CornerStraddle.erased(),
-            ),
+            (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
             det.abs(),
             arm,
             band,
@@ -2633,10 +2627,7 @@ fn solve_pairs<T: Decide>(
         let mut resolvable = true;
         for &arm in arms {
             match crate::validate::decide_levered(
-                (
-                    OffsetAxialRead::Corner.erased(),
-                    OffsetAxialRead::CornerStraddle.erased(),
-                ),
+                (OffsetAxialRead::Corner, OffsetAxialRead::CornerStraddle),
                 det.abs(),
                 arm,
                 band,
@@ -3463,8 +3454,8 @@ fn latitude_posture<T: Decide>(
     let tilt = axis.get().normalize().cross(frame.axis.dir.get()).norm();
     match crate::validate::decide_levered(
         (
-            OffsetAxialRead::LatitudeTilt.erased(),
-            OffsetAxialRead::LatitudeTiltStraddle.erased(),
+            OffsetAxialRead::LatitudeTilt,
+            OffsetAxialRead::LatitudeTiltStraddle,
         ),
         tilt,
         frame.region.reach_from(center),
