@@ -2527,3 +2527,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:51Z **The verdict lost at `Interval` (`a_node_of_one_shared_arc_is_parted_by_its_pencil`) was lost by EMBED's PR 10538** (c48ad44fc1): it passes at 5ff96f7bb7, just before. One turned pose; every `f64` body holds. PRs 10398, 10569 and 10650 are cleared. The speed lane adds the pose to its row (`work/embedcorner/`) and to the test's list, and tells EMBED. Its half of the slow set on 139efb1dead is building.
 
 2026-12-24 18:53Z **PR 10780 read and accepted at 469a042c35:** the pose lost to PR 10538 is named in the test's list, in its EMBEDCORNER row and in EMBED's log. Merging on its hosted jobs; its slow job is the first run of the new list.
+
+2026-12-24 18:56Z **Main's doc gate is red on two links in `topo/src/census.rs`;** PR 10784 mends them, merging on its lint. PR 10759's only hosted red is that one (app tests, slow job, clippy and gates green), so it merges by hand after a compile with today's main. PR 10603's kernel job is green. The rectangle cut's rows and argument are agreed with the JUNCTION lane.
