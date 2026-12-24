@@ -2549,3 +2549,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 19:42Z **PRs 10586 and 10683 read and accepted;** both merge on their hosted runs. **The two pinched bodies:** the cap is freed by merge 6 as it stands (PR 10398, measured on a scratch merge at three ε). The wall gets a reading once a visit, one of them along the shared edge; argument accepted (H, on merge 6), with the edge's two ends out of the region checked. **`BandGap`** moves from the merge lane to the tiny-corner lane. **Boxed families:** EMBED's two rows have the same cause; the budget lane is to find one reading for all three.
 
 2026-12-24 19:43Z **PR 10609 (the touch line) reviewed twice:** approve with fixes, no MAJOR; 60,000 random cells against two oracles, nothing certified past ε. Coded blind, one list of 15 sent. The main points: a slope term no row holds, touches without identity in the link, refusal names that say the wrong thing, and an old spec replaced without saying so.
+
+2026-12-24 19:47Z **PR 10576's fixes are pushed** (`166a7f8715`); a fresh reviewer reads them on the host, since the way a face's reach is read is new.
