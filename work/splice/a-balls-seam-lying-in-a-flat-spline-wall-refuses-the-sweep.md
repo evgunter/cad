@@ -37,6 +37,10 @@ A circle in a plane face is a coincidence the sweep serves. The nearest
 row is a touch at one point,
 [[an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses]].
 
+A row on a sibling branch may read the same way, not compared: an edge
+through the end of a wall's chart where the face was cut away
+(`an-edge-through-the-end-of-a-walls-chart-where-the-face-was-cut-away-refuses`).
+
 A flat loft wall stored as a plane would not reach this arm
 ([[a-lofts-flat-wall-is-stored-as-a-spline]]), but a circle in a curved
 spline wall would.

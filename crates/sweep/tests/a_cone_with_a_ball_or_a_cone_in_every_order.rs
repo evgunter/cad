@@ -128,8 +128,20 @@ fn volume(body: &AtRestBody<f64>, tol: Tol, floor: f64) -> (f64, f64) {
     (m.volume, m.volume_pad)
 }
 
+/// A valid mesh of `body`, enclosing the volume it measures.
+fn meshes(what: &str, body: &AtRestBody<f64>, tol: Tol) {
+    let mesh =
+        mesh::tessellate(body, 5e-3, tol).unwrap_or_else(|e| panic!("{what}: meshes: {e:?}"));
+    mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    let measured = topo::mass_properties(body, tol, topo::test_support::resolution(1e-3))
+        .unwrap_or_else(|e| panic!("{what}: measures: {e:?}"))
+        .enclosure;
+    mesh::validate::check_volume(&mesh, measured.volume, measured.surface_area, 5e-3)
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+}
+
 /// A run's outcome: its measured volume and pad (zero for an empty
-/// result) and `built`, the body valid at tier 3, or the refusal whole
+/// result) and `built`, the body valid at tier 3 and meshed, or the refusal whole
 /// (its operand, face and kind). A desync, a broken invariant or an
 /// invalid body is a defect, and red.
 fn outcome(
@@ -143,6 +155,7 @@ fn outcome(
             Some(got.body().map_or((0.0, 0.0), |b| {
                 topo::validate_geometric(&b.body, tol)
                     .unwrap_or_else(|e| panic!("{label}: the built body is invalid: {e:?}"));
+                meshes(label, &b.body, tol);
                 volume(&b.body, tol, floor)
             })),
             "built".to_owned(),
@@ -456,23 +469,10 @@ fn apex_pins(what: &str, tol: Tol) -> [&'static str; 6] {
     }
 }
 
-/// A valid mesh of `body`, enclosing the volume it measures.
-fn meshes(what: &str, body: &AtRestBody<f64>, tol: Tol) {
-    let mesh =
-        mesh::tessellate(body, 5e-3, tol).unwrap_or_else(|e| panic!("{what}: meshes: {e:?}"));
-    mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{what}: {e:?}"));
-    let measured = topo::mass_properties(body, tol, topo::test_support::resolution(1e-3))
-        .unwrap_or_else(|e| panic!("{what}: measures: {e:?}"))
-        .enclosure;
-    mesh::validate::check_volume(&mesh, measured.volume, measured.surface_area, 5e-3)
-        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
-}
-
 /// **Every op and order of each pose through the apex reaches its pin**
 /// ([`apex_pins`]; `every_order`, its volumes closed where an order
 /// builds), and the intersection, in each order that builds it, is the
-/// oracle's within its pad and ten times the oracle's error estimate; the
-/// bodies such an order builds mesh.
+/// oracle's within its pad and ten times the oracle's error estimate.
 fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
     for (what, k, other, v_other, oracle) in poses {
         let pins = apex_pins(what, tol);
@@ -480,11 +480,11 @@ fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
         let Some((want, error)) = *oracle else {
             continue;
         };
-        for (name, a, b, from) in [
-            ("the cone first", k, other, 0),
-            ("the other first", other, k, 3),
+        for (name, a, b, pin) in [
+            ("the cone first", k, other, pins[1]),
+            ("the other first", other, k, pins[4]),
         ] {
-            if pins[from + 1] != "built" {
+            if pin != "built" {
                 continue;
             }
             let r = topo::intersect(a, b, tol)
@@ -492,18 +492,6 @@ fn through_the_apex_builds(poses: &[ApexPose], tol: Tol) {
             let out = r
                 .body()
                 .unwrap_or_else(|| panic!("{what}, {name}: ∩ is a body"));
-            meshes(&format!("{what}, {name}: ∩"), &out.body, tol);
-            for (op, pin, built) in [
-                ("∪", from, topo::union(a, b, tol)),
-                ("∖", from + 2, topo::subtract(a, b, tol)),
-            ] {
-                if pins[pin] == "built" {
-                    let what = format!("{what}, {name}: {op}");
-                    let built = built.unwrap_or_else(|e| panic!("{what} builds: {e:?}"));
-                    let out = built.body().unwrap_or_else(|| panic!("{what} is a body"));
-                    meshes(&what, &out.body, tol);
-                }
-            }
             let (v, pad) = volume(&out.body, tol, apex_pad_floor(tol));
             println!(
                 "[oracle] {what}, {name}: |∩| = {v} ± {pad:e}, the slices {want} ± {error:e}, \

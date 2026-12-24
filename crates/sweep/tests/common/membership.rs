@@ -58,7 +58,7 @@ pub fn holds_short_of_tier_3_prime(
     b: &AtRestBody<f64>,
     want: f64,
     region: &dyn Fn(Point3<f64>) -> f64,
-    (lo, hi): (Point3<f64>, Point3<f64>),
+    lattice: (Point3<f64>, Point3<f64>),
     n: usize,
 ) {
     let tol = Tol::witness();
@@ -71,6 +71,19 @@ pub fn holds_short_of_tier_3_prime(
         mp.volume_pad
     );
     assert_eq!(validate_geometric(b, tol), Ok(()), "{what}: tier 3");
+    holds_the_points(what, b, region, lattice, n);
+}
+
+/// [`holds`]' lattice alone, for a body whose volume and tiers its caller
+/// reads.
+pub fn holds_the_points(
+    what: &str,
+    b: &AtRestBody<f64>,
+    region: &dyn Fn(Point3<f64>) -> f64,
+    (lo, hi): (Point3<f64>, Point3<f64>),
+    n: usize,
+) {
+    let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let span = hi - lo;
     let off = 1e-3 * span.norm();

@@ -902,7 +902,7 @@ impl OnTheWall<'_> {
                         BooleanOp::Subtract => b.min(-h),
                     }
                 };
-                membership::holds(&what, &body, want, &region, lattice, 6);
+                membership::holds_the_points(&what, &body, &region, lattice, 6);
                 built += 1;
             }
         }
@@ -951,64 +951,93 @@ fn a_ball_with_its_poles_on_a_posts_wall_builds() {
     }
 }
 
-/// **And with the poles just off the wall.** By half of ε the arc ends on
-/// the pole all the same. By `10⁻³` it passes the pole, `2·10⁻⁴` from it.
-/// Between the two the ball's own vertex at the pole is as far from the wall
-/// as the band's gap is wide, and the side the wall leaves it on is
-/// undecided: at 20 ε (4 ε from the wall), and, where rounding leaves them
-/// in the gap, at 5 ε and 50 ε, which are its two ends.
+/// **And with the poles off the wall by less than ε**, where the arc ends on
+/// the pole all the same.
 #[test]
-fn a_ball_with_its_poles_just_off_a_posts_wall_builds_or_is_undecided() {
+fn a_ball_with_its_poles_within_eps_of_a_posts_wall_builds() {
+    assert_eq!(ball_on_a_post(0.2, 0.5 * Tol::witness().eps(), never), 6);
+}
+
+/// **And with the arc past the pole**, `2·10⁻⁴` from it.
+#[test]
+fn a_ball_with_its_poles_beside_a_posts_wall_builds() {
+    assert_eq!(ball_on_a_post(0.2, 1e-3, never), 6);
+}
+
+/// **Between the two the ball's own vertex at the pole is in the band's gap
+/// off the wall**, and which side the wall leaves it on is undecided: at a
+/// tilt of 20 ε, 4 ε from the wall, and at 50 ε, where the pole inside the
+/// wall is `10 ε − 50 ε²` from it. At 5 ε it is ε from the wall to first
+/// order, on the gap's edge: the reading, `(ρ² − 1)/2`, puts it in the gap
+/// where `ε²/2` is past rounding, and else within ε. Every operation and
+/// order answers alike.
+#[test]
+fn a_ball_with_its_poles_in_the_gap_off_a_posts_wall_is_undecided() {
     let eps = Tol::witness().eps();
-    for tilt in [0.5 * eps, 1e-3] {
-        assert_eq!(ball_on_a_post(0.2, tilt, never), 6, "{tilt:e}");
-    }
     let undecided = |e: &BooleanError| {
         matches!(e, BooleanError::Escalated { .. })
-            && format!("{e:?}").contains("ReduceRead::VertexFaceSide")
+            && format!("{e:?}").contains("Coincidence(VertexOnCurvedFace")
     };
-    assert_eq!(ball_on_a_post(0.2, 20.0 * eps, undecided), 0);
-    for tilt in [5.0, 50.0] {
-        ball_on_a_post(0.2, tilt * eps, undecided);
+    for tilt in [20.0, 50.0] {
+        assert_eq!(ball_on_a_post(0.2, tilt * eps, undecided), 0, "{tilt} eps");
+    }
+    let built = ball_on_a_post(0.2, 5.0 * eps, undecided);
+    assert!([0, 6].contains(&built), "5 eps: {built} built");
+}
+
+/// Each operation in both orders of a barrel and a ball of radius `r` about
+/// a point of its bulge, `y` off the barrel's plane of symmetry, the poles
+/// along the wall's own edge. Answers how many of the six built.
+fn ball_on_a_barrel(r: f64, y: f64, refused: impl Fn(&BooleanError) -> bool) -> usize {
+    let t = Tol::witness();
+    let bulge = 1.25;
+    let host = Loft([(1.0, 0.0), (bulge, 0.0), (1.0, 0.0)]).host(t);
+    let half = |z: f64| 1.0 + 4.0 * (bulge - 1.0) * z * (1.0 - z);
+    let centre = [bulge, y, 0.5];
+    let pose = OnTheWall {
+        host: &host.body,
+        host_volume: host.volume,
+        region: &|p| {
+            (half(p.z) - p.x.abs().max(p.y.abs()))
+                .min(p.z)
+                .min(1.0 - p.z)
+        },
+        centre,
+        r,
+        shared: ball_inside_the_barrel(bulge, centre, r),
+    };
+    let what = format!("barrel, ball {r} at y = {y}");
+    pose.every_order(&what, [0.0, 1.0, 0.0], refused, t)
+}
+
+/// **And on a spline wall**, a barrel's at its bulge.
+#[test]
+fn a_ball_with_its_poles_on_a_barrels_wall_builds() {
+    for y in [0.0, 0.03] {
+        assert_eq!(ball_on_a_barrel(0.2, y, never), 6, "y = {y}");
     }
 }
 
-/// **And on a spline wall**: at a barrel's bulge with the poles along the
-/// wall's own edge, on the barrel's plane of symmetry and off it, and on a
-/// flat wall.
-///
-/// The larger ball at the bulge may refuse: where its meridian touches the
+/// **A larger ball there builds or is undecided.** Its meridian touches the
 /// wall, the side it leaves on is read off a chart point good to ε, and the
 /// reading can stand in the band's gap
 /// (`work/sectarms/a-ball-tangent-edge-at-a-lofted-wall-reads-its-side-off-a-chart-point-good-to-eps.md`).
 #[test]
-fn a_ball_with_its_poles_on_a_lofted_wall_builds() {
-    let t = Tol::witness();
-    let bulge = 1.25;
-    let host = Loft([(1.0, 0.0), (bulge, 0.0), (1.0, 0.0)]).host(t);
-    let half = move |z: f64| 1.0 + 4.0 * (bulge - 1.0) * z * (1.0 - z);
+fn a_larger_ball_with_its_poles_on_a_barrels_wall_builds_or_is_undecided() {
     let side = |e: &BooleanError| {
         matches!(e, BooleanError::Escalated { .. })
             && format!("{e:?}").contains("EntersRead::Enters")
     };
-    for (r, y) in [(0.2, 0.0), (0.2, 0.03), (0.3, 0.0), (0.3, 0.03)] {
-        let centre = [bulge, y, 0.5];
-        let pose = OnTheWall {
-            host: &host.body,
-            host_volume: host.volume,
-            region: &|p| {
-                (half(p.z) - p.x.abs().max(p.y.abs()))
-                    .min(p.z)
-                    .min(1.0 - p.z)
-            },
-            centre,
-            r,
-            shared: ball_inside_the_barrel(bulge, centre, r),
-        };
-        let what = format!("barrel, ball {r} at y = {y}");
-        let built = pose.every_order(&what, [0.0, 1.0, 0.0], |e| r == 0.3 && side(e), t);
-        assert!(r == 0.3 || built == 6, "{what}: {built} built");
+    for y in [0.0, 0.03] {
+        let built = ball_on_a_barrel(0.3, y, side);
+        assert!([0, 6].contains(&built), "y = {y}: {built} built");
     }
+}
+
+/// **And on a flat wall stored as a spline.**
+#[test]
+fn a_ball_with_its_poles_on_a_flat_spline_wall_builds() {
+    let t = Tol::witness();
     let r = 0.25;
     let pose = OnTheWall {
         host: &finished("the prism", sweep::test_support::loft_prism(t), t),
