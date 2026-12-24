@@ -50,10 +50,10 @@
 //!
 //! ε posture (issue-1356 discipline): every coincidence is a shared
 //! f64 literal and every fixture here is AXIS-ALIGNED, so the margins
-//! the crossing point (`pm_census_ee_gap`/`_span`), the region
-//! decisions (`pm_census_confined_carrier`, `contfp`'s rows, the
+//! the crossing point (`topo::CensusRead::EdgesGap`/`_span`), the region
+//! decisions (`topo::CensusRead::ConfinedCarrier`, `contfp`'s rows, the
 //! chart-region rows behind `declared_overlap`), the dihedral gate
-//! and the side test (`dihedral_wedge`, `material_wedge_side`)
+//! and the side test (`geom_brep::WedgeRead::Wedge`, `geom_brep::WedgeRead::MaterialSide`)
 //! read are exact zeros or plain coordinate differences: the
 //! smallest nonzero separation any fixture in THIS file carries is
 //! 0.04 m (the shelf slab's thickness; the next are 0.05 and 0.08 —
