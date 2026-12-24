@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use geom_core::Tol;
 use geom_core::decision::Decision as _;
 use topo::test_support::{CylFrame, cyl_wall_sheet, holed_block, seamless_drum, straddle_seat};
-use topo::{Body, CensusRead, CensusSpeedRead, PointTouchRead};
+use topo::{Body, CensusRead, CensusSpeedRead, LineWedgeRead, PointTouchRead};
 
 /// Whether `predicate` is a decision of a census pass. The containment
 /// backstop's two readings are no pass's.
@@ -20,6 +20,7 @@ fn census_pass(predicate: geom_core::Predicate) -> bool {
             CensusRead::BackstopGap | CensusRead::BackstopContainment
         )
     }) || CensusSpeedRead::of(predicate).is_some()
+        || LineWedgeRead::of(predicate).is_some()
         || PointTouchRead::of(predicate).is_some()
 }
 
@@ -85,6 +86,7 @@ fn every_census_decision_has_words() {
         .map(|read| read.erased())
         .filter(|&p| census_pass(p))
         .chain(CensusSpeedRead::ALL.iter().map(|read| read.erased()))
+        .chain(LineWedgeRead::ALL.iter().map(|read| read.erased()))
         .chain(PointTouchRead::ALL.iter().map(|read| read.erased()));
     let wordless: Vec<geom_core::Predicate> = passes
         .filter(|&p| topo::decision_words(p).is_none())
