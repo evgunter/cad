@@ -775,6 +775,7 @@ test_utils::f6_variants! {
         ValueNotRemoved,
         Draft,
         PlacementFails,
+        Stopped,
         StrandedPick,
         InTheProduct,
         NotInTheProduct,

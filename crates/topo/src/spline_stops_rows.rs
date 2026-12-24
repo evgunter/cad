@@ -121,7 +121,7 @@ fn cell_at(body: &Body<f64>, face: FaceKey, (u, v): (f64, f64), across: f64) -> 
 
 /// What the door resolves on a trim with no error to speak of.
 fn fine() -> f64 {
-    8.0 * geom_core::tolerance::ADMISSION_FLOOR
+    8.0 * crate::cell_region::CHART_ROUNDING
 }
 
 /// The clamped Bézier net through `points` over `[0, end]`.
@@ -884,7 +884,7 @@ fn a_range_of_the_cover_is_taken_to_the_domain() {
 }
 
 /// **The cuts of a trim are off by less than the least band a place is read
-/// clear of it at** ([`geom_core::tolerance::ADMISSION_FLOOR`]): on the five
+/// clear of it at** ([`crate::cell_region::CHART_ROUNDING`]): on the five
 /// charts here, a cubic image's pieces at `f64`, halved as deep as the
 /// parity reads one, against the same at `Interval`, in metres by the
 /// chart's greatest speed. The charts are hard on it: two hundred rows, the
@@ -894,10 +894,10 @@ fn a_range_of_the_cover_is_taken_to_the_domain() {
 ///
 /// The place itself is a chart point, which rounds by nothing.
 #[test]
-fn the_trims_cuts_round_under_the_least_band() {
+fn the_trims_cuts_round_under_the_chart_rounding() {
     use crate::spline_trim::bezier_pieces;
     use geom_core::scalar_map::Reads as _;
-    let floor = geom_core::tolerance::ADMISSION_FLOOR;
+    let floor = crate::cell_region::CHART_ROUNDING;
     let clamped = |n: usize, p: usize| {
         let mut k = vec![0.0; p + 1];
         k.extend((1..n - p).map(|i| i as f64 / (n - p) as f64));

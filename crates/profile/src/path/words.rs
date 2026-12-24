@@ -84,6 +84,7 @@ impl Verb {
             Self::LineTo => "line to",
             Self::ContinueTo => "continue straight to",
             Self::ArcTo => "arc",
+            Self::EllipseTo => "ellipse arc to",
             Self::TangentArcTo => "tangent arc to",
             Self::ArcOnto => "arc onto",
             Self::Fillet => "fillet corner",
@@ -93,6 +94,7 @@ impl Verb {
             Self::FarEndTo => "end fillet side at",
             Self::CloseTo => "close with the fillet",
             Self::Circle => "circle",
+            Self::Ellipse => "ellipse",
             Self::CircleSplit => "split circle",
             Self::Rectangle => "rectangle",
         }
@@ -266,9 +268,11 @@ impl Close {
             return None;
         }
         match verb {
-            Verb::LineTo | Verb::ContinueTo | Verb::TangentArcTo | Verb::ArcOnto => {
-                Some(Self::EndsAtStart)
-            }
+            Verb::LineTo
+            | Verb::ContinueTo
+            | Verb::EllipseTo
+            | Verb::TangentArcTo
+            | Verb::ArcOnto => Some(Self::EndsAtStart),
             Verb::ArcTo | Verb::FilletArc | Verb::ArcFillet | Verb::ArcFilletArc => {
                 (arc_specs_at(verb, state).iter())
                     .flat_map(|specs| specs.forms())
@@ -290,6 +294,7 @@ impl Close {
             | Verb::FarEndTo
             | Verb::Circle
             | Verb::CircleSplit
+            | Verb::Ellipse
             | Verb::Rectangle => None,
         }
     }
