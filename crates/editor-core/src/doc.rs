@@ -885,7 +885,7 @@ pub struct Doc<P> {
     /// both, once asked for ([`crate::kept`]): never written, equal in every document and
     /// empty in a clone.
     #[serde(skip)]
-    pub(crate) kept: crate::kept::Kept,
+    pub(crate) kept: crate::kept::Kept<P>,
 }
 
 /// **Which of the document's own fields hold a [`StableName`]** — one
@@ -1576,6 +1576,31 @@ impl<P> Doc<P> {
             .filter(|(_, node)| through.iter().any(|&v| node_reads(node, v)))
             .map(|(&id, _)| id)
             .collect()
+    }
+
+    /// **The first slot that reads `var`**, in document order, and its
+    /// node, an operand's slot among them ([`Self::slot`]): what an
+    /// unnamed variable is said by.
+    pub fn first_reader(&self, var: VarId) -> Option<(RecipeNodeId, crate::SlotId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        let readers = self.kept.first_readers.get_or_init(|| {
+            crate::kept::derived();
+            let mut first = BTreeMap::new();
+            for (&id, node) in self.nodes.iter() {
+                if id == RecipeNodeId::WORLD {
+                    continue;
+                }
+                for slot in node.slots() {
+                    if let Some(read) = self.slot(id, slot) {
+                        first.entry(read).or_insert((id, slot));
+                    }
+                }
+            }
+            first
+        });
+        readers.get(&var).copied()
     }
 
     /// **The variables whose definition reads `var`**, directly, in

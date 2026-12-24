@@ -11,10 +11,9 @@ is a value, so every client is a consumer of the same few doors.
   (`src/kept.rs`): which variables a node defines, whose space it is in,
   what reads it, what a variable's value is, which members a family has.
   Each table is built the first time it is asked of, so a client may ask
-  of every node on every frame. What only the client can word (which of
-  two spaces that read alike one is) it says how to read, and the
-  document keeps the reading with the rest (`KeptReading`,
-  `Doc::reading`). A write of the nodes, the variables, their names or
+  of every node on every frame. Which of two spaces that read alike one
+  is depends on the client's words for a node, so it hands them in
+  (`Doc::space_index`). A write of the nodes, the variables, their names or
   the nodes' labels goes through a door that drops them all. Outside the crate
   there is no other way to write one. Inside it a whole map could be put
   in another's place, which drops none, and no code does that.

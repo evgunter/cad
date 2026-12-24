@@ -4,9 +4,6 @@
 //! reaches), each table built in one walk the first time any of them is
 //! asked. A reader that asks of every node pays for the walk once.
 //!
-//! What only a reader of the document can word is kept too, for the
-//! reader that says how it is read ([`KeptReading`]).
-//!
 //! A table is derived from the nodes, the variables, the variables'
 //! names and the nodes' labels alone, so it can be stale only once one of
 //! those is written. [`Table`] is written in place only through
@@ -16,16 +13,16 @@
 //! another drops none: a document is given its maps when it is made, and
 //! this crate, which alone could, assigns none after.
 
-use std::any::Any;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 
 use crate::copies::CopyIndex;
 use crate::doc::{Doc, ReadIndex, VarName};
 use crate::expr::VarEnv;
 use crate::label::Label;
-use crate::node::{Node, RecipeNodeId};
+use crate::node::{Node, RecipeNodeId, SlotId};
 use crate::repetition::{Binders, KeptMember, Reaches};
+use crate::space_index::{NodeWords, SpaceIndex};
 use crate::var::{Var, VarId};
 
 /// **A document's nodes, its variables, or the names of either**: the map
@@ -69,23 +66,13 @@ pub(crate) fn derivations() -> usize {
     DERIVED.with(core::cell::Cell::get)
 }
 
-/// **What a reader makes of a whole document**, kept with the document
-/// ([`Doc::reading`]): an answer in the reader's own words, which this
-/// crate cannot derive. It reads the nodes, the variables, their names
-/// and the labels; it would go stale over anything else.
-pub trait KeptReading<P>: Any + Send + Sync {
-    /// The reading of `doc`.
-    fn of(doc: &Doc<P>) -> Self;
-}
-
 /// A chain's members, or `None` where a count does not evaluate.
 type Listed = Option<Vec<KeptMember>>;
 
 /// **The tables a document keeps**, each built the first time it is asked
 /// for. Derived from the document and no part of it: two documents are
 /// equal whatever either has been asked, and a clone starts with none.
-#[derive(Default)]
-pub(crate) struct Kept {
+pub(crate) struct Kept<P> {
     /// What each placement copies ([`Doc::copy_index`]).
     pub(crate) copies: OnceLock<CopyIndex>,
     /// The variables each node defines ([`Doc::outputs`]), by port.
@@ -109,23 +96,44 @@ pub(crate) struct Kept {
     /// ([`Doc::members`]), each chain's listed the first time it is asked
     /// for.
     pub(crate) members: OnceLock<BTreeMap<Vec<VarId>, OnceLock<Listed>>>,
-    /// One of each type of reading asked for ([`Doc::reading`]).
-    readings: Mutex<Vec<Arc<dyn Any + Send + Sync>>>,
+    /// The first slot that reads each variable ([`Doc::first_reader`]).
+    pub(crate) first_readers: OnceLock<BTreeMap<VarId, (RecipeNodeId, SlotId)>>,
+    /// What stands in each space, and the words the first reader to ask
+    /// says a node in ([`Doc::space_index`]).
+    pub(crate) space_index: OnceLock<(NodeWords<P>, Arc<SpaceIndex>)>,
 }
 
-impl Clone for Kept {
+impl<P> Default for Kept<P> {
+    fn default() -> Self {
+        Self {
+            copies: OnceLock::new(),
+            outputs: OnceLock::new(),
+            binders: OnceLock::new(),
+            reaches: OnceLock::new(),
+            spaces: OnceLock::new(),
+            reads: OnceLock::new(),
+            copied: OnceLock::new(),
+            env: OnceLock::new(),
+            members: OnceLock::new(),
+            first_readers: OnceLock::new(),
+            space_index: OnceLock::new(),
+        }
+    }
+}
+
+impl<P> Clone for Kept<P> {
     fn clone(&self) -> Self {
         Self::default()
     }
 }
 
-impl PartialEq for Kept {
+impl<P> PartialEq for Kept<P> {
     fn eq(&self, _: &Self) -> bool {
         true
     }
 }
 
-impl core::fmt::Debug for Kept {
+impl<P> core::fmt::Debug for Kept<P> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("_")
     }
@@ -155,19 +163,6 @@ impl<P> Doc<P> {
     pub(crate) fn labels_mut(&mut self) -> &mut BTreeMap<RecipeNodeId, Label> {
         self.kept = Kept::default();
         &mut self.labels.0
-    }
-
-    /// **This document's `R`**, made the first time it is asked for.
-    pub fn reading<R: KeptReading<P>>(&self) -> Arc<R> {
-        let readings = || (self.kept.readings.lock()).unwrap_or_else(PoisonError::into_inner);
-        let kept = (readings().iter()).find_map(|kept| Arc::clone(kept).downcast().ok());
-        kept.unwrap_or_else(|| {
-            derived();
-            // Made with the lock let go: a reading may ask for another.
-            let made = Arc::new(R::of(self));
-            readings().push(Arc::clone(&made) as _);
-            made
-        })
     }
 
     /// The variables `node` defines, each with its port, in port order.
@@ -219,10 +214,11 @@ mod tests {
         (doc, id)
     }
 
-    /// A tube copied `copies` times into the world, a free variable, and
-    /// one defined from it.
+    /// Two empty spaces, a tube copied `copies` times into the world, a
+    /// free variable, and one defined from it.
     fn document(copies: usize) -> Doc<ProfileProgram> {
         let doc = Doc::empty_derived("kept", Tol::witness());
+        let doc = insert(&insert(&doc, Node::Space).0, Node::Space).0;
         let (mut doc, tube) = insert(
             &doc,
             Node::Tube {
@@ -254,19 +250,16 @@ mod tests {
         edited(doc, &DocEdit::DeclareVar { name, def })
     }
 
-    /// The labels and the names, as a reader keeps them.
-    struct Labelled(String);
-
-    impl super::KeptReading<ProfileProgram> for Labelled {
-        fn of(doc: &Doc<ProfileProgram>) -> Self {
-            Self(format!("{:?} {:?}", doc.labels(), doc.ids()))
-        }
+    /// A node by its label, or its kind.
+    fn called(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> String {
+        let spoken = doc.spoken(id);
+        let label = spoken.label().map(|label| label.as_str());
+        label.or(spoken.kind()).expect("a live node").to_owned()
     }
 
     /// Every question a kept table answers, asked of the whole of `doc`.
     fn answers(doc: &Doc<ProfileProgram>) -> Vec<String> {
         let mut said = vec![format!("{:?}", doc.nominal_env())];
-        said.push(doc.reading::<Labelled>().0.clone());
         for id in doc.ids() {
             said.push(format!(
                 "{id:?} {:?} {:?} {:?} {:?} {:?}",
@@ -279,9 +272,11 @@ mod tests {
         }
         for id in doc.var_ids() {
             said.push(format!(
-                "{id:?} {:?} {:?}",
+                "{id:?} {:?} {:?} {:?} {:?}",
                 doc.var_reach(id),
                 doc.placements_of_var(id),
+                doc.first_reader(id),
+                doc.space_index(called).get(id),
             ));
         }
         said
@@ -310,9 +305,9 @@ mod tests {
                 doc.var_names_mut().remove(&read);
             }),
             ("labels", |doc| {
-                let first = *doc.ids().first().expect("a node");
+                let space = *doc.ids().first().expect("a node");
                 let label = crate::Label::new("inlet").expect("a label");
-                doc.labels_mut().insert(first, label);
+                doc.labels_mut().insert(space, label);
             }),
         ];
         for (table, write) in writes {
@@ -333,7 +328,7 @@ mod tests {
     #[test]
     fn a_question_of_every_node_builds_its_tables_once() {
         type Ask = fn(&Doc<ProfileProgram>, RecipeNodeId);
-        let of_nodes: [(&str, Ask); 6] = [
+        let of_nodes: [(&str, Ask); 5] = [
             ("outputs", |doc, id| drop(doc.outputs(id))),
             ("node_space", |doc, id| {
                 doc.node_space(id);
@@ -345,16 +340,21 @@ mod tests {
             ("read_index", |doc, id| {
                 let _ = doc.read_index().read_by(id);
             }),
-            ("reading", |doc, _| drop(doc.reading::<Labelled>())),
         ];
         type AskVar = fn(&Doc<ProfileProgram>, VarId);
-        let of_vars: [(&str, AskVar); 3] = [
+        let of_vars: [(&str, AskVar); 5] = [
             ("var_reach", |doc, id| drop(doc.var_reach(id))),
             ("placements_of_var", |doc, id| {
                 drop(doc.placements_of_var(id));
             }),
             ("nominal_env", |doc, _| {
                 doc.nominal_env();
+            }),
+            ("first_reader", |doc, id| {
+                doc.first_reader(id);
+            }),
+            ("space_index", |doc, id| {
+                let _ = doc.space_index(called).get(id);
             }),
         ];
         for copies in [6, 24] {

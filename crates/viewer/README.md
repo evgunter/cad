@@ -692,9 +692,9 @@ Three things are not in it, since each is about something else:
 The panes ask their questions again on every frame, so **a question of
 one node is one the document answers without walking itself**: it keeps
 the table (`editor-core`'s `src/kept.rs`), and no pane keeps one of its
-own to be cleared. An answer in the viewer's own words, such as which
-space is the second of its name, is a `KeptReading` the document keeps
-too (`spaces::name_of`, `props::variable_label`). `tests/frame_steps.rs` holds that a frame of a
+own to be cleared. That holds for what a thing is called too:
+`spaces::name_of` reads `Doc::space_index`, and `props::variable_label`
+`Doc::first_reader`. `tests/frame_steps.rs` holds that a frame of a
 document already drawn builds none of those tables and binds no
 environment of the variables. It does not see a plain loop over the
 nodes or the variables for each row.

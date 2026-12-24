@@ -39,7 +39,6 @@ mod finding;
 pub mod formula;
 pub mod ident;
 mod kept;
-pub use kept::KeptReading;
 pub mod label;
 pub mod mate;
 /// The E11.1 Monte-Carlo ADVISORY estimator lane (ruling Q3): pure f64
@@ -67,6 +66,8 @@ pub mod program;
 /// build. A query that fell back to `f64` would be a sampler.
 pub mod range;
 mod ratio;
+mod space_index;
+pub use space_index::{NodeWords, SpaceIndex, SpaceOf};
 pub mod refactor;
 pub mod refusal;
 pub mod repetition;
