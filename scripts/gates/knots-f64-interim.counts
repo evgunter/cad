@@ -46,7 +46,8 @@ crates/geom 200
 # from the net held and not from the knots (SCALAR).
 # geom-brep 219 -> 218: the exact rule's node reads through the one located
 # collapse, which borrows its knots, and not through a reader of its own.
-crates/geom-brep 218
+# geom-brep 218 -> 217: the line limb reads its row's held degree and knots.
+crates/geom-brep 217
 crates/geom-core 18
 crates/mesh 27
 crates/step-export 9

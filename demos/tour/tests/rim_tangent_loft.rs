@@ -278,9 +278,8 @@ mod volume_grid {
 }
 
 /// **The loft's caps hold against its walls where a wall seam
-/// meets them.** Its section is two circles, each two half turns
-/// the sweep cuts at their sub-arc joints into four quarter walls, so
-/// each cap is a plane bounded by eight arcs of two circles. A cap cell holding a vertex where two arcs meet is read by
+/// meets them.** Its section is two circles, each two half turns and so two
+/// walls: each cap is a plane bounded by four arcs of two circles. A cap cell holding a vertex where two arcs meet is read by
 /// no presentation; the wall's departure from the cap's plane certifies
 /// it, the wall's side on the shared edge read off its own restricted
 /// iso net. The tour builds at `f64` only; the `Interval` twin of this
@@ -295,7 +294,7 @@ mod cap_corner_departure {
         let tol = Tol::witness();
         let float = rim_tangent_loft::<f64>(tol);
         let pairs = cap_wall_pairs(&float);
-        assert_eq!(pairs.len(), 16, "two caps against eight walls: {pairs:?}");
+        assert_eq!(pairs.len(), 8, "two caps against four walls: {pairs:?}");
         let receipts: Vec<(usize, u32)> = pairs
             .iter()
             .map(|&pair| assert_holds("rim-tangent loft", &float, pair))
@@ -310,9 +309,8 @@ mod cap_corner_departure {
 
 /// **The loft's outer walls hold against its inner walls within the
 /// default budget.** Its section is an annulus whose two circles
-/// are each two half turns the sweep cuts at their sub-arc joints, so
-/// its eight walls are four outer quarters and four inner quarters,
-/// about 0.05 apart over a 2.8 body, and an outer wall shares no vertex
+/// are each two half turns, so its four walls are two outer halves and two
+/// inner halves, about 0.05 apart over a 2.8 body, and an outer wall shares no vertex
 /// with an inner one. The walls of one circle are one ring of shared
 /// vertices, so the outer and inner walls are the two rings. Some of
 /// those pairs face each other tilted against the axes, where the distance test's
@@ -387,8 +385,8 @@ mod wall_gap_support {
             .collect();
         assert_eq!(
             (ring.len(), apart.len()),
-            (4, 16),
-            "four outer walls against four inner walls: {apart:?}"
+            (2, 4),
+            "two outer walls against two inner walls: {apart:?}"
         );
         let geometric = pncad::topo::geometric(&body, tol)
             .expect("tier 3's local battery passes the body the question is asked of");

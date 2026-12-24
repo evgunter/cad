@@ -186,3 +186,11 @@ is flat, 15° to 75° folds, 90° pinches, 105° to 135° is flat.
   strut piece that closes at both ends.
 - Not reproduced: the circle, hexagon, square witness. See which edge
   turns, and how, before it is pinned.
+
+**Which edges turn in the rectangle, circle, hexagon witness**
+(2026-12-24, computed in numpy from the ruled walls through the sections'
+points, not read off the kernel): four of the six arcs of the circle's
+rim, where the two slabs meet, and no strut. Over those arcs the dihedral
+runs from +5.8° to −23.5°, and the other two arcs keep one sign. The
+kernel names four edges. So this one is a rim at an interior section and
+not a seam between neighbouring walls.
