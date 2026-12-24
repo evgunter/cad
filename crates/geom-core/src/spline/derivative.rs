@@ -2217,8 +2217,8 @@ impl<const D: usize> Grid<Interval, D> {
 }
 
 /// Whether `ws` all state one `f64` ([`Real::stated_point`]).
-fn one_stated<'a, T: Real + 'a>(ws: impl IntoIterator<Item = &'a T>) -> bool {
-    let mut stated = ws.into_iter().map(|w| w.stated_point());
+fn one_stated<T: Real>(ws: impl IntoIterator<Item = T>) -> bool {
+    let mut stated = ws.into_iter().map(Real::stated_point);
     let first = stated.next().flatten();
     first.is_some() && stated.all(|w| w == first)
 }
@@ -2240,7 +2240,7 @@ fn cell_whole<T: Real>(
         CellBlock::Points(b) => b.weights,
         CellBlock::Homogeneous { w, .. } => w,
     };
-    let unit = one_stated(weights);
+    let unit = one_stated(weights.iter().copied());
     let grid3 = |x: &[[T; 3]]| Grid::new(q + 1, x.iter().map(|v| Vector(*v)).collect());
     let grid1 = |x: &[T]| Grid::new(q + 1, x.iter().map(|v| Vector([*v])).collect());
     let (a, w, (au_w, wu_w), (av_w, wv_w)) = match block {
@@ -2325,8 +2325,10 @@ fn cell_whole<T: Real>(
         Some(SecondGrids { uu, uv, vv })
     };
     // Whether each row of the weights states one number, and each column.
-    let along_u = weights.chunks_exact(q + 1).all(one_stated);
-    let along_v = (0..=q).all(|j| one_stated(weights.iter().skip(j).step_by(q + 1)));
+    let along_u = weights
+        .chunks_exact(q + 1)
+        .all(|row| one_stated(row.iter().copied()));
+    let along_v = (0..=q).all(|j| one_stated(weights.iter().copied().skip(j).step_by(q + 1)));
     let one_axis = if along_u == along_v {
         None
     } else {
