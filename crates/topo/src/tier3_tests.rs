@@ -1162,7 +1162,7 @@ fn the_carrier_poison_read_reads_every_scalar() {
 /// **An elliptic arc's perimeter lever holds the arc, whichever
 /// semi-axis is stored first** (`geom_brep::props::closed_segment_term`,
 /// read by the merge's role assigner, check 6 and the boolean join's
-/// `ring_run_ccw`), on an ellipse the mint certifies with `minor >
+/// `ring_run_turn`), on an ellipse the mint certifies with `minor >
 /// major`. The lever is no less than an inscribed polygon's length and
 /// within a tenth of it. A lever of `|Δ|·major` reads it too short, a
 /// lower bound on the arc length, which overstates the metered width.
@@ -2402,7 +2402,7 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
                     ..
                 },
                 ..
-            } if *read == geom_brep::WedgeRead::SecondOrder.key())),
+            } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "{in_band:?}"
     );
 }
@@ -2601,7 +2601,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
         matches!(
             rule(r2),
             MustCarryVerdict::InBand(e) if e.rung() == MustCarryRung::Bend
-                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.key())
+                && e.diag().predicate == Some(geom_brep::WedgeRead::SecondOrder.erased())
         ),
         "in band: the rule escalates second-order: {:?}",
         rule(r2)
@@ -2617,7 +2617,7 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
                         ..
                     },
                     ..
-                } if *read == geom_brep::WedgeRead::SecondOrder.key())),
+                } if *read == geom_brep::WedgeRead::SecondOrder.erased())),
         "in band: tier 3 escalates second-order: {tier3:?}"
     );
 }
@@ -3473,7 +3473,7 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     let band = geom_core::Band::linear(tol).expect("a band");
     let probe = |shell, p: Point3<f64>| {
         let sel = SolidFaces::of_shell(&body, shell);
-        point_in_solid_faces(&body, &sel, p, band, tol).expect("the walk answers")
+        point_in_solid_faces(&sel, p, band, tol).expect("the walk answers")
     };
     let in_cavity = Point3::new(0.43, 0.41, 0.47);
     let in_wall = Point3::new(0.1, 0.13, 0.11);
@@ -3523,15 +3523,15 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
             .collect::<Vec<_>>()
     };
     assert!(
-        matches!(at(crate::side_reader::SideAtInfinityRead::Side.key())[..], [aim] if aim < 6)
-            && at(SolidPointRead::Read.key()) == [0],
+        matches!(at(crate::side_reader::SideAtInfinityRead::Side.erased())[..], [aim] if aim < 6)
+            && at(SolidPointRead::Read.erased()) == [0],
         "the far probe must be answered at infinity by an aimed ray, got {answered:?}"
     );
     assert_eq!(
         read.iter()
-            .filter(|&&p| p != SolidPointRead::OnPlane.key())
+            .filter(|&&p| p != SolidPointRead::OnPlane.erased())
             .collect::<Vec<_>>(),
-        [&SolidPointRead::Read.key()],
+        [&SolidPointRead::Read.erased()],
         "the log holds the point's side and nothing of a ray"
     );
     assert_eq!(validate_geometric(&body, tol), Ok(()));
@@ -3573,7 +3573,7 @@ fn check_10_reads_past_a_witness_where_two_shells_touch() {
         })
         .expect("the cube has vertices");
     assert_eq!(
-        point_in_solid_faces(&body, &sel, first, band, tol).expect("the walk answers"),
+        point_in_solid_faces(&sel, first, band, tol).expect("the walk answers"),
         SolidContainment::OnBoundary,
         "the premise: the first witness {first:?} touches the larger cavity"
     );

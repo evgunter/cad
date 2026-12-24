@@ -95,7 +95,7 @@ fn classes(cone: &Surface<f64>, partner: &Surface<f64>) -> Classes {
 }
 
 /// Both orders refuse R-tan, under `row`.
-fn refuses(cone: &Surface<f64>, partner: &Surface<f64>, row: &str) {
+fn refuses(cone: &Surface<f64>, partner: &Surface<f64>, row: geom_core::Predicate) {
     assert_eq!(tangent(&classify(cone, partner)), row);
     assert_eq!(tangent(&classify(partner, cone)), row);
 }
@@ -178,12 +178,12 @@ fn the_degenerate_cylinder_poses_read_as_the_value_decides_them() {
     refuses(
         &cone,
         &cylinder(p(0.0, 0.0, 0.2), Vec3::unit_x(), 0.2),
-        geom_brep::ConeDecision::ApexOnPartner.key(),
+        geom_brep::ConeDecision::ApexOnPartner.erased(),
     );
     refuses(
         &cone,
         &cylinder(p(0.5, 0.0, 0.0), v(1.0, 0.0, 1.0), 0.3),
-        geom_brep::ConeDecision::GeneratorAlongAxis.key(),
+        geom_brep::ConeDecision::GeneratorAlongAxis.erased(),
     );
     let rod = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
     for graze in [classify(&cone, &rod), classify(&rod, &cone)] {
@@ -290,7 +290,7 @@ fn two_cones_through_one_apex_meet_in_their_common_rulings() {
     let Section::Touch(t) = s else {
         panic!("not a touch: {s:?}")
     };
-    assert_eq!(t.name, FanRead::ShareApex.key());
+    assert_eq!(t.name, FanRead::ShareApex.erased());
     assert_eq!((t.at - Point3::origin()).norm(), 0.0);
     // Tilted 0.5 off the unit cone's axis, half-angle 0.4: the nappes
     // facing one way cross, `|π/4 − 0.4| < 0.5 < π/4 + 0.4`; the axes
@@ -355,7 +355,7 @@ fn the_degenerate_cone_poses_read_as_the_value_decides_them() {
     refuses(
         &cone,
         &cone_about(p(1.0, 0.0, 0.0), Vec3::unit_z(), alpha),
-        geom_brep::RulingRead::Discriminant.key(),
+        geom_brep::RulingRead::Discriminant.erased(),
     );
 }
 
@@ -505,8 +505,8 @@ fn coaxial_cones_a_hair_apart_refuse_on_the_sweep() {
     // sweep answers the parallels, each witness on both cones.
     for s in [read(&first, &second), read(&second, &first)] {
         match &s {
-            Section::Tangent(what) if *what == geom_brep::RulingRead::Discriminant.key() => {}
-            Section::Touch(t) if t.name == SectionCertRead::ConeApexes.key() => {}
+            Section::Tangent(what) if *what == geom_brep::RulingRead::Discriminant.erased() => {}
+            Section::Touch(t) if t.name == SectionCertRead::ConeApexes.erased() => {}
             Section::Components { parts, .. } if !parts.is_empty() => {
                 for w in parts.iter().filter_map(|c| c.witness) {
                     for surf in [&first, &second] {
@@ -552,7 +552,7 @@ fn coaxial_cones_a_hair_apart_over_a_hair_wide_region_refuse_on_the_aperture() {
     };
     for s in [read(&narrow, &partner), read(&partner, &narrow)] {
         assert!(
-            matches!(s, Section::Tangent(read) if read == SectionCertRead::ConeAtTheBand.key()),
+            matches!(s, Section::Tangent(read) if read == SectionCertRead::ConeAtTheBand.erased()),
             "a cone on its convention's edge over the region: {s:?}"
         );
     }

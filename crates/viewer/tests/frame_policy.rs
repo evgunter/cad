@@ -233,9 +233,8 @@ fn a_tool_notice_survives_the_batch_that_carried_its_own_pick() {
 ///
 /// Both texts here are real faults' own renderings, not
 /// prose written for the row: `NonRigidFrame` writes a
-/// `LIST_SEPARATOR` inside one sentence — the hazard
-/// `work/view/joined-notices-nest-their-own-separator.md` records as
-/// mechanical and present — and `NotShown` writes an em-dash.
+/// `LIST_SEPARATOR` inside one sentence — the hazard, present in the
+/// tree and not supposed — and `NotShown` writes an em-dash.
 /// Under the old spelling the first alone makes this split return
 /// three pieces where two went in.
 ///
@@ -1291,12 +1290,18 @@ fn the_policies_that_expire_are_the_subjects_the_roster_names() {
         }],
         refused: None,
     };
+    let moved = SessionOp::PreviewVariableGesture {
+        var: pncad::document::VarId::WORLD,
+        value: 1.0,
+    };
     let issued: Vec<frame::Subject> = [
         frame::fold_status(&clean),
         frame::cursor_status(IdStep::Void),
         frame::cursor_status(IdStep::Ask { serial: 7 }),
         frame::cursor_status(IdStep::Hold),
         frame::tool_status(None, Some(viewer::tools::ToolKind::Boolean)),
+        frame::drag_status(&[moved]),
+        frame::drag_status(&[SessionOp::CancelGesture]),
         frame::tool_status(
             Some(viewer::tools::ToolKind::Boolean),
             Some(viewer::tools::ToolKind::Boolean),
@@ -1431,10 +1436,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 12, "the badge family");
+    assert_eq!(badge_doors, 13, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — thirteen"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );
@@ -2322,6 +2327,7 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         viewer::nodes::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(landed)
                 .within(evaluation)
+                .unread()
                 .name(name)
         ))
     };

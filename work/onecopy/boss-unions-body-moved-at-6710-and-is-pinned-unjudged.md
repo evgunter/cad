@@ -2,10 +2,11 @@
 id: boss-unions-body-moved-at-6710-and-is-pinned-unjudged
 kind: issue
 title: boss_union's body moved at PR 6710 and nobody has judged it: seat7's digest is pinned at main's reading
-status: open
+status: dispatched
 opened: 2026-11-14
 priority: P1
 cost: E
+branch: onecopy/moved-bodies
 ---
 
 

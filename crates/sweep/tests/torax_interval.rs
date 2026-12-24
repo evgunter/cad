@@ -158,7 +158,7 @@ fn interval_the_torus_barrel_hollows_and_encloses_its_corners() {
             };
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "the escalation at {edge:?} is not the dihedral classifier's own"
             );
             assert_eq!(
@@ -321,7 +321,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
                     },
                     ..
                 },
-            } if *read == geom_brep::EnvelopeRead::MapResidual.key())
+            } if *read == geom_brep::EnvelopeRead::MapResidual.erased())
     };
     let cavity = match topo::test_support::completed(cavity, tol) {
         Ok(cavity) => cavity,
@@ -461,6 +461,6 @@ fn envelope_escalation(finding: &topo::ValidationError) -> bool {
                 },
                 ..
             },
-        } if cause.predicate == Some(geom_brep::EnvelopeRead::Envelope.key())
+        } if cause.predicate == Some(geom_brep::EnvelopeRead::Envelope.erased())
     )
 }

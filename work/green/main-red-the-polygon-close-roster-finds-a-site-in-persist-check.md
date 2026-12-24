@@ -2,8 +2,9 @@
 id: main-red-the-polygon-close-roster-finds-a-site-in-persist-check
 kind: issue
 title: main red: fix_loop_polygon_expr finds the polygon close expanded in persist/check.rs
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-24
 priority: P2
 cost: C
 ---
@@ -25,3 +26,11 @@ The needle matches a site in `crates/editor-core/src/persist/check.rs`
 is that test module or a shipped site is the first thing to read).
 Either route the site through `LoopProgram::polygon_expr` or give the
 roster its line with a reason. Not bisected.
+
+## Closed (2026-12-24)
+
+The site is a test: `the_load_door_refuses_a_path_chain_that_closes`
+appends the close to a finished chain, to have the door refuse it. The
+row now reads `src` outside its test-only items
+(`test_utils::source::test_only_extents`), and shipped code spells the
+close once.

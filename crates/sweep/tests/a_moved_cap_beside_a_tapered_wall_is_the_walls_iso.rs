@@ -49,7 +49,7 @@ fn rims_at(body: &topo::Body<f64>, z: f64) -> (Vec<topo::EdgeKey>, usize) {
         match c.description() {
             geom_brep::EdgeDescription::Chart(chart)
                 if matches!(body.get_surface(chart.surface), Ok(geom::Surface::Nurbs(_)))
-                    && matches!(chart.pcurve, geom_brep::Pcurve::IsoLine { .. }) =>
+                    && matches!(*chart.pcurve, geom_brep::Pcurve::IsoLine { .. }) =>
             {
                 isos.push(k);
             }

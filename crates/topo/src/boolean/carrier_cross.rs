@@ -69,7 +69,9 @@ use crate::face_boundary::{BoundaryEdge, FaceBoundary, face_boundary};
 #[derive(Debug, Clone, Copy)]
 pub(super) enum BoundaryCrossing<T: geom_core::Real> {
     /// The edge meets the face's boundary at parameter `t`, strictly
-    /// inside its span, at `p`; `at` is the boundary entity there.
+    /// inside its span, at `p`; `at` is the boundary entity there. `t` and
+    /// the held parameter carry the meeting's tangents, a touch's included
+    /// ([`geom_brep::curve_pair::Meeting`]), and are stored as they come.
     At {
         t: T,
         p: Point3<T>,
@@ -281,7 +283,12 @@ pub(super) fn held_on<T: geom_core::Real>(
 /// `y`'s boundary at `at`**: with the tangent of the equation it solves
 /// ([`stored_beside`]). A meeting the pre-pass places on a vertex solves
 /// that vertex's, and any other the equation of the member it was found
-/// on, `met`.
+/// on, `met`. A place the boundary pass met has its tangent already
+/// (`geom_brep::curve_pair::Meeting`); this is for one a search ended at.
+///
+/// At a touch the door refuses at a dual. No crossing on a trim brings it
+/// one: the member lies in the face's surface, so a curve along the member
+/// is along the surface, and that crossing's own door has refused it.
 ///
 /// # Errors
 ///
@@ -306,33 +313,6 @@ pub(super) fn stored_at<T: StoresCrossing>(
         (FaceContainment::In | FaceContainment::Out, _) => return Err(super::reduce::disagree()),
     };
     Ok(stored_beside(t, swept, member))
-}
-
-/// A meeting's parameter on the swept span and the one held on the
-/// boundary edge, each as its body stores it, or why this scalar stores
-/// one of them not.
-type StoredMeeting<T> = Result<(T, Option<Held<T>>), StoreRefusal>;
-
-/// **A meeting's two parameters as the bodies store them**: `t` on `swept`
-/// ([`stored_at`]), and the one held on the boundary edge `at` names
-/// ([`held_on`]), each with the tangent of the equation it solves against
-/// the other curve.
-///
-/// # Errors
-///
-/// [`stored_at`]'s.
-pub(super) fn stored_meeting<T: StoresCrossing>(
-    y: &Body<T>,
-    swept: &Span<'_, T>,
-    (t, at): (T, FaceContainment),
-    met: MetMember<T>,
-) -> Result<StoredMeeting<T>, BooleanError> {
-    let stored = stored_at(y, swept, (t, at), met)?;
-    let Some(Held { edge, t: s }) = held_on(at, met) else {
-        return Ok(stored.map(|t| (t, None)));
-    };
-    let s = stored_beside(s, &edge_span(y, edge)?, TrimMember::Edge(swept, t));
-    Ok(stored.and_then(|t| Ok((t, Some(Held { edge, t: s? })))))
 }
 
 /// The span of `y`'s edge `edge`.
@@ -685,7 +665,7 @@ mod crossing_rows {
                     decision: BooleanDecision::CurveMeeting,
                     ref diag,
                     ..
-                }) if diag.predicate == Some(geom_brep::MeetRead::Stretch.key())
+                }) if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased())
             ),
             "the end 0.8·z off the ruling and the crossing 16·z in, one stretch: {:?}",
             attempt(0.8)

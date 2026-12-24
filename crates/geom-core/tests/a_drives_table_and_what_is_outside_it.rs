@@ -14,6 +14,13 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::{DriveMemo, with_session_memo};
 use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget, SymCounts, SymRules, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        ADrivesTable,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -30,7 +37,7 @@ fn lit(v: f64) -> Sym<f64> {
 }
 
 fn zero(m: Sym<f64>) -> bool {
-    decide("a_drives_table", Margin::of(m), band()) == Ok(Sign::Zero)
+    decide(Asked::ADrivesTable, Margin::of(m), band()) == Ok(Sign::Zero)
 }
 
 fn decisions(c: SymCounts) -> (u64, u64) {
@@ -112,7 +119,11 @@ fn a_leafs_early_forms_are_its_boxs() {
             };
             let (x, t) = (over("x", lo, hi), over("t", 0.0, 1.0e-13));
             let zero = Sym::<Interval>::from_f64(0.0);
-            let _ = decide("a_drives_table", Margin::of((x.max(zero) - x) * t), band());
+            let _ = decide(
+                Asked::ADrivesTable,
+                Margin::of((x.max(zero) - x) * t),
+                band(),
+            );
         })
         .1
     };

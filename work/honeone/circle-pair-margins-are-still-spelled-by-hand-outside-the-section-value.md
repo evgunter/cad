@@ -89,6 +89,10 @@ Moved from `work/issues/` to `work/honeone/` on 2026-11-03, when the `work/issue
 log row 299). Its range is a first harmonic in the angle, not a margin
 alone, so whether `Circles` can serve it as it stands is the taker's
 first check. PLANAR's plane instance
-(`work/planar/two-curves-in-one-plane-meet-by-the-in-plane-arms.md`)
+(`work/ovoid/two-curves-in-one-plane-meet-by-the-in-plane-arms.md`)
 reads this arm for every circle pair in a plane; a lane touching it there
 should read this row.
+
+## What remains (2026-12-24, tracker clean-up)
+
+Read on 2026-12-24, the hand spelling of `|r1 - r2|` stands in `crates/geom-brep/src/pair_section/cylinders.rs` (`CcDecision::ParallelNest`, `CrossingNest`, with their gap siblings). The torus arms read `Circles`. The names cited above are old.
