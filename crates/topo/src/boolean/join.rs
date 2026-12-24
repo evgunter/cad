@@ -3009,13 +3009,14 @@ fn cone_apex_plane<T: Decide>(
     // Coaxial at the band, the rulings have no plane to span: no frame
     // is read.
     let axes = match geom_brep::ApartAxes::posed(
-        GermJoinRead::ApexCoaxial.key(),
+        GermJoinRead::ApexCoaxial,
         (b1, b2),
         reach.lever_from(apex),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag))?
-    {
+    .map_err(|diag| {
+        BooleanError::coincidence(Coincide::Section, DeclarationRead::Moot, diag.erased())
+    })? {
         geom_brep::AxesPose::Apart(axes) => axes,
         geom_brep::AxesPose::Coaxial(_) => {
             return Err(straight_refusal(
@@ -3395,7 +3396,7 @@ pub(super) fn section_unbuilt(
         // The cylinder pose's parallelism, the axes' own decision with
         // its lever a turn.
         Uncarried::Section(SectionError::Escalated(diag))
-            if diag.predicate == Some(geom_brep::CcDecision::Parallel.key()) =>
+            if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased()) =>
         {
             BooleanError::Escalated {
                 decision: BooleanDecision::CylinderAxes,
@@ -3612,7 +3613,7 @@ pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
 /// The gap of a site off its component's carrier, read in band: on a
 /// stood-in circle, the circle's miss off the section
 /// ([`carried_site_refusal`]).
-const SITE_GAP: &str = geom::CarrierRead::Gap.key();
+const SITE_GAP: geom_core::Predicate = geom::CarrierRead::Gap.erased();
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section
@@ -5544,7 +5545,7 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
         // No chord decided: the loop is left to `loop_roles`, whose
         // refusal `SectionLoopUndecided` carries no reading, so the ranked
         // one kept here is dropped (registered on
-        // `work/onecopy/value-discards-read-a-refusal-as-nothing-found.md`).
+        // `work/standing/value-discards-read-a-refusal-as-nothing-found.md`).
         Ok(Climb::Passed | Climb::Undecided(_)) => Ok(None),
         Err(_) => Err(BooleanError::ClassificationInvariant {
             what: "a section loop's chords read its regions on both sides of the other operand",
@@ -6646,7 +6647,7 @@ mod edge_foot_rows {
                 matches!(
                     heading(Vec3::new(1.0, lean, 0.0), p),
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
                 ),
                 "{pl:?}: an in-band heading escalates"
             );
@@ -6739,7 +6740,7 @@ mod edge_foot_rows {
                 matches!(
                     &got,
                     Err(FootRefusal::Heading(diag))
-                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.key())
+                        if diag.predicate == Some(crate::boolean::join::GermJoinRead::EdgeHeading.erased())
                 ),
                 "{pl:?}: in band at speed ¼: {got:?}"
             );
@@ -6760,7 +6761,7 @@ mod self_check_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    fn assert_defect(err: &BooleanError, check: SelfCheck, predicate: &str) {
+    fn assert_defect(err: &BooleanError, check: SelfCheck, predicate: geom_core::Predicate) {
         assert!(
             matches!(
                 err,
@@ -6840,7 +6841,7 @@ mod self_check_rows {
         assert_defect(
             &err,
             SelfCheck::RingWinding,
-            crate::loop_winding::LoopWindingRead::RingRun.key(),
+            crate::loop_winding::LoopWindingRead::RingRun.erased(),
         );
     }
 
@@ -7514,12 +7515,12 @@ mod folded_run_rows {
         on.tie(halves[0], [halves[0], back]);
         assert_eq!(
             by(on.order((halves[0], halves[1]), &[])),
-            Some(crate::loop_winding::LoopWindingRead::RingRun.key())
+            Some(crate::loop_winding::LoopWindingRead::RingRun.erased())
         );
         let (on, run) = lobes(off);
         assert_eq!(
             by(on.order(run, &[])),
-            Some(super::GermJoinRead::RunCornerOnChord.key())
+            Some(super::GermJoinRead::RunCornerOnChord.erased())
         );
     }
 
@@ -7779,7 +7780,12 @@ mod folded_run_rows {
         } = planted();
         let section = (
             Point3::new(0.0, 1.0, 0.0),
-            UnitVec3::new(Vec3::new(0.0, 1.0, 0.0), "folded_run_rows", band()).unwrap(),
+            UnitVec3::new(
+                Vec3::new(0.0, 1.0, 0.0),
+                geom_core::test_support::StandIn::Reading,
+                band(),
+            )
+            .unwrap(),
         );
         let turn = super::ring_run_turn(
             (&on.red, Operand::A),
@@ -7873,7 +7879,12 @@ mod folded_run_rows {
 
     /// The unit vector along `(x, y, z)`.
     fn unit(x: f64, y: f64, z: f64) -> UnitVec3<f64> {
-        UnitVec3::new(Vec3::new(x, y, z), "folded_run_rows", band()).unwrap()
+        UnitVec3::new(
+            Vec3::new(x, y, z),
+            geom_core::test_support::StandIn::Reading,
+            band(),
+        )
+        .unwrap()
     }
 
     /// **A ring of a cylinder's wall that goes out along a ruling and back
@@ -8654,7 +8665,7 @@ mod first_pair_rows {
 
     fn escalates_nearest(got: &Result<Option<(Slot, Slot)>, BooleanError>) -> bool {
         matches!(got, Err(BooleanError::Escalated { diag, .. })
-            if diag.predicate == Some(GermJoinRead::Nearest.key()))
+            if diag.predicate == Some(GermJoinRead::Nearest.erased()))
     }
 
     /// **A mutual pair's two entries must read one distance**
@@ -9289,7 +9300,7 @@ mod of_join_rows {
         Indeterminate {
             margin: MarginDiag::value(1.2e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::CertifyRead::EndpointEnd.key()),
+            predicate: Some(geom_brep::CertifyRead::EndpointEnd.erased()),
             terminal_sliver: false,
         }
     }

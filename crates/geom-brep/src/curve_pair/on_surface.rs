@@ -642,8 +642,8 @@ impl<T: Decide> SurfaceCurve<T> {
     /// whose radius the format cannot hold refuses at its size rather than
     /// at its seam's length.
     #[allow(clippy::too_many_arguments)] // the chart, the family, the circle and its section
-    fn circle<N: geom_core::decision::Names>(
-        name: N,
+    fn circle(
+        name: &'static str,
         chart: Placed<T>,
         family: Family<T>,
         (center, normal): (Point3<T>, Vec3<T>),
@@ -651,7 +651,6 @@ impl<T: Decide> SurfaceCurve<T> {
         start: Point3<T>,
         section: Section<T>,
     ) -> Result<Self, FamilyRefusal> {
-        let name = name.predicate();
         let radius = geom_core::Size::new(radius).map_err(|refusal| match refusal {
             geom_core::SizeRefusal::Zero { .. } => FamilyRefusal::PointCircle { family: name },
             refusal => FamilyRefusal::Size {
@@ -663,7 +662,7 @@ impl<T: Decide> SurfaceCurve<T> {
             center,
             normal,
             start - center,
-            OnSurfaceRead::CircleFrame.key(),
+            OnSurfaceRead::CircleFrame,
             Band::least(),
         )
         .map_err(|refused| {
@@ -874,6 +873,12 @@ impl<T: Decide> SurfaceCurve<T> {
     /// and the half-angle. It is not read as a point of the ruling less the
     /// apex: near the apex that difference is short, and the point's
     /// rounding turns it out of the ruling's plane.
+    ///
+    /// `u` itself is noise there, read off the same short difference, and
+    /// harmless: the point's rounding over its distance `ρ` from the axis,
+    /// so the ruling at `u` still passes the point within `ρ` times that,
+    /// a rounding. It is a ruling of the cone all the same, in its own
+    /// plane, and any ruling by the point is a path from it.
     fn slope(f: &Frame<T>, half_angle: T, u: T, opening: bool) -> UnitVec3<T> {
         let (sin, cos) = half_angle.sin_cos();
         let out = UnitVec3::squared(f.axis() * cos + f.radial(u) * sin);
@@ -2234,7 +2239,8 @@ mod tests {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
-    const ROW: &str = "test_on_surface_section";
+    /// What these rows' side readings are decided under.
+    const ROW: geom_core::test_support::StandIn = geom_core::test_support::StandIn::Reading;
 
     /// The one record every fixture surface is charted from.
     fn key() -> SurfaceKey {
@@ -2318,7 +2324,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::CircleFrame.key())),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::CircleFrame.erased())),
             other => panic!(
                 "a parallel straddling the apex escalates: {:?}",
                 other.map(|c| c.carrier())
@@ -2468,7 +2474,7 @@ mod tests {
             Err(FamilyRefusal::Escalated {
                 family: "parallel",
                 diag,
-            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::ParallelRadius.key())),
+            }) => assert_eq!(diag.predicate, Some(OnSurfaceRead::ParallelRadius.erased())),
             _ => panic!(
                 "a lemon's parallel between the band's ends escalates: {}",
                 told(&open)
@@ -2904,6 +2910,108 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A circle's seam lies in its plane from however near the axis the
+    /// circle starts**: every family that is a circle, on a frame turned and
+    /// `0.3` to `1e3` from the origin, its start from `1` down to `1e-15`
+    /// off a cone's apex, a sheet's apex, a sphere's pole or the pole a
+    /// small circle is about, as built and as started from the start's own
+    /// foot ([`SurfaceCurve::starting_at`]). The start less the centre is
+    /// mostly rounding there, and its part along the axis is taken out of it
+    /// as the frame is squared, so the seam is square to the plane to
+    /// rounding, its azimuth alone the start's rounding. A start on the axis
+    /// refuses. Red where the start less the centre is a seam as it stands
+    /// and the axis is squared about it.
+    #[test]
+    fn a_circle_started_near_its_axis_has_its_seam_in_its_plane() {
+        let axis = Vec3::new(2.0, 3.0, 6.0) * (1.0 / 7.0);
+        let seam = Vec3::new(6.0, 2.0, -3.0) * (1.0 / 7.0);
+        let (u, tol) = (0.7, geom_core::Tol::witness());
+        let mut built = 0;
+        for far in [0.3, 40.0, 1e3] {
+            let frame = geom::Frame::new(
+                Point3::origin() + Vec3::new(0.6, -0.7, 0.4) * far,
+                axis,
+                seam,
+            );
+            let cone = geom::Surface::Cone {
+                frame,
+                half_angle: geom::HalfAngle::fixture(0.5),
+            };
+            let sheet = geom::Surface::Spindle {
+                frame,
+                sheet: geom::SpindleSheet::fixture(0.4, 1.0, tol),
+            };
+            let ring = geom::Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+            };
+            let ball = geom::Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(1.0, tol),
+            };
+            let across = frame.tangential(u) + axis * 0.3;
+            let apex = (-0.4_f64).acos();
+            for k in 0..=15 {
+                let near = 10_f64.powi(-k);
+                let at = |v: f64| Point2::new(u, v);
+                let (polar, tip) = (at(FRAC_PI_2 - near), at(apex - near));
+                let (pole, by) = (at(0.4), at(0.4 + near));
+                let (cone, sheet, ring, ball) = (on(&cone), on(&sheet), on(&ring), on(&ball));
+                for (what, chart, uv, curve) in [
+                    ("a cone's parallel", &cone, at(near), {
+                        SurfaceCurve::parallel(&cone, at(near), true)
+                    }),
+                    ("its mirror's", &cone, at(-near), {
+                        SurfaceCurve::parallel(&cone, at(-near), false)
+                    }),
+                    ("a sheet's parallel", &sheet, tip, {
+                        SurfaceCurve::parallel(&sheet, tip, true)
+                    }),
+                    ("a sheet's meridian", &sheet, tip, {
+                        SurfaceCurve::meridian(&sheet, tip, true)
+                    }),
+                    ("a ring's parallel", &ring, polar, {
+                        SurfaceCurve::parallel(&ring, polar, true)
+                    }),
+                    ("a ring's meridian", &ring, polar, {
+                        SurfaceCurve::meridian(&ring, polar, true)
+                    }),
+                    ("a sphere's meridian", &ball, polar, {
+                        SurfaceCurve::meridian(&ball, polar, true)
+                    }),
+                    ("a great circle", &ball, polar, {
+                        SurfaceCurve::great_circle(&ball, polar, across)
+                    }),
+                    ("a small circle", &ball, by, {
+                        SurfaceCurve::about(&ball, pole, by, true)
+                    }),
+                ] {
+                    let what = format!("{what}, {near:e} off, {far} out");
+                    let start = chart.surface().eval(uv.x, uv.y);
+                    let foot = chart.surface().foot(start).unwrap_or(start);
+                    let started = curve.clone().and_then(|c| c.starting_at(foot));
+                    for curve in [curve, started] {
+                        let curve = match curve {
+                            Ok(curve) => curve,
+                            Err(FamilyRefusal::PointCircle { .. }) if near < 1e-10 => continue,
+                            Err(FamilyRefusal::Escalated { .. }) if near < 1e-10 => continue,
+                            Err(refused) => panic!("{what}: {refused:?}"),
+                        };
+                        let (_, normal) = curve.plane();
+                        let Shape::Circle(circle) = curve.shape() else {
+                            unreachable!("{what}: a circle")
+                        };
+                        let out = circle.u_ref().dot(normal) / normal.norm();
+                        assert!(out.abs() < 1e-15, "{what}: {out:e} out of its plane");
+                        curve.plane_surface();
+                        built += 1;
+                    }
+                }
+            }
+        }
+        assert!(built > 700, "{built} of 864 circles built");
     }
 
     /// **A torus's parallel crosses a meridian's plane twice**: a parallel

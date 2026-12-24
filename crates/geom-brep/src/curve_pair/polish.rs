@@ -251,8 +251,8 @@ impl<T: Decide> Along<T> {
 /// the reach `m₋` and the bend; all three undecided (`−∞`, `+∞`, `+∞`)
 /// where the move's quadratic has no real root (`PolishRead::Move`
 /// not proved positive).
-pub(super) fn bound<T: Decide>(
-    (row, lever): (&'static str, Option<Lever<T>>),
+pub(super) fn bound<N: geom_core::Names, T: Decide>(
+    (row, lever): (N, Option<Lever<T>>),
     along: Along<T>,
     curvature: T,
     (e, span): (T, T),
@@ -260,7 +260,7 @@ pub(super) fn bound<T: Decide>(
     let sine = along.g - curvature * span;
     let basin = sine - curvature * span;
     let basin = lever.map_or_else(|| Margin::of(basin), |lever| Margin::levered(basin, lever));
-    if prove(row, basin) != Ok(Sign::Positive) {
+    if !matches!(prove(row, basin), Ok(Sign::Positive)) {
         return None;
     }
     let excess = along.slack + e;
