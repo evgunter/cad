@@ -2,10 +2,11 @@
 id: a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall
 kind: issue
 title: A union member that arrives after the region beside it was lost does not cite the wall between them, and the table turns on member order
-status: open
+status: parked
 opened: 2026-12-24
 priority: P1
 cost: M
+blocked_on: [borders-records-a-join-twice-and-reads-lineage-three-ways]
 ---
 
 
@@ -38,14 +39,35 @@ what a step recorded.
 
 ## What to build
 
-Two designers of the fork reached the same rule apart from each other. A
-finished edge also borders a lost region where it lies along a *member* edge
-that the region's boundary holds, dead edges included, and their extents along
-it meet. A member edge is never lost as a name. It is argued and not yet run,
-and it builds on the record that
-`borders-records-a-join-twice-and-reads-lineage-three-ways` will add: the two
-ends of every stretch of a lost region's boundary.
+**A row from the kernel's step: which operand edge a section edge was laid along.**
+The edges at the border are section edges laid along a rim (`a`'s, `c`'s), and
+nothing records that rim, so neither the lost region's edge nor the finished one
+can be traced to it. With that row, a finished edge borders a lost region where
+both descend from one member edge and their extents along it meet. This is not
+built (`likely`).
 
-**Closes when** the shape is pinned in all 120 orders at one table, judged by
-hand and not by which table is commonest: with the slant 30ε off the corner, the
-commonest table is a wrong one.
+Measured on the fork's branch (`probe-rim/`), by comparing each edge with the
+member edges by value, in place of a record:
+
+- reading only the rims that the region's boundary already holds cures nothing;
+- reading any member's rim is right in all 320 upright orders, and in all 320 of
+  a sixth-shape variant where `c` runs on past the corner to `y = 2` and a rim of
+  the members present at the loss is not enough;
+- it refuses in some orders where a slight tilt puts an offset in band, 12 of
+  them orders that main builds. So it is the fallback, and not the answer.
+
+**A second fault in the same shape.** With the slant exactly on the corner, `s`
+loses a wall in 40 orders. When `a` lands against `c`'s end wall, the old edge
+there dies *before* the zip, and a section edge with no parent takes its place.
+So the zip's pairs (`ZipReport::edge_merges`) never name it and do not help. The
+same new row should.
+
+This builds on the record of
+`borders-records-a-join-twice-and-reads-lineage-three-ways`: the two ends of
+every stretch of a lost region's boundary.
+
+**Closes when** both upright shapes are pinned in every order that builds, at the
+table judged by hand and not at the commonest one, which is wrong with the slant
+30ε off the corner: main is wrong there in 80 of 120 orders at each of ±30ε, and
+in 60 of the 80 that build at 0. Do not pin the leaning variants to the table read
+off the regions, since the tilt makes that one wrong in places.
