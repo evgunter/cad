@@ -13468,6 +13468,16 @@ pub fn read_point_incidence_held<T: Decide>(
 /// not the edge's. A lower bound on the net's distance from the chart,
 /// so its `Off` is definite and its `On` shows only that no sample is
 /// off; the bound over the span is [`read_net_bound`].
+///
+/// **On a plane, at an enclosure scalar, a sample's distance is also held
+/// under the net's own** ([`plane_net_reach`]). It is one quantity with two
+/// upper bounds, and the smaller is read. The points' is wide where the knots
+/// are close together: a sample's parameter is an enclosure, a rounding wide,
+/// and over a knot span of a thousandth that is some `10⁻¹³` of the span,
+/// which the evaluation multiplies by the points' coordinates. The net's has no
+/// parameter in it. So a net that lies in its plane reads so at an ε that
+/// the points alone cannot decide, and what is newly read on is on over the
+/// whole net and not at the samples alone.
 fn net_sampled_incidence<T: Decide>(
     net: &NurbsCurve3<T>,
     span: Option<(T, T)>,
@@ -13475,14 +13485,41 @@ fn net_sampled_incidence<T: Decide>(
     band: Band,
 ) -> Result<Incidence, PcurveCertifyError> {
     let span = span.unwrap_or_else(|| net.knot_values().domain());
-    incidence_over_span_as(
-        ChartIncidence::Spline,
-        surface,
-        span,
-        |t| net.eval(t),
-        T::zero(),
-        band,
+    let ts = sample_schedule(span);
+    let sampled = charged_distance(surface, ts, |t| net.eval(t), T::zero(), band);
+    let distance = match (surface, T::WITNESS) {
+        (Surface::Plane { .. }, geom_core::Witness::Exact) => {
+            sampled.min(plane_net_reach(net, surface))
+        }
+        _ => sampled,
+    };
+    Ok(
+        match decided_distance(ChartIncidence::Spline, distance, band)? {
+            Ok(_) => Incidence::On,
+            Err(margin) => Incidence::Off(margin),
+        },
     )
+}
+
+/// **The farthest a net's control points stand from a plane**, which no point
+/// of the curve is past. The distance from a plane, signed, is affine in the
+/// point. So along the curve it is the spline of the control points' signed
+/// distances, on the same knots and weights: at every parameter a mean of
+/// them, weighted by `Nᵢwᵢ / Σ Nⱼwⱼ`. No share is negative, as a net's weights
+/// are positive by construction ([`NurbsCurve3::new`]), so the mean is no
+/// farther from zero than the farthest of them. Each distance is computed in the scalar's own
+/// arithmetic, which at an enclosure scalar holds its rounding.
+fn plane_net_reach<T: Real>(net: &NurbsCurve3<T>, plane: &Surface<T>) -> T {
+    net.control()
+        .iter()
+        .map(|&p| chart_distance(plane, p))
+        .fold(T::zero(), |far, d| {
+            if far.is_poison() || d.is_poison() {
+                far + d
+            } else {
+                far.max(d)
+            }
+        })
 }
 
 /// **A spline net's incidence on an analytic chart, bounded over the
@@ -15778,7 +15815,21 @@ fn incidence_read_at<N: geom_core::decision::Names, T: Decide>(
     slack: T,
     band: Band,
 ) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
-    let charged = charged_distance(surface, ts, at, slack, band);
+    decided_distance(name, charged_distance(surface, ts, at, slack, band), band)
+}
+
+/// **A charged distance's decision** ([`incidence_read_at`]): the distance
+/// and its decision where it is not read off (`Ok`), the margin where it is
+/// (`Err`).
+///
+/// # Errors
+///
+/// As [`incidence_at`].
+fn decided_distance<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    charged: T,
+    band: Band,
+) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
     match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
         .map_err(|e| incidence_escalated(N::erase(e)))?
     {
@@ -16759,6 +16810,9 @@ mod speed_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod fitted_arm_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod plane_net_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod spline_door_rows;
