@@ -94,7 +94,7 @@ fn wall(n: u64, b: f64, to: f64, stands: Stands, ruling: Ruling) -> Boundary {
     let (lo, hi) = if up > 0.0 { (0.0, 1.0) } else { (-1.0, 0.0) };
     let line = Rim {
         key: edge(n + 1),
-        arc: Some((
+        arc: Some(RunEdge::new(
             Curve3::line(origin(), geom_core::UnitVec3::exact_z()),
             (iv0(lo), iv0(hi)),
         )),
