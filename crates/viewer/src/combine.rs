@@ -2022,6 +2022,14 @@ impl RepickTool {
         })
     }
 
+    /// The face held for a plane, which [`Self::op`] reads.
+    pub fn plane_face(&self) -> Option<&FaceSelection> {
+        match &self.held {
+            Repicking::Plane(plane) => plane.face(),
+            _ => None,
+        }
+    }
+
     /// What is held, as the slot is written with it ([`Self::op`]).
     fn pick(&self) -> Result<Repicked, SeatError> {
         Ok(match &self.held {

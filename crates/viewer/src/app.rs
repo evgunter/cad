@@ -2165,7 +2165,7 @@ impl ViewerApp {
         let drawn = index.generation();
         let held = self.tools.placement().map(|tool| {
             tool.draft_standing(
-                session.busy() || session.landed_generation() != Some(drawn),
+                session.run_for_draft(tool).is_err() || session.landed_generation() != Some(drawn),
                 |tool| {
                     session
                         .placement_proposal(tool)
@@ -2176,7 +2176,7 @@ impl ViewerApp {
         });
         let stood = match held {
             Some(crate::placement::HeldDraft::Waits(stood)) => stood,
-            _ => session.bundle_landing(Some(drawn))?,
+            _ => session.bundle_landing(|placement| self.drawn.last().run_of(placement))?,
         };
         let (doc, _) = self.drawn.run()?.pair();
         let copies = crate::pickindex::preview_copies(&stood, index, doc);

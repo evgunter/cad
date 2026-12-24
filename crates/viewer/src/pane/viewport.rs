@@ -1980,7 +1980,9 @@ pub(crate) struct PlanesDrawn {
 
 /// One such plane's legs, by the landed run and [`PlaneKey`].
 #[derive(Default)]
-struct PlaneDrawn(crate::generation::GenerationMemo<PlaneKey, Vec<[f32; 3]>>);
+struct PlaneDrawn(
+    crate::generation::GenerationMemo<PlaneKey, Vec<[f32; 3]>, crate::generation::Landed>,
+);
 
 /// **What a plane is drawn by**, beside the landed run: the picture's
 /// meshes, where the view draws them, and what is held.
@@ -2003,11 +2005,9 @@ impl PlaneDrawn {
         session: &crate::session::DocSession,
         seats: &crate::combine::PlaneSeats,
     ) -> Vec<[f32; 3]> {
-        let (Some(landed), Some(run), Some(plane)) = (
-            session.landed_pair(),
-            session.landed_generation(),
-            seats.taken(),
-        ) else {
+        let (Some(landed), Some(run), Some(plane)) =
+            (session.landed_pair(), session.landed(), seats.taken())
+        else {
             return Vec::new();
         };
         let key = PlaneKey {

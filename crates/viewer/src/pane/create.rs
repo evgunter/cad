@@ -2199,11 +2199,11 @@ impl ViewerBehavior<'_> {
         for (field, refused) in refused {
             self.typed_refused(field, refused);
         }
-        // **Each change is offered as it is made**, once the picture
-        // answers the committed document: the draft's bundle is derived
-        // against the landed pair, and an edit still evaluating would
-        // derive it against the document before it.
-        let busy = self.session.busy();
+        // **Each change is offered as it is made**, once the document's run
+        // has what the draft reads: its bundle is derived against the
+        // landed pair, and an edit still evaluating would derive it against
+        // the document before it.
+        let busy = self.session.run_for_draft(&edited).is_err();
         let formed = if busy {
             None
         } else {
@@ -3673,29 +3673,26 @@ impl ViewerBehavior<'_> {
         let held = Some((tool.picks().len(), Picked::Sections));
         let session = self.session;
         let longest = move |sections: &[RecipeNodeId]| {
-            let evaluation = session.evaluation()?;
-            sections
-                .iter()
-                .filter_map(|&node| profile_extent(evaluation.value(node)?))
-                .filter_map(crate::sketch::longer_side)
-                .reduce(f64::max)
+            let (_, evaluation) = session.run_for(sections.iter().copied())?;
+            Ok::<_, CommitFault>(
+                (sections.iter())
+                    .filter_map(|&node| profile_extent(evaluation.value(node)?))
+                    .filter_map(crate::sketch::longer_side)
+                    .reduce(f64::max),
+            )
         };
         let work = tool
             .sections()
             .map_err(CommitFault::from)
-            .map(|(first, then)| {
+            .and_then(|(first, then)| {
+                let all: Vec<RecipeNodeId> = core::iter::once(first)
+                    .chain(then.iter().copied())
+                    .collect();
+                let longest = longest(&all)?;
                 let work: ClickWork<'_> = Box::new(move |_, notation| {
-                    let all: Vec<RecipeNodeId> = core::iter::once(first)
-                        .chain(then.iter().copied())
-                        .collect();
-                    Ok(crate::combine::loft_op(
-                        first,
-                        &then,
-                        longest(&all),
-                        notation,
-                    )?)
+                    Ok(crate::combine::loft_op(first, &then, longest, notation)?)
                 });
-                work
+                Ok(work)
             });
         crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
         picks_line_ui(
@@ -3723,11 +3720,14 @@ impl ViewerBehavior<'_> {
         };
         let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
         let count = tool.count();
-        let shortest = tool.target().and_then(|target| {
-            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
-        });
-        let work = crate::shelltool::default_thickness(self.notation.length, shortest)
-            .map_err(CommitFault::from)
+        let work = self
+            .shortest_edge(tool.target().map(|target| (target.node(), target.body())))
+            .and_then(|shortest| {
+                Ok(crate::shelltool::default_thickness(
+                    self.notation.length,
+                    shortest,
+                )?)
+            })
             .and_then(|thickness| formed(tool.op(thickness)));
         crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
         picks_line_ui(
@@ -3742,6 +3742,35 @@ impl ViewerBehavior<'_> {
             self.tools.clear_picks();
         }
         after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
+    }
+
+    /// The shortest edge of `body`, which a default size is taken from
+    /// ([`crate::session::shortest_edge`]); `None` where no body is held.
+    ///
+    /// # Errors
+    ///
+    /// What the body waits for: a size taken from no body, or from the one
+    /// before the last change, is not the one that the press would insert.
+    fn shortest_edge(&self, body: Option<(RecipeNodeId, u32)>) -> Result<Option<f64>, CommitFault> {
+        let Some((node, body)) = body else {
+            return Ok(None);
+        };
+        let (_, evaluation) = self.session.run_for([node])?;
+        Ok(crate::session::shortest_edge(evaluation, node, body))
+    }
+
+    /// Whether the document's run can say if `face`, picked for a plane, is
+    /// flat.
+    ///
+    /// # Errors
+    ///
+    /// What the face's body waits for: a face that the run has no body for
+    /// reads as a curved one.
+    fn read_flat(&self, face: Option<&crate::session::FaceSelection>) -> Result<(), CommitFault> {
+        match face {
+            Some(face) => Ok(self.session.run_for([face.node]).map(drop)?),
+            None => Ok(()),
+        }
     }
 
     /// **`op`, a creation, as a commit row's work**: withheld over what
@@ -3782,7 +3811,8 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Split));
         }
-        let op = tool.offered(self.session.evaluation());
+        let op = (self.read_flat(tool.face()))
+            .and_then(|()| Ok(tool.offered(self.session.evaluation())?));
         let work = self.judged(op);
         self.tool_commit_row(ui, ToolKind::Split, None, work);
     }
@@ -3851,7 +3881,9 @@ impl ViewerBehavior<'_> {
             ToolKind::Repick,
             tool.commit(),
             set,
-            formed(tool.op(self.session.committed_doc(), self.session.evaluation())),
+            (self.read_flat(tool.plane_face())).and_then(|()| {
+                formed(tool.op(self.session.committed_doc(), self.session.evaluation()))
+            }),
         ) {
             self.tools.clear_picks();
         }
@@ -4021,7 +4053,8 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Mirror));
         }
-        let op = tool.offered(self.session.evaluation());
+        let op = (self.read_flat(tool.face()))
+            .and_then(|()| Ok(tool.offered(self.session.evaluation())?));
         let work = self.judged(op);
         self.tool_commit_row(ui, ToolKind::Mirror, None, work);
     }
@@ -4152,11 +4185,9 @@ impl ViewerBehavior<'_> {
         };
         let (target, count) = (tool.target(), tool.count());
         let kind = self.drafts.blend_kind;
-        let shortest = target.and_then(|target| {
-            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
-        });
-        let work = crate::blend::default_size(self.notation.length, shortest)
-            .map_err(CommitFault::from)
+        let work = self
+            .shortest_edge(target.map(|target| (target.node(), target.body())))
+            .and_then(|shortest| Ok(crate::blend::default_size(self.notation.length, shortest)?))
             .and_then(|size| match kind {
                 BlendKindChoice::Fillet => formed(tool.fillet_op(size)),
                 BlendKindChoice::Chamfer => formed(tool.chamfer_op(size)),

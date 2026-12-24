@@ -121,7 +121,8 @@ impl Bench {
         panic!("the run is not held: {}", self.driver.dump());
     }
 
-    /// The plate and the block are made `mm` high, in one edit.
+    /// The block and the plate are made `mm` high: two edits, of which the
+    /// first leaves the cut as it was.
     fn heights(&mut self, mm: f64) {
         let set = |node| SessionOp::SetSlot {
             node,
@@ -130,7 +131,7 @@ impl Bench {
         };
         self.driver
             .app
-            .perform_batch(vec![set(self.plate), set(self.height)]);
+            .perform_batch(vec![set(self.height), set(self.plate)]);
     }
 
     /// The nodes drawn of the document as it stands, and those whose last
@@ -146,8 +147,11 @@ impl Bench {
     }
 
     fn click_at(&mut self, [x, y, z]: [f64; 3]) {
-        let at = self.driver.at_point(Point3::new(x, y, z)).expect("in view");
-        // The run goes on, so nothing here waits for the app to be at rest.
+        self.press(self.driver.at_point(Point3::new(x, y, z)).expect("in view"));
+    }
+
+    /// A click at `at`, waiting for nothing: the run goes on.
+    fn press(&mut self, at: egui::Pos2) {
         self.driver.step(vec![egui::Event::PointerMoved(at)]);
         for pressed in [true, false] {
             self.driver.step(vec![egui::Event::PointerButton {
@@ -294,6 +298,7 @@ fn an_opening_document_draws_the_inputs_until_the_body_is_there() {
     let doc = bench.driver.session().doc().clone();
     let paced = PacedEvaluator::by_steps();
     bench.driver.app.session = DocSession::new(doc, Tol::witness(), Box::new(paced));
+    bench.driver.app.picks = crate::pickcache::PickCache::inline();
     bench.driver.app.document_replaced();
     let [plate_there, cutter_there] = bench.inputs;
     // What draws the block, the plate and the cutter, one after another.
@@ -333,6 +338,7 @@ fn a_tool_refuses_an_input_drawn_in_the_place_of_a_waiting_node() {
     let doc = bench.driver.session().doc().clone();
     let paced = PacedEvaluator::default();
     bench.driver.app.session = DocSession::new(doc, Tol::witness(), Box::new(paced.clone()));
+    bench.driver.app.picks = crate::pickcache::PickCache::inline();
     bench.driver.app.document_replaced();
     bench.paced = paced;
     bench.paced.hold(Some(bench.cut));
@@ -346,7 +352,7 @@ fn a_tool_refuses_an_input_drawn_in_the_place_of_a_waiting_node() {
         .driver
         .app
         .perform_batch(vec![SessionOp::Select(Selection::None)]);
-    bench.driver.app.tools.open(crate::tools::ToolKind::Blend);
+    bench.driver.app.tools.open(crate::tools::ToolKind::Shell);
     bench.frames(2);
     bench.click_at(on_the_plate);
     bench.frames(2);
@@ -355,6 +361,39 @@ fn a_tool_refuses_an_input_drawn_in_the_place_of_a_waiting_node() {
         "{}",
         bench.driver.dump()
     );
+}
+
+/// **A size read off a body is offered once the body is there**: the shell
+/// opens at a thickness taken from the shortest edge of what it hollows, so
+/// its button waits for the cut, by name.
+///
+/// *Red if* the press writes the thickness of no body, or of the body that
+/// the edit replaced.
+#[test]
+fn a_shell_waits_for_the_body_its_thickness_is_read_off() {
+    let mut bench = Bench::at_rest();
+    bench.driver.app.tools.open(crate::tools::ToolKind::Shell);
+    bench.frames(2);
+    bench.click_at([0.005, 0.02, 0.01]);
+    bench.frames(2);
+    let commit = crate::tools::ToolKind::Shell.commit();
+    let greyed = |bench: &Bench| {
+        let at = bench.driver.find(&commit, 0).expect("the button");
+        bench.driver.disabled_at(at)
+    };
+    assert!(!greyed(&bench), "the premise: {}", bench.driver.dump());
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(5.0);
+    bench.until_held();
+    assert!(greyed(&bench), "{}", bench.driver.dump());
+    assert!(
+        bench.says("is still being worked out"),
+        "{}",
+        bench.driver.dump()
+    );
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    assert!(!greyed(&bench), "{}", bench.driver.dump());
 }
 
 /// **What reads the node being worked out waits, by name**: its box in the
@@ -494,6 +533,58 @@ fn a_drag_of_a_slow_body_draws_each_one_it_finished() {
     bench.driver.settle().expect("settles");
     assert_eq!(top(&bench, bench.cut), 15.0);
     assert!(bench.driver.app.drawn.marked().is_empty());
+}
+
+/// **Nothing of the document before is drawn in one that opens**, whatever
+/// a run of the former still finishes, though the two hold nodes of the
+/// same ids: here the file of the bench, opened over the bench edited.
+///
+/// *Red if* opening a document leaves the runs or the bodies of the one
+/// before as steps on the way to it.
+#[test]
+fn an_opening_document_draws_no_body_of_the_one_before() {
+    let mut bench = Bench::at_rest();
+    let folder = std::env::temp_dir().join(format!("as-it-settles-open-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let path = folder.join("bench.pncad");
+    bench.driver.save(&path).expect("saves");
+    let was = format!(
+        "{:?}",
+        bench.driver.session().committed_doc().node(bench.height)
+    );
+    bench.heights(15.0);
+    bench.driver.settle().expect("settles");
+    bench.paced.hold(Some(bench.cut));
+    bench.paced.finishes();
+    bench.heights(25.0);
+    bench.until_held();
+    bench.driver.app.perform_batch(vec![SessionOp::Open(path)]);
+    let opened = bench.driver.session().committed_doc();
+    let high = |doc: &Doc<ProfileProgram>| format!("{:?}", doc.node(bench.height));
+    assert_eq!(high(opened), was, "{}", bench.driver.dump());
+    for frame in 0..PAST_A_GLANCE {
+        bench.frames(1);
+        let Some(index) = bench.driver.app.drawn.index() else {
+            continue;
+        };
+        assert!(
+            index.held().is_empty(),
+            "frame {frame}: {:?}",
+            bench.drawn()
+        );
+        for body in index.parts().iter().filter(|p| p.node() == bench.block) {
+            let heights = body.mesh().positions.iter().map(|at| at.z);
+            assert_eq!(heights.fold(0.0, f64::max), 0.02, "frame {frame}");
+        }
+    }
+    assert!(
+        bench.driver.app.drawn.index().is_some(),
+        "{}",
+        bench.driver.dump()
+    );
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    assert_eq!(bench.drawn()[0], [bench.cut, bench.block].into());
 }
 
 /// An index seam that builds nothing and keeps what it was asked for.

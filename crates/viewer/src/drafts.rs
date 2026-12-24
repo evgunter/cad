@@ -3301,6 +3301,8 @@ pub(crate) enum CommitFault {
     Refused(Arc<Refusal>),
     /// A pattern row's default spacing could not be written.
     Spacing(crate::combine::RowSpacingFault),
+    /// What a default or a check is read off has no result yet.
+    Waits(crate::nodes::Waits),
 }
 
 impl CommitFault {
@@ -3310,7 +3312,11 @@ impl CommitFault {
     /// click would be refused over is said at the click.
     pub(crate) fn withholds(&self) -> bool {
         match self {
-            Self::Seat(_) | Self::Unmeasured(_) | Self::Unentered { .. } | Self::Refused(_) => true,
+            Self::Seat(_)
+            | Self::Unmeasured(_)
+            | Self::Unentered { .. }
+            | Self::Refused(_)
+            | Self::Waits(_) => true,
             Self::Dimension(_) | Self::Program(_) | Self::Traced(_) | Self::Spacing(_) => false,
         }
     }
@@ -3327,6 +3333,7 @@ impl CommitFault {
                     _ => Tone::Actionable,
                 },
             ),
+            Self::Waits(waits) => (pncad::document::Said(waits, by).sentence(), Tone::Advisory),
             _ => (self.to_string().into(), Tone::Advisory),
         }
     }
@@ -3347,6 +3354,12 @@ impl From<RecordedProgramError> for CommitFault {
 impl From<crate::combine::RowSpacingFault> for CommitFault {
     fn from(fault: crate::combine::RowSpacingFault) -> Self {
         Self::Spacing(fault)
+    }
+}
+
+impl From<crate::nodes::Waits> for CommitFault {
+    fn from(waits: crate::nodes::Waits) -> Self {
+        Self::Waits(waits)
     }
 }
 
@@ -3373,6 +3386,7 @@ impl std::fmt::Display for CommitFault {
             Self::Traced(error) => error.fmt(f),
             Self::Refused(refusal) => refusal.fmt(f),
             Self::Spacing(fault) => fault.fmt(f),
+            Self::Waits(waits) => f.write_str(waits.words()),
         }
     }
 }

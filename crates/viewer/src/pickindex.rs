@@ -3049,7 +3049,7 @@ impl PickIndex {
     /// **The frame this index draws `node`'s one body at** in its
     /// space; `None` where `node` draws no part or several.
     fn one_body_frame(&self, node: RecipeNodeId) -> Option<Frame> {
-        let mut parts = self.parts.iter().filter(|part| part.node() == node);
+        let mut parts = self.every().filter(|part| part.node() == node);
         let part = parts.next()?;
         parts.next().is_none().then(|| as_frame(in_space_of(part)))
     }

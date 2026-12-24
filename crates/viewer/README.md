@@ -724,6 +724,39 @@ pending, as it reads the coincidence door that follows them, and a reader
 of the product says nothing of it (`DocSession::checking`) or, where it
 cannot do without, gathers for itself.
 
+**A run lands as far as it has got, once a frame, until it is whole**
+(`DocSession::show_part_way`). `LandedRun` then holds the results that
+are in, and why each other node has none (`LandedRun::owed`: it is
+running, it is next, it waits for another, or the run was stopped). Each
+such landing has a mark of its own (`generation::Landed`, the run and
+which of its landings), and what is kept by the run is kept by that.
+
+- **A reader names the nodes that it reads** (`DocSession::run_for`), and
+  is told which of them it waits for (`nodes::Waits`), so its words can
+  name it. A reader of every node asks `whole_run`; one that asks each
+  node by itself, `run_so_far`. The product, the checks and the prune of
+  the display state read every node, so they come with the last landing.
+- **A pick is read in the run it was made in** until its node has a new
+  result: the last whole run is kept beside the one on its way.
+- **An owed node's place shows the last body it finished**
+  (`PickIndex::held`), beside the index's parts and never one of them.
+  Drawing, the ray, zoom to fit and the captions know of it, and nothing
+  else can be handed it. `app::drawn` counts how long each has been out
+  of date, from when the document was changed after it, and marks it
+  after a glance (`app::drawn::GLANCE`).
+- **What a run finished is shown even when a later one has replaced it**
+  (`Landing::Overtaken`), until the later one has something: the
+  operation that an edit finds running ends anyway, and in a drag of a
+  body slower than its steps there is no other. One of a document that
+  the person went back from (`DocSession::forward_from`) is not shown.
+- **Nothing is tessellated at a δ that the budget does not hold for.**
+  Each body is priced before it is meshed for the first time, together
+  with those drawn. While a document opens δ only gets coarser, and the
+  whole run is priced from the δ that was asked for, as if it had landed
+  in one.
+- In the browser the evaluator answers whole, so a run there has one
+  landing.
+
 **A worker takes the newest request the moment it is free**
 (`evalseam`'s `Coalescing`). The window puts requests and never starts
 one, so a move that comes while a run is busy costs that run and none

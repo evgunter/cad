@@ -710,10 +710,11 @@ pub struct DocSession {
     /// kept per moment and pair: the panel asks every frame.
     pairs: crate::generation::RunMemo<combine::FacePair, Option<combine::PairRead>>,
     /// **The door's judgement of the placement editor's last bundle**
-    /// ([`DocSession::bundle_judgement`]), kept per generation and op:
+    /// ([`DocSession::bundle_judgement`]), kept per generation and op, and
+    /// by whether a whole run is landed, which it stands more copies from:
     /// the panel, the picture and the op's own landing ask it of one
     /// change, and a scratch solve is a whole evaluation.
-    bundles: crate::generation::GenerationMemo<SessionOp, BundleJudgement>,
+    bundles: crate::generation::GenerationMemo<SessionOp, BundleJudgement, (Generation, bool)>,
     /// **The generation the committed document was last submitted at**:
     /// what an answer read off that document is kept by. A gesture's
     /// previews mint generations and leave it.
@@ -2623,6 +2624,17 @@ impl DocSession {
         }
     }
 
+    /// Whether the landed run is part of one.
+    fn lands_part_way(&self) -> bool {
+        (self.derived.landed.as_ref()).is_some_and(|run| !run.is_whole())
+    }
+
+    /// **Whether the landed run says nothing of `node` as the document
+    /// shown has it**: it is of an earlier one, or has no result for it yet.
+    pub(crate) fn is_behind(&self, node: RecipeNodeId) -> bool {
+        self.landed_generation() != Some(self.generation) || self.waits_for(node).is_some()
+    }
+
     /// What a reader of `node`'s result waits for, where the landed run has
     /// none of it yet.
     pub(crate) fn waits_for(&self, node: RecipeNodeId) -> Option<Waits> {
@@ -2662,7 +2674,7 @@ impl DocSession {
     }
 
     /// Which landing is shown.
-    fn landed(&self) -> Option<Landed> {
+    pub(crate) fn landed(&self) -> Option<Landed> {
         let run = self.derived.landed.as_ref()?;
         Some(Landed {
             run: run.generation,
@@ -5819,6 +5831,10 @@ impl DocSession {
         // document's search stepping.
         self.ranger.stop();
         self.derived = Derived::none();
+        // No run asked for so far is a step towards the incoming document,
+        // whose nodes may have the outgoing one's ids.
+        self.on_its_way = None;
+        self.forward_from = self.generation.next();
         self.display.clear();
         // A landing's report names the outgoing document's nodes, which
         // the incoming one cannot speak (`DisplayState::clear`).
@@ -6283,7 +6299,8 @@ impl DocSession {
     /// ([`Self::landed_pair`]), so the plane and the bodies drawn are of
     /// one moment while a later document is evaluated. `None` where the
     /// landed document does not hold what `plane` picks, or where it has no
-    /// value there: a curved face has no plane.
+    /// value there: a curved face has no plane. Until the run has a result
+    /// for what it reads it is the last whole run's, as the pick is.
     ///
     /// There are two reads, since the one a node's plane is bound by
     /// ([`editor_core::eval::bound_pose`]) reads a variable of the document,
@@ -6292,8 +6309,27 @@ impl DocSession {
     /// ([`pncad::select::entity_pose`]), which is the evaluator's own read
     /// of the same definition.
     pub fn plane_taken(&self, plane: &ToolPlane) -> Option<TakenPlane> {
-        use pncad::document::pose::PoseValue;
         let (doc, eval) = self.landed_pair()?;
+        let before = || {
+            let whole = self
+                .derived
+                .whole
+                .as_ref()
+                .filter(|_| self.lands_part_way())?;
+            self.plane_read(plane, doc, whole)
+        };
+        self.plane_read(plane, doc, eval).or_else(before)
+    }
+
+    /// [`Self::plane_taken`], read off `eval`, a run of `doc` or of the
+    /// document before it.
+    fn plane_read(
+        &self,
+        plane: &ToolPlane,
+        doc: &Doc<ProfileProgram>,
+        eval: &Evaluation<f64>,
+    ) -> Option<TakenPlane> {
+        use pncad::document::pose::PoseValue;
         let read = tool_plane(doc, Some(eval), plane).ok()?;
         let pose = match (plane, &read.read) {
             (ToolPlane::Face(face), _) => pncad::select::entity_pose(
@@ -8086,7 +8122,8 @@ impl DocSession {
     /// stands every copy**, kept per generation and op, so the panel,
     /// the picture and the op's landing solve one change once.
     pub fn bundle_judgement(&self, op: &SessionOp) -> BundleJudgement {
-        self.bundles.get_or(self.generation, op, || match op {
+        let at = (self.generation, !self.lands_part_way());
+        self.bundles.get_or(at, op, || match op {
             SessionOp::SetBundle {
                 placement,
                 base,
@@ -8139,7 +8176,7 @@ impl DocSession {
         if self.gesture.held().is_some() {
             return self.ways_out.last(|kept| *kept == key).unwrap_or_default();
         }
-        if self.busy() {
+        if self.run_for_draft(tool).is_err() {
             return crate::one_mate::WayOut::default();
         }
         let (Some(landed), Some((doc, ev))) = (self.landed(), self.landed_pair()) else {
@@ -8160,15 +8197,19 @@ impl DocSession {
     }
 
     /// **Where the last `SetBundle` committed stands every copy, until
-    /// its run is drawn**: while the picture, `drawn`, is of a run before
-    /// its generation, and the document still holds the bundle it wrote (an undo
+    /// its run is drawn**: while the copy that the picture draws is of a
+    /// run before its generation (`drawn` says of which, by the placement),
+    /// and the document still holds the bundle it wrote (an undo
     /// takes it out, a redo puts it back; any other change leaves it).
     /// It is the committed document's pose, so it holds whatever the
     /// editor does — closed, or on another placement — and a canceled
     /// run keeps it until the next picture.
-    pub fn bundle_landing(&self, drawn: Option<Generation>) -> Option<Arc<Stood>> {
+    pub fn bundle_landing(
+        &self,
+        drawn: impl FnOnce(RecipeNodeId) -> Option<Generation>,
+    ) -> Option<Arc<Stood>> {
         let landing = self.landing.as_ref()?;
-        let undrawn = drawn.is_none_or(|drawn| drawn < landing.made);
+        let undrawn = drawn(landing.placement).is_none_or(|drawn| drawn < landing.made);
         let held = held_placement(self.committed_doc(), landing.placement) == landing.holds;
         (undrawn && held).then(|| Arc::clone(&landing.stood))
     }
@@ -8533,13 +8574,27 @@ impl DocSession {
     /// over the run `prior`; refused as its commit would be, where the
     /// history cannot hold it, and where `placement`'s does not stand. Of
     /// a run that stopped it is every copy that settled, and `placement`'s
-    /// in any case, run by itself where that run had not reached it.
+    /// in any case, run by itself where that run had not reached it. While
+    /// the landed run is part of one it is `placement`'s and the copies that
+    /// it has: to run the rest here is to work out what it is at.
     fn stood(
         &self,
         doc: &Doc<ProfileProgram>,
         placement: RecipeNodeId,
         prior: Option<&Evaluation<f64>>,
     ) -> Result<Stood, BundleRefusal> {
+        if let Some(run) = (self.derived.landed.as_ref()).filter(|run| !run.is_whole()) {
+            may_be_committed(doc, self.tol)?;
+            let settled = |copy: &RecipeNodeId| run.owed(*copy).is_none();
+            let mut copies: Vec<_> = doc.placements().into_iter().filter(settled).collect();
+            let prior = match settled(&placement) {
+                true => prior,
+                false => self.derived.whole.as_deref(),
+            };
+            copies.push(placement);
+            let evaluation = self.read_run(doc, prior, &copies);
+            return Self::standing_at(doc, placement, evaluation.map_err(BundleRefusal::Stopped)?);
+        }
         let ran = run_as_committed(
             doc,
             prior,
@@ -9947,8 +10002,7 @@ fn run_as_committed(
     (options, cancel): (&EvalOptions, &pncad::document::CancelToken),
     tol: Tol,
 ) -> Result<Ran, BundleRefusal> {
-    pncad::workspace::history::Version::of(doc, tol)
-        .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))?;
+    may_be_committed(doc, tol)?;
     Ok(pncad::document::evaluate(
         doc,
         prior.map(|ev| ev as _),
@@ -9956,6 +10010,13 @@ fn run_as_committed(
         options,
         tol,
     ))
+}
+
+/// Whether the history can hold `doc`.
+fn may_be_committed(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<(), BundleRefusal> {
+    pncad::workspace::history::Version::of(doc, tol)
+        .map(drop)
+        .map_err(|error| BundleRefusal::Unsaved(Arc::new(error)))
 }
 
 /// A scratch document's run, as it ended.
