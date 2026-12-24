@@ -251,8 +251,10 @@ fn a_gather_of_finished_members_logs_one_vector_at_every_lane() {
             log
         }};
     }
+    let witness = logged!(f64);
+    assert!(!witness.is_empty(), "the gather and its taker log nothing");
     assert_eq!(
-        logged!(f64),
+        witness,
         logged!(Interval),
         "the gather's and its taker's verdict log at f64 and at Interval"
     );
