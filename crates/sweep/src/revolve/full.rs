@@ -124,10 +124,15 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
     let mut handles: Vec<Option<Handles>> = loops.iter().map(|_| None).collect();
     let mut cavities = Vec::new();
     let mut solids = Vec::with_capacity(regions.len());
-    for region in &regions {
+    let contacts = axis_contact(frame, &regions, loops, classes, band)?;
+    for (region, contact) in regions.iter().zip(contacts) {
         let li = region.outer;
-        let outer = collapse_runs(&loops[li], &classes[li], li, band)?;
-        let runs = super::axis::analyze_contact(&outer.segs, &outer.cls, li)?;
+        let AxisContact {
+            outer,
+            runs,
+            gaps,
+            holes,
+        } = contact;
         let (filled, pockets) = match runs[..] {
             [] => (
                 build_closed(frame, li, &outer, theta, band, tol)?,
@@ -138,7 +143,9 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
                 Vec::new(),
             ),
             _ => {
-                let (filled, pockets) = gap_stretches(frame, &outer, li, &runs, band)?;
+                let Some((filled, pockets)) = gaps else {
+                    unreachable!("several axis runs leave stretches between them")
+                };
                 let wire = Wire::of(&outer, li, filled.start, filled.len);
                 (build_wire(frame, &wire, theta, band, tol)?, pockets)
             }
@@ -154,18 +161,7 @@ pub(super) fn build_full<T: Decide + topo::AtRestPolicy>(
             unreachable!("the first region's solid is the body the rest join")
         };
 
-        for &hole_index in &region.holes {
-            let (segs, cls) = (&loops[hole_index], &classes[hole_index]);
-            // A hole touching the axis contradicts its validated strict
-            // containment (interior points of an `r ≥ 0` region are
-            // strictly off-axis) — reachable only through a tolerance
-            // disagreement between validation and this run; refused typed.
-            if cls.verts.iter().any(|v| v.pinned) {
-                return Err(RevolveError::HoleTouchesAxis {
-                    loop_index: hole_index,
-                });
-            }
-            let col = collapse_runs(segs, cls, hole_index, band)?;
+        for (&hole_index, col) in region.holes.iter().zip(holes) {
             let hole = build_closed(frame, hole_index, &col, theta, band, tol)?;
             let origin = CavityOrigin::Hole {
                 loop_index: hole_index,
@@ -362,6 +358,59 @@ fn fill<K: Copy>(into: &mut [Option<K>], from: &[Option<K>]) {
 struct Stretch {
     start: usize,
     len: usize,
+}
+
+/// **How one region's loops meet the axis of a full turn**, their walls'
+/// runs collapsed.
+pub(super) struct AxisContact<T: Decide> {
+    /// The outer loop, collapsed.
+    outer: Collapsed<T>,
+    /// Its maximal runs along the axis.
+    runs: Vec<AxisRun>,
+    /// The stretches between them, where there are several
+    /// ([`gap_stretches`]).
+    gaps: Option<(Stretch, Vec<Stretch>)>,
+    /// The holes, collapsed, in the order of the region's.
+    holes: Vec<Collapsed<T>>,
+}
+
+/// Each region's [`AxisContact`], or the refusal of loops that a full
+/// turn would pinch: decided, and nothing built. [`build_full`] builds
+/// what this answers, and [`super::revolve_admits`] asks it alone.
+pub(super) fn axis_contact<T: Decide>(
+    frame: &AxisFrame<T>,
+    regions: &[RegionLoops],
+    loops: &[Vec<SweptSeg<T>>],
+    classes: &[LoopClasses<T>],
+    band: Band,
+) -> Result<Vec<AxisContact<T>>, RevolveError> {
+    let of = |region: &RegionLoops| {
+        let li = region.outer;
+        let outer = collapse_runs(&loops[li], &classes[li], li, band)?;
+        let runs = super::axis::analyze_contact(&outer.segs, &outer.cls, li)?;
+        let gaps = (runs.len() > 1)
+            .then(|| gap_stretches(frame, &outer, li, &runs, band))
+            .transpose()?;
+        let holes = (region.holes.iter())
+            .map(|&li| {
+                // A hole touching the axis contradicts its validated strict
+                // containment (interior points of an `r ≥ 0` region are
+                // strictly off-axis) — reachable only through a tolerance
+                // disagreement between validation and this run; refused typed.
+                if classes[li].verts.iter().any(|v| v.pinned) {
+                    return Err(RevolveError::HoleTouchesAxis { loop_index: li });
+                }
+                collapse_runs(&loops[li], &classes[li], li, band)
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(AxisContact {
+            outer,
+            runs,
+            gaps,
+            holes,
+        })
+    };
+    regions.iter().map(of).collect()
 }
 
 /// The stretches between a loop's axis runs (k ≥ 2), sorted by what

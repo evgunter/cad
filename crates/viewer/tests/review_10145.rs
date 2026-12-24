@@ -177,8 +177,12 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
         &doc,
         Node::Revolve {
             profile: round.into(),
-            axis_through: [zero(), zero()],
-            axis_heading: Formula::turn_over(4).expect("a quarter"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [zero(), zero()],
+                Formula::turn_over(4).expect("a quarter"),
+            )
+            .into(),
             angle: common::ang(core::f64::consts::TAU),
         },
         tol,

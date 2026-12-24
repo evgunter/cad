@@ -171,7 +171,7 @@ pub use revolve::tube::{
 pub use revolve::{
     BandWall, Cavity, CavityOrigin, ClearanceDecision, ClosingMerge, PathTurnRead, Revolution,
     RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, RevolvedRegion, WedgeCaps,
-    WedgeCapsError, WedgeFrames, revolve, revolved_caps,
+    WedgeCapsError, WedgeFrames, revolve, revolve_admits, revolved_caps,
 };
 // `SketchSegment` is re-exported for `segment_curve`, the retained
 // 2-D-segment → 3-D-curve door (step-export builds exact arc path

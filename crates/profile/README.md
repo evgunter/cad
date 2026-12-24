@@ -119,7 +119,9 @@ reader takes a loop's part from its position.
   one region per section (`crates/sweep/README.md`).
 
 **V4 — A stored loop is a chain, or one complete form** (`Circle`,
-`CircleSplit`, `Rectangle`). Text is a complete form that draws several
+`CircleSplit`, `Ellipse`, `Rectangle`). `Ellipse` is *Not yet*
+(`work/ovoid/a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one.md`).
+Text is a complete form that draws several
 loops: it stores the string, the font, the height of a capital, and where
 it stands (a point, a direction, and which point of the line of text is
 put there), so words sit among a sketch's other loops in its own

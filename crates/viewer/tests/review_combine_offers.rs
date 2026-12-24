@@ -764,13 +764,19 @@ fn a_unit_picked_over_components_that_differ_is_one_step() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [common::len(0.001), common::len(0.001)],
-            axis_heading: common::ang(core::f64::consts::FRAC_PI_2),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::Y,
+                [common::len(0.001), common::len(0.001)],
+                common::ang(0.0),
+            ),
             angle: common::ang(core::f64::consts::TAU),
         },
     );
-    let point =
-        [pncad::document::Axis3::X, pncad::document::Axis3::Y].map(pncad::document::SlotId::Origin);
+    let point = [
+        pncad::document::LineMove::SlideX,
+        pncad::document::LineMove::SlideY,
+    ]
+    .map(pncad::document::SlotId::AxisLine);
     let mut pick = |slots: Vec<pncad::document::SlotId>, unit| {
         let steps = session.history().len();
         let out = session.perform(SessionOp::SetSlotUnit { node, slots, unit });

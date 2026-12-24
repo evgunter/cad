@@ -384,8 +384,11 @@ fn revolved(tol: Tol) -> (DocSession, RecipeNodeId) {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [common::len(0.0), common::len(0.0)],
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [common::len(0.0), common::len(0.0)],
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(core::f64::consts::TAU),
         },
     );

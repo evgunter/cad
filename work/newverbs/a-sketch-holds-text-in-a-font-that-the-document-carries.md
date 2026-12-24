@@ -2,12 +2,11 @@
 id: a-sketch-holds-text-in-a-font-that-the-document-carries
 kind: unit
 title: A sketch holds text: a string in a font that the document carries, drawn beside its other loops
-status: parked
+status: open
 opened: 2026-12-24
 priority: P0
 cost: H
 parent: a-word-cannot-be-engraved-or-embossed
-blocked_on: [a-published-font-reader-runs-in-the-kernel-and-answers-alike-everywhere]
 ---
 
 `docs/DESIGN.md` `[variables.text]` and `[variables.kinds]`, and the
@@ -22,7 +21,8 @@ in Rust, in a document and from Python.
   own licence bits forbid embedding refuses, by name.
   Where the font does not state the height of its capitals, the cut keeps
   its `H`, since the reader then measures that (10 of 417 fonts tried,
-  the DejaVu family among them).
+  the DejaVu family among them). A font with neither gives no height, and
+  has to refuse.
 - **Overlapping outlines within one word** are one filled region by the
   font's rule (nonzero winding). Straight outlines alone are built here:
   a letter with a curve refuses until
@@ -30,7 +30,16 @@ in Rust, in a document and from Python.
 - **A font of straight lines** ships with the program, so that the first
   words can be written before curves are.
 - Names of a letter's pieces hold when another letter of the string is
-  edited, as far as the string itself says which letter is which.
+  edited, as far as the string itself says which letter is which. Two
+  glyphs can come from the same characters (a letter and its accent), so
+  the characters do not name a glyph alone: a piece's name needs a number
+  beside them.
+- **What an outline can hold.** A contour can be one point repeated, or run
+  back over itself, where the font states such a one. It has no side to
+  draw, and is not a fault of the font. A letter that the font's own rules
+  leave blank has no contours, since the next one is drawn over its place.
+- **A refusal says where in bytes** (`text_outlines::Refusal`). The door
+  turns that into a place that a person can see in the string.
 
 ## Done when
 

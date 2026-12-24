@@ -2,9 +2,11 @@
 id: the-conic-centre-census-reads-a-test-file-mounted-twice-as-production
 kind: issue
 title: The conic-centre census can count a cfg(test) file compiled twice as a production frame mint in a local incremental run
-status: open
+status: closed
 priority: P3
+cost: E
 opened: 2026-12-13
+closed: 2026-12-24
 ---
 
 
@@ -22,3 +24,7 @@ With `CARGO_INCREMENTAL=0`, which hosted CI sets, it reads 52 and passes: PR 915
 The census's "two reports" proxy for "compiled by the library target" does not hold for a file compiled twice under one target. A fix keys a span by its target's `test` profile (a production read is reported by a target whose `profile.test` is false) rather than by a count of reports, or counts distinct targets rather than reports.
 
 - 2026-12-15 (CIW, branch `census/conic-centre-counts`): `conic_centre_census.py` no longer counts the frame mints or the centre-door reads. Their pins are deleted, and each use's `#[expect(reason)]` is its marker. So the frame-mint instance above can no longer red this census. The "reported twice" proxy still decides production for the `Centre` datum doors it does count, and for `system_libm_census.py`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `conic-census-reads-a-test-macros-double-expansion-as-production`
+
+Both are one rule in `scripts/conic_centre_census.py`: a span reported twice is read as production. That row holds both ways the rule errs.

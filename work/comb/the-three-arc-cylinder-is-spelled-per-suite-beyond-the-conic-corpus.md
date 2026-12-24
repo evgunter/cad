@@ -5,7 +5,7 @@ title: The three-arc cylinder is still spelled outside sweep, and two tan(θ/4) 
 status: open
 opened: 2026-09-26
 priority: P4
-cost: D
+cost: M
 ---
 
 

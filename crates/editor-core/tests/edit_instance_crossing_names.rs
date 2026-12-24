@@ -389,6 +389,7 @@ fn deleting_an_outers_minting_node_strands_it_on_the_instance() {
             Maintenance::StrandedSelection { .. }
             | Maintenance::StrandedAppearance { .. }
             | Maintenance::StrandedRead { .. }
+            | Maintenance::StrandedAxis { .. }
             | Maintenance::StrandedSpace { .. }
             | Maintenance::ProductOutsideWorld { .. }
             | Maintenance::ValueDropped { .. }

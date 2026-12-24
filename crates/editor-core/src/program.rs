@@ -151,8 +151,8 @@ macro_rules! document_vocabulary {
         /// for membership is that construct hop, not the naming.
         /// Closing the general case needs a walk over the file's
         /// declarations, which is a text scan, which is what this macro
-        /// replaced and for a reason. Filed:
-        /// `work/bind/a-document-vocabulary-declared-outside-the-macro-is-uncensused.md`.
+        /// replaced and for a reason, so the limit is stated here and
+        /// not closed.
         ///
         /// **Cost, stated:** rustfmt does not format the body of a macro
         /// invocation, so every declaration below is outside its reach
@@ -950,6 +950,44 @@ impl LoopWrittenAt {
         &self.member
     }
 
+    /// **The minted id of the written step kernel step `kernel` draws**,
+    /// out of `ids`, the written loop's.
+    ///
+    /// # Panics
+    ///
+    /// As [`LoopWrittenAt::written_step`], and where the written loop has
+    /// fewer ids than steps, which every door that writes ids refuses
+    /// (`ProfileProgram::check_id_shape`).
+    #[track_caller]
+    pub(crate) fn minted_step(&self, ids: &[StepId], kernel: usize) -> StepId {
+        let written = self.written_step(kernel);
+        let Some(&step) = ids.get(written as usize) else {
+            unreachable!(
+                "kernel step {kernel} draws written step {written} of loop {}, which has only {} \
+                 minted step ids: there is one id per written step",
+                self.loop_,
+                ids.len()
+            )
+        };
+        step
+    }
+
+    /// **The piece the kernel loop calls `drawn`, as the document names
+    /// it**: by the minted id of the written step that owns it, out of
+    /// `ids`, the written loop's, and the member it is drawn at.
+    ///
+    /// # Panics
+    ///
+    /// As [`LoopWrittenAt::minted_step`].
+    #[track_caller]
+    pub(crate) fn piece(&self, ids: &[StepId], drawn: &profile::Piece) -> crate::DrawnPiece {
+        crate::DrawnPiece {
+            step: self.minted_step(ids, drawn.step),
+            role: drawn.role,
+            member: self.member_of_step(drawn.step).clone(),
+        }
+    }
+
     /// [`LoopWrittenAt::written_step`] of a place a walk over the
     /// kernel loop can stop at: a step, or its end, which is the
     /// written loop's end.
@@ -1188,6 +1226,8 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProfilePartition {
     pieces: std::collections::BTreeSet<crate::ProfileEdgeRef>,
+    /// The straight ones among `pieces`: every other is an arc.
+    straight: std::collections::BTreeSet<crate::ProfileEdgeRef>,
     walls: std::collections::BTreeSet<crate::PieceRun>,
     corners: std::collections::BTreeSet<crate::ProfileVertexRef>,
     /// The step that opens each loop. Which loops bound a region from
@@ -1200,13 +1240,22 @@ pub struct ProfilePartition {
     blocks: std::collections::BTreeMap<StepId, VarId>,
 }
 
+/// One piece a program's walk schedules ([`ProfileProgram::structure`]).
+struct Drawn {
+    piece: crate::ProfileEdgeRef,
+    /// Whether it continues the one before it by construction (the last,
+    /// for the first).
+    continues: bool,
+    /// Whether it is straight.
+    straight: bool,
+}
+
 impl ProfilePartition {
-    /// One loop's pieces, in drawing order, each with whether it
-    /// continues the one before it (the last, for the first).
-    fn add_loop(&mut self, drawn: &[(crate::ProfileEdgeRef, bool)]) {
+    /// One loop's pieces, in drawing order.
+    fn add_loop(&mut self, drawn: &[Drawn]) {
         let n = drawn.len();
-        let whole = n >= 2 && drawn.iter().all(|&(_, on)| on);
-        let starts: Vec<usize> = (0..n).filter(|&k| whole || !drawn[k].1).collect();
+        let whole = n >= 2 && drawn.iter().all(|d| d.continues);
+        let starts: Vec<usize> = (0..n).filter(|&k| whole || !drawn[k].continues).collect();
         for (i, &first) in starts.iter().enumerate() {
             let end = starts.get(i + 1).copied().unwrap_or(starts[0] + n);
             let mut run: Vec<usize> = (first..end).map(|k| k % n).collect();
@@ -1215,12 +1264,25 @@ impl ProfilePartition {
             // piece after the start vertex.
             run.sort_unstable();
             self.walls.extend(crate::PieceRun::new(
-                run.into_iter().map(|k| drawn[k].0.clone()).collect(),
+                run.into_iter().map(|k| drawn[k].piece.clone()).collect(),
             ));
-            self.corners.insert(drawn[first].0.start());
+            self.corners.insert(drawn[first].piece.start());
         }
+        self.pieces.extend(drawn.iter().map(|d| d.piece.clone()));
+        let straight = drawn.iter().filter(|d| d.straight);
+        self.straight.extend(straight.map(|d| d.piece.clone()));
+    }
+
+    /// **Whether `piece`, one this partition holds, is straight**: `None`
+    /// for a piece it does not hold ([`Self::denotes`]).
+    pub(crate) fn straight(&self, piece: &crate::pose2::DrawnPiece) -> Option<bool> {
+        let written = self.written(&crate::names::Referent::Piece(piece.clone().into()))?;
+        let crate::names::Referent::Piece(bare) = written else {
+            unreachable!("a piece is written as a piece")
+        };
         self.pieces
-            .extend(drawn.iter().map(|(piece, _)| piece.clone()));
+            .contains(&bare)
+            .then(|| self.straight.contains(&bare))
     }
 
     /// Whether this partition holds what `referent` denotes. A piece
@@ -3657,7 +3719,7 @@ impl ProfileProgram {
         Ok(self
             .drawn()?
             .into_iter()
-            .map(|drawn| drawn.into_iter().map(|(piece, _)| piece).collect())
+            .map(|drawn| drawn.into_iter().map(|d| d.piece).collect())
             .collect())
     }
 
@@ -3685,10 +3747,9 @@ impl ProfileProgram {
     }
 
     /// Per kernel loop, the pieces its walk's schedule fills, in drawing
-    /// order, each with whether it continues the one before by
-    /// construction, spelled with the id of the written step that owns
-    /// it and the member that step is drawn at.
-    fn drawn(&self) -> Result<Vec<Vec<(crate::ProfileEdgeRef, bool)>>, ProgramRefusal> {
+    /// order ([`Drawn`]), spelled with the id of the written step that
+    /// owns it and the member that step is drawn at.
+    fn drawn(&self) -> Result<Vec<Vec<Drawn>>, ProgramRefusal> {
         if !self.carries_step_ids() {
             return Err(ProgramRefusal::Unminted);
         }
@@ -3701,12 +3762,13 @@ impl ProfileProgram {
                 shape
                     .pieces()
                     .into_iter()
-                    .map(|p| crate::ProfileEdgeRef::Piece {
-                        step: ids[at.written_step(p.step) as usize],
-                        role: p.role,
-                        member: at.member_of_step(p.step).clone(),
-                    })
                     .zip(shape.continues())
+                    .zip(&shape.straight)
+                    .map(|((p, continues), &straight)| Drawn {
+                        piece: at.piece(ids, &p).into(),
+                        continues,
+                        straight,
+                    })
                     .collect()
             })
             .collect())
