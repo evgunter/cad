@@ -11,6 +11,13 @@ use geom_core::sym::deferred::{Undischarged, discharge, discharge_or_why, with_d
 use geom_core::sym::resting::Rests;
 use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymDeferredRow,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 256,
@@ -28,7 +35,7 @@ fn p(name: &str, v: f64) -> Sym<f64> {
 
 /// `margin`'s reading, decided Zero.
 fn zero(margin: Sym<f64>) -> MarginDiag {
-    let d = geom_core::k_stats::decide_reported("sym_deferred_row", Margin::of(margin), band())
+    let d = geom_core::k_stats::decide_reported(Asked::SymDeferredRow, Margin::of(margin), band())
         .expect("decided");
     assert_eq!(d.sign, Sign::Zero);
     d.margin

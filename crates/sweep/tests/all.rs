@@ -338,6 +338,8 @@ mod a_vertex_on_a_grazing_plane;
 mod a_vertex_piercing_a_lens_wall;
 #[path = "a_wall_against_itself_at_its_collapsed_side.rs"]
 mod a_wall_against_itself_at_its_collapsed_side;
+#[path = "a_wall_beside_a_pinched_cap.rs"]
+mod a_wall_beside_a_pinched_cap;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
