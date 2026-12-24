@@ -329,7 +329,7 @@ use geom_core::{
     SpanLocate, SupSpeed, Tol, Vec3,
 };
 
-use crate::attach::Rechart;
+use crate::attach::{Rechart, Redescription};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
 use crate::geometry::SurfaceKey;
@@ -895,7 +895,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let asked_at: SecondaryMap<VertexKey, ()> = asked.iter().map(|&v| (v, ())).collect();
 
     // ---- Decide: every edge's carrier and description. ----
-    let mut specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = Vec::new();
+    let mut specs: Vec<(EdgeKey, Redescription<T>)> = Vec::new();
     let mut conic_arcs: Vec<(EdgeKey, geom_brep::OpenConic)> = Vec::new();
     for view in body.edge_views() {
         let (edge, edge_data) = (view.key(), view.record());
@@ -957,9 +957,10 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             (Curve3::Nurbs(net), Some(_)) if !held => Some(net.knot_values().domain()),
             _ => None,
         };
+        // Nothing moved under this end: its parameter stands.
+        let end_stands = |v: VertexKey| held && !asked_at.contains_key(v);
         let read = |t_old: T, v: VertexKey, q: Point3<T>, p: Point3<T>| {
-            if held && !asked_at.contains_key(v) {
-                // Nothing moved under this end: its parameter stands.
+            if end_stands(v) {
                 Ok(t_old)
             } else {
                 param_on(&carrier, t_old, q, p, edge, band)
@@ -999,71 +1000,76 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             }
         }
 
-        specs.push((
-            edge,
-            EdgeCurveSpec {
-                // Every image this door does not restate on a held
-                // neighbour SLIDES within its own chart: the door
-                // re-solves both endpoints against every surface meeting
-                // them, so an edge shortens and moves along its chart,
-                // and a constant shift of the old image describes none of
-                // that (measured: it refuses `ChartResidual` on the cone
-                // frustum's anti-seam). A declaration is RE-AUTHORED in
-                // its own sketch plane ([`reauthor`]): the offset moves
-                // the profile within the meridian plane and leaves the
-                // placement alone, which covers a translated chart and a
-                // reshaped one alike.
-                description: crate::offset_restate::restate(
-                    description,
-                    authority,
-                    [
-                        (ca.old_key, chart_moves(ca.distance, band)?),
-                        (cb.old_key, chart_moves(cb.distance, band)?),
-                    ],
-                    true,
-                    (&carrier, t0, t1),
-                    |mc| reauthor(mc, &carrier, (p_start, p_end), edge, band),
-                    |declared| {
-                        crate::offset_restate::re_ask_on_pair(
-                            edge,
-                            [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
-                            &carrier,
-                            (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
-                            declared,
-                            band,
-                        )
-                    },
-                    || {
-                        crate::offset_restate::re_ask_chart(
-                            edge,
-                            [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
-                            &carrier,
-                            (t0, t1),
-                            crate::wedge_reach(
-                                body,
-                                crate::edge_faces(body, edge),
-                                &carrier,
-                                (t0, t1),
-                                band,
-                            )
-                            .bounds(),
-                            band,
-                        )
-                    },
-                )?,
+        // Every image this door does not restate on a held
+        // neighbour SLIDES within its own chart: the door
+        // re-solves both endpoints against every surface meeting
+        // them, so an edge shortens and moves along its chart,
+        // and a constant shift of the old image describes none of
+        // that (measured: it refuses `ChartResidual` on the cone
+        // frustum's anti-seam). A declaration is RE-AUTHORED in
+        // its own sketch plane ([`reauthor`]): the offset moves
+        // the profile within the meridian plane and leaves the
+        // placement alone, which covers a translated chart and a
+        // reshaped one alike.
+        let description = crate::offset_restate::restate(
+            description,
+            authority,
+            [
+                (ca.old_key, chart_moves(ca.distance, band)?),
+                (cb.old_key, chart_moves(cb.distance, band)?),
+            ],
+            true,
+            (&carrier, t0, t1),
+            |mc| reauthor(mc, &carrier, (p_start, p_end), edge, band),
+            |declared| {
+                crate::offset_restate::re_ask_on_pair(
+                    edge,
+                    [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
+                    &carrier,
+                    (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    declared,
+                    band,
+                )
+            },
+            || {
+                crate::offset_restate::re_ask_chart(
+                    edge,
+                    [(ca.old_key, &ca.new), (cb.old_key, &cb.new)],
+                    &carrier,
+                    (t0, t1),
+                    crate::wedge_reach(
+                        body,
+                        crate::edge_faces(body, edge),
+                        &carrier,
+                        (t0, t1),
+                        band,
+                    )
+                    .bounds(),
+                    band,
+                )
+            },
+        )?;
+        // Both ends standing, the edge is where it was, on the
+        // parameters it had.
+        let listed = if end_stands(start) && end_stands(end) {
+            Redescription::KeepsCurve(description)
+        } else {
+            Redescription::TakesCurve(EdgeCurveSpec {
+                description,
                 carrier,
                 param_start: t0,
                 param_end: t1,
-            },
-        ));
+            })
+        };
+        specs.push((edge, listed));
     }
 
     // ---- Mutation, on a clone (every decision is done). ----
@@ -1548,7 +1554,8 @@ fn supports_scope<T: geom_brep::ScalarLanes>(
     // cover-reader: refuses — each scope face's support along a third plane's outward normal, from its boundary's edge covers and its carrier's critical points not placed Out, is an upper bound the plane's offset must meet at Zero or Negative to prove it supports the scope: a looser bound proves fewer planes, so the meeting line is read and the door refuses typed, never cuts away a line it should read
     let read: Option<Vec<T>> = faces
         .into_iter()
-        .map(|face| crate::cover::face_support_along(body, face, n, band))
+        // From the world's origin, which `c` is stated from.
+        .map(|face| crate::cover::face_support_along(body, face, Point3::origin(), n, band))
         .collect();
     let Some(greatest) = read.and_then(|supports| supports.into_iter().reduce(T::max)) else {
         return false;

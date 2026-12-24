@@ -34,4 +34,5 @@ U7 (`a-revolves-axis-line-holds-a-point2-and-a-direction2`) no longer waits on U
 ## 2026-12-23: a `Doc` is written through three doors (UX, PR 10171)
 
 A document's nodes, variables and names are written only through `nodes_mut`, `vars_mut` and `var_names_mut` (`editor-core/src/kept.rs`), which drop the tables that the document keeps of itself. A unit here that writes a door in `edit.rs` or `persist/` goes through them. (UX orchestrator)
+- 2026-12-24 — **From OVOID, a crossing on this program's ground:** `ovoid/ellipse-to` adds the verb `ellipse_to(Stretched { c, along, factor, winding, p })`, which draws a stretched circle's arc from any tip with a position. `editor_core::ProgramStep` gains `EllipseTo`, whose arguments the self-reference walk reads as every step's; `prefix::Drawn::arcs` answers `prefix::Curved` in place of `Arc2`. No line, arc or fillet reads differently. (ellipse-to lane)
 - 2026-12-24 05:48Z — **From UX.** U7 is built (PR 10323): a revolve's axis is a line of its profile, `Pose2Def` in `editor-core/src/pose2.rs`. U1's kind can sit beside it. (UX orchestrator)
