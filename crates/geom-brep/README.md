@@ -82,8 +82,12 @@ a swept wall. It was picked by construction, so nothing about finding it
 needs proof. What is certified is that it lies on each surface within ε,
 by its image there, at every parameter of the edge, and that along its
 whole length the two walls either cross or touch about it (C7). The
-walls' own copies of it are not compared with each other. A row that
-does neither refuses, and so does one that reaches a cone's apex.
+walls' own copies of it are not compared with each other. *Not yet* for
+an arc rim of two walls: C7 reads it off their copies, which have to be
+one row number for number
+([row](../../work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md)).
+A row that does neither refuses, and so does one that reaches a cone's
+apex.
 
 A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.
@@ -658,9 +662,15 @@ reader.
   the class reads this angle, a station's too. *Not yet*: a face's copy
   of a spline edge is certified only in the edge's own knots and weights,
   so a face that writes the edge in others has no image to be read along
-  (`work/embedsmooth/a-spline-edges-copy-in-other-knots-or-weights-is-refused-by-its-image-certificate.md`);
-  and a face whose image of the edge is no iso line of its chart is read
-  by its own normal. *Not yet*: over the whole of an arc rim two walls are
+  (`work/embedsmooth/a-spline-edges-copy-in-other-knots-or-weights-is-refused-by-its-image-certificate.md`).
+  *Not yet*: a face whose image of the edge is no iso line of its chart is
+  read by its own normal
+  (`work/embedsmooth/a-face-whose-image-of-the-edge-is-no-iso-line-is-read-by-its-own-normal.md`).
+  *Not yet*: a line or a spline edge whose face stores no certified image
+  of it has its class from the stations and the turn bound alone, so a
+  smooth join there goes unread
+  (`work/embedsmooth/a-face-that-stores-no-image-of-the-edge-has-its-smooth-join-unread.md`).
+  *Not yet*: over the whole of an arc rim two walls are
   read off their own copies of it, which have to be one row number for
   number
   (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
@@ -695,6 +705,10 @@ reader.
   means: the lean is the dihedral's sine at its arm, and orders one and
   two are read. A stretch within the band that lies between the ends is
   refused as mixed.
+  What of the edge is decided to lie within ε of an end, measured along
+  the edge from that end, is the vertex's: a wall's breakpoint there cuts
+  off nothing that is read, and a lean that lasts no farther than that
+  counts neither for the crease nor against it.
 - **Where the sine itself closes at an end, the faces close at the
   vertex**, flat or folded. A fold is the vertex's tie, read at the
   vertex ([topology.tiers]). Where only the sine's arm closes, as on a

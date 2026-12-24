@@ -4,8 +4,9 @@ kind: issue
 title: An arc rim of two spline walls is read off the walls' own copies of it, which have to be one row number for number
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P2
 cost: M
+refs: [an-enclosure-carrier-holds-point-weights-and-knots]
 ---
 
 C7 (`crates/geom-brep/README.md`) compares each face with the edge and never with the other face's copy of it. Along a line or a spline edge the whole-edge reader does (`net_cover` in `crates/geom-brep/src/contact.rs`). Along an arc rim it does not yet: `rim_cover` reads the row the two charts hold, and gives no class where their numbers differ (`Posed::same_row`). Against a plane (`rim_plane_cover`) no two copies are compared, but the row read is the wall's and not the edge's.
@@ -23,6 +24,8 @@ C7 (`crates/geom-brep/README.md`) compares each face with the edge and never wit
 Main reads the same, line for line (run on `58978b56f8`, 2026-12-24), so the edge rule neither made this nor cures it.
 
 So a run over a box takes another route at such a rim than its witness does, which is what this rule removed for lines and splines.
+
+**No lofted document reaches it today.** A section that holds an arc has weights that are cosines, and over a box those are no single numbers, so the loft is refused before a wall exists (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`). Measured on a disc, a half disc and a corner rounded at a fixed or a boxed radius, over three sections, smooth and in slabs, at ±1e-3, 1e-5 and 1e-7: no leaf certifies, on main or beside this rule. Only lofts were tried. It comes to matter when that limit goes.
 
 **What is in the way.** The reader multiplies polynomials in one parameter. A line's or a spline's image runs along the chart at a constant rate, so the edge and the row share theirs. An arc rim's runs by its sub-arc map (`Pcurve::IsoArc`), so the edge's tangent has to be written in the row's own parameter on each sub-arc, or the row in the arc's half-angle. The sample points read an arc rim about the edge already (`EdgeOnRow`).
 

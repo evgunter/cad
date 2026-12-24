@@ -289,8 +289,10 @@ impl<T: topo::AtRestPolicy> Lofted<T, Body<T>> {
 pub enum OneWall {
     /// A wall collapses a side the junction ends on (a pinned corner).
     CollapsedSide,
-    /// An interior section's arc rim: its images are the walls'
-    /// rational-quadratic rows, which the contact reader does not read.
+    /// An interior section's arc rim, which the loft does not state as a
+    /// row of both walls, though the contact reader reads one whose two
+    /// copies are one row number for number
+    /// (`work/embedsmooth/a-shared-row-on-iso-arc-images-is-not-read-by-the-net-identity.md`).
     ArcRim,
     /// The walls cross along one stretch of the row and touch, or cross
     /// the other way, along the next

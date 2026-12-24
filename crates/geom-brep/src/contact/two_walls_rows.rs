@@ -208,16 +208,23 @@ fn drawn(rng: &mut Rng) -> ([W; 2], f64, f64) {
 /// The class the pair reads at a scalar: a crossing's sign, `Touching`, or
 /// what refuses. `None` where a wall's copy is not certified on the edge.
 fn class<T: Decide>(pair: &[W; 2], len: f64, reach: f64) -> Option<String> {
+    class_on(pair, pair.each_ref().map(W::chart::<T>), len, reach)
+}
+
+/// [`class`] of the pair on `charts`, its own or a box about them.
+fn class_on<T: Decide>(
+    pair: &[W; 2],
+    charts: [geom::NurbsSurface<T>; 2],
+    len: f64,
+    reach: f64,
+) -> Option<String> {
     let span = (0.0, len);
     let ends = (c(0.0), c(len));
     let edge: Curve3<T> = Curve3::line(
         Point3::new(c(0.0), c(OFF[0]), c(OFF[1])),
         geom_core::UnitVec3::exact_x(),
     );
-    let faces: Vec<Surface<T>> = pair
-        .iter()
-        .map(|w| Surface::Nurbs(std::sync::Arc::new(w.chart::<T>())))
-        .collect();
+    let faces = charts.map(|chart| Surface::Nurbs(std::sync::Arc::new(chart)));
     let mut held = Vec::new();
     for (w, f) in pair.iter().zip(&faces) {
         held.push(
@@ -720,4 +727,107 @@ fn a_boxs_cuts_are_its_members_on_one_record() {
         }
     }
     assert!(alike > 0, "no member keeps its box's record");
+}
+
+/// What a flat wall reads against one that climbs by `z`, on knots `ka` and
+/// `kb` of degree `p`: at `f64`, at a point box, and over a box of the
+/// climb a tenth of it wide.
+fn climb(p: usize, [ka, kb]: [&[f64]; 2], z: &dyn Fn(f64) -> f64) -> [String; 3] {
+    let pair = [flat(p, ka, 1.0, &|_| 0.0), flat(p, kb, -1.0, z)];
+    let wide = pair.each_ref().map(|w| {
+        let chart = w.chart::<Interval>();
+        let climbs = |(q, at): (&Point3<Interval>, &Point3<f64>)| {
+            let up = at.z - OFF[1];
+            let (a, b) = (OFF[1] + 0.95 * up, OFF[1] + 1.05 * up);
+            Point3::new(q.x, q.y, Interval::from_bounds(a.min(b), a.max(b)))
+        };
+        let at = w.chart::<f64>();
+        let control = chart.control().iter().zip(at.control());
+        geom::NurbsSurface::new(
+            chart.knot_values_u().clone(),
+            chart.knot_values_v().clone(),
+            control.map(climbs).collect(),
+            chart.weights().to_vec(),
+        )
+        .unwrap()
+    });
+    let held = "the images are certified";
+    [
+        class::<f64>(&pair, 1.0, 1.0).expect(held),
+        class::<Interval>(&pair, 1.0, 1.0).expect(held),
+        class_on(&pair, wide, 1.0, 1.0).expect(held),
+    ]
+}
+
+/// `knots` read from the edge's other end.
+fn from_the_end(knots: &[f64]) -> Vec<f64> {
+    knots.iter().rev().map(|x| 1.0 - x).collect()
+}
+
+/// **What lies within the band of an edge's end is its vertex's** (C7): a
+/// crease that closes at the end reads its sign with one or two breakpoints
+/// within the band of it, on one wall or on both, at either end, at degree
+/// one to three. The piece past them is then the one at the end, and read
+/// one order down. A lean the other way that lasts no farther counts for
+/// nothing. Red where the stretch before the breakpoint is read by itself:
+/// a touch beside a crossing, a turn.
+#[test]
+fn a_breakpoint_within_the_band_of_an_end_is_the_vertexs() {
+    let e = band().zero();
+    let whole: &[f64] = &[0.0, 1.0];
+    for p in 1..=3 {
+        for near in [&[0.3][..], &[0.9], &[0.3, 0.6]] {
+            let mut knots = vec![0.0];
+            knots.extend(near.iter().map(|n| n * e));
+            knots.push(1.0);
+            let back = from_the_end(&knots);
+            for slope in [0.3, 1.0] {
+                for (first, second) in [(&knots[..], &back[..]), (whole, whole)] {
+                    let got = climb(p, [first, &knots], &|x| slope * x);
+                    assert_eq!(got, ["Positive"; 3], "{p}, {near:?}, {slope}");
+                    // A box of the climb reads no zero at a span's far end
+                    // (`work/embedsmooth/a-boxed-spans-bernstein-form-is-wide-at-its-far-end.md`).
+                    let [at, point, _] = climb(p, [second, &back], &|x| slope * (1.0 - x));
+                    assert_eq!([at, point], ["Positive"; 2], "{p}, {near:?}, {slope}");
+                }
+            }
+        }
+        for at in [0.5, 0.9] {
+            let knots = [0.0, at * e, 1.0];
+            let [f, point, _] = climb(p, [whole, &knots], &|x| if x == 0.0 { -0.7 } else { 0.7 });
+            assert_eq!([f, point], ["Positive"; 2], "{p}, {at}");
+        }
+    }
+}
+
+/// **And nothing farther is**: a breakpoint in band of the end, or a run of
+/// them each within the band of the next and longer than it end to end,
+/// leaves the edge unread; and a sign that changes past the band is a turn.
+#[test]
+fn a_breakpoint_past_the_band_of_an_end_is_read() {
+    let e = band().zero();
+    let whole: &[f64] = &[0.0, 1.0];
+    for p in 1..=3 {
+        for near in [&[1.5][..], &[5.0], &[0.6, 1.2], &[0.6, 1.2, 1.8]] {
+            let mut knots = vec![0.0];
+            knots.extend(near.iter().map(|n| n * e));
+            knots.push(1.0);
+            let got = climb(p, [whole, &knots], &|x| x);
+            let open = format!("Err {:?}", Some(ContactRead::RowOrder.erased()));
+            assert_eq!(got, [open.as_str(); 3], "{p}, {near:?}");
+        }
+        for at in [11.0, 20.0] {
+            let knots = [0.0, at * e, 1.0];
+            assert_eq!(
+                climb(p, [whole, &knots], &|x| x)[0],
+                "Positive",
+                "{p}, {at}"
+            );
+            let turn = |x: f64| if x < 0.4 * at * e { -0.7 } else { 0.7 };
+            for pair in [[whole, &knots], [&knots, &knots]] {
+                let [f, point, _] = climb(p, pair, &turn);
+                assert_eq!([f, point], ["Mixed"; 2], "{p}, {at}");
+            }
+        }
+    }
 }

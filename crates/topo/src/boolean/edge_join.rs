@@ -4305,6 +4305,29 @@ mod spline_face {
         }
     }
 
+    /// **The class at the vertex is the angle about the edge** (C7): the top
+    /// is a plane that leans along the edge, off it by 0.9 of the band at
+    /// its ends, and the wall leaves the edge flat, tangent to the top about
+    /// it. So the vertex stays, as under a level top. Red (undecided) where
+    /// the plane's own normal is read, whose lean along the edge is no angle
+    /// between the faces.
+    #[test]
+    fn a_plane_that_leans_along_the_edge_turns_no_vertex() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let flat = || wall(PLAIN, &[Vec3::new(0.0, 1.0, 0.0); 3], &[1.0; 3]);
+        for lean in [0.0, 1.8 * band.zero()] {
+            let top = Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.5, 0.0, 1.0),
+                    Vec3::new(-lean, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, lean),
+                ),
+            };
+            let split = split_beside(flat(), Some(top));
+            assert_eq!(says(&split), Says::Stays, "{lean:e}");
+        }
+    }
+
     /// The wall is folded by `angle` across a knot line, of multiplicity its
     /// degree, that ends at the vertex. The two edges are one line, so both
     /// sides' normals agree at the vertex itself and part below it: the

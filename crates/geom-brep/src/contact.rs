@@ -1860,8 +1860,9 @@ pub(crate) fn decide_cover<T: Decide>(
                         matches!(*got, PieceRead::Closing(e, EndRead { closes: true, .. }) if e == end)
                     })
                 };
-                // Kept of a cover between analytic faces alone, the only
-                // ones whose closes a reader asks.
+                // Kept of a cover between analytic faces alone: an arc rim's
+                // is read off its walls' rows, which may run against the
+                // edge, and no reader asks the closes of any other.
                 let closes = faces.map(|_| CreaseCloses {
                     start: at(End::Start),
                     end: at(End::Finish),
@@ -2959,6 +2960,8 @@ struct Cut<T> {
     upto: T,
     open: bool,
     of: Vec<Option<(usize, usize)>>,
+    /// The end of the edge whose place it is one of ([`cuts_along`]).
+    vertex: Option<End>,
 }
 
 /// **The breakpoints of every curve read along the edge** (`curves`, each
@@ -3000,6 +3003,7 @@ fn gathered<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> Ve
             upto: t,
             open: false,
             of: vec![None; curves.len()],
+            vertex: None,
         };
         cut.of[k] = Some((j, j));
         while let Some(last) = cuts.last() {
@@ -3043,12 +3047,16 @@ fn gathered<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> Ve
 /// wider than the band.
 ///
 /// **Two breakpoints of one curve are never one cut**, so no span of a
-/// curve is passed over, however short. Where several of one curve lie
+/// curve inside the edge is passed over, however short. Where several of one curve lie
 /// together within the band ([`gathered`]), each is one cut with the
 /// other curves' of the same place in the run, counted from the run's
 /// start, or from its end where the curves end there. Where the curves have
 /// not as many each, no one breakpoint of one is another's, and the cut is
 /// open ([`stretches`]).
+///
+/// `curves` ends with the edge's own two ends. **Where such a run holds one
+/// of them, each of its cuts is marked with it** (`vertex`): the run is
+/// decided within the band end to end, so it is at the edge's vertex.
 fn cuts_along<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> Vec<Cut<T>> {
     let mut cuts = Vec::new();
     for cut in gathered(edge, curves, band) {
@@ -3074,6 +3082,12 @@ fn cuts_along<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> 
             cuts.push(Cut { open, ..cut });
             continue;
         }
+        let vertex = cut
+            .of
+            .last()
+            .copied()
+            .flatten()
+            .map(|(first, _)| if first == 0 { End::Start } else { End::Finish });
         for place in 0..most {
             let mut of = vec![None; curves.len()];
             let mut at: Option<T> = None;
@@ -3097,6 +3111,7 @@ fn cuts_along<T: Decide>(edge: &EdgeSpans<T>, curves: &[Vec<T>], band: Band) -> 
                 upto: t,
                 open: false,
                 of,
+                vertex,
             });
         }
     }
@@ -3138,8 +3153,16 @@ impl<T: Decide> Stretch<T> {
 /// a curve of one span, and a stretch that curve does not reach is off the
 /// edge. So a breakpoint within the band of an end is one place with it,
 /// and one whose length from it is in band is an open cut like any other.
-/// Every stretch inside the edge is read, however short: a wall can turn
-/// as far over a short one as over a long one.
+///
+/// **A stretch decided to lie within the band of an end is the vertex's, and
+/// is not read** (C7: an edge's ends are its vertices, and not part of it).
+/// It is measured from the end to the stretch's far side, so of several
+/// short ones in a row only those that end within the band are left out; in
+/// band the cut is open. The stretch past it is then the one at the end,
+/// where a crease that closes is read one order down ([`end_read`]). An
+/// arc rim's spans are placed by the same rule ([`spans_within`]). Every other
+/// stretch is read, however short: a wall can turn as far over a short one
+/// as over a long one.
 ///
 /// An open cut is no one place: the stretches beside it stop at its first
 /// breakpoint and start at its last, for every curve alike, and across it
@@ -3150,7 +3173,9 @@ impl<T: Decide> Stretch<T> {
 /// # Errors
 ///
 /// Where an open cut has more pairings than are read
-/// ([`ContactRead::RowPairings`]).
+/// ([`ContactRead::RowPairings`]). An edge that its two vertices leave
+/// nothing of between them has no stretch, and an empty cover is no class
+/// ([`decide_cover`]).
 fn stretches<T: Decide>(
     edge: &EdgeSpans<T>,
     rows: &[&PosedRow<T>],
@@ -3190,6 +3215,9 @@ fn stretches<T: Decide>(
         let (Some(0), Some(next)) = (at[whole], cuts.get(i + 1)) else {
             continue;
         };
+        if cut.vertex.is_some() && cut.vertex == next.vertex {
+            continue;
+        }
         let part = |(k, at): (usize, &Option<usize>)| {
             let j = (*at)?;
             let from = (!own(cut, k, j)).then(|| along(k, j, cut.upto));
@@ -3700,22 +3728,59 @@ type Wall<'a, T> = (
     &'a crate::pcurve_cache::PcurveCache<T>,
 );
 
-/// A spline face as a [`Wall`], where it has an image.
-fn wall<'a, T: Real>(
-    face: &'a Surface<T>,
-    image: Option<&'a crate::pcurve_cache::PcurveCache<T>>,
-) -> Option<Wall<'a, T>> {
-    Some((face.spline_chart()?, image?))
+/// **A face's image of the edge**, on the carrier's own parameter: its
+/// certificate, or a curve on the chart that nothing certified.
+#[derive(Clone, Copy)]
+pub(crate) enum EdgeImage<'a, T: Real> {
+    Held(&'a crate::pcurve_cache::PcurveCache<T>),
+    Derived(&'a crate::Pcurve<T>),
+}
+
+impl<'a, T: Real> EdgeImage<'a, T> {
+    fn pcurve(self) -> &'a crate::Pcurve<T> {
+        match self {
+            Self::Held(held) => held.pcurve(),
+            Self::Derived(pcurve) => pcurve,
+        }
+    }
+
+    /// Whether the face holds the edge as an arc rim of its chart.
+    fn is_arc_rim(self) -> bool {
+        matches!(self.pcurve(), crate::Pcurve::IsoArc { .. })
+    }
+}
+
+/// A spline face as a [`Wall`], where a certificate holds its image.
+fn wall<'a, T: Real>(face: &'a Surface<T>, image: Option<EdgeImage<'a, T>>) -> Option<Wall<'a, T>> {
+    match image? {
+        EdgeImage::Held(held) => Some((face.spline_chart()?, held)),
+        EdgeImage::Derived(_) => None,
+    }
+}
+
+/// [`contact_along`] of two faces whose images are all certified.
+pub(crate) fn contact_over<T: Decide>(
+    faces: [(&Surface<T>, Option<&crate::pcurve_cache::PcurveCache<T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    arms: ContactArms<T>,
+    band: Band,
+) -> Option<Result<Contact<T>, Indeterminate>> {
+    let faces = faces.map(|(face, image)| (face, image.map(EdgeImage::Held)));
+    contact_along(faces, carrier, span, arms, band)
 }
 
 /// **The contact of two faces along `carrier` over `span`, by whichever
 /// identity means the geometry admits** (module docs): two analytic faces
 /// along a line, a conic or a spline carrier, two spline faces each
 /// holding the edge as a row of its chart, or a spline face holding it as
-/// a row against a plane (`image`, the face's image on the carrier's own
-/// parameter). `None` where none reaches the edge, whatever its class:
-/// there a crease is carried by the turn bound and a tangency is not
+/// a row against a plane. `None` where none reaches the edge, whatever its
+/// class: there a crease is carried by the turn bound and a tangency is not
 /// read.
+///
+/// A straight or a spline row is read only along a certified image, which
+/// its reading stands on ([`Wall`]). An arc rim is read off the walls' own
+/// rows and stands on no certificate, so its image may be a derived one.
 ///
 /// Two means also answer `None` where they decide nothing, so the turn
 /// bound still carries what it can: a spline carrier's, and an arc row's.
@@ -3727,8 +3792,8 @@ fn wall<'a, T: Real>(
     clippy::disallowed_methods,
     reason = "reader door, dropped: a spline carrier's or an arc row's reading that is not taken leaves nothing on the record, neither an escalation nor a touch decided and not used, and the turn bound is read in its place; one that is taken is spliced whole"
 )]
-pub(crate) fn contact_over<T: Decide>(
-    faces: [(&Surface<T>, Option<&crate::pcurve_cache::PcurveCache<T>>); 2],
+pub(crate) fn contact_along<T: Decide>(
+    faces: [(&Surface<T>, Option<EdgeImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     arms: ContactArms<T>,
@@ -3738,7 +3803,7 @@ pub(crate) fn contact_over<T: Decide>(
         matches!(carrier, Curve3::Nurbs(_)) && conic_reaches([faces[0].0, faces[1].0], carrier);
     let arc = faces
         .iter()
-        .any(|&(_, image)| image.is_some_and(is_arc_rim));
+        .any(|&(_, image)| image.is_some_and(EdgeImage::is_arc_rim));
     if !(fitted || arc) {
         return identity_over(faces, carrier, span, arms, band);
     }
@@ -3758,14 +3823,9 @@ pub(crate) fn contact_over<T: Decide>(
     }
 }
 
-/// Whether a face holds the edge as an arc rim of its chart.
-fn is_arc_rim<T: Real>(held: &crate::pcurve_cache::PcurveCache<T>) -> bool {
-    matches!(held.pcurve(), crate::Pcurve::IsoArc { .. })
-}
-
-/// [`contact_over`]'s identity means, each as it decides.
+/// [`contact_along`]'s identity means, each as it decides.
 fn identity_over<T: Decide>(
-    faces: [(&Surface<T>, Option<&crate::pcurve_cache::PcurveCache<T>>); 2],
+    faces: [(&Surface<T>, Option<EdgeImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     arms: ContactArms<T>,
@@ -3789,28 +3849,28 @@ fn identity_over<T: Decide>(
     let rim = [image_plus, image_minus]
         .into_iter()
         .flatten()
-        .any(is_arc_rim);
-    let against = |wall: Wall<'_, T>, partner, plane_plus| {
+        .any(EdgeImage::is_arc_rim);
+    let along = |face: &Surface<T>, image: Option<EdgeImage<'_, T>>, partner, plane_plus| {
         if rim {
-            rim_plane_cover((wall.0, wall.1.pcurve()), partner, plane_plus, span, band)
+            let row = (face.spline_chart()?, image?.pcurve());
+            rim_plane_cover(row, partner, plane_plus, span, band)
         } else {
-            plane_cover(wall, partner, plane_plus, carrier, span, band)
+            plane_cover(wall(face, image)?, partner, plane_plus, carrier, span, band)
         }
     };
     let cover = match (plane(plus), plane(minus)) {
-        (None, Some(plane)) => against(wall(plus, image_plus)?, plane, false)?,
-        (Some(plane), None) => against(wall(minus, image_minus)?, plane, true)?,
+        (None, Some(plane)) => along(plus, image_plus, plane, false)?,
+        (Some(plane), None) => along(minus, image_minus, plane, true)?,
+        _ if rim => {
+            let rows = [
+                (plus.spline_chart()?, image_plus?.pcurve()),
+                (minus.spline_chart()?, image_minus?.pcurve()),
+            ];
+            rim_cover(rows, span, band)?
+        }
         _ => {
             let walls = [wall(plus, image_plus)?, wall(minus, image_minus)?];
-            if rim {
-                rim_cover(
-                    walls.map(|(chart, held)| (chart, held.pcurve())),
-                    span,
-                    band,
-                )?
-            } else {
-                net_cover(walls, carrier, span, band)?
-            }
+            net_cover(walls, carrier, span, band)?
         }
     };
     Some(cover.and_then(|cover| decide_cover(cover, arms, None, band)))
@@ -4154,6 +4214,73 @@ mod tests {
             ),
             "{got:?}"
         );
+    }
+
+    /// **An open cut's pairing closes no end and adds nothing to the ends'
+    /// record**: over an edge that closes at its start, a pairing that
+    /// crosses as the pieces beside it do leaves the record the closing
+    /// end's sign alone, though it is the closest crossing, and one that
+    /// crosses the other way or decides nothing leaves the edge unread, with
+    /// no verdict of the end's kept. Each at either place in the hand order.
+    /// Red if a pairing at odds is passed over beside a closing end, or an
+    /// agreeing one goes on the record.
+    #[test]
+    fn an_open_pairing_beside_a_closing_end() {
+        let arm = geom_core::Lever::curvature_radius(1.0);
+        let arms = ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        };
+        let read = |odd: f64, swapped: bool| {
+            let one = || vec![Bern::constant(1.0)];
+            let piece = |origin: u32, form: Vec<f64>, open| Piece {
+                open,
+                ..Piece::first(
+                    origin,
+                    ParamMap::Affine(1.0, f64::from(origin)),
+                    Bern(form),
+                    (one(), one()),
+                    Regular::ByConstruction,
+                )
+            };
+            let mut pairs = vec![piece(1, vec![1.0], true), piece(2, vec![odd], true)];
+            if swapped {
+                pairs = vec![piece(1, vec![odd], true), piece(2, vec![1.0], true)];
+            }
+            let mut cover = vec![piece(0, vec![0.0, 1.0], false)];
+            cover.append(&mut pairs);
+            cover.push(piece(3, vec![1.0], false));
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = decide_cover(cover, arms, None, band());
+            (got, bracket.finish())
+        };
+        for swapped in [false, true] {
+            let (got, log) = read(0.01, swapped);
+            assert!(
+                matches!(
+                    got,
+                    Ok(Contact::Crossing(Crossed {
+                        sign: NonzeroSign::Positive,
+                        ..
+                    }))
+                ),
+                "{got:?}"
+            );
+            let kept: Vec<_> = log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
+            assert_eq!(kept, [(ContactRead::EndOrder.erased(), Sign::Positive)]);
+            for odd in [-0.01, 0.0] {
+                let (got, log) = read(odd, swapped);
+                let Err(cause) = got else {
+                    panic!("{odd}: {got:?}")
+                };
+                assert_eq!(
+                    cause.predicate,
+                    Some(ContactRead::RowOrder.erased()),
+                    "{odd}"
+                );
+                assert!(log.verdicts.is_empty(), "{odd}: {log:?}");
+            }
+        }
     }
 
     /// A kind's name, a face of it, a carrier on it, and the carrier's span.
@@ -5854,6 +5981,54 @@ mod tests {
         }
     }
 
+    /// **An arc rim is read along an image that nothing certified** as along
+    /// the certified one: the walls' own rows are read, which stand on no
+    /// certificate. A cylinder wall over the wall that runs on below it is
+    /// smooth, which no other means reads, and beside the annulus a crease.
+    /// Red where a derived image is dropped before the arc rim's reader.
+    #[test]
+    fn an_arc_rim_reads_along_a_derived_image() {
+        let up = ring::<f64>((1.0, 1.0));
+        let carrier = circle(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0));
+        for (below, smooth) in [((1.0, -1.0), true), ((2.0, 0.0), false)] {
+            let other = ring::<f64>(below);
+            for certified in [true, false] {
+                let side = |s: &Surface<f64>| {
+                    let image = crate::edge_nurbs::pick_arc_rim(&carrier, (0.0, 1.0), s, band())
+                        .expect("the rim is decided")
+                        .expect("the chart holds the arc");
+                    Some(if certified {
+                        crate::SideImage::of_edge(held(s, &carrier, image))
+                    } else {
+                        crate::SideImage::derived(image)
+                    })
+                };
+                // The wall below is turned to face as the one above does.
+                let face = |surface, along| crate::SideFace {
+                    surface,
+                    sense: crate::FaceSense::of_same_sense(along),
+                };
+                let walk = crate::WedgeWalk::along_edge(
+                    face(&up, true),
+                    face(&other, !smooth),
+                    &carrier,
+                    0.0,
+                    1.0,
+                )
+                .on_charts(side(&up), side(&other))
+                .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+                let got = crate::edge_wedge_over(&walk, reach, band());
+                let reads = match got {
+                    crate::WedgeVerdict::Seam { .. } => smooth,
+                    crate::WedgeVerdict::Crease { .. } => !smooth,
+                    _ => false,
+                };
+                assert!(reads, "{below:?}, certified {certified}: {got:?}");
+            }
+        }
+    }
+
     /// **One wall of a pair along an edge**: a chart of degree 1 each way,
     /// its row's points on `knots`, `weight` the row's, and the step it
     /// takes off the row at each.
@@ -6749,10 +6924,9 @@ mod tests {
         assert!(!held(3.0));
     }
 
-    /// **Every span inside the edge is read, and one that runs on past its
-    /// end is not where the edge holds no more than the band of it**: walls
-    /// on `[0, 1, 2]`, or with a span shorter than the band at the edge's
-    /// end or in its middle, read along edges ending beside a knot, each
+    /// **Every span inside the edge is read, and one that the edge holds no
+    /// more than the band of at an end is not**: walls on `[0, 1, 2]`, or
+    /// with a span shorter than the band at the edge's end or in its middle, read along edges ending beside a knot, each
     /// stretch by its ends. A wall can climb over the shortest span. Red
     /// where a short span is passed over, or a rounding of the next one read.
     #[test]
@@ -6783,9 +6957,14 @@ mod tests {
         assert_eq!(ends([three; 2], (1.0 - 0.5 * e, 2.0)).len(), 1);
         let past = 1.0 + 20.0 * e;
         assert_eq!(ends([three; 2], (0.0, past)), [(0.0, 1.0), (1.0, past)]);
-        // Spans of half the band, whole inside the edge.
+        // A span of half the band at the edge's end is the vertex's, on one
+        // wall or on both, and whole inside the edge it is read.
         let short_last: &[f64] = &[0.0, 1.0, 1.0 + 0.5 * e];
-        assert_eq!(ends([short_last; 2], (0.0, 1.0 + 0.5 * e)).len(), 2);
+        let to = (0.0, 1.0 + 0.5 * e);
+        assert_eq!(ends([short_last; 2], to), [(0.0, 1.0)]);
+        assert_eq!(ends([short_last, &[0.0, to.1]], to), [(0.0, 1.0)]);
+        let short_first: &[f64] = &[0.0, 0.5 * e, 1.0];
+        assert_eq!(ends([short_first; 2], (0.0, 1.0)), [(0.5 * e, 1.0)]);
         let short_middle: &[f64] = &[0.0, 1.0, 1.0 + 0.5 * e, 2.0];
         assert_eq!(ends([short_middle; 2], (0.0, 2.0)).len(), 3);
         // Two walls' breakpoints within the band are one cut, and apart two.
