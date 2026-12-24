@@ -1,0 +1,20 @@
+---
+id: main-red-closure-yml-is-red-after-pr-10514-merged
+kind: issue
+title: main red: closure.yml is red after PR 10514 merged (editor-core::all a_canceled_search_leaves_no_refusal_without_its_size)
+status: open
+opened: 2026-12-24
+priority: P1
+---
+
+
+`closure.yml` went red on PR 10514 after it merged (https://github.com/evgunter/cad/actions/runs/51556401030). That
+run tests the dependent closure less the crates the PR seeds, outside
+`gate ok`, so the gate was green when the PR merged.
+
+Failing tests:
+
+- `editor-core::all a_blends_remedy_is_one_that_works::a_canceled_search_leaves_no_refusal_without_its_size`
+
+Done when: each is green on main, or pinned on a row that owns it, and
+the cause is traced to PR 10514 or to a merge beside it.
