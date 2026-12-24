@@ -1973,3 +1973,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 09:28Z **PR 10509 read and merged into the gate** (test code only: two source scans green again; compiled, clippy and 152 tests by its lane). Half 2's table and refusal log are on `embedgate/slow-set-half-2`.
 
 2026-12-24 09:29Z **The barrel stays one PR:** the region reader and the images already speak in the cover; `cell_region.rs`'s three stations don't, and a face with a ring needs the ring moved by whole laps into the outer loop's span. Code started on main. PR 10512 (its P1 row) merges on a green lint; `cell_region.rs` is also the shared-edge lane's, and the two were told.
+
+2026-12-24 09:29Z **PR 10475 HELD by its own lane:** eight `presentation_rows` turn at 1e-9, corners pinned as not read that the turned axis reads. Each is judged against the geometry before any is re-pinned; two of them guard soundness (`a_line_that_runs_back_over_the_columns_is_not_a_run`, `a_run_reads_no_wall_its_own_reach_brings_in`). 10466's reviews go on.
