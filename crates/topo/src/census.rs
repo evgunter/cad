@@ -2636,8 +2636,7 @@ fn edge_line_span<T: Real>(
     ek: crate::entity::EdgeKey,
 ) -> Option<(geom::Line<T>, (T, T))> {
     let curve = body.edge(ek)?.certified()?;
-    let (c, span) = carrier_read(body, ek, curve);
-    Some((c.as_line()?, span))
+    Some((curve.carrier().as_line()?, curve.params()))
 }
 
 /// Builds the geometry snapshot: exact planar entities for the
@@ -2680,14 +2679,13 @@ pub(crate) fn read_through<T: Decide>(
 
 /// PROBE (BF_FACES): a plane-plane edge's line, its direction the cross of
 /// its two faces' normals.
-pub(crate) fn faces_line<T: Real>(body: &Body<T>, key: EdgeKey, (a, b): (Point3<T>, Point3<T>)) -> Option<geom::Line<T>> {
+pub(crate) fn faces_line<T: Decide>(body: &Body<T>, key: EdgeKey, (a, b): (Point3<T>, Point3<T>)) -> Option<geom::Line<T>> {
     std::env::var("BF_FACES").ok()?;
     // Two planes decided to cross at a transverse curve: the description says so.
     let geom_brep::EdgeDescription::Intersection { pair, .. } = body.edge(key)?.certified()?.description() else { return None };
     let [f, g] = pair.keys();
     let n = |f| match body.get_surface(f).ok()? { geom::Surface::Plane { frame } => Some(frame.axis()), _ => None };
-    let dir = geom_core::UnitVec3::squared(n(f)?.cross(n(g)?)).turned_toward(b - a);
-    Some(geom::Line { origin: a, dir })
+    geom_brep::line_along(geom_core::UnitVec3::squared(n(f)?.cross(n(g)?)), (a, b)).map(|r| r.line)
 }
 
 /// PROBE (BF_VTX): a straight edge's span ends at its vertices.
@@ -2700,7 +2698,7 @@ pub(crate) fn at_vertices<'s, T: Decide>(span: CarrierSpan<'s, T>, body: &Body<T
 }
 
 /// PROBE (BF_FACES): an edge's carrier and span as a reader takes them.
-pub(crate) fn carrier_read<T: Real>(body: &Body<T>, key: EdgeKey, curve: &geom_brep::EdgeCurve<T>) -> (geom::Curve3<T>, (T, T)) {
+pub(crate) fn carrier_read<T: Decide>(body: &Body<T>, key: EdgeKey, curve: &geom_brep::EdgeCurve<T>) -> (geom::Curve3<T>, (T, T)) {
     let own = || (curve.carrier().clone(), curve.params());
     if curve.carrier().as_line().is_none() || std::env::var("BF_FACES").is_err() { return own(); }
     let ends = body.edge_vertices(key).and_then(|(u, v)| {

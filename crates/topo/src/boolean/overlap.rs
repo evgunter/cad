@@ -693,7 +693,10 @@ fn edge_witness<T: geom_brep::ScalarLanes>(
     let mut keep = |r: OverlapRefusal| keep_piece_refusal(kept, r);
     for cycle in loops(x)? {
         for he in cycle {
-            let (carrier, (t0, t1)) = edge_span(x.0, he)?;
+            let ekey = half_edge(x.0, he)?.edge;
+            let ecurve = x.0.edge(ekey).and_then(|e| e.certified()).ok_or(OverlapRefusal::Unread(OverlapUnread::UncertifiedEdge))?;
+            let (carrier, (t0, t1)) = crate::census::carrier_read(x.0, ekey, ecurve);
+            let carrier = &carrier;
             let span = Span::new(carrier, (t0, t1));
             let located = boundary.located(&span, band);
             if let Some(fault) = located.fault() {

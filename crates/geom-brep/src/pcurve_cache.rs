@@ -15894,7 +15894,7 @@ mod incidence {
     ) -> Result<(T, geom_core::Decided), PcurveCertifyError> {
         use geom_core::ladder::{Answering, Climb, Rung, climb};
         // any-climb: pin — a_kept_line_is_read_on_its_plane_where_it_stands
-        let read = climb(Answering::Any, reads, |(carrier, surface, span, slack)| {
+        let read = climb(Answering::Any, reads.into_iter().take(1), |(carrier, surface, span, slack)| {
             let Curve3::Line(line) = carrier else {
                 unreachable!("line_incidence: the line arm reads a line")
             };

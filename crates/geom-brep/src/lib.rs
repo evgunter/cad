@@ -176,7 +176,7 @@ pub use certify::{
     EdgeCurve, EdgeCurveSpec, EdgeDraft, EdgeLine, ForwardReading, IntersectionDraft, NurbsLane,
     NurbsLaneOf, RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage,
     StatedSpan, StraightEdge, WindingReading, WindowReader, certify_side_row, edge_line, folded_parallelism,
-    is_side_row, line_through, read_end, sample_param, schedule_param,
+    is_side_row, line_along, line_through, read_end, sample_param, schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{

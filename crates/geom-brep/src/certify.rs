@@ -5110,6 +5110,86 @@ pub fn line_through<T: Decide>(
     }
 }
 
+/// The greatest tilt between a stated direction and the chord
+/// [`line_along`] takes one for the other at: over `D` metres along the
+/// axis it moves a projection by at most `D·tilt²/2`, one unit of roundoff
+/// of `D` ([`geom_core::one_line`]'s axis contract).
+const DIRECTION_TILT: f64 = 1.0 / 67_108_864.0;
+
+/// **The line from `a` along `dir`, where it joins `a` and `b`**, the two
+/// vertices of a straight edge whose direction is known without them (its
+/// two planes'). `None` where it does not, and the chord is the line.
+///
+/// A chord's direction is worth its ends' rounding over its length, and over
+/// a box the box's width over it, so a direction that no vertex moves is the
+/// better one where both pass.
+///
+/// **The question is one length**, `|(b − a) × dir|`, how far the line from
+/// the first vertex misses the second (`edge_line_at_vertices`, a choice,
+/// ledger row F63). It is asked against the rounding of the two vertices'
+/// coordinates at `|a| + |b|` ([`geom_core::rounding_charge`]) and against
+/// [`DIRECTION_TILT`] of the length.
+///
+/// **Why rounding, and not a share of the band's zero.** The pick is off the
+/// record, which is sound only while its two lines are one to rounding. A
+/// share of the zero would also be less than the rounding at a fine ε. The
+/// price is a body whose vertices carry the rounding of a farther place than
+/// they stand at, as one turned about a far pivot does: it is read on its
+/// chords.
+pub fn line_along<T: Decide>(
+    dir: geom_core::UnitVec3<T>,
+    (a, b): (Point3<T>, Point3<T>),
+) -> Option<StraightEdge<T>> {
+    let across = b - a;
+    let off = across.cross(dir.get()).norm();
+    let scale = (a - Point3::origin()).norm() + (b - Point3::origin()).norm();
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let bound = geom_core::rounding_charge(scale).min(across.norm() * T::from_f64(DIRECTION_TILT));
+    let pick = geom_core::k_stats::choose("edge_line_at_vertices", Margin::of(bound - off), "F60");
+    (pick == geom_core::k_stats::Pick::Positive).then(|| {
+        let dir = run_along(dir.turned_toward(across), across, bound);
+        StraightEdge {
+            line: geom::Line { origin: a, dir },
+            length: across.dot(dir.get()),
+            miss: off.min(bound),
+        }
+    })
+}
+
+/// **`dir`, read off the edge's run as well**: `across` less its part square
+/// to `dir`, over its length. The two are one unit vector for any run, so
+/// their enclosures meet, and the direction handed out is as tight as the
+/// tighter of `dir` and the chord. Two planes that open with a parameter
+/// have a cross product that moves with its own length, whose quotient an
+/// interval reads wide, where the chord of a long edge is narrow. An edge
+/// whose end slides along it has a chord as wide as the box over its length,
+/// where `dir` does not move.
+///
+/// `bound` is the most `across` stands off `dir`, for every member of a box.
+fn run_along<T: Real>(
+    dir: geom_core::UnitVec3<T>,
+    across: geom_core::Vec3<T>,
+    bound: T,
+) -> geom_core::UnitVec3<T> {
+    let d = dir.get();
+    let run = core::cell::OnceCell::new();
+    let read = |of: fn(geom_core::Vec3<T>) -> T| {
+        T::meet_readings(of(d), || {
+            of(*run.get_or_init(|| {
+                let aside = d.cross(across.cross(d));
+                let held = |x: T| x.max(T::zero() - bound).min(bound);
+                let aside = geom_core::Vec3::new(held(aside.x), held(aside.y), held(aside.z));
+                (across - aside).normalize()
+            }))
+        })
+    };
+    geom_core::UnitVec3::held(geom_core::Vec3::new(
+        read(|v| v.x),
+        read(|v| v.y),
+        read(|v| v.z),
+    ))
+}
+
 impl<T: Decide> EdgeDraft<T> {
     /// Reads the edge from its certified curve, if it has one, and else
     /// from the points of `start(he_plus)` and `end(he_plus)`.
@@ -5414,7 +5494,7 @@ pub fn read_end<T: Decide>(
     band: Band,
 ) -> Result<(T, Decided), Indeterminate> {
     use geom_core::ladder::{Answering, Climb, Rung, climb};
-    let line = carrier.as_line();
+    let line = carrier.as_line().filter(|_| false);
     // any-climb: pin — a_kept_lines_end_is_read_by_its_parts_where_its_point_is_open
     let read = climb(Answering::Any, 0..1 + usize::from(line.is_some()), |i| {
         let gap = match line.filter(|_| i == 1) {
