@@ -469,7 +469,7 @@ which is what actually moves the number.
 | edge_wedge.rs (`StationStop::escalation`, a spline face given no image of a station on its chart) | wedge_chart_image | none: the kernel holds no value, so an unreadable margin goes through `dihedral::decide_positive` (`dihedral_side::unread`), which logs it and never classifies it positive | — | OK (nothing is decided: the fold escalates at `WedgeRung::Image`, which check 4 reports as a limit of the kernel) |
 | edge_wedge.rs (`WedgeWalk::covers`, a crease every station beside a spline face agrees on, its sign carried across each span) | wedge_chart_span | `Margin::levered(max over the span's stations s of (x_s·(1 − Θ²/2) − w⊥_s·Θ) − (Δn₊ + Δn₋), arm)`: one station at an edge's end span, two between stations; `x_s` the station's `|(n̂₊ × n̂₋)·τ̂|` and `w⊥_s` the part of `n̂₊ × n̂₋` square to `τ̂`, the least and greatest over its reads, dimensionless; `Θ = κ·L` the carrier's curvature bound (1/m) times its length bound over the span (m), the angle its tangent turns, dimensionless; `Δn` how far each face's unit normal turns over the span in radians (a spline chart's shape-operator norm in 1/m times the path its image's boxes carry in m; an analytic face's `L/(ρ − ε)`), dimensionless; levered at the stations' least folded arm, metres. Unreadable where a face has no bound over the span (`dihedral_side::unread`), and for a seam or a wedge end beside a spline face, which no span carries | m | OK (decided positive through `dihedral::decide_positive`: the crease's sign carries over the span; otherwise the fold escalates at `WedgeRung::Span` with this margin, which check 4 reads as an unmarked edge with no class and no finding) |
 | contact.rs (`net_pieces`, which way an edge runs along the row of a spline wall it shares; through `dihedral::decide_nonzero`) | contact_row_way | `Σⱼ (clampⱼ(u₁) − clampⱼ(u₀)) · sⱼ` over the row's knot spans `j`: `u₀`, `u₁` the row's parameters at the edge's two ends, `clampⱼ` to the span, `sⱼ` the row's greatest speed over it (`span_speed_upper_bounds`, metres a parameter) | m | OK (a signed length, a bound from above on the length the edge runs: its sign is the way along the row; zero or in band escalates) |
-| contact.rs (`spans_within`, that the edge runs past the band along the row; through `dihedral::decide`) | contact_row_span | the same stretches summed over every span; which of the stretches at its ends are read is a choice, flag F65 | m | OK (a length no less than zero, bounded from above: positive reads the row; zero or in band escalates) |
+| contact.rs (`spans_within`, that the edge runs past the band along the row; through `dihedral::decide`) | contact_row_span | the same stretches summed over every span; which of the stretches at its ends are read is a choice, flag F66 | m | OK (a length no less than zero, bounded from above: positive reads the row; zero or in band escalates) |
 | edge_nurbs.rs (`probe_pick` through `first_within`; the label is `pick_arc_rim`'s) | pcurve_iso_arc_row_direction | the largest of the carrier's three 3-D distances from the chart's point at a candidate image's own parameter — at the edge's two ends and a quarter span in — over the four closed-form arc-rim images (two rows × two `u` directions), then the measured ones | m | OK (`Margin::of` a distance; as `pcurve_iso_line_rim`: only a decided `Zero` selects, an escalation is deferred, and the arc-rim certification follows the selection) |
 | pcurve_cache.rs (`Placement::turns`) | pcurve_chart_placement | (angle − mark)×the angle's lever through `Margin::metered` (the lever an `InfSpeed`: for the azimuth, the farthest of three sampled reaches, a floor on the span's largest azimuth rate and not on the rate everywhere, which the placement needs since every outcome of its marks is a placement of the same curve (`Levers`); the tube angle's minor radius and the latitude's sphere radius, each the exact rate), the half-period marks about the window's centre (`Period::decide`); one expression, the read's one cut being the window's (`pcurve_chart_cut_side`) | m | OK (metric door, clause (iii)) |
 | pcurve_cache.rs:1268 | pcurve_map_residual | mapped point distance | m | OK |
@@ -2840,26 +2840,6 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::choose(.., "F64")`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Row: `geom-brep`
   `one_net::rows::a_points_clearance_is_under_its_distance`.
-- **F65** (added by SECTARMS' cut beside a loft's knot)
-  `contact_row_span_kept` — `geom-brep/src/contact.rs` `kept`: whether a
-  stretch of a knot span at an end of a shared row's edge is read for
-  itself, `length − ε`, metres, the length bounded from above by the
-  row's greatest speed over the span. Below zero the stretch is left out
-  (or its span is read from the knot); anything else reads it.
-  - What keeps it off the logged doors is that **no verdict rests on the
-    choice**. A stretch that is read adds a piece whose every reading is
-    decided on the log. One left out is no longer than ε, so whatever it
-    could hide (a turn, a contact) lies within ε of the edge's end, which
-    is a vertex and is read as one.
-  - That the edge runs past the band at all is decided on the log
-    (`contact_row_span`), so no edge is left with nothing read.
-  - Logged, a plane a few ε from a loft's knot refused on the length of
-    the sliver it left, which is no fact about the solid.
-
-  **Carried as `k_stats::choose(.., "F65")`**, its tie reading the
-  stretch. Its K samples reach the sink under `contact_row_span_kept`. Not
-  a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
-
 - **F65** (added by SCALAR's planar loop reader)
   `topo/src/loop_winding/turn.rs`, four choices of the reader of a
   loop's turn, each for its sign alone: where the search for a point goes,
@@ -2880,6 +2860,26 @@ Flagged, NOT fixed here (dispositions):
   halves read. **Carried as `k_stats::choose(.., "F65")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `loop_winding::turn_rows::the_record_holds_the_turn_once`.
+
+- **F66** (added by SECTARMS' cut beside a loft's knot)
+  `contact_row_span_kept` — `geom-brep/src/contact.rs` `kept`: whether a
+  stretch of a knot span at an end of a shared row's edge is read for
+  itself, `length − ε`, metres, the length bounded from above by the
+  row's greatest speed over the span. Below zero the stretch is left out
+  (or its span is read from the knot); anything else reads it.
+  - What keeps it off the logged doors is that **no verdict rests on the
+    choice**. A stretch that is read adds a piece whose every reading is
+    decided on the log. One left out is no longer than ε, so whatever it
+    could hide (a turn, a contact) lies within ε of the edge's end, which
+    is a vertex and is read as one.
+  - That the edge runs past the band at all is decided on the log
+    (`contact_row_span`), so no edge is left with nothing read.
+  - Logged, a plane a few ε from a loft's knot refused on the length of
+    the sliver it left, which is no fact about the solid.
+
+  **Carried as `k_stats::choose(.., "F66")`**, its tie reading the
+  stretch. Its K samples reach the sink under `contact_row_span_kept`. Not
+  a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
