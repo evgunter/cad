@@ -84,3 +84,6 @@ settings of the ladder, against `[1437, 2166, 0, 4]` and
   `SymCounts { symbolic: 1598, numeric: 2637, retried: 5, frozen: 42 }`
   at each of the three ε, against the pin 1638. That is 40 theorems fewer,
   while the bracket's leaf proves more. The cause is not known.
+
+Seen again on 2026-12-24 with main's `crates/topo/src` in the tree (PR
+10591's lane): the row now reads `symbolic: 1598` against a pin of 1638.

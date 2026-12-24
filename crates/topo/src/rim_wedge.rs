@@ -1543,7 +1543,7 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 ///
 /// # Errors
 ///
-/// [`Indeterminate`] naming the predicate that could not decide.
+/// The wedge's escalation, its rung kept.
 pub(crate) fn classify_shared_rim<T: Decide>(
     plus: geom_brep::SideFace<'_, T>,
     minus: geom_brep::SideFace<'_, T>,
@@ -1552,7 +1552,7 @@ pub(crate) fn classify_shared_rim<T: Decide>(
     lane: Option<impl geom_brep::NurbsLaneOf<T>>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-) -> Result<RimRouting, Indeterminate> {
+) -> Result<RimRouting, geom_brep::WedgeEscalation> {
     let circle = rim.circle();
     let [image_plus, image_minus] = images;
     let walk = geom_brep::WedgeWalk::around_circle(plus, minus, &circle, RIM_PHASES)
@@ -1575,7 +1575,7 @@ pub(crate) fn classify_shared_rim<T: Decide>(
         {
             Ok(RimRouting::ChartUnread)
         }
-        V::InBand(escalation) => Err(escalation.diag()),
+        V::InBand(escalation) => Err(escalation),
     }
 }
 
