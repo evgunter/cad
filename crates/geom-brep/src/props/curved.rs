@@ -108,7 +108,7 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
-    /// What a cone face's closed form reads of its boundary.
+    /// What the read of a cone face reads of its boundary.
     pub enum ConeFaceRead {
         /// The apex lies inside a generator's span.
         Apex,

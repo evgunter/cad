@@ -929,18 +929,20 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             continue;
         }
         let (v0, v1) = (k, 2.0 * k);
-        let area = alpha.sin() * (v1 * v1 - v0 * v0) / 2.0;
         let (surface, edges) = wall_on::<f64>(alpha, a, ax, v0, v1);
+        let area = stored_wall_area(&surface, &edges);
+        let nominal = alpha.sin() * (v1 * v1 - v0 * v0) / 2.0;
+        let reach = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt() + 2.0 * k;
+        assert!(
+            (area - nominal).abs() <= 4.0 * f64::EPSILON * nominal * (1.0 + reach / k),
+            "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: the record holds {area:e}, not {nominal:e}"
+        );
         let got = curved_face_loops(&surface, &[&edges], geom_brep::FaceSense::ALONG, band())
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: f64 refused {e:?}")
             });
-        // The rims' stored centres round at the points' reach, and their
-        // difference is the wall's height: no half angle divides it.
-        let reach = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt() + 2.0 * k;
-        let tol = 16.0 * f64::EPSILON * area * reach / k;
         assert!(
-            (got.area - area).abs() <= tol,
+            (got.area - area).abs() <= 16.0 * f64::EPSILON * area,
             "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: area {:e} against {area:e}",
             got.area
         );
@@ -955,16 +957,37 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval refused {e:?}")
             });
-        // It encloses the area of the record, whose centres are rounded, and
-        // is no wider than its own operations' outward steps.
+        // The slack is the reference's own rounding.
+        let slack = 16.0 * f64::EPSILON * area;
         assert!(
-            got.area.lo() <= area + tol
-                && area - tol <= got.area.hi()
-                && got.area.hi() - got.area.lo() <= 4.0 * tol,
+            got.area.lo() <= area + slack
+                && area - slack <= got.area.hi()
+                && got.area.hi() - got.area.lo() <= 1e-12 * area,
             "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval area {:?} misses {area:e}",
             got.area
         );
     }
+}
+
+/// The area of the [`wall_on`] a record holds, off its two rims as stored:
+/// their centres round at the coordinates' reach, so it is not the one the
+/// wall was asked for. Each centre less the apex is of the wall's size and
+/// loses nothing, and its slant is read by height on a cone no flatter than
+/// 45° and by radius on a flatter one, as a face's is.
+fn stored_wall_area(cone: &Surface<f64>, edges: &[LoopEdge<f64>]) -> f64 {
+    let Surface::Cone { frame, half_angle } = cone else {
+        unreachable!("a wall's surface is a cone")
+    };
+    let (s, c) = half_angle.get().sin_cos();
+    let mut slants = edges.iter().filter_map(|e| match &e.carrier {
+        Curve3::Circle(rim) if s <= c => {
+            Some((rim.frame().origin() - frame.origin()).dot(frame.axis()) / c)
+        }
+        Curve3::Circle(rim) => Some(rim.radius() / s),
+        _ => None,
+    });
+    let (v0, v1) = (slants.next().unwrap(), slants.next().unwrap());
+    s * (v1 - v0) * (v1 + v0) / 2.0
 }
 
 /// **The material sign refuses what the flux lane refuses**: the gate

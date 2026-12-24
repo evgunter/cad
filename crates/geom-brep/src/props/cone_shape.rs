@@ -218,7 +218,8 @@ impl<T: Decide> Frame<T> {
     /// and its radius `gap` past the base's: by height on a cone no
     /// flatter than 45°, by radius on a flatter one. A stored edge stands
     /// off its cone by its record's rounding, so the two are two readings,
-    /// and every slant of a face is this one.
+    /// and a face is read by this one: but an ellipse's closed form, which
+    /// reads its own and at an enclosure holds this ([`ellipse_near`]).
     fn slant(&self, rise: T, gap: T) -> T {
         self.steep(rise / self.cos_a, gap / self.sin_a)
     }
@@ -436,16 +437,30 @@ fn ellipse<T: Decide>(
 /// `z` a point's height and `ρ` its distance from the axis,
 /// `G = ρ²cos²α − z²sin²α` is a trigonometric polynomial of the
 /// parameter, zero on the cone, and `Ĝ`, the sum of its coefficients'
-/// sizes, is over `|G|` and over `½|G′|`. Then
+/// sizes, is over `|G|`. With `m` how far the whole ellipse reaches below
+/// the apex's height, which only rounding makes positive, and
+/// `W = √Ĝ + 2m sin α`, the point's own offset `w = ρ − z tan α` from the
+/// cone has `|w| ≤ W/cos α` everywhere, and `K = W²` is over
+/// `|z·w|·sin α cos α` and `|ρ·w|·cos²α`: each is `|G|` over a sum of the
+/// two terms it factors into, one of which it cancels. Then
 ///
 /// - by height, `½ sin α·v²` parts from the fan's by `G/(2 sin α cos²α)`,
-///   and `½ sin α cos α·v²·cos u` by under `Ĝ/(2 sin α cos α)` in either
-///   reading;
-/// - `F⃗·e` carries besides `½∫sin u·(z dρ − ρ dz)`, which is
-///   `(½zG′ − z′G)/(ρ cos²α)` a unit of the parameter, so under
-///   `½Ĝ·Δt·(z + |z′|)/(ρ cos²α)` at the most of `z` and `z′` and the
-///   least of `ρ` over the whole ellipse. An ellipse whose own rounding
-///   reaches the apex has no such least, and reads poison.
+///   and `½ sin α cos α·v²·cos u` by at most `K/(2 sin α cos α)` for each
+///   of `F⃗·k` and `F⃗·e`, by radius for the second alone;
+/// - `F⃗·e` carries besides `½∫sin u·(z dρ − ρ dz)`, which by parts is
+///   `½[z·w·sin u] − ½∫z·w·cos u du − ∫w·sin u dz`. The first two are at
+///   most `K/(sin α cos α)` and half that a unit of turn. In the last `z`
+///   covers its range at most twice, and `|w|` is under `W/cos α` below
+///   any height `z*` and `K/(z sin α cos α)` above it, so it is at most
+///   `2W(z* − z₀)/cos α + 2K·ln(Z/z*)/(sin α cos α)`, `z₀` under the
+///   arc's least `z` and `Z` over its greatest. `z*` is `z₀`, or a small
+///   share of `Z` where that is more ([`NEAR_APEX`]).
+///
+/// None divides by the ellipse's least distance from the apex, so an arc
+/// whose carrier all but passes through it is held as tightly. The turn is
+/// the arc's where the ellipse is proved to clear the axis, since it then
+/// runs one way about it, and otherwise the whole turn that a convex curve
+/// is under from anywhere.
 fn ellipse_near<T: Decide>(
     frame: &Frame<T>,
     face: &ConeFace<'_, T>,
@@ -496,16 +511,39 @@ fn ellipse_near<T: Decide>(
         + ((aa - bb) * half).abs()
         + off(a, b).abs();
     let (up, swing) = (c.1, (a.1.powi(2) + b.1.powi(2)).sqrt());
-    let least = (((up - swing).max(T::zero()) * sin_a).powi(2) - gap).sqrt() / cos_a;
-    let turned = gap * du.abs() / (sin_a * cos_a);
-    let area_left = frame.steep(turned * half / cos_a, T::zero());
-    let bend_left = frame.steep(turned, turned * half)
-        + gap * half * span * (up + swing + swing) / (least * cos_a.powi(2));
+    let (low, most) = (up - swing, up + swing);
+    let below = (-low).max(T::zero());
+    let root = gap.sqrt();
+    let off_cone = root + two * below * sin_a;
+    let part = off_cone.powi(2) / (sin_a * cos_a);
+    let turn = (low * sin_a - root).select_le_zero(two * T::pi(), du.abs());
+    // `z₀` off the ends of equal pieces of the arc, between which `z` falls
+    // by at most its bow's; `z*`; and `ln(Z/z*)`.
+    let step = span / T::integer(PIECES);
+    let ends = (0..=PIECES)
+        .map(|i| (edge.t0 + step * T::integer(i)).sin_cos())
+        .map(|(sin, cos)| up + a.1 * cos + b.1 * sin)
+        .fold(most, T::min);
+    let low = low.max(ends - swing * step.powi(2) * T::from_f64(0.125));
+    let split = low.max(most * T::from_f64(NEAR_APEX));
+    let log = ((most - split) / split).min(T::from_f64(NEAR_APEX_LOG));
+    let area_left = frame.steep(part * turn * half / cos_a, T::zero());
+    let bend_left = frame.steep(part * turn, part * turn * half)
+        + part * (T::one() + turn * half + two * log)
+        + two * off_cone * (split - low) / cos_a;
     (
         (along - half_square * du) / sin_a + area_left.left_out(),
         (along - half_square * less) * cos_a / sin_a + fan.dot(frame.e) + bend_left.left_out(),
     )
 }
+
+/// The least share of an ellipse's greatest height that [`ellipse_near`]
+/// splits its heights at: `2⁻²⁶`: a root of the unit roundoff, where the
+/// two parts of its bound are of one size.
+const NEAR_APEX: f64 = 1.490_116_119_384_765_6e-8;
+
+/// Over `ln(1/`[`NEAR_APEX`]`)`, `18.02…`.
+const NEAR_APEX_LOG: f64 = 18.1;
 
 /// What the quadrature reads of an ellipse arc, in its stored sense.
 struct Far<T> {

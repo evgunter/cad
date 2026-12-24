@@ -376,9 +376,9 @@ pub(super) fn pick<T: Real>(by: T, le: Vec3<T>, gt: Vec3<T>) -> Vec3<T> {
     )
 }
 
-/// **`Δu − Δsin u` of an edge**, `u` its azimuth about the unit `k` from the direction `e` (any length), off
-/// its traversal ends' offsets `from` and `to` from a point of the axis
-/// and its turn `du`: `g(u₁) − g(u₀)`, `g(t) = t − sin t`
+/// **`Δu − Δsin u` of an edge**, `u` its azimuth about the unit `k` from
+/// the direction `e` (any length), off its traversal ends' offsets `from`
+/// and `to` from a point of the axis and its turn `du`: `g(u₁) − g(u₀)`, `g(t) = t − sin t`
 /// ([`Real::less_sin`]), where both ends stand on `e`'s side of the axis
 /// and it turns under a half, so that a thin face's cube of the turn is
 /// no cancellation; elsewhere as written, `sin u` read off the ends'
