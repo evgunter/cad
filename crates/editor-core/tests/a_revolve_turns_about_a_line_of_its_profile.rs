@@ -686,3 +686,48 @@ fn a_moved_axis_numbers_are_the_revolves_slots() {
     );
     assert_eq!(doc.slots(turned), [SlotId::RevolveAngle]);
 }
+
+/// **An edit of what the line reads builds the revolve again over a
+/// prior evaluation**: a slide of a moved axis, and the piece of another
+/// profile a line runs along, neither of them a number or an operand of
+/// the revolve's own. Red where a reuse key leaves either out.
+#[test]
+fn an_edit_of_the_line_alone_builds_again_over_a_prior_run() {
+    let again = |doc: &ProfileDoc, prior: &Evaluation<f64>| {
+        let opts = EvalOptions::default();
+        evaluate::<f64>(doc, Some(prior), &CancelToken::new(), &opts, Tol::witness())
+    };
+    let least = |ev: &Evaluation<f64>, node| cylinder_radii(ev, node)[0];
+
+    let [(doc, turned), _] = washers();
+    let prior = eval(&doc);
+    assert!((least(&prior, turned) - 1.0).abs() < 1e-12);
+    let (doc, _) = step(
+        doc,
+        DocEdit::SetParam {
+            node: turned,
+            slot: SlotId::AxisLine(LineMove::SlideX),
+            value: SlotValue::Formula(len(0.5)),
+            fresh: Vec::new(),
+        },
+    );
+    assert!((least(&again(&doc, &prior), turned) - 1.5).abs() < 1e-12);
+
+    let (doc, f) = frame(empty());
+    let (doc, square) = insert(doc, drawn(off_square(), Some(f)));
+    let (doc, other) = insert(doc, drawn(on_y(), Some(f)));
+    let side = leg(&doc, other, 1);
+    let (doc, turned) = insert(doc, revolve(square, Pose2Def::along(side), full_turn()));
+    let prior = eval(&doc);
+    assert!((least(&prior, turned) - 2.0).abs() < 1e-12);
+    // The other profile's leg up the y axis, moved to x = 1.
+    let moved = vec![
+        ProgramStep::At(len2([1.0, 0.0])),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]))),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    let kept = steps_of(&doc, other).into_iter().map(Some).collect();
+    let (doc, _) = step(doc, redrawn(other, moved, kept));
+    assert!((least(&again(&doc, &prior), turned) - 1.0).abs() < 1e-12);
+}

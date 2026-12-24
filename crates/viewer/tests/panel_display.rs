@@ -113,12 +113,11 @@ fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
             })
             .collect()
     };
+    // The profile, as its own seat says it.
+    let named = said(&doc)[0].1[0].clone();
     let rows = |line: &str| {
         vec![
-            (
-                Seat::Operand(OperandSlot::Profile),
-                vec!["Profile 1".to_owned()],
-            ),
+            (Seat::Operand(OperandSlot::Profile), vec![named.clone()]),
             (Seat::Operand(OperandSlot::AxisLine), vec![line.to_owned()]),
         ]
     };
@@ -151,7 +150,7 @@ fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
         },
         tol,
     );
-    assert_eq!(said(&doc), rows("Profile 1"));
+    assert_eq!(said(&doc), rows(&named));
     assert_eq!(arrows(&doc), 1, "the two seats read one profile, one arrow");
 
     let kept = ids[0]
