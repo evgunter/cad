@@ -748,6 +748,10 @@ mod tests {
         let work = |step: usize| {
             if step < 4 {
                 met.wait();
+                // The narrowest is the last, and its seat the next to choose.
+                if rayon::current_num_threads() == 1 {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
             }
             widths
                 .lock()
