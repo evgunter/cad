@@ -53,7 +53,7 @@ use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use geom::cover::Cover;
-use geom::{Curve3, Surface};
+use geom::{Conic, Curve3, Surface};
 use geom_brep::{ExtentBall, ReachBounds, ReadAbove};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
 use slotmap::SecondaryMap;
@@ -634,14 +634,19 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// the rest of the sphere, a tilted cut), from below; `None` for any
     /// other face, which is not raised.
     ///
-    /// **When the boundary is the whole curve.** The face has one loop, it
-    /// uses each edge of it once, and past every one of those edges lies one
-    /// and the same other surface. So the loop is a closed curve in the two
-    /// surfaces' meet. Of a plane and a cylinder, a cone or a sphere, where
-    /// the edge is an arc of a circle or an ellipse, that meet is the one
-    /// conic, so the loop is all of it, however many arcs it is cut into.
-    /// The body states each of these, so it is read alike at every scalar
-    /// and nothing is compared. An edge on a line or a spline is not raised.
+    /// **When the boundary is the whole curve.** The face has one loop and
+    /// uses each edge of it once, and this edge is an arc of a circle or an
+    /// ellipse. The loop is all of that conic, however many arcs it is cut
+    /// into, in either of two cases:
+    ///
+    /// - every edge states that one conic ([`stated_as_one`]), so the loop is
+    ///   a closed curve on it, whatever the surfaces are;
+    /// - past every edge lies one and the same other surface, and the two are
+    ///   a plane and a cylinder, a cone or a sphere, whose meet is one conic
+    ///   and holds the loop. A plane and a torus may meet in two circles that
+    ///   cross, whose arcs bound a lens, so they are read by the first case.
+    ///
+    /// An edge on a line or a spline is not raised.
     ///
     /// **How far it then runs.** The conic links the line through its centre
     /// square to its plane once, so every surface it bounds meets that line,
@@ -655,10 +660,12 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
     /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
     fn spanned_run(&self, face: FaceKey) -> Option<Lever<T>> {
         let body = self.reader.body;
+        let own_conic = self.carrier.conic()?;
         let kind = |key| body.get_surface(key).ok().map(|s| s.kind());
         let own = body.get_face(face)?.surface;
         let mut loops = 0;
         let mut seen = std::collections::BTreeSet::new();
+        let (mut stated_one, mut across_one) = (true, true);
         let mut across = None;
         for (_, members, _) in body.proven_face(face).boundary_by_loop() {
             loops += 1;
@@ -671,22 +678,29 @@ impl<'w, 'a, 'c, T: Decide> EdgeReach<'w, 'a, 'c, T> {
                 if !seen.insert(edge.key()) {
                     return None;
                 }
+                stated_one &= edge.certified().is_some_and(|curve| {
+                    let conic = curve.carrier().conic();
+                    conic.is_some_and(|conic| stated_as_one(own_conic, conic))
+                });
                 let [a, b] = edge_faces(body, edge.key());
                 let other = body.get_face(if a == face { b } else { a })?.surface;
-                if *across.get_or_insert(other) != other {
-                    return None;
-                }
+                across_one &= *across.get_or_insert(other) == other;
             }
         }
-        let across = across.filter(|&key| loops == 1 && key != own)?;
+        let across = across.filter(|_| loops == 1)?;
+        if stated_one {
+            return oval_run(self.carrier);
+        }
+        if !across_one || across == own {
+            return None;
+        }
         use geom::SurfaceKind as K;
         let quadric = |k| matches!(k, K::Cylinder | K::Cone | K::Sphere);
         let one_conic = match (kind(own)?, kind(across)?) {
             (K::Plane, k) | (k, K::Plane) => quadric(k),
             _ => false,
         };
-        let on_a_conic = matches!(self.carrier, Curve3::Circle(_) | Curve3::Ellipse(_));
-        (one_conic && on_a_conic).then(|| oval_run(self.carrier))?
+        one_conic.then(|| oval_run(self.carrier))?
     }
 
     /// Each face's run from the edge's carrier
@@ -1016,6 +1030,22 @@ fn oval_run<T: Decide>(carrier: &Curve3<T>) -> Option<Lever<T>> {
         return Some(geom_brep::face_run_lever(circle.radius()));
     }
     geom_brep::oval_clearance(carrier, geom_brep::centre_line(carrier)?)
+}
+
+/// **Whether two conics are stated as one locus**, either's seam a half turn
+/// on or run back ([`Conic::restates_by`]), each number the same real as the
+/// other's: one point at a scalar that holds one, or one expression. Two
+/// enclosures wider than a point that carry no expression are not read as
+/// one.
+fn stated_as_one<T: Decide>(a: &dyn Conic<T>, b: &dyn Conic<T>) -> bool {
+    a.restates_by(b, &|x, y| {
+        let point = x.point_value();
+        (point.is_some() && point == y.point_value())
+            || (x - y)
+                .expression()
+                .and_then(geom_core::Expression::proves_zero)
+                .is_some()
+    })
 }
 
 /// The fixed vector of [`RimPieces::crosses_oddly`]'s half-plane.

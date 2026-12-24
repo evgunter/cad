@@ -20,7 +20,7 @@ crates/geom-brep/src/curve_pair/pose.rs 2
 crates/geom-brep/src/curve_pair/span.rs 4
 crates/geom-brep/src/edge_nurbs.rs 2
 crates/geom-brep/src/edge_wedge.rs 2
-crates/geom-brep/src/extent.rs 1
+crates/geom-brep/src/extent.rs 2
 crates/geom-brep/src/extent/near_run.rs 6
 crates/geom-brep/src/implicit.rs 1
 crates/geom-brep/src/locus.rs 5
@@ -31,7 +31,7 @@ crates/geom-brep/src/pair_section.rs 1
 crates/geom-brep/src/pair_section/gap.rs 3
 crates/geom-brep/src/pair_section/spline_implicit/sides.rs 1
 crates/geom-brep/src/pair_section/winds.rs 2
-crates/geom-brep/src/parting.rs 2
+crates/geom-brep/src/parting.rs 4
 crates/geom-brep/src/pcurve_cache.rs 7
 crates/geom-brep/src/pcurve_cache/closed_bound.rs 2
 crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz.rs 1
