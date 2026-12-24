@@ -450,3 +450,21 @@ To check before it is built:
 - a margin that is zero by structure straddles at every width and would never
   settle (a meeting exactly at an extreme under `RootSide`);
 - what it costs, in leaves, a box whose member takes the longer road as well.
+
+## The tilted cut with a pocket is red again on main (2026-12-24)
+
+`a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip::the_leaves_that_differ_are_parted_and_none_is_a_flip`
+fails on main `e9cd8c59b6` at the default ε, door shut:
+certified/parted/budget reads 18/31/15 where the row pins 18/33/13. The
+receipt is as pinned (18 certified, 46 refused, 63 splits), no leaf is a
+flip and the box is not contained. So two leaves that parted at the glue
+query (`bool_glue_pairs`) are refused for the budget instead, undecided at
+the pocket's subtract (node 96). The row's doc expects leaves to go back
+to the budget when this row closes, and it has not closed, so the pin is
+left as it is.
+
+The pin came with PR 9850 (`b524708597`, 2026-12-23). Which merge since
+then moved the two leaves is not found, and neither is which two they are.
+
+    cargo nextest run -p editor-core --ignore-default-filter \
+      -E 'test(the_leaves_that_differ_are_parted_and_none_is_a_flip)'
