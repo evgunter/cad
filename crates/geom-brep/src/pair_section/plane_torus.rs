@@ -32,7 +32,9 @@
 //! circles about its axis. A plane square to the axis on the tube's top
 //! or bottom is tangent along the circle there, which the component
 //! carries as the tangency's locus ([`ClassCarrier::Tangent`]), the cap
-//! row `SectionPoseRead::PlaneTorusCap` its decided tangency; past it the plane misses.
+//! row `SectionPoseRead::PlaneTorusCap` its decided tangency, both only
+//! where the operation's region is not decided clear of the circle; past
+//! it the plane misses.
 //!
 //! **A tilted pose**: the rows count the loops (the section certificate's `PlaneCut`, read
 //! on this pose): a plane cutting both tube circles of the meridian
@@ -488,10 +490,15 @@ fn meridian_of<T: Decide>(pose: &PlaneTorusPose<T>) -> Option<PlaneTorusMeridian
 }
 
 /// **The plane × torus section over its decided pose** (module docs, the
-/// section).
+/// section). The cap's tangent circle is listed, and its tangency stands
+/// among the verdicts, only where `region` is not decided clear of it
+/// ([`super::locus_listed`], [`PairSection::decided`]).
 pub(super) fn plane_torus<T: Decide>(
     pose: PlaneTorusPose<T>,
+    region: Option<ExtentBall<T>>,
+    band: Band,
 ) -> Result<PairSection<T>, SectionError> {
+    let mut listed = true;
     let torus_first = !pose.plane_first;
     let order = |torus: bool| {
         if torus_first {
@@ -525,7 +532,12 @@ pub(super) fn plane_torus<T: Decide>(
                 | PlaneTorusSection::ConcentricCircles { c1, c2 }
                 | PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => vec![ring(c1), ring(c2)],
                 PlaneTorusSection::TangentCircle(c) => {
-                    vec![closed(ClassCarrier::Tangent(c.clone()))]
+                    listed =
+                        super::locus_listed(region, super::cylinders::closed_form_ball(c), band);
+                    listed
+                        .then(|| closed(ClassCarrier::Tangent(c.clone())))
+                        .into_iter()
+                        .collect()
                 }
                 PlaneTorusSection::Empty => Vec::new(),
             })
@@ -551,7 +563,9 @@ pub(super) fn plane_torus<T: Decide>(
     };
     Ok(PairSection {
         lever: crate::uniform_curvature_arm(&pose.torus),
-        decided: pose.tangency().into_iter().collect(),
+        decided: super::where_reached(pose.tangency(), listed)
+            .into_iter()
+            .collect(),
         pose: PairPose::PlaneTorus(pose),
         components,
         nodes: Vec::new(),

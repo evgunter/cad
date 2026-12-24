@@ -562,20 +562,27 @@ pub(super) fn tangent_component<T: Real>(
 }
 
 /// The tangent loop of a coaxial pose the arm reads `Zero`, carrying the
-/// parallel the pose certifies ([`ClassCarrier::Tangent`]).
-fn tangent_parallel_component<T: Real>(
+/// parallel the pose certifies ([`ClassCarrier::Tangent`]), where it is
+/// listed: `None` where `region` is decided clear of the parallel
+/// ([`super::locus_listed`]), which takes its tangency with it
+/// ([`super::where_reached`]).
+fn tangent_parallel_component<T: Decide>(
     parallel: Option<Curve3<T>>,
     winds: [bool; 2],
-) -> SectionComponent<T> {
+    region: Option<ExtentBall<T>>,
+    band: Band,
+) -> Option<SectionComponent<T>> {
     let parallel = parallel.unwrap_or_else(|| {
         unreachable!("a coaxial pose whose tube or wall row reads Zero names its tangent parallel")
     });
-    SectionComponent::closed_form(
-        ComponentShape::Loop,
-        winds,
-        None,
-        ClassCarrier::Tangent(parallel),
-    )
+    super::locus_listed(region, super::cylinders::closed_form_ball(&parallel), band).then(|| {
+        SectionComponent::closed_form(
+            ComponentShape::Loop,
+            winds,
+            None,
+            ClassCarrier::Tangent(parallel),
+        )
+    })
 }
 
 /// An arm's loops, listed in (torus, partner) order, in the order asked.
@@ -855,14 +862,19 @@ pub(crate) fn coaxial_tube_cut<T: Real>(big_r: T, r: T, radius: T, h: T) -> (T, 
     (d, (d + r - radius).min(radius - (d - r).abs()))
 }
 
-/// The sphere × torus section over its decided pose.
+/// The sphere × torus section over its decided pose: a coaxial pose's
+/// tangent parallel is listed, and its tangency stands among the
+/// verdicts, only where `region` is not decided clear of it
+/// ([`tangent_parallel_component`]).
 pub(super) fn sphere_torus<T: Decide>(
     pose: SphereTorusPose<T>,
+    region: Option<ExtentBall<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     let ring = pose.ring;
     let torus_first = !pose.sphere_first;
     let mut decided = Vec::new();
+    let mut listed = true;
     let components = match pose.stance {
         StStance::Coaxial { coaxial, tube } => {
             decided.push(ZeroVerdict {
@@ -875,7 +887,12 @@ pub(super) fn sphere_torus<T: Decide>(
                     let ca = (pose.center - ring.center).dot(ring.axis.get());
                     crossing_parallels(ring, (T::zero(), ca, pose.radius), winds)?
                 }
-                Sign::Zero => vec![tangent_parallel_component(pose.tangent_parallel()?, winds)],
+                Sign::Zero => {
+                    let tangent =
+                        tangent_parallel_component(pose.tangent_parallel()?, winds, region, band);
+                    listed = tangent.is_some();
+                    tangent.into_iter().collect()
+                }
                 Sign::Negative => Vec::new(),
             }
         }
@@ -913,7 +930,7 @@ pub(super) fn sphere_torus<T: Decide>(
             }
         }
     };
-    decided.extend(pose.tangency());
+    decided.extend(super::where_reached(pose.tangency(), listed));
     Ok(PairSection {
         lever: crate::uniform_curvature_arm(&pose.torus),
         pose: PairPose::SphereTorus(pose),
@@ -1113,15 +1130,20 @@ impl<T: Decide> CylinderTorusPose<T> {
     }
 }
 
-/// The cylinder × torus section over its decided pose.
+/// The cylinder × torus section over its decided pose: a coaxial pose's
+/// tangent parallel is listed, and its tangency stands among the
+/// verdicts, only where `region` is not decided clear of it
+/// ([`tangent_parallel_component`]).
 pub(super) fn cylinder_torus<T: Decide>(
     pose: CylinderTorusPose<T>,
+    region: Option<ExtentBall<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     let ring = pose.ring;
     let torus_first = !pose.cylinder_first;
     let (axis, radii, rc) = (ring.frame().axis_line(), ring.radii(), pose.radius);
     let mut decided = Vec::new();
+    let mut listed = true;
     let tangent = |touch| {
         Components::Counted(vec![tangent_component(
             touch,
@@ -1153,10 +1175,12 @@ pub(super) fn cylinder_torus<T: Decide>(
                             .collect(),
                     )
                 }
-                Sign::Zero => Components::Counted(vec![tangent_parallel_component(
-                    pose.tangent_parallel(),
-                    winds,
-                )]),
+                Sign::Zero => {
+                    let tangent =
+                        tangent_parallel_component(pose.tangent_parallel(), winds, region, band);
+                    listed = tangent.is_some();
+                    Components::Counted(tangent.into_iter().collect())
+                }
                 Sign::Negative => Components::Counted(Vec::new()),
             }
         }
@@ -1196,7 +1220,7 @@ pub(super) fn cylinder_torus<T: Decide>(
         (CtStance::Square(_) | CtStance::General, TorusGap::Tangent { .. }) => tangent(None),
         (CtStance::General, TorusGap::Transverse) => Components::Marched,
     };
-    decided.extend(pose.tangency());
+    decided.extend(super::where_reached(pose.tangency(), listed));
     Ok(PairSection {
         lever: crate::uniform_curvature_arm(&pose.torus),
         pose: PairPose::CylinderTorus(pose),
