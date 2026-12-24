@@ -1228,7 +1228,7 @@ fn cut_loop<T: Real>(lp: &ValidatedLoop<T>, round: &Round<T>) -> Vec<RimPiece<T>
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::{MatchError, Rim, Round, StrutEnd, Walk, rounds};
 
@@ -1355,6 +1355,117 @@ mod tests {
         assert_eq!(
             (0..3).map(|k| whole.rim(k)).collect::<Vec<_>>(),
             [Rim::Point(v(0)), side(0, v(0), v(0)), Rim::Point(v(0))]
+        );
+    }
+
+    /// **The order found is the one that fits, against every order tried.**
+    /// Random struts over two to four sections of one to four points, the
+    /// answer compared with a count of every order of the struts under every
+    /// way round the sections: a section's places start in its first round,
+    /// never fall, step by one at most, and close one whole round on.
+    #[test]
+    fn the_order_found_is_the_one_that_fits_of_all_of_them() {
+        fn permutations(n: usize) -> Vec<Vec<usize>> {
+            if n == 0 {
+                return vec![Vec::new()];
+            }
+            permutations(n - 1)
+                .into_iter()
+                .flat_map(|p| {
+                    (0..n).map(move |at| {
+                        let mut p = p.clone();
+                        p.insert(at, n - 1);
+                        p
+                    })
+                })
+                .collect()
+        }
+        // The ways section `at` (strut to point, of `points`) is walked in
+        // `order`: one, or as many as struts where it is one point.
+        let ways = |order: &[usize], at: &[usize], points: usize| -> usize {
+            let n = order.len();
+            if points == 1 {
+                return n;
+            }
+            let steps: Vec<usize> = (0..n)
+                .map(|k| (at[order[(k + 1) % n]] + points - at[order[k]]) % points)
+                .collect();
+            usize::from(steps.iter().all(|&s| s <= 1) && steps.iter().sum::<usize>() == points)
+        };
+        let mut rng = test_utils::fuzz::start("strut::orders");
+        let mut seen = [0usize; 3];
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let struts = 1 + rng.below(6);
+            let sections: Vec<(usize, Vec<usize>)> = (0..2 + rng.below(3))
+                .map(|_| {
+                    let points = 1 + rng.below(struts.min(4));
+                    // A walk of the struts, shuffled a little.
+                    let mut at: Vec<usize> = (0..struts).map(|k| k * points / struts).collect();
+                    at.rotate_left(rng.below(struts));
+                    if rng.below(4) == 0 {
+                        at.swap(rng.below(struts), rng.below(struts));
+                    }
+                    (points, at)
+                })
+                .collect();
+            let alike =
+                (0..struts).any(|a| (0..a).any(|b| sections.iter().all(|(_, at)| at[a] == at[b])));
+            // Cyclic orders: strut 0 first.
+            let fits: Vec<(Vec<usize>, usize)> = permutations(struts - 1)
+                .into_iter()
+                .map(|p| {
+                    core::iter::once(0)
+                        .chain(p.into_iter().map(|k| k + 1))
+                        .collect()
+                })
+                .map(|order: Vec<usize>| {
+                    let ways = sections
+                        .iter()
+                        .map(|(n, at)| ways(&order, at, *n))
+                        .product();
+                    (order, ways)
+                })
+                .filter(|&(_, ways)| ways > 0)
+                .collect();
+            let count: usize = fits.iter().map(|(_, ways)| ways).sum();
+            let walks: Vec<Walk<f64>> = sections
+                .iter()
+                .map(|(points, at)| {
+                    (0..*points)
+                        .map(|p| {
+                            let here = (0..struts).filter(|&k| at[k] == p).collect();
+                            (here, StrutEnd::Vertex(p))
+                        })
+                        .collect()
+                })
+                .collect();
+            let got = rounds(&walks, 0);
+            let what = format!("{sections:?}, {count} fit — {}", test_utils::fuzz::replay());
+            match got {
+                Err(MatchError::StrutTwice { .. }) => assert!(alike, "{what}"),
+                _ if alike => panic!("two struts alike: {what}, got {got:?}"),
+                Ok((_, listed)) => {
+                    assert_eq!(count, 1, "{what}, got {listed:?}");
+                    let first = listed.iter().position(|&k| k == 0).unwrap();
+                    let mut turned = listed.clone();
+                    turned.rotate_left(first);
+                    assert_eq!(turned, fits[0].0, "{what}");
+                    seen[0] += 1;
+                }
+                Err(MatchError::WallsUndecided { .. }) => {
+                    assert!(count > 1, "{what}");
+                    seen[1] += 1;
+                }
+                Err(MatchError::StrutsCross { .. }) => {
+                    assert_eq!(count, 0, "{what}");
+                    seen[2] += 1;
+                }
+                Err(e) => panic!("{what}: {e:?}"),
+            }
+        }
+        assert!(
+            seen.iter().all(|&s| s > 50),
+            "every answer is met: {seen:?}"
         );
     }
 }
