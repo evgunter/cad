@@ -2,10 +2,11 @@
 id: the-printed-on-built-certificate-has-no-arm-for-a-built-spline
 kind: issue
 title: the printed-on-built certificate has no arm for a built spline other than the printed one's twin, a spline on an ellipse or spiric, or a line on a curve; those edges are still read at the printed carrier's ends and middle
-status: open
+status: dispatched
 opened: 2026-11-21
 priority: P0
 cost: M
+branch: exch/printed-on-built
 ---
 
 Found by EXCH unit D (`exch/adopt-by-description`, PR 7304).

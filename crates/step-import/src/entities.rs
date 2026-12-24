@@ -2426,8 +2426,7 @@ fn curved_bounds(
         return Err(
             "a face on a spline surface with more than one bound, the surface \
                     certifying as no plane, cylinder, cone, sphere or torus at ε_in: which \
-                    bound is outer is not read on a spline's chart, and the kernel measures \
-                    no ring on one",
+                    bound is outer is not read on a spline's chart",
         );
     }
     let mut slits = Vec::new();

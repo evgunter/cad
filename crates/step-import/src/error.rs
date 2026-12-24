@@ -54,46 +54,13 @@ impl fmt::Display for AdoptionCandidate {
     }
 }
 
-/// What [`StepImportError::BuildEscalated`] asks.
+/// What [`BuildQuestion::Meeting`] asks.
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
 
-/// Which reading of the build [`StepImportError::BuildEscalated`] reports.
-///
-/// **Not carried by the `pncad` façade, argued**, as [`BuiltEntity`] beside
-/// it on the same variant is not. It picks what the rendered message says
-/// was read and how the message ends, and the message is the whole of what
-/// it changes for a caller: a smaller tolerance decides either reading, and
-/// what a `Meeting` offers besides (moving the edge's surfaces) is a change
-/// to the model that the message states. The façade carries the variant (and
-/// Python its word, `build_escalated`), which is what a caller routes on.
-/// The falsifier: a caller that must act on WHICH reading escalated without
-/// reading the message (a GUI offering to edit the surfaces for a `Meeting`
-/// and only the tolerance for a `SectionExit`) — then the carry is
-/// `pncad::prelude`'s export, the façade's matchability row, and a Python
-/// attribute beside `variant`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BuildRead {
-    /// Where an edge's surfaces meet, or its ends.
-    Meeting,
-    /// Whether the march of an edge's section has left the ball it is
-    /// marched in, which ends at the edge's own ends.
-    SectionExit,
-}
-
-impl BuildRead {
-    /// What the reading asks, and how its undecided arm ends.
-    fn asks(self) -> (&'static str, SizedDecision) {
-        match self {
-            Self::Meeting => (BUILD_SUBJECT, BUILD_READING),
-            Self::SectionExit => (
-                "whether the march of the section of an edge's surfaces has gone past the \
-                 edge's own end",
-                SECTION_EXIT_READING,
-            ),
-        }
-    }
-}
+/// What [`BuildQuestion::SectionExit`] asks.
+pub(crate) const SECTION_EXIT_SUBJECT: &str = "whether the march of the section of an edge's surfaces has gone past the \
+     edge's own end";
 
 /// **Whether a section's march has left the edge's own ball, read at the
 /// run's band**. Where a march lands is its own, no size of the geometry, so
@@ -120,6 +87,65 @@ pub(crate) const BUILD_READING: SizedDecision = SizedDecision {
     side: geom_brep::recourse::RefusedSide::Lever,
     no_size: None,
 };
+
+/// What [`BuildQuestion::Tangency`] asks.
+pub(crate) const TANGENCY_SUBJECT: &str =
+    "whether an edge's surfaces, tangent at the file's precision, touch along it";
+
+/// **Whether an edge's surfaces touch along it**, read at the run's band:
+/// it passes only where they do, so no tolerance keeps a distance between
+/// them, and it ends in its lever alone ([tolerance.recourse]).
+pub(crate) const TANGENCY_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they touch along it, or clearly cross there",
+    size: "distance",
+    passes: geom_brep::recourse::SizedPass::Zero,
+    side: geom_brep::recourse::RefusedSide::Lever,
+    no_size: None,
+};
+
+/// **Which question a [`StepImportError::BuildEscalated`] could not
+/// decide**, and so how it ends.
+///
+/// **Not carried by the `pncad` façade, argued.** It picks the refusal's
+/// sentence and its ending, and that is the whole of what it changes for
+/// a caller, who routes on the variant (and Python on its word,
+/// `build_escalated`). The falsifier: a caller that offers a smaller
+/// tolerance itself, without reading the message, and so must know
+/// whether one helps — then the carry is `pncad::prelude`'s export, the
+/// façade's matchability row, and a Python attribute beside `variant`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildQuestion {
+    /// Where the surfaces meet: a smaller tolerance that calls the
+    /// reading answers it.
+    Meeting,
+    /// Whether the surfaces of an edge the file's band reads tangent
+    /// touch along it: only their touching answers it.
+    Tangency,
+    /// Whether the march of the section of the edge's surfaces has left the
+    /// ball it is marched in, which ends at the edge's own ends: only a
+    /// smaller tolerance answers it.
+    SectionExit,
+}
+
+impl BuildQuestion {
+    /// What it asks, and the decision it ends as.
+    const fn told(self) -> (&'static str, SizedDecision) {
+        match self {
+            Self::Meeting => (BUILD_SUBJECT, BUILD_READING),
+            Self::Tangency => (TANGENCY_SUBJECT, TANGENCY_READING),
+            Self::SectionExit => (SECTION_EXIT_SUBJECT, SECTION_EXIT_READING),
+        }
+    }
+
+    /// The arm its undecided reading ends as: a section's exit reads no
+    /// size, so it offers no value.
+    const fn arm(self, source: &Indeterminate) -> RefusedArm<'_> {
+        match self {
+            Self::Meeting | Self::Tangency => RefusedArm::Undecided(source),
+            Self::SectionExit => RefusedArm::SignCertain(None),
+        }
+    }
+}
 
 /// What [`StepImportError::SingularityUndecided`] asks.
 pub(crate) const SINGULARITY_SUBJECT: &str = "whether a sphere pole or cone apex, or where a meridian minted from one meets a face's \
@@ -564,8 +590,8 @@ pub enum StepImportError {
         entity: BuiltEntity,
         /// The `EDGE_CURVE` or `VERTEX_POINT` entity instance.
         id: u64,
-        /// Which reading it is.
-        read: BuildRead,
+        /// What the reading was to decide.
+        question: BuildQuestion,
         /// The escalated reading.
         source: Indeterminate,
         /// The file's ε_in, the import door the refusal is read at.
@@ -783,16 +809,12 @@ impl StepImportError {
             Self::BuildEscalated {
                 entity,
                 id,
-                read,
+                question,
                 source,
                 file,
             } => {
-                let (subject, reading) = read.asks();
-                let arm = match read {
-                    BuildRead::Meeting => RefusedArm::Undecided(source),
-                    BuildRead::SectionExit => RefusedArm::SignCertain(None),
-                };
-                let ending = door(file).map(|at| reading.recourse(arm, at));
+                let (subject, decision) = question.told();
+                let ending = door(file).map(|at| decision.recourse(question.arm(source), at));
                 write!(
                     f,
                     "step import: {entity} #{id}: {}",

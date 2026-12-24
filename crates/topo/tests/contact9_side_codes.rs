@@ -777,14 +777,14 @@ fn a_near_coincident_pair_at_a_corner_refuses_typed() {
         // the glue door did not glue; at ε = 1e-6, where the 1 mm edges
         // are a thousand bands, an edge contact in band escalates first.
         let corner = matches!(
-            &r,
-            Err(BooleanError::Escalated {
-                decision: topo::BooleanDecision::Coincidence(
+            r.as_ref().err().and_then(BooleanError::escalated),
+            Some((
+                topo::BooleanDecision::Coincidence(
                     topo::Coincide::CornerCrossing,
                     topo::DeclarationRead::Moot,
                 ),
                 diag,
-            }) if diag.predicate == Some(topo::FanRead::Parallel.erased())
+            )) if diag.predicate == Some(topo::FanRead::Parallel.erased())
                 && diag.margin.rejected_sign() == Some(geom_core::Sign::Zero)
         );
         assert!(

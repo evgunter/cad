@@ -15,7 +15,7 @@ the edge's farthest points. The sweep's cuts now stand off that boundary
 band is wide beside the edge:
 
 - the march's exit: "whether the traced branch has left the domain's slab is
-  undecided" (`BuildRead::SectionExit`, whose lever is a smaller tolerance);
+  undecided" (`BuildQuestion::SectionExit`, whose lever is a smaller tolerance);
 - a sweep cell (`ruling_cut`) where the loop runs within the band along the
   boundary for the whole cell, so that every angle `cut_at` offers is in the
   band. The refusal's number is then the band's edge, not a distance, so it

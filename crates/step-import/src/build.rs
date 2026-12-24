@@ -16,7 +16,8 @@
 //! 2. **Carriers.** Each description's carrier is constructed at the run's
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
 //!    the pair section for the pairs it serves), the tangent locus
-//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`]),
+//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
+//!    [`geom_brep::shared_section_circle`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim ([`description_gap`]): certified by locus where an arm
@@ -47,7 +48,7 @@ use geom_core::k_stats::decide;
 use geom_core::{Margin, Point3, Sign, Tol, Vec3};
 
 use crate::entities::{EdgeSpec, FaceSpec, SolidSpec, SurfaceRecord};
-use crate::error::{BuiltEntity, StepImportError};
+use crate::error::{BuildQuestion, BuiltEntity, StepImportError};
 use crate::interpret::Reading;
 use crate::interpret::{FileBand, Read};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
@@ -71,6 +72,9 @@ pub(crate) enum Description {
     Intersection,
     /// The tangential contact of the two surfaces.
     Tangent,
+    /// The section circle two tube walls share, a row of both their
+    /// charts ([`geom_brep::shared_section_circle`]).
+    SharedRow,
     /// A spline wall's iso, a boundary column or row or an interior row
     /// a plane holds ([`level_iso`]): its chart image on the built
     /// carrier's parameter.
@@ -485,19 +489,36 @@ fn not_yet(
 
 /// The build's escalation at the run's band, for edge `id`.
 fn escalated(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
-    escalated_at(file, (BuiltEntity::Edge, id), source)
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Meeting,
+        source,
+    )
 }
 
-/// [`escalated`] for an entity of either kind.
+/// The escalation at the run's band of a reading that edge `id`'s
+/// surfaces, tangent at the file's, touch along it.
+fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Tangency,
+        source,
+    )
+}
+
+/// The build's escalation of `question` for an entity of either kind.
 fn escalated_at(
     file: FileBand,
     (entity, id): (BuiltEntity, u64),
+    question: BuildQuestion,
     source: geom_core::Indeterminate,
 ) -> StepImportError {
     StepImportError::BuildEscalated {
         entity,
         id,
-        read: crate::error::BuildRead::Meeting,
+        question,
         source,
         file: geom_core::FileCoincidence::new(file.eps_in()),
     }
@@ -1011,7 +1032,7 @@ fn served_pair(
             .ok()
             .and_then(|carried| match carried.site(mid, file.band()) {
                 Ok(geom_brep::SiteReading::OnArc(foot)) => {
-                    Some(carried.components()[foot.component].carrier.clone())
+                    Some(carried.components()[foot.component].carrier().clone())
                 }
                 Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
             });
@@ -1022,16 +1043,15 @@ fn served_pair(
         return Err(match carried {
             Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
                 geom_brep::SsiError::Escalated { decision, cause },
-            ))) => StepImportError::BuildEscalated {
-                entity: BuiltEntity::Edge,
-                id,
-                read: match decision {
-                    geom_brep::TraceDecision::BranchOpenEnd => crate::error::BuildRead::SectionExit,
-                    _ => crate::error::BuildRead::Meeting,
+            ))) => escalated_at(
+                file,
+                (BuiltEntity::Edge, id),
+                match decision {
+                    geom_brep::TraceDecision::BranchOpenEnd => BuildQuestion::SectionExit,
+                    _ => BuildQuestion::Meeting,
                 },
-                source: cause,
-                file: geom_core::FileCoincidence::new(file.eps_in()),
-            },
+                cause,
+            ),
             Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source),
             Err(e) => unbuilt(
                 file,
@@ -1048,7 +1068,7 @@ fn served_pair(
                 let nearest = carried
                     .components()
                     .iter()
-                    .map(|c| gap_to(&c.carrier, mid))
+                    .map(|c| gap_to(c.carrier(), mid))
                     .fold(f64::INFINITY, f64::min);
                 file.agree_at(id, Reading::EdgeOnDescription, nearest)?;
                 unbuilt(
@@ -1097,10 +1117,12 @@ fn opened(
 }
 
 /// A tangency read at the file band: the tangent locus at the run, a
-/// ruling of a plane and a cylinder or of two parallel cylinders, or the
-/// parallel of a coaxial pair. A pair the run reads apart where the file
-/// reads it tangent is one the snap catalogue (`crate::snap`), run before
-/// this, has no construction for.
+/// ruling of a plane and a cylinder or of two parallel cylinders, the
+/// parallel of a coaxial pair, or the section circle two legs of a pipe
+/// share. No pair is of the last two kinds at once
+/// ([`geom_brep::shared_section_circle`]). A pair the run reads apart
+/// where the file reads it tangent is one the snap catalogue
+/// (`crate::snap`), run before this, has no construction for.
 fn tangent(
     id: u64,
     spec: &EdgeSpec,
@@ -1109,9 +1131,11 @@ fn tangent(
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
-    let locus = if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
+    let (description, locus) = if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
         match geom_brep::tangent_locus(sa, sb, region.ball(), eps_band) {
-            Ok(geom_brep::TangentLocus::Line { line, .. }) => Curve3::Line(line),
+            Ok(geom_brep::TangentLocus::Line { line, .. }) => {
+                (Description::Tangent, Curve3::Line(line))
+            }
             Err(geom_brep::TangentLocusError::NotTangent { .. }) => {
                 return Err(unbuilt(
                     file,
@@ -1124,7 +1148,7 @@ fn tangent(
                 ));
             }
             Err(geom_brep::TangentLocusError::Escalated(source)) => {
-                return Err(escalated(file, id, source));
+                return Err(untouched(file, id, source));
             }
             Err(geom_brep::TangentLocusError::Unsupported { what }) => {
                 return Err(unbuilt(
@@ -1141,15 +1165,19 @@ fn tangent(
         // pose: from above. A plane the file read tangent along a parallel
         // stands normal to that axis, where the row is Positive at any
         // extent past the band, so no import's outcome turns on the bound.
-        let coaxial = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band) {
-            Ok(circle) => Ok(circle),
+        let circle_at = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band)
+        {
+            Ok(Some(circle)) => Ok(Some((Description::Tangent, circle))),
+            Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
+                .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
+                .map_err(Err),
             Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
             Err(e) => Err(Ok(e)),
         };
-        match coaxial(eps_band) {
-            Ok(Some(circle)) => circle,
+        match circle_at(eps_band) {
+            Ok(Some(found)) => found,
             Ok(None) => {
-                let at_file = match coaxial(file.band()) {
+                let at_file = match circle_at(file.band()) {
                     Ok(circle) => circle.is_some(),
                     Err(Err(source)) => return Err(ambiguous(id, &source, file)),
                     Err(Ok(_)) => false,
@@ -1157,10 +1185,19 @@ fn tangent(
                 let (what, lane) = if at_file {
                     (
                         format!(
-                            "{} read coaxial and tangent at the file's band and not at the run's",
+                            "{} read tangent along a circle at the file's band and not at the run's",
                             pair_names(sa, sb)
                         ),
                         crate::snap::UNCATALOGUED_LANE,
+                    )
+                } else if tubes(sa, sb) {
+                    (
+                        format!(
+                            "a tangency of {} along no circle of theirs (they read neither as \
+                             tangent about one axis nor as sharing a section circle)",
+                            pair_names(sa, sb)
+                        ),
+                        TANGENT_LANE,
                     )
                 } else {
                     (
@@ -1173,7 +1210,7 @@ fn tangent(
                 };
                 return Err(unbuilt(file, id, what, lane));
             }
-            Err(Err(source)) => return Err(escalated(file, id, source)),
+            Err(Err(source)) => return Err(untouched(file, id, source)),
             Err(Ok(e)) => {
                 return Err(unbuilt(
                     file,
@@ -1186,7 +1223,19 @@ fn tangent(
     };
     let carrier = running_with(id, locus, spec, file)?;
     on_description(id, spec, &carrier, file)?;
-    Ok(Chosen::built(Description::Tangent, carrier))
+    Ok(Chosen::built(description, carrier))
+}
+
+/// Whether [`geom_brep::shared_section_circle`] reads the pair: two ring
+/// tori, or one and a cylinder.
+fn tubes(a: &Surface<f64>, b: &Surface<f64>) -> bool {
+    matches!(
+        (a, b),
+        (
+            Surface::Torus { .. },
+            Surface::Torus { .. } | Surface::Cylinder { .. }
+        ) | (Surface::Cylinder { .. }, Surface::Torus { .. })
+    )
 }
 
 /// **One surface record on both sides** (a closed spline patch's seam is
@@ -2361,7 +2410,14 @@ fn build_vertices(
                         }
                     }
                 }
-                Err(source) => return Err(escalated_at(file, (BuiltEntity::Vertex, v), source)),
+                Err(source) => {
+                    return Err(escalated_at(
+                        file,
+                        (BuiltEntity::Vertex, v),
+                        BuildQuestion::Meeting,
+                        source,
+                    ));
+                }
             };
             if let Some(point) = fixed {
                 place(v, point, &mut built, moves)?;
