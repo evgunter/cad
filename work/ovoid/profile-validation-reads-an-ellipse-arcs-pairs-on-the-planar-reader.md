@@ -120,8 +120,9 @@ What this unit therefore also does:
   an escalation to profile's escalation, and a meeting that the reader
   could not settle to a refusal of its own that is not a verdict on the
   profile. `Undecided` is no crossing and no touch.
-- **Two neighbours that share a vertex say so** (`Span::joined`), so a
-  boxed vertex is not read against itself.
+- **Two neighbours that share a vertex say so** (`InOnePlane::sharing`), so
+  a boxed vertex is not read against itself, and a joint is excused only
+  where its meeting took in nothing else (`Meetings::joined`).
 - **Containment is left out.** A loop that lies inside a loop with an
   ellipse needs the ray driver
   (`work/planar/both-planar-ray-walks-share-one-driver-beside-the-reader.md`),

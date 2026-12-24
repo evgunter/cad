@@ -5259,6 +5259,33 @@ mod ellipse_seg_tests {
         assert_eq!(read(&past, &[]), Some(PairFault::Touch));
     }
 
+    /// **A shared vertex that is a box is one vertex**, though the box is as
+    /// far from itself as it is wide: the ends' names excuse the joint, and
+    /// no distance between them is read.
+    #[test]
+    fn a_boxed_vertex_is_excused_by_its_name() {
+        use geom_core::Interval;
+        let f = |x: f64| Interval::from_bounds(x, x);
+        let wide = 5.0 * band().zero();
+        let at = |x: f64, y: Interval| Point2::new(f(x), y);
+        let corner = at(-2.0, Interval::from_bounds(-wide, wide));
+        let half = Segment::Ellipse(Ellipse2 {
+            centre: at(0.0, f(0.0)),
+            principal: UnitVec2::exact_x(),
+            semi_u: f(2.0),
+            semi_v: f(1.0),
+            sweep: Interval::pi(),
+        });
+        let built = |a, b, segment| {
+            build_seg(a, b, segment, Consistency::ByConstruction, band())
+                .unwrap_or_else(|e| panic!("{}", e.gate().key()))
+        };
+        let arc = built(at(2.0, f(0.0)), corner, half);
+        let leg = built(corner, at(0.0, f(-3.0)), Segment::Line);
+        let read = pair_fault(&arc, &leg, &[SharedEnds::EndToStart], band());
+        assert!(matches!(read, Ok(None)), "{read:?}");
+    }
+
     /// **The lever at an ellipse end is the leg's speed there**, whichever
     /// end: a quarter of a 1 : `b` ellipse has its long
     /// semi-axis for lever at the flat end and `b` at the sharp one, and
