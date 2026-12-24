@@ -2542,7 +2542,7 @@ fn a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
     let off = |t: f64| Point3::new(2.001 * t.cos(), 2.001 * t.sin(), 1.0);
     for d in [1e-11, -1e-11] {
         let why = nearest(&c, (t0, t1), off(t0 + d)).unwrap_err();
-        assert_eq!(why.predicate, Some(super::SpanRead::EndStraddle.key()));
+        assert_eq!(why.predicate, Some(super::SpanRead::EndStraddle.erased()));
         let ErrorTextReading::Enclosure { hi, .. } = why.margin.diagnostic_f64_for_error_text()
         else {
             panic!("a straddle's margin is an enclosure: {why:?}");
