@@ -5827,6 +5827,40 @@ mod tests {
         case::<Interval>();
     }
 
+    /// **The spans an edge runs over are found by length**: an edge that
+    /// ends within the band past a knot stops at the knot, and one that
+    /// ends a metre past it reads the span past it, at one difference of
+    /// parameters; an end span within the band is left out, and one in
+    /// band, or two that are together, escalate; and so does an edge whose
+    /// every span is left out.
+    #[test]
+    fn an_edges_spans_are_found_by_length() {
+        let e = band().zero();
+        let read = |breaks: &[f64], speeds: &[f64], ends| {
+            spans_within(breaks, speeds, ends, band()).map(|r| r.map(|(j, _)| j))
+        };
+        let knots = [0.0, 1.0, 2.0];
+        assert_eq!(read(&knots, &[1.0, 1.0], (0.0, 1.0 + 0.5 * e)), Ok([0, 0]));
+        assert_eq!(
+            read(&knots, &[1.0, 2.0 / e], (0.0, 1.0 + 0.5 * e)),
+            Ok([0, 1])
+        );
+        assert_eq!(read(&knots, &[1.0, 0.5 * e], (0.0, 2.0)), Ok([0, 0]));
+        assert!(read(&knots, &[1.0, 3.0 * e], (0.0, 2.0)).is_err());
+        assert!(read(&knots, &[0.5 * e, 0.25 * e], (0.0, 2.0)).is_err());
+        // Two spans each within the band are no sliver together: what is
+        // left out is measured to the edge's end, not span by span.
+        let four = [0.0, 1.0, 2.0, 3.0];
+        assert!(read(&four, &[1.0, 0.9 * e, 0.9 * e], (0.0, 3.0)).is_err());
+        assert!(read(&four, &[0.9 * e, 0.9 * e, 1.0], (0.0, 3.0)).is_err());
+        // The cut of an edge that ends inside a span is where it ends, and
+        // no piece runs past a knot its end is within the band of.
+        let at = |ends| spans_within(&knots, &[1.0, 1.0], ends, band()).unwrap();
+        assert_eq!(at((0.25, 1.5)), [(0, 0.25), (1, 0.5)]);
+        assert_eq!(at((1.0 - 0.5 * e, 2.0)), [(1, 0.0), (1, 1.0)]);
+        assert_eq!(at((0.0, 1.0 + 0.5 * e)), [(0, 0.0), (0, 1.0)]);
+    }
+
     /// A row along `x` and an edge on it: its degree, its knots (each inner
     /// one simple), its control points' `x` and weights, and the row's
     /// parameters at the edge's two ends.
