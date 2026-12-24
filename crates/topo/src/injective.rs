@@ -141,7 +141,10 @@
 //!   stops that short of the cell's side reads as reaching it, here one
 //!   that runs that far into the cell reads as stopping short. What it
 //!   drops is the face beside that stub, within [`few_ulps`] of the
-//!   cell's side the edge enters by. An edge's end is read as its
+//!   cell's side the edge enters by. Where the cell overlaps the face's
+//!   whole extent by no more than the touch along the line, that is all of
+//!   the face the cell holds, and it is dropped only where it is within ε
+//!   as a distance ([`within_eps_along`]). An edge's end is read as its
 //!   joint's one enclosure (`clearance::image_ends`,
 //!   `crate::pcurves::Lift::joint_reading`): the hull of the joint's
 //!   point (at a corner, where the edge's line meets a line on the other
@@ -400,7 +403,7 @@
 //! distance off the separator, or off the other curve, is less than they
 //! add over its distance from the shared cell.
 //!
-//! **Two readings of the carrier arm and the planes concede one distance
+//! **Three readings of the carrier arm and the planes concede one distance
 //! each**, decided within ε. It bounds how deep a crossing they do not see
 //! may be, and not how long:
 //!
@@ -415,6 +418,10 @@
 //!   [`OnCarrier::outside`]), which the reading is held to
 //!   ([`held_to_facts`]); over the rest of the cell the bend's one sign
 //!   keeps the side rising;
+//! - **from a spindle sheet's apex alone** ([`BesideApex::side`]), how far
+//!   the sheet's axis stands off the other face's plane over the cell. The
+//!   sheet is on its one side of the plane but for that depth, and how far
+//!   the two part is tier 3's tie ([`held_from_apex`]);
 //! - **beside a chart's collapsed side**, where a corner's sine is read one
 //!   chart order down, the reach about the side's point within which the
 //!   chart's mixed partial is not small beside the next derivative
@@ -1307,6 +1314,14 @@ fn crossed<T: geom_core::CertifiedBounds>(
     <T as geom_core::CertifiedEnclosure>::held(held).map(|r| r.crossed(Interval::from_certified))
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl Facts {
+    /// Tier 3's class of the edge named `edge`, `None` where it kept none.
+    pub(crate) fn class_for_tests(&self, edge: EdgeKey) -> Option<crate::EdgeClass> {
+        self.classes.get(&edge).copied()
+    }
+}
+
 impl Facts {
     /// A face's facts off `kept`, each length crossed onto this lane
     /// ([`Lever::certified`]; a length that does not cross is not kept,
@@ -1497,6 +1512,24 @@ impl Boundary {
         } else {
             self.unmet
         }
+    }
+
+    /// **Which ends of its stored `v` the face comes to the points
+    /// `(up, down)` by**, `(high, low)`: each end's parallel decided at its
+    /// point as [`face_extent`] decides one ([`parallel_at`]). What
+    /// [`singular_ends`] reads where one vertex is at both of a sheet's
+    /// apexes. `None` where the stored extent is unknown, or neither end is
+    /// at its point: the vertex is then off the face's own chart.
+    fn reaches_ends(
+        &self,
+        surface: &Surface<Interval>,
+        (up, down): (Point3<Interval>, Point3<Interval>),
+        band: Band,
+    ) -> Option<(bool, bool)> {
+        let [(u, _), (v0, v1)] = self.chart_extent(surface, band)?;
+        let high = parallel_at(surface, (u, v1), up, band);
+        let low = parallel_at(surface, (u, v0), down, band);
+        (high || low).then_some((high, low))
     }
 
     /// A face's lifted edges as the crossing count reads its whole
@@ -2133,7 +2166,9 @@ fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
 ///   for is then a ring torus, injective as well.
 /// - The horn's self-pair is discharged without reading its cusp, which
 ///   two points of the face meet at only where the face reaches the cusp
-///   from both sides; the revolve refuses that face (it pinches).
+///   from both sides. The whole revolve refuses that face (it pinches);
+///   a part-way one builds it, its two ends of `v` one vertex of the
+///   face's own boundary, so the two meet at that shared vertex alone.
 ///
 /// # Errors
 ///
@@ -5702,6 +5737,10 @@ impl<'a> Presented<'a> {
             // shared edge's end, a point of no shared edge: the cusp is
             // read on the cells along the edge whose sides cover it.
             Zero::Past(_, a) if a.open => return None,
+            // A side the chart collapses is one point, where the chart's
+            // `du × dv` is zero but for a rounding, whose direction is no
+            // normal (a cone's apex, a horn's cusp).
+            Zero::Side(_, a) if a.collapsed().is_some() => return None,
             // A side on the shared edge; not [`Zero::leaving`]'s
             // [`Zero::Through`], which is through a vertex, on no shared
             // edge.
@@ -7483,6 +7522,25 @@ fn face_nappe(
     }
 }
 
+/// **Whether the chart rectangle `x × y` is within ε long along `axis`**, as
+/// a distance: its span times the chart's speed over it, decided within the
+/// band.
+fn within_eps_along(
+    surface: &Surface<Interval>,
+    (x, y): ((f64, f64), (f64, f64)),
+    axis: Axis,
+    band: Band,
+) -> bool {
+    let partials = Presented::bare(surface, x, y).partials(x, y);
+    let speed = match axis {
+        Axis::U => partials.x,
+        Axis::V => partials.y,
+    }
+    .norm();
+    let (lo, hi) = axis.of((x, y));
+    is_zero(speed * (at(hi) - at(lo)), band)
+}
+
 /// **Whether a chart's parallel is at the singular point `point`**, by
 /// the incidence a vertex is read at it with (`vertex_at_singular_point`,
 /// at `band`): the surface's point at chart `(u, v)` decided at `point`.
@@ -7558,12 +7616,15 @@ type SingularEnd = (Side, Interval, Point3<Interval>);
 /// zero at `band`, which a vertex within the band's zero of the point
 /// is. An incidence the band does not decide reads as off the point.
 ///
+/// Where `p` is at both of a sheet's apexes, a horn's one cusp or two
+/// apexes within the band of each other, its ends are those the face's
+/// stored `v` extent reaches: one for a face that comes to the cusp from
+/// one side, both for one that comes from each.
+///
 /// `None` where `p` is at a cone's apex and the face has no one nappe:
-/// the apex is then no one end of its `v`. Likewise where `p` is at
-/// both of a sheet's apexes, a horn's one cusp or two apexes within the
-/// band of each other: the sheet's half-angle there is zero, or within
-/// the band of it, so its faces meet at the point tangent to the axis,
-/// which no first-order certificate parts at any depth. Likewise where
+/// the apex is then no one end of its `v`. Likewise where `p` is at both
+/// of a sheet's apexes and the face's stored extent is unknown or reaches
+/// neither. Likewise where
 /// `p` is at two collapsed sides of a spline chart on one axis, or at
 /// collapsed sides on both: the chart then shrinks to the point along
 /// a whole side and across it, and no one side is the vertex's. And
@@ -7623,13 +7684,13 @@ fn singular_ends(
             };
             let [(_, up), (_, down)] = sheet_apexes(line, major_radius, minor_radius);
             let (high, low) = (held(up), held(down));
-            // No built body asks a cell holding such a vertex: the revolve
-            // refuses a face reaching the cusp from both sides, and a
-            // needle's one band reaches it from one side, its self-pair
-            // discharged by kind.
-            if high && low {
-                return None;
-            }
+            // One vertex at both apexes, a horn's one cusp: its ends are the
+            // ones the face comes to it by ([`Boundary::reaches_ends`]).
+            let (high, low) = if high && low {
+                b.reaches_ends(surface, (up, down), band)?
+            } else {
+                (high, low)
+            };
             Some(
                 [
                     (
@@ -8740,7 +8801,18 @@ fn present_chart_in<'a>(
         let Some(ranges) = reaching_ranges(b, lines, &same, held, Some(ei), &outside) else {
             return Err(Unpresented::Local(None));
         };
-        if !meets(along.of((x, y)), &ranges, lines.periodic[along.index()]) {
+        // The span is the cell's own, unclipped. Read clipped to the face's
+        // extent, a cell that overlaps the extent's end by a rounding has no
+        // room for the reach's concession, and every edge reaches it: past a
+        // rim's line, at the rim's corner with a meridian, it would keep a
+        // sliver of no width at every depth.
+        let reached = meets(along.of(cell), &ranges, lines.periodic[along.index()]);
+        // The sliver is conceded only where it is within ε as a distance:
+        // the touch is a rounding of the parameter, and at a large one is
+        // wider than ε.
+        let clipped = inward(along.of((x, y)));
+        let sliver = clipped.0 >= clipped.1;
+        if !reached && !(sliver && !within_eps_along(piece.surface, (x, y), along, band)) {
             continue;
         }
         inside = true;
@@ -22611,7 +22683,9 @@ impl On {
 ///
 /// - No zero side: `ψ` over the image.
 /// - One side: `ψ∘Φ` is zero along it, so its sign inside is the sign of
-///   the derivative across it, over the whole rectangle.
+///   the derivative across it, over the whole rectangle. A spindle sheet's
+///   collapsed side at a horn's cusp, where that derivative is zero, reads
+///   nothing here: [`BesideApex::side`] reads it, in the carrier arm alone.
 /// - Two adjacent sides, one collapsed, `ψ` linear: zero along both, so
 ///   its sign is the mixed derivative's, oriented by the corner.
 /// - A corner point: zero there, so its sign is the common sign of the
@@ -22841,6 +22915,12 @@ fn sign_on(
             if !((side(*s, a) && side(*t, b)) || banded()) {
                 return None;
             }
+            // Beside a spindle sheet's apex the sine across a meridian is
+            // read with the sheet's radius cancelled ([`BesideApex`]).
+            if let Some(apex) = BesideApex::of(p) {
+                let regular = if a.collapsed().is_some() { *t } else { *s };
+                return departing(apex.across(n)? * at(regular.into()));
+            }
             let sine = p.dotted_first(n, p.x, p.y).xy / (n.norm() * fxy.norm());
             let (collapsed, regular) = if a.collapsed().is_some() {
                 (*s, *t)
@@ -22931,6 +23011,150 @@ fn sign_on(
             }
         }
     }
+}
+
+/// **A spindle sheet's rectangle beside one of its apexes, its radius
+/// cancelled.** A sheet's point is its axis's at its height and
+/// `ρ(v)·û(u)` off it, `ρ(v) = R + r·cos v` the radius and `û` the radial
+/// direction ([`geom::Surface::jet_along`]). The chart's `u` partial is
+/// `ρ·û′`, and the ones [`sign_on`] reads beside a collapsed side carry
+/// `ρ′ = −r·sin v`, zero at `v = ±π`, a horn's cusp: every cell holding the
+/// cusp encloses that zero, at every depth. It is a factor of the chart's
+/// radius, and not of the side the sheet stands on.
+///
+/// **What cancelling rests on is the radius's sign.** On the sheet,
+/// `|v| ≤ v*` ([`geom::sheet_apex`]), `ρ ≥ 0`, and it is zero at the two
+/// apexes alone; past `v*` it is negative, on the spindle's other sheet. So
+/// [`Self::of`] asks that the rectangle lie in `|v| ≤ v*`, to the enclosure
+/// of `v*` its collapsed side is placed at, reaching one apex and decided
+/// short of the other. In it `ρ > 0` everywhere off the collapsed side,
+/// which is the shared vertex.
+struct BesideApex<'a> {
+    surface: &'a Surface<Interval>,
+    /// The rectangle's azimuths.
+    u: (f64, f64),
+    /// The axis at the sheet's heights over the rectangle.
+    axis: Point3<Interval>,
+}
+
+impl<'a> BesideApex<'a> {
+    /// `None` on any chart but a spindle sheet's own, and where the
+    /// rectangle is not beside one apex, on the sheet, clear of the other.
+    fn of(p: &Presented<'a>) -> Option<Self> {
+        let Surface::Spindle { ref frame, sheet } = *p.surface else {
+            return None;
+        };
+        if !matches!(p.map, Map::Chart) {
+            return None;
+        }
+        let (major, minor) = sheet.radii();
+        let apex = geom::sheet_apex(major, minor).v;
+        let (lo, hi) = p.y;
+        let on_sheet = apex.is_certified() && -apex.hi() <= lo && hi <= apex.hi();
+        let beside_one = (hi >= apex.lo()) != (lo <= -apex.lo());
+        (on_sheet && beside_one).then(|| Self {
+            surface: p.surface,
+            u: p.x,
+            axis: frame.origin() + frame.axis() * (minor * iv(p.y).sin_cos().0),
+        })
+    }
+
+    /// **The sine across a meridian** `u = u₀` off the plane of normal `n`
+    /// ([`Zero::Corner`]), toward growing `u`: `Φ_u = ρ·û′(u)`, so it is
+    /// `n·û′(u)/|n|` at every `v` off the apex, exactly the limit
+    /// [`sign_on`]'s "Two sides, one of them collapsed" bounds. Then
+    /// `ψ∘Φ(u, v) = ψ∘Φ(u₀, v) + ρ(v)·∫ n·û′`, the first term conceded as
+    /// there, the regular side being zero to within ε.
+    fn across(&self, n: Vec3<Interval>) -> Option<Interval> {
+        let (_, tangential) = self.surface.radial_along(n, self.u)?;
+        Some(tangential / n.norm())
+    }
+
+    /// **The side of the plane `ψ` the sheet stands on, from its apex
+    /// alone** ([`Zero::Side`], the collapsed side):
+    /// `ψ∘Φ = A(v) + ρ(v)·(n·û(u))`, `A` being `ψ` on the axis at the
+    /// sheet's height. Off the apex the second term is of `n·û(u)`'s sign,
+    /// decided over the rectangle. `A` is conceded, decided within ε over
+    /// it: that bounds how deep the sheet may stand past the plane, and not
+    /// how far from the apex it may (where a pair shares the apex alone and
+    /// the plane leans off the axis by less than ε over the cell, along the
+    /// whole cell). A plane leaning off by more is not read.
+    ///
+    /// **The turn.** Off a plane through the axis and the meridian `u₀`,
+    /// `n·û(u)` is `sin(u − u₀)`: one sign short of half a turn, and both in
+    /// a cell where the sheet comes round to `u₀ ± π`, behind the plane.
+    ///
+    /// **It is no proof until it is held to tier 3's ties**
+    /// ([`held_from_apex`]): a sign says nothing of how far the two part.
+    fn side(&self, psi: &Psi, band: Band) -> Option<Sign> {
+        let n = psi.linear()?;
+        if !is_zero(psi.value(self.axis)? / psi.gradient_norm(), band) {
+            return None;
+        }
+        let (radial, _) = self.surface.radial_along(n, self.u)?;
+        enclosure_sign_as(radial, SELF_INTERSECTION_DEPARTURE_SIDE)
+    }
+}
+
+/// **The side of `sep`'s plane `psi` that `of`'s sheet stands on from its
+/// apex alone** ([`BesideApex::side`]), where `p` has its collapsed side for
+/// its one zero, held to tier 3's facts ([`held_from_apex`]).
+fn signed_from_apex(
+    of: &Piece<'_>,
+    sep: &Piece<'_>,
+    psi: &Psi,
+    p: &Presented<'_>,
+    band: Band,
+) -> Option<Sign> {
+    let Zero::Side(_, a) = &p.zero else {
+        return None;
+    };
+    let v = a.collapsed()?;
+    let side = BesideApex::of(p)?.side(psi, band)?;
+    held_from_apex(of, sep, psi, v, side, band).then_some(side)
+}
+
+/// **A sheet proved on `side` of the plane `psi` from its apex `v` alone
+/// ([`BesideApex::side`]), held to tier 3's facts.** At a horn's cusp the
+/// sheet leaves along one ray, its meridians' and its axis's, and so do the
+/// edges of a plane face through the axis. Tier 3 keeps a tie of two edges
+/// that leave a vertex along one ray, decided apart at order two. So every
+/// edge of the sheet's face at `v` that `sep` does not hold is asked for its
+/// ties with `sep`'s edges, and every tie must part it from `psi` on `side`
+/// ([`tie_parts`], as [`held_to_facts`] reads a tangent edge's). A side tier 3
+/// keeps of such an edge off `sep`'s face is not asked for here: a tie alone
+/// holds it. Between the edge the two
+/// faces share, which is on `psi`, and the other, the sheet stands off `psi`
+/// by the sine of the turn, least at the two.
+///
+/// Where the face has no other edge at `v`, or one with no tie, it is not
+/// held, and the pair is not certified by this reading: tier 3 has not read
+/// that tangency of the body.
+fn held_from_apex(
+    of: &Piece<'_>,
+    sep: &Piece<'_>,
+    psi: &Psi,
+    v: VertexKey,
+    side: Sign,
+    band: Band,
+) -> bool {
+    let Some(&q) = of.boundary.vertices.get(&v) else {
+        return false;
+    };
+    let mut own = of
+        .boundary
+        .edges
+        .iter()
+        .filter(|r| sep.boundary.index(r.key).is_none())
+        .flat_map(|r| [End::Start, End::Finish].map(|end| (r, end)))
+        .filter(|(r, end)| end.pick((r.ends[0], r.ends[1])) == v)
+        .map(|(r, end)| (r.key, end))
+        .peekable();
+    own.peek().is_some()
+        && own.all(|e| {
+            let mut ties = ties_of_end(of, sep, v, e).peekable();
+            ties.peek().is_some() && ties.all(|tie| tie_parts(tie, (psi, q), side, band))
+        })
 }
 
 /// **A face that leaves a vertex tangent to another's surface, read at order
@@ -23488,21 +23712,7 @@ fn held_to_facts<'a>(
     // Whether the fact agrees; `None` where it is not read.
     let agrees = |fact: Fact<'_>| match fact {
         Fact::Side(kept) => out.map(|out| (side == out) == kept.outward),
-        Fact::Tie(tie, order) => {
-            let off = psi.rate(q, tie.parting) / psi.gradient_norm();
-            // The parting runs from the tie's first edge to its second.
-            let off = if (order == Sign::Positive) == (side == Sign::Positive) {
-                -off
-            } else {
-                off
-            };
-            let past = definite_as(
-                SELF_INTERSECTION_TANGENT_TIE,
-                Margin::sagitta(off, tie.arm),
-                band,
-            );
-            Some(past == Some(Sign::Positive))
-        }
+        Fact::Tie(tie, order) => Some(tie_parts((tie, order), (psi, q), side, band)),
     };
     let held = |&(e, end, _): &(EdgeKey, End, Vec3<Interval>)| {
         let mut held = false;
@@ -23517,6 +23727,30 @@ fn held_to_facts<'a>(
     let tangent = tangent_edges(of, psi, (v, q), extent, band);
     // A face none of whose edges is tangent to `psi` there is held by none.
     !tangent.is_empty() && tangent.iter().all(held)
+}
+
+/// **Whether a tie parts `of`'s edge from the surface `psi` on `side`** at
+/// the tie's vertex `q` ([`held_to_facts`], whose argument this is): the part
+/// of its parting along `∇ψ` is a sagitta past the band at the tie's arm, on
+/// that side. `order` is whether the tie is stored `of`'s edge first.
+fn tie_parts(
+    (tie, order): (&Tie, Sign),
+    (psi, q): (&Psi, Point3<Interval>),
+    side: Sign,
+    band: Band,
+) -> bool {
+    let off = psi.rate(q, tie.parting) / psi.gradient_norm();
+    // The parting runs from the tie's first edge to its second.
+    let off = if (order == Sign::Positive) == (side == Sign::Positive) {
+        -off
+    } else {
+        off
+    };
+    definite_as(
+        SELF_INTERSECTION_TANGENT_TIE,
+        Margin::sagitta(off, tie.arm),
+        band,
+    ) == Some(Sign::Positive)
 }
 
 /// **A tangency of the body at a vertex the pair shares alone that tier 3
@@ -24791,12 +25025,8 @@ fn first_order(
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
             // proves.
-            let signed = |p: &Presented<'_>| {
-                sign_on(psi, None, p, None, band)
-                    .filter(|read| match read {
-                        Departs::Clear(_) => true,
-                        Departs::At(_, rate) => parts([*rate], psi, extent, band),
-                    })
+            let side_of = |p: &Presented<'_>| {
+                signed(psi, None, p, None, extent, band)
                     // Where order one does not certify, order two: across the
                     // tangent side the two part by the sine, along it by tier
                     // 3's fact.
@@ -24808,14 +25038,17 @@ fn first_order(
                                 parts([t.sine], psi, Some(extent), band)
                                     && held_to_facts(of, &on, n, t.side, (extent, band))
                             })
-                            .map(|t| Departs::At(t.side, t.sine))
+                            .map(|t| t.side)
                     })
+                    // A sheet from its apex alone, its radius cancelled, held
+                    // to tier 3's facts alike.
+                    .or_else(|| signed_from_apex(of, sep, psi, p, band))
             };
             let pieces = other.pieces();
-            let Some(reads) = each_piece(&pieces, signed) else {
+            let Some(sides) = each_piece(&pieces, side_of) else {
                 continue;
             };
-            for (p, read) in pieces.iter().zip(&reads) {
+            for (p, &side) in pieces.iter().zip(&sides) {
                 // Where the other face's cell lies along the edge, the side
                 // proved is the edge's turn, which tier 3 holds. A cell that
                 // meets the edge at a vertex alone, or not at all, stands on
@@ -24849,7 +25082,7 @@ fn first_order(
                     if std::ptr::eq(sep, x) { [y, x] } else { [x, y] },
                     &classes,
                 );
-                match held_to_turns(&turns, |e| p.zero.along(e), psi, sep, read.side()) {
+                match held_to_turns(&turns, |e| p.zero.along(e), psi, sep, side) {
                     Ok(()) => {}
                     Err(Held::Contradicted(edge)) => {
                         return Outcome::Refuse(EngineRefusal::TurnContradicted {
@@ -28320,7 +28553,6 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
 /// carrier arm reads a face alone: its side, where it is clear of the
 /// separator or its own sine, levered at `extent`, parts by more than
 /// the band ([`parts`]).
-#[cfg(test)]
 fn signed(
     psi: &Psi,
     on: Option<&On>,
@@ -30716,6 +30948,54 @@ mod presentation_rows {
             None,
             "no direction, no side"
         );
+    }
+
+    /// **A cell that overlaps a face at its corner by the touch or less
+    /// holds none of it; by one ulp more, it holds that part.** The rectangle
+    /// `u ∈ [1, 2]`, `v ∈ [0, 1]`, in the cell across its corner `(2, 1)`
+    /// from `v = 1 − d` up. [`few_ulps`] of `1` is sixteen of the ulps below
+    /// it: at one and at sixteen the side edge `u = 2` stops short of the
+    /// cell by the touch, and the cell is vacuous; at seventeen the edge
+    /// reaches it, and the face is presented from `1 − d`. Red, `Local`, if
+    /// a span clipped to the face's extent is read as reached for having no
+    /// room; red, vacuous, if more than the touch is conceded.
+    #[test]
+    fn a_cell_past_a_corner_by_the_touch_is_vacuous_and_by_an_ulp_more_is_not() {
+        let (s, b) = (cylinder(), wide_rectangle(0.0));
+        // The side edge `u = 2` and the top, the two near the cell.
+        let at = |lo: f64| chart(&s, &b, &[1, 2], (1.9, 2.1), (lo, 1.5));
+        let below = |ulps: u32| 1.0 - f64::from(ulps) * (1.0 - 1.0_f64.next_down());
+        for ulps in [1, 16] {
+            assert_eq!(at(below(ulps)), Read::Vacuous, "{ulps} ulps");
+        }
+        for lo in [below(17), 1.0 - 1e-12, 1.0 - 1e-7] {
+            assert_eq!(at(lo), Read::Of((1.9, 2.0), (lo, 1.0)), "from {lo}");
+        }
+    }
+
+    /// **The sliver a cell at a corner drops is within ε as a distance.** The
+    /// same cell at the corner of a face `c` tall, overlapping it by just
+    /// under the touch, which grows with `c`: at `c = 2.5e14·ε` the sliver is
+    /// under half of ε and the cell is vacuous; at `c = 1e15·ε` it is 1.7 ε,
+    /// and the cell is not, at any depth. Red if the touch is conceded
+    /// whatever its length.
+    #[test]
+    fn a_sliver_wider_than_eps_at_a_corner_is_not_dropped() {
+        let eps = geom_core::Tol::witness().eps();
+        for (c, read) in [(2.5e14 * eps, Read::Vacuous), (1e15 * eps, Read::Local)] {
+            let b = Boundary {
+                extent: Some([(1.0, 2.0), (0.0, c)]),
+                ..unit_face(vec![
+                    rim(1, [1, 2], Axis::V, 0.0, (1.0, 0.0), (2.0, 0.0)),
+                    rim(2, [2, 3], Axis::U, 2.0, (2.0, 0.0), (2.0, c)),
+                    rim(3, [3, 4], Axis::V, c, (2.0, c), (1.0, c)),
+                    rim(4, [4, 1], Axis::U, 1.0, (1.0, c), (1.0, 0.0)),
+                ])
+            };
+            let lo = c - 0.95 * few_ulps(c);
+            let got = chart(&cylinder(), &b, &[1, 2], (1.9, 2.1), (lo, 1.5 * c));
+            assert_eq!(got, read, "a face {c:e} m tall");
+        }
     }
 
     /// The lines of `edges` held `w` wide either side of their values.
@@ -39198,6 +39478,45 @@ mod presentation_rows {
             ..above
         };
         assert!(!read(&[far], up), "the other end");
+    }
+
+    /// **A sheet proved from its apex alone is held to a tie of every edge
+    /// there the other face does not hold** ([`held_from_apex`]): a face with
+    /// the edges 2 and 3 at vertex 1, and one that holds 2 and 5. Held where
+    /// edge 3's tie with 5, or with the shared 2, puts it on the side proved;
+    /// not where it has none, one that puts it on the other side, or two that
+    /// disagree; and not where the other face holds both its edges, so that
+    /// it has none of its own to ask. The shared edge is owed no tie. Red if
+    /// a missing tie, or a missing edge, passes.
+    #[test]
+    fn a_sheet_from_its_apex_is_held_to_the_ties_of_its_own_edges() {
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let wall = plane_through_origin([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        let local = two_edges_and_vertex_1();
+        let read = |held: [u64; 2], v: u64, ties: &[Tie], side: Sign| {
+            let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], held);
+            let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
+            let psi = Psi::Carrier(implicit_of(&sep, band()).unwrap());
+            let b = tied_at_1(
+                corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]),
+                ties,
+            );
+            let of = about_vertex_1(&wall, &b, &local, 0.5);
+            held_from_apex(&of, &sep, &psi, vertex(v), side, band())
+        };
+        let up = Sign::Positive;
+        // From edge 3 to the other is down: edge 3 is above.
+        let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
+        let shared = tie_up([3, 2], -1.0);
+        for ties in [vec![above], vec![shared], vec![above, shared]] {
+            assert!(read([2, 5], 1, &ties, up), "{ties:?}");
+        }
+        assert!(!read([2, 5], 1, &[], up), "no tie");
+        assert!(!read([2, 5], 1, &[below], up), "a tie on the other side");
+        assert!(!read([2, 5], 1, &[above], Sign::Negative), "the other side");
+        assert!(!read([2, 5], 1, &[shared, below], up), "two that disagree");
+        assert!(!read([2, 3], 1, &[above], up), "no edge of its own");
+        assert!(!read([2, 5], 9, &[above], up), "a vertex it has not");
     }
 
     /// The boundary `b` with tier 3's facts `along` at vertex 1.
@@ -80822,6 +81141,249 @@ mod crease_rows {
             read(CAP, (0.199, 0.98), 1.0, 1.0, 0.0, 1.0, 1.0, false),
             "opposite sides"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod beside_apex_rows {
+    //! A spindle sheet's rectangle beside its apex, its radius cancelled
+    //! ([`BesideApex`]), signed off a plane, and the end of the sheet a
+    //! vertex at both its apexes is ([`Boundary::reaches_ends`]).
+    //!
+    //! That a plane off the axis is not read is pinned here and by no body:
+    //! a built cap holds the axis, and one moved off it still shares its
+    //! meridian with the sheet by key, which the moved-face door refuses to
+    //! ask (`clearance::embedded_with_a_face_moved`).
+    use super::margin_rows::{band, iv0, key, v3};
+    use super::*;
+    use core::f64::consts::PI;
+
+    /// The sheet `(R, r)` about `z`, centred at the origin, `u = 0` at
+    /// `+x`.
+    fn sheet(major: f64, minor: f64) -> Surface<Interval> {
+        Surface::Spindle {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            sheet: geom::SpindleSheet::fixture(iv0(major), iv0(minor), geom_core::Tol::witness()),
+        }
+    }
+
+    fn origin() -> Point3<Interval> {
+        Point3::new(iv0(0.0), iv0(0.0), iv0(0.0))
+    }
+
+    fn piece(
+        surface: &Surface<Interval>,
+        x: (f64, f64),
+        y: (f64, f64),
+        zero: Zero,
+    ) -> Presented<'_> {
+        Presented {
+            surface,
+            map: Map::Chart,
+            x,
+            y,
+            zero,
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        }
+    }
+
+    /// The end of `v` at `apex`, a rounding past it, as a collapsed side is
+    /// placed.
+    fn to(apex: f64) -> f64 {
+        if apex > 0.0 {
+            apex.next_up()
+        } else {
+            apex.next_down()
+        }
+    }
+
+    fn plane(n: Vec3<Interval>, o: Point3<Interval>) -> Psi {
+        Psi::Carrier(Implicit::Plane { o, n })
+    }
+
+    /// The apex's collapsed side alone.
+    fn from_apex(s: Side) -> Zero {
+        Zero::Side(s, Along::at(key(9)))
+    }
+
+    fn edge_along(e: u64) -> Along {
+        Along {
+            edges: vec![key(e)],
+            ..Along::default()
+        }
+    }
+
+    /// The meridian at the low end of `u`, beside the collapsed side.
+    fn corner(s: Side) -> Zero {
+        Zero::Corner((Side::XLo, edge_along(1)), (s, Along::at(key(9))))
+    }
+
+    /// The side read from the apex alone.
+    fn from_the_cusp(psi: &Psi, p: &Presented<'_>) -> Option<Sign> {
+        BesideApex::of(p)?.side(psi, band())
+    }
+
+    /// **At a horn's cusp the sheet is signed off a plane through its
+    /// axis**, from above (`v` up to `π`) and below (`v` down to `−π`),
+    /// against the plane `y = 0` its meridian `u = 0` lies in: across that
+    /// meridian at the sine `cos u`, enclosed over the azimuths to its own
+    /// range and no wider than a rounding, and from the cusp alone, a wedge
+    /// of azimuths off the plane, on its side of it. Red if either reading is
+    /// by a derivative carrying `ρ′`, zero at the cusp, or if the sine is
+    /// read off its two harmonics apart.
+    #[test]
+    fn a_horns_sheet_is_signed_at_its_cusp_off_a_plane_through_the_axis() {
+        let horn = sheet(1.0, 1.0);
+        let psi = plane(v3(0.0, 1.0, 0.0), origin());
+        for (s, y) in [
+            (Side::YHi, (PI - 0.1, to(PI))),
+            (Side::YLo, (to(-PI), 0.1 - PI)),
+        ] {
+            let across = piece(&horn, (0.0, 0.1), y, corner(s));
+            let got = sign_on(&psi, None, &across, None, band());
+            assert!(
+                matches!(got, Some(Departs::At(Sign::Positive, r))
+                    if (r.lo() - 0.1_f64.cos()).abs() < 1e-12 && (r.hi() - 1.0).abs() < 1e-12),
+                "across the meridian: {got:?}"
+            );
+            for (x, sign) in [((1.0, 1.1), Sign::Positive), ((-1.1, -1.0), Sign::Negative)] {
+                let alone = piece(&horn, x, y, from_apex(s));
+                assert_eq!(from_the_cusp(&psi, &alone), Some(sign), "at {x:?}");
+            }
+        }
+    }
+
+    /// **A plane the sheet stands on both sides of, or off by more than ε
+    /// beside the cusp, is not read**: a cell holding `u = π`, where the
+    /// sheet comes round behind the plane; the plane leaned off the axis
+    /// about the cusp by `0.001`, into the sheet; and moved off it by a
+    /// hundred ε, either way. Leaned the other way the plane has the sheet
+    /// on one side at an angle, which [`sign_on`] reads at first order. Red
+    /// if the turn, or how far the axis stands off the plane, is not read.
+    #[test]
+    fn a_plane_crossed_leaned_or_moved_reads_no_side_from_the_cusp() {
+        let horn = sheet(1.0, 1.0);
+        let y = (PI - 0.1, to(PI));
+        let read = |psi: &Psi, x| from_the_cusp(psi, &piece(&horn, x, y, from_apex(Side::YHi)));
+        let through = plane(v3(0.0, 1.0, 0.0), origin());
+        assert!(read(&through, (1.0, 1.1)).is_some(), "the control");
+        assert!(read(&through, (3.1, 3.2)).is_none(), "past half a turn");
+        let leaned = |lean: f64| plane(v3(0.0, lean.cos(), lean.sin()), origin());
+        assert!(read(&leaned(-1e-3), (1.0, 1.1)).is_none(), "leaned into it");
+        assert!(
+            matches!(
+                sign_on(
+                    &leaned(1e-3),
+                    None,
+                    &piece(&horn, (1.0, 1.1), y, from_apex(Side::YHi)),
+                    None,
+                    band()
+                ),
+                Some(Departs::At(Sign::Positive, _))
+            ),
+            "leaned away from it"
+        );
+        let off = 100.0 * geom_core::Tol::witness().eps();
+        for d in [off, -off] {
+            let moved = plane(v3(0.0, 1.0, 0.0), Point3::new(iv0(0.0), iv0(d), iv0(0.0)));
+            assert!(read(&moved, (1.0, 1.1)).is_none(), "moved by {d}");
+        }
+    }
+
+    /// **The radius is cancelled only where it is one sign and zero at one
+    /// apex alone**: a lemon's rectangle beside its apex is read, one that
+    /// runs past the apex onto the spindle's other sheet, where the radius
+    /// is negative, is not, nor one that reaches both apexes, nor one that
+    /// reaches neither. Red if a rectangle is read past the apex.
+    #[test]
+    fn a_rectangle_past_an_apex_or_at_both_is_not_read_beside_one() {
+        let lemon = sheet(-0.3, 0.5);
+        let Surface::Spindle { sheet: s, .. } = &lemon else {
+            unreachable!("a sheet")
+        };
+        let (major, minor) = s.radii();
+        let v = geom::sheet_apex(major, minor).v.hi();
+        let beside = |y| BesideApex::of(&piece(&lemon, (0.0, 0.1), y, Zero::None)).is_some();
+        assert!(beside((v - 0.1, v)), "beside the upper apex");
+        assert!(beside((-v, 0.1 - v)), "beside the lower apex");
+        assert!(!beside((v - 0.1, v + 0.01)), "past the upper apex");
+        assert!(!beside((-0.01 - v, 0.1 - v)), "past the lower apex");
+        assert!(!beside((-v, v)), "at both apexes");
+        assert!(!beside((-0.1, 0.1)), "at neither");
+        let turned = Presented {
+            map: Map::Affine {
+                o: [iv0(0.0); 2],
+                a: [iv0(1.0), iv0(0.0)],
+                b: [iv0(0.0), iv0(1.0)],
+            },
+            ..piece(&lemon, (0.0, 0.1), (v - 0.1, v), Zero::None)
+        };
+        assert!(BesideApex::of(&turned).is_none(), "in another frame");
+    }
+
+    /// **No normal is read on a side the chart collapses**
+    /// ([`Presented::shared_normal`], the cusp test's reading): at a horn's
+    /// cusp the sheet has no tangent plane, and its chart's `du × dv` there
+    /// is a rounding with a direction. The same side on its edge, off the
+    /// cusp, reads the sheet's normal. Red if the collapsed side is read.
+    #[test]
+    fn a_collapsed_side_has_no_shared_normal() {
+        let horn = sheet(1.0, 1.0);
+        let along = piece(
+            &horn,
+            (0.0, 0.1),
+            (2.0, PI),
+            Zero::Side(Side::XLo, edge_along(1)),
+        );
+        assert!(
+            along.shared_normal(geom_brep::FaceSense::ALONG).is_some(),
+            "the control: the meridian's side"
+        );
+        for (s, y) in [
+            (Side::YHi, (PI - 0.1, to(PI))),
+            (Side::YLo, (to(-PI), 0.1 - PI)),
+        ] {
+            let at_cusp = piece(&horn, (1.0, 1.1), y, from_apex(s));
+            let got = at_cusp.shared_normal(geom_brep::FaceSense::ALONG);
+            assert!(got.is_none(), "{s:?}: {got:?}");
+        }
+    }
+
+    /// **A vertex at both apexes of a sheet is the end the face comes to it
+    /// by** ([`singular_ends`], [`Boundary::reaches_ends`]): on the horn,
+    /// whose two apexes are its cusp, a face over `v` up to `π` has it at
+    /// the high end, one down to `−π` at the low, and one over the whole
+    /// sheet at both. A face whose extent stops short of either, and one
+    /// whose extent is unknown, is refused. Red if a face that reaches
+    /// neither is read as having no collapsed side.
+    #[test]
+    fn a_vertex_at_both_apexes_is_the_end_the_face_comes_to() {
+        let horn = sheet(1.0, 1.0);
+        let ends = |extent| {
+            let b = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: geom_brep::FaceSense::ALONG,
+                edges: Vec::new(),
+                vertices: BTreeMap::new(),
+                extent,
+                walk: None,
+                facts: None,
+            };
+            singular_ends(&horn, &b, origin(), band())
+                .map(|ends| ends.into_iter().map(|(s, ..)| s).collect::<Vec<_>>())
+        };
+        let over = |v| Some([(0.0, 2.0), v]);
+        assert_eq!(ends(over((1.0, PI))), Some(vec![Side::YHi]));
+        assert_eq!(ends(over((-PI, 1.0))), Some(vec![Side::YLo]));
+        assert_eq!(ends(over((-PI, PI))), Some(vec![Side::YHi, Side::YLo]));
+        assert_eq!(ends(over((-1.0, 1.0))), None, "it reaches neither");
+        assert_eq!(ends(None), None, "its extent is unknown");
     }
 }
 
