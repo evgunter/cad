@@ -32,9 +32,9 @@ use crate::intersect::{
 };
 
 /// **The tangency a pose's row decided**, where it read `Zero`.
-fn tangency(row: &'static str, margin: MarginDiag) -> ZeroVerdict {
+fn tangency<N: geom_core::decision::Names>(row: N, margin: MarginDiag) -> ZeroVerdict {
     ZeroVerdict {
-        decision: SectionDecision::Tangency(row),
+        decision: SectionDecision::Tangency(row.predicate().name()),
         margin,
     }
 }
@@ -70,7 +70,7 @@ fn touch<T: Real>(at: geom_core::Point3<T>) -> SectionComponent<T> {
     )
 }
 
-/// **A plane and a sphere, their pose decided** by `ps_center_gap`.
+/// **A plane and a sphere, their pose decided** by `SectionPoseRead::PlaneSphereGap`.
 #[derive(Clone, Debug)]
 pub struct PlaneSpherePose<T: Real> {
     plane: Surface<T>,
@@ -411,19 +411,25 @@ mod rows {
             (
                 "plane touching",
                 plane(c + k, k),
-                Some(Some("ps_center_gap")),
+                Some(Some(
+                    crate::intersect::SectionPoseRead::PlaneSphereGap.key(),
+                )),
             ),
             ("plane clear", plane(c + k * 1.5, k), None),
             ("sphere crossing", sphere(c + k * 1.2, 0.5), Some(None)),
             (
                 "sphere touching outside",
                 sphere(c + k * 1.5, 0.5),
-                Some(Some("ss_carrier_external")),
+                Some(Some(
+                    crate::intersect::SectionPoseRead::SpheresExternal.key(),
+                )),
             ),
             (
                 "sphere touching inside",
                 sphere(c + k * 0.5, 0.5),
-                Some(Some("ss_carrier_internal")),
+                Some(Some(
+                    crate::intersect::SectionPoseRead::SpheresInternal.key(),
+                )),
             ),
             ("sphere clear", sphere(c + k * 3.0, 0.5), None),
             ("sphere nested", sphere(c + k * 0.1, 0.5), None),
@@ -531,7 +537,10 @@ mod rows {
             panic!("{:?}", listed(&s))
         };
         assert!(matches!(line.carrier, ClassCarrier::Unminted(_)));
-        assert_eq!(tangent_row(&s), Some("pc_parallel_gap"));
+        assert_eq!(
+            tangent_row(&s),
+            Some(crate::intersect::SectionPoseRead::PlaneCylinderGap.key())
+        );
         assert!(matches!(
             read(&tilted, &wall(), None),
             Err(SectionError::NoRegion { .. })
@@ -589,7 +598,10 @@ mod rows {
         let region = ExtentBall::fixture(Point3::origin(), 10.0);
         match read(&leaning, &wall(), Some(region)) {
             Err(SectionError::Escalated(diag)) => {
-                assert_eq!(diag.predicate, Some("pc_axis_plane_parallel"));
+                assert_eq!(
+                    diag.predicate,
+                    Some(crate::intersect::SectionPoseRead::PlaneCylinderParallel.key())
+                );
             }
             other => panic!("the tilt reads in band across the region: {other:?}"),
         }

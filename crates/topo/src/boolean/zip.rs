@@ -66,6 +66,16 @@ pub use crate::lineage::Fusions;
 
 pub(super) use crate::fuse::Joint;
 
+geom_core::decisions! {
+    /// Whether two one-vertex loops run one way.
+    pub enum ZipRead {
+        /// The two wind one way.
+        Sense,
+        /// The two leave along one ray.
+        Rays,
+    }
+}
+
 /// [`crate::fuse::fuse`] for the zips and the partings: the fusion
 /// `(dead, kept)`.
 pub(super) fn fuse_by_joint<T: Decide + crate::props::AtRestPolicy>(
@@ -1089,7 +1099,7 @@ fn align<T: Decide>(
 /// at that site, so a co-wound ring half there leaves the right vertex
 /// and arrives at the right one too. The paired halves must run against
 /// each other along their carriers, read off their tangents at the site
-/// (`bool_zip_one_vertex_sense`): a ring half running against the outer
+/// (`ZipRead::Sense`): a ring half running against the outer
 /// one leaves the site along `e`, the outer half's arrival reversed, and
 /// a co-wound one along `a`, the outer half's departure, so the reading
 /// is the ring half's departure on `e − a`, levered by the outer half's
@@ -1102,7 +1112,7 @@ fn align<T: Decide>(
 /// [`align`]'s and passes.
 ///
 /// A reading decided Zero where the outer half's own two rays are not
-/// parted at the arm either (`bool_zip_one_vertex_rays`: `(1 − a·e)` of
+/// parted at the arm either (`ZipRead::Rays`: `(1 − a·e)` of
 /// it decided Zero, a node whose lines the band does not part) reads no
 /// sense of the input's, and refuses as the node unbuilt
 /// ([`super::NodeWhy::SeamRaysUnparted`]); decided Zero with the rays
@@ -1182,13 +1192,15 @@ fn one_vertex_sense<T: Decide>(
         decision: super::BooleanDecision::SelfCheck(super::SelfCheck::SeamSense),
         diag,
     };
-    match crate::validate::decide("bool_zip_one_vertex_sense", margin, band).map_err(escalated)? {
+    match crate::validate::decide(ZipRead::Sense, margin, band)
+        .map_err(|e| escalated(e.erased()))?
+    {
         geom_core::Sign::Positive => Ok(()),
         geom_core::Sign::Negative => Err(BooleanError::SeamOrientation { a_face, b_face }),
         geom_core::Sign::Zero => {
             let parted = geom_core::Margin::levered(<T as geom_core::Real>::one() - a.dot(e), arm);
-            match crate::validate::decide("bool_zip_one_vertex_rays", parted, band)
-                .map_err(escalated)?
+            match crate::validate::decide(ZipRead::Rays, parted, band)
+                .map_err(|e| escalated(e.erased()))?
             {
                 geom_core::Sign::Zero => Err(BooleanError::NodeUnbuilt {
                     a_face,
