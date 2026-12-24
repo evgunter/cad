@@ -3650,7 +3650,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         band: Band,
     ) -> Result<crate::stopped_foot::Foot<geom::SurfaceProjection<T>>, geom::SurfaceProjectionRun<T>>
     {
-        crate::stopped_foot::foot(surface.project(point), band, StoredRootRead::NurbsFoot)
+        crate::stopped_foot::nearest_foot(surface.project(point), band, StoredRootRead::NurbsFoot)
     }
 
     /// [`Self::certified_chart_arm`]'s chart read once: its cells at its

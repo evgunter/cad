@@ -569,6 +569,83 @@ fn a_point_of_a_wall_has_its_foot_at_itself() {
     }
 }
 
+/// A net of `3 × 4` points one apart, `heights` over them, quadratic both
+/// ways.
+fn hills(heights: [f64; 12]) -> NurbsSurface<f64> {
+    let knots = |inner: &[f64]| {
+        let all = [&[0.0; 3][..], inner, &[1.0; 3][..]].concat();
+        KnotVector::clamped(all, 2).unwrap()
+    };
+    let at = |i: u32| Point3::new(f64::from(i / 4), f64::from(i % 4), heights[i as usize]);
+    NurbsSurface::new(
+        knots(&[]),
+        knots(&[0.5]),
+        (0..12).map(at).collect(),
+        vec![1.0; 12],
+    )
+    .unwrap()
+}
+
+/// **What a run carried past a side is kept for**, and what it counts.
+///
+/// - One that comes back to the side it left isn't kept, though it's nearer
+///   there: counted, its foot would stand a domain length off the surface.
+/// - A ring that closes only to a step is carried across it to the side
+///   that is nearer, though the point is nearer than the step is high.
+/// - The second run starts beside the first one's end, not beside the seed.
+/// - Of two feet as near, the first is kept, and nothing is carried.
+#[test]
+fn a_run_past_a_side_is_kept_where_it_is_nearer_and_counted() {
+    let across = |net: &NurbsSurface<f64>, p, seed| {
+        let (run, carried) = net.project_across(p, seed, [true; 2]);
+        (run.best.unwrap(), carried)
+    };
+    let net = hills([
+        -2.0, 1.0, 3.0, -1.0, -2.0, 1.0, 2.0, 4.0, 4.0, -2.0, 3.0, -4.0,
+    ]);
+    let p = Point3::new(-7.0, 0.5, -3.0);
+    let first = net.project_from_seed(p, 0.0, 0.5).best.unwrap();
+    let round = net.project_from_seed(p, 1.0, first.v).best.unwrap();
+    assert!(first.u == 0.0 && round.u == 0.0 && round.distance < first.distance - 1.0);
+    let (foot, carried) = across(&net, p, (0.0, 0.5));
+    assert_eq!((foot.v, carried), (first.v, [0; 2]), "round the net");
+
+    let step = 0.1;
+    let mut ring = teardrop(180.0);
+    for (at, share) in [(6, 0.0), (7, 1.0), (8, 1.0)] {
+        ring[at].0 -= share * step;
+    }
+    let stepped = extruded(&ring, 2, &[0.15, 0.3, 0.45, 0.55, 0.7, 0.85], &[]);
+    let p = Point3::new(-0.8 * step, -0.02, 0.5);
+    let (foot, carried) = across(&stepped, p, (0.0, 0.5));
+    let gap = stepped.eval(0.0, 0.5).distance(stepped.eval(1.0, 0.5));
+    let near_side = stepped.eval(0.0, 0.5).distance(p);
+    assert!(near_side < gap, "the step is higher than the point is off");
+    assert_eq!(carried, [-1, 0], "over the step");
+    assert!(foot.u > 0.9 && foot.distance < 0.5 * near_side);
+
+    let net = hills([
+        -1.0, 0.0, -4.0, 4.0, -3.0, -2.0, -3.0, 4.0, 1.0, 4.0, 1.0, 0.0,
+    ]);
+    let p = Point3::new(0.0, 1.5, 2.0);
+    let first = net.project_from_seed(p, 0.0, 0.5).best.unwrap();
+    let beside_the_seed = net.project_from_seed(p, 1.0, 0.5).best.unwrap();
+    let (foot, _) = across(&net, p, (0.0, 0.5));
+    assert!(first.u == 0.0 && foot.distance < beside_the_seed.distance - 1.0);
+
+    // Two flat branches from the seam, each foot at a whole eighth.
+    let wedge = [(0.0, 0.0), (4.0, 3.0), (4.0, -3.0), (0.0, 0.0)];
+    let wedge = extruded(&wedge, 1, &[0.25, 0.75], &[]);
+    let p = Point3::new(3.125, 0.0, 0.5);
+    let (foot, carried) = across(&wedge, p, (0.0, 0.5));
+    let other = wedge.project_from_seed(p, 1.0, 0.5);
+    assert_eq!(foot.distance, other.best.unwrap().distance, "as near");
+    assert!(
+        foot.u > 0.0 && foot.u < 0.5 && carried == [0; 2],
+        "the first of the two: {foot:?}, {carried:?}"
+    );
+}
+
 /// **A projection says whether its foot was read for the nearest**: one
 /// near the wall and one on a sphere's centre are; a run from one seed
 /// isn't, and neither is a point too far off for its distance to be a
@@ -633,9 +710,9 @@ fn unit_sphere() -> NurbsSurface<f64> {
 fn a_point_past_an_open_side_keeps_its_foot_on_it() {
     let net = bump_patch();
     for (p, side) in [
-        (Point3::new(-0.2, 0.5, 0.0), (0.0, 0.5)),
-        (Point3::new(1.2, 0.5, 0.0), (1.0, 0.5)),
-        (Point3::new(0.5, -0.2, 0.0), (0.5, 0.0)),
+        (Point3::new(-4.0, 0.5, 0.0), (0.0, 0.5)),
+        (Point3::new(5.0, 0.5, 0.0), (1.0, 0.5)),
+        (Point3::new(0.5, -4.0, 0.0), (0.5, 0.0)),
     ] {
         let (u, v) = net.project_seed(p);
         let (run, carried) = net.project_across(p, (u, v), [true; 2]);

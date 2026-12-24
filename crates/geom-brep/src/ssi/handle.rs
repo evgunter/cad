@@ -82,7 +82,7 @@ pub(crate) fn foot(
     seed: Point3<f64>,
     band: Band,
 ) -> Result<(f64, f64), SsiError> {
-    crate::stopped_foot::foot(s.project(seed), band, MarchRead::SeedFoot)
+    crate::stopped_foot::nearest_foot(s.project(seed), band, MarchRead::SeedFoot)
         .map(|f| (f.iterate().u, f.iterate().v))
         .map_err(|run| SsiError::FootPointInconclusive {
             t: f64::NAN,

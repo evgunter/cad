@@ -42,9 +42,10 @@
 //!   `u ← u − f/J₁₁` or `v ← v − g/J₂₂`); at a corner where both are
 //!   held, the step is zero; any step is clamped to the rectangle.
 //! - **A seam.** A run ends pressed against a side where the foot is past
-//!   it. Where the net's opposite side meets that one there, the surface
-//!   goes on from it, so the run is run again from the opposite side and
-//!   the nearer is kept ([`NurbsSurface::project_across`]). A run that
+//!   it. The surface may go on from the opposite side, so where the two
+//!   sides stand no farther apart there than the point is off, or the
+//!   opposite one is nearer, the run is run again from that one and the
+//!   nearer is kept ([`NurbsSurface::project_across`]). A run that
 //!   started on a side is run from the opposite one too, wherever it
 //!   ended: at a crease a point beside one side falls into the net from
 //!   both. The seeding sweep reads a seam at both its sides and keeps the
@@ -316,17 +317,22 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
     /// **[`Self::project_from_seed`], carried on past a seam** (module docs)
     /// in each channel `across` admits, and how many domain lengths each
     /// coordinate was carried: `-1` from the low side to the high one, `1`
-    /// the other way.
+    /// the other way, and `0` where the run kept is the first.
     ///
     /// The side is the one the run ended on, or else the one it started on.
-    /// It is carried past where the net's point on the opposite one is
-    /// nearer to `p` than the run's iterate, or stands no farther from this
-    /// side's than `p` does from the iterate, as on a net that closes. That
-    /// is a choice of
-    /// where to run again and decides nothing: the run kept is the nearer of
-    /// two runs on this net. Where neither holds on a net that closes to a
-    /// gap, the iterate stands nearer to `p` than the gap, and no foot past
-    /// the seam is nearer by more than that.
+    /// The run is run again from the opposite side, at the iterate's other
+    /// coordinate, where the net's point there is nearer to `p` than the
+    /// iterate, or stands no farther from this side's than `p` does from the
+    /// iterate. That is no reading of whether the net closes: an open net's
+    /// two sides pass it for a point far enough off. It chooses where to run
+    /// again, and the nearer of the two runs is kept, the first of two as
+    /// near.
+    ///
+    /// **A caller that adds what was carried to a lap answers for the net's
+    /// closing** in the channels it admits: on an open net a carried
+    /// coordinate names a place a domain length off the surface. A run that
+    /// comes back to the side it left has gone round the net and is not
+    /// kept, so a foot is never counted a lap from where it is.
     #[must_use]
     pub fn project_across(
         &self,
@@ -349,10 +355,11 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                 continue;
             };
             let (far, step) = if near == lo { (hi, -1) } else { (lo, 1) };
+            let (local, origin) = self.about(p);
             let on_side = |k: f64| {
                 let mut to = at;
                 to[axis] = k;
-                let side = self.iterate_at(self, p, (domains[0], domains[1]), to.into());
+                let side = self.iterate_at(&local, origin, (domains[0], domains[1]), to.into());
                 side.map(|side| (to, side))
             };
             let (Some((_, left)), Some((start, side))) = (on_side(near), on_side(far)) else {
@@ -366,7 +373,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let there = self.project_from_seed(p, start[0], start[1]);
             // Where the sides meet, a run that stays on the opposite one is
             // on the seam still, and `here` holds that point. One that
-            // reaches this side again walked the whole domain.
+            // reaches this side again went round the net.
             let nearer = there.best.is_some_and(|there| {
                 let to = [there.u, there.v][axis];
                 to != near && !(meets && to == far) && mid(there.distance) < off
@@ -377,6 +384,18 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             }
         }
         (run, carried)
+    }
+
+    /// The net translated by `−p`, and where `p` is on it: the residual is
+    /// formed locally there (module docs).
+    fn about(&self, p: Point3<T>) -> (Self, Point3<T>) {
+        if mutant("world-residual") {
+            return (self.clone(), p);
+        }
+        (
+            self.map_points(|q| Point3::origin() + (q - p)),
+            Point3::origin(),
+        )
     }
 
     /// The knot rectangle Newton's steps are clamped to, `u` then `v`.
@@ -398,16 +417,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         seed_u: f64,
         seed_v: f64,
     ) -> SurfaceProjectionRun<T> {
-        // The net translated by −P, so the residual is formed locally
-        // (module docs).
-        let (local, from) = if mutant("world-residual") {
-            (self.clone(), p)
-        } else {
-            (
-                self.map_points(|q| Point3::origin() + (q - p)),
-                Point3::origin(),
-            )
-        };
+        let (local, from) = self.about(p);
         let [du_dom, dv_dom] = self.rectangle();
         let (ulo, uhi) = du_dom;
         let (vlo, vhi) = dv_dom;
