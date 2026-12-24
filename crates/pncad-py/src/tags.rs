@@ -1439,6 +1439,11 @@ pub fn profile_error_tag(err: &ProfileError) -> &'static str {
         ProfileError::NearFullArc(_) => "near_full_arc",
         ProfileError::InconsistentArc { .. } => "inconsistent_arc",
         ProfileError::ArcBelowSceneResolution { .. } => "arc_below_scene_resolution",
+        ProfileError::InconsistentEllipse { .. } => "inconsistent_ellipse",
+        ProfileError::EllipseBelowSceneResolution { .. } => "ellipse_below_scene_resolution",
+        ProfileError::EllipseNearCircle { .. } => "ellipse_near_circle",
+        ProfileError::EllipsePairUnbuilt { .. } => "ellipse_pair_unbuilt",
+        ProfileError::EllipseContainmentUnbuilt { .. } => "ellipse_containment_unbuilt",
         ProfileError::NonSimple { .. } => "non_simple",
         ProfileError::TangentialContact { .. } => "tangential_contact",
         ProfileError::TangentJointOutOfRange { .. } => "tangent_joint_out_of_range",
@@ -1488,6 +1493,7 @@ pub fn extrude_error_tag(err: &ExtrudeError) -> &'static str {
     match err {
         ExtrudeError::Band(_) => "band",
         ExtrudeError::EmptyProfile => "empty_profile",
+        ExtrudeError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         ExtrudeError::DegenerateExtrusion => "degenerate_extrusion",
         ExtrudeError::NegativeDepth { .. } => "negative_depth",
         ExtrudeError::ObliqueExtrusion => "oblique_extrusion",
@@ -1509,6 +1515,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
     match err {
         RevolveError::Band(_) => "band",
         RevolveError::EmptyProfile => "empty_profile",
+        RevolveError::EllipseUnbuilt { .. } => "ellipse_unbuilt",
         RevolveError::NonFiniteAxis => "non_finite_axis",
         RevolveError::UnderflowedAxis => "underflowed_axis",
         RevolveError::DegenerateAxis => "degenerate_axis",
@@ -1760,6 +1767,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::SlitLineCrossed => "slit_line_crossed",
         BooleanErrorKind::SlitFaceGlued => "slit_face_glued",
         BooleanErrorKind::CurvedFaceClosesAcrossSlit => "curved_face_closes_across_slit",
+        BooleanErrorKind::RecordedEdgeUngluedFace => "recorded_edge_unglued_face",
         BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
         BooleanErrorKind::LineWedges => "line_wedges",
@@ -1840,6 +1848,7 @@ pub fn segment_error_tag(err: &SegmentError) -> &'static str {
     match err {
         SegmentError::Degenerate { .. } => "degenerate_segment",
         SegmentError::ArcSweepUndecided { .. } => "arc_sweep_undecided",
+        SegmentError::EllipseUnbuilt => "ellipse_unbuilt",
         SegmentError::Structure(_) => "segment_structure",
     }
 }
@@ -3475,6 +3484,8 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
         ValidationError::RingPairNestingUndecided { .. } => "ring_pair_nesting_undecided",
         ValidationError::PinchCornerCrossed { .. } => "pinch_corner_crossed",
         ValidationError::PinchCornerEscalated { .. } => "pinch_corner_escalated",
+        ValidationError::LoopCrossesItself { .. } => "loop_crosses_itself",
+        ValidationError::LoopSelfMeetingUndecided { .. } => "loop_self_meeting_undecided",
         ValidationError::TiedVertexUnread { .. } => "tied_vertex_unread",
         ValidationError::RingNestingUndecided { .. } => "ring_nesting_undecided",
         ValidationError::CycleOffFaceSide { .. } => "cycle_off_face_side",

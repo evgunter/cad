@@ -79,6 +79,10 @@ face is a *horn*, the segment between the two edges' points, where `(κ₁
 − κ₀)·(m × u) > 0`, `m` being the face's outward normal. Otherwise it is
 the whole turn less a horn.
 
+**A face held inside two edges** at the point (a pinch) ends, left of one,
+at the first edge back that it meets (`ends_at_other`). Where the two edges
+are tangent it is the horn between them, read as a cusp corner's is.
+
 **A ring of horns** is a polygon in the cut. The other sectors by
 themselves have to bound one material. The other sectors by themselves
 have to bound one material. It must be convex, with its faces' normals
