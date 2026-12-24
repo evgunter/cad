@@ -11004,53 +11004,37 @@ pub(in crate::boolean) fn line_runs_through_both_faces<T: geom_brep::ScalarLanes
     }
 }
 
-/// **The one straight stretch a face–face record's two faces touch along**
-/// ([`touch_line_at_rest`]).
-pub(crate) struct TouchLine<T: Real> {
-    /// The touch line.
-    pub(crate) carrier: geom::Curve3<T>,
-    /// The stretch of it inside both faces.
-    pub(crate) span: (T, T),
-}
-
-/// Why a face–face record's faces read no [`TouchLine`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NoTouchLine {
-    /// They touch along a circle, or along no line derived for them.
-    Curved,
-    /// They touch at a point, if anywhere.
-    Point,
-    /// The line is not one stretch inside both, or its stretches do not
-    /// read.
-    NotOne,
-}
-
 /// **The straight line two faces of a confirmed face–face record touch
-/// along, where it is one stretch inside both**: the line and the runs of
-/// it as the record's confirm reads them ([`tangent_pair_at_rest`],
-/// [`line_runs_through_both_faces`]), every run read. The gate's tie of the
-/// two faces ([`crate::rest_facts::TouchTie`]) reads it, and decides
-/// nothing of the touch itself, which the confirm did.
+/// along, where it is one stretch inside both**, and that stretch of it: the
+/// line and the runs of it as the record's confirm reads them
+/// ([`tangent_pair_at_rest`], [`line_runs_through_both_faces`]), every run
+/// read. The gate's tie of the two faces ([`crate::rest_facts::TouchTie`])
+/// reads it, and decides nothing of the touch itself, which the confirm did.
 ///
 /// # Errors
 ///
-/// [`NoTouchLine`], by what the pair reads instead.
-pub(crate) fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
+/// By what the pair reads instead: [`crate::UnreadTie::FaceFacePoint`]
+/// where they touch at a point, if anywhere;
+/// [`crate::UnreadTie::FaceFaceCurvedLocus`] along a circle, or along no
+/// line derived for them; [`crate::UnreadTie::FaceFaceNotOneTouch`] where
+/// the line is not one stretch inside both, or its stretches do not read.
+pub fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     [a, b]: [FaceKey; 2],
     band: Band,
-) -> Result<TouchLine<T>, NoTouchLine> {
+) -> Result<(geom::Curve3<T>, (T, T)), crate::UnreadTie> {
+    use crate::UnreadTie::{FaceFaceCurvedLocus, FaceFaceNotOneTouch, FaceFacePoint};
     let sphere = |f| matches!(record_face(body, f).0, geom::Surface::Sphere { .. });
     if sphere(a) || sphere(b) {
-        return Err(NoTouchLine::Point);
+        return Err(FaceFacePoint);
     }
     let (carrier, overlap) = match tangent_pair_at_rest(body, a, b, band) {
         Ok(RestTangent::Locus {
             carrier, overlap, ..
         }) if carrier.as_line().is_some() => (carrier, overlap),
-        Ok(RestTangent::NoLocus { skew: true }) => return Err(NoTouchLine::Point),
-        Ok(_) => return Err(NoTouchLine::Curved),
-        Err(_) => return Err(NoTouchLine::NotOne),
+        Ok(RestTangent::NoLocus { skew: true }) => return Err(FaceFacePoint),
+        Ok(_) => return Err(FaceFaceCurvedLocus),
+        Err(_) => return Err(FaceFaceNotOneTouch),
     };
     let runs = line_runs_through_both_faces(
         [(body, a), (body, b)],
@@ -11059,13 +11043,10 @@ pub(crate) fn touch_line_at_rest<T: geom_brep::ScalarLanes>(
         (band, true),
         |_, _, held: &mut Vec<()>| held.push(()),
     )
-    .map_err(|_| NoTouchLine::NotOne)?;
+    .map_err(|_| FaceFaceNotOneTouch)?;
     match runs[..] {
-        [run] if run.interior => Ok(TouchLine {
-            carrier,
-            span: run.span,
-        }),
-        _ => Err(NoTouchLine::NotOne),
+        [run] if run.interior => Ok((carrier, run.span)),
+        _ => Err(FaceFaceNotOneTouch),
     }
 }
 

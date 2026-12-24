@@ -1142,6 +1142,10 @@ pub(crate) struct Tangent<T: Real> {
     /// The edges along the sector's first ray and its last; `None` for
     /// a closed sector, which has no bound.
     bounds: Option<[Bound<T>; 2]>,
+    /// The face's stored surface, where the reader names it
+    /// ([`TangentPiece::on_surface`]): two sectors on one lie on one plane
+    /// by structure, with nothing compared.
+    carrier: Option<crate::SurfaceKey>,
 }
 
 /// **What a tangent sector's bound runs along at the point.**
@@ -3529,6 +3533,7 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 tangent: Some(Tangent {
                     plane_exact,
                     bounds,
+                    carrier: None,
                 }),
             },
         }))
@@ -3541,6 +3546,24 @@ pub(crate) enum TangentPiece<T: Real> {
     Sector(FaceSector<T, Dir<T>>),
     Horn(Horn<T>),
     Apex(ApexLobe<T>),
+}
+
+impl<T: Real> TangentPiece<T> {
+    /// This piece naming its face's stored surface ([`Tangent::carrier`]).
+    pub(crate) fn on_surface(mut self, carrier: crate::SurfaceKey) -> Self {
+        if let Self::Sector(FaceSector {
+            face:
+                LinkFace {
+                    tangent: Some(tangent),
+                    ..
+                },
+            ..
+        }) = &mut self
+        {
+            tangent.carrier = Some(carrier);
+        }
+        self
+    }
 }
 
 /// **A cone face's corner at the cone's apex**: no tangent plane, but
@@ -6090,13 +6113,16 @@ pub(crate) mod rest {
     }
 
     /// **`sectors` with each two that run on into each other across an open
-    /// end's ray joined** ([`lensed`]): two planar sectors on one plane, one
-    /// ending at the ray and the other starting there. Less the pair that is
-    /// open between their two edges, they are one sheet to first order, and
-    /// the windings in front of its two parts are one. Left apart, no
-    /// reading ties the two: every arc from a point of one to a point of the
-    /// other lies in their plane. Any two that are not so stay as they are,
-    /// for [`one_material`] to read or refuse.
+    /// end's ray joined** ([`lensed`]): two sectors of planar faces on **one
+    /// stored surface, one way up**, one ending at the ray and the other
+    /// starting there. Less the pair that is open between their two edges,
+    /// they are one sheet to first order, and the windings in front of its
+    /// two parts are one. Left apart, no reading ties the two: every arc from
+    /// a point of one to a point of the other lies in their plane.
+    ///
+    /// That the two lie on one plane is the body's structure, and is not
+    /// decided here. Two faces on surfaces of their own stay as they are,
+    /// however near their planes, for [`one_material`] to read or refuse.
     fn stitched<T: Decide>(
         p: Point3<T>,
         mut sectors: Vec<super::FaceSector<T, Dir<T>>>,
@@ -6104,31 +6130,22 @@ pub(crate) mod rest {
         rd: Reading<T>,
     ) -> Vec<super::FaceSector<T, Dir<T>>> {
         let on = |m, r: Dir<T>, x: Dir<T>| super::on_ray(p, m, r, x, rd.into());
+        let plane = |s: &super::FaceSector<T, Dir<T>>| {
+            let tangent = s.face.tangent.filter(|t| t.plane_exact)?;
+            Some((tangent.carrier?, s.face.sense))
+        };
         for r in open {
-            let planar =
-                |s: &super::FaceSector<T, Dir<T>>| s.face.tangent.is_some_and(|t| t.plane_exact);
             let ends = sectors.iter().position(|s| {
-                planar(s)
+                plane(s).is_some()
                     && s.sector
                         .bounds()
                         .is_some_and(|[_, last]| on(s.sector.outward, r, last))
             });
             let Some(a) = ends else { continue };
             let (m, first) = (sectors[a].sector.outward, sectors[a].sector.bounds());
-            // `b` starts at the ray, on `a`'s plane, and runs on to its left
-            // about `a`'s outward normal: the two normals are one.
             let b = sectors.iter().position(|s| {
-                planar(s)
+                plane(s) == plane(&sectors[a])
                     && s.sector.bounds().is_some_and(|[b, _]| on(m, r, b))
-                    && s.sector.wedges.iter().all(|&(x, y)| {
-                        [x, y].iter().all(|&q| {
-                            Picture::side(q, p, &sectors[a].sector, rd.into()).ok()
-                                == Some(Sign::Zero)
-                        })
-                    })
-                    && s.sector.wedges.first().is_some_and(|&(x, y)| {
-                        Picture::turn(x, p, m, y, rd.into()).ok() == Some(Sign::Positive)
-                    })
             });
             let Some(b) = b else { continue };
             if a == b {

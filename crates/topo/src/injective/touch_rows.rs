@@ -65,6 +65,7 @@ impl Pair {
     /// apart, asked both ways round, which must agree.
     fn apart(&self, u: (f64, f64), v: (f64, f64)) -> bool {
         let local = Local::default();
+        let origin = Point3::new(at(0.0), at(0.0), at(0.0));
         let cell = |k: usize, surface, u, v| Piece {
             toward: None,
             face: face([PLATE, ROD][k]),
@@ -74,7 +75,7 @@ impl Pair {
             u,
             v,
             local: &local,
-            ball: Ball::holding(p3(0.0, 0.0, 0.0), p3(0.0, 0.0, 0.0)),
+            ball: Ball::holding(origin, origin),
         };
         let plate = cell(0, &self.plate, (-2.0, 2.0), (-2.0, 2.0));
         let rod = cell(1, &self.rod, u, v);

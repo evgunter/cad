@@ -11590,11 +11590,12 @@ impl<T: Decide> Link<T, crate::link::Dir<T>> {
         let mut pieces = Vec::new();
         let mut faces = Vec::new();
         for (&f, all) in holds {
+            let carrier = body.get_face(f).ok_or(TouchUnread::Corrupt)?.surface;
             for piece in tangent_sectors(body, geo, f, p, all, band)? {
                 if matches!(piece, crate::link::TangentPiece::Sector(_)) {
                     faces.push(f);
                 }
-                pieces.push(piece);
+                pieces.push(piece.on_surface(carrier));
             }
         }
         Self::of_tangent(p, pieces)?.cut_at_touches(faces, touches, band)
@@ -11915,7 +11916,7 @@ fn held_ways<T: geom::StoresFoot>(
             // The chord from the point to each end, over its own length.
             let to = |v| {
                 let far = *geo.vmap.get(&v).ok_or(TouchUnread::Corrupt)?;
-                crate::link::Dir::chord(p, far).ok_or(TouchUnread::Corrupt)
+                crate::link::Dir::to_far(p, far).ok_or(TouchUnread::Corrupt)
             };
             [to(end)?, to(start)?]
         }

@@ -781,15 +781,9 @@ fn touch_of<T: crate::props::AtRestPolicy>(
     ties: &RecordTies<T>,
     band: Band,
 ) -> Result<(TouchTie<T>, [crate::link::TouchRay<T>; 2]), UnreadTie> {
-    use crate::boolean::NoTouchLine;
-    let line = crate::boolean::touch_line_at_rest(body, faces, band).map_err(|why| match why {
-        NoTouchLine::Curved => UnreadTie::FaceFaceCurvedLocus,
-        NoTouchLine::Point => UnreadTie::FaceFacePoint,
-        NoTouchLine::NotOne => UnreadTie::FaceFaceNotOneTouch,
-    })?;
+    let (carrier, (t0, t1)) = crate::boolean::touch_line_at_rest(body, faces, band)?;
     let named = points_on_both(body, faces, pairs, ties);
-    let (t0, t1) = line.span;
-    let ends = [line.carrier.eval(t0), line.carrier.eval(t1)];
+    let ends = [carrier.eval(t0), carrier.eval(t1)];
     let end = |at: geom_core::Point3<T>| {
         named.iter().find(|(_, q)| {
             super::gap_is_zero_as(
@@ -804,12 +798,12 @@ fn touch_of<T: crate::props::AtRestPolicy>(
         return Err(UnreadTie::FaceFaceEndUnrecorded);
     };
     let ray = |from, to| {
-        let along = crate::link::Dir::chord(from, to).ok_or(UnreadTie::FaceFaceNotOneTouch)?;
+        let along = crate::link::Dir::to_far(from, to).ok_or(UnreadTie::FaceFaceNotOneTouch)?;
         Ok(crate::link::TouchRay { faces, along })
     };
     let tie = TouchTie {
         faces,
-        at: line.carrier.eval(geom::mid_param(t0, t1)),
+        at: carrier.eval(geom::mid_param(t0, t1)),
         ends: [first, last],
     };
     Ok((tie, [ray(p, q)?, ray(q, p)?]))

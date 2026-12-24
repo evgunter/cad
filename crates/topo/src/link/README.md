@@ -175,10 +175,12 @@ above:
   and the remainder reads one material with the first of them inside it.
   Along that ray `second_order::parts` holds every two sheets apart, and a
   sheet that is a face of neither edge refuses.
-  Where the two edges' other faces lie on one plane, running on from each
-  other, the remainder holds them as one sheet (`rest::stitched`): no arc
+  Where the two edges' other faces have one stored surface, and face one
+  way, the remainder holds them as one sheet (`rest::stitched`): no arc
   between two halves of one plane leaves it, so nothing else would tie
-  their windings.
+  their windings. That they lie on one plane is the body's structure, and
+  the link does not decide it. Two faces on surfaces of their own are not
+  joined, however near their planes, and the touch refuses undecided.
 
 The cut comes only from the record. Two sectors that this link finds on
 one plane, with no tie of their faces, stay on each other and refuse. No
