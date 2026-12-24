@@ -388,3 +388,89 @@ fn a_touch_divided_by_an_operation_keeps_its_records() {
     };
     holds_the_touch("less a block", &r.body, &[DOWN]);
 }
+
+mod r2 {
+    use super::*;
+    fn full(p: &Pose, faces: (FaceKey, FaceKey), (e, f): (EdgeKey, FaceKey)) -> String {
+        let with = |cells: Vec<(Cell, Cell)>| {
+            let r = topo::test_support::records(&p.body, cells);
+            match topo::finish(Built::of(p.body.clone()).recording(r), tol()) {
+                Ok(_) => "FINISHES".to_string(),
+                Err(e) => format!("{e:?}").chars().take(420).collect(),
+            }
+        };
+        let ff = (Cell::Face(faces.0), Cell::Face(faces.1));
+        let ef = (Cell::Edge(e), Cell::Face(f));
+        let alone = topo::test_support::edge_face_record_confirms(&p.body, (e, f), &[faces], tol());
+        let bare = topo::test_support::edge_face_record_confirms(&p.body, (e, f), &[], tol());
+        let s = |r: Result<bool, ValidationError>| match r { Ok(b) => format!("{b}"), Err(e) => format!("{e:?}").chars().take(160).collect() };
+        format!("\n   beside: {}\n   bare:   {}\n   gate EF+FF: {}\n   gate FF: {}", s(alone), s(bare), with(vec![ef, ff]), with(vec![ff]))
+    }
+    /// A plane tilted by `d` about the disc's lower rim point.
+    #[test]
+    fn tilted() {
+        for d in [0.0, 1e-9, 1e-8, 1e-7, 1e-6, 1e-4, 1e-2, -1e-8, -1e-6, -1e-4] {
+            let mut disc = extruded(SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.2)), vec![circle((0.0, 0.0), 1.0, PI / 2.0)], 0.6, tol());
+            let host = disc.solids().next().unwrap().0;
+            let plane = sketch_from_axes(Point3::new(1.0, 0.0, 0.2), Vec3::unit_y(), Vec3::new(d, 0.0, 1.0), tol());
+            let block = extruded(plane, vec![crate::line_contact_support::rect(-2.0, -1.0, 2.0, 3.0)], 1.0, tol());
+            let piece = topo::graft_disjoint(&mut disc, &block).unwrap();
+            let k = (1.0 + d * d).sqrt();
+            let at = |v: f64| Point3::new(1.0 + d * v / k, -0.05, 0.2 + v / k);
+            let p = Pose { wall: face_at(&disc, host, Point3::new(1.0, 0.0, 0.5)), far: face_at(&disc, host, Point3::new(-1.0, 0.0, 0.5)), cap: face_at(&disc, piece, at(0.3)), body: disc };
+            for (n, z) in [("up", 0.8), ("low", 0.2)] {
+                let e = edge_mid(&p.body, Point3::new(1.0, 0.0, z));
+                println!("## tilt {d:e} {n}: {}", full(&p, (p.wall, p.cap), (e, p.cap)));
+            }
+        }
+    }
+    /// A straight edge of the cap crossing the ruling at angle `th`.
+    #[test]
+    fn slanted() {
+        for th in [1e-1, 1e-3, 1e-4, 1e-5, 1e-6, 1e-8] {
+            let l = profile::test_support::bulge_loop(sweep::test_support::corners(&[(-0.3 * th, -0.3), (0.5, -0.3), (0.5, 0.3), (0.3 * th, 0.3)]));
+            let mut body = disc(1.0);
+            let host = body.solids().next().unwrap().0;
+            let b = boss(vec![l], 1.0);
+            let piece = topo::graft_disjoint(&mut body, &b).unwrap();
+            let p = Pose { wall: face_at(&body, host, Point3::new(1.0, 0.0, 0.4)), far: face_at(&body, host, Point3::new(-1.0, 0.0, 0.4)), cap: face_at(&body, piece, Point3::new(1.0, 0.1, 0.4)), body };
+            let e = edge_mid(&p.body, Point3::new(1.0, 0.0, 0.5));
+            println!("## slant {th:e}: {}", full(&p, (p.wall, p.cap), (e, p.wall)));
+            for (o, a, c) in [("d+b", disc(1.0), b.clone()), ("b+d", b.clone(), disc(1.0))] {
+                match topo::union(&done(a), &done(c), tol()) {
+                    Ok(BooleanResult::Body(r)) => println!("   union {o}: {:?}", crate::line_contact_support::records_of(&r.body)),
+                    Ok(_) => println!("   union {o}: ?"),
+                    Err(e) => println!("   union {o}: REFUSES {}", format!("{e:?}").chars().take(250).collect::<String>()),
+                }
+            }
+        }
+    }
+    /// The wall with a hole round the upper meeting.
+    #[test]
+    fn hole() {
+        for (n, z) in [("hole on the upper meeting", 0.8), ("hole elsewhere", 0.5)] {
+            let drill = done({ let plane = sketch_from_axes(Point3::new(0.5, 0.0, z), Vec3::unit_y(), Vec3::unit_z(), tol()); extruded(plane, vec![circle((0.0, 0.0), 0.05, 0.3)], 1.0, tol()) });
+            let Ok(BooleanResult::Body(d)) = topo::subtract(&done(disc(1.0)), &drill, tol()) else { panic!() };
+            let mut body = (*d.body).clone();
+            let host = body.solids().next().unwrap().0;
+            let piece = topo::graft_disjoint(&mut body, &boss(vec![rim(0.0)], 1.0)).unwrap();
+            let p = Pose { wall: face_at(&body, host, Point3::new(1.0, 0.0, 0.3)), far: face_at(&body, host, Point3::new(-1.0, 0.0, 0.4)), cap: face_at(&body, piece, Point3::new(1.0, -0.05, 0.4)), body };
+            for at in [UP, DOWN] { let e = edge_mid(&p.body, at); println!("## {n} {at:?}: {}", full(&p, (p.wall, p.cap), (e, p.wall))); }
+        }
+    }
+    /// The stale face records: the disc too short for the cap, or another solid's face.
+    #[test]
+    fn stale_faces() {
+        for h in [0.1, 0.25] {
+            let p = pose_at(&disc(h), &boss(vec![rim(0.0)], 1.0), 0.05);
+            for at in [UP, DOWN] { let e = edge_mid(&p.body, at); println!("## h={h} {at:?}: {}", full(&p, (p.wall, p.cap), (e, p.wall))); }
+        }
+        let p = pose(&disc(1.0), &boss(vec![rim(0.0)], 1.0), 1.0);
+    }
+    fn pose_at(disc: &Body<f64>, boss: &Body<f64>, z: f64) -> Pose {
+        let mut body = disc.clone();
+        let host = disc.solids().next().unwrap().0;
+        let piece = topo::graft_disjoint(&mut body, boss).unwrap();
+        Pose { wall: face_at(&body, host, Point3::new(1.0, 0.0, z)), far: face_at(&body, host, Point3::new(-1.0, 0.0, z)), cap: face_at(&body, piece, Point3::new(1.0, -0.05, 0.4)), body }
+    }
+}
