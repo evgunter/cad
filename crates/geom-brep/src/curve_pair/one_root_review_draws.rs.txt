@@ -1,0 +1,164 @@
+use crate::old::*;
+use core::f64::consts::{PI,TAU};
+use geom::*; use geom_core::*; use geom_brep::curve_pair::*; use test_utils::fuzz::Rng;
+const E:f64=1e-9;
+type P=(f64,f64);
+fn sgn(r:&mut Rng)->f64{ if r.below(2)==0{1.}else{-1.}}
+/// an offset in metres about a root whose crossing's sine is `s`.
+fn off(r:&mut Rng,s:f64)->f64{ match r.below(8){0=>0.,1=>r.range(-0.9,0.9)*E/s.max(1e-9),2=>r.range(-2.,2.)*E/s.max(1e-9),3=>r.range(-1.,1.)*E,4=>r.range(-30.,30.)*E,5=>sgn(r)*r.log_uniform(1.,1e3)*E,6=>sgn(r)*r.log_uniform(1.,1e6)*E,_=>r.range(-0.9,0.9)*E/s.max(1e-9)}}
+pub struct D{pub a:Arc,pub b:Arc,pub label:String,pub marks:(Vec<f64>,Vec<f64>)}
+pub fn draw(seed:u64,i:u64)->D{
+ let mut g=Rng::from_seed(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)^i.wrapping_mul(0xd134_2543_de82_ef95)^0x5555);
+ let r=&mut g; for _ in 0..4{r.next_u64();}
+ let kind=std::env::var("MY_KIND").ok().map(|s|s.parse().unwrap()).unwrap_or([0,0,1,1,1][r.below(5)]); // 0 line, 1 circle, 2 ellipse pair
+ let size=if r.below(2)==0{r.log_uniform(0.05,5.)}else{r.log_uniform(1e-6,3e3)};
+ let a=size; let b=if kind==1||r.below(2)==0{a}else{a*r.log_uniform(1e-3,1.)};
+ let th1=if r.below(3)==0 {sgn(r)*r.log_uniform(1e-7,1.)}else{r.range(0.,TAU)};
+ let psi=match r.below(4){0=>r.range(0.01,PI),1=>{ let bu=r.log_uniform(0.3,30.)*E; 2.*(2.*bu/a).sqrt().min(1.0)},_=>r.log_uniform(1e-7_f64.max(0.1*(E/a).sqrt().min(1.)),PI)};
+ let th2=th1+psi;
+ let c=|t:f64|(a*t.cos(),b*t.sin());
+ let (p1,p2)=(c(th1),c(th2));
+ let l=(p2.0-p1.0).hypot(p2.1-p1.1);
+ let w=((p2.0-p1.0)/l,(p2.1-p1.1)/l); let n=(-w.1,w.0);
+ let sp=|t:f64|(a*t.sin()).hypot(b*t.cos());
+ let tilt= if r.below(3)==0 {sgn(r)*r.log_uniform(1e-10,1e-2)}else{0.};
+ // runner: position and param of both roots
+ let shift= if r.below(3)==0{r.range(-1.2,1.2)*E}else{0.};
+ let lift= if r.below(4)==0{r.range(-1.2,1.2)*E}else{0.};
+ let tan=|t:f64|{let s=sp(t);(-a*t.sin()/s,b*t.cos()/s)};
+ let (o2,q,t1,t2,sines);
+ let mut q2=0.;
+ if kind==0{ o2=(p1.0+n.0*shift,p1.1+n.1*shift); q=0.; t1=0.; t2=l;
+   sines=[th1,th2].map(|t|{let k=tan(t);(k.0*w.1-k.1*w.0).abs()});
+ } else {
+   let h=l/2.; let q0=match r.below(4){0=>a*(1.+sgn(r)*r.log_uniform(1e-6,0.3)),1=>h*(1.+r.log_uniform(1e-6,1.)),_=>a*r.log_uniform(0.05,20.)}; q=q0.max(h*(1.+1e-9)); let s=sgn(r); let d=((q-h)*(q+h)).sqrt()*s;
+   let m=((p1.0+p2.0)/2.,(p1.1+p2.1)/2.); o2=(m.0+n.0*(d+shift),m.1+n.1*(d+shift));
+   // angles about the runner's frame (w, n)
+   let x=(-h).atan2(-d); // placeholder
+   let ang=|sx:f64|(-d).atan2(sx*h);
+   let _=x; t1=ang(-1.); let mut u=ang(1.); while u<t1{u+=TAU} while u>t1+TAU{u-=TAU} t2=u;
+   sines=[(th1,t1),(th2,t2)].map(|(t,u)|{let k=tan(t);let v=(-u.sin()*w.0+u.cos()*n.0,-u.sin()*w.1+u.cos()*n.1);(k.0*v.1-k.1*v.0).abs()});
+ }
+ let ends=|r:&mut Rng,ts:[f64;2],speed:&dyn Fn(f64)->f64,period:Option<f64>|->(f64,f64){
+   let pick=|r:&mut Rng|{let k=r.below(2);ts[k]+off(r,sines[k])/speed(ts[k])};
+   match period{
+    None=>{ let far=r.log_uniform(1e-3,10.)*(l+a); let mut s=match r.below(4){0=>-far,1=>r.range(0.,l),_=>pick(r)}; let mut t=match r.below(4){0=>l+far,1=>r.range(0.,l),_=>pick(r)}; if s>t{std::mem::swap(&mut s,&mut t)}; if t-s<1e-12{t=s+far} (s,t)}
+    Some(p)=>{ let s=if r.below(5)==0{r.range(0.,TAU)}else{pick(r)}; 
+      let sw=match r.below(5){0|1=>TAU-r.log_uniform(1.,1e5)*E/speed(s),2=>r.range(0.01,6.),_=>{let mut e=pick(r); while e<=s+1e-9{e+=TAU} while e>s+TAU{e-=TAU} e-s}};
+      let sw=sw.clamp(1e-9,TAU*(1.-1e-12)); (s,s+sw)}
+   }};
+ let sa=ends(r,[th1,th2],&sp,Some(TAU));
+ let sb=ends(r,[t1,t2],&|_|if kind==0{1.}else{q},if kind==0{None}else{Some(TAU)});
+ let tilt=if std::env::var("MY_LEAN").is_ok()&&kind==0{ r.range(-2.4,2.4)*E/((sb.1-sb.0)/2.).max(3.*E).min(PI*a) }else{tilt};
+ let steep=std::env::var("MY_STEEP").is_ok(); let st=if steep{sgn(r)*r.log_uniform(1e-3,1.57)}else{0.}; let tilt=if steep{st}else{tilt};
+ // near-coaxial: the runner about the conic's own centre, off by a little.
+ let near=std::env::var("MY_COAX").is_ok(); let dq=sgn(r)*r.log_uniform(0.01,3e3)*E; let dd=r.log_uniform(0.001,3e3)*E; let da=r.range(0.,TAU);
+ let (q,o2)=if near{((a+dq).max(a*0.5),(dd*da.cos(),dd*da.sin()))}else{(q,o2)};
+ let sb=if near{let s=ends(r,[th1,th2],&|_|a,Some(TAU)); let tw=w.1.atan2(w.0); (s.0-tw,s.1-tw)}else{sb};
+ // world
+ let (al,be,ga)=(r.range(0.,TAU),r.range(-1.5,1.5),r.range(0.,TAU));
+ let e1=Vec3::new(al.cos()*be.cos(),al.sin()*be.cos(),be.sin()); let h1=Vec3::new(-al.sin(),al.cos(),0.);
+ let e2=h1*ga.cos()+e1.cross(h1)*ga.sin(); let e3=e1.cross(e2);
+ let far=if r.below(3)==0{size*r.range(0.,20.)}else{0.};
+ let org=Point3::origin()+Vec3::new(0.3,-0.5,0.8)*far;
+ let at=|p:P|org+e1*p.0+e2*p.1;
+ let dir=|p:P|e1*p.0+e2*p.1;
+ let mk=|o:Point3<f64>,u:Vec3<f64>,v:Vec3<f64>,a:f64,b:f64|Arc{c:ellipse(o,u.cross(v),a,b,u),span:(0.,1.),kind:1,dat:(o,u,v,a,b)};
+ let mut x=mk(org,e1,e2,a,b); x.span=sa;
+ let y=if kind==0{ let (w3,n3)=(dir(w),dir(n)); let pv=if r.below(2)==0{0.}else{l}; let u=w3*tilt.cos()+e3*tilt.sin(); let o=at(o2)+w3*pv-u*pv+e3*lift; Arc{c:Curve3::line(o,UnitVec3::squared(u)),span:sb,kind:0,dat:(o,u,n3,0.,0.)}}
+  else { let tl=if steep{st}else if tilt!=0.{sgn(r)*r.log_uniform(0.01,3.)*E/q}else{0.}; let (w3,n3)=(dir(w),dir(n)*tl.cos()+e3*tl.sin()); let mut y=mk(at(o2)+e3*lift,w3,n3,q,if kind==2{q*r.log_uniform(0.1,1.)}else{q}); y.span=sb; y};
+ // Direction flips of the runner by its axis are left out.
+ let label=format!("k={kind} a={a:.3e} b/a={:.3e} psi={psi:.3e} q={q:.3e} l={l:.3e} sin={:.1e},{:.1e} tilt={tilt:.1e} lift={:.2} shift={:.2} sa=({:.9e},{:.9e}) sb=({:.9e},{:.9e}) th={th1:.9e} t=({t1:.9e},{t2:.9e})",b/a,sines[0],sines[1],lift/E,shift/E,sa.0,sa.1,sb.0,sb.1);
+ let wrap=|t:f64,s:(f64,f64)|t+((s.0-1e-3-t)/TAU).ceil()*TAU;
+ let ma=vec![wrap(th1,sa),wrap(th2,sa),wrap((th1+th2)/2.,sa),wrap((th1+th2)/2.+PI,sa)];
+ let mb=if kind==0{vec![t1,t2,l/2.]}else{vec![wrap(t1,sb),wrap(t2,sb),wrap((t1+t2)/2.,sb),wrap((t1+t2)/2.+PI,sb)]};
+ D{a:x,b:y,label,marks:(ma,mb)}
+}
+fn one(seed:u64,i:u64)->String{
+ let d=draw(seed,i);
+ let (a,b)=(Span::new(&d.a.c,d.a.span),Span::new(&d.b.c,d.b.span));
+ let got=[meet(&a,&b,band()),meet(&b,&a,band())];
+ if std::env::var("MY_LOG").is_ok(){ for (x,y) in [(&a,&b),(&b,&a)]{ let br=geom_core::k_stats::Bracket::open(); let _=meet(x,y,band()); let l=br.finish(); println!("LOG"); for v in &l.verdicts{println!("   {} {:?}",v.predicate,v.sign)} for e in &l.escalations{println!("   open {}",e.predicate())}}}
+ // fast road: nothing more unless something differs from the oracle's clusters
+ let foot=|x:&Arc,q:Point3<f64>|{let(o,u,v,a,b)=x.dat; if x.kind==0{(q-o).dot(u)}else{let t=((q-o).dot(v)/b).atan2((q-o).dot(u)/a);t+((x.span.0-1e-3-t)/TAU).ceil()*TAU}};
+ let pts:Vec<Point3<f64>>=got.iter().flat_map(|g|match g{Ok(m)=>&m.points,Err(e)=>&e.found}.iter().map(|m|m.point)).collect();
+ let ends=[d.a.c.eval(d.a.span.0),d.a.c.eval(d.a.span.1),d.b.c.eval(d.b.span.0),d.b.c.eval(d.b.span.1)];
+ let mut ma=d.marks.0.clone(); ma.extend(pts.iter().chain(&ends).map(|&q|foot(&d.a,q)));
+ let mut mb=d.marks.1.clone(); mb.extend(pts.iter().chain(&ends).map(|&q|foot(&d.b,q)));
+ let s1=d.a.stretches(&d.b,&ma); let n1=s1.len(); let all:Vec<_>=s1.into_iter().chain(d.b.stretches(&d.a,&mb)).collect();
+ let (of,good)=clusters(&all);
+ // zero parts: along each stretch, count parts d<0.97E split by d>1.03E, with the greatest between.
+ let mut mult=0.0f64;
+ for (k,(ps,_)) in all.iter().enumerate(){ let o=if k<n1{&d.b}else{&d.a}; let mut st=0; let mut hi=0f64; for &p in ps{ let x=o.dist(p)/E; if x<0.97{ if st==1&&hi>1.03{mult=mult.max(hi)} st=1;hi=0.}else if st==1{hi=hi.max(x)} } }
+ let near=|g:usize,q:Point3<f64>|all.iter().zip(&of).filter(|(_,o)|**o==g).map(|((ps,_),_)|{let mut m=(ps[0]-q).norm();for w in ps.windows(2){let d=w[1]-w[0];let l=d.dot(d);let t=if l>0.{((q-w[0]).dot(d)/l).clamp(0.,1.)}else{0.};m=m.min((w[0]+d*t-q).norm())}m}).fold(f64::INFINITY,f64::min);
+ let mut gapmiss=of.iter().filter(|o|!good.contains(o)).collect::<Vec<_>>(); gapmiss.sort();gapmiss.dedup();
+ if std::env::var("MY_DBG").is_ok(){ let o=d.a.c.eval(d.marks.0[0]); for (k,(ps,g)) in all.iter().enumerate(){ let ot=if k<n1{&d.b}else{&d.a}; let me=if k<n1{&d.a}else{&d.b}; let f=|q:Point3<f64>|{let t=foot(me,q);t}; let q0=ps[0];let q1=ps[ps.len()-1]; println!("  {} cl {} good {g}: param {:.10e}..{:.10e} dist-from-root1 {:.1}..{:.1} d-ends {:.2} {:.2} least {:.2} n{}",if k<n1{"A"}else{"B"},of[k],f(q0),f(q1),(q0-o).norm()/E,(q1-o).norm()/E,ot.dist(q0)/E,ot.dist(q1)/E,ps.iter().map(|&p|ot.dist(p)).fold(9.,f64::min)/E,ps.len());}
+   for g in &got{ let (n,ps)=match g{Ok(m)=>("ok",&m.points),Err(e)=>("no",&e.found)}; println!("  {n} {:?}",ps.iter().map(|m|format!("{:.1} a@{:.10e} b@{:.10e} dd {:.2} {:.2}",(m.point-o).norm()/E,foot(&d.a,m.point),foot(&d.b,m.point),d.a.dist(m.point)/E,d.b.dist(m.point)/E)).collect::<Vec<_>>()); }
+   for q in ends{println!("  end {:.1} dA {:.2} dB {:.2}",(q-o).norm()/E,d.a.dist(q)/E,d.b.dist(q)/E)} }
+ let mut out=format!("{i}|{}|good {} near {} mult {:.2}",d.label,good.len(),gapmiss.len(),mult);
+ for g in &got { match g { Ok(m)=>{ out+=&format!("|OK {}{}",m.points.len(),if m.shared.is_some(){"s"}else{""}); if m.shared.is_none(){
+   for &g in &good{ if !m.points.iter().any(|p|near(g,p.point)<1.2*kk()*E){out+=" MISS"} }
+   if m.points.iter().any(|p|d.a.dist(p.point)>1.05*E||d.b.dist(p.point)>1.05*E){out+=" OFF"}
+   if mult>1.1 && mult<0.95*kk(){out+=" MULT"}
+   // near misses unsaid: a stretch with no zero point though decided so
+   for &&g in &gapmiss{ let least=all.iter().enumerate().zip(&of).filter(|(_,o)|**o==g).flat_map(|((k,(ps,_)),_)|{let o=if k<n1{&d.b}else{&d.a}; ps.iter().map(|&p|o.dist(p)/E).collect::<Vec<_>>()}).fold(f64::INFINITY,f64::min); if least>1.1&&least<0.97*kk()&& !m.points.iter().any(|p|near(g,p.point)<1.2*kk()*E){out+=&format!(" NEARMISS{least:.2}")}}
+   } }
+   Err(e)=>out+=&format!("|NO {}",why(&e.fault).replace(' ',"_")) } }
+ out+"\n"
+}
+pub fn run(){
+ let g=|k:&str,d:u64|std::env::var(k).ok().map_or(d,|s|s.parse().unwrap());
+ let (n,seed,from)=(g("AG_N",2000),g("AG_SEED",1),g("AG_FROM",0));
+ let parts:Vec<String>=std::thread::scope(|sc|{let hs:Vec<_>=(0..4u64).map(|w|std::thread::Builder::new().stack_size(64<<20).spawn_scoped(sc,move||{let mut s=String::new();for i in (from+w..from+n).step_by(4){s+=&match std::panic::catch_unwind(||one(seed,i)){Ok(s)=>s,Err(_)=>format!("{i}|PANIC\n")}}s}).unwrap()).collect();hs.into_iter().map(|h|h.join().unwrap()).collect()});
+ for p in parts{print!("{p}")}
+}
+
+use geom_core::k_stats::Bracket; use geom_core::sym::with_session_rules;
+type BX=Sym<Interval>;
+type Out=(Option<Vec<String>>,Vec<(&'static str,Sign)>,Vec<&'static str>,String);
+fn over<R>(c:f64,h:f64,f:impl FnOnce(BX)->R)->R{ let b=SymBudget{max_terms:4096,max_degree:128}; let (lo,hi)=(c-h,c+h); with_session_rules(b,SymRules::shipped(),||f(Sym::param_over(ParamSymbol::new(1),Interval::from_bounds(lo,hi),lo,hi))).0 }
+/// p: 0 radius, 1 turn, 2 the arc's start (m from the root), 3 the arc's stop, 4 the runner's start, 5 its stop, 6 the runner's radius
+fn read<T:geom::StoresFoot>(p:T,which:usize,at:[f64;7],swap:bool,circ:bool)->Out{
+ let k=T::from_f64; let g=|i:usize|if i==which{p}else{k(at[i])};
+ let r=g(0); let z=k(0.); let (s,c)=(g(1).sin(),g(1).cos());
+ let ca=Curve3::circle(Point3::new(z,z,z),Vec3::unit_z(),Size::fixture(r),Vec3::unit_x());
+ let arc=(g(2)/r,T::pi()+T::pi()+g(3)/r);
+ let run=if circ{let q=g(6); Curve3::circle(Point3::new(r-q*c,z-q*s,z),Vec3::unit_z(),Size::fixture(q),Vec3::new(c,s,z))}else{Curve3::line(Point3::new(r,z,z),UnitVec3::squared(Vec3::new(z-s,c,z)))};
+ let sp=if circ{(g(4)/g(6),g(5)/g(6))}else{(g(4),g(5))};
+ let (a,b)=(Span::new(&ca,arc),Span::new(&run,sp));
+ let br=Bracket::open(); let met=if swap{meet(&b,&a,band())}else{meet(&a,&b,band())}; let log=br.finish();
+ let sd=|h:Hit<T>|match h{Hit::End(SpanEnd::Start)=>'S',Hit::End(SpanEnd::Stop)=>'T',Hit::On{..}=>'o'};
+ let w=match &met{Err(e)=>why(&e.fault),_=>String::new()};
+ let hits=met.ok().map(|m|{let mut v:Vec<String>=m.points.iter().map(|m|{let(x,y)=if swap{(m.on_b,m.on_a)}else{(m.on_a,m.on_b)};format!("{}{}",sd(x),sd(y))}).collect();v.sort();v});
+ (hits,log.verdicts.iter().map(|v|(v.predicate,v.sign)).collect(),log.escalations.iter().map(|e|e.predicate()).collect(),w)
+}
+pub fn boxes(){
+ let n:u64=std::env::var("AG_N").ok().map_or(3000,|s|s.parse().unwrap()); let seed:u64=std::env::var("AG_SEED").ok().map_or(1,|s|s.parse().unwrap());
+ let mut t=std::collections::BTreeMap::<String,usize>::new(); let mut shown=0;
+ let mut g=Rng::from_seed(seed*7919); let r=&mut g;
+ for i in 0..n{
+  let ra=r.log_uniform(0.05,3.); let circ=r.below(2)==0; let q=if circ{ra*r.log_uniform(0.2,5.)*sgn(r).max(1.)}else{1.};
+  let turn=match r.below(3){0=>r.log_uniform(1e-6,1e-3),1=>r.log_uniform(1e-3,0.2),_=>(2.*r.log_uniform(0.2,30.)*E/ra).sqrt()};
+  // the other root along the runner, metres
+  let l=2.*ra*turn.sin();
+  let near=|r:&mut Rng|match r.below(5){0=>0.,1=>r.range(-0.9,0.9)*E/turn.sin(),2=>r.range(-30.,30.)*E,3=>sgn(r)*r.log_uniform(1.,1e4)*E,_=>r.range(-0.9,0.9)*E};
+  let s0=near(r); let gap=r.log_uniform(1.,1e4)*E; let at2=if r.below(3)==0{s0.max(-0.4*gap)}else{s0};
+  let stop=if r.below(3)<2{at2-gap}else{near(r)-l.max(0.)+0.}; let stop=stop.min(at2-1e-9);
+  let (mut a4,mut a5)=(if r.below(2)==0{-0.04}else{near(r)},if r.below(3)<2{0.05}else{l*(sgn(r).max(0.))+near(r)}); if a5<a4+1e-9{a5=a4+0.01}
+  let at=[ra,turn,at2,stop,a4,a5,q]; let which=r.below(if circ{7}else{6});
+  let h=match which{0|6=>r.log_uniform(1e-12,1e-3)*at[which],1=>r.log_uniform(1e-5,0.99)*at[1],_=>(r.log_uniform(0.01,1.)*[E,gap][r.below(2)])};
+  let swap=r.below(2)==0; let plain=i%2==0;
+  let run=|bx:bool|->Out{ if plain{read(Interval::from_bounds(at[which]-h,at[which]+h),which,at,swap,circ)}else{over(at[which],h,|p|read(p,which,at,swap,circ))} };
+  let bx=run(true); let mid=read(at[which],which,at,swap,circ);
+  let has=|o:&Out,s:&str|o.1.iter().any(|v|v.0.ends_with(s))||o.2.iter().any(|v|v.ends_with(s));
+  let kind=if plain{"iv"}else{"sym"};
+  *t.entry(format!("{kind} box answers {} side asked {} side open {}",bx.0.is_some(),has(&bx,"RootSide"),bx.2.iter().any(|v|v.ends_with("RootSide")))).or_default()+=1;
+  if let Some(hits)=&bx.0{
+   if !bx.2.is_empty(){*t.entry(format!("{kind} answered with open {:?}",bx.2)).or_default()+=1; if bx.2.iter().any(|v|v.ends_with("RootSide"))&&shown<4{shown+=1;println!("OPEN {kind} which {which} h {h:e} swap {swap} circ {circ} at {at:?} {:?} mid {:?}",bx.0,mid.0)}}
+   else if mid.0.is_some()&&bx.1!=mid.1{ let d:Vec<_>=bx.1.iter().filter(|v|!mid.1.contains(v)).map(|v|format!("+{}{:?}",v.0,v.1)).chain(mid.1.iter().filter(|v|!bx.1.contains(v)).map(|v|format!("-{}{:?}",v.0,v.1))).collect(); *t.entry(format!("{kind} RECORD {}",d.join(" ").replace("geom_brep::",""))).or_default()+=1; }
+   else {*t.entry(format!("{kind} record same or member refuses")).or_default()+=1;}
+   for j in 0..=16{ let x=at[which]-h+2.*h*j as f64/16.; let o=read(x,which,at,swap,circ); match o.0{None=>*t.entry("box answers, a member refuses".into()).or_default()+=1,Some(o)=>if &o!=hits{ *t.entry(format!("MEMBER {}",if o.len()!=hits.len(){"count"}else{"sides"})).or_default()+=1; if o.len()!=hits.len(){println!("MEMBER {kind} which {which} h {h:e} swap {swap} circ {circ} at {at:?} box {hits:?} open {:?} member {j} {o:?}",bx.2)}}} }
+  }
+ }
+ for (k,v) in t{println!("{v:7} {k}")}
+}
