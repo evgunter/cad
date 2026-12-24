@@ -5,26 +5,50 @@
 //! # What a movement in space is on the unrolled wall
 //!
 //! The point at azimuth `u` and height `v` lies at `(R·u, v)`, in metres. A
-//! loop's points stand within ε of the wall, and a movement carries each
-//! less than ε farther. One at distance `ρ ≥ R − ε` from the axis that
-//! moves by `a` across the axis and `b` along it turns through at most
-//! `asin(a/ρ)`, and so its image moves by at most `R·asin(a/ρ) ≤ a/c`
-//! round the wall and by `b` along it, where
+//! vertex stands within 2ε of the wall: within ε of the end of an edge's
+//! curve, by the edge's endpoint pins, and that end within ε of the wall,
+//! by the edge's residual on it. No check asks it of the vertex itself. A
+//! movement carries it less than ε farther. A point at distance
+//! `ρ ≥ R − 2ε` from the axis that moves by `a` across the axis and `b`
+//! along it turns through at most `asin(a/ρ)`, and so its image moves by at
+//! most `R·asin(a/ρ) ≤ a/c` round the wall and by `b` along it, where
 //!
 //! ```text
-//!   c = √(1 − 2ε/R)
+//!   c = √(1 − 4ε/R)
 //! ```
 //!
-//! since `asin x ≤ x/√(1 − x²)` and `(R − ε)² − ε² = R²·c²`. The distance
+//! since `asin x ≤ x/√(1 − x²)` and `(R − 2ε)² − ε² ≥ R²·c²`. The distance
 //! that a point `q` has to stand off the loop is this one, along the wall:
 //! an arc and not its chord, since a moved point can pass over `q` at
 //! another distance from the axis and never come within ε of it. **So the
 //! wall is laid out at `c` of its size round the axis**, and there the image
 //! moves by `√(a² + b²)`, less than ε, which is all that [`super::turn`]'s
 //! proofs ask, of the point and of the area alike. `a/c` covers what a
-//! movement does; none is known that attains it. On a wall of radius 2ε or
-//! less there is no such `c`: a movement can carry a point past the axis,
-//! and nothing is read ([`LoopTurnWhy::Narrow`]).
+//! movement does; none is known that attains it. Every wall is wide enough
+//! to have such a `c`: a [`geom::Radius`] is decided positive by its mint
+//! ([`geom::Radius::of`]), at the one ε of the run, so it is past `10·ε`.
+//!
+//! # Where the closing is laid
+//!
+//! The curve that closes a run is the chord that the join mints: the wall's
+//! section by the segment's plane, trimmed to the feet of the run's two
+//! ends on it ([`WallClosing::Section`]). It is not laid through the ends
+//! themselves, nor from azimuth to azimuth of theirs. An end may stand up
+//! to ε off the plane, and where the section climbs at a slope `S` its
+//! height at the end's own azimuth is then up to `ε·√(1 + S²)` off the end.
+//! Laid through the end, the whole curve would be off by that, and could
+//! pass on the wrong side of the run.
+//!
+//! The chord's certificate holds each foot within ε of its vertex, so the
+//! gap there is an edge's gap like any other, and [`super::turn`] joins it.
+//! Where the plane does not hold an end so, the turn is read of a chord that
+//! is then refused, and orders nothing that is built.
+//!
+//! Between its feet the closing's azimuth runs one way. So a run that
+//! stands at one azimuth, all rulings, and its closing lie in a strip no
+//! wider round the wall than the feet stand off it, less than ε either way.
+//! A loop in a strip 2ε wide has no point ε off it, and its area is no more
+//! than ε times its length: no turn is read of it.
 //!
 //! # A loop that winds round the wall
 //!
@@ -39,41 +63,40 @@
 
 use geom_brep::props::SegmentTerm;
 use geom_brep::{Channel, Pcurve};
-use geom_core::{
-    Band, Decide, Indeterminate, Margin, NonzeroSign, Point3, Real, Sign, UnitVec3, Vec3, lit,
-};
+use geom_core::{Band, Decide, Point3, Real, UnitVec3, Vec3, lit};
 
-use super::turn::{
-    Carried, LoopTurnEdge, LoopTurnRead, LoopTurnUnread, LoopTurnWhy, Region, Side,
-    distance_reading,
-};
+use super::turn::{Carried, LoopTurnEdge, Region, Side};
 use super::{Body, Unwound};
 use crate::entity::{EdgeKey, EntityId};
 use crate::live::Proven;
 use crate::pcurves::{Lift, LiftedRow};
 use crate::props::AtRestPolicy;
-use crate::validate::decide;
 
-/// How many pieces [`Wave::term`] bounds the length over.
+/// How many pieces [`Wave::term`] bounds the length over: the bound on a
+/// piece is loose by its bend squared, and this many hold the whole of a
+/// section to a thousandth of its length, at 32 square roots an edge
+/// (`wall_rows::a_sections_area_and_length_are_its_own`).
 const LENGTH_PIECES: usize = 32;
 
 /// **A plane section of a cylinder, unrolled**: `x` linear in `t`, and `y`
 /// a harmonic of it, stated from the start of its span, so that a steep
-/// one far along the axis keeps the digits of its own height.
+/// one far along the axis keeps the digits of its own height. A conic is all
+/// that a cylinder's edge can be beside a ruling, and its height has no
+/// linear part.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Wave<T> {
     /// The parameter it is stated from, and where it stands there.
     start: (T, [T; 2]),
     /// `x`'s rate.
     rate: T,
-    /// The coefficients of `cos t`, `sin t` and `t` in `y`.
-    height: [T; 3],
+    /// The coefficients of `cos t` and `sin t` in `y`.
+    height: [T; 2],
 }
 
 impl<T: Real> Wave<T> {
     /// The wave of `height` at the azimuth itself, for the rows.
     #[cfg(test)]
-    pub(crate) fn stated_for_tests(height: [T; 3]) -> Self {
+    pub(crate) fn stated_for_tests(height: [T; 2]) -> Self {
         Self {
             start: (T::zero(), [T::zero(); 2]),
             rate: T::one(),
@@ -84,12 +107,12 @@ impl<T: Real> Wave<T> {
     /// The point at `t`.
     pub(crate) fn eval(&self, t: T) -> Point3<T> {
         let (t0, [x, y]) = self.start;
-        let [a, b, l] = self.height;
+        let [a, b] = self.height;
         let along = t - t0;
         let half = along * T::lit(lit!(0.5));
         let (sin, cos) = (t0 + half).sin_cos();
         let rise = (b * cos - a * sin) * half.sin() * T::lit(lit!(2.0));
-        Point3::new(x + self.rate * along, y + rise + l * along, T::zero())
+        Point3::new(x + self.rate * along, y + rise, T::zero())
     }
 
     /// The span's middle and half its length.
@@ -100,25 +123,25 @@ impl<T: Real> Wave<T> {
 
     /// An upper bound on the length between `a` and `b`, no sup but a mean:
     /// `√(Δt·∫|c′|²)`, by Cauchy and Schwarz. About the middle `m`,
-    /// `y′(m + s) = l + q·cos s − r·sin s`, whose square integrates to at
-    /// most `Δt·((|l| + |q|)² + r²·h²/3)`, `h` half of `Δt`.
+    /// `y′(m + s) = q·cos s − r·sin s`, whose square integrates to at most
+    /// `Δt·(q² + r²·h²/3)`, `h` half of `Δt`: the product of the two is odd.
     pub(crate) fn length_hi(&self, span: (T, T)) -> T {
-        let [a, b, l] = self.height;
+        let [a, b] = self.height;
         let (middle, half) = Self::middle(span);
         let (sin, cos) = middle.sin_cos();
         let (q, r) = (b * cos - a * sin, a * cos + b * sin);
         let bent = r.powi(2) * half.powi(2) / T::integer(3);
-        let mean = self.rate.powi(2) + (l.abs() + q.abs()).powi(2) + bent;
+        let mean = self.rate.powi(2) + q.powi(2) + bent;
         mean.sqrt() * half.abs() * T::lit(lit!(2.0))
     }
 
     /// Its term in the area's sum, run as `forward` says: the bulge is
     /// `∮ x dy − y dx` round the stretch and its chord, in which a
-    /// constant and a linear height drop out. The lens `sin h − h·cos h`,
+    /// constant height drops out. The lens `sin h − h·cos h`,
     /// `h³/3` of a short span, is `2h·sin²(h/2) − (h − sin h)`, of which
     /// the one is three times the other there, so that it keeps its digits.
     pub(crate) fn term(&self, span: (T, T), forward: bool) -> SegmentTerm<T> {
-        let [a, b, _] = self.height;
+        let [a, b] = self.height;
         let (middle, half) = Self::middle(span);
         let (sin, cos) = middle.sin_cos();
         let two = T::lit(lit!(2.0));
@@ -133,62 +156,55 @@ impl<T: Real> Wave<T> {
     }
 }
 
-/// The wall a run is unrolled off: its frame, and where the layout's
-/// origin is.
-struct Unrolled<T: Real> {
-    origin: Point3<T>,
-    axis: Vec3<T>,
-    u_ref: Vec3<T>,
+/// The wall a run is unrolled off.
+struct Unrolled<'a, T: Real> {
+    frame: &'a geom::Frame<T>,
     /// The radius.
     radius: T,
-    /// The share of its size that it is laid out at round the axis
-    /// (module docs).
+    /// The radius that it is laid out at: `c` of its own (module docs).
     round: T,
-    /// The azimuth and height laid out at the origin: on the island, so
-    /// that its place keeps the digits of its own size.
-    at: [T; 2],
 }
 
-impl<T: Real> Unrolled<T> {
+impl<T: Decide> Unrolled<'_, T> {
     /// Where the chart's `(u, v)` is laid out.
     fn lay(&self, [u, v]: [T; 2]) -> [T; 2] {
-        [(u - self.at[0]) * self.radius * self.round, v - self.at[1]]
+        [u * self.round, v]
     }
 
     /// The chart point of `p`, on the turn nearest the azimuth `near`.
     fn chart(&self, p: Point3<T>, near: T) -> [T; 2] {
-        let out = p - self.origin;
-        let (x, y) = (out.dot(self.u_ref), out.dot(self.axis.cross(self.u_ref)));
-        let (sin, cos) = near.sin_cos();
-        // atan2: turn — how far round the wall a vertex stands from its edge's end
-        let past = (y * cos - x * sin).atan2(x * cos + y * sin);
-        [near + past, out.dot(self.axis)]
+        let (x, y) = self.frame.in_plane(p);
+        [geom::Azimuth::of(y, x).near(near), self.frame.height(p)]
     }
 
-    /// The laid-out curve of the height `a·cos t + b·sin t + l·t` over an
-    /// azimuth that runs at `winding`, through the chart point `from` at
-    /// `t0`.
-    fn wave(&self, t0: T, from: [T; 2], winding: T, height: [T; 3]) -> Wave<T> {
+    /// The laid-out curve of the height `a·cos t + b·sin t` over an azimuth
+    /// that runs at `winding`, through the chart point `from` at `t0`.
+    fn wave(&self, t0: T, from: [T; 2], winding: T, height: [T; 2]) -> Wave<T> {
         Wave {
             start: (t0, self.lay(from)),
-            rate: winding * self.radius * self.round,
+            rate: winding * self.round,
             height,
         }
     }
 }
 
-/// The curve that closes a wall's run, from its end back to its start.
+/// The curve that closes a wall's run, from its end back to its start: the
+/// chord that the join mints (module docs).
+///
+/// It is no [`super::RunClosing`]: that one's interval runs forward, and
+/// which way round the wall the chord runs is not decided until the run's
+/// turn is.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum WallClosing<T: Real> {
-    /// A ruling, straight on the unrolled wall.
+    /// A ruling, straight on the unrolled wall between the run's two ends.
     Ruling,
-    /// The section by the plane with this normal, whose cosine to the axis
-    /// is `across`: `v = k − R·(n·r̂(u))/across`.
+    /// The section by a plane: `v = k − R·(n·r̂(u))/(n·â)`.
     Section {
-        /// The plane's normal.
+        /// The plane's normal, whose component along the axis is not zero.
         normal: UnitVec3<T>,
-        /// Its component along the axis, not zero.
-        across: T,
+        /// Where the chord is trimmed, two points of the section: the feet
+        /// on it of the run's end and of its start.
+        feet: [Point3<T>; 2],
     },
 }
 
@@ -213,46 +229,14 @@ impl<T: Decide> WallEdge<'_, T> {
     }
 }
 
-/// **The region of a loop on a wall**, unrolled.
-pub(crate) struct WallRegion<T: AtRestPolicy> {
-    /// The region, as it is laid out.
-    pub(crate) region: Region<'static, T>,
-    radius: T,
-}
-
-impl<T: AtRestPolicy> WallRegion<T> {
-    /// **The turn** about the wall's normal out of the axis, where the wall
-    /// is wider than a movement can carry a point across (module docs).
-    ///
-    /// A refusal's distance is the one laid out, up to `ε/R` of itself
-    /// short of the one round the wall: it was held against ε there, so
-    /// the two numbers that are quoted agree.
-    pub(crate) fn turn(&self, band: Band) -> Result<NonzeroSign, LoopTurnUnread> {
-        let eps: T = band.zero_width().at();
-        let wide = decide(
-            LoopTurnRead::WallRadius,
-            Margin::sign_of(self.radius - eps * T::lit(lit!(2.0))),
-            Band::enclosure_sign(),
-        );
-        if matches!(wide, Ok(Sign::Positive)) {
-            return self.region.turn(band);
-        }
-        let (Ok((_, gap)) | Err(gap)) = distance_reading(self.radius, band);
-        Err(LoopTurnUnread {
-            why: LoopTurnWhy::Narrow,
-            // As the record names the escalation.
-            gap: Indeterminate {
-                predicate: Some(LoopTurnRead::Turn.erased()),
-                ..gap
-            },
-        })
-    }
-}
-
 /// **The region that a lifted run bounds with its `closing`**, on the wall
 /// of `frame` and `radius` unrolled, about its normal out of the axis
 /// (module docs). A side runs from the chart point of its vertex to the
 /// next one's, as a planar one runs from vertex to vertex.
+///
+/// A distance that its refusal quotes is the one laid out: round the wall
+/// it is short by `1 − c` of itself. It was held against ε there, so the two
+/// numbers that are quoted agree.
 ///
 /// # Errors
 ///
@@ -263,23 +247,19 @@ impl<T: AtRestPolicy> WallRegion<T> {
 /// Where the run has no edge.
 pub(crate) fn unrolled<T: AtRestPolicy>(
     run: &[WallEdge<'_, T>],
-    (frame, radius): (&geom::Frame<T>, T),
+    (frame, radius): (&geom::Frame<T>, geom::Radius<T>),
     closing: WallClosing<T>,
     band: Band,
-) -> Result<WallRegion<T>, NoClosedForm> {
+) -> Result<Region<'static, T>, NoClosedForm> {
     let (Some(first), Some(last)) = (run.first(), run.last()) else {
         unreachable!("a wall's run has a charted edge")
     };
-    let island = first.row.entry_exit_points().0;
-    let eps: T = band.zero_width().at();
-    let shy = T::one() - eps * T::lit(lit!(2.0)) / radius;
+    let (radius, eps): (T, T) = (radius.get(), band.zero_width().at());
+    let shy = T::one() - eps * T::lit(lit!(4.0)) / radius;
     let wall = Unrolled {
-        origin: frame.origin(),
-        axis: frame.axis(),
-        u_ref: frame.u_ref(),
+        frame,
         radius,
-        round: shy.max(T::zero()).sqrt(),
-        at: [island.x, island.y],
+        round: radius * shy.sqrt(),
     };
     let leaves = |e: &WallEdge<'_, T>| wall.chart(e.from, e.row.entry_exit_points().0.x);
     let enters = |e: &WallEdge<'_, T>| wall.chart(e.to, e.row.entry_exit_points().1.x);
@@ -322,7 +302,7 @@ pub(crate) fn unrolled<T: AtRestPolicy>(
             let (_, a, b, l) = image.stated_form().ok_or(NoClosedForm)?;
             let span = row.params();
             let start = image.eval(span.0);
-            let wave = wall.wave(span.0, [start.x, start.y], l.x, [a.y, b.y, l.y]);
+            let wave = wall.wave(span.0, [start.x, start.y], l.x, [a.y, b.y]);
             Some((wave, span, row.plus))
         };
         sides.push(side(
@@ -335,21 +315,19 @@ pub(crate) fn unrolled<T: AtRestPolicy>(
     let (from, to) = (enters(last), leaves(first));
     let curve = match closing {
         WallClosing::Ruling => None,
-        WallClosing::Section { normal, across } => {
+        WallClosing::Section { normal, feet } => {
             let normal = normal.get();
-            let steep = -(radius / across);
-            let height = [
-                normal.dot(wall.u_ref) * steep,
-                normal.dot(wall.axis.cross(wall.u_ref)) * steep,
-                T::zero(),
-            ];
-            let wave = wall.wave(from[0], from, T::one(), height);
-            Some((wave, (from[0], to[0]), true))
+            let steep = -(wall.radius / normal.dot(frame.axis()));
+            let height = [frame.u_ref(), frame.v_ref()].map(|r| normal.dot(r) * steep);
+            let start = wall.chart(feet[0], from[0]);
+            let end = wall.chart(feet[1], to[0]);
+            let wave = wall.wave(start[0], start, T::one(), height);
+            Some((wave, (start[0], end[0]), true))
         }
     };
     sides.push(side(LoopTurnEdge::Closing, from, to, curve));
     match Region::of(sides, dropped, Vec3::unit_z()) {
-        Ok(region) => Ok(WallRegion { region, radius }),
+        Ok(region) => Ok(region),
         Err(Unwound::Uncertified | Unwound::Undescribed) => {
             unreachable!("a chord and a wave have closed forms")
         }

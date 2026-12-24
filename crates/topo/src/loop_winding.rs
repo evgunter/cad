@@ -1,6 +1,6 @@
-//! **Which way a loop turns on a plane or a cylinder's wall, for every
-//! site that asks**
-//! (`docs/DESIGN.md` `[topology.operators]`). The sites:
+//! **Which way a loop turns on a plane or a cylinder's wall**
+//! (`docs/DESIGN.md` `[topology.operators]`), for every site that asks it
+//! there. The sites:
 //!
 //! - of a stored loop: the merge's role assigner (`merge_faces`'
 //!   `merged_outline_ring`), which assigns outer and ring roles by it;

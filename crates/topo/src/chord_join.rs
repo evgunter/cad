@@ -123,7 +123,8 @@
 //! ([`crate::null`]), which has no curve to bound anything with. A tangent ruling has no
 //! self-loop: its two ends coincide along the ruling, which refuses.
 
-use crate::loop_winding::wall::{NoClosedForm, WallClosing, WallRegion, unrolled};
+use crate::loop_winding::turn::Region;
+use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
 use geom::Conic;
 use geom_brep::EdgeCurveSpec;
 use geom_core::ladder::{Aborts, Refusal};
@@ -187,8 +188,6 @@ geom_core::decisions! {
         CarriedForward,
         /// An edge between two sites is the section.
         ConicInPlaneMid,
-        /// A ring closes on one ruling.
-        RingClosureRuling,
     }
 }
 
@@ -3972,19 +3971,23 @@ fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> Joi
 /// ([`crate::loop_winding::wall`]), for the reader of a loop's turn: the
 /// open run `h1 → h2` (`next` order, through `h2`) closed by the chord from
 /// `h2`'s end back to `h1`'s start, which lies in the section plane
-/// `closure`. Its turn is about the wall's normal out of the axis, so the
-/// face's sense turns it into the turn about its outward normal.
+/// through `origin` across `normal`. Its turn is about the wall's normal out
+/// of the axis, so the face's sense turns it into the turn about its outward
+/// normal.
 ///
-/// The closing chord is the section of the face by `closure`, a sinusoid
-/// on the unrolled wall, or a ruling (`n·â = 0`), straight there. **The
-/// exact closure is load-bearing**: a straight chart segment differs by the
-/// lens between the sinusoid and its chord, and on a thin bar turned about
-/// two axes that lens outweighs the island and reverses its turn (38 of 658
-/// islands in the delta review's scan, −13.4× to 35×; pinned by
+/// The closing is the chord that the join mints ([`chord_spec`]): the curve
+/// that the section table gives of the face and the plane ([`wall_section`],
+/// which the chord asks too), a sinusoid on the unrolled wall, between the
+/// feet on it of the run's two ends, which the chord is trimmed to
+/// ([`SectionConic::param`]); or a ruling, straight there. **The exact curve
+/// is load-bearing**: a straight chart segment differs by the lens between
+/// the sinusoid and its chord, and on a thin bar turned about two axes that
+/// lens outweighs the island and reverses its turn (38 of 658 islands in the
+/// delta review's scan, −13.4× to 35×; pinned by
 /// `verbs_germarms::a_thin_bar_turned_about_two_axes_gets_through_the_join`).
-/// It is laid from the azimuth of one end to the azimuth of the other, so it
-/// passes no farther round the wall than they do, under a near-tangent
-/// plane too, whose arc through the wall may stand far beside them.
+/// So is where it lies: laid through an end that stands a share of ε off the
+/// plane, a steep section is off by many ε all along (pinned by
+/// `boolean::join`'s `a_walls_island_is_closed_by_the_chord_on_its_own_plane`).
 ///
 /// A sphere, a cone or a torus face winds without a chart
 /// ([`path_island_winding`]), and so does a cylinder or a spline face a
@@ -3994,9 +3997,9 @@ pub(crate) fn chart_island_region<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     (h1, h2): (HalfEdgeKey, HalfEdgeKey),
-    (_, normal): (Point3<T>, UnitVec3<T>),
+    (origin, normal): (Point3<T>, UnitVec3<T>),
     band: Band,
-) -> Result<WallRegion<T>, JoinError> {
+) -> Result<Region<'static, T>, JoinError> {
     let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
     let surface = view.expect_described().clone();
     let geom::Surface::Cylinder { frame, radius } = surface else {
@@ -4013,20 +4016,30 @@ pub(crate) fn chart_island_region<T: crate::props::AtRestPolicy>(
             what: "a ring-lane island carries no charted edge",
         });
     }
-    let across = normal.get().dot(frame.axis());
-    let closing = match decide(
-        ChordJoinRead::RingClosureRuling,
-        Margin::levered(across, geom_brep::uniform_curvature_arm(&surface)),
-        band,
-    )
-    .map_err(|diag| JoinError::Escalated {
-        face,
-        diag: diag.erased(),
-    })? {
-        Sign::Zero => WallClosing::Ruling,
-        Sign::Positive | Sign::Negative => WallClosing::Section { normal, across },
+    let run = body.wall_run(&lift);
+    let (Some(first), Some(last)) = (run.first(), run.last()) else {
+        unreachable!("the lift has a charted edge")
     };
-    unrolled(&body.wall_run(&lift), (&frame, radius.get()), closing, band).map_err(|NoClosedForm| {
+    let at = body.get_half_edge(h1).ok_or_else(|| corrupt_he(h1))?.start;
+    let closing = match wall_section(body, band, origin, normal, face, at)? {
+        Some(WallSection {
+            case: SectionCase::Conic(conic),
+            ..
+        }) => WallClosing::Section {
+            normal: conic.conic().axis_unit(),
+            feet: [last.to, first.from].map(|p| conic.carrier.eval(conic.param(p))),
+        },
+        Some(WallSection {
+            case: SectionCase::Straight(_) | SectionCase::Tangent(_),
+            ..
+        }) => WallClosing::Ruling,
+        Some(WallSection {
+            case: SectionCase::Loops { .. },
+            ..
+        })
+        | None => unreachable!("{face:?}: a plane cuts a cylinder in a conic or in rulings"),
+    };
+    unrolled(&run, (&frame, radius), closing, band).map_err(|NoClosedForm| {
         JoinError::SectionInvariant {
             face,
             what: "a ring-lane island edge's chart image is fitted — a cylinder's images are \

@@ -777,8 +777,7 @@ which is what actually moves the number.
 | chord_join.rs (`arc_leaving`) | chord_arc_leave_section | the split's `±(n_plane × n_out)` against the same unit tangent (the sine between plane and wall times that cosine), levered by the wall's `curvature_lever_arm` at the chord's start: the quantity and the lever `split_join_conic_heading` decides it on | m | OK (REACH) |
 | chord_join.rs (`arc_leaving`) | chord_arc_leave_section_aligned | where `chord_arc_leave_section` reads Zero: the split datum's unit direction against the unit tangent (the cosine between them), levered by the semi-major axis, as `chord_arc_leave_germ` is; Zero names the broken invariant, a sign the graze | m | OK (REACH) |
 | chord_join.rs:1411 | split_conic_inplane_mid | plane residual at midpoint | m | OK |
-| chord_join.rs (`chart_island_region`) | split_ring_closure_ruling | `n·â` (cosine), levered at the radius | m | OK |
-| boolean/join.rs (`ring_run_turn` on a cylinder's wall, through `chord_join::chart_island_region` and `Region::turn`) | LoopTurnRead, as above | the same reading on the wall unrolled in metres, laid out at `√(1 − 2ε/R)` of its size round the axis, where a movement in space by less than ε is one by less than ε | as above | OK (F4) |
+| boolean/join.rs (`ring_run_turn` on a cylinder's wall, through `chord_join::chart_island_region` and `Region::turn`) | LoopTurnRead, as above | the same reading on the wall unrolled in metres, laid out at `√(1 − 4ε/R)` of its size round the axis, where a movement in space by less than ε is one by less than ε | as above | OK (F4) |
 | ring_path.rs (`CarrierPath::lean`, read by `chord_join`'s `path_island_winding`) | split_ring_path_lean | `−a·(N × t)/‖N × t‖` (the cosine between a path's arrival and the closing chord's left normal), levered at `Quadric::lever` (the sphere's radius, the radius of the cone's parallel through the chord's midpoint, or the smaller of the torus's tube radius and its parallel's there), or on a spline wall the arm the path states (`IsoPiece::reach`: the chord of the iso piece it arrives along, no longer than that curve's radius of curvature where it stops) | m | OK (TANG; SECTARMS) |
 | ring_path.rs (`Quadric::off_apex`) | split_ring_path_off_apex | a point's distance from a cone's or a torus's axis, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
 | ring_path.rs (`Quadric::paths`) | split_ring_path_span | `‖â × b̂‖` (the sine between a sphere path's ends), levered at the sphere's radius, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
@@ -1108,7 +1107,7 @@ speculative — each row below states what it measured):
   `crate::loop_winding::turn`, whose module docs hold the proofs). The
   sites decided first on a bare Newell AREA, and then on that area over
   the loop's perimeter, `2A/P`, a mean width that is no distance
-  (`[tolerance.margins]`). Now nothing divides the one by the other. Five
+  (`[tolerance.margins]`). Now nothing divides the one by the other. Four
   decisions, each inside `k_stats::read_in_turn`, which keeps the turn
   once as `LoopTurnRead::Turn`:
   - `LoopTurnRead::Clearance`: how far a point stands from every edge, less
@@ -1116,9 +1115,6 @@ speculative — each row below states what it measured):
   - `LoopTurnRead::Winding`: the angle the loop is seen under from that
     point, less half a turn. The angle is a whole number of turns, so the
     sign alone settles which.
-  - `LoopTurnRead::WallRadius`: a cylinder's radius less 2ε, in metres,
-    asked of a loop on its wall alone. Its sign alone is read: past it no
-    movement by less than ε carries a point across the axis.
   - `LoopTurnRead::Area`: twice the signed area, less twice what a movement
     by less than ε can change it by, `ε·P + π·ε²` for each edge left out;
     or, where it is not past that, less twice a disc of radius ε, since the
@@ -1128,8 +1124,8 @@ speculative — each row below states what it measured):
     (`geom::carrier_speed::length_hi`, and `props::spiric_length_bound`
     for a spiric); an over-large one can only make the area refuse.
   - `LoopTurnRead::Gap`: the distance between the two edges that a refusal
-    names, from the deepest point found to its nearest edge, or a narrow
-    wall's radius, in metres on the run's band.
+    names, or from the deepest point found to its nearest edge, in metres
+    on the run's band.
 
   A spline chart's winding (`spline_trim::chart_side`) is still a mean
   width under `LoopWindingRead::RingRun`
