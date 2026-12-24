@@ -6366,6 +6366,52 @@ mod mint_rows {
         }
     }
 
+    /// **A scalar that carries `f64`'s value takes the correction in that
+    /// value and nowhere else**: over drawn turns' raw products and their
+    /// columns, a dual's, a form's and (with `probe`) the recorder's hold the
+    /// `f64` readings' bits, and the dual's derivative is the plain
+    /// columns' own. Red where a dual keeps the plain value, so that its
+    /// run parts from the `f64` run's, or steps the derivative.
+    #[test]
+    fn the_nearest_readings_move_the_value_channel_alone() {
+        use crate::{Dual, Sym};
+        type D = Dual<f64>;
+        let bits = |m: [[f64; 3]; 3]| m.map(|c| c.map(f64::to_bits));
+        let mut rng = fuzz::start("rigid_motion::mint_rows::nearest_readings");
+        let mut moved = 0;
+        for _ in 0..fuzz::scaled(400) {
+            let m = turn(&mut rng).linear() * turn(&mut rng).linear();
+            let m = [m.c0, m.c1, m.c2].map(|c| [c.x, c.y, c.z]);
+            let (step, units) = (f64::nearest_rotation(m), m.map(f64::nearest_unit));
+            moved += usize::from(bits(step) != bits(m) && bits(units) != bits(m));
+
+            let dual = m.map(|c| c.map(|x| D::new(x, 0.5 * x)));
+            for (got, want) in [
+                (D::nearest_rotation(dual), step),
+                (dual.map(D::nearest_unit), units),
+            ] {
+                assert_eq!(bits(got.map(|c| c.map(|x| x.value))), bits(want), "{m:?}");
+                let plain = dual.map(|c| c.map(|x| x.deriv));
+                assert_eq!(bits(got.map(|c| c.map(|x| x.deriv))), bits(plain), "{m:?}");
+            }
+
+            let form = m.map(|c| c.map(Sym::<f64>::from_f64));
+            let value = |m: [[Sym<f64>; 3]; 3]| bits(m.map(|c| c.map(Sym::value)));
+            assert_eq!(value(Sym::nearest_rotation(form)), bits(step), "{m:?}");
+            assert_eq!(value(form.map(Sym::nearest_unit)), bits(units), "{m:?}");
+
+            #[cfg(feature = "probe")]
+            {
+                use crate::Probe;
+                let probe = m.map(|c| c.map(Probe::from_f64));
+                let value = |m: [[Probe; 3]; 3]| bits(m.map(|c| c.map(|x| x.0)));
+                assert_eq!(value(Probe::nearest_rotation(probe)), bits(step), "{m:?}");
+                assert_eq!(value(probe.map(Probe::nearest_unit)), bits(units), "{m:?}");
+            }
+        }
+        assert!(moved > 0, "the draws' readings move a bit");
+    }
+
     /// **How far off unit a held axis arrives does not reach the frame**:
     /// axes made as callers make them, [`UnitVec3::held`] of `m.turn(d)`,
     /// and unit axes scaled by up to 40 u either side, where `held` keeps
