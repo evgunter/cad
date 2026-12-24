@@ -283,7 +283,7 @@ fn probe_the_coincident_plane_ladder_at_f64() {
                     got,
                     Err(PropsError::SphereLoop {
                         what
-                    }) if what == geom_brep::SphereFaceRead::LoopCusp.erased()),
+                    }) if what == geom_brep::SphereFaceRead::LoopCusp.key()),
                 "k = {k}: a slit narrower than zero/R refuses typed, got {got:?}"
             ),
             2.0 | 5.0 => assert!(
@@ -318,7 +318,7 @@ fn probe_the_coincident_plane_ladder_at_interval() {
                     got,
                     Err(PropsError::SphereLoop {
                         what
-                    }) if what == geom_brep::SphereFaceRead::LoopCusp.erased()),
+                    }) if what == geom_brep::SphereFaceRead::LoopCusp.key()),
                 "k = {k}: a slit narrower than zero/R refuses typed, got {got:?}"
             ),
             2.0 | 5.0 => assert!(

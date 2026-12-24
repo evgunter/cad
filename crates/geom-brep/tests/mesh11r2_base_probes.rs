@@ -54,7 +54,7 @@ fn r2_base_the_saturated_span_refuses_at_the_parse() {
             r,
             Err(PropsError::SphereLoop {
                 what
-            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.erased())
+            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.key())
         {
             answered.push((delta, r));
         }

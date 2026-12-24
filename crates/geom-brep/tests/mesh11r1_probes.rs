@@ -160,7 +160,7 @@ fn r1_the_multi_wrap_span_splits_the_two_doors() {
             r,
             Err(PropsError::SpanUncertified {
                 what
-            }) if *what == geom_brep::MeridianRead::SpanWinding.erased())
+            }) if *what == geom_brep::MeridianRead::SpanWinding.key())
     };
     let shape = require_iso_rectangle(&sphere(), &pair, band());
     let fc = curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, band()).map(|_| ());
@@ -172,7 +172,7 @@ fn r1_the_multi_wrap_span_splits_the_two_doors() {
             fc,
             Err(PropsError::SphereLoop {
                 what
-            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.erased()),
+            }) if what == geom_brep::SphereFaceRead::ArcSpanWinding.key()),
         "the flux lane: {fc:?}"
     );
     assert!(winding(&branch), "the branch door: {branch:?}");

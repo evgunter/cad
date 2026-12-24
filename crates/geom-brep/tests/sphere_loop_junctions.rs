@@ -241,8 +241,8 @@ fn a_lens_inside_the_escalation_of_its_own_ends_refuses_however_narrow() {
             assert!(
                 matches!(
                     props_refusal(&lens),
-                    Some(what) if what == geom_brep::SphereFaceRead::LoopCuspReach.erased()
-                        || what == geom_brep::SphereFaceRead::LoopCusp.erased()
+                    Some(what) if what == geom_brep::SphereFaceRead::LoopCuspReach.key()
+                        || what == geom_brep::SphereFaceRead::LoopCusp.key()
                 ),
                 "{name}: {:?}",
                 boundary_material_sign(&unit_sphere(), &lens, band())

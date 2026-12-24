@@ -190,7 +190,7 @@ fn a_hairline_revolve_of_a_dimpled_ring_refuses_typed_at_the_props_door() {
                     what
                 },
                 ..
-            }) if *what == geom_brep::SphereFaceRead::LoopCusp.erased()),
+            }) if *what == geom_brep::SphereFaceRead::LoopCusp.key()),
         "the props door refuses the coincident pair typed, got {got:?}"
     );
 }
