@@ -2614,3 +2614,4 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **The head's station on a spline of many cells** costs 0.70 s of the tour's 165 s, and the lily's stations 0.8 ms each: the row's 30 ms was a net made for it. The small mend is being built all the same. The teapot's vessel spends about a quarter of its time placing stations in space, which is measured next.
 - A nightly-only row is red on main by two margins that its list does not name: filed on SCALAR.
 - Lanes out: tier 3's kept runs (`tier-3-keeps-no-run-for-the-embedding-question`), the station's mend, and PR 8634's slow rows.
+- **Two valid unions of cones refuse on a rest from their apex** (the cones lane, 2026-12-24): the wide cone's seam leaves the narrow one at 65° and 58°, and its rest reads down to 9.9 and 9.3 ε. The reading falls short, not the bodies. `the-seam-of-a-wide-cone-leaving-a-narrow-one-at-their-shared-apex-has-its-rest-refused-in-the-band`, P2.

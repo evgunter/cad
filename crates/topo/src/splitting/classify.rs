@@ -1083,6 +1083,7 @@ mod tests {
                 else {
                     panic!("{label}: {got:?}");
                 };
+                let diag = diag.reading();
                 assert_eq!(
                     diag.predicate,
                     Some(geom_brep::EdgeFacePose::BellyGraze.erased()),

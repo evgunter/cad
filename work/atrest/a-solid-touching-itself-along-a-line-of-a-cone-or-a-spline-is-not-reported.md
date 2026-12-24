@@ -19,6 +19,8 @@ for a line edge that lies in a curved face, at two doors:
   they may touch along a line, and no arm reads it.
 - `census::sweep_edge_in_curved_face`, by `census::line_on_quadric_carrier`,
   whose answer for a spline or a fitted face is `LineOnCarrier::Unread`.
+  `work/censusread/census-reads-a-line-edge-in-a-curved-face-only-between-two-planes.md`
+  (point 4) holds this half.
 
 Both answers were a `false` or a `None` that read as "nothing here". They are
 typed now, and each caller passes them by with a citation of this row, so a

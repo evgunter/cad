@@ -923,6 +923,7 @@ impl<T: Decide> SectionNode<T> {
         let mut along = None;
         for (j, ray) in self.rays().into_iter().enumerate() {
             let ray = ray.map(Real::without_tangent);
+            // question-mark: which — the answer names the ray that runs along `dir`.
             let sine = decide(
                 SectionSiteRead::NodeRay,
                 Margin::levered(dir.cross(ray).norm(), lever),
@@ -932,6 +933,7 @@ impl<T: Decide> SectionNode<T> {
             if sine != Sign::Zero {
                 continue;
             }
+            // question-mark: which — the same ray's sense, on the line the read above put it on.
             let sense = decide(
                 SectionSiteRead::NodeRaySense,
                 Margin::levered(dir.dot(ray), lever),
@@ -1595,12 +1597,17 @@ fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain
 /// Zero whose neighbouring zero set is bounded in band
 /// ([`SsiError::SideCoincidence`] undecided); that refusal decided Zero
 /// instead is a defect `side_region` asserts against, and is
-/// [`SectionError::Unaccounted`] by name; and any other refusal, the
-/// reading's incapacity among them, is [`SectionError::Unaccounted`],
-/// carrying its cause.
+/// [`SectionError::Unaccounted`] by name; a cap of the kernel's that ran
+/// out ([`SsiError::ran_out`]: an arc's image on a wall) is that cap
+/// ([`SectionError::Spent`]); and any other refusal, the reading's
+/// incapacity among them, is [`SectionError::Unaccounted`], carrying its
+/// cause.
 pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
     if let Some(predicate) = e.tangency() {
         return SectionError::Pinched { predicate };
+    }
+    if let Some(cap) = e.ran_out() {
+        return SectionError::Spent(cap);
     }
     match e {
         SsiError::Escalated { cause, .. } | SsiError::CertificateEscalated { cause, .. } => {
@@ -2954,6 +2961,7 @@ impl<T: Decide> PairSection<T> {
         for (slot, &p) in at.iter_mut().zip(&ends) {
             // Which end: the nearer of the carrier's two ends, decided;
             // a tie in the band escalates.
+            // question-mark: not-a-search — both cut ends must be placed on the branch.
             let side = geom_core::k_stats::decide_reported(
                 SectionSiteRead::CutEndSide,
                 Margin::of((p - end).norm() - (p - start).norm()),
@@ -2982,6 +2990,7 @@ impl<T: Decide> PairSection<T> {
                 .padded(b.pad)
                 .map_err(|_| CarryError::Desync(TUBE_PADS_NO_BAND))?;
             let there = if at_start { start } else { end };
+            // question-mark: not-a-search — both cut ends must stand at the branch's ends.
             let gap = geom_core::k_stats::decide_reported(
                 SectionSiteRead::CutEndAtEnd,
                 Margin::of((p - there).norm()),
@@ -4182,6 +4191,39 @@ impl CarryError {
 }
 
 crate::ended_by_write!(CarryError);
+
+impl CarryRefusal {
+    /// **The cap this refusal stands on**, for a reader that tells a
+    /// construction not written from one whose work ran out: the march's,
+    /// or a side row's certificate's ([`SsiError::ran_out`]); `None` for
+    /// every other cause.
+    #[must_use]
+    pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::March(e) | Self::SideRow(e) => e.ran_out(),
+            Self::Unminted(_)
+            | Self::NoLane { .. }
+            | Self::Winds(_)
+            | Self::PadShort { .. }
+            | Self::TubeUnread(_)
+            | Self::PadsMeet { .. }
+            | Self::Unwalked(_)
+            | Self::CutEndsOnTwoArcs { .. } => None,
+        }
+    }
+}
+
+impl CarryError {
+    /// [`CarryRefusal::ran_out`]; `None` for a reading in the band or a
+    /// fault.
+    #[must_use]
+    pub const fn ran_out(&self) -> Option<geom_core::work::RanOut> {
+        match self {
+            Self::Refused(refusal) => refusal.ran_out(),
+            Self::Escalated(_) | Self::Desync(_) => None,
+        }
+    }
+}
 
 /// **Which stop ended two arcs' refinement** ([`CarryRefusal::PadsMeet`],
 /// `spline_implicit::cells::apart`): the two a refining loop stops on
@@ -5415,6 +5457,7 @@ fn at_node<T: Decide>(
     let mut found = None;
     let mut apart = Vec::with_capacity(nodes.len());
     for (n, node) in nodes.iter().enumerate() {
+        // question-mark: which — the answer names the node the site stands at.
         let d = geom_core::k_stats::decide_reported(
             SectionSiteRead::SiteAtNode,
             Margin::norm3(p - node.point),
@@ -7684,6 +7727,47 @@ mod wiring {
             Ok(()),
             "`SsiLane::marched()` holds something other than its march"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+mod whole_reading_rows {
+    use super::{CarryError, CarryRefusal, SectionError, whole_reading_refused};
+    use crate::{SsiError, WallImageStop};
+    use geom_core::work::{Allowed, Cap, Counted};
+
+    /// **A cap that ran out under a section's reading or its march is that
+    /// cap**, by its token, and neither the reading's incapacity nor a
+    /// construction not written.
+    #[test]
+    fn a_cap_that_ran_out_under_a_section_stays_that_cap() {
+        const CAP: Cap = Cap::new(
+            &Counted {
+                name: "a_rows_rounds",
+                unit: "rounds",
+            },
+            4,
+        );
+        let out = Allowed::fixed(CAP).ran_out(4);
+        for e in [
+            SsiError::WallImage(WallImageStop::Spent(out)),
+            SsiError::SectionSpent(out),
+        ] {
+            assert!(
+                matches!(whole_reading_refused(e.clone()), SectionError::Spent(got) if got == out),
+                "{e:?}"
+            );
+            for held in [CarryRefusal::March(e.clone()), CarryRefusal::SideRow(e)] {
+                assert_eq!(CarryError::Refused(held).ran_out(), Some(out));
+            }
+        }
+        let off = SsiError::WallImage(WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 });
+        assert_eq!(off.ran_out(), None);
+        assert!(matches!(
+            whole_reading_refused(off),
+            SectionError::Unaccounted { .. }
+        ));
     }
 }
 

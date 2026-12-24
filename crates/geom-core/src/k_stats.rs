@@ -457,7 +457,7 @@ pub fn mark_candidates(site: QuerySite, items: impl IntoIterator<Item = usize>) 
             top.recorded.marks.extend(
                 items
                     .into_iter()
-                    .map(|i| mark(MarkItem::Candidate(u32::try_from(i).unwrap_or(u32::MAX)))),
+                    .map(|i| mark(MarkItem::Candidate(place(i)))),
             );
             top.recorded.marks.push(mark(MarkItem::End));
         }
@@ -473,17 +473,7 @@ pub fn mark_candidates(site: QuerySite, items: impl IntoIterator<Item = usize>) 
 /// whose tests answered differently part there ([`mark_candidates`] for
 /// a query that hands on a list). Nothing where no frame is open.
 pub fn mark_outcome(site: TestSite, outcome: bool) -> bool {
-    FRAMES.with(|f| {
-        if let Some(top) = f.borrow_mut().last_mut() {
-            let before = top.recorded.verdicts.len();
-            top.recorded.marks.push(Mark {
-                before,
-                site: site.0,
-                item: MarkItem::Outcome(outcome),
-                role: current_role(),
-            });
-        }
-    });
+    push_mark(site.0, MarkItem::Outcome(outcome));
     outcome
 }
 
@@ -1085,6 +1075,164 @@ fn unlogged_recording<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> 
     let scope = Bracket::open();
     let out = work();
     (out, scope.finish())
+}
+
+/// **What a search's reading of one candidate came to**, said by the pass
+/// that decided it ([`read_candidate`]): never inferred from an empty list
+/// of findings, which a candidate answered elsewhere leaves too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use = "the search says which candidates are clear, and the record names the rest"]
+pub enum CandidateRead {
+    /// Every reading the answer rests on decided, and the candidate holds
+    /// nothing the search asks for.
+    Clear,
+    /// The search's own question is answered yes of it. Each search asks
+    /// something else: that two cells touch, or that no direction parts two
+    /// faces, which does not say that they meet.
+    Stands,
+    /// Not decided: a reading the answer rests on refused, or none is
+    /// built. A pass says so itself, so that a refusal never reads as a
+    /// pair that stands.
+    Unread,
+    /// Not decided, and a margin in band says so on the record: what
+    /// [`read_candidate`] makes of a candidate its pass left unread, or read
+    /// clear, over an escalation. No pass answers it.
+    Undecided,
+}
+
+impl CandidateRead {
+    /// Whether the search has its answer: clear, or found.
+    #[must_use]
+    pub const fn answered(self) -> bool {
+        match self {
+            Self::Clear | Self::Stands => true,
+            Self::Unread | Self::Undecided => false,
+        }
+    }
+}
+
+/// **Opens one query of a search** ([`Mark`], [`MarkItem::Searched`]),
+/// before its candidates are read ([`read_candidate`]). It says that the
+/// search ran and nothing of what its boxes handed on: which candidates a
+/// query hands on depends on the box's width by construction, so the
+/// record's list of a search is the candidates its passes did not find
+/// clear. Nothing where no frame is open.
+pub fn mark_search(site: SearchSite) {
+    push_mark(site.0, MarkItem::Searched);
+}
+
+/// Pushes one mark of this thread's role on the open frame, if any.
+fn push_mark(site: Site, item: MarkItem) {
+    FRAMES.with(|f| {
+        if let Some(top) = f.borrow_mut().last_mut() {
+            top.recorded.marks.push(Mark {
+                before: top.recorded.verdicts.len(),
+                site,
+                item,
+                role: current_role(),
+            });
+        }
+    });
+}
+
+/// **Reads one candidate of a search: does it stand?** The record holds
+/// that answer for every candidate of `site`.
+///
+/// **Clear leaves nothing.** A pruning query passes a candidate by without
+/// a word. One it hands on and `work` then decides [`CandidateRead::Clear`]
+/// is the same answer, found later: over a parameter box, every member has
+/// the candidate clear, whichever step said so. Its verdicts would be rows
+/// a wide leaf has and its `f64` witness cannot, and part two records of
+/// one build.
+///
+/// **Any other opens with the candidate's name** ([`MarkItem::Named`]: what
+/// its reading came to, with the `site` and `pair`),
+/// before everything `work` recorded, and ends with [`MarkItem::Closed`].
+/// The name is compared, by the certificate and by the comparison that names
+/// a difference: where one record holds it and the other passes the place
+/// by, the other run decided the candidate
+/// clear, and the search's question has turned between them.
+///
+/// `pair` is the candidate's place in the lists the search reads, which
+/// two runs of one build hold alike, and a search reads its candidates in
+/// ascending order of it: that order says which of two names at one place
+/// the other run lacks.
+///
+/// The candidate goes whole or stays whole, in order. It stays wherever it
+/// stands, and wherever an escalation was recorded, whatever `work`
+/// answered: an escalation is the subdivision driver's cue, and what it
+/// rests on stays beside it. K samples reach the installed sink as they are
+/// taken, so a margin near the band on a clear candidate is a sample like
+/// any other.
+///
+/// An unread candidate is a question left undecided with no escalation to
+/// say so. Handed on by a wide leaf's boxes alone, its name is what says the
+/// leaf did not decide it, and the leaf is split (`editor_core::drive`).
+///
+/// **Whatever a search decides about a candidate it decides inside `work`**,
+/// a reading that follows from the answer included, so that no verdict of a
+/// search lies between two candidates: there it would be told as a turn of
+/// the next.
+///
+/// `work` returns its answer beside its value. Costs two marks, three
+/// lengths read, and a truncation: the open frame records as it always
+/// does, and no frame is opened.
+///
+/// The caller owes that no reading `work` takes is kept for a later
+/// candidate to read off (a value computed once and shared logs in whoever
+/// asks first), or the later one's record lacks it. A value held through
+/// [`replay_or_derive`] is no such reading: it leaves its derivation's
+/// record with every asker, so each candidate's holds what it rests on.
+///
+/// A conclusion about the clear candidate itself may be kept (the pair is
+/// apart) for a later step to skip it by. That it is clear holds for every
+/// member, so the step it spares is one that could only have found nothing
+/// there. Whoever keeps one says at its site what a lane whose query never
+/// handed the candidate on does at that later step instead.
+pub fn read_candidate<R>(
+    site: SearchSite,
+    pair: [usize; 2],
+    work: impl FnOnce() -> (CandidateRead, R),
+) -> R {
+    let before = FRAMES.with(|f| {
+        f.borrow().last().map(|top| {
+            let r = &top.recorded;
+            (top.id, r.verdicts.len(), r.escalations.len(), r.marks.len())
+        })
+    });
+    let named = |read| MarkItem::Named(read, pair.map(place));
+    push_mark(site.0, named(CandidateRead::Stands));
+    let (read, out) = work();
+    push_mark(site.0, MarkItem::Closed);
+    if let Some((id, verdicts, escalations, marks)) = before {
+        FRAMES.with(|f| {
+            let mut frames = f.borrow_mut();
+            let Some(top) = frames.last_mut().filter(|top| top.id == id) else {
+                return;
+            };
+            let kept = &mut top.recorded;
+            let decided = kept.escalations.len() == escalations;
+            let read = match read {
+                CandidateRead::Stands => return,
+                CandidateRead::Clear if decided => {
+                    kept.verdicts.truncate(verdicts);
+                    kept.marks.truncate(marks);
+                    return;
+                }
+                CandidateRead::Unread if decided => CandidateRead::Unread,
+                _ => CandidateRead::Undecided,
+            };
+            if let Some(name) = kept.marks.get_mut(marks) {
+                name.item = named(read);
+            }
+        });
+    }
+    out
+}
+
+/// An index as a mark holds it.
+fn place(i: usize) -> u32 {
+    u32::try_from(i).unwrap_or(u32::MAX)
 }
 
 /// **Runs `work` with its verdicts and marks held off the log, and its
@@ -2420,9 +2568,9 @@ pub struct Mark {
 /// **Where a mark is written**: one query or one test, at the one call
 /// that asks it, so two callers of one door are two sites. `name` is
 /// routing, as a predicate's static name is; `words` say what is asked,
-/// for a sentence. Built through [`QuerySite`] or [`TestSite`], which
-/// set `kind` and are what the two mark doors take, so no mark is
-/// written without words.
+/// for a sentence. Built through [`QuerySite`], [`SearchSite`] or
+/// [`TestSite`], which set `kind` and are what the mark doors take, so no
+/// mark is written without words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Site {
     /// The static name (routing).
@@ -2441,6 +2589,9 @@ pub struct Site {
 pub enum SiteKind {
     /// A query that hands on a list ([`mark_candidates`]).
     Query,
+    /// A search that asks of each candidate whether it stands
+    /// ([`read_candidate`]).
+    Search,
     /// A test that answers yes or no ([`mark_outcome`]).
     Test,
 }
@@ -2457,6 +2608,31 @@ impl QuerySite {
             name,
             words,
             kind: SiteKind::Query,
+        })
+    }
+
+    /// The site.
+    #[must_use]
+    pub const fn site(self) -> Site {
+        self.0
+    }
+}
+
+/// **A search's [`Site`]**, the argument [`mark_search`] and
+/// [`read_candidate`] take. A query under one hands its candidates to
+/// [`read_candidate`] and marks no list of its own, so a site has one
+/// list: the candidates not found clear ([`MarkItem::Named`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SearchSite(Site);
+
+impl SearchSite {
+    /// The site `name`, searching for `words` (a noun phrase).
+    #[must_use]
+    pub const fn new(name: &'static str, words: &'static str) -> Self {
+        Self(Site {
+            name,
+            words,
+            kind: SiteKind::Search,
         })
     }
 
@@ -2499,6 +2675,15 @@ pub enum MarkItem {
     End,
     /// One unlogged test's answer ([`mark_outcome`]).
     Outcome(bool),
+    /// One query of a search, before its candidates ([`mark_search`]).
+    Searched,
+    /// A candidate a search read and did not find clear: what its reading
+    /// came to, and its place in the lists the search reads. It opens the
+    /// candidate's entries ([`read_candidate`]). The one mark the certificate
+    /// compares.
+    Named(CandidateRead, [u32; 2]),
+    /// The end of a named candidate's entries ([`read_candidate`]).
+    Closed,
 }
 
 /// Everything one [`Bracket`] recorded: both channels of its frame, in
@@ -2513,6 +2698,18 @@ pub struct Recorded {
     /// The candidates examined, each placed among the verdicts
     /// ([`Mark::before`]).
     pub marks: Vec<Mark>,
+}
+
+impl Mark {
+    /// The candidate the mark names, with what its reading came to
+    /// ([`MarkItem::Named`]); `None` for a mark that names none.
+    #[must_use]
+    pub const fn candidate(&self) -> Option<(CandidateRead, [u32; 2])> {
+        match self.item {
+            MarkItem::Named(read, pair) => Some((read, pair)),
+            _ => None,
+        }
+    }
 }
 
 impl Recorded {
@@ -3411,18 +3608,20 @@ pub struct MarginSample {
 
 #[cfg(feature = "probe")]
 impl MarginSample {
-    /// **Decided on its sign alone**: classified against
-    /// [`Band::least`], whose thresholds are the two least positive
-    /// `f64`s and carry no unit. Such a decision is an exact order or a
-    /// heuristic's choice, not a coincidence question against ε, so the
-    /// margin has no scale a model's size could set. `[tolerance.margins]`
-    /// makes a margin a length where it is classified against ε. A
-    /// reader that asks how margins scale with the model reads this
-    /// sample's outcome and not its magnitude.
+    /// **Decided on its sign alone**: classified against one of the two
+    /// bands that hold a margin against no tolerance, [`Band::least`]
+    /// (an exact order, a heuristic's choice) and
+    /// [`Band::enclosure_sign`] (a sign that its enclosure certifies),
+    /// whose thresholds carry no unit. Such a decision is no coincidence
+    /// question against ε, so the margin has no scale a model's size
+    /// could set. `[tolerance.margins]` makes a margin a length where it
+    /// is classified against ε. A reader that asks how margins scale
+    /// with the model reads this sample's outcome and not its magnitude.
     #[must_use]
     pub fn reads_sign_only(&self) -> bool {
-        let least = Band::least();
-        self.band_zero == least.zero() && self.band_escalate == least.escalate()
+        [Band::least(), Band::enclosure_sign()]
+            .iter()
+            .any(|b| self.band_zero == b.zero() && self.band_escalate == b.escalate())
     }
 }
 
@@ -4363,6 +4562,101 @@ mod tests {
     }
 
     crate::decisions! {
+        /// What the candidate rows decide, inside a candidate and about it.
+        enum CandidateRow { Before, First, Second, Third, After, Sample }
+    }
+
+    /// **A clear candidate leaves no verdict and no mark, and any other
+    /// stays whole and in order** ([`read_candidate`]): one that stands
+    /// keeps all three of its readings, and one answered clear over an
+    /// escalation keeps that and what stands beside it. Red with the clear
+    /// one kept, with a standing one dropped or cut short, and with an
+    /// escalation dropped.
+    #[test]
+    fn a_clear_candidate_leaves_no_record_and_any_other_stays_whole() {
+        const SITE: QuerySite = QuerySite::new("candidate_query", "the test's query");
+        const SEARCH: SearchSite = SearchSite::new("candidate_search", "the test's search");
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for (read, margin, kept) in [
+            (CandidateRead::Clear, 1.0, false),
+            (CandidateRead::Stands, 1.0, true),
+            (CandidateRead::Unread, 1.0, true),
+            (CandidateRead::Clear, mid, true),
+        ] {
+            let bracket = Bracket::open();
+            decide(CandidateRow::Before, Margin::of(1.0f64), b).unwrap();
+            mark_search(SEARCH);
+            let out = read_candidate(SEARCH, [4, 7], || {
+                decide(CandidateRow::First, Margin::of(-1.0f64), b).unwrap();
+                mark_candidates(SITE, [3]);
+                let undecided = decide(CandidateRow::Second, Margin::of(margin), b).is_err();
+                decide(CandidateRow::Third, Margin::of(1.0f64), b).unwrap();
+                (read, (open_frames(), undecided))
+            });
+            decide(CandidateRow::After, Margin::of(1.0f64), b).unwrap();
+            let log = bracket.finish();
+            assert_eq!(out, (1, margin == mid), "read in the caller's own frame");
+            let want: &[crate::Predicate] = match (kept, margin == mid) {
+                (false, _) => &[CandidateRow::Before.erased(), CandidateRow::After.erased()],
+                (true, false) => &[
+                    CandidateRow::Before.erased(),
+                    CandidateRow::First.erased(),
+                    CandidateRow::Second.erased(),
+                    CandidateRow::Third.erased(),
+                    CandidateRow::After.erased(),
+                ],
+                (true, true) => &[
+                    CandidateRow::Before.erased(),
+                    CandidateRow::First.erased(),
+                    CandidateRow::Third.erased(),
+                    CandidateRow::After.erased(),
+                ],
+            };
+            assert_eq!(names(&log), want, "{read:?} at {margin}");
+            assert_eq!(log.escalations.len(), usize::from(margin == mid));
+            // The search's opening stays; the candidate's own marks, its
+            // name first, stand where it does.
+            let marks: Vec<_> = log.marks.iter().map(|m| (m.before, m.item)).collect();
+            let end = log.verdicts.len() - 1;
+            let name = match read {
+                CandidateRead::Clear => CandidateRead::Undecided,
+                read => read,
+            };
+            let name = MarkItem::Named(name, [4, 7]);
+            let standing = [
+                (1, MarkItem::Searched),
+                (1, name),
+                (2, MarkItem::Candidate(3)),
+                (2, MarkItem::End),
+                (end, MarkItem::Closed),
+            ];
+            assert_eq!(marks, standing[..if kept { 5 } else { 1 }], "{read:?}");
+        }
+    }
+
+    /// A clear candidate's margins are samples like any other: each
+    /// reaches the sink under its own name.
+    #[cfg(feature = "probe")]
+    #[test]
+    fn a_clear_candidate_keeps_every_sample() {
+        let b = band();
+        start_recording();
+        let bracket = Bracket::open();
+        const SEARCH: SearchSite = SearchSite::new("candidate_search", "the test's search");
+        read_candidate(SEARCH, [0, 1], || {
+            let _ = decide(CandidateRow::Sample, Margin::of(Probe(1.0)), b);
+            (CandidateRead::Clear, ())
+        });
+        assert!(bracket.finish().verdicts.is_empty(), "its verdict is gone");
+        let got: Vec<_> = take_samples()
+            .iter()
+            .map(|s| (s.predicate, s.margin))
+            .collect();
+        assert_eq!(got, [(CandidateRow::Sample.erased(), 1.0)]);
+    }
+
+    crate::decisions! {
         /// What the replay rows' derivations read.
         enum ReplayRow {
             /// A margin.
@@ -4473,6 +4767,42 @@ mod tests {
     fn a_held_record_that_differs_is_refused() {
         let (_, record) = run_replayable(derivation);
         let _ = replayed(&record, || 7);
+    }
+
+    /// **A held value replayed inside a candidate goes or stays with it**: a
+    /// replay lands on the candidate's own frame, so a clear candidate takes
+    /// its verdicts and marks away, and an escalation it brings keeps the
+    /// candidate whole, name first. Red where a replay is put past the
+    /// candidate's record.
+    #[test]
+    fn a_replay_inside_a_clear_candidate_goes_with_it() {
+        const SEARCH: SearchSite = SearchSite::new("candidate_search", "the test's search");
+        let decided = || {
+            let _ = decide(ReplayRow::Read, Margin::of(1.0), band());
+            mark_candidates(QuerySite::new("replay_row", "a row's own query"), [3]);
+            7
+        };
+        let read = |held: &Replayable, derive: fn() -> u32| {
+            let bracket = Bracket::open();
+            read_candidate(SEARCH, [0, 1], || {
+                let got = replay_or_derive(Some((7, held)), derive, |a, b| a == b);
+                assert!(matches!(got, Got::Held(7)));
+                (CandidateRead::Clear, ())
+            });
+            bracket.finish()
+        };
+        let (_, record) = run_replayable(decided);
+        assert_eq!(read(&record, decided), Recorded::default());
+        let (_, record) = run_replayable(derivation);
+        let kept = read(&record, derivation);
+        assert_eq!((kept.verdicts.len(), kept.escalations.len()), (2, 1));
+        let items: Vec<_> = kept.marks.iter().map(|m| m.item).collect();
+        assert_eq!(
+            items.first(),
+            Some(&MarkItem::Named(CandidateRead::Undecided, [0, 1]))
+        );
+        assert_eq!(items.last(), Some(&MarkItem::Closed));
+        assert_eq!(items.len(), 5, "its name, the replay's three and its close");
     }
 
     /// The K stream does not move across the scope: its samples reach
@@ -4848,12 +5178,14 @@ mod tests {
     }
 
     /// A sample reads its sign alone exactly where it was decided at
-    /// `Band::least()`; at the run's linear band its margin has a scale.
+    /// `Band::least()` or `Band::enclosure_sign()`; at the run's linear
+    /// band its margin has a scale.
     #[cfg(feature = "probe")]
     #[test]
-    fn a_sample_decided_at_the_least_band_reads_sign_only() {
+    fn a_sample_decided_at_a_band_of_no_tolerance_reads_sign_only() {
         start_recording();
         let _ = Probe(0.5).sign_within(Band::least());
+        let _ = Probe(0.5).sign_within(Band::enclosure_sign());
         let _ = Probe(0.5).sign_within(band());
         let got: Vec<bool> = take_samples()
             .iter()
@@ -4861,8 +5193,8 @@ mod tests {
             .collect();
         assert_eq!(
             got,
-            [true, false],
-            "the least band and the linear band, in order"
+            [true, true, false],
+            "the least band, the enclosure's and the linear one, in order"
         );
     }
 
