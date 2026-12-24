@@ -412,7 +412,9 @@ impl<T: Real> Lift<T> {
     pub fn closes_in_chart(&self) -> bool {
         self.winding.is_some_and(Winding::is_zero)
     }
+}
 
+impl<T: geom_core::spline::SpanLocate> Lift<T> {
     /// **The chain's window in the chart**: the hull of each row's
     /// closed-form span box ([`Pcurve::closed_form_span_box`]), as
     /// `((u_min, u_max), (v_min, v_max))`. `None` for an empty chain, or
