@@ -1403,6 +1403,11 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
                    walk read — the loop's cycle and its flattened edges disagree",
         });
     }
+    // A loop with a corner past the seam of its closed chart is no
+    // rectangle of the net's own domain, which is all this lane reads.
+    if past_its_seam(&lift, payload) {
+        return Ok(None);
+    }
     let collapsed: Vec<(geom_brep::ChartSide, f64)> =
         geom_brep::chart_singularity::collapsed_sides(payload)
             .into_iter()
@@ -1453,6 +1458,37 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
         perimeter,
         boundary_defect,
     }))
+}
+
+/// Whether `lift` moved a row by a period to a corner wholly outside the
+/// net's knot domain. A line at an end of the domain moved one period is the
+/// other end, and is inside it: each end is taken as the other moved a
+/// period in certification arithmetic, which holds the move's rounding. A
+/// corner that does not certify is not known to be inside.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn past_its_seam<T: Decide + Bounds + CertifiedEnclosure>(
+    lift: &crate::pcurves::Lift<T>,
+    payload: &geom::NurbsSurface<T>,
+) -> bool {
+    let ring = |x: T| Interval::from_certified(x);
+    let outside = |x: T, (lo, hi): (T, T)| {
+        let (x, lo, hi) = (ring(x), ring(lo), ring(hi));
+        let period = hi - lo;
+        !(certified_hi(x) >= certified_lo(hi - period)
+            && certified_lo(x) <= certified_hi(lo + period))
+    };
+    let (du, dv) = (
+        payload.knot_values_u().domain(),
+        payload.knot_values_v().domain(),
+    );
+    (0..lift.rows().len())
+        .filter(|&i| lift.rows()[i].lift != crate::joint::Deck::IDENTITY)
+        .any(|i| {
+            [lift.joint_point(i), lift.exit_point(i)]
+                .iter()
+                .any(|p| outside(p.x, du) || outside(p.y, dv))
+        })
 }
 
 /// A rectangle of a chart, `u.0 < u.1` and `v.0 < v.1`.
@@ -2001,13 +2037,14 @@ fn trim_lifts<T: Decide + Bounds + CertifiedEnclosure>(
         .and_then(|&key| body.get_loop(key))
         .map(|l| l.face)
         .ok_or(refuse("a spline face with no loop bounds no region"))?;
-    let lift = crate::spline_trim::loops::one_region(body, face, band).map_err(unread_loops)?;
+    let placed = crate::spline_trim::loops::one_region(body, face, band).map_err(unread_loops)?;
     keys.iter()
         .map(|&key| {
-            lift.rings()
+            placed
+                .rings()
                 .iter()
                 .find(|ring| ring.ring() == key)
-                .map_or(lift.outer(), crate::pcurves::PlacedRing::lift)
+                .map_or(placed.outer(), crate::pcurves::PlacedRing::lift)
         })
         .cloned()
         .map(Ok)

@@ -58,11 +58,12 @@ use crate::validate::ValidationError;
 
 /// **Every region finding on `body`'s curved faces**, in face-arena
 /// order (module docs), past `inverted`, the faces check 6 refused for
-/// their orientation.
+/// their orientation, and `found`, what the battery holds already.
 pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     inverted: &[FaceKey],
+    found: &[ValidationError],
 ) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     for (face, f) in body.faces.iter() {
@@ -80,7 +81,7 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
             | geom::Surface::Spindle { .. } => false,
             geom::Surface::Torus { .. } => true,
             geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
-                errors.extend(spline_region_error(body, face, band));
+                errors.extend(spline_region_error(body, face, band, found));
                 continue;
             }
             geom::Surface::Plane { .. } => continue,
@@ -132,6 +133,7 @@ fn spline_region_error<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
+    found: &[ValidationError],
 ) -> Option<ValidationError> {
     use crate::pcurves::RingPlacementError as P;
     use crate::spline_trim::loops::LoopsUnread as L;
@@ -155,7 +157,16 @@ fn spline_region_error<T: Decide>(
         })
     };
     let unread = |boundary| Some(ValidationError::LoopPlaceUnread { face, boundary });
-    match crate::spline_trim::loops::one_region(body, face, band).err()? {
+    let why = crate::spline_trim::loops::one_region(body, face, band).err()?;
+    // Check 9's contact arms read a spline face's loops in space, where
+    // their edges are of kinds those arms read: a pair they refused is
+    // reported once.
+    if let L::Near(pair) | L::InBand(pair, _) = why
+        && contact_found(found, face, pair.map(|i| keys[i]), keys[0])
+    {
+        return None;
+    }
+    match why {
         L::Unplaced(P::NoShift { ring }) => Some(ValidationError::RingOutsideOuter {
             face,
             ring,
@@ -206,6 +217,35 @@ fn spline_region_error<T: Decide>(
             None => unread(keys[j]),
         },
     }
+}
+
+/// Whether `found` names a contact of the loops `pair` of `face`, whose
+/// outer loop is `outer`.
+fn contact_found(
+    found: &[ValidationError],
+    face: FaceKey,
+    pair: [LoopKey; 2],
+    outer: LoopKey,
+) -> bool {
+    use ValidationError as V;
+    found.iter().any(|e| {
+        let (at, of) = match *e {
+            V::RingMeetsOuter { face, ring, .. }
+            | V::RingContactEscalated { face, ring, .. }
+            | V::RingContactUnread { face, ring, .. } => (face, [outer, ring]),
+            V::RingMeetsRing {
+                face, ring, other, ..
+            }
+            | V::RingPairContactEscalated {
+                face, ring, other, ..
+            }
+            | V::RingPairContactUnread {
+                face, ring, other, ..
+            } => (face, [other, ring]),
+            _ => return false,
+        };
+        at == face && (of == pair || of == [pair[1], pair[0]])
+    })
 }
 
 /// A cycle read, by its index, and the cut it is read against.
