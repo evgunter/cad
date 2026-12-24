@@ -456,6 +456,20 @@ gate_grep() {
     "Exit 1 is \"no match\" and this is not that — it is grep saying it could not search. Call: grep $shown"
 }
 
+# gate_files_spelling ERE FILE... — the FILEs whose raw text matches ERE, a
+# word or an alternation of words, one per line: the files worth reading
+# through a view for a matcher that needs one of those words. It loses no
+# site, because a word is one token and nothing can sit inside a token: a
+# word the code view holds stands whole in the file. (The view closes up
+# `fo/**/o`, which `rustc` reads as two words.) That is an argument about
+# words alone, so an ERE with a space, a bracket or a path in it is not one
+# to narrow by. The self-test is what holds the words to the matcher: a
+# spelling the matcher takes and these words do not reads as clean.
+gate_files_spelling() {
+  local ere=$1; shift
+  gate_grep -lE -e "$ere" -- "$@"
+}
+
 # Subshells INHERIT this trap, so the marker may only be removed by the
 # gate itself: a `gate_grep` exiting inside a pipeline stage would
 # otherwise delete its own evidence on the way out.

@@ -292,14 +292,18 @@ gate() {
   if [ -d demos ]; then
     while IFS= read -r f; do files+=("$f"); done < <(find demos/*/src -type f -name '*.rs' 2>/dev/null | sort)
   fi
-  local view lines
-  if ! view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}") ||
-    ! lines=$(gate_rust_code --skip-cfg-test "${files[@]}"); then
+  # The views go through files, and hold only the files that spell a word
+  # the walks below read.
+  local -a spelled=()
+  mapfile -t spelled < <(gate_files_spelling 'from_f64|station' "${files[@]}")
+  local view=$GATE_VIEW_FILE.view lines=$GATE_VIEW_FILE.lines
+  if ! (gate_rust_code --skip-cfg-test --statements ${spelled[@]+"${spelled[@]}"}) > "$view" ||
+    ! (gate_rust_code --skip-cfg-test ${spelled[@]+"${spelled[@]}"}) > "$lines"; then
     gate_error "$(gate_name): the shared Rust reader could not build the statement view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
   local sites status=0
-  sites=$(printf '%s\n' "$view" | from_f64_sites) || status=$?
+  sites=$(from_f64_sites < "$view") || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the site walk over the statement view" "$status" \
     "What it did not read is unknown."
   # A literal needs no marker; every other site goes to the marker walk.
@@ -326,7 +330,7 @@ gate() {
   status=0
   marked=$(python3 "$FROM_F64_MARKERS" from_f64 \
     <(printf '%s\n' "$shaped" | sed -n 's/^SITE\t//p') \
-    <(printf '%s\n' "$lines") \
+    "$lines" \
     <(printf '%s\n' "${files[@]}")) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
   if [ "${FROM_F64_DUMP:-}" = 1 ]; then printf '%s\n' "$marked"; exit 0; fi
@@ -390,7 +394,7 @@ gate() {
   done <<< "$owed"
   # No station of the unit span: the spelling, at any generic letter.
   local unit
-  unit=$(printf '%s\n' "$view" | grep -E 'station[[:space:]]*\([[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::zero\(\)[[:space:]]*,[[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::one\(\)' || true)
+  unit=$(grep -E 'station[[:space:]]*\([[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::zero\(\)[[:space:]]*,[[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::one\(\)' < "$view" || true)
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     verdicts=$(printf '%s\nUNITSPAN %s' "$verdicts" "$line")

@@ -213,9 +213,8 @@ gate() {
   # through awk rather than grep, so `gate_grep`'s marker cannot speak
   # for it and the check is written here instead.
   gate_build_matchers
-  # Only a file that spells what the matchers read can hold a site.
   local -a spelled=()
-  mapfile -t spelled < <(gate_grep -lE "$SPELLED" "${GATE_SOURCE_FILES[@]}")
+  mapfile -t spelled < <(gate_files_spelling "$SPELLED" "${GATE_SOURCE_FILES[@]}")
   if ! (gate_rust_code --skip-cfg-test ${spelled[@]+"${spelled[@]}"}) > "$lineview"; then
     gate_error "$(gate_name): the shared Rust reader could not build the code-only line view, so what it did not match is unknown — that is not a pass"
     exit 1

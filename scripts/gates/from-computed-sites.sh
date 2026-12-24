@@ -426,31 +426,35 @@ gate() {
   if [ -d demos ]; then
     while IFS= read -r f; do files+=("$f"); done < <(find demos/*/src -type f -name '*.rs' 2>/dev/null | sort)
   fi
-  local view lines
-  if ! view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}") ||
-    ! lines=$(gate_rust_code --skip-cfg-test "${files[@]}"); then
+  # The views go through files, and hold only the files that spell a word
+  # the walks below read.
+  local -a spelled=()
+  mapfile -t spelled < <(gate_files_spelling 'from_computed|from_place|admit_net|net_certificate_roster' "${files[@]}")
+  local view=$GATE_VIEW_FILE.view lines=$GATE_VIEW_FILE.lines
+  if ! (gate_rust_code --skip-cfg-test --statements ${spelled[@]+"${spelled[@]}"}) > "$view" ||
+    ! (gate_rust_code --skip-cfg-test ${spelled[@]+"${spelled[@]}"}) > "$lines"; then
     gate_error "$(gate_name): the shared Rust reader could not build the statement view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
   local sites status=0
-  sites=$(printf '%s\n' "$view" | from_computed_sites) || status=$?
+  sites=$(from_computed_sites < "$view") || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the site walk over the statement view" "$status" \
     "What it did not read is unknown."
   local marked
   status=0
   marked=$(python3 "$FROM_COMPUTED_MARKERS" from_computed \
     <(printf '%s\n' "$sites") \
-    <(printf '%s\n' "$lines") \
+    "$lines" \
     <(printf '%s\n' "${files[@]}")) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
   if [ "${FROM_COMPUTED_DUMP:-}" = 1 ]; then printf '%s\n' "$marked"; exit 0; fi
   local places
   status=0
-  places=$({ printf '%s\n' "$view" | from_computed_sites from_place; printf '%s\n' "$view" | fn_decls; } | from_place_verdicts) || status=$?
+  places=$({ from_computed_sites from_place < "$view"; fn_decls < "$view"; } | from_place_verdicts) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the place step census" "$status" "What it did not read is unknown."
   local net
   status=0
-  net=$(printf '%s\n' "$view" | net_entry_sites) || status=$?
+  net=$(net_entry_sites < "$view") || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the net entry's census" "$status" "What it did not read is unknown."
   local verdicts
   status=0

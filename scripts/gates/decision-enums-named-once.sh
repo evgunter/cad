@@ -55,8 +55,7 @@ gate() {
   gate_require_crate_sources
   GATE_SCAN_FILES=${#GATE_SOURCE_FILES[@]}
   local out total repeats named=()
-  # A file that does not spell the macro's name declares nothing with it.
-  mapfile -t named < <(gate_grep -l 'decisions' "${GATE_SOURCE_FILES[@]}")
+  mapfile -t named < <(gate_files_spelling decisions "${GATE_SOURCE_FILES[@]}")
   if ! out=$(gate_rust_code ${named[@]+"${named[@]}"} | python3 -c "$REPEATS"); then
     gate_error "$(gate_name): the reader failed under $PWD (its own message is above, if it had one), so no declaration was compared, which is not a pass"
     exit 1
