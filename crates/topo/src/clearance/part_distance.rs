@@ -670,10 +670,6 @@ fn read_piece(
 /// No stretch counts for more than half of `left`: a part whose pieces are
 /// short only beside one place (where it leaves a corner, or comes nearest
 /// the trim) takes few of them, wherever a middle falls.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a piece's whole reading, and how many are left"
-)]
 fn will_fit(
     at: &PartAt<'_, Interval>,
     t: Option<(f64, f64)>,
