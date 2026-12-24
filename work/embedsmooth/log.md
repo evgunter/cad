@@ -799,3 +799,10 @@ ONEROUND filed `a-spline-walls-side-an-ulp-past-its-seams-end-is-read-under-no-g
 (P1): dispatched on 2026-12-24 as `embedsmooth/seam-ulp`. Tier: single,
 full, since the fix lets a separator be used where it was refused.
 - 2026-12-24 — **From LOFTMATCH:** `a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease` went from P3 to P1. A square lofted to a circle and back to a square, at v-degree 2, is a body that needs it; the measurement is on the row. (LOFTMATCH orchestrator)
+
+## 2026-12-24 — revalue-red merged (PR 10642)
+
+The re-valuing defect is off main. Two `revalue` rows stay red on a pinned
+count of checks that main moves: `boss_union` and, since the last merge,
+`plate_param`. Both belong on GREEN's
+`boss-unions-checks-pair-to-another-count-at-each-eps`.
