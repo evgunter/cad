@@ -2168,7 +2168,8 @@ enum Reply {
     Open,
 }
 
-/// **A question of the router** (module docs, "What the router records")
+/// **A question of the pose** (module docs, "What the router records", "A found
+/// meeting that is all of them")
 /// whose `readings` answer yes or no, and `why` they leave no doubt where
 /// they do.
 fn yes_or_no(
