@@ -3030,6 +3030,62 @@ mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
 
+    /// **A spent sweep is no construction the kernel lacks.** Two walls of
+    /// radii near 2.7 and 2.6, inscribed within 5e-6 and tilted 3e-9: their
+    /// section is built, and here its ruling sweep runs out of its cells
+    /// ([`geom_brep::SectionError::SweepSpent`]). A cap reached is not "not
+    /// yet", so the import door may not name the lane that would write the
+    /// construction. Red where the pair's catch-all takes it.
+    #[test]
+    fn a_spent_sweep_is_not_told_as_a_construction_not_written() {
+        let tol = geom_core::Tol::witness();
+        let eps_band = geom_core::Band::linear(tol).unwrap();
+        let file = FileBand::test(1e-9);
+        let wall = |x: f64, axis: Vec3<f64>, u: Vec3<f64>, r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), axis, u),
+            radius: geom::Radius::fixture(r, tol),
+        };
+        let a = wall(0.0, Vec3::unit_z(), Vec3::unit_x(), 2.727864781707204);
+        let b = wall(
+            0.1671662956178414,
+            Vec3::new(2.9356737829949397e-9, 9.178174983701108e-10, 1.0),
+            Vec3::new(1.0, 0.0, -2.9356737829949397e-9),
+            2.5606984262791084,
+        );
+        let spec = EdgeSpec {
+            start: 1,
+            end: 2,
+            carrier: Curve3::Line(geom::Line {
+                origin: Point3::new(2.727864781707204, 0.0, 0.0),
+                dir: geom_core::UnitVec3::squared(Vec3::unit_z()),
+            }),
+            t0: 0.0,
+            t1: 1.0,
+            reversed: false,
+            curve: None,
+        };
+        let ball = geom_brep::ExtentBall::fixture(
+            Point3::new(2.727864781707204, 0.0, 0.0),
+            2.9069246489806835,
+        );
+        let got = served_pair(
+            7,
+            &spec,
+            (&a, &b),
+            &geom_brep::Reach::Ball(ball),
+            geom_brep::LeverBounds::Exact(geom_core::Lever::curvature_radius(1.0)),
+            (file, eps_band),
+            |door| panic!("read elsewhere: {door:?}"),
+        );
+        let Err(e) = got else {
+            panic!("the sweep runs out")
+        };
+        assert!(
+            !matches!(e, StepImportError::NotYetSupported { .. }),
+            "a spent cap is told as a construction the kernel lacks: {e}"
+        );
+    }
+
     /// **A section circle takes only the edge that lies on it**: where the
     /// walls hold one, or are three ε from holding it, an edge clear of it
     /// or with no bound on how far it stands off is left to the section's

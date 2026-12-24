@@ -3361,3 +3361,46 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+/// **A spent sweep offers the cone door no domain to name.** A wall leaning
+/// 3.6e-3 off a cone's generator, 1.1e-6 off touching it: the ruling sweep
+/// runs out of its cells ([`SectionError::SweepSpent`]). The sweep reads the
+/// region and never the domain, so the door refuses alike however small a
+/// domain is named, and may not refuse as the seeding subdivision's budget
+/// ([`SsiError::CellBudget`]), whose recourse is to name one. Red where it
+/// does.
+#[test]
+fn a_spent_sweep_is_not_the_seedings_cell_budget() {
+    let cone = cone_about(Point3::origin(), Vec3::unit_z(), 0.260_746_304_065_687_3);
+    let wall = Surface::Cylinder {
+        frame: geom::Frame::new(
+            p(0.372_323_874_614_550_7, 0.0, 1.0),
+            Vec3::new(
+                0.254_553_568_943_513_2,
+                -1.170_269_777_875_514e-9,
+                0.967_058_674_816_642_2,
+            ),
+            Vec3::new(0.967_058_674_816_642_2, 0.0, -0.254_553_568_943_513_2),
+        ),
+        radius: geom::Radius::fixture(0.105_501_960_339_224_21, Tol::witness()),
+    };
+    let ball = ExtentBall::fixture(p(0.5, 0.0, 1.0), 2.0);
+    assert!(
+        matches!(read(&cone, &wall, ball), Err(SectionError::SweepSpent(_))),
+        "the sweep runs out: {:?}",
+        read(&cone, &wall, ball).map(|_| ())
+    );
+    for size in [3.0, 1e-3] {
+        let near = SsiDomain {
+            center: p(0.267, 0.0, 1.0),
+            half_extent: size,
+            extent: size.min(1.0),
+            floor_scale: 1.0,
+        };
+        let got = ssi::cone_ruled_ssi(&cone, &wall, ball, near, band()).map(|_| ());
+        assert!(
+            !matches!(got, Err(SsiError::CellBudget { .. })),
+            "over a domain of {size:e}: {got:?}"
+        );
+    }
+}
