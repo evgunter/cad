@@ -118,9 +118,9 @@ pub(crate) fn arc_mode_meaning(mode: ArcMode) -> &'static str {
 pub(crate) fn target_kind_meaning(kind: TargetKind) -> &'static str {
     match kind {
         TargetKind::Point => "Ends at a point, given by its x and y.",
-        TargetKind::Start => "Ends where the first step starts, which closes the loop.",
+        TargetKind::Start => "Ends where the loop starts, which closes it.",
         TargetKind::StartArriving => {
-            "Ends where the first step starts and runs on smoothly into its first step: no corner there."
+            "Ends where the loop starts and runs on smoothly into its first step: no corner there."
         }
     }
 }

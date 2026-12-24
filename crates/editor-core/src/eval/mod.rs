@@ -2506,8 +2506,8 @@ impl PathSweepRefusal {
                 f,
                 "the section is not wholly outside the bend of {}: a corner pivots the \
                  section about the axis through the path there, and the section reaches to \
-                 or across it. Recourse: go on from that leg by \"{}\" and \"{}\", or round \
-                 the corner by \"{}\", each of a radius past the section's reach inside the \
+                 or across it. Recourse: go on there by \"{}\" and \"{}\", or round \
+                 the corner by \"{}\", at a radius past the section's reach inside the \
                  bend",
                 PathPlace::CornerAfter { after: *after }.spelled(source.leg().unwrap_or(*after)),
                 profile::Verb::Tangent.phrase(),
