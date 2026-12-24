@@ -2588,6 +2588,9 @@ NOT_BOUND = {
     # whole as `Node.union(xs)`, and a splice as `xs.less(k)`
     # (`SplicedRead`).
     "Spell": SHAPE,
+    # Why a list cannot leave a member out: `EvaluationError.kind` says
+    # `member_left_out`, and the message says which of the two it is.
+    "LeftOutFault": SHAPE,
     # A read at a body seat: Python writes a plain one as a `NodeId` or
     # a `Var` and an indexed one as `op[i]` (`IndexedRead`).
     "BodyRead": SHAPE,

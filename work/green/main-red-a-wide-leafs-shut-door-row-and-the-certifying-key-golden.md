@@ -20,6 +20,12 @@ the lane of PR 10725, which ran main without its change), and in the hosted
   The row asks for the reason, the verdict rows or the filter, before it is
   blessed.
 
+**A third, at ε 1e-6 only** (the lane of PR 10573, 2026-12-24, on main alone
+at `b8dfdab2756`): `a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach`
+(`crates/editor-core/tests/a_gather_records_its_gate_once_at_every_taker.rs:682`)
+certifies 10 leaves and refuses 6, and the row expects 15. It passes at the
+default ε.
+
 **Not traced**: which merge moved either. A narrow PR's CI does not run
 `test (app)`, so two PRs that are each green can do it together.
 
