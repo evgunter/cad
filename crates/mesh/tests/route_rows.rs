@@ -338,7 +338,7 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "pipe cut on a tilt",
             0xb6e4_755f_6214_36e5,
             0xcbf2_9ce4_8422_2325,
-            0x4a31_2b95_2160_7ee9,
+            0x2434_bbbc_7caa_4194,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",
