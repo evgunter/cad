@@ -2011,12 +2011,10 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let u_ref = -(m + frame.axis * tilt) / reach;
         let origin = frame.centre(v0) - frame.axis * (tilt * frame.radius * c);
         let plane = body.add_surface(Surface::Plane {
-            // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
-            //   test support compiled into the library, f64 data lifted
             frame: geom::Frame::new(
-                origin.map(T::from_computed),
-                normal.map(T::from_computed),
-                u_ref.map(T::from_computed),
+                origin.map(geom_core::test_support::fixture::<T>),
+                normal.map(geom_core::test_support::fixture::<T>),
+                u_ref.map(geom_core::test_support::fixture::<T>),
             ),
         });
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
@@ -2027,14 +2025,16 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let pi = core::f64::consts::PI;
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
-                // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
-                //   test support compiled into the library, f64 data lifted
                 pair: SurfacePair::new(cyl, plane),
-                selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
+                selector: geom_brep::CurveSelector::Witness(
+                    ellipse.eval(pi).map(geom_core::test_support::fixture::<T>),
+                ),
             },
-            carrier: ellipse.fixture_at(geom_core::lift::Stated(T::from_computed)),
-            param_start: T::from_computed(pi - half),
-            param_end: T::from_computed(pi + half),
+            carrier: ellipse.fixture_at(geom_core::lift::Stated(
+                geom_core::test_support::fixture::<T>,
+            )),
+            param_start: geom_core::test_support::fixture::<T>(pi - half),
+            param_end: geom_core::test_support::fixture::<T>(pi + half),
         }
     };
     let e_b = body
