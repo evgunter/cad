@@ -5936,6 +5936,12 @@ struct RegionMemo {
     /// The witness stations the point doors were asked to place, by the
     /// same bitwise key, and where they placed them.
     stations: BTreeMap<(bool, usize, u64, u64), Option<FaceContainment>>,
+    /// The sides stations were asked for ([`Self::side`]), by the same key: a
+    /// head asks one again where its course and its own end stand at one
+    /// place. Not [`Self::stations`]: that door places a witness at the
+    /// sweep's band and says which cell holds it, and this one says the side
+    /// at the trim's own error.
+    sides: BTreeMap<(bool, usize, u64, u64), CellRegion>,
     /// Each window's boundary lifted, once: every cell of the window
     /// reads it.
     lifted: BTreeMap<(bool, usize), Vec<BoundaryStop>>,
@@ -5947,6 +5953,7 @@ impl RegionMemo {
             band,
             seen: BTreeMap::new(),
             stations: BTreeMap::new(),
+            sides: BTreeMap::new(),
             lifted: BTreeMap::new(),
         }
     }
@@ -6048,7 +6055,11 @@ impl RegionMemo {
         if w.placed.is_some() {
             return CellRegion::Undecided;
         }
-        match w.region {
+        let key = (side_b, index, uv.0.to_bits(), uv.1.to_bits());
+        if let Some(&known) = self.sides.get(&key) {
+            return known;
+        }
+        let side = match w.region {
             Region::Whole => CellRegion::Inside,
             Region::Trimmed => match w.body.face(w.face).map(|f| f.surface()) {
                 None | Some(Err(_)) => CellRegion::Undecided,
@@ -6060,7 +6071,9 @@ impl RegionMemo {
                     crate::cell_region::witness(w.body, w.face, (stored, boundary), uv, self.band)
                 }
             },
-        }
+        };
+        self.sides.insert(key, side);
+        side
     }
 
     /// **Whether `path` of window `index`'s chart lies in the face**
