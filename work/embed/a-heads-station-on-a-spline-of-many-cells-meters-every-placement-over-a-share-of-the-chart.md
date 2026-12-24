@@ -97,6 +97,6 @@ tour (2,320 stations, 2,318 of them on the teapot's vessel) every station is
 placed alike by both orders, in 0.39 s and 0.70 s.
 
 **No body of the tour paid this row's price**: the lily, whose nets have 22
-cells, places two stations, 0.8 ms each before. What stations do cost is a point
-door in space:
+cells, places two stations, 0.8 ms each before. The stations that two faces' distance
+places in space are another matter:
 `a-bracket-against-the-band-places-stations-far-past-it-by-their-points-in-space`.
