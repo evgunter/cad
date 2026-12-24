@@ -943,7 +943,7 @@ mod kernel {
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, OpenFaceStale, OpenFaceRepeated,
             OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial, Lift,
-            Insert, OpenFaceRimNotExpressible, Rim, Escalated, RimSeamMixed,
+            Insert, OpenFaceRimNotExpressible, RimCrosses, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
         ];
     }
@@ -1207,6 +1207,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::Lift { .. }
                 | S::Insert { .. }
                 | S::OpenFaceRimNotExpressible { .. }
+                | S::RimCrosses { .. }
                 | S::Rim { .. }
                 | S::Escalated { .. }
                 | S::RimSeamMixed { .. }
@@ -6521,6 +6522,18 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 S::OpenFaceRimNotExpressible {
                     face,
                     what: "a rim on a cone that is not a circle",
+                    recourse: None,
+                },
+            ),
+            (
+                "RimCrosses",
+                S::RimCrosses {
+                    face,
+                    crossing: topo::clearance::Crossing::Coincidence {
+                        faces: (face, other),
+                        stations: [(0.5, 0.25), (0.75, 0.5)],
+                        distance: 1e-16,
+                    },
                 },
             ),
             (

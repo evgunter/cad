@@ -420,6 +420,11 @@ geom_core::decisions! {
         RimNesting,
         /// The straight line across a rim lies on a wall's round end.
         ChordOnEnd,
+        /// A wall's edge with the next one leaves the opening on the side
+        /// that wall's end faces.
+        WallRises,
+        /// A wall's inner side is still under it at the rim.
+        RimRuns,
         /// Two walls' ends meet the cavity's edge between them at one place.
         EndsMeet,
         /// Which of two walls' ends stands deeper in the body.
@@ -707,6 +712,18 @@ pub enum ShellError<T: Real> {
         face: FaceKey,
         /// Which of the shapes above it is.
         what: &'static str,
+        /// What to change to open it, where something short of another
+        /// face does.
+        recourse: Option<&'static str>,
+    },
+    /// **A wall's square end crosses the body**: the closed thin solid was
+    /// asked whether the faces its rims made stay clear of the faces near
+    /// them ([`rims_clear`]), and one was found to pass through another.
+    RimCrosses {
+        /// The first designated face of the opening whose rim it is.
+        face: FaceKey,
+        /// The witness, its faces the thin solid's.
+        crossing: crate::clearance::Crossing,
     },
     /// The rim surgery's Euler step refused.
     Rim {
@@ -836,10 +853,20 @@ impl<T: Real> ShellError<T> {
                 "a face was designated open but another face on its chart was not, and a \
                  chart opens as one. Recourse: designate every face of that chart, or none"
             ),
-            Self::OpenFaceRimNotExpressible { what, .. } => write!(
+            Self::OpenFaceRimNotExpressible { what, recourse, .. } => {
+                write!(
+                    f,
+                    "the rim of an open face is not a shape the shell op can build: {what}. "
+                )?;
+                match recourse {
+                    Some(recourse) => write!(f, "Recourse: {recourse}"),
+                    None => write!(f, "{NOT_YET_ENDING}"),
+                }
+            }
+            Self::RimCrosses { .. } => write!(
                 f,
-                "the rim of an open face is not a shape the shell op can build: {what}. \
-                 {NOT_YET_ENDING}"
+                "a wall beside an open face ends square to itself, and its end runs into another \
+                 part of the body. Recourse: {THINNER_WALL}"
             ),
             Self::Lift { error, .. } => write!(
                 f,
@@ -2042,7 +2069,68 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         .map_err(|refusal| ShellError::Carry { refusal })?;
     let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
         .map_err(|findings| ShellError::NotValid { findings })?;
+    if let Some(kept) = crate::FinishedBody::kept_verdict(&body, crate::finish::KernelOnly(())) {
+        rims_clear(&crate::Geometric::new(&body, kept.facts), &naming, band)?;
+    }
     Ok(Shelled { body, naming })
+}
+
+/// How often one side of a pair of faces is halved in [`rims_clear`], and
+/// how many pairs of cells it reads: a pair that crosses is shown to within
+/// the first, and two faces tangent at a corner they share answer at no
+/// depth.
+const RIM_MAX_CELL_DEPTH: u32 = 16;
+/// See [`RIM_MAX_CELL_DEPTH`].
+const RIM_MAX_CELL_PAIRS: usize = 1_024;
+
+/// **No end of a wall passes through another face**: each face the rims
+/// made is asked the embedding question ([`crate::clearance::embedded`])
+/// with each face whose box its own meets.
+///
+/// An end stands on its wall's own normals, so nothing about the walls or
+/// the cavity keeps it out of a part of the body that rises beside the
+/// opening. A crossing the question shows is refused. A pair it cannot
+/// answer is let through: the body is finished, which is all that is asked
+/// of any other face.
+fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
+    of: &crate::Geometric<'_, T>,
+    naming: &ShellNaming,
+    band: Band,
+) -> Result<(), ShellError<T>> {
+    use crate::clearance::{Budgets, Embedding, embedded};
+    let body = of.body();
+    let pad = crate::boxes::sweep_pad(band);
+    let boxes: Vec<(FaceKey, _)> = body
+        .faces()
+        .map(|(face, _)| (face, crate::boxes::face_box(body, face, pad, band)))
+        .collect();
+    let budgets = Budgets {
+        max_cell_depth: RIM_MAX_CELL_DEPTH,
+        max_cell_pairs: RIM_MAX_CELL_PAIRS,
+    };
+    let mut asked: BTreeSet<FaceKey> = BTreeSet::new();
+    for rim in &naming.rims {
+        for end in rim.ends.iter().map(|end| end.face) {
+            asked.insert(end);
+            let Some((_, room)) = boxes.iter().find(|(face, _)| *face == end) else {
+                unreachable!("{end:?} is a face of the thin solid its rim was recorded on")
+            };
+            for (other, theirs) in &boxes {
+                if asked.contains(other) || !room.overlaps(theirs) {
+                    continue;
+                }
+                if let Embedding::Crosses(crossing) =
+                    embedded(of, vec![end, *other], band, budgets).verdict
+                {
+                    return Err(ShellError::RimCrosses {
+                        face: rim.sources[0],
+                        crossing,
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// **Every key the record names is rooted, and every retired key is
