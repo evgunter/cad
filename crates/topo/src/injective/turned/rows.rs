@@ -440,7 +440,7 @@ fn a_point_turned_and_back_is_enclosed() {
 
 /// **A corner the turn's rounding would decide is not read**: `10⁵` metres
 /// from the plane's origin the turned chart places the vertex only to within
-/// some `10⁻¹¹`, past `ε` at `10⁻¹²`, where the corner refuses; at a coarser
+/// some `10⁻¹¹`, past the least `ε`, where the corner refuses; at a coarser
 /// `ε` it is read. Red if the turn is granted a rounding of its own.
 #[test]
 fn a_corner_the_turns_rounding_would_decide_is_not_read() {

@@ -129,12 +129,12 @@ fn a_plane_cutting_a_swaying_wall_holds_with_it() {
 /// round the outside of it. Red, refused `Departure` at the cut, if the
 /// corner is read over the chart's own axes alone.
 ///
-/// Not asked at ε 1e-12, where the plane has no image of the cut itself and
+/// Not asked at the least ε, where the plane has no image of the cut itself and
 /// both pairs spend any budget beside it
 /// (`work/embedgate/a-finely-knotted-spline-edge-is-read-in-band-of-its-own-plane-at-1e-12.md`).
 #[test]
 fn a_plane_cutting_a_wall_to_its_end_holds_with_it() {
-    if test_utils::kernel_limit::at_row(Tol::witness().eps(), &[1e-12]) {
+    if test_utils::kernel_limit::at_row(Tol::witness().eps(), &[test_utils::least_eps()]) {
         return;
     }
     holds_with_the_plane(1);

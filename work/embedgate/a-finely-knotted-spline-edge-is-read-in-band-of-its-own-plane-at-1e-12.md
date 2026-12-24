@@ -12,7 +12,9 @@ cost: M
 
 Traced on the wavy loft united with a block
 (`crates/sweep/tests/a_plane_across_a_spline_wall_is_read_along_their_edge.rs`),
-its two walls along `x` against the plane that cuts them, at ε 1e-12.
+its two walls along `x` against the plane that cuts them, at ε 1e-12, then a run's strict ε (the
+least is 1.37e-12 since, `.config/least-eps`, which the readings below are
+wide of too).
 Both pairs refuse on the budget there, in both poses, and hold at 1e-9 and
 1e-6.
 
