@@ -2857,6 +2857,12 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     };
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), (t0, t1));
     for stretch in stretches {
+        if !account {
+            if !super::face_reading::window_off_face(y, face, surface, &span, stretch, band)? {
+                return Err(frontier());
+            }
+            continue;
+        }
         let ends = [holds(stretch, t0)?, holds(stretch, t1)?];
         let mut held = (0..2).any(|i| on[i] && ends[i]);
         for &(t, _) in &touches {
