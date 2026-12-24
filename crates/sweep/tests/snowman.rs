@@ -302,7 +302,7 @@ fn the_near_tangent_family_builds_to_1e_6_and_escalates_at_1e_8() {
             matches!(
                 &e,
                 topo::BooleanError::Escalated { diag, .. }
-                    if diag.predicate == Some("bool_vertex_face_side")
+                    if diag.predicate == Some(topo::ReduceRead::VertexFaceSide.key())
             ),
             "δ = 1e-8 under {op:?}: expected the vertex-side escalation, got {e:?}"
         );
