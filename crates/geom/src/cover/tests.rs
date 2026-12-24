@@ -2033,6 +2033,42 @@ fn a_frustums_farthest_is_its_boxs_where_that_is_the_nearer() {
     assert!((far - 6f64.sqrt()).abs() < 1e-14, "the box's: {far}");
 }
 
+/// **A region's distance is its box's where the box is the tighter**:
+/// inside a solid of revolution's slab, tube or ball and outside the box.
+///
+/// - The cone of [`a_frustums_farthest_is_its_boxs_where_that_is_the_nearer`]
+///   from a point in its slab beside the apex, `0.6/√2` below its box.
+/// - A ring torus's piece about its azimuth zero, from the core's far side,
+///   which the whole tube holds, and from the core at the piece, which the
+///   whole tube's other side is `2.25` from.
+/// - A segment's convex hull, from a point its ball holds.
+#[test]
+fn a_distance_is_the_boxs_where_the_box_is_the_tighter() {
+    let close = |read: f64, want: f64| {
+        assert!((read - want).abs() < 1e-14, "read {read}, not {want}");
+    };
+    let site = |x, y, z| Site::Point(Point3::new(x, y, z));
+
+    let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
+    let across = Vec3::new(1.0, -1.0, 0.0).normalize();
+    let window = ParamWindow::new(0.0, 1.0);
+    let cone = Cover::frustum(Point3::origin(), unit_at(axis), 1.0, window).unwrap();
+    let beside = Site::Point(Point3::origin() + axis * 0.2 - across * 0.8);
+    close(cone.nearest_from(&beside), 0.6 / 2f64.sqrt());
+
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let turn = ParamWindow::new(-0.1, 0.1);
+    let ring = Cover::patch(&frame, (1.0, 0.25), turn, CoverSpan::Whole).unwrap();
+    let low = 0.75 * 0.1f64.cos();
+    close(ring.nearest_from(&site(-1.0, 0.0, 0.0)), 1.0 + low);
+    let corner = Vec3::new(1.0 - low, 1.25 * 0.1f64.sin(), 0.25);
+    close(ring.farthest_from(&site(1.0, 0.0, 0.0)), corner.norm());
+
+    let ends = (Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let hull = Cover::segment(ends.0, ends.1).unwrap().convex();
+    close(hull.nearest_from(&site(0.0, 0.5, 0.0)), 0.5);
+}
+
 /// **A cone's frustum holds its surface over the window, on any
 /// frame**: on a unit orthogonal frame of half-angle 0.3 over the heights
 /// `[1, 2]` above the apex it reaches `2·tan 0.3` off the axis and not
