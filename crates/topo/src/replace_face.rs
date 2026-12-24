@@ -6429,7 +6429,7 @@ mod offset_fit_door_rows {
             geom_core::WorkAllowance::ONE,
             door,
         )
-        .map(crate::SurfaceSlot::of)
+        .map(|(slot, _)| crate::SurfaceSlot::of(slot))
     }
 
     /// **No door: the mint refuses**, naming the face and the scalar it
