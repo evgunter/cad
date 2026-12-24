@@ -2212,7 +2212,7 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
         for (edge, _) in body.edges() {
             let closes = kept.facts().closes(edge);
             assert_eq!(closes, derived.facts().closes(edge), "{what}, {edge:?}");
-            one_ended += usize::from(closes.is_some_and(|c| c.start.is_some() != c.end.is_some()));
+            one_ended += usize::from(closes.is_some_and(|c| c.start != c.end));
         }
         assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
     }
