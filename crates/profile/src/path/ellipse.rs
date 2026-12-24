@@ -174,8 +174,8 @@ fn stretched_arc<T: Decide>(
             }
         })?;
     }
-    // Unsourced lever, here and at the factor: the tip's distance from the
-    // centre, a length of the leg with no 2D door
+    // Unsourced lever: the tip's distance from the centre, for `along` and
+    // the factor alike, a length of the leg with no 2D door
     // (`work/lever/profile-has-no-lever-door-a-2d-crate-can-call.md`).
     let over_reach = |ratio: T| Margin::levered(ratio, geom_core::Lever::unsourced(reach));
     // `powi(2)`: a component may straddle zero ([`super::unit_from_components`]).
