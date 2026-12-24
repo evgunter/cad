@@ -2274,7 +2274,7 @@ impl PairSection<f64> {
     /// pass is carried on `world`, its key the re-posed reading's, which
     /// the whole reading runs on again. A carried component's proof moves
     /// with its carrier ([`LocusCertificate::chart_proof_moved`]), between
-    /// `pair`, the pose's two surfaces as a search reads them, in the
+    /// `pair`, the pair that was proved as it stands in the world, in the
     /// search's order.
     ///
     /// # Errors

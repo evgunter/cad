@@ -473,12 +473,13 @@ impl LocusCertificate<f64> {
         ))
     }
 
-    /// **A chart search's proof moved from `anchor` to the world**, between
-    /// `world`, the pair its search read as it stands in the world
-    /// (`ssi::pose`; the pair its door was asked of, but for a plane read at
-    /// its pivot, which stands there on the world's grid): the carrier
-    /// moved, and the span, the band, the limbs and the recorded decisions
-    /// as they are.
+    /// **A chart search's proof moved from `anchor` to the world with its
+    /// whole support** (`ssi::pose`), by a translation that rounds none of
+    /// its numbers: the carrier moved, between `world`, the pair that was
+    /// proved as it stands in the world, and the span, the band, the limbs
+    /// and the recorded decisions as they are. A door hands its own operands,
+    /// or the plane at the pivot it read; a reader's own pair is
+    /// [`Self::covers`]' to compare.
     ///
     /// The limbs read the curve and the surfaces by their differences from
     /// each other, and a translation that rounds none of the numbers either

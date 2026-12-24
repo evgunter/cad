@@ -274,8 +274,8 @@ impl Anchor {
     }
 
     /// **A branch read about the anchor, written back**: its proof moved
-    /// onto the carrier the world stores, between `world`, the pair its door
-    /// was asked of ([`crate::LocusCertificate::chart_proof_moved`]), and its
+    /// onto the carrier the world stores, between `world`, the pair that was
+    /// proved as it stands in the world ([`crate::LocusCertificate::chart_proof_moved`]), and its
     /// witness read on that carrier. Everything else a branch holds is a
     /// chart's or a distance, which a translation leaves alone.
     ///

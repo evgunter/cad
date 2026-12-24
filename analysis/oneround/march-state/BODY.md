@@ -1,4 +1,4 @@
-**Merges after PR 9580** (the admission floor), whose branch it already holds (`c11e6f26e8`), with main merged after it. Tier H: a dual review under `docs/SECOND-REVIEWER-PROTOCOL.md`.
+PR 9580 (the admission floor) is merged, and this branch holds it with main merged after it. Tier H: a dual review under `docs/SECOND-REVIEWER-PROTOCOL.md`.
 
 U15 (`work/oneround/the-march-keeps-a-state-within-eps-and-lands-with-its-doors-re-posing.md`), on the state `[ev]` PR 9022 agreed, with the door's re-posing built at every door that marches a far pair (ruling (a) on Q3).
 
@@ -297,7 +297,27 @@ On `oneround/march-state-floor`, a side branch from `34dbfce627`, so this PR's d
 
 **What the floor now holds that this PR makes needless:** the march's floor row's own copy of the floor's formula (removed). Nothing of the floor's contradicts the march.
 
-## Local runs (this head)
+## The merge of main at `fd4c093674`
+
+Three kernel changes that neither side had.
+
+**1. A proof moves with its curve** (`LocusCertificate::chart_proof_moved`). On main a certificate owns the curve it proves (PR 10303), so a branch read about an anchor could no longer be written back beside its certificate.
+- The rule: a certificate stands only beside the curve that its proof is about. A constructor either runs the limbs on the curve it then holds, or moves a proof and its whole support by a translation that rounds none of their numbers.
+- It is handed the pair that was proved, as it stands in the world. It checks every number of the carrier and the pair, in release builds too, and answers `None` where one rounds or differs, and for any proof but a chart search's. The door then refuses by name (`PROOF_NOT_MOVED`). The span, band, limbs and recorded decisions are the proof's own.
+- **A plane read at its pivot.** `pair_section` reads a plane at a foot near the wall, with the band padded by the foot's certified height over the stored plane, so its proofs are about that plane (on main too). The foot is now put on the world's grid before its height is read, and the write-back hands over the plane at that foot: it is the support that was proved on. Reading without the pivot was the other choice, and would lose what the pivot is there for. What keeps a certificate from serving a pair nobody proved is `covers`, which compares the reader's own pair.
+- Rows: `ssi::pose::tests::{a_moved_proof_covers_the_world_carrier_between_the_world_pair_alone, a_proof_off_the_worlds_grid_or_pair_is_not_moved, a_proof_that_is_no_chart_searchs_is_not_moved}`, and the mutant `SSI_MARCH_MUTANT=moved-proof-rounds`, which skips the exactness check.
+
+**2. A fitted loop is snapped whole** (`Fitted::on_grid`): main's periodic carrier goes on the grid with both of its openings before anything is certified on it.
+
+**3. A side root is settled, then placed, about the anchor.** Main's `place_implicit_root` runs on the re-posed wall, side and form. The placed root is taken where its residual is within the tolerance, and the settled one otherwise, so a refusal is on the settle's own residual. Main's two placing rows pass with their assertions unchanged.
+
+**Two rows re-aimed; both still refuse.**
+- `m5_pr7_ssi::a_loop_past_the_step_budget_refuses_typed_at_the_wall` counts 2 refused rounds, as on this branch before the merge. Main's new text had 4.
+- `implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs` at the least ε refused undecided at an end in limb 3. It now spends its step budget: limb 2 reads 19 to 21 float spacings of the 10⁸ form at any number of samples. It costs 60 to 100 s there, against about 3 s at 1e-9, and is in the slow set. It is not main's placing of the root (the same with it switched off). The cause read is that main's limb 3 now places that end, so the section goes on to limb 2; this was not bisected.
+
+**Runs on this merge:** in progress; the results replace this line before it lands.
+
+## Local runs before this merge
 
 Local, dev profile, `--profile ci`, on head `53384d912e` (the floor's branch merged in again, main 0e1abbc94e with it), not hosted runs. The commits after it change test rows, tracker files and this body only.
 - **geom-brep and topo, fast set**: 9,631 of 9,631 at 1e-9 and at 1e-6; 9,628 at the least ε (1.37e-12). The three that fail there:
