@@ -238,14 +238,14 @@ pub enum MassPropsError {
         /// The per-face failure.
         source: PropsError,
     },
-    /// A curved face carries interior rings and is neither a cone wall,
-    /// a cylinder wall nor a sphere face (each one's closed form and its
-    /// quadrature read every loop: `geom_brep::props::curved_face_loops`,
-    /// `geom_brep::props::quad::rotational_cut_face_rounds`), nor a torus wall
-    /// bounded by rims and rulings, nor a torus wall any of whose loops
-    /// carries a spiric (the spiric lane reads every loop,
-    /// `geom_brep::props::spiric::rim_face_rounds`). A boolean pierce
-    /// leaves a ring in the wall it pierces.
+    /// A spindle's sheet carries interior rings, and no volume lane reads
+    /// a ring there. Every other curved chart's lanes read every loop: a
+    /// cone's, a cylinder's, a sphere's and a torus's closed forms and
+    /// quadrature (`geom_brep::props::curved_face_loops`,
+    /// `geom_brep::props::quad::rotational_cut_face_rounds`), and a spline
+    /// face's trimmed lane
+    /// (`geom_brep::props::quad::trimmed_patch_face_rounds`). A boolean
+    /// pierce leaves a ring in the wall it pierces.
     RingOnCurvedFace {
         /// The offending face.
         face: FaceKey,
@@ -346,10 +346,8 @@ impl MassPropsError {
             ),
             Self::RingOnCurvedFace { .. } => write!(
                 f,
-                "the kernel cannot yet measure the volume of a curved face with a hole, \
-                 other than a cone wall, a cylinder wall, a sphere face bounded by \
-                 circles, or a torus wall bounded by its rims and meridians or cut by a \
-                 plane. Recourse: move the cut so it crosses the face's edge rather than \
+                "the kernel cannot yet measure the volume of a face with a hole on a torus \
+                 that crosses itself. Recourse: move the cut so it crosses the face's edge rather than \
                  closing inside it"
             ),
             Self::Corrupt { what } => write!(
@@ -6425,8 +6423,9 @@ fn face_flux_about<T: Decide>(
             // loop's vector area, whatever trims it), the cylinder's, the
             // sphere's and the torus's closed forms and quadrature alike
             // (each a Green form, or Gauss–Bonnet, summed over every
-            // loop), and the spiric lane every loop of a spiric-bounded
-            // plane cap. No other kind reads one.
+            // loop), the spiric lane every loop of a spiric-bounded
+            // plane cap, and the trimmed lane every loop of a spline
+            // face. A spindle's sheet has none that does.
             let reads_rings = match surface {
                 // A plane reaches this arm only bounded by a spiric or a
                 // rational spline rim, and the plane cap reads every loop
@@ -6435,8 +6434,10 @@ fn face_flux_about<T: Decide>(
                 | Surface::Cylinder { .. }
                 | Surface::Plane { .. }
                 | Surface::Sphere { .. }
-                | Surface::Torus { .. } => true,
-                _ => false,
+                | Surface::Torus { .. }
+                | Surface::Nurbs(_)
+                | Surface::Approx(_) => true,
+                Surface::Spindle { .. } => false,
             };
             if loops.len() > 1 && !reads_rings {
                 return Err(MassPropsError::RingOnCurvedFace { face: face_key });

@@ -1855,11 +1855,8 @@ pub enum ValidationError {
     ///   rim-and-generator boundary (`geom_brep::props`'
     ///   `props_rim_level`, S58) and the certified-quadrature lane
     ///   consumes only conic/NURBS trims.
-    /// * `RingOnCurvedFace` — **row 2** as well: a ringed curved face
-    ///   other than a cone wall, a cylinder wall, a rim-and-ruling
-    ///   torus wall, a torus wall whose loops carry a spiric, or a sphere
-    ///   face bounded by circles, which a boolean pierce leaves in the
-    ///   face it pierces.
+    /// * `RingOnCurvedFace` — **row 2** as well: a ringed sheet of a
+    ///   spindle, which a boolean pierce leaves in the face it pierces.
     /// * `Corrupt`, `NoCarrierEdge` — **row 1** by their own docs:
     ///   unresolvable structure and a mid-surgery body carrying M3
     ///   null-edge scaffolding.

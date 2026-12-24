@@ -2,10 +2,11 @@
 id: a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane
 kind: issue
 title: A spline face whose trim loop is two chart images has no volume lane, so a ball's common part with a lofted wall refuses VolumeUncomputable
-status: open
+status: closed
 opened: 2026-12-11
 priority: P2
 cost: M
+closed: 2026-12-23
 refs: [a-ringed-spline-face-has-no-volume-lane, the-join-reads-a-spline-implicit-section]
 ---
 
@@ -41,3 +42,9 @@ their brackets of an independent quadrature.
 The trimmed lane reads a two-image loop (each image cut at its midpoint,
 or the guard read as "no area", which a lune is not), and the two rows
 above build at the common part `ball_inside_the_prism` gives.
+
+## Closed (2026-12-23, `sectarms/a-loop-on-a-spline-chart`)
+
+One or two net images bound a region, and the trimmed lane reads it; one or
+two straight sides still refuse. The two rows above build at
+`ball_inside_the_prism`'s common part.

@@ -2,10 +2,11 @@
 id: a-ringed-spline-face-has-no-volume-lane
 kind: issue
 title: A spline face holding a ring has no volume lane, so a boolean that walls an island off a lofted wall refuses VolumeUncomputable
-status: open
+status: closed
 opened: 2026-11-25
 priority: P2
 cost: M
+closed: 2026-12-23
 ---
 
 
@@ -43,3 +44,12 @@ refuse it as well (`props::quad_lane::trim_rectangle`: "a NURBS-face
 boundary winds a period of its chart"), so a lane for this class reads
 loops that wind, not only rings. That row pins the refusal as the only
 finding on the honest tube, so it goes red when the lane lands.
+
+## Closed (2026-12-23, `sectarms/a-loop-on-a-spline-chart`)
+
+The trimmed lane reads every loop of a spline face: Green's sum runs over
+the rings' chords as over the outer loop's, once each ring is certified to
+wind against the outer loop, inside it and outside every other
+(`rings_stand`). The brick and the fork above build. The seamless tube's
+loops wind the chart and are
+`a-spline-face-whose-loops-wind-its-chart-has-no-volume-lane`.
