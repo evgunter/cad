@@ -8,9 +8,9 @@
 //! closure holds the apex. These rows measure such faces against
 //! Gauss–Legendre over the chart, `∫∫ p·(p_u × p_v)` and `∫∫ |p_u × p_v|`,
 //! which reads no boundary integral; and they pin what the form does need,
-//! each refused by name: one nappe (`props_cone_nappe`), loops that close
-//! (`props_loop_closed`) and bound their region once
-//! (`props_cone_loop_winding`), and a side (`props_cone_area_side`).
+//! each refused by name: one nappe (`geom_brep::ConeFaceRead::Nappe`), loops that close
+//! (`geom_brep::SphereFaceRead::LoopClosed`) and bound their region once
+//! (`props_cone_loop_winding`), and a side (`geom_brep::ConeFaceRead::AreaSide`).
 //!
 //! The cone has an off-origin apex and a half-angle that is not 45°, so
 //! a dropped or mis-signed component of the vector area moves the flux.
@@ -393,7 +393,7 @@ fn verdicts(loops: &[Vec<LoopEdge<f64>>]) -> Vec<(String, Sign)> {
 }
 
 /// **A face crossing the apex onto the other nappe refuses**, named
-/// `props_cone_nappe`: the chart's area element changes sign at the
+/// `geom_brep::ConeFaceRead::Nappe`: the chart's area element changes sign at the
 /// apex, so the boundary's integral is no area there. The quad
 /// `[0, 1] × [−1, 2]` runs its generators through the apex.
 #[test]
@@ -407,9 +407,14 @@ fn a_face_crossing_the_apex_refuses_by_name() {
         );
         let v = verdicts(&loops);
         assert!(
-            v.contains(&("props_cone_nappe".to_string(), Sign::Negative))
-                && v.contains(&("props_cone_nappe".to_string(), Sign::Positive)),
-            "the refusal is props_cone_nappe's, both ends decided: {v:?}"
+            v.contains(&(
+                geom_brep::ConeFaceRead::Nappe.key().to_string(),
+                Sign::Negative
+            )) && v.contains(&(
+                geom_brep::ConeFaceRead::Nappe.key().to_string(),
+                Sign::Positive
+            )),
+            "the refusal is geom_brep::ConeFaceRead::Nappe's, both ends decided: {v:?}"
         );
     }
 }
@@ -490,7 +495,7 @@ fn an_edge_off_the_cone_refuses_as_incidence() {
         "rims replaced by chords",
         &[chords],
         &PropsError::OffSurface {
-            what: "props_meridian_on_surface",
+            what: geom_brep::MeridianRead::OnSurface.key(),
         },
     );
     let (s, c) = ALPHA.sin_cos();
@@ -511,7 +516,7 @@ fn an_edge_off_the_cone_refuses_as_incidence() {
         "a rim 10% too wide",
         &[wide],
         &PropsError::OffSurface {
-            what: "props_rim_fit",
+            what: geom_brep::RimRead::Fit.key(),
         },
     );
     let mut missing = good;
@@ -529,7 +534,7 @@ fn an_edge_off_the_cone_refuses_as_incidence() {
         "a generator that misses the apex",
         &[missing],
         &PropsError::OffSurface {
-            what: "props_meridian_on_surface",
+            what: geom_brep::MeridianRead::OnSurface.key(),
         },
     );
 }
@@ -551,17 +556,17 @@ fn the_slit_cap_sweeping_exactly_a_turn_measures_exactly() {
 }
 
 /// **A loop through the apex that sweeps past a turn refuses**, named
-/// `props_cone_apex_loop_sweep`: past a turn it covers part of the
+/// `geom_brep::ConeFaceRead::ApexLoopSweep`: past a turn it covers part of the
 /// nappe twice, and the vector area counts that part twice. A sector of
 /// `2π + 0.1` pins the bound a hair past the slit cap, below every
 /// off-apex bound; the spiral steps outward as it goes round. Each
 /// sector's rim is stated as two arcs, each within the turn a single
-/// rim's stored span may take (`props_rim_span_winding`), so the sweep
+/// rim's stored span may take (`geom_brep::RimRead::SpanWinding`), so the sweep
 /// is what refuses it.
 #[test]
 fn a_loop_through_the_apex_sweeping_past_a_turn_refuses_by_name() {
     let want = PropsError::ConeLoop {
-        what: "props_cone_apex_loop_sweep",
+        what: geom_brep::ConeFaceRead::ApexLoopSweep.key(),
     };
     for du in [TAU + 0.1, TAU + 2.0, TAU + 2.9] {
         let verts = vec![
@@ -587,19 +592,19 @@ fn a_loop_through_the_apex_sweeping_past_a_turn_refuses_by_name() {
 }
 
 /// **A loop that meets itself at a vertex refuses**, named
-/// `props_cone_loop_vertex`: the pinched figure-eight — lobes
+/// `geom_brep::ConeFaceRead::LoopVertex`: the pinched figure-eight — lobes
 /// `[0, 1] × [1, 2]` and `[1, 2] × [2, 3]` meeting at `(1, 2)`, the
 /// second wound against the first — measures the difference of its
 /// lobes, and a loop stated twice measures double. Stated twice through
 /// the apex, it passes the apex twice at its one vertex, and its two
-/// lobes meet off the apex (`props_cone_apex_lobe_vertex`).
+/// lobes meet off the apex (`geom_brep::ConeFaceRead::ApexLobeVertex`).
 #[test]
 fn a_loop_meeting_itself_at_a_vertex_refuses_by_name() {
     let want = PropsError::ConeLoop {
-        what: "props_cone_loop_vertex",
+        what: geom_brep::ConeFaceRead::LoopVertex.key(),
     };
     let lobes_meet = PropsError::ConeLoop {
-        what: "props_cone_apex_lobe_vertex",
+        what: geom_brep::ConeFaceRead::ApexLobeVertex.key(),
     };
     let eight = [
         (0.0, 1.0),
@@ -633,7 +638,7 @@ fn a_loop_meeting_itself_at_a_vertex_refuses_by_name() {
 /// **A seam's two copies of one vertex are a period apart, not a
 /// pinch**: the full wall `[0, 2π] × [1, 2]` with its low rim split at
 /// `u = 2` passes its seam vertex `(0, 1) ≡ (2π, 1)` twice,
-/// non-adjacently, and measures — `props_cone_loop_vertex_sheet` reads
+/// non-adjacently, and measures — `geom_brep::ConeFaceRead::LoopVertexSheet` reads
 /// the turn the loop makes between the two.
 #[test]
 fn a_seamed_wall_with_a_split_rim_measures_exactly() {
@@ -696,7 +701,7 @@ fn a_hole_cornered_on_the_seam_measures_where_the_seam_is_one_edge() {
         "the seam's traversals stated as two edges",
         &[outer(None), top],
         &PropsError::ConeLoop {
-            what: "props_cone_loop_vertex",
+            what: geom_brep::ConeFaceRead::LoopVertex.key(),
         },
     );
 }
@@ -716,7 +721,7 @@ fn a_hole_cornered_on_the_seam_measures_where_the_seam_is_one_edge() {
 #[test]
 fn a_doubled_seamed_wall_and_an_identified_figure_eight_refuse() {
     let want = PropsError::ConeLoop {
-        what: "props_cone_loop_vertex",
+        what: geom_brep::ConeFaceRead::LoopVertex.key(),
     };
     let id = |k| Some(geom_brep::props::CarrierId::minted(k));
     let with_id = |mut e: LoopEdge<f64>, k| {
@@ -1013,8 +1018,8 @@ fn the_material_sign_refuses_what_the_flux_lane_refuses() {
 
 /// **A rim off the axis, or tilted against it, is off the cone**, by the
 /// circle incidence's own names: the rim at slant 2 of [`unit_wall`]
-/// moved 0.05 m off the axis (`props_cone_circle_off_axis`), and tipped
-/// 0.05 rad off it (`props_cone_circle_tilt`), each at the cone's radius
+/// moved 0.05 m off the axis (`geom_brep::ConeFaceRead::CircleOffAxis`), and tipped
+/// 0.05 rad off it (`geom_brep::ConeFaceRead::CircleTilt`), each at the cone's radius
 /// for its height.
 #[test]
 fn a_rim_off_or_tilted_against_the_axis_refuses_as_incidence() {
@@ -1040,7 +1045,7 @@ fn a_rim_off_or_tilted_against_the_axis_refuses_as_incidence() {
         "a rim off the axis",
         &[off],
         &PropsError::OffSurface {
-            what: "props_cone_circle_off_axis",
+            what: geom_brep::ConeFaceRead::CircleOffAxis.key(),
         },
     );
     let mut tilted = unit_wall();
@@ -1049,7 +1054,7 @@ fn a_rim_off_or_tilted_against_the_axis_refuses_as_incidence() {
         "a rim tilted against the axis",
         &[tilted],
         &PropsError::OffSurface {
-            what: "props_cone_circle_tilt",
+            what: geom_brep::ConeFaceRead::CircleTilt.key(),
         },
     );
 }

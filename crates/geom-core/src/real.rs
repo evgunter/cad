@@ -2319,8 +2319,8 @@ pub mod bounds_allowlist {
     //! **M6-2 (under the PR 11/PR 12 precedent; retroactive Ev review) — the
     //! SSI rung-3 certificate**: `geom_brep::ssi` (the `certify_rung3` door),
     //! `geom_brep::ssi::certify` (the three limbs) and
-    //! `geom_brep::pcurve_cache`'s fitted lane, deciding (its `ssi_on_locus`,
-    //! `ssi_hull_sup`, `ssi_tube_transversality`, `pcurve_*` funnel margins)
+    //! `geom_brep::pcurve_cache`'s fitted lane, deciding (its `geom_brep::SectionLimbRead::OnLocus`,
+    //! `geom_brep::SectionLimbRead::HullSup`, `geom_brep::SectionLimbRead::TubeTransversality`, `pcurve_*` funnel margins)
     //! and consuming certification enclosures (limb 2 a control-hull bound, limb 3 a
     //! box-chain enclosure). Its refusing side is **not** empty:
     //! the fitted door (`geom_brep::FittedLane`, answered by
@@ -2551,7 +2551,7 @@ pub mod bounds_allowlist {
     //! the within-band reader C5's `Lies` and C2's limbs 1 and 2 read:
     //! "bounded on certifying scalars with both bracket doors", as the
     //! ruling's final state states it. It decides (its measured miss,
-    //! `within_band_miss`, and the enclosure's verdicts), and the bracket
+    //! `geom_brep::WithinBandRead::Miss`, and the enclosure's verdicts), and the bracket
     //! READ is its callees': limb 2's composite
     //! (`pcurve_cache::limb2_offset_sup`, the C2 2026-10-24 entry) and
     //! limb 2's twin, whose reference direction is the coordinate axis

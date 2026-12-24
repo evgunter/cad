@@ -10,7 +10,7 @@ cost: E
 
 
 `cone_loops` (`crates/geom-brep/src/props/curved.rs`) reads a cone face's
-side (`props_cone_area_side`), and each loop's area for the hole decisions
+side (`ConeFaceRead::AreaSide`), and each loop's area for the hole decisions
 (`per_loop`, read by `require_cone_holes`, which refuses
 `HolesExceedFace`), as the vector area's axial part over `sin α`. The
 face's measured area is no longer read so (`props::cone_shape`).
