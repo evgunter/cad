@@ -8361,6 +8361,13 @@ struct CurvedSameSide {
     /// The pairs whose interiors meet.
     overlap: Vec<FoundPair>,
     /// The pairs whose interiors are certified apart, both orientations.
+    ///
+    /// Each was read as a clear candidate, so its reading is not on the
+    /// record while arm 1 of [`sweep_cross_solid_backstop`] skips the pair
+    /// by it. The reading holds over the whole box, so every member may
+    /// skip it. A member whose boxes never handed the pair to this arm has
+    /// no entry here and never asks arm 1 either: the two arms' boxes are
+    /// one cover's at one pad ([`sweep_pad`]), so they prune it alike.
     apart: BTreeSet<(FaceKey, FaceKey)>,
 }
 

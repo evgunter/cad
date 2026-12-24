@@ -1110,6 +1110,12 @@ pub enum CandidateRead {
 /// The caller owes that no reading `work` takes is kept for a later
 /// candidate to read off (a value computed once and shared logs in whoever
 /// asks first), or the later one's record lacks it.
+///
+/// A conclusion about the clear candidate itself may be kept (the pair is
+/// apart) for a later step to skip it by. That it is clear holds for every
+/// member, so the step it spares is one that could only have found nothing
+/// there. Whoever keeps one says at its site what a lane whose query never
+/// handed the candidate on does at that later step instead.
 pub fn read_candidate<R>(work: impl FnOnce() -> R, read: impl FnOnce(&R) -> CandidateRead) -> R {
     let lengths = || {
         FRAMES.with(|f| {
