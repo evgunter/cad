@@ -821,3 +821,51 @@ fn no_reading_one_order_down_takes_a_spline_edge() {
     assert_eq!(cusp(None), Ok(false), "a horn");
     assert_eq!(cusp(small), Err(unread), "a spline's cusp");
 }
+
+/// **Where a face held inside two edges ends is read with their directions'
+/// errors** ([`ends_at_other`]): a second edge that leaves a little to one
+/// side of the first, by less than the error it is known within, is no
+/// answer either way, and by much more is the same answer as exactly
+/// known. Two edges on one ray are read by their bends, which a spline has
+/// none of. Red where the reading takes either direction as exact.
+#[test]
+fn where_a_face_ends_at_another_edge_is_read_with_the_errors() {
+    let eps = Tol::witness().eps();
+    let z = v(0.0, 0.0, 1.0);
+    let read = |angle: f64, error: Option<f64>, either: bool| {
+        let out = Dir::row(v(1.0, 0.0, 0.0));
+        let back = Dir::row(v(angle.cos(), angle.sin(), 0.0));
+        let (out, back) = if either {
+            (out.astray(error), back)
+        } else {
+            (out, back.astray(error))
+        };
+        let bends = [Vec3::zero(), v(0.0, 1.0, 0.0)];
+        ends_at_other(
+            Point3::origin(),
+            z,
+            (out, bends[0]),
+            (back, bends[1]),
+            band(),
+        )
+    };
+    for either in [true, false] {
+        for side in [1.0, -1.0] {
+            let near = side * 100.0 * eps;
+            assert_eq!(read(near, None, either), Ok(side > 0.0), "known exactly");
+            assert_eq!(read(near, Some(eps), either), Ok(side > 0.0), "known well");
+            let got = read(near, Some(300.0 * eps), either);
+            assert_eq!(
+                got,
+                Err(TouchUnread::InBand),
+                "side {side}, within its error"
+            );
+        }
+        assert_eq!(read(0.0, None, either), Ok(true), "a horn");
+        assert_eq!(
+            read(0.0, Some(0.01 * eps), either),
+            Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
+            "a spline on the other's ray"
+        );
+    }
+}
