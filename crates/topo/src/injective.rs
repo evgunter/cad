@@ -5852,6 +5852,13 @@ fn inward(want: (f64, f64)) -> (f64, f64) {
     (want.0 + few_ulps(want.0), want.1 - few_ulps(want.1))
 }
 
+/// Whether [`inward`] leaves any of `want`: where it leaves none, [`covered`]
+/// answers without reading a range.
+fn has_width(want: (f64, f64)) -> bool {
+    let want = inward(want);
+    want.0 < want.1
+}
+
 /// **The copies of a range along its line that a span about `near` is
 /// read against**: the range as stored and, where the axis is periodic,
 /// moved by whole turns ([`turns`]) to sit nearest `near`, and a turn
@@ -8974,8 +8981,10 @@ fn present_chart_in<'a>(
                 // For a whole side, as one edge's are ([`Along::over`]): any
                 // other is zero under the graph by its edges
                 // ([`Along::under_graph`]), and given parameters would be
-                // asked by them.
-                Some(&[e, o]) if on_edges && a.whole => {
+                // asked by them. Nor for a side no wider than [`inward`]
+                // takes off its ends: [`covered`] reads no edge there, and
+                // says so of a side on neither arc.
+                Some(&[e, o]) if on_edges && a.whole && has_width(range) => {
                     let params = b
                         .edges
                         .get(e)
