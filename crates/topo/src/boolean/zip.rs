@@ -76,7 +76,7 @@ geom_core::decisions! {
     }
 }
 
-impl super::refusal_routes::Asks for ZipRead {
+impl super::refusal_routes::OneQuestion for ZipRead {
     fn question(self) -> super::BooleanDecision {
         match self {
             Self::Sense | Self::Rays => {

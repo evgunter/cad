@@ -6435,9 +6435,9 @@ impl BooleanError {
     }
 }
 
-/// The raise of a reading the Boolean decides itself: its question is its
-/// key's own ([`refusal_routes::Asks`]).
-impl<D: refusal_routes::Asks> From<geom_core::Escalation<D>> for BooleanError {
+/// The raise of a reading whose family asks one question: the question is
+/// its key's own ([`refusal_routes::OneQuestion`]).
+impl<D: refusal_routes::OneQuestion> From<geom_core::Escalation<D>> for BooleanError {
     fn from(escalation: geom_core::Escalation<D>) -> Self {
         Self::Escalated {
             decision: escalation.decision().question(),
