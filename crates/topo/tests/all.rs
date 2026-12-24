@@ -118,6 +118,8 @@ mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
 #[path = "a_split_along_an_edge_copies_it_onto_both_sides.rs"]
 mod a_split_along_an_edge_copies_it_onto_both_sides;
+#[path = "a_station_is_placed_on_its_own_sheet.rs"]
+mod a_station_is_placed_on_its_own_sheet;
 #[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]
 mod a_thin_faces_middle_is_read_as_its_strip;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]

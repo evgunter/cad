@@ -1,0 +1,50 @@
+---
+id: a-spline-faces-station-is-placed-by-its-point-of-space-so-another-sheet-of-the-wall-answers-for-it
+kind: issue
+title: A spline face's station is placed by its point of space, so another sheet of the wall answers for it
+status: open
+opened: 2026-12-24
+priority: P2
+cost: M
+branch: embedgate/a-station-on-its-own-sheet
+---
+
+## Finding
+
+`topo::cell_region::station_region` says whether a face holds a point of its
+chart. It evaluated the point and handed it to the face's point door, which
+answers for a point of space: in the face where any sheet of the carrier
+within the band of it is. A spline's carrier may pass through itself, so a
+station off the trim was placed in the face by another sheet through the same
+point.
+
+The walk admits the stations of a coincidence by it
+(`Candidate::on_face_stations`, `crates/topo/src/clearance.rs`). So a sheet of
+the wall that lies outside the trim can be taken for the face's own, and the
+face told that it crosses itself.
+
+**On main** at `d2f0fc20d6`, f64, ε 1e-9: on a wall pushed through itself
+(`topo::test_support::barrel_segment`, the face over `[0.5, 0.9]`), the
+station at `u ≈ 0.14` reads `In`, as the one at `u ≈ 0.76` does. They are one
+point of space. The first is 0.36 off the trim in the chart.
+
+**Main still reads that solid right**, `Embedded`: the region reader places a
+cell's station in the chart (`side_of_station`), finds the other sheet's cells
+outside the face and drops them before any station is asked. A false `Crosses`
+needs a cell of the other sheet that the region reader leaves undecided, close
+to the trim. One was seen on the branch of PR 10576: a face over `[0.5, 1]`,
+asked alone, was told it crosses itself at `u = 0.925` and `1.006`. The solid
+it belongs to does cross itself, there, through its other wall face. No valid
+solid that main misreads was found, which is why this is P2.
+
+## Fix
+
+A spline face's station is placed in its chart
+(`spline_region::spline_chart_placement`), as a meeting's chart point and a
+path's stations are already. Within the band of the trim, where the chart
+names no side, the point door's answer stands.
+
+## Done when
+
+The station off the trim reads `Out`, and a face that holds both sheets is
+still told that it crosses itself.

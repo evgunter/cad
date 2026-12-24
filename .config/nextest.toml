@@ -70,6 +70,10 @@ failure-output = "immediate-final"
 #   0.74 s  topo::all a_fused_tip_rests_on_a_face_its_seam_leaves_alone::two_pits_fused_at_their_tips_rest_on_the_top
 #   0.91 s  topo::all a_fused_tip_rests_on_a_face_its_seam_leaves_alone::the_rest_lands_on_the_piece_of_a_divided_top_that_holds_the_tip
 #   0.52 s  topo::all a_fused_tip_rests_on_a_face_its_seam_leaves_alone::a_union_fusing_a_pits_tip_keeps_its_rest_beside_an_arch
+# A spline wall that passes through itself, asked by station and whole (this box, dev, beside others, so upper bounds):
+#   1.4 s    topo::all a_station_is_placed_on_its_own_sheet::a_station_off_the_trim_is_off_the_face
+#   5.8 s    topo::all a_station_is_placed_on_its_own_sheet::a_face_that_holds_both_sheets_crosses_itself
+#   7.5 s    topo::all a_station_is_placed_on_its_own_sheet::a_solid_on_a_wall_that_meets_itself_off_the_face_is_embedded
 # A claim swept from inside its bound to past it (this box, dev, alone; topo's beside three others):
 #    3.8 s  topo clearance::claim_rows::a_clearance_is_in_doubt_only_past_its_bound
 #    1.6 s  editor-core::all a_claim_is_in_doubt_only_past_its_bound_interval::a_length_is_in_doubt_only_past_its_bound
@@ -3102,6 +3106,7 @@ not (
   (binary_id(topo) & test(=validate::offset_fit_door_rows::a_face_fitted_at_a_larger_factor_is_certified_with_none)) |
   (binary_id(editor-core::all) & (test(=a_capped_node_is_asked_again::a_capped_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_record_that_refused_serves_its_own_allowance_alone) | test(=a_capped_node_is_asked_again::a_parts_refused_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_family_whose_member_reached_a_cap_says_so) | test(=a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read))) |
   (binary_id(topo) & test(=chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate)) |
+  (binary_id(topo::all) & (test(=a_station_is_placed_on_its_own_sheet::a_station_off_the_trim_is_off_the_face) | test(=a_station_is_placed_on_its_own_sheet::a_face_that_holds_both_sheets_crosses_itself) | test(=a_station_is_placed_on_its_own_sheet::a_solid_on_a_wall_that_meets_itself_off_the_face_is_embedded))) |
   (binary_id(geom-brep::all) & test(=analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars)) |
   (binary_id(geom-brep::all) & test(=implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs)) |
   (binary_id(sweep::all) & test(=a_ball_and_rod_boolean_reads_what_its_doors_keep::a_cone_and_a_balls_arcs_are_proved_by_one_operand_alone)) |

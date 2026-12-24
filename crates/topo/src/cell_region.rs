@@ -323,11 +323,22 @@ fn certified_worst(boundary: &[BoundaryStop]) -> Option<f64> {
     })
 }
 
-/// **Where the face's point door places the point `(u, v)` of `face`'s
-/// stored chart**: [`crate::contfp`] on a plane,
-/// [`crate::contain::curved_face_placement`] on a curved carrier. `None`
-/// for a face that does not resolve, a door that refuses, and a curved
-/// door's unread remainder.
+/// **Where `face` holds the point `(u, v)` of its stored chart**: in the
+/// chart on a spline face, and by the face's point door elsewhere
+/// ([`crate::contfp`] on a plane, [`crate::contain::curved_face_placement`]
+/// on an analytic curved carrier). `None` for a face that does not resolve,
+/// a trim or a point that is not read, and a door that refuses.
+///
+/// **On a spline face the station is read on its own sheet**
+/// ([`crate::spline_region::spline_chart_placement`]). A spline's carrier
+/// may meet itself, and the point door, given a point of space, answers for
+/// whichever sheet within the band of it is in the face: a station off the
+/// trim would be placed in the face by another sheet of the wall passing
+/// through it. Within the band of the trim itself, where the chart names no
+/// side, the station is by its own sheet within the band of the face's
+/// boundary, so the point door's answer is the face's and is taken. An
+/// analytic chart is one to one off its singular points, up to its turns, so
+/// a point of space says which of its points it is.
 ///
 /// # Panics
 ///
@@ -347,6 +358,15 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> Option<FaceContainment> {
     let surface = body.face(face)?.surface().ok()?;
+    if surface.spline_chart().is_some() {
+        let bands = crate::spline_trim::ChartBands {
+            chart: band,
+            clear: None,
+        };
+        if let Ok(read) = crate::spline_region::spline_chart_placement(body, face, (u, v), bands) {
+            return read;
+        }
+    }
     let station = surface.eval_at(u, v);
     place(body, face, surface, station, (band, band))
 }
