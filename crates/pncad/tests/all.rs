@@ -800,7 +800,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(-1e-9, 1e-9),
             band,
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver: false,
         }),
         (
@@ -8641,7 +8641,7 @@ mod the_hollowed_box_through_the_facade {
 }
 
 /// The three consistency checks D1 puts on a stored arc.
-const CONSISTENCY: [geom_core::Predicate; 4] = [
+const CONSISTENCY: [pncad::geom_core::Predicate; 4] = [
     Gate::ArcRadius.erased(),
     Gate::ArcStartOnCarrier.erased(),
     Gate::ArcLanding.erased(),
@@ -8649,7 +8649,7 @@ const CONSISTENCY: [geom_core::Predicate; 4] = [
 ];
 
 /// Which of [`CONSISTENCY`] `run` asked, decided or escalated.
-fn consistency_asked(run: impl FnOnce()) -> Vec<geom_core::Predicate> {
+fn consistency_asked(run: impl FnOnce()) -> Vec<pncad::geom_core::Predicate> {
     let bracket = pncad::geom_core::k_stats::Bracket::open();
     run();
     let recorded = bracket.finish();
