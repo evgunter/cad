@@ -871,6 +871,55 @@ fn feet_a_band_off_a_corner_are_read_by_their_box() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// The ring torus `R = 2e-2, r = 5e-3`'s patch, and an arc of its tube circle
+/// `gap` past the patch's side and `off` out from the carrier, over `span`.
+fn tube_arc(gap: f64, off: f64, span: (f64, f64)) -> (Body<f64>, FaceKey, Part) {
+    let (long, thin) = (2e-2, 5e-3);
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let (wall, patch) = crate::boxes::tests::torus_wall(
+        Point3::origin(),
+        z,
+        Vec3::new(1.0, 0.0, 0.0),
+        long,
+        thin,
+        (0.3, ELBOW_SIDE),
+        (-1.0, 1.0),
+    );
+    let u = ELBOW_SIDE + gap / (long + 0.5 * thin);
+    let out = Vec3::new(u.cos(), u.sin(), 0.0);
+    let arc = Part::Arc(
+        Point3::origin() + out * long,
+        out.cross(z),
+        out,
+        thin + off,
+        span,
+    );
+    (wall, patch, arc)
+}
+
+/// **A part on the face's own carrier is read whole, however long.** A tube
+/// circle's arc two hundred bands past a patch's side, on the carrier: one
+/// piece holds it, where its reach read by its length is thousands of times
+/// what it stands off the carrier. Red where the part is cut before it is
+/// read against the carrier all along, and where that reading is not handed
+/// to the set that is cleared.
+#[test]
+fn a_part_on_the_carrier_clears_in_one_piece() {
+    let (wall, patch, beside) = tube_arc(200.0 * band().escalate(), 0.0, (-0.9, 0.9));
+    let [_, (_, turned)] = poses();
+    let got = read(&wall, patch, &beside, &turned);
+    assert!(
+        matches!(
+            (&got.feet, &got.whole),
+            (Some(Read::Clear), Some(Read::Clear))
+        ) && got.asks <= 6,
+        "{:?} in {} asks, {:?} whole",
+        got.feet,
+        got.asks,
+        got.whole
+    );
+}
+
 /// **An edge that leaves a curved trim along the carrier is read in pieces
 /// that grow as it goes.** A tube circle of a thin bent rod, the ring torus
 /// `R = 1e-2, r = 1e-4`, on it, from 1.09 bands past a patch's side. The
@@ -890,12 +939,14 @@ fn an_edge_leaving_a_trim_along_the_carrier_is_read_in_growing_pieces() {
         (0.3, ELBOW_SIDE),
         (-1.0, 1.0),
     );
+    // Half a band out, so it is not on the carrier.
+    let off = 0.5 * band().escalate();
     let out = Vec3::new(1.0_f64.cos(), 1.0_f64.sin(), 0.0);
     let leaving = Part::Arc(
         Point3::origin() + out * long,
         out.cross(Vec3::new(0.0, 0.0, 1.0)),
         out,
-        thin,
+        thin + off,
         (1.0 + gap / thin, 3.0),
     );
     for (pose, motion) in &poses() {
@@ -962,7 +1013,7 @@ fn a_part_of_a_thousand_pieces_is_read_to_its_end() {
         Point3::origin() + out * long,
         out.cross(z),
         out,
-        thin,
+        thin + 0.5 * band().escalate(),
         (-0.9, 0.9),
     );
     let [_, (_, turned)] = poses();

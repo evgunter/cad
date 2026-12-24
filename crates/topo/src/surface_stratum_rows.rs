@@ -682,6 +682,7 @@ fn placed<
         &Near {
             piece,
             reach: Reach::of(within),
+            off: None,
         },
         uv,
         band(),

@@ -804,7 +804,7 @@ impl EdgeErrors {
                 .into_iter()
                 .any(|pair| locus.reads(curve.stored_carrier(), curve.params(), pair, band))
         });
-        let within = own || Self::reads_within(arc, &lifted, band);
+        let within = own || reads_within(arc, &lifted, band);
         let Some(miss) = within
             .then(|| geom_brep::distance_within(&lifted, band.zero()))
             .flatten()
@@ -832,27 +832,27 @@ impl EdgeErrors {
         };
         Self { along, at_ends }
     }
+}
 
-    /// **Whether the edge is read within the band's zero of the face's
-    /// carrier, over its whole span**: the reading an edge certificate takes
-    /// of each operand ([`geom_brep::edge_operand`]), over the brackets of
-    /// the edge and the face as stored, so any rounding a move left between
-    /// them is in it. `false` for every other answer: past the band, in its
-    /// gap, not read, not certified.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped: the reading only picks the margin a stop is decided at, and one that is not `within` leaves it the band, so no answer rests on a reading in band; logged, it would tell an edge whose certificate was read from the same edge moved or never certified, whose answers are the same"
-    )]
-    fn reads_within(
-        arc: &RunEdge<Interval>,
-        surface: &geom::Surface<Interval>,
-        band: Band,
-    ) -> bool {
-        let (read, _) = geom_core::k_stats::detached(|| {
-            geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
-        });
-        matches!(read, Ok(geom_brep::BandReading::Within { .. }))
-    }
+/// **Whether the edge is read within the band's zero of the face's
+/// carrier, over its whole span**: the reading an edge certificate takes
+/// of each operand ([`geom_brep::edge_operand`]), over the brackets of
+/// the edge and the face as stored, so any rounding a move left between
+/// them is in it. `false` for every other answer: past the band, in its
+/// gap, not read, not certified.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the reading only picks the margin a stop is decided at, or how thick a part's feet are taken, and one that is not `within` leaves either as it was, so no answer rests on a reading in band; logged, it would tell an edge whose certificate was read from the same edge moved or never certified, whose answers are the same"
+)]
+pub(crate) fn reads_within(
+    arc: &RunEdge<Interval>,
+    surface: &geom::Surface<Interval>,
+    band: Band,
+) -> bool {
+    let (read, _) = geom_core::k_stats::detached(|| {
+        geom_brep::edge_operand(arc.carrier(), arc.span(), surface, band)
+    });
+    matches!(read, Ok(geom_brep::BandReading::Within { .. }))
 }
 
 /// **Whether `distance` less `reach` is decided past the band** on
@@ -1030,6 +1030,9 @@ impl NearPiece {
 pub(crate) struct Near {
     pub(crate) piece: NearPiece,
     pub(crate) reach: Reach,
+    /// How far any point of the piece lies from the carrier, from above, where
+    /// the caller holds it: read here otherwise.
+    pub(crate) off: Option<f64>,
 }
 
 /// **How far a set read about a piece reaches, and how far the trim is
@@ -1138,7 +1141,9 @@ pub(crate) fn near_is_free(
     band: Band,
 ) -> Option<ClearedBy> {
     let within = near.reach.within;
-    let one_set = piece_farthest_from_carrier(surface, &near.piece)
+    let one_set = near
+        .off
+        .or_else(|| piece_farthest_from_carrier(surface, &near.piece))
         .is_some_and(|off| off <= within)
         && cuts_in_one_piece(surface, &near.piece, within, band);
     one_set
@@ -1488,6 +1493,7 @@ pub(crate) mod margin_rows {
         let holding = Near {
             piece: near.piece.clone(),
             reach: Reach::of(near.reach.within.max(off.hi())),
+            off: None,
         };
         if near_is_free((surface, boundary), &holding, band).is_none() {
             return CellRegion::Undecided;
@@ -1634,6 +1640,7 @@ pub(crate) mod margin_rows {
                         NearPiece::over(line, span)
                     },
                     reach: Reach::of(within),
+                    off: None,
                 },
                 uv(mid),
                 band(),
@@ -1724,6 +1731,7 @@ pub(crate) mod margin_rows {
                 &Near {
                     piece,
                     reach: Reach::of(within),
+                    off: None,
                 },
                 (d.dot(frame.u_ref()), d.dot(frame.v_ref())),
                 band(),

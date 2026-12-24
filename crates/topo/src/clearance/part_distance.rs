@@ -550,6 +550,7 @@ fn by_feet(
     // The run's side, where its first piece's station already says it: a
     // part over the face is then refused at its first piece within the band.
     let mut side = None;
+    let mut off = None;
     loop {
         let next = stack.pop();
         if let Some(t) = next {
@@ -558,14 +559,25 @@ fn by_feet(
             if spent > FEET_BUDGET
                 || (read >= FIRST_LOOK
                     && read.is_power_of_two()
-                    && !will_fit(at, t, w, trim_low, FEET_BUDGET - spent, region, band))
+                    && !will_fit(at, t, w, (trim_low, off), FEET_BUDGET - spent, region, band))
             {
                 return None;
             }
             // question-mark: not-a-search — `None` hands the part to the cell reading, which
             // reads it whole: a fallback, never a refusal ahead of a later reading that
             // could answer
-            match read_piece(at, t, w, trim_low, region, band)? {
+            let mut piece = read_piece(at, t, w, (trim_low, off), region, band)?;
+            // Before a part is cut, whether it lies on the carrier all along.
+            if read == 1 && matches!(piece, FeetPiece::Unread) {
+                off = on_the_carrier(at, w.surface, trim_low, band);
+                if off.is_some() {
+                    // question-mark: not-a-search — `None` hands the part to the cell reading,
+                    // which reads it whole: a fallback, never a refusal ahead of a later
+                    // reading that could answer
+                    piece = read_piece(at, t, w, (trim_low, off), region, band)?;
+                }
+            }
+            match piece {
                 FeetPiece::StandsOff => {}
                 FeetPiece::Clear(uv, by) => {
                     spent += price(by) - 1;
@@ -592,7 +604,7 @@ fn by_feet(
                     // question-mark: not-a-search — `None` hands the part to the cell reading, which
                     // reads it whole: a fallback, never a refusal ahead of a later reading that
                     // could answer
-                    let alone = read_piece(&middle, None, w, trim_low, region, band)?;
+                    let alone = read_piece(&middle, None, w, (trim_low, off), region, band)?;
                     if matches!(alone, FeetPiece::Unread) {
                         return None;
                     }
@@ -620,6 +632,33 @@ fn by_feet(
     }
 }
 
+/// **How far any point of the whole part lies from the carrier, from above**,
+/// where the part is read on it: within ε, by the reading that an edge
+/// certificate takes of each face ([`crate::cell_region::reads_within`]), over
+/// every kind of edge and carrier it reads. `None` where it does not say so.
+///
+/// A stretch's own reading ([`farthest_from_carrier`]) grows with its length
+/// wherever it lies, so a part on the carrier is cut to pieces that this
+/// reads whole. It is asked at ε, or closer where the trim is: at half of
+/// what the trim stands past the band, so the set clears a stop read at the
+/// band as well. Never wider than ε, which the reading's closed forms take to
+/// be small beside the carrier's radii.
+fn on_the_carrier(
+    at: &PartAt<'_, Interval>,
+    surface: &geom::Surface<Interval>,
+    trim_low: f64,
+    band: Band,
+) -> Option<f64> {
+    let PartAt::Edge(edge) = at else {
+        return None;
+    };
+    let close = band.zero().min(0.5 * (trim_low - band.escalate()));
+    let at = Band::new(close, close * (band.escalate() / band.zero())).ok()?;
+    crate::cell_region::reads_within(edge, surface, at)
+        .then(|| geom_brep::distance_within(surface, close))
+        .flatten()
+}
+
 /// What a piece costs that `by` cleared ([`FEET_BUDGET`]).
 const fn price(by: ClearedBy) -> u32 {
     match by {
@@ -645,7 +684,7 @@ fn read_piece(
     at: &PartAt<'_, Interval>,
     t: Option<(f64, f64)>,
     w: &FaceRead<'_>,
-    trim_low: f64,
+    known: (f64, Option<f64>),
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<FeetPiece> {
@@ -653,7 +692,7 @@ fn read_piece(
     Some(if stands_off(at, t, &s, w.surface, band) {
         FeetPiece::StandsOff
     } else if one_side_at_the_band(&s, w.surface, band) {
-        feet_of(&s, w, trim_low, region, band)
+        feet_of(&s, w, known, region, band)
     } else {
         FeetPiece::Unread
     })
@@ -678,7 +717,7 @@ fn will_fit(
     at: &PartAt<'_, Interval>,
     t: Option<(f64, f64)>,
     w: &FaceRead<'_>,
-    trim_low: f64,
+    known: (f64, Option<f64>),
     left: u32,
     region: &mut Regions<'_>,
     band: Band,
@@ -696,7 +735,7 @@ fn will_fit(
             let half = 0.5 * each / f64::from(pieces);
             let mid = start + 0.5 * each;
             let t = Some((mid - half, mid + half));
-            match read_piece(at, t, w, trim_low, region, band) {
+            match read_piece(at, t, w, known, region, band) {
                 Some(FeetPiece::Unread) => pieces *= 2,
                 Some(FeetPiece::Clear(_, by)) => {
                     // At [`BY_STOPS`] a piece, `n` cost `4 · n` with the ones
@@ -811,7 +850,7 @@ fn near_piece(s: &Stretch<'_>) -> NearPiece {
 fn feet_of(
     s: &Stretch<'_>,
     w: &FaceRead<'_>,
-    trim_low: f64,
+    (trim_low, off): (f64, Option<f64>),
     region: &mut Regions<'_>,
     band: Band,
 ) -> FeetPiece {
@@ -829,7 +868,13 @@ fn feet_of(
         let holding = uv.map_or(0.0, |(u, v)| {
             hi(separation(&set.about, &w.surface.point_jet(u, v).point))
         });
-        piece_farthest_from_carrier(w.surface, &set.piece).and_then(|far| {
+        let far = piece_farthest_from_carrier(w.surface, &set.piece);
+        // Of the stretch itself, what is held of the whole part holds too.
+        let far = match (far, off.filter(|_| set.own)) {
+            (Some(far), Some(off)) => Some(far.min(off)),
+            (far, off) => far.or(off),
+        };
+        far.and_then(|far| {
             region.free(
                 w,
                 Near {
@@ -838,6 +883,7 @@ fn feet_of(
                         within: far.max(holding),
                         apart: set.apart,
                     },
+                    off: Some(far),
                 },
             )
         })
@@ -848,11 +894,13 @@ fn feet_of(
             about: middle_foot,
             apart: farthest_from_carrier(w.surface, s)
                 .map_or(0.0, |far| (trim_low - far).next_down().max(0.0)),
+            own: false,
         }),
         _ => Some(FeetSet {
             piece: near_piece(s),
             about: s.mid,
             apart: trim_low,
+            own: true,
         }),
     };
     if let Some(by) = first.and_then(&mut clears) {
@@ -868,6 +916,7 @@ fn feet_of(
         piece: NearPiece::Point(feet),
         about: middle_foot,
         apart: 0.0,
+        own: false,
     });
     boxed
         .and_then(clears)
@@ -884,6 +933,8 @@ struct FeetSet {
     piece: NearPiece,
     about: Point3<Interval>,
     apart: f64,
+    /// Whether the piece is the stretch, and not made of its feet.
+    own: bool,
 }
 
 /// **Which of the carrier's signed forms is the nearer at a stretch's
