@@ -16497,6 +16497,41 @@ mod bracket_rows {
         assert!(parted.is_empty(), "parted in the band: {parted:#?}");
     }
 
+    /// **A bracket idle as its pairs run out is the pairs'.** One idle level
+    /// with splits still to spend, then one whose pair at the lower end was
+    /// refused its split for the pair budget: the budget holds the bracket,
+    /// as the depth budget does where it refuses that pair. Red where the
+    /// second idle level is told as a stall no budget holds.
+    #[test]
+    fn a_bracket_idle_as_its_pairs_run_out_names_the_pairs() {
+        let (lo, hi) = (0.5 * band().escalate(), 0.05);
+        let max_cell_pairs = 4096;
+        let mut against = Against {
+            keys: (0, 1),
+            predicate: ClearanceBound::StrictlyPositive.predicate(),
+            c: ClearanceBound::StrictlyPositive.lower().unwrap(),
+            band: band(),
+            lower: f64::NEG_INFINITY,
+            halved: f64::INFINITY,
+            descent: None,
+            max_cell_pairs,
+            spent: false,
+            gridded: false,
+            deep: None,
+            verdict: None,
+        };
+        assert_eq!(against.after_level(lo, Some(hi), false), None);
+        assert_eq!(against.after_level(lo, Some(hi), false), None, "one idle");
+        against.spent = true;
+        let pairs = BracketBudget::Pairs {
+            max_bracket_pairs: max_cell_pairs,
+        };
+        assert_eq!(
+            against.after_level(lo, Some(hi), false),
+            Some(Least::Undecided(pairs, (lo, hi)))
+        );
+    }
+
     /// **Two faces that share nothing and touch are split on, never
     /// discharged, when no witness is found at their root.** A unit
     /// brick's far face and the near face of a brick stood against it,

@@ -780,3 +780,47 @@ fn a_wall_decided_through_its_expression_is_read_by_its_outer_ends() {
         "inside at every member: {side:?}"
     );
 }
+
+/// **A piece whose halves are each as wide as the whole is not at its
+/// floor.** One closed edge round a thin lens on the diagonal of
+/// `[0, 1]²`, cut at one tip: each half runs from tip to tip, so its box is
+/// the whole's, and the query `(0.9, 0.1)`, `0.5` off the lens, is clear of
+/// it after a few halvings more. Red where the first halving's taking
+/// nothing off the box is read as no halving taking anything off
+/// (`chain_parity::parts_no_finer`).
+#[test]
+fn a_lens_on_the_diagonal_is_not_at_its_floor() {
+    use crate::chain_parity::{ChainSideStop, ChainSideUnread};
+    let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], 1);
+    let corners = [(0.0, 0.0), (0.6, 0.4), (1.0, 1.0), (0.4, 0.6), (0.0, 0.0)];
+    let image = geom_brep::LiftedImage::Placed(Pcurve::General(std::sync::Arc::new(
+        geom::NurbsCurve2::new(
+            knots.unwrap(),
+            corners.iter().map(|&(u, v)| Point2::new(u, v)).collect(),
+            vec![1.0; 5],
+        )
+        .unwrap(),
+    )));
+    let chain = [Piece::image(&image, (0.0, 4.0))];
+    let read = |visits| {
+        let arm = InfSpeed::new(1.0);
+        ray_parity_as(
+            geom_core::test_support::StandIn::Reading,
+            &chain,
+            Point2::new(0.9, 0.1),
+            (arm, arm),
+            visits,
+            band(),
+        )
+    };
+    let whole = read(PIECE_VISITS);
+    assert!(matches!(whole, Side::Out), "more work answers: {whole:?}");
+    let short = read(0);
+    assert!(
+        matches!(
+            short,
+            Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work(_)))
+        ),
+        "so a bound that ran out is no floor: {short:?}"
+    );
+}
