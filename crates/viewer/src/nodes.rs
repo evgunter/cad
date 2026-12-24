@@ -202,8 +202,8 @@ pub enum RowStatus {
         /// rather than papered over with an invented cause.
         message: Option<String>,
     },
-    /// The node has no entry in this evaluation: past a cancelation's
-    /// completed prefix, or not in the document the run evaluated.
+    /// The node has no entry in this evaluation: the document the run
+    /// evaluated did not hold it.
     Unevaluated,
     /// **The node has no result to wear**: a `new_space()`
     /// ([`Node::is_new_space`]), which defines a space, holds
@@ -2442,9 +2442,7 @@ fn entity_word(key: pncad::topo::EntityId) -> &'static str {
 /// structural fact, whose words are drawn only where they are shown
 /// ([`status_of`]).
 enum Standing<'e> {
-    /// No evaluation, or one that holds no result for the node: it
-    /// stopped before the node ([`NodeStanding::NotEvaluated`]), or it
-    /// ran over the document before the node was in it
+    /// No evaluation, or one of the document before the node was in it
     /// ([`NodeStanding::NotInDocument`]). Neither is the node's fault,
     /// and either row wears no result ([`RowStatus::Unevaluated`]).
     Unevaluated,
@@ -2479,9 +2477,7 @@ fn standing(id: RecipeNodeId, evaluation: Option<&Evaluation<f64>>) -> Standing<
     match ev.usable(id) {
         // A family evaluated once per member ran, as a value did.
         Ok(_) | Err(NodeStanding::Members { .. }) => Standing::Ok,
-        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
-            Standing::Unevaluated
-        }
+        Err(NodeStanding::NotInDocument { .. }) => Standing::Unevaluated,
         Err(NodeStanding::Failed { node }) => {
             // failure-read: admitted — the reading itself: builds the row's status from the run and
             // asks which node a failure is
@@ -2661,9 +2657,7 @@ pub fn standing_as_drawn(standing: NodeStanding, evaluation: &Evaluation<f64>) -
                 None => standing,
             }
         }
-        NodeStanding::NotEvaluated { .. }
-        | NodeStanding::NotInDocument { .. }
-        | NodeStanding::Members { .. } => standing,
+        NodeStanding::NotInDocument { .. } | NodeStanding::Members { .. } => standing,
     }
 }
 
@@ -3050,7 +3044,7 @@ mod picked_name {
     use super::{DrawnBody, PickedName};
 
     fn evaluated(doc: &Doc<ProfileProgram>) -> pncad::document::Evaluation<f64> {
-        pncad::document::evaluate(
+        editor_core::test_support::evaluate(
             doc,
             None,
             &pncad::document::CancelToken::new(),

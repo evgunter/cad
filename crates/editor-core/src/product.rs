@@ -127,9 +127,11 @@ pub enum ProductError {
     /// **The read the product slot makes refused** (D10 `[repetition]`):
     /// a yielded half of a split inside a binder is the half of each
     /// member, and a member whose half is empty, or whose half's names
-    /// cannot be gathered, refuses it as it refuses every reader.
+    /// cannot be gathered, refuses it as it refuses every reader; and a
+    /// node whose value is no body refuses it as it refuses an operation
+    /// that reads a body.
     ReadRefused {
-        /// The split whose half the slot reads.
+        /// The node the slot reads.
         node: RecipeNodeId,
         /// The refusal, as an operation reading the same half raises it.
         kind: Box<crate::eval::NodeErrorKind>,
@@ -429,7 +431,7 @@ pub enum ProductErrorKind {
     /// [`ProductError::EvaluationOfAnotherDocument`].
     EvaluationOfAnotherDocument,
     /// [`ProductError::Read`] with no entry for the read node:
-    /// [`NodeStanding::NotEvaluated`] or [`NodeStanding::NotInDocument`].
+    /// [`NodeStanding::NotInDocument`].
     UnknownNode,
     /// [`ProductError::Read`] carrying [`NodeStanding::Failed`].
     ReadFailed,
@@ -518,9 +520,7 @@ impl ProductError {
                 ProductErrorKind::EvaluationOfAnotherDocument
             }
             Self::Read(standing) => match standing {
-                NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. } => {
-                    ProductErrorKind::UnknownNode
-                }
+                NodeStanding::NotInDocument { .. } => ProductErrorKind::UnknownNode,
                 NodeStanding::Failed { .. } => ProductErrorKind::ReadFailed,
                 NodeStanding::Poisoned { .. } => ProductErrorKind::ReadPoisoned,
                 // A family that is no one value, and no split whose
@@ -956,6 +956,49 @@ pub fn product_recorded<P: crate::program::ProfilePayload, T: Decide + AtRestPol
     evaluation: &Evaluation<T>,
     tol: Tol,
 ) -> Result<Product<T>, ProductError> {
+    let (var, mut product) = gather_slot(doc, evaluation, tol)?;
+    product.gap_assertions = crate::checks::at_rest::gap_assertions(
+        doc,
+        evaluation,
+        &product.body,
+        &product.names,
+        &product.copies,
+        tol,
+    );
+    product.assembles = assemble_gathers(doc, evaluation, tol, Some(var));
+    Ok(product)
+}
+
+/// **The product of a run that has not finished**: the same body, names
+/// and records, wherever the operation the slot reads has settled.
+///
+/// [`Product::gap_assertions`] and [`Product::assembles`] are empty: they
+/// are what the at-rest check reads of the rest of the document, and it
+/// takes a whole run. A document whose slot reads no operation answers
+/// whatever the run reached.
+///
+/// # Errors
+///
+/// The operation the slot reads, where the run owes it, and why; within,
+/// [`product_recorded`]'s.
+pub fn product_underway<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    run: &crate::eval::Underway<T>,
+    tol: Tol,
+) -> Result<Result<Product<T>, ProductError>, (RecipeNodeId, crate::eval::Owed)> {
+    let read = doc.product().and_then(|var| doc.operation_of(var));
+    let evaluation = run.reads(read.as_slice())?.into_evaluation();
+    Ok(gather_slot(doc, &evaluation, tol).map(|(_, product)| product))
+}
+
+/// **What the product slot reads, gathered**, and the variable it reads
+/// that at: every part of a [`Product`] that is read off that one
+/// operation.
+fn gather_slot<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
+    doc: &Doc<P>,
+    evaluation: &Evaluation<T>,
+    tol: Tol,
+) -> Result<(crate::VarId, Product<T>), ProductError> {
     // The pairing door (DI3), before the slot is read: this gather is a
     // statement about `doc`, and an evaluation of another document
     // answers about other geometry — silently, whenever the two
@@ -982,9 +1025,7 @@ pub fn product_recorded<P: crate::program::ProfilePayload, T: Decide + AtRestPol
         read if read.is_indexed() => return Err(ProductError::StrandedProduct { read: var }),
         read => read.read,
     };
-    let mut product = gather(doc, evaluation, tol, var)?;
-    product.assembles = assemble_gathers(doc, evaluation, tol, Some(var));
-    Ok(product)
+    Ok((var, gather(doc, evaluation, tol, var)?))
 }
 
 /// **Every census the product slot does not read, each as its door
@@ -1464,14 +1505,6 @@ fn gather<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
         None => gather_value(doc, evaluation, tol, (node, var, port))?,
     };
     product.document = doc.id();
-    product.gap_assertions = crate::checks::at_rest::gap_assertions(
-        doc,
-        evaluation,
-        &product.body,
-        &product.names,
-        &product.copies,
-        tol,
-    );
     Ok(product)
 }
 
@@ -1491,7 +1524,10 @@ fn gather_value<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
         Some(census) => census.verdict(doc, tol)?.fresh(),
         None => {
             let Some(bodies) = sources_of(value) else {
-                return Err(ProductError::Read(NodeStanding::NotEvaluated { node }));
+                return Err(ProductError::ReadRefused {
+                    node,
+                    kind: Box::new(crate::eval::no_body(value, node)),
+                });
             };
             // A split's port is its own half.
             let half = matches!(doc.node(node), Some(crate::node::Node::Split { .. }))
@@ -1642,14 +1678,6 @@ fn gather_pick<P: crate::program::ProfilePayload, T: Decide + AtRestPolicy>(
         .collect();
     let mut product = sourced(doc.id(), tol, (sources, holder.sym()), carry, whole)?;
     product.document = doc.id();
-    product.gap_assertions = crate::checks::at_rest::gap_assertions(
-        doc,
-        evaluation,
-        &product.body,
-        &product.names,
-        &product.copies,
-        tol,
-    );
     Ok(product)
 }
 
@@ -2250,7 +2278,6 @@ mod tests {
                 expected: crate::ident::DocumentId::derive("expected"),
                 found: crate::ident::DocumentId::derive("found"),
             },
-            ProductError::Read(NodeStanding::NotEvaluated { node }),
             ProductError::Read(NodeStanding::NotInDocument { node }),
             ProductError::Read(NodeStanding::Failed { node }),
             ProductError::Read(NodeStanding::Poisoned { node, through }),
@@ -2330,7 +2357,6 @@ mod tests {
         }
         let expected = [
             "EvaluationOfAnotherDocument",
-            "UnknownNode",
             "UnknownNode",
             "ReadFailed",
             "ReadPoisoned",

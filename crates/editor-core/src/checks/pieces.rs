@@ -290,11 +290,9 @@ impl<'a, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy> Walk
                     }
                     continue;
                 }
-                Err(
-                    NodeStanding::NotEvaluated { .. }
-                    | NodeStanding::NotInDocument { .. }
-                    | NodeStanding::Members { .. },
-                ) => continue,
+                Err(NodeStanding::NotInDocument { .. } | NodeStanding::Members { .. }) => {
+                    continue;
+                }
             };
             for (at, value) in members(stand) {
                 let ValuePayload::Assertion(verdict) = &value.payload else {

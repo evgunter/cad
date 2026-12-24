@@ -106,7 +106,10 @@ fn act_on(
 }
 
 /// Why `copy` has no space of its own to go to, tried.
-fn leave_of(session: &mut DocSession, copy: RecipeNodeId) -> Settled<Option<&'static str>> {
+fn leave_of(
+    session: &mut DocSession,
+    copy: RecipeNodeId,
+) -> Settled<Option<std::borrow::Cow<'static, str>>> {
     session.tried_out(|session| session.own_space_held(copy))
 }
 

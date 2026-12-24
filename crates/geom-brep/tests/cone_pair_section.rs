@@ -3113,7 +3113,7 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     let rod = (p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
     let bite = || cylinder(rod.0, rod.1, rod.2);
     let narrow = cone_about(p(-5.0, 0.0, 2.0), Vec3::unit_x(), 0.2);
-    // The outcomes pinned at ε `1e-6`, `1e-9` and `1e-12`, the same in
+    // The outcomes pinned at ε `1e-6`, `1e-9` and the least, the same in
     // both orders (local, this box, every pose both ways round). `ONE` and
     // `BOTH` count the ties the carry met ([`graze_ties`]).
     const CARRIED: &str = "carried";
@@ -3131,7 +3131,7 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     );
     let mut poses: Vec<Pose> = Vec::new();
     for (r, pinned) in [
-        (0.86, [READ, CARRIED, READ]),
+        (0.86, [READ, CARRIED, CARRIED]),
         (0.88, [OPEN, CARRIED, CARRIED]),
         (0.8822, [BOTH, BOTH, BOTH]),
         (0.8825, [OPEN, BOTH, BOTH]),

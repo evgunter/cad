@@ -12,9 +12,10 @@ use crate::corpus;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, FreeVar, Node,
-    ProfileDoc, RecipeNodeId, SplitSide, UnitSym, ValuePayload, VarName, apply, evaluate,
+    ProfileDoc, RecipeNodeId, SplitSide, UnitSym, ValuePayload, VarName, apply,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Decide, Interval, Sym, SymBudget, Tol};

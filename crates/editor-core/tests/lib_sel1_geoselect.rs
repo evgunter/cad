@@ -23,10 +23,11 @@
 use crate::corpus;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Cmp, CurveKind, CurveKindSet, Dimension, EntityKind, EvalOptions,
     GeomPred, NamePat, Node, ProfileDoc, RecipeNodeId, SegPat, SegTag, SelectRefusal, Selector,
-    SurfaceKindSet, VarEnv, evaluate, select, select_where,
+    SurfaceKindSet, VarEnv, select, select_where,
 };
 use geom::SurfaceKind;
 

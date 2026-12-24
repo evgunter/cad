@@ -22,9 +22,10 @@ use crate::fixture::{self, Recorder, len, scl};
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, NodeStanding, ProfileDoc, RoleSeg, UnitSym, VarName, evaluate,
+    FreeVar, Node, NodeStanding, ProfileDoc, RoleSeg, UnitSym, VarName,
 };
 use geom_core::{Interval, SymBudget, SymRules, Tol};
 

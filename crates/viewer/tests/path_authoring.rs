@@ -358,7 +358,7 @@ fn an_invalid_profile_is_drawn_with_its_refusal_beside_it() {
     let [profile] = out.minted.as_slice() else {
         panic!("one profile minted: {:?}", out.minted)
     };
-    let ev = pncad::document::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         session.committed_doc(),
         None,
         &pncad::document::CancelToken::new(),

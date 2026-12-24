@@ -20,9 +20,10 @@ use std::sync::Arc;
 
 use crate::common;
 
+use editor_core::test_support::evaluate;
 use pncad::document::{
     CancelToken, Doc, DocEdit, DocRef, EvalOptions, Formula, Label, Node, NodeStanding, ProfileDoc,
-    RecipeNodeId, content_pin, evaluate,
+    RecipeNodeId, content_pin,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
