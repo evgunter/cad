@@ -665,9 +665,10 @@ fn two_bands_that_run_into_each_other_refuse() {
     }
 }
 
-/// A disc of radius 4 mm and height `h` whose top rim is one closed edge,
+/// A disc of radius 4 mm and height 6 whose top rim is one closed edge,
 /// that rim, and its side in the top face.
-fn disc(h: f64) -> (Body<f64>, EdgeKey, topo::HalfEdgeKey) {
+fn disc() -> (Body<f64>, EdgeKey, topo::HalfEdgeKey) {
+    let h = 6.0 * MM;
     let body = rods(SketchPlane::xy(), &[(4.0 * MM, 0.0, 0.0)], h).into_body();
     let rim = rims(&body, (4.0 * MM, 0.0, 0.0), h)[0];
     let edge = body.get_edge(rim).unwrap();
@@ -685,7 +686,7 @@ fn disc(h: f64) -> (Body<f64>, EdgeKey, topo::HalfEdgeKey) {
 #[test]
 fn a_cut_that_comes_back_into_the_strip_refuses() {
     for (turn, clear) in [(3.1, true), (4.2, false)] {
-        let (mut body, rim, top) = disc(6.0 * MM);
+        let (mut body, rim, top) = disc();
         let u = Vec3::new(2.0, -1.0, 0.0);
         let carrier = Curve3::circle(
             Point3::new(2.0 * MM, 1.0 * MM, 6.0 * MM),
@@ -731,7 +732,7 @@ fn lone_vertex(body: &mut Body<f64>, side: topo::HalfEdgeKey, to: Point3<f64>) {
 #[test]
 fn a_lone_vertex_in_the_strip_refuses() {
     for (x, clear) in [(-2.0, true), (-3.5, false)] {
-        let (mut body, rim, top) = disc(6.0 * MM);
+        let (mut body, rim, top) = disc();
         lone_vertex(&mut body, top, Point3::new(x * MM, 0.0, 6.0 * MM));
         let got = within(
             &body,
@@ -773,25 +774,20 @@ fn a_box_is_clear_of_the_middle_of_the_band() {
     }
 }
 
-/// **What refuses definitely is told, and not what is too close to call.** A
-/// lone vertex stands on the trim itself, which is too close to call; and
-/// where the disc is lower than the ball its wall has no room for the strip.
+/// **A feature as near the band as the tolerance refuses as a bound**, and not
+/// as too close to call: a lone vertex on the trim, and a hair past it.
 #[test]
-fn a_definite_refusal_is_told_before_one_too_close_to_call() {
-    let on_the_trim = |h: f64| {
-        let (mut body, rim, top) = disc(h * MM);
-        lone_vertex(&mut body, top, Point3::new(-3.0 * MM, 0.0, h * MM));
-        within(
+fn a_vertex_at_the_trim_refuses_as_a_bound() {
+    for past in [0.0, 0.5] {
+        let (mut body, rim, top) = disc();
+        let x = 3.0 * MM - past * band().escalate();
+        lone_vertex(&mut body, top, Point3::new(-x, 0.0, 6.0 * MM));
+        let got = within(
             &body,
             &[asked(&body, vec![rim], Convexity::Convex, 1.0 * MM)],
-        )
-    };
-    let close = on_the_trim(6.0);
-    assert!(
-        matches!(close, Err(BlendError::Escalated { .. })),
-        "the vertex alone: {close:?}"
-    );
-    assert_no_room_on_a_support("a low disc too", on_the_trim(0.5));
+        );
+        assert_no_room_on_a_support(&format!("{past} of the tolerance past the trim"), got);
+    }
 }
 
 /// **An open run whose next edges all lean away** meets them at its ends

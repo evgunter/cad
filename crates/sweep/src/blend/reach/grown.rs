@@ -40,8 +40,11 @@
 //!   what is past it first.
 //! - **Other bands of the request are read against each other**, region
 //!   against region, which reads their strips as well.
-//! - **A definite refusal is told before one too close to call**, whichever
-//!   is read first.
+//!
+//! **Each reading is clear, or refuses as a bound; none is too close to
+//! call.** What crosses the band at a point is cut down to boxes as small as
+//! the tolerance, and a bound over those is as near nought as that of
+//! something that only touches ([`or_a_bound`]).
 //!
 //! *Not yet*: an open run, and a chain that changes its supports, whose
 //! bands each meet the next one's supports, refuse as a bound; a chamfer's
@@ -409,14 +412,12 @@ fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
 }
 
 /// **Whether each strip stays on its supports** (module docs): the strip
-/// against every edge of them but the run's. A support whose reading is too
-/// close to call goes to `held`, and the others are still read.
+/// against every edge of them but the run's.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn strips<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     b: &GrownBand<'_>,
-    held: &mut Held,
     band: Band,
 ) -> Result<(), BlendError> {
     let region = b.region;
@@ -442,7 +443,6 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
             let mut read = |gap: &dyn Fn(&Cell<T>) -> T| {
                 least_gap(strip, &|_, cell| gap(cell), &mut least, band);
             };
-            let mut touched = false;
             for (lp, l, _) in f.loops() {
                 let first = match l.boundary {
                     topo::LoopBoundary::Cycle { first } => first,
@@ -470,13 +470,7 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                     let (v0, v1) = body
                         .edge_vertices(edge)
                         .ok_or_else(|| unresolved(EntityId::Edge(edge), "a support edge's ends"))?;
-                    let ends = [v0, v1].map(|v| on_the_run.contains(&v));
-                    if !cut && ends.contains(&true) {
-                        // The strip begins at the run, so the two meet there.
-                        touched = true;
-                        continue;
-                    }
-                    let leaves = ends.map(|on| cut && on);
+                    let leaves = [v0, v1].map(|v| cut && on_the_run.contains(&v));
                     for (a, b) in beside_the_trim(region, i, (&carrier, (t0, t1)), leaves, band) {
                         // A support's edge read against the strip: a looser
                         // cover stands nearer and refuses as a bound.
@@ -493,81 +487,51 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                     }
                 }
             }
-            let mut bound = least.done(band);
-            if touched {
-                // A distance of nought is no less than this, and is no matter
-                // of rounding.
-                let width = band.escalate_width().at::<T>();
-                bound = bound.min(-(width + width));
-            }
-            held.definite(ring_clearance(face, b.convexity, bound, true, band))?;
+            let bound = or_a_bound(least.done(band), band);
+            ring_clearance(face, b.convexity, bound, true, band)?;
         }
     }
     Ok(())
 }
 
-/// The first reading of a request that was too close to call, told where no
-/// definite refusal is.
-#[derive(Default)]
-struct Held(Option<BlendError>);
-
-impl Held {
-    /// `read`, but where it is too close to call, `None` and held.
-    fn definite<X>(&mut self, read: Result<X, BlendError>) -> Result<Option<X>, BlendError> {
-        match read {
-            Err(close @ BlendError::Escalated { .. }) => {
-                self.0.get_or_insert(close);
-                Ok(None)
-            }
-            read => read.map(Some),
-        }
-    }
-
-    fn told(self) -> Result<(), BlendError> {
-        self.0.map_or(Ok(()), Err)
-    }
-}
-
-/// What a request's regions are not shown clear of.
-struct NotClear<T> {
-    unclear: Unclear<T>,
-    held: Held,
-}
-
+/// A lower bound of a distance, as it is told: itself where it shows the
+/// distance clear, and else no better than a definite shortfall, of which it
+/// is as true. What refuses is that nothing was shown, however near nought
+/// the bound came.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-impl<T: geom_core::Decide + Bounds> NotClear<T> {
-    /// `bound` is a region's distance from `at`, from below.
-    fn read(
-        &mut self,
-        bound: T,
-        at: EntityId,
-        chain: Convexity,
-        band: Band,
-    ) -> Result<(), BlendError> {
-        let decision = BlendDecision::FaceClearance;
-        let sign = classify(BlendSite::Chain, decision, Margin::of(bound), band);
-        let Some(sign) = self.held.definite(sign)? else {
-            return Ok(());
-        };
-        if sign != Sign::Positive {
-            self.unclear.bound(
-                bound,
-                BlendError::FaceClearance {
-                    at,
-                    chain,
-                    margin: classified(decision, bound, band, sign),
-                    bounded: true,
-                },
-            );
-        }
-        Ok(())
+fn or_a_bound<T: geom_core::Decide + Bounds>(bound: T, band: Band) -> T {
+    if super::sure(super::CELL_CLEAR, bound, band) {
+        return bound;
     }
+    let width = band.escalate_width().at::<T>();
+    bound.min(-(width + width))
+}
 
-    fn verdict(self) -> Result<(), BlendError> {
-        self.unclear.verdict()?;
-        self.held.told()
+/// `bound` is a region's distance from `at`, from below.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn settle<T: geom_core::Decide + Bounds>(
+    unclear: &mut Unclear<T>,
+    bound: T,
+    (at, chain): (EntityId, Convexity),
+    band: Band,
+) -> Result<(), BlendError> {
+    let decision = BlendDecision::FaceClearance;
+    let bound = or_a_bound(bound, band);
+    let sign = classify(BlendSite::Chain, decision, Margin::of(bound), band)?;
+    if sign != Sign::Positive {
+        unclear.bound(
+            bound,
+            BlendError::FaceClearance {
+                at,
+                chain,
+                margin: classified(decision, bound, band, sign),
+                bounded: true,
+            },
+        );
     }
+    Ok(())
 }
 
 /// **Every band of a request against the rest of the body** (module docs),
@@ -579,8 +543,8 @@ impl<T: geom_core::Decide + Bounds> NotClear<T> {
 /// [`BlendError::RingClearance`] for a support without shown room for its
 /// trim; [`BlendError::FaceClearance`] for a face, or another band, not
 /// shown clear of the region; each as a bound. [`BlendError::Escalated`]
-/// for an in-band margin where nothing refuses definitely, and
-/// [`BlendError::BodyNotIntact`] for a body the reach cannot read.
+/// for a reading that is no number, and [`BlendError::BodyNotIntact`] for a
+/// body the reach cannot read.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
@@ -588,14 +552,10 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
     bands: &[GrownBand<'_>],
     band: Band,
 ) -> Result<(), BlendError> {
-    let mut held = Held::default();
     for b in bands {
-        strips(body, b, &mut held, band)?;
+        strips(body, b, band)?;
     }
-    let mut not_clear = NotClear {
-        unclear: Unclear::new(),
-        held,
-    };
+    let mut unclear = Unclear::new();
     let runs = bands
         .iter()
         .map(|b| Run::at(b.at(), b.region, &b.region.pieces()))
@@ -625,15 +585,15 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
             (body, &boxes),
             mine,
             &left_out,
-            (&mut not_clear, b.convexity),
+            (&mut unclear, b.convexity),
             band,
         )?;
         for (other, &theirs) in bands.iter().zip(&swept).skip(k + 1) {
             let bound = regions_gap(mine, theirs, band);
-            not_clear.read(bound, other.at(), b.convexity, band)?;
+            settle(&mut unclear, bound, (other.at(), b.convexity), band)?;
         }
     }
-    not_clear.verdict()
+    unclear.verdict().map(|_| ())
 }
 
 /// **A region alone against every face of a body** that it did not grow in,
@@ -652,18 +612,15 @@ pub fn region_reach<T: geom_brep::ScalarLanes + Bounds>(
     let Some(run) = Run::of(region, &region.pieces()) else {
         unreachable!("a growth goes up by at least one cell")
     };
-    let mut not_clear = NotClear {
-        unclear: Unclear::new(),
-        held: Held::default(),
-    };
+    let mut unclear = Unclear::new();
     faces(
         (body, &FaceBoxes::of(body, band)),
         Swept { region, run: &run },
         &|_| Ok(false),
-        (&mut not_clear, Convexity::Convex),
+        (&mut unclear, Convexity::Convex),
         band,
     )?;
-    not_clear.verdict()
+    unclear.verdict().map(|_| ())
 }
 
 /// A region against every face of a body that is not `left_out`.
@@ -673,7 +630,7 @@ fn faces<T: geom_brep::ScalarLanes + Bounds>(
     (body, boxes): (&Body<T>, &FaceBoxes),
     swept: Swept<'_>,
     left_out: &dyn Fn(FaceKey) -> Result<bool, BlendError>,
-    (not_clear, chain): (&mut NotClear<T>, Convexity),
+    (unclear, chain): (&mut Unclear<T>, Convexity),
     band: Band,
 ) -> Result<(), BlendError> {
     // A face whose box misses the region's own is clear of it, and is not read.
@@ -683,7 +640,7 @@ fn faces<T: geom_brep::ScalarLanes + Bounds>(
             continue;
         }
         let bound = face_gap(body, swept, face, fbox, band)?;
-        not_clear.read(bound, EntityId::Face(face), chain, band)?;
+        settle(unclear, bound, (EntityId::Face(face), chain), band)?;
     }
     Ok(())
 }
