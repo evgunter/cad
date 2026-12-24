@@ -18,11 +18,11 @@
 use crate::common;
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use pncad::document::{
     CancelToken, Coord, Doc, DocumentId, EvalOptions, Evaluation, Formula, MateFault, MateSide,
     Node, NodeErrorKind, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, TargetAxis, VarId,
-    evaluate,
 };
 use pncad::geom_core::Tol;
 use pncad::select::CapEnd;

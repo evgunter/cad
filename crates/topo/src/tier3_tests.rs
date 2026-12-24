@@ -2124,14 +2124,14 @@ fn a_horn_at_the_kiss_is_a_tied_vertex_tier_3_keeps() {
 /// **Row: tier 3 keeps which ends a crease closes at.** On the top piece
 /// of `A ∖ B`, two equal cylinders with meeting axes, the walls are tangent
 /// at the nodes `(±r, 0, 0)`. One arc of their ellipses runs from node to
-/// node and closes at both ends, at order one; the other ellipse's is split
+/// node and closes at both ends; the other ellipse's is split
 /// midway, so of its two arcs one closes at its start alone and one at its
 /// end. The rim closes at neither, and the seam, no crease, has no ends
 /// read. Red if an end is not kept, is kept of an edge that does not close
 /// there, or is taken for the other.
 #[test]
 fn tier_3_keeps_the_ends_a_crease_closes_at() {
-    use geom_brep::contact::{CloseOrder, CreaseCloses};
+    use geom_brep::contact::CreaseCloses;
     let tol = Tol::witness();
     let r = 1.0;
     let body = crate::node_lens::node_lens(r, core::f64::consts::FRAC_PI_2, 0.0);
@@ -2148,14 +2148,14 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
             body.edge(key).unwrap().certified().unwrap().carrier(),
             geom::Curve3::Ellipse(_)
         );
-        let end = |he| (ellipse && at_node(he)).then_some(CloseOrder::First);
+        let end = |he| ellipse && at_node(he);
         let want = CreaseCloses {
             start: end(edge.he_plus),
             end: end(edge.he_minus),
         };
         let crease = matches!(facts.class(key), Some(crate::EdgeClass::Crease(_)));
         assert_eq!(facts.closes(key), crease.then_some(want), "{key:?}");
-        closing.push((want.start.is_some(), want.end.is_some()));
+        closing.push((want.start, want.end));
     }
     closing.sort_unstable();
     assert_eq!(
@@ -2212,7 +2212,7 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
         for (edge, _) in body.edges() {
             let closes = kept.facts().closes(edge);
             assert_eq!(closes, derived.facts().closes(edge), "{what}, {edge:?}");
-            one_ended += usize::from(closes.is_some_and(|c| c.start.is_some() != c.end.is_some()));
+            one_ended += usize::from(closes.is_some_and(|c| c.start != c.end));
         }
         assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
     }
