@@ -18,3 +18,5 @@
 PR 10335 had a draw under the reviewer comparison too, but neither of its reviews had started when that concluded, so it was drawn again here.
 
 PR 10335 was withdrawn unreviewed at 2026-12-24 04:20Z (a simpler reading replaces it), so its draw decides nothing and it has no row.
+
+PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits for another fix). Its draw stands for its new head.
