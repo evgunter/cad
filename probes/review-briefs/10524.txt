@@ -1,0 +1,31 @@
+You are one of two independent full reviewers of evgunter/cad PR 10524 (a Rust B-rep CAD kernel), frozen head e3995c37464220b69a228104d9d97b38d314cc9d (`git fetch origin refs/pull/10524/head`), base `embedgate/gate`. Check out that exact commit. It merges `main` into the branch that puts one new question into the at-rest gate: do two parts of a solid's boundary meet off what they share (the embedding question). Most of the diff is main's reviewed work. **You review what was decided by hand,** listed below, and the style lane on those parts. Don't read the commit log beyond the two commands given here.
+
+See the hand-resolved hunks and no others with `git show --remerge-diff 14f5f708b28`. Three later commits carry rows and rulings: `972a3425099`, `533304f3231`, `5a40d2841db`. The gate's own tip came in afterwards as a merge of its own.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10524 --jq .body`); in `crates/topo/README.md` the section on the embedding question and the one on what tier 3 hands on. For each ruling read the code of both parents (`14f5f708b28^1` is the gate, `14f5f708b28^2` is main) before the resolution.
+
+The worst faults here: a refusal of either parent that the merge no longer makes, so that a body one of them refused rightly now finishes; and a reading that both parents have and that now runs on the other's premises.
+
+The rulings (paths under `crates/topo/src/`; lines of 14f5f708b28):
+1. **One list of what tier 3 hands on:** `rest_facts.rs` 667-711; `census/confirm_only.rs` 92-151; `edge_in_corner.rs` 44-50, 77-83, 183-208, 584-598, 963-969; `validate.rs` 13903-13915, 14161-14180. Does every kind either parent handed on arrive, and is each read by every reader that read it before?
+2. **Main's order of refusals:** `crates/sweep/tests/face_face_touch.rs` 1003-1179, 1437-1447; `crates/sweep/tests/shell_cavity_embedded.rs` 315-330. Is anything refused by neither now?
+3. **Both readings of whether a corner holds a side:** `validate.rs` 11526-11548, 11571-11722, 11819-11853. They can answer apart, which is filed. Can their disagreement certify something?
+4. **`leaving_inside`:** `tied_vertex.rs` 135-144, 202-207, 231-252, 553-560.
+5. **One match on the carrier for a line and a curve at a vertex:** `injective.rs` 13584-13622, 19261-19381, 19428-19436, 19509-19514, 19592-19688, 20724-20738. Each arm's premises: does the sphere's still hold with the cone's and the torus's beside it?
+6. **Depth floor and budgets:** `clearance.rs` 795-862, 3604-3650, 3716-3726, 4584-4623, 4687-4693. Main splits on past the depth floor in wide cells, up to 2,048 times; the gate has a decision budget, a stall policy and kept cells. Take each pair of the four together. Can a kept cell answer for a cell it wasn't read for? Does the refusal's name always say what stopped the question (`docs/DESIGN.md`, "Every traversal is bounded")? `geometric_but_self_near_and` too.
+7. **`leaves_rim` beside `horn_beside`:** `injective.rs` 256-267, 10949-10961, 10999-11005, 16222-16234. Each guards the other's surface kinds with a debug assertion or an early return: what happens in a release build?
+8, 9. **Two bodies main finishes and the gate refuses:** the commits `533304f3231` and `5a40d2841db`. Are the refusals right, and do the changed rows still guard what they did?
+
+Hand-resolved without a ruling: `crates/geom-core/src/scope.rs` 290-311, 1155-1377, 1467-2128, 2306-2422 (the frame stack in its own file); tier 3's test doors, `validate.rs` 8142-8190, 8304-8350, `near_run_bodies/rows.rs` 353-415, `tongue_rows/rows.rs` 618-672; `validate.rs` 6346-6372; `rims_tied`, `injective.rs` 4282-4294; `containment.rs` 1512-1518; `clearance.rs` 7149-7155; `crates/editor-core/tests/revalue_corpus.rs`; `crates/sweep/tests/bool3_torus_doors.rs` 781-845.
+
+Falsify also:
+10. **No hunk is missing from this list**, and nothing outside it changes behaviour. Spot-check a dozen of the hunks called mechanical (`k_stats` as `scope`, `.key()` as `.erased()`).
+11. **No test is weakened:** compare each re-pinned or changed assertion with both parents.
+12. **Nothing git merged silently is wrong:** places where both parents changed one function without a textual conflict. Look above all at `injective.rs` and `clearance.rs`: a new caller on one side of a function whose contract the other side moved.
+13. The PR body, docs and tracker rows say what is true.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. The gate branch has about thirty known reds in topo and sweep together (`git show origin/embedgate/landing-census:probes/landing-census/reds.tsv`); compare a red with both parents before you count it. The lane is running topo, geom-core and geom-brep on this head, and every fast set at ε 1e-12.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10524-*`. This is mostly a reading review: build topo once for your own rows and mutants, and don't run whole suites. Don't build `sweep` or `editor-core` unless a claim needs it. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,300 words, headed "Review report, PR 10524". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
