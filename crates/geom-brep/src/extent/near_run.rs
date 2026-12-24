@@ -542,7 +542,7 @@ fn turned_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<(
 /// The low end of `x`'s bracket, for ordering; poison reads lowest. A
 /// clamped bracket's end is read: every value read so is a distance
 /// (`geom::cover::low_end` says when that is a reading).
-fn key_lo<T: SpanLocate>(x: T) -> f64 {
+pub(super) fn key_lo<T: SpanLocate>(x: T) -> f64 {
     #[expect(
         clippy::disallowed_methods,
         reason = "domain: a distance, whose true value every defined value brackets"
@@ -552,7 +552,7 @@ fn key_lo<T: SpanLocate>(x: T) -> f64 {
 }
 
 /// The high end of `x`'s bracket, for ordering; poison reads highest.
-fn key_hi<T: SpanLocate>(x: T) -> f64 {
+pub(super) fn key_hi<T: SpanLocate>(x: T) -> f64 {
     #[expect(
         clippy::disallowed_methods,
         reason = "domain: a distance, whose true value every defined value brackets"

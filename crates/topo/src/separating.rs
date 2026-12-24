@@ -240,7 +240,8 @@ impl<T: Decide> OperandAxes<T> {
 
 /// Whether `x`'s item and `y`'s item are certainly apart: their reaches,
 /// each widened by `pad`, separate along the axis between their anchors
-/// or along one of `axes` ([`face_axes`]).
+/// or along one of `axes` ([`face_axes`]). An item's cover holds in every
+/// frame, so each side's is read once for all the directions.
 ///
 /// # Panics
 ///
@@ -253,32 +254,30 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
     pad: f64,
     band: Band,
 ) -> bool {
-    apart_by(x, y, axes, pad, band, &|body, f, _| {
-        // cover-reader: refuses — the narrow phase reads each face's cover's support along a direction that turns with the pair: where it grants, a looser cover closes a gap that parts the pair
-        crate::cover::face_cover(body, f, band).ok()
-    })
+    let held = (std::cell::OnceCell::new(), std::cell::OnceCell::new());
+    let of_x = |_| held.0.get_or_init(|| cover(x.0, x.1, band)).clone();
+    let of_y = |_| held.1.get_or_init(|| cover(y.0, y.1, band)).clone();
+    apart_by(x, y, axes, pad, band, (&of_x, &of_y))
 }
 
-/// A face's cover read along an aim: [`crate::cover::face_cover`], or
-/// [`crate::cover::face_cover_toward`], which reads one more constraint
-/// off the aim. `None` for a face with no cover.
-pub(crate) type FaceCoverAlong<'r, T> =
-    dyn Fn(&Body<T>, FaceKey, UnitVec3<T>) -> Option<Cover<T>> + 'r;
+/// One item's cover, read along an aim: its plain cover ([`cover`]), or
+/// for a face one that reads one more constraint off the aim
+/// ([`crate::cover::face_cover_toward`]). `None` for an item with none.
+pub(crate) type CoverAlong<'r, T> = dyn Fn(UnitVec3<T>) -> Option<Cover<T>> + 'r;
 
-/// [`apart`], with each face's cover along a direction read by
-/// `face_cover`.
+/// [`apart`], with each side's cover along a direction read by its own of
+/// `covers`, `x`'s first.
 ///
 /// # Panics
 ///
-/// As [`apart`], and as `face_cover`.
+/// As [`apart`], and as `covers`.
 pub(crate) fn apart_by<T: Decide>(
     (x, xi): (&Body<T>, Item<T>),
     (y, yi): (&Body<T>, Item<T>),
     axes: &[UnitVec3<T>],
     pad: f64,
     band: Band,
-    // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
-    face_cover: &FaceCoverAlong<'_, T>,
+    covers: (&CoverAlong<'_, T>, &CoverAlong<'_, T>),
 ) -> bool {
     let anchors = (anchor(x, xi), anchor(y, yi));
     // Both items are read from one point beside them.
@@ -287,32 +286,22 @@ pub(crate) fn apart_by<T: Decide>(
         (Some(p), Some(q)) => UnitVec3::new(q - p, SeparatingRead::Axis, band).ok(),
         _ => None,
     };
-    // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
     between
         .iter()
         .chain(axes)
-        .any(|&dir| apart_along(x, xi, y, yi, from, dir, pad, band, face_cover))
+        .any(|&dir| apart_along(covers, from, dir, pad, band))
 }
 
 /// [`apart_by`] along one direction, each item read from `from`.
-#[allow(clippy::too_many_arguments)] // the pair, the direction, the pad, the band and the cover rule
 fn apart_along<T: Decide>(
-    x: &Body<T>,
-    xi: Item<T>,
-    y: &Body<T>,
-    yi: Item<T>,
+    (x, y): (&CoverAlong<'_, T>, &CoverAlong<'_, T>),
     from: Point3<T>,
     dir: UnitVec3<T>,
     pad: f64,
     band: Band,
-    // cover-reader: refuses — each face's cover's support along a candidate axis: a looser cover closes a gap that parts the pair, so it refuses a grant
-    face_cover: &FaceCoverAlong<'_, T>,
 ) -> bool {
-    // cover-reader: refuses — each face's cover's support along a candidate axis: a looser cover closes a gap that parts the pair, so it refuses a grant
-    let (Some((xl, xh)), Some((yl, yh))) = (
-        span_by(x, [xi], from, dir, face_cover),
-        span_by(y, [yi], from, dir, face_cover),
-    ) else {
+    let along = |cover: &CoverAlong<'_, T>| Some(cover(dir)?.range_along(from, dir.get()));
+    let (Some((xl, xh)), Some((yl, yh))) = (along(x), along(y)) else {
         return false;
     };
     // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
@@ -325,8 +314,8 @@ fn apart_along<T: Decide>(
 }
 
 /// The span of `items` along `dir`, read from `from`: the ends of their
-/// covers' ranges there ([`Cover::range_along`]). `None` where an item has no cover, or
-/// there is no item.
+/// covers' ranges there ([`Cover::range_along`]). `None` where an item has no
+/// cover, or there is no item.
 pub(crate) fn support_along<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     items: impl IntoIterator<Item = Item<T>>,
@@ -334,44 +323,20 @@ pub(crate) fn support_along<T: geom_brep::ScalarLanes>(
     dir: UnitVec3<T>,
     band: Band,
 ) -> Option<(T, T)> {
-    span_by(body, items, from, dir, &|body, f, _| {
-        // cover-reader: refuses — a face's cover's support along a direction: looser reaches further and closes a separating gap, refusing the grant
-        crate::cover::face_cover(body, f, band).ok()
-    })
-}
-
-/// [`support_along`], with each face's cover read by `face_cover`.
-fn span_by<T: Decide>(
-    body: &Body<T>,
-    items: impl IntoIterator<Item = Item<T>>,
-    from: Point3<T>,
-    dir: UnitVec3<T>,
-    // cover-reader: refuses — a face's cover's span along an axis: looser overlaps where the items are apart, refusing the grant
-    face_cover: &FaceCoverAlong<'_, T>,
-) -> Option<(T, T)> {
     let d = dir.get();
     let mut span: Option<(T, T)> = None;
     for item in items {
-        // cover-reader: refuses — a face's cover's span along an axis: looser overlaps where the items are apart, refusing the grant
-        let cover = cover(body, item, dir, face_cover)?;
-        let (lo, hi) = cover.range_along(from, d);
+        let (lo, hi) = cover(body, item, band)?.range_along(from, d);
         span = Some(span.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
     }
     span
 }
 
-/// An item's cover, a face's by `face_cover` along `dir`; a ball's is
-/// its tube with no spine.
-fn cover<T: Decide>(
-    body: &Body<T>,
-    item: Item<T>,
-    dir: UnitVec3<T>,
-    // cover-reader: refuses — an item's cover, face or edge, that the narrow phase reads its supports off: looser closes a gap that parts the pair
-    face_cover: &FaceCoverAlong<'_, T>,
-) -> Option<Cover<T>> {
+/// An item's cover; a ball's is its tube with no spine.
+fn cover<T: geom_brep::ScalarLanes>(body: &Body<T>, item: Item<T>, band: Band) -> Option<Cover<T>> {
     match item {
         // cover-reader: refuses — an item's cover, face or edge, that the narrow phase reads its supports off: looser closes a gap that parts the pair
-        Item::Face(f) => face_cover(body, f, dir),
+        Item::Face(f) => crate::cover::face_cover(body, f, band).ok(),
         // cover-reader: refuses — an item's cover, face or edge, that the narrow phase reads its supports off: looser closes a gap that parts the pair
         Item::Edge(e) => crate::cover::edge_cover(body, e).ok(),
         Item::Circle(circle) => circle.cover(),

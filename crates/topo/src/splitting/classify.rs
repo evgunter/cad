@@ -289,7 +289,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
                     SplitReduceError::UnrecordedSide { vertex: far },
                 ))
             };
-        let decided = crate::vertex_section::read_sections(
+        let decided = crate::vertex_section::read_sections::<SplitClassifyRead, _>(
             (body, tips),
             (vertex_key, p),
             section_plane,
@@ -306,11 +306,11 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
         .map_err(|refusal| match refusal {
             VertexRefusal::Offset(diag) => SplitReduceError::SliverVertex {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Section(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Walk(e) => e,
             VertexRefusal::Tangent { face, .. } => SplitReduceError::TangencyUnsupported {
@@ -319,7 +319,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
             },
             VertexRefusal::TangencyUndecided(diag) => SplitReduceError::SliverSection {
                 vertex: vertex_key,
-                diag,
+                diag: diag.erased(),
             },
             VertexRefusal::Reach { face, why } => SplitReduceError::UncoveredFace { face, why },
             VertexRefusal::Star(fault) => fault.split_refusal(vertex_key, band),

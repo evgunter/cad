@@ -1510,7 +1510,7 @@ fn boundary_point<T: Decide>(
             crate::live::AreaMiss::NoOutline(no) => no_outline(no),
             crate::live::AreaMiss::Torn(_) => corrupt,
         })?;
-    let Some(first) = area.outer().edges().first().map(|m| m.point) else {
+    let Some(first) = area.outer().cycle_loop().edges().first().map(|m| m.point) else {
         unreachable!("a cycle loop has a member")
     };
     Ok(first)
@@ -1605,10 +1605,10 @@ pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
         .face(face)
         .ok_or(PointInSolidError::CorruptFace { face })?;
     let area = f.area_loops().map_err(no_outline)?;
-    // A lone ring vertex bounds no area and is a point of the boundary:
-    // a hit on it, or in its band, is a graze.
-    for lone in area.lone_rings() {
-        if !matches!(crate::contain::one_vertex_at(p, lone.point, band), Ok(None)) {
+    // A point ring bounds no area and is a point of the boundary: a hit
+    // on it, or in its band, is a graze.
+    for ring in area.point_rings() {
+        if !matches!(crate::contain::one_vertex_at(p, ring.point, band), Ok(None)) {
             return Ok(None);
         }
     }
@@ -1630,8 +1630,8 @@ pub(crate) fn point_in_face<T: geom_brep::ScalarLanes>(
     Ok(Some(true))
 }
 
-/// **A face with no outline, refused** ([`crate::NoOutline`]): its outer
-/// loop is a lone vertex, which the loop walk refuses as
+/// **A face with no outline, refused** ([`crate::NoOutline`]): the loop
+/// that leaves it none has no extent, which the loop walk refuses as
 /// [`PointInLoopError::LoneLoop`], the crate's one lone-loop standing.
 pub(crate) fn no_outline(no: crate::NoOutline) -> PointInSolidError {
     PointInSolidError::Loop(PointInLoopError::LoneLoop { r#loop: no.r#loop })
