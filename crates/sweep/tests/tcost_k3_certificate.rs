@@ -160,14 +160,14 @@ fn prism() -> Body<f64> {
     arc_prism(1.0e5 * Tol::witness().get().eps)
 }
 
-/// **The exhausting disc's scale, in [`split_unit`]s**: the prism whose
+/// **The exhausting disc's scale, in [`split_unit`]s**: the disc whose
 /// schedule cannot converge, the planted quadrature refusal.
 ///
 /// The same scaling argument as [`prism`], read from the other side.
 /// The window is two-sided and both ends are real:
 ///
 /// * from BELOW, the question's budget: [`split_resolution`] is asked
-///   within [`SPLIT_BUDGET`], which this prism cannot meet its target
+///   within [`SPLIT_BUDGET`], which this disc cannot meet its target
 ///   in and the small and fine discs meet theirs well inside;
 /// * from ABOVE, the loft's carrier certification is a RELATIVE
 ///   residual, so a body more than ~1e15·ε across cannot be built at
@@ -175,7 +175,7 @@ fn prism() -> Body<f64> {
 ///
 /// `2e13` sits fifty times below the second, as far out as the session
 /// box leaves room for at ε = 1e-9 ([`split_unit`]). Should the
-/// prism's work to its target fall to [`SPLIT_BUDGET`], the exhausting
+/// disc's work to its target fall to [`SPLIT_BUDGET`], the exhausting
 /// pairs measure, and `ROUND SPLIT`'s "exactly the exhausting pair
 /// stops short" is the row that says so.
 const EXHAUSTING: f64 = 2.0e13;
@@ -253,15 +253,10 @@ fn split_resolution(eps: f64) -> topo::Question<f64> {
     question
 }
 
-/// **The work [`split_resolution`] may spend**, between what the
-/// prisms' targets cost. Measured at ε = 1e-9 on the prisms alone: the
-/// small prism and the fine disc meet theirs within `1e6`, and the
-/// exhausting disc stops at the budget at `1e6` and `4e6` and meets
-/// its target from `14.25e6` (so within the kernel's own constant,
-/// `geom_brep::props::quad::KERNEL_QUESTION_WORK`, it measures: one
-/// budget for the question, spent where the enclosure is widest, buys
-/// what a wall per face did not).
-const SPLIT_BUDGET: usize = 4_000_000;
+/// **The work [`split_resolution`] may spend**: the small prism and the
+/// fine disc meet their targets within it, and the exhausting disc stops at
+/// it. `ROUND SPLIT` asserts both at each ε.
+const SPLIT_BUDGET: usize = 1_000_000;
 
 /// [`arc_prism_at`], its refusal handed back: the exhausting disc's
 /// loft where it lies past the session box.

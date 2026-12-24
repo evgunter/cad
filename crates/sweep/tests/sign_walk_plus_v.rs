@@ -76,8 +76,14 @@ fn roster() -> (Vec<(String, Body<f64>)>, topo::Question<f64>) {
             (format!("disc @ {k:e}·unit"), disc)
         })
         .collect();
-    (members, crate::common::unit_resolution(unit))
+    let mut question = crate::common::unit_resolution(unit);
+    question.budget = topo::Budget::work(ROSTER_BUDGET);
+    (members, question)
 }
+
+/// The work the roster's numbers are asked within: the fine disc meets its
+/// resolution well inside it, and the coarse one runs out.
+const ROSTER_BUDGET: usize = 1_000_000;
 
 /// **The length a row's fixture is scaled by**
 /// ([`crate::common::box_unit`]): ε, or less where a fixture reaching
@@ -628,14 +634,14 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 /// **A DECIDING PREDICATE WALKS A QUADRATURE FACE PAST ROUND 0** — the
 /// measurement door (`[tolerance.measure]`, through
 /// [`topo::test_support::measure_to`]) asked a claim of the arc loft of
-/// degree 5 at `1e7·ε`, whose rational wall is a quadrature face. The
+/// degree 5 at `1e5·ε`, whose rational wall is a quadrature face. The
 /// posture is the scale's alone, so it holds at every ε.
 ///
 /// - A bound ten times the volume SETTLES at round 0: its enclosure is
 ///   the reference round-0 width.
-/// - A bound `1e-5` of the volume above it straddles at round 0, so the
-///   walk REFINES, and then settles `≤` as holding on a narrower
-///   enclosure.
+/// - A bound above the volume by a quarter of round 0's own width
+///   straddles there, so the walk REFINES, and then settles `≤` as holding
+///   on a narrower enclosure.
 /// - The volume itself, its closed form `(3 + π/2)·s³`, held to within
 ///   nothing, is what the model does not determine: the walk refines
 ///   while a narrower enclosure could decide the claim and refuses
@@ -651,7 +657,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
     use topo::{Settle, SettleVerdict, Stop};
     let tol = Tol::witness();
-    let s = 1.0e7 * tol.get().eps;
+    let s = 1.0e5 * tol.get().eps;
     let body = loft_body::<f64>(&PATH.map(|_| arc_section(s)), &stacked(&PATH, s), 5, tol)
         .expect("the arc loft lofts")
         .body;
@@ -701,7 +707,7 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
         Stop::Settled(SettleVerdict::Holds(true)),
         "a bound ten times over"
     );
-    let (stop, near, asked_near) = ask(v * (1.0 + 1.0e-5), 0.0);
+    let (stop, near, asked_near) = ask(v + 0.25 * round_zero, 0.0);
     assert_eq!(
         stop,
         Stop::Settled(SettleVerdict::Holds(true)),

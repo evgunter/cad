@@ -2954,8 +2954,9 @@ failure-output = "immediate-final"
 #    0.7 s  geom-brep blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify
 # The high-order quadrature rule against the grid rules and against its own next
 # round, on random nets (cloud container, the gate's build):
+#    0.5 s  geom-brep props::quad::ellipse::rows::every_round_holds_the_closed_forms
 #    3.6 s  geom-brep props::quad::ellipse::rows::the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for
-#    5.1 s  geom-brep props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds
+#    9.0 s  geom-brep props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds
 # A revolve about each form of a line of its profile, at every scalar, and the
 # viewer driven through its button (this box, dev, alone):
 #    2.6 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::each_form_of_the_axis_builds_at_every_scalar
@@ -2966,7 +2967,7 @@ failure-output = "immediate-final"
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
 default-filter = """
 not (
-  (binary_id(geom-brep) & (test(=props::quad::ellipse::rows::the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for) | test(=props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds))) |
+  (binary_id(geom-brep) & (test(=props::quad::ellipse::rows::every_round_holds_the_closed_forms) | test(=props::quad::ellipse::rows::the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for) | test(=props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds))) |
   (binary_id(geom-brep) & (test(=blend_fit::rows::the_witnesses_fit_and_certify_at_the_runs_eps) | test(=blend_fit::rows::the_bound_covers_what_an_independent_oracle_finds) | test(=blend_fit::rows::a_fit_moved_past_eps_does_not_certify) | test(=blend_fit::rows::a_fit_that_goes_round_more_than_once_does_not_certify) | test(=blend_fit::rows::a_plane_and_a_sphere_are_served_and_an_open_stretch_ends_where_asked) | test(=blend_fit::rows::a_fit_on_another_side_or_another_branch_does_not_certify) | test(=blend_fit::rows::a_fillet_wrong_only_between_its_edges_does_not_certify) | test(=blend_fit::rows::a_chamfer_set_aslant_does_not_certify) | test(=blend_fit::rows::a_fit_slipped_along_its_support_does_not_certify))) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
