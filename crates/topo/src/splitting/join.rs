@@ -22,7 +22,7 @@
 //! refuses there. The sweep then joins the pairs, and retires a null
 //! edge once both its halves are joined.
 //!
-//! **No chord divides a ring.** A chord between two crossings of one
+//! **No chord divides a ring unread.** A chord between two crossings of one
 //! loop walls a run of it off to a new face. Where the loop is the face's
 //! outer, either of the two pieces may be the new face; where it is a
 //! ring, one of them holds the outer loop. So the sweep takes each pair
@@ -42,10 +42,8 @@
 //!   along a seam, as every wall a constructor writes is. A band with no
 //!   seam may be crossed at a hole alone.
 //!
-//! Of the pairs left on a ring, the join reads which piece holds the
-//! outer loop where the two crossings are one null edge's halves, a
-//! section that starts and ends at one point of the ring; any other
-//! refuses ([`JoinError::DividedRing`]).
+//! For a pair left on a ring the join reads which piece holds the outer
+//! loop ([`crate::chord_join::JoinPlan::unsided`]).
 //!
 //! Past that the order decides only which cells keep their keys and which
 //! way a chord's curve is stored: the first pair in the reduction's
@@ -225,10 +223,9 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             joiner, section, ..
         } = &mut st;
         joiner.place_pending(&mut red.body, (end, half), tol)?;
-        let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
-        if plan.divides_a_ring(&red.body)? {
-            return Err(JoinError::DividedRing { face: faces[0] });
-        }
+        let plan = joiner
+            .plan(&red.body, (end, half), SegmentEdge::InPlane(section))?
+            .unsided(&red.body)?;
         let lane = JoinLane::Split(section);
         if let Some(curve) = joiner.segment_curve(&mut red.body, &plan, lane, leave)? {
             joiner.join(&mut red.body, &plan, &curve, tol)?;

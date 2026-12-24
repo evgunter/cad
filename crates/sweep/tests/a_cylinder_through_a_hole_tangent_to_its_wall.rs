@@ -14,7 +14,7 @@
 //! (`boolean::join`'s `closes_at_its_site`, a wrap edge against a vertex
 //! of a planar face's boundary), walling the circle off in the plate
 //! face from the rim's vertex round to itself (`chord_join`'s
-//! `strut_half` and `place_strut`). Outside, the circle walls off the
+//! `strut_half` and `place_piece`). Outside, the circle walls off the
 //! disc inside it and the face keeps the hole's ring and the circle's as
 //! one ring; inside, the circle encloses the hole, so the disc it walls
 //! off holds the face's outer loop and becomes the face's ring, and the

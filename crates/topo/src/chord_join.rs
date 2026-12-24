@@ -110,7 +110,7 @@
 //! split or the boolean, the chord being the whole section loop from the
 //! vertex round to itself. Which one-site loops the boolean closes, and
 //! as what (a lone ring [`ChordJoiner::join_lone_ring`], a null strut
-//! [`Lone`] placed by [`ChordJoiner::place_strut`], a closed edge's copy
+//! [`Lone`] placed by [`ChordJoiner::place_piece`], a closed edge's copy
 //! [`closed_edge_spec`]), is stated once, at
 //! `boolean::join::closes_at_its_site`.
 //! A chord between two copies of one site, which the null edges tie
@@ -375,14 +375,6 @@ pub enum JoinError {
     PartedCrossings {
         /// The two crossings' faces now.
         faces: [FaceKey; 2],
-    },
-    /// A split's chord would divide a face by a run of a ring of it: the
-    /// plane crosses the ring, and no run of the section links it to the
-    /// face's outer loop. One of the two pieces holds that outer loop, and
-    /// the split reads nothing that says which.
-    DividedRing {
-        /// The face.
-        face: FaceKey,
     },
     /// A closed section loop has ONE site that the join does not close
     /// a loop at: the one vertex on the loop holds both its ends, and
@@ -770,7 +762,6 @@ impl JoinError {
             | Self::RunEdgeCarrierUnsupported { .. }
             | Self::SectionArcTangent { .. }
             | Self::SingleSiteSectionLoop { .. }
-            | Self::DividedRing { .. }
             | Self::TangentChordUnspanned { .. } => Ok(Refusal::Limit),
             // A kernel fault, a corruption, two readings that disagree.
             Self::SectionLoopMixed { .. }
@@ -956,13 +947,6 @@ impl JoinError {
                  those crossings have no other to run to across the face. An edge that leaves a \
                  vertex tangent to the plane, or a face that lies nearly in the plane, can cause \
                  this. Recourse: {JOIN_RECOURSE}"
-            ),
-            Self::DividedRing { .. } => write!(
-                f,
-                "the plane crosses a hole of a face and nothing else of that face's boundary, \
-                 so its section closes on itself round the face; dividing the face along it is \
-                 not built. {}",
-                geom_core::NOT_YET_ENDING
             ),
             Self::PartedCrossings { faces: [a, b] } => write!(
                 f,
@@ -5358,7 +5342,7 @@ fn second_chord<T: Decide>(
 /// the strut, which bounds no area, holds the two chords' halves of
 /// opposite signs, and both chords run one way, read at the ring's
 /// vertex, the strut's only end with a sector ([`Self::leaving`]). The
-/// lone face is placed after the join ([`ChordJoiner::place_strut`]).
+/// lone face is placed after the join ([`ChordJoiner::place_piece`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Lone {
     /// The first `mef`'s: `h1` starts at the strut's free end.
@@ -5430,6 +5414,9 @@ pub(crate) struct JoinPlan {
     /// Where the halves are a null strut's, the chord that walls off a
     /// face alone ([`Lone`]).
     strut: Option<Lone>,
+    /// Whether the join divides a ring of the face in an order nothing
+    /// read ([`Self::unsided`]).
+    unsided: bool,
     /// The edge the skip let stand in for a chord it dropped, where it
     /// dropped one and the edge is not null scaffolding: the chord the
     /// join mints in its place is a copy of it.
@@ -5502,32 +5489,32 @@ impl JoinPlan {
             locus,
             closed,
             strut,
+            unsided: false,
             stands_in,
         })
     }
 
-    /// Whether the first chord divides the face by a run of a ring of it
-    /// with nothing reading which piece holds the outer loop. Where the
-    /// halves are a null strut's or a lone ring's, the join reads that
-    /// itself ([`loop_holds_outer`]).
+    /// The plan of a lane that chose its halves' order by no reading of
+    /// their loop. Where that loop is a ring of the face, the first chord
+    /// walls a run of it off with nothing said of which piece holds the
+    /// outer loop, and [`ChordJoiner::join`] reads it.
     ///
     /// # Errors
     ///
     /// Corruption on a torn half or face.
-    pub(crate) fn divides_a_ring<T: Decide>(&self, body: &Body<T>) -> Result<bool, JoinError> {
+    pub(crate) fn unsided<T: Decide>(self, body: &Body<T>) -> Result<Self, JoinError> {
         let on = |he| {
             let half = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
             Ok::<_, JoinError>(half.parent_loop)
         };
-        let outer = body
+        let face = body
             .get_face(self.face)
-            .ok_or_else(|| corrupt_face(self.face))?
-            .outer;
-        let (h1, h2) = self.halves;
-        Ok(on(h1)? == on(h2)?
-            && on(h1)? != outer
-            && self.strut.is_none()
-            && lone_ring(body, self.halves, self.closed)?.is_none())
+            .ok_or_else(|| corrupt_face(self.face))?;
+        let (l1, l2) = (on(self.halves.0)?, on(self.halves.1)?);
+        Ok(Self {
+            unsided: l1 == l2 && l1 != face.outer,
+            ..self
+        })
     }
 
     /// The halves joined, in the plan's order.
@@ -5625,7 +5612,8 @@ pub(crate) fn reads_loop_side<T: Decide>(surface: &geom::Surface<T>) -> bool {
 /// **Whether the region of `face`, walled off in `oldf` by one closed
 /// loop, holds `outer`**, the loop of `oldf` that was its outer: the one
 /// reader of which side of a closed loop in a face holds the face's outer
-/// loop, for a one-site loop's lone ring and null strut alike
+/// loop, for a one-site loop's lone ring, a null strut and a divided ring
+/// alike
 /// ([`LoopSide`]).
 ///
 /// On a plane, `face`'s outer loop and `outer` wind one way about the
@@ -5674,7 +5662,7 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
                     Some(Ok(sign @ (Sign::Positive | Sign::Negative))) => Ok(sign),
                     Some(Err(diag)) => Err(escalated(diag)),
                     _ => Err(invariant(
-                        "a one-site loop's walled-off conic does not wind definitely on its plane",
+                        "a walled-off loop does not wind definitely on its plane",
                     )),
                 };
             let normal = plane.axis();
@@ -5893,10 +5881,20 @@ impl ChordJoiner {
                 Lone::Second => (second, e1),
             };
             self.log_mints(plan, &made)?;
-            self.place_strut(body, oldf, lone, kept, tol)?;
+            self.place_piece(body, oldf, lone, kept, tol)?;
             return Ok(minted);
         }
         self.log_mints(plan, &made)?;
+        // A run of a ring walled off in an order nothing read: with both
+        // chords minted, the new face is one of the ring's two pieces, the
+        // first chord's plus half on the other, and the second face the
+        // sliver between them. A single chord walls off a sliver alone.
+        if plan.unsided
+            && let (Some((piece, _)), Some(_), &[kept, _]) = (newf, second, &minted[..])
+        {
+            self.place_piece(body, oldf, piece, kept, tol)?;
+            return Ok(minted);
+        }
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
         // site): whenever the FIRST mef divided a face that still owns
         // rings. PR 3 shipped this call *inside* the second-chord
@@ -5949,30 +5947,30 @@ impl ChordJoiner {
         }
     }
 
-    /// **Where a null strut's lone face goes** ([`Self::join`]): `lone`
-    /// the face its lone chord walls off alone, and `kept` the other
-    /// chord, whose plus half stays in the loop of `oldf` holding the
-    /// strut's vertex. Where the lone face's region holds `oldf`'s outer
-    /// loop ([`loop_holds_outer`]), the loop encloses the strut's
-    /// vertex with the ring it lies on: the lone face is the hole the
-    /// conic cuts in `oldf` ([`Self::cut_hole`]), and the ring holding the
-    /// kept chord bounds the region the loop encloses, promoted to a face
-    /// of its own ([`Self::promote_ring`]), as in a lone ring
-    /// ([`Self::join_lone_ring`]). Otherwise the lone face is that region.
-    /// It takes the rings of `oldf` it holds.
+    /// **Which piece of a divided ring is the new face** ([`Self::join`]):
+    /// `piece` the face its chord walled off, a null strut's lone face or
+    /// a run of the ring, and `kept` the chord whose plus half stays in the
+    /// loop of `oldf` holding the rest of the ring. Where the region of
+    /// `piece` holds `oldf`'s outer loop ([`loop_holds_outer`]), its loop is
+    /// the hole the section cuts in `oldf` ([`Self::cut_hole`]), and the
+    /// ring holding the kept chord bounds the region on the other side,
+    /// promoted to a face of its own ([`Self::promote_ring`]), as in a lone
+    /// ring ([`Self::join_lone_ring`]). Otherwise `piece` is that region. It
+    /// takes the rings of `oldf` it holds.
     ///
-    /// Read by [`loop_holds_outer`] on any face it reads, though only a
-    /// plane is known to reach here: a strut's loop touches the face's
-    /// boundary at a vertex without crossing it, and on a curved face that
-    /// is a wall lying tangent to the boundary's other face along an edge
-    /// through the vertex, which the crossing layer refuses first (a boss
-    /// tangent to a bead's bore along the bore's wrap edge refuses
-    /// `CurvedPierceUnsupported` in every op).
-    fn place_strut<T: Decide + crate::props::AtRestPolicy>(
+    /// A null strut is read by [`loop_holds_outer`] on any face it reads,
+    /// though only a plane is known to reach here from the Boolean: a
+    /// strut's loop touches the face's boundary at a vertex without
+    /// crossing it, and on a curved face that is a wall lying tangent to
+    /// the boundary's other face along an edge through the vertex, which
+    /// the crossing layer refuses first (a boss tangent to a bead's bore
+    /// along the bore's wrap edge refuses `CurvedPierceUnsupported` in
+    /// every op).
+    fn place_piece<T: Decide + crate::props::AtRestPolicy>(
         &mut self,
         body: &mut Body<T>,
         oldf: FaceKey,
-        lone: FaceKey,
+        piece: FaceKey,
         kept: EdgeKey,
         tol: Tol,
     ) -> Result<(), JoinError> {
@@ -5987,15 +5985,15 @@ impl ChordJoiner {
             .get_half_edge(plus)
             .ok_or_else(|| corrupt_he(plus))?
             .parent_loop;
-        if !loop_holds_outer(body, oldf, outer, lone, self.band)? {
-            return self.rehome_rings(body, oldf, lone, held, tol);
+        if !loop_holds_outer(body, oldf, outer, piece, self.band)? {
+            return self.rehome_rings(body, oldf, piece, held, tol);
         }
         if held == outer {
             return Err(invariant(
-                "a null strut's conic encloses the outer loop its vertex lies on",
+                "a piece of a divided loop holds the outer loop that was divided",
             ));
         }
-        let cut = self.cut_hole(body, oldf, lone, tol)?;
+        let cut = self.cut_hole(body, oldf, piece, tol)?;
         let enclosed = self.promote_ring(body, oldf, held, tol)?;
         self.rehome_rings(body, oldf, enclosed, cut, tol)
     }
