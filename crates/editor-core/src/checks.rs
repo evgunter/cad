@@ -820,11 +820,16 @@ impl<'a> SaidFinding<'a> {
             }
             CheckEvidence::CarriedInterference { finding } => {
                 finding.route.say_at(f, by, self.depth)?;
-                f.write_str(if whole {
-                    " reports an overlap of its own: "
+                if whole {
+                    say!(
+                        f,
+                        " reports an overlap of its own in ",
+                        by.in_part(finding.doc.get()).read(finding.read),
+                        ": "
+                    )?;
                 } else {
-                    IN_ITS_PART
-                })?;
+                    f.write_str(IN_ITS_PART)?;
+                }
                 interference_words(
                     f,
                     &finding.finding,
@@ -1737,7 +1742,11 @@ pub fn run_checks_at_rest_on<
     } else {
         unused(doc, &mut report);
     }
-    let mut carried = at_rest::carried_findings(ev);
+    let at_rest::CarriedFindings {
+        interference,
+        at_rest: could_not_look,
+        coincidences,
+    } = at_rest::carried_findings(ev);
     let mut door = None;
     if cfg.severity(CheckId::UnprovenCoincidence) == Severity::Off {
         report.skipped.push(CheckId::UnprovenCoincidence);
@@ -1750,12 +1759,12 @@ pub fn run_checks_at_rest_on<
         });
     } else {
         let rows = door_rows(doc, ev, &subject, tol);
-        if !rows.is_empty() || !carried.coincidences.is_empty() {
+        if !rows.is_empty() || !coincidences.is_empty() {
             report.pending.push(CheckId::UnprovenCoincidence);
             door = Some(DoorJob {
                 document: doc.id(),
                 rows,
-                carried: std::mem::take(&mut carried.coincidences),
+                carried: coincidences,
                 resolver: ev.parts_as_read(),
                 tol,
                 at: report.findings.len(),
@@ -1772,6 +1781,7 @@ pub fn run_checks_at_rest_on<
             refusal: refusal.clone(),
         });
     } else {
+        let carried = (interference, could_not_look);
         at_rest(doc, ev, &subject, carried, tol, &mut report);
     }
     Ok((report, door))
@@ -2131,8 +2141,9 @@ fn unused<P: crate::program::ProfilePayload>(doc: &Doc<P>, report: &mut ChecksRe
 /// census of this document found ([`at_rest::own_readings`]), under the
 /// body it was taken over, the product's first and then each `⊔` the
 /// product does not read, in whatever space, in document order; then
-/// what its parts carried up ([`at_rest::carried_findings`]), under the
-/// instance each came through, each part row once. A world with no body
+/// what its parts carried up ([`at_rest::carried_findings`]), the overlaps
+/// and then what they could not look at, under the instance each came
+/// through, each part row once. A world with no body
 /// reports every `⊔` beside it all the same.
 ///
 /// It runs no census and no predicate of its own: each census ran once,
@@ -2141,7 +2152,10 @@ fn at_rest<P: crate::program::ProfilePayload, T: at_rest::LocalizeLane>(
     doc: &Doc<P>,
     ev: &Evaluation<T>,
     subject: &Subject<'_, T>,
-    carried: at_rest::CarriedFindings,
+    (interference, could_not_look): (
+        Vec<at_rest::CarriedInterference>,
+        Vec<at_rest::CarriedAtRestFinding>,
+    ),
     tol: Tol,
     report: &mut ChecksReport,
 ) {
@@ -2178,7 +2192,7 @@ fn at_rest<P: crate::program::ProfilePayload, T: at_rest::LocalizeLane>(
                 .push(finding(census.clone(), evidence, None));
         }
     }
-    for row in carried.interference {
+    for row in interference {
         let through = FindingSubject::Node(row.route.through);
         let quiet = row.finding.quiet;
         let evidence = CheckEvidence::CarriedInterference {
@@ -2186,7 +2200,7 @@ fn at_rest<P: crate::program::ProfilePayload, T: at_rest::LocalizeLane>(
         };
         report.findings.push(finding(through, evidence, quiet));
     }
-    for row in carried.at_rest {
+    for row in could_not_look {
         let through = FindingSubject::Node(row.route.through);
         let evidence = CheckEvidence::AtRest {
             evidence: at_rest::AtRestEvidence::Carried(Box::new(row)),

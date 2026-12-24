@@ -7843,6 +7843,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                     finding: Box::new(editor_core::CarriedInterference {
                         route: route(),
                         pin,
+                        read: read(1),
                         finding: bounded(),
                         doc: editor_core::PinnedDoc::forged(std::sync::Arc::clone(&part)),
                     }),

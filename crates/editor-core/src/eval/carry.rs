@@ -33,7 +33,7 @@ use crate::coincide::CitedInput;
 /// **A body value's at-rest result**, as its copies carry it.
 ///
 /// A family's (the bodies its read gathers) is its members' together: their
-/// findings, each once; their parts, summed; and each member's own
+/// findings, each once per part row; their parts, summed; and each member's own
 /// carry ([`Self::members`]), whose records are keyed in that member's
 /// arena. It holds no records, pieces or census of its own.
 #[derive(Debug, Clone)]
@@ -285,30 +285,16 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
     }
 
     /// **What a family whose members carry `members` carries**: their
-    /// findings, each once (the members of a family of copies carry
-    /// their source's, which it reports once, as the source's); their
+    /// findings, each once per part row
+    /// ([`crate::checks::at_rest::CarriedFindings::take_in`]: the members
+    /// of a family of copies carry their source's); their
     /// parts, summed; each member's carry as its own; and no records,
     /// pieces or census of its own. Its body is a door's census only
     /// where every member's is.
     pub(crate) fn of_family(members: Vec<Self>) -> Self {
         let mut findings = crate::checks::at_rest::CarriedFindings::default();
         for member in &members {
-            let of = member.findings.as_ref();
-            for row in &of.interference {
-                if !findings.interference.contains(row) {
-                    findings.interference.push(row.clone());
-                }
-            }
-            for row in &of.at_rest {
-                if !findings.at_rest.contains(row) {
-                    findings.at_rest.push(row.clone());
-                }
-            }
-            for row in &of.coincidences {
-                if !findings.coincidences.contains(row) {
-                    findings.coincidences.push(row.clone());
-                }
-            }
+            findings.take_in(&member.findings);
         }
         Self {
             citing: Citing::Own,

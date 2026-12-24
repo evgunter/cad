@@ -206,6 +206,7 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
                     a::CarriedInterference {
                         route,
                         pin: pinned.pin,
+                        read: pinned.finding.read,
                         finding: pinned.finding.finding,
                         doc: pinned.finding.doc,
                     }
@@ -1324,6 +1325,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                         pin: doc_ref.pin,
                         finding: a::DocInterference {
                             doc: pinned_doc(),
+                            read,
                             finding,
                         },
                     },
@@ -1350,6 +1352,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 pin: row.pin,
                 finding: a::DocInterference {
                     doc: row.doc,
+                    read: row.read,
                     finding: row.finding,
                 },
             };

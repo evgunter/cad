@@ -215,11 +215,13 @@ class TestAPartsFindingsAreThePart(unittest.TestCase):
     def test_a_parts_overlap_is_reported_as_carried(self):
         part, outer, instance, ev = self.instanced("pncad-carried-overlap", sunk)
         (own,) = at_rest(part, evaluate(part))
+        census = own.census
         own = own.evidence.interference
         (finding,) = at_rest(outer, ev)
         self.assertEqual(finding.evidence.variant, "carried_interference")
         self.assertIsNone(finding.evidence.interference, "not this document's overlap")
         carried = finding.evidence.carried_interference
+        self.assertEqual(carried.census.hex, census.hex, "the part's own `⊔`")
         self.assertEqual(carried.of, part.id)
         self.assertEqual(carried.through, instance)
         self.assertEqual(carried.via, [instance])

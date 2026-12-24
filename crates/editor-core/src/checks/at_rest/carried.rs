@@ -324,6 +324,9 @@ pub struct CarriedInterference {
     /// The pin of `route.of` the finding is of: two pins of one document
     /// are two part rows, and two findings.
     pub pin: crate::ident::ContentPin,
+    /// The body of `route.of` whose census found it, by its read there:
+    /// a `⊔`'s, in whatever space it is, or the product's.
+    pub read: crate::VarId,
     /// The part's own finding, in `route.of`'s ids.
     pub finding: InterferenceFinding,
     /// `route.of` at `pin`: the document the finding's ids are spelled
@@ -331,11 +334,12 @@ pub struct CarriedInterference {
     pub doc: PinnedDoc,
 }
 
-/// A part's own overlap with the document it is said from, as its row
-/// carries them.
+/// A part's own overlap with the document it is said from and the read
+/// of the census that found it, as its row carries them.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct DocInterference {
     pub(crate) doc: PinnedDoc,
+    pub(crate) read: crate::VarId,
     pub(crate) finding: InterferenceFinding,
 }
 
@@ -384,71 +388,81 @@ impl core::fmt::Display for CarriedAtRestFinding {
 }
 
 /// **What `ev`'s parts carried up**, each kind once per part row
-/// ([`once_per_part_row`]), in evaluation order: every evaluated value's
-/// ([`crate::Carry::findings`]), whether or not a `⊔` or the product
-/// reads it, since a finding is the part's whoever reads its copy. The
-/// at-rest check, the coincidence door and the seam below the next
+/// ([`CarriedFindings::take_in`]), in evaluation order: every evaluated
+/// value's ([`crate::Carry::findings`]), whether or not a `⊔` or the
+/// product reads it, since a finding is the part's whoever reads its copy.
+/// The at-rest check, the coincidence door and the seam below the next
 /// document all read this.
 pub(crate) fn carried_findings<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &crate::Evaluation<T>,
 ) -> CarriedFindings {
     let mut held = CarriedFindings::default();
-    for carry in ev
-        .order
-        .iter()
-        .filter_map(|&node| ev.stand(node).ok().map(crate::eval::Stand::carry))
-    {
-        // Destructured, so a kind added is read here or does not compile.
-        let CarriedFindings {
-            interference,
-            at_rest,
-            coincidences,
-        } = &*carry.findings;
-        once_per_part_row(&mut held.interference, interference.iter().cloned());
-        once_per_part_row(&mut held.at_rest, at_rest.iter().cloned());
-        once_per_part_row(&mut held.coincidences, coincidences.iter().cloned());
+    for &node in &ev.order {
+        if let Ok(stand) = ev.stand(node) {
+            held.take_in(&stand.carry().findings);
+        }
     }
     held
 }
 
-/// **A part's carried findings, each once per part row** (A5, *A part's
-/// own census findings*): `rows` appended to `held`, but for a row an
-/// earlier list already holds, the same finding of the same pinned
-/// document arriving by another route (a part placed twice, or in the world and
-/// in another space). Only an earlier list's row is the same row: one
-/// list is its part's, and two equal findings in it (escalations, which
-/// name no entity) are two findings.
-fn once_per_part_row<R: CarriedRow + Clone>(held: &mut Vec<R>, rows: impl IntoIterator<Item = R>) {
+impl CarriedFindings {
+    /// **The one rule by which two values' carried findings are put
+    /// together** (A5, *A part's own census findings*): `other`'s added to
+    /// these, each once per part row. A document's report reads its values'
+    /// by it ([`carried_findings`]), and a family its members'
+    /// ([`crate::Carry::of_family`]).
+    pub(crate) fn take_in(&mut self, other: &Self) {
+        // Destructured, so a kind added is read here or does not compile.
+        let Self {
+            interference,
+            at_rest,
+            coincidences,
+        } = other;
+        once_per_part_row(&mut self.interference, interference);
+        once_per_part_row(&mut self.at_rest, at_rest);
+        once_per_part_row(&mut self.coincidences, coincidences);
+    }
+}
+
+/// `rows` appended to `held`, but for a row that `held` came in with: the
+/// same finding of the same pinned document arriving by another route (a
+/// part placed twice, or in the world and in another space). Only a row of
+/// an earlier list is the same row: one list is its part's, whole, and two
+/// equal findings in it (two `⊔`s over one pair, or escalations, which name
+/// no entity) are two findings.
+fn once_per_part_row<R: CarriedRow + Clone>(held: &mut Vec<R>, rows: &[R]) {
     let earlier = held.len();
     for row in rows {
-        if !held[..earlier].iter().any(|h| h.same_row(&row)) {
-            held.push(row);
+        if !held[..earlier].iter().any(|h| h.same_row(row)) {
+            held.push(row.clone());
         }
     }
 }
 
 /// A carried census row: the same row is the same document's same
 /// finding, whatever route it came by.
-pub(crate) trait CarriedRow {
+trait CarriedRow {
     /// Whether `other` is this row by another route.
     fn same_row(&self, other: &Self) -> bool;
 }
 
 /// One [`CarriedRow`] for each carried finding type: the same document,
-/// at the same pin, with the same finding.
+/// at the same pin, with the same finding. The census that found it is not
+/// compared: every list of a part's rows holds all of them, so where one
+/// `⊔`'s finding came by an earlier list, another's equal one did too.
 macro_rules! carried_row {
-    ($($body:ident),+: $row:ty) => {
+    ($body:ident: $row:ty) => {
         impl CarriedRow for $row {
             fn same_row(&self, other: &Self) -> bool {
                 (self.route.of, self.pin) == (other.route.of, other.pin)
-                    $(&& self.$body == other.$body)+
+                    && self.$body == other.$body
             }
         }
     };
 }
 
 carried_row!(finding: CarriedInterference);
-carried_row!(read, finding: CarriedAtRestFinding);
+carried_row!(finding: CarriedAtRestFinding);
 carried_row!(rows: CarriedCoincidenceRows);
 
 /// **A carried census finding with the pin of the document it is of**,

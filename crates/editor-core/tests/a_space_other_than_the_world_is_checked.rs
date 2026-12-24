@@ -231,6 +231,7 @@ fn a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands() {
                 CheckEvidence::Interference { finding } => {
                     let carried = overlap(found);
                     assert_eq!(&carried.finding, &**finding, "{host}: verbatim");
+                    assert_eq!(carried.read, part.read, "{host}: by the space's `⊔`");
                     &carried.route
                 }
                 CheckEvidence::AtRest { evidence } => {
@@ -341,8 +342,9 @@ fn a_parts_assertion_in_its_space_quiets_the_finding_in_every_host() {
 /// under its own read
 /// (`work/atrest/a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads.md`).
 ///
-/// *Breaks if* a boolean's value drops what its operand carried, or a
-/// finding is reported once for each value it is reached through.
+/// *Breaks if* a host reads its parts' findings off the bodies that its
+/// product and its `⊔`s gather, or reports a finding once for each value
+/// it is reached through.
 #[test]
 fn a_parts_finding_is_reported_once_whichever_nodes_read_its_instance() {
     let in_product = |label: &str, x: f64| {

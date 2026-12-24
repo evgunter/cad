@@ -387,8 +387,8 @@ as one copy, and its own censuses decided its insides.
   discarded.
 - Its interferences, could-not-look findings and unproven rows ride too,
   from its product and from every other `⊔` it holds, in whatever space.
-  Each has its route, and a could-not-look finding the read of the `⊔`
-  it is of.
+  Each has its route. An interference and a could-not-look finding have
+  the read of the `⊔` they are of too.
 - Each is reported once per part, against the first instance it came
   through, however often the part is placed. An instance that no `⊔`,
   boolean or product reads reports them all the same
@@ -402,8 +402,8 @@ as one copy, and its own censuses decided its insides.
 - a finding that names no pair of solids cannot be placed inside an
   arrival, so the host reports it beside the part's
   (`work/censusread/an-escalated-census-finding-names-no-pair.md`);
-- a cut or a union of an instance's copy censuses the part's pieces again, and
-  reports what it finds between them beside the part's own row
+- a cut or a union of an instance's copy censuses the part's pieces
+  again, and reports what it finds between them beside the part's own row
   (`work/atrest/a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads.md`).
 
 ## The document store (AQ1)

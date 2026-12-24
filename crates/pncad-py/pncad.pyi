@@ -7857,6 +7857,11 @@ class CarriedInterference:
     this document does not hold, so their `Var` handles carry no kind."""
 
     @property
+    def census(self) -> Var:
+        """The body of `of` whose census found it, by its read there: a
+        `⊔`'s output, in whatever space it is, or what the product slot
+        reads. A variable of `of`, not of this document."""
+    @property
     def finding(self) -> InterferenceFinding: ...
     @property
     def through(self) -> NodeId: ...

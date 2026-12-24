@@ -81,3 +81,9 @@ Both are pinned as they are by
 `a_parts_finding_is_reported_once_whichever_nodes_read_its_instance`
 (`crates/editor-core/tests/a_space_other_than_the_world_is_checked.rs`),
 so the fix here changes that row.
+
+**No one assertion quiets both lines** (measured in PR 10795's review, for
+an overlap under a cut). The part's own gap quiets the line that is the
+part's, and the cut's stays loud: it offers no quieting, in a host and in
+one document alike. So an author who has said that the overlap is meant
+still reads it once.
