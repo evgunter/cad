@@ -331,7 +331,7 @@ fn a_far_rays_in_band_discriminant_escalates() {
         matches!(
             &answer,
             Err(RootRefusal::Escalated(diag))
-                if diag.predicate == Some(geom_brep::LineQuadricRead::TorusDisc.key())
+                if diag.predicate == Some(geom_brep::LineQuadricRead::TorusDisc.erased())
         ),
         "{answer:?}"
     );
