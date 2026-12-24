@@ -99,7 +99,9 @@
 //! net itself is never refined through an `f64` plan, which would
 //! re-round it): first the parts its own turn needs
 //! (`pcurve_cache::Parts::ByTurn`), and `INCIDENCE_CUTS` parts where
-//! that envelope does not pass (`run_projected_checks`). The edge
+//! that envelope does not pass (`run_projected_checks`), halved further
+//! on a cone where one passes the axis closer than its own ends stand off
+//! it (`axis_cuts`). The edge
 //! certificate's limb 2 (`limb2_offset_sup`) reads the same parts and
 //! halves them further, and takes each part's metres in certification
 //! arithmetic (`SpanHull::meters`), a lever dividing where it is
