@@ -620,3 +620,629 @@ fn a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
         "{refused:?}"
     );
 }
+
+#[allow(non_snake_case, unused)]
+mod rev_a {
+    use super::*;
+    fn at_rest(b: Body<f64>) -> topo::AtRestBody<f64> {
+        sweep::test_support::finished("b", b, tol())
+    }
+    fn short(s: String) -> String {
+        s.chars().take(330).collect()
+    }
+    /// Every band face, and every edge between it and a face not a cap: how
+    /// the edge reads, whether its row's pair names its faces' records, and
+    /// whether the description names what the face across wears.
+    fn look(what: &str, b: &Body<f64>) {
+        let mut rows = 0;
+        for (f, _) in b.faces() {
+            let Some(blend) = b.face_surface(f).unwrap().blend().cloned() else {
+                continue;
+            };
+            for (e, d) in b.edges() {
+                let fs = faces_of(b, e);
+                if !fs.contains(&f) {
+                    continue;
+                }
+                let c = b.get_curve_geom(d.curve).unwrap().certified().unwrap();
+                let Some(row) = c.description().band_row() else {
+                    let z = ends(b, e);
+                    if (z[0].z - z[1].z).abs() > 1e-3 {
+                        println!("  {what}: {e:?} UPRIGHT WITHOUT ROW {:?}", wedge(b, e));
+                    }
+                    continue;
+                };
+                rows += 1;
+                let across = fs.into_iter().find(|&g| g != f).unwrap();
+                let pair = SurfacePair::new(
+                    b.get_face(f).unwrap().surface,
+                    b.get_face(across).unwrap().surface,
+                );
+                let named = &blend.supports[row.foot().index()];
+                println!(
+                    "  {what}: {e:?} {:?} pair-coherent={} named-is-worn={} reads {}",
+                    row.foot(),
+                    c.description().pair() == Some(pair),
+                    named
+                        .surface
+                        .same_values(b.face_surface(across).unwrap(), |x, y| x == y),
+                    short(format!("{:?}", wedge(b, e)))
+                        .chars()
+                        .take(60)
+                        .collect::<String>()
+                );
+            }
+        }
+        println!(
+            "  {what}: rows={rows} tier3={}",
+            short(format!("{:?}", topo::contact_marks(b, tol()).map(|_| ())))
+        );
+    }
+    fn slab(lo: [f64; 3], hi: [f64; 3]) -> topo::AtRestBody<f64> {
+        let p = Point2::new;
+        let outline = RawLoop::new([
+            (p(lo[0], lo[1]), Segment::Line),
+            (p(hi[0], lo[1]), Segment::Line),
+            (p(hi[0], hi[1]), Segment::Line),
+            (p(lo[0], hi[1]), Segment::Line),
+        ]);
+        let prof = Profile::new(
+            SketchPlane::xy_at(Point3::new(0.0, 0.0, lo[2])),
+            vec![outline],
+        )
+        .validate(tol())
+        .unwrap();
+        at_rest(
+            extrude(
+                &prof,
+                Extrusion::Distance {
+                    depth: hi[2] - lo[2],
+                    side: ExtrudeSide::Along,
+                },
+                tol(),
+            )
+            .unwrap()
+            .body
+            .into_body(),
+        )
+    }
+    fn wall(b: &Body<f64>, axis: usize, at: f64) -> FaceKey {
+        b.faces()
+            .map(|(f, _)| f)
+            .find(|&f| match b.face_surface(f).unwrap() {
+                Surface::Plane { frame } => {
+                    let (a, o) = (frame.axis(), frame.origin());
+                    let (a, o) = ([a.x, a.y, a.z][axis], [o.x, o.y, o.z][axis]);
+                    a.abs() > 0.5 && (o - at).abs() < 1e-6
+                }
+                _ => false,
+            })
+            .unwrap()
+    }
+
+    /// Every door that moves a face, asked to move a support alone and with others.
+    fn r1_doors(form: BlendForm) {
+        for form in [form] {
+            for by in [Fit::Hand, Fit::Kernel] {
+                println!("R1 {form:?} {by:?}");
+                let of = blended_by(form, by);
+                let s = of.feet.map(|e| support_of(&of, e));
+                let band = Band::linear(tol()).unwrap();
+                let moves = |d: &dyn Fn(FaceKey) -> f64| {
+                    of.body
+                        .faces()
+                        .map(|(f, _)| topo::ChartMove {
+                            faces: vec![f],
+                            distance: d(f),
+                        })
+                        .collect::<Vec<_>>()
+                };
+                let cases: [(&str, Vec<topo::ChartMove<f64>>); 4] = [
+                    (
+                        "one support, the rest held",
+                        moves(&|f| if f == s[0] { -0.05 } else { 0.0 }),
+                    ),
+                    (
+                        "both supports, the band held",
+                        moves(&|f| if s.contains(&f) { -0.05 } else { 0.0 }),
+                    ),
+                    (
+                        "both supports and the band",
+                        moves(&|f| {
+                            if s.contains(&f) || f == of.band {
+                                -0.05
+                            } else {
+                                0.0
+                            }
+                        }),
+                    ),
+                    (
+                        "one support listed alone",
+                        vec![topo::ChartMove {
+                            faces: vec![s[0]],
+                            distance: -0.05,
+                        }],
+                    ),
+                ];
+                for (n, m) in cases {
+                    let mut b = of.body.clone();
+                    println!(
+                        " surfaces {n}: {}",
+                        short(format!(
+                            "{:?}",
+                            topo::offset_surfaces_together(
+                                &mut b,
+                                &m,
+                                band,
+                                tol(),
+                                WorkAllowance::ONE
+                            )
+                            .map(|_| ())
+                        ))
+                    );
+                    let mut b = of.body.clone();
+                    println!(
+                        " planes {n}: {}",
+                        short(format!(
+                            "{:?}",
+                            topo::offset_planes_together(&mut b, &m, band, tol()).map(|_| ())
+                        ))
+                    );
+                    let mut b = of.body.clone();
+                    println!(
+                        " axial {n}: {}",
+                        short(format!(
+                            "{:?}",
+                            topo::offset_charts_together(&mut b, &m, band, tol()).map(|_| ())
+                        ))
+                    );
+                }
+                let whole = at_rest(of.body.clone());
+                let draft = |walls: &[FaceKey]| {
+                    topo::draft_faces(
+                        &whole,
+                        walls,
+                        topo::Draft {
+                            pull: UnitVec3::exact_z(),
+                            neutral: topo::NeutralPlane {
+                                origin: Point3::new(0.0, 0.0, 0.0),
+                                normal: UnitVec3::exact_z(),
+                            },
+                            angle: geom_core::Angle::radians(0.03),
+                        },
+                        tol(),
+                    )
+                };
+                println!(
+                    " draft support: {}",
+                    short(format!("{:?}", draft(&[s[0]]).map(|_| ())))
+                );
+                match draft(&[wall(&whole, 0, 3.0)]) {
+                    Ok(d) => look("draft far wall", &d.body),
+                    Err(e) => println!(" draft far: {}", short(format!("{e:?}"))),
+                }
+                for (n, open) in [
+                    ("closed", vec![]),
+                    ("band open", vec![of.band]),
+                    ("support open", vec![s[0]]),
+                    ("band and supports open", vec![of.band, s[0], s[1]]),
+                ] {
+                    match topo::shell_open(&whole, 0.1, &open, tol(), WorkAllowance::ONE) {
+                        Ok(sh) => look(n, &sh.body),
+                        Err(e) => println!(" shell {n}: {}", short(format!("{e:?}"))),
+                    }
+                }
+                // a cap moves in and out, then the body's far wall
+                for d in [0.05, -0.05] {
+                    let mut b = of.body.clone();
+                    let cap = wall(&b, 2, 1.0);
+                    match topo::replace_face_offset(&mut b, cap, d, tol(), WorkAllowance::ONE) {
+                        Ok(_) => {
+                            topo::mint_pcurves(&mut b, tol()).unwrap();
+                            look("cap moved", &b)
+                        }
+                        Err(e) => println!(" cap {d}: {}", short(format!("{e:?}"))),
+                    }
+                }
+                for (n, o, v) in [
+                    (
+                        "clear, x=2.5",
+                        Point3::new(2.5, 0.0, 0.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    (
+                        "near, x=1.01",
+                        Point3::new(1.01, 0.0, 0.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    (
+                        "through the foot, x=1",
+                        Point3::new(1.0, 0.0, 0.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    (
+                        "across, z=.5",
+                        Point3::new(0.0, 0.0, 0.5),
+                        Vec3::new(0.0, 0.0, 1.0),
+                    ),
+                ] {
+                    let plane = topo::splitting::SplitPlane {
+                        origin: o,
+                        normal: UnitVec3::squared(v),
+                    };
+                    match topo::split(&whole, &plane, tol()) {
+                        Ok(r) => {
+                            println!(" split {n}: ok");
+                            for side in [&r.above, &r.below] {
+                                if let Some(b) = topo_side(side) {
+                                    look(n, b)
+                                }
+                            }
+                        }
+                        Err(e) => println!(" split {n}: {}", short(format!("{e:?}"))),
+                    }
+                }
+                let r = of.body.revert().unwrap();
+                look("reverted", &r);
+            }
+        }
+    }
+    fn topo_side(p: &topo::splitting::SplitPart<f64>) -> Option<&Body<f64>> {
+        match p {
+            topo::splitting::SplitPart::Body(b) => Some(b),
+            topo::splitting::SplitPart::Empty => None,
+        }
+    }
+
+    /// Every boolean whose glue or class can put a support on another record.
+    fn r2_booleans(form: BlendForm) {
+        let e = tol().eps();
+        for form in [form] {
+            let a = at_rest(blended_by(form, Fit::Kernel).body);
+            let mut tools: Vec<(&str, topo::AtRestBody<f64>)> = vec![
+                ("beside, own frame", at_rest(beside(0.0))),
+                (
+                    "inside, flush with one support",
+                    slab([1.5, 0.0, 0.0], [2.5, 1.0, 1.0]),
+                ),
+                (
+                    "inside, flush with one support, 0.5e off",
+                    slab([1.5, 0.5 * e, 0.0], [2.5, 1.0, 1.0]),
+                ),
+                (
+                    "covering both supports",
+                    slab([0.0, 0.0, -1.0], [4.0, 4.0, 2.0]),
+                ),
+                (
+                    "outside, against one support",
+                    slab([1.5, -1.0, 0.0], [2.5, 0.0, 1.0]),
+                ),
+                (
+                    "outside, against one support, 0.5e off",
+                    slab([1.5, -1.0, 0.0], [2.5, -0.5 * e, 1.0]),
+                ),
+                (
+                    "beside, both supports",
+                    slab([3.0, 0.0, 0.0], [4.0, 3.0, 1.0]),
+                ),
+            ];
+            tools.push(("itself", at_rest(blended_by(form, Fit::Kernel).body)));
+            for (n, t) in &tools {
+                for (o, x, y) in [("a,t", &a, t), ("t,a", t, &a)] {
+                    for op in ["union", "subtract", "intersect"] {
+                        let r = match op {
+                            "union" => topo::union(x, y, tol()),
+                            "subtract" => topo::subtract(x, y, tol()),
+                            _ => topo::intersect(x, y, tol()),
+                        };
+                        let what = format!("{form:?} {op} {o} {n}");
+                        match r {
+                            Ok(j) => match j.body() {
+                                Some(b) => look(&what, &b.body),
+                                None => println!("  {what}: empty"),
+                            },
+                            Err(e) => println!(
+                                "  {what}: refused {} // {}",
+                                short(format!("{e:?}")),
+                                short(e.to_string())
+                            ),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A chain of operations on one body, then each foot still read.
+    fn r3_chain(form: BlendForm) {
+        for form in [form] {
+            let a = at_rest(blended_by(form, Fit::Kernel).body);
+            let j = topo::union(&at_rest(beside(0.0)), &a, tol()).unwrap();
+            let j = j.body().unwrap().body.clone();
+            look("glued", &j);
+            let across =
+                topo::Reflection::across_unit(Point3::new(7.0, 0.0, 0.0), UnitVec3::exact_x());
+            let m = topo::mirror_body(&j, &across, tol()).unwrap();
+            look("mirrored", &m);
+            let r = topo::union(&at_rest(m.clone()), &j, tol());
+            match r {
+                Ok(j) => look("joined to its mirror", &j.body().unwrap().body),
+                Err(e) => println!("chain refused {}", short(format!("{e:?}"))),
+            }
+            let mut o: Body<f64> = Body::clone(&j);
+            let far = wall(&o, 0, 6.0);
+            match topo::replace_face_offset(&mut o, far, -0.5, tol(), WorkAllowance::ONE) {
+                Ok(_) => {
+                    topo::mint_pcurves(&mut o, tol()).unwrap();
+                    look("far wall in", &o)
+                }
+                Err(e) => println!("offset {}", short(format!("{e:?}"))),
+            }
+            let mut o: Body<f64> = Body::clone(&j);
+            let front = wall(&o, 1, 0.0);
+            println!(
+                "offset of the glued support: {}",
+                short(format!(
+                    "{:?}",
+                    topo::replace_face_offset(&mut o, front, -0.05, tol(), WorkAllowance::ONE)
+                        .map(|_| ())
+                ))
+            );
+        }
+    }
+    #[test]
+    fn r1_doors_ball() {
+        r1_doors(BlendForm::Ball);
+        panic!("probe done: r1_doors Ball");
+    }
+    #[test]
+    fn r1_doors_chamfer() {
+        r1_doors(BlendForm::Chamfer);
+        panic!("probe done: r1_doors Chamfer");
+    }
+    #[test]
+    fn r2_booleans_ball() {
+        r2_booleans(BlendForm::Ball);
+        panic!("probe done: r2_booleans Ball");
+    }
+    #[test]
+    fn r2_booleans_chamfer() {
+        r2_booleans(BlendForm::Chamfer);
+        panic!("probe done: r2_booleans Chamfer");
+    }
+    #[test]
+    fn r3_chain_ball() {
+        r3_chain(BlendForm::Ball);
+        panic!("probe done: r3_chain Ball");
+    }
+    #[test]
+    fn r3_chain_chamfer() {
+        r3_chain(BlendForm::Chamfer);
+        panic!("probe done: r3_chain Chamfer");
+    }
+    #[test]
+    fn fault_always__tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        geom_brep::set_rev_fault("always");
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn fault_always__each_piece_of_a_split_edge_reads_the_description() {
+        geom_brep::set_rev_fault("always");
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn fault_always__a_caps_joints_and_the_demanded_description_are_the_bands() {
+        geom_brep::set_rev_fault("always");
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn fault_always__a_moved_and_a_mirrored_band_still_names_its_supports() {
+        geom_brep::set_rev_fault("always");
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn fault_always__a_replaced_support_leaves_its_edge_to_the_measure() {
+        geom_brep::set_rev_fault("always");
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn fault_always__an_offset_of_a_support_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("always");
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn fault_always__a_blend_of_the_fillets_own_edges_leaves_them() {
+        geom_brep::set_rev_fault("always");
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn fault_always__a_band_is_restated_where_a_glue_keeps_another_record() {
+        geom_brep::set_rev_fault("always");
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn fault_always__a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("always");
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn fault_never__tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        geom_brep::set_rev_fault("never");
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn fault_never__each_piece_of_a_split_edge_reads_the_description() {
+        geom_brep::set_rev_fault("never");
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn fault_never__a_caps_joints_and_the_demanded_description_are_the_bands() {
+        geom_brep::set_rev_fault("never");
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn fault_never__a_moved_and_a_mirrored_band_still_names_its_supports() {
+        geom_brep::set_rev_fault("never");
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn fault_never__a_replaced_support_leaves_its_edge_to_the_measure() {
+        geom_brep::set_rev_fault("never");
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn fault_never__an_offset_of_a_support_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("never");
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn fault_never__a_blend_of_the_fillets_own_edges_leaves_them() {
+        geom_brep::set_rev_fault("never");
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn fault_never__a_band_is_restated_where_a_glue_keeps_another_record() {
+        geom_brep::set_rev_fault("never");
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn fault_never__a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("never");
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn fault_inband__tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        geom_brep::set_rev_fault("inband");
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn fault_inband__each_piece_of_a_split_edge_reads_the_description() {
+        geom_brep::set_rev_fault("inband");
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn fault_inband__a_caps_joints_and_the_demanded_description_are_the_bands() {
+        geom_brep::set_rev_fault("inband");
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn fault_inband__a_moved_and_a_mirrored_band_still_names_its_supports() {
+        geom_brep::set_rev_fault("inband");
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn fault_inband__a_replaced_support_leaves_its_edge_to_the_measure() {
+        geom_brep::set_rev_fault("inband");
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn fault_inband__an_offset_of_a_support_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("inband");
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn fault_inband__a_blend_of_the_fillets_own_edges_leaves_them() {
+        geom_brep::set_rev_fault("inband");
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn fault_inband__a_band_is_restated_where_a_glue_keeps_another_record() {
+        geom_brep::set_rev_fault("inband");
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn fault_inband__a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("inband");
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn fault_offset__tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        geom_brep::set_rev_fault("offset");
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn fault_offset__each_piece_of_a_split_edge_reads_the_description() {
+        geom_brep::set_rev_fault("offset");
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn fault_offset__a_caps_joints_and_the_demanded_description_are_the_bands() {
+        geom_brep::set_rev_fault("offset");
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn fault_offset__a_moved_and_a_mirrored_band_still_names_its_supports() {
+        geom_brep::set_rev_fault("offset");
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn fault_offset__a_replaced_support_leaves_its_edge_to_the_measure() {
+        geom_brep::set_rev_fault("offset");
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn fault_offset__an_offset_of_a_support_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("offset");
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn fault_offset__a_blend_of_the_fillets_own_edges_leaves_them() {
+        geom_brep::set_rev_fault("offset");
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn fault_offset__a_band_is_restated_where_a_glue_keeps_another_record() {
+        geom_brep::set_rev_fault("offset");
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn fault_offset__a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("offset");
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn fault_restate__tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse() {
+        geom_brep::set_rev_fault("restate");
+        super::tier_3_marks_a_fillets_edges_tangent_and_a_chamfers_transverse();
+    }
+    #[test]
+    fn fault_restate__each_piece_of_a_split_edge_reads_the_description() {
+        geom_brep::set_rev_fault("restate");
+        super::each_piece_of_a_split_edge_reads_the_description();
+    }
+    #[test]
+    fn fault_restate__a_caps_joints_and_the_demanded_description_are_the_bands() {
+        geom_brep::set_rev_fault("restate");
+        super::a_caps_joints_and_the_demanded_description_are_the_bands();
+    }
+    #[test]
+    fn fault_restate__a_moved_and_a_mirrored_band_still_names_its_supports() {
+        geom_brep::set_rev_fault("restate");
+        super::a_moved_and_a_mirrored_band_still_names_its_supports();
+    }
+    #[test]
+    fn fault_restate__a_replaced_support_leaves_its_edge_to_the_measure() {
+        geom_brep::set_rev_fault("restate");
+        super::a_replaced_support_leaves_its_edge_to_the_measure();
+    }
+    #[test]
+    fn fault_restate__an_offset_of_a_support_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("restate");
+        super::an_offset_of_a_support_refuses_and_names_the_blend();
+    }
+    #[test]
+    fn fault_restate__a_blend_of_the_fillets_own_edges_leaves_them() {
+        geom_brep::set_rev_fault("restate");
+        super::a_blend_of_the_fillets_own_edges_leaves_them();
+    }
+    #[test]
+    fn fault_restate__a_band_is_restated_where_a_glue_keeps_another_record() {
+        geom_brep::set_rev_fault("restate");
+        super::a_band_is_restated_where_a_glue_keeps_another_record();
+    }
+    #[test]
+    fn fault_restate__a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend() {
+        geom_brep::set_rev_fault("restate");
+        super::a_glue_that_a_band_does_not_follow_refuses_and_names_the_blend();
+    }
+}

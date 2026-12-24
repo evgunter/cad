@@ -428,3 +428,18 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
 };
+
+#[doc(hidden)]
+#[must_use]
+pub fn rev_fault(name: &str) -> bool {
+    REV_FAULT.lock().is_ok_and(|v| *v == name)
+}
+
+static REV_FAULT: std::sync::Mutex<&str> = std::sync::Mutex::new("");
+
+#[doc(hidden)]
+pub fn set_rev_fault(name: &'static str) {
+    if let Ok(mut held) = REV_FAULT.lock() {
+        *held = name;
+    }
+}

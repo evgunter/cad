@@ -330,7 +330,7 @@ impl<T: Decide> Body<T> {
                 }
             }
         }
-        if bands.is_empty() {
+        if bands.is_empty() || geom_brep::rev_fault("restate") {
             return Ok(Vec::new());
         }
         let refused = |band, support, error| EulerOpError::BandUnrestated {

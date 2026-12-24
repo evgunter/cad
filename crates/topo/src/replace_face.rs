@@ -2449,7 +2449,10 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                 .iter()
                 .any(|s| s.surface.same_values(&old_surface, T::same_value))
         };
-        if let Some(&(band, _)) = bands.iter().find(|(_, blend)| supports(blend)) {
+        if let Some(&(band, _)) = bands
+            .iter()
+            .find(|(_, blend)| supports(blend) && !geom_brep::rev_fault("offset"))
+        {
             return Err(ReplaceFaceError::BlendSupport { face, band });
         }
         // **The cone's mirror nappe is a consumer obligation, and this is
