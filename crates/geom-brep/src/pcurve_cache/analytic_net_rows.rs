@@ -264,7 +264,7 @@ struct Door {
     /// window: stated by the projected image the mint derives for the
     /// round's own circle (`None` where the mint does not image that), or
     /// stating none.
-    certify_round: fn(&Round, &NurbsCurve3<f64>, RoundImage) -> Option<Result<(), CertifyError>>,
+    certify_round: CertifyRound,
     /// `net_bound_refusal` on a witness net on the plane.
     refusal: fn(crate::edge_nurbs::AnalyticRung3Refusal) -> PcurveCertifyError,
 }
@@ -467,8 +467,9 @@ fn the_round_witness(door: Door) {
             (Height::On, 0.5 * band().zero()),
             (Height::On, 0.0),
         ] {
-            let got = (door.certify_round)(&round, &round.bumped(miss), RoundImage::Derived)
-                .expect("a round that states no image asks for none");
+            // `None` is an image the mint does not derive; this states none.
+            let got =
+                (door.certify_round)(&round, &round.bumped(miss), RoundImage::Derived).unwrap();
             assert!(
                 height.admits(&got, read(&got)),
                 "{} {height:?} {miss:e} at {}: {got:?}",
@@ -488,6 +489,9 @@ fn a_net_off_its_sphere_or_torus_between_the_samples_ends_by_its_height_f64() {
 fn a_net_off_its_sphere_or_torus_between_the_samples_ends_by_its_height_interval() {
     the_round_witness(INTERVAL);
 }
+
+/// [`Door::certify_round`].
+type CertifyRound = fn(&Round, &NurbsCurve3<f64>, RoundImage) -> Option<Result<(), CertifyError>>;
 
 /// How a round's edge states its chart image.
 #[derive(Clone, Copy, Debug)]
