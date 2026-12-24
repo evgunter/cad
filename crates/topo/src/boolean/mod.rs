@@ -1113,6 +1113,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::spline_region::SplineRegionRead as R;
         return Some(match read {
             R::Carrier => "how far a point lies off a spline face's carrier",
+            R::Ball => "how far a point lies from every point of a spline face",
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -8113,26 +8114,32 @@ fn on_splines(
         return Ok((red, restated));
     };
     red.enter_join_surgery();
-    for (body, edges) in [(&mut red.a, &along[0]), (&mut red.b, &along[1])] {
-        for &edge in edges {
-            let own = body
-                .proven_edge(edge)
-                .certified()
-                .expect("a germ's edge is certified")
-                .restated_spec();
-            // The rows beside it are stated over the pace it gives up.
-            let beside: Vec<_> = crate::edge_faces(body, edge)
-                .iter()
-                .flat_map(|&f| body.proven_face(f).cycles())
-                .flat_map(|(_, cycle)| cycle)
-                .collect();
-            body.drop_rows(beside);
-            body.set_edge_curve(edge, spline_of(own, skew), tol)
-                .expect("the same points certify on either carrier");
-        }
-    }
+    restate(&mut red.a, &along[0], skew, tol);
+    restate(&mut red.b, &along[1], skew, tol);
     red.leave_join_surgery(true);
     Ok((red, restated))
+}
+
+/// Restates `edges` of `body` by [`spline_of`] at `skew`.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::expect_used)]
+fn restate(body: &mut Body<f64>, edges: &[EdgeKey], skew: f64, tol: Tol) {
+    for &edge in edges {
+        let own = body
+            .proven_edge(edge)
+            .certified()
+            .expect("a germ's edge is certified")
+            .restated_spec();
+        // The rows beside it are stated over the pace it gives up.
+        let beside: Vec<_> = crate::edge_faces(body, edge)
+            .iter()
+            .flat_map(|&f| body.proven_face(f).cycles())
+            .flat_map(|(_, cycle)| cycle)
+            .collect();
+        body.drop_rows(beside);
+        body.set_edge_curve(edge, spline_of(own, skew), tol)
+            .expect("the same points certify on either carrier");
+    }
 }
 
 /// `own`, a line, a circle's arc of a quarter turn at most or a whole

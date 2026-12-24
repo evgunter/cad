@@ -3,11 +3,11 @@
 //! site holds ([`super::locus_end`]).
 //!
 //! The rows stand on spline edges of both solids, where nothing else
-//! could order the germs. No operand reaches the join along a spline edge of both solids: the
-//! sectors refuse the pair first. So the rows reduce a box stacked on a
-//! box, or a drum on a drum, whose rims' germs run along edges of both,
-//! and restate those edges on splines of the same points before the join
-//! ([`super::super::on_splines`]). The curved arcs' rows are `sweep`'s
+//! could order the germs. They reduce a box stacked on a box, or a drum on
+//! a drum, whose rims' germs run along edges of both, and restate those
+//! edges on splines of the same points before the join
+//! ([`super::super::on_splines`]): the reduction reads no spline edge
+//! lying in the face glued under it. The curved arcs' rows are `sweep`'s
 //! (`germs_along_a_spline_edge`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

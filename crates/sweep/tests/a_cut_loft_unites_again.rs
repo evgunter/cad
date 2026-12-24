@@ -134,3 +134,51 @@ fn a_cut_half_against_a_brick_flush_with_its_cut() {
         );
     }
 }
+
+/// **A point on a wall's carrier, off the wall, is not on the wall.** The
+/// barrel's half above `z = 0.6` keeps the barrel's walls' charts, trimmed
+/// at the cut, so the barrel's own points below the cut lie on them.
+#[test]
+fn a_point_on_a_cut_walls_carrier_reads_by_the_wall() {
+    let tol = Tol::witness();
+    let far = 5.0;
+    let above = finished(
+        "the half space",
+        brick::<f64>((-far, far), (-far, far), (0.6, far), tol),
+        tol,
+    );
+    let top = built(topo::intersect(&barrel(tol), &above, tol));
+    let band = geom_core::Band::linear(tol).unwrap();
+    let eps = band.zero();
+    // The barrel's point at `(x, y)` of its half-width at `z`, moved out by
+    // `out`.
+    let at = |x: f64, y: f64, z: f64, out: f64| {
+        let w = 1.2 - 0.2 * (z - 1.0) * (z - 1.0);
+        geom_core::Point3::new(x * w, y * w + out, z)
+    };
+    let read = |q| topo::point_in_solid(&top, q, band, tol);
+    for (x, y, z) in [
+        (1.0, 1.0, 0.0),
+        (0.0, 1.0, 0.0),
+        (0.3, 1.0, 0.2),
+        (1.0, 1.0, 0.3),
+        (1.0, -1.0, 0.0),
+    ] {
+        println!("T {x} {y} {z} {:?}", read(at(x, y, z, 0.0)));
+    }
+    for k in [-5.0, -2.0, -0.5, 0.5, 2.0, 5.0, 20.0] {
+        println!("OFF {k} {:?}", read(at(0.3, 1.0, 0.2, k * eps)));
+    }
+    for k in [
+        -20.0, -3.0, -1.0, -0.5, 0.0, 0.5, 1.0, 3.0, 8.0, 12.0, 20.0, 1000.0,
+    ] {
+        for x in [0.3, 1.0] {
+            println!("EDGE {x} {k} {:?}", read(at(x, 1.0, 0.6 - k * eps, 0.0)));
+        }
+    }
+    println!(
+        "ON {:?} IN {:?}",
+        read(at(0.3, 1.0, 1.4, 0.0)),
+        read(at(0.3, 0.5, 1.4, 0.0))
+    );
+}

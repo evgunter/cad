@@ -4972,7 +4972,7 @@ mod tests {
         );
     }
 
-    fn sector(start: [f64; 3], end: [f64; 3], normal: [f64; 3]) -> BoolSector<f64> {
+    pub(super) fn sector(start: [f64; 3], end: [f64; 3], normal: [f64; 3]) -> BoolSector<f64> {
         BoolSector {
             carried: None,
             he: HalfEdgeKey::default(),

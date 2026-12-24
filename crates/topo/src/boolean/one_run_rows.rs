@@ -1,12 +1,16 @@
 //! **Two edges with their ends paired are one segment where they are one
 //! run** ([`super::one_run`]), on the curves alone: splines and their
 //! copies run back, a spline that crosses itself, and ellipses. Each row
-//! holds its answer in both orders.
+//! holds its answer in both orders. And [`super::one_segment`] on two
+//! solids' edges, which asks it.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use super::super::{BooleanDecision, BooleanError};
-use super::one_run;
+use super::super::{
+    BooleanDecision, BooleanError, BooleanOp, GluedPairs, Locus, Operand, SideCode, join,
+    on_splines, restate,
+};
+use super::{Along, GermSide, one_run, one_segment};
 use geom::{Curve3, NurbsCurve3};
 use geom_brep::curve_pair::Span;
 use geom_core::spline::KnotVector;
@@ -155,4 +159,74 @@ fn an_ellipses_arc_is_one_run_with_itself_and_not_with_the_rest() {
     assert!(read((&e, (t0, t1)), (&e, (t0, t1))).unwrap());
     let rest = (t1, t0 + core::f64::consts::TAU);
     assert!(!read((&e, (t0, t1)), (&e, rest)).unwrap());
+}
+
+/// **Two solids' spline edges are one segment where they are one run, and
+/// refuse where nothing says so**: the rims of two stacked triangles, on
+/// one spline each. Then with the lower rims' weights uneven, the same
+/// points at another pace, which is not read as one curve: refused, naming
+/// A's edge. Red where [`one_segment`] does not ask [`one_run`], or takes
+/// its `false` for a segment.
+#[test]
+fn two_solids_spline_edges_are_one_segment_where_they_are_one_run() {
+    let tol = Tol::witness();
+    let at = |z: f64| {
+        let corners = [(0.0, 0.0), (3.0, 0.0), (0.0, 4.0)];
+        crate::test_support_fixtures::prism_z::<f64>(&corners, z, z + 1.0, tol).body
+    };
+    let (below, above) = (at(0.0), at(1.0));
+    let (mut red, restated) = on_splines(BooleanOp::Union, &below, &above, None, tol).unwrap();
+    assert_eq!(restated, [3, 3], "the rims' edges");
+    let [on_a, on_b] = join::edges_of_both(&red).unwrap();
+    let middle = |body: &crate::Body<f64>, e| body.proven_edge(e).certified().unwrap().mid_point();
+    let pairs: Vec<_> = on_a
+        .iter()
+        .map(|&ea| {
+            let there =
+                |&&eb: &&crate::EdgeKey| (middle(&red.a, ea) - middle(&red.b, eb)).norm() < 1e-3;
+            (ea, *on_b.iter().find(there).unwrap())
+        })
+        .collect();
+    let read = |red: &super::super::BooleanReduction<f64>, (ea, eb)| {
+        let sector = super::tests::sector([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+        let side = |body, operand, edge| {
+            let (site, far) = crate::Body::edge_vertices(body, edge).unwrap();
+            let side = GermSide {
+                body,
+                operand,
+                site,
+                sector: &sector,
+                read: (SideCode::On, SideCode::In),
+            };
+            (side, Along { edge, far })
+        };
+        let ((a, ea), (b, eb)) = (side(&red.a, Operand::A, ea), side(&red.b, Operand::B, eb));
+        one_segment(a, ea, b, eb, &GluedPairs::default(), band())
+    };
+    red.enter_join_surgery();
+    let mut uneven = red.clone();
+    restate(&mut red.a, &on_a, 1.0, tol);
+    restate(&mut red.b, &on_b, 1.0, tol);
+    restate(&mut uneven.a, &on_a, 30.0, tol);
+    restate(&mut uneven.b, &on_b, 1.0, tol);
+    red.leave_join_surgery(true);
+    uneven.leave_join_surgery(true);
+    for &(ea, eb) in &pairs {
+        let got = read(&red, (ea, eb)).unwrap();
+        assert_eq!(got, (Locus::OnEdge(ea), Locus::OnEdge(eb)));
+    }
+    for &(ea, eb) in &pairs {
+        let got = read(&uneven, (ea, eb));
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::GermEdgeCarrierUnsupported {
+                    operand: Operand::A,
+                    edge,
+                    closed: false,
+                }) if edge == ea
+            ),
+            "{got:?}"
+        );
+    }
 }
