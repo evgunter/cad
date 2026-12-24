@@ -32,3 +32,4 @@
 - 2026-12-24 (from EMBEDGATE, `embedgate/a-mouth-on-each-sheet`): filed the P1
   `a-thorn-inside-a-voids-gap-is-called-a-crossing`, a wrong verdict on main,
   which a body put together by hand reaches.
+- 2026-12-24 (from BOXFINISH): `a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record` moves to BOXFINISH and is dispatched there with `the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing` (P1): `pair_edge_face` owns its attempts and records its answer once. A lane that touches `read_undecided` or `EfPair::on_signs` in `census.rs` meets that branch.
