@@ -109,7 +109,9 @@ stretch, and nothing is owed.
 **What now refuses that used to answer.** On 27,000 random near-closed arcs at
 `f64`, main left a crossing unsaid in 1,092, and the
 cure in none. 357 of 11,112 draws that were right now refuse: in each the two
-curves are nowhere more than about 12 ε apart between the roots, so the two
-meetings are one stretch (C5). At `Interval` and ε 1e-12 some shallow roots
+curves are nowhere more than about 12 ε apart between the roots. In 127 of them
+both crossings are on the spans, and are one stretch with two meetings (C5). In
+230 the owed root is off a span, and its stretch reaches back onto it, so there
+main's answer was right and whole. At `Interval` and ε 1e-12 some shallow roots
 refuse too
 (`an-owed-roots-enclosure-is-as-wide-as-the-band-at-the-tightest-one`).
