@@ -1,7 +1,7 @@
 # The joined-run unit's batteries
 
-The register for the counts that `splice/joined-run-boundary` (C5: the
-face's boundary on an end's stretch is the span's meeting) states. Not
+The register for the counts that PR 10816 (C5: the face's boundary on the
+run that joins a root to its end is the span's meeting) states. Not
 built by the workspace. To run, append `battery.rs` to
 `crates/sweep/tests/a_block_edge_ending_at_a_cones_wall_beside_its_rim.rs`,
 whose poses and volumes it uses, build `cargo test -p sweep --test all`,
@@ -20,17 +20,23 @@ minute.
 A result is `right` within 3e-4 m³ of the volume that chords along the
 edge give.
 
-## At ε 1e-9, main `976e0cd05` against the branch at `13351fe46`
+## At ε 1e-9, against main `976e0cd05`
 
-| | rim | seam |
-|---|---|---|
-| right on both | 320 | 194 |
-| refused on main, right now | 28 | 12 |
-| right on main, refused now | 0 | 59 |
-| a wrong volume, on either | 0 | 0 |
+`past the root` is branch `splice/past-the-root`, which reads the end's whole
+stretch and not only the run to its root (measured at `13351fe46`).
 
-The rest refuse on both, some at another reading. The first run of the
-rim battery on main lost 4 of its 1,280 lines to interleaved output.
+| | rim | rim, past the root | seam | seam, past the root |
+|---|---|---|---|---|
+| right on both | 320 | 320 | 252 | 194 |
+| refused on main, right now | 22 | 28 | 23 | 12 |
+| right on main, refused now | 0 | 0 | 1 | 59 |
+| a wrong volume, on either | 0 | 0 | 0 | 0 |
 
-The 59 are all `B ∖ A`, the seam past the crossing or at it:
-`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`.
+The rest refuse on both, some at another reading. The run of the rim
+battery on main lost 4 of its 1,280 lines to interleaved output.
+
+- The one lost is `s0.2 0.01/-0.3 -0.5 1 3 B-A`: the seam stands at the
+  crossing itself, within the band, so it is on the run. Main's other three
+  operations on that pose are in the log beside it.
+- The 6 that the rim battery gives up against `past the root` have the rim
+  past the crossing.

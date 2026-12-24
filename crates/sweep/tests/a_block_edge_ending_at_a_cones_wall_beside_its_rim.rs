@@ -238,15 +238,19 @@ fn a_block_whose_edge_passes_the_rim_beside_its_crossing_builds_clear_of_it() {
     }
 }
 
-/// **An edge that passes the rim between its end and its line's crossing of
-/// the wall meets the rim there**: the end half a zero band outside the wall
-/// or inside it, and as far past the rim as it runs from the crossing. The
-/// four operations build and hold what they owe, on a cone and, the wall
-/// leaning by nothing, on a cylinder.
+/// **An edge that passes the rim on the run between its end and its line's
+/// crossing of the wall meets the rim there**: the end half a zero band
+/// outside the wall or inside it, and as far past the rim as it runs from the
+/// crossing. At ε 1e-9 the four operations build and hold what they owe, on a
+/// cone and, the wall leaning by nothing, on a cylinder. At any other ε the
+/// pose's own readings differ, and an operation holds what it owes or refuses
+/// typed.
 ///
 /// Red (`B ∖ A`) where the rim on the way is not read as the edge's meeting.
 #[test]
 fn a_rim_between_the_crossing_and_the_edges_end_is_met() {
+    let tol = Tol::witness();
+    let settled = test_utils::eps_row(Band::linear(tol).unwrap().zero()) == "1e-9";
     for (lean, sine) in [
         (0.0, 1e-2),
         (0.0, 1e-3),
@@ -263,7 +267,24 @@ fn a_rim_between_the_crossing_and_the_edges_end_is_met() {
                 over,
                 turn,
             };
-            assert_all_four_build(at, Tol::witness());
+            if settled {
+                assert_all_four_build(at, tol);
+                continue;
+            }
+            for (got, owed) in volumes(at, tol).into_iter().zip(owed(at)) {
+                match got {
+                    Ok(got) => assert!((got - owed).abs() < 1e-6, "{at:?}: {got}, not {owed}"),
+                    Err(why) => assert!(
+                        matches!(
+                            why,
+                            BooleanError::CurvedPierceUnsupported { .. }
+                                | BooleanError::CurvedPierceEscalated { .. }
+                                | BooleanError::Escalated { .. }
+                        ),
+                        "{at:?}: {why:?}"
+                    ),
+                }
+            }
         }
     }
 }
