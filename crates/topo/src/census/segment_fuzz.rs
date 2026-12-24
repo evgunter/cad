@@ -83,7 +83,7 @@ fn turned(r: &mut Rng, a: V, phi: f64) -> V {
 
 /// Two segments' lines measured in exact arithmetic, every `f64` an
 /// integer count of `2⁻¹⁰⁷⁴`.
-pub(super) struct Exact {
+struct Exact {
     /// `a`'s and `b`'s chord vectors, and `b`'s start from `a`'s.
     a: [BigInt; 3],
     b: [BigInt; 3],
@@ -134,7 +134,7 @@ pub(super) fn ratio(n: &BigInt, d: &BigInt) -> f64 {
 }
 
 impl Exact {
-    pub(super) fn of((a0, a1): (V, V), (b0, b1): (V, V)) -> Self {
+    fn of((a0, a1): (V, V), (b0, b1): (V, V)) -> Self {
         let (a, b, d) = (big_sub(a1, a0), big_sub(b1, b0), big_sub(b0, a0));
         let n = big_cross(&a, &b);
         let nn = big_dot(&n, &n);
@@ -143,14 +143,14 @@ impl Exact {
 
     /// Where the lines come closest, per segment the fraction of it
     /// `[from its start, to its end]`: `[a, b]`.
-    pub(super) fn fractions(&self) -> [[f64; 2]; 2] {
+    fn fractions(&self) -> [[f64; 2]; 2] {
         let ta = big_dot(&big_cross(&self.d, &self.b), &self.n);
         let tb = big_dot(&big_cross(&self.d, &self.a), &self.n);
         [ta, tb].map(|t| [ratio(&t, &self.nn), ratio(&(&self.nn - &t), &self.nn)])
     }
 
     /// The lines' distance, in metres.
-    pub(super) fn gap(&self) -> f64 {
+    fn gap(&self) -> f64 {
         let dn = big_dot(&self.d, &self.n);
         ratio(&(&dn * &dn), &(&self.nn << 2148)).sqrt()
     }

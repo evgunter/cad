@@ -6949,55 +6949,6 @@ fn sweep_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
-// THROWAWAY differential hook.
-fn clp_same_record<T: Real>(body: &Body<T>, ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> bool {
-    let rec = |f: FaceKey| {
-        let key = body.get_face(f)?.surface;
-        matches!(body.face(f)?.surface().ok()?, geom::Surface::Plane { .. }).then_some(key)
-    };
-    [ea.f_plus, ea.f_minus].iter().any(|&x| [eb.f_plus, eb.f_minus].iter().any(|&y| rec(x).is_some() && rec(x) == rec(y)))
-}
-#[allow(warnings)]
-fn clp_hook<T: geom::StoresFoot>(site: &str, body: &Body<T>, ea: &EdgeGeo<T>, eb: &EdgeGeo<T>, band: Band) {
-    use std::io::Write;
-    let Ok(path) = std::env::var("CLP_LOG") else { return };
-    let (line, _rec) = geom_core::k_stats::detached(|| {
-        let mut e = Vec::new();
-        let esc = |e: &[ValidationError]| match e.first() {
-            Some(ValidationError::CensusEscalated { cause }) => format!("esc:{}", cause.predicate.unwrap_or("?")),
-            Some(ValidationError::CensusUnsupported { cause, .. }) => format!("unsup:{cause:?}"),
-            o => format!("{o:?}"),
-        };
-        let old = match ee_meeting(ea, eb, band, &mut e) {
-            Some(Some(Meeting::Cross(_))) => "cross".to_string(),
-            Some(Some(Meeting::Overlap(..))) => "overlap".into(),
-            Some(None) => "none".into(),
-            None => esc(&e),
-        };
-        let mut e = Vec::new();
-        let new = match curved::interiors_meeting(body, ea.key, eb.key, band, &mut e) {
-            Some(Some(m)) => if m.overlap { "overlap" } else { "cross" }.to_string(),
-            Some(None) => "none".into(),
-            None => esc(&e),
-        };
-        let shared = ea.points.iter().filter(|p| eb.points.contains(p)).count();
-        let test = std::thread::current().name().unwrap_or("?").to_string();
-        let same = clp_same_record(body, ea, eb);
-        let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap().to_string();
-        let mut l = format!("{site}\t{}\t{scalar}\tshared{shared}\t{old}\t{new}", if same {"same"} else {"diff"});
-        let k = |s: &str| s.split(':').next().unwrap().to_string();
-        if k(&old) != k(&new) { l += &format!("\t{test}\teps{:e}\t{:?} {:?} / {:?} {:?}", band.zero(), ea.p0, ea.p1, eb.p0, eb.p1); }
-        l + "\n"
-    });
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(format!("{path}.{}", std::process::id())) { let _ = f.write_all(line.as_bytes()); }
-}
-
-#[allow(missing_docs)]
-fn clp_switched<T: geom::StoresFoot>(body: &Body<T>, ea: &EdgeGeo<T>, eb: &EdgeGeo<T>, band: Band, errors: &mut Vec<ValidationError>) -> Option<Option<Meeting<T>>> {
-    if std::env::var("CLP_TABLE").is_err() || clp_same_record(body, ea, eb) { return ee_meeting(ea, eb, band, errors); }
-    Some(curved::interiors_meeting(body, ea.key, eb.key, band, errors)?.map(|m| if m.overlap { Meeting::Overlap(ee_overlap_span(ea, eb), m.margin) } else { Meeting::Cross(m.margin) }))
-}
-
 /// One edge pair of pass 5.
 #[allow(clippy::too_many_arguments)] // one pair of pass 5, the region door riding to the rung
 fn pair_edge_edge<T: geom_brep::ScalarLanes>(
@@ -7012,8 +6963,7 @@ fn pair_edge_edge<T: geom_brep::ScalarLanes>(
     let cells = (EntityId::Edge(ea.key), EntityId::Edge(eb.key));
     let sides = [ea.f_plus, ea.f_minus];
     let sides = (&sides[..], &[eb.f_plus, eb.f_minus][..]);
-    clp_hook("pass5", body, ea, eb, band);
-    match clp_switched(body, ea, eb, band, errors) {
+    match ee_meeting(ea, eb, band, errors) {
         Some(Some(Meeting::Cross(margin))) => {
             let q = ee_cross_point(ea, eb);
             declared.confine(body, geo, cells, sides, q, band, errors, |errors| {
@@ -7166,9 +7116,8 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
 /// of two straight sides already decided to leave their vertex the same
 /// way (`crate::tied_vertex::tied_vertex_errors`). A reading that
 /// escalates, or an edge that is not a line, is `false`.
-pub(crate) fn line_overlap<T: geom::StoresFoot>(body: &Body<T>, a: EdgeKey, b: EdgeKey, band: Band) -> bool {
+pub(crate) fn line_overlap<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey, band: Band) -> bool {
     let [a, b] = ordered(a, b);
-    if std::env::var("CLP_TABLE").is_ok() { return curved_overlap(body, a, b, band).is_some(); }
     let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
     let (Some(ea), Some(eb)) = (line(a), line(b)) else {
         return false;
@@ -10505,8 +10454,6 @@ mod same_side_review_rows;
 mod same_side_undecided;
 #[cfg(test)]
 mod segment_fuzz;
-#[cfg(test)]
-mod line_pair_differential;
 #[cfg(test)]
 mod self_touch;
 #[cfg(test)]
@@ -14900,8 +14847,7 @@ fn edges_meet<T: geom::StoresFoot>(
         )
     };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
-        clp_hook("edges_meet", body, ex, ey, band);
-        return match clp_switched(body, ex, ey, band, &mut errors) {
+        return match ee_meeting(ex, ey, band, &mut errors) {
             Some(Some(Meeting::Cross(margin))) => read(EdgesMeeting::Point(PointMeeting {
                 margin,
                 #[cfg(any(test, feature = "test-support"))]
@@ -15701,11 +15647,11 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
                     }
                 }
             }
-            PlanarProbe::Sides(ea, eb) => match {clp_hook("planar", body, ea, eb, band); ()} { () => match clp_switched(body, ea, eb, band, &mut read) {
+            PlanarProbe::Sides(ea, eb) => match ee_meeting(ea, eb, band, &mut read) {
                 Some(Some(Meeting::Cross(_))) => Ok(true),
                 Some(Some(Meeting::Overlap(..)) | None) => Ok(false),
                 None => Err(InteriorsUnread::Undecided),
-            }},
+            },
         })
     })
 }
