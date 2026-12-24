@@ -389,3 +389,80 @@ fn one_face_moved_alone() {
         }
     }
 }
+
+/// The block with two bottom edges that meet rounded, at the general
+/// door: the floor, the two rounds and the walls they touch moved, by
+/// one distance and by distances that part them.
+#[test]
+fn the_floor_corner_moved_by_parts() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let steps: Vec<(Pick, f64)> = vec![((|p| z0(p) && (y_is(p, 0.0) || x_is(p, 0.0))) as Pick, R)];
+    let body = rounded(BLOCK, &steps, tol).unwrap();
+    let (v0, _) = volume("outer", body.clone(), tol).unwrap();
+    let name = |f: FaceKey| -> &'static str {
+        match body.face_surface(f) {
+            Ok(geom::Surface::Plane { frame, .. }) => {
+                let (n, o) = (frame.axis(), frame.origin());
+                if n.z.abs() > 0.5 && o.z.abs() < 1e-9 {
+                    "floor"
+                } else if n.y.abs() > 0.5 && o.y.abs() < 1e-9 {
+                    "front"
+                } else if n.x.abs() > 0.5 && o.x.abs() < 1e-9 {
+                    "left"
+                } else {
+                    "far"
+                }
+            }
+            Ok(geom::Surface::Cylinder { frame, .. }) => {
+                if frame.axis().x.abs() > 0.5 { "roundA" } else { "roundB" }
+            }
+            _ => "other",
+        }
+    };
+    let d = 0.001;
+    let cases: Vec<(&str, Vec<(&str, f64)>)> = vec![
+        ("all five in", vec![("floor", -d), ("front", -d), ("left", -d), ("roundA", -d), ("roundB", -d)]),
+        ("all five out", vec![("floor", d), ("front", d), ("left", d), ("roundA", d), ("roundB", d)]),
+        ("B half", vec![("floor", -d), ("front", -d), ("left", -d), ("roundA", -d), ("roundB", -d / 2.0)]),
+        ("B and left half", vec![("floor", -d), ("front", -d), ("left", -d / 2.0), ("roundA", -d), ("roundB", -d / 2.0)]),
+        ("floor half", vec![("floor", -d / 2.0), ("front", -d), ("left", -d), ("roundA", -d), ("roundB", -d)]),
+        ("floor alone", vec![("floor", -d)]),
+        ("floor alone out", vec![("floor", d)]),
+        ("B off by 3e-8", vec![("floor", -d), ("front", -d), ("left", -d), ("roundA", -d), ("roundB", -d + 3e-8)]),
+        ("B and left off by 3e-8", vec![("floor", -d), ("front", -d), ("left", -d + 3e-8), ("roundA", -d), ("roundB", -d + 3e-8)]),
+        ("floor off by 3e-8", vec![("floor", -d + 3e-8), ("front", -d), ("left", -d), ("roundA", -d), ("roundB", -d)]),
+        ("floor off by 5e-10", vec![("floor", -d + 5e-10), ("front", -d), ("left", -d), ("roundA", -d), ("roundB", -d)]),
+    ];
+    for (case, by) in cases {
+        let mut out = body.clone();
+        let moves: Vec<topo::ChartMove<f64>> = body
+            .faces()
+            .map(|(f, _)| topo::ChartMove {
+                faces: vec![f],
+                distance: by.iter().find(|(n, _)| *n == name(f)).map_or(0.0, |(_, d)| *d),
+            })
+            .collect();
+        match topo::offset_surfaces_together(&mut out, &moves, band, tol) {
+            Err(e) => println!("PARTS {case}: REFUSED: {e}"),
+            Ok(_) => {
+                let valid = topo::validate_geometric(&out, tol);
+                let moved = out.clone();
+                let v = std::panic::catch_unwind(move || volume("moved", moved, tol))
+                    .ok()
+                    .and_then(Result::ok)
+                    .map(|m| m.0 - v0);
+                println!("PARTS {case}: BUILT valid={} dV={v:?}", valid.is_ok());
+                if let Err(e) = valid {
+                    println!("    {}", format!("{e:?}").chars().take(300).collect::<String>());
+                }
+            }
+        }
+    }
+    // What the two uniform moves should change the volume by.
+    for s in [-d, d] {
+        let dims = [BLOCK[0] + s, BLOCK[1] + s, BLOCK[2] + s];
+        let v = cavity_volume(dims, &[(steps[0].0, R + s)], tol);
+        println!("PARTS want for {s}: dV={:?}", v.map(|v| v - v0));
+    }
+}
