@@ -2,11 +2,17 @@
 id: a-finely-knotted-spline-edge-is-read-in-band-of-its-own-plane-at-1e-12
 kind: issue
 title: At ε 1e-12 a fitted section of some 1,800 control points, all within 4e-15 m of its plane, is read in band of it, so the plane has no image of its own edge
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
+
+**Closed 2026-12-24 by PR 10603.** On a plane the incidence test also reads the
+control points the span rests on, and takes the smaller distance. Both pairs hold
+at 1.37e-12, the least ε since main raised it, in both poses, and the row
+`a_plane_cutting_a_wall_to_its_end_holds_with_it` asks them there.
 
 ## Finding
 
