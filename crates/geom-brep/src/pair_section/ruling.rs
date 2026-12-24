@@ -2049,8 +2049,8 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     }
 
     /// Whether the ball's side of every meeting at the single angle `phi`
-    /// decides, where the sheets stand ([`Ruled::smooth`]): where none
-    /// does, no leaf ends there.
+    /// decides. Read where the sheets are smooth ([`Ruled::smooth`]), and
+    /// taken as decided elsewhere, where a meeting may have no bound.
     fn sides_read(&self, phi: f64) -> bool {
         let at = Cell::at(phi);
         !self.positive(
@@ -2075,10 +2075,10 @@ impl<'a, T: Decide, R: Ruled<T>> Sweeper<'a, T, R> {
     }
 
     /// **A cut near `at`, within a cell of `width`, where `decides`**: the
-    /// first of [`off_a_zero`]'s where the reading decides, else `at`. A cell's end is a
-    /// reading every test of the cell shares, so an end within the band
-    /// of a zero would hold the cell undecided to the floor at any
-    /// width; off the zero, it decides.
+    /// first of [`off_a_zero`]'s where the reading decides, else `at`. A
+    /// cell's end is a reading every test of the cell shares, so an end
+    /// within the band of a zero would hold the cell undecided to the floor
+    /// at any width; off the zero, it decides.
     fn decided_at(&self, at: f64, width: f64, decides: impl Fn(f64) -> bool) -> f64 {
         off_a_zero(at, width)
             .find(|&phi| decides(phi))

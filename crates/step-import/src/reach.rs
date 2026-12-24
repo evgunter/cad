@@ -10,6 +10,7 @@
 //! and the reading that asked is not taken.
 
 use geom::cover::{Cover, ParamWindow, Site};
+use geom_core::interval::max_bound;
 use geom_core::{Lever, Point3, Vec3};
 
 use crate::entities::SolidSpec;
@@ -148,7 +149,7 @@ impl Reach {
         self.ends_on(on)
             .into_iter()
             .map(|q| from.distance(q))
-            .fold(0.0, f64::max)
+            .fold(0.0, max_bound)
     }
 
     /// The middle of the region's box in the world axes.
@@ -207,13 +208,12 @@ mod tests {
                 record: 900,
                 sense: true,
                 loops: vec![crate::entities::LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: vec![crate::entities::EdgeUse {
                         edge: 10,
                         forward: true,
                     }],
                 }],
-                band: false,
             }],
             edges: [(10, rim)].into_iter().collect(),
             vertices: [(1, Point3::new(0.19_f64.sqrt(), 0.0, 0.9))]

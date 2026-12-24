@@ -44,6 +44,7 @@ use geom::{ChartInverse, Curve3, Surface};
 use geom_brep::chart_singularity::{self as home, Lies, Unread};
 use geom_brep::curve_pair::{self, Span, SpanEnd};
 use geom_brep::props::LoopEdge;
+use geom_core::interval::max_bound;
 use geom_core::{Point3, UnitVec3, Vec3};
 
 use super::surgery::{
@@ -597,7 +598,7 @@ impl Ray {
                 let (_, hi) = geom::carrier_speed::speed_range(&spec.carrier);
                 (spec.carrier.eval(spec.t0) - o).norm() + hi.to_meters(spec.t1 - spec.t0)
             })
-            .fold(0.0, f64::max);
+            .fold(0.0, max_bound);
         let Some(speed) = geom::carrier_speed::speed_at(&self.carrier, self.from) else {
             unreachable!(
                 "an unbounded ray runs on a cone's generator line (`meridian_ray`), \
@@ -957,23 +958,26 @@ fn spoke_azimuth(
     }
     let surface = chart.surface();
     let frame = chart.frame();
-    let arcs = super::ring_arcs(solid, fi, 1, &surface, read.file)?;
+    let rings = super::ring_sweeps(solid, fi, frame, nappe)?;
     let preferred = frame.azimuth(chart.origin() + nearest).near(0.0);
-    let clear = crate::chart::clear_azimuth(preferred, &arcs);
-    if clear == Some(preferred) {
+    let clear = crate::chart::clear_azimuth(preferred, &rings, read.file);
+    if clear == Ok(preferred) {
         return Ok(nearest);
     }
     let outer = crate::entities::ring_samples(&face.loops[0].uses, &solid.edges)?;
     let winds = crate::chart::image(&surface, &outer, read.band())
         .is_ok_and(|image| image.winding != (0, 0));
     match clear {
-        Some(u) if winds => Ok(frame.radial(u)),
+        Ok(u) if winds => Ok(frame.radial(u)),
+        Err(crate::chart::NoClearAzimuth::Close(refusal)) => {
+            Err(read.file.refused(face.id, refusal))
+        }
         _ => Err(StepImportError::Topology {
             id: face.id,
             what: "a sphere or cone face holding its pole or apex, whose interior rings lie \
                    between that point and the outer bound: the wrap edge the normalization \
                    adds runs straight from the point to the outer bound, and no such line \
-                   it can choose is clear of every ring. Recourse: state the face with a \
+                   it can choose reads clear of every ring. Recourse: state the face with a \
                    seam edge ending at the point",
         }),
     }
@@ -1125,7 +1129,10 @@ fn splice(solid: &mut SolidSpec, fi: usize, spoke: (u64, bool)) -> Result<(), St
     })?;
     let [uses] = <[Vec<EdgeUse>; 1]>::try_from(cycles)
         .map_err(|_| internal("internal: a wrap edge's splice is not one cycle"))?;
-    solid.faces[fi].loops[0] = LoopSpec { outer: true, uses };
+    solid.faces[fi].loops[0] = LoopSpec {
+        role: crate::entities::BoundRole::Outer,
+        uses,
+    };
     Ok(())
 }
 
@@ -1206,10 +1213,9 @@ mod side_through_a_pole {
                     record: 900,
                     sense,
                     loops: vec![LoopSpec {
-                        outer: true,
+                        role: crate::entities::BoundRole::Outer,
                         uses: vec![use_(11, true), use_(13, false), use_(12, false)],
                     }],
-                    band: false,
                 }],
                 edges: edges(),
                 vertices: vertices.clone(),
@@ -1300,7 +1306,7 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
             (3, graze.eval(0.5)),
         ]);
         let lp = |edge| LoopSpec {
-            outer: false,
+            role: crate::entities::BoundRole::Ring,
             uses: vec![EdgeUse {
                 edge,
                 forward: true,
@@ -1318,7 +1324,6 @@ mod an_undecided_distance_ahead_of_an_unsettled_edge {
                 record: 900,
                 sense: true,
                 loops,
-                band: false,
             }],
             edges,
             vertices,
@@ -1398,7 +1403,7 @@ mod meetings_are_the_kernels {
         vertices: Vec<(u64, Point3<f64>)>,
     ) -> SolidSpec {
         let loops = vec![LoopSpec {
-            outer: true,
+            role: crate::entities::BoundRole::Outer,
             uses: edges
                 .iter()
                 .map(|&(edge, _)| EdgeUse {
@@ -1414,7 +1419,6 @@ mod meetings_are_the_kernels {
                 record: 900,
                 sense: true,
                 loops,
-                band: false,
             }],
             edges: edges.into_iter().collect(),
             vertices: vertices.into_iter().collect(),
@@ -1808,10 +1812,9 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
                 record: 900,
                 sense: true,
                 loops: vec![LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: vec![use_(10, true), use_(11, true), use_(11, false)],
                 }],
-                band: false,
             }],
             edges: BTreeMap::from([
                 (10, edge(1, 1, &rim, core::f64::consts::TAU)),

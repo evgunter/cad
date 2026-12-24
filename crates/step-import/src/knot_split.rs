@@ -44,7 +44,7 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::curve_pair::{self, Hit, Span, SpanEnd};
 use geom_brep::{Pcurve, PcurveCache};
-use geom_core::interval::certified_hi;
+use geom_core::interval::{certified_hi, max_bound};
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::{Band, Bounds as _, Ends, Interval, Point3, Vec3};
 
@@ -661,7 +661,7 @@ fn on_the_line(spec: &EdgeSpec, ends: (Point3<f64>, Point3<f64>), bent: f64, eps
 /// The largest of `xs`, NaN where any is: a poisoned reading certifies
 /// nothing.
 fn worst(xs: impl Iterator<Item = f64>) -> f64 {
-    xs.fold(0.0, |m, x| if x.is_nan() { f64::NAN } else { m.max(x) })
+    xs.fold(0.0, max_bound)
 }
 
 /// Whether the edge pieces over `t` keep farther than `pad` from every
@@ -1276,15 +1276,14 @@ fn split_face_once(
                     record,
                     sense,
                     loops: std::iter::once(LoopSpec {
-                        outer: true,
+                        role: crate::entities::BoundRole::Outer,
                         uses: outer,
                     })
                     .chain(rings.iter().map(|r| LoopSpec {
-                        outer: false,
+                        role: crate::entities::BoundRole::Ring,
                         uses: r.clone(),
                     }))
                     .collect(),
-                    band: false,
                 })
                 .collect::<Vec<_>>(),
         );
@@ -1366,13 +1365,12 @@ mod tests {
                 record: 40,
                 sense: true,
                 loops: vec![LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: vec![EdgeUse {
                         edge: 20,
                         forward: true,
                     }],
                 }],
-                band: false,
             }],
             edges: BTreeMap::from([(
                 20,
@@ -1501,7 +1499,7 @@ mod tests {
                 record: 40,
                 sense: true,
                 loops: vec![LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: (0..4)
                         .map(|i| EdgeUse {
                             edge: e + i,
@@ -1509,7 +1507,6 @@ mod tests {
                         })
                         .collect(),
                 }],
-                band: false,
             });
         }
         solid
@@ -1626,7 +1623,11 @@ mod tests {
                 }
             }
             loops.push(LoopSpec {
-                outer: i == 0,
+                role: if i == 0 {
+                    crate::entities::BoundRole::Outer
+                } else {
+                    crate::entities::BoundRole::Ring
+                },
                 uses,
             });
         }
@@ -1694,8 +1695,10 @@ mod tests {
                 id: 10 + i as u64,
                 record: 40,
                 sense: true,
-                loops: vec![LoopSpec { outer: true, uses }],
-                band: false,
+                loops: vec![LoopSpec {
+                    role: crate::entities::BoundRole::Outer,
+                    uses,
+                }],
             });
         }
         solid
@@ -2428,7 +2431,7 @@ mod tests {
                     record: 40,
                     sense: true,
                     loops: vec![LoopSpec {
-                        outer: true,
+                        role: crate::entities::BoundRole::Outer,
                         uses: (0..n)
                             .map(|i| EdgeUse {
                                 edge: 20 + i,
@@ -2436,7 +2439,6 @@ mod tests {
                             })
                             .collect(),
                     }],
-                    band: false,
                 }],
                 edges: map,
                 vertices,

@@ -51,7 +51,8 @@
 //! honored AND cross-checked against this inference; disagreement is a
 //! typed error, not a preference (`entities`' face reader).
 
-use geom::Surface;
+use geom::{Curve3, Surface};
+use geom_core::interval::min_bound;
 use geom_core::predicate::Band;
 
 use crate::interpret::Reading;
@@ -77,6 +78,9 @@ pub(crate) enum OuternessRefusal {
     RingsTouch(f64),
     /// No ring, or more than one, contains all the others.
     NoUniqueOuter,
+    /// Whether one ring holds another turns on what a boundary does between
+    /// two samples of it, the ring's probe being as near.
+    BetweenSamples,
     /// Containment and orientation disagree: a ring contained in
     /// another turns the same way it does.
     OrientationContradicts,
@@ -87,6 +91,21 @@ pub(crate) enum OuternessRefusal {
 }
 
 impl OuternessRefusal {
+    /// Whether the geometry decided against every bound as the outer one,
+    /// so that a bound the file states outer is contradicted. Every other
+    /// refusal is a reading not taken, which a statement answers.
+    pub(crate) fn decided(self) -> bool {
+        match self {
+            Self::NoUniqueOuter | Self::OrientationContradicts => true,
+            Self::NotOnChart
+            | Self::SeamDependent
+            | Self::UndecidableAtEps(_)
+            | Self::RingsTouch(_)
+            | Self::BetweenSamples
+            | Self::UnsupportedChart => false,
+        }
+    }
+
     /// **The import door's error for this refusal at face `id`**: a
     /// containment distance that does not read apart is an interpretation
     /// refusal at the file band `file` (touching where it reads Zero, in
@@ -113,6 +132,11 @@ impl OuternessRefusal {
             Self::NoUniqueOuter => {
                 "a face with no single bound containing all the others — the STEP \
                  outer/inner reading has no unique answer here"
+            }
+            Self::BetweenSamples => {
+                "a face with two bounds so near each other that the points the import \
+                 samples them at do not say which holds which. Recourse: state one bound \
+                 as the FACE_OUTER_BOUND"
             }
             Self::OrientationContradicts => {
                 "a face whose bound containment and bound orientation disagree (a \
@@ -168,7 +192,7 @@ fn metric_floor(surface: &Surface<f64>, samples: &[Point2<f64>]) -> f64 {
         // wanted at the same `(u, v)`, and asking twice would evaluate
         // a NURBS chart's whole jet twice to keep one field of each.
         let j = surface.jet(uv.x, uv.y);
-        acc.min(j.du.norm()).min(j.dv.norm())
+        min_bound(acc, min_bound(j.du.norm(), j.dv.norm()))
     })
 }
 
@@ -229,57 +253,152 @@ pub(crate) fn image(
     Ok(Image { poly, winding })
 }
 
-/// The arc of azimuths a ring that does not wind keeps a meridian from:
-/// `(lo, hi)`, its samples' range widened by its longest step, which an
-/// extremum between two samples cannot pass.
-pub(crate) fn blocked_azimuths(image: &Image) -> (f64, f64) {
-    let us = || image.poly.iter().map(|p| p.x);
-    let step = us()
-        .zip(us().skip(1).chain(us().take(1)))
-        .map(|(a, b)| (b - a).abs())
-        .fold(0.0, f64::max);
-    (
-        us().fold(f64::INFINITY, f64::min) - step,
-        us().fold(f64::NEG_INFINITY, f64::max) + step,
-    )
+/// **A piece of a ring as it is met turning about an axis**: a ball that
+/// holds it, by its centre's chart azimuth `at` and distance `rho` from the
+/// axis and its radius, which is less than `rho`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Swept {
+    at: f64,
+    rho: f64,
+    radius: f64,
 }
 
-/// An azimuth outside every one of `arcs`: `preferred` where it is, or
-/// the middle of the widest gap between them, in `[0, 2π)` (the first of
-/// equals, from azimuth zero up). `None` where the arcs leave no gap.
-pub(crate) fn clear_azimuth(preferred: f64, arcs: &[(f64, f64)]) -> Option<f64> {
+impl Swept {
+    /// Half the range of azimuths the ball takes up.
+    fn half(self) -> f64 {
+        (self.radius / self.rho).asin()
+    }
+
+    /// How far the ball stands from the half-plane at azimuth `u`: negative
+    /// where it reaches it. Bounds from below the piece's distance from any
+    /// meridian or ruling there.
+    fn clearance(self, u: f64) -> f64 {
+        let off = (geom_core::period::Period::<f64>::angle().near(u, self.at) - self.at).abs();
+        let beside = if off < core::f64::consts::FRAC_PI_2 {
+            self.rho * off.sin()
+        } else {
+            self.rho
+        };
+        beside - self.radius
+    }
+}
+
+/// The widest half-range of azimuth a piece of a ring is left at, in
+/// radians, where halving it further can narrow it: what a gap between
+/// rings may lose at each side.
+const SWEPT_HALF: f64 = 0.01;
+
+/// How often an edge is halved for [`swept`]: past it a piece is as good as
+/// it gets.
+const SWEPT_DEPTH: u32 = 12;
+
+/// **What the edge `carrier` over `span` sweeps about the axis of
+/// `frame`**, in balls read off its covers
+/// ([`Curve3::cover_over`]), so that every point of it is in one: halved
+/// until each is narrow ([`SWEPT_HALF`]). `nappe` is the side of the apex a
+/// cone's edge is on, whose azimuth on the negative one is the one opposite.
+/// `None` where a ball reaches the axis however short the piece, or the
+/// carrier has no cover.
+pub(crate) fn swept(
+    frame: geom::Frame<f64>,
+    nappe: f64,
+    (carrier, span): (&Curve3<f64>, (f64, f64)),
+) -> Option<Vec<Swept>> {
+    let axis = frame.axis();
+    let mut out = Vec::new();
+    let mut open = vec![(span, 0)];
+    while let Some(((t0, t1), depth)) = open.pop() {
+        let cover = carrier
+            .cover_over(geom::cover::ParamWindow::new(t0, t1))
+            .ok()?;
+        let (centre, radius) = cover.ball();
+        let off = centre - frame.origin();
+        let across = off - axis * off.dot(axis);
+        let rho = across.norm();
+        let piece = Swept {
+            at: frame.azimuth(frame.origin() + across * nappe).near(0.0),
+            rho,
+            radius,
+        };
+        let bounded = radius < rho;
+        if bounded && (piece.half() <= SWEPT_HALF || depth == SWEPT_DEPTH) {
+            out.push(piece);
+        } else if depth < SWEPT_DEPTH {
+            let mid = geom::mid_param(t0, t1);
+            open.extend([((t0, mid), depth + 1), ((mid, t1), depth + 1)]);
+        } else {
+            return None;
+        }
+    }
+    Some(out)
+}
+
+/// Why [`clear_azimuth`] names none.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum NoClearAzimuth {
+    /// The rings' ranges leave no azimuth between them.
+    NoGap,
+    /// The clearest azimuth between them comes within the file's band of a
+    /// ring.
+    Close(crate::interpret::Refusal),
+}
+
+/// An azimuth at which a meridian or a ruling reads apart from every one of
+/// `rings` at the file's band: `preferred` where it does, or the clearest
+/// of the middles of the gaps between them, in `[0, 2π)` (the first of
+/// equals, from azimuth zero up).
+///
+/// # Errors
+///
+/// [`NoClearAzimuth`] where none does.
+pub(crate) fn clear_azimuth(
+    preferred: f64,
+    rings: &[Swept],
+    file: FileBand,
+) -> Result<f64, NoClearAzimuth> {
     let period = geom_core::period::Period::<f64>::angle();
     let turn = period.length();
-    let clear = |u: f64| {
-        arcs.iter().all(|&(lo, hi)| {
-            let mid = geom::mid_param(lo, hi);
-            (period.near(u, mid) - mid).abs() > 0.5 * (hi - lo)
-        })
+    let clearance = |u: f64| {
+        rings
+            .iter()
+            .map(|r| r.clearance(u))
+            .fold(f64::INFINITY, min_bound)
     };
-    if clear(preferred) {
-        return Some(preferred);
+    let apart = |gap: f64| gap > 0.0 && file.read(Reading::SeamClearance, gap) == Read::Apart;
+    if rings.is_empty() || apart(clearance(preferred)) {
+        return Ok(preferred);
     }
-    let mut from_zero: Vec<(f64, f64)> = arcs
+    let mut arcs: Vec<(f64, f64)> = rings
         .iter()
-        .map(|&(lo, hi)| {
-            let start = period.near(lo, 0.5 * turn);
-            (start, start + (hi - lo))
+        .map(|r| {
+            let start = period.near(r.at - r.half(), 0.5 * turn);
+            (start, start + 2.0 * r.half())
         })
         .collect();
-    from_zero.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let first = from_zero.first()?.0;
+    arcs.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut reached = f64::NEG_INFINITY;
-    let mut widest: Option<(f64, f64)> = None;
-    let around = from_zero.iter().copied().chain([(first + turn, 0.0)]);
+    let mut best: Option<(f64, f64)> = None;
+    let around = arcs.iter().copied().chain([(arcs[0].0 + turn, 0.0)]);
     for (start, end) in around {
-        if reached.is_finite() && widest.is_none_or(|(w, _)| start - reached > w) {
-            widest = Some((start - reached, geom::mid_param(reached, start)));
+        if reached.is_finite() && start > reached {
+            let u = period.near(geom::mid_param(reached, start), 0.5 * turn);
+            let gap = clearance(u);
+            if gap > 0.0 && best.is_none_or(|(widest, _)| gap > widest) {
+                best = Some((gap, u));
+            }
         }
         reached = reached.max(end);
     }
-    widest
-        .map(|(_, u)| period.near(u, 0.5 * turn))
-        .filter(|&u| clear(u))
+    let (gap, u) = best.ok_or(NoClearAzimuth::NoGap)?;
+    match file.read(Reading::SeamClearance, gap) {
+        Read::Apart => Ok(u),
+        Read::Zero => Err(NoClearAzimuth::Close(
+            file.touching(Reading::SeamClearance, gap),
+        )),
+        Read::InBand => Err(NoClearAzimuth::Close(
+            file.apart_in_band(Reading::SeamClearance, gap),
+        )),
+    }
 }
 
 /// Which of `rings` is the outer bound (module docs' rule). `rings`
@@ -315,6 +434,17 @@ pub(crate) fn infer_outer(
         return Err(OuternessRefusal::NotOnChart);
     }
 
+    // Whether some containment is read nearer a boundary than it was
+    // sampled: what the inference then finds against the bounds may be the
+    // sampling's.
+    let mut near = false;
+    let against = |found: OuternessRefusal, near: bool| {
+        if near {
+            OuternessRefusal::BetweenSamples
+        } else {
+            found
+        }
+    };
     let mut outer = None;
     for (i, (candidate, area)) in charted.iter().enumerate() {
         let mut contains_all = true;
@@ -338,6 +468,7 @@ pub(crate) fn infer_outer(
                 Read::Zero => return Err(OuternessRefusal::RingsTouch(gap)),
                 Read::InBand => return Err(OuternessRefusal::UndecidableAtEps(gap)),
             }
+            near |= probes.iter().any(|&p| beside_a_side(surface, candidate, p));
             if !probes.iter().any(|&p| contains(candidate, p)) {
                 contains_all = false;
                 break;
@@ -347,17 +478,17 @@ pub(crate) fn infer_outer(
                 || *other_area == 0.0
                 || area.is_sign_positive() == other_area.is_sign_positive()
             {
-                return Err(OuternessRefusal::OrientationContradicts);
+                return Err(against(OuternessRefusal::OrientationContradicts, near));
             }
         }
         if contains_all {
             if outer.is_some() {
-                return Err(OuternessRefusal::NoUniqueOuter);
+                return Err(against(OuternessRefusal::NoUniqueOuter, near));
             }
             outer = Some(i);
         }
     }
-    outer.ok_or(OuternessRefusal::NoUniqueOuter)
+    outer.ok_or(against(OuternessRefusal::NoUniqueOuter, near))
 }
 
 /// The copies of the chart point `p`, whole periods apart, that lie
@@ -424,6 +555,20 @@ fn contains(poly: &[Point2<f64>], p: Point2<f64>) -> bool {
         }
     }
     inside
+}
+
+/// Whether `p` stands within half the length of a side of `poly` from that
+/// side, in the surface's metric at `p`: where the boundary the side stands
+/// for may pass on `p`'s other side. A boundary arc no longer than √2 times
+/// its side stays within that of it.
+fn beside_a_side(surface: &Surface<f64>, poly: &[Point2<f64>], p: Point2<f64>) -> bool {
+    let jet = surface.jet(p.x, p.y);
+    let metres = |q: Point2<f64>| Point2::new(q.x * jet.du.norm(), q.y * jet.dv.norm());
+    let p = metres(p);
+    (0..poly.len()).any(|i| {
+        let side = [metres(poly[i]), metres(poly[(i + 1) % poly.len()])];
+        boundary_distance(&side, p) <= 0.5 * (side[1] - side[0]).norm()
+    })
 }
 
 /// The distance from `p` to the closed polygon's boundary (chart
@@ -589,23 +734,64 @@ mod tests {
         }
     }
 
-    /// The azimuth a seam takes: the preferred one where no ring covers
-    /// it, the middle of the widest gap otherwise, across the cut too,
-    /// and none where the rings together leave no gap.
+    /// The azimuth a seam takes: the preferred one where it reads apart from
+    /// every ring, the middle of the clearest gap otherwise, across the cut
+    /// too, and none where the rings together leave no gap.
     #[test]
     fn a_seam_azimuth_clears_every_ring_or_there_is_none() {
-        use super::clear_azimuth;
-        assert_eq!(clear_azimuth(0.0, &[]), Some(0.0));
-        assert_eq!(clear_azimuth(0.0, &[(0.5, 1.0), (4.0, 5.0)]), Some(0.0));
-        let at = |arcs: &[(f64, f64)]| clear_azimuth(0.0, arcs).unwrap();
-        // One ring astride zero leaves the far side.
-        assert!((at(&[(-0.5, 0.5)]) - core::f64::consts::PI).abs() < 1e-12);
-        // The same ring lifted a turn on, and a second narrowing the gap.
+        use super::{NoClearAzimuth, Swept, clear_azimuth, swept};
+        use geom::Curve3;
+        let file = crate::interpret::FileBand::new(1e-9, Tol::witness()).unwrap();
         let turn = core::f64::consts::TAU;
-        assert!(
-            (at(&[(turn - 0.5, turn + 0.5), (1.0, 3.0)]) - 0.5 * (3.0 + turn - 0.5)).abs() < 1e-12
+        let frame = geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
         );
-        assert_eq!(clear_azimuth(0.0, &[(-1.0, 2.5), (2.0, 5.5)]), None);
+        let circle = |size: f64| {
+            Curve3::Circle(geom::Circle::new(
+                frame.with_origin(Point3::new(0.0, 0.0, 0.3)),
+                geom_core::Size::new(size).unwrap(),
+            ))
+        };
+        let arcs = |spans: &[(f64, f64)]| -> Vec<Swept> {
+            spans
+                .iter()
+                .flat_map(|&span| swept(frame, 1.0, (&circle(1.0), span)).unwrap())
+                .collect()
+        };
+        assert_eq!(clear_azimuth(0.0, &[], file), Ok(0.0));
+        let clear = |spans: &[(f64, f64)]| clear_azimuth(0.0, &arcs(spans), file);
+        assert_eq!(clear(&[(0.5, 1.0), (4.0, 5.0)]), Ok(0.0));
+        let at = |spans: &[(f64, f64)], want: f64| {
+            let got = clear(spans).unwrap();
+            assert!((got - want).abs() < 0.03, "{spans:?}: {got} for {want}");
+        };
+        // One ring astride zero leaves the far side.
+        at(&[(-0.5, 0.5)], core::f64::consts::PI);
+        // The same ring lifted a turn on, and a second narrowing the gap.
+        at(
+            &[(turn - 0.5, turn + 0.5), (1.0, 3.0)],
+            0.5 * (3.0 + turn - 0.5),
+        );
+        // A ring all but a tenth of the way round.
+        at(&[(-0.2, turn - 0.3)], turn - 0.25);
+        assert_eq!(
+            clear(&[(-1.0, 2.5), (2.0, 5.5)]),
+            Err(NoClearAzimuth::NoGap)
+        );
+        // An azimuth in the band of a ring is not clear of it.
+        let beside = clear(&[(3.0 * file.band().zero(), 1.0)]).unwrap();
+        assert!(beside > 1.0, "{beside}");
+        // The negative nappe's azimuth is the one opposite.
+        let mirrored = swept(frame, -1.0, (&circle(1.0), (0.1, 0.2))).unwrap();
+        assert!(mirrored.iter().all(|r| r.clearance(0.15) > 0.9));
+        // An edge through the axis has no range.
+        let through = Curve3::line(
+            Point3::new(-1.0, 0.0, 0.0),
+            geom_core::UnitVec3::stated(Vec3::new(1.0, 0.0, 0.0)).unwrap(),
+        );
+        assert!(swept(frame, 1.0, (&through, (0.0, 2.0))).is_none());
     }
 
     /// Two disjoint rings have no container: refused, not guessed.

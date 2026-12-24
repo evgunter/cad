@@ -61,9 +61,9 @@ fn probe_near_polar_half_cap_twins_certify() {
     // ε-three-outcome honesty: at ambient 1e-6 these twins never
     // reach props — the file is read no finer than the run, and the rim's
     // plane stands `r·(1 − sin b)` = 2.2e-6 m inside the sphere's pole: in
-    // that band the section cannot tell a circle from a touch. That cell is pinned by its reading here and in
-    // `tier_gate.rs`'s EPS_ROWS; the default and fine bands certify the
-    // exact closed form.
+    // that band the section cannot tell a circle from a touch. That cell is
+    // pinned by its reading here and in `tier_gate.rs`'s EPS_ROWS; the
+    // default and fine bands certify the exact closed form.
     if (geom_core::Tol::witness().eps() - 1e-6).abs() < 1e-18 {
         for f in ["nearpolar_split.step", "nearpolar_nosplit.step"] {
             let err =
@@ -76,7 +76,7 @@ fn probe_near_polar_half_cap_twins_certify() {
                 matches!(
                     err,
                     step_import::StepImportError::Interpretation {
-                        refusal: step_import::InterpretationRefusal::Ambiguous {
+                        refusal: step_import::InterpretationRefusal::SectionInBand {
                             reading: InterpretationReading::EdgeSection,
                             ..
                         },

@@ -239,17 +239,9 @@ pub(crate) struct FaceSpec {
     pub(crate) record: u64,
     /// `same_sense`, honored verbatim as [`topo::Face::sense`].
     pub(crate) sense: bool,
-    /// The bounds: outer first (`FACE_OUTER_BOUND`), rings after in
-    /// stored order.
+    /// The bounds, each with its [`BoundRole`]: the outer one, or a
+    /// seamless band's two rims, and then the rings in stored order.
     pub(crate) loops: Vec<LoopSpec>,
-    /// True for a detected SEAMLESS periodic band: a curved face two of
-    /// whose bounds, its rims, each wrap the chart's full u period, with
-    /// no seam generator between them. The rims lead [`Self::loops`] and
-    /// any rings follow. Tagged at [`Resolver::face`] and consumed at
-    /// shell level by `normalize::band_seam`, which makes the rims one
-    /// outer loop joined by a minted seam generator (and clears the
-    /// tag); a tagged face never reaches assembly.
-    pub(crate) band: bool,
 }
 
 /// One `FACE_BOUND` / `FACE_OUTER_BOUND` as read: what the file said
@@ -267,11 +259,25 @@ pub(crate) struct BoundSpec {
     pub(crate) vertex_loop: Option<u64>,
 }
 
+/// What a bound is to its face.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BoundRole {
+    /// The one bound that holds the face.
+    Outer,
+    /// One of the two bounds of a SEAMLESS periodic band, each wrapping
+    /// the chart's full u period with no seam generator between them. Such
+    /// a face has two and no outer bound; `normalize::band_seam` joins them
+    /// into its outer one by a minted seam, so none reaches assembly.
+    Rim,
+    /// A bound inside the face.
+    Ring,
+}
+
 /// One face bound's edge loop.
 #[derive(Debug)]
 pub(crate) struct LoopSpec {
-    /// True for the `FACE_OUTER_BOUND`.
-    pub(crate) outer: bool,
+    /// What it is to its face.
+    pub(crate) role: BoundRole,
     /// The oriented edge uses, in cycle order.
     pub(crate) uses: Vec<EdgeUse>,
 }
@@ -1570,21 +1576,10 @@ impl<'a> Resolver<'a> {
             );
         }
 
-        let mut loops: Vec<LoopSpec> = bound_specs
-            .iter()
-            .map(|b| LoopSpec {
-                outer: false,
-                uses: b.uses.clone(),
-            })
-            .collect();
         // **Several bounds on a curved face.** Which one is outer is read
         // off how each winds the surface's period ([`curved_bounds`]).
-        // The seamless band has no outer bound to infer: its two rims
-        // are not inside one another, and the re-mint's one loop is
-        // outer by construction.
-        let mut band = false;
         let curved = surface.kind() != geom::SurfaceKind::Plane;
-        let outer = if loops.len() > 1 && curved {
+        let bounds = if bound_specs.len() > 1 && curved {
             // A spline patch whose bounds only a promotion could read, and
             // whose promotion the recognizer could not decide at ε_in, is
             // the recognizer's ambiguity.
@@ -1596,55 +1591,67 @@ impl<'a> Resolver<'a> {
                     margin,
                 });
             }
-            let refused = |what| StepImportError::Topology { id, what };
-            let bounds =
-                curved_bounds(&surface, &loops, edges, self.budget().band()).map_err(refused)?;
-            let stated = |i: usize| bound_specs[i].stated_outer;
-            match bounds {
-                CurvedBounds::Nested => {
-                    self.outer_bound_index(id, &surface, &loops, &bound_specs, edges)?
-                }
-                CurvedBounds::Outer(i) => {
-                    if (0..loops.len()).any(stated) && !stated(i) {
-                        return Err(refused(
-                            "a curved ADVANCED_FACE whose stated FACE_OUTER_BOUND is an \
-                             interior ring, beside a bound that goes round the surface's \
-                             axis: the file contradicts itself",
-                        ));
-                    }
-                    i
-                }
-                CurvedBounds::Band([a, b]) => {
-                    if (0..loops.len()).any(stated) && !stated(a) && !stated(b) {
-                        return Err(refused(
-                            "a seamless periodic band whose stated FACE_OUTER_BOUND is an \
-                             interior ring and neither of its rims: the file contradicts \
-                             itself",
-                        ));
-                    }
-                    band = true;
-                    // The rims lead, in file order, and the rings follow.
-                    let far = loops.remove(b);
-                    let near = loops.remove(a);
-                    loops.splice(0..0, [near, far]);
-                    0
-                }
-            }
+            curved_bounds(&surface, &bound_specs, edges, self.budget().band())
+                .map_err(|what| StepImportError::Topology { id, what })?
         } else {
-            self.outer_bound_index(id, &surface, &loops, &bound_specs, edges)?
+            CurvedBounds::Nested
         };
-        if !band {
-            loops[outer].outer = true;
-            // The outer bound leads (assembly reads `loops[0]` as the
-            // face's outer cycle and the rest as its rings, in order).
-            loops.swap(0, outer);
+        let outer = match bounds {
+            CurvedBounds::Nested => {
+                CurvedBounds::Outer(self.outer_bound_index(id, &surface, &bound_specs, edges)?)
+            }
+            decided => decided,
+        };
+        let role = |i: usize| match outer {
+            CurvedBounds::Outer(at) if i == at => BoundRole::Outer,
+            CurvedBounds::Band(rims) if rims.contains(&i) => BoundRole::Rim,
+            _ => BoundRole::Ring,
+        };
+        // A bound the file states outer is no ring where the bounds' winding
+        // says which is.
+        if !matches!(bounds, CurvedBounds::Nested) {
+            let stated = |ring: bool| {
+                bound_specs
+                    .iter()
+                    .enumerate()
+                    .any(|(i, b)| b.stated_outer && (role(i) == BoundRole::Ring) == ring)
+            };
+            if stated(true) && !stated(false) {
+                let what = match outer {
+                    CurvedBounds::Band(_) => {
+                        "a seamless periodic band whose stated FACE_OUTER_BOUND is an \
+                         interior ring and neither of its rims: the file contradicts itself"
+                    }
+                    _ => {
+                        "a curved ADVANCED_FACE whose stated FACE_OUTER_BOUND is an interior \
+                         ring, beside a bound that goes round the surface's axis: the file \
+                         contradicts itself"
+                    }
+                };
+                return Err(StepImportError::Topology { id, what });
+            }
+        }
+        // The outer bound, or a band's rims, lead (assembly reads
+        // `loops[0]` as the face's outer cycle and the rest as its rings, in
+        // order).
+        let mut loops: Vec<LoopSpec> = bound_specs
+            .into_iter()
+            .enumerate()
+            .map(|(i, b)| LoopSpec {
+                role: role(i),
+                uses: b.uses,
+            })
+            .collect();
+        match outer {
+            CurvedBounds::Band(_) => loops.sort_by_key(|l| l.role == BoundRole::Ring),
+            CurvedBounds::Outer(at) => loops.swap(0, at),
+            CurvedBounds::Nested => {}
         }
         Ok(vec![FaceSpec {
             id,
             record: surface_id,
             sense,
             loops,
-            band,
         }])
     }
 
@@ -1654,7 +1661,6 @@ impl<'a> Resolver<'a> {
         &self,
         id: u64,
         surface: &Surface<f64>,
-        loops: &[LoopSpec],
         bounds: &[BoundSpec],
         edges: &BTreeMap<u64, EdgeSpec>,
     ) -> Result<usize, StepImportError> {
@@ -1667,12 +1673,12 @@ impl<'a> Resolver<'a> {
         // it to be inside of. Stated, because it is a definition and
         // not a measurement. (Several bounds all stated outer on a
         // ONE-bound face is not reachable — the list has one entry.)
-        if loops.len() == 1 {
+        if bounds.len() == 1 {
             return Ok(0);
         }
-        let rings: Vec<Vec<Point3<f64>>> = loops
+        let rings: Vec<Vec<Point3<f64>>> = bounds
             .iter()
-            .map(|lp| ring_samples(&lp.uses, edges))
+            .map(|b| ring_samples(&b.uses, edges))
             .collect::<Result<_, _>>()?;
         let inferred = chart::infer_outer(surface, &rings, self.budget());
         // **Several stated outer bounds** are no statement of which is
@@ -1702,12 +1708,13 @@ impl<'a> Resolver<'a> {
                 what: "an ADVANCED_FACE whose stated FACE_OUTER_BOUND is not the bound \
                        its own geometry makes outer — the file contradicts itself",
             }),
-            // A stated outer bound stands even where the inference
-            // cannot answer: the file said it, and refusing there would
-            // narrow the subset the kernel's own writer emits.
-            (Some(s), Err(_)) => Ok(s),
             (None, Ok(i)) => Ok(i),
-            (None, Err(refusal)) => Err(refusal.refused(id, self.budget())),
+            // A stated outer bound stands where the inference cannot
+            // answer: the file said it, and refusing there would narrow the
+            // subset the kernel's own writer emits. One the geometry
+            // decides against is a contradiction as above.
+            (Some(s), Err(refusal)) if !refusal.decided() => Ok(s),
+            (_, Err(refusal)) => Err(refusal.refused(id, self.budget())),
         }
     }
 
@@ -1824,7 +1831,7 @@ impl<'a> Resolver<'a> {
             record,
             sense,
             loops: vec![LoopSpec {
-                outer: true,
+                role: BoundRole::Outer,
                 uses: vec![
                     EdgeUse {
                         edge: meridian,
@@ -1836,7 +1843,6 @@ impl<'a> Resolver<'a> {
                     },
                 ],
             }],
-            band: false,
         }];
         self.normalizations
             .borrow_mut()
@@ -2353,6 +2359,7 @@ pub(crate) fn ring_samples(
 
 /// What a curved face's several bounds are to one another
 /// ([`curved_bounds`]).
+#[derive(Clone, Copy)]
 enum CurvedBounds {
     /// None is known to go round the surface: the outer one holds the
     /// rest in the chart ([`crate::chart::infer_outer`]), or is the one
@@ -2384,11 +2391,13 @@ enum CurvedBounds {
 /// Any other count bounds no region of the surface, and a bound that
 /// winds a torus's tube has no re-mint: both refuse. A bound that passes
 /// through a pole or an apex, or whose samples are too sparse to unwrap,
-/// reads no winding and is left to [`CurvedBounds::Nested`], which
-/// refuses it unless the file states one outer bound.
+/// reads no winding. Where no other winds it is left to
+/// [`CurvedBounds::Nested`], which refuses it unless the file states one
+/// outer bound; beside one that does, what the two bound is not read, and
+/// the face refuses.
 fn curved_bounds(
     surface: &Surface<f64>,
-    loops: &[LoopSpec],
+    bounds: &[BoundSpec],
     edges: &BTreeMap<u64, EdgeSpec>,
     band: geom_core::Band,
 ) -> Result<CurvedBounds, &'static str> {
@@ -2403,8 +2412,8 @@ fn curved_bounds(
     let mut slits = Vec::new();
     let mut winding = Vec::new();
     let mut unread = false;
-    for (i, lp) in loops.iter().enumerate() {
-        let kept = geom_brep::chart_image::without_reversals(&lp.uses, |a, b| {
+    for (i, bound) in bounds.iter().enumerate() {
+        let kept = geom_brep::chart_image::without_reversals(&bound.uses, |a, b| {
             a.edge == b.edge && a.forward != b.forward
         });
         if kept.is_empty() {
@@ -2437,6 +2446,13 @@ fn curved_bounds(
         {
             Ok(CurvedBounds::Outer(*rim))
         }
+        _ if unread => Err(
+            "a curved ADVANCED_FACE with a bound that goes round the surface's axis \
+                  beside one whose own winding is not read (it passes through a pole or an \
+                  apex, or its samples are too sparse to follow): which part of the \
+                  surface the face covers is not decided. Recourse: state the wall with a \
+                  seam edge",
+        ),
         _ => Err(
             "a curved ADVANCED_FACE whose bounds go round the surface's axis in a \
                   way that bounds no one region: one bound goes round it alone on a \
@@ -2837,7 +2853,10 @@ fn in_box_displacement(one: &Affine3<f64>, other: &Affine3<f64>) -> f64 {
     for corner in 0..8_u8 {
         let at = |bit: u8| if corner & bit == 0 { -e } else { e };
         let p = Point3::new(at(1), at(2), at(4));
-        farthest = farthest.max((one.transform_point(p) - other.transform_point(p)).norm());
+        farthest = geom_core::interval::max_bound(
+            farthest,
+            (one.transform_point(p) - other.transform_point(p)).norm(),
+        );
     }
     farthest
 }

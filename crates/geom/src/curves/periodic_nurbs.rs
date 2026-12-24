@@ -541,7 +541,8 @@ impl<T: Real> PeriodicNurbs3<T> {
     /// that depends on neither the sense nor the parameter: the hull of
     /// its net, or what the net is made of. A bound on the loop's rates or
     /// its length is asked of the loop itself
-    /// ([`Self::length_upper_bound`]), in its own parameter.
+    /// ([`Self::length_upper_bound`]), in its own parameter, and so is a
+    /// foot ([`Self::project`]).
     pub fn whole_loop(&self) -> &NurbsCurve3<T> {
         &self.base
     }
@@ -858,6 +859,16 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     }
 }
 
+impl<T: geom_core::CertifiedBounds> PeriodicNurbs3<T> {
+    /// **`p`'s foot on the loop**, over the turn [`Self::base_span`]: the
+    /// projection onto the base opening, so its parameter is the
+    /// carrier's own, on the loop run back too.
+    #[must_use]
+    pub fn project(&self, p: Point3<T>) -> super::ProjectionRun3<T> {
+        self.base_opening().project(p)
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
@@ -1033,6 +1044,24 @@ mod tests {
         assert_eq!(back, mirrored);
         assert!(r.reversed().same_values(&c, |a, b| a == b));
         assert!(!r.same_values(&c, |a, b| a == b));
+    }
+
+    /// A foot is in the carrier's own parameter in either sense: the loop
+    /// evaluated there is the point, and lies on the view cut about it.
+    #[test]
+    fn a_foot_is_in_the_carriers_own_parameter() {
+        let c = PeriodicNurbs3::interpolate(&loop_points(19)).unwrap();
+        for c in [c.reversed(), c] {
+            let (lo, hi) = c.base_span();
+            for k in 1..20 {
+                let t = lo + (hi - lo) * f64::from(k) / 20.0;
+                let foot = c.project(c.eval(t)).best.unwrap();
+                assert!((foot.t - t).abs() < 1e-9, "{} for {t}", foot.t);
+                assert!(dist(c.eval(foot.t), c.eval(t)) < 1e-12);
+                let view = c.clamped_view((foot.t - 0.1, foot.t + 0.1)).unwrap();
+                assert!(dist(view.eval(foot.t), c.eval(t)) < 1e-12);
+            }
+        }
     }
 
     /// A whole turn on the run-back loop reads wherever it starts: its end
