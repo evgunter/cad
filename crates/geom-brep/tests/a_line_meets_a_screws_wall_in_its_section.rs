@@ -141,11 +141,113 @@ fn found(read: &Result<Vec<PatchCrossing<f64>>, PatchRefusal<f64>>) -> Vec<(f64,
     out
 }
 
+/// **Where the line meets the chart, by Newton's method** from `seeds`: the
+/// line's parameter there and the side that it crosses to, with no part of
+/// the reading's own arithmetic.
+fn solved(
+    line: &geom::Line<f64>,
+    chart: &geom::NurbsSurface<f64>,
+    seeds: impl Iterator<Item = (f64, f64)>,
+) -> Vec<(f64, f64)> {
+    let (o, d) = (line.origin, line.dir.get());
+    let ((u0, u1), (v0, v1)) = (
+        chart.knot_values_u().domain(),
+        chart.knot_values_v().domain(),
+    );
+    seeds
+        .filter_map(|(mut u, mut v)| {
+            for _ in 0..12 {
+                let jet = chart.ders(u, v);
+                let det = d.dot(jet.du.cross(jet.dv));
+                let off = o - jet.point;
+                let (du, dv) = (
+                    d.dot(off.cross(jet.dv)) / det,
+                    d.dot(jet.du.cross(off)) / det,
+                );
+                (u, v) = (u + du, v + dv);
+                if !(u0 <= u && u <= u1 && v0 <= v && v <= v1) {
+                    return None;
+                }
+            }
+            let jet = chart.ders(u, v);
+            let t = (jet.point - o).dot(d);
+            let met = (o + d * t - jet.point).norm() < 1.0e-14;
+            met.then(|| (t, d.dot(jet.du.cross(jet.dv))))
+        })
+        .collect()
+}
+
+/// Every meeting that Newton's method finds is one of the reading's
+/// crossings, on the side that it says, or in a stretch that it did not
+/// read; and every crossing is one of those.
+fn meets_what_newton_does(
+    line: &geom::Line<f64>,
+    span: (f64, f64),
+    surface: &Surface<f64>,
+    band: Band,
+    read: &Result<Vec<PatchCrossing<f64>>, PatchRefusal<f64>>,
+) -> Result<usize, String> {
+    let chart = surface.spline_chart().unwrap();
+    let net = surface.approx().unwrap().screw_net().unwrap();
+    let (crossings, unread) = match read {
+        Ok(found) => (found.as_slice(), [].as_slice()),
+        Err(PatchRefusal::Stretches { found, unread }) => (found.as_slice(), unread.as_slice()),
+        Err(PatchRefusal::Whole(_)) => return Ok(0),
+    };
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let near = net
+        .near_line(
+            (line.origin.map(point), line.dir.get().map(point)),
+            span,
+            band.escalate(),
+        )
+        .unwrap();
+    let ku = chart.knot_values_u().breakpoint_values().unwrap();
+    let kv = chart.knot_values_v().breakpoint_values().unwrap();
+    let across = |(a, b): (f64, f64)| [0.1, 0.5, 0.9].map(|x| a + (b - a) * x);
+    let seeds = near.iter().flat_map(|&(i, j)| {
+        let vs = across((kv[j], kv[j + 1]));
+        across((ku[i], ku[i + 1]))
+            .into_iter()
+            .flat_map(move |u| vs.into_iter().map(move |v| (u, v)))
+    });
+    let mids = crossings
+        .iter()
+        .map(|c| (0.5 * (c.rect[0] + c.rect[1]), 0.5 * (c.rect[2] + c.rect[3])));
+    let solved = solved(line, chart, seeds.chain(mids));
+    let gap = 2.0 * band.escalate();
+    let at = |t: f64, c: &PatchCrossing<f64>| {
+        let (lo, hi) = c.advance.ends();
+        lo - gap <= t && t <= hi + gap
+    };
+    let says = |side: f64, c: &PatchCrossing<f64>| {
+        (side > 0.0) == (c.incidence == geom_core::Sign::Positive)
+    };
+    for &(t, side) in &solved {
+        let inside = span.0 + gap < t && t < span.1 - gap;
+        let held = crossings.iter().any(|c| at(t, c) && says(side, c))
+            || unread
+                .iter()
+                .any(|s| s.window.0 - gap <= t && t <= s.window.1 + gap);
+        if inside && !held {
+            return Err(format!("the meeting at {t:e} is not read"));
+        }
+    }
+    for c in crossings {
+        if !solved.iter().any(|&(t, side)| at(t, c) && says(side, c)) {
+            return Err(format!("nothing is met at {c:?}"));
+        }
+    }
+    Ok(solved.len())
+}
+
 /// *Red where* the section drops a part that the line crosses or runs
-/// beside, or a part's own cell is not the chart's.
+/// beside, a part's own cell is not the chart's, or a region is taken for
+/// one-to-one that is not.
 #[test]
 fn the_section_reads_what_the_walk_of_every_turn_does() {
     let mut rng = fuzz::start("a line against a screw's wall");
+    let mut met = 0;
     let (mut crossed, mut whole, mut near) = (0, Measure::default(), Measure::default());
     for _ in 0..fuzz::scaled(24) {
         let turns = rng.range(0.4, 5.0);
@@ -172,6 +274,8 @@ fn the_section_reads_what_the_walk_of_every_turn_does() {
                 (Err(PatchRefusal::Whole(_)), _) => continue,
                 _ => panic!("{}", what()),
             }
+            met += meets_what_newton_does(&line, span, &surface, band, &own)
+                .unwrap_or_else(|e| panic!("{e}: {}", what()));
             let (a, b) = (found(&every), found(&own));
             crossed += a.len();
             assert!(
@@ -184,18 +288,21 @@ fn the_section_reads_what_the_walk_of_every_turn_does() {
             );
         }
     }
-    assert!(crossed > 0, "no line crossed a wall");
+    assert!(crossed > 0 && met > 0, "no line crossed a wall");
     eprintln!("{crossed} crossings; {whole:?} whole, {near:?} by the section");
 }
 
-/// A line that runs along a flank within the band of it for a while is read
-/// in a few regions and not in thousands: the wall's two directions meet at
-/// about the angle that it climbs at, so regions are told clear of the line
-/// by their own planes through it, and one-to-one by their partials turning
-/// together. *Red where* either test goes.
+/// Lines from inside a rod out through its thread, at the coarsest
+/// tolerance that a body is built at: the wall's two directions meet at
+/// about the angle that it climbs at, so a region is shown one-to-one while
+/// it is still wider than the band only by its partials turning together,
+/// and one beside the line is told clear of it early only by its own planes
+/// through the line. *Red where* either test goes: without the first no
+/// crossing is found, and without the second three times the regions are
+/// read.
 #[test]
-fn a_line_along_a_flank_is_read_in_few_regions() {
-    let mut rng = fuzz::pinned("a line along a flank", 7);
+fn a_line_out_through_a_thread_is_read_in_few_regions() {
+    let mut rng = fuzz::pinned("a line out through a thread", 5);
     let frame = Frame::new(
         Point3::origin(),
         Vec3::new(1.0, 0.0, 0.0),
@@ -209,27 +316,34 @@ fn a_line_along_a_flank_is_read_in_few_regions() {
         frame.at_local((3.0e-3, 0.0, 1.25e-4)),
         frame.at_local((2.458_734_123e-3, 0.0, 4.375e-4)),
     );
-    let (surface, _) = walled(
-        screw,
-        Curve3::line(a, UnitVec3::squared(b - a)),
-        (0.0, (b - a).norm()),
-        40.0,
-    );
-    let chart = surface.spline_chart().unwrap();
-    let (_, end) = chart.knot_values_v().domain();
+    let flank = Curve3::line(a, UnitVec3::squared(b - a));
+    let (surface, _) = walled(screw, flank, (0.0, (b - a).norm()), 40.0);
     let band = Band::linear_at(Tol::witness(), 1.0e-6).unwrap();
-    let mut most = 0;
+    let (mut crossed, mut cost) = (0, Measure::default());
     for _ in 0..12 {
-        let jet = chart.ders(rng.range(0.2, 0.8), rng.range(0.1, 0.9) * end);
+        let (lean, turn) = (
+            10.0_f64.to_radians(),
+            rng.range(0.0, core::f64::consts::TAU),
+        );
         let line = geom::Line {
-            origin: jet.point,
-            dir: UnitVec3::squared(jet.dv.normalize() + any_way(&mut rng) * 0.02),
+            origin: Point3::new(
+                rng.range(0.0, 0.02),
+                rng.range(-1.0e-3, 1.0e-3),
+                rng.range(-1.0e-3, 1.0e-3),
+            ),
+            dir: UnitVec3::squared(Vec3::new(
+                lean.cos(),
+                lean.sin() * turn.cos(),
+                lean.sin() * turn.sin(),
+            )),
         };
-        let mut cost = Measure::default();
-        let _ = read_on_measured(&line, (-0.05, 0.05), &surface, band, &mut cost);
-        most = most.max(cost.visits);
+        let read = read_on_measured(&line, (0.0, 0.1), &surface, band, &mut cost);
+        meets_what_newton_does(&line, (0.0, 0.1), &surface, band, &read)
+            .unwrap_or_else(|e| panic!("{e}: {line:?}"));
+        crossed += found(&read).len();
     }
-    assert!(most <= 1500, "{most} regions");
+    assert!(crossed >= 30, "{crossed} crossings");
+    assert!(cost.visits <= 600, "{cost:?}");
 }
 
 /// *Red where* a wall read whole does not say so.

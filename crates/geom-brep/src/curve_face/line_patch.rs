@@ -665,9 +665,16 @@ impl<T: Decide> Walk<T> {
                 .map(|p| (p[i] - mean[i]) * (p[j] - mean[j]))
                 .sum()
         };
-        let along = 0.5 * (2.0 * spread(0, 1)).atan2(spread(0, 0) - spread(1, 1));
-        let own = along.is_finite().then(|| {
-            let (s, c) = T::from_place(along).sin_cos();
+        // Twice the angle that they spread most along is that of
+        // `(x, y)`, and half an angle's direction is the sum of its own
+        // and the axis', taken off the axis that it is nearer.
+        let (x, y) = (spread(0, 0) - spread(1, 1), 2.0 * spread(0, 1));
+        let r = (x * x + y * y).sqrt();
+        let (c, s) = if x >= 0.0 { (r + x, y) } else { (y, r - x) };
+        let own = (r > 0.0 && r.is_finite()).then(|| {
+            let (c, s) = (T::from_place(c), T::from_place(s));
+            let size = (c.powi(2) + s.powi(2)).sqrt();
+            let (c, s) = (c / size, s / size);
             [n2 * c - n1 * s, n1 * c + n2 * s]
         });
         own.into_iter().flatten()
