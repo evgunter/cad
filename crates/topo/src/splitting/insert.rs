@@ -151,11 +151,18 @@ fn section_chords<T: Decide>(
             let StarFace::Tangent(face) = star.sectors[c].at else {
                 unreachable!("a cut sector at a cone's apex at {vertex:?} has its apex germ")
             };
-            let line = crate::star::germ_line(face.vec(), normal, above, star.span(c), band)
-                .map_err(|fault| match fault {
-                    GermLineFault::Coplanar => unordered(SectionGermFault::NoLine),
-                    GermLineFault::Undecided(diag) => escalated(SectionGermReading::Line, diag),
-                })?;
+            let line = crate::star::germ_line(
+                crate::star::StarCutRead::Line,
+                face.vec(),
+                normal,
+                above,
+                star.span(c),
+                band,
+            )
+            .map_err(|fault| match fault {
+                GermLineFault::Coplanar => unordered(SectionGermFault::NoLine),
+                GermLineFault::Undecided(why) => escalated(SectionGermReading::Line, why.erased()),
+            })?;
             Ok((line, arm, None))
         })
         .collect::<Result<Vec<_>, _>>()?;
