@@ -557,14 +557,15 @@ fn walls_that_cross_near_a_creases_end_are_never_parted_over_the_crossing() {
 
 /// **The rate is read along the whole stretch**: walls that open the right
 /// way at the crease's end and at the stretch's middle, and the wrong way
-/// past `y = 0.08`, parted over a stretch along which the opening only grows
-/// (`y ≤ 0.04`) and not over one that holds the turn. Red if the rate is
-/// read at the end or at the middle alone, or off the middle of the stretch
-/// and not its end.
+/// past `y = 0.04`. The rate off `ψ` is `10y² − 0.4y`, whose own rate along
+/// the edge is read over the whole stretch, so the stretch is parted while
+/// that keeps its sign (`y < 0.02`), and not over one that holds the turn.
+/// Red if the rate is read at the end or at the middle alone, or off the
+/// middle of the stretch and not its end.
 #[test]
 fn a_rate_against_the_bend_at_the_far_end_alone_is_not_parted() {
     let b = with(opening(0.8), (1, 2), 10.0);
-    for (far, want) in [(0.03, true), (0.1, false)] {
+    for (far, want) in [(0.015, true), (0.1, false)] {
         assert_eq!(
             read_closed(&bent(1.0), &b, 0.02, far),
             [want; 2],
