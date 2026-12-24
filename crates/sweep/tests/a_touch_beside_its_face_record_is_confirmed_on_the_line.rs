@@ -612,8 +612,8 @@ fn a_cut_across_a_touch_records_the_ends_it_makes() {
 /// Mutants: an edge that meets the line at its ends alone left to the
 /// surface's reading, red: the splits refuse `Unread`. An edge's minted
 /// vertices read off the pieces' own keys, not the edges that a join made
-/// of them, red: one side of the split through the end holds nothing
-/// there.
+/// of them, red: the split along the ruling refuses `Stale`. With the
+/// rod, one side of the split through the end then holds nothing there.
 #[test]
 fn a_cut_through_a_touchs_end_keeps_it_or_refuses() {
     let c = core::f64::consts::FRAC_1_SQRT_2;

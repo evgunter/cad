@@ -13029,7 +13029,13 @@ mod join_row_rows {
             connected.completed.iter().map(|p| p.a_face).collect(),
             connected.completed.iter().map(|p| p.b_face).collect(),
         ];
-        let ledger = super::ledger(&red, &decls, ([&scaffold[0], &scaffold[1]], [&a, &b])).unwrap();
+        let ledger = super::ledger(
+            &red,
+            &decls,
+            ([&scaffold[0], &scaffold[1]], [&a, &b]),
+            band(),
+        )
+        .unwrap();
         let views = [&KeyView::Direct, &KeyView::Absent];
         let desc = super::Descendants::default();
         let (mut chords, mut read) = (0, 0);
