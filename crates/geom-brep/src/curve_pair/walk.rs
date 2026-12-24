@@ -1230,6 +1230,7 @@ fn return_in<T: geom::StoresFoot>(
 /// cut's point ([`returns`]), as whether it answered and the verdicts its
 /// question recorded, in order.
 #[cfg(test)]
+#[allow(clippy::panic)]
 pub(super) fn return_records<T: geom::StoresFoot>(
     carrier: &Curve3<T>,
     (cut, stop): (T, T),
