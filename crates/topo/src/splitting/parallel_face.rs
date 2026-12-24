@@ -28,9 +28,13 @@
 
 use std::sync::Arc;
 
+use geom::Line;
+use geom::cover::Around;
 use geom_brep::claim::{All, AllOnSideOrZero, AllRefused, AllZero, OnSideRefused, SomeNonzero};
 use geom_brep::{OutwardNormal, ParallelSense, Reach};
-use geom_core::{Band, Decide, Indeterminate, Lever, MarginDiag, NonzeroSign, Real, Vec3};
+use geom_core::{
+    Band, Decide, Indeterminate, Lever, MarginDiag, NonzeroSign, Point3, Real, UnitVec3, Vec3,
+};
 use slotmap::SecondaryMap;
 
 use super::{PlaneSide, SplitPlane};
@@ -285,6 +289,31 @@ impl<T: Real> SectorReach<T> {
     pub(super) fn region(&self) -> &Reach<T> {
         &self.claimed.region
     }
+
+    /// **How far the face reaches from the line through `at` along
+    /// `ruling`, and how far from `at` along it**, each the farthest any
+    /// of its cover's points stands: the levers of
+    /// a Zero acted on over the face.
+    pub(super) fn across_and_along(
+        &self,
+        at: Point3<T>,
+        ruling: UnitVec3<T>,
+    ) -> (Lever<T>, Lever<T>) {
+        let Some(region) = self.region().region() else {
+            unreachable!("a face's region holds its cover");
+        };
+        let line = Line {
+            origin: at,
+            dir: ruling,
+        };
+        let (_, across) = region.held().range_about(&Around::Line(line));
+        let (lo, hi) = geom_brep::extent::cover_range_from(region.held(), at, ruling.get());
+        let along = lo.abs().max(hi.abs());
+        (
+            Lever::of_consumed_extent(across),
+            Lever::of_consumed_extent(along),
+        )
+    }
 }
 
 impl<T: Decide> SectorReach<T> {
@@ -378,7 +407,7 @@ pub struct ParallelFace<T: Real> {
     claim: AllZero<T>,
     normal: OutwardNormal<T>,
     arm: Lever<T>,
-    plane_normal: geom_core::UnitVec3<T>,
+    plane_normal: UnitVec3<T>,
 }
 
 impl<T: Decide> ParallelFace<T> {

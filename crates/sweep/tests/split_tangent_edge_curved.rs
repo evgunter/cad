@@ -170,7 +170,7 @@ enum Contact {
 
 /// A concave graze has material on both sides of the plane, and the
 /// hole's piece would meet the cut face tangentially along the contact:
-/// a knife edge the split, having no declaration channel, cannot make.
+/// a knife edge, which the split does not build yet.
 /// The reduction reads it where it finds the wall tangent and refuses
 /// it there ([`SplitError::knife_edge`]), naming the wall and the
 /// contact. An answer here is wrong whatever its volumes, and it need

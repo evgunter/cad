@@ -184,8 +184,8 @@ pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
 ) -> Option<Point3<T>> {
     let at = body.resolve_vertex_point(apex, Proven);
     let level = across.dot(at - Point3::origin());
-    let far = T::from_f64(f64::MAX);
-    let mut nearest = far;
+    // The nearest place found so far.
+    let mut nearest: Option<T> = None;
     for member in body.proven_face(face).boundary() {
         // loop-discard: audited — a lone vertex bounds no stretch of the ruling, since the face
         // goes on past it; a candidate on it is on the boundary, and the placement door below,
@@ -206,19 +206,19 @@ pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
             let meets = match (near, along) {
                 (Some(near), Some((lo, hi))) => {
                     let gap = (lo - level).max(level - hi);
-                    let clear = gap.structure_bracket().is_some_and(|(lo, _)| lo > 0.0);
-                    if clear { far } else { near }
+                    if gap.structure_bracket().is_some_and(|(lo, _)| lo > 0.0) {
+                        continue;
+                    }
+                    near
                 }
                 // A piece nothing covers may be anywhere.
                 _ => T::zero(),
             };
-            nearest = nearest.min(meets);
+            nearest = Some(nearest.map_or(meets, |n| n.min(meets)));
         }
     }
-    let read = nearest
-        .structure_bracket()
-        .is_some_and(|(lo, hi)| lo > 0.0 && hi < f64::MAX);
-    if !read {
+    let nearest = nearest?;
+    if nearest.structure_bracket().is_none_or(|(lo, _)| lo <= 0.0) {
         return None;
     }
     let candidate = at + ruling * (nearest * T::from_f64(0.5));

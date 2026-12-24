@@ -6,60 +6,57 @@
 //! ([`geom_brep::classify_dihedral`]), taken across the edge the cut
 //! leaves, which does not exist yet: at a vertex with a tangent plane,
 //! along the line the two planes meet in; at a cone's apex, along a
-//! ruling on the plane.
+//! ruling on the plane. Only a cylinder or a cone with its material
+//! outside is asked: the one kind of face the split cuts that bends away
+//! from its material.
 //!
-//! # Which faces ask
+//! # A lean along the ruling, and one across it
 //!
-//! Only a cylinder or a cone with its material outside, the one kind of
-//! face the split cuts that bends away from its material. A plane's
-//! wedge with the cut is a corner wherever the plane is not in it, and a
-//! convex wall the plane touches keeps all its material on one side.
+//! The face's normal is constant along a ruling and turns across it. So a
+//! lean along the ruling opens over the ruling's length, and one across
+//! it over the run across, no farther than the radius, past which an
+//! angle at the vertex says nothing. The two are read apart, each over its
+//! own run: one lever for both would measure a lean along a long narrow
+//! bore over the bore's radius.
 //!
-//! # Where there is an edge to read
+//! # What is asked, in order
 //!
-//! A cut leaves an edge in a sector where the sector's two bounds are read
-//! on different sides of the plane, or where one of them lies on it. Where
-//! both are read off it on one side, the plane leaves the face there: a
-//! plane that leans off a hole's wall into the material touches the wall
-//! at the vertex and leaves no edge on it, however thin the material
-//! between them, and tier 3 then has none to read. A plane tangent to the
-//! face is asked first, since between two bounds read off it on one side
-//! the face can still touch it, along a ruling.
+//! 1. A plane that leans along the ruling past the band at a point known
+//!    on the face leaves no knife edge (`Cut::leans_along`).
+//! 2. A plane that parts from the face by neither lean, over the farthest
+//!    the face reaches either way, is tangent to it: a knife edge
+//!    (`Cut::parts_from_above`). A tangency is acted on, so it is read
+//!    from above. It is asked before the next, since a plane can touch the
+//!    face along a ruling between two bounds that both leave it one way.
+//! 3. Between two bounds read off the plane on one side, the plane leaves
+//!    the face at the vertex, and no edge is there to read.
+//! 4. Otherwise the wedge has to read a corner, from below, over the
+//!    points known on it (`Cut::corner_on`). The wedge's part of the face
+//!    is what stands on its side of the plane. It is the plane that parts
+//!    the points, and not the line the edge leaves the vertex along: under
+//!    a slanted rim all of a hole's wall can stand past that line on one
+//!    side.
 //!
-//! # Which side, and how far
+//! The thin wedge stands on one side of the plane only, the side the
+//! face's outward normal points to. Which side that is is asked last, and
+//! only where the wedge is not a corner on both: a plane square to the
+//! face has no thin side, and both its wedges are corners.
 //!
-//! Where the plane leans across the face, the thin wedge stands on one
-//! side of it only: the side the face's outward normal points to, where
-//! the plane goes under the face, into its material. On the other the
-//! plane is out in the open, and the wedge is the rest of the straight
-//! angle. The wedge's part of the face is the part on that side of the
-//! plane, so a sector with no bound there leaves no such wedge, and the
-//! face's run is read over the points known on it there (`Cut::corner_from_below`).
+//! Where the wedge is neither, it refuses in band; where no point is
+//! known to read it at, it is unread ([`SectorReading::KnifeEdgeUnread`]).
 //!
-//! It is the plane that parts the points, and not the line the edge
-//! leaves the vertex along. A hole's wall under a slanted rim has all of
-//! itself past that line on one side, where the rim is tangent to it, and
-//! the wedge is what stands between the rim and the cut, which both turn
-//! off the line the same way.
-//!
-//! A tangency is acted on, so it is read from above, over the farthest
-//! the face stands from the vertex; that bounds the run on either side,
-//! so no side is asked where the plane does not lean. A corner is read
-//! from below, over the points known on the face on the wedge's side.
-//! Between the two it is undecided and refuses in band; where no point is
-//! known to read the run at, it is unread
-//! ([`SectorReading::KnifeEdgeUnread`]).
-//!
-//! At an apex the normal is constant along the ruling and the cone's
-//! radius grows along it, so the reading from above is made at the
-//! face's reach and the reading from below at a point known on the
-//! ruling: the far end of an edge that runs along it, or, on a ruling the
-//! cut makes, a point decided to lie in the face
-//! ([`crate::face_reach::inside_on_ruling`]).
+//! At an apex the reading from above is made at the face's reach along
+//! the ruling, where the cone's radius is widest, and the reading from
+//! below at a point known on the ruling: the far end of an edge that runs
+//! along it, or, on a ruling the cut makes, a point decided to lie in the
+//! face ([`crate::face_reach::inside_on_ruling`]).
 
 use geom_brep::{Dihedral, OutwardNormal, ReachBounds};
-use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn, straddle};
-use geom_core::{Band, Decided, Indeterminate, Lever, Margin, Point3, Sign, UnitVec3};
+use geom_core::k_stats::{
+    AttemptEnd, Ended, Magnitude, decide_magnitude, decide_magnitude_reported, read_in_turn,
+    straddle,
+};
+use geom_core::{Band, Decided, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, UnitVec3};
 
 use super::parallel_face::SectorReach;
 use super::{PlaneSide, SectorReading, SplitPlane};
@@ -73,6 +70,14 @@ const SIDE: &str = "split_knife_edge_side";
 
 /// The row a point known on the face is read on the thin wedge's side on.
 const POINT: &str = "split_knife_edge_point";
+
+/// The row the plane's lean along a ruling is read on, over the ruling's
+/// length on the face.
+const LEAN_ALONG: &str = "split_knife_edge_lean_along";
+
+/// The row the plane's lean along a ruling is read on over the points
+/// known on the face.
+const LEAN_KNOWN: &str = "split_knife_edge_lean_known";
 
 /// The row the wedge is read a corner on, over the points known on its side
 /// in turn.
@@ -121,7 +126,7 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
     let vertex = body.resolve_vertex_point(star.vertex, Proven);
     match reach.at() {
         &StarFace::Tangent(normal) => cut.leaves_a_knife_along(
-            normal,
+            (normal, ruling_through(wall, normal)),
             || UnitVec3::squared(plane.normal.get().cross(normal.vec())),
             vertex,
             Some(vertex),
@@ -141,16 +146,29 @@ pub(super) fn knife_edge<T: geom_brep::ScalarLanes>(
                     let on = (ruling.get(), across);
                     crate::face_reach::inside_on_ruling(body, face, star.vertex, on, band)
                 };
-                // A ruling's own refusal
-                // stands whatever the other ruling reads: each is an edge
-                // the cut would leave.
-                if cut.leaves_a_knife_along(normal, || ruling, far, known)? {
+                // Each ruling is an edge the cut would leave, so what one
+                // refuses stands whatever the other reads.
+                if cut.leaves_a_knife_along((normal, ruling), || ruling, far, known)? {
                     return Ok(true);
                 }
             }
             Ok(false)
         }
     }
+}
+
+/// The ruling of `wall`, a cylinder or a cone, through a point where its
+/// outward normal is `normal`: the ruling lies in the plane of the axis
+/// and the normal, square to the normal.
+fn ruling_through<T: geom_brep::ScalarLanes>(
+    wall: &geom::Surface<T>,
+    normal: OutwardNormal<T>,
+) -> UnitVec3<T> {
+    let (geom::Surface::Cylinder { frame, .. } | geom::Surface::Cone { frame, .. }) = wall else {
+        unreachable!("only a cylinder's or a cone's face is asked for a knife edge");
+    };
+    let (axis, n) = (frame.axis(), normal.vec());
+    UnitVec3::squared(axis - n * axis.dot(n))
 }
 
 /// The split plane at one sector's face.
@@ -165,44 +183,115 @@ struct Cut<'a, T: geom_core::Real> {
 }
 
 impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
-    /// Whether the wedge along the edge the cut would leave is a
-    /// tangency: read from above at `far`, and from below at `known`, a
-    /// point of the face on that edge, where the face's outward normal is
-    /// `normal` at both. `along` is the edge's direction, asked only once
-    /// the plane is read to lean across the face.
+    /// Whether the wedge along the edge the cut would leave is a tangency
+    /// (module docs, "What is asked"): read from above at `far`, and from
+    /// below at `known`, a point of the face on that edge. The face's
+    /// outward normal is `normal` at both, and `ruling` the face's through
+    /// them; `along` is the edge's direction, asked only once the plane is
+    /// not read tangent.
     fn leaves_a_knife_along(
         &self,
-        normal: OutwardNormal<T>,
+        (normal, ruling): (OutwardNormal<T>, UnitVec3<T>),
         along: impl FnOnce() -> UnitVec3<T>,
         far: Point3<T>,
         known: Option<Point3<T>>,
     ) -> Result<bool, SectorReading> {
-        let above = self.dihedral(far, self.reach.above());
-        if matches!(above, Ok((Dihedral::Tangent(_), _))) {
+        if let Some(at) = known
+            && self.leans_along(ruling, at)
+        {
+            return Ok(false);
+        }
+        let above = self.parts_from_above(far, ruling);
+        if matches!(above, Ok(None)) {
             return Ok(true);
         }
         let [(_, first), (_, second)] = self.sector;
         if first == second && first != PlaneSide::On {
             return Ok(false);
         }
-        let (_, above) = above.map_err(SectorReading::Escalated)?;
-        // The plane's normal on the side it goes under the face.
-        let up = self.plane.normal.turned_toward(normal.vec());
-        let facing = Margin::levered(up.get().dot(self.plane.normal.get()), self.reach.above());
-        let thin = match self.side(facing)? {
-            Sign::Negative => PlaneSide::Below,
-            Sign::Zero | Sign::Positive => PlaneSide::Above,
-        };
-        if !self.extends_to(thin, up, normal)? {
-            return Ok(false);
+        let edge = known.map(|at| (at, along()));
+        for side in [PlaneSide::Above, PlaneSide::Below] {
+            let Err(reading) = self.corner_on(side, normal, edge, above) else {
+                continue;
+            };
+            // The thin wedge is on the side the face's outward normal
+            // points to.
+            let facing = self.plane.normal.get().dot(normal.vec());
+            let thin = self.side(Margin::levered(facing, self.reach.above()))?;
+            if PlaneSide::of_sign(thin) != side.opposite() {
+                return Err(reading);
+            }
         }
-        let at = known.ok_or(SectorReading::KnifeEdgeUnread)?;
-        self.corner_from_below(up, at, along())
-            .map_err(|kept| match kept {
-                None => SectorReading::KnifeEdgeUnread,
-                Some(Kept::InBand(diag)) => SectorReading::Escalated(diag),
-                Some(Kept::Tangent(below)) => {
+        Ok(false)
+    }
+
+    /// **Whether the plane parts from the face, read from above**: `None`
+    /// where it is tangent, else the margin it parts on. The lean along
+    /// the ruling through `p` is read over the farthest the face reaches
+    /// along it, and the dihedral, whose lever folds in the radius, over
+    /// the farthest the face reaches across it.
+    fn parts_from_above(
+        &self,
+        p: Point3<T>,
+        ruling: UnitVec3<T>,
+    ) -> Result<Option<MarginDiag>, Indeterminate> {
+        let (across, along) = self.reach.across_and_along(p, ruling);
+        let lean = self.plane.normal.get().dot(ruling.get()).abs();
+        let along = decide_magnitude_reported(LEAN_ALONG, Margin::levered(lean, along), self.band);
+        if let Ok((Magnitude::Positive, margin)) = along {
+            return Ok(Some(margin));
+        }
+        match (self.dihedral(p, across)?, along?) {
+            ((Dihedral::Corner(_), margin), _) => Ok(Some(margin)),
+            ((Dihedral::Tangent(_), _), _) => Ok(None),
+        }
+    }
+
+    /// **Whether the plane leans along the ruling through `at`, read from
+    /// below**: past the band out at a point known on the face. The lean is
+    /// one number all along the ruling, so a point on either side of the
+    /// plane shows it.
+    fn leans_along(&self, ruling: UnitVec3<T>, at: Point3<T>) -> bool {
+        let lean = self.plane.normal.get().dot(ruling.get());
+        let run = |p: &geom_brep::KnownPoint<T>| (p.point() - at).dot(ruling.get()).abs();
+        let known = self.reach.region().known().iter().map(run);
+        let far = Lever::of_consumed_extent(known.fold(T::zero(), T::max));
+        let lean = decide_magnitude(LEAN_KNOWN, Margin::levered(lean.abs(), far), self.band);
+        matches!(lean, Ok(Magnitude::Positive))
+    }
+
+    /// **The wedge on `side` of the plane, a corner or none there**: none
+    /// where the sector does not extend to that side, and otherwise read
+    /// from below at `edge`, a point known on the edge the cut would
+    /// leave and that edge's direction.
+    ///
+    /// # Errors
+    ///
+    /// What the split refuses with where `side` holds the thin wedge.
+    fn corner_on(
+        &self,
+        side: PlaneSide,
+        normal: OutwardNormal<T>,
+        edge: Option<(Point3<T>, UnitVec3<T>)>,
+        above: Result<Option<MarginDiag>, Indeterminate>,
+    ) -> Result<(), SectorReading> {
+        let up = match side {
+            PlaneSide::Below => self.plane.normal.reversed(),
+            PlaneSide::Above | PlaneSide::On => self.plane.normal,
+        };
+        if !self.extends_to(side, up, normal)? {
+            return Ok(());
+        }
+        let edge = edge.ok_or(SectorReading::KnifeEdgeUnread)?;
+        self.corner_from_below(up, edge)
+            .map_err(|kept| match (kept, above) {
+                (None, _) => SectorReading::KnifeEdgeUnread,
+                (Some(Kept::InBand(diag)), _) | (_, Err(diag)) => SectorReading::Escalated(diag),
+                (Some(Kept::Tangent(below)), Ok(above)) => {
                     let read = |sign, margin| Decided { sign, margin };
+                    let Some(above) = above else {
+                        unreachable!("a tangency from above is acted on before a side is read")
+                    };
                     SectorReading::Escalated(straddle(
                         STRADDLE,
                         read(Sign::Zero, below),
@@ -210,8 +299,7 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
                         self.band,
                     ))
                 }
-            })?;
-        Ok(false)
+            })
     }
 
     /// **The wedge at `at`, read a corner from below** over the run of the
@@ -232,8 +320,7 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
     fn corner_from_below(
         &self,
         up: UnitVec3<T>,
-        at: Point3<T>,
-        along: UnitVec3<T>,
+        (at, along): (Point3<T>, UnitVec3<T>),
     ) -> Result<(), Option<Kept>> {
         let runs = self.reach.region().known_runs_from_line(at, along);
         let in_band = |diag: Indeterminate| Ended {
@@ -303,7 +390,7 @@ impl<T: geom_brep::ScalarLanes> Cut<'_, T> {
         &self,
         p: Point3<T>,
         run: Lever<T>,
-    ) -> Result<(Dihedral<T>, geom_core::MarginDiag), Indeterminate> {
+    ) -> Result<(Dihedral<T>, MarginDiag), Indeterminate> {
         let run = ReachBounds::exact(run);
         geom_brep::classify_dihedral_reported(&self.surface, self.wall, p, run, self.band)
             .map_err(|escalation| escalation.diag())
@@ -315,5 +402,5 @@ enum Kept {
     /// Its side of the plane, or the wedge over its run, is in band.
     InBand(Indeterminate),
     /// The wedge over its run is a tangency, on this margin.
-    Tangent(geom_core::MarginDiag),
+    Tangent(MarginDiag),
 }

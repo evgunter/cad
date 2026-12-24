@@ -393,8 +393,8 @@ fn neighbours_side<T: Decide>(
                 OffSide::Unproved(margin) => SectorReading::SideOfFaceUnproved { margin },
             })
         });
-        // Every face beside the entry has to
-        // be on its neighbours' side, so the first that is not refuses.
+        // Every face beside the entry has to be on its neighbours' side, so
+        // the first that is not refuses.
         claim?;
         let across = (0..n)
             .filter(|&j| star.sectors[j].face == face)
