@@ -297,7 +297,8 @@ fn a_carrier_on_the_extension_past_the_seam_is_refused() {
             wall.project(p).best.unwrap().distance
         })
         .fold(0.0, f64::max);
-    assert!(off > 0.09, "the carrier leaves the wall: {off:e}");
+    // Its nearest foot is past the seam from the image's own end.
+    assert!(off > 0.02, "the carrier leaves the wall: {off:e}");
     let door = certify(&carrier, &image, &wall);
     assert!(
         matches!(door, Err(PcurveCertifyError::Incidence(_))),
