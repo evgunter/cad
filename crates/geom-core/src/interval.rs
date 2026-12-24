@@ -727,6 +727,9 @@ impl Real for Interval {
     /// - so `|R − (M − ½·M·G)|ᵢⱼ ≤ ρᵢⱼ = (3/8)/(1 − η)·aᵢ·cⱼ`, with
     ///   `aᵢ = Σₗ |Mᵢₗ|·rₗ`.
     ///
+    /// (`geom-brep`'s `ssi::compensated::rotation` reads the same bound in
+    /// double-double arithmetic.)
+    ///
     /// Each entry is answered `(M − ½·M·G)ᵢⱼ ± ρᵢⱼ`, all of it in this
     /// outward rounded arithmetic, so it encloses `Rᵢⱼ`. For a rounded
     /// rigid frame `aᵢ` and `cⱼ` are each a few `u`, so `ρᵢⱼ` is of order

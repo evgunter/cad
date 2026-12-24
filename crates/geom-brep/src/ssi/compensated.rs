@@ -68,6 +68,13 @@ impl ErrorBounded {
         Self::checked(Dd::of(mid), if err > 0.0 { up(err) } else { err })
     }
 
+    /// The value the bound is about, exactly.
+    #[cfg(test)]
+    pub(in crate::ssi) fn middle(self) -> geom_core::exact::Dyadic {
+        use geom_core::test_support::exact;
+        exact(self.value.hi()).plus(&exact(self.value.lo()))
+    }
+
     /// `a − b`, exactly.
     pub(crate) fn difference(a: f64, b: f64) -> Self {
         Self::checked(Dd::difference(a, b), 0.0)
@@ -236,7 +243,8 @@ pub(crate) fn dot(a: &[ErrorBounded; 3], b: &[ErrorBounded; 3]) -> ErrorBounded 
 /// polar factor `M(MᵀM)^(−1/2)` of the stored columns `m`, which
 /// [`geom_core::Real::enclose_rotation`] encloses in intervals. It is
 /// `M − ½·M·G` to within `(3/8)/(1 − η)·aᵣ·sⱼ` at row `r` of column `j`
-/// (that door's bound), with `G = MᵀM − I`, `η` its norm, `sⱼ` its row
+/// (that door's bound, derived in its implementation for
+/// [`Interval`]), with `G = MᵀM − I`, `η` its norm, `sⱼ` its row
 /// sums and `aᵣ = Σₗ |Mᵣₗ|·sₗ`. `None` for columns that are not a frame's
 /// to rounding (`η` past 2⁻²⁰), which the intervals alone then read.
 pub(crate) fn rotation(m: &[[f64; 3]; 3]) -> Option<[[ErrorBounded; 3]; 3]> {

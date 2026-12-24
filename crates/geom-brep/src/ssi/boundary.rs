@@ -1723,6 +1723,30 @@ mod tests {
         assert!(coarse > 0, "FIXTURE: a first point stands past ε");
     }
 
+    /// **A crossing is placed inside its bracket**: on the side above, whose
+    /// crossing is near 0.16, a start whose bracket ends short of the
+    /// crossing stays where it is, and one whose bracket holds it moves onto
+    /// it. Red against a step taken past the bracket.
+    #[test]
+    fn a_crossing_is_placed_inside_its_bracket() {
+        let (wall, ball) = crate::ssi::enclose::tests::nearly_osculating();
+        let form = ImplicitForm::of(&ball).expect("a sphere has a form");
+        let curve = super::side_row(&wall, super::SIDES[0]).expect("the side's row");
+        let place = |bracket, t| {
+            crate::ssi::section::place_implicit_root(
+                (&wall, &curve),
+                &form,
+                bracket,
+                &|t: f64| (0.0, t),
+                t,
+            )
+        };
+        let start = 0.15;
+        let root = place((0.1, 0.25), start);
+        assert!((0.155..0.165).contains(&root), "FIXTURE: {root}");
+        assert_eq!(place((0.1, 0.152), start), start);
+    }
+
     /// **A plane's partial reads one derivative box per reading** (the
     /// work, counted where the wall's derivative box is read): over a
     /// whole plane × NURBS reading that runs the boundary pass, the

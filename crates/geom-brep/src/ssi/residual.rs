@@ -60,9 +60,9 @@ pub(crate) struct ImplicitForm {
     /// The frame's origin: the plane's origin, the axis point, the
     /// apex, or the centre.
     origin: Vec3<Interval>,
-    /// The frame, enclosing an exactly orthonormal one about the stored
-    /// axis (the plane's normal): `e₀` the reference direction made
-    /// orthogonal to the axis, `e₁ = e₂ × e₀`, `e₂` the axis.
+    /// The frame, enclosing an exactly orthonormal one: the polar factor
+    /// of the stored columns ([`certified_frame`]), `e₀` the reference
+    /// direction's, `e₂` the axis's (the plane's normal's).
     frame: [Vec3<Interval>; 3],
     /// The same frame, by its columns, past an `f64`'s resolution
     /// ([`ImplicitForm::value_at`]), where it is a stored `f64` one's.
@@ -985,6 +985,126 @@ mod tests {
                     "{surface:?} at {p:?}: {got:?} is wide; {}",
                     test_utils::fuzz::replay()
                 );
+            }
+        }
+    }
+
+    /// **A form on a turned frame holds its exact value at a point, whatever
+    /// its trigonometry's enclosure holds**: a cylinder, a cone and a torus
+    /// on drawn frames no axis of which is the world's, at points within
+    /// `2⁻³⁰` of each. The frame is [`compensated::rotation`]'s middle, held to
+    /// the stored axis and reference direction here and to the polar factor
+    /// by its own row; the point's coordinates in it and the canonical form
+    /// are taken in exact dyadics, a cone's at both ends of its sine and of
+    /// its cosine.
+    ///
+    /// Red against the frame read by its rows (transposed), and against
+    /// [`ErrorBounded::within`] dropping its half-width (the cone's four
+    /// corners then lie outside).
+    ///
+    /// [`compensated::rotation`]: super::compensated::rotation
+    /// [`ErrorBounded::within`]: super::compensated::ErrorBounded::within
+    #[test]
+    fn a_form_on_a_turned_frame_holds_its_exact_value_at_a_point() {
+        use super::Form;
+        use crate::ssi::compensated::ErrorBounded;
+        use core::cmp::Ordering;
+        use geom_core::exact::Dyadic;
+        use geom_core::test_support::exact as dy;
+        let tol = geom_core::Tol::witness();
+        let mut rng = test_utils::fuzz::start("form-on-a-turned-frame");
+        for _ in 0..test_utils::fuzz::scaled(300) {
+            let c = [0.0; 3].map(|_| rng.range(-2.0, 2.0));
+            let turn = geom_core::Affine3::rotation_about_axis(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(
+                    rng.range(0.3, 1.0),
+                    rng.range(-1.0, -0.3),
+                    rng.range(0.3, 1.0),
+                )
+                .normalize(),
+                rng.range(0.5, 1.5),
+            );
+            let (axis, u_ref) = (
+                turn.linear * Vec3::new(0.0, 0.0, 1.0),
+                turn.linear * Vec3::new(1.0, 0.0, 0.0),
+            );
+            let frame = geom::Frame::new(Point3::new(c[0], c[1], c[2]), axis, u_ref);
+            let (big, small) = (rng.range(1.0, 2.0), rng.range(0.1, 0.9));
+            let (t, h) = (rng.range(0.0, 6.2), rng.range(0.0, 6.2));
+            let tube = small + rng.range(-1.0, 1.0) * 2.0_f64.powi(-30);
+            let round = |rho: f64, z: f64| {
+                let p = turn.linear * Vec3::new(rho * t.cos(), rho * t.sin(), z);
+                [c[0] + p.x, c[1] + p.y, c[2] + p.z]
+            };
+            let half = rng.range(0.2, 1.3);
+            let kinds = [
+                (
+                    Surface::Cylinder {
+                        frame,
+                        radius: geom::Radius::fixture(small, tol),
+                    },
+                    round(tube, h),
+                ),
+                (
+                    Surface::Cone {
+                        frame,
+                        half_angle: geom::HalfAngle::fixture(half),
+                    },
+                    round(tube, small / half.tan()),
+                ),
+                (
+                    Surface::Torus {
+                        frame,
+                        ring: geom::RingTorus::fixture(big, small, tol),
+                    },
+                    round(big + tube * h.cos(), tube * h.sin()),
+                ),
+            ];
+            for (surface, p) in kinds {
+                let form = ImplicitForm::of(&surface).expect("a partner");
+                let columns = form.fine.expect("a stored frame is read finely");
+                for (column, want) in [(&columns[0], u_ref), (&columns[2], axis)] {
+                    for (e, w) in column.iter().zip(want.to_array()) {
+                        let e = e.enclosure().expect("a trusted bound");
+                        assert!((e.lo() - w).abs() < 1e-14, "FIXTURE: {surface:?}");
+                    }
+                }
+                let sum = |t: [Dyadic; 3]| t[0].plus(&t[1]).plus(&t[2]);
+                let [x, y, z] = columns.each_ref().map(|e| {
+                    let along: [Dyadic; 3] =
+                        core::array::from_fn(|k| dy(p[k]).minus(&dy(c[k])).times(&e[k].middle()));
+                    let at = sum(along);
+                    at.times(&at)
+                });
+                let sqr = |x: f64| dy(x).times(&dy(x));
+                let radial = x.plus(&y);
+                let wants = match form.form {
+                    Form::Cone { sin, cos } => [sin.lo(), sin.hi()]
+                        .into_iter()
+                        .flat_map(|s| [(s, cos.lo()), (s, cos.hi())])
+                        .map(|(s, c)| sqr(c).times(&radial).minus(&sqr(s).times(&z)))
+                        .collect(),
+                    Form::Torus { .. } => {
+                        let s = radial.plus(&z).plus(&sqr(big)).minus(&sqr(small));
+                        vec![s.times(&s).minus(&sqr(big).times(&radial).scaled(2))]
+                    }
+                    _ => vec![radial.minus(&sqr(small))],
+                };
+                let got = form
+                    .value_at(&p.map(ErrorBounded::exact))
+                    .expect("a trusted bound");
+                // The frame's middle stands within its bound of the frame,
+                // which moves the form by less than this.
+                let slack = dy(1e-28);
+                for want in wants {
+                    assert!(
+                        want.minus(&dy(got.lo())).plus(&slack).sign() != Ordering::Less
+                            && dy(got.hi()).minus(&want).plus(&slack).sign() != Ordering::Less,
+                        "{surface:?} at {p:?}: {got:?} misses the value; {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
             }
         }
     }

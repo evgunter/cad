@@ -51,11 +51,17 @@
 //! through its end, so the arc runs from end to end of the carrier: a
 //! carrier overrunning its arc refuses. An arc's end counts also where a
 //! zero of the locus is certified within ε of the carrier's end, between
-//! two points of the wall about it where `φ` has opposite signs; a side's where the end, moved across onto the side,
-//! lands on its stretch at a point the boundary pass reads within ε of
-//! the plane. [`Shortfall::Short`] is read only where that is certified
-//! not so, and a reading that resolves neither is
-//! [`Shortfall::EndUndecided`]. A side's end whose `|φ|` is not certified
+//! two points of the wall about it where `φ` has opposite signs; a
+//! side's where the end, moved across onto the side, lands on its
+//! stretch at a point the boundary pass reads within ε of the plane.
+//! [`Shortfall::Short`] is read for an arc where every point tried about
+//! the end is certified and no sign change between two of them is within
+//! ε of it. The points are the farthest along `φ`'s steepest line and
+//! along a side, to first order, so an arc that touches a side within ε
+//! of the end and comes no nearer reads `Short` with a solution there:
+//! it names the refusal, and proves nothing of the solutions. A side's
+//! end off its stretch is `Short` too, and a reading that resolves
+//! neither is [`Shortfall::EndUndecided`]. A side's end whose `|φ|` is not certified
 //! within ε is such a reading. Where a box resolves no piece but an end
 //! is certified unreached by its own box (by the side's reading where a
 //! side holds that box's piece, by an arc's where none does), no chain
@@ -586,8 +592,10 @@ fn nearest(a: Box3, b: Box3) -> f64 {
 enum Near {
     /// A solution within ε of the end, certified.
     Found,
-    /// None, certified: the reading's chord holds no sign change, or the
-    /// part of it that does lies wholly farther than ε from the end.
+    /// No sign change, certified: the reading's chord has none between its
+    /// ends, or the part of it that does lies wholly farther than ε from
+    /// the end. A solution where `φ` keeps its sign (a touch) is not
+    /// excluded, so this names a refusal and proves nothing.
     Far,
     /// The reading resolved neither.
     Unknown,
@@ -785,8 +793,8 @@ struct CarrierEnd {
 ///   ([`holds_zero`]), or the carrier's end lies within ε of a solution
 ///   in the window ([`near_end`]).
 ///
-/// [`Shortfall::Short`] only where that is certified not so: an arc's
-/// end certified far ([`end_reading`]), a side's end off its stretch. A
+/// [`Shortfall::Short`] only where an arc's end reads [`Near::Far`]
+/// ([`end_reading`]) or a side's end is off its stretch. A
 /// reading that resolves neither is [`Shortfall::Undecided`]: an arc's
 /// end read neither way, a side's end whose `φ` is refused
 /// or whose `|φ|` is not certified within ε ([`Reading::Unread`], which
@@ -845,8 +853,8 @@ fn end_reading<T: CertifiedBounds>(
     }
 }
 
-/// Whether the window `r`'s solutions are certified far from the
-/// carrier's end `q` ([`end_reading`]).
+/// Whether the window `r` reads the carrier's end `q` as [`Near::Far`]
+/// ([`end_reading`]).
 fn end_far<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: ChartPhi<'_>,
@@ -3041,6 +3049,102 @@ mod tests {
         ] {
             assert_eq!(near(along), want, "{along} ε along the side");
         }
+    }
+
+    /// **An end whose wall is not known to within ε is read neither way.**
+    /// `z = x − 0.4`, its heights known to a thousandth, over `z = 0`: at an
+    /// end on the crossing no point within ε = 1e-6 has a sign, so the end
+    /// is [`Near::Unknown`](super::Near), and with the heights known it is
+    /// placed. Red against an unread point passed over.
+    #[test]
+    fn an_end_no_point_about_which_is_signed_is_unread() {
+        use super::Near;
+        let ground = ground();
+        let near = |slack: f64| {
+            let known = biq([-0.4, 0.1, 0.6], [0.0; 3]);
+            let control = known
+                .control()
+                .iter()
+                .map(|p| {
+                    Point3::new(
+                        pt(p.x),
+                        pt(p.y),
+                        Interval::from_bounds(p.z - slack, p.z + slack),
+                    )
+                })
+                .collect();
+            let knots = || {
+                let k = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+                geom_core::spline::Knots::from(k).fixture_at(pt)
+            };
+            let wall =
+                NurbsSurface::<Interval>::new(knots(), knots(), control, vec![pt(1.0); 9]).unwrap();
+            super::near_end(
+                &NurbsBoxes::new(&wall),
+                ChartPhi(&ground),
+                (0.4, 0.5),
+                rect((0.0, 1.0), (0.0, 1.0)),
+                (bx((0.4, 0.4), (0.5, 0.5), (0.0, 0.0)), 1e-6),
+            )
+        };
+        assert_eq!(near(0.0), Near::Found);
+        assert_eq!(near(1e-3), Near::Unknown);
+    }
+
+    /// **A sign change below an unsigned stretch is the one kept.** Along the
+    /// chord from `x = 0` to `x = 1` the wall stands at
+    /// `−(3/64)(x − 1/16)(x − 63/128)²` over `z = 0`: it crosses at `1/16`,
+    /// and touches at the chord's first cut, which so has no sign. The next
+    /// cut, at 0.24, is signed as the far end is, so the crossing is below
+    /// it. An end at the touch with ε 0.3 is farther than ε from the
+    /// crossing, and reads [`Near::Far`](super::Near): the touch carries no
+    /// sign change. Red against the chord kept above the lower cut in place
+    /// of below it, which closes on a stretch of one sign and answers
+    /// `Found`.
+    #[test]
+    fn a_sign_change_below_an_unsigned_stretch_is_kept() {
+        use super::{EXIT_CUT, Near};
+        let (root, touch) = (1.0 / 16.0, EXIT_CUT);
+        // The cubic's power coefficients, each a multiple of three.
+        let c = [
+            root * touch * touch,
+            -(touch * touch + 2.0 * root * touch),
+            root + 2.0 * touch,
+            -1.0,
+        ]
+        .map(|c| 3.0 * c / 64.0);
+        let bern = [
+            c[0],
+            c[0] + c[1] / 3.0,
+            c[0] + 2.0 * c[1] / 3.0 + c[2] / 3.0,
+            c[0] + c[1] + c[2] + c[3],
+        ];
+        let cubic = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let line = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = (0..8)
+            .map(|i| {
+                Point3::new(
+                    f64::from(i / 2) / 3.0,
+                    f64::from(i % 2),
+                    bern[i as usize / 2],
+                )
+            })
+            .collect();
+        let wall = NurbsSurface::new(cubic, line, control, vec![1.0; 8]).unwrap();
+        let boxes = NurbsBoxes::new(&wall);
+        let ground = ground();
+        let phi = ChartPhi(&ground);
+        let sign_at = |u: f64| super::sign_at(&boxes, phi, (u, 0.5));
+        assert_eq!(
+            [0.0, touch * touch, touch, 1.0].map(sign_at),
+            [Some(true), Some(false), None, Some(false)],
+            "FIXTURE: the chord's signs"
+        );
+        let at = bx((touch, touch), (0.5, 0.5), (0.0, 0.0));
+        let near = |eps| super::crossing_near(&boxes, phi, [(0.0, 0.5), (1.0, 0.5)], (at, eps));
+        assert_eq!(near(0.3), Near::Far);
+        // The control: the crossing itself within ε.
+        assert_eq!(near(0.45), Near::Found);
     }
 
     /// **The pieces must reach both ends of the carrier.** `z = x − 0.2 −

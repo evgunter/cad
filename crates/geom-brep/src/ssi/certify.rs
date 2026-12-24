@@ -3877,8 +3877,9 @@ fn limb_three<T: Decide>(
 /// short ([`Rung::cut_short`]), the refusal is read off whole chains, from
 /// the narrowest rung up to the first that answers: a proof and a refusal
 /// alike are what reading every rung whole gives (but for the count of
-/// rungs, which is of those read whole), and a ladder that proves nothing
-/// costs one whole chain and a part of each other rung's.
+/// rungs, which is of those read whole). A ladder that proves nothing
+/// costs a part of each rung's chain and one whole one, and another whole
+/// one for each narrower rung whose whole chain answers nothing.
 ///
 /// # Errors
 ///
@@ -7065,6 +7066,61 @@ mod tests {
             "{got:?}"
         );
         assert!(whole.is_empty(), "{whole:?}");
+    }
+
+    /// **A rung that answers between rungs cut short is the refusal where no
+    /// narrower one answers**: of a ladder whose rungs are cut short but for
+    /// the third, which counts four boundary zeros, and whose narrower rungs
+    /// answer nothing read whole, the refusal is the third's, the two wider
+    /// are never read whole, and each narrower one is, from the narrowest up.
+    /// Red against the wider rungs kept past one that answered: the ladder
+    /// then refuses with what the second found.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_rung_that_answers_between_rungs_cut_short_is_the_refusal() {
+        use super::{ChainRead, OneArcRefusal, Rung, Shortfall, SsiTube, climb_tube, tube_ladder};
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let ladder: Vec<f64> = tube_ladder(1.0, band).collect();
+        let answers = ladder[2];
+        let mut whole = Vec::new();
+        let got = climb_tube((1.0, 1.0), band, ChainRead::ToRefusal, |radius, read| {
+            let tube = SsiTube::Spatial {
+                radius,
+                narrow: None,
+                nodes: [None, None],
+            };
+            if radius != answers && read == ChainRead::ToRefusal {
+                return Ok(Some(Rung::cut_short(tube)));
+            }
+            if read == ChainRead::Whole {
+                whole.push(radius);
+            }
+            if radius < answers {
+                return Ok(None);
+            }
+            let found = if radius == answers {
+                Shortfall::Count(4)
+            } else {
+                Shortfall::Unlinked
+            };
+            Ok(Some(Rung {
+                clearance: Some(clear()),
+                one_arc: Some(Err(found)),
+                ..Rung::unmeasured(tube)
+            }))
+        });
+        assert!(
+            matches!(
+                got,
+                Err(crate::ssi::SsiError::TubeNotOneArc {
+                    rungs: 1,
+                    cause: OneArcRefusal::Count { solutions: 4 },
+                })
+            ),
+            "{got:?}"
+        );
+        let narrower: Vec<f64> = ladder[3..].iter().rev().copied().collect();
+        assert_eq!(whole, narrower);
     }
 
     /// **A limb-3 refusal is not located, so refinement leaves it

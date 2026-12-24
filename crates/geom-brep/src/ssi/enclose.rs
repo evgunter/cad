@@ -4424,6 +4424,34 @@ pub(super) mod tests {
         (wall, ball)
     }
 
+    /// **A wall boxed in a frame of its own is read at no point as the
+    /// world's**: [`nearly_osculating`], seated about a window at a point of
+    /// the section, where the box's reading holds zero. The seated wall has
+    /// no point reading, and `φ` read on it holds the world's fine value.
+    /// Red against the seat not asked: the world's point is then put
+    /// through the partner written in the seat, which stands about another
+    /// origin.
+    #[test]
+    fn a_seated_wall_has_no_point_reading_of_the_world() {
+        let (wall, ball) = nearly_osculating();
+        let form = super::super::residual::ImplicitForm::of(&ball).expect("a sphere");
+        let boxes = NurbsBoxes::new(&wall);
+        let w = UvWindow::new(0.5, 0.5, 0.5, 0.5).expect("a point");
+        let partner = ChartPhi(&form);
+        let world = partner.at_point(&boxes, w).expect("a value");
+        let seated = partner.seat(&boxes, Some(w));
+        assert!(seated.boxes.bounded_point(w).is_none());
+        let phi = ChartPhi(&seated.form);
+        let b = seated.boxes.rect_box(w);
+        let box_reading = seated.form.value(seated.form.framed(b));
+        assert!(
+            box_reading.lo() <= 0.0 && 0.0 <= box_reading.hi(),
+            "FIXTURE: the box's reading holds zero: {box_reading:?}"
+        );
+        assert!(phi.at_point(&seated.boxes, w).is_none());
+        assert!(box_reading.lo() <= world.lo() && world.hi() <= box_reading.hi());
+    }
+
     /// **A window's transverse margin follows the surfaces' relative
     /// curvature** (C2's limb 3): on [`nearly_osculating`], windows along
     /// the diagonal, a fifth of the chart wide and closer in a fifth of
