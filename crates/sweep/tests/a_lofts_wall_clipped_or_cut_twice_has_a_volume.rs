@@ -391,12 +391,18 @@ fn a_clipped_belly_is_cut_again() {
     cut_in_turn(BARREL, &[x_past(1.1), z_past(0.7), y_past(0.4)]);
 }
 
-/// **A clipped piece with a knot of its wall inside it.**
+/// **A clipped piece with a knot of its wall inside it**: a leaning plane,
+/// and upright ones, which meet each corner edge on either side of the knot
+/// where that edge is flat.
 ///
-/// Red against: an image split at the knot, or that loses it.
+/// Red against: an image that loses its knot, and a corner edge's crossing
+/// refused for the slope rounding leaves at the knot.
 #[test]
 fn a_clipped_belly_holds_a_knot() {
     cut_in_turn(KNOTTED, &[leaning([1.0, 0.0, 0.2], [1.2, 0.0, 1.5])]);
+    for c in [1.05, 1.2, 1.36] {
+        cut_in_turn(KNOTTED, &[x_past(c)]);
+    }
 }
 
 /// **A clipped piece thinning from 0.4 to 10 ε** holds its closed form for

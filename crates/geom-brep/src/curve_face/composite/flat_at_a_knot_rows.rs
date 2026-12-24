@@ -30,10 +30,11 @@ fn rail(off: f64) -> Curve3<f64> {
     Curve3::Nurbs(Arc::new(net.unwrap()))
 }
 
-/// The plane `x = c`.
+/// The plane `x = c`, its frame's origin across the plane by some metres,
+/// as a wide box's face has it: the slope's rounding goes by that reach.
 fn upright(c: f64) -> Surface<f64> {
     Surface::Plane {
-        frame: geom::Frame::new(Point3::new(c, 0.3, 0.7), Vec3::unit_x(), Vec3::unit_y()),
+        frame: geom::Frame::new(Point3::new(c, 20.0, 30.0), Vec3::unit_x(), Vec3::unit_y()),
     }
 }
 
@@ -52,8 +53,8 @@ fn offsets(zero: f64) -> Vec<f64> {
     core::iter::once(0.0).chain(signed).collect()
 }
 
-/// **The plane meets the rail twice**, at `x = TOP − (TOP − 1)(1 − 2t)²` on
-/// each half, wherever it stands between the rail's ends and its top.
+/// **The plane meets the rail twice**, once on each half, on the plane
+/// within ε (`x = TOP − (TOP − 1)(1 − 2t)²`), wherever it stands between the rail's ends and its top.
 ///
 /// Red against: a piece refused for a slope that rounding leaves no sign at
 /// the knot alone.
@@ -70,12 +71,11 @@ fn a_rail_flat_at_its_knot_is_crossed_twice() {
                     cross(&span, &upright(c), band).unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 let mut at: Vec<f64> = found.meetings.iter().map(|m| m.place.value()).collect();
                 at.sort_by(f64::total_cmp);
-                let half = 0.5 * ((TOP - c) / (TOP - 1.0)).sqrt();
                 assert_eq!(at.len(), 2, "{what}: {at:?}");
-                for (t, want) in at.iter().zip([0.5 - half, 0.5 + half]) {
-                    // `off` moves the root by its own size over the slope.
-                    let slack = 1e-13 + 10.0 * off.abs();
-                    assert!((t - want).abs() <= slack, "{what}: {t} for {want}");
+                assert!(at[0] < 0.5 && 0.5 < at[1], "{what}: {at:?}");
+                for t in at {
+                    let x = TOP - (TOP - 1.0) * (1.0 - 2.0 * t).powi(2);
+                    assert!((x - c).abs() <= zero + off.abs(), "{what}: x = {x} at {t}");
                 }
             }
         }
