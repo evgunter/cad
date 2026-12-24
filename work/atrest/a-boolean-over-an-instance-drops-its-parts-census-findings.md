@@ -75,3 +75,11 @@ instance's copy does not matter. The row above is the `union` host of
 (`crates/editor-core/tests/a_space_other_than_the_world_is_checked.rs`).
 A cut's own census still finds the part's pair again between the pieces it
 cut: `a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads`.
+
+The row that "Done when" asks for cannot be built as written: a union
+refuses an operand whose own pieces overlap
+(`a-union-of-a-part-that-overlaps-itself-calls-it-a-kernel-defect`). The
+rows that stand for it are a union of a part that holds the overlap in
+another space, a union of a part whose product holds an in-band pair, and
+a cut of a part whose product holds the overlap
+(`a_parts_finding_is_reported_once_whichever_nodes_read_its_instance`).

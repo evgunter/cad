@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::resolver::{PartStore, with_resolver};
-use crate::fixture::{in_world, insert, len, on_frame, pin, square, step};
+use crate::fixture::{insert, len, on_frame, pin, square, step};
 use crate::intent_s5_b_interference::{gap_at_copies, minus_x, plus_x};
 use editor_core::{
     AssertionRelation, AtRestEvidence, Bodies, BodyRead, CarriedAtRestFinding, CarriedInterference,
@@ -22,9 +22,20 @@ use editor_core::{
 };
 use geom_core::Tol;
 
-/// A block on a square of half-side `h` at `x`, `height` tall, its copy
-/// in the world `z` up: its body and its placement.
+/// [`loose_block`], its copy read by the world's `⊔`.
 fn block(
+    doc: ProfileDoc,
+    at: (f64, f64),
+    h: f64,
+    height: f64,
+) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let (doc, body, copy) = loose_block(doc, at, h, height);
+    (crate::fixture::assemble_world_copies(doc), body, copy)
+}
+
+/// A block on a square of half-side `h` at `x`, `height` tall, its copy
+/// in the world `z` up and read by nothing: its body and its placement.
+fn loose_block(
     doc: ProfileDoc,
     (x, z): (f64, f64),
     h: f64,
@@ -44,7 +55,8 @@ fn block(
             distance: len(height),
         },
     );
-    let (doc, copy) = in_world(doc, body, &Frame::translation([0.0, 0.0, z]));
+    let up = Frame::translation([0.0, 0.0, z]);
+    let (doc, copy) = editor_core::test_support::in_world(doc, body, &up, Tol::witness());
     (doc, body, copy)
 }
 
@@ -317,38 +329,63 @@ fn a_parts_assertion_in_its_space_quiets_the_finding_in_every_host() {
 }
 
 /// **A boolean over an instance reports its part's findings once, and so
-/// does an instance that several nodes read.** A part whose product is an
-/// overlapping, or an in-band, pair stands in a host once, read by a
-/// union with a far block, by a cut whose tool nicks a corner clear of
-/// the pair, by a `⊔` beside the union, or by all three. The part's
-/// finding is reported once each time, through the instance.
+/// does an instance that several nodes read.** A part holds an
+/// overlapping, or an in-band, pair in a space beside its clean product,
+/// or in its product. It stands in a host once, read by a union with a
+/// far block, by a cut whose tool nicks a corner clear of the pair, by a
+/// `⊔` beside the union, or by all three. The part's finding is reported
+/// once each time, through the instance.
 ///
-/// The cut also censuses the pieces it cut and reports what it finds
-/// between them under its own read, which is no second report of the
-/// part's row
+/// Where the pair is in the copy that the product's boolean reads, that
+/// boolean's own census finds it again among its pieces and reports it
+/// under its own read
 /// (`work/atrest/a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads.md`).
 ///
 /// *Breaks if* a boolean's value drops what its operand carried, or a
 /// finding is reported once for each value it is reached through.
 #[test]
 fn a_parts_finding_is_reported_once_whichever_nodes_read_its_instance() {
-    for (kind, x) in [("overlap", OVERLAPS), ("in-band", in_band())] {
-        let part = ProfileDoc::empty_derived(&format!("read-part-{kind}"), Tol::witness());
+    let in_product = |label: &str, x: f64| {
+        let part = ProfileDoc::empty_derived(label, Tol::witness());
         let (part, ..) = block(part, (0.0, 0.0), 0.5, 1.0);
-        let (part, ..) = block(part, (x + 0.3, 0.25), 0.3, 0.5);
+        block(part, (x + 0.3, 0.25), 0.3, 0.5).0
+    };
+    let space = |label: &str, x: f64| beside_a_clean_world(label, x).doc;
+    // `(union, cut, assemble)`: a union refuses a copy whose own pieces
+    // overlap, so the overlap in the product is read by no union.
+    let every = [
+        (true, false, false),
+        (false, true, false),
+        (true, false, true),
+        (true, true, true),
+    ];
+    let no_union = [(false, true, false), (false, true, true)];
+    // The part, the −x wall of its block in the product, and its readers.
+    for (kind, part, wall, reads) in [
+        ("overlap", space("read-overlap", OVERLAPS), 49.5, &every[..]),
+        ("in-band", space("read-in-band", in_band()), 49.5, &every),
+        (
+            "overlap",
+            in_product("read-own-overlap", OVERLAPS),
+            -0.5,
+            &no_union,
+        ),
+        (
+            "in-band",
+            in_product("read-own-in-band", in_band()),
+            -0.5,
+            &every,
+        ),
+    ] {
         let (part_ref, opts) = held(&part);
-        for (union, cut, assemble) in [
-            (true, false, false),
-            (false, true, false),
-            (true, false, true),
-            (true, true, true),
-        ] {
-            let readers = format!("{kind}: union {union}, cut {cut}, assemble {assemble}");
+        for &(union, cut, assemble) in reads {
+            let readers =
+                format!("{kind} by {wall}: union {union}, cut {cut}, assemble {assemble}");
             let host = ProfileDoc::empty_derived(&readers, Tol::witness());
             let (host, id) = insert(host, crate::fixture::mated_instance(part_ref));
             let host = pin(host, id, &Frame::IDENTITY, &opts);
-            let (host, _, far) = block(host, (-50.0, 0.0), 0.5, 1.0);
-            let (host, tool, _) = block(host, (-0.5, 0.25), 0.1, 0.5);
+            let (host, _, far) = loose_block(host, (-50.0, 0.0), 0.5, 1.0);
+            let (host, tool, _) = loose_block(host, (wall, 0.25), 0.1, 0.5);
             let instance = Operand::Var(host.output(id, 0).expect("the copy"));
             let members = |host: &ProfileDoc| {
                 let far = Operand::Var(host.output(far, 0).expect("a copy"));
@@ -402,9 +439,14 @@ fn a_parts_finding_is_reported_once_whichever_nodes_read_its_instance() {
                 "overlap" => assert_eq!(overlap(parts[0]).route.of, part.id()),
                 _ => assert_eq!(unread(parts[0]).route.of, part.id()),
             }
-            assert!(
-                cut || own.is_empty(),
-                "{readers}: nothing of the host's own: {own:#?}"
+            // Of the host's own, only the product boolean's second report of
+            // a pair that its operand's pieces make.
+            let last = doc.output(last.expect("a reader"), 0).expect("its body");
+            let again = (wall < 0.0).then_some(FindingSubject::Census { read: last });
+            assert_eq!(
+                own.iter().map(|f| f.subject.clone()).collect::<Vec<_>>(),
+                Vec::from_iter(again),
+                "{readers}: the host's own: {own:#?}"
             );
         }
     }

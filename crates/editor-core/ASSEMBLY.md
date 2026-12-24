@@ -401,7 +401,7 @@ as one copy, and its own censuses decided its insides.
 - a finding that names no pair of solids cannot be placed inside an
   arrival, so the host reports it beside the part's
   (`work/censusread/an-escalated-census-finding-names-no-pair.md`);
-- a cut of an instance's copy censuses the part's pieces again, and
+- a cut or a union of an instance's copy censuses the part's pieces again, and
   reports what it finds between them beside the part's own row
   (`work/atrest/a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads.md`).
 

@@ -72,3 +72,12 @@ cut. The host now reads the part's findings off every value
 reported beside the cut's, as the coincidence above is. The same happens
 in one document for a cut over a `⊔`, whose own census is checked whether
 or not the product reads it.
+
+**A union does it too**, with a pair inside the sliver band: a union of an
+instance's copy with a far block reports the could-not-look finding under
+its own read, beside the part's. (An overlap does not get that far: the
+union refuses, `a-union-of-a-part-that-overlaps-itself-calls-it-a-kernel-defect`.)
+Both are pinned as they are by
+`a_parts_finding_is_reported_once_whichever_nodes_read_its_instance`
+(`crates/editor-core/tests/a_space_other_than_the_world_is_checked.rs`),
+so the fix here changes that row.
