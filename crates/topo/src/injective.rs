@@ -23816,6 +23816,39 @@ fn first_order(
             };
         }
     }
+    // A flat wall off the other face's plane, at its vertices: presented or
+    // not, and whatever the cell.
+    if two
+        && creased
+        && let &[(ix, iy)] = near.edges.as_slice()
+    {
+        for (sep, wall, edge) in [(x, y, iy), (y, x, ix)] {
+            if std::env::var("MUT").is_ok_and(|m| m == "off") {
+                continue;
+            }
+            let Some(psi) = implicit_of(sep, band).map(Psi::Carrier) else {
+                continue;
+            };
+            let Some(Departs::At(side, rate)) = wall_at_its_vertices(sep, wall, edge, near, &psi)
+            else {
+                continue;
+            };
+            if !parts([rate], &psi, extent, band) {
+                continue;
+            }
+            match held_to_turns(&classes, |_| true, &psi, sep, side) {
+                Ok(()) => return Outcome::Certified { corner: false },
+                Err(Held::Contradicted(edge)) => {
+                    return Outcome::Refuse(EngineRefusal::TurnContradicted {
+                        a: x.face,
+                        b: y.face,
+                        edge,
+                    });
+                }
+                Err(Held::Unread) => {}
+            }
+        }
+    }
     // A corner of a straight angle or more, at a vertex shared alone, in
     // pieces: before a run through it is read as stuck. A smaller cell may
     // cut one this cell does not hold.
@@ -24517,6 +24550,82 @@ enum Held {
     Contradicted(EdgeKey),
     /// The turn a side reads does not read.
     Unread,
+}
+
+/// **A flat wall signed by its partner's plane at its vertices**: `wall`, a
+/// plane face whose every edge is a line, against the plane `psi` of the face
+/// `sep`, where the pair's one shared edge near the cell is the wall's `edge`
+/// and no shared vertex is near but that edge's ends.
+///
+/// **What it reads.** The face is bounded by segments, so it lies in the hull
+/// of its vertices, each placed on its own plane: convex or not, and with
+/// rings or without. `psi` is affine, so its sign over the hull is read off
+/// its signs there:
+/// - **the shared edge's two ends** are on `sep`'s plane by tier 3's own
+///   reading of them ([`Facts::vertices_on_plane`]), within ε, and are not
+///   read again: that is the order-zero concession of any zero on a shared
+///   cell, spent once. Where tier 3 holds no such reading, nothing is read
+///   here;
+/// - **every other vertex** stands strictly on one side, the same for all,
+///   by its enclosure and with no band.
+///
+/// A point of the hull off the segment between the two ends has a share of
+/// another vertex, so it stands on that side too, and the wall meets the
+/// plane, to that concession, on the shared edge alone. Its departure is one
+/// sine at every point, the two planes' own, which the caller holds to the
+/// band over the pair's extent ([`parts`]).
+///
+/// **Why beside [`sign_on`].** That reads the wall as it is presented in the
+/// cell, and a wall far smaller than the cell may be presented by nothing. One
+/// that is has the shared edge's line for its side, run on over the cell: where
+/// the edge is far shorter than the cell, the rounding of its two ends turns
+/// the line, and `psi` over it reads off zero by that angle times the cell's
+/// reach. An edge 5e-10 m long read 4e-10 m off so, in a cell 4e-5 m across.
+/// Here nothing of the cell is read, and no edge's direction.
+fn wall_at_its_vertices(
+    sep: &Piece<'_>,
+    wall: &Piece<'_>,
+    edge: usize,
+    near: &Near,
+    psi: &Psi,
+) -> Option<Departs> {
+    let (Surface::Plane { frame: on }, Surface::Plane { frame }) = (sep.surface, wall.surface)
+    else {
+        return None;
+    };
+    let b = wall.boundary;
+    let straight = |r: &Rim| r.over().is_some_and(|(c, _)| !c.is_curved());
+    let ends = b.edges.get(edge)?.ends;
+    if near.edges.len() != 1
+        || (!near.vertices.iter().all(|v| ends.contains(v))
+            && !std::env::var("MUT").is_ok_and(|m| m == "near"))
+        || !b.edges.iter().all(straight)
+    {
+        return None;
+    }
+    let held = &sep.boundary.facts.as_ref()?.vertices_on_plane;
+    if !ends.iter().all(|v| held.contains_key(v))
+        && !std::env::var("MUT").is_ok_and(|m| m == "held")
+    {
+        return None;
+    }
+    let mut side = None;
+    for v in b.edges.iter().flat_map(|r| r.ends) {
+        if ends.contains(&v) {
+            continue;
+        }
+        let at = plane_point(frame, *b.vertices.get(&v)?, [None; 2]);
+        let read = psi.value(wall.surface.eval(at.x, at.y))?;
+        let read = enclosure_sign_as(read, InjectiveRead::DepartureSide)?;
+        if *side.get_or_insert(read) != read && !std::env::var("MUT").is_ok_and(|m| m == "side") {
+            return None;
+        }
+    }
+    let sine = on.axis().cross(frame.axis()).norm();
+    let Departs::At(_, sine) = departing(sine)? else {
+        return None;
+    };
+    Some(Departs::At(side?, sine))
 }
 
 /// **A carrier arm's side held to tier 3's turns**: for every crease of
@@ -36159,6 +36268,100 @@ mod presentation_rows {
                     Err(Unpresented::Local(_))
                 ),
                 "{what}: Local"
+            );
+        }
+    }
+
+    /// **A flat wall is signed off its partner's plane at its vertices**
+    /// ([`wall_at_its_vertices`]): a dovetail standing square on the edge
+    /// from `(3, −2)` to `(4, −2)` of a square, and the same dented at a far
+    /// vertex, each read whole on the one side with a sine of 1. Not read:
+    /// - with a far vertex on the partner's plane, and `1.1ε` across it;
+    /// - where tier 3 holds no reading of a shared vertex on that plane, as
+    ///   where it stands past ε off it;
+    /// - near a second shared vertex.
+    ///
+    /// Red where a shared vertex is taken to be on the plane unheld, or a
+    /// vertex on the plane or over it is taken to be off it.
+    #[test]
+    fn a_flat_wall_is_signed_off_its_partners_plane_at_its_vertices() {
+        let eps = Tol::witness().eps();
+        let square = |held: &[u64]| {
+            let (plane, mut b) =
+                polygon_face(&[(3.0, -2.0), (4.0, -2.0), (4.0, -1.0), (3.0, -1.0)]);
+            b.facts = Some(Facts {
+                vertices_on_plane: held.iter().map(|&k| (vertex(k), None)).collect(),
+                ..Facts::default()
+            });
+            (plane, b)
+        };
+        // The dovetail in the plane `y = −2`, its height the chart's own.
+        let wall = |far: (f64, f64)| {
+            let pts = [(3.0, 0.0), (4.0, 0.0), far, (2.0, 1.0)];
+            let sides: Vec<Seg> = [(1, 0, 1), (32, 1, 2), (33, 2, 3), (34, 3, 0)]
+                .map(|(key, i, j)| {
+                    let of = |i: usize| [1, 2, 13, 14][i];
+                    (key, pts[i], pts[j], [of(i), of(j)])
+                })
+                .to_vec();
+            let (plane, mut b) = faced([0.0, -2.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], &sides);
+            b.walk = Some(Walk::ringless((0..4).map(|i| (i, true)).collect()));
+            for (k, (x, z)) in [1, 2, 13, 14].into_iter().zip(pts) {
+                b.vertices
+                    .insert(vertex(k), Point3::new(iv0(x), iv0(-2.0), iv0(z)));
+            }
+            (plane, b)
+        };
+        let local = holding(&[0, 1, 2, 3], &[1, 2]);
+        let cell = ((1.0, 6.0), (-3.0, 3.0));
+        for (what, far, held, near, reads) in [
+            ("square on it", (5.0, 1.0), &[1, 2][..], &[1, 2][..], true),
+            ("dented", (3.5, 0.5), &[1, 2], &[1, 2], true),
+            (
+                "a far vertex on the plane",
+                (5.0, 0.0),
+                &[1, 2],
+                &[1, 2],
+                false,
+            ),
+            (
+                "a far vertex across it",
+                (5.0, -1.1 * eps),
+                &[1, 2],
+                &[1, 2],
+                false,
+            ),
+            (
+                "a shared vertex not held on it",
+                (5.0, 1.0),
+                &[1],
+                &[1, 2],
+                false,
+            ),
+            (
+                "a second shared vertex",
+                (5.0, 1.0),
+                &[1, 2, 13],
+                &[1, 2, 13],
+                false,
+            ),
+        ] {
+            let (square, wall) = (square(held), wall(far));
+            let (x, y) = (
+                cell_keyed(1, &square, &local, cell.0, cell.1),
+                cell_keyed(2, &wall, &local, cell.0, cell.1),
+            );
+            let near = Near {
+                edges: vec![(0, 0)],
+                vertices: near.iter().map(|&k| vertex(k)).collect(),
+            };
+            let psi = Psi::Carrier(implicit_of(&x, band()).expect("a plane"));
+            let read = wall_at_its_vertices(&x, &y, 0, &near, &psi);
+            let square_on = matches!(read, Some(Departs::At(_, s)) if (mid(s) - 1.0).abs() < 1e-12);
+            assert_eq!(
+                (read.is_some(), square_on),
+                (reads, reads),
+                "{what}: {read:?}"
             );
         }
     }
