@@ -2501,3 +2501,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:32Z **PR 10402 reviewed: approve with fixes, no false certificate** in some 20,000 random poses. One must-refuse row is missing (the bend on the continuation's side of the vertex; a mutant there certifies real crossings and passes every row), and the rim isn't asked at a straight angle, as at a slot's round end. List sent; into the gate after 10376.
 
 2026-12-24 18:33Z **PR 10603 accepted at fd565a6864** (a spline's distance from a plane is held under its control points, inside the knot domain only), merging on its hosted run. Main's red row at 1.37e-12 is mended in it. PR 10475 follows on top.
+
+2026-12-24 18:33Z **PR 10210 waits for its slow sets.** They have not run on any recent head, against what this log implied; its last regression showed only in two slow rows at the least ε. Merge when the hosted run is green and the set at 1.37e-12 has no red of its own.
