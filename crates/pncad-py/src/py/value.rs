@@ -78,8 +78,8 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// call allowed and `spent` how much the search used before the step that
 /// did not fit; `work_factor` is the factor in force, what `evaluate`'s
 /// `work_factor=` was, and a retry passes a larger one.
-#[pyclass(frozen, eq, module = "pncad", skip_from_py_object)]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ReachedCap(pncad::geom_core::descent::Capped);
 
 #[pymethods]

@@ -35,7 +35,7 @@ use core::num::NonZeroU32;
 /// refusal that depends on it is part of what a function returns. It
 /// does not reach a budget its caller states itself (a measurement's),
 /// nor a bound that is part of a construction ([`Allowed::fixed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WorkAllowance {
     factor: NonZeroU32,
 }
@@ -76,7 +76,7 @@ impl Default for WorkAllowance {
 
 /// **A question's bound on its own work**: a constant beside the
 /// question, sized for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cap {
     of: &'static Counted,
     size: usize,
@@ -84,7 +84,7 @@ pub struct Cap {
 
 /// **What a cap counts.** Apart from its size so that a cap is two words,
 /// since a refusal carries it by value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Counted {
     /// The cap's name: what a script reads to say which was reached.
     pub name: &'static str,
@@ -121,7 +121,7 @@ impl Cap {
 /// **A cap as one question holds it**: its constant times the call's
 /// factor ([`WorkAllowance::of`]), or as stated, where no factor reaches
 /// it ([`Self::fixed`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Allowed {
     cap: Cap,
     factor: Option<NonZeroU32>,
@@ -207,7 +207,7 @@ impl Counter {
 ///
 /// A payload, and no advice: whether more work would help is what
 /// [`crate::descent::Capped`] adds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RanOut {
     allowed: Allowed,
     spent: usize,

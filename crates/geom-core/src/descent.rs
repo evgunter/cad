@@ -252,7 +252,7 @@ impl<T> Descent<T> {
 /// let out = allowed.of(Cap::new(&Counted { name: "walk", unit: "pieces" }, 8)).ran_out(8);
 /// let claimed = geom_core::descent::Capped { cap: out.cap(), factor: allowed.factor(), spent: 8 };
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Capped {
     cap: Cap,
     factor: NonZeroU32,
