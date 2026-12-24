@@ -9371,8 +9371,9 @@ const SHARED_SPAN: f64 = 4.0;
 /// and `67°` read both.
 const SHARED_TURN: f64 = 3.0 * core::f64::consts::FRAC_PI_8;
 
-/// [`split`], with the cell chosen by `refine`: the one side a smaller
-/// cell would help ([`injective::Outcome::Split`]), halved within
+/// [`split`], with the cell chosen by `refine`: the side a smaller cell
+/// would help, or one that names an axis where it would help both
+/// ([`injective::Outcome::Split`]), halved within
 /// [`LEAN`] and while its cell bisects, on the axis its reading names
 /// where it names one; else the cell with the larger enclosure, on the
 /// axis `axes` chooses. A named axis that does not bisect its cell goes
