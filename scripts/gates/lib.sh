@@ -665,7 +665,7 @@ GATE_CFG_TEST_NOT_RE='#\[cfg\([^]]*(any|not)\('
 # gap is stated. Keeping the two apart is what stops a fix landing in
 # the wrong file.
 gate_rust_code() {
-  local skip_cfg_test=0 mode=lines window=0 keep_literals=0 status=0
+  local skip_cfg_test=0 mode=lines window=0 keep_literals=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --skip-cfg-test) skip_cfg_test=1; shift ;;
@@ -676,13 +676,39 @@ gate_rust_code() {
     esac
   done
   [ $# -gt 0 ] || return 0
-  gate_view_cache_serve "c${skip_cfg_test}l${keep_literals}-$mode$window" "$@" && return 0
+  local key="c${skip_cfg_test}l${keep_literals}-$mode$window"
+  gate_view_cache_serve "$key" "$@" && return 0
+  gate_rust_read "$key" "" "$@"
+}
+
+# gate_rust_read KEYS DIR FILE... — the reader itself: one lexing of each
+# FILE, and every view KEYS names built from it. A key is the one
+# `gate_view_cache_key` files a view under (`c1l0-statements0`), and all
+# of them keep literals or none does. With DIR empty KEYS is one key and
+# its records go to stdout. Otherwise DIR is a view cache being built, and
+# a file's records go to the entry its index names for it: `DIR/KEY/N`.
+gate_rust_read() {
+  local status=0 keys=$1 dir=$2; shift 2
   GATE_CFG_TEST_RE="$GATE_CFG_TEST_RE" GATE_CFG_TEST_NOT_RE="$GATE_CFG_TEST_NOT_RE" \
-  awk -v SKIPTEST="$skip_cfg_test" -v MODE="$mode" -v WIN="$window" \
-      -v KEEPLIT="$keep_literals" '
+  awk -v KEYS="$keys" -v DIR="$dir" '
     # A single quote cannot be written inside this program, which is
     # itself single-quoted; CODEBRK is built rather than spelled.
-    BEGIN { Q = sprintf("%c", 39); CODEBRK = "[\"" Q "/]" }
+    BEGIN {
+      Q = sprintf("%c", 39); CODEBRK = "[\"" Q "/]"
+      views = split(KEYS, KEY, " ")
+      for (v = 1; v <= views; v++) {
+        if (!match(KEY[v], /^c[01]l[01]-(lines|statements|window)[0-9]+$/)) {
+          print "ERROR: the shared Rust reader was asked for a view it does not build: " KEY[v] > "/dev/stderr"; failed = 1; exit 2
+        }
+        SKIPS[v] = substr(KEY[v], 2, 1) + 0; if (SKIPS[v]) SKIPTEST = 1
+        KEEPLIT = substr(KEY[v], 4, 1) + 0
+        MODE[v] = substr(KEY[v], 6); match(MODE[v], /[0-9]+$/)
+        WIN = substr(MODE[v], RSTART) + 0; MODE[v] = substr(MODE[v], 1, RSTART - 1)
+        DEST[v] = "/dev/stdout"
+      }
+      if (DIR != "")
+        while ((getline entry < (DIR "/index")) > 0) { split(entry, column, "\t"); id[column[3]] = column[1] }
+    }
     # A KEPT LITERAL\x27S BRACES ARE NOT CODE: a test that searches its own
     # source for `"\n}\n"` once closed its `#[cfg(test)]` module early in
     # the skip below, and the rest of the module read as production. Each
@@ -693,7 +719,10 @@ gate_rust_code() {
       u = t; lc += gsub(/\}/, "}", u)
       return t
     }
-    FNR == 1 { state = 0; cdepth = 0; depth = 0; skipping = 0; seen_open = 0 }
+    FNR == 1 {
+      state = 0; cdepth = 0; depth = 0; skipping = 0; seen_open = 0
+      if (DIR != "") enter()
+    }
     {
       s = $0; out = ""; i = 1; n = length(s); lo = 0; lc = 0
       # THE FAST PATH, and it is worth its four lines: a line carrying no
@@ -815,6 +844,13 @@ gate_rust_code() {
         out = out Q; i++
       }
 
+      # A line whose code content is whitespace is not a record: the
+      # indentation of a comment-only line is all that survives the
+      # strip, and a record made of it starts a window one line above
+      # the code that window carries. It holds no brace and no `;`, so it
+      # moves no state below either.
+      if (out ~ /^[ \t]*$/) next
+
       # `#[cfg(test)]` items, dropped as whole brace-balanced blocks when
       # the caller asks. WHICH attribute is test-only is `GATE_CFG_TEST_RE`
       # and its subtraction, one spelling for this predicate and for the
@@ -822,6 +858,7 @@ gate_rust_code() {
       # BRACE COUNTING IS PAID FOR ONLY BY THE CALLER THAT ASKED. `gsub`
       # over every line of crates/*/src costs ~8 s on its own, so the
       # gates that do not skip test modules never run it.
+      dropped = 0
       if (SKIPTEST == 1) {
         opens = 0; closes = 0
         if (index(out, "{") > 0) opens = gsub(/\{/, "{", out)
@@ -836,65 +873,76 @@ gate_rust_code() {
           depth += opens - closes
           if (seen_open == 1 && depth <= skip_depth) skipping = 0
           else if (seen_open == 0 && index(out, ";") > 0) skipping = 0
-          next
+          dropped = 1
+        } else depth += opens - closes
+      }
+      for (v = 1; v <= views; v++) {
+        if (dropped && SKIPS[v]) continue
+        if (MODE[v] == "lines") { print FILENAME ":" FNR ":" out > DEST[v]; continue }
+        if (MODE[v] == "window") {
+          # Buffered per file, flushed when the file changes: a window
+          # starting at line i needs the lines after it.
+          if (FILENAME != wfile) { flushwin(v); wfile = FILENAME; wn = 0 }
+          wn++; WT[wn] = out; WL[wn] = FNR
+          continue
         }
-        depth += opens - closes
-      }
-      # A line whose code content is whitespace is not a record: the
-      # indentation of a comment-only line is all that survives the
-      # strip, and a record made of it starts a window one line above
-      # the code that window carries.
-      if (out ~ /^[ \t]*$/) next
-      if (MODE == "lines") { print FILENAME ":" FNR ":" out; next }
-      if (MODE == "window") {
-        # Buffered per file, flushed when the file changes: a window
-        # starting at line i needs the lines after it.
-        if (FILENAME != wfile) { flushwin(); wfile = FILENAME; wn = 0 }
-        wn++; WT[wn] = out; WL[wn] = FNR
-        next
-      }
-      # --- statements ---------------------------------------------
-      # NO CONTIGUITY ASSUMPTION. An earlier version of this joined
-      # records only while their line numbers ran consecutively, which a
-      # blank line or a column-zero block comment silently broke — the
-      # statement reset and the matcher went blind mid-`where` clause.
-      # A statement ends at a delimiter and at nothing else.
-      if (FILENAME != sfile) { flushstmt(); sfile = FILENAME; stmt = ""; sline = 0 }
-      code = out
-      while (length(code) > 0) {
-        if (match(code, /[{};]/)) {
-          cut = RSTART
-          if (stmt == "") sline = FNR
-          stmt = stmt " " substr(code, 1, cut - 1)
-          emitstmt()
-          code = substr(code, cut + 1)
-        } else {
-          if (stmt == "") sline = FNR
-          stmt = stmt " " code
-          code = ""
+        # --- statements ---------------------------------------------
+        # NO CONTIGUITY ASSUMPTION. An earlier version of this joined
+        # records only while their line numbers ran consecutively, which a
+        # blank line or a column-zero block comment silently broke — the
+        # statement reset and the matcher went blind mid-`where` clause.
+        # A statement ends at a delimiter and at nothing else.
+        if (FILENAME != sfile[v]) { flushstmt(v); sfile[v] = FILENAME; stmt[v] = ""; sline[v] = 0 }
+        code = out
+        while (length(code) > 0) {
+          if (match(code, /[{};]/)) {
+            cut = RSTART
+            if (stmt[v] == "") sline[v] = FNR
+            stmt[v] = stmt[v] " " substr(code, 1, cut - 1)
+            emitstmt(v)
+            code = substr(code, cut + 1)
+          } else {
+            if (stmt[v] == "") sline[v] = FNR
+            stmt[v] = stmt[v] " " code
+            code = ""
+          }
         }
       }
     }
-    function emitstmt(  t) {
-      t = stmt; stmt = ""
+    function emitstmt(v,   t) {
+      t = stmt[v]; stmt[v] = ""
       gsub(/[ \t]+/, " ", t); sub(/^ /, "", t); sub(/ $/, "", t)
-      if (t != "") print sfile ":" sline ": " t
-      sline = 0
+      if (t != "") print sfile[v] ":" sline[v] ": " t > DEST[v]
+      sline[v] = 0
     }
-    function flushstmt() { if (stmt != "") emitstmt() }
-    function flushwin(  i, j, w) {
+    function flushstmt(v) { if (stmt[v] != "") emitstmt(v) }
+    function flushwin(v,   i, j, w) {
       for (i = 1; i <= wn; i++) {
         w = WT[i]
         for (j = i + 1; j <= i + WIN - 1 && j <= wn; j++) w = w " " WT[j]
         gsub(/[ \t]+/, " ", w); sub(/^ /, "", w); sub(/ $/, "", w)
-        if (w != "") print wfile ":" WL[i] ": " w
+        if (w != "") print wfile ":" WL[i] ": " w > DEST[v]
       }
       wn = 0
     }
-    END {
-      if (MODE == "statements") flushstmt()
-      else if (MODE == "window") flushwin()
+    function flush(   v) {
+      for (v = 1; v <= views; v++) {
+        if (MODE[v] == "statements") flushstmt(v)
+        else if (MODE[v] == "window") flushwin(v)
+      }
     }
+    # The file before is whole: its open statements go to its own entries.
+    function enter(   v) {
+      flush()
+      if (!(FILENAME in id)) {
+        print "ERROR: the view cache being built has no entry for " FILENAME > "/dev/stderr"; failed = 1; exit 1
+      }
+      for (v = 1; v <= views; v++) {
+        if (DEST[v] != "/dev/stdout") close(DEST[v])
+        DEST[v] = DIR "/" KEY[v] "/" id[FILENAME]
+      }
+    }
+    END { if (!failed) flush() }
   ' "$@" || status=$?
   # A READER THAT DIED IS NOT AN EMPTY FILE SET — `gate_grep`'s rule,
   # applied to the other half of the scan. Every gate that reads Rust
@@ -925,8 +973,9 @@ gate_rust_code() {
 # lexer, skip and statement state resets at a file's first line and is
 # flushed when the next file starts — so the view of a file list is the
 # concatenation of each file's own view, in the order asked. The cache
-# holds exactly that: the reader above, run once per view over every
-# `.rs` file in the tree, and its output cut at the file boundaries.
+# holds exactly that: one entry per view and file, for every `.rs` file in
+# the tree, written by the reader above, which lexes each file once and
+# builds every view from that (`gate_rust_read`).
 # `gate_rust_code` serves a call from it when, and only when, every file
 # the call names is in it and unchanged; any other call reads the tree
 # as it always did. The test-only mount set (`gate_test_only_mounts`) is
@@ -1029,10 +1078,11 @@ gate_view_cache_serve() {
 
 # gate_view_cache_build DIR — run from the root the cache is for; fills
 # DIR, which exists and is empty, and writes `complete` last.
-# Every view is cut at once, beside the mount set.
+# The files are shared out to one reader per CPU, each building every view
+# of its share in one pass, beside the mount set.
 gate_view_cache_build() {
-  local dir=$1 flags key status=0
-  local -a paths=() pids=() keys=()
+  local dir=$1 flags key status=0 share cpus
+  local -a paths=() pids=() parts=() keys=()
   unset GATE_VIEW_CACHE
   mapfile -t paths < <(find . \( -name '.?*' -o -name target \) -prune -o -type f -name '*.rs' \
       ! -path '*:*' ! -path "*"$'\t'"*" ! -path "*"$'\n'"*" -print | sed 's#^\./##' | LC_ALL=C sort)
@@ -1047,49 +1097,46 @@ gate_view_cache_build() {
   for flags in "${GATE_VIEW_CACHE_VIEWS[@]}"; do
     # shellcheck disable=SC2086
     key=$(gate_view_cache_key $flags)
-    # shellcheck disable=SC2086
-    ( mkdir "$dir/$key" && gate_view_cache_cut "$dir" "$key" $flags ) &
-    pids+=("$!"); keys+=("$key")
+    keys+=("$key")
+    # Every entry exists before a record is written to one: a file with no
+    # record has an empty view, which is not a missing one.
+    mkdir "$dir/$key" || return 1
+    [ "${#paths[@]}" -eq 0 ] || (cd "$dir/$key" && seq "${#paths[@]}" | xargs touch) || return 1
+  done
+  cpus=${GATE_JOBS:-$(nproc 2>/dev/null || echo 1)}
+  if [ "${#paths[@]}" -gt 0 ]; then
+    # Each file to the share with the least in it so far, by size.
+    awk -F '\t' -v D="$dir" -v N="$cpus" '{
+        split($2, sig, ":"); least = 1
+        for (i = 2; i <= N; i++) if (load[i] + 0 < load[least] + 0) least = i
+        load[least] += sig[3]; print $3 > (D "/share." least)
+      }' "$dir/index" || return 1
+  fi
+  for share in "$dir"/share.*; do
+    [ -e "$share" ] || continue
+    ( gate_view_cache_read "$dir" "${keys[*]}" "$share" ) &
+    pids+=("$!"); parts+=("the views of ${share##*/}")
   done
   ( gate_view_cache_mounts "$dir" ) &
-  pids+=("$!"); keys+=(mounts)
+  pids+=("$!"); parts+=("the mount set")
   local i
   for i in "${!pids[@]}"; do
     if ! wait "${pids[$i]}"; then
-      printf 'view cache: building %s failed\n' "${keys[$i]}" >&2
+      printf 'view cache: building %s failed\n' "${parts[$i]}" >&2
       status=1
     fi
   done
   [ "$status" -eq 0 ] || return 1
-  printf '%s\n' "${keys[*]}" > "$dir/complete"
+  printf '%s\n' "${keys[*]} mounts" > "$dir/complete"
 }
 
-# One view over every indexed file, cut into one entry per file: the
-# entry is named by the file's index number and holds that file's
-# records, empty for a file with none.
-gate_view_cache_cut() {
-  local dir=$1 key=$2; shift 2
+# Every view of the files SHARE lists, one entry per view and file.
+gate_view_cache_read() {
+  local dir=$1 keys=$2 share=$3
   local -a paths
-  mapfile -t paths < <(cut -f3- "$dir/index")
-  [ "${#paths[@]}" -gt 0 ] || return 0
-  local GATE_MATCHER_FAILED=$dir/$key.reader-failed
-  gate_rust_code "$@" "${paths[@]}" \
-    | awk -F '\t' -v D="$dir/$key" '
-        FILENAME == ARGV[1] { n++; path[n] = $3; next }
-        {
-          f = substr($0, 1, index($0, ":") - 1)
-          while (k < n && path[k] != f) {
-            if (k > 0) close(D "/" k)
-            k++
-            printf "" > (D "/" k)
-          }
-          if (path[k] != f) { bad = 1; exit }
-          print > (D "/" k)
-        }
-        END {
-          if (bad) { print "view cache: a record names no indexed file at or after " path[k] > "/dev/stderr"; exit 1 }
-          while (k < n) { if (k > 0) close(D "/" k); k++; printf "" > (D "/" k) }
-        }' "$dir/index" - || return 1
+  mapfile -t paths < "$share"
+  local GATE_MATCHER_FAILED=$share.reader-failed
+  gate_rust_read "$keys" "$dir" "${paths[@]}" || return 1
   [ ! -e "$GATE_MATCHER_FAILED" ]
 }
 

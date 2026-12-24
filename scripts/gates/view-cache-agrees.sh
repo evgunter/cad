@@ -36,14 +36,15 @@ for flags in "${GATE_VIEW_CACHE_VIEWS[@]}"; do
   VIEW_FLAGS[$(gate_view_cache_key $flags)]=$flags
 done
 
-# agree CACHE FILE... — prints one line per view or mount set the cache
-# serves differently from the tree, over FILE...
+# agree CACHE FILE... — prints one line per view the cache serves
+# differently from the tree, over FILE...
 agree() {
   local cache=$1 key out; shift
   out=$(mktemp -d)
   # Each view is compared in its own process, all at once: the reader's
   # side of each is a full read of the tree.
   for key in $(cat "$cache/complete"); do
+    [ "$key" != mounts ] || continue
     agree_one "$cache" "$key" "$@" > "$out/$key" &
   done
   wait
@@ -51,25 +52,39 @@ agree() {
   rm -rf "$out"
 }
 
+# same_bytes — whether stdin and fd 4 carry the same bytes. Both are read
+# to their end, so neither writer dies of a reader that left. A writer that
+# dies of its own leaves the marker, which `gate_ok` refuses.
+same_bytes() {
+  local status=0
+  cmp -s - /dev/fd/4 || status=$?
+  cat > /dev/null
+  cat <&4 > /dev/null
+  return "$status"
+}
+
 agree_one() {
-  local cache=$1 key=$2 served live; shift 2
-  if [ "$key" = mounts ]; then
-    [ -f "$cache/mounts.key" ] || return 0
-    local -a src=()
-    mapfile -t src < <(find crates/*/src -type f -name '*.rs' 2>/dev/null | sort)
-    served=$(GATE_VIEW_CACHE=$cache gate_test_only_mounts "${src[@]}" | md5sum)
-    live=$( (unset GATE_VIEW_CACHE; gate_test_only_mounts "${src[@]}") | md5sum)
-  else
-    if [ -z "${VIEW_FLAGS[$key]+set}" ]; then
-      printf 'the cache holds a view keyed %s that no flags in lib.sh produce\n' "$key"
-      return 0
-    fi
-    # shellcheck disable=SC2086
-    served=$(GATE_VIEW_CACHE=$cache gate_rust_code ${VIEW_FLAGS[$key]} "$@" | md5sum)
-    # shellcheck disable=SC2086
-    live=$( (unset GATE_VIEW_CACHE; gate_rust_code ${VIEW_FLAGS[$key]} "$@") | md5sum)
+  local cache=$1 key=$2; shift 2
+  if [ -z "${VIEW_FLAGS[$key]+set}" ]; then
+    printf 'the cache holds a view keyed %s that no flags in lib.sh produce\n' "$key"
+    return 0
   fi
-  [ "$served" = "$live" ] || printf 'the cached %s view differs from the reader'"'"'s\n' "$key"
+  # shellcheck disable=SC2086
+  same_bytes < <(GATE_VIEW_CACHE=$cache gate_rust_code ${VIEW_FLAGS[$key]} "$@") \
+    4< <(unset GATE_VIEW_CACHE; gate_rust_code ${VIEW_FLAGS[$key]} "$@") \
+    || printf 'the cached %s view differs from the reader'"'"'s\n' "$key"
+}
+
+# The mount set is one answer over one list, whatever files a view is
+# asked for, so it is compared once per cache.
+agree_mounts() {
+  local cache=$1
+  [ -f "$cache/mounts.key" ] || return 0
+  local -a src=()
+  mapfile -t src < <(find crates/*/src -type f -name '*.rs' 2>/dev/null | sort)
+  same_bytes < <(GATE_VIEW_CACHE=$cache gate_test_only_mounts "${src[@]}") \
+    4< <(unset GATE_VIEW_CACHE; gate_test_only_mounts "${src[@]}") \
+    || printf 'the cached mounts set differs from the resolver'"'"'s\n'
 }
 
 indexed() { cut -f3- "$1/index"; }
@@ -93,6 +108,7 @@ gate() {
   mapfile -t files < <(indexed "$cache")
   GATE_SCAN_FILES=$(wc -w < "$cache/complete")
   diffs=$(agree "$cache" ${files[@]+"${files[@]}"})
+  diffs+=$'\n'$(agree_mounts "$cache")
   # THE LOOKUP, not only the cut: the whole index in index order is the
   # one list the lookup can answer by reading entries in order, so two
   # real files are also asked for reversed, with one named twice and
@@ -172,6 +188,10 @@ gate_selftest() {
     printf 'SELFTEST FAILED: a path with a colon was indexed, so the cut at the first colon would misplace its records\n' >&2; exit 1 ;;
   esac
   [ -s "$cache/mounts.key" ] || { printf 'SELFTEST FAILED: the fixture'"'"'s cfg(test) mount set was not cached\n' >&2; exit 1; }
+  diffs=$(agree_mounts "$cache")
+  if [ -n "$diffs" ]; then
+    printf 'SELFTEST FAILED (mounts): %s\n' "$diffs" >&2; exit 1
+  fi
   for ((i = ${#files[@]} - 1; i >= 0; i--)); do rev+=("${files[$i]}"); done
   for list in "files" "rev" "dup" "colon"; do
     case $list in
