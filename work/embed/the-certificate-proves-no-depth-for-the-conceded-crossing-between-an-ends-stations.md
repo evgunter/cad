@@ -46,6 +46,12 @@ and agree:
   curvature tends to zero. The sagitta at the run never bounded it
   either.
 
+- **At a seam** (added 2026-12-24, PR 10578): tier 3 decides the rate
+  zero at the folded arm `a` and passes the seam whatever its bend, so the
+  second order is `injective::curves_off`'s alone, a sagitta past the band
+  at the pair's run `L`. The depth is then at most ε/(4K)·(L/a)² at tier
+  3's stations, past ε where `L > a·√(4K)`. Between them it is as above.
+
 No body is known that reaches it. It is not shown unreachable.
 
 ## The fix, and where it waits

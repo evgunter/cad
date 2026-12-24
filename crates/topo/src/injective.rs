@@ -3176,13 +3176,19 @@ fn parts(
 /// conceded first-order terms: a point whose distance off `ψ` is within
 /// the band of the zero's own.
 ///
-/// **What is conceded, in all**: `ε·(1 + 1/(4K))`. The zero lies off `ψ` by
-/// no more than ε, and the rate left over carries the face past it by no more
-/// than `ε/(4K)`, since tier 3 decided that rate zero and the second order
-/// past the band at one lever
-/// (`geom_brep::dihedral::folded_lever_arm`). *Not yet*: it read both at its
-/// stations, and nothing bounds the depth between them
-/// (`work/embed/the-certificate-proves-no-depth-for-the-conceded-crossing-between-an-ends-stations.md`).
+/// **What is conceded, in all**: `ε·(1 + 1/(4K))` beside an end. The zero
+/// lies off `ψ` by no more than ε, and the rate left over carries the face past
+/// it by no more than `ε/(4K)`, since tier 3 decided that rate zero and the
+/// second order past the band at one lever
+/// (`geom_brep::dihedral::folded_lever_arm`). Beside a seam tier 3 decides
+/// the rate alone and passes it whatever its bend
+/// (`geom_brep::WedgeVerdict::Seam`), so the second order there is
+/// [`curves_off`]'s, at the pair's `extent`: with the rate decided zero at an
+/// arm `a`, the depth is no more than `ε/(4K)·(extent/a)²`. *Not yet*: where
+/// `extent` is much the longer that is not within ε, and beside an end tier 3
+/// read both orders at its stations, and nothing bounds the depth between them
+/// (`work/embed/the-certificate-proves-no-depth-for-the-conceded-crossing-between-an-ends-stations.md`,
+/// for both).
 /// The two are not summed: the zero is the shared edge, whose own error is held within ε
 /// separately, and the depth is the one distance by which the rest can win
 /// (`crates/topo/README.md`, "A side is read at the order of contact").
@@ -3823,9 +3829,8 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 /// the lean order is read against.
 ///
 /// **What is conceded** is one distance, decided within ε once
-/// (`crates/topo/README.md`, "A side is read at the order of contact"): how
-/// far the two could be moved apart to meet at the vertex alone. It is the
-/// sum of two.
+/// (`crates/topo/README.md`, "A side is read at the order of contact"). Two
+/// are added.
 /// - **Off `ψ`**: each tied side is its face's own edge, and may lie off the
 ///   plane by up to the band anywhere along its run. Alone that puts one
 ///   face past the plane by its own offset. What the two overlap by is how
@@ -3838,6 +3843,13 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///
 /// The two are square to each other and may fall at one point near the
 /// vertex, where the sides have not yet parted. Neither is counted alone.
+///
+/// *Not yet*: a third distance is left out of the sum. Each side passes the
+/// vertex within ε of it ([`Presented::place`]), and how far the first's
+/// passes it past the second's, along the parting toward `toward`, is read by
+/// nothing. On one side of `ψ` two sides ε off the vertex toward each other
+/// cross by nearly 2 ε and are read apart
+/// (`work/embedgate/two-distances-each-within-the-band-let-a-pair-cross-by-twice-it.md`).
 ///
 /// Asking every pair is asking the hull of each side's arms' bend
 /// enclosures, and each arm's holds the bend at the vertex's place: so no
@@ -4118,8 +4130,8 @@ fn curve_through<'c>(
 }
 
 /// **[`tied_curve`]'s side read at the vertex alone** ([`tied_at_a_limit`]):
-/// the face and its curve at the chart point the curve passes `q` at, the
-/// face's reach the tie's arm. `None` for a face presented by anything but
+/// the face, its curve and the curve's place off `ψ` at the chart point the
+/// curve passes `q` at, the face's reach the tie's arm. `None` for a face presented by anything but
 /// one curve read through `q`.
 fn tied_at_vertex(
     psi: &Psi,
@@ -4131,7 +4143,8 @@ fn tied_at_vertex(
     let Zero::Curve(s, c) = &p.zero else {
         return None;
     };
-    let (chart, image, place, level) = curve_through(psi, c, q, tie, band)?;
+    let (chart, image, place, _) = curve_through(psi, c, q, tie, band)?;
+    let level = c.form.psi(psi, at(place))?;
     let [u, w] = chart.at(at(place));
     let over = (*s, u.ends()?.pair(), w.ends()?.pair());
     let arms = Arms::Corner((place, place));
@@ -79379,6 +79392,46 @@ mod crease_rows {
             "in band"
         );
         assert!(read_two((UP, DOWN), (-1.0, 1.0), 0.0, arm(1.01)), "past it");
+    }
+
+    /// **At the vertex alone a tied side is off `ψ` by what it is there**
+    /// ([`tied_at_vertex`]), and not by the most it is over the cell: two
+    /// circles through the vertex leaning out of `ψ`, each within the band over
+    /// a hundredth to either side and the two together past it, are refused
+    /// over that cell, read apart over a shorter one, and left to it by the
+    /// limit's reading ([`tied_at_a_limit`]). Red if the limit reads the places
+    /// over the cell.
+    #[test]
+    fn two_sides_leaning_off_the_plane_are_read_at_the_vertex_by_their_places_there() {
+        let (sx, sy) = (plane(dir(UP.0, UP.1)), plane(dir(DOWN.0, DOWN.1)));
+        let lean = 0.6 * band().zero() / 0.01;
+        let leaning = |s, bend: f64, lean: f64, half: f64| {
+            let mut p = curve(s, 1.0, bend, 0.0);
+            let Zero::Curve(_, c) = &mut p.zero else {
+                unreachable!("a curve")
+            };
+            c.t = (-half, half);
+            let Form::Harmonic { image, .. } = &mut c.form else {
+                unreachable!("a circle")
+            };
+            image.b = image.b + v3(0.0, 0.0, lean);
+            p
+        };
+        let t = tie(1.0, 1.0);
+        let psi = tie_plane(&t, origin());
+        let read = |half: f64| {
+            let x = leaning(&sx, -1.0, lean, half);
+            let y = leaning(&sy, 1.0, -lean, half);
+            let at_v = |p: &Presented<'_>| {
+                tied_at_vertex(&psi, p, origin(), &t, band()).expect("read at the vertex")
+            };
+            (
+                tied_parted(&x, &y, key(1), origin(), &t, Sign::Positive, band()),
+                sides_parted((&at_v(&x), &at_v(&y)), &psi, &t, Sign::Positive, band()),
+            )
+        };
+        assert_eq!(read(0.01), (false, true), "the two past the band");
+        assert_eq!(read(1e-4), (true, true), "a shorter cell");
     }
 
     /// **The tie's edge lies on the curve's own conic**: a curve read past
