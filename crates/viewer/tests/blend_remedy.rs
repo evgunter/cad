@@ -98,10 +98,10 @@ fn builds(session: &DocSession, node: RecipeNodeId) -> bool {
 
 /// What the refusal offers on screen: the size that builds, and no word
 /// of an order that does not.
-fn assert_offered(driver: &Driver) {
+fn assert_offered(driver: &Driver, size: &str) {
     let painted = driver.dump_all();
     assert!(
-        driver.shows("24.9 mm builds"),
+        driver.shows(size),
         "the size that builds is not on screen: {painted}"
     );
     assert!(
@@ -118,7 +118,7 @@ fn driven_the_radius_offered_to_two_blends_builds_when_typed() {
     let label = "blend-remedy-typed";
     let (session, fillet) = filleted(label, false);
     let mut driver = shown(label, &session, fillet);
-    assert_offered(&driver);
+    assert_offered(&driver, "24.9 mm builds");
     driver.click("radius…", 0).expect("the offer");
     driver.settle().expect("settles");
     driver
@@ -142,7 +142,9 @@ fn driven_the_radius_offered_to_two_blends_builds_when_typed() {
 fn driven_a_radius_by_variable_is_offered_the_size_its_variable_builds_at() {
     let label = "blend-remedy-variable";
     let (mut session, fillet) = filleted(label, true);
-    assert_offered(&shown(label, &session, fillet));
+    // In the window's unit: the slot is written `r`, in none of its own
+    // (`ux/prefer-the-authors-unit-over-metres`).
+    assert_offered(&shown(label, &session, fillet), "0.0249 m builds");
     let var = (session.committed_doc().var_named("r")).expect("r is declared");
     let set = session.perform(SessionOp::SetVariableText {
         var,

@@ -303,7 +303,7 @@ fn a_chamfer_wider_than_a_boss_states_a_size_that_builds() {
 /// both ways, the lever is the corner's edges, and no smaller size is
 /// offered beside "no smaller size builds"**: an L plate's long bottom
 /// edge and the bottom edge that runs into its inner corner, at 14 mm.
-/// Followed, every edge at the inner corner picked too builds, at a size
+/// Followed, the inner corner's other edges picked too build, at a size
 /// the two bands' face has room for.
 #[test]
 fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
@@ -336,22 +336,29 @@ fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
         ]
     );
     assert_eq!(said.size, Some((1, None)));
-    let upright: Vec<_> = edges
-        .iter()
-        .filter(|name| format!("{name:?}").contains("LateralEdge"))
-        .collect();
-    let mut built = 0;
-    for &edge in &upright {
+    // The corner's other bottom edge and its upright, picked too. The
+    // upright between the third side and the fourth is named by one of
+    // them, and the request builds with either's.
+    let upright = |piece: usize| {
+        let role = format!("role: Piece({piece})");
+        (edges.iter())
+            .find(|name| {
+                let name = format!("{name:?}");
+                name.contains("LateralEdge") && name.contains(&role)
+            })
+            .expect("an upright to each side")
+            .clone()
+    };
+    for inner in [upright(2), upright(3)] {
         let corner = [
             bottom[0].clone(),
             bottom[2].clone(),
             bottom[3].clone(),
-            edge.clone(),
+            inner,
         ];
-        built += usize::from(blend((&doc, ell), &corner, 5.0, false).2.is_none());
+        assert!(
+            blend((&doc, ell), &corner, 5.0, false).2.is_none(),
+            "the corner's edges picked too build"
+        );
     }
-    assert_eq!(
-        built, 1,
-        "with the inner corner's own upright, and no other"
-    );
 }
