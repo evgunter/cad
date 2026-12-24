@@ -33,7 +33,7 @@
 //! builds at its closed form. The tier-3′ census reads the arc's length
 //! at the same speed (`pm_census_curved_speed_floor`), so at `k = 10`
 //! every result is `SOUND`. At `k = 60` the census escalates one more
-//! door, `curve_carrier_gap` at about `6ε`
+//! door, `geom::CarrierRead::Gap` at about `6ε`
 //! (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`),
 //! so there every result passes every other check at its closed form
 //! and tier 3′ escalates there and nowhere else.
@@ -177,9 +177,44 @@ fn pad_ceiling(tol: Tol) -> f64 {
 /// builds at the closed form**, in both operand orders, at both `k`: past
 /// the foot order and past the merge's pcurve span check. At `k = 10`
 /// each result is `SOUND`; at `k = 60` each passes every check but
-/// tier 3′, whose census escalates only at `curve_carrier_gap`.
+/// tier 3′, whose census escalates only at `geom::CarrierRead::Gap`.
 #[test]
 fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
+    // Pinned red at ε 1e-6 and 1e-12, where the `k = 60` union stops
+    // differently at each
+    // (`work/hone/a-steep-ellipses-twelve-band-finger-escalates-the-census-carrier-gap.md`).
+    let eps = Tol::witness().eps();
+    test_utils::pinned_red::row(
+        eps,
+        &[1e-6],
+        "the steep ellipse at ε 1e-6",
+        // The census passes there, and the union is judged BAD on its pad
+        // alone, past the 1e-4 ceiling. The pad's last digits differ
+        // between builds, so it is kept to two.
+        &[
+            "k = 60, A ∪ B: OK BAD t2=true t3p=true cert=true operand=true",
+            "v=892.480211543",
+            "pad=5.7e-4",
+            "want=892.480215737",
+        ],
+        || {
+            test_utils::pinned_red::row(
+                eps,
+                &[1e-12],
+                "the steep ellipse at ε 1e-12",
+                // The census escalates at the pierce span's straddle alone.
+                &[
+                    "k = 60, A ∪ B: tier 3′ escalates at the carrier gap alone",
+                    "hi: 1.099209804842071e-11",
+                    "predicate: Some(\"pm_census_ef_pierce_span_straddle\")",
+                ],
+                build_at_the_closed_form,
+            );
+        },
+    );
+}
+
+fn build_at_the_closed_form() {
     let tol = Tol::witness();
     for k in [10.0, 60.0] {
         let g = gap_bands(k) * tol.eps();
@@ -200,7 +235,7 @@ fn band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form() {
             assert!(
                 escalated.iter().all(|e| {
                     matches!(e, topo::ValidationError::CensusEscalated { .. })
-                        && format!("{e:?}").contains("curve_carrier_gap")
+                        && format!("{e:?}").contains(geom::CarrierRead::Gap.key())
                 }),
                 "k = {k}, {op}: tier 3′ escalates at the carrier gap alone: {escalated:?}"
             );

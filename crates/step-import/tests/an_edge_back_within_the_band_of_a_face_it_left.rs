@@ -13,7 +13,9 @@
 use geom_core::{Affine3, Point3, Tol, Vec3};
 use step_import::{ImportOptions, StepImport, import_step};
 
-use crate::hand_written_solid::{Carrier, Curve, Knots, P, Solid, X, Y, Z, at_rest, minus};
+use crate::hand_written_solid::{
+    Carrier, Curve, Knots, P, Solid, X, Y, Z, at_rest, minus, walked_out,
+};
 
 /// How fast the face on the edge rises along `y`.
 const RISE: f64 = 0.5;
@@ -198,6 +200,222 @@ fn blade(edge: &Edge) -> Solid<'static> {
     }
 }
 
+/// **The blade over a floor on a ball or a ring**, its edge leaving along the
+/// middle of the floor's corner, tangent to it: the slab's flat top bulges
+/// (`bulge` 1) or sinks (−1) on a circle of radius 40 along the blade. On a
+/// ball it bends as much across. On a ring (`tube` its tube's radius, the
+/// ring's axis along `y`) it bends on the tube across, and the slab's far end
+/// stands in a plane through the axis, so that every edge of the floor is a
+/// circle. No edge of the floor leaves the origin along the blade.
+fn blade_over_a_round(edge: &Edge, bulge: f64, tube: Option<f64>) -> Solid<'static> {
+    const FAR: f64 = 40.0;
+    let spine = tube.map_or(0.0, |tube| FAR - tube);
+    // The floor's circle along the blade at `y = ±2`.
+    let along = tube
+        .map_or(FAR * FAR - 4.0, |tube| tube * tube - 4.0)
+        .sqrt()
+        + spine;
+    // The far end: the plane `x = 4` under a ball, and a tenth of a radian
+    // round a ring, at the sine and cosine off the vertical.
+    let (sin, cos) = match tube {
+        Some(_) => 0.1_f64.sin_cos(),
+        None => (0.0, 1.0),
+    };
+    let (far, drop) = match tube {
+        Some(_) => (along * sin, along * cos),
+        None => (4.0, (along * along - 16.0).sqrt()),
+    };
+    let foot = if tube.is_some() {
+        (FAR - bulge) * sin / cos
+    } else {
+        4.0
+    };
+    let at = |drop: f64| bulge * (drop - FAR);
+    let mut solid = blade(edge);
+    for (name, p) in &mut solid.points {
+        match *name {
+            "b0" | "b1" => p.0 = foot,
+            "e0" | "e1" => p.2 = at(along),
+            "c0" | "c1" => (p.0, p.2) = (far, at(drop)),
+            _ => {}
+        }
+    }
+    let circle = |centre: P, axis: P, major: P, radius: f64| Curve::Ellipse {
+        centre,
+        axis,
+        major,
+        radii: (radius, radius),
+    };
+    let across = tube.unwrap_or(FAR);
+    let end = tube.unwrap_or((FAR * FAR - 16.0).sqrt());
+    let middle = if tube.is_some() { spine * sin } else { 4.0 };
+    let turn = |p: P| (p.0 * bulge, p.1 * bulge, p.2 * bulge);
+    let normal = (cos, 0.0, -bulge * sin);
+    solid.curves.extend([
+        (
+            "o",
+            "e0",
+            circle((0.0, 0.0, -bulge * across), turn(X), Z, across),
+        ),
+        (
+            "o",
+            "e1",
+            circle((0.0, 0.0, -bulge * across), turn(minus(X)), Z, across),
+        ),
+        (
+            "c0",
+            "c1",
+            circle(
+                (middle, 0.0, at(spine * cos)),
+                turn(minus(normal)),
+                (bulge * sin, 0.0, cos),
+                end,
+            ),
+        ),
+        (
+            "e0",
+            "c0",
+            circle((0.0, -2.0, -bulge * FAR), turn(Y), Z, along),
+        ),
+        (
+            "e1",
+            "c1",
+            circle((0.0, 2.0, -bulge * FAR), turn(Y), Z, along),
+        ),
+    ]);
+    let (centre, zero, outward) = ((0.0, 0.0, -bulge * FAR), turn(minus(Z)), bulge > 0.0);
+    for (lp, carrier) in &mut solid.faces {
+        match lp[..] {
+            ["o", "e0", ..] => {
+                *carrier = match tube {
+                    Some(tube) => Carrier::Torus {
+                        centre,
+                        axis: Y,
+                        zero,
+                        radii: (spine, tube),
+                        outward,
+                    },
+                    None => Carrier::Sphere {
+                        centre,
+                        axis: Y,
+                        zero,
+                        radius: FAR,
+                        outward,
+                    },
+                };
+            }
+            ["b0", "b1", ..] => *carrier = Carrier::Plane(normal),
+            _ => {}
+        }
+    }
+    solid
+}
+
+/// **The quartic blade leaving along a cone's ruling and curving in over the
+/// cone**: the floor rises flat to one side of the ruling along `x`, at a
+/// quarter, half as fast as the blade, and is the cone's to the other, down to a second ruling, past which the slab ends in
+/// a wall. The blade's edge curves up, and across by `x²/20` onto the cone. It
+/// is tied to the ruling at the origin, and tier 3 keeps its side off the cone
+/// too.
+fn blade_on_a_cones_ruling(edge: &Edge) -> Solid<'static> {
+    let (half_angle, before) = (0.3_f64, 16.0);
+    const LEAN: f64 = 0.25;
+    let ((sin, cos), (over, down)) = (half_angle.sin_cos(), 0.25_f64.sin_cos());
+    let (apex, axis) = ((-before, 0.0, 0.0), (cos, 0.0, -sin));
+    // The second ruling at `x`, a quarter of a radian round from the first.
+    let second = |x: f64| {
+        let t = (x + before) / (cos * cos + sin * sin * down);
+        (x, t * sin * over, -t * sin * cos * (1.0 - down))
+    };
+    let (near, far) = (second(0.0), second(4.0));
+    // The cone's section across the first ruling.
+    let section = |x: f64| {
+        let reach = x + before;
+        let up = reach * (2.0 * half_angle).tan() / 2.0;
+        Curve::Ellipse {
+            centre: (x, 0.0, -up),
+            axis: minus(X),
+            major: Z,
+            radii: (up, reach * sin / (2.0 * half_angle).cos().sqrt()),
+        }
+    };
+    let mut solid = blade(edge);
+    solid
+        .points
+        .retain(|(n, _)| !["b1", "c1", "e1"].contains(n));
+    solid.points.extend([
+        ("p", (4.0, 0.0, 0.0)),
+        ("k0", near),
+        ("k1", far),
+        ("l", (near.0, near.1, -1.0)),
+        ("m", (0.0, 2.0, -1.0)),
+        ("q", (far.0, far.1, -1.0)),
+    ]);
+    for (name, p) in &mut solid.points {
+        if ["e0", "c0"].contains(name) {
+            p.2 = 2.0 * LEAN;
+        }
+    }
+    // `x²/20` in the quartic's control points.
+    let across = |row: &mut Vec<P>| {
+        for (p, share) in row.iter_mut().zip([0.0, 0.0, 1.0 / 6.0, 0.5, 1.0]) {
+            p.1 += 0.05 * 16.0 * share;
+        }
+    };
+    let mut bent = edge.placed(0.0);
+    across(&mut bent);
+    for (name, p) in &mut solid.points {
+        if *name == "dm" {
+            *p = bent[4];
+        }
+    }
+    for (a, _, curve) in &mut solid.curves {
+        if *a == "o" {
+            *curve = Curve::Spline(edge.knots(), bent.clone());
+        }
+    }
+    for (_, carrier) in &mut solid.faces {
+        if let Carrier::Ruled { rows, .. } = carrier {
+            for row in rows.iter_mut().filter(|row| row[0].1 == 0.0) {
+                row.clone_from(&bent);
+            }
+        }
+    }
+    solid
+        .curves
+        .extend([("o", "k0", section(0.0)), ("p", "k1", section(4.0))]);
+    let gone = |lp: &[&str]| ["b1", "c1", "e1"].iter().any(|n| lp.contains(n));
+    solid.faces.retain(|(lp, _)| !gone(lp));
+    let run = (far.1 - near.1).hypot(4.0);
+    let wall = (-(far.1 - near.1) / run, 4.0 / run, 0.0);
+    let flat = LEAN.hypot(1.0);
+    solid.faces.extend([
+        (
+            vec!["a0", "a1", "m", "l", "q", "b0"],
+            Carrier::Plane(minus(Z)),
+        ),
+        (vec!["a1", "a2", "b2", "d1", "g1", "m"], Carrier::Plane(Y)),
+        (vec!["b0", "q", "k1", "p", "c0"], Carrier::Plane(X)),
+        (vec!["o", "k0", "l", "m", "g1"], Carrier::Plane(X)),
+        (
+            vec!["o", "e0", "c0", "p"],
+            Carrier::Plane((0.0, LEAN / flat, 1.0 / flat)),
+        ),
+        (vec!["k0", "k1", "q", "l"], Carrier::Plane(wall)),
+        (
+            vec!["o", "p", "k1", "k0"],
+            Carrier::Cone {
+                apex,
+                axis,
+                zero: (-sin, 0.0, -cos),
+                half_angle,
+                outward: true,
+            },
+        ),
+    ]);
+    solid
+}
+
 /// Whether `errors` is tier 3's one refusal of an edge that leaves a vertex
 /// along a face and bends off it by a sagitta within the band.
 fn flat_along_the_face(errors: &[topo::ValidationError]) -> bool {
@@ -210,18 +428,6 @@ fn flat_along_the_face(errors: &[topo::ValidationError]) -> bool {
     )
 }
 
-/// Whether `errors` is the one refusal of an edge tangent to a face inside
-/// its corner, whose side the question does not read.
-fn unread_tangency(errors: &[topo::ValidationError]) -> bool {
-    matches!(
-        errors,
-        [topo::ValidationError::EmbeddingUncertified {
-            refusal: topo::clearance::EngineRefusal::TangencyUnread { .. },
-            ..
-        }]
-    )
-}
-
 /// **A tied edge that comes back within the band of the face it left is not
 /// certified.** At 0.3 ε and at 3 ε the horn refuses the embedding question by
 /// exhausting the walk: at the depth floor, or at the pair budget. Red if it
@@ -229,28 +435,10 @@ fn unread_tangency(errors: &[topo::ValidationError]) -> bool {
 /// answer for the dip.
 #[test]
 fn an_edge_back_within_the_band_of_the_face_it_left_is_not_certified() {
-    use topo::ValidationError::EmbeddingUncertified;
-    use topo::clearance::{CellBudget, CertificateArm, EngineRefusal, SharedCell};
     let tol = Tol::witness();
     for bands in [0.3, 3.0] {
         let errors = at_rest(&horn(&quartic(bands * tol.eps())), tol);
-        assert!(
-            matches!(
-                errors.as_slice(),
-                [EmbeddingUncertified {
-                    refusal: EngineRefusal::Uncertified {
-                        shared: SharedCell::Vertex(_),
-                        arm: CertificateArm::Departure,
-                        ..
-                    } | EngineRefusal::Budget {
-                        stop: CellBudget::Pairs { .. },
-                        ..
-                    },
-                    ..
-                }]
-            ),
-            "{bands} ε: the walk is exhausted: {errors:?}"
-        );
+        assert!(walked_out(&errors), "{bands} ε: {errors:?}");
     }
 }
 
@@ -284,7 +472,7 @@ fn a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back() 
         let across = topo::Reflection::across(at, axis, tol).unwrap();
         for (what, image) in [
             ("turned", topo::transform_rigid(&body, &rigid).unwrap()),
-            ("mirrored", topo::mirror_body(&body, &across).unwrap()),
+            ("mirrored", topo::mirror_body(&body, &across, tol).unwrap()),
         ] {
             let read = topo::finish(topo::Built::of(image), tol);
             assert!(read.is_ok(), "a dip of {dip:e}, {what}: {:?}", read.err());
@@ -292,14 +480,41 @@ fn a_blade_builds_where_its_edge_clears_the_floor_and_not_where_it_comes_back() 
     }
     for bands in [0.3, 3.0] {
         let errors = at_rest(&blade(&quartic(bands * eps)), tol);
-        assert!(
-            matches!(
-                errors.as_slice(),
-                [topo::ValidationError::EmbeddingUncertified { .. }]
-            ) && !unread_tangency(&errors),
-            "a dip of {bands} ε: {errors:?}"
-        );
+        assert!(walked_out(&errors), "a dip of {bands} ε: {errors:?}");
     }
+}
+
+/// **A blade builds over a floor on a ball and on a ring, bulging and
+/// sinking** ([`blade_over_a_round`]): the side tier 3 keeps is read off a
+/// sphere and off a ring torus, under either sense of the face. Red if either
+/// kind is not read, or its sense is.
+#[test]
+fn a_blade_builds_over_a_floor_on_a_ball_or_a_ring() {
+    let tol = Tol::witness();
+    for (what, tube) in [("a ball", None), ("a ring", Some(10.0))] {
+        for bulge in [1.0, -1.0] {
+            let errors = at_rest(&blade_over_a_round(&quartic(0.2), bulge, tube), tol);
+            assert!(errors.is_empty(), "{what}, bulging {bulge}: {errors:?}");
+        }
+    }
+}
+
+/// **A blade tied to a cone's ruling is held by its tie, though tier 3 also
+/// keeps a side of it off the cone** ([`blade_on_a_cones_ruling`]), which the
+/// question does not read. The question answers, and what is left is tier 3′'s
+/// own reading of two tied edges beside their vertex
+/// (`work/topo/census-reads-two-arcs-sharing-a-vertex-by-meets-stretches-not-their-largest-distance.md`).
+/// Red if a side not read refuses the edge its tie holds.
+#[test]
+fn a_blade_on_a_cones_ruling_is_held_by_its_tie() {
+    let errors = at_rest(&blade_on_a_cones_ruling(&quartic(0.2)), Tol::witness());
+    assert!(
+        matches!(
+            errors.as_slice(),
+            [topo::ValidationError::UnrecordedContact { .. }]
+        ),
+        "{errors:?}"
+    );
 }
 
 /// **An edge that hugs the face it left is not certified, tied at the vertex

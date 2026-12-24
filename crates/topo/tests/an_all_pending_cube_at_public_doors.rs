@@ -216,6 +216,7 @@ fn no_public_door_panics_on_an_all_pending_cube() {
                     tol,
                 )
                 .unwrap(),
+                tol,
             )
             .map(|_| ())
         }),
@@ -374,10 +375,6 @@ fn every_refusal_on_an_all_pending_cube_names_pending() {
     assert!(matches!(
         topo::chart_region_overlap(&body, faces[0], &body, faces[1], band),
         Err(ChartRegionError::PendingFace { .. })
-    ));
-    assert!(matches!(
-        topo::face_azimuth_window_traces(&body, f0, band),
-        Err(topo::ChartWindowError::PendingFace(f)) if f == f0
     ));
     assert!(matches!(
         topo::offset_axial::is_axial(&body, band),

@@ -144,6 +144,8 @@ mod fillet_overrun_nearest_fit;
 mod fillet_recourse_followability;
 #[path = "fillet_stored_tangency.rs"]
 mod fillet_stored_tangency;
+#[path = "gate_endings.rs"]
+mod gate_endings;
 #[path = "gate_kinds_followed.rs"]
 mod gate_kinds_followed;
 #[path = "generic_replay.rs"]
@@ -184,8 +186,6 @@ mod r2_bool9_review_probes;
 mod raw_door_census;
 #[path = "recorded_directions.rs"]
 mod recorded_directions;
-#[path = "recourse_roster.rs"]
-mod recourse_roster;
 #[path = "review_fillet_recourse_arm_r2_probes.rs"]
 mod review_fillet_recourse_arm_r2_probes;
 #[path = "unclosed_chain_review.rs"]

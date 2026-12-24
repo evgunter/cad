@@ -52,7 +52,7 @@ One predicate states it (`census::ties::cuttable`, replacing `line_between_plane
 - a decided meeting, crossing at first order, whose edges bound cylinders, such as a line crossing a drum's rim circle at a point (it then refuses at the question's shared-vertex departure: `work/embedgate/the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc.md`);
 - a vertex resting on a circle rim.
 
-The `face_face_touch` bodies' line–arc touch is tangent, so it refuses `EdgeMeetingTangent` (`work/embedgate/a-line-tangent-to-a-rim-circle-at-a-tied-point-reads-crosses-on-a-valid-body.md`).
+The `face_face_touch` bodies' line–arc touch is tangent, and ties by how its two edges part each way (`tied_vertex::read_meeting`).
 
 **Pins.**
 - A drum and a wedge whose edge is tangent to the drum's top rim circle at a point inside both, one solid: tier 3′ refuses the decided meeting `EdgeMeetingTangent` (a pin `embedgate/tangent-tie` replaced by `record_ties::a_tangent_on_a_drums_rim_is_tied_by_its_parting_each_way`, where it ties); the square crossing on the same rim ties.

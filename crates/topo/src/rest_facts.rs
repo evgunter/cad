@@ -97,9 +97,10 @@ impl EdgeClass {
 pub struct TiedVertex<T: geom_core::Real> {
     pub(crate) sides: [HalfEdgeKey; 2],
     pub(crate) edges: [EdgeKey; 2],
-    /// Whether each side leaves the vertex at its edge's start (it is
-    /// the edge's positive half), else at its end: which end of a closed
-    /// edge the side is.
+    /// Whether each side is its edge's positive half, and so leaves along
+    /// its edge's parameter: at a vertex, from the edge's start (which end
+    /// of a closed edge the side is), and at a point inside the edge, up the
+    /// parameter from there.
     pub(crate) from_start: [bool; 2],
     pub(crate) ray: geom_core::Vec3<T>,
     pub(crate) kappa_rel: T,
@@ -200,8 +201,12 @@ impl<T: geom_core::Real> TiedVertex<T> {
         self.edges
     }
 
-    /// Whether each of [`Self::sides`] leaves the vertex at its edge's
-    /// start, in their order.
+    /// Whether each of [`Self::sides`] leaves along its edge's parameter, in
+    /// their order. At a vertex that is the one that leaves it at its edge's
+    /// start. Where the tie is two edges' that a record ties at a point inside
+    /// both, neither starts there, and it is the side running up the
+    /// parameter from the point; of such a tie [`Self::sides`] names only
+    /// which half of each edge runs that way, and [`Self::horn`] is `None`.
     #[must_use]
     pub fn from_start(&self) -> [bool; 2] {
         self.from_start
@@ -613,7 +618,8 @@ pub(crate) fn minted_past_the_arena(capacity: usize, offset: u64) -> Option<slot
     (held < FIRST && idx < u64::from(u32::MAX)).then(|| slotmap::KeyData::from_ffi((1 << 32) | idx))
 }
 
-/// **Two line edges a record ties at one point inside both**
+/// **Two edges a record ties at one point inside both**, each a line or a
+/// circle
 /// ([`RecordTies::meetings`]): the point as tier 3′'s confirm reads the
 /// record's cells meeting, and its parameter on each edge's carrier, the
 /// first edge's first. The question cuts each rim at its own parameter,

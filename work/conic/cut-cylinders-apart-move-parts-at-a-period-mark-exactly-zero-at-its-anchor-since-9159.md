@@ -64,3 +64,23 @@ comparison should know it as a theorem, and then the default-ε pin comes
 off. If the zero is accidental, the row may instead want the in-step move,
 with an apart-to-parting row holding coverage up to decision 971, as
 `plate_param` has. But that row would hold at the default ε only.
+
+## One cause with two other rows (EMBEDGATE, 2026-12-23)
+
+The same tie parts
+`work/onecopy/main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482.md`
+and
+`work/embedgate/two-revalue-documents-part-at-a-period-mark-read-at-exactly-zero-on-the-gate.md`:
+a parameter exactly half a turn from the reference it is named about, so
+the half-period mark's margin is 0 in ℝ and the last bit picks its sign.
+`Period::near` takes either copy and both name one point (audit row F31).
+
+Here the reader is `Period::run_from`, in `topo::chord_join`'s
+`chord_arc`, where the split halves an arc's half turn. Both builds get a
+run of π; the arc they store holds another expression for it. Read at the
+default ε on `embedgate/gate` `cb999c93395` and `embedgate/merge-main-2`
+`4f42b28a516`, not on main: with the F31 decisions left out, the build's
+choices agree throughout with no flip. Leaving them out of what
+`revalue_corpus` compares would answer this row and ONECOPY's; the cost
+is that a constant that should have moved is no longer caught in those
+margins.

@@ -23,14 +23,14 @@
 //!    at a point of the boundary. Each leg is a circle in a plane: a
 //!    parallel's is normal to the axis, a meridian's holds it.
 //! 2. Every edge meets a leg at a root of one across the other's plane
-//!    ([`region::landings`], through the plane door): every circle edge
+//!    ([`region::meetings`], through the plane door): every circle edge
 //!    across a meridian leg's plane, which is normal to the torus
 //!    everywhere (a parallel by the top or bottom circle among them, whose
 //!    own plane is tangent to the tube there); a parallel leg across every
 //!    edge's plane, since its own is tangent to the torus by its top and
 //!    bottom circles; an oval's plane, which has no closed form
 //!    across a leg's, by every leg; and a spline across every leg's
-//!    plane, by the door's spline reader ([`region::landings`]). A
+//!    plane, by the door's spline reader ([`region::meetings`]). A
 //!    plane meets the torus in two curves, so each root is then asked
 //!    which one it lies on: a leg's through the chart's channels (its
 //!    half-plane, its tube side), an edge's against its mirror or its
@@ -104,9 +104,11 @@
 //! - `bool_torus_region_cross`: the sine between the leg and the edge's
 //!   face side at the closest crossing, at the tube's radius.
 //! - `bool_torus_region_component`: which of a plane's two curves a root
-//!   lies on, whether a ring's circle edge is a meridian, which is told
-//!   from its mirror by its side of the axis, and an edge's offset from a
-//!   leg's plane it is parallel to.
+//!   lies on, and an edge's offset from a leg's plane it is parallel to.
+//! - `on_surface_leg_clear_of_plane`: how far a leg's nearer extreme
+//!   stands from an edge's plane past what the edge stands off the
+//!   torus. `on_surface_end_clear_of_reach`: a crossing's distance from
+//!   its edge's end past what its reach may turn it.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
@@ -115,7 +117,7 @@
 //!   readings' rows.
 //! - Where a spline edge crosses a leg's plane, and where its ends lie
 //!   against it, is the ring composite's (`spline_composite_*`,
-//!   [`region::landings`]).
+//!   [`region::meetings`]).
 //!
 //! # Which bound makes each verdict sound
 //!
@@ -125,6 +127,13 @@
 //! is the plane door's root, sound under its own rows, on the curve the
 //! component reads.
 //!
+//! - **an edge off the torus**: a leg read across an edge's plane crosses
+//!   the torus's section by it, as far from the edge as the edge stands
+//!   off the torus over the sine between the two. The root's reach holds
+//!   both, and is read against the leg's start, its corner, the edge's
+//!   ends and the other crossings, so a point between the section and the
+//!   edge is on no path that decides
+//!   ([`geom_brep::curve_pair::on_surface::OnSurface::meet`]).
 //! - **at, corner, order**: positions on circles, each an angle times the
 //!   leg's radius — arc length, the metre a root's slack is bounded in.
 //! - **cross**: a sine times the tube's radius, the displacement the
@@ -132,7 +141,7 @@
 //! - **a sheet's apex**: a meridian's crossing in the band of its apex is
 //!   off the leg, not a graze, and is dropped before its plane section is
 //!   asked, which cannot tell the meridian plane's two arcs apart on the
-//!   axis ([`region::landings`]). It is sound as the cone's apex end is: a
+//!   axis ([`region::meetings`]). It is sound as the cone's apex end is: a
 //!   crossing kept is decided short of the apex past the band, so closer
 //!   than any crossing set aside there, and a leg left with none reads
 //!   nothing. A root the section cannot tell short of the apex grazes. A
@@ -204,7 +213,7 @@ type Leg<T> = region::Leg<T, Round<T>>;
 /// [`crate::OverBase`]'s "A tier-3 premise at a dual")). A spline is read on
 /// its certified carrier, and crossed with a leg's plane by the curve ×
 /// face table's ring composite at the region's scalar
-/// ([`region::landings`]).
+/// ([`region::meetings`]).
 ///
 /// Null scaffolding, a zero-length copy of a vertex (its two ends on one
 /// point), bounds nothing and is left out; an uncertified edge between
@@ -572,6 +581,11 @@ impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
+#[path = "leg_over_edge_rows.rs"]
+mod leg_over_edge_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
     use crate::entity::{EdgeKey, LoopKey};
@@ -641,7 +655,7 @@ mod tests {
 
     /// The region on the torus `(major, minor)` about `z` through the
     /// origin, its seam at `x`, bounded by `edges`.
-    fn region(major: f64, minor: f64, edges: Vec<Edge<f64>>) -> TorusFaceRegion<f64> {
+    pub(super) fn region(major: f64, minor: f64, edges: Vec<Edge<f64>>) -> TorusFaceRegion<f64> {
         let torus = geom::Surface::Torus {
             frame: geom::Frame::new(
                 Point3::origin(),
@@ -929,10 +943,11 @@ mod tests {
     /// `R − r` itself: placed at the chart ([`TorusFaceRegion::contains_at_chart`])
     /// they answer as the point does ([`TorusFaceRegion::contains`]), and
     /// decide nothing under `bool_torus_frame_radius` or
-    /// `chart_point_on_axis`, where the point's reading decides both. Red
-    /// where a ring station asks the axis again, or reads its chart back.
+    /// [`geom::ChartPointRead::OnAxis`], where the point's reading decides
+    /// both. Red where a ring station asks the axis again, or reads its chart back.
     #[test]
     fn a_ring_torus_station_is_off_its_axis_by_the_ring() {
+        const READ_BACK: &str = geom::ChartPointRead::OnAxis.key();
         let b = Band::new(1e-9, 1e-8).unwrap();
         let region = band(1.0, 5.0);
         let surface = Legs::charted(&region).surface().clone();
@@ -947,13 +962,11 @@ mod tests {
                 })
             };
             assert_eq!(asked(FRAME_RADIUS), 0, "({u}, {v}): the axis asked again");
-            assert_eq!(
-                asked("chart_point_on_axis"),
-                0,
-                "({u}, {v}): the chart read back"
-            );
+            assert_eq!(asked(READ_BACK), 0, "({u}, {v}): the chart read back");
             let read = decided_under(FRAME_RADIUS, || at_point = Some(region.contains(p, b)));
             assert!(read > 0, "({u}, {v}): the point's reading asks the axis");
+            let read = decided_under(READ_BACK, || at_point = Some(region.contains(p, b)));
+            assert!(read > 0, "({u}, {v}): the point's chart is read back");
             assert_eq!(
                 at_chart, at_point,
                 "({u}, {v}): one answer at the chart and the point"
@@ -1107,7 +1120,7 @@ mod tests {
     /// family of the torus `(R, MINOR)`: the circle at family parameter
     /// `φ` is the one at `0` turned by `φ` about the axis.
     fn villarceau_strip(phi1: f64) -> TorusFaceRegion<f64> {
-        let (c0, n0, e0) = villarceau_frame();
+        let (c0, n0, e0) = villarceau_frame(R, MINOR);
         let circle = |phi: f64, forward: bool, key: u64| RegionEdge {
             edge: EdgeKey::from(KeyData::from_ffi(key)),
             r#loop: LoopKey::default(),
@@ -1127,19 +1140,20 @@ mod tests {
         region(R, MINOR, vec![circle(0.0, true, 1), circle(phi1, false, 2)])
     }
 
-    /// The family's circle at `φ = 0`: its centre, axis and `u_ref`.
-    fn villarceau_frame() -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) {
-        let sa = MINOR / R;
+    /// The family's circle at `φ = 0` on the torus `(major, minor)`: its
+    /// centre, axis and `u_ref`.
+    pub(super) fn villarceau_frame(major: f64, minor: f64) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) {
+        let sa = minor / major;
         let ca = (1.0 - sa * sa).sqrt();
         (
-            Vec3::new(0.0, MINOR, 0.0),
+            Vec3::new(0.0, minor, 0.0),
             Vec3::new(-sa, 0.0, ca),
             Vec3::new(ca, 0.0, sa),
         )
     }
 
     /// `v` turned by `phi` about `z`.
-    fn turned(phi: f64, v: Vec3<f64>) -> Vec3<f64> {
+    pub(super) fn turned(phi: f64, v: Vec3<f64>) -> Vec3<f64> {
         let (s, c) = phi.sin_cos();
         Vec3::new(c * v.x - s * v.y, s * v.x + c * v.y, v.z)
     }
@@ -1155,7 +1169,7 @@ mod tests {
     /// root, so the circle is asked to hold `p` within `10⁻⁶`, far
     /// inside the `10⁻⁴` the strip's readers keep off its edges.
     fn villarceau_family(p: Point3<f64>) -> f64 {
-        let (c0, n0, _) = villarceau_frame();
+        let (c0, n0, _) = villarceau_frame(R, MINOR);
         let w = p - Point3::origin();
         let (theta, rho) = (w.y.atan2(w.x), w.x.hypot(w.y));
         let half = (n0.z * w.z / (-n0.x * rho)).clamp(-1.0, 1.0).acos();
@@ -1622,7 +1636,7 @@ mod tests {
                     matches!(
                         region.contains(at(u, FRAC_PI_2 + off), b),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some("curve_carrier_gap")
+                            if diag.predicate == Some(geom::CarrierRead::Gap.key())
                     ),
                     "u {u}: {off:e} off the rim"
                 );
@@ -2005,7 +2019,7 @@ mod tests {
     fn a_leg_through_a_splines_joint_reads_no_wrong_side() {
         let b = Band::new(1e-9, 1e-8).unwrap();
         let phi1 = 0.7;
-        let (c0, n0, e0) = villarceau_frame();
+        let (c0, n0, e0) = villarceau_frame(R, MINOR);
         let circle = |phi: f64, start: f64, forward: bool, key: u64| {
             crate::region::fixture_spline_of_arc(&RegionEdge {
                 edge: EdgeKey::from(KeyData::from_ffi(key)),

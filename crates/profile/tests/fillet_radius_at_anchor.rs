@@ -30,7 +30,7 @@
 //! - the sentence's radius X and its anchor distances S, typed back,
 //!   each leave a margin in `[0, ε/2]` — a Zero fit, the fillet ending
 //!   at the anchor — and are never refused by this gate again in any
-//!   form (no anchor-fit entry at this corner, no `fillet_leg_fit`
+//!   form (no anchor-fit entry at this corner, no `profile::Gate::FilletLegFit`
 //!   escalation); no radius in a sweep below X ("X m or less")
 //!   overruns again, and the sliver just below the window, which the
 //!   fit gate refuses in band, is counted. Another gate refusing a
@@ -920,7 +920,7 @@ const GRID_A_TYPED: &[(&str, (usize, usize))] =
 const GRID_A_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (3_185, 2_923, 262)),
     ("1e-6", (3_179, 2_917, 262)),
-    // The half-turn class (`fillet_half_turn`) takes 58 corners within
+    // The half-turn class (`profile::Gate::FilletHalfTurn`) takes 58 corners within
     // about 23° of a half turn, and their typed-back radii refuse in it.
     ("1e-12", (3_127, 2_897, 230)),
 ];
@@ -974,7 +974,7 @@ const LINE_ARC_ROWS: &[(&str, (usize, usize, usize))] = &[
     ("1e-9", (246, 246, 0)),
     ("1e-6", (246, 246, 0)),
     // Every bound is its flip but six, whose fillets below the bound turn
-    // within the half-turn class (`fillet_half_turn`), as their typed-back
+    // within the half-turn class (`profile::Gate::FilletHalfTurn`), as their typed-back
     // radii do.
     ("1e-12", (246, 240, 6)),
 ];

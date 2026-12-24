@@ -1,0 +1,240 @@
+diff --git a/crates/editor-core/tests/revalue_corpus.rs b/crates/editor-core/tests/revalue_corpus.rs
+index 18428f98a2..e1bf3c1548 100644
+--- a/crates/editor-core/tests/revalue_corpus.rs
++++ b/crates/editor-core/tests/revalue_corpus.rs
+@@ -1313,3 +1313,73 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
+     assert!(found.flips.is_empty(), "{found:?}");
+     assert!(found.moved > 0, "{found:?}");
+ }
++
++/// PROBE: where two builds part, with stacks, and whether they part outside the at-rest asks.
++#[test]
++#[ignore = "probe"]
++fn probe_parting() {
++    let doc = std::env::var("REVALUE_DOC").unwrap();
++    let mode = if std::env::var_os("PROBE_INSTEP").is_some() { Move::InStep } else { Move::Apart };
++    let cd = corpus::documents().into_iter().find(|c| c.name == doc).unwrap();
++    let vars = continuous_vars(&cd.doc);
++    let at1 = offsets(&vars, mode);
++    let at0: BTreeMap<VarId, f64> = at1.keys().map(|id| (*id, 0.0)).collect();
++    let mut runs = Vec::new();
++    for (tag, at) in [("p0", &at0), ("p1", &at1)] {
++        geom_core::probe_mark::start(&format!("{doc}-{mode:?}-{tag}"));
++        let (d, evals) = replayed(at, |o| {
++            let (e, d) = record(|| {
++                let ev: Evaluation<Sym<f64>> =
++                    evaluate(&cd.doc, None, &CancelToken::new(), o, Tol::witness());
++                ev.nodes.values().filter(|n| !matches!(n, editor_core::NodeResult::Ok(_))).count()
++            });
++            (d, e)
++        })
++        .0;
++        let log = geom_core::probe_mark::stop();
++        println!("== {doc} {mode:?} {tag}: {} decisions, {evals} failed nodes", d.len());
++        for l in log.iter().filter(|l| l.starts_with("ask")) { println!("{l}"); }
++        geom_core::probe_mark::start(&format!("{doc}-{mode:?}-{tag}"));
++        geom_core::probe_mark::dump("log", log.join("\n"));
++        geom_core::probe_mark::stop();
++        geom_core::probe_mark::start(&format!("{doc}-{mode:?}-{tag}"));
++        geom_core::probe_mark::dump("decisions", d.iter().map(|d| format!("{} {:?} {:?} {} {:?}\n", d.predicate, d.value.unwrap(), d.sign, d.ask, d.role)).collect());
++        geom_core::probe_mark::stop();
++        runs.push((d, log));
++    }
++    let all = |i: usize| runs[i].0.clone();
++    let cut = |v: &[Decision], f: &dyn Fn(&Decision) -> bool| -> Vec<Decision> { v.iter().filter(|d| f(d)).cloned().collect() };
++    use geom_core::scope::Role;
++    let show = |name: &str, f: &dyn Fn(&Decision) -> bool, stack: bool| {
++        let (a, b) = (cut(&all(0), f), cut(&all(1), f));
++        let n = in_step(&a, &b);
++        let flips: Vec<_> = a.iter().zip(&b).take(n).enumerate().filter(|(_, (x, y))| x.sign != y.sign)
++            .map(|(k, (x, y))| (k + 1, x.predicate, x.value, y.value, x.ask, y.ask)).collect();
++        println!("-- {name}: {} / {} decisions, in step {n}, {}, flips {flips:?}", a.len(), b.len(),
++            if n == a.len().max(b.len()) { "NEVER PARTS" } else { "PARTS" });
++        if stack {
++            for (k, p, ..) in flips.iter().filter(|f| f.1 == "period_near_mark" && f.0 != n).take(3) {
++                for (t, v) in [("p0", &a), ("p1", &b)] {
++                    if let Some(tr) = &v[k - 1].trace { println!("STACK {t} flip #{k} {p}\n{tr}"); }
++                }
++            }
++        }
++        if n == a.len().max(b.len()) { return; }
++        for k in n.saturating_sub(3)..n + 3 {
++            for (t, v) in [("p0", &a), ("p1", &b)] {
++                if let Some(d) = v.get(k) { println!("   #{} {t} {} {:?} {:?} ask {}", k + 1, d.predicate, d.value, d.sign, d.ask); }
++            }
++        }
++        if stack && n > 0 {
++            for (t, v) in [("p0", &a), ("p1", &b)] {
++                if let Some(tr) = &v[n - 1].trace { println!("STACK {t} #{n}\n{tr}"); }
++            }
++        }
++    };
++    show("choices", &|d| d.role == Role::Choice, true);
++    show("choices outside the at-rest asks", &|d| d.role == Role::Choice && d.ask == 0, true);
++    show("choices but the near marks", &|d| d.role == Role::Choice && d.predicate != "period_near_mark", false);
++    show("choices inside the at-rest asks", &|d| d.role == Role::Choice && d.ask != 0, false);
++    show("checks outside the at-rest asks", &|d| d.role != Role::Choice && d.ask == 0, false);
++    show("checks inside the at-rest asks", &|d| d.role != Role::Choice && d.ask != 0, false);
++}
+diff --git a/crates/geom-core/src/lib.rs b/crates/geom-core/src/lib.rs
+index 93e1e6927d..074f83cf27 100644
+--- a/crates/geom-core/src/lib.rs
++++ b/crates/geom-core/src/lib.rs
+@@ -45,6 +45,7 @@ pub mod rows;
+ pub mod running;
+ pub mod scalar_map;
+ pub mod scope;
++pub mod probe_mark;
+ pub mod size;
+ pub mod solved;
+ pub mod spline;
+diff --git a/crates/geom-core/src/period.rs b/crates/geom-core/src/period.rs
+index 75130ab276..908da99d8d 100644
+--- a/crates/geom-core/src/period.rs
++++ b/crates/geom-core/src/period.rs
+@@ -534,6 +534,9 @@ impl<T: Decide> Period<T> {
+         reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
+     )]
+     pub fn near_turns(self, t: T, reference: T) -> Option<i32> {
++        if crate::probe_mark::on() {
++            crate::probe_mark::log(format!("  near ask {} t {t:?} reference {reference:?}", crate::probe_mark::ASK.get()));
++        }
+         crate::scope::unlogged("F31", || {
+             match self.decide("period_near_mark", reference - t, Margin::of, Band::least()) {
+                 Ok(k) => Some(k),
+diff --git a/crates/geom-core/src/probe_mark.rs b/crates/geom-core/src/probe_mark.rs
+new file mode 100644
+index 0000000000..96ea74b5de
+--- /dev/null
++++ b/crates/geom-core/src/probe_mark.rs
+@@ -0,0 +1,44 @@
++//! PROBE, not for main: tags each recorded decision with the at-rest ask it is in.
++#![allow(missing_docs, clippy::all, clippy::pedantic)]
++use std::cell::{Cell, RefCell};
++thread_local! {
++    pub static ASK: Cell<u32> = const { Cell::new(0) };
++    pub static ASKS: Cell<u32> = const { Cell::new(0) };
++    pub static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
++    pub static TRACE: Cell<bool> = const { Cell::new(false) };
++    pub static RUN: RefCell<String> = const { RefCell::new(String::new()) };
++}
++pub fn start(run: &str) {
++    ASK.set(0);
++    ASKS.set(0);
++    TRACE.set(true);
++    LOG.take();
++    RUN.set(run.to_owned());
++}
++pub fn stop() -> Vec<String> {
++    TRACE.set(false);
++    LOG.take()
++}
++pub fn on() -> bool {
++    TRACE.get()
++}
++/// `f` tagged as the next at-rest ask.
++pub fn ask<R>(f: impl FnOnce() -> R) -> R {
++    let n = ASKS.get() + 1;
++    ASKS.set(n);
++    let was = ASK.replace(n);
++    let out = f();
++    ASK.set(was);
++    out
++}
++pub fn log(s: String) {
++    if on() {
++        LOG.with(|l| l.borrow_mut().push(s));
++    }
++}
++pub fn dump(what: &str, text: String) {
++    if let Ok(dir) = std::env::var("PROBE_DUMP") {
++        let run = RUN.with(|r| r.borrow().clone());
++        std::fs::write(format!("{dir}/{run}-{what}.txt"), text).unwrap();
++    }
++}
+diff --git a/crates/geom-core/src/sym/revalue.rs b/crates/geom-core/src/sym/revalue.rs
+index 6b7ce9face..51673d6151 100644
+--- a/crates/geom-core/src/sym/revalue.rs
++++ b/crates/geom-core/src/sym/revalue.rs
+@@ -56,6 +56,8 @@ pub struct Decision {
+     /// refuse, so a reader of this record may align the checks apart
+     /// from the choices that steered the build.
+     pub role: crate::scope::Role,
++    pub ask: u32,
++    pub trace: Option<std::sync::Arc<std::backtrace::Backtrace>>,
+ }
+ 
+ thread_local! {
+@@ -115,6 +117,11 @@ pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
+                 sign: None,
+                 proven: false,
+                 role: crate::scope::current_role(),
++                ask: crate::probe_mark::ASK.get(),
++                trace: (crate::probe_mark::on()
++                    && crate::k_stats::current_predicate() == "period_near_mark"
++                    && format!("{value:?}").parse::<f64>().is_ok_and(|v| v.abs() < 1e-12))
++                .then(|| std::sync::Arc::new(std::backtrace::Backtrace::force_capture())),
+             });
+             v.len() - 1
+         })
+diff --git a/crates/geom/src/curves/on_carrier.rs b/crates/geom/src/curves/on_carrier.rs
+index 23a542cbd5..7cdd5a029c 100644
+--- a/crates/geom/src/curves/on_carrier.rs
++++ b/crates/geom/src/curves/on_carrier.rs
+@@ -740,6 +740,9 @@ impl<T: Decide> Curve3<T> {
+             };
+             return self.held(q, into(near, hold), hold, band);
+         }
++        if geom_core::probe_mark::on() {
++            geom_core::probe_mark::log(format!("  foot ask {} q {q:?} hold {hold:?} on {self:?}", geom_core::probe_mark::ASK.get()));
++        }
+         let Some(seed) = self.param_near(q, near) else {
+             unreachable!("only a spline reads no parameter near a point")
+         };
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 12fef91a5e..9404ea16c9 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -12773,6 +12773,17 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
+     pub(crate) fn validate(
+         built: crate::finish::Built<T>,
+         tol: Tol,
++    ) -> Result<Self, Vec<ValidationError>> {
++        // PROBE: the whole finish under `checking`, as this door's doc states it.
++        if std::env::var_os("PROBE_CHECKING").is_some() {
++            return geom_core::scope::checking(|| Self::validate_inner(built, tol));
++        }
++        Self::validate_inner(built, tol)
++    }
++
++    fn validate_inner(
++        built: crate::finish::Built<T>,
++        tol: Tol,
+     ) -> Result<Self, Vec<ValidationError>> {
+         crate::finish::count_finish();
+         let crate::finish::Built {
+@@ -13562,7 +13573,23 @@ where
+         return None;
+     }
+     let body = of.body();
+-    let crossing = match embedded_at_rest(of, faces, asked, band, GATE_BUDGETS).verdict {
++    let probe_n = faces.len();
++    let probe_asked = format!("{asked:?}");
++    let probe_report =
++        geom_core::probe_mark::ask(|| embedded_at_rest(of, faces, asked, band, GATE_BUDGETS));
++    if geom_core::probe_mark::on() {
++        let k = geom_core::probe_mark::ASKS.get();
++        geom_core::probe_mark::log(format!(
++            "ask {k}: V{} E{} F{} faces {probe_n} verdict {:?} receipt {:?} asked {probe_asked}",
++            body.vertices().count(),
++            body.edges().count(),
++            body.faces().count(),
++            probe_report.verdict,
++            probe_report.receipt
++        ));
++        geom_core::probe_mark::dump(&format!("ask{k}"), format!("{body:#?}"));
++    }
++    let crossing = match probe_report.verdict {
+         Embedding::Embedded => return None,
+         Embedding::Refused(refusal) => {
+             return Some(ValidationError::EmbeddingUncertified {

@@ -29,6 +29,12 @@
 //! curvatures differ, and only a width decided past the band goes on to
 //! the ray and the tie.
 //!
+//! **At a point inside both edges** ([`read_meeting`]). Where a record ties
+//! two edges that meet inside both and are not shown to cross there, no
+//! vertex holds a tie. The same reading is made of the two sides each way
+//! along their tangent, each running from the meeting to its edge's end, and
+//! the record's tie carries both ([`crate::rest_facts::MeetingPart`]).
+//!
 //! **What refuses** ([`TieRefused`]): a parting the band leaves
 //! undecided at either bound, a corner normal whose reading escalated,
 //! a curvature that does not read, a parting that reads Zero at both
@@ -107,21 +113,15 @@ fn leaving_from<T: Decide>(
     let plus = record.he_plus == he;
     let carrier = curve.carrier();
     let (t0, t1) = curve.params();
-    let (at, span) = if plus {
-        let at = inside.unwrap_or(t0);
-        (at, (at, t1))
-    } else {
-        let at = inside.unwrap_or(t1);
-        (at, (t0, at))
-    };
-    let up = carrier.deriv(at);
-    let deriv = if plus { up } else { -up };
+    let at = inside.unwrap_or(if plus { t0 } else { t1 });
+    let span = if plus { (at, t1) } else { (t0, at) };
+    let deriv = curve.walk_tangent_at(plus, at);
     Some(Leaving {
         he,
         edge: h.edge,
         plus,
         dir: deriv.normalize(),
-        bend: geom_brep::curvature_vector(deriv, carrier.deriv2(at)),
+        bend: geom_brep::curvature_vector(deriv, curve.walk_deriv2_at(at)),
         extent: geom_brep::edge_extent_inf(carrier, span.0, span.1),
         reach: geom_brep::edge_extent_sup(carrier, span.0, span.1),
         straight: matches!(carrier, geom::Curve3::Line(_)),
@@ -134,15 +134,18 @@ fn leaving_from<T: Decide>(
 /// rises, each read as a vertex's is, the distance between the two edges'
 /// points at the meeting counted ([`read_tie_off`]). Each edge has a side
 /// each way, from the meeting (`params`, its parameter on each) to that end
-/// of the edge, so each tie has its own arm: a meeting near one edge's end
-/// parts over a short run that way, whatever it does the other way.
+/// of the edge, so each tie has its own arm, the lesser of the two sides'
+/// extents, each read from below: a meeting near one edge's end parts over a
+/// short run that way, whatever it does the other way.
 ///
 /// The side of `edges[1]` that goes with one of `edges[0]` is the one
 /// decided to leave the same way ([`same_way`]).
 ///
 /// **No lune is read** ([`lune`]): that is two edges that meet again at
 /// their far ends, and the reading that names the meeting finds these two
-/// at one point only (`crate::census::edges_meet`).
+/// at one point only (`crate::census::edges_meet`). It rests on the
+/// edges being lines and circles, which are all the question cuts
+/// (`crate::census::cut_carrier`).
 ///
 /// `None` where a side or its sense does not read, or a parting is refused
 /// ([`TieRefused`]) either way.
@@ -452,6 +455,10 @@ pub(crate) fn read_tie<T: Decide>(
 /// the arm the second side stands off the first by the sagitta and by the
 /// starts' offset, at most `gap` against it, so a kept tie's second side is
 /// past the band on the tie's own side with the offset counted.
+///
+/// **A lean of the two tangents that is not decided is not counted**, here or
+/// at a vertex: a pair whose sine is in band is a tie ([`tied`]), and over the
+/// arm it can stand off by that much more, or less, than the sagitta.
 fn read_tie_off<T: Decide>(
     x: &Leaving<T>,
     y: &Leaving<T>,
