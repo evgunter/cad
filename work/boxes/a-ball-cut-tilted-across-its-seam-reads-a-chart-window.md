@@ -2,8 +2,9 @@
 id: a-ball-cut-tilted-across-its-seam-reads-a-chart-window
 kind: unit
 title: A sphere face whose loop runs a circle tilted to the chart, across the ball's seam, reads a chart window and not the whole ball
-status: review
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P1
 cost: H
 branch: boxes/tilted-circle
@@ -74,3 +75,12 @@ Dual, a concurrent pair, FULL.
 ## Carries
 
 `sphere-operand-box-is-the-whole-ball`, which this closes.
+
+## Closed (2026-12-24): PR 10437
+
+The side is read off every image kind but a net's, by chords and a bound on
+the area between each stretch and its chord (`cover/stretches.rs`). What
+still covers its ball is filed:
+`a-sphere-face-whose-circle-passes-through-a-pole-covers-its-ball`,
+`a-face-bounded-by-a-nets-image-covers-its-whole-carrier` and
+`a-face-a-few-ten-thousandths-wide-covers-its-ball`.

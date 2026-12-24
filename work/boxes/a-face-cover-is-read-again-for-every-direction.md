@@ -4,7 +4,7 @@ kind: issue
 title: The narrow phase and the aimed covers read one face's cover again for every direction they ask of it
 status: open
 opened: 2026-12-23
-priority: P4
+priority: P2
 cost: M
 ---
 
@@ -40,3 +40,8 @@ images read by rate, and 150 ball-by-ball cases about 10% longer in a dev
 build. A cover read costs 37 to 39 µs against 7 µs, and an operation makes
 about 118 window reads (22,397 over some 190 operations). A cover read once
 a face within an operation takes nearly all of that back.
+
+- 2026-12-24 (BOXES orchestrator): P4 to P2. PR 10437 made a tilted cut's
+  cover some five times dearer to read, and whole boolean operations on
+  such balls about 16% slower. Reading each cover once per operation is
+  what both of its reviewers name as the recovery.
