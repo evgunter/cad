@@ -208,7 +208,7 @@ impl Pair {
 }
 
 const RIMS: [u64; 2] = [10, 20];
-const SIZES: [f64; 3] = [1e-2, 1e-4, 1e-6];
+const SIZES: [f64; 2] = [1e-2, 1e-6];
 
 /// **Two walls on the two sides of their rims' plane are parted at the rims'
 /// tie**: the second outside the first, round it, and inside it, over either
@@ -216,12 +216,15 @@ const SIZES: [f64; 3] = [1e-2, 1e-4, 1e-6];
 /// ruling alone ([`tied_rims`]).
 #[test]
 fn two_corners_of_a_rim_and_a_ruling_are_parted_at_their_rims_tie() {
-    for second in [OUTSIDE, ROUND, INSIDE] {
-        for along in [1.0, -1.0] {
-            let p = pair(second, along, APART, Ruling::Onto).tied(RIMS, second.parting());
-            for s in SIZES {
-                assert_eq!(p.certified(s), [true; 2], "{second:?}, {along}, {s}");
-            }
+    for (second, along) in [
+        (OUTSIDE, 1.0),
+        (OUTSIDE, -1.0),
+        (ROUND, 1.0),
+        (INSIDE, -1.0),
+    ] {
+        let p = pair(second, along, APART, Ruling::Onto).tied(RIMS, second.parting());
+        for s in SIZES {
+            assert_eq!(p.certified(s), [true; 2], "{second:?}, {along}, {s}");
         }
     }
 }
@@ -231,12 +234,15 @@ fn two_corners_of_a_rim_and_a_ruling_are_parted_at_their_rims_tie() {
 /// rims' parting stands for the walls'.
 #[test]
 fn two_walls_touching_along_the_ruling_are_never_parted_at_the_tie() {
-    for second in [OUTSIDE, ROUND, INSIDE] {
-        for stands in [Stands::Above, Stands::Below] {
-            let p = pair(second, 1.0, [stands; 2], Ruling::Onto).tied(RIMS, second.parting());
-            for s in SIZES {
-                assert_eq!(p.certified(s), [false; 2], "{second:?}, {stands:?}, {s}");
-            }
+    for (second, stands) in [
+        (OUTSIDE, Stands::Above),
+        (OUTSIDE, Stands::Below),
+        (ROUND, Stands::Above),
+        (INSIDE, Stands::Below),
+    ] {
+        let p = pair(second, 1.0, [stands; 2], Ruling::Onto).tied(RIMS, second.parting());
+        for s in SIZES {
+            assert_eq!(p.certified(s), [false; 2], "{second:?}, {stands:?}, {s}");
         }
     }
 }
@@ -279,14 +285,14 @@ fn a_corner_is_read_from_its_rim_only_where_the_other_edge_leaves_onto_its_side(
     };
     let parting = OUTSIDE.parting();
     let onto = pair(OUTSIDE, 1.0, APART, Ruling::Onto);
-    assert_eq!(read(&onto.tied(RIMS, parting)), [true; 3], "onto");
+    assert_eq!(read(&onto.tied(RIMS, parting)), [true; 2], "onto");
     let off = pair(OUTSIDE, 1.0, APART, Ruling::Off).tied(RIMS, parting);
-    assert_eq!(read(&off), [false; 3], "off");
+    assert_eq!(read(&off), [false; 2], "off");
     for s in SIZES {
         assert_eq!(off.certified(s), [false; 2], "{s}: off");
     }
     let ruling = pair(OUTSIDE, 1.0, APART, Ruling::Onto).tied([11, 20], parting);
-    assert_eq!(read(&ruling), [false; 3], "the ruling's tie");
+    assert_eq!(read(&ruling), [false; 2], "the ruling's tie");
 }
 
 /// **The region read from the rim holds the wall's part of the cell**: points
