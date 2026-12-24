@@ -2480,3 +2480,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **The split's section needs no reading of its own** (PR 10664, draft): both ways out of the join ask `loop_sense`, and nothing between uses a width. What stays is a check of topology.
 - **Check 6, measured before it was built:** about 260,000 planar loops of the fast suites at each of ε 1e-9 and 1e-6. Two kinds pass today unread: a keel's slit, which keeps passing since the at-rest gate asks a record of each of its touches, and a tetrahedron a few ε across, which refuses. **No loop missed its clear point by the search's fault**, so the search's row holds nothing up.
 - **A cylinder unrolled:** a movement by less than ε in space moves the image by less than ε/√(1 − 2ε/R), so the chart is read shrunk by that factor. The arc is what the proof needs, and not the chord.
+
+## 2026-12-24 15:38Z: PR 10672 in review; the spline face's reader starts
+
+- **PR 10672** (reached-cap unit 4, a floor is not a cap): frozen at `30da8055d0f`, one reviewer.
+- **PR 10675** (loop unit 4, the cylinder): draft. A thin island that the mean width refused is now read; of 80 such readings 26 give an answer and 54 refuse later, in `props`, on the wall that keeps a thin ring (`FaceRead::RingWinding`, unit 6). None is read the other way and none becomes a defect. Two reviewers once its counts are in.
+- **Loop unit 4, the spline face: dispatched** (P1, letter H, tier DUAL, logged before any draw: a side read the wrong way passes a body that is inside out). Brief `briefs/a-spline-faces-side-is-read-at-a-point.md`. It measures and proposes before it builds. Two faults in one place: `chart_side` holds a mean width against ε, and check 6 passes every spline face whose side it does not read, a spent budget included.
+- **Reached-cap units 5 and 6 wait for a plan of their own.** Unit 5 (a floor for each walk that has none) gives a walk the new standing only where the factor reaches it, and nothing hands the factor to one yet: about 125 signatures for the ruling sweep, about 750 for a wall's image. So the order is by where the factor goes next, and not by the list.
