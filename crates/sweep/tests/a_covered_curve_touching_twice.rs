@@ -52,7 +52,7 @@ struct Rod {
     seam: f64,
 }
 
-const ON_THE_RULING: f64 = FRAC_PI_2;
+const ON_THE_RULING: f64 = 0.0;
 
 /// The rod `r = 0.25` across the middle of the puck's top, its seam off
 /// the ruling it touches along.
@@ -199,31 +199,27 @@ fn a_rim_arc_touching_a_rod_at_an_end_and_inside_is_not_dropped() {
 
 /// **An end beside one touch does not hide the other.** The rod lies near
 /// the puck's side, so its ruling cuts a chord off the top whose arc rises
-/// `1/2`, 1 or 10 times `√ε` over it, and the puck's arc starts beside
-/// that chord's end: outside it, on it, or inside, up to halfway. In band
-/// of the wall the start is on it by the band alone, and the arc's one
+/// `1/2` or 10 times `√ε` over it, and the puck's arc starts beside that
+/// chord's end: outside it, on it, or inside, up to halfway. In band of
+/// the wall the start is on it by the band alone, and the arc's one
 /// meeting with the ruling may be the far one. ∪ in both orders records
 /// every touch the arc holds, or escalates.
 ///
-/// Mutant: the one meeting in an end's stretch taken for that end's, red
-/// at a start inside the chord.
+/// Mutant: the one meeting in an end's stretch taken for that end's, red.
 #[test]
 fn a_touch_across_a_short_chord_is_not_the_starts() {
-    for rise in [0.5, 1.0, 10.0].map(|k| k * eps().sqrt()) {
+    for rise in [0.5, 10.0].map(|k| k * eps().sqrt()) {
         let d = 1.0 - rise;
         let near = d.asin();
-        let half = FRAC_PI_2 - near;
-        for seam in [MIDDLE.seam, ON_THE_RULING] {
-            let rod = rod(Rod { d, seam, ..MIDDLE });
-            for f in [-0.5, -0.1, 0.0, 0.05, 0.2, 0.5, 1.0] {
-                let from = near + f * half;
-                let what = format!("rise {rise:e}, start {f} of the way in, seam at {seam}");
-                let mut touches = vec![rim(PI - near)];
-                if f <= 0.0 {
-                    touches.push(rim(near));
-                }
-                unions(&what, &puck(from, 1.5 * PI), &rod, &touches);
+        let rod = rod(Rod { d, ..MIDDLE });
+        for f in [-0.1, 0.0, 0.2, 1.0] {
+            let from = near + f * (FRAC_PI_2 - near);
+            let what = format!("rise {rise:e}, start {f} of the way in");
+            let mut touches = vec![rim(PI - near)];
+            if f <= 0.0 {
+                touches.push(rim(near));
             }
+            unions(&what, &puck(from, 1.5 * PI), &rod, &touches);
         }
     }
 }

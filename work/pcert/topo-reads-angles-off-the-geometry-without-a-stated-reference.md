@@ -63,3 +63,18 @@ anchor, or through the marks), and which read a quantity that is never
 ambiguous (a span in `(0, π]`, a short-way turn) and need nothing.
 
 - 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. The `coherence.rs` site this row cites is gone.
+
+## Merged from `whole-period-integers-read-off-a-value-outside-the-s1-sweep`
+
+Two reads still take a whole-period integer off a value by rounding, where
+the half-period marks should decide it (C4):
+
+- `geom_brep::props::closure::nearest_turns`, a junction's turns by
+  `.round()`. It is safe only while the junction's lever stays clear of
+  zero, since a wrong integer then leaves a gap the junction refuses.
+- `crates/topo/src/shell.rs`, a run's shift onto the first run's period by
+  `((at − mean)/τ + ½).floor()`. At a half-period tie the later run lands a
+  whole period away, and `RimNesting` reads radii off that placement.
+
+That row also lists the reads that it judged harmless, and asks for a
+sweep of period quotients cast by `as`, which its patterns could not see.
