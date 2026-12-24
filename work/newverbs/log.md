@@ -508,3 +508,8 @@ Nothing dispatched.
   `a_range_over_a_boolean_leaves_room_on_the_smallest_stack` at
   `a3dcbbe94e`. I am finding which merge did it, since PR 10322 is one that
   could have.
+- 2026-12-24 — **A 20-turn M6 tap cuts in 1.1 s and a die in 1.4 s**
+  (PR 10724), at 24 start angles, both hands and a leaning axis. A shank of
+  the thread's own radius still refuses, so the coaxial cylinder is P0 and
+  next. The line that meets a screw in its section is dispatched
+  (`newverbs/screw-line`).
