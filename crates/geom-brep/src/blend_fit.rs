@@ -25,7 +25,16 @@ use geom_core::spline::{Built, SplineError};
 use geom_core::{BandError, KERNEL_LIMIT_RECOURSE, NOT_YET_ENDING, Point3, Real, Tol, Vec3};
 use std::sync::Arc;
 
-use crate::offset_fit::BestBound;
+use crate::descent::{Descent, Stop, Work};
+use crate::offset_fit::{BestBound, bisect, mark};
+use certificate::measure;
+use spine::{Band, Guide};
+
+mod certificate;
+#[cfg(test)]
+mod rows;
+mod spine;
+mod support;
 
 /// **The stretch of a band to fit**, by its spine: the ball's centres,
 /// or the edge of a chamfer. The points are proposals, and each is moved
@@ -51,14 +60,12 @@ pub enum StretchEnd<T: Real> {
     At(Point3<T>),
 }
 
-/// What a part of the certificate claims.
+/// A claim of the certificate that is no distance ([`certificate`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlendLimb {
-    /// The spine found again is on the described one.
+    /// The spine found again is beside the described one.
     Spine,
-    /// Each section is the described arc.
-    Section,
-    /// Each boundary row is the foot curve on its support.
+    /// Each boundary row is beside a foot.
     Feet,
     /// Each section runs from one foot to the other, on the sides
     /// described.
@@ -70,11 +77,11 @@ pub enum BlendLimb {
 }
 
 impl BlendLimb {
-    /// What the limb found wrong, as a clause about the surface.
+    /// What would be so if the claim failed, as a clause about the
+    /// surface.
     fn fault(self) -> &'static str {
         match self {
             Self::Spine => "its spine leaves the one that its supports determine",
-            Self::Section => "its section leaves the blend's",
             Self::Feet => "its boundary leaves the curve where the blend meets its support",
             Self::Cover => "its section does not run from one support to the other",
             Self::Turn => "it does not run once along the blend",
@@ -135,15 +142,6 @@ pub enum BlendFitError {
     SpineUnfound {
         /// The parameter along the band.
         u: f64,
-    },
-    /// A sample of the fit stands off the band: a measured miss.
-    Miss {
-        /// Which claim it breaks.
-        limb: BlendLimb,
-        /// How far off, in metres.
-        distance: f64,
-        /// The tolerance, in metres.
-        tolerance: f64,
     },
     /// The proved bound is not within the tolerance. It is an upper
     /// bound, and so no measured miss.
@@ -248,16 +246,6 @@ impl core::fmt::Display for BlendFitError {
                 f,
                 "a stored blend surface rests on no spine of its supports. {BLEND_REFIT_RECOURSE}"
             ),
-            Self::Miss {
-                limb,
-                distance,
-                tolerance,
-            } => write!(
-                f,
-                "a stored blend surface does not hold to the tolerance: {}, by {distance} m \
-                 against a tolerance of {tolerance} m. {BLEND_REFIT_RECOURSE}",
-                limb.fault()
-            ),
             Self::Bound { bound, tolerance } => write!(
                 f,
                 "a stored blend surface is not certified to the tolerance: its error is bounded \
@@ -292,13 +280,31 @@ impl core::fmt::Display for BlendFitError {
 
 impl std::error::Error for BlendFitError {}
 
+/// How many cells the first round has.
+const SEED_CELLS: usize = 16;
+
+/// The most stations one round may have.
+pub const BLEND_FIT_STATION_CAP: usize = 4096;
+
+/// The most stations all the rounds of a fit may have between them.
+pub const BLEND_FIT_WORK: usize = 4 * BLEND_FIT_STATION_CAP;
+
 /// **The fit door**: the spec of the described band over `stretch`,
 /// fitted until its certificate is within the run's ε. Nothing it holds
 /// is trusted: a slot's certifying door derives the certificate on the
 /// spec it stores.
 ///
 /// `u` runs over `[0, 1]` along the stretch, and `v` over `[0, 1]` from
-/// support 0 to support 1.
+/// support 0 to support 1. The description's witness has to stand on the
+/// stretch.
+///
+/// Each round fits through the band's own sections at its stations and
+/// bounds every cell between them. The cells over half the tolerance are
+/// halved for the next round: a spline through more stations in one cell
+/// moves in the cells beside it, so one just inside the tolerance would
+/// leave it. A cubic's error falls sixteenfold with
+/// each halving, so a tolerance a thousand times smaller costs about six
+/// times the stations.
 ///
 /// # Errors
 ///
@@ -308,27 +314,109 @@ pub fn fit_blend_spec(
     stretch: SpineStretch<f64>,
     tol: Tol,
 ) -> Result<geom::SurfaceSpec<f64>, BlendFitError> {
-    let _ = (stretch, tol);
-    Err(BlendFitError::Length {
-        length: description.length,
+    let tolerance = run_target(tol)?;
+    let fit = fit_to(&description, &stretch, tolerance)?;
+    let window = geom::ApproxWindow::of(&fit);
+    Ok(geom::SurfaceSpec {
+        description: geom::SurfaceDescription::Blend(description),
+        fit,
+        window,
     })
 }
 
+/// The target the run's certificates are held to.
+fn run_target(tol: Tol) -> Result<f64, BlendFitError> {
+    match crate::offset_fit::run_classification(tol) {
+        Ok(at) => Ok(at.tolerance),
+        Err(crate::OffsetFitError::Band(e)) => Err(BlendFitError::Band(e)),
+        Err(e) => unreachable!("a run's band refuses as a band: {e:?}"),
+    }
+}
+
+/// The refinement loop, to `tolerance` metres.
+fn fit_to(
+    description: &BlendDescription<f64>,
+    stretch: &SpineStretch<f64>,
+    tolerance: f64,
+) -> Result<geom::NurbsSurface<f64>, BlendFitError> {
+    let band = Band::of(description)?;
+    let guide = Guide::follow(&band, stretch)?;
+    #[allow(clippy::cast_precision_loss)]
+    let mut params: Vec<f64> = (0..=SEED_CELLS)
+        .map(|k| k as f64 / SEED_CELLS as f64)
+        .collect();
+    let mut work = Work::new(BLEND_FIT_WORK);
+    let mut descent = None;
+    loop {
+        let fit = guide.fit(&band, &params)?;
+        work.spend(params.len());
+        let report = measure(&band, &fit)?;
+        let achieved = report.certificate.hull_sup;
+        if achieved <= tolerance {
+            return match report.unproved {
+                None => Ok(fit),
+                Some(limb) => Err(BlendFitError::Unproved { limb }),
+            };
+        }
+        let grid = (params.len(), fit.knots_v_f64_interim().control_count());
+        let rounds = Descent::after(descent.take(), achieved, grid);
+        let best = Some(rounds.lowest())
+            .filter(|(bound, _)| bound.is_finite())
+            .map(|(bound, &grid)| BestBound { bound, grid });
+        let failing = report
+            .cells
+            .iter()
+            .zip(&report.bounds)
+            .filter(|(_, bound)| bound.is_nan() || **bound > 0.5 * tolerance)
+            .map(|(cell, _)| *cell);
+        let next = bisect(&params, &mark(&params, failing));
+        let wall = if next.len() > BLEND_FIT_STATION_CAP {
+            Some(BLEND_FIT_STATION_CAP)
+        } else if !work.admits(next.len()) {
+            Some(BLEND_FIT_WORK)
+        } else {
+            None
+        };
+        match rounds.stop(next.len() == params.len(), wall) {
+            None => {}
+            Some(Stop::Stall) => return Err(BlendFitError::RefinementStalled { tolerance, best }),
+            Some(Stop::Wall(limit)) => {
+                return Err(BlendFitError::WallReached {
+                    limit,
+                    tolerance,
+                    best,
+                });
+            }
+        }
+        descent = Some(rounds);
+        params = next;
+    }
+}
+
 /// **The certifier** of a fitted band against its description, to
-/// `tolerance` metres.
+/// `tolerance` metres. The argument is [`certificate`]'s.
 ///
 /// # Errors
 ///
-/// [`BlendFitError`]: a measured miss, a bound past the tolerance, or a
-/// claim that is not proved.
+/// [`BlendFitError`]: a bound past the tolerance, or a claim that is not
+/// proved.
 pub(crate) fn certify_blend(
     description: &BlendDescription<f64>,
     fit: &geom::NurbsSurface<f64>,
     window: geom::ApproxWindow,
     tolerance: f64,
 ) -> Result<geom::BlendCertificate, BlendFitError> {
-    let _ = (fit, window, tolerance);
-    Err(BlendFitError::Length {
-        length: description.length,
-    })
+    if window != geom::ApproxWindow::of(fit) {
+        return Err(BlendFitError::NotABand);
+    }
+    let report = measure(&Band::of(description)?, fit)?;
+    if let Some(limb) = report.unproved {
+        return Err(BlendFitError::Unproved { limb });
+    }
+    let bound = report.certificate.hull_sup;
+    if bound <= tolerance {
+        Ok(report.certificate)
+    } else {
+        Err(BlendFitError::Bound { bound, tolerance })
+    }
 }

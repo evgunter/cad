@@ -1822,7 +1822,7 @@ fn seed_direction(kv: &KnotVector) -> Vec<f64> {
 
 /// The sample list with a midpoint inserted into every interval whose
 /// index is marked — the refinement step.
-fn bisect(params: &[f64], marked: &[bool]) -> Vec<f64> {
+pub(crate) fn bisect(params: &[f64], marked: &[bool]) -> Vec<f64> {
     let mut out = Vec::with_capacity(params.len() * 2);
     for (i, w) in params.windows(2).enumerate() {
         out.push(w[0]);
@@ -2090,7 +2090,7 @@ fn directional_mark(
 }
 
 /// Marks every interval of `params` that overlaps one of the ranges.
-fn mark(params: &[f64], ranges: impl Iterator<Item = (f64, f64)>) -> Vec<bool> {
+pub(crate) fn mark(params: &[f64], ranges: impl Iterator<Item = (f64, f64)>) -> Vec<bool> {
     let mut out = vec![false; params.len().saturating_sub(1)];
     for (lo, hi) in ranges {
         for (i, w) in params.windows(2).enumerate() {
@@ -2300,7 +2300,7 @@ fn recentre_origin(base: &NurbsSurface<f64>) -> Origin {
 }
 
 /// Componentwise cross product of two triples of channels.
-fn cross_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> [PatchSpans; 3] {
+pub(crate) fn cross_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> [PatchSpans; 3] {
     [
         a[1].mul(&b[2]).sub(&a[2].mul(&b[1])),
         a[2].mul(&b[0]).sub(&a[0].mul(&b[2])),
@@ -2309,7 +2309,7 @@ fn cross_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> [PatchSpans; 3] {
 }
 
 /// Dot product of two triples of channels.
-fn dot_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> PatchSpans {
+pub(crate) fn dot_spans(a: &[PatchSpans; 3], b: &[PatchSpans; 3]) -> PatchSpans {
     a[0].mul(&b[0]).add(&a[1].mul(&b[1])).add(&a[2].mul(&b[2]))
 }
 
