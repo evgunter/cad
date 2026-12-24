@@ -1,0 +1,112 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 97dc6e6f3..b5a1b47e9 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -1583,6 +1583,8 @@ mod span_rows;
+ #[cfg(test)]
+ mod spans_apart_rows;
+ #[cfg(test)]
++mod review_m2_rows;
++#[cfg(test)]
+ mod stand_rows;
+ #[cfg(test)]
+ mod thin_far_rows;
+diff --git a/crates/geom-brep/src/curve_pair/pose.rs b/crates/geom-brep/src/curve_pair/pose.rs
+index 9c3ca2fe4..faae2f890 100644
+--- a/crates/geom-brep/src/curve_pair/pose.rs
++++ b/crates/geom-brep/src/curve_pair/pose.rs
+@@ -1849,7 +1849,7 @@ fn line_conic<T: geom::StoresFoot>(
+     let (arm, over) = span_reaches(a, b, mid);
+     let routed = match screened(den, height.abs(), &at, band) {
+         Some(clear) => clear,
+-        None if known.is_empty() && spans_apart((a, n), (b, n), band) => Route::Apart,
++        None if !mutant::is(1) && !mutant::is(9) && (known.is_empty() || mutant::is(4)) && spans_apart((a, n), (b, n), band) => Route::Apart,
+         None => route(den, (height.abs(), Offset::Height), (arm, over), band)?,
+     };
+     match routed {
+@@ -2264,17 +2264,22 @@ pub(super) fn some_apart_bound<T: geom::StoresFoot>(
+         conic.unwrap_or_else(|| t0.abs() + t1.abs())
+     };
+     // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+-    let charge = geom_core::rounding_charge(terms(a) + terms(b));
++    let line_free = |s: &Span<'_, T>| if s.carrier().as_line().is_some() { T::zero() } else { terms(s) };
++    let charge = if mutant::is(2) { T::zero() } else if mutant::is(15) {
++        geom_core::rounding_charge(line_free(a) + line_free(b))
++    } else { geom_core::rounding_charge(terms(a) + terms(b)) };
+     let ranged = [(&ca, b), (&cb, a)]
+         .into_iter()
++        .skip(usize::from(mutant::is(7)))
+         .filter_map(|(cover, other)| Some(cover.range_about(&about(other.carrier())?).0));
+     let across = [(a, na), (b, nb)].into_iter().filter_map(|(s, n)| {
+         let mut ends = s.ends().map(|(_, q)| q);
+-        Some(n.cross(ends.next()? - ends.next()?))
++        let c = ends.next()? - ends.next()?; Some(if mutant::is(6) { c } else { n.cross(c) })
+     });
+     let held = |s: &Span<'_, T>, q: Point3<T>| {
+         let (t0, t1) = s.params();
+         let t = s.branch(foot(s, q, band));
++        if mutant::is(5) { return s.carrier().eval(t); }
+         s.carrier().eval(t.max(t0.min(t1)).min(t0.max(t1)))
+     };
+     let beside = [(a, b), (b, a)]
+@@ -2282,8 +2287,9 @@ pub(super) fn some_apart_bound<T: geom::StoresFoot>(
+         .flat_map(|(s, other)| s.ends().map(move |(_, q)| (q, other)))
+         .map(|(q, other)| held(other, q) - q);
+     let parted = across.chain(beside).map(|dir| {
+-        let dir = dir.normalize();
++        let dir = if mutant::is(11) { dir } else { dir.normalize() };
+         let ((a0, a1), (b0, b1)) = (ca.range_along(dir), cb.range_along(dir));
++        if mutant::is(16) { return b0 - a1; }
+         (b0 - a1).max(a0 - b1)
+     });
+     ranged.chain(parted).any(|gap| holds(gap - charge))
+@@ -2299,6 +2305,8 @@ fn spans_apart<T: geom::StoresFoot>(
+     band: Band,
+ ) -> bool {
+     some_apart_bound(a, b, band, |gap| {
++        if mutant::is(12) { return apart_from_the_log(|| decide(EdgePairPose::SpanClear, Margin::of(gap), band)).0 == Ok(Sign::Positive); }
++        if mutant::is(13) { return decide(EdgePairPose::SpanClear, Margin::of(gap), band) == Ok(Sign::Positive); }
+         first_road(Sign::Positive, || {
+             decide(EdgePairPose::SpanClear, Margin::of(gap), band)
+                 .map_err(geom_core::Escalation::erased)
+@@ -2312,9 +2320,28 @@ fn spans_apart<T: geom::StoresFoot>(
+ /// one curve that reading is taken again, on the log, and where it is not
+ /// the stage answers from its own bounds or the readings after it answer.
+ fn decides_one_curve<T: Decide>(ka: &dyn Conic<T>, kb: &dyn Conic<T>, band: Band) -> bool {
++    if mutant::is(14) { return matches!(one_curve(ka, kb, band), Ok(true)); }
+     matches!(apart_from_the_log(|| one_curve(ka, kb, band)).0, Ok(true))
+ }
+ 
++/// REVIEW PROBE: which mutant is on (`CAD_MUT`, or set by a probe).
++pub(super) mod mutant {
++    use core::sync::atomic::{AtomicU32, Ordering};
++    static ON: AtomicU32 = AtomicU32::new(u32::MAX);
++    std::thread_local!(pub static LOCAL: core::cell::Cell<u32> = const { core::cell::Cell::new(0) });
++    pub fn is(n: u32) -> bool {
++        if LOCAL.get() == n {
++            return true;
++        }
++        let mut on = ON.load(Ordering::Relaxed);
++        if on == u32::MAX {
++            on = std::env::var("CAD_MUT").ok().and_then(|x| x.parse().ok()).unwrap_or(0);
++            ON.store(on, Ordering::Relaxed);
++        }
++        on == n
++    }
++}
++
+ /// Two conics, `a` the one parametrized in one plane (module docs).
+ fn conic_conic<T: geom::StoresFoot>(
+     a: &Span<'_, T>,
+@@ -2343,8 +2370,9 @@ fn conic_conic<T: geom::StoresFoot>(
+             return Ok(Pose::Apart);
+         }
+     }
+-    if known.is_empty()
+-        && !decides_one_curve(&ka, &kb, band)
++    if !mutant::is(1) && !mutant::is(10)
++        && (known.is_empty() || mutant::is(4))
++        && (mutant::is(3) || !decides_one_curve(&ka, &kb, band))
+         && spans_apart((a, ka.axis()), (b, kb.axis()), band)
+     {
+         return Ok(Pose::Apart);
