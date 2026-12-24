@@ -866,6 +866,12 @@ impl<T: Decide> Sym<T> {
 /// so no reading of it at a point or over the box is met with the number
 /// or refutes anything.
 ///
+/// **A margin whose number is not its node's value**
+/// ([`Decide::free_identity`]) is read by its number and then by the
+/// identity test, whose zero is proven. Its node encloses another real,
+/// so no reading of it at a point or over the box is met with the number
+/// or refutes anything.
+///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {

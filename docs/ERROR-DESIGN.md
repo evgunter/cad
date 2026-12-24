@@ -364,7 +364,8 @@ apart.
   moves when its expression contains a parameter whose bracket is wider
   than a point. Every read of it, a sign, a validity, a choice of arm or
   a reported range, goes through one door, which intersects the value's
-  own interval with an enclosure of the expression. A zero found this
+  own interval with an enclosure of the expression. (The one exception is
+  the last item below.) A zero found this
   way is measured, not proven. An expression that contains a value found
   by iteration (below) gives no enclosure, so the value is read on its
   interval alone, and a read concludes only what that value's admission
@@ -378,6 +379,11 @@ apart.
   yet:* a certificate for such a quantity over a box
   (`work/tier/param-box-certification-of-implicit-quantities.md`). Until
   then its refusal is typed and priced.
+- **A margin whose number is a bound, and whose expression is another
+  real, is read on its number alone.** Past that, only a zero that the
+  identity test proves settles it: as an enclosure, the expression says
+  nothing of the number. Today that is the margin of
+  `Decide::free_identity`.
 
 ### The identity test
 
