@@ -15528,10 +15528,10 @@ fn along_the_next_edge<'a>(
     let (surface, b) = (piece.surface, piece.boundary);
     let (e, o) = (b.edges.get(ei)?, b.edges.get(oi)?);
     let ([ue], [_]) = (e.uses.as_slice(), o.uses.as_slice()) else {
-        return None;
+        { TL.with(|t| t.borrow_mut().push(line!())); return None; }
     };
     if closed(e) || closed(o) {
-        return None;
+        { TL.with(|t| t.borrow_mut().push(line!())); return None; }
     }
     let form = form_of(surface, e, band)?;
     let (end, t_v, span) = end_param(e, v)?;
@@ -15563,7 +15563,7 @@ fn along_the_next_edge<'a>(
     let side = at(b.orientation().to_interior(traversed));
     let turn = (de[0] * d[1] - de[1] * d[0]) * side;
     if enclosure_sign_as(turn, InjectiveRead::CornerDeparts) != Some(Sign::Positive) {
-        return None;
+        { TL.with(|t| t.borrow_mut().push(line!())); return None; }
     }
     let read = |axes, straight| {
         in_columns(
@@ -15613,11 +15613,12 @@ fn in_columns<'a>(
     let start = beside.at(next.t_v)[0].ends()?;
     let x = past_line(across.lo().min(0.0), across.hi().max(0.0));
     // `E`'s parameters from `V` to one past the far column.
-    let far = shared.end.pick((shared.span.1, shared.span.0));
+    let mut far = shared.end.pick((shared.span.1, shared.span.0));
     let past = |t: f64| curve.at(at(t))[0].ends().is_some_and(|c| c.lo() >= x.1);
     let t0 = shared.end.pick(shared.span);
+    if std::env::var_os("EXFAR").is_some() { for n in 0..48 { let t = t0 + (far - t0) * 0.5_f64.powi(n); if past(t) { far = t; break; } } }
     if !(x.1 > 0.0 && (far - t0).is_finite() && past(far)) {
-        return None;
+        { TL.with(|t| t.borrow_mut().push(line!())); return None; }
     }
     // Any one past it does, so it is found only to a 64th of the stretch it
     // ends: each step reads the curve, which restricts a spline's net.
@@ -15637,7 +15638,7 @@ fn in_columns<'a>(
     let g = reach_of(pieces_of(t, STRIPS).into_iter().map(|p| curve.at(p)))[1];
     let y = (along.lo().min(g.0).min(0.0), along.hi().max(g.1).max(0.0));
     if !(y.0.is_finite() && y.1.is_finite() && y.0 < y.1) {
-        return None;
+        { TL.with(|t| t.borrow_mut().push(line!())); return None; }
     }
     let from = start.lo().min(0.0);
     let affine = Map::Affine { o: vc, a, b: bv };
@@ -15646,13 +15647,13 @@ fn in_columns<'a>(
     let footprint = (fu.ends()?.pair(), fv.ends()?.pair());
     // Step 2.
     if wraps(periodic, [footprint.0, footprint.1])
-        || !chart_regular(surface, footprint.1)
-        || ![shared, next]
+        || tag(1) || !chart_regular(surface, footprint.1)
+        || tag(2) || ![shared, next]
             .into_iter()
             .all(|l| only_copy_through(l, periodic, vc, footprint))
-        || !reach_holds_only(piece, &reach, &[ei, oi], &[v], band)
+        || tag(3) || !reach_holds_only(piece, &reach, &[ei, oi], &[v], band)
     {
-        return None;
+        { TL.with(|t| t.borrow_mut().push(line!())); return None; }
     }
     // Step 3, and a curved next edge's place in the columns.
     let zero = [at(0.0), at(0.0)];
@@ -15676,8 +15677,9 @@ fn in_columns<'a>(
     } else {
         advances(next, &beside)
     };
+    TL.with(|t| t.borrow_mut().push(if advances(shared, &curve) { 100 } else { 200 } + beside_holds as u32));
     if !(advances(shared, &curve) && beside_holds) {
-        return None;
+        { TL.with(|t| t.borrow_mut().push(line!())); return None; }
     }
     let e = piece.boundary.edges.get(ei)?;
     let carrier = e.arc.as_ref()?.carrier();
@@ -82568,3 +82570,5 @@ fn ex_under_opt<'a>(
     Some(())
 }
 fn ex_under(p: &Piece<'_>, e: usize, o: usize, v: VertexKey, band: Band) -> bool { ex_under_opt(p, e, o, v, band).is_some() }
+
+fn tag(n: u32) -> bool { TL.with(|t| t.borrow_mut().push(n)); false }
