@@ -16,9 +16,10 @@ use crate::fixture;
 use std::collections::BTreeSet;
 
 use corpus::die_composed;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName, evaluate,
+    StableName,
 };
 use fixture::{len, prism_edges};
 use geom_core::Tol;

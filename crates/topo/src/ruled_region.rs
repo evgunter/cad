@@ -432,15 +432,13 @@ type Leg<T> = region::Leg<T, LegShape<T>>;
 /// reduction's working copies an edge a face gains is a section of its carrier with the other
 /// operand's, on both by construction.
 ///
-/// Null scaffolding, a zero-length copy of a vertex (its two ends on one
-/// point), bounds nothing and is left out; an uncertified edge between
-/// two points answers `None`.
+/// `None` too where [`region::boundary`] reads a gap in the boundary.
 ///
 /// # Errors
 ///
 /// [`PointInSolidError::CorruptFace`] for a surface that is neither a
-/// cylinder nor a cone, or an outer loop with
-/// no cycle.
+/// cylinder nor a cone; a face with no outline as [`region::boundary`]
+/// refuses it.
 ///
 /// # Panics
 ///

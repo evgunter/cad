@@ -97,7 +97,7 @@ fn support(s: &Surface<Interval>, u: (f64, f64), v: (f64, f64), n: Vec3<Interval
     let (lo, hi) = s
         .cover_over(window(u), window(v))
         .expect("an analytic rectangle is covered")
-        .range_along(n);
+        .range_along(Point3::origin(), n);
     Interval::from_bounds(lo.lo(), hi.hi())
 }
 

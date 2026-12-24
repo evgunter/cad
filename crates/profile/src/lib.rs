@@ -192,13 +192,14 @@ pub use path::program::{
     replay_guided, replay_open, replay_open_guided, replay_open_recording, replay_recording,
 };
 pub use path::{
-    ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
-    ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,
-    FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget,
-    Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
-    PathNoCornerReason, PlanarChain, PointLeg, Radius, Recourse, Schedule, Scheduled, Settles,
-    ShapeFault, ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget, TurnLever, Via,
-    chain_shape, chain_so_far, chain_states, circle, circle_split, path_shape, rectangle,
+    ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape, Closer,
+    ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, DirectionBoundBy,
+    EllipseLeg, EscalatedAt, FormLowered, FormTarget, HalfTurnRadius, Joint, JointKind, Leg,
+    LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath, OrderFault, PartialPath,
+    PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain, PointLeg, Radius,
+    Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm, Stretched,
+    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_so_far, chain_states, circle,
+    circle_split, ellipse, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
@@ -247,8 +248,8 @@ pub enum Segment<T: Real> {
     Arc(Arc2<T>),
     /// An ellipse arc: its carrier (sketch coordinates) and the signed
     /// sweep in the eccentric anomaly from the segment's start vertex to
-    /// its end vertex, positive counterclockwise. No verb writes one
-    /// yet (`work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md`).
+    /// its end vertex, positive counterclockwise. `ellipse_to`
+    /// writes one ([`path::Stretched`]).
     Ellipse(Ellipse2<T>),
 }
 
@@ -330,6 +331,14 @@ pub enum ConstructedSegment<T: Real> {
         /// The radials.
         radials: Option<[UnitVec2<T>; 2]>,
     },
+    /// An ellipse arc ([`Segment::Ellipse`]). Its construction holds its
+    /// end only to a decision, so it records no phase, and validation
+    /// mints both from the vertices, as it mints a `Center` arc's
+    /// radials.
+    Ellipse {
+        /// The carrier and signed sweep.
+        ellipse: Ellipse2<T>,
+    },
 }
 
 impl<T: Real> ConstructedSegment<T> {
@@ -339,12 +348,13 @@ impl<T: Real> ConstructedSegment<T> {
         match self {
             Self::Line { .. } => Segment::Line,
             Self::Arc { arc, .. } => Segment::Arc(arc),
+            Self::Ellipse { ellipse } => Segment::Ellipse(ellipse),
         }
     }
 
     /// The same segment traversed the other way: a line's director
     /// negated and its length kept; an arc reversed ([`Arc2::reversed`]) with its two
-    /// radials swapped. Nothing turns, so reversal is an involution bit
+    /// radials swapped; an ellipse arc reversed ([`Ellipse2::reversed`]). Nothing turns, so reversal is an involution bit
     /// for bit.
     #[must_use]
     pub fn reversed(self) -> Self {
@@ -355,6 +365,9 @@ impl<T: Real> ConstructedSegment<T> {
             Self::Arc { arc, radials } => Self::Arc {
                 arc: arc.reversed(),
                 radials: radials.map(|[start, end]| [end, start]),
+            },
+            Self::Ellipse { ellipse } => Self::Ellipse {
+                ellipse: ellipse.reversed(),
             },
         }
     }
@@ -375,6 +388,9 @@ impl<T: Real> ConstructedSegment<T> {
             Self::Arc { arc, radials } => ConstructedSegment::Arc {
                 arc: geom_core::scalar_map::Reads::point_values(&arc),
                 radials: radials.map(|r| r.map(UnitVec2::value_channel)),
+            },
+            Self::Ellipse { ellipse } => ConstructedSegment::Ellipse {
+                ellipse: ellipse.value_channel(),
             },
         }
     }
@@ -435,13 +451,13 @@ impl<T: Real> StoredSegment<T> for ConstructedSegment<T> {
     fn stride(self) -> Option<Stride<T>> {
         match self {
             Self::Line { stride } => Some(stride),
-            Self::Arc { .. } => None,
+            Self::Arc { .. } | Self::Ellipse { .. } => None,
         }
     }
 
     fn radials(self) -> Option<[UnitVec2<T>; 2]> {
         match self {
-            Self::Line { .. } => None,
+            Self::Line { .. } | Self::Ellipse { .. } => None,
             Self::Arc { radials, .. } => radials,
         }
     }
@@ -767,6 +783,28 @@ impl<T: Real> BuiltArc<T> {
                     answer.handle(fact);
                 }
             }
+        }
+    }
+}
+
+/// An ellipse arc as `ellipse_to` or `ellipse` built it: the stored arc and the
+/// winding it was authored to, which the door reads the stored sweep's
+/// branch against. Its end is on the carrier only to a decision
+/// (`Gate::PathStretchEnd`), so nothing is registered, as for a `Center`
+/// arc. An `ellipse`'s full turn starts and ends on its carrier exactly.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BuiltEllipse<T: Real> {
+    /// The stored arc.
+    pub(crate) ellipse: Ellipse2<T>,
+    /// The authored winding.
+    pub(crate) turn: ArcSweep,
+}
+
+impl<T: Real> BuiltEllipse<T> {
+    /// The arc as a constructed loop stores it.
+    pub(crate) fn constructed(&self) -> ConstructedSegment<T> {
+        ConstructedSegment::Ellipse {
+            ellipse: self.ellipse,
         }
     }
 }

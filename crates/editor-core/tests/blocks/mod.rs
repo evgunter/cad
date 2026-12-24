@@ -3,9 +3,10 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{insert, len, slid};
+use editor_core::test_support::evaluate;
 use editor_core::{
     BooleanValue, CancelToken, EvalOptions, Evaluation, Node, NodeErrorKind, ProfileDoc,
-    RecipeNodeId, ValuePayload, evaluate,
+    RecipeNodeId, ValuePayload,
 };
 use geom_core::Tol;
 

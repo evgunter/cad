@@ -92,6 +92,7 @@ fn insert(doc: &mut Doc<ProfileProgram>, node: AuthoredNode, tol: Tol) -> Recipe
 
 fn eval(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
     evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
+        .expect("nothing stops the run")
 }
 
 /// A profile of `loops`, drawn on the document's own `xy`.

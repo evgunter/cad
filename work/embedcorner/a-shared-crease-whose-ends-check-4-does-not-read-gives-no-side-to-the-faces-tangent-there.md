@@ -36,4 +36,4 @@ P1".
 
 Have the cover carry which way it runs, and read an edge's end where only its
 stations are read: at the vertex the two faces' first and second order are
-exact, so the order it closes at is a reading there and not of the edge.
+exact, so whether it closes is a reading there and not of the edge.

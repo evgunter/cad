@@ -23,7 +23,7 @@ use geom_core::test_support::RawEnds as _;
 
 /// Every vertex of the body `node` evaluates to, sorted, at `f64`.
 fn vertices(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<[f64; 3]> {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),

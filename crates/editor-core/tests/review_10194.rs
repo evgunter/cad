@@ -725,7 +725,7 @@ fn evaluated(
     doc: &ProfileDoc,
     resolver: Option<&std::sync::Arc<dyn editor_core::PartResolver>>,
 ) -> editor_core::Evaluation<f64> {
-    editor_core::evaluate::<f64>(
+    editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),

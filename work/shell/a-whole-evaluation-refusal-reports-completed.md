@@ -1,7 +1,7 @@
 ---
 id: a-whole-evaluation-refusal-reports-completed
 kind: issue
-title: An evaluation that refuses every node up front reports EvalOutcome::Completed
+title: An evaluation that refuses every node up front comes back as an Evaluation like a build's
 status: open
 opened: 2026-10-26
 priority: P3
@@ -44,3 +44,9 @@ beyond the binding unit. The other readers of `Completed` have not been
 audited for this mistake.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+
+- 2026-12-24: `EvalOutcome` is gone. A run that finished is an
+  `Evaluation` and one that stopped is an `Underway`, so a whole refusal
+  now comes back as an `Evaluation` whose every node failed, and the
+  question is whether it should have a type of its own too. Today
+  `Evaluation::refused_whole` tells it apart, where a reader asks.

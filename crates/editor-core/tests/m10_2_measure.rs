@@ -16,11 +16,12 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, Dimension, DocEdit, DocumentId, EvalOptions,
     Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeErrorKind,
     ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, SitedRef, SlotId,
-    SplitHalf, StableName, ValuePayload, VarName, apply, evaluate,
+    SplitHalf, StableName, ValuePayload, VarName, apply,
 };
 use fixture::{ang, len};
 use geom_core::{Point3, Tol};

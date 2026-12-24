@@ -12,10 +12,9 @@
 
 use crate::corpus::{self, CorpusDoc};
 use crate::fixture::value_channel::{ValueChannelBits, tangent_digest_nodes};
-use editor_core::{
-    CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, Seeding, VarId, evaluate,
-    evaluate_recorded,
-};
+use editor_core::test_support::evaluate;
+use editor_core::test_support::evaluate_recorded;
+use editor_core::{CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, Seeding, VarId};
 use geom_core::{Dual, Dual64, Dual64x4, Slots, TangentSlot, Tol};
 
 /// The document's continuous free parameters, in declaration order: the

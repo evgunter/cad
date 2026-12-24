@@ -257,6 +257,7 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             face: FaceKey::default(),
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
     ];
     v.push(ChartRegionError::ChartDivergence {
@@ -1265,6 +1266,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
             face,
             r#loop: crate::entity::LoopKey::default(),
             vertex: crate::entity::VertexKey::default(),
+            undescribed: None,
         }),
         MassPropsError::ResolutionFinerThanEps {
             resolution: 1e-10,
@@ -1896,6 +1898,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             at: vertex,
             other: edge,
             source: diag(),
+        },
+        ValidationError::RingWoundWithFace { face, ring: loop_ },
+        ValidationError::LoopsNotShownApart {
+            face,
+            loops: [loop_, other_loop],
+        },
+        ValidationError::LoopPlaceUnread {
+            face,
+            boundary: loop_,
         },
         ValidationError::EssentialCyclesUnpaired { face, essential: 1 },
         ValidationError::PinchCornerCrossed { face, vertex, edge },

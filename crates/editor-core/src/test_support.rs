@@ -174,6 +174,7 @@ pub fn leaf_keys(
         },
         tol,
     )
+    .expect("nothing stops the replay")
     .keys
 }
 
@@ -566,8 +567,7 @@ pub fn placed_against_in(
 ) -> crate::Placed {
     use crate::pose::{PoseDef, PoseRole, RoleRead};
     use crate::{Coord, TargetAxis};
-    let ev: crate::Evaluation<f64> =
-        crate::evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
+    let ev: crate::Evaluation<f64> = evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
     // The first planar face by id on the body's own xy: its name, the
     // sign of its outward normal's z there, and its outward normal and a
     // point of it where the body stands in its space, which is where a
@@ -748,7 +748,7 @@ pub fn plane_on(
     use crate::pose::{PoseDef, PoseRole, RoleRead};
     use geom_core::linalg::{Point3, Vec3 as V};
     let body = body.into();
-    let ev: crate::Evaluation<f64> = crate::evaluate(
+    let ev: crate::Evaluation<f64> = evaluate(
         doc,
         None,
         &crate::CancelToken::new(),
@@ -892,8 +892,7 @@ pub fn frame_on_in(
     use crate::{FrameMove, TargetAxis};
     use geom_core::UnitVec3;
     let band = geom_core::predicate::Band::linear(tol).expect("a band");
-    let ev: crate::Evaluation<f64> =
-        crate::evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
+    let ev: crate::Evaluation<f64> = evaluate(doc, None, &crate::CancelToken::new(), opts, tol);
     // A copy's body is its source's, in the source's coordinates.
     let (node, framed, table, _) =
         crate::mate::corner::read_of(doc, &ev, body).expect("the body has a value");
@@ -1757,8 +1756,66 @@ pub fn evaluate_bound<T: crate::eval::BoundToRecord>(
     opts: &crate::EvalOptions,
     tol: geom_core::Tol,
 ) -> crate::Evaluation<T> {
-    let record = crate::evaluate::<T::Record>(doc, None, cancel, &opts.of_record(), tol);
-    crate::eval::evaluate_recorded(doc, prior, &record, cancel, opts, tol)
+    let record = evaluate::<T::Record>(doc, None, cancel, &opts.of_record(), tol);
+    evaluate_recorded(doc, prior, &record, cancel, opts, tol)
+}
+
+/// **[`crate::evaluate`], of a run nothing stops**: the door a test that
+/// is not about stopping reads.
+///
+/// # Panics
+///
+/// Where the run stopped, saying how.
+pub fn evaluate<T: crate::eval::OwnRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    prior: Option<&crate::Evaluation<T>>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Evaluation<T> {
+    let prior = prior.map(|ev| ev as &dyn crate::PriorRun<T>);
+    crate::evaluate(doc, prior, cancel, opts, tol).unwrap_or_else(|run| stopped(&run))
+}
+
+/// **[`crate::evaluate`], of a run that stops**: the run as far as it got.
+///
+/// # Panics
+///
+/// Where nothing stopped the run.
+pub fn evaluate_to_a_stop<T: crate::eval::OwnRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    prior: Option<&dyn crate::PriorRun<T>>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Underway<T> {
+    match crate::evaluate(doc, prior, cancel, opts, tol) {
+        Err(run) => run,
+        Ok(_) => panic!("nothing stopped the run"),
+    }
+}
+
+/// **[`crate::evaluate_recorded`], of a run nothing stops**, as
+/// [`evaluate`] is.
+///
+/// # Panics
+///
+/// As [`evaluate`].
+pub fn evaluate_recorded<T: crate::eval::BoundToRecord>(
+    doc: &crate::Doc<crate::ProfileProgram>,
+    prior: Option<&crate::Evaluation<T>>,
+    record: &crate::Evaluation<T::Record>,
+    cancel: &crate::CancelToken,
+    opts: &crate::EvalOptions,
+    tol: geom_core::Tol,
+) -> crate::Evaluation<T> {
+    let prior = prior.map(|ev| ev as &dyn crate::PriorRun<T>);
+    crate::eval::evaluate_recorded(doc, prior, record, cancel, opts, tol)
+        .unwrap_or_else(|run| stopped(&run))
+}
+
+pub(crate) fn stopped<T: topo::AtRestPolicy + geom_core::Decide>(run: &crate::Underway<T>) -> ! {
+    panic!("the run stopped: {:?}", run.halted())
 }
 
 /// **A dual evaluation bound to no record** (`eval::evaluate_unbound`):
@@ -1770,7 +1827,7 @@ pub fn evaluate_unbound<T: crate::eval::BoundToRecord>(
     opts: &crate::EvalOptions,
     tol: geom_core::Tol,
 ) -> crate::Evaluation<T> {
-    crate::eval::evaluate_unbound(doc, cancel, opts, tol)
+    crate::eval::evaluate_unbound(doc, cancel, opts, tol).unwrap_or_else(|run| stopped(&run))
 }
 
 // The scalar-generic test doors live at the evaluation-service seam

@@ -1236,10 +1236,11 @@ pub struct ChecksReport {
     /// Checks that did not run because their severity is `Off`.
     pub skipped: Vec<CheckId>,
     /// **Checks whose answer a job at rest still owes** ([`DoorJob`]):
-    /// a state of the report, not a finding. Only
-    /// [`run_checks_at_rest_on`] leaves one here, until its job's
-    /// findings are settled in ([`ChecksReport::settle`]); a
-    /// synchronous run's report has none.
+    /// a state of the report, not a finding.
+    /// [`run_checks_at_rest_on`] leaves the coincidence door here, until
+    /// its job's findings are settled in ([`ChecksReport::settle`]); a
+    /// synchronous run's report has none. A caller that runs the registry
+    /// itself off its draw path names every check here until it answers.
     pub pending: Vec<CheckId>,
 }
 

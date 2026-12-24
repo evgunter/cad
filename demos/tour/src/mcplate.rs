@@ -204,7 +204,8 @@ fn replay(base: &Plate, samples: usize, config: &McConfig, tol: Tol) -> Vec<Samp
                 &CancelToken::new(),
                 &EvalOptions::default(),
                 tol,
-            );
+            )
+            .expect("nothing stops the run");
             let holes = [
                 hole_circle(&body_at(&ev, base.holes[0], tol)),
                 hole_circle(&body_at(&ev, base.holes[1], tol)),

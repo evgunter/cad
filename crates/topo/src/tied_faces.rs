@@ -45,8 +45,8 @@
 //!   - a curvature in band, or one that answers differently over the two
 //!     lengths it is read at, as along an open rim beside a far shorter edge
 //!     (`work/embedcorner/an-open-rim-beside-a-far-shorter-edge-at-its-corner-keeps-no-side.md`);
-//!   - a shared crease that closes at order two, that check 4 read apart up
-//!     to the vertex, or whose ends it did not read;
+//!   - a shared crease that check 4 read apart up to the vertex, or whose
+//!     ends it did not read;
 //!   - a shared edge that is a cusp or a seam, whose class is the side
 //!     ([`crate::EdgeClass`]);
 //!   - a direction inside the sector the two read Zero along beside a crease,
@@ -706,7 +706,9 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
     }
 
     /// **A shared crease's side beside it**, where check 4 read it closing at
-    /// the vertex at order one ([`beside_a_crease`]).
+    /// the vertex ([`beside_a_crease`]), at whatever order: the class is its
+    /// side to within ε, and a curvature decided against it is asked for
+    /// apart ([`Self::against`]).
     fn crease(&self, x: &Leaving<T>) -> Answer<RimRead> {
         let Some(crate::EdgeClass::Crease(convexity)) = self.facts.class(x.edge) else {
             return Err(Blank);
@@ -717,7 +719,7 @@ impl<T: geom::StoresFoot> Sector<'_, T> {
         } else {
             closes.end
         };
-        if at != Some(geom_brep::contact::CloseOrder::First) {
+        if !at {
             return Err(Blank);
         }
         Ok(RimRead::Crease(x.edge, beside_a_crease(convexity)))
@@ -806,7 +808,7 @@ mod rows {
     use crate::rest_facts::{NoSide, SectorRim, Tier3Facts};
     use crate::tied_vertex::Leaving;
     use geom_brep::Convexity;
-    use geom_brep::contact::{CloseOrder, CreaseCloses};
+    use geom_brep::contact::CreaseCloses;
     use geom_core::interval::Interval;
     use geom_core::{Band, Decide, Mat3, Sign, Tol, Vec3};
     use slotmap::KeyData;
@@ -847,16 +849,16 @@ mod rows {
         }
     }
 
-    /// What tier 3 read of the crease `1`: its class and the order it closes
-    /// at, `None` where its ends were not read.
-    type CreaseRead = (Convexity, Option<Option<CloseOrder>>);
+    /// What tier 3 read of the crease `1`: its class and whether it closes at
+    /// the vertex, `None` where its ends were not read.
+    type CreaseRead = (Convexity, Option<bool>);
 
     /// Check 4's verdict of a crease read so, its start the vertex.
-    fn crease_read((convexity, order): CreaseRead) -> geom_brep::WedgeVerdict {
+    fn crease_read((convexity, closes): CreaseRead) -> geom_brep::WedgeVerdict {
         geom_brep::WedgeVerdict::Crease {
             convexity,
             margin: geom_core::MarginDiag::value(1.0),
-            closes: order.map(|start| CreaseCloses { start, end: None }),
+            closes: closes.map(|start| CreaseCloses { start, end: false }),
         }
     }
 
@@ -945,7 +947,7 @@ mod rows {
         read_between(q, rims, (sized, sized), [crease, None])
     }
 
-    const CLOSED: Option<Option<CloseOrder>> = Some(Some(CloseOrder::First));
+    const CLOSED: Option<bool> = Some(true);
 
     /// A curvature whose sagitta over a metre is `margin`.
     fn curving(margin: f64) -> f64 {
@@ -1048,29 +1050,27 @@ mod rows {
         }
     }
 
-    /// **A contact of third order or higher keeps no fact**: the relative
-    /// curvature vanishes on the whole sector, so nothing reads the side:
-    /// refused with no crease, and beside one that closes at order two,
-    /// left with no fact. Red if a crease is taken for its side at an
-    /// order it does not close at.
+    /// **A contact of third order or higher is refused**: the relative
+    /// curvature vanishes on the whole sector, so the open rim reads Zero,
+    /// beside a crease that closes or with none. Red if a crease is let
+    /// stand for the open rim.
     #[test]
-    fn a_contact_of_third_order_keeps_no_fact() {
+    fn a_contact_of_third_order_is_refused() {
         let flat = [0.0; 3];
         let rims = (0.0, 1.0);
         assert_eq!(read(flat, rims, 1.0, None), Err(TiedFacesRefused::Narrow));
-        let second = Some((Convexity::Convex, Some(Some(CloseOrder::Second))));
-        assert_eq!(read(flat, rims, 1.0, second), UNREAD);
+        let crease = Some((Convexity::Convex, CLOSED));
+        assert_eq!(read(flat, rims, 1.0, crease), Err(TiedFacesRefused::Narrow));
     }
 
-    /// **A crease that closes at order one gives the side beside it**: a
+    /// **A crease that closes at the vertex gives the side beside it**: a
     /// convex one behind the first face, a concave one in front, whatever
     /// the form's mixed value reads, with the open rim decided on that
-    /// side. A crease whose ends were not read, one read apart up to the
-    /// vertex, and one closing at order two give none. Red if an unread end
-    /// is taken for a closing one, or the convexities are taken for each
-    /// other.
+    /// side. A crease whose ends were not read, and one read apart up to the
+    /// vertex, give none. Red if an unread end is taken for a closing one, or
+    /// the convexities are taken for each other.
     #[test]
-    fn a_crease_gives_the_side_only_where_it_closes_at_order_one() {
+    fn a_crease_gives_the_side_only_where_it_closes() {
         // `±2xy`: zero along the crease, of one sign to `π/2`.
         for (convexity, m, side) in [
             (Convexity::Convex, -1.0, Sign::Negative),
@@ -1080,7 +1080,7 @@ mod rows {
             let at = |closes| read(q, (0.0, 0.7), 1.0, Some((convexity, closes)));
             let rims = [SectorRim::Crease(edge(1)), SectorRim::Decided];
             assert_eq!(at(CLOSED), Ok(Ok((side, rims))));
-            for closes in [None, Some(None), Some(Some(CloseOrder::Second))] {
+            for closes in [None, Some(false)] {
                 assert_eq!(at(closes), UNREAD, "{closes:?}");
             }
         }

@@ -7,9 +7,10 @@ use crate::fixture;
 use crate::fixture::member_of;
 
 use crate::corpus::body_of;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, all_faces, evaluate,
+    RecipeNodeId, RoleSeg, StableName, all_faces,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;

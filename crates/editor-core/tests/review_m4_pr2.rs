@@ -8,11 +8,12 @@ use crate::fixture;
 
 use std::fmt::Write as _;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    BooleanValue, CancelToken, DocEdit, EvalOptions, EvalOutcome, Evaluation, Formula, Node,
-    ProfileDoc, RecipeNodeId, SlotId, ValuePayload, evaluate,
+    BooleanValue, CancelToken, DocEdit, EvalOptions, Evaluation, Formula, Node, ProfileDoc,
+    RecipeNodeId, SlotId, ValuePayload,
 };
-use editor_core::{NodeStanding, Stand};
+use editor_core::{Halted, NodeStanding, Stand};
 use fixture::{ang, die, insert, len, on_frame, revolve_about, scl, square, step};
 use geom_core::Tol;
 use topo::Body;
@@ -287,10 +288,13 @@ fn canceled_partials_are_typed_and_never_pollute_the_memo() {
     // Boundary: pre-canceled → empty completed prefix, typed.
     let pre = CancelToken::new();
     pre.cancel();
-    let ev = evaluate::<f64>(&d.doc, None, &pre, &EvalOptions::default(), Tol::witness());
-    assert_eq!(ev.outcome, EvalOutcome::Canceled);
-    assert_eq!(ev.stands().count(), 0);
-    assert_eq!(ev.order.len(), total, "order is data, not schedule");
+    let run_of = |tok: &CancelToken| {
+        editor_core::evaluate::<f64>(&d.doc, None, tok, &EvalOptions::default(), Tol::witness())
+    };
+    let empty = run_of(&pre).expect_err("it is canceled");
+    assert_eq!(empty.halted(), Some(Halted::Canceled));
+    assert_eq!(empty.stands().count(), 0);
+    assert_eq!(empty.order().len(), total, "order is data, not schedule");
 
     // Race: cancel from another thread; retry until we catch a strict
     // mid-run partial (0 < n < total). Every catch must be internally
@@ -305,27 +309,31 @@ fn canceled_partials_are_typed_and_never_pollute_the_memo() {
             std::thread::sleep(std::time::Duration::from_micros(delay_us));
             t2.cancel();
         });
-        let part = evaluate::<f64>(&d.doc, None, &tok, &EvalOptions::default(), Tol::witness());
+        let ran = run_of(&tok);
         h.join().unwrap();
+        let Err(part) = ran else { continue };
         let held = part.stands().count();
-        if part.outcome != EvalOutcome::Canceled || held == 0 {
+        if held == 0 {
             continue;
         }
         caught += 1;
         assert!(held < total, "canceled run reported full completion");
         // The completed prefix must be exactly a prefix of `order`
         // (sequential path evaluates in order).
-        for (i, id) in part.order.iter().enumerate() {
-            let present = !matches!(
-                part.usable(*id),
-                Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. })
-            );
+        for (i, id) in part.order().iter().enumerate() {
+            let present = part.owed(*id).is_none();
             assert_eq!(present, i < held, "non-prefix completion at {i}");
         }
         // Memo safety: resuming from the partial must reproduce the
         // scratch bits exactly, reusing only completed nodes.
-        let resumed = run(&d.doc, Some(&part), false);
-        assert_eq!(resumed.outcome, EvalOutcome::Completed);
+        let resumed = editor_core::evaluate::<f64>(
+            &d.doc,
+            Some(&part),
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            Tol::witness(),
+        )
+        .expect("nothing stops the run");
         assert_eq!(fingerprint(boolean_body(&resumed, d.final_node)), fp);
         assert_eq!(resumed.reused + resumed.recomputed, total);
         if caught >= 3 {

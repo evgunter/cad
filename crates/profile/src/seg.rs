@@ -445,8 +445,9 @@ fn classify_loop_seg<T: Decide, S: StoredSegment<T>>(
                 check_ellipse(ellipse, a, a, Range::FullTurn, band)?;
                 full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
             }
-            // No door constructs an ellipse arc yet: this arm trusts one,
-            // as the arc's does.
+            // `ellipse` writes one from an axis end of its own ellipse
+            // through ΔE = 2π, and reads that end back
+            // (`path::ellipse::whole`): this arm trusts it.
             Consistency::ByConstruction => {
                 full_turn_ellipse(a, ellipse, band).map_err(SegIssue::Shape)
             }
@@ -1473,20 +1474,9 @@ pub(crate) fn read_back_arc<T: Decide>(
         )?;
     }
     if let Some(sense) = built.sense {
-        // The stored arc's length, signed by the authored sense. Both the
-        // authored arc and the other one on the carrier span the chord,
-        // so each reads at least the chord's length: the authored one
-        // Positive, the other Negative.
-        let signed =
-            Margin::metered(arc.sweep * sense.sign::<T>(), InfSpeed::new(arc.radius)).value();
-        let reading = match check_unlogged(ArcRead::Branch.gate(), signed, band, "F24") {
-            Ok(Sign::Positive) => Reading::Passed,
-            Ok(Sign::Zero | Sign::Negative) => Reading::Off(signed),
-            Err(source) => return Err(ReadBackIssue::Escalated(source)),
-        };
         read_back(
             ArcRead::Branch,
-            reading,
+            branch_reading(arc.sweep, sense, arc.radius, band)?,
             || reach(a).max(reach(b)),
             || carrier().max(reach(a)).max(reach(b)),
             LANDING_ULPS,
@@ -1494,6 +1484,84 @@ pub(crate) fn read_back_arc<T: Decide>(
         )?;
     }
     Ok(())
+}
+
+/// **The path door's read-back of a constructed ellipse arc** from `a`
+/// to `b`, on the witness lane, as [`read_back_arc`] reads a `Center`
+/// arc: the start on its carrier ([`Ellipse2::off_carrier`]), the
+/// landing on `b`, and the branch against the authored winding.
+///
+/// `b` is on the carrier only to the door's own decision, so the landing
+/// is read against `b`'s foot on it, which is where the door ends the
+/// arc.
+///
+/// The branch's length is the sweep at the greater semi-axis, which no
+/// arc between the two ends exceeds: both arcs on the carrier span the
+/// chord, so neither reads shorter than it. Every read rounds in the
+/// unstretched frame, and the stretch turns that back into metres at no
+/// more than the greater semi-axis, which stands where an arc's radius
+/// does.
+pub(crate) fn read_back_ellipse<T: Decide>(
+    built: &crate::BuiltEllipse<T>,
+    a: Point2<T>,
+    b: Point2<T>,
+    band: Band,
+) -> Result<(), ReadBackIssue<T>> {
+    if T::WITNESS == geom_core::Witness::Exact {
+        return Ok(());
+    }
+    let ellipse = built.ellipse;
+    let carrier = || ellipse.semi_max().max(reach(ellipse.centre));
+    let ends = || reach(a).max(reach(b));
+    read_back(
+        ArcRead::Start,
+        Reading::Difference(ellipse.off_carrier(a)),
+        || reach(a),
+        || carrier().max(reach(a)),
+        READ_BACK_RIM_ULPS,
+        band,
+    )?;
+    let onto = ellipse.on_phase(ellipse.phase_at(b));
+    read_back(
+        ArcRead::Landing,
+        Reading::Difference(ellipse.landing(a).distance(onto)),
+        ends,
+        || carrier().max(ends()),
+        LANDING_ULPS,
+        band,
+    )?;
+    let reading = branch_reading(ellipse.sweep, built.turn, ellipse.semi_max(), band)?;
+    read_back(
+        ArcRead::Branch,
+        reading,
+        ends,
+        || carrier().max(ends()),
+        LANDING_ULPS,
+        band,
+    )
+}
+
+/// **The branch read** ([`ArcRead::Branch`]): the stored arc's length,
+/// `sweep` at `speed` metres a radian, signed by the authored `sense`.
+/// Both the authored arc and the other one on the carrier span the
+/// chord, so each reads at least the chord's length: the authored one
+/// Positive, the other Negative.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F24): a stored arc's branch read back once off the log; an undecided read hands its escalation to the door that built the arc, which refuses on it"
+)]
+fn branch_reading<T: Decide>(
+    sweep: T,
+    sense: ArcSweep,
+    speed: T,
+    band: Band,
+) -> Result<Reading<T>, ReadBackIssue<T>> {
+    let signed = Margin::metered(sweep * sense.sign::<T>(), InfSpeed::new(speed)).value();
+    match check_unlogged(ArcRead::Branch.gate(), signed, band, "F24") {
+        Ok(Sign::Positive) => Ok(Reading::Passed),
+        Ok(Sign::Zero | Sign::Negative) => Ok(Reading::Off(signed)),
+        Err(source) => Err(ReadBackIssue::Escalated(source)),
+    }
 }
 
 /// The rounding the door's two rim reads (`‖p − centre‖ − r`, the start
@@ -1911,6 +1979,14 @@ pub(crate) fn arc_lever<T: Real>(radius: T, chord: T) -> T {
     radius.min(chord)
 }
 
+/// **An ellipse arc leg's lever arm at its end `p`**, on a chord of
+/// length `chord`: its speed there, bounded by the chord as an arc's
+/// radius is ([`Seg::arm`] states why). The path door's junctions and
+/// validation's read it here.
+pub(crate) fn ellipse_lever<T: Real>(ellipse: Ellipse2<T>, p: Point2<T>, chord: T) -> T {
+    arc_lever(ellipse.conjugate(ellipse.phase_at(p)).norm(), chord)
+}
+
 impl<T: Real> Seg<T> {
     /// **The segment as the span `(0, 1)` of a planar line**: from `a`
     /// along the chord `b − a`, so [`Line2::at`] at a parameter is the
@@ -1968,11 +2044,10 @@ impl<T: Real> Seg<T> {
                 ArcSpan::FullTurn => g.arc.radius,
             },
             SegKind::Ellipse(g) => {
-                let reach = g.ellipse.conjugate(g.ellipse.phase_at(p)).norm();
                 if g.full_turn {
-                    reach
+                    g.ellipse.conjugate(g.ellipse.phase_at(p)).norm()
                 } else {
-                    arc_lever(reach, self.len)
+                    ellipse_lever(g.ellipse, p, self.len)
                 }
             }
         }

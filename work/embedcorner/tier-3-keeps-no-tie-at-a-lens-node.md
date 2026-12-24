@@ -58,11 +58,11 @@ What the unit makes true:
   whose reading this is). It shares its form with the link's lens reading
   (`link::second_order`) and does not make a second one.
 - Where a rim is a shared crease, tier 3 takes the sign of check 4's
-  closing reading (`geom_brep::contact::end_read`, kept with its end and
-  order as `Tier3Facts::closes`) and does not decide that number again. It
-  is the crease's sign at that order to within ε, as a distance between the
-  faces, and not the sine's derivative at the vertex
-  (`geom_brep::contact::CloseOrder`).
+  closing reading (`geom_brep::contact::end_read`, kept with its end as
+  `Tier3Facts::closes`) and does not decide that number again. It
+  is the crease's sign to within ε, as a distance between the faces, and
+  not the sine's derivative at the vertex, nor the order that they close at
+  (`geom_brep::contact::CreaseCloses`).
 - `injective::pencil` and its one-arc form keep the factors' signs and the
   rest within ε, look the fact up, hold the side they prove to it, and lose
   every rate levered at an extent. With no fact the question refuses,
@@ -119,7 +119,7 @@ building, by the program's orchestrator under the ruling above:
 - **Tier 3 refuses only what it read and found wrong**: a relative curvature
   decided of two signs in the sector, or one decided Zero along an open rim or inside
   a sector no crease bounds. A reading that does not answer (in band, a crease
-  that closes at order two or whose ends check 4 did not read, a spline face)
+  whose ends check 4 did not read, a spline face)
   keeps no fact, and the question refuses, naming the vertex. Ev accepted that
   on PR 10175 as a transitional state, its repairs at P1 or above.
 - **An open rim that reads Zero refuses beside a crease too**, as PR 9909

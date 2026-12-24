@@ -628,8 +628,11 @@ fn line_meetings<T: Decide>(
 
 /// Each walkable loop of `face` — its outer loop, then every ring — as
 /// its half-edge cycle ([`crate::live::FaceView::cycles`], every hop past
-/// the face a link). A loop with no cycle (a lone vertex) has no edge
-/// and bounds no area, so it is left out.
+/// the face a link). A lone vertex has no half-edge, so it is left out.
+/// No caller asks what area a loop bounds: they ask for cells to
+/// witness, carriers to cross and corners to propose a candidate from,
+/// and whether a candidate is in the face is [`certified_in_face`]'s to
+/// read.
 fn face_loops<T: Decide>(
     body: &Body<T>,
     face: FaceKey,

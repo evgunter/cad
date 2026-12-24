@@ -9,7 +9,7 @@
 //! failed profile wrote (`editor_core::eval::WrittenLoops`), so they say
 //! the same of the same steps and draw the same prefix of them.
 
-use geom_core::{Arc2, Point2, Tol};
+use geom_core::{Arc2, Ellipse2, Point2, Tol};
 
 use super::PathErrorKind;
 use super::open::PlanarChain;
@@ -22,7 +22,7 @@ use crate::structure::ReplayStructure;
 
 /// **Where a loop that drew no leg is**: the position its entry binds
 /// ([`loop_start`]), or the centre of a whole-loop step (a circle, a
-/// split circle, a rectangle). `None` where its first step binds no
+/// split circle, an ellipse, a rectangle). `None` where its first step binds no
 /// place.
 #[must_use]
 pub fn loop_anchor(steps: &[Step<f64>]) -> Option<Point2<f64>> {
@@ -30,6 +30,7 @@ pub fn loop_anchor(steps: &[Step<f64>]) -> Option<Point2<f64>> {
         [
             Step::Circle { centre, .. }
             | Step::CircleSplit { centre, .. }
+            | Step::Ellipse { centre, .. }
             | Step::Rectangle { centre, .. },
             ..,
         ] => Some(*centre),
@@ -68,10 +69,10 @@ impl Drawn {
         }
     }
 
-    /// Per vertex, the arc that leaves it: `None` where a line does, and
-    /// at an open path's tip, which nothing leaves.
+    /// Per vertex, the arc or ellipse arc that leaves it: `None` where a
+    /// line does, and at an open path's tip, which nothing leaves.
     #[must_use]
-    pub fn arcs(&self) -> Vec<Option<Arc2<f64>>> {
+    pub fn arcs(&self) -> Vec<Option<Curved>> {
         match self {
             Self::Loop(lp) => leaving_arcs(lp),
             Self::Path(path) => (path.legs().map(|leg| arc_of(&leg.segment)))
@@ -81,17 +82,68 @@ impl Drawn {
     }
 }
 
-/// The arc a segment is, `None` for a line.
-fn arc_of(segment: &ConstructedSegment<f64>) -> Option<Arc2<f64>> {
-    match *segment {
-        ConstructedSegment::Line { .. } => None,
-        ConstructedSegment::Arc { arc, .. } => Some(arc),
+/// **A segment that is no line**, as what draws it reads it.
+#[derive(Clone, Copy, Debug)]
+pub enum Curved {
+    /// A circular arc.
+    Arc(Arc2<f64>),
+    /// An ellipse arc.
+    Ellipse(Ellipse2<f64>),
+}
+
+impl Curved {
+    /// The carrier's centre.
+    #[must_use]
+    pub fn centre(self) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.centre,
+            Self::Ellipse(ellipse) => ellipse.centre,
+        }
+    }
+
+    /// The farthest the carrier reaches from its centre: the radius, or
+    /// the greater semi-axis.
+    #[must_use]
+    pub fn reach(self) -> f64 {
+        match self {
+            Self::Arc(arc) => arc.radius,
+            Self::Ellipse(ellipse) => ellipse.semi_max(),
+        }
+    }
+
+    /// The signed sweep about the centre, radians: an ellipse arc's in
+    /// its eccentric anomaly.
+    #[must_use]
+    pub fn sweep(self) -> f64 {
+        match self {
+            Self::Arc(arc) => arc.sweep,
+            Self::Ellipse(ellipse) => ellipse.sweep,
+        }
+    }
+
+    /// The point at fraction `s` of it from its start `from`.
+    #[must_use]
+    pub fn point_from(self, from: Point2<f64>, s: f64) -> Point2<f64> {
+        match self {
+            Self::Arc(arc) => arc.point_from(from, s),
+            Self::Ellipse(ellipse) => ellipse.point_from(from, s),
+        }
     }
 }
 
-/// Per vertex of `lp`, the arc that leaves it, `None` where a line does.
+/// The curve a segment is, `None` for a line.
+fn arc_of(segment: &ConstructedSegment<f64>) -> Option<Curved> {
+    match *segment {
+        ConstructedSegment::Line { .. } => None,
+        ConstructedSegment::Arc { arc, .. } => Some(Curved::Arc(arc)),
+        ConstructedSegment::Ellipse { ellipse } => Some(Curved::Ellipse(ellipse)),
+    }
+}
+
+/// Per vertex of `lp`, the arc or ellipse arc that leaves it, `None`
+/// where a line does.
 #[must_use]
-pub fn leaving_arcs(lp: &ConstructedLoop<f64>) -> Vec<Option<Arc2<f64>>> {
+pub fn leaving_arcs(lp: &ConstructedLoop<f64>) -> Vec<Option<Curved>> {
     lp.segments().iter().map(arc_of).collect()
 }
 
@@ -291,7 +343,10 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
     let (last, before) = prefix.split_last()?;
     let mut last = *last;
     let target = match &mut last {
-        Step::LineTo(target) | Step::ContinueTo(target) | Step::TangentArcTo(target) => target,
+        Step::LineTo(target)
+        | Step::ContinueTo(target)
+        | Step::EllipseTo { target, .. }
+        | Step::TangentArcTo(target) => target,
         Step::ArcTo(spec)
         | Step::FilletArc { spec, .. }
         | Step::ArcFilletArc { spec2: spec, .. } => spec.target_mut()?,
@@ -314,6 +369,7 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => return None,
     };
     let Target::Point(at) = *target else {
