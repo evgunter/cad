@@ -144,7 +144,9 @@ impl PatchSpans {
     /// so for any direction `n ≠ 0` its norm is at least
     /// `minₖ (cₖ·n)/‖n‖`, read here over the coefficient enclosures with
     /// certified arithmetic. The direction is a CHOICE (any finite one is
-    /// sound), and the largest reading over two kinds is kept: the mean of
+    /// sound), and every iterate below is read as a direction only: its
+    /// length divides out, and an iterate short of the nearest point costs
+    /// tightness alone. The largest reading over two kinds is kept: the mean of
     /// the coefficient vectors' midpoints, which already reads at least the ball
     /// `‖c̄‖ − maxₖ ‖cₖ − c̄‖` about it, and the iterates of two descents
     /// toward the hull's point nearest the origin on the midpoints: Wolfe's

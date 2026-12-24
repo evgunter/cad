@@ -2652,10 +2652,9 @@ fn identity_bracket<T: Decide>(lo: f64, hi: f64, identity: impl FnOnce(&dyn Fn(T
 /// **Limb 2's and the touch's symbolic identity** ([`limb2_enclosure_as`],
 /// [`tangent_touch_limb`]): the residual of the carrier's own description
 /// against each of `operands`, with the carrier's parameter free (`free`
-/// mints it). Each operand is read as the composite reads it, its frame
-/// made orthonormal ([`crate::pcurve_cache::orthonormal_chart`], the
-/// operand itself at an enclosure scalar), so each
-/// residual is of the surface the margin bounds the distance from; its
+/// mints it). Each operand is read as the composite reads it, through the
+/// rotation its frame holds, so each residual is of the surface the
+/// margin bounds the distance from; its
 /// implicit form ([`crate::implicit::implicit_residual`]) vanishes
 /// exactly on that surface.
 ///
@@ -2688,15 +2687,11 @@ fn free_residual<T: Decide>(
     operands: &[&Surface<T>],
     free: &dyn Fn(T) -> T,
 ) -> T {
-    let twins: Vec<Surface<T>> = operands
-        .iter()
-        .map(|s| crate::pcurve_cache::orthonormal_chart(s))
-        .collect();
     let at = |t: T| {
         let p = carrier.eval(free(t));
-        twins
+        operands
             .iter()
-            .map(|twin| crate::implicit::implicit_residual(twin, p))
+            .map(|operand| crate::implicit::implicit_residual(operand, p))
             .collect::<Vec<T>>()
     };
     let residuals: Vec<T> = match carrier {
@@ -3877,8 +3872,8 @@ mod tests {
     /// number is the bound `[floor, upper]`, not its expression's value,
     /// so the tier's zero is returned beside an enclosure that excludes
     /// 0 and the check on a proven zero (`sym::discharge_checked`) leaves it out
-    /// (`Decide::free_identity`). Red if that check stops reading the
-    /// margin's DAG for its free parameter (it panics here).
+    /// (`Decide::free_identity`). Red if that check stops reading what the
+    /// margin's number is (it panics here).
     #[test]
     fn a_floor_clear_of_zero_under_a_discharging_identity_passes_limb_two() {
         use geom_core::{Interval, Sym, SymBudget, SymRules};
