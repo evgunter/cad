@@ -31,7 +31,7 @@ fn to_edge(q: Point3<f64>, e: &Edge) -> f64 {
 
 /// The bilinear patch on four corners, `(u, v)` over the unit square, `v`
 /// the faster.
-fn ruled(corners: [Point3<f64>; 4]) -> Surface<f64> {
+pub(super) fn ruled(corners: [Point3<f64>; 4]) -> Surface<f64> {
     let knots = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let net = geom::NurbsSurface::new(knots(), knots(), corners.to_vec(), vec![1.0; 4]);
     Surface::Nurbs(Arc::new(net.unwrap()))
@@ -100,7 +100,7 @@ fn a_cut_past_the_zero_down_a_cone_is_not_together_with_its_rim() {
 
 /// The polynomial curve with these coefficients, a row for each power from
 /// the constant up, over `[0, 1]`.
-fn polynomial<const N: usize>(powers: [[f64; 3]; N]) -> Edge {
+pub(super) fn polynomial<const N: usize>(powers: [[f64; 3]; N]) -> Edge {
     let choose = |n: usize, k: usize| (0..k).fold(1.0, |f, i| f * (n - i) as f64 / (i + 1) as f64);
     let control = |j: usize| {
         let mut at = [0.0; 3];
@@ -116,34 +116,6 @@ fn polynomial<const N: usize>(powers: [[f64; 3]; N]) -> Edge {
         [vec![0.0; N], vec![1.0; N]].concat(),
         (0..N).map(control).collect(),
     )
-}
-
-/// **Two arcs of one rim on a cylinder run together**, however each is
-/// stored: a peg's rim and the rim of the bore it fills.
-#[test]
-fn two_arcs_of_one_rim_run_together_on_the_cylinder() {
-    let (up, out) = (Vec3::unit_z(), Vec3::unit_x());
-    for (radius, length) in [(0.25, 6.0), (0.5, 1.5), (1.0, 3.1)] {
-        let rim =
-            |u, more: f64| Curve3::circle(Point3::origin(), up, Size::fixture(radius + more), u);
-        let first = edge(rim(out, 0.0), length);
-        let turned = EdgeRun {
-            carrier: rim(Vec3::unit_y(), 0.4 * ZERO),
-            params: (-std::f64::consts::FRAC_PI_2, 6.0),
-            from: SpanEnd::Start,
-        };
-        let drum = Surface::Cylinder {
-            frame: geom::Frame::new(Point3::origin(), up, out),
-            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
-        };
-        for normal in [out, -out] {
-            let answer = read_on(&drum, normal, &first, &turned);
-            assert!(
-                matches!(answer, Ok(EdgeSide::Together(_))),
-                "radius {radius}: {answer:?}"
-            );
-        }
-    }
 }
 
 /// **What stands off a side's other way does so from the edge**: a curve

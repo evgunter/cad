@@ -1175,7 +1175,7 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
     let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
     // The far parameter of the end's own meeting, and the near one of the
     // next, as the span is walked from the end.
-    let (mut own, mut next) = (None, None);
+    let (mut own, mut next, mut other_met) = (None, None, false);
     for m in &meetings {
         let (lo, hi) = match m.on_span {
             OnSpan::Joined { run, .. } => run,
@@ -1188,16 +1188,9 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
         let (near, far) = if forward { (lo, hi) } else { (hi, lo) };
         if m.on_span.end() == Some(from) {
             own = Some(far);
-            continue;
-        }
-        next = Some(next.map_or(near, |next| nearer(next, near)));
-        // **The two ends of a closed span are one point**, and the meeting
-        // there is named at one of them: it is the end's as well.
-        if m.on_span.end().is_some()
-            && own.is_none()
-            && at_the_end(carrier.eval(other)).map_err(DepartureRefusal::InBand)?
-        {
-            own = Some(end);
+        } else {
+            next = Some(next.map_or(near, |next| nearer(next, near)));
+            other_met |= m.on_span.end().is_some();
         }
     }
     // The stretch: past the end's own meeting, to the next one.
@@ -1210,8 +1203,13 @@ pub(crate) fn departed<T: crate::ScalarLanes>(
     let mut windows = windows;
     let mut start = start;
     let mut unread = None;
+    // **The two ends of a closed span are one point**, and a meeting there
+    // is named at one of them: it is the end's as well. It moves no
+    // stretch, so it is asked only where the end has to have its meeting.
+    let joint = |at: Point3<T::Value>| other_met && matches!(at_the_end(at), Ok(true));
     if let Some(why) = refused
         && own.is_none()
+        && !joint(carrier.eval(other))
     {
         let touch = matches!(
             why,
