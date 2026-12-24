@@ -2,8 +2,7 @@
 id: a-flag-or-pivot-mate-is-structural-for-the-walls-and-seats-it-makes
 kind: unit
 title: a flag or a pivot mate states what its cells' planes, axes and walls are, so a flush seat and a seated bolt carry no finding
-status: parked
-blocked_on: [flag-and-pivot-pose-kinds]
+status: open
 opened: 2026-12-24
 priority: P1
 cost: H

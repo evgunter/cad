@@ -2,8 +2,7 @@
 id: the-viewer-picks-a-flag-and-a-pivot
 kind: unit
 title: the viewer picks a flag (a face, then an edge) and a pivot (a face, then a vertex, or a rim), and mates and draws both
-status: parked
-blocked_on: [flag-and-pivot-pose-kinds]
+status: open
 opened: 2026-12-24
 priority: P1
 cost: M
