@@ -1,0 +1,22 @@
+# Designer A
+
+## The question: an event on a joined run, between a root and the span's end, that the face's boundary makes
+
+C5's end rule (the curve × face clause of `crates/geom-brep/README.md`; code home `geom_brep::curve_pair::Span::place_root`, "The end rule" in `crates/geom-brep/src/curve_pair/span.rs`) gives a root to a span's end where a run decided on the other object joins them, and `curve_face::cross` answers such a root as that end's meeting (`OnSpan::Joined`), never as a meeting at the root's own place. Since PR 9688 the face reading in `topo` keeps such a joined root the end's.
+
+The face is a trimmed piece of its carrier. On a joined run, between the root and the end, the face's boundary can cut across: the span passes over one of the face's edges while it stays within the band of the carrier. Today the face reading reads such a run in two ways by its orientation: where the root lies on the face and the end off it, it refuses as unbuilt; where the root lies off the face and the end on it, it answers the end vertex's and reads nothing between. The row `work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md` (P1, `design: true`) records what was measured; it is evidence about the code, and where it points is yours to find.
+
+What needs deciding: what a span meeting a face so, along a joined run the face's boundary crosses, is in the final state of the code (what events the boolean should see, which reading owns them, and how the two orientations relate), so that the answer is one statement and does not depend on which side of the boundary the root falls.
+
+Where to look:
+- The row above, and the C5 clause and its "Not yet" in `crates/geom-brep/README.md`.
+- `crates/topo/src/boolean/face_reading.rs` (`walk_joined`, `joined_on_face`, `RUN_PAST_THE_BOUNDARY`), `crates/topo/src/boolean/stretch_reading.rs` (`RunRead::toward_end`, the boundary pass), `crates/topo/src/boolean/reduce.rs` and its `end_rule_rows`, `crates/geom-brep/src/curve_face/cross.rs`, `crates/geom-brep/src/curve_pair/span.rs`; and how the boolean reads an edge of one operand against the other operand's faces (the boundary's own sweep) in `crates/topo/src/boolean/`.
+- `python3 scripts/work.py territory --files -` says which programs share these files.
+
+## How you work (binding)
+- You are a designer lane weighing a design question for the evgunter/cad repository (a Rust B-rep CAD kernel), for its SPLICE orchestrator. Do NOT call any `mcp__hearthbot__` tool. Your final message is your report to the orchestrator.
+- Read `docs/prompts/designer.md` in full before you start, and `docs/prompts/ev-pr.md` once (keep it in mind; you are not writing the PR). `CLAUDE.md` and `docs/DESIGN.md` as you need them. `geom-brep`'s design page is `crates/geom-brep/README.md` (C5 is its curve × face clause); `topo`'s is `crates/topo/README.md`.
+- Your checkout is a read-only detached worktree at the path named below, at origin/main 0e1abbc94e9. Every Bash call must `cd` there first (the shell resets its cwd). Do not commit, push, open PRs or comment on GitHub. You may write and run small probes there, but keep any files you write out of the tree's tracked paths, in your private scratch directory named below; set `CARGO_TARGET_DIR=/root/review-9793b-target` (shared and warm; the box's disk is tight, so make no target of your own) and wrap any cargo build or test in `local-scripts/with-build-slot.sh` (other lanes share this box; never pipe that wrapper through head or tail). Never leave background work running when you finish, and kill only PIDs you recorded.
+- Another designer is weighing the same question independently. You will not see their report until both are in; do not look for it.
+- Your report: lead with the recommendation and its reason; the premise check; any ratified text you would change, with its provenance (`git log -S'<short phrase>'`; this is a shallow clone, so say if history ran out); each coherent final state with what it makes true and what it leaves possible; whether this is a question Ev must rule on (a change to ratified text, or several viable answers where Ev's preference matters) or one with a plainly right answer inside ratified principle; confidence (`sure` / `likely` / `unsure`) on each load-bearing claim; defects found off the question. ≤150 lines. Do not name or describe the model you are.
+- Your worktree: `/root/.local/share/cad-work/jr-A/cad`. Your scratch: `/root/.local/share/cad-work/jr-A/scratch`.
