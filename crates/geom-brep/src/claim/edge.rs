@@ -20,6 +20,9 @@
 //!
 //! **The means, by the pair of carriers.**
 //!
+//! - *Two conics, or two edges of one content, whose data put them within
+//!   the band's zero of each other at each parameter*: together, on any
+//!   face.
 //! - *Tangents 60° or more apart*: [`EdgeSide::Apart`].
 //! - *Two edges in one plane square to the normal*: a walk
 //!   out along the shorter edge, each piece's range of the signed distance
@@ -375,7 +378,15 @@ pub fn edge_side<T: crate::ScalarLanes>(
     let planar = at_least(band.zero_width().at(), most_off);
     // The edge read, and the one it is read against.
     let mut roles = (1 - longer, longer);
-    let walked = if planar || walls == [false; 2] {
+    // Two edges stated alike are read by their data, whatever the face: no
+    // subdivision proves two curves that coincide over more than a budget's
+    // worth of pieces.
+    let stated = stated_apart(&values[roles.0], &values[roles.1])
+        .filter(|&(_, most)| at_least(band.zero_width().at(), most));
+    let walked = if let Some((upto, most)) = stated {
+        let found = together(most, band)?;
+        Walked::Read { upto, found }
+    } else if planar || walls == [false; 2] {
         match decide("edge_side_plane", Margin::of(most_off), band)
             .map_err(EdgeSideRefusal::InBand)?
         {
@@ -1200,12 +1211,6 @@ fn walk<V: StoresFoot<Value = V>>(pair: &Pair<'_, V>) -> Result<Walked<V>, EdgeS
     const SIDES: [NonzeroSign; 2] = [NonzeroSign::Positive, NonzeroSign::Negative];
     let band = pair.band;
     let (zero, past) = (band.zero_width().at::<V>(), band.escalate_width().at::<V>());
-    if let Some((upto, most)) = stated_apart(pair.part, pair.against)
-        && at_least(zero, most)
-    {
-        let found = together(most, band)?;
-        return Ok(Walked::Read { upto, found });
-    }
     let other_way = |side, range: (V, V)| pair.other_way(-off_the_other_way(side, range));
     let mut open = [true; 2];
     // The most each side was read off its other way: over the pieces
