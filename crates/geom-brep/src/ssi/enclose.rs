@@ -2335,11 +2335,48 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// here clamps it) or a refused cell; a refused restriction or ratio
     /// leaves its channel uncertified.
     pub(crate) fn jet(&self, w: UvWindow, order: JetOrder) -> Option<geom::SurfaceJet<Interval>> {
+        self.jet_over(w, None, order)
+    }
+
+    /// **[`Self::jet`] read from inside `cell`**, a rectangle holding `w`:
+    /// only the spans `cell` meets in more than their ends are read. On a
+    /// knot at a side of `cell` each partial is then the limit from inside,
+    /// where [`Self::jet`] reads the upper span's at a point or a line on
+    /// it, and both spans' at a rectangle ending there. `None` also where
+    /// `w` is not inside `cell`.
+    pub(crate) fn jet_within(
+        &self,
+        w: UvWindow,
+        cell: UvWindow,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
+        let inside = |r: ParamRange, of: ParamRange| of.start() <= r.start() && r.end() <= of.end();
+        (self.clamped(cell) == cell && inside(w.u, cell.u) && inside(w.v, cell.v))
+            .then(|| self.jet_over(w, Some(cell), order))
+            .flatten()
+    }
+
+    /// [`Self::jet`], or [`Self::jet_within`] a cell.
+    fn jet_over(
+        &self,
+        w: UvWindow,
+        cell: Option<UvWindow>,
+        order: JetOrder,
+    ) -> Option<geom::SurfaceJet<Interval>> {
         if self.clamped(w) != w {
             return None;
         }
         let (ku, kv) = self.cell_knots();
-        let range = self.cells(w);
+        let range = self.cells(cell.unwrap_or(w));
+        let met = |k: &KnotVector, span: usize, of: Option<ParamRange>| {
+            of.is_none_or(|of| {
+                of.start() == of.end()
+                    || k.knots()
+                        .get(span)
+                        .zip(k.knots().get(span + 1))
+                        .is_some_and(|(&a, &b)| of.start().max(a) < of.end().min(b))
+            })
+        };
         let cut = |k: &KnotVector, span: usize, r: ParamRange| {
             let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
             let (a, b) = (r.start().max(ta), r.end().min(tb));
@@ -2358,6 +2395,9 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         for su in range.u.0..=range.u.1 {
             for sv in range.v.0..=range.v.1 {
                 if !(ku.span_is_nonempty(su) && kv.span_is_nonempty(sv)) {
+                    continue;
+                }
+                if !(met(ku, su, cell.map(|c| c.u)) && met(kv, sv, cell.map(|c| c.v))) {
                     continue;
                 }
                 let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
