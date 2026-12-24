@@ -4,6 +4,7 @@ kind: issue
 title: A turned rim that crosses its wall at a shallow slope certifies at 1e-10 and refuses at 1e-12
 status: open
 opened: 2026-12-24
+cost: M
 priority: P2
 ---
 

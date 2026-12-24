@@ -139,7 +139,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use interval_transcendentals::{DInterval, Decoration};
 
 use crate::dual::{Kink, KinkJacobian, Scale};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, MarginDiag, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
 
@@ -1535,7 +1535,7 @@ impl crate::spline::SpanLocate for Interval {
 }
 
 /// Certified sign classification of an enclosure `[lo, hi]` against a
-/// [`Band`] — the interval instantiation of the single door from numbers
+/// [`Band`](crate::Band) — the interval instantiation of the single door from numbers
 /// to decisions.
 ///
 /// **Poison first**: a decoration below [`Decoration::Def`] refuses to
@@ -1555,6 +1555,8 @@ impl crate::spline::SpanLocate for Interval {
 ///   [`Sign::Zero`];
 /// - `lo ≥ escalate` — every enclosed value has full clearance —
 ///   [`Sign::Positive`]; mirrored for [`Sign::Negative`];
+/// - of what is left, against a claim's band ([`Against`]),
+///   `lo ≥ −zero` — no enclosed value is past the bound — [`Sign::Zero`];
 /// - anything else is [`Indeterminate`] with
 ///   [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) carrying the exact bounds.
 ///
@@ -1588,7 +1590,9 @@ impl Decide for Interval {
         self.certified_bracket().map(crate::Ends::pair)
     }
 
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        let against = against.into();
+        let band = against.band();
         if !self.is_certified() {
             return Err(Indeterminate {
                 margin: MarginDiag::INVALID,
@@ -1605,6 +1609,8 @@ impl Decide for Interval {
             Sign::Positive
         } else if hi <= -band.escalate() {
             Sign::Negative
+        } else if against.holds_from(lo) {
+            Sign::Zero
         } else {
             // The curability verdict: wholly inside one open sliver
             // band, no subdivision decides a plain reading.
@@ -1928,6 +1934,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::predicate::Band;
     use crate::real::powi_by_squaring;
 
     // Global-state discipline (see `crate::tolerance`'s test module): all
