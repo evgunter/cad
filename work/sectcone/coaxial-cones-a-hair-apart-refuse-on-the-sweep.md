@@ -39,8 +39,7 @@ It reproduces on main `68af2aa3e` (a local replay).
 `geom_brep::coaxial_cones_circle` builds the one parallel two coaxial cones
 cross along nearest a given point, from their meridians. STEP import reads
 it for a printed edge, because a polygonal bar's corner in a bend is that
-circle: the value classified no reading of it for two cones of one
-aperture, and marched it to a spline about 1e-8 m off the circle for two
-of different apertures. It gives one component and not the section, so the
+circle: for two cones of different apertures the value marched it to a
+spline about 1e-8 m off the circle. It gives one component and not the section, so the
 value does not call it. A value that read the coaxial pair's parallels in
 closed form would retire it.

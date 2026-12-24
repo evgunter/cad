@@ -47,7 +47,7 @@ use geom_core::k_stats::decide;
 use geom_core::{Margin, Point3, Sign, Tol, Vec3};
 
 use crate::entities::{EdgeSpec, FaceSpec, SolidSpec, SurfaceRecord};
-use crate::error::{BuiltEntity, StepImportError};
+use crate::error::{BuildQuestion, BuiltEntity, StepImportError};
 use crate::interpret::Reading;
 use crate::interpret::{FileBand, Read};
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
@@ -489,18 +489,36 @@ fn not_yet(
 
 /// The build's escalation at the run's band, for edge `id`.
 fn escalated(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
-    escalated_at(file, (BuiltEntity::Edge, id), source)
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Meeting,
+        source,
+    )
 }
 
-/// [`escalated`] for an entity of either kind.
+/// The escalation at the run's band of a reading that edge `id`'s
+/// surfaces, tangent at the file's, touch along it.
+fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
+    escalated_at(
+        file,
+        (BuiltEntity::Edge, id),
+        BuildQuestion::Tangency,
+        source,
+    )
+}
+
+/// The build's escalation of `question` for an entity of either kind.
 fn escalated_at(
     file: FileBand,
     (entity, id): (BuiltEntity, u64),
+    question: BuildQuestion,
     source: geom_core::Indeterminate,
 ) -> StepImportError {
     StepImportError::BuildEscalated {
         entity,
         id,
+        question,
         source,
         file: geom_core::FileCoincidence::new(file.eps_in()),
     }
@@ -656,8 +674,8 @@ fn read_section(
     extent: geom_core::Lever<f64>,
     band: geom_core::Band,
 ) -> Result<Result<Curve3<f64>, topo::SectionVerdict>, geom_core::Indeterminate> {
-    // The section value marches two cones on one axis, or does not classify
-    // them, where their circle is closed form.
+    // The section value marches two cones on one axis, where their circle
+    // is closed form.
     let beside = spec.carrier.mid_point(spec.t0, spec.t1);
     if let Some(circle) = geom_brep::coaxial_cones_circle(sa, sb, beside, region.ball(), band)? {
         return Ok(Ok(circle));
@@ -874,15 +892,23 @@ fn analytic_pair(
     use topo::SectionVerdict as V;
     // A cone's straight edge may be the ruling it and its partner are
     // tangent along. The section of two cones, or of a cone and a cylinder,
-    // pinches on that pose and does not say that it is tangent, so the
-    // ruling is asked first.
+    // pinches on that pose or reads its plane's conic, and does not say that
+    // it is tangent, so the ruling is asked first.
     let straight = matches!(spec.carrier, Curve3::Line(_));
-    if straight
-        && ruling_at(spec, (sa, sb), region, file.band())
-            .map_err(|source| ambiguous(id, &source, file))?
-            .is_some()
-    {
-        return tangent(id, spec, (sa, sb), region, extent, (file, eps_band));
+    if straight {
+        match ruling_at(spec, (sa, sb), region, file.band()) {
+            Ok(Some(_)) => {
+                return tangent(id, spec, (sa, sb), region, extent, (file, eps_band));
+            }
+            Ok(None) => {}
+            // Undecided at the run's band as well, only touching joins them.
+            Err(source) => {
+                return Err(match ruling_at(spec, (sa, sb), region, eps_band) {
+                    Err(at_run) => untouched(file, id, at_run),
+                    Ok(_) => ambiguous(id, &source, file),
+                });
+            }
+        }
     }
     // The section builds on its pose readings' definite signs.
     let read = |band| read_section(spec, (sa, sb), region, extent.below(), band);
@@ -1134,7 +1160,7 @@ fn tangent(
                 ));
             }
             Err(geom_brep::TangentLocusError::Escalated(source)) => {
-                return Err(escalated(file, id, source));
+                return Err(untouched(file, id, source));
             }
             Err(geom_brep::TangentLocusError::Unsupported { what }) => {
                 return Err(unbuilt(
@@ -1179,6 +1205,15 @@ fn tangent(
                         ),
                         crate::snap::UNCATALOGUED_LANE,
                     )
+                } else if tubes(sa, sb) {
+                    (
+                        format!(
+                            "a tangency of {} along no circle of theirs (they read neither as \
+                             tangent about one axis nor as sharing a section circle)",
+                            pair_names(sa, sb)
+                        ),
+                        TANGENT_LANE,
+                    )
                 } else {
                     (
                         format!(
@@ -1190,7 +1225,7 @@ fn tangent(
                 };
                 return Err(unbuilt(file, id, what, lane));
             }
-            Err(Err(source)) => return Err(escalated(file, id, source)),
+            Err(Err(source)) => return Err(untouched(file, id, source)),
             Err(Ok(e)) => {
                 return Err(unbuilt(
                     file,
@@ -1204,6 +1239,21 @@ fn tangent(
     let carrier = running_with(id, locus, spec, file)?;
     on_description(id, spec, &carrier, file)?;
     Ok(Chosen::built(description, carrier))
+}
+
+/// Whether [`geom_brep::shared_section_circle`] reads the pair: two ring
+/// tori, or one and a cylinder or a sphere.
+fn tubes(a: &Surface<f64>, b: &Surface<f64>) -> bool {
+    matches!(
+        (a, b),
+        (
+            Surface::Torus { .. },
+            Surface::Torus { .. } | Surface::Cylinder { .. } | Surface::Sphere { .. }
+        ) | (
+            Surface::Cylinder { .. } | Surface::Sphere { .. },
+            Surface::Torus { .. }
+        )
+    )
 }
 
 /// **One surface record on both sides** (a closed spline patch's seam is
@@ -2370,7 +2420,14 @@ fn build_vertices(
                         }
                     }
                 }
-                Err(source) => return Err(escalated_at(file, (BuiltEntity::Vertex, v), source)),
+                Err(source) => {
+                    return Err(escalated_at(
+                        file,
+                        (BuiltEntity::Vertex, v),
+                        BuildQuestion::Meeting,
+                        source,
+                    ));
+                }
             };
             if let Some(point) = fixed {
                 place(v, point, &mut built, moves)?;

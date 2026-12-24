@@ -520,7 +520,8 @@ fn walls_whose_rulings_agree_within_eps_are_joined() {
     }
 }
 
-/// **A wall further off is not joined**: three ε off refuses, and a wall
+/// **A wall further off is not joined**: three ε off, the ruling's reading
+/// is undecided and refuses as that, offering no tolerance, and a wall
 /// clear of its neighbour, or leaned across the ruling so that the two
 /// cross there, is not taken for tangent.
 #[test]
@@ -528,8 +529,30 @@ fn a_wall_off_its_neighbours_ruling_refuses() {
     // Clear of the run's band and of the file's own uncertainty.
     let clear = 1e3 * tol().eps().max(1e-9);
     for (name, section, legs, leg, side) in joints() {
+        let off = Off {
+            leg,
+            side,
+            out: 3e3 * tol().eps(),
+            ..Off::default()
+        };
+        let (text, _) = written(RigidMotion::world(), &section, &legs, off);
+        match read(&text) {
+            Err(e @ StepImportError::BuildEscalated { source, .. }) => {
+                assert_eq!(
+                    source.predicate,
+                    Some(geom_brep::SharedRulingRead::Rulings.erased()),
+                    "{name}"
+                );
+                let told = e.render();
+                assert!(
+                    told.contains("so they touch along it") && !told.contains("tolerance below"),
+                    "{name}: only touching joins the walls: {told}"
+                );
+            }
+            Err(e) => panic!("{name}, three ε off: {e:?}"),
+            Ok(_) => panic!("{name}, three ε off: imports"),
+        }
         for (how, out, lean) in [
-            ("three ε off", 3.0 * tol().eps(), 0.0),
             ("clear", clear, 0.0),
             // The side is a quarter metre or more.
             ("leaned", 0.0, clear / 0.25),

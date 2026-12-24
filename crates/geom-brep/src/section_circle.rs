@@ -383,23 +383,30 @@ mod tests {
     }
 
     /// **Every way two section circles part is in the one reading**: three
-    /// ε of centre, of radius or of both together escalate it.
+    /// ε of centre, of radius or of both together, and a lean that moves no
+    /// centre, escalate it.
     #[test]
     fn a_near_miss_escalates_the_circles_reading() {
         let e = band().zero();
         let at = v(0.0, 0.0, 0.0);
         let first = bend(at, 1.0, 0.0);
         let wider = |by: f64| torus(v(-1.0, 0.0, 0.0), Vec3::unit_y(), 1.0, 0.25 + by);
-        for (name, b) in [
-            ("along", bend(v(0.0, 0.0, 3.0 * e), 1.5, 2.0)),
-            ("across", bend(v(0.0, -3.0 * e, 0.0), 1.5, 2.0)),
-            ("wider", wider(3.0 * e)),
+        // Leaned about its own diameter toward its ring's centre, beside a
+        // ring that names the plane: the tube's rim moves 2¼ ε, its centre
+        // not at all.
+        let leaned = torus(v(1.0, 0.0, 0.0), v(0.0, 1.0, 9.0 * e), 1.0, 0.25);
+        for (name, a, b) in [
+            ("leaned", &leaned, bend(at, 40.0, 0.1)),
+            ("along", &first, bend(v(0.0, 0.0, 3.0 * e), 1.5, 2.0)),
+            ("across", &first, bend(v(0.0, -3.0 * e, 0.0), 1.5, 2.0)),
+            ("wider", &first, wider(3.0 * e)),
             (
                 "a wider straight beside it",
+                &first,
                 rod(v(0.8 * e, 0.0, 0.0), Vec3::unit_z(), 0.25 + 0.8 * e),
             ),
         ] {
-            for circle in both_ways(&first, &b) {
+            for circle in both_ways(a, &b) {
                 let Err(undecided) = circle else {
                     panic!("{name}: {circle:?}");
                 };

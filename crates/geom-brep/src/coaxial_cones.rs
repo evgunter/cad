@@ -3,8 +3,7 @@
 //! axis, and their corner sweeps the circle.
 //!
 //! The section value ([`crate::pair_section()`]) marches such a pair of two
-//! apertures, and classifies none of one aperture. The circle is closed
-//! form in both.
+//! apertures. The circle is closed form for any two.
 
 use geom::{Circle, Curve3, Frame, HalfAngle, Surface};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Size};
