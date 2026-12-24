@@ -1585,7 +1585,7 @@ fn owed_ends<T: Decide>(
     band: Band,
 ) {
     let reach = super::escalation_reach(span, band);
-    let speed = span.speeds().0.get();
+    let speed = span.speed_inf().get();
     let ends: [(T, Point3<T>); 2] = {
         let mut ends = span.ends();
         let (Some(start), Some(stop)) = (ends.next(), ends.next()) else {
