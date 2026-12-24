@@ -418,11 +418,11 @@ refused at `evaluate`.
 ```python
 import math
 
-from pncad import Doc, DocEdit, FreeVar, Node, Settle, deg, evaluate, m
+from pncad import Doc, DocEdit, FreeVar, Node, Settle, VarName, deg, evaluate, m
 
 doc = Doc()
-doc.apply(DocEdit.declare_var("depth", FreeVar.length(2 * m)))
-doc.apply(DocEdit.declare_var("lean", FreeVar.angle(20 * deg)))
+doc.apply(DocEdit.declare_var(VarName("depth"), FreeVar.length(2 * m)))
+doc.apply(DocEdit.declare_var(VarName("lean"), FreeVar.angle(20 * deg)))
 foot = doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m), (0 * m, 1 * m)]))
 post = doc.insert(
     Node.extrude(

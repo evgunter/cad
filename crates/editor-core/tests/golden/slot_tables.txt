@@ -12,8 +12,10 @@ Path(ProfileProgram { loops: [Chain([At([#0, #1]), Angle(#2), Line(#3)])], ids: 
   #1 Profile { loop_: 0, step: 0, arg: PointY }
   #2 Profile { loop_: 0, step: 1, arg: AngleVal }
   #3 Profile { loop_: 0, step: 2, arg: Length }
-Extrude { profile: @0, distance: #0 }
+Extrude { profile: @0, distance: #0, slide: [#1, #2] }
   #0 Distance
+  #1 Slide(X)
+  #2 Slide(Y)
   @0 Operand(Profile)
 Revolve { profile: @0, axis_through: [#0, #1], axis_heading: #2, angle: #3 }
   #0 Origin(X)

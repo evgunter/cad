@@ -542,9 +542,17 @@ fn r4_cycle_unconstructible_by_any_edit_sequence() {
     );
     assert!(matches!(res, Err(EditError::UnresolvedInput { .. })));
     // And no edit arm can touch `Extrude.profile` afterwards: the
-    // slot vocabulary for Extrude is exactly [Distance].
+    // slot vocabulary for Extrude is its depth and its two slides.
     let slots = doc.node(extrude).unwrap().slots();
-    assert_eq!(slots, vec![SlotId::Distance]);
+    let slide = |axis| SlotId::Slide(axis);
+    assert_eq!(
+        slots,
+        vec![
+            SlotId::Distance,
+            slide(editor_core::Axis3::X),
+            slide(editor_core::Axis3::Y)
+        ]
+    );
 }
 
 /// R4 — DefineVar redefinition sweep + the flagged no-delete-arm

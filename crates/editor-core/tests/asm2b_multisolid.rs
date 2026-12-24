@@ -430,11 +430,13 @@ fn digest(ev: &Evaluation<f64>) -> u64 {
 /// msolve14 posture), and every row's volume bits are the same.
 // Re-measured when a placement came to read its body through a source
 // it mints (VARIABLES VR4): one more minted variable per placement moves
-// every id the digest feeds; the volume did not move.
+// every id the digest feeds; the volume did not move. And again when an
+// extrude came to hold its far end's two slides, two more minted
+// constants each.
 const SINGLE_SOLID_NAMES_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 10_035_309_867_779_659_901),
-    (1e-6, 18_201_326_034_985_066_997),
-    (1e-12, 10_243_350_270_111_689_349),
+    (1e-9, 17_883_205_110_766_293_039),
+    (1e-6, 9_077_399_503_172_850_497),
+    (1e-12, 1_015_782_162_045_684_577),
 ];
 const SINGLE_SOLID_VOLUME_BITS: u64 = 4_611_686_018_427_387_904; // 2.0
 

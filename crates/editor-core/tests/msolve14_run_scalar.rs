@@ -815,10 +815,14 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
+///
+/// RE-PINNED when an extrude came to hold its far end's two slides, two
+/// more minted constants, which move every id after them; the id-free
+/// rows beside it hold.
 const PINNED_CORPUS_DIGEST: [(f64, u64); 3] = [
-    (1e-9, 0x139d_8700_56e0_248d),
-    (1e-6, 0x65f1_c239_10ff_13be),
-    (1e-12, 0x01ee_d8c3_c852_535b),
+    (1e-9, 0x3498_7c70_c1f1_da72),
+    (1e-6, 0xe8ae_8a97_904a_ef34),
+    (1e-12, 0xf29f_a707_fc7a_2db9),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the

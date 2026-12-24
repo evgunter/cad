@@ -121,7 +121,11 @@ fn digest(rows: &[(&'static str, editor_core::Resolution)]) -> u64 {
 /// opposed plane mate, so the placement's mint preimage moved and every
 /// id minted at or after it. Every row keeps its shape: a spelling
 /// change.
-const DIAGNOSIS_DIGEST: u64 = 0xea2e_609d_b68e_adb7;
+///
+/// **Re-pinned for an extrude's slides** (two more minted constants per
+/// extrude, which move every id after them). Every row keeps its shape:
+/// a spelling change.
+const DIAGNOSIS_DIGEST: u64 = 0x3519_5e1a_7df9_9204;
 
 #[test]
 fn diagnosis_corpus_is_golden() {

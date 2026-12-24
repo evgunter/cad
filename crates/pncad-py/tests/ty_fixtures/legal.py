@@ -233,6 +233,14 @@ upright: NodeId = doc.insert(
         Formula.length_in(2, m),
     )
 )
+# An extrude leans by its far end's two slides, each a length or a formula.
+leaning: NodeId = doc.insert(
+    Node.extrude(
+        doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m)])),
+        2 * m,
+        slide=(0.5 * m, Formula.length_in(1, m)),
+    )
+)
 stood: NodeId = doc.place(
     upright, doc.world, Placed.unmated([MateValue(Coord.spin("y"), Formula.turn_over(4))])
 )

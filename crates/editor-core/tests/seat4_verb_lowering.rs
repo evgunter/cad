@@ -416,7 +416,9 @@ fn the_boolean_documents_evaluate_to_their_committed_digests() {
 /// (`selector: Witness(p)` where it spelled `witness: p`), which changes
 /// the edge curve's `Debug` the digest feeds. With that `Debug` written in
 /// main's shape the digest reproduces main's value at all three ε rows,
-/// so nothing else moved.
+/// so nothing else moved. Re-blessed again when an extrude came to hold
+/// its far end's two slides, whose minted constants move the ids that
+/// the digest feeds.
 #[test]
 fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let mut r = corpus::Recorder::new();
@@ -459,7 +461,7 @@ fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let got = digest(&ev);
     println!("seat5 empty_intersect: {got:#018x}");
     assert_eq!(
-        got, 0xf151_00c8_14bc_eea4,
+        got, 0x6b36_7bfd_a6c2_ad04,
         "the empty-boolean evaluation moved — value token, bodies or name tables"
     );
 }
