@@ -345,12 +345,12 @@ pub struct Held {
     pub built: Option<RecipeNodeId>,
 }
 
-/// An entry, and what is [`left`] of it; `None` where it stays.
-type Change = (Entry, Option<Vec<Written>>);
-
 /// One body: a node, its place in the node's value, and for a half of a
 /// split of each member of a family, the member.
 type Body = (RecipeNodeId, u32, Option<u32>);
+
+/// An entry of a list, and what is [`left`] of it, `None` where it stays.
+type Read = (Entry, Option<Vec<Written>>);
 
 /// The bodies that `read` reads. One of a node whose count is unknown or
 /// zero answers its first, which stands for the node.
@@ -531,9 +531,9 @@ impl Plan {
         let nested = |list| nests.iter().any(|(_, nest)| nest.contains(&list));
 
         // Each list with an entry taken, and which entries go.
-        let mut changes: Vec<(RecipeNodeId, Vec<Change>)> = Vec::new();
+        let mut changes: Vec<(RecipeNodeId, Vec<Read>)> = Vec::new();
         for list in doc.ids() {
-            let of_list: Vec<_> = entries(doc, list)
+            let of_list: Vec<Read> = entries(doc, list)
                 .into_iter()
                 .map(|entry| {
                     let left = left(doc, list, &entry, &taken);
