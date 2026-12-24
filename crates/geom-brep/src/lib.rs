@@ -181,7 +181,7 @@ pub use carrier_pose::{
 };
 pub use certify::{
     ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf,
+    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
     RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
     WindingReading, WindowReader, certify_side_row, folded_parallelism, is_side_row, sample_param,
     schedule_param,
@@ -325,9 +325,9 @@ pub use pair_section::{
     ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
     CylinderTorusPose, DoorForm, DoorPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow,
     KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox,
-    PadsStop, PairPose, PairSection, PairSide, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose,
-    PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring,
-    SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot,
+    PadsStop, PairPose, PairSection, PairSide, PieceUncovered, PlaneConePose, PlaneTorusMeridian,
+    PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement,
+    Ring, SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot,
     SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose, SplinePairPose,
     SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence, TorusCoincidenceRead, TorusData,
     TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose,

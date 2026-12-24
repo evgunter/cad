@@ -2,11 +2,11 @@
 id: a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written
 kind: issue
 title: a square-wire spring whose wire keeps a face toward its axis cannot be written: every sweep carries the rotation-minimizing frame
-status: open
+status: parked
 opened: 2026-11-03
 priority: P1
 cost: M
-design: true
+blocked_on: [a-document-and-python-sweep-along-a-screw]
 ---
 
 ## Finding
@@ -84,3 +84,14 @@ So whatever answers this row should cover both: how a section turns as it
 goes, as something the author states.
 
 Raised from P2 to P1 on 2026-12-22, asked for in chat.
+
+Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
+
+## The design is settled (PR 10203, 2026-12-24)
+
+Ev agreed that a sweep is one operation whose motion has several forms,
+and that a helix is the first: an axis, a climb for each turn, how many
+turns, and how the section stands to the axis. That form makes both this
+spring and the square that turns as it goes along a straight line.
+NEWVERBS builds it, so this row waits on its document and Python door.
+What is left here after that is the spring comparison cell above.
