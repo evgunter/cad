@@ -15,6 +15,7 @@ pub fn draw(seed:u64,i:u64)->D{
  let a=size; let b=if kind==1||r.below(2)==0{a}else{a*r.log_uniform(1e-3,1.)};
  let th1=if r.below(3)==0 {sgn(r)*r.log_uniform(1e-7,1.)}else{r.range(0.,TAU)};
  let psi=match r.below(4){0=>r.range(0.01,PI),1=>{ let bu=r.log_uniform(0.3,30.)*E; 2.*(2.*bu/a).sqrt().min(1.0)},_=>r.log_uniform(1e-7_f64.max(0.1*(E/a).sqrt().min(1.)),PI)};
+ let tip=std::env::var("MY_TIP").is_ok(); let (b,th1,psi)=if tip{ let b=(a*E*kk()*r.log_uniform(0.03,30.)).sqrt().min(a); let y=r.range(-30.,30.)*E*kk()/10.; let t=(y/b).clamp(-1.,1.).asin(); (b,t+PI*r.below(2) as f64,if r.below(3)==0{psi}else{(sgn(r)*r.log_uniform(0.5,60.)*E/b).clamp(-2.,2.).abs()}) }else{(b,th1,psi)};
  let th2=th1+psi;
  let c=|t:f64|(a*t.cos(),b*t.sin());
  let (p1,p2)=(c(th1),c(th2));
@@ -52,7 +53,7 @@ pub fn draw(seed:u64,i:u64)->D{
  let tilt=if std::env::var("MY_LEAN").is_ok()&&kind==0{ r.range(-2.4,2.4)*E/((sb.1-sb.0)/2.).max(3.*E).min(PI*a) }else{tilt};
  let steep=std::env::var("MY_STEEP").is_ok(); let st=if steep{sgn(r)*r.log_uniform(1e-3,1.57)}else{0.}; let tilt=if steep{st}else{tilt};
  // near-coaxial: the runner about the conic's own centre, off by a little.
- let near=std::env::var("MY_COAX").is_ok(); let dq=sgn(r)*r.log_uniform(0.01,3e3)*E; let dd=r.log_uniform(0.001,3e3)*E; let da=r.range(0.,TAU);
+ let near=std::env::var("MY_COAX").is_ok(); let (dq,dd,da)=if near{(sgn(r)*r.log_uniform(0.01,3e3)*E,r.log_uniform(0.001,3e3)*E,r.range(0.,TAU))}else{(0.,0.,0.)};
  let (q,o2)=if near{((a+dq).max(a*0.5),(dd*da.cos(),dd*da.sin()))}else{(q,o2)};
  let sb=if near{let s=ends(r,[th1,th2],&|_|a,Some(TAU)); let tw=w.1.atan2(w.0); (s.0-tw,s.1-tw)}else{sb};
  // world
@@ -162,3 +163,19 @@ pub fn boxes(){
  }
  for (k,v) in t{println!("{v:7} {k}")}
 }
+
+pub fn ends(){
+ let c=|x:f64,r:f64|Curve3::circle(Point3::new(x,0.,0.),Vec3::unit_z(),Size::fixture(r),Vec3::unit_x());
+ let (boss,hole)=(c(0.,0.3),c(0.2,0.1));
+ for (n,arc) in [("0..s",(0.,1e-5)),("-s..0",(-1e-5,0.))]{ for (m,h) in [("0..pi",(0.,PI)),("pi..2pi",(PI,TAU)),("-1..1",(-1.,1.))]{
+  let(a,b)=(Span::new(&boss,arc),Span::new(&hole,h));
+  for (x,y,o) in [(&a,&b,"arc,rim"),(&b,&a,"rim,arc")]{ let g=meet(x,y,band()); println!("{n} {m} {o}: {}",match g{Ok(g)=>format!("OK {}",g.points.len()),Err(e)=>format!("NO {} found {}",why(&e.fault),e.found.len())}); } }}
+}
+
+pub fn mirror(){ let d=draw(4,3574); let (o,u,v,q,_)=d.b.dat; let (oa,ua,va,ra,_)=d.a.dat;
+ let n=ua.cross(va); let w=oa-o; let wi=w-n*w.dot(n); let hi=(wi.dot(v)).atan2(wi.dot(u))+PI;
+ println!("height {:e} axes dot-1 {:e}",w.dot(n)/E,u.cross(v).dot(n)-1.);
+ for (nm,j) in [("start",d.b.span.0),("stop",d.b.span.1)]{ let mut m=2.*hi-j; while m<d.b.span.0{m+=TAU} while m>d.b.span.0+TAU{m-=TAU}
+  let inpl=|t:f64|{let p=d.b.c.eval(t)-oa; let p=p-n*p.dot(n); (p.norm()-ra)/E};
+  println!("{nm} {j:.12} d {:.3} in-plane {:.3}; mirror {m:.12} d-carrier/span {:.3} in-plane {:.3}",d.a.dist(d.b.c.eval(j))/E,inpl(j),d.a.dist(d.b.c.eval(m))/E,inpl(m)); }
+ println!("A span {:?}",d.a.span); }

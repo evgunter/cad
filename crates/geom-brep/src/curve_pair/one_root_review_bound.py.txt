@@ -1,0 +1,28 @@
+import numpy as np,sys
+r=np.random.default_rng(int(sys.argv[1])); N=60000; M=400
+lu=lambda a,b:np.exp(r.uniform(np.log(a),np.log(b),N))
+z=1.; e=lu(1.05,30)
+a=lu(1,1e5)*e; b=a*lu(1e-4,1); b=np.maximum(b,np.sqrt(a*e)*lu(.8,30)); b=np.minimum(b,a)
+kap=a/b**2
+sg=np.where(r.random(N)<.5,r.uniform(0,1,N),lu(1e-6,1)); phi=r.uniform(0,2*np.pi,N)
+# R=c0+A cos(t-th); normal direction phi in plane
+A=np.hypot(a*np.cos(phi),b*np.sin(phi)); th=np.arctan2(b*np.sin(phi),a*np.cos(phi))
+R0=np.clip(lu(.01,1),0,1)*e*r.choice([-1,1],N)           # R at P
+Rr=np.where(r.random(N)<.6,0,r.uniform(-1,1,N)*lu(.01,30))  # R at rho (root, or touch / reflection)
+c0=r.uniform(-1,1,N)*A*np.where(r.random(N)<.5,1,1-lu(1e-9,1e-1))
+def ang(R): 
+    x=(R-c0)/A; ok=np.abs(x)<=1; return np.arccos(np.clip(x,-1,1)),ok
+tp,o1=ang(R0); tr,o2=ang(Rr)
+side=r.choice([-1,1],N)
+s=np.linspace(0,1,M)[None,:]; t=th[:,None]+side[:,None]*(tp[:,None]+(tr-tp)[:,None]*s)
+# along the shadow: component along (-sin phi, cos phi)
+al=-a[:,None]*np.cos(t)*np.sin(phi)[:,None]+b[:,None]*np.sin(t)*np.cos(phi)[:,None]
+R=c0[:,None]+A[:,None]*np.cos(t-th[:,None])
+room=np.sqrt(np.maximum(e**2-R0**2,0)); hp=r.uniform(-1,1,N)*room
+H=hp[:,None]+sg[:,None]*(al-al[:,:1])
+d=np.sqrt(R**2+H**2); g=d[:,-1]; mx=d.max(1)
+bow=sg*kap*(e+g)**2; B=np.sqrt(e**2+g**2)+bow; ok=o1&o2&(kap*(e+g)<=1)&(d[:,0]<=e*(1+1e-9))
+q=(mx/B)[ok]; print('in premise',ok.sum(),'max/B',q.max())
+nb=(mx/np.sqrt(e**2+g**2))[ok]; print('without the bend term: past',(nb>1+1e-9).sum(),'max',nb.max())
+gz=ok&(g<=1); print('g<=z',gz.sum(),'max/e at K in 9..11',(mx/e)[gz&(e>9)&(e<11)].max(initial=0),' sqrt bound',np.sqrt(1.01))
+bad=o1&o2&~(kap*(e+g)<=1); print('outside premise, max/B',(mx/B)[bad].max(initial=0),'max/sqrt',(mx/np.sqrt(e**2+g**2))[bad].max(initial=0))
