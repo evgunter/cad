@@ -76,8 +76,8 @@ That PR 9529 is the cause is read from the code, not probed. The rows run in the
 
 The diagnosis held. The `NO-DECISION` marker is retired, so no such read can be written again: `raw-sign-within.sh` refuses every raw `sign_within` outside the doors, and its register is empty. Each marked read went to a door that already existed:
 
-- The section's picks (`placement`, and the sites the sweep found in `plane_cone.rs`, `cones.rs` and `intersect.rs`) are `geom_brep::SectionChoice`, read through `k_stats::choose` and `choose_at` (ledger row F69).
-- `first_by_coordinates` (it is in `crates/geom-brep/src/props/mod.rs`) reads `PointOrder::Coordinate` through `prove`, inside `unlogged` (ledger row F70).
+- The section's picks (`placement`, and the sites the sweep found in `plane_cone.rs`, `cones.rs` and `intersect.rs`) are `geom_brep::SectionChoice`, read through `k_stats::choose` and `choose_at` (ledger row F71).
+- `first_by_coordinates` (it is in `crates/geom-brep/src/props/mod.rs`) reads `PointOrder::Coordinate` through `prove`, inside `unlogged` (ledger row F72).
 - The three surface fixtures run their own mint inside `detached`, so its samples are dropped.
 
 The picks' samples now reach the dumps under their names. `UNNAMED_PINNED` and the corpus dump's `pinned_red::row` are gone, and all three dumps assert 0.

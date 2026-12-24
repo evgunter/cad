@@ -200,7 +200,7 @@ geom_core::decisions! {
 
 geom_core::decisions! {
     /// **What a section's reading picks between sound candidates**: no
-    /// answer rests on a pick, so each is read off the log (ledger row F69
+    /// answer rests on a pick, so each is read off the log (ledger row F71
     /// in `docs/predicate-dimension-audit.md`).
     pub enum SectionChoice {
         /// Which side of a region an occupant stands on, so which listing
@@ -225,12 +225,12 @@ geom_core::decisions! {
 impl SectionChoice {
     /// The pick by a length against `band`.
     pub(crate) fn by_length<T: Decide>(self, length: T, band: Band) -> Pick {
-        choose_at(self, Margin::of(length), "F69", band)
+        choose_at(self, Margin::of(length), "F71", band)
     }
 
     /// The pick by the sign of a quantity that is no length.
     fn by_sign<T: Decide>(self, quantity: T) -> Pick {
-        choose(self, Margin::sign_of(quantity), "F69")
+        choose(self, Margin::sign_of(quantity), "F71")
     }
 }
 
