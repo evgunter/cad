@@ -521,7 +521,8 @@ impl LocusCertificate<f64> {
     /// The limbs read the curve and the surfaces by their differences from
     /// each other, and a translation that rounds none of the numbers either
     /// is stated by leaves every difference as it was, so what they proved
-    /// of the support they read is true of this one.
+    /// of the support they read is true of this one. So is how far the curve
+    /// lies from each surface, the pair moved in its order.
     ///
     /// `None` where a number rounds or the pair is not `world`'s
     /// ([`Anchor::curve_moved`], [`Anchor::moves_onto`]), and for any other
@@ -537,6 +538,7 @@ impl LocusCertificate<f64> {
             span,
             pair: [a, b],
             band,
+            off,
             search: Some(search @ Search { region: None, .. }),
             recorded,
             ..
@@ -553,6 +555,7 @@ impl LocusCertificate<f64> {
             *span,
             world,
             *band,
+            *off,
             Some(*search),
             recorded.clone(),
         ))
