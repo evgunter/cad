@@ -67,6 +67,11 @@ fn main() {
         "corner" => corner(),
         "far" => far(),
         "moved" => moved(),
+        "wrap" => wrap(),
+        "slot" => slot(),
+        "tall" => tall(),
+        "skew" => skew(&a[1]),
+        "programs" => programs(),
         _ => panic!("mode"),
     }
 }
@@ -302,4 +307,94 @@ fn moved() {
             }
         }
     }
+}
+
+fn describe(b: &Result<ScrewSwept<f64>, String>) -> String {
+    match b {
+        Err(e) => format!("refused: {}", &e[..e.len().min(230)]),
+        Ok(b) => {
+            let vs: Vec<_> = b.body.vertex_points().map(|(_, p)| p).collect();
+            let mut least = f64::INFINITY;
+            for i in 0..vs.len() { for j in 0..i { least = least.min(long(vs[i] - vs[j])); } }
+            let c = topo::validate_pseudomanifold(&b.body, &topo::boolean::ContactRecords::default(), tol());
+            let t = topo::validate_geometric(&b.body, tol());
+            // The least distance between two walls that share no edge, over rows at one height.
+            let ws: Vec<_> = b.walls[0].iter().flatten().map(|&f| b.body.face_surface(f).unwrap().approx().unwrap().clone()).collect();
+            format!("SERVED; least vertex gap {least:.3e} = {:.4} eps; tier 3 {}; stray {:.1e}; census {}; volume {:?}", least / tol().eps(), t.is_ok(), stray(b), match c { Ok(()) => "clean".to_string(), Err(e) => format!("{} findings, first {:.160}", e.len(), format!("{:?}", e[0])) }, vol(&b.body).map(|v| (v.0, v.1)))
+        }
+    }
+}
+/// The blade of `near` with a corner halfway up each side, so that no straight
+/// chain edge runs between the two corners that nearly meet a turn on.
+fn wrap() {
+    let eps = tol().eps();
+    for (r, climb) in [(2e-3, 0.1), (1e-3, 1.0), (1e-2, 1.0)] {
+        for gap in [11.0, 20.0, 100.0, 1000.0] {
+            let h = 0.5 * (climb - gap * eps); let w = 0.25 * r;
+            let at = [(r - w, -h, 0.), (r + w, -h, 0.), (r + 1.2 * w, 0.0, 0.), (r + w, h, 0.), (r - w, h, 0.), (r - 1.2 * w, 0.0, 0.)];
+            for turns in [0.05, 1.0] {
+            let b = beside(&at, climb, turns);
+            println!("r {r:e} climb {climb:e} gap along the axis {gap} eps, turns {turns}, true gap {:.4} eps: {}", gap * std::f64::consts::TAU * r / climb / (1.0f64 + (std::f64::consts::TAU * r / climb).powi(2)).sqrt(), describe(&b));
+            }
+        }
+    }
+}
+/// A bar across its axis with a narrow slot, twisted with a small climb: the slot's two
+/// sides are walls that lie nearly flat, and nearer each other than the slot is wide.
+fn slot() {
+    let eps = tol().eps();
+    for (big, w, climb) in [(5e-2, 50.0 * eps, 1e-3), (5e-2, 11.0 * eps, 1e-3), (5e-2, 1000.0 * eps, 1e-3), (5e-3, 100.0 * eps, 1e-3)] {
+        let at = [(-big, -big, 0.), (big, -big, 0.), (big, -0.5 * w, 0.), (0.3 * big, -0.5 * w, 0.), (0.3 * big, 0.5 * w, 0.), (big, 0.5 * w, 0.), (big, big, 0.), (-big, big, 0.)];
+        for turns in [0.3, 2.0] {
+        let b = bulged(&at, SketchPlane::xy()).and_then(|pr| screw_sweep(ScrewSection::Across { profile: &pr, at: p2(0., 0.) }, climb, turns, tol()).map_err(|e| format!("{e}")));
+        println!("bar {big:e}, slot {:.0} eps, climb {climb:e}, turns {turns}; walls {:.3} eps apart at the corner: {}", w / eps, w / eps * climb / (std::f64::consts::TAU * big), describe(&b));
+        }
+    }
+}
+/// A thin section taller than 512 climbs that never meets itself.
+fn tall() {
+    for n in [100.0, 500.0, 520.0, 650.0] {
+        let c = 1e-3;
+        let at = [(1.0, 0.0, 0.), (1.001, 0.0, 0.), (1.001 + 0.004 * n, n * c, 0.), (1.0 + 0.004 * n, n * c, 0.)];
+        let t = Instant::now();
+        let b = beside(&at, c, 0.01);
+        println!("section {n} climbs tall: {} [{:.1}s]", match &b { Ok(_) => "served".into(), Err(e) => e.clone() }, t.elapsed().as_secs_f64());
+    }
+}
+/// A thin wire's worth of radius over a long rise, about an axis whose frame is
+/// square only to rounding.
+fn skew(out: &str) {
+    use std::fmt::Write;
+    let mut g = Rng(77); let mut s = String::new();
+    for k in 0..200 {
+        let frame = Frame::new(Point3::new(0., 0., 0.), g.dir(), g.dir());
+        let r = 1e-7; let rise = 900.0; let climb = 900.0 * 4.0;
+        let a = frame.at_local((r, 0., 0.)); let b = frame.at_local((0.5 * r, 0.1 * r, 0.)); let d = b - a;
+        let sw = SweptByScrew { screw: Screw { frame, climb }, curve: Curve3::line(a, UnitVec3::squared(d)), span: (0.0, long(d)), rise };
+        let f = fit_section(&sw, tol()).unwrap(); let n = turn_spans(&sw.screw, rise, f.reach(), tol()).unwrap(); let w = wall(&sw, &f, n).unwrap();
+        let c = match certify_screw(&w.description, &w.fit, w.window, tol()) { Ok(c) => c, Err(e) => { println!("{e}"); continue } };
+        let Curve3::Line(l) = &sw.curve else { unreachable!() };
+        let (nu, nv) = w.fit.control_counts();
+        write!(s, "{{\"name\":\"skew\",\"case\":{k},\"o\":{},\"w\":{},\"u\":{},\"v\":{},\"climb\":{:e},\"rise\":{:e},\"span\":[{:e},{:e}],\"curve\":{{\"k\":\"line\",\"o\":{},\"d\":{}}},\"nu\":{nu},\"nv\":{nv},\"ku\":{:?},\"kv\":{:?},\"cert\":[{:e},{:e},{:e},{:e}],\"net\":[", vp(frame.origin()), v3(frame.axis()), v3(frame.u_ref()), v3(frame.v_ref()), climb, rise, sw.span.0, sw.span.1, vp(l.origin), v3(l.dir.get()), w.fit.knot_values_u().values(), w.fit.knot_values_v().values(), c.section_sup, c.turn_sup, c.net_sup, c.hull_sup).unwrap();
+        for (i, p) in w.fit.control().iter().enumerate() { if i > 0 { s.push(','); } s.push_str(&vp(*p)); }
+        s.push_str("]}\n");
+    }
+    std::fs::write(out, s).unwrap();
+}
+/// What an author writes: a tap, a die and a spring.
+fn programs() {
+    // A tap: a rod taken from a block.
+    let block = sweep::test_support::at_rest(&sweep::test_support::brick::<f64>((-5e-3, 5e-3), (-5e-3, 5e-3), (2e-3, 6e-3), tol()), tol());
+    let tool = rod(8.0).unwrap();
+    run("tap: block less the rod", || topo::boolean::subtract(&block, &tool.body, tol()).map_err(|x| format!("{x}")));
+    // A die: the thread's groove, a triangle beside the axis, taken from a shaft.
+    let shaft = sweep::test_support::at_rest(&sweep::test_support::prism::<f64>(sweep::test_support::corners(&[(-4e-3, -4e-3), (4e-3, -4e-3), (4e-3, 4e-3), (-4e-3, 4e-3)]), 6e-3, tol()), tol());
+    let groove = beside(&[(2.6e-3, -0.1e-3, 0.), (3.4e-3, -0.4e-3, 0.), (3.4e-3, 0.4e-3, 0.), (2.6e-3, 0.1e-3, 0.)], P, 5.0).unwrap();
+    run("die: shaft less the groove", || topo::boolean::subtract(&shaft, &groove.body, tol()).map_err(|x| format!("{x}")));
+    // A groove whose turns meet at the crest, as a cutter's do.
+    match beside(&[(2.6e-3, 0.0, 0.), (3.4e-3, -0.5e-3, 0.), (3.4e-3, 0.5e-3, 0.)], P, 5.0) { Ok(_) => println!("full groove: served"), Err(e) => println!("full groove: {e}") }
+    // A spring of round wire.
+    let wire = ConstructedProfile::new(SketchPlane::zx(), vec![profile::circle(p2(5e-3, 0.0), 0.5e-3, tol()).unwrap().loop_]).validate(tol()).unwrap();
+    let s = screw_sweep(ScrewSection::Beside { profile: &wire, axis: axis(0.0) }, 2.0 * P, 6.0, tol()).unwrap();
+    println!("spring: volume {:?}, exact {:e}", vol(&s.body).unwrap(), std::f64::consts::PI * 0.25e-6 * std::f64::consts::TAU * 5e-3 * 6.0);
 }
