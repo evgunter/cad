@@ -446,7 +446,9 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// it, so a span that ends on a knot, or sits on one with no width, reads
 /// both sides of it: at a kink the image's derivative at the knot is one
 /// side's, so the larger is read. A knot span touched at one point gives
-/// a part of no width. The overlap is read at `f64` on the held knots'
+/// a part of no width, and one whose speed is not bounded refuses the
+/// bound there too, where [`geom::NurbsCurve3::length_upper_bound`], which
+/// charges it no length, passes it over. The overlap is read at `f64` on the held knots'
 /// ends because its ends are then cut into parts
 /// ([`geom::NurbsCurve3::accel_upper_bound_over`] compares brackets at the
 /// net's scalar: it keeps a largest bound and cuts nothing).

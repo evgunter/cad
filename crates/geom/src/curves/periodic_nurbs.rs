@@ -194,9 +194,9 @@ pub struct PeriodicNurbs3<T: Real> {
 /// symbolic session ([`crate::memo::session_memo`]). Its speed and
 /// acceleration bounds are its base opening's.
 struct Memo<T: Real> {
-    /// [`PeriodicNurbs3::run_opening`] of a loop run back. Asked only at a
-    /// scalar whose values compare, which mints nothing, so in a session or
-    /// out.
+    /// [`PeriodicNurbs3::base_opening`] of a loop run back.
+    base_back: OnceLock<NurbsCurve3<T>>,
+    /// [`PeriodicNurbs3::run_opening`] of a loop run back.
     run_back: OnceLock<NurbsCurve3<T>>,
     /// [`PeriodicNurbs3::held_scale`].
     scale: OnceLock<f64>,
@@ -209,6 +209,7 @@ struct Memo<T: Real> {
 impl<T: Real> Default for Memo<T> {
     fn default() -> Self {
         Self {
+            base_back: OnceLock::new(),
             run_back: OnceLock::new(),
             scale: OnceLock::new(),
             projection: OnceLock::new(),
@@ -636,13 +637,22 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// what a clamped view is a cut of, and so what holds the speeds a
     /// view and the next over the same knot spans both read
     /// ([`NurbsCurve3::sharing_speeds`]).
-    fn run_opening(&self) -> &NurbsCurve3<T> {
+    fn run_opening(&self) -> NurbsCurve3<T> {
+        self.held_oriented(&self.two_turns, &self.memo.run_back)
+    }
+
+    /// `opening` in the carrier's sense: its clone, and on a loop run back
+    /// the reversed one held in `back`, so what either remembers of itself
+    /// lasts as long as the loop.
+    fn held_oriented(
+        &self,
+        opening: &NurbsCurve3<T>,
+        back: &OnceLock<NurbsCurve3<T>>,
+    ) -> NurbsCurve3<T> {
         if self.flipped {
-            self.memo
-                .run_back
-                .get_or_init(|| self.oriented(self.two_turns.clone()))
+            crate::memo::session_memo(back, || opening.reversed())
         } else {
-            &self.two_turns
+            opening.clone()
         }
     }
 
@@ -723,10 +733,10 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
 
     /// **The base opening**: the clamped view over [`Self::base_span`],
     /// whose knots are the stored ones (module docs). The whole loop,
-    /// once.
+    /// once, and held with it in either sense.
     #[must_use]
     pub fn base_opening(&self) -> NurbsCurve3<T> {
-        self.oriented(self.base.clone())
+        self.held_oriented(&self.base, &self.memo.base_back)
     }
 
     /// **Whether `[a, b]` is a span a clamped view stands over**: forward,
@@ -1397,18 +1407,31 @@ mod tests {
     }
 
     /// Each cell of a loop's memo by name, and whether it is filled.
-    fn filled<T: Real>(c: &PeriodicNurbs3<T>) -> [(&'static str, bool); 3] {
+    fn filled<T: Real>(c: &PeriodicNurbs3<T>) -> [(&'static str, bool); 5] {
         let Memo {
-            run_back: _,
+            base_back,
+            run_back,
             scale,
             projection,
             brackets,
         } = &*c.memo;
         [
+            ("base_back", base_back.get().is_some()),
+            ("run_back", run_back.get().is_some()),
             ("scale", scale.get().is_some()),
             ("projection", projection.get().is_some()),
             ("brackets", brackets.get().is_some()),
         ]
+    }
+
+    /// Reads every cell of the memo of a loop run back.
+    fn read_all<T: SpanLocate + geom_core::CertifiedEnclosure>(c: &PeriodicNurbs3<T>) {
+        assert!(
+            c.flipped,
+            "a loop the stored way round holds no turned opening"
+        );
+        let _ = (c.base_opening(), c.run_opening());
+        let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
     }
 
     /// **A loop's memo is its clones' and no other loop's**: a clone taken
@@ -1420,9 +1443,11 @@ mod tests {
     fn a_loop_made_of_another_holds_nothing_of_its_memo() {
         use geom_core::Bounds as _;
         use geom_core::scalar_map::Included as _;
-        let c = PeriodicNurbs3::interpolate(&loop_points(9)).unwrap();
+        let c = PeriodicNurbs3::interpolate(&loop_points(9))
+            .unwrap()
+            .reversed();
         let early = c.clone();
-        let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
+        read_all(&c);
         for (cell, filled) in filled(&early) {
             assert!(filled, "a clone does not share {cell}");
         }
@@ -1445,17 +1470,16 @@ mod tests {
     fn a_session_never_fills_a_loops_memo() {
         use geom_core::{Sym, SymBudget};
         let plain = PeriodicNurbs3::interpolate(&loop_points(9)).unwrap();
-        let c = plain.fixture_at(Sym::<f64>::from_f64);
+        let c = plain.reversed().fixture_at(Sym::<f64>::from_f64);
         let budget = SymBudget {
             max_terms: 64,
             max_degree: 8,
         };
-        let read_all = || (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
-        let _ = geom_core::sym::with_session(budget, read_all);
+        geom_core::sym::with_session(budget, || read_all(&c));
         for (cell, filled) in filled(&c) {
             assert!(!filled, "a session's read filled {cell}");
         }
-        let _ = read_all();
+        read_all(&c);
         for (cell, filled) in filled(&c) {
             assert!(filled, "a read outside a session left {cell} empty");
         }

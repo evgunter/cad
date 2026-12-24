@@ -2609,7 +2609,7 @@ impl Pcurve<f64> {
     ///
     /// [`NoSpeedBound`]: a rational or out-of-domain net image (fitted
     /// or general: the bound reads the held net), a net whose derivative bound does not
-    /// certify, an arc rim with no sub-arc, a closed form outside its
+    /// certify on a knot span that `[t₀, t₁]` meets, at one knot or more, an arc rim with no sub-arc, a closed form outside its
     /// regime, a projected image through its chart's singular set.
     pub fn speed_bound(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
         if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {

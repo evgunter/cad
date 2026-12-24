@@ -51,18 +51,6 @@ fn cylinder((x, y): (f64, f64), r: f64, (z, depth): (f64, f64), tol: Tol) -> top
     at_rest(&body, tol)
 }
 
-/// The knot spans of `body`'s spline edges, one count an edge.
-fn spline_spans(body: &topo::Body<f64>) -> u64 {
-    body.edges()
-        .filter_map(|(_, edge)| body.get_curve_geom(edge.curve)?.certified())
-        .map(|edge| match edge.stored_carrier() {
-            geom::Curve3::Periodic(lap) => lap.knot_count() as u64,
-            geom::Curve3::Nurbs(net) => net.knot_values().breakpoints().count() as u64 - 1,
-            _ => 0,
-        })
-        .sum()
-}
-
 /// The locus and row certificates `op` read and derived, each
 /// `(reads, derivations)`.
 fn counted(op: impl FnOnce()) -> ((u64, u64), (u64, u64)) {
@@ -95,17 +83,12 @@ fn counted(op: impl FnOnce()) -> ((u64, u64), (u64, u64)) {
 fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
     let tol = Tol::witness();
     let (ball, rod) = (unit_ball(tol), rod(tol));
-    let mut spans = 0;
     let (cuts, (locus, row)) = geom::test_support::certified_speed_cuts_by(|| {
         counted(|| {
-            let made = topo::boolean::union(&ball, &rod, tol).expect("the union");
-            spans = spline_spans(&made.body().expect("the union is one body").body);
+            topo::boolean::union(&ball, &rod, tol).expect("the union");
         })
     });
-    assert!(
-        (1..=spans).contains(&cuts),
-        "knot spans cut for a certified speed bound: {cuts}, of the edges' {spans}"
-    );
+    assert!(cuts.spans > 0 && cuts.again == 0, "{cuts:?}");
     assert!(
         locus.0 >= 52 && locus.1 == 0,
         "locus (reads, derivations): {locus:?}"
@@ -120,14 +103,10 @@ fn the_unit_ball_and_the_rod_read_what_their_doors_keep() {
 fn the_unit_ball_less_the_stub_bounds_each_certified_curve_once() {
     let tol = Tol::witness();
     let (ball, stub) = (unit_ball(tol), stub(tol));
-    let (cuts, spans) = geom::test_support::certified_speed_cuts_by(|| {
-        let made = topo::boolean::subtract(&ball, &stub, tol).expect("the difference");
-        spline_spans(&made.body().expect("the difference is one body").body)
+    let (cuts, _) = geom::test_support::certified_speed_cuts_by(|| {
+        topo::boolean::subtract(&ball, &stub, tol).expect("the difference");
     });
-    assert!(
-        (1..=spans).contains(&cuts),
-        "knot spans cut for a certified speed bound: {cuts}, of the edges' {spans}"
-    );
+    assert!(cuts.spans > 0 && cuts.again == 0, "{cuts:?}");
 }
 
 /// **A chord along an edge reads that edge's proof**: two half-round rods

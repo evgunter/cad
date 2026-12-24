@@ -2693,7 +2693,7 @@ mod tests {
                 let (cuts, bounds) = geom::test_support::certified_speed_cuts_by(|| {
                     [&edge, &partner, &edge, &partner].map(bound)
                 });
-                assert_eq!(cuts, spans, "{kind:?}: {bounds:?}");
+                assert_eq!((cuts.spans, cuts.again), (spans, 0), "{kind:?}: {bounds:?}");
                 assert!(bounds.iter().all(|&b| b == bounds[0]));
             }
         }
