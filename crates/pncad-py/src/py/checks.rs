@@ -1325,7 +1325,9 @@ pub(crate) fn enforce_checks(
 ///
 /// `None` where `body` is no operation's output, its operation has no
 /// value, or it holds no body there: `member` is empty or absent for one
-/// body, and names one member of a family.
+/// body, and names one member of a family. Raises `EvaluationError`
+/// `node_not_evaluated` where a run that stopped had not settled the
+/// operation.
 ///
 /// The body arrives WITH the declarations its producer minted for it —
 /// `editor_core::checks::subject_body` hands back the pair
@@ -1356,7 +1358,7 @@ pub(crate) fn subject_body(
     };
     d::subject_body(
         doc,
-        evaluation.whole(py)?,
+        &*evaluation.reads(py, &[node])?,
         body.0,
         &member.unwrap_or_default(),
     )

@@ -123,3 +123,68 @@ fn a_stopped_runs_names_resolve_as_in_the_whole_run() {
     }
     assert!(told > 0 && owed > 0, "both answers are met: {told} {owed}");
 }
+
+/// **A run that stopped hands out the product it settled**, though the
+/// document holds an assertion and a union that it owes, and says which
+/// node it owes where that is the product's own. Red where a product is
+/// kept back for what it does not read, or where its gather asks for it.
+#[test]
+fn a_stopped_runs_product_is_the_whole_runs_where_it_settled() {
+    let (doc, tol) = (rows(), Tol::witness());
+    let cell = (doc.ids().into_iter())
+        .find(|&id| matches!(doc.node(id), Some(editor_core::Node::Extrude { .. })))
+        .expect("the block");
+    let (doc, copy) = fixture::insert(doc, fixture::stood(cell));
+    let (doc, k) = fixture::index(doc, "k", 2);
+    let slide = Formula::mul(fixture::scalar_of(k), fixture::len(1.0)).unwrap();
+    let (doc, row) = fixture::family_of(doc, cell, vec![(Coord::slide(TargetAxis::X), slide)]);
+    let (doc, fused) = fixture::insert(
+        doc,
+        editor_core::Node::Union {
+            members: editor_core::Bodies::Family(row.into()),
+        },
+    );
+    let (doc, measure) = fixture::insert(
+        doc,
+        editor_core::Node::measure(&editor_core::MeasurePrimitive::Solids {
+            of: editor_core::Operand::Node(fused),
+        }),
+    );
+    let value = fixture::value_of(&doc, measure);
+    let (doc, assertion) = fixture::insert(
+        doc,
+        editor_core::Node::Assertion(editor_core::Claim::Value {
+            value,
+            bound: Formula::count(1),
+            relation: editor_core::AssertionRelation::AtLeast,
+        }),
+    );
+    let (doc, of_row) = fixture::insert(doc, fixture::stood(fused));
+    let cancel = CancelToken::new();
+    let run = |doc: &ProfileDoc, member_budget| {
+        let opts = EvalOptions {
+            member_budget,
+            ..Default::default()
+        };
+        evaluate::<f64>(doc, None, &cancel, &opts, tol)
+    };
+    for (copy, settles) in [(copy, true), (of_row, false)] {
+        let product = doc.output(copy, 0).map(editor_core::Operand::Var);
+        let set = editor_core::DocEdit::SetProduct { product };
+        let doc = doc.apply(&set, tol).expect("a copy in the world").doc;
+        let whole = run(&doc, 100).expect("inside its budget");
+        // The first two rows take the 8 steps, and the third has none.
+        let stopped = run(&doc, 8).expect_err("the third row lists members");
+        assert!(stopped.owed(assertion).is_some() && stopped.owed(fused).is_some());
+        let read = editor_core::product_underway(&doc, &stopped, tol);
+        if settles {
+            let got = read.expect("it settled").expect("it gathers");
+            let of_whole = editor_core::product_recorded(&doc, &whole, tol).expect("it gathers");
+            assert_eq!(format!("{:?}", got.names), format!("{:?}", of_whole.names));
+            assert_eq!(format!("{:?}", got.body), format!("{:?}", of_whole.body));
+        } else {
+            let why = stopped.owed(copy).expect("it reads a row");
+            assert_eq!(read.map(|_| ()).expect_err("it is owed"), (copy, why));
+        }
+    }
+}

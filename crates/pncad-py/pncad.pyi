@@ -6644,10 +6644,11 @@ class Evaluation:
     answer of it. A method that asks about one node answers as in a
     whole run where that node had settled, and raises `EvaluationError`
     with `reason="node_not_evaluated"`, naming it, where it had not;
-    `succeeded` answers False there, and `resolve` indeterminate. A door
-    that reads the whole document (`product`, `run_checks`) raises the
-    same, naming the first node the run did not reach. `run_checks` and
-    `coincidences` raise `ChecksError` with `variant="canceled"` of a
+    `succeeded` answers False there, and `resolve` indeterminate.
+    `product`, `product_named` and `subject_body` ask about the one node
+    that holds the body. `run_checks` reads the whole document, so it
+    raises the same, naming the first node the run did not reach.
+    `run_checks` and `coincidences` raise `ChecksError` with `variant="canceled"` of a
     canceled run.
     """
 
@@ -7616,13 +7617,15 @@ def product(doc: Doc, evaluation: Evaluation) -> Body:
     `empty_product` for a slot reading nothing, `stranded_product`
     naming the read whose body is gone, `product_outside_world` the
     read an edit moved out of the world, a failed or poisoned
-    operation, a graft or validity refusal."""
+    operation, a graft or validity refusal. Raises EvaluationError,
+    reason `node_not_evaluated`, where a run that stopped had not settled
+    the operation the slot reads."""
 
 def product_named(doc: Doc, evaluation: Evaluation) -> tuple[Body, list[str]]:
     """The product with the stable names its entities answer to —
     same gather, one more field. The names are the product's own
     alphabet, so "the third post's top cap" is one name rather than a
-    coordinate. Raises ProductError, typed."""
+    coordinate. Raises as `product` does."""
 
 class AtRestEvidence:
     """Why the at-rest check could not look: one `AtRest` finding,
@@ -8496,7 +8499,9 @@ def subject_body(
 
     `None` where `body` is no operation's output, its operation has no
     value, or it holds no body there: `member` is empty or absent for one
-    body, and names one member of a family.
+    body, and names one member of a family. Raises EvaluationError,
+    reason `node_not_evaluated`, where a run that stopped had not settled
+    the operation.
 
     The body carries the declarations its producer minted for it, the
     same ones `Value.body` captures — so a subject reached through an

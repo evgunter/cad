@@ -1840,6 +1840,30 @@ impl Evaluation {
         Arc::clone(&self.doc)
     }
 
+    /// The product door's answer off the memo: `whole`'s where the run
+    /// finished, `stopped`'s where it did not, which raises where the
+    /// operation that the product reads is owed.
+    pub(crate) fn product<T>(
+        &self,
+        py: Python<'_>,
+        whole: impl FnOnce(
+            &crate::product_memo::ProductMemo,
+            &d::ProfileDoc,
+            &d::Evaluation<f64>,
+        ) -> Result<T, d::ProductError>,
+        stopped: impl FnOnce(
+            &crate::product_memo::ProductMemo,
+            &d::ProfileDoc,
+            &d::Underway<f64>,
+        ) -> Result<Result<T, d::ProductError>, (d::RecipeNodeId, d::Owed)>,
+    ) -> PyResult<Result<T, d::ProductError>> {
+        match &self.ran {
+            Ok(ev) => Ok(whole(&self.product, &self.doc, ev)),
+            Err(run) => stopped(&self.product, &self.doc, run)
+                .map_err(|(node, owed)| owed_err(py, &self.doc, NodeId(node), owed)),
+        }
+    }
+
     /// The (document, evaluation) pair and the memo over it, as the
     /// arguments [`crate::product_memo`]'s doors take.
     pub(crate) fn gathered<T>(

@@ -4,6 +4,7 @@ import unittest
 
 from pncad import (
     CancelToken,
+    ChecksError,
     Doc,
     DocEdit,
     EntityKind,
@@ -16,10 +17,13 @@ from pncad import (
     VarName,
     evaluate,
     m,
+    product,
     product_named,
     solve_document,
+    subject_body,
 )
 
+from test_cancellation import slab
 from test_pattern import row_of
 from test_resolve import unit_cube
 
@@ -95,7 +99,9 @@ class TestAStoppedRun(unittest.TestCase):
                 self.assertEqual(repr(now), repr(was))
 
     def test_an_owed_node_raises_by_its_own_name(self):
-        """No empty list for a node that has not run."""
+        """No empty list for a node that has not run, and not the first
+        node owed for the one that was asked about."""
+        second = row_of(self.doc, self.gone, 3, name="j")
         ev = evaluate(self.doc, member_budget=0)
         for door, *args in [
             ("all_faces",),
@@ -112,19 +118,40 @@ class TestAStoppedRun(unittest.TestCase):
         ]:
             with self.subTest(door):
                 with self.assertRaises(EvaluationError) as raised:
-                    getattr(ev, door)(self.row, *args)
+                    getattr(ev, door)(second, *args)
                 self.assertEqual(raised.exception.reason, "node_not_evaluated")
-                self.assertEqual(raised.exception.node, self.row)
+                self.assertEqual(raised.exception.node, second)
 
-    def test_a_canceled_run_answers_for_the_doors_it_settled(self):
+    def test_a_canceled_token_stops_the_replay_and_nothing_that_settled(self):
         """`coincidences` asks a replay of its own, which the token stops
-        in the checks' words."""
+        in the checks' words. What the run settled is still handed out,
+        and what it owes is still owed."""
+        self.doc = Doc()
+        side = (0 * m, 1 * m)
+        lower = slab(self.doc, side, side, side)
+        upper = slab(self.doc, side, side, (1 * m, 2 * m), on=lower)
+        fused = self.doc.insert(Node.union([lower, upper]))
+        row = row_of(self.doc, fused, 3)
+        whole = evaluate(self.doc)
         token = CancelToken()
+        ev = evaluate(self.doc, cancel=token, member_budget=0)
+        self.assertTrue(ev.exhausted)
+
+        def rows(run):
+            return [repr(row) for row in run.coincidences(fused)]
+
+        self.assertTrue(rows(ev), "the shared wall is recorded")
+        self.assertEqual(rows(ev), rows(whole))
         token.cancel()
-        ev = evaluate(self.doc, cancel=token, prior=evaluate(self.doc))
-        self.assertTrue(ev.canceled)
-        with self.assertRaises(EvaluationError):
-            ev.all_faces(self.row)
+        with self.assertRaises(ChecksError) as raised:
+            ev.coincidences(fused)
+        self.assertEqual(raised.exception.variant, "canceled")
+        self.assertEqual(ev.all_faces(fused), whole.all_faces(fused))
+        ev.value(fused)
+        with self.assertRaises(EvaluationError) as raised:
+            ev.all_faces(row)
+        self.assertEqual(raised.exception.reason, "node_not_evaluated")
+        self.assertEqual(raised.exception.node, row)
 
     def test_solve_document_answers_every_placement_the_run_settled(self):
         """`solve_document` never raises; a placement past where its run
@@ -166,8 +193,36 @@ class TestAStoppedRun(unittest.TestCase):
         row_of(self.doc, cube, 3)
         ev = evaluate(self.doc, member_budget=0)
         self.assertTrue(ev.exhausted and ev.succeeded(part))
-        names = product_named(self.doc, evaluate(self.doc))[1]
+        whole = evaluate(self.doc)
+        names = product_named(self.doc, whole)[1]
         self.assertEqual(product_named(self.doc, ev)[1], names)
+        for body in (
+            lambda run: product(self.doc, run),
+            lambda run: subject_body(run, self.doc.output(part)),
+        ):
+            self.assertEqual(
+                body(ev).tessellate(0.1 * m).positions,
+                body(whole).tessellate(0.1 * m).positions,
+            )
+
+    def test_the_product_that_is_owed_raises_by_its_own_name(self):
+        """Not the first node owed, which the slot does not read."""
+        fused = self.doc.insert(Node.union(self.row))
+        late = self.doc.insert(
+            Node.place(fused, self.doc.world, Placed.unmated([]).bundle())
+        )
+        self.doc.set_product(late)
+        evaluate(self.doc).value(late)
+        ev = evaluate(self.doc, member_budget=0)
+        for ask in (
+            lambda: product(self.doc, ev),
+            lambda: product_named(self.doc, ev),
+            lambda: subject_body(ev, self.doc.output(late)),
+        ):
+            with self.assertRaises(EvaluationError) as raised:
+                ask()
+            self.assertEqual(raised.exception.reason, "node_not_evaluated")
+            self.assertEqual(raised.exception.node, late)
 
     def test_solve_document_takes_the_budget_its_refusal_names(self):
         few = solve_document(self.doc, member_budget=0)

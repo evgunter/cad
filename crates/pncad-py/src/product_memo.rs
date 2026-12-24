@@ -29,6 +29,9 @@ use pncad::document as d;
 use pncad::tolerance::{Tol, Tolerance};
 use pncad::topo;
 
+/// An operation that a run which stopped has no result for, and why.
+type OwedRead = (d::RecipeNodeId, d::Owed);
+
 /// One evaluation's gathered product, materialized on first ask.
 ///
 /// `OnceLock` is the interior mutability this crate already uses for a
@@ -102,15 +105,55 @@ impl ProductMemo {
         tol: Tol,
         f: impl FnOnce(&d::Product<f64>) -> R,
     ) -> Result<R, d::ProductError> {
+        self.held(at, || d::product_recorded(doc, evaluation, tol), f)
+    }
+
+    /// [`Self::with`], of a run that stopped ([`d::product_underway`]).
+    ///
+    /// Only the doors that read the product itself take one, never the
+    /// checks, which read the rest of the document and are refused such a
+    /// run whole.
+    ///
+    /// # Errors
+    ///
+    /// The operation that the slot reads, where the run owes it; within,
+    /// the gather's refusal.
+    pub fn underway<R>(
+        &self,
+        doc: &d::ProfileDoc,
+        run: &d::Underway<f64>,
+        tol: Tol,
+        f: impl FnOnce(&d::Product<f64>) -> R,
+    ) -> Result<Result<R, d::ProductError>, OwedRead> {
+        let gather = || match d::product_underway(doc, run, tol) {
+            Ok(Ok(product)) => Ok(product),
+            Ok(Err(refused)) => Err(Ok(refused)),
+            Err(owed) => Err(Err(owed)),
+        };
+        match self.held(tol.get(), gather, f) {
+            Ok(answer) => Ok(Ok(answer)),
+            Err(Ok(refused)) => Ok(Err(refused)),
+            Err(Err(owed)) => Err(owed),
+        }
+    }
+
+    /// `f` of the product kept for `at`, which `gather` makes on the
+    /// first ask.
+    fn held<R, E>(
+        &self,
+        at: Tolerance,
+        gather: impl Fn() -> Result<d::Product<f64>, E>,
+        f: impl FnOnce(&d::Product<f64>) -> R,
+    ) -> Result<R, E> {
         if let Some(held) = self.slot.get() {
             if held.at == at {
                 return Ok(f(&held.product));
             }
             // A different tolerance is a different question. The slot
             // keeps the entry it has and this answer is not kept.
-            return Ok(f(&d::product_recorded(doc, evaluation, tol)?));
+            return Ok(f(&gather()?));
         }
-        let product = d::product_recorded(doc, evaluation, tol)?;
+        let product = gather()?;
         let held = self.slot.get_or_init(|| Gathered { at, product });
         if held.at == at {
             return Ok(f(&held.product));
@@ -118,7 +161,7 @@ impl ProductMemo {
         // Another thread filled the slot at a tolerance this one is not
         // asking at. Unreachable while a run commits one tolerance, and
         // answered rather than assumed away.
-        Ok(f(&d::product_recorded(doc, evaluation, tol)?))
+        Ok(f(&gather()?))
     }
 }
 
@@ -194,11 +237,36 @@ pub fn body_and_names(
     doc: &d::ProfileDoc,
     evaluation: &d::Evaluation<f64>,
     tol: Tol,
-) -> Result<(topo::AtRestBody<f64>, Vec<pncad::prelude::StableName>), d::ProductError> {
-    memo.with(doc, evaluation, tol, |product| {
-        Ok((
-            standing(product, tol)?,
-            product.names.iter().map(|(name, _)| name.clone()).collect(),
-        ))
-    })?
+) -> Result<Named, d::ProductError> {
+    memo.with(doc, evaluation, tol, |product| named(product, tol))?
+}
+
+/// [`body`], of a run that stopped ([`ProductMemo::underway`]).
+pub fn body_underway(
+    memo: &ProductMemo,
+    doc: &d::ProfileDoc,
+    run: &d::Underway<f64>,
+    tol: Tol,
+) -> Result<Result<topo::AtRestBody<f64>, d::ProductError>, OwedRead> {
+    memo.underway(doc, run, tol, |product| standing(product, tol))
+        .map(Result::flatten)
+}
+
+/// [`body_and_names`], of a run that stopped ([`ProductMemo::underway`]).
+pub fn body_and_names_underway(
+    memo: &ProductMemo,
+    doc: &d::ProfileDoc,
+    run: &d::Underway<f64>,
+    tol: Tol,
+) -> Result<Result<Named, d::ProductError>, OwedRead> {
+    memo.underway(doc, run, tol, |product| named(product, tol))
+        .map(Result::flatten)
+}
+
+/// A product's body as it stands in the world, and its entities' names.
+type Named = (topo::AtRestBody<f64>, Vec<pncad::prelude::StableName>);
+
+fn named(product: &d::Product<f64>, tol: Tol) -> Result<Named, d::ProductError> {
+    let names = product.names.iter().map(|(name, _)| name.clone()).collect();
+    Ok((standing(product, tol)?, names))
 }

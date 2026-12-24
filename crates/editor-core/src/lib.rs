@@ -232,7 +232,7 @@ pub use pose2::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
 pub use product::gathers_on_this_thread;
 pub use product::{
     AssembleGather, Product, ProductError, ProductErrorKind, ProductRefusal, assemble_gathers,
-    product, product_named, product_recorded,
+    product, product_named, product_recorded, product_underway,
 };
 pub use program::{
     DrawnOn, LoopProgram, LoopWrittenAt, PathFault, ProfileDoc, ProfileProgram, ProgramArcData,
