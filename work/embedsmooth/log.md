@@ -777,3 +777,24 @@ that main moved and that differs at each ε, filed on GREEN.
 BOXFINISH's PR 10533 rewrote what a closing crease records, on the same
 code as three of our branches. Order: revalue-red, wide-touch,
 crease-ends; each merges main by meaning before its last runs.
+
+## 2026-12-24 — a P0 on main: a line below its plane read as on it (PR 10688)
+
+wide-touch's false touch was live on main in one more reader: a line
+parallel to a plane, at a height over `[-1e-4, 0]`, read `Within` with a
+margin of `[0, 0]` at `Sym<Interval>`. No whole body was run. The fix is
+its own PR, at the read door. Tier: single, full. The review: sound for
+every margin that main makes. Back for a fix pass: a value computed from
+such a margin must not be settled by the identity either, and
+`register_equal` must refuse one. It turns some right answers for a
+spline edge on a parallel plane into refusals; filed there.
+
+## 2026-12-24 — revalue-red's review found nothing unsound (PR 10642)
+
+Its small fixes are in, and it is on hosted CI, to merge on green. Order
+of landing now: 10642 and 10688 (independent), wide-touch on 10688, then
+crease-ends; corner-arms whenever it is ready.
+
+ONEROUND filed `a-spline-walls-side-an-ulp-past-its-seams-end-is-read-under-no-graph`
+(P1): dispatched on 2026-12-24 as `embedsmooth/seam-ulp`. Tier: single,
+full, since the fix lets a separator be used where it was refused.
