@@ -2334,3 +2334,652 @@ mod axis_pick {
         );
     }
 }
+
+#[cfg(test)]
+mod axis_pick_review {
+    //! **The axis pick, held to what it says**: the line a hover names is
+    //! the one the press takes, from every side; the verdicts are of the
+    //! profile as it stands; and Flip and Re-pick keep what they do not
+    //! name.
+    #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use eframe::egui;
+    use pncad::document::{LineMove, LoopProgram, Node, Pose2Def, RecipeNodeId};
+    use pncad::document::{SketchAxis, SlotId};
+    use pncad::geom_core::{Notation, Point2, Point3, Tol};
+    use pncad::profile::{ArcData, Step, Target};
+
+    use super::Driver;
+    use crate::session::SessionOp;
+
+    /// A seam that lands a run only while `open` is set.
+    struct Gated {
+        inner: crate::evalseam::InlineEvaluator,
+        open: Arc<AtomicBool>,
+    }
+
+    impl crate::evalseam::EvalService for Gated {
+        fn submit(&mut self, request: crate::evalseam::EvalRequest) {
+            self.inner.submit(request);
+        }
+        fn cancel(&mut self) {
+            self.inner.cancel();
+        }
+        fn poll(&mut self) -> Option<crate::evalseam::EvalDone> {
+            self.open
+                .load(Ordering::SeqCst)
+                .then(|| self.inner.poll())
+                .flatten()
+        }
+        fn busy(&self) -> bool {
+            self.inner.busy()
+        }
+    }
+
+    fn at(x: f64, y: f64) -> Step<f64> {
+        Step::At(Point2::new(x, y))
+    }
+
+    fn to(x: f64, y: f64) -> Step<f64> {
+        Step::LineTo(Target::Point(Point2::new(x, y)))
+    }
+
+    fn arc(x: f64, y: f64, target: Target<f64>) -> Step<f64> {
+        let q = Point2::new(x, y);
+        Step::ArcTo(ArcData::Via { q, target })
+    }
+
+    fn polygon(points: &[[f64; 2]]) -> Vec<Step<f64>> {
+        let (first, rest) = points.split_first().unwrap();
+        let mut steps = vec![at(first[0], first[1])];
+        steps.extend(rest.iter().map(|&[x, y]| to(x, y)));
+        steps.push(Step::LineTo(Target::Start));
+        steps
+    }
+
+    /// A half disc of radius 10 mm about `(x, 0)`, its side along x.
+    fn half_disc(x: f64) -> Vec<Step<f64>> {
+        vec![
+            at(x - 0.01, 0.0),
+            to(x + 0.01, 0.0),
+            arc(x, 0.01, Target::Start),
+        ]
+    }
+
+    fn lowered(steps: &[Step<f64>]) -> LoopProgram<pncad::document::Formula> {
+        crate::sketch::path_program(steps, Notation::CANONICAL, &|_, _| None).expect("lowers")
+    }
+
+    /// The app on one profile of `loops`, selected and framed, and its
+    /// seam's gate.
+    fn started(loops: &[Vec<Step<f64>>]) -> (Driver, Arc<AtomicBool>) {
+        static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let prefs = std::env::temp_dir().join(format!(
+            "axis-pick-review-{}-{}",
+            std::process::id(),
+            RUN.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut driver = Driver::start(prefs, Tol::witness()).expect("starts");
+        let open = Arc::new(AtomicBool::new(true));
+        driver.app.session = crate::session::DocSession::new(
+            driver.app.session.doc().clone(),
+            Tol::witness(),
+            Box::new(Gated {
+                inner: crate::evalseam::InlineEvaluator::new(),
+                open: Arc::clone(&open),
+            }),
+        );
+        driver.resize(egui::vec2(1280.0, 800.0));
+        driver.app.perform_batch(vec![SessionOp::AddProfile {
+            loops: loops.iter().map(|steps| lowered(steps)).collect(),
+        }]);
+        driver.settle().expect("settles");
+        driver.click("Zoom to fit", 0).expect("framed");
+        driver.settle().expect("settles");
+        (driver, open)
+    }
+
+    fn click(driver: &mut Driver, label: &str) {
+        driver
+            .click(label, 0)
+            .unwrap_or_else(|e| panic!("{label}: {e}\n{}", driver.dump()));
+        driver.settle().expect("settles");
+    }
+
+    fn press(driver: &mut Driver, at: egui::Pos2) {
+        driver
+            .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+    }
+
+    fn on_screen(driver: &Driver, x: f64, y: f64) -> egui::Pos2 {
+        driver.at_point(Point3::new(x, y, 0.0)).expect("in view")
+    }
+
+    /// The hover's words at `at`.
+    fn hovering(driver: &mut Driver, at: egui::Pos2) -> Vec<String> {
+        driver.rest_at(at);
+        (driver.screen().iter())
+            .filter(|run| run.visible().is_some())
+            .map(|run| run.text.clone())
+            .filter(|text| {
+                let bare = text.strip_prefix("not ").unwrap_or(text);
+                bare.starts_with("along ")
+                    || bare.starts_with("the x a")
+                    || bare.starts_with("the y a")
+            })
+            .collect()
+    }
+
+    fn revolves(driver: &Driver) -> Vec<RecipeNodeId> {
+        let doc = driver.app.session.doc();
+        (doc.ids().into_iter())
+            .filter(|&id| matches!(doc.node(id), Some(Node::Revolve { .. })))
+            .collect()
+    }
+
+    fn profile(driver: &Driver) -> RecipeNodeId {
+        let doc = driver.app.session.doc();
+        (doc.ids().into_iter())
+            .find(|&id| matches!(doc.node(id), Some(Node::Profile(_))))
+            .expect("a profile")
+    }
+
+    fn undo(driver: &mut Driver) {
+        driver
+            .key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        driver.settle().expect("settles");
+    }
+
+    fn edited(
+        driver: &Driver,
+        node: RecipeNodeId,
+        steps: &[Step<f64>],
+        keep: &[usize],
+    ) -> SessionOp {
+        let doc = driver.app.session.committed_doc();
+        let Some(Node::Profile(program)) = doc.node(node) else {
+            panic!("a profile")
+        };
+        let ids = (0..steps.len())
+            .map(|at| keep.contains(&at).then(|| program.ids[0][at]))
+            .collect();
+        SessionOp::EditProfile {
+            node,
+            base: crate::sketch::written_program(doc, program),
+            loops: vec![lowered(steps)],
+            ids: vec![ids],
+        }
+    }
+
+    /// **The line a hover names is the line the press takes**, and it
+    /// builds; a line refused is refused by its press. From above, from
+    /// below and nearly edge-on, along the profile's lines `points` near.
+    ///
+    /// *Red if* the hover and the press measure different lines, the verdicts
+    /// and the drawing list the lines in different orders, or a line offered
+    /// is one the turn refuses.
+    fn named_is_taken(loops: &[Vec<Step<f64>>], points: &[[f64; 2]], want: &[&str]) {
+        let mut seen = std::collections::BTreeSet::new();
+        for (yaw, pitch) in [(0.0, 0.0), (0.7, 0.8), (0.0, -1.0), (2.0, -1.8)] {
+            let (mut driver, _) = started(loops);
+            let turned = crate::camera::CameraOp::Orbit { yaw, pitch };
+            driver.app.camera =
+                crate::camera::apply(&driver.app.camera, &turned).expect("a camera");
+            driver.settle().expect("settles");
+            for &[x, y] in points {
+                let spot = on_screen(&driver, x, y);
+                driver.select(profile(&driver)).expect("selected");
+                click(&mut driver, "Revolve…");
+                let named = hovering(&mut driver, spot);
+                press(&mut driver, spot);
+                driver.settle().expect("settles");
+                let made = revolves(&driver);
+                let what = format!("({x}, {y}) turned ({yaw}, {pitch})");
+                match (named.as_slice(), made.as_slice()) {
+                    ([], []) => {}
+                    ([said], []) => assert!(said.starts_with("not "), "{what}: {said}"),
+                    ([said], [made]) => {
+                        let doc = driver.session().committed_doc();
+                        let taken = crate::axispick::axis_said(doc, *made);
+                        assert_eq!(taken.as_ref(), Some(said), "{what}");
+                        let run = driver.session().evaluation().expect("a run");
+                        assert!(run.value(*made).is_some(), "{what}: {said} builds");
+                        undo(&mut driver);
+                    }
+                    other => panic!("{what}: {other:?}"),
+                }
+                seen.extend(named);
+                if driver.app.tools.axis().is_some() {
+                    click(&mut driver, "Cancel");
+                }
+            }
+        }
+        for want in want {
+            assert!(
+                seen.iter().any(|said| said.starts_with(want)),
+                "{want} in {seen:?}"
+            );
+        }
+    }
+
+    /// Two feet along the y axis, in one line with it.
+    #[test]
+    fn named_is_taken_over_two_sides_in_one_line_on_an_axis() {
+        named_is_taken(
+            &[polygon(&[
+                [0.0, 0.0],
+                [0.02, 0.0],
+                [0.02, 0.03],
+                [0.0, 0.03],
+                [0.0, 0.02],
+                [0.01, 0.02],
+                [0.01, 0.01],
+                [0.0, 0.01],
+            ])],
+            &[
+                [0.0, 0.025],
+                [0.0002, 0.015],
+                [0.0, 0.0102],
+                [0.0, 0.005],
+                [0.0, 0.0],
+                [0.0, 0.033],
+                [0.02, 0.015],
+                [0.01, 0.015],
+            ],
+            &[
+                "along step 4 of Profile",
+                "along step 8 of Profile",
+                "the y axis of Profile",
+            ],
+        );
+    }
+
+    #[test]
+    fn named_is_taken_over_a_profile_with_a_hole() {
+        named_is_taken(
+            &[
+                polygon(&[[0.0, 0.0], [0.03, 0.0], [0.03, 0.02], [0.0, 0.02]]),
+                polygon(&[[0.01, 0.005], [0.01, 0.015], [0.02, 0.015], [0.02, 0.005]]),
+            ],
+            &[
+                [0.0, 0.01],
+                [0.015, 0.0],
+                [0.03, 0.01],
+                [0.01, 0.01],
+                [0.015, 0.015],
+                [0.0, 0.0225],
+                [0.015, 0.0202],
+            ],
+            &["along loop 0 step", "not along loop 1 step"],
+        );
+    }
+
+    #[test]
+    fn named_is_taken_over_a_half_disc() {
+        named_is_taken(
+            &[half_disc(0.02)],
+            &[
+                [0.02, 0.0],
+                [0.0102, 0.0],
+                [0.03, 0.0002],
+                [0.031, 0.0],
+                [0.02, 0.01],
+                [0.0, 0.005],
+            ],
+            &[
+                "along step 1 of",
+                "not along step 2 of",
+                "the x axis of",
+                "the y axis of",
+            ],
+        );
+    }
+
+    /// **Nothing is taken off a profile that is no longer the one drawn**:
+    /// while the run of an edit is awaited, a press on a line that the edit
+    /// bent makes no revolve that fails.
+    #[test]
+    fn a_press_while_a_run_is_awaited_makes_no_revolve_about_a_line_that_is_gone() {
+        let (mut driver, gate) = started(&[polygon(&[
+            [0.01, 0.0],
+            [0.03, 0.0],
+            [0.03, 0.02],
+            [0.01, 0.02],
+        ])]);
+        let node = profile(&driver);
+        click(&mut driver, "Revolve…");
+        let spot = on_screen(&driver, 0.03, 0.01);
+        gate.store(false, Ordering::SeqCst);
+        // Step 2, x = 30 mm upwards, is bent into an arc.
+        let bent = [
+            at(0.01, 0.0),
+            to(0.03, 0.0),
+            arc(0.035, 0.01, Target::Point(Point2::new(0.03, 0.02))),
+            to(0.01, 0.02),
+            Step::LineTo(Target::Start),
+        ];
+        let op = edited(&driver, node, &bent, &[0, 1, 2, 3, 4]);
+        driver.app.perform_batch(vec![op]);
+        driver.step(Vec::new());
+        driver.step(Vec::new());
+        let said = hovering(&mut driver, spot);
+        let _ = driver.click_at(spot, egui::PointerButton::Primary, egui::Modifiers::NONE, 1);
+        gate.store(true, Ordering::SeqCst);
+        driver.settle().expect("settles");
+        assert!(revolves(&driver).is_empty(), "{said:?}");
+        assert!(driver.app.tools.axis().is_some(), "still asking");
+    }
+
+    /// **Nor about one the edit moved the profile across.**
+    ///
+    /// *Red if* a press takes a verdict on a profile that the document no
+    /// longer holds.
+    #[test]
+    fn a_press_while_a_run_is_awaited_takes_no_verdict_of_the_profile_before_it() {
+        let ring = |x: f64| polygon(&[[x, 0.0], [x + 0.02, 0.0], [x + 0.02, 0.02], [x, 0.02]]);
+        let (mut driver, gate) = started(&[ring(0.01)]);
+        let node = profile(&driver);
+        click(&mut driver, "Revolve…");
+        let spot = on_screen(&driver, 0.0, 0.01);
+        gate.store(false, Ordering::SeqCst);
+        // On both sides of its y axis now.
+        let op = edited(&driver, node, &ring(-0.01), &[0, 1, 2, 3, 4]);
+        driver.app.perform_batch(vec![op]);
+        driver.step(Vec::new());
+        driver.step(Vec::new());
+        let said = hovering(&mut driver, spot);
+        // The seam is held, so nothing settles here.
+        let _ = driver.click_at(spot, egui::PointerButton::Primary, egui::Modifiers::NONE, 1);
+        gate.store(true, Ordering::SeqCst);
+        driver.settle().expect("settles");
+        for made in revolves(&driver) {
+            let run = driver.session().evaluation().expect("a run");
+            assert!(run.value(made).is_some(), "{said:?} was offered, and fails");
+        }
+    }
+
+    /// **A profile that has no value is not asked for a line of**: the
+    /// button waits.
+    #[test]
+    fn a_profile_that_fails_offers_no_revolve() {
+        // A bow tie.
+        let (mut driver, _) = started(&[polygon(&[
+            [0.0, 0.0],
+            [0.02, 0.02],
+            [0.02, 0.0],
+            [0.0, 0.02],
+        ])]);
+        assert!(driver.click("Revolve…", 0).is_err(), "{}", driver.dump());
+    }
+
+    /// **A value dragged elsewhere asks nothing again**, and an edit of the
+    /// profile asks once more.
+    #[test]
+    fn the_verdicts_stand_while_a_value_elsewhere_is_edited() {
+        let (mut driver, _) = started(&[half_disc(0.02)]);
+        let node = profile(&driver);
+        let width = pncad::document::VarName::from_static("width");
+        driver.app.perform_batch(vec![SessionOp::DeclareVar {
+            name: width,
+            value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, 0.01),
+        }]);
+        driver.settle().expect("settles");
+        let first = driver.session().axis_lines(node, None).expect("lines");
+        for _ in 0..3 {
+            driver.settle().expect("settles");
+        }
+        let again = driver.session().axis_lines(node, None).expect("lines");
+        assert!(Arc::ptr_eq(&first, &again), "kept while nothing changes");
+        let var = driver.session().doc().var_named("width").expect("declared");
+        driver
+            .app
+            .perform_batch(vec![SessionOp::BeginVariableGesture { var }]);
+        let mut asked = 0;
+        let mut held = again;
+        for step in 1..=5 {
+            driver
+                .app
+                .perform_batch(vec![SessionOp::PreviewVariableGesture {
+                    var,
+                    value: 0.01 + 0.001 * f64::from(step),
+                }]);
+            driver.settle().expect("settles");
+            let now = driver.session().axis_lines(node, None).expect("lines");
+            asked += usize::from(!Arc::ptr_eq(&held, &now));
+            held = now;
+        }
+        assert_eq!(
+            asked, 0,
+            "asked again by a drag that the profile does not read"
+        );
+    }
+
+    /// **The profile deleted, undone away, and back**: the tool closes and
+    /// says so.
+    #[test]
+    fn a_profile_gone_from_under_the_tool_closes_it() {
+        let (mut driver, _) = started(&[half_disc(0.02)]);
+        click(&mut driver, "Revolve…");
+        undo(&mut driver);
+        assert!(driver.app.tools.axis().is_none());
+        assert!(
+            driver
+                .screen()
+                .iter()
+                .any(|run| run.text.contains("is gone, so there is no axis to pick")),
+            "{}",
+            driver.dump()
+        );
+    }
+
+    fn revolve_about(
+        driver: &mut Driver,
+        axis: Pose2Def<pncad::document::Formula>,
+        angle: &str,
+    ) -> RecipeNodeId {
+        let profile = profile(driver);
+        driver.app.perform_batch(vec![SessionOp::AddRevolve {
+            profile,
+            axis,
+            angle: crate::test_support::ang(1.0),
+        }]);
+        driver.settle().expect("settles");
+        let node = revolves(driver)[0];
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot: SlotId::RevolveAngle,
+            text: angle.to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        driver.select(node).expect("selected");
+        driver.settle().expect("settles");
+        node
+    }
+
+    /// **Flip and Re-pick over a shared variable**: the variable and its
+    /// other readers stay, and each is one undo.
+    #[test]
+    fn flip_and_re_pick_leave_a_shared_variable_and_undo() {
+        let (mut driver, _) = started(&[half_disc(0.02)]);
+        let sweep = pncad::document::VarName::from_static("sweep");
+        let slide = pncad::document::VarName::from_static("slide");
+        driver.app.perform_batch(vec![
+            SessionOp::DeclareVar {
+                name: sweep,
+                value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Angle, 1.0),
+            },
+            SessionOp::DeclareVar {
+                name: slide,
+                value: pncad::document::FreeVar::continuous(
+                    pncad::document::Dimension::Length,
+                    0.001,
+                ),
+            },
+        ]);
+        driver.settle().expect("settles");
+        let y = Pose2Def::moved(
+            SketchAxis::Y,
+            [crate::test_support::len(0.0), crate::test_support::len(0.0)],
+            crate::test_support::ang(0.0),
+        );
+        let node = revolve_about(&mut driver, y, "sweep");
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot: SlotId::AxisLine(LineMove::SlideX),
+            text: "slide".to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        let state = |driver: &Driver| {
+            let doc = driver.session().committed_doc();
+            let read = |slot| doc.slot_expansion(node, slot).map(|it| doc.unparse(&it));
+            let var = |name| format!("{:?}", doc.var(doc.var_named(name).expect("declared")));
+            (
+                read(SlotId::RevolveAngle),
+                read(SlotId::AxisLine(LineMove::SlideX)),
+                crate::axispick::axis_said(doc, node),
+                var("sweep"),
+                var("slide"),
+            )
+        };
+        let was = state(&driver);
+        click(&mut driver, "Flip");
+        let flipped = state(&driver);
+        assert_eq!(flipped.0.as_deref(), Some("-sweep"));
+        assert_eq!((&flipped.3, &flipped.4), (&was.3, &was.4));
+        undo(&mut driver);
+        assert_eq!(state(&driver), was);
+        click(&mut driver, "Redo");
+        assert_eq!(state(&driver), flipped);
+        undo(&mut driver);
+        driver.select(node).expect("selected");
+        driver.settle().expect("settles");
+        click(&mut driver, "Re-pick…");
+        let side = on_screen(&driver, 0.02, 0.0);
+        press(&mut driver, side);
+        driver.settle().expect("settles");
+        let picked = state(&driver);
+        assert_eq!(picked.0, was.0, "the angle stays the variable's");
+        assert_eq!((&picked.3, &picked.4), (&was.3, &was.4));
+        assert_eq!(picked.2.as_deref(), Some("along step 1 of Profile"));
+        undo(&mut driver);
+        assert_eq!(state(&driver), was);
+    }
+
+    /// **A revolve whose line was deleted from its profile** says so in its
+    /// row, is re-picked onto another, and undo goes back through both.
+    #[test]
+    fn a_stranded_axis_is_said_and_re_picked() {
+        let (mut driver, _) = started(&[polygon(&[
+            [0.01, 0.0],
+            [0.03, 0.0],
+            [0.03, 0.02],
+            [0.01, 0.02],
+        ])]);
+        let node = profile(&driver);
+        click(&mut driver, "Revolve…");
+        let side = on_screen(&driver, 0.01, 0.01);
+        press(&mut driver, side);
+        driver.settle().expect("settles");
+        let ring = revolves(&driver)[0];
+        // The closing side, step 4, is drawn anew: another step's.
+        let steps = polygon(&[[0.01, 0.0], [0.03, 0.0], [0.03, 0.02], [0.012, 0.02]]);
+        let op = edited(&driver, node, &steps, &[0, 1, 2, 3]);
+        driver.app.perform_batch(vec![op]);
+        driver.settle().expect("settles");
+        driver.select(ring).expect("selected");
+        driver.settle().expect("settles");
+        click(&mut driver, "Flip");
+        click(&mut driver, "Re-pick…");
+        let y = on_screen(&driver, 0.0, 0.01);
+        press(&mut driver, y);
+        driver.settle().expect("settles");
+        assert_eq!(
+            crate::axispick::axis_said(driver.session().doc(), ring).as_deref(),
+            Some("the y axis of Profile")
+        );
+        let run = driver.session().evaluation().expect("a run");
+        assert!(run.value(ring).is_some(), "and it builds");
+        undo(&mut driver);
+        undo(&mut driver);
+        undo(&mut driver);
+        let run = driver.session().evaluation().expect("a run");
+        assert!(run.value(ring).is_some(), "as it was made");
+    }
+
+    /// **A part turn is offered the lines a part turn takes**: a profile
+    /// touching the y axis at one corner turns a quarter about it, and not a
+    /// whole turn.
+    #[test]
+    fn a_re_pick_asks_for_the_revolves_own_angle() {
+        let (mut driver, _) = started(&[polygon(&[[0.0, 0.0], [0.02, -0.01], [0.02, 0.01]])]);
+        let y = Pose2Def::moved(
+            SketchAxis::Y,
+            [crate::test_support::len(0.0), crate::test_support::len(0.0)],
+            crate::test_support::ang(0.0),
+        );
+        let node = revolve_about(&mut driver, y, "90 deg");
+        let run = driver.session().evaluation().expect("a run");
+        assert!(run.value(node).is_some(), "a quarter turn builds");
+        let of = profile(&driver);
+        for (revolve, refused) in [(None, true), (Some(node), false)] {
+            let lines = driver.session().axis_lines(of, revolve).expect("lines");
+            let y = lines.last().expect("the y axis");
+            assert_eq!(y.refused.is_some(), refused, "{revolve:?}: {y:?}");
+        }
+    }
+
+    /// **An angle typed and Flip pressed is that angle, the other way**: a
+    /// new revolve has the keyboard in its angle, so this is the next thing
+    /// a person does.
+    ///
+    /// *Red if* Flip negates the angle before the one typed, and the typed
+    /// one lands on top of it.
+    #[test]
+    fn flip_turns_round_the_angle_just_typed() {
+        let (mut driver, _) = started(&[half_disc(0.02)]);
+        click(&mut driver, "Revolve…");
+        let side = on_screen(&driver, 0.02, 0.0);
+        press(&mut driver, side);
+        driver.settle().expect("settles");
+        let ball = revolves(&driver)[0];
+        let steps = driver.session().history().len();
+        driver
+            .type_text("90 deg")
+            .expect("the angle has the keyboard");
+        click(&mut driver, "Flip");
+        let doc = driver.session().committed_doc();
+        let angle = doc
+            .slot_expansion(ball, SlotId::RevolveAngle)
+            .expect("a slot");
+        assert_eq!(
+            doc.unparse(&angle),
+            "-90 deg",
+            "{} steps written",
+            driver.session().history().len() - steps
+        );
+    }
+
+    /// **An Escape after the click is not the pick's**: the revolve stays.
+    #[test]
+    fn escape_after_the_click_leaves_the_revolve() {
+        let (mut driver, _) = started(&[half_disc(0.02)]);
+        click(&mut driver, "Revolve…");
+        let side = on_screen(&driver, 0.02, 0.0);
+        press(&mut driver, side);
+        driver.settle().expect("settles");
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("pressed");
+        driver.settle().expect("settles");
+        assert_eq!(
+            revolves(&driver).len(),
+            1,
+            "Escape after the click undoes nothing"
+        );
+    }
+}
