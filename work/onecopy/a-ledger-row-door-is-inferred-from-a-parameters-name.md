@@ -4,6 +4,8 @@ kind: issue
 title: The flagged census infers a ledger-row door from a parameter's name
 status: open
 opened: 2026-11-10
+priority: P4
+cost: M
 ---
 
 

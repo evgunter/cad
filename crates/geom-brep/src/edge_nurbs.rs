@@ -1941,8 +1941,8 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     let (pcurve_a, pcurve_b) = crate::carrier_image::carrier_images(carrier, params, (a, b), band)
         .map_err(crate::carrier_image::ImageRefusal::into_lane)?;
     let (feet_a, feet_b) = (
-        schedule_feet(carrier, params, &pcurve_a),
-        schedule_feet(carrier, params, &pcurve_b),
+        schedule_feet(carrier, params, (a, &pcurve_a), band),
+        schedule_feet(carrier, params, (b, &pcurve_b), band),
     );
     let mut min_sin = T::from_f64(f64::MAX);
     // Interior samples only, as the plane lane reads them.
@@ -3471,9 +3471,8 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// where the image still missed the foot path past its cap, carrying the
 /// miss; [`PlaneNurbsRefusal::WallImage`] where the image stopped, with
 /// the carrier's parameter and the length it turned on: the carrier off
-/// the wall past the band, several sheets of the wall within the band
-/// of it, or a seam it crosses ([`crate::WallImageStop`]); or whatever
-/// `per_sample` returns. Beside a `partner`, what the partner's limbs
+/// the wall past the band, or several sheets of the wall within the band
+/// of it ([`crate::WallImageStop`]); or whatever `per_sample` returns. Beside a `partner`, what the partner's limbs
 /// refuse of the carrier stands before a miss or a carrier off the wall.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_image<T, F>(
@@ -3507,33 +3506,35 @@ where
             (e, _) => e.into_lane(),
         }
     })?;
-    for (i, foot) in (0..).zip(schedule_feet(carrier, params, &image)) {
+    for (i, foot) in (0..).zip(schedule_feet(carrier, params, (wall, &image), band)) {
         per_sample(i, foot)?;
     }
     Ok(image)
 }
 
 /// An image's chart points at the [`PXN_FIT_SAMPLES`] schedule over the
-/// carrier's span, the ends read where the carrier holds them.
+/// carrier's span, the ends read where the carrier holds them, each named
+/// in the wall's knot domain where the image runs past a seam
+/// ([`crate::chart_cover::laps`]).
 // bounds: edge-lane — M7-8, the declare-and-check edge lane: the image's chart points at the fixed
 // schedule, at chart_image's bound; reads each held station's middle and decides nothing
 fn schedule_feet<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
-    image: &NurbsCurve2<f64>,
+    (wall, image): (&NurbsSurface<T>, &NurbsCurve2<f64>),
+    band: Band,
 ) -> Vec<Point2<f64>> {
     let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
     let at = |x: T| x.middle().unwrap_or(f64::NAN);
-    (0..PXN_FIT_SAMPLES)
-        .map(|i| {
-            image.eval(at(crate::certify::held_station(
-                domain,
-                ends,
-                i,
-                PXN_FIT_SAMPLES,
-            )))
-        })
-        .collect()
+    let feet = (0..PXN_FIT_SAMPLES).map(|i| {
+        image.eval(at(crate::certify::held_station(
+            domain,
+            ends,
+            i,
+            PXN_FIT_SAMPLES,
+        )))
+    });
+    crate::chart_cover::laps::named(wall, feet.collect(), band)
 }
 
 /// The image's refusal, in this lane's vocabulary
