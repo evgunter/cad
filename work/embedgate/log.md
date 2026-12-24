@@ -2147,3 +2147,7 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:05Z **PR 10376 pushed (25e69f08b9); I've read the fix.** A part is cut to one side of the edge only where its visit's sector is decided to lie there; the two cuts must cover the cell; one reader of the visits, for planes too. Brief `10376-fix.txt`; one fresh reviewer, first in the host's queue. Thinnest place: a visit past the edge whose own edges are curves.
 
 2026-12-24 12:08Z **The two sums are up: PR 10578 (a tie's plane, main) and PR 10599 (a collapsed side, gate), M each.** Two distances that were each within ε are now one. I've read both: they only refuse more, and no body in the fast sets changes at three ε. One reviewer takes both (`10578-10599.txt`), on the host. Next from that lane: the strip's two distances, counted on the gate.
+
+2026-12-24 12:09Z **PR 10383 is held on test cost** (62167bd793: every hosted test passes; three `clearance::extent_rows` rows take 0.30 to 0.34 s against the 0.25 s bar). Sent back for cheaper rows.
+
+2026-12-24 12:09Z **PR 10384 read at 3881249026 and accepted:** the two merges of main add only the face's key on two calls and two renamed tests in the slow list. Waits for its hosted kernel job. PR 10451 (3333b60703, gate) read too; one row at 1e-12 has still to be shown red on the gate without it.
