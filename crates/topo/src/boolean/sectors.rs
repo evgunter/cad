@@ -3532,8 +3532,7 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 /// An edge the departure reads lying in a face that no face of its own is
 /// glued to is on it as well, where its direction ties: the pose placed
 /// the whole edge there, and a descent would ask its bend, which a spline
-/// has no bound for. Against a spline face the departure's `On` says only
-/// that no side was shown, so the charged reading answers there.
+/// has no bound for. No departure reads against a spline face or a cone's.
 pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
@@ -3573,7 +3572,7 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
             };
             return Ok(BoundRead { code, tie });
         }
-        Some(_) if lies_in_an_analytic_face(other) => {
+        Some(_) => {
             if let Ok(FirstOrder::Tied(tie)) =
                 crate::bound_side::read(dir, reach, other.datum(), Reading::plain(band))
                 && tie.by.at_first_order()
@@ -3590,7 +3589,7 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
                 });
             }
         }
-        _ => {}
+        None => {}
     }
     match (other.at_vertex, other.carried.as_deref()) {
         (StarFace::Tangent(normal), Some(_)) => {
@@ -3600,18 +3599,6 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
         (StarFace::Apex(_), _) => super::fan::face_side_code(dir, reach, other, band)
             .map(|code| BoundRead { code, tie: None }),
     }
-}
-
-/// Whether `other`'s face is one whose departure `On` is a placed edge's:
-/// an analytic carrier at a tangent plane. A spline face's says only that
-/// no side was shown.
-fn lies_in_an_analytic_face<T: Decide>(other: &BoolSector<T>) -> bool {
-    matches!(other.at_vertex, StarFace::Tangent(_))
-        && other
-            .carried
-            .as_deref()
-            .and_then(|c| c.face.as_ref())
-            .is_some_and(|face| face.spline_chart().is_none())
 }
 
 /// **Whether a bound of `s` is an edge on `other`'s carrier by the glue's
