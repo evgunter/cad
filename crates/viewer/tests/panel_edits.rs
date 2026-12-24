@@ -768,6 +768,7 @@ test_utils::f6_variants! {
         BundleStale,
         PlaceOnACopy,
         SeveralSources,
+        ListedInOperand,
         OperandInAnotherSpace,
         SpaceStillRead,
         DrawnElsewhere,

@@ -291,8 +291,8 @@ skinned_stop: Literal["settled", "met", "floor", "wall", "band"] = _skinned.stop
 skinned_verdict: Literal["outer", "void"] | bool | None = _skinned.verdict
 skinned_volume: float = _skinned.enclosure.volume
 _asked: list[Settle] = [
-    Settle.at_most(1.0),
-    Settle.at_least(0.0),
+    Settle.at_most(1.0, 0.0),
+    Settle.at_least(0.0, 1e-7),
     Settle.contains(0.0, 1.0),
 ]
 

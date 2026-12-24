@@ -5762,22 +5762,29 @@ class Settle:
         `"void"` (negative). Recorded under
         `pncad_py::PyMeasureRead::Sign`."""
     @staticmethod
-    def at_most(bound: float) -> Settle:
-        """The volume at most `bound` (m^3): `verdict` is whether it
-        holds. Recorded under
+    def at_most(bound: float, tolerance: float) -> Settle:
+        """The volume at most `bound` (m^3), within `tolerance` (m^3,
+        zero or more): `verdict` is whether it holds. It holds where no
+        move of the boundary's points by less than the run's tolerance
+        takes the volume past `bound + tolerance`, and fails where every
+        such move leaves it past. Where some would and some would not,
+        the model does not determine it, and it raises (`measure_refusal
+        == "undetermined"`) with the least tolerance it would hold with.
+        There is no default tolerance. A negative one raises
+        (`"negative_tolerance"`). Recorded under
         `pncad_py::PyMeasureRead::AtMost`."""
     @staticmethod
-    def at_least(bound: float) -> Settle:
-        """The volume at least `bound` (m^3): `verdict` is whether it
-        holds. Recorded under
+    def at_least(bound: float, tolerance: float) -> Settle:
+        """The volume at least `bound` (m^3), within `tolerance` (m^3,
+        zero or more): `at_most`'s mirror. Recorded under
         `pncad_py::PyMeasureRead::AtLeast`."""
     @staticmethod
     def contains(lo: float, hi: float) -> Settle:
         """The volume within `[lo, hi]` (m^3): `verdict` is whether it
-        holds. Recorded under
-        `pncad_py::PyMeasureRead::Contains`. A `lo`
-        definitely above `hi` names no volume and raises
-        (`measure_refusal == "empty_contains"`)."""
+        holds. Its two ends are its room, each held as `at_least`'s and
+        `at_most`'s bound with no tolerance. Recorded under
+        `pncad_py::PyMeasureRead::Contains`. A `lo` above `hi` names no volume and
+        raises (`measure_refusal == "empty_contains"`)."""
     @staticmethod
     def resolution(length: Length) -> Settle:
         """The measured surface refined until its enclosure spans at
@@ -5814,8 +5821,7 @@ class MassMeasurement:
     `stop` is `"settled"` (a deciding predicate settled), `"met"` (the
     measured surface met the resolution), `"floor"` (refinement stopped
     paying short of the question), `"wall"` (the question's budget ran
-    out) or `"band"` (the enclosure lies wholly in the predicate's
-    band): `topo::Stop`'s variants, in order. `verdict` is the
+    out) or `"band"` (no narrower enclosure would read the sign): `topo::Stop`'s variants, in order. `verdict` is the
     `SettleVerdict` a deciding predicate settled on, spelled as its words:
     `"outer"` or `"void"` for `Settle.sign()`, a bool for
     `Settle.at_most`, `Settle.at_least` or `Settle.contains`, and `None`
@@ -5888,10 +5894,22 @@ class Body:
         `"poisoned"` (the predicate's margin could not be read),
         `"resolution_finer_than_eps"`, `"budget"` (a budget under one
         reading), `"empty_contains"` (a `Settle.contains` whose `lo` is
-        above its `hi`), or `"undecided"`: a deciding predicate still
-        undecided where the question can refine no further, which
-        carries `volume`, the enclosure's ends `(lo, hi)` read outward,
-        and `stop`, `"wall"` or `"floor"`."""
+        above its `hi`), `"negative_tolerance"`, `"undetermined"` (a
+        claim that holds of some of the bodies within the run's tolerance
+        of this one and fails of others) or `"undecided"`: a deciding
+        predicate still undecided where the question can refine no
+        further. The last two carry `volume`, the enclosure's ends
+        `(lo, hi)` read outward. An undecided one adds `stop`, `"wall"`
+        or `"floor"`; an undetermined one `change`, the most (m^3) that a
+        move of the boundary's points by less than the run's tolerance
+        changes the volume by (a bound from above, up to some 15% over
+        on a spline face, and far more on one whose neighbouring weights
+        are ten times apart); `tolerance`, the least the claim would hold with
+        (`range`, `(lo, hi)`, for a `Settle.contains`), over the least at
+        that change by at most an eighth of it, or by the width of
+        `volume` where the budget ran out first; and `eps`, a run's
+        tolerance (m) that would decide the claim as it stands, or
+        `None`."""
     def validate_pseudomanifold(self) -> None:
         """Tier 3′, the ladder's fourth rung: tier 3's whole local
         battery PLUS the global coincidence census tier 3 defers,
