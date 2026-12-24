@@ -1205,7 +1205,7 @@ mod tests {
     /// spans), or a row it reads is left out (the reading refuses).
     #[test]
     fn a_cell_reads_the_rows_of_its_own_spans() {
-        let knots = (0..=40).flat_map(|k| {
+        let knots = (0..=40_i32).flat_map(|k| {
             let run = if k == 0 || k == 40 { 4 } else { 1 + k % 3 };
             core::iter::repeat_n(f64::from(k), run as usize)
         });
@@ -1237,7 +1237,7 @@ mod tests {
                     (over(k + 0.25, k + 0.75), 1),
                     (over(k + 0.25, (k + 1.5).min(40.0)), 2),
                 ] {
-                    let read = PatchGrid::reads(&g.du, u);
+                    let read = g.du.reads(u);
                     assert!(
                         read.len() <= degree + 1 + (spans - 1) * 3,
                         "degree {degree}, {k}: {read:?} read"
