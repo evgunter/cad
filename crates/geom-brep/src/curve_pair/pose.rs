@@ -657,34 +657,42 @@
 //! reading answers for. Two circles' candidate carries no window, and one read
 //! off a span is no meeting on the same argument.
 //!
-//! Let `P` be a pair in the zero and on both spans, and `ρ` the root of `R`, or
-//! the touch, on `P`'s side of the extremes. Walk from `P` to `ρ` along the
-//! conic, each point with its foot on the line. `ρ` is past an end and `P` is
-//! not, so the walk crosses an end `E`. It remains that `E` does not read clear
-//! of the other span: then it is on the list or held, and nothing goes unsaid
-//! ("On the spans", below).
+//! Write `z` and `e` for the band's zero and escalation, `κ` for the conic's
+//! tightest bend and `σ = |d̂·n̂|` for the sine of the line's lean out of its
+//! plane. Let `P` be a pair on both spans, `c ≤ e` apart: a meeting, or a near
+//! miss in the band's gap. Let `ρ` be the root of `R`, or the touch, on `P`'s
+//! side of the extremes, in the zero and past a span's end. Walk from `P` to `ρ`
+//! along the conic, each point with its foot on the line. `P` is on the spans
+//! and `ρ` is not, so the walk leaves them, first at an end `E`, whose partner
+//! is on the other span. How far apart the two are at `E`:
 //!
-//! - **`R`** is monotone from `P` to `ρ` and within the zero at both, so
-//!   `|R| ≤ z` at `E`, and the walk moves at most `2z` across the line.
-//! - **`H`** is within the zero at `P` and at `ρ`. Where it is monotone between
-//!   them, `|H| ≤ z` at `E` too. In the plane it is constant.
-//! - **`H` turns** at most once between them, where the conic runs square to
-//!   the line's shadow on its plane. From there the conic goes at most `2z`
-//!   across, and with `κ` its tightest bend and `2κz ≤ 1` it goes at most
-//!   `(1 − √(1 − (2κz)²))/κ ≤ 4κz²` along, no farther than the circle of that
-//!   bend. `H` moves by the lean's sine `|d̂·n̂|` times that.
+//! 1. `R` is monotone from `P` to `ρ`: `|R_E| ≤ max(|R_P|, |R_ρ|)`.
+//! 2. Where `H` is monotone too, `|H_E| ≤ max(|H_P|, |H_ρ|)`.
+//! 3. `H` turns at most once between them, where the conic runs square to the
+//!    line's shadow on its plane.
+//! 4. From the turn the conic goes at most `w = |R_P| + |R_ρ| ≤ e + z` across
+//!    the line.
+//! 5. A curve of bend at most `κ` that goes `w` across from there, `κw ≤ 1`,
+//!    goes at most `(1 − √(1 − κ²w²))/κ` along, as a circle of that bend does,
+//!    and that is at most `κw²`.
+//! 6. `H` moves by `σ` for each metre along, so past the turn by at most
+//!    `σκ(e + z)²`, and that is all that 2 can be exceeded by.
+//! 7. `P` is within `e` and `ρ` within `z`, so with 1, 2 and 6 the two are at
+//!    `E` at most `B = √(e² + z²) + σκ(e + z)²` apart, where `κ(e + z) ≤ 1`.
 //!
-//! So `E` is within `√(z² + (z + 4κz²·|d̂·n̂|)²)`, about `√2·z` but at a tip
-//! whose radius is a few `z`. **The root is dropped only where that is proved
-//! short of the escalation, and `2κz ≤ 1`** (`EdgePairPose::PastEnd`).
-//! Otherwise it is read through its window, as one on the spans is. At a
-//! tighter tip `E` can stand tens of `z` off.
+//! **So a root is dropped only where every end of either span is proved**
+//! (`EdgePairPose::PastEnd`) **either within `e` of the other curve or farther
+//! than `B` from it.** One farther is not `E`. One within `e` does not read
+//! clear, so where it is `E` it is on the list or held, and nothing goes unsaid
+//! ("On the spans", below). Where an end is shown neither, or `κ(e + z) ≤ 1` is
+//! not, the root is read through its window, as one on the spans is.
 //!
-//! **A near miss** at `P`, `c` from the line in the band's gap, comes to `E`
-//! alike: where `|H|` is the greater at `P`, `E` is within `c`, and where it is
-//! the greater at `ρ` it is at most `z`, and `E` is within `√(c² + z²)`, each
-//! but for the turn's part. So only one within `z²/2e` of the escalation, or
-//! the turn's part of it, can leave `E` clear and be read apart.
+//! The bound was searched for a counterexample: 600,000 random conics and leans,
+//! `e/z` from `1.05` to `30`. None passed `B` where step 5's premise holds, and
+//! at tighter tips `E` stood up to `450` times farther off than `P`. Such a tip
+//! beside a pair that the router reads level keeps the spans within a few zeros
+//! of each other, so at `e = 10z` its ends are in the gap and refuse whether
+//! or not the premise is asked. No row tells it.
 //!
 //! # A found meeting is no root
 //!
@@ -1918,13 +1926,12 @@ fn line_conic<T: geom::StoresFoot>(
     // holds no pair on the spans.
     // What a root in the zero and past a span's end leaves on the spans, that
     // end answers for (module docs, "A root past a span's end").
-    let end_answers = past_end_answers(&k, den, band);
     let past = |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
     let place = |theta: T, root: Root<T>| -> Result<Option<Candidate<T>>, MeetFault> {
         let point = k.point_at(theta);
-        if end_answers
-            && in_zero(level.gap(theta), band)
+        if in_zero(level.gap(theta), band)
             && (past(a, line.param(point)) || past(b, theta))
+            && an_end_answers((a, b), &k, den, band)
         {
             return Ok(None);
         }
@@ -2027,22 +2034,34 @@ fn first_road<R: PartialEq>(
     answers
 }
 
-/// **Whether the end that a root in the zero lies past answers for what the
-/// spans hold of its stretch** (`EdgePairPose::PastEnd`, a proof's inequality;
-/// module docs, "A root past a span's end"): the end is short of the
-/// escalation, and `k`'s tightest radius is past twice the zero. `den` is the
-/// line's cosine with `k`'s axis.
-fn past_end_answers<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
-    let two = T::from_f64(2.0);
+/// **Whether a root in the zero, past an end of either span, leaves what the
+/// spans hold of its stretch to that end** (`EdgePairPose::PastEnd`, a proof's
+/// inequalities; module docs, "A root past a span's end"): every end of either
+/// is proved within the escalation of the other curve, or past the farthest
+/// that the way out to the root can pass one. `den` is the line's cosine with
+/// the axis of `k`, the conic that `b` lies on.
+fn an_end_answers<T: geom::StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    k: &dyn Conic<T>,
+    den: T,
+    band: Band,
+) -> bool {
     let (z, e) = (band.zero_width().at::<T>(), band.escalate_width().at::<T>());
-    let bend = k.curvature_hi();
-    let across = z + T::from_f64(4.0) * bend * z.powi(2) * den.abs();
-    let short = e - (z.powi(2) + across.powi(2)).sqrt();
-    let round = T::one() / (two * bend) - z;
-    first_road(Sign::Positive, || {
-        geom_core::k_stats::prove(EdgePairPose::PastEnd, Margin::of(short.min(round)))
-            .map_err(geom_core::Escalation::erased)
-    })
+    let (bend, across) = (k.curvature_hi(), e + z);
+    let farthest = (e.powi(2) + z.powi(2)).sqrt() + den.abs() * bend * across.powi(2);
+    let proved = |room: T| {
+        first_road(Sign::Positive, || {
+            geom_core::k_stats::prove(EdgePairPose::PastEnd, Margin::of(room))
+                .map_err(geom_core::Escalation::erased)
+        })
+    };
+    let settled = |s: &Span<'_, T>, other: &Span<'_, T>| {
+        s.ends().all(|(_, end)| {
+            let near = other.carrier().eval(foot(other, end, band));
+            proved(clearance(other.carrier(), end) - farthest) || proved(e - (near - end).norm())
+        })
+    };
+    proved(T::one() / bend - across) && settled(a, b) && settled(b, a)
 }
 
 /// Whether a distance `gap` is proved within the band's zero
