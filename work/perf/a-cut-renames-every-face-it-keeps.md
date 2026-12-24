@@ -70,3 +70,11 @@ a bite or a fillet, with a shell), 10 of the 108 names that both hold do,
 all of them faces of one role on one carrier with another extent. In the
 other five a fillet or chamfer selects an edge that the first operation
 shortened, and does not resolve. The build should keep these as rows.
+
+**A piece goes bare too.** With the wrapper left on the pieces of a
+divided face or edge, an operation put before the one that divided it
+renames them: in the pair of bites that overlap, 17 of 28 names hold in
+both orders, against 21 with the pieces stated on their parent's own name.
+
+**No report of a trimmed face** (Ev, 2026-12-24, PR 10510: "the third
+case doesn't seem like it needs to be loud").

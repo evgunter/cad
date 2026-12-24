@@ -107,8 +107,9 @@ tells apart only what that variable holds.
   and what a cut cuts). A name says what made an entity and what changed
   it, and such an operation did neither. It has one body to continue, so
   there is nothing for a `From` to tell apart.
-  - What it makes, cuts into pieces or merges is named at this
-    operation, and a cut's tools are gathered, so theirs carry `From`.
+  - What it makes or merges is named at this operation. A piece that it
+    cuts is its parent's name with the piece's qualifier (N2). A cut's
+    tools are gathered, so theirs carry `From`.
   - The name passed on is the one in the input's own table. So a kept
     piece of a `⊔` keeps the `From` that the `⊔` gave it.
   - Names stay distinct because the input's table is (NS4) and because
@@ -132,7 +133,10 @@ tells apart only what that variable holds.
     that continues the body, although the name goes on.
 
   *Not yet:* these operations wrap every name that they keep in `From`
-  (`work/perf/a-cut-renames-every-face-it-keeps.md`).
+  (`work/perf/a-cut-renames-every-face-it-keeps.md`). An operation that
+  gathers bodies still renames what it carries when it is added, or when
+  a member's read is re-pointed
+  (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).
 
 **N1, the profile pieces: authored things are named by minted ids.**
 What the author made is named by the id it was minted with. A position
