@@ -20,7 +20,7 @@ default ε:
 
 The row stops at the first document that differs, so documents after it in
 the corpus's order may have moved too. The fed count (154) is unmoved. It
-failed on `29d1dd5fb` as well. Which merge moved it was not looked for, nor
+failed on that branch while its base was `29d1dd5fb` too. Which merge moved it was not looked for, nor
 whether the move is a rounding or a shape.
 
 `RUST_MIN_STACK=8388608 local-scripts/test-fast.sh -p editor-core --test all the_migrated_world_is`
