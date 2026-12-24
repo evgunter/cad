@@ -21456,7 +21456,8 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 /// value share it, so disjoint ones are a defect in one of them: that
 /// meet asserts in a debug build and reads not-a-number, which certifies
 /// nothing. The one meet of [`Psi::gradient_norm`]'s
-/// graph arm, of [`moved`] and of [`over_segment`].
+/// graph arm, of [`moved`], of [`over_segment`], and of
+/// [`about_cylinder`]'s readings with the box's.
 fn meet(a: Interval, b: Interval) -> Interval {
     let both = shared_part(a, b);
     debug_assert!(
