@@ -31,8 +31,8 @@
 use std::collections::BTreeSet;
 
 use pncad::document::{
-    Bodies, BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Spell, VarDef,
-    VarId, VarKind,
+    BodyRead, Doc, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Spell, VarDef, VarId,
+    VarKind,
 };
 
 use pncad::prelude::{RoleSeg, StableName};
@@ -611,7 +611,8 @@ impl AsNow {
         }
         let mut entries = Vec::new();
         let mut changed = false;
-        for (read, authored) in entries_of(doc, list) {
+        for entry in crate::lists::entries(doc, list) {
+            let (read, authored) = (entry.reads.read().clone(), entry.written.kept);
             let Some(body) = drawn_as(doc, read.read) else {
                 entries.push(authored);
                 continue;
@@ -723,24 +724,6 @@ pub fn lists_each_body_once(
     now.read(doc, standing, list, VarId::WORLD) == Ok(true)
         && now.rewrites.is_empty()
         && now.replaced.is_empty()
-}
-
-/// The entries of the `⊔` `list`, each as it reads and as authored.
-fn entries_of(
-    doc: &Doc<ProfileProgram>,
-    list: RecipeNodeId,
-) -> Vec<(BodyRead<VarId>, Spell<BodyRead<Formula>>)> {
-    let Some(node @ Node::Assemble { members }) = doc.node(list) else {
-        return Vec::new();
-    };
-    let Node::Assemble { members: written } = node.authored(doc) else {
-        unreachable!("a `⊔` is authored as one")
-    };
-    let written = match written {
-        Bodies::Spelled(entries) => entries,
-        Bodies::Family(read) => vec![Spell::All(read)],
-    };
-    members.reads().cloned().zip(written).collect()
 }
 
 /// Every `⊔` in `space` but the product's own, and what it lists.

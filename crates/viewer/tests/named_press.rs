@@ -210,13 +210,13 @@ mod driven {
     }
 
     /// **A combine in one space that would read itself has a greyed
-    /// commit**: the `⊔` the product shows, united with a body it lists.
-    /// The panel says why at the pick, of the bodies picked, and of no
-    /// edit, since none was made.
+    /// commit**: a body the product's `⊔` lists, united with a row built
+    /// from that `⊔`. The panel says why at the pick, of the bodies picked,
+    /// and of no edit, since none was made.
     ///
     /// *Breaks if* a combine of operands in one space is offered unjudged.
     #[test]
-    fn a_union_with_the_list_that_holds_it_is_greyed() {
+    fn a_union_with_what_is_built_from_its_list_is_greyed() {
         let tol = pncad::tolerance::witness();
         let (mut session, plate, pin) = plate_and_pin("named-press-cycle", tol);
         for node in [plate, pin] {
@@ -226,18 +226,28 @@ mod driven {
         }
         let shown = common::copy_of(session.committed_doc(), plate);
         let whole = common::product_assemble(&session);
-        let mut session = labelled(&session, &[(shown, "Shown 1"), (whole, "Whole 1")]);
+        let fused = SessionOp::AddFusedPattern {
+            input: whole.into(),
+            count: 2,
+            rule: PatternRuleSpec::Linear {
+                direction: viewer::PatternDirection::Axis(pncad::document::TargetAxis::Z),
+                spacing: common::len(0.5),
+            },
+        };
+        let built = common::session_insert(&mut session, fused);
+        let names = [(shown, "Shown 1"), (whole, "Whole 1"), (built, "Built 1")];
+        let mut session = labelled(&session, &names);
         let mut driver = tool_holding(
             "named-press-cycle",
             &mut session,
             "union",
-            &["Shown 1", "Whole 1"],
+            &["Shown 1", "Built 1"],
         );
         greyed(
             &mut driver,
             "Commit boolean",
             "Shown 1 is in Whole 1, where the result would take its place, so it cannot be \
-             combined with Whole 1",
+             combined with Built 1, which is built from Whole 1",
         );
         let said = driver.dump();
         assert!(!said.contains("edit was refused"), "{said}");
