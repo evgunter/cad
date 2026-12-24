@@ -1,33 +1,27 @@
-//! **The line a straight edge is read on.** A straight edge's ends are its
-//! vertices, and what lies between them runs along the edge's direction.
+//! **The line a straight edge is read on.** A straight edge runs between
+//! its two vertices, so the line it is read on is their chord.
 //!
-//! An edge stores the chord between its vertices. That chord's direction is
-//! worth its ends' rounding over the edge's length, and over a parameter box
-//! it is as wide as the box over the length, so two edges of one line that
-//! end at different vertices need not read as parallel. Where the edge is
-//! the crossing of two planes its direction is theirs too, `n₁ × n₂`, which
-//! no vertex moves. This module is the one door that hands a reader that
-//! direction: it stores nothing and no carrier is built from it.
+//! Over a parameter box the chord of two vertices is as wide in direction as
+//! the box over the edge's length, though every member's may run the same
+//! way: a vertex that slides along its edge turns nothing. So two edges of
+//! one line that end at different vertices need not read as parallel. Where
+//! the edge is the crossing of two planes, their normals say which way it
+//! runs as well, `n₁ × n₂`, which stands still where the planes do. This
+//! module says what the two planes give and reads the chord's direction off both
+//! ([`geom_brep::line_through`]). It stores nothing, no carrier is built from
+//! it, and at a point scalar the line is the chord alone.
 //!
-//! **Which edges have one is the description's to say**: a certified
-//! [`Intersection`](geom_brep::EdgeDescription::Intersection) of two
-//! planes, which certification decided to cross. Two coplanar faces share
+//! **Which edges have a planes' direction is the description's to say**: a
+//! certified [`Intersection`](geom_brep::EdgeDescription::Intersection) of
+//! two planes, which certification decided to cross. Two coplanar faces share
 //! edges as well, and have no direction to give one.
 //!
-//! **It is taken only where it joins the two vertices to rounding**
-//! ([`geom_brep::line_along`], ledger row F64). Two planes that cross at a
-//! small angle can have a line that passes an edge's vertices within the
-//! band's zero and no closer. That edge is read on its chord.
-//!
-//! **Who reads the stored carrier instead**, and why:
-//!
-//! - a pass that finds a parameter and hands it to the operation, which
-//!   splits the edge's own carrier there (`FaceBoundary::stored_spans`);
-//! - the ray's pass over a body's edges (`census::line_passes`), which asks
-//!   how far a line stands from the edge's line and never meets its vertices.
+//! *Not yet*: some readers still draw the chord of an edge's two vertices for
+//! themselves, or read the carrier that the edge stores
+//! (`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
 
 use geom_brep::{EdgeDescription, StraightEdge};
-use geom_core::{Decide, Point3, Real, UnitVec3};
+use geom_core::{Point3, Real, UnitVec3};
 
 use crate::body::Body;
 use crate::entity::EdgeKey;
@@ -55,10 +49,10 @@ fn ends<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<(Point3<T>, Point3<T>)
     Some((point(start)?, point(end)?))
 }
 
-/// **The line `edge` is read on**, from its first vertex to its second:
-/// along its planes' direction where that joins them, else their chord.
-/// `None` for an edge that is not straight, or that does not resolve.
-pub(crate) fn course<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<StraightEdge<T>> {
+/// **The line `edge` is read on**, from its first vertex to its second,
+/// its direction read off its two planes as well where it has them. `None`
+/// for an edge that is not straight, or that does not resolve.
+pub(crate) fn course<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<StraightEdge<T>> {
     body.edge(edge)?.certified()?.carrier().as_line()?;
     let ends = ends(body, edge)?;
     Some(geom_brep::line_through(planes_direction(body, edge), ends))
@@ -67,9 +61,11 @@ pub(crate) fn course<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<Straigh
 /// **`edge`'s carrier and interval as a reader of its course takes them**: a
 /// straight edge's [`course`], and what a curved one stores.
 ///
-/// A straight edge's parameter here runs from its first vertex, so a reader
-/// that keeps a parameter for the edge's own carrier reads `curve`.
-pub(crate) fn carrier_read<T: Decide>(
+/// **A straight edge's parameter here is not the stored one.** It runs from
+/// the edge's first vertex, where the stored carrier's origin is any point of
+/// its line. A reader that keeps a parameter for the edge's own carrier
+/// reads `curve`.
+pub(crate) fn carrier_read<T: Real>(
     body: &Body<T>,
     edge: EdgeKey,
     curve: &geom_brep::EdgeCurve<T>,

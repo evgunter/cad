@@ -189,10 +189,11 @@
 //!   (`geom_brep::Reach`'s module docs); the cover is the face's reach
 //!   there to its constructions' looseness, as its boundary edges'
 //!   covers are. A cover TIGHTER than its face is the unsound direction.
-//! - the carrier doors' face ball (`carrier_pair::face_ball`, the ball
+//! - the carrier doors' face ball (`face_balls::face_ball`, the ball
 //!   of [`face_cover`]) sizes the consumed extent their tilts are
 //!   levered over: a bigger ball REFUSES more, and a face with no cover
-//!   refuses its pair (`PairUnread::Extent`).
+//!   refuses its pair (`PairUnread::Extent`). Two splines' nets are
+//!   compared whole, over no ball.
 //! - the tangent witness's span (`boolean::witness_span`, each face's
 //!   cover's range along the line) bounds the overlap the glue door and
 //!   the at-rest confirm read the line over: a bigger range admits a
@@ -209,11 +210,12 @@
 //!   face's own [`face_cover`], met toward each face of the box it reaches
 //!   past with the face's support that way (`face_reach_along`): a looser
 //!   cover refuses a body that lies
-//!   in the box, and only as a limit (`SessionBoxUnshown`). A cover that
-//!   or support that held less than its face would admit a body past the
-//!   box, since stage 2 admits on the lesser of the two: that is the soundness the torus window's open
-//!   row bears on (`work/boxes/torus-box-window-does-not-bound-a-clockwise-face.md`,
-//!   latent while no door mints a clockwise torus face at rest). From inside, points known to lie on the body: each
+//!   in the box, and only as a limit (`SessionBoxUnshown`). A cover or
+//!   support that held less than its face would admit a body past the
+//!   box, since stage 2 admits on the lesser of the two: that is why the
+//!   torus window reads which side of its loop the face is on, and gives
+//!   a clockwise face, the complement, no rectangle
+//!   (`crate::cover`'s `is_bounded_side`). From inside, points known to lie on the body: each
 //!   edge's [`edge_cover`] read along the world axes (`Cover::box_in`)
 //!   from below through `geom_brep::edge_coordinate_along_below`, which
 //!   reads NO looseness (on a line the cover's box is its segment's, at
@@ -5029,7 +5031,7 @@ pub(crate) mod sphere_rect_rows {
         // (`work/pcert/a-km-sphere-zones-pcurve-envelope-escalates-its-radius-term-at-1e-12.md`).
         test_utils::pinned_red::row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "a_zone_axis_near_a_box_row_keeps_its_radial_share",
             &[
                 geom_brep::EnvelopeRead::Envelope.key(),

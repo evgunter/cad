@@ -181,15 +181,8 @@ on_one_line!(
     /// which holds it within `5u` of a unit in length and of `v` in
     /// direction; the charge's derivation counts on that (module docs).
     /// Every caller passes one: `geom_brep::curve_pair`'s router its
-    /// carrier's direction, `topo`'s check 9 its edges' chords. The census
-    /// also passes the direction an edge's two planes give it, a tilt `θ` of no
-    /// more than `2⁻²⁶` off its chord (`geom_brep::line_along`). That moves the
-    /// projection of a point on the axis, `D` metres along, by at most
-    /// `D·θ²/2`, one `u` more on the ten, under the sixteen charged. It moves
-    /// a point `h` beside the axis by `h·θ`, which is not charged: a pair
-    /// whose lines are definitely apart is settled by that gap, and one
-    /// whose gap is within the band has `h` of the band's size, and `h·θ`
-    /// under `2⁻²⁶` of it. An axis built any other way is outside the charge.
+    /// carrier's direction, `topo`'s check 9 its edges' chords. An axis
+    /// built any other way is outside the charge.
     on_one_line,
     Point3,
     Vec3

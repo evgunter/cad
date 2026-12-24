@@ -757,48 +757,11 @@ pub(crate) const SCHEDULE: [Vec3<f64>; 16] = [
     Vec3::new(-0.75, -0.25, 1.0),
 ];
 
-/// Collects the loop's vertex points in cycle order.
-#[cfg(test)]
-fn loop_points<T: Decide>(lp: CycleLoop<'_, T>) -> Result<Vec<Point3<T>>, PointInLoopError> {
-    let points: Vec<Point3<T>> = lp.edges().iter().map(|member| member.point).collect();
-    if points.len() < 2 {
-        return Err(PointInLoopError::CorruptLoop { r#loop: lp.key() });
-    }
-    Ok(points)
-}
-
-/// Trilean containment of `q` in the POLYGON through `r#loop`'s
-/// vertices, with unit plane normal `normal`; `q` is assumed to lie in
-/// the loop's plane. That polygon is the loop's region only when every
-/// edge is a line: check 9's tests ask it to show a fixture's polygon is
-/// not its region, and [`point_in_loop`] reads the edges themselves.
-///
-/// Blind to the sign of `normal`, as [`point_in_loop`] states.
-///
-/// # Errors
-///
-/// [`PointInLoopError`] — escalation, ray exhaustion, or a loop of
-/// fewer than two corners.
-#[cfg(test)]
-pub(crate) fn point_in_vertex_polygon<T: Decide>(
-    lp: CycleLoop<'_, T>,
-    normal: Vec3<T>,
-    q: Point3<T>,
-    band: Band,
-) -> Result<LoopContainment, PointInLoopError> {
-    let r#loop = lp.key();
-    let escalate = PointInLoopError::on_margin(r#loop, LoopDecision::Boundary);
-    let points = loop_points(lp)?;
-
-    if ray_walk::on_boundary(&points, q, &ROWS, band).map_err(escalate)? {
-        return Ok(LoopContainment::OnBoundary);
-    }
-    polygon_walk(r#loop, &points, normal, q, band)
-}
-
-/// The ray walk of the polygon through `points`, for a point a boundary
-/// pass has placed off its edges: `In` or `Out`.
-fn polygon_walk<T: Decide>(
+/// The ray walk of the polygon through `points`, the vertices of `r#loop`,
+/// for a point a boundary pass has placed off its edges: `In` or `Out`,
+/// whichever way the unit plane normal `normal` points. The polygon is the
+/// loop's region only where every edge is straight.
+pub(crate) fn polygon_walk<T: Decide>(
     r#loop: LoopKey,
     points: &[Point3<T>],
     normal: Vec3<T>,
@@ -1304,31 +1267,17 @@ impl<T: Decide> CarrierLoop<T> {
             .all(|edge| matches!(edge, LoopEdge::Straight(_)))
     }
 
-    /// **Whether `q` lies on an all-straight loop's boundary**, each edge
-    /// read on its own line ([`on_straight_edge`]); `None` for a loop
-    /// with another edge. Any edge that holds `q` answers, whatever an
-    /// earlier one read: a loop's side has no edge to name.
-    fn on_straight_boundary(
-        &self,
-        q: Point3<T>,
-        band: Band,
-    ) -> Option<Result<bool, Indeterminate>> {
-        use geom_core::ladder::{Answering, Rung, climb};
+    /// **Whether `q` lies on the boundary of a loop that is
+    /// [`Self::straight`]** ([`ray_walk::any_segment`]), each edge read on its
+    /// own line ([`on_straight_edge`]).
+    fn on_straight_boundary(&self, q: Point3<T>, band: Band) -> Result<bool, Indeterminate> {
         let n = self.verts.len();
-        self.straight().then(|| {
-            // any-climb: pin — a_straight_loops_edge_holding_the_point_answers_past_one_in_band
-            climb(Answering::Any, 0..n, |i| {
-                let LoopEdge::Straight(read) = self.edges[i] else {
-                    unreachable!("every edge is straight")
-                };
-                let ends = (self.verts[i], self.verts[(i + 1) % n]);
-                Rung::of_reading(
-                    on_straight_edge(read, ends, q, &ROWS.segment_rows(), band)
-                        .map(|on| on.map(|_| ())),
-                )
-            })
-            .into_reading()
-            .map(|on| on.is_some())
+        ray_walk::any_segment(n, |i| {
+            let LoopEdge::Straight(read) = self.edges[i] else {
+                unreachable!("every edge is straight")
+            };
+            let ends = (self.verts[i], self.verts[(i + 1) % n]);
+            on_straight_edge(read, ends, q, &ROWS.segment_rows(), band).map(|on| on.is_some())
         })
     }
 
@@ -1484,7 +1433,7 @@ pub(crate) fn carrier_loop<N: geom_core::decision::Names, T: Decide>(
                 geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {
                     unreachable!("a circle or an ellipse is a conic arc above")
                 }
-                // A line: its segment is its two end vertices'.
+                // A line, read through its two end vertices.
                 geom::Curve3::Line(_) => {
                     LoopEdge::Straight(crate::straight_edge::course(body, step.edge))
                 }
@@ -1517,7 +1466,7 @@ pub(crate) fn carrier_loop<N: geom_core::decision::Names, T: Decide>(
 
 /// **A lower bound on the distance from `q` to the arc `span` of
 /// `carrier`**, read on the carrier with no decision: its cover's nearest
-/// distance over the span ([`geom::cover::Cover::distance_range`]: a
+/// distance over the span ([`geom::cover::Cover::nearest_from`]: a
 /// line's segment, a conic's own arc and its annulus), and, where that is
 /// a bound and not the arc's own distance
 /// ([`geom_brep::extent::cover_is_exact`]: on an ellipse, a spiric and a
@@ -1539,8 +1488,7 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     // cover-reader: refuses — the arc's cover's nearest distance is the floor the touch gate clears on: a looser cover lowers the floor and clears less, never a wrong clear
     let near = crate::cover::arc_cover(carrier, (t0, t1))
         .ok()?
-        .distance_range(&Site::Point(q))
-        .0;
+        .nearest_from(&Site::Point(q));
     Some(arc_floor(carrier, (t0, t1), q, near))
 }
 
@@ -1569,7 +1517,7 @@ pub(crate) fn conic_floor(
 ) -> Option<Interval> {
     let (carrier, &span) = edge.parts();
     carrier.conic()?;
-    let hi = geom::carrier_speed::speed_range(carrier).1;
+    let hi = geom::carrier_speed::speed_sup(carrier);
     let whole = carrier.point_walk(q, span, hi, |p| geom::PieceStep::Stop(p.gap - p.reach));
     whole.ok().flatten()
 }
@@ -1679,7 +1627,7 @@ impl<T: Decide> ArcPieces<'_, T> {
     /// settled, `Ok(Some(()))` at a middle point `clear` does not clear,
     /// `Err` where the budget ran out.
     fn walk(self, clear: impl Fn(T) -> bool) -> Result<Option<()>, geom_core::bisect::Exhausted> {
-        let hi = geom::carrier_speed::speed_range(self.carrier).1;
+        let hi = geom::carrier_speed::speed_sup(self.carrier);
         self.carrier.point_walk(self.q, self.span, hi, |p| {
             if !clear(p.gap) {
                 return geom::PieceStep::Stop(());
@@ -1759,7 +1707,8 @@ enum Boundary<'a> {
 /// not bound inside it, and one bowing out leaves region outside it.
 ///
 /// - **Every edge a line**: ray parity over the polygon through the
-///   vertices (`point_in_vertex_polygon`).
+///   vertices (`polygon_walk`), once the boundary pass has read each edge
+///   on its own line.
 /// - **Circle and ellipse arcs** (with lines): ray parity over the same
 ///   schedule (`walk_schedule`), the straight edges counted by
 ///   `ray_walk::ray_crossings` and each arc crossed on its conic —
@@ -1872,11 +1821,7 @@ pub fn point_in_loop<T: geom_brep::ScalarLanes>(
     point_in_loop_projected(lp, normal, q, band)
 }
 
-/// [`point_in_loop`] with no precondition certified (and, like it, an
-/// all-line loop's boundary read over its vertex polygon, where the
-/// face door `contain::contfp` and its one-loop reading
-/// `contain::loop_placement` read every loop's boundary edge by edge on
-/// each edge's carrier): the loop is read
+/// [`point_in_loop`] with no precondition certified: the loop is read
 /// as its projection along `normal`. For `solid_contain`'s
 /// in-face test alone, which reads a face's trim at the face's OWN
 /// surface plane, `q` a ray's hit on that plane: an operand the
@@ -1895,14 +1840,14 @@ pub(crate) fn point_in_loop_projected<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<LoopContainment, PointInLoopError> {
     let lp = carrier_loop(cycle, WALK_ROWS.conic(), band)?;
-    if let Some(on) = lp.on_straight_boundary(q, band) {
-        let escalate = PointInLoopError::on_margin(cycle.key(), LoopDecision::Boundary);
+    if lp.straight() {
         if lp.verts.len() < 2 {
             return Err(PointInLoopError::CorruptLoop {
                 r#loop: cycle.key(),
             });
         }
-        if on.map_err(escalate)? {
+        let escalate = PointInLoopError::on_margin(cycle.key(), LoopDecision::Boundary);
+        if lp.on_straight_boundary(q, band).map_err(escalate)? {
             return Ok(LoopContainment::OnBoundary);
         }
         return polygon_walk(cycle.key(), &lp.verts, normal, q, band);
@@ -2268,32 +2213,6 @@ mod tests {
         }
     }
 
-    /// **An all-straight loop's edge that holds the point answers past one
-    /// in band** ([`CarrierLoop::on_straight_boundary`]): a rectangle `5e-9`
-    /// high, read at a point on its bottom edge. Its top edge, read first,
-    /// is in band of the point.
-    #[test]
-    fn a_straight_loops_edge_holding_the_point_answers_past_one_in_band() {
-        let band = Band::new(1e-9, 1e-8).expect("a valid band");
-        let p = |x: f64, y: f64| Point3::new(x, y, 0.0);
-        let thin = CarrierLoop {
-            face: Default::default(),
-            verts: vec![p(1.0, 5e-9), p(0.0, 5e-9), p(0.0, 0.0), p(1.0, 0.0)],
-            keys: vec![EdgeKey::default(); 4],
-            edges: (0..4).map(|_| LoopEdge::Straight(None)).collect(),
-            covers: Vec::new(),
-        };
-        let first = on_straight_edge(
-            None,
-            (thin.verts[0], thin.verts[1]),
-            p(0.5, 0.0),
-            &ROWS.segment_rows(),
-            band,
-        );
-        assert!(first.is_err(), "the top edge is in band");
-        assert_eq!(thin.on_straight_boundary(p(0.5, 0.0), band), Some(Ok(true)));
-    }
-
     /// **The point-in-loop walk of an all-straight loop reads each edge
     /// along its planes' direction, as the face's door does**: a brick whose far side is a
     /// box 1e-4 wide, at a point on an edge that runs to it. Both place it on
@@ -2347,7 +2266,7 @@ mod tests {
                     Ok(crate::contain::FaceContainment::OnEdge(_))
                 ));
                 assert!(
-                    point_in_vertex_polygon(cycle, normal, q, band).is_err(),
+                    ray_walk::on_boundary(&read.verts, q, &ROWS, band).is_err(),
                     "the polygon's chords leave it open"
                 );
             }

@@ -1363,16 +1363,18 @@ const TANGENT_SECTOR_ORDER2: geom_brep::EntersRead = geom_brep::EntersRead::Sect
 pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
     /// The start bound's curve out of the base vertex: its edge, or a
     /// divider's section of its face; `None` where it has neither.
-    pub start: Option<BoundCurve<T>>,
+    pub start: Option<BoundCurve<T, W>>,
     /// The end bound's curve.
-    pub end: Option<BoundCurve<T>>,
+    pub end: Option<BoundCurve<T, W>>,
     /// The face's carrier, where the face has a tangent plane at the
     /// vertex.
     pub face: Option<geom::Surface<T>>,
     /// A spline carrier's certified arm, which a bound's side of it is
-    /// charged at; `None` for any other carrier. `W` names the face to a
-    /// refusal.
+    /// charged at; `None` for any other carrier.
     pub arm: Option<ChartLever<T, W>>,
+    /// The face, by the name `W` that its arm refuses under and the
+    /// partner's edges hold it by ([`Rides`]).
+    pub who: W,
     /// The base vertex's point.
     pub at: Point3<T>,
 }
@@ -1475,9 +1477,9 @@ impl<T: geom_core::Real, W> ChartLever<T, W> {
 }
 
 /// **A curve out of a vertex, as its departure is read**: its carrier,
-/// its parameters, and the end at the vertex.
+/// its parameters, and the end at the vertex. `W` names a face.
 #[derive(Clone, Debug)]
-pub(crate) struct BoundCurve<T: geom_core::Real> {
+pub(crate) struct BoundCurve<T: geom_core::Real, W> {
     /// The carrier.
     pub carrier: geom::Curve3<T>,
     /// Its parameters.
@@ -1485,6 +1487,30 @@ pub(crate) struct BoundCurve<T: geom_core::Real> {
     /// The end at the vertex: `Start` where the bound's half-edge walks
     /// `t₀ → t₁`.
     pub from: geom_brep::curve_pair::SpanEnd,
+    /// The partner vertex's faces it is on by the glue's record.
+    pub rides: Rides<W>,
+}
+
+/// **The partner vertex's faces that a bound's edge is on by the glue's
+/// record** ([`BoundCurve::rides`]): those the glue door decided one
+/// carrier with a face the edge bounds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Rides<W> {
+    /// No record was asked: the sectors were built against no partner
+    /// vertex, or the bound is a divider and no edge.
+    Unasked,
+    /// The faces the record holds, none where nothing is glued.
+    On(Vec<W>),
+}
+
+impl<W: PartialEq> Rides<W> {
+    /// Whether the record puts the edge on `face`.
+    pub(crate) fn holds(&self, face: &W) -> bool {
+        match self {
+            Self::Unasked => false,
+            Self::On(faces) => faces.contains(face),
+        }
+    }
 }
 
 #[cfg(test)]

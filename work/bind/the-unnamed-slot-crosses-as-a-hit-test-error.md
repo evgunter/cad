@@ -2,8 +2,9 @@
 id: the-unnamed-slot-crosses-as-a-hit-test-error
 kind: issue
 title: NodePick.patch_names' unnamed slot crosses to Python as a HitTestError value while the kernel's lane is UnnamedEntity
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -41,3 +42,7 @@ crossing is ruled adequate and this row records the reading. Both are
 LIB's call.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+The crossing is deliberate and argued in the binding census (`UnnamedEntity`, `crates/pncad-py/tests/test_binding_census.py`): one spelling, with the same class, tag, `node`, `kind` and `body` in a slot as at a raise. The arm reports an emission bug, so a class of its own would serve nobody.

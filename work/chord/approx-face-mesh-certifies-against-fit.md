@@ -5,7 +5,7 @@ title: mesh + props - widen an Approx face's tolerance by its certificate's boun
 status: open
 opened: 2026-08-26
 refs: [1012]
-priority: P1
+priority: P3
 cost: H
 ---
 
@@ -30,3 +30,5 @@ The primary site is `crates/mesh/src/tessellate.rs`, S-MESH's territory, and hon
 ## Re-homed at S-MESH's exit (2026-09-16)
 
 Moved from `work/mesh/` to TESS (opened at this exit as S-MESH's successor for the tessellation kernel) when S-MESH closed (`docs/S-MESH-EXIT-WALK.md`); the item's content, id and history are unchanged.
+
+**2026-12-24 (tracker clean-up): re-banded P1 to P3.** The gap is at most the fit's own share of epsilon, and DESIGN `[tolerance.chordal]` already promises "honestly δ + ε", so the mesh half is a statement to carry and not a wrong answer. The `props` half (a flux and an area read on the fit) is the same omission in a certified number.

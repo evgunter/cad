@@ -132,12 +132,12 @@ fn read<T: Decide>(
         return None;
     };
     let (carrier, span) = crate::straight_edge::carrier_read(body, edge, curve);
-    let hi = geom::carrier_speed::speed_range(&carrier).1;
+    let hi = geom::carrier_speed::speed_sup(&carrier);
     // The floor over the span itself: a conic's speed about the span,
     // never below its global floor, so a short arc on a steep ellipse's
     // flank meters at its own speed and not the minor semi-axis; every
     // other kind's whole-carrier floor, as `speed_range`'s.
-    let lo = geom::carrier_speed::speed_between(&carrier, span.0, span.1).0;
+    let lo = geom::carrier_speed::speed_inf_between(&carrier, span.0, span.1);
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
     if decided_as(CensusSpeedRead::Highest, span_reach, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);
@@ -232,7 +232,7 @@ fn on_interior_reading<T: geom::StoresFoot>(
 /// direction is [`edge_tangent_at`]'s. `Some(None)` where `q` is not on a
 /// curved edge's interior; `None` where a decision escalated or the edge
 /// is not read (pushed). Its caller reads a straight edge's departure off
-/// the snapshot's chord first, so a straight edge never reaches it.
+/// the snapshot's direction first, so a straight edge never reaches it.
 pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
@@ -246,17 +246,22 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     let EdgeTangent::Curved { dir, t, .. } = tangent else {
         return Some(None);
     };
-    Some(
-        super::edge_halves(body, e, t, q).map(|halves| (geom_core::UnitVec3::squared(dir), halves)),
-    )
+    let halves = body
+        .edge(e)
+        .and_then(crate::live::EdgeView::certified)
+        .and_then(|curve| {
+            let (carrier, span) = crate::straight_edge::carrier_read(body, e, curve);
+            super::edge_halves(body, e, (&carrier, span), t, q)
+        });
+    Some(halves.map(|halves| (geom_core::UnitVec3::squared(dir), halves)))
 }
 
 /// An edge's unit tangent at a point, along its plus half
 /// ([`edge_tangent_at`]).
 #[derive(Clone, Copy, Debug)]
 pub(super) enum EdgeTangent<T: Real> {
-    /// A straight edge's direction: its line's ([`super::edge_line`]),
-    /// the same at every point.
+    /// A straight edge's direction: its course's
+    /// ([`crate::straight_edge::course`]), the same at every point.
     Straight(geom_core::Vec3<T>),
     /// A curve's tangent and curvature vector at the parameter the edge's
     /// span certifies the point on ([`Hit::On`]).
@@ -290,8 +295,8 @@ impl<T: Real> EdgeTangent<T> {
 
 /// **`e`'s unit tangent at `q`, where `q` lies on its interior**, along
 /// its plus half: the one reading of an edge's direction at a point.
-/// A straight edge's is its line's direction ([`super::edge_line`]),
-/// the same at every point, so it answers for any `q` and the caller
+/// A straight edge's is its course's direction
+/// ([`crate::straight_edge::course`]), the same at every point, so it answers for any `q` and the caller
 /// holds `q` on the edge. A curve's is its tangent, with its curvature
 /// vector, at the parameter its span certifies `q` on ([`Hit::On`]).
 /// That parameter is `q`'s own branch where the body's boundary is
@@ -385,9 +390,11 @@ pub(crate) fn meeting_unread(
     }
 }
 
-/// **An edge's span as these lanes read it**: its certified curve over
-/// its span, with no ends where it is closed on a conventional vertex
-/// ([`span`]). The ray's edge read (`solid_contain`) reads a
+/// **An edge's span as these lanes read it**: its carrier over its span, as
+/// [`crate::straight_edge::carrier_read`] hands the two, with no ends where
+/// it is closed on a conventional vertex ([`span`]). A straight edge's
+/// parameter runs from its first vertex, and is not one of its stored
+/// curve's. The ray's edge read (`solid_contain`) reads a
 /// point against an edge through it, so the census and the ray read one
 /// span.
 pub(crate) struct EdgeSpan<T: Real> {
@@ -547,7 +554,7 @@ fn on_conventional_vertex<T: Decide>(body: &Body<T>, r: &Read<T>) -> bool {
 /// A meeting on two edges' interiors, as pass 5′ reports it.
 pub(crate) struct Interior<T: Real> {
     /// The meeting's point.
-    pub(super) point: Point3<T>,
+    pub(crate) point: Point3<T>,
     /// The margin the first edge's reading put it on that edge by.
     pub(super) margin: MarginDiag,
     /// Its parameter on each edge's carrier, the first edge's first.
@@ -626,19 +633,46 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// lanes' vectors. Where the meeting refuses, its escalations are the
 /// node's undecided reading, which the subdivision driver refines; where
 /// it decides, they were superseded by its decision.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
-)]
 pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    meet_unlogged_past(a, b, None, band).0
+}
+
+/// The ends two spans in one plane share, each on the one and on the
+/// other, and the plane's normal.
+type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
+
+/// [`meet_unlogged`], with whether a refusal stands: it does unless the
+/// two spans, in the plane of the normal beside `ends`, stand apart past
+/// the ends `ends` they share, everywhere
+/// where they share none ([`geom_brep::curve_pair::apart_past_ends`],
+/// not asked where `ends` is `None`). Its escalations are on the log only
+/// where it does: a reader whose corner arm reads a shared end (tier 3's
+/// loop arm, `crate::loop_crossing`) rests no answer on a refusal about
+/// that end alone, so it is no cue to refine.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it refuses its escalations are the node's cue, where it decides they were superseded by the decision"
+)]
+pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    ends: Option<SharedEnds<'_, T>>,
+    band: Band,
+) -> (Result<Meetings<T>, MeetRefusal<T>>, bool) {
+    use geom_brep::curve_pair::apart_past_ends;
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
-        || geom_brep::curve_pair::meet(a, b, band),
-        Result::is_err,
+        || {
+            let met = geom_brep::curve_pair::meet(a, b, band);
+            let unread = met.is_err()
+                && !ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
+            (met, unread)
+        },
+        |&(_, unread)| unread,
     )
 }
 
@@ -786,9 +820,10 @@ mod tests {
             (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
         ] {
             assert!(
-                why.sentence().ends_with(ending),
+                why.sentence(Some(geom_brep::recourse::Reading::AtRest.into()))
+                    .ends_with(ending),
                 "{why:?}: {}",
-                why.sentence()
+                why.sentence(Some(geom_brep::recourse::Reading::AtRest.into()))
             );
         }
     }
@@ -824,7 +859,7 @@ mod tests {
                      longer overlap"
                 ),
             ),
-            (TouchUnread::OffInterior, geom_core::kernel_defect_ending!()),
+            (TouchUnread::OffInterior, "disagree"),
         ] {
             let undecided = why.undecided();
             assert_eq!(undecided, Undecided::Touch(why), "{why:?}: carried whole");
@@ -833,6 +868,12 @@ mod tests {
                 undecided.what().ends_with(ending),
                 "{why:?}: {}",
                 undecided.what()
+            );
+            // The disagreement alone is a defect, the kernel's.
+            assert_eq!(
+                undecided.fault(),
+                (why == TouchUnread::OffInterior).then_some(geom_core::Culprit::Kernel),
+                "{why:?}"
             );
         }
         let corrupt = TouchUnread::Corrupt.undecided();
@@ -916,7 +957,10 @@ mod tests {
             let mut errors = Vec::new();
             super::refuse_meeting(EdgeKey::default(), why, &mut errors);
             assert_eq!(
-                errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                errors
+                    .iter()
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
+                    .collect::<Vec<_>>(),
                 [format!(
                     "an edge could not be checked: {reading}. {recourse}"
                 )],
@@ -979,7 +1023,10 @@ mod tests {
                 "{why:?}: the cause renders as its reason's sentence"
             );
             assert_eq!(
-                errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                errors
+                    .iter()
+                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest))
+                    .collect::<Vec<_>>(),
                 [format!(
                     "an edge could not be checked: {sentence}. {recourse}"
                 )],

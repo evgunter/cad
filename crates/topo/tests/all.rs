@@ -66,10 +66,10 @@ mod probe_support;
 
 #[path = "a_bending_carrier_on_a_spline_wall_takes_the_general_lane.rs"]
 mod a_bending_carrier_on_a_spline_wall_takes_the_general_lane;
+#[path = "a_block_flush_on_one_whose_side_moves_certifies.rs"]
+mod a_block_flush_on_one_whose_side_moves_certifies;
 #[path = "a_block_resting_in_the_zero_band_unions.rs"]
 mod a_block_resting_in_the_zero_band_unions;
-#[path = "a_box_read_on_its_chords_records_as_its_middle_does.rs"]
-mod a_box_read_on_its_chords_records_as_its_middle_does;
 #[path = "a_callers_interval_is_refused_at_its_door.rs"]
 mod a_callers_interval_is_refused_at_its_door;
 #[path = "a_circle_no_row_holds_ends_alike_in_every_form.rs"]
@@ -477,6 +477,8 @@ mod a_boxed_rod_on_a_plane_touches_at_sym;
 mod a_corner_flat_at_its_short_bounds;
 #[path = "a_face_across_its_walls_seam_at_rest.rs"]
 mod a_face_across_its_walls_seam_at_rest;
+#[path = "a_fused_tip_rests_on_a_face_its_seam_leaves_alone.rs"]
+mod a_fused_tip_rests_on_a_face_its_seam_leaves_alone;
 #[path = "a_gather_carries_its_finished_members_verdicts.rs"]
 mod a_gather_carries_its_finished_members_verdicts;
 #[path = "a_leafs_take_relogs_what_its_finish_records.rs"]

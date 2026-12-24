@@ -1,6 +1,7 @@
-//! **NEVER MERGE as it stands**: rows of the second review of PR 10137, at
-//! `c911669b1`. Both are red there: a flush block that the PR's base
-//! certifies, and a corner that still leaves along a chord.
+//! **NEVER MERGE**: rows of a review of PR 10137. Without its last row,
+//! which asks for `geom_brep::line_through`, the file compiles against the
+//! PR's base `52cec5bb217` too, so that the ignored rows can be run on both
+//! trees and compared.
 #![allow(
     clippy::all,
     clippy::pedantic,
@@ -12,7 +13,7 @@
 )]
 
 use geom_core::k_stats::Role;
-use geom_core::{Decide, Interval, Point3, Sign, Sym, Tol, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Sign, Sym, Tol, UnitVec3, Vec3};
 
 use crate::Body;
 use crate::test_support_fixtures as fx;
@@ -228,48 +229,6 @@ fn a_block_flush_on_one_whose_side_moves_certifies() {
     assert!(got.iter().all(|(says, _)| says == "certifies"), "{got:#?}");
 }
 
-/// **A corner's edge still leaves along its chord**: the brick of the PR's
-/// row, its far side a box. The course does not move; the star's departure
-/// is as wide as the box over the length.
-#[test]
-fn b5_a_corners_departure_is_the_chord() {
-    use geom_core::test_support::RawEnds as _;
-    let mut body = fx::brick::<Interval>((0.0, 1.5), (0.0, 1.0), (0.0, 1.0), Tol::witness());
-    let keys: Vec<_> = body.points.keys().collect();
-    for key in keys {
-        let x = body.points[key].x.lo();
-        // the top's far side alone, so the edges to it lean over the box
-        if x > 1.0 {
-            body.points[key].x = Interval::from_bounds(x - 5e-5, x + 5e-5);
-        }
-    }
-    let wide = |v: Vec3<Interval>| {
-        (v.x.hi() - v.x.lo())
-            .max(v.y.hi() - v.y.lo())
-            .max(v.z.hi() - v.z.lo())
-    };
-    let (mut course, mut star): (f64, f64) = (0.0, 0.0);
-    for (key, e) in body.edges() {
-        let read = crate::straight_edge::course(&body, key).unwrap();
-        let (v0, v1) = body.edge_vertices(key).unwrap();
-        let at = |v| body.points[body.vertices[v].point];
-        if at(v0).x.lo() == at(v0).x.hi() && at(v1).x.lo() != at(v1).x.hi() {
-            course = course.max(wide(read.line.dir.get()));
-            star = star.max(wide(
-                crate::star::Departure::of(&body, v0, e.he_plus)
-                    .unwrap()
-                    .dir()
-                    .get(),
-            ));
-        }
-    }
-    assert!(course == 0.0, "the premise: {course:e}");
-    assert!(
-        star <= course,
-        "the course stands still and the corner reads {star:e}"
-    );
-}
-
 /// A second span against `[0, l]`: flush at an end, equal, inside, across, beyond.
 fn against(r: &mut test_utils::fuzz::Rng, l: f64) -> (f64, f64) {
     let (a, b) = (r.range(0.1, 0.45) * l, r.range(0.55, 0.9) * l);
@@ -337,10 +296,146 @@ fn draws_over_a_box() {
         let at = pose(&mut r, turned);
         let half = [1e-6, 1e-4, 1e-3][r.range(0.0, 3.0) as usize];
         let op = r.range(0.0, 3.0) as usize;
+        if let Ok(v) = std::env::var("REVIEW_SHARD") {
+            let (k, n) = v.split_once('/').map(|(k, n)| (k.parse::<usize>().unwrap(), n.parse::<usize>().unwrap())).unwrap();
+            if i % n != k { continue; }
+        }
+        if std::env::var("REVIEW_DUMP").is_ok_and(|v| v.parse() != Ok(i)) { continue; }
         let says = over_box(&a, &b, at, op, half, 0)
             .map_or_else(|| "no middle".to_owned(), |(says, _)| says);
         println!("DRAW {i}: {says}");
         *tally.entry(says).or_default() += 1;
     }
     println!("DRAWS {tally:?}");
+}
+
+fn fnv(words: impl Iterator<Item = u64>) -> u64 {
+    words.fold(0xcbf2_9ce4_8422_2325, |h, w| (h ^ w).wrapping_mul(0x100_0000_01b3))
+}
+
+/// **At `f64`, chains of two booleans of near-flush blocks**: one line a draw,
+/// its outcome, its record and its points, to be compared between two trees.
+/// Offsets inside the zero band leave vertices off their stored lines, which is
+/// where a reading of the stored line and one of the chord differ.
+#[test]
+#[ignore = "a comparison of two trees, by hand"]
+fn chains_at_f64() {
+    let mut r = test_utils::fuzz::start("chains");
+    let draws: usize = std::env::var("REVIEW_DRAWS").ok().and_then(|v| v.parse().ok()).unwrap_or(100);
+    let tol = geom_core::Tol::witness();
+    let eps = Band::linear(tol).unwrap().zero();
+    let mut worst: f64 = 0.0;
+    for i in 0..draws {
+        let (lx, ly, lz) = (r.range(0.05, 3.0), r.range(0.05, 3.0), r.range(0.05, 2.0));
+        let turned = r.range(0.0, 1.0) < 0.6;
+        let at = pose(&mut r, turned);
+        let nudge = |r: &mut test_utils::fuzz::Rng, (a, b): (f64, f64)| {
+            let n = [0.0, 0.0, 0.4, -0.4, 0.8, -0.8][r.range(0.0, 6.0) as usize] * eps;
+            (a + n, b + n)
+        };
+        let mut block = |r: &mut test_utils::fuzz::Rng| {
+            let (x, y, z) = (against(r, lx), against(r, ly), against(r, lz));
+            let (x, y, z) = (nudge(r, x), nudge(r, y), nudge(r, z));
+            Block { profile: rect(x, y), z, yaw: [0.0, 0.0, 0.0, 0.4, 1e-3, 1e-7][r.range(0.0, 6.0) as usize], moves: vec![], top: false }
+        };
+        let a = Block { profile: rect((0.0, lx), (0.0, ly)), z: (0.0, lz), yaw: 0.0, moves: vec![], top: false };
+        let (b, c) = (block(&mut r), block(&mut r));
+        let ops = [r.range(0.0, 3.0) as usize, r.range(0.0, 3.0) as usize];
+        if let Ok(v) = std::env::var("REVIEW_SHARD") {
+            let (k, n) = v.split_once('/').map(|(k, n)| (k.parse::<usize>().unwrap(), n.parse::<usize>().unwrap())).unwrap();
+            if i % n != k { continue; }
+        }
+        if std::env::var("REVIEW_DUMP").is_ok_and(|v| v.parse() != Ok(i)) { continue; }
+
+        let built = std::panic::catch_unwind(|| (build::<f64>(&a, at, 0.0), build::<f64>(&b, at, 0.0), build::<f64>(&c, at, 0.0)));
+        let Ok((fa, fb, fc)) = built else { println!("CHAIN {i}: unbuilt"); continue };
+        let op = |k: usize, x: &<f64 as crate::props::AtRestPolicy>::Finished, y: &<f64 as crate::props::AtRestPolicy>::Finished| match k {
+            0 => crate::union(x, y, tol),
+            1 => crate::intersect(x, y, tol),
+            _ => crate::subtract(x, y, tol),
+        };
+        let mut line = String::new();
+        let mut off = |body: &crate::Body<f64>| {
+            for (key, _) in body.edges() {
+                let Some(curve) = body.edge(key).unwrap().certified() else { continue };
+                let Some(l) = curve.carrier().as_line() else { continue };
+                let (v0, v1) = body.edge_vertices(key).unwrap();
+                let p = |v| body.points[body.vertices[v].point];
+                worst = worst.max((l.at(curve.params().0) - p(v0)).norm() / eps).max((l.at(curve.params().1) - p(v1)).norm() / eps);
+            }
+        };
+        let mut say = |what: &str, k: usize, x: &<f64 as crate::props::AtRestPolicy>::Finished, y: &<f64 as crate::props::AtRestPolicy>::Finished| {
+            let (out, run) = geom_core::k_stats::detached(|| op(k, x, y));
+            let rec = run.recorded();
+            if std::env::var("REVIEW_DUMP").is_ok_and(|v| v.parse() == Ok(i)) {
+                for v in rec.verdicts.iter() { println!("REC {what} {:?} {:?} {:?}", v.predicate, v.sign, v.role); }
+                for e in rec.escalations.iter() { println!("ESC {what} {}", format!("{e:?}").chars().take(260).collect::<String>().replace('\n', " ")); }
+            }
+            let h = fnv(rec.verdicts.iter().flat_map(|v| format!("{:?}{:?}{:?}", v.predicate, v.sign, v.role).into_bytes()).map(u64::from));
+            let said = match &out {
+                Ok(o) => {
+                    let pts = o.body().map_or(0, |b| fnv(b.body.points().flat_map(|(_, p)| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])));
+                    if let Some(b) = o.body() { off(&b.body); }
+                    format!("ok points {pts:016x}")
+                }
+                Err(e) => format!("refused {}", format!("{e:?}").chars().take(90).collect::<String>().replace('\n', " ")),
+            };
+            line += &format!(" | {what} {said} record {} {h:016x} open {}", rec.verdicts.len(), rec.escalations.len());
+            out.ok()
+        };
+        let first = std::panic::AssertUnwindSafe(|| {
+            if let Some(o) = say("1st", ops[0], &fa, &fb) {
+                if let Some(ab) = o.body() { say("2nd", ops[1], &ab.body, &fc); }
+            }
+        });
+        let ran = std::panic::catch_unwind(first);
+        println!("CHAIN {i}:{line}{}", if ran.is_err() { " PANICKED" } else { "" });
+    }
+    println!("OFF worst stored-line end off its vertex {worst:.3} of the band's zero");
+}
+
+/// **A planes' direction, whatever its box, never poisons a chord**, nor loses
+/// a member's: normals drawn with zero components, so that a cross product can
+/// be exact in one component and unbounded in another.
+#[test]
+fn a_direction_open_in_one_component_leaves_the_chord() {
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Real as _, UnitVec3};
+    let mut r = test_utils::fuzz::start("open_direction");
+    let (mut poisoned, mut wider, mut lost, mut asked) = (Vec::new(), 0, 0, 0);
+    let i = Interval::from_f64;
+    for _ in 0..200_000 {
+        let half = [0.0, 1e-9, 1e-4, 1e-2, 0.3];
+        let mut comp = |zero: f64| {
+            if r.range(0.0, 1.0) < zero { return i(0.0); }
+            let (m, h) = ([0.0, r.range(-1.0, 1.0), 1.0][r.range(0.0, 3.0) as usize], half[r.range(0.0, 5.0) as usize]);
+            Interval::from_bounds(m - h, m + h)
+        };
+        let mut vec = |z: f64| Vec3::new(comp(z), comp(z), comp(z));
+        let (n1, n2) = (vec(0.5), vec(0.5));
+        let run = vec(0.5);
+        let a = Point3::new(i(0.3), i(0.7), i(0.1));
+        let ends = (a, a + run);
+        let chord = geom_brep::line_through(None, ends).line.dir.get();
+        let read = geom_brep::line_through(Some(UnitVec3::squared(n1.cross(n2))), ends).line.dir.get();
+        for (c, d) in [(chord.x, read.x), (chord.y, read.y), (chord.z, read.z)] {
+            if c.is_poison() { continue; }
+            asked += 1;
+            if d.is_poison() { if poisoned.len() < 4 { poisoned.push(format!("n1 {n1:?} n2 {n2:?} run {run:?}")); } else { poisoned.push(String::new()); } continue; }
+            wider += usize::from(d.lo() < c.lo() || d.hi() > c.hi());
+        }
+        // members
+        for _ in 0..3 {
+            let mut pick = |x: Interval| { let f = r.range(0.0, 1.0); let v = x.lo() + (x.hi() - x.lo()) * f; v.clamp(x.lo(), x.hi()) };
+            let m = Vec3::new(pick(ends.1.x) - 0.3, pick(ends.1.y) - 0.7, pick(ends.1.z) - 0.1);
+            if m.norm() < 1e-3 { continue; }
+            let m = m.normalize();
+            for (d, m) in [(read.x, m.x), (read.y, m.y), (read.z, m.z)] {
+                lost += usize::from(!d.is_poison() && (m < d.lo() - 1e-12 || m > d.hi() + 1e-12));
+            }
+        }
+    }
+    println!("OPEN asked {asked} poisoned {} wider {wider} members lost {lost}", poisoned.len());
+    for p in poisoned.iter().take(4) { println!("OPEN {}", p.chars().take(900).collect::<String>()); }
+    assert!(poisoned.is_empty() && wider == 0 && lost == 0);
 }
