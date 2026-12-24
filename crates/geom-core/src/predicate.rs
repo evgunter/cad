@@ -412,7 +412,7 @@ impl BandError {
             }
             Self::Empty { .. } => {
                 "Recourse: raise the escalate threshold above the zero threshold; a band \
-                 derived from the tolerance does, with its multiplier K > 1"
+                 derived from the tolerance does, at every multiplier a run admits"
             }
         }
     }
@@ -467,6 +467,52 @@ pub struct Band {
 /// the record's scalar, and no proof: a reading taken at one scalar is
 /// read at its projection against the same band.
 impl crate::scalar_map::HoldsNoScalar for Band {}
+
+/// **What a margin is classified against** ([`Decide::sign_within`]): a
+/// band, and whether both its sides are read.
+///
+/// A [`Band`] converts to one that reads both, which is what every
+/// decision hands the classifier. The other is a claim that the margin
+/// is not negative (DESIGN `[verdicts.bound]`): it holds where no member
+/// is more than `zero` below zero and fails where every member is
+/// `escalate` or more below it, so the band stands on the failing side
+/// alone, and where it leaves a two-sided reading open on the allowed
+/// side the classifier answers [`Sign::Zero`]: *not past the bound*, and
+/// not *within `zero` of it*. Nothing outside this crate builds that one
+/// (the constructor is this crate's, and its one caller is the body that
+/// [`decide_bound`](crate::k_stats::decide_bound) and
+/// [`decide_bound_flagged`](crate::k_stats::decide_bound_flagged) share),
+/// so no such reading reaches a door whose Zero means a coincidence. The refusal it ends in carries the plain [`Band`].
+#[derive(Debug, Clone, Copy)]
+pub struct Against {
+    band: Band,
+    /// Whether the band stands on the failing side alone.
+    claim: bool,
+}
+
+impl From<Band> for Against {
+    fn from(band: Band) -> Self {
+        Self { band, claim: false }
+    }
+}
+
+impl Against {
+    /// A claim that the margin is not negative, read against `band`.
+    pub(crate) const fn a_claim(band: Band) -> Self {
+        Self { band, claim: true }
+    }
+
+    /// The band.
+    pub(crate) const fn band(self) -> Band {
+        self.band
+    }
+
+    /// Whether a margin whose least member is `lo` holds the claim this
+    /// reads, where it reads one.
+    pub(crate) fn holds_from(self, lo: f64) -> bool {
+        self.claim && lo >= -self.band.zero
+    }
+}
 
 /// **A width the run's tolerance fixes**: a band's zero or its
 /// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
@@ -678,35 +724,18 @@ impl Band {
     ///
     /// # Errors
     ///
-    /// Two arms exist, and they want **opposite** repairs — which is why
-    /// the returned [`BandError`] names which one it is:
+    /// [`BandError::InvalidValue`] on `escalate` when K·ε overflows to
+    /// infinity: the run's ε is within a factor K of `f64::MAX`, the top
+    /// of the range [`Tolerance`](crate::tolerance::Tolerance) admits,
+    /// and unreachable for any physically meaningful tolerance (D4 ¶4's
+    /// session box is 1 km, ε ≈ 1e-9). The repair is a smaller ε.
     ///
-    /// - [`BandError::InvalidValue`] on `escalate` when K·ε overflows to
-    ///   infinity: the run's ε is within a factor K of `f64::MAX`. The
-    ///   one arm a run's tolerance reaches, at the top of the range
-    ///   [`Tolerance`](crate::tolerance::Tolerance) admits (any finite
-    ///   ε ≥ [`eps_min`] of its K, any finite
-    ///   K > 1), and unreachable for any
-    ///   physically meaningful tolerance (D4 ¶4's session box is 1 km,
-    ///   ε ≈ 1e-9). The repair is a smaller ε.
-    /// - [`BandError::Empty`] when K·ε rounds back onto ε, so `zero` ==
-    ///   `escalate` and the open interval between them is empty. Writing
-    ///   a subnormal ε as n·2⁻¹⁰⁷⁴, this is exactly fl(K·n) == n — the
-    ///   product is rounded onto the subnormal grid, so the increment
-    ///   can round away entirely. It needs a subnormal ε (in fact
-    ///   ε ≤ 2⁻¹⁰²³, since above that even the least admissible
-    ///   K = 1 + 2⁻⁵² clears the half-ulp) and a K near 1. **No normal ε
-    ///   collapses at any admitted K**, so no run's ε does (every
-    ///   admitted ε is at least its K's
-    ///   [`eps_min`], never below a coordinate's
-    ///   spacing at the box edge, which is normal): this arm is reached only through
-    ///   [`Band::linear_at`], at a scale the caller names: a K near 1 is
-    ///   admitted only with an ε whose angle over any finite arm is
-    ///   normal, so [`Band::angular_at`] never reaches it at an admitted
-    ///   run. The repair is to raise that scale, or K.
+    /// [`BandError::Empty`] is not reached: K is above
+    /// [`K_FLOOR`](crate::tolerance::K_FLOOR), and such a K takes no
+    /// positive ε, subnormal or not, back onto itself.
     ///
-    /// Neither is a panic and neither is a silently invalid band: D9
-    /// makes the residue a typed error.
+    /// The residue is a typed error, not a panic and not a silently
+    /// invalid band (D9).
     ///
     /// **This is the one home of that derivation.** The refusals that
     /// carry a [`BandError`] outward cite it rather than restating it;
@@ -727,7 +756,8 @@ impl Band {
     /// ladder, a fixed scale a row is about — needs while still
     /// escalating the way the run does: K is the run's escalation policy,
     /// not a property of the scale being probed, and `CAD_AMBIGUITY_K`
-    /// admits any K > 1, so a literal multiplier beside a chosen ε pins
+    /// sets it to any K above [`K_FLOOR`](crate::tolerance::K_FLOOR), so
+    /// a literal multiplier beside a chosen ε pins
     /// the row to one K rather than to the run's.
     ///
     /// It is exactly `Band::new(eps, tol.k() * eps)` — same product, same
@@ -750,10 +780,9 @@ impl Band {
     ///
     /// # Errors
     ///
-    /// The two arms [`Band::linear`] documents, read at the given ε
-    /// rather than the run's — [`BandError::InvalidValue`] on `escalate`
-    /// if K·`eps` overflows, [`BandError::Empty`] if K·`eps` rounds back
-    /// onto `eps` — plus one `Band::linear` cannot have:
+    /// The arm [`Band::linear`] documents, read at the given ε rather
+    /// than the run's — [`BandError::InvalidValue`] on `escalate` if
+    /// K·`eps` overflows — plus one `Band::linear` cannot have:
     /// [`BandError::InvalidValue`] on `zero` if `eps` is not itself
     /// finite and strictly positive. The run's ε is validated at commit;
     /// this one is the caller's and is validated here.
@@ -794,9 +823,9 @@ impl Band {
     ///   strictly positive — validated **first**, before ε is even read, so
     ///   the error names the actual input rather than a derived threshold.
     /// - Otherwise the [`BandError`] from [`Band::new`] over the derived
-    ///   threshold θ = ε/`lever_arm`, in three reachable forms. The arm
+    ///   threshold θ = ε/`lever_arm`, in two reachable forms. The arm
     ///   is a **caller argument** supplied per predicate, not a
-    ///   once-per-run configuration, so all three are reachable at an
+    ///   once-per-run configuration, so both are reachable at an
     ///   ordinary run ε by naming an extreme arm:
     ///   - [`BandError::InvalidValue`] on `zero` if θ overflows to
     ///     infinity, at a `lever_arm` below ε/`f64::MAX`. The repair is
@@ -808,15 +837,6 @@ impl Band {
     ///   - [`BandError::InvalidValue`] on `escalate` if θ is finite but
     ///     K·θ overflows — the same overflow residue [`Band::linear`]
     ///     documents, reached here through a tiny arm rather than a huge ε.
-    ///   - [`BandError::Empty`] if K·θ rounds back onto θ, by
-    ///     [`Band::linear`]'s condition applied to θ rather than to ε.
-    ///     **A large arm reaches it at an ordinary ε**: ε = 1e-9 with
-    ///     arm = 1e300 gives the subnormal θ = 1e-309, which every K
-    ///     below about 1 + 2.5e-15 collapses. K still has to be near 1
-    ///     — the default K = 10 collapses no θ — but ε need not be
-    ///     extreme, and the session-box extent this method recommends as
-    ///     the conservative universal arm is the documented road to a
-    ///     large one.
     ///
     /// Each is a typed error rather than a silently invalid band.
     pub fn angular_at(tol: Tol, lever_arm: f64) -> Result<Self, BandError> {
@@ -1229,23 +1249,32 @@ impl Allowance {
 pub struct HullBound(());
 
 mod sealed {
-    use super::{Allowance, Band, Decide, Decided, HullBound, Indeterminate};
+    use super::{Against, Allowance, Decide, Decided, HullBound, Indeterminate};
 
     /// The decision of a reading under its terms, private to this module.
     pub trait Sealed: Copy {
-        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate>;
+        fn sign_of<T: Decide>(self, reading: T, against: Against)
+        -> Result<Decided, Indeterminate>;
     }
 
     impl Sealed for () {
-        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
-            reading.sign_within(band)
+        fn sign_of<T: Decide>(
+            self,
+            reading: T,
+            against: Against,
+        ) -> Result<Decided, Indeterminate> {
+            reading.sign_within(against)
         }
     }
 
     impl Sealed for Allowance {
-        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
-            self.apply(reading).sign_within(band).map_err(|e| {
-                if self.no_smaller_bound_decides(e.margin, band) {
+        fn sign_of<T: Decide>(
+            self,
+            reading: T,
+            against: Against,
+        ) -> Result<Decided, Indeterminate> {
+            self.apply(reading).sign_within(against).map_err(|e| {
+                if self.no_smaller_bound_decides(e.margin, against.band()) {
                     e
                 } else {
                     e.a_split_may_decide()
@@ -1255,8 +1284,12 @@ mod sealed {
     }
 
     impl Sealed for HullBound {
-        fn sign_of<T: Decide>(self, reading: T, band: Band) -> Result<Decided, Indeterminate> {
-            reading.hull_bound_within(band)
+        fn sign_of<T: Decide>(
+            self,
+            reading: T,
+            against: Against,
+        ) -> Result<Decided, Indeterminate> {
+            reading.hull_bound_within(against)
         }
     }
 }
@@ -1273,9 +1306,9 @@ impl MarginTerms for HullBound {}
 
 impl<T: Decide, A: MarginTerms> Margin<T, A> {
     /// The classify seam's one read of a margin: its sign against
-    /// `band`, the bound (if any) applied.
-    pub(crate) fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.terms.sign_of(self.reading, band)
+    /// the band, the bound (if any) applied.
+    pub(crate) fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.terms.sign_of(self.reading, against.into())
     }
 }
 
@@ -2080,7 +2113,7 @@ pub const UNREADABLE_STORED_MARGIN_NOTE: &str =
     "an unreadable margin may indicate a kernel or file defect worth reporting";
 
 /// What an unreadable margin may mean at the STEP import door, which a
-/// damaged file reaches (a Part 21 real that overflows to ±inf among
+/// damaged file reaches (coordinates whose differences overflow among
 /// them): [`UNREADABLE_MARGIN_NOTE`]'s twin there.
 pub const UNREADABLE_FILE_MARGIN_NOTE: &str = concat!(
     "an unreadable margin may indicate a damaged file worth reporting ",
@@ -4163,8 +4196,10 @@ impl std::error::Error for Indeterminate {}
 /// `SpanLocate` grants structure *selection* (span indices), never value
 /// comparison or bound extraction.
 pub trait Decide: SpanLocate {
-    /// Classifies this value's sign against `band`, per the boundary
-    /// semantics in the [module docs](self). Every outcome carries the
+    /// Classifies this value's sign against a [`Band`], per the boundary
+    /// semantics in the [module docs](self); against a claim's one-sided
+    /// reading of a band, which only this crate can build, as
+    /// [`Against`] says. Every outcome carries the
     /// reporting margin the classifier saw ([`Decided::margin`],
     /// [`Indeterminate::margin`]), minted here and nowhere else.
     ///
@@ -4175,7 +4210,7 @@ pub trait Decide: SpanLocate {
     /// empty enclosure). The error carries the margin diagnostic and the
     /// band; callers attach their predicate name via
     /// [`Indeterminate::with_predicate`].
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate>;
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate>;
 
     /// **The sign of a value that is a bound over a stretch**
     /// ([`HullBound`]): [`Decide::sign_within`]'s verdict, with the cheap
@@ -4198,9 +4233,9 @@ pub trait Decide: SpanLocate {
     /// # Errors
     ///
     /// [`Decide::sign_within`]'s.
-    fn hull_bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
+    fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         // The trait's own default: a scalar with no expression has one read.
-        self.sign_within(band)
+        self.sign_within(against)
     }
 
     /// **The certified enclosure this value would be classified on**,
@@ -4286,7 +4321,8 @@ pub trait Decide: SpanLocate {
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the
 /// sign of m; strictly between ⇒ [`Indeterminate`]; NaN ⇒
-/// [`Indeterminate`] with an invalid [`MarginDiag`]. Every outcome
+/// [`Indeterminate`] with an invalid [`MarginDiag`]. A claim's reading
+/// ([`Against`]) answers `Zero` for the positive in-between too. Every outcome
 /// reports the margin as submitted ([`MarginDiag::value`]).
 ///
 /// Deterministic per D9: built from IEEE comparisons and `abs` (exact,
@@ -4295,7 +4331,9 @@ pub trait Decide: SpanLocate {
 /// code that must not branch on values (Q1); this impl is precisely the
 /// place where comparisons are turned into certified decisions.
 impl Decide for f64 {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        let against = against.into();
+        let band = against.band;
         if self.is_nan() {
             return Err(Indeterminate {
                 margin: MarginDiag::INVALID,
@@ -4318,6 +4356,8 @@ impl Decide for f64 {
             } else {
                 Sign::Negative
             }
+        } else if against.holds_from(self) {
+            Sign::Zero
         } else {
             // A point margin says nothing about a box.
             return Err(Indeterminate {
@@ -5767,7 +5807,7 @@ mod tests {
             Band::new(1e-8, 1e-9).unwrap_err().to_string(),
             "the band's zero threshold 1e-8 is not below its escalate threshold 1e-9, so the \
              band is empty. Recourse: raise the escalate threshold above the zero threshold; \
-             a band derived from the tolerance does, with its multiplier K > 1"
+             a band derived from the tolerance does, at every multiplier a run admits"
         );
         // The lever-arm variant (an invalid arm returns before the global
         // tolerance is read, so this stays pure).

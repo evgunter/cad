@@ -2,8 +2,9 @@
 id: the-census-keys-an-indirect-site-by-its-bare-fn-name
 kind: issue
 title: The predicate census keys an indirect site by its bare enclosing fn name, so a second site in another impl's fn of that name folds into the first
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -17,4 +18,6 @@ The instance: geom-brep's roster (`crates/geom-brep/tests/recourse_roster.rs`, `
 
 Keying by `impl <Type>::<fn>` changes every method-enclosed key in all six rosters that run the census (topo, geom-brep, geom-core, editor-core, sweep, profile). It is the same shape as `the-census-keys-no-closure-forwarder-by-its-binding`, and the two would naturally land together.
 
-**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. No list is keyed by a site's function any more, so there is no key for a second site to fold into.
+## Closed (2026-12-24, tracker clean-up): moot
+
+A predicate name is now a variant of a closed enum (`geom_core::decisions!`, `crates/geom-core/src/decision.rs`), and every `k_stats` door takes `N: Names`; its key is `<crate>::<Enum>::<Variant>` (`work/ciw/census-decided-names-are-a-closed-type.md`, PRs 10061 and 10065). The crates' `recourse_roster.rs` files and `predicate_name_coverage.rs` are deleted, and `test_utils::source::predicate_census` has no caller outside its own tests. No indirect-site key is left to collide.

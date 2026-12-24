@@ -2,8 +2,9 @@
 id: plain-predicate-sites-have-no-tree-wide-census
 kind: issue
 title: Plain predicate sites (literals at k_stats doors, and names passed through wrappers) have no tree-wide check that no two readers share a name
-status: open
+status: closed
 opened: 2026-11-10
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -45,4 +46,6 @@ Both are non-gating and are to be closed with this row.
   it. Read the call through the census's path resolution, or make the
   door unreachable outside a registry by type.
 
-**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. A decision's key is `<crate>::<Enum>::<Variant>`, and an erased decision also compares by the module that declares its enum, so two crates' readers cannot share one by spelling. Two readers in one crate can still ask under one variant, and nothing checks that; `work/ciw/census-decided-names-are-a-closed-type.md` lists it. N1 and N2 have no subject left: the row registries and `TurnRows::registered` are gone.
+## Closed (2026-12-24, tracker clean-up): moot
+
+A predicate name is now a variant of a closed enum (`geom_core::decisions!`, `crates/geom-core/src/decision.rs`), and every `k_stats` door takes `N: Names`; its key is `<crate>::<Enum>::<Variant>` (`work/ciw/census-decided-names-are-a-closed-type.md`, PRs 10061 and 10065). The crates' `recourse_roster.rs` files and `predicate_name_coverage.rs` are deleted, and `test_utils::source::predicate_census` has no caller outside its own tests. A literal at a door no longer compiles, two readers share a key only by naming one variant, and `scripts/gates/decision-enums-named-once.sh` refuses a repeated enum name. The registries N1 and N2 speak of are gone too.

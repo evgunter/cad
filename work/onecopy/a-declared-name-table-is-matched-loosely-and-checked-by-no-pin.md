@@ -2,8 +2,9 @@
 id: a-declared-name-table-is-matched-loosely-and-checked-by-no-pin
 kind: issue
 title: A declared name table is read loosely and pinned in one crate: any impl naming the token matches, a non-literal arm is dropped silently, and CLOSED_TYPE reasons are not checked against the declared tables
-status: open
+status: closed
 opened: 2026-11-16
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -19,4 +20,6 @@ Filed from the review of #6793 (census-tables): findings S5, S6 and S8. That PR 
 
 **Also (6793 delta review):** a call handed two separate top-level tuples, `two_as(("tup_lit", m), (name, n))`, reads `tup_lit` and drops `name` with no site. That is the cost of "a value pair beside a literal is no batch". No such call exists today; every funnel takes one tuple or an array.
 
-**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. No table of names is declared to a reader: a type that answers with a decision returns the variant or its erased `geom_core::Predicate`.
+## Closed (2026-12-24, tracker clean-up): moot
+
+A predicate name is now a variant of a closed enum (`geom_core::decisions!`, `crates/geom-core/src/decision.rs`), and every `k_stats` door takes `N: Names`; its key is `<crate>::<Enum>::<Variant>` (`work/ciw/census-decided-names-are-a-closed-type.md`, PRs 10061 and 10065). The crates' `recourse_roster.rs` files and `predicate_name_coverage.rs` are deleted, and `test_utils::source::predicate_census` has no caller outside its own tests. The rosters that declared the tables, `CLOSED_TYPE` lists included, are gone; `table_bodies` is left only inside the caller-less census.

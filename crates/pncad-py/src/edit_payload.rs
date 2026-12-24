@@ -410,6 +410,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             expected_kind: Some(*expected),
             ..none
         },
+        EditError::AxisLine { node, fault: _ } => EditPayload {
+            node: Some(node.id()),
+            slot: Some("axis_line"),
+            ..none
+        },
         EditError::PoseShape { node, slot, fault: _ } => EditPayload {
             node: Some(node.id()),
             slot: Some(slot_id_tag(slot)),

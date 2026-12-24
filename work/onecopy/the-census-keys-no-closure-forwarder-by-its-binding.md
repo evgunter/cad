@@ -2,8 +2,9 @@
 id: the-census-keys-no-closure-forwarder-by-its-binding
 kind: issue
 title: The predicate census keys a site inside a bound closure by its enclosing fn, so a second closure forwarder in one fn folds into the first
-status: open
+status: closed
 opened: 2026-11-10
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -28,4 +29,6 @@ Its site folds into `checks/at_rest.rs: constant_pairing: name`, which is alread
 
 **Done** when the census keys bound closures through `source_scope`, the `pos_planted` plant reds editor-core's roster, and no `CLOSURE_FORWARDS` line remains.
 
-**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. The plant above does not compile: a closure that forwards a decision is handed a variant, and `"planted"` is not one.
+## Closed (2026-12-24, tracker clean-up): moot
+
+A predicate name is now a variant of a closed enum (`geom_core::decisions!`, `crates/geom-core/src/decision.rs`), and every `k_stats` door takes `N: Names`; its key is `<crate>::<Enum>::<Variant>` (`work/ciw/census-decided-names-are-a-closed-type.md`, PRs 10061 and 10065). The crates' `recourse_roster.rs` files and `predicate_name_coverage.rs` are deleted, and `test_utils::source::predicate_census` has no caller outside its own tests. `CLOSURE_FORWARDS` is gone with the rosters, and a closure can only forward a declared variant.

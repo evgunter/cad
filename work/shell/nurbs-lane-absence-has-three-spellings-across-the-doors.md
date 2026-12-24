@@ -2,8 +2,9 @@
 id: nurbs-lane-absence-has-three-spellings-across-the-doors
 kind: issue
 title: "this scalar holds no NURBS lane" is spelled three ways across transform, euler and replace_face (NurbsLaneUnsupported twice, RechartFalsifies { NurbsLaneNotSupplied } once)
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -31,3 +32,10 @@ its own `NurbsLaneUnsupported`, and decide whether `euler`'s
 `nurbs_lane()` consumer's error enum is the sweep.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+One spelling is left: `NurbsLaneUnsupported` in
+`crates/topo/src/replace_face.rs` (editor-core only mirrors it).
+`TransformError` and `EulerOpError` no longer carry an arm for the
+absent lane, and `NurbsLaneNotSupplied` and `ByPolicy` are gone.

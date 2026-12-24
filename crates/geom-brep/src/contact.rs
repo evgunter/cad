@@ -4304,7 +4304,15 @@ mod tests {
         for (lean, name) in [(1.0, ContactRead::Crossing), (within, ContactRead::Touch)] {
             // The closest call on the first span, and on the second. The
             // verdict's record is the last decision: nothing follows it.
-            for lean in [[lean, lean, 0.5 * lean], [0.5 * lean, lean, lean]] {
+            // The two spans share the middle control point, and a touch
+            // reads a span's greatest lean, so the middle point leans as
+            // little as the far end does: each span then reads its own
+            // value, at every ε, and not the middle point's twice, apart by
+            // rounding alone.
+            for lean in [
+                [lean, 0.5 * lean, 0.5 * lean],
+                [0.5 * lean, 0.5 * lean, lean],
+            ] {
                 let run = || {
                     read_strips::<geom_core::Sym<f64>>(
                         [0.0, 0.5, 1.0],
@@ -4326,7 +4334,7 @@ mod tests {
                 let (least, most) = read
                     .iter()
                     .fold((f64::MAX, f64::MIN), |(l, m), &x| (l.min(x), m.max(x)));
-                assert!(least < most, "{name:?}: the two spans read apart");
+                assert!(least < most, "{name:?}: the two spans read apart: {read:?}");
                 let closest = if name == ContactRead::Touch {
                     most
                 } else {

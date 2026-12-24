@@ -2,9 +2,11 @@
 id: the-predicate-census-does-not-read-a-prove-sites-name
 kind: issue
 title: The predicate census does not read a prove site's name
-status: open
+status: closed
 opened: 2026-12-04
 priority: P2
+closed: 2026-12-24
+pr: 10483
 ---
 
 Found on PR 8161's fix pass.
