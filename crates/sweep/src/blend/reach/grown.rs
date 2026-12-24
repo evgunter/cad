@@ -408,10 +408,10 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
         Ok(())
     };
     for (k, ((b, region), run)) in bands.iter().zip(&regions).zip(&runs).enumerate() {
-        // The support surfaces that have no other part (module docs).
+        // The support surfaces left out whole (module docs).
         let mut whole = Vec::new();
         for &f in b.supports.iter().copied().flatten() {
-            if !matches!(surface_of(body, f)?, Surface::Cone { .. }) {
+            if spoken_for(&surface_of(body, f)?) {
                 whole.push(surface_key(body, f)?);
             }
         }
@@ -431,6 +431,12 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
         }
     }
     unclear.verdict().map(|_| ())
+}
+
+/// Whether a support's distance speaks for the whole of its surface: a
+/// cone's says nothing of its far nappe.
+fn spoken_for<T: geom_core::Real>(s: &Surface<T>) -> bool {
+    !matches!(s, Surface::Cone { .. })
 }
 
 /// **The least bound of the distance between a region and one face**, over
