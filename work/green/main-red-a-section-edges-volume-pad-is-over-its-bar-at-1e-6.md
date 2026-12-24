@@ -2,10 +2,12 @@
 id: main-red-a-section-edges-volume-pad-is-over-its-bar-at-1e-6
 kind: issue
 title: Main red at 1e-6: a_section_edge_imports_in_either_sense reads a volume whose pad is over the test's bar
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2026-12-24
+branch: importgate/section-pad-bar
 ---
 
 Found by IMPORTGATE's lane on PR 10467, whose branch met it after a merge
@@ -35,3 +37,9 @@ reason for its pad to follow ε. The clause that fails is `imported`'s
 ## Done when
 
 The row passes at all three ε.
+
+## Closed (2026-12-24)
+
+The pad follows ε by design, and the test's bar follows it now:
+`work/importgate/a-section-edge-imports-row-is-red-at-1e-6-on-its-volume-pad.md`
+has the numbers.
