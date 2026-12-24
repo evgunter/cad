@@ -140,6 +140,10 @@
 //! - [`RigidMotion::from_axis_and_reference`] — the same roles when
 //!   the axis is RAW: the axis is decided first and its direction is
 //!   `w`'s, the reference yields to it.
+//! - [`RigidMotion::from_stated_directions`] — the same two directions
+//!   as a file or a saved document states them, at `f64`: kept as stated
+//!   where nothing brings them nearer square, so a frame written and read
+//!   back is the frame it was.
 //! - [`RigidMotion::least_turn`] — the least turn carrying one
 //!   direction witness onto another, with no normalized axis and no
 //!   angle (the quaternion matrix near the pole, the Rodrigues form away
@@ -180,7 +184,9 @@
 //! `M − ½·M·(MᵀM − I)`: where the columns `M` are off by `η` the step
 //! leaves `O(η²)`, so what is stored is off by the step's own rounding.
 //! A frame from an axis and a reference has every column over its own
-//! length, the axis too, however it was held.
+//! length, the axis too, however it was held. A frame read from two stated
+//! directions is so corrected while that brings its axes nearer square
+//! (`held::Axes::stated`).
 //!
 //! **Over the reals neither correction moves anything**: the columns are
 //! a rotation already. So each is a posed reading of the scalar
@@ -375,6 +381,9 @@ pub struct RigidMotion<T: Real> {
 /// - [`held::Axes::seamed`], [`held::Axes::aimed`]: the same at a point
 ///   scalar; at an enclosure the caller's columns, which enclose the
 ///   frame's.
+/// - `held::Axes::stated`: an axis and a reference as they are stated, or
+///   squared as above where that brings the three nearer square, and their
+///   cross product over its length.
 /// - [`held::Axes::crossed`]: two unit axes as they are, and their cross
 ///   product over its length.
 /// - [`held::Axes::enclosed`]: columns an enclosure scalar's own frame
@@ -677,6 +686,67 @@ mod held {
     }
 
     impl Axes<f64> {
+        /// **The frame that two stated directions name**, an axis `w` and
+        /// a reference `u`, and how many corrections it took. The third
+        /// axis is `w × u` over its length, for the measure and the store
+        /// alike.
+        ///
+        /// A correction is the axis over its length and the reference's
+        /// part square to it over its own ([`Self::squared`]'s). **It is
+        /// taken where it brings the axes nearer square by at least a
+        /// float's spacing at 1**: where `1 + d` falls, `d` the greatest
+        /// entry of `|MᵀM − I|`. The entries are the axes' squared lengths
+        /// and products, so the spacing at 1 is theirs (geom-core README,
+        /// "Where an iteration stops"). What falls is a float at that
+        /// spacing, so the corrections end.
+        ///
+        /// **What this stores is stored as it is when its two directions
+        /// are stated again**: it was stored because its own correction brought
+        /// it no nearer square, and both are read off the pair alone. It
+        /// picks between stored forms of one rotation, and decides nothing.
+        ///
+        /// `None` where no correction can be measured: a direction that is
+        /// zero or not finite, or a reference along its axis, whose part
+        /// square to it is zero.
+        pub(super) fn stated(w: Vec3<f64>, u: Vec3<f64>) -> Option<(Self, usize)> {
+            let about =
+                |w: Vec3<f64>, u: Vec3<f64>| Self::given(u, UnitVec3::squared(w.cross(u)).get(), w);
+            let mut held = about(w, u);
+            let mut corrections = 0;
+            loop {
+                let w = UnitVec3::squared(held.w.get()).get();
+                let u = UnitVec3::squared(square_part(w, held.u.get())).get();
+                let corrected = about(w, u);
+                let measured = corrected.off_square();
+                if !measured.is_finite() {
+                    return None;
+                }
+                if 1.0 + measured < 1.0 + held.off_square() {
+                    held = corrected;
+                    corrections += 1;
+                } else {
+                    return Some((held, corrections));
+                }
+            }
+        }
+
+        /// The greatest entry of `|MᵀM − I|`, `M` these axes as columns;
+        /// infinite where an entry is not a number.
+        fn off_square(self) -> f64 {
+            let [u, v, w] = [self.u, self.v, self.w].map(UnitVec3::get);
+            [
+                u.dot(u) - 1.0,
+                v.dot(v) - 1.0,
+                w.dot(w) - 1.0,
+                u.dot(v),
+                v.dot(w),
+                w.dot(u),
+            ]
+            .into_iter()
+            .map(|x| if x.is_nan() { f64::INFINITY } else { x.abs() })
+            .fold(0.0, f64::max)
+        }
+
         /// **These axes with each `−0` entry read `+0`**
         /// ([`crate::fold_signed_zero`]): every entry equal to its source
         /// by `==` (asserted), so the frame is the same rotation, its Gram
@@ -2106,6 +2176,46 @@ impl RigidMotion<f64> {
         }
         let origin = finite(at(map.translation), MotionPart::Translation)?;
         Ok(Self::from_linear(map.linear, origin))
+    }
+
+    /// **The frame that two stated directions name**, an axis and a
+    /// reference as a file or a saved document holds them: `w` along the
+    /// axis, `u` along the reference's part square to it, `v` their cross
+    /// product over its length.
+    ///
+    /// The two are kept as stated unless squaring them, as
+    /// [`Self::from_axis_and_reference`] does, brings the three axes nearer
+    /// square (`held::Axes::stated`). So a frame this door returned, written
+    /// as its `w` and `u` and read again, is that frame, and one read and
+    /// written over and over does not move.
+    ///
+    /// Where the pair is corrected, or cannot be, the axis's length and the
+    /// reference's part square to it are decided first, in that order, as
+    /// [`Self::from_axis_and_reference`] decides them. A pair that stands as
+    /// stated decides nothing and logs no row.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::from_axis_and_reference`]'s, on every pair that it refuses.
+    pub fn from_stated_directions(
+        origin: Point3<f64>,
+        axis: Vec3<f64>,
+        reference: Vec3<f64>,
+        site: impl Names,
+        band: Band,
+    ) -> Result<Self, OrthonormalizeError> {
+        let read = held::Axes::stated(axis, reference);
+        if !matches!(read, Some((_, 0))) {
+            let aim = UnitVec3::new(axis, site, band).map_err(|error| OrthonormalizeError {
+                axis: OrthoAxis::U,
+                error,
+            })?;
+            Self::residual(aim, reference, site, band)?;
+        }
+        // Past the two decisions both directions have a length, so a
+        // correction was measured.
+        let axes = read.map_or_else(held::Axes::poisoned, |(axes, _)| axes);
+        Ok(Self { origin, axes })
     }
 }
 
@@ -6659,6 +6769,139 @@ mod mint_rows {
         }
         assert!(off_unit > 0, "held kept no axis well off unit");
         println!("held axes: worst {worst:.2}u");
+    }
+
+    /// A frame squared from drawn directions, or its two directions as a
+    /// ten-digit file prints them, or as drawn, by `class`.
+    fn stated_pair(d: &mut fuzz::Rng, class: usize) -> (Vec3<f64>, Vec3<f64>) {
+        let mut n = vec(d, 1.0);
+        if class == 2 {
+            n.x *= 1e-16;
+        }
+        let r = match class {
+            1 | 2 => Vec3::unit_x().cross(n),
+            _ => vec(d, 1.0),
+        };
+        let m = RigidMotion::squared(Point3::origin(), n, r);
+        let ten = |v: Vec3<f64>| v.map(|c| (c * 1e10).round() / 1e10);
+        match class {
+            3 => (ten(m.w().get()), ten(m.u().get())),
+            4 => (n * 3.0, r),
+            _ => (m.w().get(), m.u().get()),
+        }
+    }
+
+    /// **A frame read from two stated directions is a fixed point of
+    /// writing and reading**: stated again it is stored bit for bit with no
+    /// correction, over frames in every direction, with a seam square to a
+    /// world axis, in a plane but for a 1e-17 entry (as quarter turns leave),
+    /// printed to ten digits, and stated raw. Each stands within
+    /// `MINT_UNITS` of its rotation. Red with the correction always taken
+    /// once, under which about half of such frames move at each reading.
+    #[test]
+    fn a_frame_stated_again_is_the_same_frame() {
+        use super::held::Axes;
+        let mut rng = fuzz::start("rigid_motion::mint_rows::stated_pairs");
+        let (mut kept, mut corrected) = (0, 0);
+        for k in 0..fuzz::scaled(5_000) {
+            let (w, u) = stated_pair(&mut rng, k % 5);
+            let Some((a, n)) = Axes::stated(w, u) else {
+                panic!("{w:?}, {u:?} name a frame; {}", fuzz::replay());
+            };
+            if n == 0 {
+                kept += 1;
+            } else {
+                corrected += 1;
+            }
+            let Some((b, again)) = Axes::stated(a.w().get(), a.u().get()) else {
+                panic!("a stored frame names itself; {}", fuzz::replay());
+            };
+            assert!(
+                again == 0
+                    && same_bits(a.u().get(), b.u().get())
+                    && same_bits(a.v().get(), b.v().get())
+                    && same_bits(a.w().get(), b.w().get()),
+                "{w:?}, {u:?}: {a:?} read again is {b:?}; {}",
+                fuzz::replay()
+            );
+            let m = RigidMotion {
+                origin: Point3::origin(),
+                axes: a,
+            };
+            assert!(
+                units(&m) <= f64::from(super::MINT_UNITS),
+                "{w:?}, {u:?}: {:.2}u off its rotation; {}",
+                units(&m),
+                fuzz::replay()
+            );
+        }
+        assert!(
+            kept > 0 && corrected > 0,
+            "{kept} kept, {corrected} corrected"
+        );
+    }
+
+    /// **The corrections end where they gain less than a float's spacing
+    /// at 1**: axes whose lengths come out exactly 1, off square by 1e-20
+    /// and below, which each correction shaves by a part in 1e5. Red with
+    /// the two bare measures compared, which goes on past 20,000.
+    #[test]
+    fn a_frame_off_square_below_a_floats_spacing_at_one_is_not_corrected_on() {
+        let w = Vec3::new(
+            -2.137_003_043_103_037_3e-17,
+            -0.999_999_866_823_942_6,
+            5.160_931_089_562_043e-4,
+        );
+        let u = Vec3::new(0.0, -5.160_931_089_562_043e-4, -0.999_999_866_823_942_6);
+        let read = super::held::Axes::stated(w, u);
+        assert!(matches!(read, Some((_, n)) if n <= 4), "{read:?}");
+    }
+
+    /// **Two stated directions refuse where their squaring does, on the
+    /// same axis**: a zero direction, a reference along its axis either way
+    /// round, exactly and to its rounding, and one off it by a rounding; and
+    /// a pair that names a frame is read by both. Red with a pair that has
+    /// no correction to measure stored as stated.
+    #[test]
+    fn a_stated_pair_that_names_no_frame_refuses_as_its_squaring_does() {
+        let o = Point3::origin();
+        let axis = Vec3::new(0.1, 0.2, 0.3);
+        let off = Vec3::new(0.1_f64.next_up(), 0.2, 0.3);
+        let (mut refused, mut read) = (0, 0);
+        for (w, u) in [
+            (Vec3::zero(), Vec3::unit_x()),
+            (Vec3::unit_z(), Vec3::zero()),
+            (Vec3::unit_z(), Vec3::unit_z()),
+            (Vec3::unit_z(), -Vec3::unit_z()),
+            (axis, axis),
+            (axis, axis * 2.0),
+            (axis, axis * -3.0),
+            (axis, axis * 0.7),
+            (axis, off),
+            (axis.normalize(), axis.normalize()),
+            (Vec3::new(f64::NAN, 0.0, 1.0), Vec3::unit_x()),
+            (Vec3::unit_z(), Vec3::new(f64::INFINITY, 0.0, 0.0)),
+            (Vec3::unit_z() * 1e-200, Vec3::unit_x() * 1e-200),
+            (Vec3::unit_z() * 1e200, Vec3::unit_x() * 1e200),
+            (Vec3::unit_z(), Vec3::unit_x()),
+            (axis, Vec3::unit_x()),
+        ] {
+            let band = Band::least();
+            let squared = RigidMotion::from_axis_and_reference(o, w, u, SITE, band);
+            let stated = RigidMotion::from_stated_directions(o, w, u, SITE, band);
+            match (&squared, &stated) {
+                (Err(a), Err(b)) => {
+                    refused += 1;
+                    assert_eq!(a.axis, b.axis, "{w:?}, {u:?}");
+                }
+                (Ok(_), Ok(m)) => {
+                    read += 1;
+                    assert!(units(m) <= f64::from(super::MINT_UNITS), "{w:?}, {u:?}");
+                }
+                _ => panic!("{w:?}, {u:?}: squared {squared:?}, stated {stated:?}"),
+            }
+        }
+        assert!(refused >= 8 && read >= 4, "{refused} refused, {read} read");
     }
 
     /// Whether two vectors hold the same bits, component by component.
