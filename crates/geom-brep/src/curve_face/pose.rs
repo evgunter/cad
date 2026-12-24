@@ -1124,7 +1124,7 @@ fn plane<T: ScalarLanes>(
 }
 
 /// **How a line's run sits against a plane** ([`plane_line`]), as its
-/// offsets at the run's two ends and its drift over the run decide it.
+/// heights at the run's two ends and its drift over the run decide it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RunOnPlane {
     /// Both ends stand past the band on one side, so all of the run does.
@@ -1154,14 +1154,15 @@ impl Answer for RunOnPlane {
 
 /// **A line against a plane** over the span: one question
 /// (`EdgeFacePose::AxisOffset`), whether the run lies along the plane,
-/// asked through the reader door ([`RunOnPlane`]). The offset is affine
-/// along the line, so its two ends' bound it all along the run, and they
-/// are read first: a run clear of the plane, or within the band of it, is
+/// asked through the reader door ([`RunOnPlane`]). The line's height over
+/// the plane ([`crate::within_band::line_height`]) is affine along it, so
+/// its two ends' bound it all along the run, and they are read first: a run clear of the plane, or within the band of it, is
 /// answered whichever way it drifts. The drift `|d·n̂|·run`
 /// ([`axis_drift`]) is asked only of a run that its ends do not settle, and
 /// past the band the line has its one root.
 ///
-/// Each end's offset is the one that [`super::cross()`] reads the end at.
+/// Each end's height is the one that [`super::cross()`] reads the end at
+/// ([`super::carrier_distance::end_reading`]).
 ///
 /// # Errors
 ///
@@ -1179,11 +1180,12 @@ fn plane_line<T: ScalarLanes>(
     }
     let (t0, t1) = span.params();
     let lead = line.dir.get().dot(normal);
-    let offset = |t: T| geom::plane_offset(origin, normal, line.origin + line.dir.get() * t);
+    let from_plane = [line.origin - origin, line.dir.get(), normal];
+    let height = |t: T| crate::within_band::line_height(from_plane, t);
     let run = (t1 - t0).abs();
     let ends = || -> Result<Option<RunOnPlane>, Indeterminate> {
         let side = |t: T| {
-            decide(EdgeFacePose::AxisOffset, Margin::of(offset(t)), band)
+            decide(EdgeFacePose::AxisOffset, Margin::of(height(t)), band)
                 .map_err(Escalation::erased)
         };
         Ok(match (side(t0)?, side(t1)?) {
@@ -1222,7 +1224,7 @@ fn plane_line<T: ScalarLanes>(
             RunOnPlane::Turned => {
                 let mid = geom::mid_param(t0, t1);
                 Ok(Pose::Isolated(Form(Formed::PlaneLine {
-                    root: mid - offset(mid) / lead,
+                    root: mid - height(mid) / lead,
                 })))
             }
         },

@@ -1084,6 +1084,32 @@ fn a_line_with_an_end_in_the_gap_is_refused_at_that_end() {
     }
 }
 
+/// **A line that ends on a plane far from the world's origin meets it at
+/// that end**: a metre along `x`, falling the band's escalation and a little
+/// more onto a plane `700` m up. Its root is the end to its chord, and not a
+/// point beside it that a run joins to the end. Red where the line's height
+/// is read off a point formed first, which rounds at the size of its
+/// coordinates and moves so shallow a root by microns.
+#[test]
+fn a_line_ending_on_a_plane_far_out_meets_it_at_that_end() {
+    let up = 700.0;
+    for fall in [1.03, 1.7, 19.0].map(|k| k * band().escalate()) {
+        let start = Point3::new(0.0, 0.0, up + fall);
+        let along = Point3::new(1.0, 0.0, up) - start;
+        let carrier = Curve3::line(start, geom_core::UnitVec3::squared(along));
+        let span = Span::new(&carrier, (0.0, along.norm()));
+        let got = cross(&span, &plane(up), band());
+        let ends = |found: &Crossings<f64>| {
+            let at = |m: &super::Meeting<f64>| matches!(m.on_span, super::OnSpan::End(_));
+            found.meetings.len() == 1 && found.meetings.iter().all(at)
+        };
+        assert!(
+            matches!(&got, Ok(found) if ends(found)),
+            "{fall:e}: {got:?}"
+        );
+    }
+}
+
 /// **A box of lines and its member's poses say alike whether the line lies on
 /// the plane, and record alike**, where neither leaves anything open: drawn
 /// end heights zero, about either edge of the band, or past it, each end a

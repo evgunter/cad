@@ -482,14 +482,22 @@ impl<T: Decide> ConvexLine<T> {
 /// **The carrier's point at `t` read by its distance from the surface**:
 /// on within the band's zero, off past it, uncertified in its gap, and
 /// [`RunReading::Unread`] on a surface with no distance here (a cone, a
-/// spline).
+/// spline). A line's height over a plane is read off its stored terms, as
+/// its pose reads it ([`crate::within_band::line_height`]).
 pub(super) fn end_reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     t: T,
     band: Band,
 ) -> RunReading {
-    distance(surface, carrier.eval(t)).map_or(RunReading::Unread, |(dist, ..)| end_at(dist, band))
+    let dist = match (surface, carrier) {
+        (geom::Surface::Plane { frame }, geom::Curve3::Line(line)) => {
+            let from_plane = [line.origin - frame.origin(), line.dir.get(), frame.axis()];
+            Some(crate::within_band::line_height(from_plane, t))
+        }
+        _ => distance(surface, carrier.eval(t)).map(|(dist, ..)| dist),
+    };
+    dist.map_or(RunReading::Unread, |dist| end_at(dist, band))
 }
 
 /// [`end_reading`] of a point at distance `dist` from the surface.
