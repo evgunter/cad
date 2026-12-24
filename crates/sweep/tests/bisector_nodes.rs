@@ -1175,12 +1175,13 @@ fn lune(delta: f64) -> f64 {
 
 /// Whether two faces shown to part by `least` part by no more than that
 /// lune's width, to the rounding it is read with: the width is the
-/// difference of two lengths of about the rod's radius, 1, and is held to
-/// one step of that size. A lune twice as wide is past it while the lune is
-/// wider than the step (`δ` past `2e-8`, so at ε 1e-9 and above, and not at
-/// 1e-12, where the width is under any rounding).
+/// difference of two lengths, each off points up to 4 from the origin
+/// where a body is re-posed, and one step of a number that size is
+/// `2·EPSILON`. A lune twice as wide is past the two steps while the lune is
+/// wider than they are (`δ` past `4.3e-8`, so at ε 1e-9 and above, and not
+/// at 1e-12, where the width is under any rounding).
 fn within_the_lune(least: f64, delta: f64) -> bool {
-    least <= lune(delta) * (1.0 + 1e-6) + f64::EPSILON
+    least <= lune(delta) * (1.0 + 1e-6) + 4.0 * f64::EPSILON
 }
 
 /// The slack does not take a wider lune for this one, at the row's offset
