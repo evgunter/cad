@@ -19,7 +19,7 @@ use num_traits::{Signed, ToPrimitive, Zero};
 type Question = ([f64; 3], [f64; 3], [f64; 3], [f64; 3], f64);
 
 /// `x` as the integer `X` with `x = X · 2^-1074`.
-fn big(x: f64) -> BigInt {
+pub fn big(x: f64) -> BigInt {
     if x == 0.0 {
         return BigInt::zero();
     }
@@ -49,7 +49,7 @@ fn ldexp(mut x: f64, mut k: i64) -> f64 {
 }
 
 /// `n / d · 2^shift` to within an ulp (`d > 0`).
-fn ratio(n: &BigInt, d: &BigInt, shift: i64) -> f64 {
+pub fn ratio(n: &BigInt, d: &BigInt, shift: i64) -> f64 {
     if n.is_zero() {
         return 0.0;
     }
