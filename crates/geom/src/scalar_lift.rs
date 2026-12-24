@@ -538,7 +538,7 @@ mod tests {
         let knots = geom_core::KnotVector::clamped(knots, 7).unwrap();
         let clamped = crate::NurbsCurve3::new(knots, points.clone(), vec![1.0; 8]).unwrap();
         let on = (0..8).map(f64::from).collect();
-        let lap = crate::PeriodicNurbs3::new(on, points, 8.0).unwrap();
+        let lap = crate::PeriodicNurbs3::new(3, on, points, 8.0).unwrap();
         let at = |p: Point3<Interval>| Point3::new(x(p.x.ends().unwrap().lo()), p.y, p.z);
         [
             Curve3::Nurbs(Arc::new(

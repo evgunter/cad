@@ -10147,6 +10147,7 @@ mod tests {
         let (p0, p1) = (Point3::origin(), Point3::new(1.0, 0.0, 0.0));
         let quarter = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
         let loop_ = geom::PeriodicNurbs3::new(
+            3,
             vec![0.0, 0.25, 0.5, 0.75],
             quarter.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
             1.0,
