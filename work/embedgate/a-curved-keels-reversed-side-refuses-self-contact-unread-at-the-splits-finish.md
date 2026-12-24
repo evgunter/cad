@@ -28,3 +28,11 @@ The refusal kinds involved (`EmbeddingUncertified`, `SelfContactUnread`, `Bounda
 Read whether the two edges along one curve are the keel's recorded
 contact. If they are, this is that row's tie and the test attaches there.
 If not, re-pin the test at the refusal it now reaches.
+
+## Answer (2026-12-23, `embedgate/arcs-tied-end-to-end`)
+
+The two edges are the keel's recorded lips, two arcs end to end on one
+circle. That is
+`the-gate-has-no-tie-reading-for-two-edges-along-one-curve-inside-a-solid`,
+and with it built the split finishes and the row reaches the refusal at its
+wedges that it expects.

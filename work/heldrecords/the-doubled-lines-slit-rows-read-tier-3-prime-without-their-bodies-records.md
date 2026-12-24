@@ -33,7 +33,7 @@ a local patch, not committed), three rows of
   (`wedges_refuse`, `:469`) and
   `the_slit_body_reverted_and_recorded_refuses_its_wedges_at_the_gate`
   (`:702`): `slit_reverted` grafts the slit body through
-  `topo::test_support::grafted_reverted_unrefused`, which takes a `Body`
+  `topo::test_support::grafted_unrefused`, which takes a `Body`
   and drops its records, and each row first reads tier 3′ with none,
   expecting the wedges' overlap alone.
 
