@@ -42885,7 +42885,7 @@ mod presentation_rows {
     /// one graph. Where the line reaches it from `(2, 0)`, along `u`, it
     /// is no run with the arc over `v` and is graphed over `u` in no
     /// cell, and the corner is read by none
-    /// ([`a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck`]).
+    /// ([`a_reflex_corner_of_a_curved_shared_edge_is_read_over_a_turned_axis_alone`]).
     /// Red if a reflex corner is read through by the circle continued.
     #[test]
     fn a_reflex_corner_whose_line_runs_on_across_the_columns_is_one_run() {
