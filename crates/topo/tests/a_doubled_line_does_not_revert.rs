@@ -387,13 +387,10 @@ fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
         tol,
     );
     let refusal = subtract(&a, &tool(4.0 * tol.eps()), tol).err();
-    let Some(
-        refusal @ BooleanError::Escalated {
-            decision: topo::BooleanDecision::LineEdges,
-            diag,
-        },
-    ) = refusal
-    else {
+    let Some(refusal) = refusal else {
+        panic!("built, not the line's escalation");
+    };
+    let Some((topo::BooleanDecision::LineEdges, diag)) = refusal.escalated() else {
         panic!("{refusal:?}, not the line's escalation");
     };
     assert_eq!(
@@ -434,11 +431,8 @@ fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
     let refusal = subtract(&around, &tool(4.0 * tol.eps()), tol).err();
     assert!(
         matches!(
-            refusal,
-            Some(BooleanError::Escalated {
-                decision: topo::BooleanDecision::LineEdges,
-                ..
-            })
+            refusal.as_ref().and_then(BooleanError::escalated),
+            Some((topo::BooleanDecision::LineEdges, _))
         ),
         "the box round them: {refusal:?}, not the cavity line's escalation"
     );
@@ -473,10 +467,8 @@ fn a_minted_edges_in_band_gap_is_the_operands_own() {
         tol,
     );
     let refusal = subtract(&a, &tool, tol).err();
-    let Some(BooleanError::Escalated {
-        decision: topo::BooleanDecision::Containment { .. },
-        diag,
-    }) = refusal
+    let Some((topo::BooleanDecision::Containment { .. }, diag)) =
+        refusal.as_ref().and_then(BooleanError::escalated)
     else {
         panic!("{refusal:?}, not the containment's escalation");
     };
@@ -1011,7 +1003,9 @@ fn sliver_corner(arm: f64, deg: f64) -> Result<topo::Bar, topo::NotFinished> {
 ///   within the band, a lamina's wedge, and the edge is no intersection of
 ///   its faces.
 /// - **In band** (15 ε at 30°, 7.5 ε; 30 ε at 15°, 7.8 ε; 100 ε at 4°,
-///   7.0 ε): neither a corner nor smooth.
+///   7.0 ε): neither a corner nor smooth. Each cap's boundary runs on
+///   from the short side's far end, which stands in band of the long side,
+///   so tier 3 also refuses each cap `LoopSelfMeetingUndecided`.
 ///
 /// Red where the wedge is read over the edge's length, or over the wider
 /// wall: every pose is then a definite corner.
@@ -1038,7 +1032,17 @@ fn a_sliver_corner_refuses_at_its_wall_edges_wedge() {
                     check: topo::WedgeCheck::Dihedral,
                     ..
                 }
-            )),
+            )) && got
+                .iter()
+                .filter(|f| matches!(
+                    f,
+                    ValidationError::LoopSelfMeetingUndecided {
+                        why: topo::SelfMeetingUnread::Escalated(_),
+                        ..
+                    }
+                ))
+                .count()
+                == 2,
             "in band: arm {arm} ε at {deg}°: {got:?}"
         );
     }

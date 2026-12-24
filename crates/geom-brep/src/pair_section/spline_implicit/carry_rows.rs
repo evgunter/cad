@@ -233,12 +233,14 @@ fn a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres() {
                 .as_ref()
                 .expect("the reading's certificate is carried");
             assert!(
-                comp.pad.is_finite() && comp.pad > 0.0 && comp.pad >= cert.hull_sup,
+                comp.pad.is_finite()
+                    && comp.pad > 0.0
+                    && comp.pad >= cert.limbs().unwrap().hull_sup,
                 "s = {s}, {what}: the pad {} holds the limb-2 bound {}",
                 comp.pad,
-                cert.hull_sup
+                cert.limbs().unwrap().hull_sup
             );
-            let crate::ssi::SsiTube::Chart { rung, .. } = cert.tube else {
+            let crate::ssi::SsiTube::Chart { rung, .. } = cert.limbs().unwrap().tube else {
                 panic!("s = {s}, {what}: a chart tube certifies the arc");
             };
             assert!(
@@ -488,8 +490,10 @@ fn two_arcs_a_ninth_of_a_rung_apart_on_a_quickening_wall_are_carried() {
         };
         let gap = (a.witness - b.witness).norm();
         for c in [a, b] {
-            let Some(crate::ssi::SsiTube::Chart { rung, .. }) =
-                c.certificate.as_ref().map(|cert| cert.tube)
+            let Some(crate::ssi::SsiTube::Chart { rung, .. }) = c
+                .certificate
+                .as_ref()
+                .map(|cert| cert.limbs().unwrap().tube)
             else {
                 panic!("s = {s}: a chart tube certifies the arc");
             };

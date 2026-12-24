@@ -1179,29 +1179,44 @@ fn lune(delta: f64) -> f64 {
 /// band; or an edge of it whose two faces are shown to part by no more
 /// than that width ([`lune`]), so that check 4 reads no crease there and
 /// check 2 no crossing.
+///
+/// The parting is read to one rounding step at the rod's radius, a metre.
+/// At ε 1e-9 that is far under the lune; at ε 1e-12, where the lune is
+/// `4.5e-20` wide, it is far over, and this cannot tell a lune from one twice
+/// as wide.
 fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, delta: f64, zero: bool) -> bool {
+    use topo::{TieGap, TieRefused, ValidationError};
     // The least the faces are shown to part by, off the finding's margin.
     let within = |margin: geom_core::MarginDiag| {
         use geom_core::ErrorTextReading::{Enclosure, Value};
         match margin.diagnostic_f64_for_error_text() {
-            Value(least) | Enclosure { lo: least, .. } => least <= lune(delta) * (1.0 + 1e-6),
+            Value(least) | Enclosure { lo: least, .. } => least <= lune(delta) + f64::EPSILON,
             geom_core::ErrorTextReading::Invalid => false,
         }
     };
     let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
         return false;
     };
-    !findings.as_slice().is_empty()
+    let pair = |a: topo::EdgeKey, b: topo::EdgeKey| (a.min(b), a.max(b));
+    let tied: Vec<_> = findings
+        .as_slice()
+        .iter()
+        .filter_map(|f| match f {
+            ValidationError::TiedVertexUnread {
+                cause: TieRefused::Narrow(gap),
+                edges: [a, b],
+                ..
+            } if matches!(gap, TieGap::Zero) == zero => Some(pair(*a, *b)),
+            _ => None,
+        })
+        .collect();
+    !tied.is_empty()
         && findings.as_slice().iter().all(|f| match f {
-            topo::ValidationError::TiedVertexUnread { cause, .. } => {
-                if zero {
-                    *cause == topo::TieRefused::Narrow(topo::TieGap::Zero)
-                } else {
-                    matches!(cause, topo::TieRefused::Narrow(topo::TieGap::InBand(_)))
-                }
+            ValidationError::TiedVertexUnread { cause, .. } => {
+                matches!(cause, TieRefused::Narrow(gap) if matches!(gap, TieGap::Zero) == zero)
             }
-            topo::ValidationError::SliverDihedral { cause, .. }
-            | topo::ValidationError::EdgeCertification {
+            ValidationError::SliverDihedral { cause, .. }
+            | ValidationError::EdgeCertification {
                 error:
                     geom_brep::CertifyError::Escalated {
                         check: geom_brep::CertCheck::Transversality,
@@ -1210,7 +1225,7 @@ fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, delta: f64, zero: 
                     },
                 ..
             } => within(cause.margin),
-            topo::ValidationError::EdgeCertification {
+            ValidationError::EdgeCertification {
                 error:
                     geom_brep::CertifyError::NotTransverse {
                         verdict: geom_brep::recourse::Refused::Zero(read),
@@ -1218,6 +1233,10 @@ fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, delta: f64, zero: 
                     },
                 ..
             } => within(read.margin),
+            ValidationError::LoopSelfMeetingUndecided {
+                parts: [topo::Cell::Edge(a), topo::Cell::Edge(b)],
+                ..
+            } => tied.contains(&pair(*a, *b)),
             _ => false,
         })
 }
@@ -1265,7 +1284,7 @@ fn chord_arm_refused(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool
                 ..
             },
             ..
-        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.key())
+        }) if cause.predicate == Some(geom_brep::WedgeRead::ArmWedge.erased())
     )
 }
 

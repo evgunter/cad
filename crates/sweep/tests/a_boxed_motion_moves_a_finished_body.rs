@@ -85,7 +85,12 @@ fn a_boxed_translation_and_a_boxed_turn_move_a_finished_cylinder() {
     ))
     .unwrap();
     let band = geom_core::Band::linear(tol()).unwrap();
-    let axis = UnitVec3::new(Vec3::new(iv(1.0), iv(0.0), iv(0.0)), "a boxed turn", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let turn = RigidMotion::rotation(axis, Interval::from_bounds(0.3, 0.31)).unwrap();
     for (what, motion) in [("the boxed translation", shift), ("the boxed turn", turn)] {
         let moved = source
@@ -125,7 +130,12 @@ fn a_boxed_translation_and_a_boxed_turn_move_a_finished_cylinder() {
 fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
     let source = cylinder();
     let band = geom_core::Band::linear(tol()).unwrap();
-    let axis = UnitVec3::new(Vec3::new(iv(1.0), iv(0.0), iv(0.0)), "a boxed turn", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let turn = RigidMotion::rotation(axis, Interval::from_bounds(0.3, 0.31)).unwrap();
     let half = 0.25;
     let shift = RigidMotion::translation(Vec3::new(
@@ -145,7 +155,7 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
             "{what}: the refusal names its findings"
         );
         for finding in findings {
-            let text = finding.to_string();
+            let text = finding.render(geom_brep::recourse::Reading::AtRest);
             assert!(
                 !text.contains("report it"),
                 "{what}: an undecided reading reads as a kernel defect: {text}"
@@ -167,9 +177,10 @@ fn a_later_finish_of_a_boxed_move_reports_only_undecided_findings() {
                      clearly smooth",
                 ),
                 topo::ValidationError::PlanarFaceEscalated { .. }
-                | topo::ValidationError::PlanarBoundaryEscalated { .. } => {
-                    text.ends_with("is undecided")
-                }
+                | topo::ValidationError::PlanarBoundaryEscalated { .. } => text.ends_with(
+                    "is undecided. Recourse: move the geometry so the boundary lies clearly \
+                         on the face it bounds at this tolerance",
+                ),
                 _ => text.ends_with(geom_brep::recourse::BOX_SCALAR_RECOURSE),
             };
             assert!(

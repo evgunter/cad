@@ -2,10 +2,11 @@
 id: a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3
 kind: issue
 title: A spanning face's run is raised by the question and not kept by tier 3
-status: open
+status: parked
 opened: 2026-11-30
 priority: P2
 cost: M
+blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
 ---
 
 
@@ -65,3 +66,7 @@ faces that rule does not know: a rim on a torus or a spiric, one whose edges
 border several surfaces. And `Tier3Facts::edge_run` still keeps the stations'
 value for every face. It could take the rule's raise as it stands; that
 moves what the question is handed, and is not done here.
+
+## Parked (2026-12-24, tracker clean-up)
+
+On `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`: it takes out the kept runs and the raise that this row would move. Read this row again when that lands, and close it if nothing is left of it.

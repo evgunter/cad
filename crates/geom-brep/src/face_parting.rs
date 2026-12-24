@@ -200,6 +200,12 @@ impl<T: Decide> AcrossBend<T> {
 /// `(sin θ − ½·min(x, sin θ)) / max(x, sin θ)`, the same value with the
 /// sine read twice, held to the `[0, 1]` it lies in.
 ///
+/// The divisions are by a sine or a bend whose number is positive, which at
+/// a symbolic scalar one that is identically zero can round to: there the
+/// value is right and its form is `0/0`. So a parting read Zero over this
+/// lever is no proof that it is nothing, and [`at_run`] asks for the one
+/// that is.
+///
 /// `None` where it is not read: where the bend may be nothing there too,
 /// and it is `0/0`; or where `x` is no number, an unbounded bend over no
 /// run or no bend over an unbounded run, which a least or a greatest
@@ -209,6 +215,13 @@ fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
     let turn = bend * run.length();
     if turn.is_poison() {
         return None;
+    }
+    // Nothing bends: the faces part by the sine over the whole run.
+    if turn
+        .structure_ends()
+        .is_some_and(|ends| ends.pair() == (0.0, 0.0))
+    {
+        return Some(run);
     }
     let kept = if sin.structure_positive() {
         let q = turn / sin;
@@ -239,12 +252,20 @@ pub(crate) fn sine<T: Decide>(n1: Vec3<T>, n2: Vec3<T>) -> T {
     sin.min(one).max((one - cos.powi(2)).max(T::zero()).sqrt())
 }
 
-/// The parting at `run`, decided, with its lever. Where the sine and the
+/// The parting at `run`, decided, with its lever.
+///
+/// **A Zero is stated on the first order wherever that reads Zero too.**
+/// The parting is never past `sin θ·R`, so where that is within the band
+/// the parting is, and `sin θ·R` divides by nothing: where the sine is
+/// identically zero its form says so, however the faces bend
+/// ([`lever_over`]).
+///
+/// Where the sine and the
 /// bend may both be zero none is proven; its lever is the run's where the
 /// first order over the run reads zero too.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the first order where the bend's turning point is 0/0: spliced where it reads zero, superseded where the least parting stands for it"
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the first order beside a Zero, and where the bend's turning point is 0/0: spliced where it reads zero, superseded where the parting's own reading stands"
 )]
 fn at_run<T: Decide>(
     sin: T,
@@ -260,7 +281,18 @@ fn at_run<T: Decide>(
         ))
     };
     if let Some(lever) = lever_over(sin, bend, run) {
-        return read(lever);
+        let (bent, log) = detached(|| read(lever));
+        splice(log);
+        if !matches!(&bent, Ok((d, _)) if d.sign == Sign::Zero) {
+            return bent;
+        }
+        let (first, log) = detached(|| read(run));
+        if matches!(&first, Ok((d, _)) if d.sign == Sign::Zero) {
+            splice(log);
+            return first;
+        }
+        splice_superseded(log);
+        return bent;
     }
     // Unread, not zero: refused as poison.
     let turn = bend * run.length();
@@ -406,6 +438,48 @@ mod rows {
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// **A sine that is identically zero is stated so, however the faces
+    /// bend.** `sin π` rounds to `1.2e-16`, so nothing here reads a zero
+    /// off a number: over no bend, over one that turns the faces back
+    /// first and over one the run ends before, each identically zero in
+    /// its turn and each not, the parting reads Zero on a margin that a
+    /// symbolic session proves nothing. Red where the margin is the one
+    /// read over the bent run, whose lever divides by the sine or by the
+    /// bend.
+    #[test]
+    fn a_sine_that_is_nothing_is_proved_nothing_at_every_bend() {
+        use geom_core::spline::SpanLocate as _;
+        use geom_core::sym::deferred::{rests_or_why, with_deferred_session};
+        use geom_core::sym::resting::Rests;
+        use geom_core::{Sym, SymBudget, SymRetry, SymRules};
+        type S = Sym<f64>;
+        let budget = SymBudget {
+            max_terms: 512,
+            max_degree: 128,
+        };
+        let one = S::one;
+        let bends: [(&str, fn(S) -> S); 5] = [
+            ("none", |_| S::zero()),
+            ("one", |_| S::one()),
+            ("a slight one", |_| S::from_f64(1e-20)),
+            ("nothing, over the sine", |sin| sin * S::from_f64(1e3)),
+            ("nothing, under the sine", |sin| sin * S::from_f64(1e-3)),
+        ];
+        for (name, bend) in bends {
+            with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), || {
+                let sin = S::pi().sin();
+                assert!(sin.structure_positive(), "the sine rounds up");
+                let (read, _) = at_run(sin, bend(sin), fixture_lever(one()), band()).unwrap();
+                assert_eq!(read.sign, Sign::Zero, "{name}");
+                let on = geom_core::scalar_map::resting_on(
+                    &Point3::new(one(), one(), one()),
+                    read.margin,
+                );
+                assert!(rests_or_why(Rests::of_all(&on)).is_ok(), "{name}");
+            });
+        }
     }
 
     /// `m` at a run and a bend, both exact.
