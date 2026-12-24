@@ -496,7 +496,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             // A straight edge's pose rung against a plane or a cylinder wall:
             // whether it runs along the plane, or along the wall's axis, and at
             // what offset.
-            R::AxisParallel | R::AxisOffset => {
+            R::AxisParallel | R::AxisOffset | R::PlaneRun => {
                 "whether a straight edge of one solid runs along a face of the other, flat or a \
              cylinder wall's axis"
             }

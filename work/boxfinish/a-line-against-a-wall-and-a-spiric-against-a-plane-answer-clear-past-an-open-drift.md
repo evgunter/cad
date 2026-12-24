@@ -11,8 +11,10 @@ refs: [a-line-clear-of-a-plane-is-asked-whether-it-is-parallel-to-it]
 
 
 Siblings of `a-line-clear-of-a-plane-is-asked-whether-it-is-parallel-to-it`,
-in the same file (`crates/geom-brep/src/curve_face/pose.rs`). Read, and not
-reproduced.
+in the same file (`crates/geom-brep/src/curve_face/pose.rs`). The wall's is
+reproduced at the reader (PR 10738's review): a box of lines `0.5` m clear of
+a unit cylinder, tilted by up to `1e-6`, answers `Apart` with its drift open.
+The spiric's is read, and not reproduced. No document shows either yet.
 
 Two more arms ask a drift first, and where it is open answer `Apart` from the
 offset, which bounds the run whichever way it drifts. The open drift stays on

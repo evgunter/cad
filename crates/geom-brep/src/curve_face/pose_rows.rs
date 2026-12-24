@@ -1038,7 +1038,7 @@ fn over_the_floor<T: crate::ScalarLanes, R>(
 fn a_line_clear_of_a_plane_records_that_alone_however_it_leans() {
     fn clear<T: crate::ScalarLanes>(heights: (T, T)) {
         let (got, said, closed) = over_the_floor(heights, |span, floor| cross(span, floor, band()));
-        let row = super::pose::EdgeFacePose::AxisOffset.erased();
+        let row = super::pose::EdgeFacePose::PlaneRun.erased();
         assert!(
             matches!(&got, Ok(found) if matches!(found.pose, Pose::Apart)),
             "{heights:?}: {got:?}"

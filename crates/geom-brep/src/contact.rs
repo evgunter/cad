@@ -4235,8 +4235,9 @@ mod tests {
     /// same ends**, over drawn covers of one or two pieces whose norms vary,
     /// a lone piece over a cone's ruling or over none. Each sine is of one
     /// sign but for a rare coefficient, an end of the edge zero or about the
-    /// band, and the member lies anywhere in the box. Red, at most seeds,
-    /// where a crossing is recorded beside a closing end.
+    /// band, and the member lies anywhere in the box. Two fixed covers go
+    /// first, one closing at an end and one along a ruling. Red where a
+    /// crossing is recorded beside a closing end.
     #[test]
     fn a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms() {
         struct Drawn {
@@ -4304,6 +4305,26 @@ mod tests {
                 )),
                 _ => None,
             }
+        }
+        // One that closes at its start, and one along a cone's ruling, which
+        // closes at its apex: the box and its member both cross.
+        for apex in [None, Some(End::Start)] {
+            let start = if apex.is_some() {
+                (0.9, 1.0)
+            } else {
+                (0.0, 0.0)
+            };
+            let d = Drawn {
+                pieces: vec![vec![start, (0.8, 1.0), (0.9, 1.1)]],
+                apex,
+                norm: [1.0, 0.7],
+                arm: 0.8,
+                reach: 2.0,
+            };
+            let whole = read(&d, |(lo, hi)| Interval::from_bounds(lo, hi));
+            let member = read(&d, |(lo, hi)| 0.5 * (lo + hi));
+            assert!(whole.is_some(), "apex {apex:?}: the box does not cross");
+            assert_eq!(whole, member, "apex {apex:?}");
         }
         let mut rng = test_utils::fuzz::start("contact-box-and-member");
         let (zero, escalate) = (band().zero(), band().escalate());

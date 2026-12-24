@@ -57,9 +57,10 @@ geom_core::decisions! {
         Clearance,
         /// A line is parallel to the face's axis.
         AxisParallel,
-        /// A parallel line's one distance from the face is zero; against a
-        /// plane, a line's run lies along it.
+        /// A parallel line's one distance from the face is zero.
         AxisOffset,
+        /// A line's run lies along the plane.
+        PlaneRun,
         /// The span lies within the stored frame's reach.
         StoredFrameReach,
         /// The span reaches the graze.
@@ -121,6 +122,11 @@ geom_core::decisions! {
 }
 
 /// **How a span sits against a surface** ([`super::pose()`]; module docs).
+///
+/// An [`Apart`](Self::Apart) and an [`Isolated`](Self::Isolated) whose method
+/// finds no root on the span are one answer: which of them a run clear of a
+/// surface gets turns on which reading was decided, and the record does not
+/// say it ([`RunOnPlane`]). No reader may branch on which.
 #[derive(Clone, Copy, Debug)]
 pub enum Pose<T: Real> {
     /// The span lies on the surface over its whole length: a reading of
@@ -559,9 +565,10 @@ pub(super) fn culled<T: Decide>(
 
 /// **The axis-parallel rung's drift** (`EdgeFacePose::AxisParallel`):
 /// how far a line's residual moves over the span, a length. `true` in the
-/// zero band, where the residual reads as one value ([`axis_offset`]);
-/// `false` past the band, where the line is not parallel and the
-/// caller's next rung reads it.
+/// zero band, where the residual reads as one value: a wall's reader goes on
+/// to its offset ([`axis_offset`]). `false` past the band, where the line is
+/// not parallel: a wall's next rung reads it, and against a plane it has its
+/// one root ([`plane_line`]).
 ///
 /// # Errors
 ///
@@ -1125,22 +1132,26 @@ fn plane<T: ScalarLanes>(
 
 /// **How a line's run sits against a plane** ([`plane_line`]), as its
 /// heights at the run's two ends and its drift over the run decide it.
+///
+/// `Clear` and `Turned` say one thing on the record, because every reader
+/// takes them for one: a [`Pose::Apart`] and a [`Pose::Isolated`] with no
+/// root on the span are one answer ([`Pose`]). A box with an end in the
+/// band's gap is `Turned` where a member of it is `Clear`. Where the root is
+/// on the span or an end is open, [`super::cross()`] says so itself: from
+/// `Isolated` it records what it reads of the root and the ends, and from
+/// `Apart` it records nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RunOnPlane {
     /// Both ends stand past the band on one side, so all of the run does.
     Clear,
     /// Both ends lie within the band's zero, so all of the run does.
     Along,
-    /// Neither, and the run drifts past the band: it has one root.
+    /// Neither, and the run drifts past the band: the line has one root, on
+    /// the run or off it.
     Turned,
 }
 
 impl Answer for RunOnPlane {
-    /// Whether the run lies along the plane, and no more. A run that
-    /// stands clear of the plane and one whose root lies off it are one
-    /// answer to a reader, and a box with an end in the band's gap reads
-    /// the second of a member that reads the first. Where the difference
-    /// matters, to the crossings, [`super::cross()`] reads the ends itself.
     fn says(self) -> Says {
         Says {
             sign: match self {
@@ -1153,16 +1164,19 @@ impl Answer for RunOnPlane {
 }
 
 /// **A line against a plane** over the span: one question
-/// (`EdgeFacePose::AxisOffset`), whether the run lies along the plane,
-/// asked through the reader door ([`RunOnPlane`]). The line's height over
-/// the plane ([`crate::within_band::line_height`]) is affine along it, so
-/// its two ends' bound it all along the run, and they are read first: a run clear of the plane, or within the band of it, is
-/// answered whichever way it drifts. The drift `|d·n̂|·run`
-/// ([`axis_drift`]) is asked only of a run that its ends do not settle, and
-/// past the band the line has its one root.
+/// (`EdgeFacePose::PlaneRun`), whether the run lies along the plane, asked
+/// through the reader door ([`RunOnPlane`]). The line's height over the plane
+/// ([`crate::within_band::line_height`]) is affine along it, so its two ends'
+/// heights bound it all along the run, and they are read first: a run clear
+/// of the plane, or within the band of it, is answered whichever way it
+/// drifts. The drift `|d·n̂|·run` ([`axis_drift`]) is asked only of a run that
+/// its ends do not settle, and past the band the line has its one root.
 ///
-/// Each end's height is the one that [`super::cross()`] reads the end at
-/// ([`super::carrier_distance::end_reading`]).
+/// Each end is read as [`super::cross()`] reads it
+/// ([`super::carrier_distance::end_reading`]): the same height, under the
+/// same name. A run along the plane is read again by the within-band reader
+/// ([`on_surface`]), the one reader of `Lies`, whose heights are certified at
+/// a scalar whose own are rounded.
 ///
 /// # Errors
 ///
@@ -1173,21 +1187,15 @@ fn plane_line<T: ScalarLanes>(
     (surface, (origin, normal)): (&geom::Surface<T>, (Point3<T>, geom_core::Vec3<T>)),
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
+    use super::carrier_distance::EndRunRead;
     use geom_core::k_stats::{Ended, Unanswered, read_in_turn_with};
-    enum Attempt {
-        Ends,
-        Drift,
-    }
     let (t0, t1) = span.params();
     let lead = line.dir.get().dot(normal);
     let from_plane = [line.origin - origin, line.dir.get(), normal];
     let height = |t: T| crate::within_band::line_height(from_plane, t);
-    let run = (t1 - t0).abs();
-    let ends = || -> Result<Option<RunOnPlane>, Indeterminate> {
-        let side = |t: T| {
-            decide(EdgeFacePose::AxisOffset, Margin::of(height(t)), band)
-                .map_err(Escalation::erased)
-        };
+    let ends = || {
+        let side =
+            |t: T| decide(EndRunRead::At, Margin::of(height(t)), band).map_err(Escalation::erased);
         Ok(match (side(t0)?, side(t1)?) {
             (Sign::Positive, Sign::Positive) | (Sign::Negative, Sign::Negative) => {
                 Some(RunOnPlane::Clear)
@@ -1197,26 +1205,19 @@ fn plane_line<T: ScalarLanes>(
         })
     };
     let drift = || {
+        let run = (t1 - t0).abs();
         let drift = Margin::metered(run, geom_core::InfSpeed::new(lead.abs()));
         axis_drift(drift, band).map(|parallel| (!parallel).then_some(RunOnPlane::Turned))
     };
-    let read = read_in_turn_with(
-        EdgeFacePose::AxisOffset,
-        [Attempt::Ends, Attempt::Drift],
-        |attempt, _| {
-            let ended = |ending| Err(Ended { ending, report: () });
-            Ok::<_, core::convert::Infallible>(
-                match match attempt {
-                    Attempt::Ends => ends(),
-                    Attempt::Drift => drift(),
-                } {
-                    Ok(Some(answer)) => Ok(Answered::<_, ()>::bare(answer)),
-                    Ok(None) => ended(AttemptEnd::Unread),
-                    Err(open) => ended(open.into()),
-                },
-            )
-        },
-    );
+    let attempts: [&dyn Fn() -> Result<Option<RunOnPlane>, Indeterminate>; 2] = [&ends, &drift];
+    let read = read_in_turn_with(EdgeFacePose::PlaneRun, attempts, |attempt, _| {
+        let ending = match attempt() {
+            Ok(Some(answer)) => return Ok(Ok(Answered::<_, ()>::bare(answer))),
+            Ok(None) => AttemptEnd::Unread,
+            Err(open) => open.into(),
+        };
+        Ok::<_, core::convert::Infallible>(Err(Ended { ending, report: () }))
+    });
     match read {
         Ok(Ok(Answered { answer, .. })) => match answer {
             RunOnPlane::Clear => Ok(Pose::Apart),

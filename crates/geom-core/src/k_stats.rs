@@ -1413,7 +1413,9 @@ pub struct Says {
 ///
 /// The implementor owes three things the door cannot check:
 /// - [`Self::says`] tells any two values apart. A distinction it leaves
-///   out is a choice off the record, on which two runs can part unseen.
+///   out is a choice off the record, on which two runs can part unseen. Two
+///   values may say one thing only where every reader takes them for one,
+///   and the type's doc says so.
 /// - Two answers that are a change of the thing read differ by the sign
 ///   under one name, so the change reads as a turn. Names that come and
 ///   go between two answers read as a parting.
