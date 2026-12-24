@@ -5681,6 +5681,45 @@ mod partial_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod passes_beside_rows {
+    use super::*;
+    use crate::FinishedBody as _;
+
+    /// **A ray in a disc's plane passes beside it only off the disc**,
+    /// wherever the disc stands: a drum's top cap, a unit disc about
+    /// `(-4, 0, 1)` whose rim's one vertex is `(-5, 0, 1)`, and rays along
+    /// `y` in its plane. At `x = -3.5` the ray crosses the disc past its
+    /// vertex, so the rim's arc alone says so; at `-2.5` and `-5.5` it
+    /// passes beside.
+    ///
+    /// Red where the rim's range is read from the world's origin and not
+    /// from the ray: the arc then stands to one side of every ray, and the
+    /// one across the disc is told it passes.
+    #[test]
+    fn a_ray_across_a_disc_past_its_vertex_does_not_pass_beside_it() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let drum: Body<f64> = crate::test_support_fixtures::seamless_drum(1.0, 1.0, tol);
+        let drum = crate::test_support::finished("the drum", drum, tol);
+        let across = crate::Reflection::across(Point3::new(-2.0, 0.0, 0.0), Vec3::unit_x(), tol)
+            .expect("a mirror");
+        let body = drum.mirrored(&across, tol).expect("the drum mirrored");
+        let cap = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let along = geom_core::UnitVec3::exact_y();
+        for (x, beside) in [(-3.5, false), (-2.5, true), (-5.5, true)] {
+            let ray = geom::Ray::starting(Point3::new(x, -5.0, 1.0), along, 0.0);
+            let read = ray_passes_beside(&body, cap, &ray, Vec3::unit_z(), band, SCHEDULE_ROWS);
+            assert!(
+                matches!(read, Ok(read) if read == beside),
+                "the ray at x = {x} passes beside the disc: {:?}, not {beside}",
+                read.ok()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod per_solid_entry_tests {
     //! The per-solid entry against its whole-body twin, and a key
     //! shared across the selection boundary written by an in-crate hand.

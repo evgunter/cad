@@ -5,6 +5,7 @@ title: How far a region runs from a point is read from the world's origin and th
 status: closed
 opened: 2026-12-24
 closed: 2026-12-24
+pr: 10538
 priority: P1
 cost: M
 branch: embed/a-covers-range-is-read-from-a-point
