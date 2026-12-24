@@ -1,12 +1,12 @@
 ---
 id: curved-demo-joins-build
 kind: issue
-title: The curved demo joins build: klein wall 3, tracked at the stop it reaches today
+title: The curved demo joins build: klein walls 3 and 4, each tracked at the stop it reaches today
 status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12]
+blocked_on: [the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart]
 ---
 
 
@@ -38,7 +38,8 @@ the same change.
 
 | join | pin | stops today at | then, as far as is known |
 |---|---|---|---|
-| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | at ε 1e-6 and 1e-9 past the join and the descriptions, at the interior-loop guard: `CurvedPairUnsupported { site: InteriorLoopGuard, face: 4v1 Cylinder, other_face: 3v3 Nurbs }`, the whole section of the neck's cylinder and a spline wall whose side touches it past the neck's end, `sectarms/a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section`; at 1e-12 describing a quarter of the neck's inner rim, `EdgeUndescribed { edge: 59v3, TubeNotOneArc }`, `sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12` (measured 2026-12-23 on `sectarms/nurbs-cone-arm-3`). Its stop before, that edge's straddling transversality tube at every ε, is taken by that branch's node end on a chart's corner | not known |
+| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `join_pinned` | past the join, the descriptions and the result gate, at the interior-loop guard: `CurvedPairUnsupported { op: Union, site: InteriorLoopGuard, A 13v1 Torus, B 3v3 Torus }` at ε 1e-6, 1e-9 and 1e-12 (measured 2026-12-23 on main `729fe2165e` with the loop on `path_sweep`), `sectarms/the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart` | nothing at 1e-6 and 1e-9: with that pair's refusal skipped in a probe it builds, meshes and measures 2.71488624761 ± 3.3e-10 m³. Not run at 1e-12 |
+| **klein wall 4**: bulb ∖ loop, the self-intersection cut | `demos/tour/src/klein.rs` `join_pinned` | the same, with `op: Subtract` | nothing at 1e-6 and 1e-9, likewise: two solids, 2.12270998354 ± 3.3e-10 m³. Not run at 1e-12 |
 
 Not joins, so not on this row: the tour's other walls are other verbs
 (lily 3 and 4, an oblique extrude and a non-uniform scale), meshes
@@ -125,3 +126,5 @@ Teapot wall 2 (the handle's torus ∪ the vessel) builds, validates and meshes a
 **2026-12-23, the trim-piece test is retired (PR 9889).** At ε 1e-6, release, on the branch at `e30e37f0219`: teapot walls 3 and 4 build and their probes pass (181 s and 149 s), and lily wall 8 builds, meshes and measures 0.0579238 ± 6.4e-7 m³. Teapot wall 3 also builds at the default ε and at 1e-12. The teapot's rows are therefore deleted, as this page's rule says; `teapot::wall3_probe` and `teapot::wall_probes` hold them. Lily wall 8 still stops at 1e-12 on the trimmed lane's span limit, so its row stays. Two stops are left: the cone partner of the NURBS × implicit arm, and the span limit.
 
 **2026-12-23, lily wall 8 builds at every ε (`sectarms/first-reading-unbudgeted`).** Its last stop, the trimmed lane's span limit at 1e-12, is gone (`sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots`), so its table row and its `walls::CURVED_JOIN_STOPS` entry are deleted. `lily::wall8_measures` holds the union's volume to its mesh's at every ε, and at 1e-6 and 1e-12 to the 1e-9 certificate: it reads 0.0579238 ± 6.4e-7 m³ at 1e-6, ± 1.7e-6 at 1e-9 and at 1e-12.
+
+**2026-12-23, the klein scene's loop is exact (`sectarms/klein-loop-exact`).** It was a fit through 13 stations (`sweep_body`), and is now `path_sweep` along its two arcs, so its walls are tori. Walls 3 and 4 no longer meet a spline wall: both stop on one torus pair, `sectarms/the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart`. The rows `sectarms/a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description` and `splice/the-interior-loop-guard-has-no-spline-by-curved-analytic-arm` leave `blocked_on`. The fitted loop's two joins stay pinned at those rows' stops as a kernel test, `demos/tour/tests/rim_tangent_loft.rs`. PR 10021 landed first and moved the first of those stops: the fitted loop's union is held at `sectarms/a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section`, and at 1e-12 at `sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12`. Neither is in `blocked_on`, since no demo join meets them.

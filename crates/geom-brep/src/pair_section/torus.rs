@@ -417,7 +417,7 @@ pub enum TorusGap<T: Real> {
     /// and the one point they touch at, where a closed form reads one.
     Tangent {
         /// The deciding row.
-        row: &'static str,
+        row: geom_core::Predicate,
         /// Its `Zero` margin.
         margin: MarginDiag,
         /// The point of touch, where the pose's closed form reads one: a
@@ -475,7 +475,7 @@ impl SectionError {
     /// the band's gap, which stands as an escalation ([`Self::refusal`]).
     /// The carriers cross there all the same, so it is no tangency.
     #[must_use]
-    pub fn crossing_side_undecided(&self) -> Option<&'static str> {
+    pub fn crossing_side_undecided(&self) -> Option<geom_core::Predicate> {
         use super::RulingRead as R;
         use super::torus_arms::TorusArmRead as A;
         let Self::Escalated(diag) = self else {
@@ -674,15 +674,12 @@ impl<T: Decide> SphereTorusPose<T> {
                 let cut = (d + ring.r() - radius.get()).min(radius.get() - (d - ring.r()).abs());
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 let tube = decide_across_reported(
-                    [
-                        TorusPairRead::SphereTube.key(),
-                        TorusPairRead::SphereTubeFloor.key(),
-                    ],
+                    [TorusPairRead::SphereTube, TorusPairRead::SphereTubeFloor],
                     cut,
                     s + rounding_charge(ring.size() + radius.get() + d),
                     band,
                 )
-                .map_err(undecided_gap)?;
+                .map_err(|e| undecided_gap(e.erased()))?;
                 (
                     StStance::Coaxial {
                         coaxial: coaxial.margin,
@@ -973,15 +970,12 @@ impl<T: Decide> CylinderTorusPose<T> {
                 match axis_pose(ring_axis, cylinder_axis, |_| T::zero(), ring.ball(), band) {
                     AxisPose::Coaxial { slack, margin } => {
                         let wall = decide_across_reported(
-                            [
-                                TorusPairRead::CoaxialWall.key(),
-                                TorusPairRead::CoaxialWallFloor.key(),
-                            ],
+                            [TorusPairRead::CoaxialWall, TorusPairRead::CoaxialWallFloor],
                             ring.r() - (radius.get() - ring.big_r()).abs(),
                             slack,
                             band,
                         )
-                        .map_err(undecided_gap)?;
+                        .map_err(|e| undecided_gap(e.erased()))?;
                         (
                             CtStance::Coaxial {
                                 coaxial: margin,
@@ -1456,12 +1450,12 @@ mod unordered_rows {
         assert_eq!(read(1.0), Ok(true), "a side decided positive");
         assert_eq!(read(-1.0), Ok(false), "a side decided negative");
         assert!(
-            matches!(read(0.0), Err(SectionError::Unordered { predicate }) if predicate == TorusArmRead::SquareFoldHalf.key()),
+            matches!(read(0.0), Err(SectionError::Unordered { predicate }) if predicate == TorusArmRead::SquareFoldHalf.erased()),
             "a side decided zero is unordered: {:?}",
             read(0.0)
         );
         assert!(
-            matches!(read(5e-9), Err(SectionError::Escalated(diag)) if diag.predicate == Some(TorusArmRead::SquareFoldHalf.key())),
+            matches!(read(5e-9), Err(SectionError::Escalated(diag)) if diag.predicate == Some(TorusArmRead::SquareFoldHalf.erased())),
             "a side in band escalates on its margin: {:?}",
             read(5e-9)
         );
@@ -1483,7 +1477,7 @@ mod unordered_rows {
             for margin in [5e-9, -5e-9] {
                 assert_eq!(
                     named(predicate, margin),
-                    Some(predicate.key()),
+                    Some(predicate.erased()),
                     "{margin:e}"
                 );
             }

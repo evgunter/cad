@@ -79,11 +79,14 @@ whole carriers, that holds at a shared rim the two are tangent along.
 Lily's wall 8 (NURBS × torus) was an instance of the missing arm; it
 has not been re-read since the arm landed.
 
+**2026-12-23, klein no longer rests on this row.** The scene's loop is exact now (`path_sweep`), so its walls are tori and wall 4 stops at `sectarms/the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart`. The fitted loop this row traced is a test fixture, `demos/tour/tests/common/rim_tangent_loft.rs`, whose joins with the bulb `demos/tour/tests/rim_tangent_loft.rs` pins. The band above was inherited from the scene.
+
 ## Closed: the guard asks about the two faces first (PR 10060)
 
 `geom_brep`'s `pair_section::spline_implicit::faces` reads the wall where
 the partner's face can be, before the boundary pass, and clears a pair whose
-surfaces touch only past the face's end. Klein's wall 4 builds at ε 1e-6,
-1e-9 and 1e-12 (`demos/tour`, `klein::wall4_measures`). A loop just off a shared
+surfaces touch only past the face's end. The bulb less the
+rim-tangent loft builds at ε 1e-6, 1e-9 and 1e-12, and their union at 1e-6
+and 1e-9 (`demos/tour/tests/rim_tangent_loft.rs`). A loop just off a shared
 tangent rim still refuses. What the reading does not read yet is
 `sectarms/the-two-faces-reading-leaves-some-ends-of-a-face-unread`.

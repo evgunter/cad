@@ -1,0 +1,103 @@
+//! **A loft tangent to a cylinder's rim at a point**: the bottle's
+//! annulus fitted through [`STATIONS`] stations of the bottle's spine by
+//! `sweep_body`, standing on the neck's top rim. The scene's own loop is
+//! exact (`demo_tour::klein`); this one keeps the walls a fitted sweep
+//! has, for the rows that need them:
+//!
+//! - they are rational spline walls, cut at their sections' sub-arc joints;
+//! - the fit leaves the rim 1.24° off the neck's axis, so a side of a wall
+//!   is tangent to the neck's cylinder at one point of the rim, and touches
+//!   the cylinder's surface again about 5 cm up, past the neck's face.
+
+use demo_tour::booleans::finished;
+use demo_tour::klein::{RLOOP, ZTOP, annulus, meridian};
+use demo_tour::scalar::{Scalar, frame_across};
+use pncad::geom::NurbsCurve3;
+use pncad::geom_core::{KnotVector, Point3, Tol};
+use pncad::prelude::ConstructedLoop;
+use pncad::profile::SketchPlane;
+use pncad::sweep::{LoftError, sweep_body};
+use pncad::topo::{AtRestBody, Body, LeafBody as _};
+
+/// The stations along the spine, and the skin's degree through them: the
+/// pair that puts the second touch where the module docs say.
+const STATIONS: usize = 13;
+const V_DEGREE: usize = 2;
+
+/// The bottle's spine over the top: its two tangent arcs as four rational
+/// quarter arcs (degree 2, weights 1, √½, 1), so its end tangents are
+/// exactly +z and −z.
+pub fn exact_spine() -> NurbsCurve3<f64> {
+    let z_tube = ZTOP - 2.0 * RLOOP;
+    let (top_c, tube_c) = ((RLOOP, ZTOP), (RLOOP, z_tube));
+    // The quarter points, written as the numbers they are, so the end
+    // tangents carry no trig residue.
+    let on = [
+        (0.0, ZTOP),
+        (RLOOP, ZTOP + RLOOP),
+        (2.0 * RLOOP, ZTOP),
+        (RLOOP, ZTOP - RLOOP),
+        (0.0, z_tube),
+    ];
+    // A quarter arc's middle control point is the corner of the square
+    // its two ends and its centre span.
+    let corner = |a: (f64, f64), b: (f64, f64), c: (f64, f64)| (a.0 + b.0 - c.0, a.1 + b.1 - c.1);
+    let centres = [top_c, top_c, top_c, tube_c];
+    let mut ctrl = vec![on[0]];
+    for k in 0..4 {
+        ctrl.push(corner(on[k], on[k + 1], centres[k]));
+        ctrl.push(on[k + 1]);
+    }
+    let w = core::f64::consts::FRAC_1_SQRT_2;
+    NurbsCurve3::new(
+        KnotVector::clamped(vec![0., 0., 0., 1., 1., 2., 2., 3., 3., 4., 4., 4.], 2)
+            .expect("four quarter-arc spans"),
+        ctrl.into_iter()
+            .map(|(x, z)| Point3::new(x, 0.0, z))
+            .collect(),
+        vec![1., w, 1., w, 1., w, 1., w, 1.],
+    )
+    .expect("the exact spine is a valid NURBS")
+}
+
+/// `section` swept along `spine` by `sweep_body` at `stations`
+/// stations and v-degree `v_degree`, from the world frame at the
+/// spine's start turned onto its start tangent ([`frame_across`]). The
+/// spine is `f64` data, so its start point and tangent are constants
+/// and enter `S` as such; the section is drawn at `S`.
+pub fn swept_loop<S: Scalar>(
+    spine: &NurbsCurve3<f64>,
+    section: &[ConstructedLoop<S>],
+    stations: usize,
+    v_degree: usize,
+    tol: Tol,
+) -> Result<Body<S>, LoftError> {
+    let (t0, _) = spine.domain();
+    let (start, tangent) = spine.ders1(t0);
+    // from_f64: owed(sweep-body-makes-every-caller-derive-its-start-frame) — the start point and
+    //   tangent of an f64 path, constants as the path is
+    let place = frame_across(start.map(S::from_f64), tangent.map(S::from_f64), tol);
+    sweep_body::<S>(
+        section,
+        SketchPlane::from_frame(place),
+        spine,
+        stations,
+        v_degree,
+        tol,
+    )
+    .map(|l| l.body.into_body())
+}
+
+/// The loft, finished.
+pub fn rim_tangent_loft<S: Scalar>(tol: Tol) -> AtRestBody<S> {
+    let m = meridian();
+    let body = swept_loop::<S>(
+        &exact_spine(),
+        &annulus::<S>(&m, 0.0, tol),
+        STATIONS,
+        V_DEGREE,
+        tol,
+    )
+    .expect("the annulus sweeps along the spine");
+    finished("the loft", body, tol)
+}

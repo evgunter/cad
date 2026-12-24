@@ -60,3 +60,27 @@ Rough: clippy, a build and a test run went on beside its second half. The
 teapot section took over 11 minutes before any of them started, and two
 stack samples taken in it were both in `topo`'s validation of a Boolean
 (`topo::boolean::ops::gate`, `tier3_local_checks_marked`).
+## The Klein bottle's walls on the exact loop (2026-12-23, SECTARMS)
+
+With the bottle's loop swept by `path_sweep`, walls 3 and 4 each run one
+torus/torus march to its cell budget before they refuse
+(`work/sectarms/the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart.md`).
+On a 4-core box, the two partly side by side, each wall's join alone took:
+
+| ε | union (wall 3) | subtract (wall 4) |
+|---|---|---|
+| 1e-6 | 23 s | 20 s |
+| 1e-9 | 89 s | 60 s |
+| 1e-12 | 498 s | 374 s |
+
+That is no slower than the loop it replaces, which was fitted through 13
+stations. The rows that run both joins, side by side on one box with main
+`8cb2b5b749` merged and other builds going on, took:
+
+| ε | exact loop (`klein`) | fitted loop (`rim_tangent_loft`) |
+|---|---|---|
+| 1e-9 | 175 s | 977 s |
+| 1e-12 | 1196 s | 1224 s |
+
+The 157 and 152 s that `work/splice/curved-demo-joins-build.md` gives for the
+fitted loop at 1e-12 are from a main where its joins stopped earlier.

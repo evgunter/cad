@@ -409,6 +409,25 @@ jobs:
             echo "::error title=teapot wall 3 reversed::red at eps$red"
             exit 1
           fi
+      # The rim-tangent loft's joins with the Klein bulb rest on readings
+      # near the band, which is ε's (the union stops at 1e-12);
+      # the suite step runs these rows at the default ε only.
+      - name: the rim-tangent loft at the other ε rows
+        if: '!cancelled() && matrix.row == ''release-default'''
+        run: |
+          set -uo pipefail
+          cd demos/tour
+          red=""
+          for eps in 1e-6 1e-12; do
+            echo "== the rim-tangent loft's rows at eps = $eps"
+            CAD_TOLERANCE_EPS=$eps cargo nextest run --release --no-fail-fast \
+              -E 'test(=rim_tangent_loft::the_bulb_and_the_loft_join_at_the_tangent_rim) | test(=rim_tangent_loft::the_bulb_less_the_loft_is_cut_where_the_loft_passes_through_it) | test(=rim_tangent_loft::the_loft_is_valid_meshes_and_round_trips)' \
+              || red="$red $eps"
+          done
+          if [ -n "$red" ]; then
+            echo "::error title=rim-tangent loft::red at eps$red"
+            exit 1
+          fi
       - name: the tour die corpus is regenerable byte-for-byte
         if: '!cancelled() && matrix.row == ''release-default'''
         run: |

@@ -34,3 +34,9 @@ reads the same first window again.
 A reading of the row itself: where the edge is the wall's own row, the
 section is that row, and the certificate need not place it by a quotient.
 Or a node box that reaches to where the quotient is within ε.
+
+**2026-12-24, the witness is a test fixture (PR 10224).** The Klein scene's
+loop is swept exactly now, so no demo join stops here. The fitted loop's
+union with the bulb still does, and `union_stop` in
+`demos/tour/tests/rim_tangent_loft.rs` (which was `klein::wall3_pinned`)
+holds it.

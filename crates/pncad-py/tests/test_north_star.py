@@ -2325,11 +2325,10 @@ class TestKlein(unittest.TestCase):
     the non-orientable stop, as the honest 3-D stand-in — a thin
     3-manifold whose midsurface is the classic immersed Klein bottle.
 
-    Both bodies are here. The scene's top loop is ONE `sweep_body` of
-    an annulus along an interpolant of two tangent arcs; the document
-    sweeps the same annulus along the two arcs themselves, a
-    `Node.path` of two `tangent_arc_to` legs, so its walls are exact
-    tori where the scene's are NURBS through stations.
+    Both bodies are here. The scene's top loop is ONE `path_sweep` of
+    an annulus along two tangent arcs; the document sweeps the same
+    annulus along a `Node.path` of two `tangent_arc_to` legs, so its
+    walls are the same exact tori.
 
     The bulb is one FULL revolve of one meridian band, and that band
     is the reason this row is interesting: it walks the neck down,
