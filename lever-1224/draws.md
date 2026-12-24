@@ -27,3 +27,6 @@ C, round 2 (2026-12-24, 21:36Z): built and ran its rule on a scratch copy; firme
 Round 3: sent with all three second reports and `undecided-faces/round-3-prompt.md`. Open: what links a set (A and C against B), and whether the question is asked again (A and B against C).
 
 A, round 3 (2026-12-24): moved on the second point to C's answer (asked again, values at rest, the run closed first), on C's closing and its own model; held on not-two links. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 66, 'cache_creation_input_tokens': 841973, 'cache_read_input_tokens': 6795006, 'output_tokens': 58931} 2026-12-24T20:42:59.269Z 2026-12-24T21:37:48.491Z
+Harness figure for A after round 3: 349,222.
+
+B, round 3 (2026-12-24): moved on both: links pairs not decided two and closes the run (on C's built cone); asks again of every edge with a face the operation made or changed (on C's half-bars and PR 7948's text). Holds that the check at rest compares records. Harness figure 274,640; by message, cumulative: {'claude-fable-5-2'} {'input_tokens': 100, 'cache_creation_input_tokens': 703036, 'cache_read_input_tokens': 7029196, 'output_tokens': 79396} 2026-12-24T20:42:59.269Z 2026-12-24T21:37:50.894Z
