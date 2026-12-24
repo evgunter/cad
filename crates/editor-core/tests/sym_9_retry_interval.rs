@@ -675,7 +675,10 @@ fn sym_9_the_brackets_leaf_needs_no_rung() {
 /// moves. 86 of `numeric` are the stored extent's reading
 /// (`SessionBoxRead::StoredReach`), one for each edge certified, at every
 /// ε; what else moved since is `work/green/`'s `sym_9` row's.
+/// An extrude's slides add 3 to `symbolic`: each extrude whose profile
+/// holds an arc is asked whether it leans (`ExtrusionRead::Obliquity`),
+/// and a straight one's constant slides prove that it does not.
 const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
-    (DEFAULT_SYM_MAX_TERMS, [1457, 2280, 0, 4]),
-    (LADDER_TERMS, [1455, 2282, 0, 20]),
+    (DEFAULT_SYM_MAX_TERMS, [1460, 2280, 0, 4]),
+    (LADDER_TERMS, [1458, 2282, 0, 20]),
 ];
