@@ -388,7 +388,14 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
                     if !self.naming.holds_section(face) || bounded.contains(&face) {
                         continue;
                     }
-                    let held = crate::held::Held::decided(at, margin);
+                    // The margin was decided on the cut plane, a section
+                    // face's own; a merge that kept an operand's face for
+                    // one kept that face's plane.
+                    let held = if self.naming.is_section(face) {
+                        crate::held::Held::decided(at, margin)
+                    } else {
+                        crate::held::Held::in_band(at)
+                    };
                     let placed = crate::contain::placement_on_carrier(body, face, held, band)
                         .map_err(|error| SplitFinishError::OnVertexUnplaced {
                             vertex: v,
@@ -965,12 +972,16 @@ impl SplitNaming {
     /// group that holds one: the faces whose boundary the cut drew.
     #[must_use]
     pub fn holds_section(&self, face: FaceKey) -> bool {
-        let section = |f: FaceKey| self.sections.iter().any(|&(s, _)| s == f);
-        section(face)
+        self.is_section(face)
             || self
                 .merge_groups
                 .iter()
-                .any(|(_, g)| g.kept == face && g.absorbed.iter().copied().any(section))
+                .any(|(_, g)| g.kept == face && g.absorbed.iter().any(|&f| self.is_section(f)))
+    }
+
+    /// Whether `face` is a section face, one the cut made on its plane.
+    fn is_section(&self, face: FaceKey) -> bool {
+        self.sections.iter().any(|&(s, _)| s == face)
     }
 
     /// `side`'s faces in `body` that hold part of the tool plane, and the

@@ -5141,7 +5141,13 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
     };
     let mut placed = [(Placement::Undecided, None); 2];
     for (slot, (w, pw, on)) in placed.iter_mut().zip(ends) {
-        *slot = vertex_on_curved_face_at(x_is, y, w, pw, face, on, contacts, band, tol)?;
+        // An end with no margin of its own is bounded by the arc's reading
+        // and its gap from the arc.
+        let held = on.map_or_else(
+            || crate::held::Held::in_band(pw),
+            |margin| crate::held::Held::decided(pw, margin),
+        );
+        *slot = vertex_on_curved_face_at(x_is, y, w, held, face, on, contacts, band, tol)?;
     }
     if placed.iter().any(|(p, _)| *p == Placement::Undecided) {
         return Ok(None);
@@ -6919,6 +6925,14 @@ enum Landing {
 /// **Where the crossing point `p`, certified on `face`'s carrier, lands
 /// in the face's trim** ([`crate::contain::placement_on_carrier`]).
 ///
+/// The certificate decides another quantity than `p`'s offset, so `p` is
+/// held in band ([`crate::held::Held::in_band`]): a closed form's root is
+/// within the band of the carrier by its slack along the curve (a conic's
+/// first-harmonic root leaves out a second harmonic decided `Zero`), a
+/// cone's apex by its gap from the curve, a meeting with a glued locus or
+/// a crossing of an equal cylinder pair's bisector plane by the glue's or
+/// the pair's own reading.
+///
 /// `Unplaced` is the chart door's honest remainder (a ringed face, a
 /// boundary outside its outline classes, a full-period window outside
 /// the band class), never "outside". **A landing point definitely OFF
@@ -6935,17 +6949,7 @@ fn landing<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     band: Band,
 ) -> Result<Landing, BooleanError> {
-    let crossing = crate::held::Held::constructed(p, "a crossing certified on the face's carrier");
-    landing_held(y, face, crossing, band)
-}
-
-/// [`landing`] of a point the caller holds on `face`'s carrier.
-fn landing_held<T: geom_brep::ScalarLanes>(
-    y: &Body<T>,
-    face: FaceKey,
-    crossing: crate::held::Held<T>,
-    band: Band,
-) -> Result<Landing, BooleanError> {
+    let crossing = crate::held::Held::in_band(p);
     match crate::contain::placement_on_carrier(y, face, crossing, band) {
         // OffCarrier → Unplaced (contradicts the crossing's certificate).
         Ok((CurvedPlacement::OffCarrier | CurvedPlacement::Trim(None), _, _)) => {
@@ -7194,30 +7198,38 @@ pub(super) fn vertex_on_curved_face<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<Placement, BooleanError> {
-    vertex_on_curved_face_at(x_is, y, vx, px, face, Some(on_carrier), contacts, band, tol)
-        .map(|(p, _)| p)
+    let held = crate::held::Held::decided(px, on_carrier);
+    vertex_on_curved_face_at(
+        x_is,
+        y,
+        vx,
+        held,
+        face,
+        Some(on_carrier),
+        contacts,
+        band,
+        tol,
+    )
+    .map(|(p, _)| p)
 }
 
-/// [`vertex_on_curved_face`], also naming the vertex of `y` a recorded
-/// v-v contact paired `vx` with (`None` for a v-f record, or no record).
+/// [`vertex_on_curved_face`] of a vertex the caller holds on `face`'s
+/// carrier, `on_carrier` the margin its record cites where one decided it;
+/// also naming the vertex of `y` a recorded v-v contact paired `vx` with
+/// (`None` for a v-f record, or no record).
 #[allow(clippy::too_many_arguments)]
 fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
     x_is: Operand,
     y: &mut Body<T>,
     vx: VertexKey,
-    px: Point3<T>,
+    held: crate::held::Held<T>,
     face: FaceKey,
     on_carrier: Option<MarginDiag>,
     contacts: &mut ContactAcc,
     band: Band,
     tol: Tol,
 ) -> Result<(Placement, Option<VertexKey>), BooleanError> {
-    let held = match on_carrier {
-        Some(margin) => crate::held::Held::decided(px, margin),
-        None => {
-            crate::held::Held::constructed(px, "an end of an arc read lying on the face's carrier")
-        }
-    };
+    let px = held.point();
     let (placement, on, chart) = crate::contain::placement_on_carrier(y, face, held, band)
         .map_err(|e| esc(e, x_is.other(), face))?;
     let verdict = match placement {
@@ -7414,7 +7426,8 @@ fn push_vf(
 }
 
 /// `dovertexonface`: an existing vertex of `x` lies on `face`'s plane,
-/// decided there by `on_plane` — classify it against the face and
+/// decided there by `on_plane` (`None` for a vertex of an edge whose
+/// carrier was read lying in the plane) — classify it against the face and
 /// record the contact kind. Returns
 /// whether the exact predicates ACCEPTED an event (anything but `Out`)
 /// — the differential suite's accepted-pair channel; recording changes
@@ -7431,16 +7444,10 @@ fn vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<bool, BooleanError> {
-    // Decided on the plane at its margin, or a vertex of an edge the
-    // curve × face pose read lying in the plane (`None`).
+    // `None`: the pose bounds the edge's carrier off the plane, and the
+    // stored vertex stands off that carrier by its own gap.
     let held = on_plane.map_or_else(
-        || {
-            crate::held::Held::constructed(
-                px,
-                "a vertex of an edge whose carrier the curve × face pose read lying in the \
-                 face's plane",
-            )
-        },
+        || crate::held::Held::in_band(px),
         |margin| crate::held::Held::decided(px, margin),
     );
     let (placement, on, _) = crate::contain::placement_on_carrier(y, face, held, band)
@@ -7976,7 +7983,7 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                     x_is,
                     y,
                     w,
-                    p,
+                    crate::held::Held::decided(p, margin),
                     face,
                     Some(margin),
                     contacts,

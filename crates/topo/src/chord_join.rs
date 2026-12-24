@@ -6278,7 +6278,8 @@ impl ChordJoiner {
 /// The premise: the ring is a strut, every vertex of it a copy of its
 /// pierce point ([`is_pierce_ring`]), which lies on the carrier of the
 /// face holding it, the carrier `newf` shares. So the ring's anchor is
-/// the ring's one point, and the door places it on that carrier. A point
+/// the ring's one point, within the band of that carrier by the contact
+/// that decided the pierce ([`crate::held::Held::in_band`]). A point
 /// the door reads off that carrier contradicts the premise, so it is a
 /// defect, not an outside (`fate::rehome` reads it as `Out`; this reads
 /// it as a kernel fault, which is the louder choice).
@@ -6316,7 +6317,7 @@ fn strut_in_run<T: geom_brep::ScalarLanes>(
         return Ok(None);
     }
     let p = ring_representative(body, ring).map_err(JoinError::Corrupt)?;
-    let held = crate::held::Held::constructed(p, "the pierce point of a strut ring of this face");
+    let held = crate::held::Held::in_band(p);
     match crate::contain::placement_on_carrier(body, newf, held, band) {
         Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => Ok(Some(true)),
         Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => Ok(Some(false)),
@@ -7978,6 +7979,44 @@ mod pending_ring_tests {
         assert!(
             matches!(got, Ok(None)),
             "a strut on a spline face reads nothing: {got:?}"
+        );
+    }
+
+    /// **A pierce point half a band past the zero band off its carrier is
+    /// read, not a premise broken** ([`super::strut_in_run`]): the contact
+    /// that decided a pierce bounds its point, and decides no residual of
+    /// it. A planar face places the point by its trim alone; a cylinder's
+    /// chart door reads the carrier first, and escalates.
+    ///
+    /// Red (a panic in `Held::check`) where the point is held as
+    /// constructed on the carrier.
+    #[test]
+    fn a_strut_a_hair_past_the_band_off_its_carrier_is_read() {
+        let band = Band::linear(tol()).unwrap();
+        let off = 1.5 * band.zero();
+        let (mut body, top, _) = slab();
+        let side = body.faces().map(|(k, _)| k).find(|&k| k != top).unwrap();
+        for (x, want) in [(1.0, true), (3.0, false)] {
+            let (ring, _) = pierce_ring(&mut body, side, Point3::new(x, 1.0, 1.0 + off), 1);
+            let got = super::strut_in_run(&body, ring, top, band);
+            assert!(matches!(got, Ok(Some(g)) if g == want), "x = {x}: {got:?}");
+        }
+        let [sheet, holder] = [(0.2, 1.4), (3.0, 4.0)].map(|window| {
+            crate::test_support_fixtures::cyl_wall_sheet(
+                &mut body,
+                crate::test_support_fixtures::CylFrame::canonical(1.0),
+                window,
+                (0.0, 1.0),
+                tol(),
+            )
+        });
+        let (r, u) = (1.0 + off, 0.8f64);
+        let p = Point3::new(r * u.cos(), r * u.sin(), 0.5);
+        let (ring, _) = pierce_ring(&mut body, holder, p, 1);
+        let got = super::strut_in_run(&body, ring, sheet, band);
+        assert!(
+            matches!(got, Err(JoinError::Escalated { face, .. }) if face == sheet),
+            "on the cylinder: {got:?}"
         );
     }
 

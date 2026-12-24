@@ -2317,42 +2317,14 @@ fn face_cone<T: geom::StoresFoot>(
     }
 }
 
-/// **Where `q` lies against `f`, of any kind, with nothing said of its
-/// carrier**: a planar face by its plane ([`contain`]), which decides no
-/// on-plane margin; a curved one by its region
-/// ([`crate::contain::curved_face_placement`]), whose `OffCarrier` is a
-/// reading. `Trim(None)` where no door reads it; `None` where the door
-/// refused (pushed).
-fn placement<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    f: FaceKey,
-    q: Point3<T>,
-    band: Band,
-    errors: &mut Vec<ValidationError>,
-) -> Option<crate::contain::CurvedPlacement> {
-    use crate::contain::CurvedPlacement;
-    let plane = body.face(f).and_then(|view| match *view.surface().ok()? {
-        geom::Surface::Plane { frame, .. } => Some(frame.axis()),
-        _ => None,
-    });
-    match plane {
-        Some(normal) => {
-            contain(body, (f, normal), q, band, errors).map(|at| CurvedPlacement::Trim(Some(at)))
-        }
-        None => read_containment(
-            f,
-            crate::contain::curved_face_placement(body, f, q, band),
-            errors,
-        ),
-    }
-}
-
-/// [`placement`] of a point on `f`'s carrier: every caller's `q` is one a
+/// Where `q`, a point on `f`'s carrier, lies against `f`, of any kind
+/// ([`crate::contain::placement_on_carrier`]): every caller's `q` is one a
 /// reading decided there within the zero band (an edge's or a pair's
 /// carrier, a touch's gap), so it is held in band
 /// ([`crate::held::Held::in_band`]), and a point read definitely off is
 /// the kernel's fault ([`census_fault`]). A touch only read in band has no
-/// such premise, and goes through [`placement`]. `Some(None)` where no
+/// such premise, and goes through
+/// [`crate::contain::placement_unheld`]. `Some(None)` where no
 /// door reads it; `None` where the door refused (pushed).
 fn placed<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -2361,10 +2333,9 @@ fn placed<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<FaceContainment>> {
-    if let Some(Ok(surface)) = body.face(f).map(|view| view.surface()) {
-        crate::held::Held::in_band(q).check(surface, band);
-    }
-    match placement(body, f, q, band, errors)? {
+    let held = crate::held::Held::in_band(q);
+    let read = crate::contain::placement_on_carrier(body, f, held, band);
+    match read_containment(f, read, errors)?.0 {
         crate::contain::CurvedPlacement::Trim(at) => Some(at),
         crate::contain::CurvedPlacement::OffCarrier => census_fault(
             format_args!("face {f:?}"),
@@ -2440,7 +2411,13 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     for (place, f) in places.iter_mut().zip([fx, fy]) {
         // question-mark: not-a-search — both faces' placements are needed, and a refusal is
         // pushed.
-        *place = match placement(body, f, q, band, errors)? {
+        *place = match read_containment(
+            f,
+            crate::contain::placement_unheld(body, f, q, band),
+            errors,
+        )?
+        .0
+        {
             CurvedPlacement::OffCarrier | CurvedPlacement::Trim(Some(FaceContainment::Out)) => {
                 return Some(false);
             }

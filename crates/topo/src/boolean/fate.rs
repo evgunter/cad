@@ -1039,8 +1039,8 @@ fn lies<T: geom_brep::ScalarLanes>(
     let unplaced = |e| contained(e, "a fate cut's end is not placed in its face");
     let (mut inside, mut corners, mut on_edge) = (Vec::new(), Vec::new(), Vec::new());
     for f in pieces(body, root, divisions) {
-        let end =
-            crate::held::Held::constructed(p, "a fate cut's end, a point of the face it divides");
+        // A vertex of the other operand, on the face to within its contact.
+        let end = crate::held::Held::in_band(p);
         let at = match crate::contain::placement_on_carrier(body, f, end, band)
             .map_err(unplaced)?
             .0
@@ -1272,10 +1272,9 @@ fn rehome<T: geom_brep::ScalarLanes>(
             else {
                 return Rung::Aborts(Err(desync("a ring's vertex has no point")));
             };
-            let held = crate::held::Held::constructed(
-                p,
-                "a vertex of a ring of the face divided into this one",
-            );
+            // On the carrier `new` shares as closely as the operand's own
+            // reading, or the contact that minted it, puts it.
+            let held = crate::held::Held::in_band(p);
             let at =
                 crate::contain::placement_on_carrier(body, new, held, band).map(|(at, _, _)| {
                     match at {
@@ -2442,6 +2441,90 @@ mod tie_rows {
                 "bending into the face along {dir:?}: {:?}",
                 at(dir, into)
             );
+        }
+    }
+}
+
+/// **A point the reduction put on a face within its contact's band is
+/// placed among the face's pieces**, its residual half a band past the
+/// zero band: a cut's end ([`lies`]) and a ring's vertex ([`rehome`]).
+///
+/// Red (a panic in `Held::check`) where either is held as constructed on
+/// the carrier.
+#[cfg(test)]
+mod held_in_band_rows {
+    #![allow(clippy::unwrap_used)]
+
+    use geom_brep::EdgeCurveSpec;
+    use geom_core::{Band, Point3, Tol};
+
+    use super::{Lies, lies, rehome};
+    use crate::body::Body;
+    use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, LoopKey};
+    use crate::euler::{MefSite, MevSite};
+    use crate::lineage::FaceDivisions;
+
+    /// The half of `face`'s outer loop that starts at `(x, y, 1)`.
+    fn outer_from(body: &Body<f64>, face: FaceKey, (x, y): (f64, f64)) -> HalfEdgeKey {
+        let outer = body.get_face(face).unwrap().outer;
+        let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
+            unreachable!("a brick's face has a cycle")
+        };
+        body.loop_cycle(first)
+            .unwrap()
+            .into_iter()
+            .find(|&he| {
+                let p = body.half_edge_start_point(he).unwrap();
+                (p - Point3::new(x, y, 1.0)).norm() < 0.1
+            })
+            .unwrap()
+    }
+
+    /// A lone-vertex ring of `face` at `p`.
+    fn lone_ring(body: &mut Body<f64>, face: FaceKey, p: Point3<f64>, tol: Tol) -> LoopKey {
+        let he = outer_from(body, face, (0.0, 0.0));
+        let line = EdgeCurveSpec::line_between(body.half_edge_start_point(he).unwrap(), p);
+        let site = MevSite::Fan { he1: he, he2: he };
+        let chord = body.mev(site, p, line, tol).unwrap();
+        body.kemr(chord.he_plus, chord.he_minus).unwrap().ring
+    }
+
+    #[test]
+    fn a_point_a_hair_past_the_band_off_a_divided_face_is_placed() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol);
+        let top = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                crate::face_normal::face_outward_normal(&body, f).is_some_and(|n| n.vec().z > 0.5)
+            })
+            .unwrap();
+        let z = 1.0 + 1.5 * band.zero();
+        // One point on each side of the diagonal the face is divided along.
+        let points = [(1.5, 0.5), (0.5, 1.5)].map(|(x, y)| Point3::new(x, y, z));
+        let rings = points.map(|p| lone_ring(&mut body, top, p, tol));
+        let (he1, he2) = (
+            outer_from(&body, top, (0.0, 0.0)),
+            outer_from(&body, top, (2.0, 2.0)),
+        );
+        let made = body.mef_chord(MefSite::Chords { he1, he2 }, tol).unwrap();
+        let remainder = body.get_half_edge(he2).unwrap().parent_loop;
+        assert!(rehome(&mut body, (top, remainder), made.face, (band, tol)).is_ok());
+        let homes = rings.map(|r| body.get_loop(r).unwrap().face);
+        assert!(
+            homes == [made.face, top] || homes == [top, made.face],
+            "one ring moves: {homes:?}"
+        );
+
+        let divisions = FaceDivisions::from_rows([(made.face, top)]).unwrap();
+        for (p, home) in points.into_iter().zip(homes) {
+            // The rings' own vertices are not what places a cut's end.
+            let p = Point3::new(p.x + 0.1, p.y + 0.1, p.z);
+            let at = lies(&body, top, &divisions, p, band);
+            assert!(matches!(at, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
         }
     }
 }

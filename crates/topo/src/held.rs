@@ -50,11 +50,12 @@ enum Premise {
 
 impl<T: Decide> Held<T> {
     /// A point the caller's construction put on the face's carrier:
-    /// `by` names that construction ("a vertex of this face", "the foot
-    /// of the ball on the face's carrier"), and the call says why it
+    /// `by` names that construction ("a station of the face's own
+    /// chart", "the foot of the ball on the face's carrier"), and the call says why it
     /// holds. Not for a point found near the face, which is not held, nor
-    /// for a point of another cell that touches it
-    /// ([`Held::in_band`]).
+    /// for a point of another cell that touches it, or of a curve read
+    /// lying on it, or a stored vertex of the face, each on the carrier
+    /// only as closely as a reading put it ([`Held::in_band`]).
     pub(crate) fn constructed(at: Point3<T>, by: &'static str) -> Self {
         Self {
             at,
@@ -62,8 +63,11 @@ impl<T: Decide> Held<T> {
         }
     }
 
-    /// A point whose margin from the face's carrier the caller decided
-    /// `Zero`, the margin it decided on beside it.
+    /// A point whose implicit residual against the face's own carrier, the
+    /// one [`Held::check`] reads, the caller decided `Zero`; `margin` is
+    /// what its message cites. Not for a margin decided on another
+    /// quantity, a levered offset or another face's plane
+    /// ([`Held::in_band`]).
     pub(crate) fn decided(at: Point3<T>, margin: MarginDiag) -> Self {
         Self {
             at,
@@ -76,7 +80,8 @@ impl<T: Decide> Held<T> {
     ///
     /// - that residual itself, read in band; or
     /// - another quantity, decided `Zero`: the gap to another cell, one
-    ///   carrier against another. At the zero edge the two part on their
+    ///   carrier against another, a curve's pose on the carrier, a root's
+    ///   slack along its curve. At the zero edge the two part on their
     ///   last bits or by the residual's curvature (`g² / 2r` at a gap `g`
     ///   off a wall of radius `r`), so the residual need not read `Zero`;
     ///   it stands a few `ε` off at most, short of the escalate edge `k·ε`
@@ -118,12 +123,9 @@ impl<T: Decide> Held<T> {
     ///   rounding, which grows with the coordinates and is bounded by the
     ///   session box (D4 ¶4, [`geom_core::tolerance::SESSION_BOX_EXTENT`],
     ///   1e3 m) at about `1e3 · 2⁻⁵²` m, 2e-13, below the zero band at
-    ///   every ratified ε, so it reads `Zero`. A decided point's margin is
-    ///   the same offset from the same frame, re-read: bit for bit at
-    ///   `vtxfac`'s two arms and `reduce`'s curved one (up to its sign), and
-    ///   by another evaluation at `reduce`'s planar arm
-    ///   ([`geom::plane_offset`]), whose margin decided within the two
-    ///   evaluations' rounding of `±zero` can re-read just past it.
+    ///   every ratified ε, so it reads `Zero`. A decided point's residual
+    ///   is re-read bit for bit, up to its sign: every caller decided this
+    ///   residual ([`geom::plane_offset`] on a plane, odd in the normal).
     /// - An enclosure (`Interval`) holds the true offset, but its width is
     ///   not that rounding. The point and the carrier are enclosures of one
     ///   construction (a station is the carrier's own frame carried through
