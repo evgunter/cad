@@ -9,6 +9,13 @@
 //! (via `str::parse::<f64>`) to the input's exact bits — the property
 //! the round-trip tests pin, including over random bit patterns.
 //!
+//! The one exception is `-0.0`, which prints `0.0`
+//! ([`geom_core::fold_signed_zero`]). A file states real numbers, and
+//! the two zeros are one real number; a reader that takes an angle off a
+//! `DIRECTION` would tell them apart by half a turn. The kernel may hold
+//! either (a negated axis has `-0.0` components), so the printer states
+//! the one spelling.
+//!
 //! NaN and ±∞ have no Part 21 representation; they refuse with a typed
 //! [`StepExportError::NonFiniteReal`] naming the quantity being
 //! printed (fail loud — poison never lands in a file).
@@ -31,7 +38,7 @@ pub fn fmt_real(value: f64, context: &'static str) -> Result<String, StepExportE
     if !value.is_finite() {
         return Err(StepExportError::NonFiniteReal { value, context });
     }
-    let repr = format!("{value:?}");
+    let repr = format!("{:?}", geom_core::fold_signed_zero(value));
     // `{:?}` emits either `ddd.ddd` or `d[.ddd]e±ddd`; normalize both
     // to the Part 21 grammar (mantissa must contain '.', marker 'E').
     Ok(match repr.split_once('e') {
@@ -63,18 +70,23 @@ mod tests {
     use super::fmt_real;
     use crate::StepExportError;
 
-    /// The exact-bits round-trip property on one value.
+    /// The exact-bits round-trip property on one value, a `-0.0` read
+    /// back as `+0.0`.
     fn round_trips(x: f64) {
         let printed = fmt_real(x, "test").unwrap();
         let back: f64 = printed.parse().unwrap();
-        assert_eq!(back.to_bits(), x.to_bits(), "{x:?} printed as {printed}");
+        assert_eq!(
+            back.to_bits(),
+            geom_core::fold_signed_zero(x).to_bits(),
+            "{x:?} printed as {printed}"
+        );
     }
 
     #[test]
     fn representative_pins() {
         for (x, expected) in [
             (1.0, "1.0"),
-            (-0.0, "-0.0"),
+            (-0.0, "0.0"),
             (0.0, "0.0"),
             (0.1, "0.1"),
             (-2.5, "-2.5"),
@@ -103,7 +115,7 @@ mod tests {
     proptest! {
         /// Any finite f64 (drawn from raw bit patterns, so subnormals
         /// and extreme exponents are exercised) prints to a token that
-        /// parses back to the identical bits.
+        /// parses back to the identical bits (`round_trips`).
         #[test]
         fn round_trip_exact_bits(bits in any::<u64>()) {
             let x = f64::from_bits(bits);

@@ -945,9 +945,10 @@ fn ambiguous_outerness_refuses_typed() {
 /// `-0.` on nearly every placement (`DIRECTION('',(1.,0.,-0.))`). The
 /// value is the same real number, but the bit pattern is not, and the
 /// importer reads some values bitwise (a printed spline carrier against
-/// the wall column it repeats, `on_built::bitwise_twin`), and the writer
-/// prints the sign it holds. The proof is textual and end to end: the source carries
-/// `-0.`, and nothing the importer produces does.
+/// the wall column it repeats, `on_built::bitwise_twin`). The source
+/// carries `-0.`, and no point, curve or surface of the imported body
+/// does. The body is read and not its export, since the writer's printer
+/// folds the sign too.
 #[test]
 fn negative_zeros_normalize_at_translation() {
     if !corpus_scale_gate("negative_zeros_normalize_at_translation") {
@@ -957,21 +958,18 @@ fn negative_zeros_normalize_at_translation() {
         let text = freecad_fixture(name);
         assert!(text.contains("-0."), "{name}: the source dialect has -0.");
         let (body, _, _) = freecad_body(name);
-        let export = step_export::step_string(
-            &crate::common::at_rest(&body),
-            &step_export::StepOptions {
-                product_name: name.to_owned(),
-                ..step_export::StepOptions::default()
-            },
-            Tol::witness(),
-        )
-        .unwrap();
-        // An exact token match: `-0.001` starts with `-0.0` and is a
-        // genuine negative coordinate, not a negative zero.
-        assert!(
-            !export.contains("-0.0,") && !export.contains("-0.0)"),
-            "{name}: an imported body must carry no negative zero"
-        );
+        let held = (body.points().map(|(_, p)| format!("{p:?}")))
+            .chain(body.curves().map(|(_, c)| format!("{c:?}")))
+            .chain(body.described_surfaces().map(|(_, s)| format!("{s:?}")));
+        for geometry in held {
+            // A whole token: `-0.001` is a negative coordinate.
+            assert!(
+                !geometry
+                    .split(|c: char| !(c.is_ascii_alphanumeric() || ".-+".contains(c)))
+                    .any(|token| token == "-0.0"),
+                "{name}: an imported body must carry no negative zero: {geometry}"
+            );
+        }
     }
 }
 

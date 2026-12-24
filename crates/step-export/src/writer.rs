@@ -243,9 +243,9 @@ impl<'a> Writer<'a> {
         Ok(self.emit(&format!("CARTESIAN_POINT('', ({x}, {y}, {z}))")))
     }
 
-    /// `DIRECTION` from a kernel vector, emitted as stored. The writer
-    /// translates; it does not repair, so a direction is never
-    /// renormalized here.
+    /// `DIRECTION` from a kernel vector, each component the stored value
+    /// ([`fmt_real`]). The writer translates; it does not repair, so a
+    /// direction is never renormalized here.
     fn direction(&mut self, v: Vec3<f64>, context: &'static str) -> Result<u64, StepExportError> {
         let (x, y, z) = (
             fmt_real(v.x, context)?,
