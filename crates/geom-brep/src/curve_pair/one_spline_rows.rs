@@ -1053,13 +1053,13 @@ fn whole_pair(a: &Curve3<f64>, b: &Curve3<f64>, label: &str) -> Vec<Meeting<f64>
     there.points
 }
 
-/// **A size to stop at that lies in the band's gap stops a piece**: two
+/// **A size to stop at that lies in the band's gap stops a piece**: three
 /// pairs of splines of uneven speed that cross once, square enough to tell
-/// (sines 0.97 and 0.68), whose bounds on their bend put the tangency floor
-/// at 6.7 and 4.2 nanometres at a band of 1 and 10. Red where a piece stops
-/// under the floor alone, or only once its reach is in the band's zero: no
-/// bound clears the pieces within 10 nanometres of the meeting, and the
-/// walk spends its budget on them.
+/// (sines 0.97, 0.68 and 0.19), whose bounds on their bend put the tangency
+/// floor at 6.7, 4.2 and 7.1 nanometres at a band of 1 and 10. Red where a
+/// piece stops under the floor alone; the last is red where it stops only
+/// once its reach is in the band's zero. No bound clears the pieces within
+/// 10 nanometres of the meeting, and the walk spends its budget on them.
 #[test]
 fn a_floor_in_the_bands_gap_stops_the_walk() {
     let first = flat_on(
@@ -1134,7 +1134,45 @@ fn a_floor_in_the_bands_gap_stops_the_walk() {
             0.7873964190562863,
         ],
     );
+    let fifth = flat_on(
+        3,
+        &[0.0, 0.059840900366840324],
+        &[
+            [-0.0731578352299368, -0.10492653807927665],
+            [-0.07190815862865005, -0.10436968248343156],
+            [-0.016680044488414203, -0.11868030989778008],
+            [-0.012436888068601527, -0.11434477886295732],
+        ],
+        &[
+            0.14305892890939217,
+            9.348473363979924,
+            0.08585594212701235,
+            0.47542922889675554,
+        ],
+    );
+    let sixth = flat_on(
+        2,
+        &[0.0, 3.435344331415571, 3.4476078403594093],
+        &[
+            [-0.1412767440318306, -0.10981447284786539],
+            [-0.02425351493100175, -0.10617547694226076],
+            [-0.01121948635240938, -0.10664312587495406],
+            [-0.010216649480978446, -0.10663349854814907],
+        ],
+        &[
+            0.6135335528851734,
+            0.32320442313099174,
+            0.25007208784376816,
+            1.7104294378459537,
+        ],
+    );
     for (label, a, b, at) in [
+        (
+            "7.1 nm",
+            &fifth,
+            &sixth,
+            [-0.05501708441409522, -0.1073555415523164],
+        ),
         (
             "6.7 nm",
             &first,
