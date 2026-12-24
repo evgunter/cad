@@ -1468,6 +1468,7 @@ pub(super) fn torus_torus<T: Decide>(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod unordered_rows {
     use super::{SectionError, TorusPoseRefusal, arm_refused, said, undecided_gap};
     use crate::pair_section::torus_arms::{TorusArmRead, ordered_side_as};

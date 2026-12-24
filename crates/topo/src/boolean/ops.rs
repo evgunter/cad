@@ -13680,7 +13680,6 @@ mod span_ending_rows {
     use crate::entity::{EdgeKey, FaceKey};
     use crate::euler::EulerOpError;
     use crate::merge_faces::MergeCoplanarError;
-    use crate::splitting::SplitFinishError;
 
     /// **A span whose cap ran out is told as the kernel's limit, and one no
     /// bound reads as no way through yet**, by every refusal that holds one,
@@ -13715,7 +13714,6 @@ mod span_ending_rows {
             assert_eq!(seam.refusal(), Ok(standing), "{seam:?}");
             assert_eq!(join.refusal(), Ok(standing), "{join:?}");
             for text in [
-                SplitFinishError::WedgeEscalated { edge, escalation }.render(Reading::Build),
                 EulerOpError::SplitSmoothUnspanned { edge, diag, spent }.render(Reading::Build),
                 MergeCoplanarError::KeptBoundaryUndecided {
                     face,

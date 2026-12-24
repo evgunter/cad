@@ -20,12 +20,15 @@ slack and is usually far below zero, and end it on a lever of the geometry:
 - `topo/src/offset_restate.rs`, `pair_refusal`: `ReplaceFaceError::Escalated`,
   standing `Refusal::Margin`.
 
-Two keep the rung and lose the cap:
+Three read the rung and lose the cap:
 
 - `sweep/src/blend/surgery.rs`'s contact edge:
   `BlendError::Escalated { decision: ContactSpan }` ends on "no way through
   yet" where a cap ran out. `BlendDecision` has one variant for each predicate,
   so it cannot hold a token, and the error needs a place for one;
+- `topo/src/rim_wedge.rs`'s `RimRouting::ChartUnread` takes a span with an
+  image and a normal not read, and the Boolean refuses all three as
+  `BooleanError::TangencyUnsupported`, a construction not written;
 - `sweep/src/loft.rs`'s `hinge_at_rest`, `LoftError::StackingEscalated`: its
   two planes are read by an identity, so no input reaches a span there.
 
