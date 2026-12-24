@@ -302,3 +302,10 @@ Main's d9fa598112a derives and bounds a NURBS carrier's image over its span,
 and has no lane for a fitted chart, so an edge there has to state its
 image. A survey body is refused by it. The carve merges main now to see
 whether its trims state theirs.
+
+17:30Z. PR 10703 is merged. PR 10408's first confirmation (5a68c48f0e0): the
+first round's findings are cured, and one gap is left in C7's second half. The
+union asks the *edge* whether it runs on a band, where C7 is about the
+*description*, so a foot stored otherwise is passed by in silence. Back to
+the author: one question, asked of the description, at every door that
+changes a support.
