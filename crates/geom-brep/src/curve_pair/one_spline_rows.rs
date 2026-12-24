@@ -133,7 +133,7 @@ fn a_changed_net_is_a_run_an_escalation_or_the_walks() {
     else {
         panic!("a difference in the band's gap escalates")
     };
-    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.key()));
+    assert_eq!(diag.predicate, Some(PairWalkRead::OneSpline.erased()));
     let moved = against(&s_curve(0.5, 1.0)).unwrap();
     assert_eq!(moved.shared, None, "a moved net: no one curve");
     assert_eq!(moved.points.len(), 3, "a moved net: {:?}", moved.points);
@@ -543,7 +543,7 @@ fn a_loop_beside_a_run_that_a_box_grows_from_nothing_refuses() {
         else {
             panic!("a loop at some members only refuses: {met:?}")
         };
-        assert_eq!(diag.predicate, Some(PairWalkRead::Part.key()));
+        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
         assert_eq!(shared, Some(Sense::Same), "the run is read");
         assert!(beside.is_empty(), "no member is answered for: {beside:?}");
     }
@@ -612,7 +612,7 @@ fn a_loop_near_the_bands_edge_is_no_part_a_part_or_refused() {
     }
     let refused = |read: Result<bool, MeetFault>, label: &str| match read {
         Err(MeetFault::Escalated(diag)) => {
-            assert_eq!(diag.predicate, Some(PairWalkRead::Part.key()), "{label}");
+            assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()), "{label}");
         }
         other => panic!("{label}: refused on the part's reading: {other:?}"),
     };
@@ -716,21 +716,21 @@ fn a_refused_part_keeps_the_other_parts_crossing() {
         else {
             panic!("a loop at the band's edge refuses: {met:?}")
         };
-        assert_eq!(diag.predicate, Some(PairWalkRead::Part.key()));
+        assert_eq!(diag.predicate, Some(PairWalkRead::Part.erased()));
         assert_eq!(shared, Some(Sense::Same), "the run is read");
         assert_eq!(beside.len(), 1, "the far loop's crossing: {beside:?}");
     }
 }
 
-/// **A small loop is no kernel fault under any `K`**, the ratio of the band's
-/// escalation to its zero, which `CAD_AMBIGUITY_K` sets anywhere above one.
+/// **A small loop is no kernel fault under any admitted `K`**, the ratio of
+/// the band's escalation to its zero ([`geom_core::tolerance::K_FLOOR`]).
 /// Below three a piece's floor can lie in the zero while its ceiling lies past
 /// the edge: a reading left open, and no contradiction. Red where the floor is
 /// held to be in the gap.
 #[test]
 fn a_loop_near_a_narrow_bands_edge_is_no_contradiction() {
     let mut faults = Vec::new();
-    for k in [1.5, 2.0, 2.5, 3.0, 10.0] {
+    for k in [2.1, 2.5, 3.0, 10.0] {
         let narrow = Band::new(1e-9, k * 1e-9).unwrap();
         for step in 1..=60 {
             let far = 1.3 * k * f64::from(step) / 60.0;
