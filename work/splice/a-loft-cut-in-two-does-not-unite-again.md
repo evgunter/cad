@@ -99,6 +99,14 @@ poses. Other tolerances and halves that don't match were not run:
     charts, and the pair's boundary pass resolves no section that runs
     along a side unless that row is handed to it (`ssi_pair_boundary`).
     The guard speaks after the body is built and gated.
+    PR 10458 hands it over and clears this stop, measured 2026-12-24 on
+    three lofts (square, round, twisted 0.2 rad a station), each cut level,
+    upright and leaning, both orders, at the least ε, 1e-9 and 1e-6, with a
+    cut wall's two parts given as settled one carrier. Of the 360 pairs of
+    spline walls the guard lists, main refuses 336 (every one of the 288
+    that share a corner, and 48 of the 72 that share nothing) and 10458
+    none. That is the guard's own listing: the 162 operations on the same
+    halves all stop at 1, with 10458 in.
 
 2 and 3 are answered. 4 and 5 are answered from the glue's record where a
 vertex of each half meets, by unit rows; the pierce's corner still
@@ -114,7 +122,8 @@ it, 1, comes after PR 10440. 6 looks answerable by
 the reading that answers 2; 7 by the order the topology gives the germs;
 10 by showing that the merge dissolves the edge; and 11 by the chart
 reading that edge descriptions use (`pcurves::seam_reading`), which reads
-all the seams' vertices as crossings. 9, 12 and 13 have no answer yet. All
+all the seams' vertices as crossings. 13 is answered by PR 10458. 9 and 12 have no
+answer yet. All
 of 4 and on are met only once 1 is answered.
 
 ## Done when

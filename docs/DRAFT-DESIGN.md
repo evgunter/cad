@@ -4,7 +4,8 @@ Ratified (Ev, PR 908). The kernel verb is `topo::draft_faces`
 (`crates/topo/src/draft.rs`), which drafts plane walls among plane
 neighbours (DR1, DR2, DR4, DR5). The angle that it takes is the wall's own
 angle with the pull direction afterwards, whatever the wall leaned by
-before. What the page asks for beyond it:
+before. In a document it is `Node::Draft`, and in Python `Node.draft`. What
+the page asks for beyond them:
 
 | *Not yet* | row |
 |---|---|
@@ -12,11 +13,11 @@ before. What the page asks for beyond it:
 | any other curved wall (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
 | a plane wall that meets a curved face (DR1) | [a wall beside a curved face](../work/newverbs/a-wall-beside-a-curved-face-cannot-be-drafted.md) |
 | a recorded touch, or a corner on a point two vertices share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
+| an imported body in a document (DR2): `topo::draft_faces` drafts one, and no document operation of any kind holds one | [a document cannot hold an imported body](../work/export/a-document-cannot-hold-an-imported-body.md) |
 | a corner of four faces or more that the draft would split, where the topology does change (DR2) | [a draft that splits a corner](../work/newverbs/a-draft-that-would-split-a-corner-of-four-faces-refuses.md) |
 | a wall that passes its neighbour's plane under a neutral plane that their edge is not level with, though the body would be sound (DR2) | [a draft that turns a convex edge concave](../work/newverbs/a-draft-that-turns-a-convex-edge-concave-refuses.md) |
 | the selector (DR3) | [a selector picks walls by their lean](../work/newverbs/a-selector-picks-walls-by-which-way-they-lean.md) |
 | the checker (DR6) | [a body is certified to release](../work/newverbs/a-body-is-certified-to-release-along-a-pull-direction.md) |
-| draft in a document and in Python | [a document and Python draft walls](../work/newverbs/a-document-and-python-draft-a-parts-walls.md) |
 
 **Draft** tilts a solid's walls a small angle away from a **pull
 direction**, so that the part releases from a mould. Each wall pivots
@@ -51,8 +52,8 @@ interfere at the requested angle.
 **DR3 — It selects walls by which way they lean.** "Every face whose
 normal leans against the pull direction" is a decided predicate, so it
 is an arm of `GeomPred` with its own margin (the levered sine against
-the pull direction) and an in-band refusal, added to SELECT-DESIGN with
-the unit that builds it.
+the pull direction) and an in-band refusal: `GeomPred::FaceLean`, whose
+rules are SELECT-DESIGN §1's.
 
 **DR4 — The neutral plane is a point and a normal**, as a split's plane
 is, beside the pull direction and the angle. What the recipe wraps it in

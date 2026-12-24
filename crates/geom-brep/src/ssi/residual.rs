@@ -41,7 +41,9 @@
 //! `‖∇f‖` over the region it is read on ([`ImplicitForm::gradient_sup`]).
 
 use geom::{Surface, SurfaceKind};
-use geom_core::canonical_form::CanonicalSurface;
+use geom_core::canonical_form::{
+    CanonicalSurface, Constants, FormTerm, TorusPose, Unweighted, cone, round, torus_by_centre,
+};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::Magnitude;
@@ -50,7 +52,7 @@ use geom_core::{Band, Bounds, Ends, Indeterminate, Interval, Margin, Point3, Vec
 use super::compensated::{self, ErrorBounded};
 use super::enclose::Box3;
 use crate::dihedral::decide_magnitude;
-use crate::pcurve_cache::projected::{Locus, Meters};
+use crate::pcurve_cache::projected::{Locus, Meters, WholeMeters};
 
 /// **A plane, cylinder, cone, sphere or torus as a wall's partner**
 /// (module docs).
@@ -70,7 +72,9 @@ pub(crate) struct ImplicitForm {
     /// The same frame, by its columns, past an `f64`'s resolution
     /// ([`ImplicitForm::value_at`]), where it is a stored `f64` one's.
     fine: Option<[[ErrorBounded; 3]; 3]>,
-    form: Form,
+    /// The form, by its conversion to metres ([`Meters::form`]), of a type
+    /// that holds no spindle's.
+    whole: WholeMeters<Interval>,
     /// The stored surface's `f` at the frame's origin: zero, except on a
     /// plane read at a pivot ([`ImplicitForm::lifted`]).
     lift: Interval,
@@ -84,41 +88,6 @@ geom_core::decisions! {
     }
 }
 
-/// **The five forms**, their scalars as certification enclosures: the
-/// plane `z`, the cylinder `x² + y² − R²`, the cone
-/// `cos²α·(x² + y²) − sin²α·z²`, the sphere `x² + y² + z² − r²`, the torus
-/// `(x² + y² + z² + R² − r²)² − 4R²(x² + y²)`.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Form {
-    /// The plane through the frame's origin, normal to its third axis.
-    Plane,
-    /// The cylinder of `radius` about the frame's third axis.
-    Cylinder {
-        /// Its radius.
-        radius: Interval,
-    },
-    /// The double cone about the frame's third axis, its apex the
-    /// frame's origin.
-    Cone {
-        /// `sin α`, `α` its half-angle.
-        sin: Interval,
-        /// `cos α`.
-        cos: Interval,
-    },
-    /// The sphere of `radius` about the frame's origin.
-    Sphere {
-        /// Its radius.
-        radius: Interval,
-    },
-    /// The ring torus about the frame's third axis.
-    Torus {
-        /// Its major radius `R`.
-        major: Interval,
-        /// Its minor radius `r`.
-        minor: Interval,
-    },
-}
-
 /// What of a curved partner turns with it ([`ImplicitForm::turns_with`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Turns {
@@ -129,34 +98,38 @@ pub(crate) struct Turns {
     pub(crate) axis: Option<[Interval; 3]>,
 }
 
-impl Form {
-    /// The form as the composites take it.
-    pub(crate) fn canonical(self) -> CanonicalSurface {
-        match self {
-            Self::Plane => CanonicalSurface::Plane,
-            Self::Cylinder { radius } => CanonicalSurface::Cylinder { radius },
-            Self::Cone { sin, cos } => CanonicalSurface::Cone {
-                cos2: cos.sqr(),
-                sin2: sin.sqr(),
-            },
-            Self::Sphere { radius } => CanonicalSurface::Sphere { radius },
-            Self::Torus { major, minor } => CanonicalSurface::Torus { major, minor },
-        }
+/// **A function of a frame box, as the bracket of its values over it**:
+/// each operation brackets the operation of the functions, so a form over
+/// it brackets the form over the box. A coordinate read twice is two
+/// readings of it, and the bracket is wider for it.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct OverBox(pub(super) Interval);
+
+impl FormTerm<Interval> for OverBox {
+    fn plus(&self, other: &Self) -> Self {
+        Self(self.0 + other.0)
     }
 
-    /// Its conversion between `|f|` and metres.
-    fn meters(self) -> Meters<Interval> {
-        match self {
-            Self::Plane => Meters::Plane,
-            Self::Cylinder { radius } => Meters::Cylinder { radius },
-            Self::Cone { sin, cos } => Meters::Cone {
-                sin,
-                cos,
-                locus: Locus::Carrier,
-            },
-            Self::Sphere { radius } => Meters::Sphere { radius },
-            Self::Torus { major, minor } => Meters::Torus { major, minor },
-        }
+    fn minus(&self, other: &Self) -> Self {
+        Self(self.0 - other.0)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        Self(self.0 * other.0)
+    }
+
+    fn squared(&self) -> Self {
+        Self(self.0.sqr())
+    }
+
+    fn scaled(&self, c: Interval) -> Self {
+        Self(c * self.0)
+    }
+}
+
+impl Constants<Interval> for OverBox {
+    fn raised(&self, c: Interval) -> Self {
+        Self(self.0 + c)
     }
 }
 
@@ -218,24 +191,9 @@ impl ImplicitForm {
         if Self::kind(surface.kind()).is_none() {
             return Err(NOT_A_PARTNER);
         }
-        let form = match *surface {
-            Surface::Plane { .. } => Form::Plane,
-            Surface::Cylinder { radius, .. } => Form::Cylinder {
-                radius: Interval::point(radius.get()),
-            },
-            Surface::Cone { half_angle, .. } => {
-                let (sin, cos) = crate::implicit::cone_sin_cos(half_angle.get(), Interval::point);
-                Form::Cone { sin, cos }
-            }
-            Surface::Sphere { radius, .. } => Form::Sphere {
-                radius: Interval::point(radius.get()),
-            },
-            Surface::Torus { ring, .. } => Form::Torus {
-                major: Interval::point(ring.major_radius()),
-                minor: Interval::point(ring.minor_radius()),
-            },
-            _ => return Err(NOT_A_PARTNER),
-        };
+        let whole = Meters::of(surface, Locus::Carrier, Interval::point)
+            .and_then(Meters::whole)
+            .ok_or(NOT_A_PARTNER)?;
         let stored = surface
             .frame()
             .ok_or("only an analytic surface has a chart frame")?;
@@ -246,13 +204,13 @@ impl ImplicitForm {
         {
             return Err("the partner's chart frame does not certify");
         }
-        if let Form::Sphere { .. } = form {
+        if let Meters::Sphere { .. } = whole {
             return Ok(Self {
                 surface: surface.clone(),
                 origin,
                 frame: coordinate_axes(),
                 fine: None,
-                form,
+                whole,
                 lift: Interval::point(0.0),
             });
         }
@@ -263,7 +221,7 @@ impl ImplicitForm {
             origin,
             frame,
             fine: compensated::rotation(&columns),
-            form,
+            whole,
             lift: Interval::point(0.0),
         })
     }
@@ -276,7 +234,7 @@ impl ImplicitForm {
     /// encloses the partner's. A sphere's axes are none of its own, and it
     /// keeps the coordinate ones.
     pub(crate) fn with_frame(self, frame: [Vec3<Interval>; 3]) -> Self {
-        if let Form::Sphere { .. } = self.form {
+        if let Meters::Sphere { .. } = self.whole {
             return self;
         }
         Self {
@@ -313,10 +271,10 @@ impl ImplicitForm {
     /// direction is. `None` for a plane, whose readings are the world's.
     pub(crate) fn turns_with(&self) -> Option<Turns> {
         let [_, _, axis] = self.frame.map(|v| [v.x, v.y, v.z]);
-        let axis = match self.form {
-            Form::Plane => return None,
-            Form::Sphere { .. } => None,
-            Form::Cylinder { .. } | Form::Cone { .. } | Form::Torus { .. } => Some(axis),
+        let axis = match self.whole() {
+            Meters::Plane => return None,
+            Meters::Sphere { .. } => None,
+            Meters::Cylinder { .. } | Meters::Cone { .. } | Meters::Torus { .. } => Some(axis),
         };
         Some(Turns {
             centre: [self.origin.x, self.origin.y, self.origin.z],
@@ -346,24 +304,30 @@ impl ImplicitForm {
             origin: Vec3::new(x, y, z),
             frame: coordinate_axes(),
             fine: None,
-            form: self.form,
+            whole: self.whole,
             lift: self.lift,
         }
     }
 
-    /// The form.
-    pub(crate) fn form(&self) -> Form {
-        self.form
+    /// The form's conversion, by value: a match on it has no sheet to
+    /// answer for.
+    fn whole(&self) -> WholeMeters<Interval> {
+        self.whole
+    }
+
+    /// The canonical form.
+    pub(crate) fn form(&self) -> CanonicalSurface {
+        self.whole.meters().form()
     }
 
     /// The partner's kind, for a refusal's text.
     pub(crate) fn name(&self) -> &'static str {
-        match self.form {
-            Form::Plane => PLANE,
-            Form::Cylinder { .. } => "cylinder",
-            Form::Cone { .. } => "cone",
-            Form::Sphere { .. } => "sphere",
-            Form::Torus { .. } => "torus",
+        match self.whole() {
+            Meters::Plane => PLANE,
+            Meters::Cylinder { .. } => "cylinder",
+            Meters::Cone { .. } => "cone",
+            Meters::Sphere { .. } => "sphere",
+            Meters::Torus { .. } => "torus",
         }
     }
 
@@ -389,32 +353,26 @@ impl ImplicitForm {
 
     /// `f` over the frame box `q`.
     pub(crate) fn value(&self, q: Vec3<Interval>) -> Interval {
-        let radial = q.x.sqr() + q.y.sqr();
-        match self.form {
-            Form::Plane => q.z,
-            Form::Cylinder { radius } => radial - radius.sqr(),
-            Form::Cone { sin, cos } => cos.sqr() * radial - sin.sqr() * q.z.sqr(),
-            Form::Sphere { radius } => radial + q.z.sqr() - radius.sqr(),
-            Form::Torus { major, minor } => {
-                let shifted = radial + q.z.sqr() + major.sqr() - minor.sqr();
-                let expanded = shifted.sqr() - Interval::point(4.0) * major.sqr() * radial;
-                // The same quartic as `(D² − r²)(D′² − r²)`, `D` and `D′`
-                // the distances to the core circle's near and far points
-                // in the box's meridian plane. The expanded form cancels
-                // two terms of size `4R⁴`, so over a box of width `w` it
-                // spreads by about `16R³w` where the quartic varies by
-                // `8R²r·w`; the near factor reads its variation at the
-                // tube's own scale. Each spelling encloses the quartic, so
-                // their meet does, and the expanded one is the tighter
-                // over a box thin across the meridian. Over a box with an
-                // uncertified component the meet refuses.
-                let rho = radial.sqrt();
-                let cross = q.z.sqr() - minor.sqr();
-                let near = (rho - major).sqr() + cross;
-                let far = (rho + major).sqr() + cross;
-                expanded.meet(near * far)
-            }
-        }
+        let [x, y, z] = [q.x, q.y, q.z].map(OverBox);
+        let form = self.whole.meters().form();
+        let OverBox(expanded) = form.along([&x, &y, &z], &Unweighted, TorusPose::Centre).0;
+        let CanonicalSurface::Torus { major, minor } = form else {
+            return expanded;
+        };
+        // The same quartic as `(D² − r²)(D′² − r²)`, `D` and `D′` the
+        // distances to the core circle's near and far points in the box's
+        // meridian plane. The expanded form cancels two terms of size
+        // `4R⁴`, so over a box of width `w` it spreads by about `16R³w`
+        // where the quartic varies by `8R²r·w`; the near factor reads its
+        // variation at the tube's own scale. Each spelling encloses the
+        // quartic, so their meet does, and the expanded one is the tighter
+        // over a box thin across the meridian. Over a box with an
+        // uncertified component the meet refuses.
+        let rho = (q.x.sqr() + q.y.sqr()).sqrt();
+        let cross = q.z.sqr() - minor.sqr();
+        let near = (rho - major).sqr() + cross;
+        let far = (rho + major).sqr() + cross;
+        expanded.meet(near * far)
     }
 
     /// **`f` at the world point `p`, past an `f64`'s resolution**: the
@@ -442,21 +400,31 @@ impl ImplicitForm {
         let g: [ErrorBounded; 3] = core::array::from_fn(|k| p[k].sub(o[k]));
         let frame = self.fine.unwrap_or_else(|| self.frame.map(of));
         let [x, y, z] = frame.each_ref().map(|e| compensated::dot(&g, e));
-        let sqr = |a: ErrorBounded| a.mul(a);
-        let radial = || sqr(x).add(sqr(y));
-        let f = match self.form {
-            Form::Plane => z,
-            Form::Cylinder { radius } => radial().sub(sqr(within(radius))),
-            Form::Cone { sin, cos } => sqr(within(cos))
-                .mul(radial())
-                .sub(sqr(within(sin)).mul(sqr(z))),
+        let within2 = |c: Interval| within(c).squared();
+        let radial = || x.squared().plus(&y.squared());
+        // The coefficients are squared here and not taken from
+        // `Meters::form`, whose cone has them squared in `f64` ends.
+        let f = match self.whole() {
+            Meters::Plane => z,
+            Meters::Cylinder { radius } => round(within2(radius), &radial(), &Unweighted),
+            Meters::Cone { sin, cos, .. } => {
+                cone((within2(cos), within2(sin)), &radial(), &z.squared())
+            }
             // The frame is orthonormal: the distance needs no turn.
-            Form::Sphere { radius } => compensated::dot(&g, &g).sub(sqr(within(radius))),
-            Form::Torus { major, minor } => {
-                let (major, radial) = (sqr(within(major)), radial());
-                let shifted = radial.add(sqr(z)).add(major).sub(sqr(within(minor)));
-                let four = ErrorBounded::exact(4.0);
-                sqr(shifted).sub(four.mul(major).mul(radial))
+            Meters::Sphere { radius } => {
+                round(within2(radius), &compensated::dot(&g, &g), &Unweighted)
+            }
+            Meters::Torus { major, minor } => {
+                let (major2, radial) = (within2(major), radial());
+                torus_by_centre(
+                    (
+                        major2.sub(within2(minor)),
+                        ErrorBounded::exact(4.0).mul(major2),
+                    ),
+                    &radial.plus(&z.squared()),
+                    &radial,
+                    &Unweighted,
+                )
             }
         };
         f.enclosure()
@@ -464,32 +432,7 @@ impl ImplicitForm {
 
     /// `∇f` over the frame box `q`, in the frame's coordinates.
     pub(crate) fn frame_gradient(&self, q: Vec3<Interval>) -> Vec3<Interval> {
-        let two = Interval::point(2.0);
-        match self.form {
-            Form::Plane => Vec3::new(
-                Interval::point(0.0),
-                Interval::point(0.0),
-                Interval::point(1.0),
-            ),
-            Form::Cylinder { .. } => Vec3::new(two * q.x, two * q.y, Interval::point(0.0)),
-            Form::Cone { sin, cos } => {
-                let (across, along) = (two * cos.sqr(), two * sin.sqr());
-                Vec3::new(
-                    across * q.x,
-                    across * q.y,
-                    Interval::point(0.0) - along * q.z,
-                )
-            }
-            Form::Sphere { .. } => Vec3::new(two * q.x, two * q.y, two * q.z),
-            Form::Torus { major, minor } => {
-                let shifted = q.x.sqr() + q.y.sqr() + q.z.sqr() + major.sqr() - minor.sqr();
-                let four = Interval::point(4.0) * shifted;
-                // One factor times `x`: `4s·x − 8R²·x` read as two terms
-                // spreads three times as wide, both of size `8R³`.
-                let radial = four - Interval::point(8.0) * major.sqr();
-                Vec3::new(radial * q.x, radial * q.y, four * q.z)
-            }
-        }
+        self.whole.meters().form().gradient(q)
     }
 
     /// A world vector written in the frame.
@@ -504,15 +447,15 @@ impl ImplicitForm {
     /// `∇²f` over the frame box `q`, in the frame's coordinates, by rows.
     pub(crate) fn frame_hessian(&self, q: Vec3<Interval>) -> [[Interval; 3]; 3] {
         let (o, two) = (Interval::point(0.0), Interval::point(2.0));
-        match self.form {
-            Form::Plane => [[o; 3]; 3],
-            Form::Cylinder { .. } => [[two, o, o], [o, two, o], [o, o, o]],
-            Form::Cone { sin, cos } => {
+        match self.whole() {
+            Meters::Plane => [[o; 3]; 3],
+            Meters::Cylinder { .. } => [[two, o, o], [o, two, o], [o, o, o]],
+            Meters::Cone { sin, cos, .. } => {
                 let (across, along) = (two * cos.sqr(), o - two * sin.sqr());
                 [[across, o, o], [o, across, o], [o, o, along]]
             }
-            Form::Sphere { .. } => [[two, o, o], [o, two, o], [o, o, two]],
-            Form::Torus { major, minor } => {
+            Meters::Sphere { .. } => [[two, o, o], [o, two, o], [o, o, two]],
+            Meters::Torus { major, minor } => {
                 // f = s² − 4R²(x² + y²), s = |q|² + R² − r²: ∇²f is
                 // 4s·I + 8·q qᵀ − 8R²·diag(1, 1, 0).
                 let shifted = q.x.sqr() + q.y.sqr() + q.z.sqr() + major.sqr() - minor.sqr();
@@ -543,12 +486,12 @@ impl ImplicitForm {
     /// plane's, the frame's third axis (its unit normal). `None` for a
     /// curved form, whose gradient turns with the point.
     pub(crate) fn constant_gradient(&self) -> Option<Vec3<Interval>> {
-        match self.form {
-            Form::Plane => Some(self.frame[2]),
-            Form::Cylinder { .. }
-            | Form::Cone { .. }
-            | Form::Sphere { .. }
-            | Form::Torus { .. } => None,
+        match self.whole() {
+            Meters::Plane => Some(self.frame[2]),
+            Meters::Cylinder { .. }
+            | Meters::Cone { .. }
+            | Meters::Sphere { .. }
+            | Meters::Torus { .. } => None,
         }
     }
 
@@ -577,7 +520,7 @@ impl ImplicitForm {
         q: Vec3<Interval>,
         band: Band,
     ) -> Result<Magnitude, Indeterminate> {
-        let Form::Cone { .. } = self.form else {
+        let Meters::Cone { .. } = self.whole else {
             return Ok(Magnitude::Positive);
         };
         let distance = (q.x.sqr() + q.y.sqr() + q.z.sqr()).sqrt();
@@ -591,7 +534,7 @@ impl ImplicitForm {
     /// the surface from below. Refused where the divisor has no positive
     /// finite upper bound.
     pub(crate) fn floor_metres(&self, f: Interval, q: Vec3<Interval>) -> Interval {
-        let divisor = self.form.meters().divisor(q);
+        let divisor = self.whole.meters().divisor(q);
         let sup = divisor.ends().map_or(f64::NAN, Ends::mag);
         if !(sup > 0.0 && sup.is_finite()) {
             return Interval::refused();
@@ -606,8 +549,8 @@ impl ImplicitForm {
     /// the centre on the sphere) and its height along the axis, which the
     /// cone reads. `+∞` where it does not certify.
     pub(crate) fn ceiling_metres(&self, mag: f64, q: Vec3<Interval>) -> f64 {
-        let reach = match self.form {
-            Form::Sphere { .. } => q.x.sqr() + q.y.sqr() + q.z.sqr(),
+        let reach = match self.whole() {
+            Meters::Sphere { .. } => q.x.sqr() + q.y.sqr() + q.z.sqr(),
             _ => q.x.sqr() + q.y.sqr(),
         }
         .sqrt();
@@ -620,7 +563,7 @@ impl ImplicitForm {
             Interval::point(reach.lo().max(0.0)),
             Interval::point(reach.hi()),
         );
-        self.form
+        self.whole
             .meters()
             .certified(Interval::point(mag), rho, z.pair(), |lever| {
                 certified_lo(lever) > 0.0
@@ -631,28 +574,18 @@ impl ImplicitForm {
             .map_or(f64::INFINITY, |d| d.max(0.0))
     }
 
-    /// The partner's residual at `p` in metres
-    /// ([`crate::implicit_residual`], the kernel's linearized form), the
-    /// value a settled point is held to.
-    pub(crate) fn residual(&self, p: Point3<f64>) -> f64 {
-        crate::implicit_residual(&self.surface, p)
-    }
-
-    /// The residual's rate along `d` at `p`.
-    pub(crate) fn residual_rate(&self, p: Point3<f64>, d: Vec3<f64>) -> f64 {
-        crate::implicit_gradient(&self.surface, p).dot(d)
+    /// The stored partner surface.
+    pub(crate) fn surface(&self) -> &Surface<f64> {
+        &self.surface
     }
 }
 
 /// **A wall read against an implicit partner before any march**: its
 /// chart speeds, its accounting floor over its knot rectangle and the
-/// settling tolerance of its boundary pass and march, minted once, as
-/// the NURBS × NURBS lane mints its own ([`super::Section`]), with no
-/// plane chart and no ℝ⁴ system: a crossing is settled on the wall
-/// alone. The residual a state settles to is read at the wall's point
-/// written in the partner's frame (about the plane's origin, or a curved
-/// partner's centre or axis), so the tolerance reads
-/// the louder of the wall's coordinates and those.
+/// run's tolerance its boundary pass and march keep states within,
+/// minted once, as the NURBS × NURBS lane mints its own
+/// ([`super::Section`]), with no plane chart and no ℝ⁴ system: a crossing
+/// is settled on the wall alone.
 pub(crate) struct ImplicitWall<'a> {
     charted: super::ChartedNurbs<'a, f64>,
     floor: super::exhaust::SweepFloor<super::exhaust::UvRect>,
@@ -669,8 +602,7 @@ impl<'a> ImplicitWall<'a> {
     /// [`super::SsiError::OperandNotFinite`] for a wall that is not
     /// finite, [`super::SsiError::DomainUnusable`],
     /// [`super::SsiError::ChartSpeed`], the floor's refusal
-    /// ([`super::SsiError::FloorUnresolvable`]) and the boundary pass's
-    /// settling tolerance's.
+    /// ([`super::SsiError::FloorUnresolvable`]).
     pub(crate) fn of(
         wall: &'a geom::NurbsSurface<f64>,
         domain: super::SsiDomain,
@@ -718,7 +650,7 @@ impl<'a> ImplicitWall<'a> {
             speed,
             super::exhaust::FloorKind::Accounting,
         )?;
-        let tol = super::march::MarchTol::from_band(band, Self::readout(wall, root, speed)?)?;
+        let tol = super::march::MarchTol::of(band);
         Ok(Self {
             charted,
             floor,
@@ -728,66 +660,9 @@ impl<'a> ImplicitWall<'a> {
         })
     }
 
-    /// The wall's control hull, which holds every point of it.
-    fn hull(wall: &geom::NurbsSurface<f64>) -> Result<Box3, super::SsiError> {
-        wall.control()
-            .iter()
-            .map(|&p| Box3::between(p, p))
-            .reduce(Box3::hull)
-            .ok_or(super::SsiError::UnsupportedCertificate {
-                what: "a NURBS wall with no control point",
-            })
-    }
-
-    /// The wall's own readout: its coordinates, which bound the states
-    /// (they are the wall's points), and its chart's.
-    fn readout(
-        wall: &geom::NurbsSurface<f64>,
-        root: super::exhaust::UvRect,
-        speed: geom_core::SupSpeed<f64>,
-    ) -> Result<super::march::Readout, super::SsiError> {
-        Ok(
-            super::march::Readout::on_operands(Self::hull(wall)?, super::SSI_SPLINE_NOISE_ULPS)
-                .or_chart(root, speed, super::SSI_SPLINE_NOISE_ULPS),
-        )
-    }
-
-    /// **The tolerance a march against `curved` settles to**: the louder
-    /// of the wall's own readout and the wall written about the partner's
-    /// centre or axis, where the residual a state settles to is read.
-    /// Minted only where a march runs, so a pose the classification
-    /// decides without one never meets it.
-    ///
-    /// # Errors
-    ///
-    /// The tolerance's refusal ([`super::SsiError::SettlingUnresolvable`],
-    /// naming the partner's reach where that binds).
-    pub(crate) fn march_tol(
-        &self,
-        form: &ImplicitForm,
-    ) -> Result<super::march::MarchTol, super::SsiError> {
-        super::march::MarchTol::from_band(self.band, self.march_readout(form)?)
-    }
-
-    /// The readout a march against `curved` settles by: the louder of
-    /// the wall's own and the wall written about the partner's centre or
-    /// axis.
-    pub(crate) fn march_readout(
-        &self,
-        form: &ImplicitForm,
-    ) -> Result<super::march::Readout, super::SsiError> {
-        let wall = self.charted.surface();
-        let root = self.floor.root();
-        let framed = form.framed(Self::hull(wall)?);
-        let about = super::march::Readout::about_partner(
-            Box3 {
-                x: framed.x,
-                y: framed.y,
-                z: framed.z,
-            },
-            super::SSI_QUADRIC_NOISE_ULPS,
-        );
-        Ok(Self::readout(wall, root, self.charted.speeds().max())?.louder(about))
+    /// **The tolerance a march on this wall settles to**: the run's.
+    pub(crate) fn march_tol(&self) -> super::march::MarchTol {
+        self.tol
     }
 
     /// The wall's chart enclosures over its own cells.
@@ -946,6 +821,19 @@ mod tests {
         }
     }
 
+    /// **A box's square is a square**: over a bracket that holds zero it
+    /// has no negative value, which the product of the bracket by itself,
+    /// two values of it apart, has.
+    #[test]
+    fn a_boxs_square_is_no_product_of_two() {
+        use super::{FormTerm as _, OverBox};
+        let x = OverBox(Interval::from_bounds(-1.0, 2.0));
+        let OverBox(square) = x.squared();
+        assert!(square.lo() == 0.0 && square.hi() >= 4.0, "{square:?}");
+        let OverBox(product) = x.times(&x);
+        assert!(product.lo() <= -2.0, "{product:?}");
+    }
+
     /// **A form at a point holds its exact value, past an `f64`'s
     /// resolution**: a sphere, a cylinder, a torus and a plane on the
     /// world's axes (a frame that is its own polar factor) at drawn points
@@ -1040,7 +928,7 @@ mod tests {
     /// [`ErrorBounded::within`]: super::compensated::ErrorBounded::within
     #[test]
     fn a_form_on_a_turned_frame_holds_its_exact_value_at_a_point() {
-        use super::Form;
+        use super::Meters;
         use crate::ssi::compensated::ErrorBounded;
         use core::cmp::Ordering;
         use geom_core::exact::Dyadic;
@@ -1113,13 +1001,13 @@ mod tests {
                 });
                 let sqr = |x: f64| dy(x).times(&dy(x));
                 let radial = x.plus(&y);
-                let wants = match form.form {
-                    Form::Cone { sin, cos } => [sin.lo(), sin.hi()]
+                let wants = match form.whole() {
+                    Meters::Cone { sin, cos, .. } => [sin.lo(), sin.hi()]
                         .into_iter()
                         .flat_map(|s| [(s, cos.lo()), (s, cos.hi())])
                         .map(|(s, c)| sqr(c).times(&radial).minus(&sqr(s).times(&z)))
                         .collect(),
-                    Form::Torus { .. } => {
+                    Meters::Torus { .. } => {
                         let s = radial.plus(&z).plus(&sqr(big)).minus(&sqr(small));
                         vec![s.times(&s).minus(&sqr(big).times(&radial).scaled(2))]
                     }

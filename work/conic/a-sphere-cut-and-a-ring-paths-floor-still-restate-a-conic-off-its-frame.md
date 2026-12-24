@@ -1,7 +1,7 @@
 ---
 id: a-sphere-cut-and-a-ring-paths-floor-still-restate-a-conic-off-its-frame
 kind: issue
-title: SphereCutIn's circle and ConicArc::distance_floor still restate a conic off its frame
+title: SphereCutIn's circle, piece_along's ellipse arm and rim_trim_circles still restate a conic off its frame
 status: open
 opened: 2026-12-13
 priority: P2
@@ -12,7 +12,7 @@ parent: a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame
 
 
 Left by `conic/maps` (the maps unit), which moved `Rim`, `MeetSegment::Arc`
-and the blend's `RimCarrier` onto the `Circle` they hold. Two records
+and the blend's `RimCarrier` onto the `Circle` they hold. Three sites
 in the row's census still restate a conic off its frame, found by
 reading:
 
@@ -27,14 +27,6 @@ reading:
   `crates/topo/src/boolean/ops/interior_cuts.rs`), which read the foot
   as a datum: it waits on, or goes with, the circle's datum reads
   (`a-circles-centre-is-read-as-a-datum-under-the-conic-gate`).
-- **`ConicArc::distance_floor`** (`crates/topo/src/ring_path.rs`)
-  builds the circle of radius `b` on the conic's `frame()` and bounds
-  the conic's distance by its distance less `|a − b|`. On an ellipse
-  held on its arc that circle stands at the derived centre, a rounding
-  of the semi-axis off the one the evaluator's points are summed from,
-  and the floor does not charge it. Whether a `ConicArc` ever holds an
-  arc-held ellipse was not established: `plane_cone_section`'s
-  `TiltedEllipse` is the one production mint of one.
 - **`piece_along`'s ellipse arm** (`crates/sweep/src/blend/surgery.rs`)
   reads the arc's extent along `u` off the unit circle
   `Circle::new(e.frame(), 1)`, which on an arc-held ellipse stands at
@@ -65,4 +57,4 @@ step-import's `Conic::of`, `arc_on_circle`, `printed_on` and
 `circle_column_match`, whose conics are minted at their centres from
 the file's placements.
 
-**2026-12-24 (tracker clean-up):** the `ConicArc::distance_floor` bullet goes with `work/boxes/ring-paths-conic-arc-floor-is-a-second-spelling-of-the-covers-near.md`, which replaces that reading with the cover's. The other three are this row's.
+**2026-12-24:** a fourth site, `ConicArc::distance_floor` (`ring_path.rs`), left with `boxes/cover-leftovers`: it reads the arc through `cover::arc_nearest` and builds no conic. This row's id still names it.

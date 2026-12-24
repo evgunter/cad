@@ -519,7 +519,7 @@ fn a_plane_past_the_shared_ellipse_is_not_parted_along_it() {
                     (corner.0 - 1.5, corner.0 + 1.5),
                     (0.4 * corner.1, 1.6 * corner.1),
                 ]),
-                facts: Some(facts()),
+                facts: Some(Facts::default()),
                 ..Boundary::default()
             };
             for off in [0.0, 1.5, -1.5, 5.0, -5.0, 100.0, -100.0] {
@@ -621,15 +621,6 @@ fn a_plane_past_the_shared_ellipse_is_not_parted_along_it() {
     );
 }
 
-/// What tier 3 leaves of the shared arc in these fixtures: how far it runs,
-/// and no surface it is on.
-fn facts() -> Facts {
-    Facts {
-        edge_runs: BTreeMap::from([(edge(11), geom_core::predicate::fixture_lever(iv0(1.0)))]),
-        ..Facts::default()
-    }
-}
-
 /// The section ellipse of `image` on [`cone`]: its centre, its semi-axes, and
 /// the plane's normal.
 fn ellipse_of(image: &FocalImage<f64>) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>, Vec3<f64>) {
@@ -693,7 +684,7 @@ fn plane_side(image: &FocalImage<f64>, span: (f64, f64), by: f64) -> (Surface<In
         sense: geom_brep::FaceSense::ALONG,
         edges: vec![rim],
         vertices: ends.into_iter().collect(),
-        facts: Some(facts()),
+        facts: Some(Facts::default()),
         ..Boundary::default()
     };
     (plane, boundary)
@@ -804,18 +795,10 @@ fn wall_across(
             (vertex(5), on_cone(u, far)),
         ]),
         extent: Some([if side > 0.0 { (0.0, 1.0) } else { (-1.0, 0.0) }, (v, far)]),
-        facts: Some(ruling_facts()),
+        facts: Some(Facts::default()),
         ..Boundary::default()
     };
     (surface, boundary)
-}
-
-/// [`facts`] at the ruling, edge 10.
-fn ruling_facts() -> Facts {
-    Facts {
-        edge_runs: BTreeMap::from([(edge(10), geom_core::predicate::fixture_lever(iv0(1.0)))]),
-        ..Facts::default()
-    }
 }
 
 /// **A wall whose ruling stands past ε off the cone they are said to share it
@@ -832,7 +815,7 @@ fn a_wall_past_the_shared_ruling_is_not_parted_along_it() {
     let (s, (mut unread, (cu, cv))) = (cone(), ruling_corner(0.4, 0.4));
     unread.edges[1].uses[0].curve = None;
     unread.extent = Some([(cu - 1.5, cu), (cv - 0.3, cv + 1.0)]);
-    unread.facts = Some(ruling_facts());
+    unread.facts = Some(Facts::default());
     let local = |edges, vertices| Local { edges, vertices };
     let corner = local(vec![0, 1], vec![vertex(1)]);
     let (ruling, past_its_end) = (
