@@ -13,7 +13,10 @@ fn label(body: &Body<Boxed>, face: FaceKey) -> String {
         return format!("{face:?}");
     };
     let n = plane.normal.map(|x| {
-        let (lo, hi) = (geom_core::Bounds::lo(x), geom_core::Bounds::hi(x));
+        let (lo, hi) = (
+            geom_core::test_support::RawEnds::lo(x),
+            geom_core::test_support::RawEnds::hi(x),
+        );
         0.5 * (lo + hi)
     });
     let name = if n.z > 0.5 {

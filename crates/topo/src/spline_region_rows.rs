@@ -9,6 +9,8 @@ use crate::chain_parity::{ChainSideStop, ChainSideUnread};
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
 use crate::entity::FaceKey;
 use crate::euler::{FaceSurface, MefSite, MevSite};
+use crate::spline_region::SplineRegionRead;
+use crate::spline_trim::SplineTrimRead;
 use geom::{NurbsSurface, Surface};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
 use geom_core::spline::KnotVector;
@@ -256,7 +258,7 @@ fn a_point_of_a_spline_face_is_placed_in_or_out_by_its_trim() {
     };
     assert_eq!(
         diag.predicate,
-        Some(super::SPLINE_REGION_CARRIER),
+        Some(SplineRegionRead::Carrier.key()),
         "{diag:?}"
     );
 }
@@ -287,7 +289,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
+            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.key())),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -889,7 +891,7 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(super::SPLINE_TRIM_SIDE)),
+        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.key())),
         "the way out of the window is in the band: {near:?}"
     );
 }
@@ -965,7 +967,7 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
         let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
         (side, held, raised)
     };
-    let name = super::SPLINE_TRIM_SIDE;
+    let name = SplineTrimRead::Side.key();
     let (side, held, raised) = read(0.45, 0.37);
     assert!(matches!(side, Side::In), "{side:?}");
     assert_eq!((held, raised), (vec![(name, Sign::Negative)], vec![]));
@@ -2149,7 +2151,7 @@ fn a_halving_is_the_kernels_cut_at_the_half_bit_for_bit() {
             .iter()
             .map(|h| {
                 h.map(|c| {
-                    c.structure_bracket()
+                    c.unasked_ends()
                         .map(|(lo, hi)| (lo.to_bits(), hi.to_bits()))
                 })
             })
@@ -2266,7 +2268,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells()
     let mut cells = bezier_cells(&chart(lift(0.7))).unwrap();
     let q = Point3::new(0.5, 0.5, 9.0).map(lift);
     let floor = |cell: &super::Patch<Interval>| {
-        crate::validate::decide(super::SPLINE_REGION_CARRIER, cell.floor(q), tight_band())
+        crate::validate::decide(SplineRegionRead::Carrier, cell.floor(q), tight_band())
     };
     assert!(
         matches!(floor(&cells[0]), Ok(geom_core::Sign::Positive)),
@@ -2286,7 +2288,7 @@ fn a_cell_with_a_weight_not_shown_positive_has_no_floor_and_its_chart_no_cells()
     .unwrap();
     plain[0].net[1][3] = -0.7;
     let at_f64 = crate::validate::decide(
-        super::SPLINE_REGION_CARRIER,
+        SplineRegionRead::Carrier,
         plain[0].floor(Point3::new(0.5, 0.5, 9.0)),
         tight_band(),
     );
@@ -2449,6 +2451,10 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         let log = bracket.finish();
         let raised: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
         assert!(placed.is_none(), "{what}");
-        assert_eq!(raised, [Some("ring_place_unread")], "{what}");
+        assert_eq!(
+            raised,
+            [Some(crate::pcurves::RingPlaceRead::Unread.key())],
+            "{what}"
+        );
     }
 }
