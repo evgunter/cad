@@ -60,6 +60,9 @@ fn same_hit(
 /// `got`'s meetings must have a partner in `back` within the band's
 /// escalation, sitting at the same place on each span, its parameter
 /// within a thousand escalations (a turn's worth on a closed carrier).
+/// Along a shared run the one point is a witness the reader picked, the
+/// first span's before the second's, so the two orders agree on the run and
+/// may name it at two places.
 fn agree(
     label: &str,
     (a, b): (&Curve3<f64>, &Curve3<f64>),
@@ -74,6 +77,9 @@ fn agree(
     };
     if got.shared != back.shared || got.points.len() != back.points.len() {
         return Some(format!("{label}: answers differ\n  {got:?}\n  {back:?}"));
+    }
+    if got.shares_a_run() && back.shares_a_run() {
+        return None;
     }
     let e = band.escalate();
     let slack = 1e3 * e;

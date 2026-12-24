@@ -195,8 +195,9 @@ pub struct Meeting<T: geom_core::Real> {
 pub struct Meetings<T: geom_core::Real> {
     /// `Some` where the pose read the carriers as one curve, or the walk
     /// read two spans of one spline sharing parameters: the spans'
-    /// meeting is then the shared run of that curve. `points` are the
-    /// run's witnesses that read on both spans. Where the spans share no
+    /// meeting is then the shared run of that curve, and `points` hold a
+    /// witness of it, inside both spans: a place the reader picked, so that
+    /// the run is there and not where it is. Where the spans share no
     /// run of the curve ([`Self::shares_a_run`]) they are the ends that
     /// meet, or none.
     pub shared: Option<Sense>,
@@ -523,13 +524,16 @@ fn closed<T: geom::StoresFoot>(
     })?;
     match pose {
         Pose::Coincident { sense, witnesses } => {
-            // One witness inside both spans is the run, so the rest are not
-            // read. Each is a point this reader picked, and whether two of
-            // them are one point is a question about the picks alone.
+            // One witness inside both spans is the run, and answers for the
+            // others: each is a point this reader picked, so where another
+            // stands, or whether two are one point, is no question about the
+            // spans. The rest are not read, and one left undecided before it
+            // refuses nothing. That one's reading stays on the log.
             let mut run = Found::default();
             for c in witnesses {
                 run.read(a, b, c, band);
                 if a_run(Some(sense), &run.points) {
+                    run.held.clear();
                     return run.finish(a, b, Some(sense), band);
                 }
             }

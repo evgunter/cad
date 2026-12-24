@@ -647,6 +647,24 @@ fn a_joined_vertex_reads_one_touch() {
     }
 }
 
+/// **A run is found by one witness, whatever the others read.** `[0, 2]` on a
+/// line and a span of it that starts 1.4 zeros past the middle, sixty zeros
+/// long: the first witness, that middle, is in the gap of the second's end,
+/// and a later one lies inside both. Whether the first is on the run is no
+/// question about the spans. Red where it refuses the pair, and where a
+/// second witness is read once one has found the run.
+#[test]
+fn an_undecided_witness_refuses_no_run_that_another_finds() {
+    let l = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
+    let z = band().zero();
+    let a = Span::new(&l, (0.0, 2.0));
+    let b = Span::new(&l, (1.0 + 1.4 * z, 1.0 + 61.4 * z));
+    for met in either_way(&a, &b) {
+        let met = met.unwrap_or_else(|r| panic!("{r:?}"));
+        assert_eq!((met.points.len(), met.shares_a_run()), (1, true));
+    }
+}
+
 /// A distance in metres from an end of the other span, past the band's gap
 /// of it: on it, inside it up to twice the escalation or past that, or
 /// outside it, near it or far.
