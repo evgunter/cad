@@ -3089,9 +3089,8 @@ mod tests {
         )
         .expect_err("mid-band");
         let in_band = || {
-            Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
+            Err(BooleanError::escalated_on(
+                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
                 diag.erased(),
             ))
         };

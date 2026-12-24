@@ -174,10 +174,11 @@ use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
 use super::fan::FanRead;
+use super::refusal_routes::Asked;
 use super::shell_witness::{Reading, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
-    SectionUnbuilt, SelfCheck, SideCode,
+    SectionUnbuilt, SideCode,
 };
 use crate::body::Body;
 use crate::chord_join::{
@@ -759,17 +760,7 @@ impl SolidJoin {
 /// the result on its faces, the Boolean's own decision; every other
 /// refusal is the join's.
 fn of_join(refusal: JoinError) -> BooleanError {
-    match refusal {
-        JoinError::SectionEndEscalated {
-            reading: crate::chord_join::SectionEndReading::OnPlane,
-            diag,
-            ..
-        } => BooleanError::Escalated {
-            decision: BooleanDecision::EdgeOnFaces,
-            diag,
-        },
-        other => other.into(),
-    }
+    Asked::of_section_end(&refusal).map_or_else(|| refusal.into(), Asked::raise)
 }
 
 impl SolidJoin {
@@ -2062,7 +2053,7 @@ impl<T: Decide> FootSpeed<T> {
 
 /// A join coincidence the band cannot decide.
 fn join_escalate(margin: geom_brep::SiteMargin) -> BooleanError {
-    BooleanError::coincidence(Coincide::Join, DeclarationRead::Moot, margin.reading())
+    Asked::of_join_site(&margin).raise()
 }
 
 /// **Is `cand` nearer than `best` along ONE germ's line?** Both are
@@ -3370,16 +3361,10 @@ pub(super) fn section_unbuilt(
         why,
     };
     match why {
-        Uncarried::Section(SectionError::Escalated(margin)) => match margin.about() {
-            // The cylinder pose's parallelism, the axes' own decision with
-            // its lever a turn.
-            geom_brep::SectionQuestion::AxesParallel => BooleanError::Escalated {
-                decision: BooleanDecision::CylinderAxes,
-                diag: margin.reading(),
-            },
-            geom_brep::SectionQuestion::Pose => section_undecided(margin),
-        },
-        Uncarried::Carry(CarryError::Escalated(margin)) => section_undecided(margin),
+        // The cylinder pose's parallelism is the axes' own decision, with its
+        // lever a turn; no declaration settles either.
+        Uncarried::Section(SectionError::Escalated(margin)) => Asked::of_section(margin).raise(),
+        Uncarried::Carry(CarryError::Escalated(margin)) => Asked::of_section_carry(margin).raise(),
         Uncarried::Section(e) => unbuilt(SectionUnbuilt::Refused(e.clone())),
         Uncarried::Carry(CarryError::Desync(what)) => BooleanError::JoinDesync { what },
         Uncarried::Carry(CarryError::Refused(refusal)) => {
@@ -3584,7 +3569,7 @@ pub(super) fn faces_section_unbuilt<T: geom_core::Real>(
 /// ([`carried_site_refusal`]).
 pub(super) fn site_refusal(e: geom_brep::SiteRefusal) -> BooleanError {
     match e {
-        geom_brep::SiteRefusal::Escalated(margin) => section_undecided(&margin),
+        geom_brep::SiteRefusal::Escalated(margin) => Asked::of_section_site(&margin).raise(),
         geom_brep::SiteRefusal::Desync(what) => BooleanError::JoinDesync { what },
         geom_brep::SiteRefusal::Unwalked(why) => JoinError::SectionUnwalked(why).into(),
     }
@@ -3682,28 +3667,12 @@ pub(super) fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
                     diag: margin.reading(),
                 }
                 .into(),
-                _ => section_undecided(&margin),
+                _ => Asked::of_section_site(&margin).raise(),
             }
         }
         e => site_refusal(e),
     }
 }
-
-/// Where two faces' surfaces meet, undecided: no declaration settles it.
-/// Asked of a pair's pose, its carry and a site read against it alike.
-fn section_undecided(margin: &impl SectionReads) -> BooleanError {
-    BooleanError::Escalated {
-        decision: BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
-        diag: **margin,
-    }
-}
-
-/// The section doors whose undecided margin [`section_undecided`] raises.
-trait SectionReads: core::ops::Deref<Target = geom_core::Indeterminate> {}
-
-impl SectionReads for geom_brep::SectionMargin {}
-impl SectionReads for geom_brep::CarryMargin {}
-impl SectionReads for geom_brep::SiteMargin {}
 
 /// **The pair-general straightness dispatch**, keyed on the germ
 /// pair's two surface KINDS and nothing else — no bodies, no keys, so
@@ -4557,13 +4526,13 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
             )?
         }
     };
-    match wound.map_err(winding_undecided)? {
+    match wound.map_err(|diag| Asked::of_ring_run(diag).raise())? {
         Sign::Positive => Ok(RunTurn::Encloses { ccw: true }),
         Sign::Negative => Ok(RunTurn::Encloses { ccw: false }),
         Sign::Zero => {
             if let Some(corners) = corners
                 && corners_on_chord(body, &corners, run_ends(body, run)?, band)
-                    .map_err(winding_undecided)?
+                    .map_err(|diag| Asked::of_ring_run(diag).raise())?
             {
                 return Ok(RunTurn::FoldsBack);
             }
@@ -5066,15 +5035,6 @@ fn ccw_by_tie<T: crate::props::AtRestPolicy>(
     match (at(h1, true), at(h2, false)) {
         (Some(a), Some(b)) if a != b => None,
         (a, b) => a.or(b),
-    }
-}
-
-/// A ring run's reading, undecided: the kernel's own check, whichever of
-/// its two numbers it is ([`ring_run_turn`], [`corners_on_chord`]).
-fn winding_undecided(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::Escalated {
-        decision: BooleanDecision::SelfCheck(SelfCheck::RingWinding),
-        diag,
     }
 }
 

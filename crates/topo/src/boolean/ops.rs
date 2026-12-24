@@ -121,6 +121,7 @@ use super::finish::setopfinish;
 use super::holdings::Holdings;
 use super::join::bool_connect;
 use super::reduce::PendingRow;
+use super::refusal_routes::Asked;
 use super::section_cert::Refusal as SectionRefusal;
 use super::section_cert::Sheet;
 use super::shell_witness::{
@@ -1155,14 +1156,7 @@ fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
 pub(super) fn collinear_escalated(
     (_, diag): ([crate::entity::EdgeKey; 2], Indeterminate),
 ) -> BooleanError {
-    BooleanError::Escalated {
-        decision: if crate::census::is_span_precision(diag.predicate) {
-            BooleanDecision::LineSpanPrecision
-        } else {
-            BooleanDecision::LineEdges
-        },
-        diag,
-    }
+    Asked::of_collinear(diag).raise()
 }
 
 /// **The result's coincident edges bound disjoint material**: on each
@@ -1209,10 +1203,7 @@ fn coincident_wedges_disjoint<T: Decide + Bounds>(
         ),
         Err((_, crate::census::WedgeRefusal::Inside(why))) => return Err(why.into()),
         Err((_, crate::census::WedgeRefusal::Undecided(margin))) => {
-            return Err(BooleanError::Escalated {
-                decision: BooleanDecision::LineWedges,
-                diag: margin.reading(),
-            });
+            return Err(Asked::of_line_wedges(margin).raise());
         }
         Err((i, crate::census::WedgeRefusal::Unread(edge, why))) => {
             (i, LineWedgeFault::Unread { edge, why })
@@ -3975,10 +3966,7 @@ pub(super) fn of_describe(refusal: DescribeRefusal) -> BooleanError {
             fitted,
         },
         DescribeRefusal::Undecided { escalation, .. } => seam_refusal(escalation),
-        DescribeRefusal::OffFace { diag, .. } => BooleanError::Escalated {
-            decision: BooleanDecision::EdgeOnFaces,
-            diag,
-        },
+        DescribeRefusal::OffFace { .. } => Asked::held(Asked::of_off_face(&refusal)),
         DescribeRefusal::Mixed { edge, stations } => BooleanError::MixedSeam { edge, stations },
     }
 }
@@ -4232,24 +4220,8 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 /// [`geom_brep::LeverEscalation`] is rebuilt from the two: the arm's
 /// verdict is the gate's to mint.
 pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> BooleanError {
-    let diag = escalation.diag();
-    let lever = |rung| {
-        BooleanError::of_lever_rung(
-            super::LeverArm::Seam,
-            super::DeclarationRead::Moot,
-            rung,
-            diag,
-        )
-    };
-    match escalation.rung() {
-        geom_brep::MustCarryRung::Arm => lever(geom_brep::LeverRung::Arm),
-        geom_brep::MustCarryRung::Wedge => lever(geom_brep::LeverRung::Reading),
-        geom_brep::MustCarryRung::Span => BooleanError::SeamUnspanned { diag },
-        geom_brep::MustCarryRung::Bend => BooleanError::Escalated {
-            decision: BooleanDecision::SeamJet,
-            diag,
-        },
-    }
+    Asked::of_seam(&escalation)
+        .map_or_else(|diag| BooleanError::SeamUnspanned { diag }, Asked::raise)
 }
 
 /// **A smooth seam edge of the result, one order down**: whether its
@@ -4776,18 +4748,8 @@ fn piece_reads(
             what: PIECE_OFF_CARRIER,
         }),
         Ok(CurvedPlacement::Trim(None)) => Ok(PieceRead::Unread(None)),
-        Err(ContainError::Escalated {
-            decision,
-            escalation,
-            diag,
-        }) => Err(match door {
-            DoorInBand::Containment => BooleanError::Escalated {
-                decision: BooleanDecision::Containment {
-                    decision,
-                    escalation,
-                },
-                diag,
-            },
+        Err(why @ ContainError::Escalated { .. }) => Err(match door {
+            DoorInBand::Containment => Asked::held(Asked::of_contain(&why)),
         }),
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
         // Listed rather than wildcarded: a new door refusal is routed
@@ -8160,10 +8122,9 @@ fn sphere_pair_cut<T: Decide>(
                 meridian: None,
             })
         }
-        Err(geom_brep::SectionError::Escalated(margin)) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
-            diag: margin.reading(),
-        }),
+        Err(geom_brep::SectionError::Escalated(margin)) => {
+            Err(Asked::of_cut_in_section(&margin).raise())
+        }
         Ok(_) | Err(_) => Err(corrupt(
             "extent scan: spheres the scan decided cross have no section circle",
         )),
@@ -8357,10 +8318,6 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             face,
             what,
         };
-        let esc = |diag| BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
-            diag,
-        };
         let r = cut.radius.get();
         let sign_as =
             |name: BooleanOpsRead, m: Margin<T>| decide(name, m, band).map_err(BooleanError::from);
@@ -8428,8 +8385,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             // A sphere has meridians; one whose seam the band leaves open
             // (a radius in band of zero, at the interval scalar) escalates,
             // and one decided a point refuses, typed.
-            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::Escalated { diag, .. }) => {
-                return Err(esc(diag));
+            Err(why @ geom_brep::curve_pair::on_surface::FamilyRefusal::Escalated { .. }) => {
+                return Err(Asked::held(Asked::of_cut_in_seam(&why)));
             }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle { .. }) => {
                 return Err(refuse_at(cut.face, "the sphere's meridian is a point"));
@@ -8545,11 +8502,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                              circle's crossings",
                         )
                     };
-                    let read = |e: crate::solid_contain::PointInSolidError| match e {
-                        crate::solid_contain::PointInSolidError::Escalated { diag, .. } => {
-                            esc(diag)
-                        }
-                        _ => unread(),
+                    let read = |e: crate::solid_contain::PointInSolidError| {
+                        Asked::of_cut_in_piece(&e).map_or_else(unread, Asked::raise)
                     };
                     let region = crate::sphere_region::sphere_face_region(body, piece)
                         .map_err(read)?
@@ -8557,12 +8511,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     // The region's own refusal: in band of an arc, or no
                     // ray of its walk settled, or an arc that bounds
                     // nothing — each a piece not read against the circle.
-                    let read_region = |e: crate::region::RegionRefusal| match e {
-                        crate::region::RegionRefusal::Escalated(diag) => esc(diag),
-                        crate::region::RegionRefusal::RayExhausted
-                        | crate::region::RegionRefusal::WoundPastPeriod
-                        | crate::region::RegionRefusal::Unreadable(_)
-                        | crate::region::RegionRefusal::CrossingUnread { .. } => unread(),
+                    let read_region = |e: crate::region::RegionRefusal| {
+                        Asked::of_cut_in_region(&e).map_or_else(unread, Asked::raise)
                     };
                     match (
                         region.contains(lo, band).map_err(read_region)?,

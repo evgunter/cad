@@ -44,7 +44,7 @@
 
 use geom_core::{Band, Decide, Sign, Vec3};
 
-use super::refusal_routes::RAY_COLLINEAR;
+use super::refusal_routes::{Asked, Flanks, RAY_COLLINEAR};
 use super::sectors::{
     BoolSector, BoundSupport, FaceShape, Flank, PairRecord, crossing_flank, pair_codes,
     parallel_same_as,
@@ -1852,7 +1852,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     // conformal, and its screen refuses `Tangent` there, while `Rest`
     // changes nothing here; a curved flank goes on, on either sense, to a
     // face pair the Boolean cannot yet meet.
-    let flank_sense = |own: usize, own_idx: usize, oi: usize, diag| {
+    let flanks_of = |own: usize, own_idx: usize, oi: usize| {
         let other = 1 - own;
         let (own_face, other_face) = (secs_of(own)[own_idx].face, secs_of(other)[oi].face);
         let planar = [(body_of(own), own_face), (body_of(other), other_face)]
@@ -1861,17 +1861,17 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 FaceShape::of_kind(body.proven_face(face).expect_described().kind())
                     == FaceShape::Plane
             });
-        let which = if planar {
-            Coincide::FlankSense
+        let flanks = if planar {
+            Flanks::Plane
         } else {
-            Coincide::CurvedFlankSense
+            Flanks::Curved
         };
         let read = declared.read(
             &[(operand_of(own), own_face, operand_of(other), other_face)],
-            which,
+            flanks.sense(),
             &[],
         );
-        BooleanError::coincidence(which, read, diag)
+        (flanks, read)
     };
     // Membership of one flanker's representative in the other solid's
     // material, read through its line cone.
@@ -1972,7 +1972,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 &[],
             );
             match diag {
-                Some(diag) => BooleanError::coincidence(Coincide::TangentSide, read, diag),
+                Some(diag) => Asked::of_abstained(diag, read).raise(),
                 None => BooleanError::ClassificationInvariant {
                     what: "a line cone read a representative on a sheet whose glued touch does \
                            not decide it, and no cell beside it decided it",
@@ -1989,18 +1989,16 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             if let Some(why) = line_unread_of(&cause, escalation.is_some()) {
                 return unread(why);
             }
-            match (cause, sheet, escalation) {
-                (Unread::Place { .. }, Some(Sheet::Sector(oi)), Some(diag)) => {
-                    flank_sense(own, own_idx, oi, diag)
+            let flanks = match (&cause, sheet) {
+                (Unread::Place { .. }, Some(Sheet::Sector(oi))) => {
+                    Some(flanks_of(own, own_idx, oi))
                 }
-                (Unread::Place { .. } | Unread::Side { .. }, _, Some(diag)) => {
-                    BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-                }
-                (_, _, Some(diag)) => {
-                    BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag)
-                }
-                (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
-            }
+                _ => None,
+            };
+            let Some(diag) = escalation else {
+                unreachable!("`line_unread_of` takes every unescalated cause")
+            };
+            Asked::held(Asked::of_line_cone(&cause, diag, flanks))
         };
         let at = crate::link::Dir::of_bound(
             dir.map(geom_core::Real::without_tangent),

@@ -2973,18 +2973,8 @@ fn spline_floor<T: Decide>(
     let uv = match crate::spline_region::spline_face_placement(body, f, p, band) {
         Ok((_, Some(foot))) => foot.uv,
         Ok((_, None)) => return Ok(None),
-        Err(ContainError::Escalated {
-            decision,
-            escalation,
-            diag,
-        }) => {
-            return Err(BooleanError::Escalated {
-                decision: BooleanDecision::Containment {
-                    decision,
-                    escalation,
-                },
-                diag,
-            });
+        Err(why @ ContainError::Escalated { .. }) => {
+            return Err(Asked::held(Asked::of_contain(&why)));
         }
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
         Err(why) => {
@@ -2998,11 +2988,8 @@ fn spline_floor<T: Decide>(
     };
     match crate::face_normal::spline_outward_normal_at(body, f, uv, p, band) {
         Ok(n) => Ok(Some(n.vec())),
-        Err(SplineNormalError::At(NormalAtError::Escalated { decision, diag })) => {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::of_normal(decision),
-                diag,
-            })
+        Err(SplineNormalError::At(why @ NormalAtError::Escalated { .. })) => {
+            Err(Asked::held(Asked::of_normal(&why)))
         }
         Err(SplineNormalError::StaleFace) => crate::contain::driver_face_stale(f),
         // The chart was read as a spline above, so the point door's arm
@@ -4318,11 +4305,8 @@ fn normal_read<T: Real>(
     match read {
         Ok(Some(n)) => Ok(n.vec()),
         Ok(None) => Err(none()),
-        Err(crate::face_normal::NormalAtError::Escalated { decision, diag }) => {
-            Err(BooleanError::Escalated {
-                decision: BooleanDecision::of_normal(decision),
-                diag,
-            })
+        Err(why @ crate::face_normal::NormalAtError::Escalated { .. }) => {
+            Err(Asked::held(Asked::of_normal(&why)))
         }
         Err(why) => Err(match why.standing() {
             Ok(_) => unread(),

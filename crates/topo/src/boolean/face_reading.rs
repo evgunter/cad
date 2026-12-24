@@ -56,7 +56,6 @@ use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign}
 
 pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distance, reach};
 
-use super::BooleanDecision;
 use super::BooleanError;
 use super::TrimUnread;
 use super::carrier_cross::MetMember;
@@ -871,17 +870,9 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
             "face {face:?} placed a foot at an arc's end ({gaps:?}), though every boundary \
              carrier stands clear of the ball of radius {radius:?} about it"
         ),
-        Err(ContainError::Escalated {
-            decision,
-            escalation,
-            diag,
-        }) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::Containment {
-                decision,
-                escalation,
-            },
-            diag,
-        }),
+        Err(why @ ContainError::Escalated { .. }) => Err(super::refusal_routes::Asked::held(
+            super::refusal_routes::Asked::of_contain(&why),
+        )),
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
     }
 }

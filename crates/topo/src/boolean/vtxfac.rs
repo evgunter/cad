@@ -1128,11 +1128,12 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         };
         let (class, tie) = match side {
             Ok((code, on)) => (code, on.map(EntryTie::Tie)),
-            Err(BooleanError::Escalated {
-                decision: super::BooleanDecision::ConicBend,
-                diag,
-            }) => (SideCode::On, Some(EntryTie::Bend(diag))),
-            Err(e) => return Err(e),
+            Err(e) => match e.escalated() {
+                Some((super::BooleanDecision::ConicBend, diag)) => {
+                    (SideCode::On, Some(EntryTie::Bend(diag)))
+                }
+                _ => return Err(e),
+            },
         };
         entries.push(Entry {
             he: s.he,
@@ -2109,11 +2110,11 @@ fn ring_struts<T: Decide>(
                     kind: at.kind,
                 })
             }
-            Err(geom_brep::TiedGermsError::Lever(escalation)) => Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
-                escalation.diag(),
-            )),
+            Err(why @ geom_brep::TiedGermsError::Lever(_)) => {
+                Err(super::refusal_routes::Asked::held(
+                    super::refusal_routes::Asked::of_tied_germs(&why),
+                ))
+            }
         }
     };
     let (order, ties) = germ_order(&germs, &member, normal, site, curving, band)?;
@@ -4207,10 +4208,7 @@ fn unglued_flat_sector<T: Decide>(
 /// The refusal of a conic bound whose bend read no side
 /// ([`EntryTie::Bend`]), as the entry loop held it.
 const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::Escalated {
-        decision: super::BooleanDecision::ConicBend,
-        diag,
-    }
+    super::refusal_routes::Asked::of_conic_bend(diag).raise()
 }
 
 /// On-edge resolution (module docs; the deliberate divergence), after
@@ -4354,8 +4352,6 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Vec3<T>, BooleanError> {
     use crate::chord_join::ApexRulingFault;
-    let escalated =
-        |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     // The outward normal is a pure number: its length is levered by the
     // sector's arm, the reach its plane is read over.
     let normal = geom_core::UnitVec3::levered(
@@ -4377,7 +4373,9 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
         s.arm,
     )
     .map_err(|fault| match fault {
-        ApexRulingFault::Escalated(diag) => escalated(diag),
+        ApexRulingFault::Escalated(_) => {
+            super::refusal_routes::Asked::held(super::refusal_routes::Asked::of_apex_ruling(&fault))
+        }
         ApexRulingFault::Disagrees(reading) => BooleanError::ApexSection {
             operand,
             face: s.face,

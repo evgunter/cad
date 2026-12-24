@@ -88,10 +88,8 @@ use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
 
-use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};
-use super::{
-    BooleanDecision, BooleanError, Coincide, DeclarationRead, LeverArm, Operand, SideCode,
-};
+use super::refusal_routes::{Asked, BOUNDS_PARALLEL, Parallelism};
+use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead, Operand, SideCode};
 use crate::body::Body;
 use crate::chord_join::StaleSite;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -663,10 +661,7 @@ fn sector_fault(fault: SectorFault, vertex: VertexKey, face: FaceKey) -> Boolean
     match fault {
         SectorFault::NonFiniteChord => BooleanError::NonFiniteSectorChord { vertex, face },
         SectorFault::UnderflowedChord => BooleanError::UnderflowedSectorChord { vertex, face },
-        SectorFault::Rung { rung, diag } => BooleanError::Escalated {
-            decision: BooleanDecision::Corner(rung),
-            diag,
-        },
+        why @ SectorFault::Rung { .. } => Asked::held(Asked::of_sector_rung(&why)),
     }
 }
 
@@ -724,15 +719,13 @@ pub(super) fn bisector_zero_refusal(on: OnReading, band: Band) -> BooleanError {
         geom_core::Sign::Zero => geom_core::SizedPass::NonZero,
         _ => geom_core::SizedPass::Zero,
     };
-    BooleanError::Escalated {
-        decision: BooleanDecision::BisectorSide,
-        diag: geom_core::k_stats::gate_rejection(
-            geom_core::Handed(on.predicate),
-            on.decided,
-            band,
-            passes,
-        ),
-    }
+    Asked::of_bisector(geom_core::k_stats::gate_rejection(
+        geom_core::Handed(on.predicate),
+        on.decided,
+        band,
+        passes,
+    ))
+    .raise()
 }
 
 /// **The charge lever of a reading that takes no curvature charge**: an
@@ -1067,14 +1060,10 @@ fn read_refusal<T: Decide>(fault: ReadFault<T>, band: Band) -> BooleanError {
             escalation,
             arm,
             departure,
-        } => BooleanError::of_lever(
-            LeverArm::SectorSide,
-            DeclarationRead::Moot,
-            at_departure(escalation, arm, departure, band),
-        ),
+        } => Asked::of_departure(at_departure(escalation, arm, departure, band)).raise(),
         ReadFault::Bend(why) => why.into(),
         ReadFault::Parting(escalation) => {
-            BooleanError::of_lever(LeverArm::SectorCurving, DeclarationRead::Moot, escalation)
+            Asked::of_curving(escalation, DeclarationRead::Moot).raise()
         }
         ReadFault::Charge(classified) => BooleanError::CurvedSectorSideUnsupported {
             verdict: geom_brep::recourse::Refused::Zero(classified),
@@ -1537,7 +1526,7 @@ pub(super) fn tangent_relative_side<T: Decide>(
             EntersMaterial::Exits => SideCode::Out,
             EntersMaterial::Tangent => SideCode::On,
         })
-        .map_err(|escalation| BooleanError::of_lever(LeverArm::SectorCurving, read, escalation))
+        .map_err(|escalation| Asked::of_curving(escalation, read).raise())
     };
     let (across, runs) = match second {
         SecondArm::Sides { across, runs } => (across, runs),
@@ -1559,7 +1548,7 @@ pub(super) fn tangent_relative_side<T: Decide>(
         SideArm::Beside { near, far } => (near, far),
         SideArm::Zero => return Ok(SideRead::Abstains),
         SideArm::InBand(diag) => {
-            return Err(BooleanError::coincidence(Coincide::TangentSide, read, diag));
+            return Err(Asked::of_run(diag, read).raise());
         }
         SideArm::Unread => return Err(BooleanError::TangencyUnsupported),
     };
@@ -1675,9 +1664,7 @@ impl<T: geom_core::Real> SecondArm<T> {
                 runs: sides.runs.map(SideArm::of),
             }),
             None | Some(GluedRun::NoLength) => Ok(Self::OwnReach),
-            Some(GluedRun::InBand(diag)) => {
-                Err(BooleanError::coincidence(Coincide::TangentSide, read, diag))
-            }
+            Some(GluedRun::InBand(diag)) => Err(Asked::of_run(diag, read).raise()),
             Some(GluedRun::Unread) => Err(BooleanError::TangencyUnsupported),
         }
     }

@@ -519,14 +519,10 @@ fn plane_fan<T: geom_brep::ScalarLanes>(
             | geom_brep::PlaneConeSection::TiltedEllipse(_)
             | geom_brep::PlaneConeSection::OpenConic(_),
         ) => return Ok(Meeting::Rays(Vec::new())),
-        Err(crate::chord_join::JoinError::Escalated { diag, .. }) => {
-            return Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
-                diag,
-            ));
+        Err(section) => {
+            return Err(super::refusal_routes::Asked::of_apex_section(&section)
+                .map_or_else(|| BooleanError::from(section), |asked| asked.raise()));
         }
-        Err(section) => return Err(BooleanError::from(section)),
     };
     let mut rays = Vec::with_capacity(2);
     for line in lines {

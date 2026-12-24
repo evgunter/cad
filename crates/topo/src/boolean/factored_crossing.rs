@@ -686,10 +686,12 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             }
             Ok(Landing::At(FaceContainment::OnVertex(vertex), on))
         }
-        Err(BooleanError::Escalated {
-            decision: decision @ BooleanDecision::Containment { .. },
-            diag,
-        }) => {
+        Err(in_band)
+            if matches!(
+                in_band.escalated(),
+                Some((BooleanDecision::Containment { .. }, _))
+            ) =>
+        {
             let view = y.face(face).ok_or(BooleanError::ClassificationInvariant {
                 what: "a face a node lands in does not resolve",
             })?;
@@ -713,7 +715,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             // An edge no planar lane reads, or one ending at the node, may
             // be what the door stands in band of: its escalation is kept.
             if unread {
-                return Err(BooleanError::Escalated { decision, diag });
+                return Err(in_band);
             }
             interior()
         }

@@ -524,17 +524,9 @@ pub(super) fn bisector<T: Decide>(
 /// band, else the cut's own refusal `what`, which names the read.
 fn contained(e: super::ContainError, what: &'static str) -> BooleanError {
     match e {
-        super::ContainError::Escalated {
-            decision,
-            escalation,
-            diag,
-        } => BooleanError::Escalated {
-            decision: super::BooleanDecision::Containment {
-                decision,
-                escalation,
-            },
-            diag,
-        },
+        why @ super::ContainError::Escalated { .. } => {
+            super::refusal_routes::Asked::held(super::refusal_routes::Asked::of_contain(&why))
+        }
         _ => BooleanError::ClassificationInvariant { what },
     }
 }

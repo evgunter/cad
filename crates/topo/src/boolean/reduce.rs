@@ -995,9 +995,7 @@ fn vertex_refusal(
             kind,
         },
         VertexRefusal::Star(fault) => super::sectors::star_fault(fault, x_is, vertex, band),
-        VertexRefusal::Side { diag, .. } => {
-            BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
-        }
+        VertexRefusal::Side { diag, .. } => Asked::of_section_bound(diag).raise(),
         VertexRefusal::Walk(_) => BooleanError::ClassificationInvariant {
             what: "the vertex section asked the split's record for a far vertex's side, which \
                    the Boolean's reading does not keep",
@@ -1060,8 +1058,8 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
             diag,
         },
         UnmergedReading::Unread(ContinuationUnread::Carrier(
-            geom_brep::CarrierEqError::Escalated { rung, diag },
-        )) => BooleanError::plane_identity(rung, diag),
+            why @ geom_brep::CarrierEqError::Escalated { .. },
+        )) => Asked::held(Asked::of_carrier_eq(&why)),
         UnmergedReading::Unread(ContinuationUnread::Extent(_)) => BooleanError::InvalidInput {
             operand,
             what: concat!(
@@ -4168,7 +4166,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // it.
                 Some(Err(diag)) => {
                     let which = Coincide::ArcOnCoveredFace;
-                    return Err(BooleanError::coincidence(which, read(which), diag));
+                    return Err(Asked::of_covered_pose(diag, read(which)).raise());
                 }
             }
         }
@@ -5618,8 +5616,6 @@ fn arc_chain_reaches<T: geom::StoresFoot>(
     circle: &geom::Curve3<T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    let escalated =
-        |diag| BooleanError::coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot, diag);
     // A chain visits each edge of `y` at most once.
     let mut at = from;
     for _ in 0..y.edges().count() {
@@ -5641,7 +5637,7 @@ fn arc_chain_reaches<T: geom::StoresFoot>(
         match circle.on_carrier(p, T::zero(), band) {
             Ok(geom::OnCarrier::On { .. }) => {}
             Ok(geom::OnCarrier::Off) => return Ok(false),
-            Err(refusal) => return Err(circle_refusal(refusal, escalated)),
+            Err(refusal) => return Err(circle_refusal(Asked::of_chain_vertex(refusal))),
         }
         at = step.to;
         dir = step.arrival;
@@ -5650,17 +5646,14 @@ fn arc_chain_reaches<T: geom::StoresFoot>(
 }
 
 /// A circle's on-carrier refusal ([`geom::Curve3::on_carrier`]): its
-/// escalation, by `escalated`. Only a spline walks, so on a circle an
+/// escalation, by its consumer's map. Only a spline walks, so on a circle an
 /// [`geom::PieceWalkRefusal`] is a misread carrier.
-fn circle_refusal(
-    refusal: geom::CarrierRefusal,
-    escalated: impl FnOnce(geom_core::Indeterminate) -> BooleanError,
-) -> BooleanError {
-    refusal.escalation().map_or(
+fn circle_refusal(asked: Option<Asked>) -> BooleanError {
+    asked.map_or(
         BooleanError::ClassificationInvariant {
             what: "a circle's on-carrier reading refused as a spline's walk",
         },
-        escalated,
+        Asked::raise,
     )
 }
 
@@ -7025,7 +7018,7 @@ enum CoveredPosture {
     Sign(Sign),
     /// A pose rung's reading in the band's escalation gap: the
     /// coincidence the cover's posture cannot call.
-    InBand(geom_core::Indeterminate),
+    InBand(geom_brep::curve_face::PoseMargin),
     /// A reading at a cone's apex, a limit, or a pair with no lane: the
     /// frontier.
     Frontier,
@@ -7110,7 +7103,7 @@ fn covered_posture<T: Decide>(answer: &CrossAnswer<T>, line: bool) -> CoveredPos
                 return CoveredPosture::Frontier;
             }
             if let Some(diag) = readings.iter().find_map(|r| match r {
-                WhyReading::PoseGap(_, diag) => Some(diag.reading()),
+                WhyReading::PoseGap(_, diag) => Some(*diag),
                 _ => None,
             }) {
                 return CoveredPosture::InBand(diag);
@@ -7230,10 +7223,7 @@ pub(super) fn cone_nappe<T: Decide>(
     match crate::offset_nappe::face_nappe_reading(y, face, band) {
         Ok(nappe) => Ok(Some((axis, half_angle.get(), nappe))),
         Err(NappeRefusal::Straddles { .. }) => Ok(None),
-        Err(NappeRefusal::Escalated(source)) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::CONTAINMENT_UNNAMED,
-            diag: source,
-        }),
+        Err(why @ NappeRefusal::Escalated(_)) => Err(Asked::held(Asked::of_face_nappe(&why))),
         Err(NappeRefusal::Stale) => Err(BooleanError::ClassificationInvariant {
             what: "the crossing layer read the nappe of a cone face the sweep holds, and \
                    the face did not resolve",
@@ -7298,17 +7288,9 @@ fn landing<T: geom_brep::ScalarLanes>(
         }
         Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => Ok(Landing::Out),
         Ok((CurvedPlacement::Trim(Some(at)), on, _)) => Ok(Landing::At(at, on)),
-        Err(crate::contain::ContainError::Escalated {
-            decision,
-            escalation,
-            diag,
-        }) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::Containment {
-                decision,
-                escalation,
-            },
-            diag,
-        }),
+        Err(why @ crate::contain::ContainError::Escalated { .. }) => {
+            Err(Asked::held(Asked::of_contain(&why)))
+        }
         Err(crate::contain::ContainError::StaleFace(face)) => {
             crate::contain::driver_face_stale(face)
         }
@@ -7638,17 +7620,7 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
 /// is carried whole with the face it read.
 pub(super) fn esc(e: ContainError, operand: Operand, face: FaceKey) -> BooleanError {
     match e {
-        ContainError::Escalated {
-            decision,
-            escalation,
-            diag,
-        } => BooleanError::Escalated {
-            decision: BooleanDecision::Containment {
-                decision,
-                escalation,
-            },
-            diag,
-        },
+        why @ ContainError::Escalated { .. } => Asked::held(Asked::of_contain(&why)),
         ContainError::Uncrossable(cause) => {
             BooleanError::ArcLoopContainmentUnsupported { operand, cause }
         }
@@ -7964,10 +7936,7 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
                 });
             }
             Err(refusal) => {
-                return Err(circle_refusal(refusal, |diag| BooleanError::Escalated {
-                    decision: BooleanDecision::SplitPointOnCircle,
-                    diag,
-                }));
+                return Err(circle_refusal(Asked::of_split_point(refusal)));
             }
         }
     } else {

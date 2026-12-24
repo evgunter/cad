@@ -165,7 +165,9 @@ fn an_orientation_decided_zero_ends_as_its_untagged_margin() {
             margin: MarginDiag::value(cos_arm),
             ..diag
         };
-        let text = |d| BooleanError::plane_identity(PlaneRung::Orientation, d);
+        let text = |d| {
+            BooleanError::escalated_on(BooleanDecision::of_plane_rung(PlaneRung::Orientation), d)
+        };
         assert_eq!(
             text(diag).render(geom_brep::recourse::Reading::Build),
             text(untagged).render(geom_brep::recourse::Reading::Build),
