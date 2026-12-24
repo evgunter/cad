@@ -1727,6 +1727,7 @@ failure-output = "immediate-final"
 # libraries and tests at opt-level 1, one test thread):
 #    0.52 s  editor-core::all a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_pair
 #    0.31 s  topo::all a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives
+#    0.97 s  sweep::all a_moved_gather_moves_what_its_arrivals_kept::at_interval_a_moved_gather_of_two_tied_arrivals_keeps_what_the_moved_arrivals_gather
 # A gather taken by unions, at every lane, and its document range-driven
 # (this box, the test profile, alone):
 #    4.2 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once
@@ -3295,6 +3296,7 @@ not (
   (binary_id(editor-core::all) & test(=the_gather_reads_the_records_of_what_it_gathers::each_member_of_a_family_of_doors_reads_its_own_record)) |
   (binary_id(editor-core::all) & test(=a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_pair)) |
   (binary_id(topo::all) & test(=a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives)) |
+  (binary_id(sweep::all) & test(=a_moved_gather_moves_what_its_arrivals_kept::at_interval_a_moved_gather_of_two_tied_arrivals_keeps_what_the_moved_arrivals_gather)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::two_takers_of_one_gather_hold_the_witness_record_at_every_lane)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves)) |

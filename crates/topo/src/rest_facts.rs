@@ -917,4 +917,30 @@ mod rows {
             .unwrap();
         assert!(facts.edge_run(off, edge).is_none());
     }
+
+    /// A slot's first key and the key minted in it once that one is gone.
+    fn two_versions() -> [crate::EdgeKey; 2] {
+        let mut minted = slotmap::SlotMap::<crate::EdgeKey, ()>::with_key();
+        let old = minted.insert(());
+        minted.remove(old);
+        [old, minted.insert(())]
+    }
+
+    #[test]
+    #[should_panic(expected = "a fact is kept already in the slot")]
+    fn a_fact_at_a_newer_key_never_replaces_the_slots_own() {
+        let [old, new] = two_versions();
+        let mut map = slotmap::SecondaryMap::new();
+        super::keep_fresh(&mut map, old, ());
+        super::keep_fresh(&mut map, new, ());
+    }
+
+    #[test]
+    #[should_panic(expected = "a fact is kept already in the slot")]
+    fn a_fact_at_an_older_key_is_never_dropped() {
+        let [old, new] = two_versions();
+        let mut map = slotmap::SecondaryMap::new();
+        super::keep_fresh(&mut map, new, ());
+        super::keep_fresh(&mut map, old, ());
+    }
 }
