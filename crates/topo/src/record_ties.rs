@@ -3580,8 +3580,10 @@ fn an_edge_along_a_drums_ruling_is_not_read_by_its_corners_tie() {
 /// **A vertex inside a face that is neither a plane nor a cylinder is no
 /// tie**, at the gate or at the question: a part cornered inside a sphere's,
 /// a cone's and a torus's face, standing off it. The gate refuses its record
-/// `VertexCurvedFace`. Handed the tie anyway, the question does not read the
-/// face (`clearance::boundary_of`).
+/// `VertexCurvedFace`. Handed the tie anyway on the sphere's or the cone's
+/// body, the question does not read the face (`clearance::boundary_of`). The
+/// torus's body is a sheet whose other face has no surface, so the question
+/// is not asked of it.
 #[test]
 fn a_vertex_inside_a_sphere_a_cone_or_a_torus_is_no_tie() {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
@@ -3642,6 +3644,9 @@ fn a_vertex_inside_a_sphere_a_cone_or_a_torus_is_no_tie() {
             read.ties.on_faces.is_empty() && kinds == [crate::UnreadTie::VertexCurvedFace],
             "{kind:?}, the gate: {read:?}"
         );
+        if kind == geom::SurfaceKind::Torus {
+            continue;
+        }
         let handed = RecordTies {
             on_faces: vec![(v, face)],
             ..RecordTies::default()
