@@ -20,8 +20,9 @@
 //! `nurbs_iso` module docs.
 //!
 //! **The decisions several crates read or mint under** live in the
-//! module [`rows`]: every reader of the spiric regime ([`SpiricReader`],
-//! the only minter of [`SpiricRegimeSites`]), every producer of a radius
+//! module [`rows`]: the readers of the spiric regime up to `geom_brep`
+//! ([`SpiricReader`]) and what any reader states ([`SpiricRegimeSites`]),
+//! every producer of a radius
 //! ([`RadiusMint`]), and the ring's own ([`RingConvention`]).
 //!
 //! # Conventions (normative, stated once)
