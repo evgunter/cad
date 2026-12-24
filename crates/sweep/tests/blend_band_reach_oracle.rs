@@ -282,6 +282,35 @@ fn an_island_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not() 
     }
 }
 
+/// **A ball that penetrates its band is never told that work ran out**,
+/// at any depth past `escalate`: no cap certifies it. The island of the
+/// row above, from a millimetre to a micrometre into the material.
+#[test]
+fn an_island_across_its_band_is_at_the_floor_at_every_depth() {
+    use sweep::test_support::keyed;
+    use topo::boolean::BooleanOp;
+    let r = 0.25;
+    let (sealed, floor) = crate::common::cavity::sealed_round_void();
+    let (s, phi) = (0.12, 2.0_f64);
+    let touch = (r - s) * (1.0 - core::f64::consts::FRAC_1_SQRT_2);
+    let mut spent = Vec::new();
+    for into in [1e-3, 1e-5, 9e-6, 7e-6, 3e-6, 1e-6] {
+        let g = touch - into;
+        let (rho, y) = (1.5 - s - g, 1.0 + s + g);
+        let c = Vec3::new(rho * phi.cos(), y, rho * phi.sin());
+        let ball = ball_poled_z(s, c, tol());
+        let made = keyed::realized(BooleanOp::Union, &sealed, &ball, tol());
+        let rim = made.a_rim(&floor);
+        let body = finished("the void and its island", made.into_body(), tol());
+        match fillet_edges(&body, &rim, r, tol()).map_err(|e| e.error) {
+            Err(BlendError::FaceClearance { .. }) => {}
+            Err(BlendError::ReachSpent { .. }) => spent.push(into),
+            out => panic!("{into} into the band: {:?}", out.map(|_| ())),
+        }
+    }
+    assert!(spent.is_empty(), "told as the cap: {spent:?}");
+}
+
 /// The distance from `x` to the polytope `{n_i · p ≤ h_i}` (Dykstra's
 /// alternating projections).
 fn dist_polytope(x: [f64; 3], hs: &[([f64; 3], f64)]) -> f64 {

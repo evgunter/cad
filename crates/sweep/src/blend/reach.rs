@@ -5362,6 +5362,24 @@ mod tests {
         assert_eq!(wall(1.5), (true, None), "clear");
     }
 
+    /// **The look for a floor reads each piece it is left with once**,
+    /// and two for each of its own steps: what it costs a refused walk is
+    /// bounded by what the walk left and [`super::FLOOR_READS`].
+    #[test]
+    fn the_look_for_a_floor_reads_each_piece_it_is_left_with_once() {
+        let left: Vec<u32> = (0..4096).collect();
+        let reads = core::cell::Cell::new(0_usize);
+        let middle = |&p: &u32| {
+            reads.set(reads.get() + 1);
+            f64::from(p.wrapping_mul(2_654_435_761) >> 8)
+        };
+        let most = left.len() + 2 * super::FLOOR_READS;
+        assert!(!super::leads_to_floor(left, &middle, &|_| {
+            super::Piece::Certified
+        }));
+        assert!(reads.get() <= most, "{} reads, of {most}", reads.get());
+    }
+
     /// **An edge's reading says which of its two stops it met.** A line
     /// `4·escalate` inside a half space certifies in pieces a few
     /// `escalate` long, and a metre of it runs out of pieces first. At
