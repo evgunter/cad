@@ -3397,6 +3397,25 @@ failure-output = "immediate-final"
 # A plate cut from two posts and a boss over an arc of its hole (a local
 # run, 0.23 to 0.29 s alone):
 #   0.29 s  editor-core::all emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls
+# Two walls that share a side or a corner of their charts, read clear of
+# anything else, or refused after every width of cover (this box, opt 1):
+#   5.0 s  geom-brep ssi::apart::rows::a_loop_beside_the_side_is_never_cleared (over 100 s at ε 1e-6)
+#   2.4 s  geom-brep ssi::apart::rows::a_side_at_the_high_end_reads_as_one_at_the_low_end
+#   7.9 s  geom-brep ssi::apart::rows::a_loop_in_the_gap_of_the_two_sides_clears_to_eps_alone
+#   8.0 s  geom-brep ssi::apart::rows::walls_folded_back_along_the_side_refuse
+#   2.5 s  geom-brep ssi::apart::rows::a_smooth_side_reads_however_it_is_stated
+#   1.8 s  geom-brep ssi::apart::rows::a_side_two_walls_share_is_all_they_share
+#   0.6 s  geom-brep ssi::apart::rows::a_loop_partly_beside_the_side_is_never_cleared
+#   0.4 s  geom-brep ssi::apart::rows::walls_that_swing_through_one_another_are_tangent_at_the_side
+#   0.28 s  geom-brep ssi::apart::rows::a_shared_side_answers_for_no_loop_beside_it
+#   15 s  sweep::all walls_that_share_a_side::a_round_loft_stacked_on_another_unites
+#   70 s  sweep::all walls_that_share_a_side::a_round_loft_stacked_turned_on_another_unites
+#   9 s  sweep::all walls_that_share_a_side::a_round_loft_turning_square_shares_its_seams_alone
+#   9 s  sweep::all walls_that_share_a_side::a_round_barrel_cut_across_shares_its_seams_alone
+#   6 s  sweep::all walls_that_share_a_side::a_round_barrel_cut_along_shares_its_seams_alone
+#   5 s  sweep::all walls_that_share_a_side::a_twist_cut_across_shares_its_seams_alone
+#   5 s  sweep::all walls_that_share_a_side::a_barrel_cut_across_shares_its_seams_alone
+#   3 s  sweep::all walls_that_share_a_side::a_barrel_cut_along_shares_its_seams_alone
 # A fitted component's chords, its loop and its arc each marched (local
 # debug run, alone):
 #    4.4 s  topo chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate
@@ -3588,6 +3607,8 @@ failure-output = "immediate-final"
 #    0.8 s  topo boolean::reduce::piece_held_rows::piece_held_records_what_every_member_records
 default-filter = """
 not (
+  (binary_id(geom-brep) & (test(=ssi::apart::rows::a_loop_beside_the_side_is_never_cleared) | test(=ssi::apart::rows::a_side_at_the_high_end_reads_as_one_at_the_low_end) | test(=ssi::apart::rows::a_loop_partly_beside_the_side_is_never_cleared) | test(=ssi::apart::rows::walls_that_swing_through_one_another_are_tangent_at_the_side) | test(=ssi::apart::rows::a_loop_in_the_gap_of_the_two_sides_clears_to_eps_alone) | test(=ssi::apart::rows::walls_folded_back_along_the_side_refuse) | test(=ssi::apart::rows::a_smooth_side_reads_however_it_is_stated) | test(=ssi::apart::rows::a_side_two_walls_share_is_all_they_share) | test(=ssi::apart::rows::a_shared_side_answers_for_no_loop_beside_it))) |
+  (binary_id(sweep::all) & (test(=walls_that_share_a_side::a_round_loft_stacked_on_another_unites) | test(=walls_that_share_a_side::a_round_loft_stacked_turned_on_another_unites) | test(=walls_that_share_a_side::a_round_loft_turning_square_shares_its_seams_alone) | test(=walls_that_share_a_side::a_round_barrel_cut_across_shares_its_seams_alone) | test(=walls_that_share_a_side::a_round_barrel_cut_along_shares_its_seams_alone) | test(=walls_that_share_a_side::a_twist_cut_across_shares_its_seams_alone) | test(=walls_that_share_a_side::a_barrel_cut_across_shares_its_seams_alone) | test(=walls_that_share_a_side::a_barrel_cut_along_shares_its_seams_alone))) |
   (binary_id(geom-brep) & (test(=contact::tests::two_copies_rows::two_copies_read_the_class_of_their_leave_directions) | test(=contact::two_walls_rows::a_class_at_a_box_is_the_f64_one_or_none) | test(=contact::two_walls_rows::a_class_of_two_walls_on_their_own_knots_holds_about_the_edge) | test(=contact::two_walls_rows::runs_of_breakpoints_read_alike_every_way) | test(=edge_wedge::tests::a_sine_against_the_stations_sign_is_not_carried_by_a_long_turn) | test(=props::curved::pole_side_rows::pole_side_records_what_every_member_records))) |
   (binary_id(profile) & test(=validate::point_in_loop_rows::point_in_loop_records_what_every_member_records)) |
   (binary_id(topo) & (test(=boolean::overlap::ladder_question_rows::any_corner_meets_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::partner_side_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::rays_within_records_what_every_member_records) | test(=boolean::reduce::piece_held_rows::piece_held_records_what_every_member_records))) |
