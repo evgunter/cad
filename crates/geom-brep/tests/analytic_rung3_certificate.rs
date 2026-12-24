@@ -134,22 +134,13 @@ fn certify_as<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 /// the axis by the factor `1 + h`: on the plane `z = 0` throughout, on the
 /// cylinder at every knot, and about `h/2` off it between.
 fn bulged_outward(n: usize, h: f64) -> NurbsCurve3<f64> {
-    let flat = bulged(n, 0.0);
-    let control = flat
-        .control()
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let k = if i % 2 == 1 { 1.0 + h } else { 1.0 };
-            Point3::new(p.x * k, p.y * k, p.z)
-        })
-        .collect();
-    NurbsCurve3::new(
-        flat.knots_f64_interim().clone(),
-        control,
-        flat.weights().to_vec(),
-    )
-    .unwrap()
+    // A sub-arc's ends are on the unit circle and its middle control is
+    // outside it.
+    bulged(n, 0.0).map_points(|p| {
+        let middle = p.x.hypot(p.y) > 1.0 + 1e-6;
+        let k = if middle { 1.0 + h } else { 1.0 };
+        Point3::new(p.x * k, p.y * k, p.z)
+    })
 }
 
 /// **A spline carrier on two analytic surfaces certifies as their pair
@@ -188,6 +179,20 @@ fn a_spline_is_on_a_pair_where_it_is_on_both_surfaces_over_the_span() {
             };
             assert_eq!(refused, leaves, "{what} at {scalar}: {got:?}");
         }
+    }
+}
+
+/// **A spline lying in a face's plane certifies on that plane's chart
+/// alone, no image stated, run either way**: how a fate cut and a merge
+/// restate an edge.
+#[test]
+fn a_spline_certifies_on_a_planes_chart_with_no_stated_image_run_either_way() {
+    let forward = bulged(16, 0.0);
+    for (what, carrier) in [("run back", forward.reversed()), ("forward", forward)] {
+        let on_chart = certify_as(&carrier, [plane(), cylinder_z()], |[k, _]| {
+            EdgeDescriptionSpec::chart(k)
+        });
+        assert!(on_chart.is_ok(), "{what}: {on_chart:?}");
     }
 }
 

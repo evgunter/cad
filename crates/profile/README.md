@@ -46,6 +46,16 @@ through-point stays a point, and the bulge is derived at replay.
   chain that ends before it closes: what an outline is on the way to
   being one. `Path(PathError)` is a well-typed chain whose geometry
   refuses at these values.
+- **A chain is judged once** (`path::prefix::Short`): *wrong* where a
+  step cannot follow, or cannot be drawn whatever is written next, else
+  *unfinished*, with how far it draws. Evaluation and the profile editor
+  both read that one answer. Whether an open chain's sides cross is
+  asked once it closes, by validation
+  ([said sooner](../../work/ux/a-crossing-in-an-open-outline-is-said-only-at-its-close.md)).
+- **A step order is said to a person in one set of words**
+  (`path::words::Order`), with the phrases of the editor's menu.
+  `ReplayError`'s own `Display` keeps the table's names, for a reader of
+  the API.
 - **A refusal is filed at the step its recourse edits**, which may be
   before the step that raised it, as a fillet's is
   (`PathError::Deferred`, naming both).
@@ -78,8 +88,7 @@ verifies that structure instead of choosing (the profile-parameter lift,
   finished.
 - **The edit and load doors do not judge an outline.** The order of its
   verbs (`chain_shape`) and its geometry are judged at evaluation, at
-  every binding it runs. *Not yet*: the doors still judge the order
-  (`work/ux/a-door-refused-draft-has-three-stale-behaviours.md`).
+  every binding it runs.
 
 **V3 — Derived values are never persisted.** Replayed segments, the
 structure record and the naming anchor are memoized under a key of the
