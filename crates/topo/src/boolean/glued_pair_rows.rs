@@ -175,7 +175,12 @@ fn unites_as_glued_though_tilted_in_band(
         .pairs
         .iter()
         .find(|p| p.class() == GlueClass::Rest)
-        .expect("the door glues the top against the tilted bottom, Rest");
+        .unwrap_or_else(|| {
+            panic!(
+                "the door glues the top against the tilted bottom, Rest: {:?}",
+                super::union(&lower, &upper, tol()).err()
+            )
+        });
     let (na, nb) = match (
         face_carrier_desc(&lower, glued.a).unwrap(),
         face_carrier_desc(&upper, glued.b).unwrap(),

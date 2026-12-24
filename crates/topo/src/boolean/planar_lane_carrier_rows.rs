@@ -446,12 +446,7 @@ fn the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends() 
         .expect("the brick has a top");
     let sheet = a.faces().next().expect("the sheet has a face").0;
     let decls = Glue {
-        pairs: vec![GluedPair::read(
-            (&a, sheet),
-            (&b, top),
-            crate::contact::GlueClass::Rest,
-            band,
-        )],
+        pairs: vec![GluedPair::new(sheet, top, crate::contact::GlueClass::Rest)],
         ..Glue::none()
     };
     let declared = GluedPairs::of_one_carrier(&decls, [(sheet, top)].into_iter().collect());

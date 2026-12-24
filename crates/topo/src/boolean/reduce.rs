@@ -7372,9 +7372,10 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<(Placement, Option<VertexKey>), BooleanError> {
     let held = match on_carrier {
         Some(margin) => crate::held::Held::decided(px, margin),
-        None => {
-            crate::held::Held::constructed(px, "an end of an arc read lying on the face's carrier")
-        }
+        // On the carrier by another decision, whose zero the point's own
+        // residual need not repeat: the edge read lying on it, or the glue's
+        // record of the face it bounds.
+        None => crate::held::Held::in_band(px),
     };
     let (placement, on, chart) = crate::contain::placement_on_carrier(y, face, held, band)
         .map_err(|e| esc(e, x_is.other(), face))?;
@@ -7591,15 +7592,11 @@ fn vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<bool, BooleanError> {
     // Decided on the plane at its margin, or in the plane with none
     // (`None`): a vertex of an edge the curve × face pose read lying in
-    // it, or a corner of a face glued one carrier with it.
+    // it, or a corner of a face glued one carrier with it. Each is another
+    // decision's zero, which the vertex's own offset need not repeat: a
+    // corner may stand its face's error past the glue's.
     let held = on_plane.map_or_else(
-        || {
-            crate::held::Held::constructed(
-                px,
-                "a vertex of an edge the curve × face pose read lying in the face's plane, or a \
-                 corner of a face the glue door glued one carrier with it",
-            )
-        },
+        || crate::held::Held::in_band(px),
         |margin| crate::held::Held::decided(px, margin),
     );
     let (placement, on, _) = crate::contain::placement_on_carrier(y, face, held, band)

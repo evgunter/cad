@@ -822,10 +822,20 @@ mod rows {
         let in_band = crossing(&meet(1.2 * b.zero(), plane, None));
         assert_eq!(in_band.margin.rejected_sign(), None, "read in band");
         assert!(in_band.offers_tolerance(), "a smaller tolerance decides it");
-        for (bend, glued) in [(plane, rest), (plane, None), (fitted, None)] {
+        for bend in [plane, fitted] {
             assert!(
-                matches!(meet(20.0 * b.zero(), bend, glued), Ok(Meeting::Rays(_))),
-                "tilted past the band, {bend:?}, glued {glued:?}"
+                matches!(meet(20.0 * b.zero(), bend, None), Ok(Meeting::Rays(_))),
+                "tilted past the band, {bend:?}"
+            );
+        }
+        // The glue's record is read and the tilt is not (C4).
+        for tilt in [1.2 * b.zero(), 20.0 * b.zero()] {
+            assert!(
+                matches!(
+                    meet(tilt, plane, rest),
+                    Ok(Meeting::Coincident(Coincident::Glued(by))) if by == stated
+                ),
+                "glued planes at a tilt of {tilt:e}"
             );
         }
     }
