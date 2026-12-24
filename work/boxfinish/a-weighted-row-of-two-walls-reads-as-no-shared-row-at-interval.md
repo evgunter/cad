@@ -8,7 +8,7 @@ priority: P2
 cost: E
 refs: [10036]
 closed: 2026-12-23
-pr: 10036
+pr: 10661
 branch: boxfinish/the-edge-rule-on-main
 ---
 

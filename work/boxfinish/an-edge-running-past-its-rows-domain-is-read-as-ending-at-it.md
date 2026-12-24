@@ -7,7 +7,7 @@ opened: 2026-12-23
 priority: P3
 cost: E
 closed: 2026-12-23
-pr: 10036
+pr: 10661
 branch: boxfinish/the-edge-rule-on-main
 ---
 

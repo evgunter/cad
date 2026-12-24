@@ -2,10 +2,12 @@
 id: a-wall-is-compared-with-its-edge-and-never-with-the-other-walls-copy
 kind: unit
 title: How two walls meet is read about the edge itself, and their two copies of it are never compared
-status: spec
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: H
+closed: 2026-12-24
+pr: 10661
 branch: boxfinish/the-edge-rule-on-main
 ---
 
@@ -26,3 +28,7 @@ Rows: a pair whose copies differ in the last digit, in weights and in knots; a r
 Review: dual, H. It decides the class of every spline edge.
 
 Prototype, never to merge: `boxfinish/probe-turn-about-the-edge` @ `20b451f1fc`. The designers' reports: `boxfinish/briefs`, `probe/briefs/c7-touch/`.
+
+## Built (PR 10661)
+
+As above, on main without PR 10099's meter, with C7's words in `crates/geom-brep/README.md`. An arc rim is not built this way: it keeps the comparison of the walls' copies (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`), and `SpanLocate::same_structure` stays for it. What else is left has its rows on EMBEDSMOOTH's and RESTFRONT's slates, named in the PR.

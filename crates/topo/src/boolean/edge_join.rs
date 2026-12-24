@@ -1933,16 +1933,16 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
         // again over the joined span: what it stores is the rule's,
         // whichever of the two descriptions the pieces held.
         geom_brep::EdgeDescription::TangentIntersection { pair, .. }
-        | geom_brep::EdgeDescription::OnPair { pair } => body
-            .reask_on(
-                *pair,
-                crate::edge_faces(body, join.kept),
-                carrier,
-                (a, b),
-                declared,
-                band,
-            )
-            .map_err(refused)?,
+        | geom_brep::EdgeDescription::OnPair { pair } => Body::reask_on(
+            &crate::wedge_reach::FacePoints::of(body),
+            *pair,
+            crate::edge_faces(body, join.kept),
+            carrier,
+            (a, b),
+            declared,
+            band,
+        )
+        .map_err(refused)?,
         // An image is asked the same, between the joined edge's faces,
         // as every door that keeps one is. The join takes two images only
         // where both faces are on one surface key ([`joinable`]'s iso
@@ -1952,8 +1952,14 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
             let demanded = if c.wrap {
                 None
             } else {
-                body.reask_chart_on(join.kept, carrier, (a, b), band)
-                    .map_err(refused)?
+                Body::reask_chart_on(
+                    &crate::wedge_reach::FacePoints::of(body),
+                    join.kept,
+                    carrier,
+                    (a, b),
+                    band,
+                )
+                .map_err(refused)?
             };
             demanded.unwrap_or_else(|| geom_brep::EdgeDescriptionSpec::Chart {
                 surface: c.surface,
