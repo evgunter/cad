@@ -222,6 +222,7 @@ for r in rows:
     elif n.startswith('pass') and 'a_seam_split_a_hair_off' in r[3]: r[0]='b'; r[1]='GRAZE-CYL'; add('main passes it now; cause as its sibling the_seam_split_census, by shape')
     elif n.startswith('pass') and r[0]=='d': r[0]='t'; r[1]='SLOW-EXACT'
     if r[1]=='UNTRACED' and r[3].startswith('mesh::all') and ('Sphere' in x['refusal'] or 'ball' in r[3]): r[1]='BALL-WALL'; add('cause by its pair\'s kinds')
+    if r[1]=='SLOW-EXACT' and 'e6_split_reads' not in r[3]: r[0]='a'; r[1]=''; add('main was as slow, or killed, until PR 10178 (nightly d35fffba5b); comes with merge 5'+(': a checker\'s cost in the test, the build takes 5 s' if 'the_measured_documents' in r[3] else ''))
     if r[1]=='BOX-DOC' and 'a_filleted_box_refuses' in r[3]: r[1]='FAMILY-BUDGET'; add('main builds the body now and its red is a stale pin on its own old refusal')
     if 'a_thin_far_ellipses_level' in r[3]: r[0]='c'; r[1]=''; add('a pinned count: 936 of 1,024 reads answered, not 928')
 if __name__=='__main__':

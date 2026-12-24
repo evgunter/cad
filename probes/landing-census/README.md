@@ -83,6 +83,10 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `gate-a644385f3ea.tsv`: the ten traced tests less one, and the reds of three causes that PRs
   since the tip were to free, on the gate at that head. The rest of the slow set has not been
   read there.
+- `raw/slow-exact-checker-cost.txt`: `the_measured_documents_contradict_nothing_at_sym_interval`
+  on the tip, by document and predicate: the build's time, the distinct definite margins, and
+  what the test's own checker spends on a sample of each. The time is the checker's, at the
+  smooth-contact reader's two margins, and main's PR 10178 ends it.
 - `landing-table.tsv`: a line a cause over the 295 reds and 23 no-verdicts of the slow set.
   A red with no refused body in it that main's nightly has too is MAIN; one with a refused
   body stays at its cause.
