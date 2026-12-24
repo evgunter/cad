@@ -502,10 +502,15 @@ fn a_near_graze_of_a_cylinder_never_answers_wrongly() {
                     Ok(res) => res,
                     Err(why) => {
                         if at_default {
-                            let said = format!("{why:?}");
                             assert!(
-                                d == 1e-9 && said.contains("CrossingEscalated"),
-                                "{label}: answers, got {said}"
+                                d == 1e-9
+                                    && matches!(
+                                        why,
+                                        SplitError::Reduce(
+                                            SplitReduceError::CrossingEscalated { .. }
+                                        )
+                                    ),
+                                "{label}: answers, got {why:?}"
                             );
                         }
                         continue;

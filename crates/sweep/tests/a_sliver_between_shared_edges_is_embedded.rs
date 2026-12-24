@@ -64,6 +64,26 @@ fn slice(deep: f64) -> Body<f64> {
     )
 }
 
+/// The unit drum, `z` from 0 to 1.
+fn drum() -> topo::AtRestBody<f64> {
+    topo::finish(
+        topo::Built::of(sweep::test_support::prism(
+            vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)],
+            1.0,
+            tol(),
+        )),
+        tol(),
+    )
+    .expect("the drum")
+}
+
+/// The plane through the drum's lower rim at `phi`, leaning `psi` off its wall.
+fn leaning(psi: f64, phi: f64) -> topo::splitting::SplitPlane<f64> {
+    let (s, c) = phi.sin_cos();
+    let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+    topo::test_support::split_plane(Point3::new(c, s, 0.0), n, tol())
+}
+
 /// **A slice between two rulings is embedded, from a millimetre to twenty
 /// bands deep.** Red without the bend's reading: the pair spends its budget
 /// on cells at the slice's middle. No profile builds a slice much nearer its
@@ -125,15 +145,7 @@ fn a_slice_wholly_within_the_band_is_refused() {
 /// drum's rim. As built and turned.
 #[test]
 fn what_a_cut_a_hair_off_a_drums_wall_takes_off_is_embedded() {
-    let drum = topo::finish(
-        topo::Built::of(sweep::test_support::prism(
-            vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)],
-            1.0,
-            tol(),
-        )),
-        tol(),
-    )
-    .expect("the drum");
+    let drum = drum();
     for (psi, phi, l) in [
         (1e-3_f64, 0.0_f64, 0.0),
         (1e-3, 0.4, 0.3),
@@ -190,15 +202,7 @@ fn what_a_cut_a_hair_off_a_drums_wall_takes_off_is_embedded() {
 /// (`work/embedgate/a-tilted-cuts-tip-within-its-arcs-reach-of-the-drums-seam-is-read-from-neither-face.md`).
 #[test]
 fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
-    let drum = topo::finish(
-        topo::Built::of(sweep::test_support::prism(
-            vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)],
-            1.0,
-            tol(),
-        )),
-        tol(),
-    )
-    .expect("the drum");
+    let drum = drum();
     for (psi, phi) in [
         (1e-1_f64, 0.86_f64),
         (1e-1, 2.2),
@@ -206,11 +210,8 @@ fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
         (1e-2, 2.2),
         (1e-3, 2.2),
     ] {
-        let (s, c) = phi.sin_cos();
-        let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
-        let plane = topo::test_support::split_plane(Point3::new(c, s, 0.0), n, tol());
         let what = format!("ψ {psi:e}, φ {phi}");
-        let cut = topo::splitting::split(&drum, &plane, tol())
+        let cut = topo::splitting::split(&drum, &leaning(psi, phi), tol())
             .unwrap_or_else(|why| panic!("{what}: the cut is made, got {why:?}"));
         let left = cut.below.body().unwrap_or_else(|| panic!("{what}: a drum"));
         for (pose, body) in poses(left) {
@@ -264,6 +265,81 @@ fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
                 refused,
                 usize::from(too_long),
                 "{what}, {pose}: the wall and the cut alone"
+            );
+        }
+    }
+}
+
+/// `body` with its cut's plane moved `by` into the body and every edge left
+/// where it was, its wall and its cut.
+fn cut_moved(body: &Body<f64>, by: f64) -> (Body<f64>, Vec<topo::FaceKey>) {
+    let surface = |k| body.face_surface(k).unwrap();
+    let find = |of: &dyn Fn(&geom::Surface<f64>) -> bool| {
+        let mut found = body.faces().filter(|&(k, _)| of(surface(k)));
+        let one = found.next().expect("one such face");
+        assert!(found.next().is_none(), "and no other");
+        one
+    };
+    let (wall, _) = find(&|s| matches!(s, geom::Surface::Cylinder { .. }));
+    let geom::Surface::Cylinder { frame, .. } = surface(wall) else {
+        unreachable!("the wall is a cylinder's")
+    };
+    let axis = frame.axis();
+    // The ends are square to the axis; the cut leans off it by a tenth at most.
+    let (cut, face) = find(
+        &|s| matches!(s, geom::Surface::Plane { frame } if frame.axis().dot(axis).abs() < 0.5),
+    );
+    let geom::Surface::Plane { frame } = surface(cut) else {
+        unreachable!("the cut is a plane")
+    };
+    let out = topo::face_normal::face_outward_normal(body, cut).expect("a flat face");
+    let moved = geom::Surface::Plane {
+        frame: geom::Frame::new(frame.origin() - out.vec() * by, frame.axis(), frame.u_ref()),
+    };
+    let body = body
+        .with_surface_moved_for_tests(face.surface, moved)
+        .expect("the cut's surface");
+    (body, vec![wall, cut])
+}
+
+/// **A wall that runs through the cut by more than ε is refused, whatever the
+/// two faces share**: the cut's plane is moved into the body, off the edges it
+/// holds, so the wall crosses it a little way from each. By 3, 30 and 300 ε
+/// none is certified, a slice, a sliver off a drum nor what is left of the
+/// drum; by 0.9 ε all are. Red at 3 ε if the shared edges are not measured
+/// off the carrier. Moved out of the body by more than the band the two faces
+/// stand apart, and are certified so. Tier 3 refuses such a body first, so the
+/// embedding question is asked without it.
+#[test]
+fn a_wall_through_the_cut_by_more_than_epsilon_is_refused() {
+    let eps = tol().eps();
+    let mut bodies = vec![("a slice 1e-3 deep".to_owned(), slice(1e-3))];
+    let (psi, phi) = (1e-2_f64, 0.86_f64);
+    let cut = topo::splitting::split(&drum(), &leaning(psi, phi), tol()).expect("the cut is made");
+    for (what, part) in [("the sliver", &cut.above), ("the drum left", &cut.below)] {
+        bodies.push((
+            format!("{what}, ψ {psi:e}, φ {phi}"),
+            Body::clone(part.body().expect("two sides")),
+        ));
+    }
+    for (what, body) in &bodies {
+        for k in [0.9, 3.0, 30.0, 300.0] {
+            let (moved, faces) = cut_moved(body, k * eps);
+            let report = topo::clearance::embedded(
+                &topo::Geometric::fixture(&moved),
+                faces,
+                Band::linear(tol()).unwrap(),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_decisions: DEFAULT_MAX_DECISIONS,
+                    max_cell_pairs: 512,
+                },
+            );
+            assert_eq!(
+                matches!(report.verdict, Embedding::Embedded),
+                k < 1.0,
+                "{what}, the cut moved {k:e} ε: {:?}",
+                report.verdict
             );
         }
     }
