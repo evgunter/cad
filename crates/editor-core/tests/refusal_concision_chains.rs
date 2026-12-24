@@ -833,7 +833,8 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, ContactUnbuilt, Size,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, CapTurnUnread, Repeated,
+            ContactUnbuilt, Size,
         ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
@@ -913,7 +914,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SplitReduceError`'s arms, for the `Split/Reduce/` rows.
         pub(super) const SPLIT_REDUCE_ERROR: SplitReduceError = [
-            Band, CurvedBooleanUnsupported, CurvedEdgeUnsupported, CrossingEscalated,
+            Band, CurvedBooleanUnsupported, WallSection, CrossingEscalated,
             TangencyUnsupported, KnifeEdge, SliverVertex, SliverSection, SliverSector,
             SectionGermsEscalated,
             SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
@@ -961,7 +962,7 @@ mod kernel {
             Band, Thickness, NoSolid, Roles, Partition, WallClearance, OffsetsCross,
             CavityCrosses, CavityUncertified,
             ChartSenseMixed, Face, OpenFaceStale, OpenFaceRepeated,
-            OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial, Lift,
+            OpenFacesExhaustShell, OpenFacesDisconnect, OpenFaceChartPartial,
             Insert, OpenFaceRimNotExpressible, Rim, Escalated, RimSeamMixed,
             Join, Carry, NotValid,
         ];
@@ -1236,7 +1237,6 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | S::OpenFacesExhaustShell { .. }
                 | S::OpenFacesDisconnect { .. }
                 | S::OpenFaceChartPartial { .. }
-                | S::Lift { .. }
                 | S::Insert { .. }
                 | S::OpenFaceRimNotExpressible { .. }
                 | S::Rim { .. }
@@ -2539,6 +2539,7 @@ fn split() -> Vec<(String, NodeErrorKind)> {
     use topo::{
         EdgeKey, EntityId, FaceKey, FinishDesync as D, JoinError as J, LoopKey, ShellKey,
         SplitError, SplitFinishError as F, SplitReduceError as R, VertexKey,
+        splitting::WallSectionFault as W,
     };
     let (face, edge, vertex) = (FaceKey::default(), EdgeKey::default(), VertexKey::default());
     let reduce = [
@@ -2550,7 +2551,60 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 kind: geom::SurfaceKind::Nurbs,
             },
         ),
-        ("CurvedEdgeUnsupported", R::CurvedEdgeUnsupported { edge }),
+        (
+            "WallSection(Section)",
+            R::WallSection {
+                face,
+                why: W::Section(geom_brep::SectionError::Escalated(
+                    geom_brep::SectionMargin::fixture(diag(), geom_brep::SectionQuestion::Pose),
+                )),
+            },
+        ),
+        (
+            "WallSection(Carry)",
+            R::WallSection {
+                face,
+                why: W::Carry(geom_brep::CarryError::Escalated(
+                    geom_brep::CarryMargin::fixture(diag()),
+                )),
+            },
+        ),
+        (
+            "WallSection(Undecided)",
+            R::WallSection {
+                face,
+                why: W::Undecided(diag()),
+            },
+        ),
+        ("WallSection(Node)", R::WallSection { face, why: W::Node }),
+        (
+            "WallSection(NoNormal)",
+            R::WallSection {
+                face,
+                why: W::NoNormal,
+            },
+        ),
+        (
+            "WallSection(InnerLoop)",
+            R::WallSection {
+                face,
+                why: W::InnerLoop,
+            },
+        ),
+        (
+            "WallSection(LoopUnplaced)",
+            R::WallSection {
+                face,
+                why: W::LoopUnplaced,
+            },
+        ),
+        (
+            "WallSection(Unpaired)",
+            R::WallSection {
+                face,
+                why: W::Unpaired,
+            },
+        ),
         (
             "CrossingEscalated",
             R::CrossingEscalated {
@@ -4627,6 +4681,18 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "Repeated",
             E::Repeated {
                 meet: sweep::blend::Meet::Edge(edge),
+            },
+        ),
+        (
+            "CapTurnUnread",
+            E::CapTurnUnread {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(edge),
+                    topo::Cell::Face(topo::FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                unread: loop_turn(),
             },
         ),
         (
@@ -6717,7 +6783,7 @@ fn mate() -> Vec<(String, NodeErrorKind)> {
 
 fn shell() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
-    use topo::{FaceKey, ReplaceFaceError, ShellError as S, ShellKey};
+    use topo::{FaceKey, ShellError as S, ShellKey};
     let (face, other, shell) = (FaceKey::default(), FaceKey::default(), ShellKey::default());
     let mut rows: Vec<(String, S<f64>)> = replace_face()
         .into_iter()
@@ -6731,18 +6797,6 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
             )
         })
         .collect();
-    // The lift's refusals are the same door's; one that names an edge
-    // stands for them.
-    rows.push((
-        "Lift".into(),
-        S::Lift {
-            face,
-            error: Box::new(ReplaceFaceError::ReanchorPastCarrierEnd {
-                edge: topo::EdgeKey::default(),
-                gap: topo::EndGap::Measured(0.25),
-            }),
-        },
-    ));
     rows.extend(
         [
             (
