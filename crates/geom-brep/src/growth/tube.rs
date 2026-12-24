@@ -279,6 +279,12 @@ impl Cell {
         y
     }
 
+    /// How fast the station moves for each unit of length along the way
+    /// `along` of the path.
+    pub(super) fn pace(&self, along: V3) -> Interval {
+        self.inverse[0].dot(along)
+    }
+
     /// The box of the ball's centres over the stations `s` and the radii
     /// `rho + q`.
     pub(super) fn over(&self, pair: &Pair, s: Interval, q: Interval) -> V3 {

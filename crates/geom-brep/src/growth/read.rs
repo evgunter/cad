@@ -8,7 +8,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::{Bounds, Interval, bracket_mid};
 
 use super::support::{Jet, length, square};
-use super::tube::{Layer, jets};
+use super::tube::{Cell, Layer, jets};
 use super::{Reading, Run, V3, Work, greatest, least, middle, point_at};
 
 /// A range of one cell's stations, and what is known of the blend over it.
@@ -55,13 +55,13 @@ impl<K> Ord for Part<K> {
 /// ranges are halved, the lowest bound first, until the enclosure falls on
 /// one side of the band, and then up to `narrowing` times more to give its
 /// reader a margin as narrow as the size calls for. `ranges` cover the
-/// chain. `read` takes a range of stations' centres and what is known over a
-/// range that holds them, and says what is known over them.
+/// chain. `read` takes a range of stations, their centres, and what is known
+/// over a range that holds them, and says what is known over them.
 pub(super) fn least_over<K: Clone>(
     run: &Run,
     (chain, ranges): (&Layer, &[Stations<K>]),
     (work, mut narrowing): (&mut Work, u32),
-    read: impl Fn(V3, &K) -> (Interval, K),
+    read: impl Fn((&Cell, Interval), V3, &K) -> (Interval, K),
 ) -> Reading {
     let q = Interval::zero();
     let mut heap = BinaryHeap::new();
@@ -69,13 +69,14 @@ pub(super) fn least_over<K: Clone>(
     let mut push = |heap: &mut BinaryHeap<Part<K>>, i: usize, s: (f64, f64), known: &K| {
         let cell = &chain.cells[i];
         let mid = bracket_mid(s);
-        let thin = cell.over(&run.pair, Interval::point(mid), q);
-        let all = cell.over(&run.pair, Interval::from_bounds(s.0, s.1), q);
-        let high = greatest(read(thin, known).0);
+        let (one, whole) = (Interval::point(mid), Interval::from_bounds(s.0, s.1));
+        let thin = cell.over(&run.pair, one, q);
+        let high = greatest(read((cell, one), thin, known).0);
         if high < most {
             (most, place) = (high, thin);
         }
-        let (all, known) = read(all, known);
+        let all = cell.over(&run.pair, whole, q);
+        let (all, known) = read((cell, whole), all, known);
         heap.push(Part {
             low: least(all),
             cell: i,
@@ -175,11 +176,11 @@ pub(super) fn ball(run: &Run, chain: &Layer, work: &mut Work) -> (Reading, Readi
         .map(|(i, c)| (i, (-c.h, c.h), ()))
         .collect();
     let chain = (chain, whole.as_slice());
-    let chord = least_over(run, chain, (work, NARROWING), |x, ()| {
+    let chord = least_over(run, chain, (work, NARROWING), |_, x, ()| {
         let [a, b] = jets(&run.pair, x);
         (length(a.m - b.m) * run.size, ())
     });
-    let fold = least_over(run, chain, (work, NARROWING), |x, ()| {
+    let fold = least_over(run, chain, (work, NARROWING), |_, x, ()| {
         let bend = bend_toward_the_arc(&jets(&run.pair, x));
         ((Interval::one() - run.size * bend) * run.size, ())
     });

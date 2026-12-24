@@ -28,6 +28,11 @@ fail-fast = false
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
 failure-output = "immediate-final"
+# A blend grown from its edge, proved over (station, size) (this box, dev,
+# opt 0, beside other builds):
+#    0.5 to 28 s  geom-brep::all growth, every row but the refusal at a node; the gentle crest 60 to 230 s
+#    7 and 42 s  sweep::all m5_pr12_battery, the two rows whose edge has no arm and is judged by its growth
+#   45 to 130 s  sweep::all a_general_edge_is_judged_by_its_growth, each row; most of it the Boolean that builds the body
 # A nearly osculating sphere read, carried and certified at rest at its node
 # (this box, opt 1, alone; at ε 1e-12 its refusal takes 80 s), and the same
 # node a millimetre from the wall's side, refused:
@@ -2783,6 +2788,8 @@ failure-output = "immediate-final"
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
 default-filter = """
 not (
+  (binary_id(geom-brep::all) & (test(=growth::a_ball_caught_between_the_hole_and_the_shaft_stops_at_half_the_wall) | test(=growth::a_ball_caught_beside_a_wide_hole_stops_at_half_the_wall) | test(=growth::the_band_at_a_holes_rim_folds_before_the_ball_is_caught) | test(=growth::a_fillet_at_a_tee_is_valid) | test(=growth::the_witness_and_the_swept_region_hold_every_ball) | test(=growth::an_open_edge_is_judged_over_its_own_stretch) | test(=growth::crossing_cylinders_agree_with_their_closed_form) | test(=growth::a_posts_rims_agree_with_their_closed_forms) | test(=growth::a_gentle_crest_is_judged_on_its_faces_and_not_beyond_its_edge) | test(=growth::a_cap_and_a_cone_stop_the_ball_at_their_closed_forms) | test(=growth::a_flat_whose_foot_runs_out_stops_at_the_sections_far_side) | test(=growth::an_enclosed_pair_is_judged_as_its_middle_is) | test(=growth::a_ball_caught_along_a_whole_circle_is_undecided_past_it) | test(=growth::crossing_cylinders_are_decided_down_to_a_shallow_angle))) |
+  (binary_id(sweep::all) & (test(=m5_pr12_battery::an_uncovered_pair_refuses_before_an_earlier_links_headroom) | test(=m5_pr12_battery::an_earlier_links_resolution_refuses_before_a_later_links_uncovered_pair) | test(=a_general_edge_is_judged_by_its_growth::a_holes_rim_is_told_what_is_true_of_its_blend) | test(=a_general_edge_is_judged_by_its_growth::a_flat_at_a_holes_rim_is_told_what_is_true_of_it) | test(=a_general_edge_is_judged_by_its_growth::a_ball_beside_a_wide_hole_does_not_fit) | test(=a_general_edge_is_judged_by_its_growth::a_tees_rim_is_judged_whole_or_told_that_it_stops_short))) |
   (binary_id(topo) & (test(=clearance::part_distance::path_rows::a_paths_bounds_hold_its_every_point) | test(=clearance::part_distance::path_rows::a_head_leaving_a_spline_faces_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_ends_where_a_spline_face_does_and_not_at_a_seam) | test(=clearance::part_distance::path_rows::a_head_from_a_slanted_charts_sharp_corner_ends_at_its_leave) | test(=clearance::part_distance::path_rows::a_head_through_an_apex_stays_on_the_faces_nappe) | test(=clearance::part_distance::head_end_rows::a_head_that_rises_off_the_face_ends_at_its_leave_at_any_speed) | test(=surface_stratum_rows::a_head_reaches_its_leave_on_a_spindles_sheet))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
