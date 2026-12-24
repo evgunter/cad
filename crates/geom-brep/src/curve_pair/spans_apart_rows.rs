@@ -254,7 +254,7 @@ pub(super) fn left_by_the_stage(
 ) -> bool {
     bounds(a, b)
         .into_iter()
-        .all(|gap| !(gap >= band.escalate()))
+        .all(|gap| gap.is_nan() || gap < band.escalate())
 }
 
 /// A unit vector, uniform on the sphere.
