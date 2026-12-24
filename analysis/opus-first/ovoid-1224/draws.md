@@ -99,3 +99,5 @@ PR 10462: last pass 9260f6b234 (14:11Z), its placement read by the orchestrator:
 PR 10480: MERGED 14:44Z. PR 10340: MERGED 14:46Z (a merge of main at ade6b7aa5c, 3,822 rows at three tolerances).
 
 PR 10553: MERGED.
+
+PR 10614 (ellipse pairs in validation), letter H, tier dual (logged in its row before the draw): byte 60, 2026-12-24T15:05Z, arm OO (R2 a second Opus). Frozen head 3b19c3d020, base 9260f6b234. R1 lane e2, R2 lane n6. Protocol 1a8bbd3642.
