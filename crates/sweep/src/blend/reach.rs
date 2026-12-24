@@ -2423,7 +2423,7 @@ struct Cleared<'a, T> {
 // bound alone otherwise, which is the smaller. Every contribution is a lower bound of the face's
 // clearance over the face points the cell can hold, so the selection moves tightness and cost,
 // never what the least bound encloses, and the funnel decides that least bound
-fn clearance<'a, T: Bounds + 'a, P: 'a>(
+fn clearance<'a, T: Bounds, P: 'a>(
     root: P,
     site: TestSite,
     middle: fn(&P) -> P,
@@ -2546,7 +2546,7 @@ fn halves(lo: [f64; 3], hi: [f64; 3]) -> [Corners; 2] {
 // read selects whether a cell is off the surface, inside the core or halved, and any cell not
 // certified ends the walk uncertified, so the face reads as a bound. Only a walk whose every cell
 // is certain reads inside, and its depth is classified at the funnel
-fn inside_bound<'a, T: Bounds + 'a>(
+fn inside_bound<'a, T: Bounds>(
     core: &'a [Bound<T>],
     surface: &'a Surface<T>,
     bounds: Corners,
@@ -3760,9 +3760,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 &replaced_in_sheet,
                 band,
             );
+            let bound = clear.bound;
             // question-mark: not-a-search — every face and band must read clear, and the loop
             // ends early only on a request already refused.
-            let bound = clear.bound;
             let (sign, open) =
                 clearance_sign(clear, EntityId::Face(face), convexity_of(reach.chain), band)?;
             if sign == Sign::Positive {
@@ -4021,9 +4021,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             );
             // The other band has no face yet: name its chain.
             let (at, chain) = (meet_of(other.chain).entity(), convexity_of(reach.chain));
+            let bound = clear.bound;
             // question-mark: not-a-search — every face and band must read clear, and the loop
             // ends early only on a request already refused.
-            let bound = clear.bound;
             let (sign, open) = clearance_sign(clear, at, chain, band)?;
             if sign != Sign::Positive {
                 let out = unclear.told(open);
@@ -4116,7 +4116,7 @@ fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
 
 /// Two readings of one clearance, either of which certifies it: the better
 /// bound, left open by a cap where either was.
-fn either<'a, T: Real + 'a>(a: Cleared<'a, T>, b: Cleared<'a, T>) -> Cleared<'a, T> {
+fn either<'a, T: Real>(a: Cleared<'a, T>, b: Cleared<'a, T>) -> Cleared<'a, T> {
     Cleared {
         bound: a.bound.max(b.bound),
         open: Box::new(|| (a.open)().or_else(b.open)),
