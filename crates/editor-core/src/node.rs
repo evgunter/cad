@@ -3960,6 +3960,147 @@ fn edges_of(
     )
 }
 
+/// **What a node holds beside its reads and its slots** ([`Node::beside`]).
+struct Beside<'a, P, S: Slot> {
+    /// A profile's or a path's program.
+    program: Option<&'a P>,
+    /// A placement's bundle.
+    constraints: &'a [crate::mate::Constraint<S>],
+    /// The value an assertion states ([`payload_expr`]).
+    claim: Option<&'a S>,
+    /// A loft's sections, by their ids.
+    sections: Vec<SectionId>,
+}
+
+impl<P, S: Slot> Node<P, S> {
+    /// What the node holds beside its reads and its slots. Every kind and
+    /// every field is named, so that one added compiles only once it is
+    /// said here whether it is such a thing.
+    fn beside(&self) -> Beside<'_, P, S> {
+        let nothing = Beside {
+            program: None,
+            constraints: &[],
+            claim: None,
+            sections: Vec::new(),
+        };
+        match self {
+            Node::Profile(program) | Node::Path(program) => Beside {
+                program: Some(program),
+                ..nothing
+            },
+            Node::Place {
+                source: _,
+                target: _,
+                constraints,
+            }
+            | Node::Datum {
+                target: _,
+                constraints,
+            }
+            | Node::InstantiatePart {
+                doc_ref: _,
+                interface: _,
+                target: _,
+                constraints,
+            } => Beside {
+                constraints,
+                ..nothing
+            },
+            Node::Assertion(_) => Beside {
+                claim: payload_expr(self),
+                ..nothing
+            },
+            Node::Loft {
+                first: _,
+                first_id: _,
+                then: _,
+                v_degree: _,
+            } => Beside {
+                sections: (self.loft_section_ids().into_iter().flatten().flatten()).collect(),
+                ..nothing
+            },
+            Node::Extrude {
+                profile: _,
+                distance: _,
+            }
+            | Node::Revolve {
+                profile: _,
+                axis: _,
+                angle: _,
+            }
+            | Node::Tube {
+                major_radius: _,
+                window: _,
+                minor_radius: _,
+            }
+            | Node::HollowTube {
+                major_radius: _,
+                window: _,
+                minor_radius: _,
+                wall: _,
+            }
+            | Node::Sweep {
+                profile: _,
+                path: _,
+                heading: _,
+            }
+            | Node::Fillet {
+                radius: _,
+                selection: _,
+            }
+            | Node::Chamfer {
+                distance: _,
+                selection: _,
+            }
+            | Node::Shell {
+                thickness: _,
+                open: _,
+            }
+            | Node::Draft {
+                walls: _,
+                neutral: _,
+                pull: _,
+                angle: _,
+            }
+            | Node::Split { target: _, tool: _ }
+            | Node::Mirror { body: _, plane: _ }
+            | Node::Union { members: _ }
+            | Node::Intersect { members: _ }
+            | Node::Assemble { members: _ }
+            | Node::Subtract { from: _, tool: _ }
+            | Node::World
+            | Node::Space
+            | Node::Measure { primitive: _ } => nothing,
+        }
+    }
+}
+
+impl<P: crate::program::ProfilePayload> Node<P> {
+    /// **Every id minted for something the node holds**: its constraints',
+    /// its sections' and its program's steps'.
+    pub(crate) fn mints(&self) -> Vec<crate::mint::Minted> {
+        use crate::mint::Minted;
+        let Beside {
+            program,
+            constraints,
+            // A formula, which holds no id of its own.
+            claim: _,
+            sections,
+        } = self.beside();
+        (constraints.iter().map(|c| Minted::Constraint(c.id)))
+            .chain(sections.into_iter().map(Minted::Section))
+            .chain(
+                (program
+                    .and_then(P::step_ids)
+                    .into_iter()
+                    .flatten()
+                    .flatten())
+                .map(|&step| Minted::Step(step)),
+            )
+            .collect()
+    }
+}
+
 impl<P, S> Node<P, S>
 where
     P: PartialEq + crate::program::SlotPayload<S>,
@@ -3975,22 +4116,28 @@ where
         if self != other {
             return false;
         }
-        // The expressions no slot addresses ([`payload_expr`]) are
-        // invisible to the slot walk below, so they are compared here:
-        // otherwise a `0.0` and a `-0.0` in an assertion's value would
-        // be one node to every D7 comparator.
-        match (payload_expr(self), payload_expr(other)) {
+        // What no slot addresses is invisible to the slot walk below, and
+        // the `PartialEq` above compares its floats by value, so it is
+        // compared here by its bits: otherwise a `0.0` and a `-0.0` in an
+        // assertion's value would be one node to every D7 comparator.
+        let Beside {
+            // By its own equality, above.
+            program: _,
+            constraints,
+            claim,
+            // Ids.
+            sections: _,
+        } = self.beside();
+        let theirs = other.beside();
+        if constraints.len() != theirs.constraints.len()
+            || !(constraints.iter().zip(theirs.constraints)).all(|(x, y)| x.bit_eq(y))
+        {
+            return false;
+        }
+        match (claim, theirs.claim) {
             (Some(a), Some(b)) if !a.bit_eq(b) => return false,
             (Some(_), Some(_)) | (None, None) => {}
             _ => return false,
-        }
-        // A constraint's own scalars are float payload no slot
-        // addresses, and the `PartialEq` above compares them by value:
-        // they compare here, by bits.
-        if let (Some(a), Some(b)) = (self.bundle(), other.bundle())
-            && (a.len() != b.len() || !a.iter().zip(b).all(|(x, y)| x.bit_eq(y)))
-        {
-            return false;
         }
         // Equal payloads have identical slot sets; compare each
         // slot's literal bits (slots() order is deterministic).

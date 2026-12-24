@@ -38,13 +38,16 @@ pub(super) struct Cut {
     doc: ProfileDoc,
     /// What it was to hold and the document did not.
     absent: Seeds,
+    /// How much it holds ([`held`]).
+    size: usize,
 }
 
 impl Cut {
     /// `doc` cut to what `seeds` read.
     pub(super) fn of(doc: &ProfileDoc, seeds: &Seeds) -> Self {
         let (doc, absent) = cut(doc, seeds);
-        Self { doc, absent }
+        let size = held(&doc);
+        Self { doc, absent, size }
     }
 
     /// `doc`, nothing cut from it: what a proof on a cut is held to say
@@ -54,6 +57,7 @@ impl Cut {
         Self {
             doc: doc.clone(),
             absent: Seeds::default(),
+            size: held(doc),
         }
     }
 
@@ -77,9 +81,9 @@ impl Cut {
         &self.doc
     }
 
-    /// How many nodes and variables it holds.
+    /// How much it holds ([`held`]).
     pub(super) fn size(&self) -> usize {
-        self.doc.nodes.len() + self.doc.vars.len()
+        self.size
     }
 
     /// Whether the two are written alike, every number by its bits
@@ -93,6 +97,23 @@ impl Cut {
     pub(super) fn same(&self, other: &Self) -> bool {
         self.absent == other.absent && self.doc.bit_eq(&other.doc)
     }
+}
+
+/// **How much `doc` holds**: each node with every variable it reads, one
+/// for each number of a program's steps, and each variable with what its
+/// definition reads and the entities it names. A profile of a thousand
+/// steps holds what a thousand small nodes do.
+pub(super) fn held(doc: &ProfileDoc) -> usize {
+    let nodes = (doc.nodes.values())
+        .map(|node| 1 + node.own_exprs().len() + node.operand_rows().len() + node.mints().len());
+    let vars = doc.vars.iter().map(|(&var, held)| {
+        let named = match held.def() {
+            crate::var::VarDef::Select(select) => select.names.len(),
+            _ => 0,
+        };
+        1 + doc.definition_reads(var).len() + named
+    });
+    nodes.sum::<usize>() + vars.sum::<usize>()
 }
 
 /// One thing that a cut holds.
@@ -368,9 +389,9 @@ impl Resolved {
 }
 
 impl Resolved {
-    /// How many nodes and variables the part holds.
+    /// How much the part holds ([`held`]).
     pub(super) fn size(&self) -> usize {
-        self.doc().map_or(0, |doc| doc.nodes.len() + doc.vars.len())
+        self.doc().map_or(0, held)
     }
 
     /// The part, where the resolver answered one.
@@ -458,5 +479,94 @@ impl PartResolver for Parts {
                 "the coincidence door was asked for a part its cut does not instance",
             )),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::test_support::{ang, len, len2};
+    use geom_core::Tol;
+
+    fn inserted(doc: ProfileDoc, node: crate::AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
+        let edit = crate::DocEdit::InsertNode {
+            node: Box::new(node),
+            fresh: Vec::new(),
+        };
+        let applied = crate::apply(&doc, &edit, Tol::witness()).expect("inserts");
+        (applied.doc, applied.record.minted.expect("mints a node"))
+    }
+
+    /// A triangle through `points`, drawn on `frame`.
+    fn drawn(points: [[f64; 2]; 3], frame: VarId) -> crate::AuthoredNode {
+        use crate::{ProgramStep, ProgramTarget};
+        let to = |at| ProgramStep::LineTo(ProgramTarget::Point(len2(at)));
+        let [a, b, c] = points;
+        let start = ProgramStep::LineTo(ProgramTarget::Start);
+        Node::Profile(crate::ProfileProgram {
+            loops: vec![crate::LoopProgram::Chain(vec![
+                ProgramStep::At(len2(a)),
+                to(b),
+                to(c),
+                start,
+            ])],
+            ids: Vec::new(),
+            on: Some(crate::DrawnOn {
+                frame: crate::Operand::Var(frame),
+                faces: Vec::new(),
+            }),
+        })
+    }
+
+    /// **A line of another profile brings the profile that draws it**,
+    /// which nothing that the revolve is written to read names; and an
+    /// edit to that profile leaves no cut of the revolve standing, where
+    /// one to a third profile does. Every cut made here is held to the
+    /// document besides ([`alike`]).
+    #[test]
+    fn a_cut_holds_the_profile_that_draws_a_line_it_reads() {
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty_derived("cut-line", tol);
+        let bundle = crate::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+        let world = crate::Operand::Var(VarId::WORLD);
+        let (doc, datum) = inserted(doc, Node::datum(world, bundle));
+        let frame = doc.output(datum, 0).unwrap();
+        let (doc, turned) = inserted(doc, drawn([[2.0, 0.0], [3.0, 0.0], [2.0, 1.0]], frame));
+        let (doc, line) = inserted(doc, drawn([[0.0, 0.0], [0.0, 1.0], [-1.0, 0.5]], frame));
+        let (doc, third) = inserted(doc, drawn([[5.0, 0.0], [6.0, 0.0], [5.0, 1.0]], frame));
+        let Some(Node::Profile(program)) = doc.node(line) else {
+            panic!("a profile")
+        };
+        let axis = crate::pose2::Pose2Def::along(crate::DrawnPiece {
+            step: program.ids[0][1],
+            role: crate::PieceRole::Leg,
+            member: Vec::new(),
+        });
+        let revolve = Node::Revolve {
+            profile: turned.into(),
+            axis: axis.into(),
+            angle: ang(core::f64::consts::TAU),
+        };
+        let (doc, revolve) = inserted(doc, revolve);
+        let seeds = Seeds {
+            nodes: [revolve].into(),
+            ..Seeds::default()
+        };
+        let cut = Cut::of(&doc, &seeds);
+        let holds = |node| cut.doc().nodes.contains_key(&node);
+        assert!(holds(line) && !holds(third));
+        let moved = |node| {
+            let slot = doc.slots(node)[0];
+            let edit = crate::DocEdit::SetParam {
+                node,
+                slot,
+                value: len(0.25).into(),
+                fresh: Vec::new(),
+            };
+            crate::apply(&doc, &edit, tol).expect("moves").doc
+        };
+        assert!(!cut.stands(&Changed::between(&doc, &moved(line))));
+        assert!(cut.stands(&Changed::between(&doc, &moved(third))));
     }
 }

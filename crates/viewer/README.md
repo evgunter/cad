@@ -784,15 +784,31 @@ it, and asks the door only where something is left.
   and each question that it asked of the whole document, with its answer.
   It is given again where every one of these is equal now, numbers by
   their bits, and none by a hash.
+- **What this rests on is that the part handed over is enough.** One
+  function says what brings what into it (`brings`, in `editor-core`'s
+  `src/coincide/cut.rs`), and asks the evaluator what a node depends on
+  rather than saying it again. A debug build compares, for every part cut
+  out, what the evaluator says of each thing in it with what it says in
+  the whole document. `editor-core`'s `tests/kept_proofs.rs` compares the
+  proofs themselves, on the documents it makes. A fact that the evaluator
+  finds by searching the document, and neither of the two asks about,
+  would not be seen.
 - What the findings call a node or a variable is no part of an answer. It
   is said from the document of now.
 - An undo goes back to what was proved, so it asks nothing. What is kept
-  is bounded by its size (`KEPT`, today 100 000 nodes, variables and
-  answers, those of the parts among them): past that, the landings used
-  longest ago go, and the last one's answers never do. All of it goes when
-  another document is opened.
+  is bounded by its size (`KEPT`): of each document held, its nodes and
+  variables with what they read, and each answer with what it asked. Past
+  that, the landings used longest ago go, and the last one's answers never
+  do. All of it goes when another document is opened.
 - A canceled proof is not kept. One that ran out of its budget is, for
   that budget.
+- **The Checks window keeps one order**, whenever a finding comes in: the
+  most severe first, then check by check, and a check's own in the order
+  of the document. So while the door is out its kept findings stand in
+  their places, and one proved later goes in among them, which moves those
+  under it. *Not yet*: nothing holds a row under a resting pointer there,
+  as the Properties pane does
+  ([row](../../work/ux/a-finding-that-comes-in-moves-the-checks-window-under-the-pointer.md)).
 
 ### A frame costs what the document holds
 

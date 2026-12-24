@@ -125,6 +125,12 @@ struct Side<'a> {
 
 /// **An edited document and what the check reads of it**: its mates'
 /// statements, and its replay as far as a row has asked for one.
+///
+/// It is a cut edited, and holds the mates of every copy it reads. A mate
+/// elsewhere joins no two poses of it: each side it places is read in a
+/// copy of its own, and an admitted bundle states no pose twice
+/// ([`Stated`]). Nor is what it places a pose a mate here could be read
+/// off, which stands in its own space and not in the row's.
 struct Edited {
     doc: ProfileDoc,
     stated: Stated,
@@ -162,21 +168,19 @@ pub(super) struct Edits<'a> {
 fn to_edit(cut: &ProfileDoc, named: &[VarId]) -> ProfileDoc {
     use crate::mint::Minted;
     let mut doc = cut.clone();
-    let mut held: Vec<Minted> = Vec::new();
-    for (&id, node) in cut.nodes.iter() {
-        held.push(Minted::Node(id));
-        held.extend(
-            node.bundle()
-                .into_iter()
-                .flatten()
-                .map(|c| Minted::Constraint(c.id)),
-        );
-        held.extend((node.loft_section_ids().into_iter().flatten().flatten()).map(Minted::Section));
-        if let crate::Node::Profile(program) | crate::Node::Path(program) = node {
-            held.extend(program.ids.iter().flatten().map(|&step| Minted::Step(step)));
-        }
-    }
-    held.extend(cut.vars.keys().map(|&var| Minted::Var(var)));
+    let nodes = (cut.nodes.iter())
+        .flat_map(|(&id, node)| core::iter::once(Minted::Node(id)).chain(node.mints()));
+    let vars = cut.vars.keys().map(|&var| Minted::Var(var));
+    let held: Vec<Minted> = nodes.chain(vars).collect();
+    // A kind of id added compiles only once it is said here that it is
+    // among those: a door that drew one again would write it twice.
+    held.iter().for_each(|minted| match minted {
+        Minted::Node(_)
+        | Minted::Var(_)
+        | Minted::Step(_)
+        | Minted::Constraint(_)
+        | Minted::Section(_) => {}
+    });
     doc.mint = crate::mint::Mint::holding(held);
     let names = doc.var_names_mut();
     for &var in named {

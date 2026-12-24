@@ -5,7 +5,11 @@
 //!
 //! Each row here proves a document, makes one edit, and says which rows
 //! are asked again and that the answers are those of a door with nothing
-//! kept. `random_edits_…` does so over sequences of edits.
+//! kept. `random_edits_…` does so over sequences of edits, and holds a
+//! proof on a cut to the one on the whole document: over the shapes its
+//! scenes have, and no others. That a cut holds all that the evaluator
+//! says each node of it depends on is asserted in the cut itself, in a
+//! debug build.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -849,6 +853,23 @@ fn every_binder() -> Vec<(Over, Read)> {
         .collect()
 }
 
+/// The fast one: a yield that leaves an index of its binder unread, its
+/// one rest.
+#[test]
+fn a_binder_with_an_index_unread_is_cut_whole() {
+    let over = Over {
+        inner: Some(1),
+        reads: (true, false),
+    };
+    let posts = posts(over, Read::Member);
+    let mut asked = Asked::firsts(&posts.doc, &[posts.union], &EvalOptions::default());
+    rests(&mut asked, 1);
+    assert_eq!(asked.all().len(), 1, "the premise");
+    let whole = asked.proved(&KeptProofs::uncut());
+    assert!(matches!(whole[0][0], Proof::Structural(_)), "{whole:?}");
+    assert_eq!(asked.proved(&KeptProofs::default()), whole);
+}
+
 /// **A yield is cut with every index of its binder**, whichever it reads,
 /// and what stands in a binder is cut with what lets it stand: the binder
 /// yields something, or an assertion stands in it. Read whole, one member
@@ -896,6 +917,81 @@ fn an_index_elsewhere_in_the_binder_asks_again_the_rows_of_its_yield() {
     let mut last = Asked::of(&twice);
     rests(&mut last, 1);
     assert_eq!(asked_after(&after, &last), last.all(), "its count");
+}
+
+/// **A mate elsewhere changes no edit a row is offered**: a ring mated
+/// onto the wall of a row's cylinder joins the wall's axis, which the
+/// residual says, and the row reads neither the ring nor its mate.
+#[test]
+fn a_ring_elsewhere_on_a_rows_axis_leaves_the_edit_it_is_offered() {
+    use crate::corpus::{Recorder, placed_in, revolved};
+    use editor_core::{ProgramStep, ProgramTarget, pose::PoseDef};
+    let mut r = Recorder::new();
+    let disc = |r: &mut Recorder| {
+        let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
+            loops: vec![editor_core::LoopProgram::Circle {
+                centre: fixture::len2([0.0, 0.0]),
+                radius: len(0.5),
+            }],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let raised = r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        });
+        (profile, raised)
+    };
+    let ((profile, base), (_, upper)) = (disc(&mut r), disc(&mut r));
+    let two = |[x, y]: [f64; 2]| [len(x), len(y)];
+    let to = |at| ProgramStep::LineTo(ProgramTarget::Point(two(at)));
+    let ring = revolved(
+        &mut r,
+        vec![
+            ProgramStep::At(two([2.0, 0.0])),
+            to([3.0, 0.0]),
+            to([3.0, 1.0]),
+            to([2.0, 1.0]),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ],
+    );
+    let step = match r.doc.node(profile) {
+        Some(Node::Profile(program)) => program.ids[0][0],
+        other => panic!("a profile, not {other:?}"),
+    };
+    let piece = editor_core::ProfileEdgeRef::Piece {
+        step,
+        role: editor_core::PieceRole::Piece(0),
+        member: Vec::new(),
+    };
+    let base_wall = fname(base, RoleSeg::Lateral(piece.into()));
+    let axis = Operand::Pose(Box::new(PoseDef::Axis {
+        of: Operand::select(base, vec![base_wall]),
+    }));
+    let placed = editor_core::Placed {
+        mates: vec![fixture::same(ring.axis(), axis)],
+        values: vec![
+            (Coord::slide(TargetAxis::Z), len(4.0)),
+            (Coord::SPIN, Formula::zero(Dimension::Angle)),
+        ],
+    };
+    placed_in(&mut r, &Operand::output(base, 0), ring.body(), placed);
+    let of_ring = r.doc.output(ring.revolve, 1).expect("an axis");
+    let (doc, upper) = by_values(r.doc, upper, base, [len(0.0), len(0.0), len(1.0)]);
+    let (doc, _) = united(doc, &[base, upper]);
+    let asked = Asked::of(&doc);
+    assert!(!asked.all().is_empty(), "the premise");
+    let whole = asked.proved(&KeptProofs::uncut());
+    let reached = |axes: coincide::Axes| axes.reached.iter().flatten().any(|&at| at == of_ring);
+    let onto = whole.iter().flatten().filter(|proof| {
+        matches!(proof, Proof::Unproven { residual, recourse: Recourse::Mate(_) }
+            if residual.axes.is_some_and(reached))
+    });
+    assert!(
+        onto.count() > 0,
+        "the premise: a mate, where the ring's axis is reached: {whole:#?}"
+    );
+    assert_eq!(asked.proved(&KeptProofs::default()), whole);
 }
 
 /// **A line along a piece of another profile is cut with that profile**,
@@ -1136,7 +1232,8 @@ fn sequence(seed: u64, steps: usize, keep: impl Fn(&mut Rows)) {
         assert_eq!(
             now.proved(&kept),
             now.proved(&KeptProofs::uncut()),
-            "seed {seed:#x}, step {step}: a proof on a cut says otherwise than on the document"
+            "seed {seed:#x}, step {step}: a proof on a cut of this scene says otherwise than on \
+             the scene"
         );
         doc = randomly(&mut rng, &scene, &doc, &history);
         history.push(doc.clone());
@@ -1266,7 +1363,8 @@ fn about_the_binder(rng: &mut Rng, posts: &Posts, doc: &ProfileDoc) -> ProfileDo
         .map_or_else(|_| doc.clone(), |applied| applied.doc)
 }
 
-/// **`steps` random edits about a binder**, from `seed`, each document's
+/// **`steps` random edits about a binder**, from `seed`, over the shapes
+/// that [`every_binder`] and [`about_the_binder`] make: each document's
 /// rests asked of a door that keeps its answers, of one with nothing kept
 /// and of one that cuts nothing: alike at every step. How many were asked
 /// again, and how many there were.

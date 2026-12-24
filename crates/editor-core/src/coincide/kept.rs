@@ -21,7 +21,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use super::cut::{Changed, Cut, Parts, Resolved, Seeds};
+use super::cut::{Changed, Cut, Parts, Resolved, Seeds, held};
 use super::replay::{FromCells, Left};
 use super::whole::{Ask, Told, Whole};
 use super::{Decided, Proof, Rung};
@@ -29,12 +29,12 @@ use crate::ident::DocRef;
 use crate::node::RecipeNodeId;
 use crate::{ProfileDoc, VarId};
 
-/// **How many nodes, variables and answers are kept**, those of the parts
-/// among them and each part counted once, before those used longest ago
-/// go. What an answer asked counts with it ([`KeptAnswer::size`]), and so
-/// does each version of a document that is held ([`Seen`]). The last run's
-/// own are kept however many they are, so what is held is the larger of
-/// this and what one document asks.
+/// **How much is kept** before what was used longest ago goes: of each
+/// document held (a cut, a part, a version seen) its nodes and variables
+/// with what they read ([`held`]), and each answer with what it asked
+/// ([`KeptAnswer::size`]). A part counts once, however many cuts read it.
+/// The last run's own are kept however much they are, so what is held is
+/// the larger of this and what one document asks.
 const KEPT: usize = 100_000;
 
 /// How many versions of one document are held, to say what changed since
@@ -157,11 +157,13 @@ impl KeptCut {
 struct Seen {
     at: u64,
     doc: Arc<ProfileDoc>,
+    /// How much it holds ([`held`]).
+    size: usize,
 }
 
 #[derive(Debug)]
 struct Store {
-    /// How many nodes, variables and answers are kept ([`KEPT`]).
+    /// How much is kept ([`KEPT`]).
     most: usize,
     /// Whether every proof is handed the whole document
     /// ([`KeptProofs::uncut`]).
@@ -208,7 +210,7 @@ impl Store {
         sizes.extend(self.seen.iter().filter_map(|seen| {
             let of = self.cuts.values().flatten().filter(|cut| cut.of == seen.at);
             let used = of.map(|cut| cut.used).max()?;
-            Some((used, seen.doc.nodes.len() + seen.doc.vars.len()))
+            Some((used, seen.size))
         }));
         sizes
     }
@@ -274,6 +276,7 @@ impl KeptProofs {
         let of = same.unwrap_or_else(|| Seen {
             at,
             doc: Arc::new(doc.clone()),
+            size: held(doc),
         });
         let mut store = self.lock();
         store.seen.retain(|seen| seen.at != of.at);
@@ -293,7 +296,7 @@ impl KeptProofs {
         }
     }
 
-    /// How many nodes, variables and answers are held.
+    /// How much is held ([`KEPT`]).
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn held(&self) -> usize {
@@ -309,6 +312,9 @@ impl Run {
     /// changed since ([`Cut::stands`]), and is then not made again: a
     /// document's rows read much of it over and over, and an edit changes
     /// little.
+    ///
+    /// It is held from here on, with no answer yet, so that runs side by
+    /// side that need an equal cut answer on one.
     pub(super) fn cut(&self, seeds: &Seeds) -> Arc<Cut> {
         #[cfg(any(test, feature = "test-support"))]
         if self.store.lock().uncut {
@@ -326,20 +332,38 @@ impl Run {
                     held.cut.same(&Cut::of(&self.of.doc, seeds)),
                     "a cut nothing of which changed is made alike"
                 );
-                (held.used, held.of) = (self.at, self.of.at);
+                self.uses(held);
                 return Arc::clone(&held.cut);
             }
         }
-        let cut = Cut::of(&self.of.doc, seeds);
+        let cut = Arc::new(Cut::of(&self.of.doc, seeds));
         let mut store = self.store.lock();
-        let held = store.cuts.get_mut(seeds);
-        match held.and_then(|held| held.iter_mut().find(|held| held.cut.same(&cut))) {
-            Some(held) => {
-                (held.used, held.of) = (self.at, self.of.at);
-                Arc::clone(&held.cut)
-            }
-            None => Arc::new(cut),
-        }
+        let held = self.holding(&mut store, seeds, &cut);
+        Arc::clone(&held.cut)
+    }
+
+    /// `held`, found to be a cut of this run's document.
+    fn uses(&self, held: &mut KeptCut) {
+        held.used = held.used.max(self.at);
+        held.of = self.of.at;
+    }
+
+    /// **What `store` holds of `cut`**: what it held of one written alike,
+    /// or nothing yet.
+    fn holding<'s>(&self, store: &'s mut Store, seeds: &Seeds, cut: &Arc<Cut>) -> &'s mut KeptCut {
+        let cuts = store.cuts.entry(seeds.clone()).or_default();
+        let alike = |held: &KeptCut| Arc::ptr_eq(&held.cut, cut) || held.cut.same(cut);
+        let at = cuts.iter().position(alike).unwrap_or_else(|| {
+            cuts.push(KeptCut {
+                cut: Arc::clone(cut),
+                answers: BTreeMap::new(),
+                used: self.at,
+                of: self.of.at,
+            });
+            cuts.len() - 1
+        });
+        self.uses(&mut cuts[at]);
+        &mut cuts[at]
     }
 
     /// `resolved`, the answer for `part`: the kept one where it is equal.
@@ -389,21 +413,7 @@ impl Run {
         answer: Answer,
     ) {
         let mut store = self.store.lock();
-        let cuts = store.cuts.entry(seeds.clone()).or_default();
-        let at = match cuts.iter().position(|held| Arc::ptr_eq(&held.cut, cut)) {
-            Some(at) => at,
-            None => {
-                cuts.push(KeptCut {
-                    cut: Arc::clone(cut),
-                    answers: BTreeMap::new(),
-                    used: self.at,
-                    of: self.of.at,
-                });
-                cuts.len() - 1
-            }
-        };
-        let held = &mut cuts[at];
-        held.used = self.at;
+        let held = self.holding(&mut store, seeds, cut);
         let answers = held.answers.entry(row.clone()).or_default();
         let kind = inputs.kind;
         if answers.iter().filter(|a| a.inputs.kind == kind).count() >= VARIANTS
@@ -761,6 +771,97 @@ mod tests {
         keep_rows(&store, &doc, (1_001, 300), None);
         let last = store.held();
         assert!((300..310).contains(&last), "{last}");
+    }
+
+    /// **What a document holds is counted, and not how many nodes**: a
+    /// program of many steps, in each cut that holds it; the poses that a
+    /// class makes one; and a version of the document, while a cut is of
+    /// it.
+    #[test]
+    fn what_is_held_is_counted() {
+        let steps = 500;
+        let doc = {
+            let doc = document("kept-heavy");
+            let to = |at: u32| {
+                crate::ProgramTarget::Point([f64::from(at), 0.0].map(crate::test_support::len))
+            };
+            let mut chain = vec![crate::ProgramStep::At(
+                [0.0, 0.0].map(crate::test_support::len),
+            )];
+            chain.extend((1..steps).map(|at| crate::ProgramStep::LineTo(to(at))));
+            let profile = crate::Node::Profile(crate::ProfileProgram {
+                loops: vec![crate::LoopProgram::Chain(chain)],
+                ids: Vec::new(),
+                on: None,
+            });
+            let edit = crate::DocEdit::InsertNode {
+                node: Box::new(profile),
+                fresh: Vec::new(),
+            };
+            crate::apply(&doc, &edit, Tol::witness()).unwrap().doc
+        };
+        let steps = steps as usize;
+        assert!(held(&doc) > 2 * steps, "its numbers: {}", held(&doc));
+        let profile = *doc.nodes.keys().last().unwrap();
+        let store = KeptProofs::default();
+        let run = store.run(&doc);
+        let mut before = store.held();
+        for row in 0..3 {
+            let seeds = Seeds {
+                nodes: [profile].into(),
+                vars: [var(9_000 + row)].into(),
+            };
+            let _ = run.cut(&seeds);
+            let now = store.held();
+            assert!(
+                now - before > 2 * steps,
+                "each cut holds it: {before} {now}"
+            );
+            before = now;
+        }
+        let seeds = Seeds::default();
+        let cut = run.cut(&seeds);
+        let ask = |n: u32| {
+            let at = |n| Construction {
+                origin: Origin::Pose(var(n), None),
+                maps: Vec::new(),
+            };
+            let class = (0..n).map(|n| (at(n), false)).collect();
+            vec![(Ask::Class(Key::plane(&at(0))), Told::Class(class))]
+        };
+        let keeping = |n: u32| {
+            let before = store.held();
+            run.keep((&seeds, &cut), &row(n), (inputs(), ask(n)), proven());
+            store.held() - before
+        };
+        assert_eq!(keeping(300), keeping(1) + 299, "a class by its poses");
+    }
+
+    /// **Two runs side by side answer on one cut**: what one keeps the
+    /// other finds, though neither found the cut there.
+    #[test]
+    fn runs_side_by_side_answer_on_one_cut() {
+        let doc = document("kept-side-by-side");
+        let (rows, store, seeds) = (Vec::new(), KeptProofs::default(), Seeds::default());
+        let whole = Whole::of(&doc, &rows, Tol::witness());
+        let runs = [store.run(&doc), store.run(&doc)];
+        let cuts = runs.each_ref().map(|run| run.cut(&seeds));
+        assert!(Arc::ptr_eq(&cuts[0], &cuts[1]));
+        for (n, run) in (1..).zip(&runs) {
+            run.keep(
+                (&seeds, &cuts[0]),
+                &row(n),
+                (inputs(), Vec::new()),
+                proven(),
+            );
+        }
+        drop(runs);
+        let run = store.run(&doc);
+        let cut = run.cut(&seeds);
+        for n in [1, 2] {
+            let held = run.answer((&seeds, &cut), &row(n), &inputs(), &whole);
+            assert_eq!(held, Some(proven()), "run {n}'s");
+        }
     }
 
     /// **A row keeps a few answers to one question** ([`VARIANTS`]), the

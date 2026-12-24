@@ -1815,7 +1815,10 @@ impl DoorJob {
     ///
     /// A finding names a row set's unproven rows together, so a set with a
     /// row still to prove says nothing yet. `stop` is the one the job
-    /// would be run under: an answer is kept for its member budget.
+    /// would be run under: an answer is kept for its member budget. Its
+    /// token is not asked: this proves nothing, and takes a few
+    /// milliseconds beside the gather and the checks, which have no place
+    /// to stop at either.
     ///
     /// # Panics
     ///
