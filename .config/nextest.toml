@@ -3459,8 +3459,7 @@ failure-output = "immediate-final"
 #    0.83 s  sweep::all crossing_equal_rods::a_pair_equal_to_within_the_band_escalates_on_the_partner_wall
 #    0.504 s sweep::all crossing_equal_rods::offsetting_the_mitred_wall_alone_parts_its_corner (PR 10381's gate, run 51640832171, alone at 0.770x)
 #    0.316 s topo census::shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided (the same run, fastest alone)
-#    0.443 s topo census::segment_fuzz::overlaps_within_the_zero_never_read_apart (PR 10381's gate, run 51648357227, fastest alone at 1.225x)
-#    0.362 s topo census::own_pairs_rows::a_contact_between_two_copies_is_found_and_recorded (the same run, fastest alone)
+#    0.312 s topo census::standing_rows::every_search_names_the_candidates_that_stand (PR 10381's gate, run 51652895620, fastest alone at 1.230x)
 # A body whose rim's ends stand either side of ε of a crossing, two built
 # and finished, four refused (local, opt-level 1):
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
@@ -4454,7 +4453,7 @@ not (
   (binary_id(sweep::all) & test(=a_boxed_fillets_joints_are_read_by_the_census::a_boxed_fillets_joints_are_read_by_the_census)) |
   (binary_id(sweep::all) & test(=crossing_equal_rods::offsetting_the_mitred_wall_alone_parts_its_corner)) |
   (binary_id(topo) & test(=census::shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided)) |
-  (binary_id(topo) & (test(=census::segment_fuzz::overlaps_within_the_zero_never_read_apart) | test(=census::own_pairs_rows::a_contact_between_two_copies_is_found_and_recorded))) |
+  (binary_id(topo) & test(=census::standing_rows::every_search_names_the_candidates_that_stand)) |
   (binary_id(sweep::all) & test(=a_boxed_filleted_rectangle_keeps_its_fillet_axes::a_boxed_filleted_rectangle_keeps_its_fillet_axes)) |
   (binary_id(sweep::all) & test(=a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease)) |
   (binary_id(sweep::all) & (test(=a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does) | test(=a_boxed_loft_records_alike_at_every_scalar::at_no_width_the_lanes_record_what_f64_does))) |
