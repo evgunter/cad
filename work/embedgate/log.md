@@ -1914,3 +1914,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 **PR 10210's fault at 1e-12 found:** its rule at a reflex corner widened a cell by one ulp at every depth, so splitting never helped. The strip goes to the cell that lies along the line instead. Both bodies certify in a prototype at three ε; hours of runs, then one fresh review of the change and my read. 10151 no longer waits for it.
 
 2026-12-24 08:45Z **PR 10475 not frozen after all:** one gate red on its head (two hand-written plane matches), fixed locally; it pushes once more, then freezes for its two reviews. **PR 10210** pushes after both fast sets at three ε and sweep's slow set at 1e-12.
+
+2026-12-24 08:47Z **PR 10436 merged into main** (its kernel job green on the head it merged).
