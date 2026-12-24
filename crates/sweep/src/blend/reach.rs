@@ -2648,7 +2648,7 @@ fn inside_bound<'a, T: Bounds>(
     if core.is_empty() || bounds.0.iter().chain(&bounds.1).any(|x| x.is_nan()) {
         return Err(refused());
     }
-    let read = |&(lo, hi): &Corners| {
+    let read = move |&(lo, hi): &Corners| {
         let cell = cell_at(lo, hi);
         let inner = core
             .iter()

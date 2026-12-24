@@ -1592,14 +1592,14 @@ impl<T: Copy, D: Copy> crate::sym::LaneBox for Dual<T, D> {
 // directly; the gate's KNOWN GAP 2 sanctions this exact spelling
 impl<T, D> Bounds for Dual<T, D>
 where
-    Self: crate::spline::SpanLocate,
+    Self: crate::spline::SpanLocate<Value = T>,
     T: Bounds,
 {
     fn ends(self) -> Option<crate::Ends> {
         self.value.ends()
     }
 
-    fn on_value<H: crate::BracketHalf<T>>(half: H) -> H::Out {
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out {
         half.run()
     }
 }

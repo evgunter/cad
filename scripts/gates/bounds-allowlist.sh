@@ -240,7 +240,7 @@
 # invisible too. `geom-core/src/dual.rs` writes, in the multi-line
 # `where` spelling rustfmt converges on and rendered here on one line,
 #
-#     impl<T, D> Bounds for Dual<T, D> where Self: SpanLocate, T: Bounds
+#     impl<T, D> Bounds for Dual<T, D> where Self: SpanLocate<Value = T>, T: Bounds
 #
 # and, because `impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D>`,
 # that is semantically `impl<T: Bounds + KinkJacobian> Bounds for Dual<T>`
