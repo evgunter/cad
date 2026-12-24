@@ -2185,3 +2185,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:44Z **The slow tests of main with PR 10353, part one:** 143 of 373 answered in two hours, two red, both known. The rest is started again; one row had run 46 minutes unanswered when the time limit stopped it and is left for last.
 
 2026-12-24 12:44Z **PR 10608 merged into main:** the slow list no longer names a test that isn't there. A PR whose kernel job was red for that alone only needs a new run.
+
+2026-12-24 12:51Z **PR 10383's new head 6a97955307** read (test sampling only); merges on its hosted gate. **The plane–torus pose at 3° refuses for the donut rods' reason**, the length that gates a cell's certificate: 65,536 pairs with it, 1,100 to 1,658 splits without, all six ops. It and the rods wait for EMBED's PR 8537 and need nothing of their own.
