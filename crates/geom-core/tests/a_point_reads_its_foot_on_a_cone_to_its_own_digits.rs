@@ -2,7 +2,7 @@
 //! ([`Real::cone_foot`]). The point `at + by`'s offset from the axis of
 //! the cone at `apex` along `k`, its height from the apex, and its
 //! standing off the cone, `ρ·cos α − |h|·sin α`, are read from exact
-//! expansions wherever every input is within `2^±100`, with `sin α`
+//! expansions wherever every input is within `2^±100`, with `cos α`
 //! carried past an `f64`'s digits. So an apex 200 km off, a `k` that is
 //! not unit and a point standing within its rounding of the cone each
 //! read to their own digits. The references are exact but for `sin²α`,
@@ -11,7 +11,8 @@
 
 use crate::a_point_reads_its_foot_on_an_axis_to_its_own_digits::{big, ratio};
 use geom_core::real::plain_cone_foot;
-use geom_core::{Bounds, ConeFoot, Dual, Interval, Real, Sym};
+use geom_core::test_support::RawEnds;
+use geom_core::{ConeFoot, Dual, Interval, Real, Sym};
 use num_bigint::BigInt;
 
 /// One cone-foot question: `at`, `by`, `apex`, `k`, `α`.
@@ -85,7 +86,9 @@ impl Exact {
 /// tilted axis that is not unit, and a point a metre off the axis; the
 /// same with `α` nudged until the point stands within its rounding of the
 /// cone; a point behind the apex, on the other nappe; a nearly flat cone;
-/// a 45° one 12.5 km off; and a point on the axis.
+/// a 45° one 12.5 km off; a point on the axis; and cones within `1e-8` of
+/// flat and flat to the last bit, at points a kilometre and `2.4e9` from
+/// the axis, on the cone but for their rounding and off it.
 fn questions() -> Vec<Question> {
     let tilt = [0.6, 0.0, 0.8];
     let far = [-2e5 * 0.6 + 1.25, -7.5, -2e5 * 0.8 - 0.5];
@@ -94,6 +97,7 @@ fn questions() -> Vec<Question> {
     let rho = foot.radial.iter().map(|x| x * x).sum::<f64>().sqrt();
     let snug = (rho / foot.height).atan();
     let k = [1.0, 2.0, 3.0];
+    let (up, right) = ([0.0, 0.0, 1.0], core::f64::consts::FRAC_PI_2);
     vec![
         (at, by, far, tilt, 5e-6),
         (at, by, far, tilt, snug),
@@ -107,6 +111,10 @@ fn questions() -> Vec<Question> {
             core::f64::consts::FRAC_PI_4,
         ),
         ([0.6, 0.0, 0.8], [0.0; 3], [0.0; 3], tilt, 0.5),
+        ([600.0, 800.0, 1e-5], by, [0.0; 3], up, right - 1e-8),
+        ([600.0, 800.0, 1e-5], [0.0; 3], [0.0; 3], up, right - 1e-8),
+        ([600.0, 800.0, 6e-14], [0.0; 3], [0.0; 3], up, right),
+        ([1.5e9, 1.9e9, -2e-7], [0.0; 3], [0.25, 0.0, 0.0], up, right),
     ]
 }
 
@@ -117,8 +125,9 @@ fn call<T: Real>((at, by, apex, k, alpha): Question, lift: impl Fn(f64) -> T) ->
 
 /// **At `f64` the foot reads to its own digits**: each radial component
 /// within four ulps of the offset's length, the height within four of
-/// itself and the standing within eight of itself, where the plain
-/// formulas lose the apex's distance.
+/// itself and the standing within eight of itself plus what the carried
+/// cosine leaves, `2⁻¹⁰⁰·(ρ + |h|·sin α)`, where the plain formulas lose
+/// the apex's distance.
 #[test]
 fn an_f64_cone_foot_reads_to_its_own_digits() {
     for q in questions() {
@@ -131,12 +140,13 @@ fn an_f64_cone_foot_reads_to_its_own_digits() {
                 "{q:?}: radial {i} {g:e} against {x:e}"
             );
         }
-        for (name, g, x, ulps) in [
-            ("height", got.height, want.height, 4.0),
-            ("offset", got.offset, want.offset, 8.0),
+        let carried = 2f64.powi(-100) * (rho + want.height.abs() * q.4.sin());
+        for (name, g, x, ulps, past) in [
+            ("height", got.height, want.height, 4.0, 0.0),
+            ("offset", got.offset, want.offset, 8.0, carried),
         ] {
             assert!(
-                (g - x).abs() <= ulps * f64::EPSILON * x.abs(),
+                (g - x).abs() <= ulps * f64::EPSILON * x.abs() + past,
                 "{q:?}: {name} {g:e} against {x:e}"
             );
         }
@@ -190,8 +200,10 @@ fn an_interval_cone_foot_holds_the_foot() {
         }
         let offset = call::<Interval>(q, Interval::from_f64).offset;
         let width = offset.hi() - offset.lo();
+        let rho = want.radial.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let carried = 2f64.powi(-100) * (rho + want.height.abs() * q.4.sin());
         assert!(
-            width <= 32.0 * f64::EPSILON * want.offset.abs(),
+            width <= 32.0 * f64::EPSILON * want.offset.abs() + carried,
             "{q:?}: the stated foot's offset reads {width:e} wide, {:e}",
             want.offset
         );

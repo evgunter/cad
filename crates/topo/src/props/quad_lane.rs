@@ -571,8 +571,8 @@ pub(super) fn exact_record_volume(faces: &[super::PlanePolygon]) -> Option<Inter
 /// call there. It is a sizing, so it is compared, not decided, and
 /// nothing is recorded; `None` accepts no round, so the call ends at the
 /// window's last round or the lane's own stop. A cone face never arrives:
-/// the face walk routes it to its closed form
-/// ([`geom_brep::props::cone_face_closed_form`]). A plane or torus face
+/// the face walk routes it to the read off its boundary
+/// ([`geom_brep::props::cone_face_contribution`]). A plane or torus face
 /// reaches this lane only with a spiric on its boundary
 /// ([`rim_face`]); a cylinder or sphere face takes the rotational lane
 /// (`geom_brep::props::quad::rotational_cut_face_rounds`).
@@ -741,8 +741,8 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
         }
         _ => {
             return Err(PropsError::QuadratureUnsupported {
-                what: "a trimmed face with no volume lane on its chart — a cone face takes \
-                       its closed form before this lane (`cone_face_closed_form`), and the \
+                what: "a trimmed face with no volume lane on its chart — a cone face is \
+                       read off its boundary before this lane (`cone_face_contribution`), and the \
                        rotational lane's chart table holds the cylinder, the sphere and the \
                        torus",
             });

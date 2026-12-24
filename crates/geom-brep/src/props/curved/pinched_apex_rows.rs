@@ -8,7 +8,7 @@ use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use geom::Curve3;
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::cone_face_closed_form;
+use super::cone_face_contribution;
 use crate::props::{LoopEdge, PropsError};
 
 fn band() -> Band {
@@ -89,7 +89,7 @@ fn measured(edges: &[LoopEdge<f64>]) -> Result<f64, PropsError> {
         frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
         half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
     };
-    cone_face_closed_form(
+    cone_face_contribution(
         &cone,
         apex,
         geom_core::UnitVec3::squared(axis),

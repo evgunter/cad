@@ -1,6 +1,6 @@
 //! **A cone face with a hole measures its outer loop less its rings.**
 //! The cone's closed form is the boundary's vector area
-//! (`cone_face_closed_form`), summed over every loop; these rows pin
+//! (`cone_face_contribution`), summed over every loop; these rows pin
 //! the ring certificate it rests on: a ring that does not wind the axis
 //! is a hole, wound against its face, and two rims that wind it bound a
 //! band, or the face refuses.
@@ -97,8 +97,8 @@ const OUTER: ((f64, f64), (f64, f64)) = ((1.0, 2.0), (0.0, PI));
 const HOLE: ((f64, f64), (f64, f64)) = ((1.3, 1.6), (1.0, 2.0));
 
 /// **A window with a hole is the window less the hole**, in both
-/// traversals: its area, and its flux `apex·A⃗ = −A_z`, whose magnitude
-/// is the area times `sin α`. Red against the mutant "ring skipped",
+/// traversals: its area, and its flux about the origin, which the apex
+/// a unit down the axis makes `−A_z`, the area times `sin α`. Red against the mutant "ring skipped",
 /// which answers the window's whole area.
 #[test]
 fn a_window_with_a_hole_measures_the_window_less_the_hole() {

@@ -450,7 +450,7 @@ fn section_arc<T: Real>() -> LoopEdge<T> {
 /// **The cone's vector-area reader decides the circle spans it
 /// integrates, whatever else the loop holds.** Before the decide the
 /// `3π` rectangle plus an ellipse edge answered the `3π` area
-/// (`1.4685e-4` m²) — the ellipse steered `cone_face_closed_form` onto
+/// (`1.4685e-4` m²) — the ellipse steered `cone_face_contribution` onto
 /// a branch that never reached the rim parse, and `loop_vector_area`
 /// reads `R²·(Δt − sin Δt)` — at `f64` and at the interval scalar alike. Every cone
 /// face is now read by the one reader, which decides every span before

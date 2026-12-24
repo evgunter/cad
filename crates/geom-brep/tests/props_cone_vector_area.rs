@@ -1,5 +1,5 @@
-//! **A cone face is measured by its boundary's vector area, whatever
-//! the boundary's shape** (`cone_face_closed_form`).
+//! **A cone face is measured off its boundary, whatever the boundary's
+//! shape** (`cone_face_contribution`).
 //!
 //! The area is the boundary's chart area, and the flux its vector area at
 //! an anchor on the face with a shape term beside it
@@ -930,10 +930,10 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: f64 refused {e:?}")
             });
-        // `axis·A⃗` rounds at the ulps of the points' reach times `k`,
-        // and the area divides it by `sin α`.
+        // The rims' stored centres round at the points' reach, and their
+        // difference is the wall's height: no half angle divides it.
         let reach = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt() + 2.0 * k;
-        let tol = 1e-9 * area + 256.0 * f64::EPSILON * k * reach / alpha.sin();
+        let tol = 16.0 * f64::EPSILON * area * reach / k;
         assert!(
             (got.area - area).abs() <= tol,
             "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: area {:e} against {area:e}",
@@ -950,9 +950,12 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval refused {e:?}")
             });
+        // It encloses the area of the record, whose centres are rounded.
         assert!(
-            got.area.lo() <= area * (1.0 + 1e-12) && area * (1.0 - 1e-12) <= got.area.hi(),
-            "alpha {alpha}: interval area {:?} misses {area:e}",
+            got.area.lo() <= area + tol
+                && area - tol <= got.area.hi()
+                && got.area.hi() - got.area.lo() <= tol,
+            "alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval area {:?} misses {area:e}",
             got.area
         );
     }

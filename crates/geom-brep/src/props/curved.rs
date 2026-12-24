@@ -34,7 +34,9 @@ use geom_core::{
     RigidMotion, Sign, UnitDirection, UnitVec3, UnitVec3Error, Vec3,
 };
 
-use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
+use super::closure::{
+    self, ChartLoop, EdgeTurn, Joint, pick, turn_about, turn_arms, turn_less_sine,
+};
 use super::{
     FaceAnchor, FaceContribution, LoopEdge, PropsCheck, PropsError, cone_shape, loop_vector_area,
 };
@@ -645,7 +647,7 @@ impl<T: Real> RuledChart<T> {
                     Self::Cone { .. } => {
                         "cone boundary carries an ellipse arc (a tilted-section cut) — not a \
                          rim or a generator, so this iso parse has no reading of it \
-                         (`cone_face_closed_form` measures such a face by its vector area)"
+                         (`cone_face_contribution` measures such a face by its vector area)"
                     }
                 },
             }),
@@ -1809,27 +1811,11 @@ fn cylinder_shape<T: Decide>(
     // the anchor's there, so it reads no zero direction
     // ([`cylinder_chart`] refuses a face with no rim).
     let fallback = rims.first().map_or(radial, |rim| rim.start - rim.centre);
-    let pick = |a: T, b: T| rho.select_le_zero(a, b);
-    let from = Vec3::new(
-        pick(fallback.x, radial.x),
-        pick(fallback.y, radial.y),
-        pick(fallback.z, radial.z),
-    );
-    let along = pick(va.dot(fallback) / fallback.norm(), va.dot(radial) / rho);
-    // Each rim's `Δu − Δsin u`, in its traversal: off its ends' arms
-    // about `e` (`cos u`, `sin u` times the arms' lengths).
+    let from = pick(rho, fallback, radial);
+    let along = rho.select_le_zero(va.dot(fallback) / fallback.norm(), va.dot(radial) / rho);
     let curvature = rims.iter().fold(T::zero(), |sum, rim| {
-        let (c0, s0) = turn_arms(axis, from, rim.start - rim.centre);
-        let (c1, s1) = turn_arms(axis, from, rim.end - rim.centre);
-        let sin = |c: T, s: T| s / (c.powi(2) + s.powi(2)).sqrt();
-        // Wholly on the anchor's side: both ends in front, under a half
-        // turn between them, so the rim runs the short way between two
-        // azimuths inside a quarter turn of `e`.
-        let front = c0.min(c1).min(T::pi() - rim.du.abs());
-        // atan2: turn — each end arm's angle from `e`, atan2(cross, dot)
-        let ahead = s1.atan2(c1).less_sin() - s0.atan2(c0).less_sin();
-        let past = rim.du - (sin(c1, s1) - sin(c0, s0));
-        sum - rim.rise * front.select_le_zero(past, ahead)
+        let ends = (rim.start - rim.centre, rim.end - rim.centre);
+        sum - rim.rise * turn_less_sine(axis, from, ends, rim.du)
     });
     let far = radius.powi(2) * curvature - foot.offset * along;
     // An anchor within half the radius of the axis (a wall spanning
@@ -2223,8 +2209,8 @@ fn chart_area_side<T: Decide>(area: T, length: T, band: Band) -> Result<Material
 /// The flux and area of a curved face over its outer loop AND its
 /// rings, dispatched on the surface kind: a cylinder or torus face takes
 /// every loop into its chart Green form ([`cylinder_face`],
-/// [`torus_face`]), a cone face into its boundary's vector area
-/// ([`cone_face_closed_form`]), and a sphere face into Gauss–Bonnet
+/// [`torus_face`]), a cone face into its boundary's vector area and its
+/// chart's Green sums ([`cone_face_contribution`]), and a sphere face into Gauss–Bonnet
 /// ([`sphere_face`]).
 ///
 /// # Errors
@@ -2270,7 +2256,7 @@ pub fn curved_face_holding<T: Decide>(
             frame, half_angle, ..
         } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
-            cone_face_closed_form(surface, apex, axis, half_angle.get(), loops, band)
+            cone_face_contribution(surface, apex, axis, half_angle.get(), loops, band)
         }
         Surface::Sphere { frame, radius, .. } => {
             let (center, axis) = (frame.origin(), frame.axis());
@@ -2644,7 +2630,9 @@ fn empty_boundary() -> PropsError {
 /// about the anchor's lever ([`loops_vector_area`]), and `S(a) =
 /// ∫(x − a)·n dA` the face's shape term; its area is the chart's. Both of
 /// those are read by Green on the cone's chart ([`cone_shape`]), and the
-/// apex levers no term. The traversal's winding orients every one, so no
+/// apex levers no term. Every edge's part is a closed form but an ellipse
+/// arc's far from the apex, which is a fixed rule whose remainder is bounded
+/// and stated. The traversal's winding orients every one, so no
 /// sense bit is read.
 ///
 /// They read the boundary and nothing else, so the form holds for any
@@ -2706,7 +2694,7 @@ fn empty_boundary() -> PropsError {
 /// [`PropsError::HolesExceedFace`] for holes that cover more than the
 /// loops that bound the face; [`PropsError::Escalated`] for an in-band
 /// decision.
-pub fn cone_face_closed_form<T: Decide>(
+pub fn cone_face_contribution<T: Decide>(
     cone: &Surface<T>,
     apex: Point3<T>,
     axis: UnitVec3<T>,
@@ -2716,6 +2704,11 @@ pub fn cone_face_closed_form<T: Decide>(
 ) -> Result<FaceContribution<T>, PropsError> {
     let (read, turns) = cone_face_read(cone, apex, axis, half_angle, loops, band)?;
     let edges = loops.iter().flat_map(|lp| lp.iter());
+    assert_eq!(
+        edges.clone().count(),
+        turns.edges.len(),
+        "a cone face's turns are its edges', one each"
+    );
     let measured = cone_shape::shape_and_area(&cone_shape::ConeFace {
         apex,
         axis: axis.get(),
@@ -2760,7 +2753,7 @@ fn apex_loop_sweep<T: Decide>(total: T, arm: T, band: Band) -> Result<NonzeroSig
 }
 
 /// **A cone face's loops, read and decided to bound its region once** —
-/// the one reading the flux arm ([`cone_face_closed_form`]) and the
+/// the one reading the flux arm ([`cone_face_contribution`]) and the
 /// material sign ([`cone_material_sign`]) share, so the side the gate
 /// answers is one the flux lane would measure: [`cone_loops`], then the
 /// loops' windings as a boundary's (a loop through the apex sweeping
@@ -2861,7 +2854,7 @@ struct ConeLoops<T: Real> {
 }
 
 /// **The material side a cone face's loops encode**, and the vector
-/// area its flux reads ([`cone_face_closed_form`]): the sign of its
+/// area its flux reads ([`cone_face_contribution`]): the sign of its
 /// area against the chart normal, off the axial vector area.
 ///
 /// Every edge must lie on the cone, decided as incidence
@@ -3532,7 +3525,7 @@ fn require_cone_holes<T: Decide>(
 ///
 /// The last is decided at the apex only. With no two edges crossing
 /// between vertices — the closed form's premise, decided by none of its
-/// readings ([`cone_face_closed_form`]) — lobes that cover the apex once
+/// readings ([`cone_face_contribution`]) — lobes that cover the apex once
 /// bound the face once. Two meters stand at the apex, each its
 /// question's: a lobe's sweep at its own widest radius, and a pair of
 /// wedge sides at the shorter of its two rulings, where both exist.

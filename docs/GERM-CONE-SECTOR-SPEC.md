@@ -299,9 +299,9 @@ hyperbola's typed refusal.
   `props::face_flux`, built after U7 (Q5). The cylinder and torus read a
   ring there in closed form only when its edges are lines and circles; a
   cone face's rings in these poses are ellipse arcs (T1, R2), and the
-  cone's closed form reads them anyway: its flux and area are the
-  boundary's vector area, summed over every loop, its rings certified
-  holes in the face (`geom_brep::props::cone_face_closed_form`). So ∪
+  cone's reading takes them anyway: its flux and area are read off the
+  boundary, summed over every loop, its rings certified holes in the
+  face (`geom_brep::props::cone_face_contribution`). So ∪
   and cone ∖ other with a ring on a cone face build.
 
 ## 2. The D10 check, per door

@@ -956,14 +956,14 @@ pub trait Real:
     /// height is `|h|·tan α`, a rounding of the cone's own size, so its
     /// standing is not [`Real::axis_foot`]'s for any stored radius: it is
     /// read as `(ρ²·cos²α − h²·sin²α)/(ρ·cos α + |h|·sin α)`, the
-    /// numerator exact but for `sin α`, which is carried to about twice
+    /// numerator exact but for `sin(α/2)`, which is carried to about twice
     /// an `f64`'s digits ([`crate::exact::cone_foot`]).
     ///
     /// **At a value scalar** the offset's components and the height are
     /// each within a few `u` of themselves, and the standing within a few
-    /// `u` of itself plus `2⁻¹⁰⁰` of the point's distance from the axis,
-    /// where every nonzero input is within `2^±100`; past that the plain
-    /// formulas ([`plain_cone_foot`]). **At an enclosure** stated at
+    /// `u` of itself plus `2⁻¹⁰⁰·(ρ + |h|·sin α)`, at every half angle up
+    /// to a right one, where every nonzero input is within `2^±100`; past
+    /// that the plain formulas ([`plain_cone_foot`]). **At an enclosure** stated at
     /// points, the same expansions enclosed; anywhere else, the plain
     /// enclosure, which is sound. The other scalars, and the lack of a
     /// default, as [`Real::axis_foot`].

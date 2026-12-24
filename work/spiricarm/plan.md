@@ -82,7 +82,7 @@ they work on different functions of it
 
 `a-cone-face-whose-rings-leave-or-overlap-its-region-measures-silently` and `cone-holes-outside-their-face-are-subtracted-silently` are one question: what region a cone face's loops bound. They take one unit, with `cone-apex-loop-beside-a-winding-rim-refuses-a-region-it-bounds` as its third case. The section-ellipse rows (`props-cone-ellipse-elevation-over-reads-…`, `frame-read-off-ellipse-fields-in-curved-props`) share `require_cone_ellipse` and batch together. `props-reads-a-cone-points-slant-by-its-own-spelling` waits on PCERT's question of what a cone point's v is (`work/pcert/the-projected-image-inverts-chart-points-by-a-second-spelling.md`).
 
-NEARPOINT's `a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever` edits `cone_face_closed_form` too. Whichever program reaches that function second brings the other's change in first.
+NEARPOINT's `a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever` edits `cone_face_contribution` too. Whichever program reaches that function second brings the other's change in first.
 
 ### Review posture
 

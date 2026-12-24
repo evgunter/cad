@@ -66,8 +66,12 @@ fn posed(body: &Body<f64>, pose: ([f64; 3], f64, [f64; 3]), tol: Tol) -> Body<f6
 /// ulp too: that slides the wall across its rims by an ulp of the apex's
 /// distance. The truth is the unposed revolve's.
 fn record_rounding(tau: f64, moved: [f64; 3]) -> f64 {
-    let far = moved.iter().fold(4.0f64, |m, x| m.max(x.abs()));
-    f64::EPSILON * (8.0 * far + 2.0 / tau)
+    f64::EPSILON * (8.0 * reach(moved) + 2.0 / tau)
+}
+
+/// The most a coordinate of the posed body reads.
+fn reach(moved: [f64; 3]) -> f64 {
+    moved.iter().fold(4.0, |m, x| m.max(x.abs()))
 }
 
 /// Whether the run's ε takes the posed revolve as a body: its draft is
@@ -86,7 +90,8 @@ fn stands(tau: f64, moved: [f64; 3], tol: Tol) -> bool {
 }
 
 /// The posed revolve's volume and area miss Pappus's by no more than the
-/// record's rounding, over the pad stated.
+/// record's rounding, over the pad stated. The area's is its points' own
+/// alone: a wall that slides across its rims keeps its area.
 #[test]
 fn a_turned_drafted_revolve_reads_its_own_volume_and_area() {
     let tol = Tol::witness();
@@ -107,7 +112,7 @@ fn a_turned_drafted_revolve_reads_its_own_volume_and_area() {
                 .enclosure;
             let allowed = record_rounding(tau, pose.2);
             let (v, a) = ((m.volume - volume).abs(), (m.surface_area - area).abs());
-            if v > m.volume_pad + allowed || a > m.area_pad + 4.0 * allowed {
+            if v > m.volume_pad + allowed || a > m.area_pad + 4.0 * f64::EPSILON * reach(pose.2) {
                 wrong.push(format!(
                     "draft {tau:e}, {pose:?}: the volume misses by {v:e} (pad {:e}), the area by {a:e}",
                     m.volume_pad

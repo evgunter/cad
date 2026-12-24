@@ -157,7 +157,7 @@ pub use bracket::exact_point;
 pub use curved::{
     ClosedSurface, MaterialSign, SeamCover, SeamLoops, boundary_material_sign,
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
-    cone_face_closed_form, curved_face, curved_face_holding, curved_face_loops,
+    cone_face_contribution, curved_face, curved_face_holding, curved_face_loops,
     iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
     seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
 };
@@ -586,7 +586,7 @@ pub enum PropsError {
         /// Which premise failed (the predicate's name).
         what: &'static str,
     },
-    /// A cone face (`curved::cone_face_closed_form`) fails a premise of
+    /// A cone face (`curved::cone_face_contribution`) fails a premise of
     /// its vector-area closed form: a loop that sweeps past a turn
     /// through the apex, that meets itself at a vertex off the apex,
     /// whose lobes at the apex cover it other than once, or a ring that

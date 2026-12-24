@@ -345,6 +345,39 @@ pub(super) fn turn_arms<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> (T, T
     (dot, cross)
 }
 
+/// A two-way choice of a vector by a value's sign
+/// ([`Real::select_le_zero`]).
+pub(super) fn pick<T: Real>(by: T, le: Vec3<T>, gt: Vec3<T>) -> Vec3<T> {
+    Vec3::new(
+        by.select_le_zero(le.x, gt.x),
+        by.select_le_zero(le.y, gt.y),
+        by.select_le_zero(le.z, gt.z),
+    )
+}
+
+/// **`Δu − Δsin u` of an edge**, `u` its azimuth about the unit `k` from the direction `e` (any length), off
+/// its traversal ends' offsets `from` and `to` from a point of the axis
+/// and its turn `du`: `g(u₁) − g(u₀)`, `g(t) = t − sin t`
+/// ([`Real::less_sin`]), where both ends stand on `e`'s side of the axis
+/// and it turns under a half, so that a thin face's cube of the turn is
+/// no cancellation; elsewhere as written, `sin u` read off the ends'
+/// arms, where nothing cancels. Read the other way, its exact negative.
+pub(super) fn turn_less_sine<T: Decide>(
+    k: Vec3<T>,
+    e: Vec3<T>,
+    (from, to): (Vec3<T>, Vec3<T>),
+    du: T,
+) -> T {
+    let (c0, s0) = turn_arms(k, e, from);
+    let (c1, s1) = turn_arms(k, e, to);
+    let sin = |c: T, s: T| s / (c.powi(2) + s.powi(2)).sqrt();
+    let front = c0.min(c1).min(T::pi() - du.abs());
+    // atan2: turn — each end arm's angle from `e`, atan2(cross, dot)
+    let ahead = s1.atan2(c1).less_sin() - s0.atan2(c0).less_sin();
+    let past = du - (sin(c1, s1) - sin(c0, s0));
+    front.select_le_zero(past, ahead)
+}
+
 /// One closed-form loop: its edges' turns and its joints, in loop order.
 pub(super) struct ChartLoop<T, const N: usize> {
     pub(super) edges: Vec<[EdgeTurn<T>; N]>,

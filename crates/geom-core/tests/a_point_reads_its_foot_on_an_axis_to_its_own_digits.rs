@@ -10,7 +10,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::real::plain_axis_foot;
-use geom_core::{AxisFoot, Bounds, Dual, Interval, Real, Sym};
+use geom_core::test_support::RawEnds;
+use geom_core::{AxisFoot, Dual, Interval, Real, Sym};
 use num_bigint::BigInt;
 use num_traits::{Signed, ToPrimitive, Zero};
 

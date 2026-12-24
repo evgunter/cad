@@ -23,7 +23,8 @@ use geom_brep::FaceSense;
 use geom_brep::props::{
     LoopEdge, curved_face_loops, face_anchor, loop_vector_area, state_vertex_points,
 };
-use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
+use geom_core::test_support::RawEnds;
+use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 /// **The band the strips are read in: the default ε's, pinned to the
 /// records' scale rather than to the run's ε.** A placed strip stands

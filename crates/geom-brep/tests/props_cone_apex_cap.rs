@@ -93,8 +93,9 @@ fn closed_form(lo: f64, hi: f64, du: f64) -> f64 {
 /// The face measures `exact_area`, and its flux is zero: the apex is at
 /// the origin, and every generator lies in the tangent plane, so `p·n = 0`
 /// on the whole face. It is read as the face's position and its shape
-/// about its own anchor, which cancel here, so it is zero to an ulp of
-/// the area times the face's distance from the apex. A flux past that
+/// about its own anchor, which cancel here. Each is a sum over the edges
+/// of the area's size times the face's distance from the apex, so it is
+/// zero to a few ulps of that. A flux past that
 /// would be a radial term the closed form has no business carrying.
 fn measures(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
     match curved_face(&cone(), edges, geom_brep::FaceSense::ALONG, band()) {
@@ -110,7 +111,7 @@ fn measures(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
                 .map(|e| (e.traversal_start() - geom_core::Point3::origin()).norm())
                 .fold(0.0, f64::max);
             assert!(
-                fc.flux.abs() <= f64::EPSILON * far * exact_area,
+                fc.flux.abs() <= 4.0 * f64::EPSILON * far * exact_area,
                 "{kind}: an apex at the origin anchors no flux, got {:.15e}",
                 fc.flux
             );

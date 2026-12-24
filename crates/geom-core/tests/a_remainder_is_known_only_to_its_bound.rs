@@ -6,7 +6,8 @@
 
 use geom_core::interval::Interval;
 use geom_core::sym::with_session_rules;
-use geom_core::{Bounds, Dual, Expression, Real, Sym, SymBudget, SymRules};
+use geom_core::test_support::RawEnds;
+use geom_core::{Dual, Expression, Real, Sym, SymBudget, SymRules};
 
 #[test]
 fn an_enclosure_holds_every_value_within_the_bound() {

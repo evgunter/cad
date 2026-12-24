@@ -808,7 +808,8 @@ span, and each vertex's one stored point.
   never irreducible. A kind that does not yet read it so is a defect
   with a tracker row, and never a pad ([verdicts]). An area, too, is
   read over the face, and never divided by something that vanishes as
-  the face flattens.
+  the face flattens. *Not yet*: an oblique cut of a needle cone near
+  its apex (`work/nearpoint/a-needles-oblique-cut-reads-its-area-over-the-half-angles-sine.md`).
 - **`[geom-brep.face-anchored.plane]` A plane's term is its boundary's
   flux, read through its record.** Its curvature term is zero. A face
   can stand slightly off its record, as one does that a union glued onto
