@@ -13,15 +13,17 @@ use std::sync::Arc;
 use crate::fixture::{self, ang, insert, len, len2, scl, step};
 use editor_core::analysis::ParamBox;
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::eval::bound_pose;
+use editor_core::pose::PoseValue;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DrawnOn, DrawnPiece, EditError, EvalOptions, Evaluation,
     Formula, LineFault, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand,
-    PersistError, PieceRole, Pose2Def, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
-    RecipeNodeId, SketchAxis, SlotId, SlotValue, SnapshotError, StepId, VarDef, VarId, evaluate,
-    load, save,
+    OperandSlot, PersistError, PieceRole, Pose2Def, ProfileDoc, ProfileProgram, ProgramStep,
+    ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue, SnapshotError, StepId, VarDef,
+    VarId, evaluate, load, save,
 };
 use geom_core::sym::with_session_rules;
-use geom_core::{Dual64, Interval, Sym, SymBudget, SymRules, Tol};
+use geom_core::{Dual64, Interval, Point3, Sym, SymBudget, SymRules, Tol, UnitVec3};
 
 /// The half disc's straight side runs from here…
 const FROM: [f64; 2] = [0.1, 0.2];
@@ -180,6 +182,47 @@ fn a_half_disc_turned_about_its_own_straight_side_is_a_ball() {
     is_ball(&eval(&doc), turned, [0.25, 0.4], RADIUS);
 }
 
+/// **The axis is the piece's own ray, to the last bit**: it starts at the
+/// segment's start and runs along the ray the drawing holds, so the poles
+/// the arc ends at are on it with nothing rounded in between. An axis an
+/// ulp off either builds the same ball within ε, and is red here.
+#[test]
+fn the_axis_is_the_pieces_ray_bit_for_bit() {
+    let (doc, half, turned) = ball();
+    let ev = eval(&doc);
+    let drawn = ev.usable(half).expect("the profile evaluates");
+    let editor_core::ValuePayload::Profile(drawn) = &drawn.payload else {
+        panic!("a profile");
+    };
+    let (start, ray) = drawn
+        .line_along(&leg(&doc, half, 1))
+        .expect("the straight side has a line");
+    assert_eq!(
+        (start.x, start.y),
+        (FROM[0], FROM[1]),
+        "where the side starts"
+    );
+    assert!(
+        drawn.line_along(&leg(&doc, half, 2)).is_none(),
+        "an arc has none"
+    );
+
+    let port = doc.output(turned, 1).expect("a revolve defines its axis");
+    let bound = bound_pose(&doc, &ev, OperandSlot::Axis, port, Tol::witness());
+    let Ok(PoseValue::Axis(axis)) = bound else {
+        panic!("the revolve's axis: {bound:?}");
+    };
+    let dir = UnitVec3::get(axis.dir());
+    assert_eq!([dir.x, dir.y, dir.z], [ray.get().x, ray.get().y, 0.0]);
+    let PoseValue::Axis(line) =
+        PoseValue::axis_through(Point3::new(start.x, start.y, 0.0), axis.dir())
+    else {
+        panic!("an axis");
+    };
+    let bits = |p: Point3<f64>| [p.x, p.y, p.z].map(f64::to_bits);
+    assert_eq!(bits(axis.foot()), bits(line.foot()));
+}
+
 /// **An axis moved is the line it says**: a unit square whose left side
 /// stands at x = 2, about the y axis slid to x = 1, is a washer of radii
 /// 1 and 2; and about the x axis slid by one and spun a quarter turn, the
@@ -222,10 +265,8 @@ fn cylinder_radii(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<f64> {
     radii
 }
 
-/// **Every form builds at every scalar.** The ball's side leans, so an
-/// axis written as rounded numbers stands off the arc's ends by an ulp: a
-/// ray taken from anything but the drawn piece leaves a pole off the axis,
-/// which the interval scalars cannot decide.
+/// **Every form builds at every scalar**: the leaning side, both moved
+/// axes and the piece a closing fillet trims.
 #[test]
 fn each_form_of_the_axis_builds_at_every_scalar() {
     let (doc, _, turned) = ball();
@@ -322,7 +363,7 @@ fn a_dropped_piece_leaves_the_line_unresolved_and_reported() {
 fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgram> {
     DocEdit::SetParam {
         node: turned,
-        slot: SlotId::Operand(editor_core::OperandSlot::AxisLine),
+        slot: SlotId::Operand(OperandSlot::AxisLine),
         value: SlotValue::Read(line.into()),
         fresh: Vec::new(),
     }

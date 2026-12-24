@@ -11,7 +11,8 @@
 //!
 //! An arrow is one read, from the node read to its reader: one per
 //! node an operand seat reaches ([`Doc::operand_reads`]), with the seat
-//! and its class ([`crate::seatclass`]), and one per node
+//! and its class ([`crate::seatclass`]), a revolve about a piece of the
+//! profile it turns reading that profile once, and one per node
 //! [`Doc::upstream`] schedules the reader after that no seat reaches,
 //! classed [`ArrowClass::Observed`]: the reader's expressions read a
 //! measure's value, directly or through definitions. A seat reading a
@@ -41,7 +42,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
+use pncad::document::{Doc, Evaluation, Node, OperandSlot, ProfileProgram, RecipeNodeId};
 
 use crate::graph_layout::{self, Layout, Size, Spacing, Weight};
 use crate::nodes::{self, NodeRow};
@@ -394,6 +395,7 @@ impl RecipeGraph {
         }
         Around {
             anchored: true,
+            selected: Some(id),
             centre: Some(id),
             upstream: self.upstream_cone(id),
             downstream: self.downstream_cone(id),
@@ -423,6 +425,7 @@ impl RecipeGraph {
             .collect();
         Around {
             anchored: true,
+            selected: None,
             centre: None,
             upstream: BTreeSet::new(),
             downstream,
@@ -456,6 +459,9 @@ pub struct Around {
     /// Whether a selection anchors it: a box or a variable. A
     /// variable nothing reads anchors an empty neighbourhood.
     pub anchored: bool,
+    /// The selected node, whether or not the graph holds its box: one
+    /// just made has none until it lands.
+    pub selected: Option<RecipeNodeId>,
     /// The selected box.
     pub centre: Option<RecipeNodeId>,
     /// What the centre reads, transitively.
@@ -580,10 +586,19 @@ fn arrows_into(
         .into_iter()
         .map(|(slot, _)| slot)
         .collect();
+    // A revolve about a piece of the profile it turns reads that profile
+    // once.
+    let turned = match node {
+        Node::Revolve { profile, .. } => doc.read_operation(*profile),
+        _ => None,
+    };
     let mut arrows: Vec<Arrow> = doc
         .operand_reads(id)
         .into_iter()
         .filter(|read| !spaces.contains(&read.seat))
+        .filter(|read| {
+            read.seat != OperandSlot::AxisLine || read.reaches.iter().any(|&at| Some(at) != turned)
+        })
         .flat_map(|read| {
             let read_at = ArrowRead::Seat {
                 seat: Seat::of(node, read.seat),
@@ -659,6 +674,7 @@ mod tests {
         let [profile, extrude, placed, tip] = [1, 2, 3, 4].map(|n| RecipeNodeId::new(0, n));
         let node = Around {
             anchored: true,
+            selected: Some(extrude),
             centre: Some(extrude),
             upstream: BTreeSet::from([profile]),
             downstream: BTreeSet::from([placed]),
@@ -680,6 +696,7 @@ mod tests {
         );
         let var = Around {
             anchored: true,
+            selected: None,
             centre: None,
             upstream: BTreeSet::new(),
             downstream: BTreeSet::from([placed]),

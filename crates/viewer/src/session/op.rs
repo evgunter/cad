@@ -2674,6 +2674,9 @@ pub struct OpOutcome {
     /// gesture's previews: a preview enters no history, so nothing it
     /// did has happened yet.
     pub maintenance: Vec<Maintenance>,
+    /// **The file a save wrote** ([`Saved`]): `None` for every operation
+    /// that is no save, and for one refused.
+    pub saved: Option<Saved>,
     /// **What the document's saved layout came to** — the frames an
     /// open could not restore and why, or a layout an open could not
     /// read or a save could not write ([`crate::layout`]). Neither
@@ -2695,6 +2698,27 @@ pub struct OpOutcome {
     /// **A handed-over file's name the document could not take**
     /// ([`SessionOp::OpenHanded`]): it opened untitled.
     pub unnamed: Option<Unnamed>,
+}
+
+/// **The file a save wrote**, said as other done things are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Saved {
+    /// The file, as a label names it.
+    pub file: String,
+    /// Whether it holds the document under an identity of its own, which
+    /// is now the document on screen ([`SessionOp::SaveAsNewDocument`]).
+    pub as_new: bool,
+}
+
+impl core::fmt::Display for Saved {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let as_new = if self.as_new {
+            " as a new document"
+        } else {
+            ""
+        };
+        write!(f, "saved {}{as_new}", self.file)
+    }
 }
 
 /// **A file's name that no document may have**, and why, in the words

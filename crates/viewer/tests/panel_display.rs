@@ -89,6 +89,89 @@ fn a_revolves_rows_are_its_axis_line_and_its_angle() {
     );
 }
 
+/// **What a revolve reads, in words, for each form of its axis**: the
+/// profile's own axis where the line is one moved, the profile where it
+/// runs along a piece, and a piece that has gone where an edit dropped
+/// it. Never a deleted node: the profile is there in all three.
+#[test]
+fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
+    use pncad::document::{DrawnPiece, OperandSlot, Pose2Def, SlotValue};
+    use pncad::select::PieceRole;
+    use viewer::relations::{Seat, UNDRAWN, relations};
+    let tol = Tol::witness();
+    let (doc, revolve) = revolve_doc(tol);
+    let [profile] = doc.upstream(revolve)[..] else {
+        panic!("a moved axis reads nothing beyond the profile")
+    };
+    let said = |doc: &Doc<ProfileProgram>| -> Vec<(Seat, Vec<String>)> {
+        relations(doc, doc.read_index(), revolve, &Default::default())
+            .reads
+            .iter()
+            .map(|row| {
+                let words = row.entries.iter().map(|at| at.said().to_string());
+                (row.seat, words.collect())
+            })
+            .collect()
+    };
+    let rows = |line: &str| {
+        vec![
+            (
+                Seat::Operand(OperandSlot::Profile),
+                vec!["Profile 1".to_owned()],
+            ),
+            (Seat::Operand(OperandSlot::AxisLine), vec![line.to_owned()]),
+        ]
+    };
+    assert_eq!(said(&doc), rows("the profile's x axis"));
+    let arrows = |doc: &Doc<ProfileProgram>| {
+        viewer::graph::RecipeGraph::of(doc, None, &viewer::parts::PartFiles::default())
+            .arrows()
+            .filter(|arrow| (arrow.from, arrow.to) == (profile, revolve))
+            .count()
+    };
+    assert_eq!(arrows(&doc), 1);
+
+    let Some(Node::Profile(program)) = doc.node(profile) else {
+        panic!("the profile")
+    };
+    let loops = program.loops.iter().map(|lp| lp.authored()).collect();
+    let ids = program.ids.clone();
+    let along = Pose2Def::along(DrawnPiece {
+        step: ids[0][1],
+        role: PieceRole::Leg,
+        member: Vec::new(),
+    });
+    let (doc, _) = common::edited(
+        &doc,
+        DocEdit::SetParam {
+            node: revolve,
+            slot: SlotId::Operand(OperandSlot::AxisLine),
+            value: SlotValue::Read(along.into()),
+            fresh: Vec::new(),
+        },
+        tol,
+    );
+    assert_eq!(said(&doc), rows("Profile 1"));
+    assert_eq!(arrows(&doc), 1, "the two seats read one profile, one arrow");
+
+    let kept = ids[0]
+        .iter()
+        .enumerate()
+        .map(|(at, &id)| (at != 1).then_some(id))
+        .collect();
+    let (doc, _) = common::edited(
+        &doc,
+        DocEdit::SetProgram {
+            node: profile,
+            loops,
+            ids: vec![kept],
+            fresh: Vec::new(),
+        },
+        tol,
+    );
+    assert_eq!(said(&doc), rows(UNDRAWN));
+}
+
 /// **The written unit is the literal's own, and the canonical fallback
 /// is a real row rather than "no unit".**
 #[test]

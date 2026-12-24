@@ -27,7 +27,7 @@ use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
 use geom_core::{Band, Bounds, CertifiedBounds, Ends, Indeterminate, Interval, Margin, Vec3};
 
-use super::enclose::{JetOrder, NurbsBoxes, Seat, UvWindow};
+use super::enclose::{Box3, JetOrder, NurbsBoxes, Seat, UvWindow};
 use super::exhaust::UvRect;
 use super::residual::{ImplicitForm, Turns};
 
@@ -548,6 +548,17 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 /// whether the parts earn their reads is
 /// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
+
+/// **Whether every point of `node` stands within ε of every point of
+/// `end`** in space, in metres (C2's node end): a node read in a box is
+/// read at the box's farthest. A distance that does not certify is not
+/// within ε. The ℝ³ chain's reading (`super::certify`'s `cube_ends`).
+pub(crate) fn stands_within(node: Box3, end: Box3, band: Band) -> bool {
+    let squares =
+        [node.x - end.x, node.y - end.y, node.z - end.z].map(|c| Certification::powi(c, 2));
+    let far = Certification::sqrt(squares[0] + squares[1] + squares[2]);
+    far.ends().is_some_and(|far| far.hi() <= band.zero())
+}
 
 /// **The node box at a chain's end** (C2's node end), as its half-widths
 /// along `u` and `v` about `end`, the chain's end on the wall's chart:

@@ -475,6 +475,29 @@ fn image_gap(
         .fold(0.0, f64::max)
 }
 
+/// The largest distance between `carrier` and `wall`'s point at `image` over
+/// `span`, the image read in the cover of the wall's `u`, whose domain is
+/// `[0, 1]`.
+fn in_cover(
+    wall: &NurbsSurface<f64>,
+    image: &NurbsCurve2<f64>,
+    carrier: &Curve3<f64>,
+    (t0, t1): (f64, f64),
+) -> f64 {
+    (0..=256)
+        .map(|i| {
+            let t = t0 + (t1 - t0) * f64::from(i) / 256.0;
+            let p = image.eval(t);
+            let u = if (0.0..=1.0).contains(&p.x) {
+                p.x
+            } else {
+                p.x.rem_euclid(1.0)
+            };
+            wall.eval(u, p.y).distance(carrier.eval(t))
+        })
+        .fold(0.0, f64::max)
+}
+
 /// **The foot path reads a closed wall's seam from the side it runs on**
 /// (C2). The circle at `z = ½` of [`closed_wall`], whose seam ruling is
 /// at azimuth 0:
@@ -487,11 +510,8 @@ fn image_gap(
 ///
 /// Each image holds its carrier to the image's share of the band: the
 /// path is entered at the middle of the arc, where the wall has one
-/// chart point, and reaches the seam from inside. An arc across the seam
-/// crosses a side the wall closes across, mid-span, and is refused as
-/// that: its path continues in the chart's cover, which the image does
-/// not follow yet
-/// (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
+/// chart point, and reaches the seam from inside. An arc across the seam is
+/// `across_seam_rows`' own.
 ///
 /// Red against: the first foot taken as the wall's nearest point to the
 /// arc's start (the second arc starts at `u = 0`, stalls against the
@@ -540,20 +560,6 @@ fn the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on() {
                 "{what}: its {end} reads the seam at u = {want:?}: {u}"
             );
         }
-    }
-    // Across the seam at the arc's middle, where the entry has two chart
-    // points, and off its middle, where the path meets the side.
-    for span in [(-0.5, 0.5), (-0.2, 0.4), (-0.4, 0.2)] {
-        let across = lane.fit(&circle(1.0), span, &wall, band());
-        assert!(
-            matches!(
-                across,
-                Err(PcurveCertifyError::WallImage(
-                    crate::WallImageStop::ClosedSide { .. }
-                ))
-            ),
-            "an arc over {span:?} crosses the seam and is refused as that: {across:?}"
-        );
     }
 }
 
@@ -1060,24 +1066,22 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
 /// entered at the arc's middle and followed back to its start, pressed
 /// against the seam's side `u = 0` from where it lands on it.
 ///
-/// - A start within the band of the seam (from `1e-15` rad to 0.9 of the
-///   band's far edge) is imaged, the image held at `u = 0` and the
-///   carrier within the band of it; within a tenth of the band's zero,
-///   within the zero.
-/// - The mint certifies a start within the band's zero and refuses one
-///   between the zero and the far edge, undecided.
-/// - A start past the band's far edge is the carrier crossing the seam,
-///   refused as that, at the mint's lane too.
+/// - A start within the band's zero of the seam (from `1e-15` rad) is
+///   imaged, the image held at `u = 0` and the carrier within the band of
+///   it; within a tenth of the zero, within the zero.
+/// - A start past the zero is the carrier crossing the seam, in the band
+///   and past its far edge alike: its image runs past `u = 0` in the
+///   cover, and certifies.
 ///
 /// Red against: the path started at the wall's nearest point to the
 /// carrier's start (`u = 1`: the path stalls against that side, and with
 /// a share of the carrier's standoff allowed the image, 0.96 m off the
 /// arc, came back `Ok`), and a path with no break where it lands on the
-/// side (a start half the band's zero to nine of them short of the seam
+/// side (a start half the band's zero short of the seam
 /// misses past the cap).
 #[test]
-fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_zero() {
+    use crate::carrier_image::carrier_image;
     let wall = closed_wall();
     let circle = Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
@@ -1088,9 +1092,8 @@ fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band() {
     let (zero, far) = (band().zero(), band().escalate());
     let within = [1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10]
         .into_iter()
-        .filter(|short| *short < 0.9 * far)
-        .chain([0.05, 0.5, 1.0, 2.0, 5.0].map(|k| k * zero))
-        .chain([0.9 * far]);
+        .filter(|short| *short < 0.9 * zero)
+        .chain([0.05, 0.5, 0.9].map(|k| k * zero));
     for short in within {
         let span = (-short, 1.0);
         let image = carrier_image(&circle, span, &wall, band())
@@ -1103,46 +1106,35 @@ fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band() {
             "an arc starting {short:e} rad short of the seam is held to the band from u = 0: \
              {gap:e} m off, starting at u = {start}"
         );
-        // The image is not the certificate: the mint certifies a start
-        // inside the band's zero and refuses, undecided, one between the
-        // zero and the far edge, as it did before the image held such a
-        // carrier.
+        // The image is not the certificate: at a coarse tolerance the
+        // mint may read such a start as undecided.
         let minted = mint::<f64>(FittedLane::certified(), &circle, span, &wall).certified;
-        let undecided = minted.as_ref().is_err_and(undecided_in_band);
         assert!(
-            if short > zero {
-                undecided
-            } else {
-                minted.is_ok() || undecided
-            },
-            "an arc starting {short:e} rad short of the seam: the mint certifies inside the \
-             zero and is undecided past it: {minted:?}"
+            minted.is_ok() || minted.as_ref().is_err_and(undecided_in_band),
+            "an arc starting {short:e} rad short of the seam: {minted:?}"
         );
-        if short < zero && band().zero() == geom_core::tolerance::DEFAULT_EPS {
+        if band().zero() == geom_core::tolerance::DEFAULT_EPS {
             assert!(
                 minted.is_ok(),
                 "an arc starting {short:e} rad short of the seam: {minted:?}"
             );
         }
     }
-    for short in [1.1 * far, 2.0 * far, 100.0 * far] {
+    for short in [1.1 * zero, 3.0 * zero, 1.1 * far, 100.0 * far] {
         let span = (-short, 1.0);
-        let got = carrier_image(&circle, span, &wall, band());
-        let Err(ImageRefusal::ClosedSide { t }) = got else {
-            panic!("an arc starting {short:e} rad short of the seam crosses it: {got:?}")
-        };
+        let image = carrier_image(&circle, span, &wall, band())
+            .unwrap_or_else(|e| panic!("an arc starting {short:e} rad before the seam: {e:?}"));
+        let start = image.eval(span.0).x;
         assert!(
-            t < 0.0 && t >= -short,
-            "refused where the carrier passes the seam by more than the band: t = {t:e}"
+            start < 0.0 && in_cover(&wall, &image, &circle, span) <= band().zero(),
+            "an arc starting {short:e} rad before the seam runs past it in the cover: from \
+             u = {start}"
         );
-        let minted = FittedLane::<f64>::certified().fit(&circle, span, &wall, band());
         assert!(
-            matches!(
-                minted,
-                Err(PcurveCertifyError::WallImage(crate::WallImageStop::ClosedSide { t: at }))
-                    if at == t
-            ),
-            "the mint's lane carries the crossing and where: {minted:?}"
+            mint::<f64>(FittedLane::certified(), &circle, span, &wall)
+                .certified
+                .is_ok(),
+            "and certifies: {short:e}"
         );
     }
 }
@@ -1578,7 +1570,6 @@ fn a_wall_image_stops_display_is_one_sentence() {
             t: 0.5,
             apart: 7.8e-9,
         },
-        crate::WallImageStop::ClosedSide { t: 0.25 },
     ] {
         let said = stop.to_string();
         assert!(!said.contains("  "), "{said}");
@@ -1987,10 +1978,9 @@ fn a_path_with_more_corners_than_the_image_holds_knots_is_refused_inside_the_ban
 
 /// **Every lane's refusal carries where the image stopped and the
 /// length it turned on** (C2). The mint's lane, rest's and the trace's,
-/// each on a line a millimetre off [`flat_wall`], [`fold_carrier`] on a
-/// wall folded within the band and an arc across [`closed_wall`]'s seam:
-/// the carrier's parameter with the wall's distance, the sheets'
-/// distance, or neither. An ambiguous branch ends in the tolerance's
+/// each on a line a millimetre off [`flat_wall`] and [`fold_carrier`] on a
+/// wall folded within the band: the carrier's parameter with the wall's
+/// distance, or the sheets' distance. An ambiguous branch ends in the tolerance's
 /// lever, not "not yet": it is the input at this tolerance, and no
 /// feature is missing.
 ///
@@ -2012,16 +2002,6 @@ fn every_lane_carries_where_an_image_stopped() {
     );
     let folded = folded_wall(band().escalate());
     let ambiguous = (fold_carrier(&folded), (0.0, 1.0), folded);
-    let crossing = (
-        Curve3::circle(
-            Point3::new(0.0, 0.0, 0.5),
-            Vec3::new(0.0, 0.0, 1.0),
-            geom_core::Size::fixture(1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        (-0.5, 0.5),
-        closed_wall(),
-    );
     let holds = |stop: WallImageStop, case: usize| match (case, stop) {
         (0, WallImageStop::OffWall { t, distance, .. }) => {
             t == 0.3 && (distance - 1e-3).abs() <= 1e-12
@@ -2029,10 +2009,9 @@ fn every_lane_carries_where_an_image_stopped() {
         (1, WallImageStop::AmbiguousBranch { t, apart }) => {
             t == 0.5 && apart > band().zero() && apart <= band().escalate()
         }
-        (2, WallImageStop::ClosedSide { t }) => t > -0.5 && t < 0.5,
         _ => false,
     };
-    for (case, (carrier, span, wall)) in [off, ambiguous, crossing].into_iter().enumerate() {
+    for (case, (carrier, span, wall)) in [off, ambiguous].into_iter().enumerate() {
         let minted = FittedLane::<f64>::certified().fit(&carrier, span, &wall, band());
         let Err(PcurveCertifyError::WallImage(stop)) = minted else {
             panic!("case {case}, the mint: {minted:?}")
@@ -2081,7 +2060,6 @@ fn every_lane_carries_where_an_image_stopped() {
         );
         match case {
             1 => assert_eq!(endings[0], crate::AMBIGUOUS_BRANCH_ENDING),
-            2 => assert_eq!(endings[0], geom_core::NOT_YET_ENDING),
             _ => assert!(
                 endings[0] != geom_core::NOT_YET_ENDING,
                 "a carrier off its wall is not a missing feature: {}",
