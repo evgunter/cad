@@ -671,7 +671,7 @@ mod tests {
         k: VarId,
         cancel: &CancelToken,
         on_member: impl Fn(&[(VarId, i64)]),
-    ) -> (Result<NodeStep<f64>, crate::eval::Canceled>, usize) {
+    ) -> (Result<NodeStep<f64>, crate::eval::Unsettled>, usize) {
         let tol = Tol::witness();
         let env = doc.var_env::<f64>();
         let nominal = doc.var_env::<f64>();
@@ -705,7 +705,7 @@ mod tests {
             |_, _, _, _, at| {
                 on_member(at);
                 evaluated.set(evaluated.get() + 1);
-                NodeStep {
+                Ok(NodeStep {
                     result: NodeResult::Ok(NodeValue::hand_built(
                         crate::names::NameTable::new(),
                         crate::names::FragmentGroups::default(),
@@ -713,7 +713,7 @@ mod tests {
                     )),
                     reused: false,
                     written: None,
-                }
+                })
             },
         );
         (step, evaluated.get())

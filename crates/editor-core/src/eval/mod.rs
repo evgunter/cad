@@ -6596,6 +6596,9 @@ struct Walk<'a, T: topo::AtRestPolicy + Decide> {
     reached: &'a parts::Reached<T>,
     asides: BTreeMap<usize, (geom_core::k_stats::Detached, counters::EvalCounters)>,
     seen: Option<Seen<'a, T>>,
+    /// The nodes that only place what they read, in a run whose results are
+    /// kept.
+    places: BTreeSet<RecipeNodeId>,
     tol: Tol,
 }
 
@@ -6671,6 +6674,15 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
 
     fn stopped(&mut self) {
         self.underway.halts(Halted::Canceled);
+    }
+
+    /// The copy of a body that was being worked out: it costs next to
+    /// nothing beside that body, and is what a window draws of it.
+    fn follows(&self, step: usize) -> bool {
+        match self.steps[step] {
+            Step::Node(id) => self.places.contains(&id),
+            Step::Part(_) => false,
+        }
     }
 }
 
@@ -7072,9 +7084,14 @@ where
     // decided here, so the run is the serial walk, exactly.
     let portable = geom_core::sym::decisions_are_thread_portable();
     let seats = if opts.parallel && portable {
-        crew::seats_here()
+        crew::Seats::here()
     } else {
-        1
+        crew::Seats::ONE
+    };
+    // Runs over kept results go beside one another.
+    let seats = crew::Seats {
+        lent: matches!(prior, Prior::Kept(..)),
+        ..seats
     };
     let choice = crew::Choice::Earliest;
     #[cfg(any(test, feature = "test-support"))]
@@ -7086,9 +7103,16 @@ where
     // outside its own bracket (its `probe` samples, and anything its
     // bracket did not take) is held until the run ends and spliced in
     // that order.
-    let in_order =
-        seats == 1 && matches!(choice, crew::Choice::Earliest) && !matches!(prior, Prior::Kept(..));
-    let run_step = |step: usize, prior: Prior<'_, T>| match steps[step] {
+    let in_order = seats.most == 1
+        && matches!(choice, crew::Choice::Earliest)
+        && !matches!(prior, Prior::Kept(..));
+    let places = |id: &RecipeNodeId| {
+        matches!(
+            doc.node(*id),
+            Some(crate::Node::Place { .. } | crate::Node::InstantiatePart { .. })
+        )
+    };
+    let run_step = |step: usize, prior: Prior<'_, T>, cancel: &CancelToken| match steps[step] {
         Step::Part(part) => {
             let Some(store) = &store else {
                 unreachable!("a run handed its parts enters none")
@@ -7151,6 +7175,10 @@ where
             reached: &reached,
             asides: BTreeMap::new(),
             seen,
+            places: match prior {
+                Prior::Kept(..) => doc.ids().iter().copied().filter(places).collect(),
+                _ => BTreeSet::new(),
+            },
             tol,
         },
         |at| {
@@ -7160,7 +7188,9 @@ where
                 Prior::Kept(over, _) => Prior::Kept(over, &wake),
                 prior => prior,
             };
-            let run_step = || run_step(at.step, prior);
+            // A step that a stopped run still takes is not stopped itself.
+            let cancel = if at.follows { &to_the_end } else { cancel };
+            let run_step = || run_step(at.step, prior, cancel);
             if in_order {
                 return Done {
                     out: run_step(),

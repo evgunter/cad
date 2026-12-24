@@ -1,0 +1,409 @@
+//! **An operation belongs to what it reads, and not to the run that began
+//! it** ([`KeptResults`]): a run that begins while an earlier one of its
+//! document still goes takes what that one made, waits for what it is
+//! making, and starts none of it again.
+//!
+//! What is counted is how often an operation starts, and never a time: a
+//! node is held back in its operation until the row lets it go.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use crate::blocks::block;
+use crate::fixture::{self, on_pool};
+use editor_core::{
+    CancelToken, DocEdit, DocRef, EvalOptions, Evaluation, Halted, KeptResults, Mispaired, Owed,
+    PartResolver, PriorRefusal, ProfileDoc, RecipeNodeId, Rehearsal, ResolveFailure, RunOf, SlotId,
+    Underway, evaluate_kept,
+};
+use geom_core::Tol;
+
+type Ran = Result<Evaluation<f64>, Underway<f64>>;
+
+/// Past this a row that waits fails.
+const LONG: Duration = Duration::from_secs(60);
+
+/// `slow`, a block, and its copy in the world; `beside`, another block.
+struct Doc {
+    doc: ProfileDoc,
+    slow: RecipeNodeId,
+    copy: RecipeNodeId,
+    beside: RecipeNodeId,
+}
+
+fn doc() -> Doc {
+    let doc = ProfileDoc::empty_derived("an-operation-belongs", Tol::witness());
+    let (doc, slow) = block(doc, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (doc, copy) = fixture::insert(doc, fixture::stood(slow));
+    let (doc, beside) = block(doc, (3.0, 4.0), (0.0, 1.0), 0.5);
+    Doc {
+        doc,
+        slow,
+        copy,
+        beside,
+    }
+}
+
+fn deep(doc: &ProfileDoc, node: RecipeNodeId, depth: f64) -> ProfileDoc {
+    let edit = DocEdit::SetParam {
+        node,
+        slot: SlotId::Distance,
+        value: fixture::len(depth).into(),
+        fresh: Vec::new(),
+    };
+    doc.apply(&edit, Tol::witness()).expect("a depth").doc
+}
+
+/// How often each node's operation started, over every run, those of `slow`
+/// held until let go one by one.
+struct Starts {
+    counts: Arc<Mutex<BTreeMap<RecipeNodeId, usize>>>,
+    /// Hears of each start of the held node.
+    began: Receiver<()>,
+    let_go: Sender<()>,
+    opts: EvalOptions,
+}
+
+impl Starts {
+    fn holding(slow: RecipeNodeId) -> Self {
+        let counts = Arc::new(Mutex::new(BTreeMap::new()));
+        let (begins, began) = channel();
+        let (let_go, go) = channel();
+        let (begins, go) = (Mutex::new(begins), Mutex::new(go));
+        let counting = Arc::clone(&counts);
+        let before = Arc::new(move |id| {
+            *counting.lock().unwrap().entry(id).or_insert(0) += 1;
+            if id == slow {
+                begins.lock().unwrap().send(()).unwrap();
+                go.lock().unwrap().recv_timeout(LONG).expect("let go");
+            }
+        });
+        let opts = EvalOptions {
+            parallel: true,
+            rehearsal: Some(Rehearsal {
+                draw: None,
+                before: Some(before),
+            }),
+            ..EvalOptions::default()
+        };
+        Self {
+            counts,
+            began,
+            let_go,
+            opts,
+        }
+    }
+
+    fn of(&self, id: RecipeNodeId) -> usize {
+        self.counts.lock().unwrap().get(&id).copied().unwrap_or(0)
+    }
+}
+
+fn run(
+    doc: &ProfileDoc,
+    (kept, of): (&KeptResults<f64>, RunOf),
+    cancel: &CancelToken,
+    opts: &EvalOptions,
+    seen: &(dyn Fn(&Underway<f64>) + Sync),
+) -> Ran {
+    on_pool(2, || {
+        evaluate_kept(doc, (kept, of), cancel, opts, seen, Tol::witness())
+    })
+}
+
+/// `doc` run alone, to its end.
+fn whole(doc: &ProfileDoc, kept: &KeptResults<f64>, of: RunOf) -> Evaluation<f64> {
+    let opts = EvalOptions::default();
+    run(doc, (kept, of), &CancelToken::new(), &opts, &|_| ()).expect("it finishes")
+}
+
+/// **An edit beside an operation does not start it again.** With one block
+/// held in its operation, another is made deeper: the first run is canceled
+/// and the next begun at once. The next settles everything beside the held
+/// block, says that the block is being worked out, and finishes on the
+/// result that the first run's operation makes. Red (two starts) if a run
+/// starts what another is making.
+#[test]
+fn an_edit_beside_an_operation_does_not_start_it_again() {
+    let Doc {
+        doc,
+        slow,
+        copy,
+        beside,
+    } = doc();
+    let edited = deep(&doc, beside, 0.75);
+    let starts = Starts::holding(slow);
+    let kept = KeptResults::default();
+    let cancel = CancelToken::new();
+    let settled_beside = Mutex::new(false);
+    let seen = |run: &Underway<f64>| {
+        let mut done = settled_beside.lock().unwrap();
+        if !*done && run.owed(beside).is_none() && run.owed(slow) == Some(Owed::Running) {
+            assert_eq!(run.owed(copy), Some(Owed::Waiting { on: slow }));
+            *done = true;
+            starts.let_go.send(()).unwrap();
+        }
+    };
+    let seen = Mutex::new(seen);
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            let of = (&kept, RunOf::Committed);
+            run(&doc, of, &cancel, &starts.opts, &|_| ())
+        });
+        starts.began.recv_timeout(LONG).unwrap();
+        cancel.cancel();
+        let next = run(
+            &edited,
+            (&kept, RunOf::Committed),
+            &CancelToken::new(),
+            &starts.opts,
+            &|run| seen.lock().unwrap()(run),
+        )
+        .expect("it finishes");
+        assert!(next.stands().all(|(_, stand)| stand.is_ok()));
+        let first = first.join().unwrap().expect_err("it was canceled");
+        assert_eq!(first.halted(), Some(Halted::Canceled));
+        assert!(first.stand(slow).is_ok(), "what ran, finished");
+        for id in doc.ids() {
+            assert!(
+                matches!(first.owed(id), None | Some(Owed::Stopped)),
+                "{id:?}: nothing goes on in a run that ended"
+            );
+        }
+    });
+    assert_eq!((starts.of(slow), starts.of(copy)), (1, 1));
+}
+
+/// **Ten edits to what an operation reads start it three times**: the first,
+/// the second beside it, and the last. Red (ten starts) if each run starts
+/// its own, and (it never ends) if the newest waits for one that nobody
+/// wants.
+#[test]
+fn ten_edits_to_what_an_operation_reads_start_it_three_times() {
+    let Doc { doc, slow, .. } = doc();
+    let starts = Starts::holding(slow);
+    let kept = KeptResults::default();
+    std::thread::scope(|scope| {
+        let mut runs = Vec::new();
+        for edit in 0..10u8 {
+            let doc = deep(&doc, slow, 0.5 + 0.0625 * f64::from(edit));
+            let cancel = CancelToken::new();
+            let (stop, opts, kept) = (cancel.clone(), &starts.opts, &kept);
+            let (waits, waiting) = channel();
+            let waits = Mutex::new(waits);
+            let run = scope.spawn(move || {
+                let seen = |run: &Underway<f64>| {
+                    if run.owed(slow) == Some(Owed::Queued) {
+                        let _ = waits.lock().unwrap().send(());
+                    }
+                };
+                run(&doc, (kept, RunOf::Preview), &stop, opts, &seen)
+            });
+            if edit < 2 {
+                starts.began.recv_timeout(LONG).unwrap();
+            } else {
+                waiting.recv_timeout(LONG).unwrap();
+            }
+            if edit < 9 {
+                cancel.cancel();
+            }
+            // One that waited ends at its cancel, with both still held.
+            if (2..9).contains(&edit) {
+                run.join().unwrap().expect_err("it was canceled");
+            } else {
+                runs.push(run);
+            }
+        }
+        assert_eq!(starts.of(slow), 2);
+        starts.let_go.send(()).unwrap();
+        // One of the two has ended, and the last starts beside the other.
+        starts.began.recv_timeout(LONG).unwrap();
+        for _ in 0..2 {
+            starts.let_go.send(()).unwrap();
+        }
+        let last = runs.pop().unwrap().join().unwrap();
+        assert!(last.expect("the last was not canceled").stand(slow).is_ok());
+        for run in runs {
+            assert!(
+                run.join()
+                    .unwrap()
+                    .expect_err("canceled")
+                    .stand(slow)
+                    .is_ok()
+            );
+        }
+    });
+    assert_eq!(starts.of(slow), 3);
+}
+
+/// Answers `parts`, once it is let go.
+struct HeldPart {
+    parts: fixture::resolver::PartStore,
+    go: Mutex<Receiver<()>>,
+    asked: AtomicUsize,
+}
+
+impl core::fmt::Debug for HeldPart {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("HeldPart")
+    }
+}
+
+impl PartResolver for HeldPart {
+    fn resolve(&self, doc_ref: &DocRef, tol: Tol) -> Result<ProfileDoc, ResolveFailure> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let go = self.go.lock().unwrap();
+        go.recv_timeout(LONG).expect("what is beside it settles");
+        self.parts.resolve(doc_ref, tol)
+    }
+}
+
+/// **A part that is being built holds only its instances**, in the run that
+/// builds it and in one that waits for that build on a single seat. Red (the
+/// part gives up) if a node beside it waits, and (two builds) if the second
+/// run builds the part again.
+#[test]
+fn a_part_that_is_being_built_holds_only_its_instances() {
+    let tol = Tol::witness();
+    let part = ProfileDoc::empty_derived("a-held-part", tol);
+    let (part, product) = block(part, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let (part, product) = fixture::insert(part, fixture::stood(product));
+    let set = DocEdit::SetProduct {
+        product: Some(product.into()),
+    };
+    let part = part.apply(&set, tol).expect("a product").doc;
+    let mut parts = fixture::resolver::PartStore::default();
+    let part = parts.insert(part, tol);
+    let host = ProfileDoc::empty_derived("a-held-parts-host", tol);
+    let (host, instance) = fixture::insert(host, fixture::mated_instance(part));
+    let (host, beside) = block(host, (3.0, 4.0), (0.0, 1.0), 0.5);
+    let (let_go, go) = channel();
+    let held = Arc::new(HeldPart {
+        parts,
+        go: Mutex::new(go),
+        asked: AtomicUsize::new(0),
+    });
+    let kept = KeptResults::default();
+    // Each run says so once it has settled what is beside the part.
+    let watched = |parallel: bool, settled: Sender<()>| {
+        let opts = EvalOptions {
+            parallel,
+            resolver: Some(held.clone()),
+            ..EvalOptions::default()
+        };
+        let settled = Mutex::new(Some(settled));
+        let seen = move |run: &Underway<f64>| {
+            if run.owed(beside).is_none() && run.owed(instance).is_some() {
+                if let Some(settled) = settled.lock().unwrap().take() {
+                    settled.send(()).unwrap();
+                }
+            }
+        };
+        let of = (&kept, RunOf::Committed);
+        run(&host, of, &CancelToken::new(), &opts, &seen).expect("it finishes")
+    };
+    std::thread::scope(|scope| {
+        let watched = &watched;
+        let mut runs = Vec::new();
+        for parallel in [true, false] {
+            let (says, settled) = channel();
+            runs.push(scope.spawn(move || watched(parallel, says)));
+            settled.recv_timeout(LONG).expect("the block beside it");
+        }
+        let_go.send(()).unwrap();
+        for run in runs {
+            let run = run.join().unwrap();
+            assert!(run.stand(instance).is_ok());
+        }
+    });
+    assert_eq!(held.asked.load(Ordering::SeqCst), 1);
+}
+
+/// **A run that is given up places what it had running, and begins nothing
+/// else**: the copy of the held block stands in it, and a block that reads
+/// nothing of it does not. Red if the copy is owed, which leaves a window
+/// that draws copies nothing of a body that finished.
+#[test]
+fn a_given_up_run_places_what_it_had_running() {
+    let Doc {
+        doc,
+        slow,
+        copy,
+        beside,
+    } = doc();
+    let starts = Starts::holding(slow);
+    let kept = KeptResults::default();
+    let cancel = CancelToken::new();
+    let opts = EvalOptions {
+        parallel: false,
+        ..starts.opts.clone()
+    };
+    let ran = std::thread::scope(|scope| {
+        let going = scope.spawn(|| run(&doc, (&kept, RunOf::Preview), &cancel, &opts, &|_| ()));
+        starts.began.recv_timeout(LONG).unwrap();
+        cancel.cancel();
+        starts.let_go.send(()).unwrap();
+        going.join().unwrap().expect_err("it was canceled")
+    });
+    assert!(ran.stand(copy).is_ok());
+    assert_eq!(ran.owed(beside), Some(Owed::Stopped));
+}
+
+/// **An undo after a drag runs nothing**, and neither does the redo.
+#[test]
+fn an_undo_after_a_drag_runs_nothing() {
+    let Doc { doc, slow, .. } = doc();
+    let kept = KeptResults::default();
+    let first = whole(&doc, &kept, RunOf::Committed);
+    assert!(first.recomputed > 0);
+    let mut dragged = doc.clone();
+    for step in 1..20u8 {
+        dragged = deep(&doc, slow, 0.5 + 0.0625 * f64::from(step));
+        assert_eq!(whole(&dragged, &kept, RunOf::Preview).recomputed, 2);
+    }
+    for doc in [&dragged, &doc, &dragged] {
+        assert_eq!(whole(doc, &kept, RunOf::Committed).recomputed, 0);
+    }
+}
+
+/// **A refusal is kept as an answer is**: a block of no depth refuses once.
+/// Red if a refusing operation runs again at the next edit beside it.
+#[test]
+fn an_operation_that_refused_is_not_asked_again() {
+    let Doc {
+        doc, slow, beside, ..
+    } = doc();
+    let kept = KeptResults::default();
+    let doc = deep(&doc, slow, 0.0);
+    let first = whole(&doc, &kept, RunOf::Committed);
+    assert!(first.node_error(slow).is_some());
+    let next = whole(&deep(&doc, beside, 0.75), &kept, RunOf::Committed);
+    assert_eq!(next.recomputed, 1, "the block beside it alone");
+    assert_eq!(
+        format!("{:?}", first.node_error(slow)),
+        format!("{:?}", next.node_error(slow))
+    );
+}
+
+/// **A store is one document's**: a run of another takes nothing from it and
+/// says so, and leaves it as it was.
+#[test]
+fn a_store_serves_no_other_document() {
+    let Doc { doc, .. } = doc();
+    let kept = KeptResults::default();
+    whole(&doc, &kept, RunOf::Committed);
+    let other = ProfileDoc::empty_derived("another", Tol::witness());
+    let (other, _) = block(other, (0.0, 1.0), (0.0, 1.0), 0.5);
+    let ran = whole(&other, &kept, RunOf::Committed);
+    assert_eq!(ran.reused, 0);
+    assert!(matches!(
+        ran.prior_refused,
+        Some(PriorRefusal::Document(Mispaired { .. }))
+    ));
+    assert_eq!(whole(&doc, &kept, RunOf::Committed).recomputed, 0);
+}

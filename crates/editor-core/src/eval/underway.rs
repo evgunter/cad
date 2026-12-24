@@ -506,7 +506,6 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         run.nodes.insert(id, result);
     }
 
-    /// `id` was stopped inside its step.
     /// `ids` wait for a step of another run: one that makes what they are
     /// owed, so that they are being worked out, or else one that has to end
     /// before they start.
@@ -519,6 +518,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         }
     }
 
+    /// `id` was stopped inside its step.
     pub(super) fn abandons(&mut self, id: RecipeNodeId) {
         self.progress().running.remove(&id);
     }
@@ -544,6 +544,8 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         let owes = (run.of.upstream.keys()).any(|id| !run.nodes.contains_key(id));
         if run.halted.is_some() && owes {
             let run = self.progress();
+            // What waited for a step of another run waits no more.
+            run.running.clear();
             run.unreached = prior
                 .and_then(|prior| prior.unreached_by(&run.nodes, &run.parts))
                 .map(Arc::new);
