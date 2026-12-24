@@ -603,10 +603,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     centre: Option<Point3<Interval>>,
     resolution: Option<f64>,
 ) -> Result<LaneRun, PropsError> {
-    let mut accept = |bounds: &FaceCutBounds, _: LaneStop| match resolution {
-        None => Ok(false),
-        Some(len) => Ok(quad::mean_boundary_displacement(bounds.flux, bounds.area)? <= len),
-    };
+    let mut accept = accepting(resolution);
     cut_face_lane(
         body,
         surface,
@@ -616,6 +613,37 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
         (window, held),
         centre,
         &mut accept,
+    )
+}
+
+/// What a caller asks of a round ([`cut_face_rounds`]).
+fn accepting(
+    resolution: Option<f64>,
+) -> impl FnMut(&FaceCutBounds, LaneStop) -> Result<bool, PropsError> {
+    move |bounds, _| match resolution {
+        None => Ok(false),
+        Some(len) => Ok(quad::mean_boundary_displacement(bounds.flux, bounds.area)? <= len),
+    }
+}
+
+/// [`cut_face_rounds`] of a face its side's reading entered
+/// ([`material_sign`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+pub(super) fn entered_face_rounds<T: Decide + geom_core::CertifiedBounds>(
+    face: &super::EnteredFace<T>,
+    sense: geom_brep::FaceSense,
+    band: Band,
+    window: RoundWindow,
+    centre: Point3<Interval>,
+    resolution: Option<f64>,
+) -> Result<LaneRun, PropsError> {
+    face.entered.rounds::<T>(
+        sense.same_sense(),
+        face.area.about(Some(centre)),
+        band,
+        window,
+        &mut accepting(resolution),
     )
 }
 
@@ -679,57 +707,87 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     if matches!(surface, Surface::Plane { .. } | Surface::Cone { .. }) {
         return rim_face(surface, loops, band, window, centre, accept);
     }
-    let face = rotational_face(body, surface, sense, loops, centre)?;
+    let (face, area) = rotational_face(body, chart_of(surface)?, loops)?;
+    let face = face.placed(sense.same_sense(), area.about(centre));
     quad::rotational_cut_face_rounds::<T>(&face, band, window, accept)
 }
 
-/// **A curved-cut face on a chart of revolution as the rotational lane
-/// reads it** ([`quad::RotationalFaceQ`]): its chart under `sense`, its
-/// chart term about `centre` (the world origin where `None`) and each
-/// loop's edge terms off its stored pcurves.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
-fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
-    body: &Body<T>,
+impl<T: Decide + geom_core::CertifiedBounds> super::ChartArea<T> {
+    /// Where the term is taken from for a flux about `centre` (the world
+    /// origin where `None`).
+    ///
+    /// The flux about the chart's own origin, `−∮F du`, is where the
+    /// face is; only the chart term carries its position. Taken about a
+    /// centre it is `(origin − centre)·A⃗` in interval arithmetic, a lever
+    /// the size of the body rather than of its distance from the world
+    /// origin.
+    fn about(&self, centre: Option<Point3<Interval>>) -> quad::ChartPlaceQ {
+        let iv = Interval::from_certified;
+        let Self { origin, va } = *self;
+        let lifted = Point3::new(iv(origin.x), iv(origin.y), iv(origin.z));
+        match centre {
+            None => quad::ChartPlaceQ {
+                closed: iv((origin - Point3::origin()).dot(va)),
+                lever: rv(lifted - Point3::origin()),
+            },
+            Some(c) => {
+                let va = geom_core::Vec3::new(iv(va.x), iv(va.y), iv(va.z));
+                quad::ChartPlaceQ {
+                    closed: (lifted - c).dot(va),
+                    lever: rv(lifted - c),
+                }
+            }
+        }
+    }
+}
+
+/// **A chart the rotational lane reads**, off its surface: its origin,
+/// its shape, and the poles a sphere's has.
+#[derive(Clone, Copy)]
+struct LaneChart<T: Decide> {
+    origin: Point3<T>,
+    chart: quad::RotationalChartQ,
+    /// North first, along the chart's axis; `None` off the sphere.
+    poles: Option<[Point3<T>; 2]>,
+}
+
+/// The lane's chart table: the cylinder, the sphere and the torus.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn chart_of<T: Decide + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
-    sense: geom_brep::FaceSense,
-    loops: &[super::FlatLoop<T>],
-    centre: Option<Point3<Interval>>,
-) -> Result<quad::RotationalFaceQ, PropsError> {
+) -> Result<LaneChart<T>, PropsError> {
     let iv = Interval::from_certified;
-    let (origin, chart) = match surface {
-        Surface::Cylinder { frame, radius, .. } => {
-            let origin = frame.origin();
-            (
-                origin,
-                quad::RotationalChartQ::Cylinder {
-                    radius: iv(radius.get()),
-                },
-            )
-        }
-        Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
-            (
-                center,
-                quad::RotationalChartQ::Sphere {
-                    radius: iv(radius.get()),
-                    outward: sense.same_sense(),
-                },
-            )
-        }
-        Surface::Torus { frame, ring, .. } => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor_radius();
-            let center = frame.origin();
-            (
-                center,
-                quad::RotationalChartQ::Torus {
-                    major: iv(major_radius),
-                    minor: iv(minor_radius),
-                    outward: sense.same_sense(),
-                },
-            )
-        }
+    Ok(match surface {
+        Surface::Cylinder { frame, radius, .. } => LaneChart {
+            origin: frame.origin(),
+            chart: quad::RotationalChartQ::Cylinder {
+                radius: iv(radius.get()),
+            },
+            poles: None,
+        },
+        Surface::Sphere { frame, radius, .. } => LaneChart {
+            origin: frame.origin(),
+            chart: quad::RotationalChartQ::Sphere {
+                radius: iv(radius.get()),
+                outward: true,
+            },
+            poles: Some(
+                geom_brep::chart_singularity::sphere_poles(frame.axis_line(), radius.get())
+                    .map(|(_, pole)| pole),
+            ),
+        },
+        Surface::Torus { frame, ring, .. } => LaneChart {
+            origin: frame.origin(),
+            chart: quad::RotationalChartQ::Torus {
+                major: iv(ring.major_radius()),
+                minor: iv(ring.minor_radius()),
+                outward: true,
+            },
+            poles: None,
+        },
         _ => {
             return Err(PropsError::QuadratureUnsupported {
                 what: "a trimmed face with no volume lane on its chart — a cone face is \
@@ -738,7 +796,22 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                        torus",
             });
         }
-    };
+    })
+}
+
+/// **A curved-cut face on a chart of revolution as the rotational lane
+/// assembles it** ([`quad::UnplacedFaceQ`]): each loop's edge terms off
+/// its stored pcurves and the chart term's carriers, and beside them the
+/// [`super::ChartArea`] that places it. Nothing here reads the face's
+/// sense or the point its flux is about.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
+fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
+    body: &Body<T>,
+    LaneChart { origin, chart, .. }: LaneChart<T>,
+    loops: &[super::FlatLoop<T>],
+) -> Result<(quad::UnplacedFaceQ, super::ChartArea<T>), PropsError> {
+    let iv = Interval::from_certified;
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
     // The chart term `o·A⃗`: each closed-form edge's vector area about the
     // chart's own origin at the caller's scalar, and each rational or
@@ -773,21 +846,6 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             }
         }
     }
-    // The flux about the chart's own origin, `−∮F du`, is where the
-    // face is; only the chart term carries its position. Taken about a
-    // centre it is `(origin − centre)·A⃗` in interval arithmetic, a lever
-    // the size of the body rather than of its distance from the world
-    // origin.
-    let (closed, lever) = match centre {
-        None => (
-            Interval::from_certified((origin - Point3::origin()).dot(va)),
-            lift(origin) - Point3::origin(),
-        ),
-        Some(c) => {
-            let va = geom_core::Vec3::new(iv(va.x), iv(va.y), iv(va.z));
-            ((lift(origin) - c).dot(va), lift(origin) - c)
-        }
-    };
     let mut terms = Vec::with_capacity(loops.len());
     // The carriers' half of the ribbon between them and their images, the
     // chart term's pad (`quad::ChartTermQ::ribbon`): each edge's envelope
@@ -872,17 +930,11 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
         }
         terms.push(edges);
     }
-    Ok(quad::RotationalFaceQ {
-        chart,
-        chart_term: quad::ChartTermQ {
-            closed,
-            lever: rv(lever),
-            rationals,
-            spirics,
-            ribbon: ribbon.ends().map_or(f64::INFINITY, Ends::hi),
-        },
-        loops: terms,
-    })
+    let ribbon = ribbon.ends().map_or(f64::INFINITY, Ends::hi);
+    Ok((
+        quad::UnplacedFaceQ::assembled(chart, rationals, spirics, ribbon, terms),
+        super::ChartArea { origin, va },
+    ))
 }
 
 /// An upper bound on an edge's length: a line's speed `|dir|`, an arc's radius (an
@@ -2337,7 +2389,12 @@ fn about(control: Vec<quad::RVec3>, centre: Option<Point3<Interval>>) -> Vec<qua
 /// rotational lane** ([`quad::rotational_material_sign`]), for a face no
 /// closed form reads: its loops' chart images (`loops`, the face walk's
 /// own) and, on the sphere, the poles among `held`, the face's wrap
-/// tips, unless a loop passes a pole (or its incidence is in band).
+/// tips. A sphere face a loop of which passes a pole (or whose incidence
+/// with one is in band) reads no side, and is not assembled; nor is a
+/// torus face, which refuses.
+///
+/// Beside the side, the face as it was entered, where every edge of it
+/// was: what the face's volume is read from ([`entered_face_rounds`]).
 ///
 /// # Errors
 ///
@@ -2351,37 +2408,108 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     loops: &[super::FlatLoop<T>],
     held: &[Point3<T>],
     band: Band,
-) -> Result<geom_brep::props::MaterialSign, PropsError> {
+) -> super::SideRead<T> {
+    let read = chart_of(surface).and_then(|chart| {
+        chart.chart.side_radius()?;
+        let Some(poles) = held_poles(&chart, loops, held, band) else {
+            return Ok(None);
+        };
+        let (face, area) = rotational_face(body, chart, loops)?;
+        Ok(Some((face, poles, area)))
+    });
+    match read {
+        Ok(Some((face, poles, area))) => {
+            let (side, entered) = quad::rotational_material_sign::<T>(face, poles, band);
+            (
+                side,
+                entered.map(|entered| super::EnteredFace { entered, area }),
+            )
+        }
+        Ok(None) => (Ok(geom_brep::props::MaterialSign::Unencoded), None),
+        Err(refusal) => (Err(refusal), None),
+    }
+}
+
+/// Which of `chart`'s poles, north first, are among `held`, the wrap
+/// tips of a face of `loops`: neither off the sphere. `None` where a
+/// loop passes a pole, or an incidence is in band.
+fn held_poles<T: Decide>(
+    chart: &LaneChart<T>,
+    loops: &[super::FlatLoop<T>],
+    held: &[Point3<T>],
+    band: Band,
+) -> Option<[bool; 2]> {
+    let Some([north, south]) = chart.poles else {
+        return Some([false; 2]);
+    };
     let at = |a: Point3<T>, b: Point3<T>| {
         geom_brep::chart_singularity::vertex_at_singular_point(a, b, band)
     };
-    // The chart's singular points, north first: a sphere's poles, and
-    // none on a cylinder. Any other kind refuses at `rotational_face`.
-    let poles = match geom_brep::chart_singularity::singular_points(surface)[..] {
-        [(_, north), (_, south)] => {
-            let clear = loops.iter().flat_map(|(edges, _)| edges).all(|e| {
-                [north, south]
-                    .iter()
-                    .all(|&p| at(e.traversal_start(), p) == Ok(false))
-            });
-            let holds = |p| {
-                held.iter()
-                    .map(|&h| at(h, p))
-                    .collect::<Result<Vec<_>, _>>()
-            };
-            match (clear, holds(north), holds(south)) {
-                (true, Ok(n), Ok(s)) => Some([n.contains(&true), s.contains(&true)]),
-                _ => None,
-            }
-        }
-        _ => None,
+    let clear = loops.iter().flat_map(|(edges, _)| edges).all(|e| {
+        [north, south]
+            .iter()
+            .all(|&p| at(e.traversal_start(), p) == Ok(false))
+    });
+    let holds = |p| {
+        held.iter()
+            .map(|&h| at(h, p))
+            .collect::<Result<Vec<_>, _>>()
     };
-    let face = rotational_face(body, surface, geom_brep::FaceSense::ALONG, loops, None)?;
-    quad::rotational_material_sign::<T>(&face, poles, band)
+    match (clear, holds(north), holds(south)) {
+        (true, Ok(n), Ok(s)) => Some([n.contains(&true), s.contains(&true)]),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    /// **A sphere face a loop of which passes a pole reads no side, and
+    /// is not assembled** ([`super::material_sign`]): a meridian from the
+    /// north pole, with no stored image to assemble. The same loop clear
+    /// of both poles is handed to the assembly, which refuses for that. A
+    /// pole in band of the loop reads no side either.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_sphere_face_with_a_pole_on_a_loop_is_not_assembled() {
+        use geom_brep::props::{LoopEdge, MaterialSign, PropsError};
+        use geom_core::{Point3, Tol, Vec3};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let center = Point3::new(0.4, -0.2, 0.3);
+        let sphere = geom::Surface::Sphere {
+            frame: geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(0.7, tol),
+        };
+        // A brick's half-edge stands in for the edge's: a plane's loop
+        // stores no image, which the assembly wants first.
+        let body = crate::test_support::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let (he, _) = body.half_edges().next().unwrap();
+        // A meridian: the great circle about y, its start `from` off the pole.
+        let side = |from: f64| {
+            let circle = geom::Curve3::circle(
+                center,
+                Vec3::new(0.0, 1.0, 0.0),
+                geom_core::Size::fixture(0.7),
+                z,
+            );
+            let edge = LoopEdge::hand_built(circle, from, from + 1.0, true, 0, 1);
+            super::material_sign(&body, &sphere, &[(vec![edge], vec![he])], &[], band)
+        };
+        for from in [0.0, 3.0 * tol.eps() / 0.7] {
+            let (read, entered) = side(from);
+            assert!(
+                matches!(read, Ok(MaterialSign::Unencoded)) && entered.is_none(),
+                "{from:e}: {read:?}"
+            );
+        }
+        let (read, entered) = side(0.5);
+        assert!(
+            matches!(read, Err(PropsError::QuadratureUnsupported { .. })) && entered.is_none(),
+            "clear of the poles: {read:?}"
+        );
+    }
+
     /// **A fit's chord is charged its envelope** ([`super::chord_envelope`],
     /// DL5.2): the trimmed lane charges a fit's row its certified envelope,
     /// as a stated net's. No fast body integrates a fit through the lane

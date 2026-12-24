@@ -123,6 +123,10 @@ const FLOOR: f64 = core::f64::consts::TAU / (1u64 << 40) as f64;
 /// The bisections that place a cut end in its isolating cell: 2⁻⁴⁸ of
 /// the cell, below the band at any lever the sweep reads before the
 /// midpoint's side stops deciding, which ends it sooner.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the count is the resolution, and the midpoint reached is the end, or the
+/// touch.
 const SETTLE: u32 = 48;
 
 /// **The cuts tried near `at` in a cell of `width`**, in order: `at`, then
