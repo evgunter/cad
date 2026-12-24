@@ -1,0 +1,381 @@
+//! **Hunt for valid bodies the rest ask refuses**: everyday bodies made by
+//! booleans, sweeps, lofts, shells and blends, each asked
+//! `topo::clearance::embedded` whole at `f64`. One body, one size and one
+//! pose a run, so that a caller can cap each and run several at once:
+//! `rest_ask_hunt <family> <size> <pose>`; `rest_ask_hunt list` names the
+//! families. `PROBE_MUT=rest_off` turns the ask off.
+#![allow(clippy::all, clippy::pedantic)]
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
+use profile::ProfileLoop;
+use sweep::test_support::{extruded, revolved_about_y, sketch_at, tube_frame};
+use sweep::{PathLeg, Revolution, RevolveAxis, TubeWindow, tube_along_arc, tube_along_arc_hollow};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+use topo::{AtRestBody, Body};
+
+type B = Body<f64>;
+type V = Vec<(Point2<f64>, f64)>;
+fn tol() -> Tol {
+    Tol::witness()
+}
+fn b(pts: &[(f64, f64, f64)]) -> V {
+    pts.iter().map(|&(x, y, k)| (Point2::new(x, y), k)).collect()
+}
+fn circle(x: f64, y: f64, r: f64, ccw: bool) -> V {
+    let k = if ccw { 1.0 } else { -1.0 };
+    b(&[(x + r, y, k), (x - r, y, k)])
+}
+/// A profile extruded from `z0` up by `h`.
+fn ex(loops: Vec<V>, z0: f64, h: f64) -> B {
+    let l = loops.into_iter().map(profile::test_support::bulge_loop).collect();
+    extruded(sketch_at(z0), l, h, tol())
+}
+fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> B {
+    let v = b(&[(x.0, y.0, 0.), (x.1, y.0, 0.), (x.1, y.1, 0.), (x.0, y.1, 0.)]);
+    ex(vec![v], z.0, z.1 - z.0)
+}
+/// A rod about z, |z| ≤ h.
+fn rod(r: f64, h: f64) -> B {
+    ex(vec![circle(0., 0., r, true)], -h, 2.0 * h)
+}
+fn rev(v: &[(f64, f64, f64)]) -> B {
+    revolved_about_y(b(v), Revolution::Full, tol())
+}
+fn ball(r: f64) -> B {
+    rev(&[(0., -r, 1.0), (0., r, 0.)])
+}
+/// A cone about z, radius `r0` at the foot z = 0, `r1` at z = h.
+fn cone(r0: f64, r1: f64, h: f64) -> B {
+    let c = if r1 == 0.0 {
+        rev(&[(0., 0., 0.), (r0, 0., 0.), (0., h, 0.)])
+    } else {
+        rev(&[(0., 0., 0.), (r0, 0., 0.), (r1, h, 0.), (0., h, 0.)])
+    };
+    mv(c, Vec3::unit_x(), FRAC_PI_2, [0., 0., 0.])
+}
+fn donut(big: f64, r: f64) -> B {
+    let d = rev(&[(big + r, 0., 1.0), (big - r, 0., 1.0)]);
+    mv(d, Vec3::unit_x(), FRAC_PI_2, [0., 0., 0.])
+}
+fn mv(a: B, axis: Vec3<f64>, by: f64, s: [f64; 3]) -> B {
+    let m = RigidMotion::rotation_about_normalized_axis(Point3::new(0., 0., 0.), axis, by)
+        .and_then(|m| m.translated(Vec3::new(s[0], s[1], s[2])))
+        .unwrap();
+    topo::transform_rigid(&a, &m).unwrap()
+}
+fn at(a: B, s: [f64; 3]) -> B {
+    mv(a, Vec3::unit_z(), 0.0, s)
+}
+/// A rod along x / y / slanted from z by `a` about x.
+fn along_x(a: B) -> B {
+    mv(a, Vec3::unit_y(), FRAC_PI_2, [0., 0., 0.])
+}
+fn along_y(a: B) -> B {
+    mv(a, Vec3::unit_x(), FRAC_PI_2, [0., 0., 0.])
+}
+fn slant(a: B, by: f64) -> B {
+    mv(a, Vec3::unit_x(), by, [0., 0., 0.])
+}
+fn fin(body: B) -> AtRestBody<f64> {
+    topo::finish(topo::Built::of(body), tol()).unwrap_or_else(|e| panic!("finish: {e:?}"))
+}
+fn op(o: char, a: B, c: B) -> B {
+    let (a, c) = (fin(a), fin(c));
+    let r = match o {
+        '+' => topo::union(&a, &c, tol()),
+        '-' => topo::subtract(&a, &c, tol()),
+        _ => topo::intersect(&a, &c, tol()),
+    };
+    r.unwrap_or_else(|e| panic!("boolean {o}: {e:?}")).body().expect("not empty").body.clone().into_body()
+}
+fn elbow(sec: f64, big: f64, t: f64, hollow: Option<f64>) -> B {
+    let f = tube_frame(Point3::new(0., 0., 0.), Vec3::unit_y(), Vec3::unit_x(), tol());
+    let w = TubeWindow::Arc { t0: 0.0, t1: t };
+    match hollow {
+        None => tube_along_arc::<f64>(f, big, w, sec, tol()).unwrap().body.into_body(),
+        Some(i) => tube_along_arc_hollow::<f64>(f, big, w, sec, i, tol()).unwrap().body.into_body(),
+    }
+}
+fn sq(h: f64) -> V {
+    b(&[(-h, -h, 0.), (h, -h, 0.), (h, h, 0.), (-h, h, 0.)])
+}
+/// The circle of radius `r` as four quarter arcs, starting where `sq` does.
+fn quarters(r: f64) -> V {
+    let q = (PI / 8.0).tan();
+    let c = r * 0.5f64.sqrt();
+    b(&[(-c, -c, q), (c, -c, q), (c, c, q), (-c, c, q)])
+}
+fn turned2(v: V, a: f64) -> V {
+    let (s, c) = a.sin_cos();
+    v.into_iter().map(|(p, k)| (Point2::new(c * p.x - s * p.y, s * p.x + c * p.y), k)).collect()
+}
+fn loft(secs: Vec<(V, f64)>, deg: usize) -> B {
+    let zs: Vec<f64> = secs.iter().map(|s| s.1).collect();
+    let sections: Vec<Vec<ProfileLoop<f64>>> =
+        secs.into_iter().map(|s| vec![profile::test_support::bulge_loop(s.0)]).collect();
+    sweep::loft_body::<f64>(&sections, &sweep::test_support::stacked_at(&zs), deg, tol())
+        .unwrap_or_else(|e| panic!("loft: {e:?}"))
+        .body
+        .into_body()
+}
+fn shelled(a: B, t: f64, open_top: bool) -> B {
+    let a = fin(a);
+    // The planar face farthest up z, where one is opened.
+    let mut open = vec![];
+    if open_top {
+        let mut best = (f64::NEG_INFINITY, None);
+        for (k, _) in a.faces() {
+            let vs = face_points(&a, k);
+            if vs.is_empty() {
+                continue;
+            }
+            let lo = vs.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
+            if lo > best.0 {
+                best = (lo, Some(k));
+            }
+        }
+        open.extend(best.1);
+    }
+    topo::shell_open(&a, t, &open, tol()).unwrap_or_else(|e| panic!("shell: {e:?}")).body.into_body()
+}
+fn face_points(a: &B, k: topo::FaceKey) -> Vec<Point3<f64>> {
+    let mut out = vec![];
+    for (e, _) in a.edges() {
+        if topo::edge_faces(a, e).contains(&k) {
+            out.extend(edge_ends(a, e));
+        }
+    }
+    out
+}
+fn edge_ends(a: &B, e: topo::EdgeKey) -> Vec<Point3<f64>> {
+    let c = a.edge(e).and_then(topo::EdgeView::certified).unwrap();
+    let s = c.restated_spec();
+    let m = 0.5 * (s.param_start + s.param_end);
+    [s.param_start, m, s.param_end].iter().map(|&t| s.carrier.eval(t)).collect()
+}
+/// Blends the edges whose sampled points all satisfy `pick`.
+fn blend(a: B, fillet: bool, r: f64, pick: impl Fn(&Point3<f64>) -> bool) -> B {
+    let a = fin(a);
+    let es: Vec<_> =
+        a.edges().map(|(e, _)| e).filter(|&e| edge_ends(&a, e).iter().all(|p| pick(p))).collect();
+    assert!(!es.is_empty(), "no edge picked");
+    if fillet {
+        sweep::fillet::fillet_edges(&a, &es, r, tol()).unwrap_or_else(|e| panic!("fillet: {e:?}")).body.into_body()
+    } else {
+        sweep::chamfer::chamfer_edges(&a, &es, r, tol()).unwrap_or_else(|e| panic!("chamfer: {e:?}")).body.into_body()
+    }
+}
+fn path(profile_: V, legs: &[PathLeg<f64>]) -> B {
+    let p = profile::Profile::new(sketch_at(0.0), vec![profile::test_support::bulge_loop(profile_).into()])
+        .validate(tol())
+        .unwrap();
+    sweep::path_sweep(&p, legs, tol()).unwrap_or_else(|e| panic!("path: {e:?}")).body.into_body()
+}
+
+type Fam = (String, Box<dyn Fn(f64) -> B>);
+fn families() -> Vec<Fam> {
+    let mut v: Vec<Fam> = vec![];
+    let mut add = |n: String, f: Box<dyn Fn(f64) -> B>| v.push((n, f));
+    macro_rules! fam { ($n:expr, $f:expr) => { add($n.to_string(), Box::new($f)) }; }
+
+    // Class 2: a rod's cross hole, its radius a share of the rod's.
+    for s in [0.1, 0.4, 0.8] {
+        fam!(format!("crossbore{s}"), move |z| op('-', rod(0.5 * z, z), along_y(rod(0.5 * s * z, z))));
+    }
+    // Class 1: the donut R = 1, r = 1/4 (the torus of `torus_doors_join` at
+    // half size), by a rod parallel to its axis or square to it.
+    for o in ['+', '-', '&'] {
+        for (n, x, y, rc) in [
+            ("shadow", 1.0, 0.0, 0.1), ("shadow-thin", 1.0, 0.0, 0.025), ("shadow-wide", 1.0, 0.0, 0.2),
+            ("offline", 0.95, 0.25, 0.1), ("across", 1.0, 0.0, 0.35), ("inner", 0.75, 0.0, 0.1),
+            ("outer", 1.25, 0.0, 0.1), ("side", 1.1, 0.0, 0.1), ("side2", 0.9, 0.0, 0.05),
+        ] {
+            fam!(format!("donutz-{n}{o}"), move |z| op(o, donut(z, 0.25 * z), at(rod(rc * z, 0.5 * z), [x * z, y * z, 0.])));
+        }
+        for (n, x, rc) in [("equator", 1.225, 0.1), ("equator-thin", 1.24, 0.03), ("deep", 1.15, 0.2), ("round", 1.0, 0.1)] {
+            fam!(format!("donuty-{n}{o}"), move |z| op(o, donut(z, 0.25 * z), at(along_y(rod(rc * z, 0.5 * z)), [x * z, 0., 0.])));
+        }
+    }
+    // Pipes.
+    for o in ['+', '-', '&'] {
+        for r in [0.2, 0.35, 0.5] {
+            fam!(format!("cross{r}{o}"), move |z| op(o, rod(0.5 * z, z), along_y(rod(r * z, z))));
+            fam!(format!("tee{r}{o}"), move |z| op(o, rod(0.5 * z, z), at(along_y(rod(r * z, 0.5 * z)), [0., 0.6 * z, 0.])));
+        }
+        fam!(format!("slantpipe{o}"), move |z| op(o, rod(0.5 * z, 1.5 * z), slant(rod(0.25 * z, 1.5 * z), 0.9)));
+        fam!(format!("offcross{o}"), move |z| op(o, rod(0.5 * z, z), at(along_y(rod(0.15 * z, z)), [0.2 * z, 0., 0.])));
+        fam!(format!("breakout-rod{o}"), move |z| op(o, rod(0.5 * z, z), at(along_y(rod(0.2 * z, z)), [0.42 * z, 0., 0.])));
+        // Balls, cones and boxes.
+        fam!(format!("two-balls{o}"), move |z| op(o, ball(0.5 * z), at(ball(0.4 * z), [0.5 * z, 0., 0.])));
+        fam!(format!("ball-plate{o}"), move |z| op(o, boxed((-z, z), (-z, z), (-0.5 * z, 0.)), at(ball(0.4 * z), [0., 0., 0.1 * z])));
+        fam!(format!("ball-rod{o}"), move |z| op(o, ball(0.5 * z), rod(0.2 * z, z)));
+        fam!(format!("ball-offrod{o}"), move |z| op(o, ball(0.5 * z), at(rod(0.1 * z, z), [0.2 * z, 0., 0.])));
+        fam!(format!("rod-side-ball{o}"), move |z| op(o, rod(0.5 * z, z), at(ball(0.3 * z), [0.5 * z, 0., 0.])));
+        fam!(format!("cone-crossrod{o}"), move |z| op(o, cone(0.5 * z, 0.2 * z, z), at(along_y(rod(0.1 * z, z)), [0., 0., 0.4 * z])));
+        fam!(format!("cone-offrod{o}"), move |z| op(o, cone(0.5 * z, 0.2 * z, z), at(rod(0.05 * z, 2.0 * z), [0.25 * z, 0., 0.])));
+        fam!(format!("rod-sidecone{o}"), move |z| op(o, rod(0.5 * z, z), at(along_y(cone(0.05 * z, 0.3 * z, 0.5 * z)), [0., -0.25 * z, 0.])));
+        fam!(format!("box-slantrod{o}"), move |z| op(o, boxed((-z, z), (-z, z), (-0.3 * z, 0.3 * z)), slant(rod(0.2 * z, 2.0 * z), 0.5)));
+        fam!(format!("box-breakout{o}"), move |z| op(o, boxed((0., z), (0., z), (0., 0.5 * z)), at(rod(0.2 * z, z), [0.95 * z, 0.5 * z, 0.2 * z])));
+        fam!(format!("box-slantbreak{o}"), move |z| op(o, boxed((0., z), (0., z), (0., z)), at(slant(rod(0.15 * z, 2.0 * z), 0.6), [0.5 * z, 0.8 * z, 0.7 * z])));
+        fam!(format!("elbow-rod{o}"), move |z| op(o, elbow(0.2 * z, z, 1.5, None), at(rod(0.08 * z, 0.5 * z), [0.7 * z, 0., 0.7 * z])));
+        fam!(format!("elbow-box{o}"), move |z| op(o, elbow(0.2 * z, z, 1.5, None), boxed((0.4 * z, 1.5 * z), (-0.1 * z, 0.5 * z), (0.3 * z, 1.5 * z))));
+        fam!(format!("elbow-slantcut{o}"), move |z| op(o, elbow(0.2 * z, z, 1.5, None),
+            mv(boxed((-2.0 * z, 2.0 * z), (-2.0 * z, 2.0 * z), (0., 3.0 * z)), Vec3::unit_y(), 0.4, [0., 0., 0.5 * z])));
+        fam!(format!("donut-box{o}"), move |z| op(o, donut(z, 0.25 * z), boxed((0.8 * z, 2.0 * z), (-0.6 * z, 0.4 * z), (-0.1 * z, 0.5 * z))));
+        fam!(format!("donut-ball{o}"), move |z| op(o, donut(z, 0.25 * z), at(ball(0.3 * z), [1.1 * z, 0., 0.1 * z])));
+    }
+    // Shop features.
+    fam!("dome-box", |z| op('+', boxed((-z, z), (-z, z), (-0.5 * z, 0.)), ball(0.6 * z)));
+    fam!("dome-cap", |z| op('&', boxed((-z, z), (-z, z), (0., z)), ball(0.6 * z)));
+    fam!("keyway", |z| op('-', rod(0.5 * z, z), boxed((-0.1 * z, 0.1 * z), (0.35 * z, z), (-0.4 * z, 0.4 * z))));
+    fam!("keyway-through", |z| op('-', rod(0.5 * z, z), boxed((-0.1 * z, 0.1 * z), (0.35 * z, z), (-2.0 * z, 2.0 * z))));
+    let slot = |z: f64| b(&[(-0.4 * z, -0.12 * z, 0.), (0.4 * z, -0.12 * z, 1.), (0.4 * z, 0.12 * z, 0.), (-0.4 * z, 0.12 * z, 1.)]);
+    fam!("slot-plate", move |z| op('-', boxed((-z, z), (-z, z), (0., 0.4 * z)), ex(vec![slot(z)], 0.2 * z, z)));
+    fam!("slot-rod", move |z| op('-', rod(0.5 * z, z), at(along_x(ex(vec![slot(z)], 0.3 * z, z)), [0., 0., 0.])));
+    fam!("slot-rod-through", move |z| op('-', rod(0.5 * z, z), along_x(ex(vec![slot(z)], -z, 2.0 * z))));
+    fam!("milled-flat", |z| op('-', rod(0.5 * z, z), boxed((-z, z), (0.35 * z, z), (0., 2.0 * z))));
+    fam!("slant-end", |z| op('-', rod(0.5 * z, z), slant(boxed((-3.0 * z, 3.0 * z), (-3.0 * z, 3.0 * z), (0.3 * z, 4.0 * z)), 0.6)));
+    fam!("countersink-rod", |z| {
+        let h = op('-', rod(0.5 * z, z), along_y(rod(0.1 * z, z)));
+        op('-', h, at(along_y(cone(0.05 * z, 0.3 * z, 0.4 * z)), [0., -0.35 * z, 0.]))
+    });
+    fam!("blind-hole-rod", |z| op('-', rod(0.5 * z, z), at(along_y(rod(0.15 * z, 0.5 * z)), [0., 0.6 * z, 0.])));
+    fam!("drill-point", |z| op('-', boxed((-z, z), (-z, z), (0., z)),
+        mv(rev(&[(0., 0.4 * z, 0.), (0.2 * z, 0.5 * z, 0.), (0.2 * z, 2.0 * z, 0.), (0., 2.0 * z, 0.)]), Vec3::unit_x(), FRAC_PI_2, [0., 0., 0.])));
+    fam!("pipe-tee-hollow", |z| {
+        let o = op('+', rod(0.5 * z, z), at(along_y(rod(0.3 * z, 0.5 * z)), [0., 0.6 * z, 0.]));
+        let i = op('+', rod(0.4 * z, 2.0 * z), at(along_y(rod(0.2 * z, z)), [0., 1.1 * z, 0.]));
+        op('-', o, i)
+    });
+    fam!("two-crossholes", |z| op('-', op('-', rod(0.5 * z, z), at(along_y(rod(0.1 * z, z)), [0., 0., 0.3 * z])), along_x(rod(0.1 * z, z))));
+    fam!("hollow-crosshole", |z| op('-', ex(vec![circle(0., 0., 0.5 * z, true), circle(0., 0., 0.35 * z, false)], -z, 2.0 * z), along_y(rod(0.1 * z, z))));
+    fam!("hollow-halfhole", |z| op('-', ex(vec![circle(0., 0., 0.5 * z, true), circle(0., 0., 0.35 * z, false)], -z, 2.0 * z), at(along_y(rod(0.1 * z, 0.5 * z)), [0., 0.6 * z, 0.])));
+    // Shells.
+    for open in [false, true] {
+        let o = if open { "-open" } else { "" };
+        fam!(format!("shell-box{o}"), move |z| shelled(boxed((0., z), (0., z), (0., z)), 0.1 * z, open));
+        fam!(format!("shell-rod{o}"), move |z| shelled(rod(0.5 * z, z), 0.05 * z, open));
+        fam!(format!("shell-cone{o}"), move |z| shelled(cone(0.5 * z, 0.3 * z, z), 0.05 * z, open));
+        fam!(format!("shell-elbow{o}"), move |z| shelled(elbow(0.2 * z, z, 1.5, None), 0.03 * z, open));
+        fam!(format!("shell-dome{o}"), move |z| shelled(op('&', boxed((-z, z), (-z, z), (-z, 0.2 * z)), ball(0.6 * z)), 0.05 * z, open));
+        fam!(format!("shell-halfrod{o}"), move |z| shelled(ex(vec![b(&[(-0.5 * z, 0., 0.), (0.5 * z, 0., 1.0)])], 0., z), 0.05 * z, open));
+    }
+    fam!("shell-ball", |z| shelled(ball(0.5 * z), 0.05 * z, false));
+    fam!("shell-donut", |z| shelled(donut(z, 0.25 * z), 0.05 * z, false));
+    // Blends by the kernel's own verbs, on a box [0, z]^3 and rods.
+    for fil in [true, false] {
+        let n = if fil { "fillet" } else { "chamfer" };
+        let e = |z: f64| 1e-6 * z;
+        fam!(format!("{n}-box-edge"), move |z| blend(boxed((0., z), (0., z), (0., z)), fil, 0.1 * z, move |p| p.x < e(z) && p.y < e(z)));
+        fam!(format!("{n}-box-corner3"), move |z| blend(boxed((0., z), (0., z), (0., z)), fil, 0.1 * z, move |p|
+            (p.x < e(z)) as u8 + (p.y < e(z)) as u8 + (p.z < e(z)) as u8 >= 2));
+        fam!(format!("{n}-box-all"), move |z| blend(boxed((0., z), (0., z), (0., z)), fil, 0.1 * z, |_| true));
+        fam!(format!("{n}-box-top"), move |z| blend(boxed((0., z), (0., z), (0., z)), fil, 0.1 * z, move |p| p.z > z - e(z)));
+        fam!(format!("{n}-rod-rim"), move |z| blend(rod(0.5 * z, z), fil, 0.1 * z, move |p| p.z > z - e(z)));
+        fam!(format!("{n}-hole-rim"), move |z| {
+            let h = ex(vec![sq(0.5 * z), circle(0., 0., 0.2 * z, false)], 0., 0.5 * z);
+            blend(h, fil, 0.05 * z, move |p| p.z > 0.5 * z - e(z) && p.x.hypot(p.y) < 0.21 * z)
+        });
+        fam!(format!("{n}-boss-foot"), move |z| {
+            let h = op('+', boxed((-z, z), (-z, z), (-0.5 * z, 0.)), at(rod(0.4 * z, 0.5 * z), [0., 0., 0.3 * z]));
+            blend(h, fil, 0.1 * z, move |p| p.z.abs() < e(z) && p.x.hypot(p.y) < 0.41 * z)
+        });
+        fam!(format!("{n}-ell-inside"), move |z| {
+            let l = b(&[(0., 0., 0.), (z, 0., 0.), (z, 0.4 * z, 0.), (0.4 * z, 0.4 * z, 0.), (0.4 * z, z, 0.), (0., z, 0.)]);
+            blend(ex(vec![l], 0., z), fil, 0.1 * z, move |p| (p.x - 0.4 * z).abs() < e(z) && (p.y - 0.4 * z).abs() < e(z))
+        });
+    }
+    // Swept tubes along a bend, cut square and slanted.
+    for t in [0.5, 1.57, 3.0, 5.5] {
+        fam!(format!("elbow{t}"), move |z| elbow(0.2 * z, z, t, None));
+        fam!(format!("elbow-hollow{t}"), move |z| elbow(0.2 * z, z, t, Some(0.15 * z)));
+    }
+    let bend = |sec: fn(f64) -> V, angle: f64| move |z: f64| path(sec(z), &[
+        PathLeg::Line { length: z },
+        PathLeg::Turn { axis: RevolveAxis { origin: Point2::new(-z, 0.), dir: geom_core::Vec2::new(0., 1.) }, angle: -angle },
+        PathLeg::Line { length: z },
+    ]);
+    for a in [0.4, FRAC_PI_2, 2.5] {
+        fam!(format!("path-round{a:.1}"), bend(|z| circle(0., 0., 0.2 * z, true), a));
+        fam!(format!("path-square{a:.1}"), bend(|z| sq(0.2 * z), a));
+        fam!(format!("path-dee{a:.1}"), bend(|z| b(&[(-0.2 * z, -0.2 * z, 0.), (0.2 * z, -0.2 * z, 1.0), (0.2 * z, 0.2 * z, 0.), (-0.2 * z, 0.2 * z, 0.)]), a));
+    }
+    // Lofts.
+    for t in [0.0, 0.3, 0.8, 1.4] {
+        fam!(format!("loft-sq-circle{t}"), move |z| loft(vec![(sq(0.5 * z), 0.), (turned2(quarters(0.4 * z), t), z)], 1));
+        fam!(format!("loft-sq-sq{t}"), move |z| loft(vec![(sq(0.5 * z), 0.), (turned2(sq(0.3 * z), t), z)], 1));
+        fam!(format!("loft-three{t}"), move |z| loft(vec![(sq(0.5 * z), 0.), (turned2(quarters(0.35 * z), 0.5 * t), z), (turned2(sq(0.5 * z), t), 2.0 * z)], 2));
+        fam!(format!("loft-circle-circle{t}"), move |z| loft(vec![(quarters(0.5 * z), 0.), (turned2(quarters(0.3 * z), t), z)], 1));
+    }
+    fam!("loft-small-top", |z| loft(vec![(sq(0.5 * z), 0.), (sq(0.005 * z), z)], 1));
+    fam!("loft-hole", |z| op('-', loft(vec![(sq(0.5 * z), 0.), (quarters(0.4 * z), z)], 1), at(along_y(rod(0.1 * z, z)), [0., 0., 0.5 * z])));
+    fam!("loft-cut", |z| op('-', loft(vec![(sq(0.5 * z), 0.), (quarters(0.4 * z), z)], 1), slant(boxed((-3. * z, 3. * z), (-3. * z, 3. * z), (0.5 * z, 4. * z)), 0.3)));
+    // Part turns.
+    for t in [0.5, 2.0, 3.14159, 5.0] {
+        let part = move |v: &[(f64, f64, f64)]| revolved_about_y(b(v), Revolution::Partial(t), tol());
+        fam!(format!("part-ring{t}"), move |z| part(&[(0.5 * z, 0., 0.), (z, 0., 0.), (z, 0.3 * z, 0.), (0.5 * z, 0.3 * z, 0.)]));
+        fam!(format!("part-cone{t}"), move |z| part(&[(0., 0., 0.), (0.5 * z, 0., 0.), (0., z, 0.)]));
+        fam!(format!("part-round{t}"), move |z| part(&[(z, 0., 1.0), (0.6 * z, 0., 1.0)]));
+        fam!(format!("part-slanted{t}"), move |z| part(&[(0.5 * z, 0., 0.), (z, 0.2 * z, 0.), (0.8 * z, 0.7 * z, 0.4), (0.4 * z, 0.5 * z, 0.)]));
+    }
+    v
+}
+
+fn pose(n: usize) -> Option<RigidMotion<f64>> {
+    let o = Point3::new(0., 0., 0.);
+    let m = |axis: Vec3<f64>, a: f64| RigidMotion::rotation_about_normalized_axis(o, axis.normalize(), a).unwrap();
+    match n {
+        0 => None,
+        1 => Some(m(Vec3::new(1., 2., 3.), 0.7)),
+        n => {
+            let a = n as f64;
+            Some(m(Vec3::new((1.7 * a).sin(), (2.9 * a).cos(), (0.6 * a).sin() + 0.1), 0.37 * a))
+        }
+    }
+}
+
+fn main() {
+    let arg: Vec<String> = std::env::args().collect();
+    let fams = families();
+    if arg[1] == "list" {
+        fams.iter().for_each(|(n, _)| println!("{n}"));
+        return;
+    }
+    let (size, p): (f64, usize) = (arg[2].parse().unwrap(), arg[3].parse().unwrap());
+    let what = format!("{} z={size} p={p}", arg[1]);
+    let f = &fams.iter().find(|(n, _)| *n == arg[1]).expect("a family of that name").1;
+    let start = std::time::Instant::now();
+    // What refuses here is the building or the finish, not the ask.
+    let w = what.clone();
+    std::panic::set_hook(Box::new(move |i| {
+        let mut m = i.to_string().replace('\n', " ");
+        m.truncate(3000);
+        println!("ROW {w} | NOTBUILT {m}");
+    }));
+    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let body = f(size);
+        fin(match pose(p) {
+            None => body,
+            Some(m) => topo::transform_rigid(&body, &m).unwrap(),
+        })
+    }));
+    let Ok(body) = made else { return };
+    let built = start.elapsed().as_secs_f64();
+    let t = std::time::Instant::now();
+    let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+    let n = faces.len();
+    let r = embedded(
+        &body.geometric(),
+        faces,
+        Band::linear(tol()).unwrap(),
+        Budgets { max_cell_depth: DEFAULT_MAX_CELL_DEPTH, max_cell_pairs: 65_536 },
+    );
+    let v = match &r.verdict {
+        Embedding::Embedded => "Embedded".to_string(),
+        Embedding::Crosses(c) => format!("Crosses {:?}", c.faces()),
+        Embedding::Refused(e) => format!("Refused {e:?}"),
+    };
+    println!("ROW {what} | {v}");
+    println!("TIME {what} | ask {:.3} build {built:.3} faces {n}", t.elapsed().as_secs_f64());
+    let _ = TAU;
+}
