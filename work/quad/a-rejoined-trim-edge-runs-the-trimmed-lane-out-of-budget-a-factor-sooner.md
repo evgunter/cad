@@ -5,7 +5,7 @@ title: A trimmed face whose edges are rejoined into one is read on fewer pieces 
 status: open
 opened: 2026-12-24
 priority: P3
-cost: S
+cost: E
 ---
 
 Found by SECT's
