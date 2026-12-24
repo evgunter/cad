@@ -24,7 +24,7 @@
 use geom_core::{Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{AtRestBody, Body, BooleanOp};
+use topo::{AtRestBody, BooleanOp};
 
 use crate::common::oracles::{ball_volume, cap_volume, lens_volume};
 
@@ -48,15 +48,11 @@ fn ball(r: f64, c: Vec3<f64>) -> AtRestBody<f64> {
 /// two (`sphere_pairs_tilted_against_both_charts…` at 2e-2,
 /// `a_pierce_off_the_seam_plane…` at 4e-2), which the mesher now drops
 /// and rebuilds, and every triangle is read for its winding.
-fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_body(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     assert_solid(label, body, expected);
     for delta in [1e-2, 2e-2, 4e-2] {
-        let mesh = mesh::tessellate(
-            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-            delta,
-            Tol::witness(),
-        )
-        .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
+        let mesh = mesh::tessellate(body, delta, Tol::witness())
+            .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
         mesh::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("{label}, δ {delta}: the mesh: {e:?}"));
         crate::common::differential::assert_meshed_geometry(
@@ -72,7 +68,7 @@ fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
 /// the kernel's mass properties — closed-form on every face here, so
 /// the slack is rounding's and a wrong arc (the complement of a cap
 /// selected) misses by the cap's own volume.
-fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
+fn assert_solid(label: &str, body: &topo::AtRestBody<f64>, expected: f64) {
     assert_eq!(topo::validate(body), Ok(()), "{label}: validate");
     assert_eq!(
         topo::validate_closed(body),
@@ -85,7 +81,7 @@ fn assert_solid(label: &str, body: &Body<f64>, expected: f64) {
         "{label}: validate_geometric"
     );
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), Tol::witness()),
+        body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -179,7 +175,8 @@ fn sphere_pairs_tilted_against_both_charts_build_under_every_boolean() {
 #[test]
 fn a_tilted_sphere_pair_builds_at_the_interval_scalar() {
     use crate::common::interval::iv;
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let ball_iv = |c: Vec3<f64>| -> AtRestBody<Interval> {
         let b = sweep::test_support::revolved_about_y_at::<Interval>(
             vec![
@@ -663,7 +660,7 @@ fn a_section_passing_near_a_pole_or_through_it_builds() {
                     let refused = format!("{got:?}");
                     assert!(
                         refused.contains("Coincidence(SectorSide")
-                            && refused.contains("curve_face_departure"),
+                            && refused.contains(geom_brep::WallRead::Departure.key()),
                         "δ {d}: the edge in band refuses its departure typed: {refused}"
                     );
                     continue;

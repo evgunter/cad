@@ -47,7 +47,7 @@ use pncad::select::SplitHalf;
 use crate::blend::{BlendEvent, BlendTool};
 use crate::combine::{
     AssertionEvent, AssertionTool, BooleanTool, LoftTool, MirrorTool, PartTool, PatternTool,
-    PlaneEvent, RepickEvent, RepickTool, SplitTool,
+    PlaneEvent, PlaneSeats, RepickEvent, RepickTool, SplitTool,
 };
 use crate::offer::{DropWhy, Dropped, Editor, Lost, LostPick};
 use crate::onface::{OnFaceEvent, OnFaceTool};
@@ -840,7 +840,9 @@ impl OpenTool {
                 )
             }),
             Selection::Node(node) => datum_frame(doc, *node).is_some(),
-            Selection::None | Selection::Edge(_) | Selection::Vertex(_) => false,
+            Selection::None | Selection::Body(_) | Selection::Edge(_) | Selection::Vertex(_) => {
+                false
+            }
         };
         match self {
             Self::Place(_) => PlacementEditor::opens_on(doc, selection),
@@ -855,7 +857,10 @@ impl OpenTool {
             Self::Shell(_) => match selection {
                 Selection::Face(_) => true,
                 Selection::Node(_) => seats(Seat::ShelledBody),
-                Selection::None
+                // The insert reads one body of several by its open faces'
+                // names, and with none open reads the first.
+                Selection::Body(_)
+                | Selection::None
                 | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::Variable(_) => false,
@@ -889,6 +894,46 @@ impl OpenTool {
             | Self::Shell(_)
             | Self::Repick(_)
             | Self::ProfileOnFace(_) => false,
+        }
+    }
+
+    /// **The set of edges or faces it holds**, each as the pick of it, which
+    /// a second click lets go of; empty for a tool that holds no set.
+    fn set(&self) -> Vec<Selection> {
+        let edges = |tool: &BlendTool| {
+            let held = tool.held_edges();
+            (held.iter())
+                .flat_map(|held| {
+                    held.names.iter().map(|name| {
+                        Selection::Edge(crate::session::EdgeSelection {
+                            name: name.clone(),
+                            node: held.node,
+                            body: held.body,
+                        })
+                    })
+                })
+                .collect()
+        };
+        let faces = |tool: &crate::shelltool::ShellTool| {
+            (tool.picks().iter().cloned())
+                .map(Selection::Face)
+                .collect()
+        };
+        match self {
+            Self::Blend(tool) => edges(tool),
+            Self::Shell(tool) => faces(tool),
+            Self::Repick(tool) => (tool.edges().map(edges))
+                .or(tool.faces().map(faces))
+                .unwrap_or_default(),
+            Self::Place(_)
+            | Self::Boolean(_)
+            | Self::Split(_)
+            | Self::Pattern(_)
+            | Self::Part(_)
+            | Self::Mirror(_)
+            | Self::Assertion(_)
+            | Self::Loft(_)
+            | Self::ProfileOnFace(_) => Vec::new(),
         }
     }
 
@@ -981,6 +1026,9 @@ pub struct Tools {
     /// The picks last fed that a row of the open placement editor took
     /// ([`Self::take_answered`]).
     answered: Vec<Selection>,
+    /// The edges and faces of a set just let go of
+    /// ([`Self::take_let_go`]).
+    let_go: Vec<Selection>,
     /// The kind of the mate row a datum being made opens its editor with
     /// ([`Self::awaiting_datum`]).
     datum_kind: Option<pncad::document::VarKind>,
@@ -1037,10 +1085,13 @@ impl Default for Edited {
 impl Edited {
     /// The node whose own values the pane edits: the selection's, and
     /// none under a tool.
-    pub fn node(&self) -> Option<RecipeNodeId> {
+    pub fn node(
+        &self,
+        doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> Option<RecipeNodeId> {
         match self {
             Self::Tool(_) => None,
-            Self::Selection(selection) => selection.node(),
+            Self::Selection(selection) => selection.node(doc),
         }
     }
 }
@@ -1137,6 +1188,7 @@ impl Tools {
     /// opened on: what is picked next is picked as in a tool opened empty.
     /// Only a tool holding a list has a way to; for another it does nothing.
     pub fn clear_picks(&mut self) {
+        let before = self.open.clone();
         match &mut self.open {
             Some(OpenTool::Boolean(tool)) => tool.clear(),
             Some(OpenTool::Loft(tool)) => tool.clear(),
@@ -1158,7 +1210,23 @@ impl Tools {
                 | OpenTool::ProfileOnFace(_),
             ) => return,
         }
+        self.lets_go_of(before.as_ref());
         self.opened_on = None;
+    }
+
+    /// Notes what the open tool's set holds no more of what `before` held.
+    fn lets_go_of(&mut self, before: Option<&OpenTool>) {
+        let held = self.open.as_ref().map(OpenTool::set).unwrap_or_default();
+        let before = before.map(OpenTool::set).unwrap_or_default();
+        self.let_go
+            .extend(before.into_iter().filter(|pick| !held.contains(pick)));
+    }
+
+    /// **The edges and faces a second click, or `Clear picks`, let go of
+    /// since last asked**, handed over: one that is the selection too gives
+    /// way to its body, or its mark would pass for a held one's.
+    pub(crate) fn take_let_go(&mut self) -> Vec<Selection> {
+        core::mem::take(&mut self.let_go)
     }
 
     /// The person made a choice of the open tool's picks.
@@ -1509,6 +1577,15 @@ impl Tools {
         }
     }
 
+    /// **The body and the plane the open split or mirror tool holds**.
+    pub fn plane_seats(&self) -> Option<&PlaneSeats> {
+        match &self.open {
+            Some(OpenTool::Split(tool)) => Some(tool.body_and_plane()),
+            Some(OpenTool::Mirror(tool)) => Some(tool.body_and_plane()),
+            _ => None,
+        }
+    }
+
     /// The open mirror tool, by reference (the read-door rule on
     /// [`Tools`]).
     pub fn mirror(&self) -> Option<&MirrorTool> {
@@ -1815,6 +1892,7 @@ impl Tools {
             opened_on: _,
             aside: _,
             answered: _,
+            let_go: _,
             on_face_rest: _,
             left,
             datum_kind: _,
@@ -1965,6 +2043,7 @@ impl Tools {
             let edited = self.placement().is_some_and(|tool| tool.door().is_some());
             let (taken, said) = self.feed_pick(doc, index, landed, selection);
             notices.extend(said);
+            self.lets_go_of(before.as_ref());
             if taken && edited {
                 self.answered.push(selection.clone());
             }
@@ -2015,6 +2094,7 @@ impl Tools {
                     // A graph pick opens the editor; once it is open,
                     // a datum picked whole is a far side.
                     Selection::Node(node) => tool.pick_node(doc, *node),
+                    Selection::Body(body) => tool.pick_body(doc, *body),
                     Selection::None | Selection::Variable(_) => None,
                 };
                 notices.extend(event.map(ToolNotice::Place));
@@ -2051,7 +2131,8 @@ impl Tools {
                 Selection::Node(node) => {
                     notices.extend(tool.pick_body(doc, *node).map(ToolNotice::Shell));
                 }
-                Selection::Edge(_)
+                Selection::Body(_)
+                | Selection::Edge(_)
                 | Selection::Vertex(_)
                 | Selection::None
                 | Selection::Variable(_) => {}

@@ -13,7 +13,8 @@ test_utils::gated_to!["crates/geom/src/carrier_speed.rs"];
 use geom::Curve3;
 use geom::carrier_speed::{speed_range, turn_defect_speed_hi, turn_defect_speed_lo};
 use geom_core::period::{Bounded, Extent, Period, Turn, TurnRows};
-use geom_core::{Band, Bounds, InfSpeed, Interval, Point3, Real, SupSpeed, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, InfSpeed, Interval, Point3, Real, SupSpeed, Vec3};
 use test_utils::fuzz;
 
 const TAU: f64 = core::f64::consts::TAU;
@@ -103,7 +104,10 @@ fn r2_turn_defect_speed_hi_is_the_old_sup_widened_by_its_rounding_and_an_upper_b
 /// on the fast, slow and in-between side.
 #[test]
 fn r2_the_turn_rule_is_sound_against_the_true_defect_length() {
-    let rows = TurnRows::registered("r2_turn", "r2_turn_straddle");
+    let rows = TurnRows::straddling(
+        geom_core::test_support::StandIn::Reading,
+        geom_core::test_support::StandIn::Another,
+    );
     let one = Period::new(TAU);
     let mut tally = std::collections::BTreeMap::<(String, &str), usize>::new();
     for eps in [1e-6, 1e-9, 1e-12] {
@@ -143,9 +147,13 @@ fn r2_the_turn_rule_is_sound_against_the_true_defect_length() {
                             };
                             let t0 = centre - 0.5 * defect;
                             let t1 = t0 + TAU + defect;
-                            let Ok(extent) =
-                                Extent::forward("r2_fwd", t0, t1, InfSpeed::new(inf), band)
-                            else {
+                            let Ok(extent) = Extent::forward(
+                                geom_core::test_support::StandIn::Reading,
+                                t0,
+                                t1,
+                                InfSpeed::new(inf),
+                                band,
+                            ) else {
                                 panic!("forward");
                             };
                             let h = TAU - extent.get();
@@ -281,12 +289,22 @@ fn r2_spiric_sup_is_finite_on_whole_ovals_and_bounds_the_speed() {
             hi / max
         );
         // A whole oval at t0 = 0 and at t0 = 1: the rule's verdict.
-        let rows = TurnRows::registered("r2_turn", "r2_turn_straddle");
+        let rows = TurnRows::straddling(
+            geom_core::test_support::StandIn::Reading,
+            geom_core::test_support::StandIn::Another,
+        );
         for eps in [1e-6, 1e-9, 1e-12] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
             for t0 in [0.0, 1.0, 2.0, 5.0, -3.0, 3.3] {
                 let t1 = t0 + TAU;
-                let extent = Extent::forward("r2_fwd", t0, t1, InfSpeed::new(lo), band).unwrap();
+                let extent = Extent::forward(
+                    geom_core::test_support::StandIn::Reading,
+                    t0,
+                    t1,
+                    InfSpeed::new(lo),
+                    band,
+                )
+                .unwrap();
                 let h = TAU - extent.get();
                 let sup = turn_defect_speed_hi(&c, t0, extent);
                 let got =
@@ -307,9 +325,19 @@ fn r2_spiric_sup_is_finite_on_whole_ovals_and_bounds_the_speed() {
     let (_, hi) = speed_range(&c);
     eprintln!("r2 spiric at |d| = R - r: sup {}", hi.get());
     let band = Band::new(1e-9, 1e-8).unwrap();
-    let extent = Extent::forward("r2_fwd", 0.0, TAU, InfSpeed::new(0.5), band).unwrap();
+    let extent = Extent::forward(
+        geom_core::test_support::StandIn::Reading,
+        0.0,
+        TAU,
+        InfSpeed::new(0.5),
+        band,
+    )
+    .unwrap();
     let got = Period::new(TAU).turn(
-        TurnRows::registered("r2_turn", "r2_turn_straddle"),
+        TurnRows::straddling(
+            geom_core::test_support::StandIn::Reading,
+            geom_core::test_support::StandIn::Another,
+        ),
         extent,
         Bounded::new(InfSpeed::new(0.5), SupSpeed::new(hi.get())),
         band,
@@ -323,9 +351,19 @@ fn r2_spiric_sup_is_finite_on_whole_ovals_and_bounds_the_speed() {
     // The sup over the defect is finite where the defect is clear of the
     // pinch (`v = π`), and settles the whole oval there; on the pinch it
     // is not, and settles nothing.
-    let rows = TurnRows::registered("r2_turn", "r2_turn_straddle");
+    let rows = TurnRows::straddling(
+        geom_core::test_support::StandIn::Reading,
+        geom_core::test_support::StandIn::Another,
+    );
     for (t0, whole) in [(0.0, true), (1.0, true), (core::f64::consts::PI, false)] {
-        let extent = Extent::forward("r2_fwd", t0, t0 + TAU, InfSpeed::new(0.5), band).unwrap();
+        let extent = Extent::forward(
+            geom_core::test_support::StandIn::Reading,
+            t0,
+            t0 + TAU,
+            InfSpeed::new(0.5),
+            band,
+        )
+        .unwrap();
         let sup = turn_defect_speed_hi(&c, t0, extent);
         let got = Period::new(TAU).turn(rows, extent, Bounded::new(InfSpeed::new(0.5), sup), band);
         assert_eq!(

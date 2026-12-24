@@ -384,7 +384,7 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row<T: Decide + Bounds>() {
     let span = TURN - in_band();
     let chart = cylinder(1, TURN);
     let closed = geom_brep::probe_pick(
-        "pcurve_iso_arc_row_direction",
+        geom_brep::IsoImageRead::ArcRowDirection.key(),
         &carrier.fixture_at(geom_core::lift::Stated(T::from_f64)),
         (T::zero(), T::from_f64(span)),
         &geom::Surface::Nurbs(chart.fixture_at(T::from_f64).into()),
@@ -401,7 +401,7 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row<T: Decide + Bounds>() {
         panic!("the measured row is picked, at {}: {got:?}", T::NAME)
     };
     assert!(
-        (Bounds::lo(*angle) - TURN).abs() < 1e-12,
+        (geom_core::test_support::RawEnds::lo(*angle) - TURN).abs() < 1e-12,
         "the row's own turn, at {}: {angle:?}",
         T::NAME
     );
@@ -421,11 +421,8 @@ fn an_in_band_closed_form_gives_way_to_the_measured_row_at_interval() {
 /// The whole turn in four sub-arcs, the `u` boundaries one ruling. A rim
 /// clear of the seam reads its row over the branch the edge lies on, and
 /// clears limbs 1 and 2; one across the seam lies on no single arc of
-/// the row, so no exact image holds it, and its derived image refuses
-/// typed: the carrier crosses a side the wall closes across, and its
-/// path continues in the chart's cover, which the image does not follow
-/// yet
-/// (`work/sectarms/a-wall-image-does-not-cross-a-closed-side-in-the-cover.md`).
+/// the row, so no exact image holds it: its derived image runs on past the
+/// seam in the chart's cover, and clears the same two limbs.
 #[test]
 fn a_closed_ring_reads_the_arc_its_rim_lies_on() {
     let tau = core::f64::consts::TAU;
@@ -443,12 +440,8 @@ fn a_closed_ring_reads_the_arc_its_rim_lies_on() {
     );
     let across = limbs(&carrier, (-0.2, 0.4), &a, &b);
     assert!(
-        matches!(
-            across,
-            Err(PlaneNurbsRefusal::WallImage(geom_brep::WallImageStop::ClosedSide { t }))
-                if t.abs() < 1e-3
-        ),
-        "a rim across the seam crosses a closed side of its chart: {across:?}"
+        tube_along_row(&across, 0),
+        "a rim across the seam clears limbs 1 and 2 in the chart's cover: {across:?}"
     );
 }
 
@@ -570,7 +563,10 @@ fn a_fitted_answer_after_an_in_band_exact_image_stands_as_itself<
     // The certificate is the derived image's own: its bound is the
     // image's miss of the arc, above the exact row image's rounding and
     // within the band.
-    let (sampled, bound) = (Bounds::hi(got.on_locus_max), Bounds::hi(got.hull_sup));
+    let (sampled, bound) = (
+        geom_core::test_support::RawEnds::hi(got.on_locus_max),
+        geom_core::test_support::RawEnds::hi(got.hull_sup),
+    );
     assert!(
         sampled <= bound && bound > 0.0 && bound <= band().zero(),
         "limb 2 bounds the derived image's miss within the band, at {}: sampled {sampled:e}, \

@@ -56,9 +56,9 @@ fn census(body: &Body<f64>) -> (usize, usize, usize) {
     )
 }
 
-fn volume(body: &Body<f64>) -> f64 {
+fn volume(body: &(impl topo::test_support::Finishing<Scalar = f64> + Clone)) -> f64 {
     let p = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(body), tol()),
+        &topo::test_support::finished("the measured body", body.clone(), tol()),
         tol(),
         topo::test_support::pinned_resolution(tol()),
     )
@@ -539,7 +539,7 @@ fn cap_transverse_picks_the_circle_the_ellipse_or_escalates() {
     let arm = |r: f64| geom_core::test_support::fixture_lever(r);
     let circle = cap_transverse(v, Vec3::new(0.0, 0.0, -1.0), tau, R, arm(1.0), band)
         .expect("a perpendicular cap is Zero");
-    assert!(matches!(circle, EndSection::Circle), "{circle:?}");
+    assert!(matches!(circle, EndSection::Circle(_)), "{circle:?}");
     let phi = 0.3f64;
     let n = Vec3::new(phi.sin(), 0.0, phi.cos());
     let oblique =

@@ -74,8 +74,9 @@ standard costs.
   `docs/prompts/implementer-discipline.md` by path. A brief or a
   program's plan has only what is particular to it.
 - **Which model**: an implementer and its fix pass run on the current
-  Opus, and a reviewer on the model that its experiment gives it (Ev,
-  2026-12-22). Any other phase that an experiment specifies follows that
+  Opus, and so does a single reviewer (Ev, 2026-12-24). A dual-tier
+  unit's reviewers run on the models that their experiment gives them.
+  Any other phase that an experiment specifies follows that
   experiment. Elsewhere the choice is yours.
 - **Reviews**: a reviewer gets explicit claims to falsify, and
   `docs/prompts/reviewer-style-lane.md` by path
@@ -90,17 +91,15 @@ names the tier and gives one line of reason.
 | Tier | When | Who |
 |---|---|---|
 | your own read | a mechanical change, where neither correctness nor style is really at risk | you. It merges once it is verified |
-| single | the default | one reviewer, on the model that `docs/REVIEWER-COMPARE-PROTOCOL.md` draws |
-| dual | logic that is especially tricky, or a decision with a broad effect or one that is hard to change later | one Opus and one Fable, run as that protocol says |
+| single | the default | one reviewer, on the current Opus. No draw, and no row |
+| dual | logic that is especially tricky, or a decision with a broad effect or one that is hard to change later | one Opus, and a second reviewer that `docs/OPUS-FIRST-PROTOCOL.md` draws (another Opus, or a Fable), run as that protocol says |
 
 - A single review is of *style* where the change can be read and
   believed. It is *full*, with claims to falsify as well, where
   believing it would take more than reading it. That is a feel for the
   unit and no criterion.
-- **When Fable's usage limit is used up**, a single review that you
-  judge low-risk runs on Opus without asking, and the log says so. For
-  any other, ask Ev, with the reset time, whether to go ahead on Opus or
-  to pause.
+- **When Fable's usage limit is used up**, single reviews go on, and a
+  dual-tier unit asks Ev first (that protocol's rule 12).
 
 **A finding with no durable home cannot warn anyone.** When you read a
 report, each finding about a *class* of defect gets a log line or an
@@ -175,13 +174,17 @@ defects.
     where that holds up nothing, by section 2 of
     `docs/prompts/implementer-discipline.md`. Merge on it without
     waiting for the hosted one.
-  - **Up by the queue, down one step at a time.** Any orchestrator turns
-    busy on when PR jobs wait more than about 20 minutes, and turns it
-    to mindful when the wait is a few minutes. Mindful goes to normal
-    only when the runners would have kept up with nobody holding back,
-    since an empty queue may be what holding back bought. The nightly
-    estimates that, and goes red on a mode left on that a day's demand
-    did not need. A change of mode is a one-word PR that merges at once.
+  - **Up by the queue, down one step at a time, and never down while
+    anything queues** (Ev, 2026-12-23). Any orchestrator turns busy on
+    when PR jobs wait a median of more than about 10 minutes for a
+    runner (`queue`; the time they then run is not counted). Busy goes
+    to mindful once nothing queues: nine jobs in ten get a runner within
+    about 2 minutes, over two hours. Mindful goes to normal only when
+    that holds and the runners would also have kept up with nobody
+    holding back, since an empty queue may be what holding back bought.
+    The nightly judges both over a day, and goes red on a mode left on
+    that the day did not need. A change of mode is a one-word PR that
+    merges at once.
 
 ## Records and channels
 

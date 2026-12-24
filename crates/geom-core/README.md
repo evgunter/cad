@@ -33,15 +33,15 @@ topology.
 ## Numbers in and out of a scalar (DUAL-DESIGN DL5)
 
 A scalar `T` may carry more than a number: a dual its tangent, `Sym` its
-expression. Reading an `f64` off it (`Bounds::lo`, `hi`) drops the rest,
+expression. Reading an `f64` off it (`Bounds::ends`) drops the rest,
 and turning an `f64` back into a `T` claims that there was nothing to
 drop. These clauses say when each is honest.
 
 ### DL5.1: the read
 
 **An `f64` that never goes back into `T` may be read at any scalar.** At
-a dual the read gives the base scalar's bracket, bit for bit. What it
-yields either leaves (an error field, a box, a report) or only picks
+a dual the read gives the base scalar's answer, its ends bit for bit or
+the refusal. What it yields either leaves (an error field, a box, a report) or only picks
 what is tried or built (a branch, an index, a candidate), and neither
 owes a tangent. The branch taken carries `T` values with tangents of
 their own, as `min` returns its winner's.
@@ -256,6 +256,25 @@ operands' numbers, and re-valuing a node calls the same function.
 does not compute are named exceptions there, each with its reason. The
 node table holds no numbers, since one node is read at several scalars
 and over several boxes.
+
+**EX3 — a `Sym` carries the Zeros its form was taken on.** A
+construction that takes a closed form because a margin read Zero holds
+the form only while that margin is zero, and the form's expression does
+not say so. A proof that reads the form answers for the Zero (DESIGN
+`[coincidence.structural]`). Today the construction marks the form's
+numbers with it (`Decide::resting_on`), only in a deferring session:
+
+- The mark (`sym::resting::Rests`) is held beside the node and is no
+  part of the expression, so it moves no node, no normal form and no
+  verdict, and outlives a term that cancels.
+- Every number computed from a marked one carries its mark, and a number
+  that leaves the lane and enters again carries none.
+- A Zero is marked where the margin's other answers give another form. A
+  gate whose other answers refuse marks nothing: at those values there is
+  no body. Nor does a Zero the construction records as a coincidence,
+  which the lint reads.
+- `sym::deferred::rests_or_why` discharges a value's marks, or names one
+  that is no identity.
 
 ## Choosing among spellings of one quantity (W1)
 

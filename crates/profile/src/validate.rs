@@ -2292,6 +2292,7 @@ pub(crate) fn judge_pair<T: Decide>(
             CKind::Touch => {
                 let mut discounted = false;
                 for &v in &shared {
+                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
                     match seg::coincident(Gate::ContactAtSharedVertex, contact.point, v, band)
                         .map_err(|source| ProfileError::escalated(site, source))?
                     {
@@ -2869,7 +2870,7 @@ pub(crate) fn ray_directions() -> [(f64, f64); N_RAYS] {
 #[cfg(test)]
 mod ray_table_tests {
     use super::{RAY_BASE, RAY_STEP, ray_directions};
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Interval, Real};
 
     /// Each written direction lies in the enclosure of `(cos, sin)` of
     /// its schedule angle (`Interval::sin_cos` of the angle's point,
@@ -2884,19 +2885,26 @@ mod ray_table_tests {
             let angle = RAY_BASE + (k as f64) * RAY_STEP;
             let (sin, cos) = Interval::from_f64(angle).sin_cos();
             assert!(
-                Bounds::lo(cos) <= c && c <= Bounds::hi(cos),
+                geom_core::test_support::RawEnds::lo(cos) <= c
+                    && c <= geom_core::test_support::RawEnds::hi(cos),
                 "ray {k}: cos {c} outside [{}, {}]",
-                Bounds::lo(cos),
-                Bounds::hi(cos)
+                geom_core::test_support::RawEnds::lo(cos),
+                geom_core::test_support::RawEnds::hi(cos)
             );
             assert!(
-                Bounds::lo(sin) <= s && s <= Bounds::hi(sin),
+                geom_core::test_support::RawEnds::lo(sin) <= s
+                    && s <= geom_core::test_support::RawEnds::hi(sin),
                 "ray {k}: sin {s} outside [{}, {}]",
-                Bounds::lo(sin),
-                Bounds::hi(sin)
+                geom_core::test_support::RawEnds::lo(sin),
+                geom_core::test_support::RawEnds::hi(sin)
             );
             // The enclosure is narrow enough to tell a mistyped digit.
-            assert!(Bounds::hi(cos) - Bounds::lo(cos) < 1e-12, "ray {k}");
+            assert!(
+                geom_core::test_support::RawEnds::hi(cos)
+                    - geom_core::test_support::RawEnds::lo(cos)
+                    < 1e-12,
+                "ray {k}"
+            );
         }
     }
 }

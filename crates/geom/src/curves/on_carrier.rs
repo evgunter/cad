@@ -407,7 +407,7 @@ impl Answer for At {
         Says {
             sign,
             beside: [
-                restart.then_some((CarrierRead::OnRestarted.key(), Sign::Positive)),
+                restart.then_some((CarrierRead::OnRestarted.erased(), Sign::Positive)),
                 None,
             ],
         }
@@ -1067,11 +1067,7 @@ impl<T: Decide> Curve3<T> {
         let view = self.value_view();
         let value = |x: T| x.without_tangent();
         let qv = Point3::new(value(q.x), value(q.y), value(q.z));
-        let place = |x: T| {
-            value(x)
-                .structure_bracket()
-                .map_or(f64::NAN, geom_core::bracket_mid)
-        };
+        let place = |x: T| value(x).middle().unwrap_or(f64::NAN);
         let hold_at = hold.map(|(lo, hi)| (place(lo), place(hi)));
         let at_end = hold.map(|(lo, hi)| {
             let view = &view;
@@ -1546,13 +1542,13 @@ pub fn level_clearance<T: Decide>((f, (gx, gy)): (T, (T, T)), small: T) -> T {
 /// straddles an end returns the end, which does not enclose what
 /// `max`/`min` would have given: sound, since an iterate held this way
 /// certifies nothing (a pair polish's, `curve_pair::polish`).
-/// An `x` reaching both ends returns the higher one. A bracket that is poison falls back to that
+/// An `x` reaching both ends returns the higher one. A value that does not certify falls back to that
 /// `max`/`min`, as do two ends whose brackets overlap.
 pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
     let (Some(xb), Some(lb), Some(hb)) = (
-        x.structure_bracket(),
-        lo.structure_bracket(),
-        hi.structure_bracket(),
+        x.structure_ends().map(geom_core::Ends::pair),
+        lo.structure_ends().map(geom_core::Ends::pair),
+        hi.structure_ends().map(geom_core::Ends::pair),
     ) else {
         return x.max(lo.min(hi)).min(lo.max(hi));
     };
@@ -1589,12 +1585,12 @@ fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
 /// equally near. It is chosen, not solved, and certifies nothing
 /// (`Foot::nearest` is `None` there).
 fn at_a_point<T: Decide>(t: T) -> T {
-    match t.structure_bracket() {
-        Some((lo, hi)) if t.point_value().is_none() => {
+    match t.middle() {
+        Some(middle) if t.point_value().is_none() => {
             // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — at_a_point: an
             //   undefined angle's chosen parameter at an enclosure scalar, a place OnCarrier::On
             //   hands on as its t
-            T::from_computed(crate::mid_param(lo, hi))
+            T::from_computed(middle)
         }
         _ => t,
     }
