@@ -2,12 +2,24 @@
 id: extrude-arc-walls-are-ruled-in-n-not-w
 kind: issue
 title: extrude rules an arc leg's wall cylinder in the sketch normal, not in w, so an admitted tilted Vector fails untyped
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
+branch: lathe/oblique-arcs
 priority: P2
 cost: M
 rides_with: an-extrusion-along-a-tilted-direction-refuses
 ---
+
+## Closed (2026-12-24): every wall is ruled along the vector
+
+An arc's wall is ruled along the vector as it is written, as a line's is
+(`side_surface`, `crates/sweep/src/extrude.rs`), so every vector of the
+table below builds
+(`fillet_h6_cap_rim::every_wall_is_ruled_in_the_vector`,
+`an_arc_extrudes_along_any_lean::a_slight_lean_builds_and_keeps_its_smooth_joints`).
+The rest is `an-extrusion-along-a-tilted-direction-refuses`, closed with it.
+
 
 
 ## Finding

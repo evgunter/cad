@@ -1738,6 +1738,10 @@ impl SplitFinishError {
                         "whether a spline face along the cut meets its neighbour the same way \
                          between the points it is read at, which its normal bound does not carry there"
                     }
+                    geom_brep::WedgeRung::Kind(_) => {
+                        "the angle between two faces along the cut, one of a kind whose \
+                         curvature the kernel does not yet read"
+                    }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"
                     }
@@ -3199,8 +3203,12 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
 /// from a plane ([`held_in_half_spaces`]).
 const fn ruled(kind: geom::SurfaceKind) -> bool {
     match kind {
-        geom::SurfaceKind::Plane | geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone => true,
+        geom::SurfaceKind::Plane
+        | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone => true,
         geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Spheroid
         | geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs

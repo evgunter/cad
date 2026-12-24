@@ -96,6 +96,15 @@ Where these differ from the text above, these hold:
 - **The counts under "Size" are from 2026-11-22.** Take them again in
   phase 0.
 
+## The radii may be equal (2026-12-24)
+
+Ev's answer on PR 10337 changed `[surfaces]`: a kind and its special
+case differ in form, and no stretch refuses for being slight. So the
+witness decides **two** margins, `a > 0` and `c > 0`, and not `a − c`.
+The quotation at the top and "What is true when it is done", which ask
+for radii that differ past the band and for three margins, no longer
+hold there.
+
 ## Phase 0: the census, reported before code
 
 1. Every exhaustive `match` on `Surface` or `SurfaceKind`, grouped by

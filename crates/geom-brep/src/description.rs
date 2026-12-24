@@ -355,7 +355,7 @@ pub(crate) struct HarmonicRow {
 /// scalar alike; the row's own certificate then verifies the image
 /// (`PcurveCache::certify`). What rests on the reading is the contact
 /// reading's premise (`row_contact`), and a free coordinate carries none
-/// of it: on a plane, cylinder or cone the normal depends on the azimuth
+/// of it: on a plane, cylinder (round or elliptic) or cone the normal depends on the azimuth
 /// alone, never on a free coordinate.
 ///
 /// # Errors
@@ -452,8 +452,8 @@ pub(crate) enum NotARow {
 
 /// **The shared row's admission rule, per wall, by structure**: on a
 /// spline chart, an iso row along a domain side ([`on_domain_side`]); on a
-/// plane's, cylinder's, cone's, sphere's or torus's chart, a closed-form
-/// image, whose row the band then reads ([`harmonic_row`]). Read by the
+/// plane's, cylinder's (round or elliptic), cone's, sphere's or torus's
+/// chart, a closed-form image, whose row the band then reads ([`harmonic_row`]). Read by the
 /// certificate, the drafts' readers and the constructor alike.
 pub(crate) fn wall_row<T: Real>(
     wall: &geom::Surface<T>,
@@ -467,6 +467,7 @@ pub(crate) fn wall_row<T: Real>(
             (
                 Surface::Plane { .. }
                 | Surface::Cylinder { .. }
+                | Surface::EllipticCylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. },

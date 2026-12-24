@@ -276,6 +276,12 @@ impl<T: Real> Radius<T> {
         self.0
     }
 
+    /// The greater of two radii, decided positive as each is.
+    #[must_use]
+    pub fn greater(self, other: Self) -> Self {
+        Self(self.0.greater(other.0))
+    }
+
     /// The radius, in meters.
     #[must_use]
     pub fn get(self) -> T {

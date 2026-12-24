@@ -1147,13 +1147,10 @@ fn along_a_line<T: Decide>(
     Some(one_wedge(link, [i, j], (c, d), ends, vec![rest], rd))
 }
 
-/// Whether sector `k`'s face is developable: a plane, a cylinder or a
-/// cone, whose tangent plane is one along each line it holds.
+/// Whether sector `k`'s face is developable
+/// ([`geom::SurfaceKind::developable`]).
 fn developable<T: Decide>(link: &TangentLink<T>, k: usize) -> bool {
-    matches!(
-        link.faces[k].surface,
-        geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. }
-    )
+    link.faces[k].surface.kind().developable()
 }
 
 /// **A pair's kind** ([`pair`]). Along `W` from `u₀` to `u₁`, the second

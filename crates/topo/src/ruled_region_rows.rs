@@ -94,6 +94,7 @@ fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -275,6 +276,7 @@ fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
         half_angle: geom::HalfAngle::fixture(ALPHA),
     });
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -434,7 +436,9 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
     // The fixture's loop bounds its window on the sense-false side.
     body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
         .unwrap();
-    let region = ruled_face_region(&body, face).unwrap().expect("a region");
+    let region = ruled_face_region(&body, face, b())
+        .unwrap()
+        .expect("a region");
     for z in [0.1, 0.25, 0.4] {
         assert_eq!(
             region.contains(wall(0.8, z), b()),
@@ -798,6 +802,7 @@ fn cone_window(
 ) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(surface);
     RuledFaceRegion {
+        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -841,6 +846,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
         .map(|surface| {
             let (charted, surface) = on(surface);
             RuledFaceRegion {
+                stretched: None,
                 charted,
                 surface,
                 sense: geom_brep::FaceSense::ALONG,
@@ -2524,4 +2530,77 @@ fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
         reach.is_some_and(|reach| reach.in_space() >= apart),
         "the reach {reach:?} is short of the crossing, {apart:e} away"
     );
+}
+
+/// **A point within the band of an elliptic wall's edge is on that edge,
+/// read on the wall**, and one past the band is on its side of it: beside
+/// each ruling and each leaned rim of a quarter patch, whichever semi-axis
+/// is ten times the other. On the round image a step across the end of the
+/// longer axis is ten times its length.
+///
+/// Mutants: the boundary read at the image point, or on the image edge.
+#[test]
+fn an_elliptic_walls_edge_is_read_on_the_wall() {
+    let band = b;
+    for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
+            section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
+        };
+        // The rim `v = h + lean·cos u`, whose semi-diameters are its
+        // semi-axes.
+        let rim = |k, h: f64, lean: f64, forward| {
+            let long = Vec3::new(a, 0.0, lean);
+            let (x, y) = (long.normalize(), Vec3::new(0.0, 1.0, 0.0));
+            let ellipse = geom::Ellipse::new(
+                geom::Frame::new(Point3::new(0.0, 0.0, h), x.cross(y), x),
+                geom_core::Size::fixture(long.norm()),
+                geom_core::Size::fixture(b),
+            );
+            edge(k, geom::Curve3::Ellipse(ellipse), (0.0, 0.5 * PI), forward)
+        };
+        let end = |u: f64, v: f64| wall.eval(u, v);
+        let mut edges = admitted(vec![
+            rim(1, 0.0, 0.5, true),
+            segment(2, end(0.5 * PI, 0.0), end(0.5 * PI, 3.0)),
+            rim(3, 3.0, 0.5, false),
+            segment(4, end(0.0, 3.5), end(0.0, 0.5)),
+        ]);
+        let round = geom_brep::RoundWall::of(&wall).unwrap();
+        let (charted, surface) = on(&round.cylinder());
+        let stretched = Stretched::of(round, &mut edges, band()).expect("each edge has an image");
+        let region = RuledFaceRegion {
+            reach: reach_of(&surface, a.max(b)),
+            stretched: Some(stretched),
+            charted,
+            surface,
+            sense: geom_brep::FaceSense::ALONG,
+            edges,
+        };
+        // Beside the two rulings, by a length along the section, and beside
+        // the upper rim where it runs steepest, by one along the section too.
+        let steep = 0.45 * PI;
+        for (u0, v, into) in [
+            (0.0, 1.5, 1.0),
+            (0.5 * PI, 1.5, -1.0),
+            (steep, 3.0 + 0.5 * steep.cos(), -1.0),
+        ] {
+            let rate = wall.deriv_u(u0, v).norm();
+            let at = |d: f64| end(u0 + into * d / rate, v);
+            for d in [0.0, 0.5e-9, -0.5e-9] {
+                let got = region.contains(at(d), band());
+                assert!(
+                    matches!(got, Ok(None)),
+                    "({a}, {b}) at {u0}, {d:e}: {got:?}"
+                );
+            }
+            for d in [1e-3, -1e-3] {
+                let got = region.contains(at(d), band());
+                assert!(
+                    matches!(got, Ok(Some(side)) if side == (d > 0.0)),
+                    "({a}, {b}) at {u0}, {d:e}: {got:?}"
+                );
+            }
+        }
+    }
 }

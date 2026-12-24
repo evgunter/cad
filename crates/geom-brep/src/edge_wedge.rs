@@ -861,6 +861,14 @@ fn read_stations<'a, T: Decide>(
     reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Vec<StationRead<'a, T>>, WedgeEscalation> {
+    for face in [walk.plus, walk.minus] {
+        if let Some(kind) = crate::unbuilt_kind(face.surface) {
+            return Err(WedgeEscalation::at(
+                WedgeRung::Kind(kind),
+                crate::dihedral_side::unread(WedgeRead::Arm, band),
+            ));
+        }
+    }
     let stations: Result<Vec<_>, WedgeEscalation> = walk
         .stations()
         .map(|(i, station)| {
@@ -1319,7 +1327,7 @@ fn kept_across<T: Real>(x: T, off: T, theta: T) -> T {
 /// the cone a point that far from the axis is `|h| ≥ ρ·cot α − δ/sin α`
 /// from the apex plane, on the side it started: the bound is
 /// `cos α·length/(ρ(at) − length − δ/cos α)`, none where that reaches the
-/// axis. `None` for a spindle and a face with no implicit form
+/// axis. `None` for a spheroid, a spindle and a face with no implicit form
 /// (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`).
 fn implicit_turn<T: Decide>(
     surface: &geom::Surface<T>,
@@ -1344,7 +1352,11 @@ fn implicit_turn<T: Decide>(
             let apart = w.norm() - length - off / c_a;
             Some(c_a * length / apart.max(T::zero()))
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 

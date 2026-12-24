@@ -2,12 +2,43 @@
 id: an-extrusion-along-a-tilted-direction-refuses
 kind: issue
 title: a profile that holds an arc cannot be extruded along a direction that leans out of its normal (lily wall 3)
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+branch: lathe/oblique-arcs
 priority: P0
 cost: H
 refs: [extrude-arc-walls-are-ruled-in-n-not-w, extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment, 10337]
 ---
+
+## Closed (2026-12-24): an arc extrudes along any vector out of its sketch plane
+
+`ExtrudeError::ObliqueExtrusion` and the obliquity reading are gone, and
+lily wall 3 builds. An arc's wall is ruled along the vector as it is written
+(`Surface::swept_from_circle`, `crates/geom/src/surfaces/elliptic.rs`), and
+the volumes, wall areas and wall points are held to closed forms
+(`crates/sweep/tests/an_arc_extrudes_along_any_lean.rs`).
+
+**The circular form has to hold the wall's rims, and not the wall alone.** A
+cap's circle leaned by `θ` rises by `r·sin θ` across the wall, while the
+wall is off round by `r·θ²/2` alone: at `θ = 1e-5` a circular cylinder is
+within 0.05 nm of the wall and none of its circles is the rim. So the form
+is read off twice the greater of the two, and a reading that leaves every
+edge certified exists; nothing goes back to Ev. Tested on an obround and a
+rounded rectangle of two corner radii through both bands, at ε 1e-6, 1e-9
+and 1e-12.
+
+What still refuses under a vector shallow enough is typed: a corner that
+closes (`SliverJoin`), an arc's wall that flattens (`WallFlattened`,
+`SliverRim`). What a leaned round body's readers lack has its own rows:
+`a-boolean-cuts-no-elliptic-cylinder-wall`,
+`an-elliptic-cylinder-has-no-section-with-a-curved-surface`, BOXFINISH's
+`a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut`,
+IMPORTGATE's
+`a-round-body-leaned-by-less-than-the-band-refuses-to-re-import-as-ambiguous`
+and TESSLANE's
+`a-thin-elliptic-wall-refuses-to-mesh-with-a-folded-triangle`.
+
 
 A profile of lines, holes included, extrudes along any vector that
 leaves its sketch plane (`sweeps_planes_alone` in

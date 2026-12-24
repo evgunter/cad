@@ -174,6 +174,8 @@ mod a_keel_on_a_bores_ruling;
 mod a_keel_ring_in_an_elliptic_section;
 #[path = "a_keel_tree_in_the_plane.rs"]
 mod a_keel_tree_in_the_plane;
+#[path = "a_leaning_arcs_wall_across_the_choice_of_form.rs"]
+mod a_leaning_arcs_wall_across_the_choice_of_form;
 #[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
 mod a_line_contact_band_is_minted_whatever_its_seams;
 #[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
@@ -328,6 +330,8 @@ mod a_sliver_is_halved_across_before_its_length;
 mod a_sphere_moved_across_a_sphere_and_its_bore;
 #[path = "a_sphere_or_spindle_cover_holds_its_face.rs"]
 mod a_sphere_or_spindle_cover_holds_its_face;
+#[path = "a_spheroid_face_refuses_by_its_kind_at_rest.rs"]
+mod a_spheroid_face_refuses_by_its_kind_at_rest;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
@@ -404,6 +408,8 @@ mod an_apex_lying_in_a_partners_face;
 mod an_approximated_face_is_embedded_as_its_fit;
 #[path = "an_approximating_faces_certificate_is_read_by_its_support.rs"]
 mod an_approximating_faces_certificate_is_read_by_its_support;
+#[path = "an_arc_extrudes_along_any_lean.rs"]
+mod an_arc_extrudes_along_any_lean;
 #[path = "an_arc_loft_seams_its_rational_wall_at_every_spacing.rs"]
 mod an_arc_loft_seams_its_rational_wall_at_every_spacing;
 #[path = "an_arc_off_a_plane_or_cylinder_face_ends_as_its_incidence_read.rs"]

@@ -245,6 +245,8 @@ fn chart_of(surface: &Surface<f64>) -> (&'static str, bool) {
         Surface::Cylinder { .. } => ("cylinder", true),
         Surface::Cone { .. } => ("cone", true),
         Surface::Sphere { .. } => ("sphere", true),
+        Surface::EllipticCylinder { .. } => ("elliptic cylinder", true),
+        Surface::Spheroid { .. } => ("spheroid", true),
         Surface::Torus { .. } => ("torus", true),
         Surface::Spindle { .. } => ("spindle", true),
         Surface::Nurbs(_) => ("nurbs", true),
@@ -254,12 +256,13 @@ fn chart_of(surface: &Surface<f64>) -> (&'static str, bool) {
 
 /// The chart's axis units, for the printed ranges. `u` is an angle on
 /// every analytic chart but the plane; `v` is an angle only on the
-/// sphere (polar), the torus and the spindle sheet (the tube angle).
+/// sphere and the spheroid (polar), the torus and the spindle sheet (the
+/// tube angle).
 fn units_of(chart: &str) -> (&'static str, &'static str) {
     match chart {
         "plane" => ("m", "m"),
-        "cylinder" | "cone" => ("rad", "m"),
-        "sphere" | "torus" | "spindle" => ("rad", "rad"),
+        "cylinder" | "elliptic cylinder" | "cone" => ("rad", "m"),
+        "sphere" | "spheroid" | "torus" | "spindle" => ("rad", "rad"),
         _ => ("", ""),
     }
 }

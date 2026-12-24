@@ -79,8 +79,8 @@ macro_rules! extent_unread {
 }
 pub(crate) use extent_unread;
 
-/// **Whether no closed curve on `surface`'s sheet winds**: a sphere or a
-/// spindle sheet by its kind, and a spline chart where its net is decided
+/// **Whether no closed curve on `surface`'s sheet winds**: a sphere, a
+/// spheroid or a spindle sheet by its kind, and a spline chart where its net is decided
 /// open in both channels ([`geom_brep::spline_net_opens`]), its sheet then
 /// the image of a rectangle none of whose sides is another. A net whose
 /// sides stand in the band of each other is not decided open, and answers
@@ -88,12 +88,14 @@ pub(crate) use extent_unread;
 /// (`work/lathe`'s row on a wall whose carrier is not simply connected
 /// keeps them on the period skip).
 fn simply_connected<T: geom_core::Decide>(surface: &Surface<T>, band: Band) -> bool {
-    matches!(surface, Surface::Sphere { .. } | Surface::Spindle { .. })
-        || surface.spline_chart().is_some_and(|net| {
-            [geom_brep::ChartAxis::U, geom_brep::ChartAxis::V]
-                .into_iter()
-                .all(|channel| geom_brep::spline_net_opens(net, channel, band))
-        })
+    matches!(
+        surface,
+        Surface::Sphere { .. } | Surface::Spheroid { .. } | Surface::Spindle { .. }
+    ) || surface.spline_chart().is_some_and(|net| {
+        [geom_brep::ChartAxis::U, geom_brep::ChartAxis::V]
+            .into_iter()
+            .all(|channel| geom_brep::spline_net_opens(net, channel, band))
+    })
 }
 
 /// What absorbing a run does with the edges between its faces
@@ -6961,6 +6963,40 @@ pub(crate) mod winding_arm_tests {
 
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
+mod simply_connected_rows {
+    use super::simply_connected;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// **No loop winds on a spheroid**, as none does on a sphere, and one
+    /// does on a cylinder.
+    #[test]
+    fn no_loop_winds_on_a_spheroid() {
+        let (tol, frame) = (
+            Tol::witness(),
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        );
+        let band = Band::linear(tol).expect("a band");
+        let radius = geom::Radius::<f64>::fixture(1.0, tol);
+        assert!(simply_connected(
+            &geom::Surface::Spheroid {
+                frame,
+                radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol),
+            },
+            band
+        ));
+        assert!(simply_connected(
+            &geom::Surface::Sphere { frame, radius },
+            band
+        ));
+        assert!(!simply_connected(
+            &geom::Surface::Cylinder { frame, radius },
+            band
+        ));
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod declared_reach_rows {
     use crate::body::Body;
     use crate::entity::{FaceKey, LoopBoundary, VertexKey};

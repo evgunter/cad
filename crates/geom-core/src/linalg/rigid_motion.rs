@@ -2012,6 +2012,41 @@ impl<T: Real> RigidMotion<T> {
         self.spun_onto(UnitVec2::normalized(d))
     }
 
+    /// **This frame turned about its own `v` until its `w` is along
+    /// `w + lean·u`**, on the arithmetic of
+    /// [`RigidMotion::spun_toward`]. A zero lean turns it by nothing.
+    #[must_use]
+    pub fn leaned_along_u(self, lean: T) -> Self {
+        // `(w, u, v)`: the turn takes the first toward the second.
+        self.cycled()
+            .cycled()
+            .spun_toward(Vec2::new(T::one(), lean))
+            .cycled()
+    }
+
+    /// **This frame turned about its own `u` until its `w` is along
+    /// `w + lean·v`**: [`RigidMotion::leaned_along_u`]'s turn along the
+    /// other axis.
+    #[must_use]
+    pub fn leaned_along_v(self, lean: T) -> Self {
+        // `(v, w, u)`: the turn takes the second toward the first.
+        // `0 − lean`, so that a zero lean leaves no signed zero.
+        self.cycled()
+            .spun_toward(Vec2::new(T::one(), T::zero() - lean))
+            .cycled()
+            .cycled()
+    }
+
+    /// This frame's axes cycled: `(v, w, u)` in the places of `(u, v, w)`.
+    fn cycled(self) -> Self {
+        Self {
+            origin: self.origin,
+            axes: self
+                .axes
+                .relabelled([(1, Signed::Kept), (2, Signed::Kept), (0, Signed::Kept)]),
+        }
+    }
+
     /// **This frame turned about its own `w` onto the unit `c`**, a
     /// direction of its own `uv` plane: `u` becomes this frame turning
     /// `(c, 0)` and `v` this frame turning `c`'s quarter turn, the origin

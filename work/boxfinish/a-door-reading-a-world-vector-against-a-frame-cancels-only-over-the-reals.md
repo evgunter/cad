@@ -31,11 +31,12 @@ was turned about) hold that.
 
 A coordinate that is not zero keeps its uncancelled products, so a
 vector leaning any other way over a boxed rise on a turned plane still
-refuses, loudly, at `extrusion_obliquity` where the profile holds an
-arc. A profile of lines asks no obliquity and builds where those widths
-still decide its corners, its walls' normals and struts as wide as the
-uncancelled products (1.8 half-widths of the box on a strut). Where they
-do not, it refuses `SliverJoin` at a corner that every member builds: a
+refuses, loudly, where the profile holds an arc, whose strut is then not
+shown on its wall
+(`a-leaned-arcs-wall-over-a-boxed-lean-is-not-shown-to-hold-its-strut`).
+A profile of lines builds where those widths still decide its corners,
+its walls' normals and struts as wide as the uncancelled products (1.8
+half-widths of the box on a strut). Where they do not, it refuses `SliverJoin` at a corner that every member builds: a
 holed five-sided profile on a plane turned about x and then y, along
 `(0.7, -0.4, [0.95, 1.05])` (PR 10404's review; on `xy` it builds). The delta read of PR 9690
 measured it: on `tilted()`, a lean along sketch y gives a margin of

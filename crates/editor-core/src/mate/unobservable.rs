@@ -223,7 +223,9 @@ fn round_about(
         match kind {
             K::Plane => axis.is_ok_and(along),
             K::Sphere => on(at.origin),
-            K::Cylinder | K::Cone | K::Torus => axis.is_ok_and(along) && on(at.origin),
+            K::Cylinder | K::Cone | K::Spheroid | K::Torus => {
+                axis.is_ok_and(along) && on(at.origin)
+            }
             _ => false,
         }
     })

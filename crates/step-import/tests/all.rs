@@ -63,6 +63,8 @@ mod a_closed_rim_promotes_whatever_its_spline_form;
 mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
+#[path = "a_leaning_round_body_crosses_the_wire.rs"]
+mod a_leaning_round_body_crosses_the_wire;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
@@ -79,6 +81,8 @@ mod a_retimed_straight_rim_imports_on_its_wall;
 mod a_revolved_pole_or_apex_imports_as_built;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_round_section_is_read_by_how_the_file_writes_it.rs"]
+mod a_round_section_is_read_by_how_the_file_writes_it;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
@@ -103,6 +107,10 @@ mod a_wide_hole_reaches_each_pole_however_its_edges_split;
 mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
 #[path = "an_edge_is_read_on_its_description_whatever_recognition_says.rs"]
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
+#[path = "an_elliptic_cylinder_crosses_the_wire.rs"]
+mod an_elliptic_cylinder_crosses_the_wire;
+#[path = "an_elliptic_wall_is_read_where_a_round_one_is.rs"]
+mod an_elliptic_wall_is_read_where_a_round_one_is;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]
 mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]
