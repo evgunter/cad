@@ -62,3 +62,87 @@ pub(crate) fn decided_open<D: Decision, T: Decide>(
     }
     Ok((sin, cos))
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use geom::HalfAngle;
+    use geom_core::k_stats::decide;
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Decide, Dual64, Interval, Lever, Margin, Real as _, Sign};
+
+    use crate::intersect::SectionPoseRead::{PlaneConeCos, PlaneConeSin};
+
+    /// Neither clause of a held half-angle decides negative at `lever`.
+    fn never_negative<T: Decide>(angle: T, lever: Lever<T>, band: Band, at: &str) {
+        let Ok(held) = HalfAngle::new(angle) else {
+            panic!("{at} is a half-angle");
+        };
+        let (sin, cos) = held.sin_cos();
+        for (name, value) in [(PlaneConeSin, sin), (PlaneConeCos, cos)] {
+            let got = decide(name, Margin::levered(value, lever), band);
+            assert!(!matches!(got, Ok(Sign::Negative)), "{name:?} at {at}");
+        }
+    }
+
+    /// **Neither the sine nor the cosine of a half-angle the mint holds
+    /// decides negative**, at any scalar, over an arm of any length: the
+    /// premise [`super::decided_open`] has no refusal for. An enclosure
+    /// is held where some point of it is a half-angle, however far past
+    /// an end it reaches, and that point's sine and cosine keep its upper
+    /// ends positive.
+    ///
+    /// Mutant: a mint that holds an enclosure wholly outside the range
+    /// (`[−1, −0.5]`, or `[2, 3]`).
+    #[test]
+    fn no_clause_of_a_held_half_angle_decides_negative() {
+        let right = core::f64::consts::FRAC_PI_2;
+        let below = right.next_down();
+        let least = f64::from_bits(1);
+        for eps in [1.37e-12, 1e-9, 1e-6] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for arm in [0.0, least, 1e-9, 1.0, 1e9] {
+                for x in [least, f64::MIN_POSITIVE, 1e-9, 0.5, right - 1e-9, below] {
+                    let at = format!("{x:e} over {arm:e}");
+                    never_negative(x, fixture_lever(arm), band, &at);
+                    never_negative(
+                        Interval::from_f64(x),
+                        fixture_lever(Interval::from_f64(arm)),
+                        band,
+                        &at,
+                    );
+                    for d in [-1e9, 1e9] {
+                        never_negative(
+                            Dual64::new(x, d),
+                            fixture_lever(Dual64::constant(arm)),
+                            band,
+                            &at,
+                        );
+                    }
+                }
+                for lo in [-1e9, -3.0, -right, -1.0, -least, 0.0, 0.5, below] {
+                    for hi in [
+                        least,
+                        1e-9,
+                        0.75,
+                        below,
+                        right,
+                        right.next_up(),
+                        2.0,
+                        3.5,
+                        1e9,
+                    ] {
+                        if lo <= hi {
+                            never_negative(
+                                Interval::from_bounds(lo, hi),
+                                fixture_lever(Interval::from_f64(arm)),
+                                band,
+                                &format!("[{lo:e}, {hi:e}] over {arm:e}"),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
