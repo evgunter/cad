@@ -438,7 +438,7 @@ fn a_tie_across_a_record_moves_with_the_body() {
     let mirror =
         crate::Reflection::across(Point3::new(0.1, 0.2, 0.3), Vec3::new(2.0, -1.0, 0.5), tol())
             .unwrap();
-    let mirrored = crate::mirror_body(&body, &mirror).unwrap();
+    let mirrored = crate::mirror_body(&body, &mirror, geom_core::Tol::witness()).unwrap();
     let reads = [
         ("turned", placed(&body, &turn), held.turned(&turn)),
         (
