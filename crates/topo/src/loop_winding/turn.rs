@@ -869,6 +869,12 @@ fn piece_length<T: AtRestPolicy>(carrier: &Curve3<T>, (a, b): (T, T)) -> T {
     }
 }
 
+/// [`piece_length`], for a row.
+#[cfg(test)]
+pub(crate) fn piece_length_of(carrier: &Curve3<f64>, span: (f64, f64)) -> f64 {
+    piece_length(carrier, span)
+}
+
 /// The distance `gap` between a refusal's two edges, as the reading that
 /// refuses: in band, or decided and rejected.
 fn gap_reading<T: Decide>(gap: T, band: Band) -> Result<core::convert::Infallible, Indeterminate> {

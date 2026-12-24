@@ -5980,6 +5980,33 @@ pub(crate) mod winding_arm_tests {
         assert_eq!(inverted, Vec::from_iter(over));
     }
 
+    /// **The one loop that turns as an outline is the outline, whatever a
+    /// thinner ring reads**: a triangle with a triangular hole `h` ε high,
+    /// whose turn a movement could reverse.
+    #[test]
+    fn an_unread_ring_beside_the_one_outline_does_not_refuse_the_merge() {
+        let tol = Tol::witness();
+        let eps = band(tol).zero();
+        for h in [0.5, 0.9, 1.5] {
+            let mut t = tri(
+                Point3::new(0.0, 0.0, 0.0),
+                Point3::new(4.0, 0.0, 0.0),
+                Point3::new(0.0, 4.0, 0.0),
+                tol,
+            );
+            let rim = [
+                Point3::new(0.5, 1.0, 0.0),
+                Point3::new(1.5, 1.0, 0.0),
+                Point3::new(1.0, 1.0 + h * eps, 0.0),
+            ];
+            let he = t.body.get_edge(t.ab).unwrap().he_plus;
+            crate::test_support_fixtures::plant_ring_face(&mut t.body, he, &rim, tol);
+            let face = t.body.get_loop(t.r#loop).unwrap().face;
+            let read = t.body.merged_outline_ring(face, tol);
+            assert_eq!(read.expect("the outline is the triangle"), None, "{h}");
+        }
+    }
+
     /// The refusal-shape guard every outline ending passes: one
     /// recourse, no stage prefix, no subjectless escalation, and no
     /// offer of a declaration the merge cannot take.
