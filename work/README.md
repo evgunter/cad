@@ -265,21 +265,23 @@ cannot move until its blocker closes, so a P0 parked on a P2 would be
 dispatched in P2's turn. The part of the blocker that stands in the
 way is therefore work of the parked row's band. (This is not the guard
 case: a guard sits on P0 ground without standing between anyone and
-P0 work.) Lint refuses a `parked` row that names a live blocker of a
-lower band, and there are three ways to clear the error:
+P0 work.) A row in flight that names a live blocker waits on it in the
+same way, and its band can rise after it was dispatched. Lint refuses a
+row, `parked` or in flight, that names a live blocker of a lower band,
+and there are three ways to clear the error:
 
 - **re-band the blocker**, when fixing it as described is what
   unblocks the parked row;
 - **split it**, when only part of the fix does: file the unblocking
   part as its own row at the parked row's band, re-park the parked row
   on it, and leave the remainder at its own band;
-- **open the parked row**, when it was waiting on the blocker for
-  convenience rather than need.
+- **open the parked row**, or drop the entry from the row in flight,
+  when it was waiting on the blocker for convenience rather than need.
 
 A chain settles one link at a time: a blocker re-banded upward brings
 its own blockers under the rule. A program carries no band, so naming
 one as a blocker is not checked, and neither is a number in
-`blocked_on`. Raising a parked row's band can red `main`
+`blocked_on`. Raising a waiting row's band can red `main`
 for a blocker on another program; the answer is to fix the blocker's
 band, not to soften the check.
 

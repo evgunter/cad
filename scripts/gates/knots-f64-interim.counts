@@ -44,10 +44,12 @@ crates/geom 200
 # face door's spline arm).
 # geom-brep 220 -> 219: patch_bound's composite nets take their row count
 # from the net held and not from the knots (SCALAR).
-# geom-brep 219 -> 221: a fitted blend's certificate reads its fit's two
+# geom-brep 219 -> 218: the exact rule's node reads through the one located
+# collapse, which borrows its knots, and not through a reader of its own.
+# geom-brep 218 -> 220: a fitted blend's certificate reads its fit's two
 # knot vectors once, for the tensor channels and the curves beside them
 # (blend_fit/certificate.rs's Net::knots), as offset_fit's composite does.
-crates/geom-brep 221
+crates/geom-brep 220
 crates/geom-core 18
 crates/mesh 27
 crates/step-export 9
@@ -71,5 +73,8 @@ demos/tour 2
 # the copies an interim read leaves behind. A ratchet too; S5 states where
 # it ends.
 holders:crates/geom 2
-holders:crates/geom-brep 13
+# geom-brep 13 -> 14: a collapse located on its direction borrows the
+# direction's knot slice for the one read (props/quad/net.rs's Located),
+# where four readers located it apart; it keeps no copy.
+holders:crates/geom-brep 14
 holders:crates/geom-core 27
