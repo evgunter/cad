@@ -4,13 +4,14 @@ kind: issue
 title: The glue door's junction_of answers None for undecided as for no junction, and a rim whose convexity alone is undecided is glued a tangency instead
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P3
 cost: M
 ---
 
 Found by reading, in the study for
 `a-rims-crossings-with-a-larger-edge-circle-are-lost-where-the-small-rim-leans`.
-**Read, not measured: no pose has been built.** P1 until it is shown harmless.
+**Read, not measured: no pose has been built.** P3: a drive does not certify past it
+(below).
 
 `crates/topo/src/boolean/mod.rs` `junction_of` returns `None` both where a rim is no
 junction and where a reading it rests on is undecided. `verify_distinct` then goes
@@ -36,18 +37,29 @@ either. It is reached only where the tangency table certifies a touch:
   `route_rim`, whatever the junction left undecided.
 - The table in band or not certifiable: it refuses. Nothing is lost.
 
-## What may make it harmless
+## Why a drive does not certify past it
 
-`junction_of`'s readings are not detached, so an undecided verdict stays on the
-node's record. A leaf whose record parts from its witness's may be refused or split
-for that alone (the ATTEMPTS row
-`a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node`
-is about that parting). If so nothing passes in silence today, but only by the
-record, and a cure there that drops kept readings would open this. Not checked.
+The undecided reading stays on the record of the leaf's own node, and the drive
+reads that first. `drive.rs` `classify_replay` takes each node's escalation log, on
+the value where the op built anyway, and its first entry splits the leaf or refuses
+it as a sliver (`log_read`). `junction_of`'s readings reach that log: from
+`decided_glue` down through `distinct` and `verify_distinct` to the routing, `touch`
+and the edges' folds, nothing detaches or supersedes them. (`verify_distinct`
+detaches the table and `nested_rim`, and neither is this.)
+
+So it holds by the record alone. **A change that lets a reader here drop what its
+attempts left undecided opens it**: then a box is glued without the junction its
+member mints, and nothing says so. If one is made, `junction_of` and
+`rim_edges_convex` have to answer "undecided" for themselves first. The searches of
+PR 10267 (`k_stats::read_candidate`, `mark_search`) do not reach the glue door; they
+keep an undecided candidate's record in any case.
+
+Outside a drive, an `f64` build in band is glued one way or the other, its
+escalation logged.
 
 ## Owed
 
-A pose at a box, or a proof that the record always catches it: two solids on one rim,
-one of them with a rim edge whose wedge a box straddles between convex and smooth.
-Then `junction_of` says which `None` it means, and an undecided one escalates or is
-the question that splits the box.
+`junction_of` says which `None` it means, and an undecided one is an answer of its
+own, so that the door's safety is in the door. A row at a box: two solids on one rim,
+a rim edge of one with a wedge the box straddles between convex and smooth, and the
+leaf splits.
