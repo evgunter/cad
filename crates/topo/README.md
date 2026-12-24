@@ -728,10 +728,27 @@ of both faces:
   piece is named by one tie. A piece in both refuses, whether or not the
   other edge has a record of its own on the face, where it would lie too. A
   missing record is named.
-- **Two edges that cross at one point inside both**, at first order, are
-  one vertex there. The record names the tie and the gate's own reading
-  places it, so a record whose edges no longer meet names none. A tangent
-  meeting of a curved edge refuses.
+- **Two edges that meet at one point inside both** are one vertex there.
+  The record names the tie and the gate's own reading places it, so a
+  record whose edges no longer meet names none. The edges cross at first
+  order, or are tangent and part one order down.
+  - *Tangent*, the faces part only at second order, and the question reads
+    that only held to tier 3's fact of how the edges part. Tier 3 keeps
+    that at a vertex, and here there is none. So the tie brings it: how the
+    two part each way along their tangent, read as a tied vertex's edges
+    are. Each way has its own arm: the lesser of the two edges' extents
+    that way, each read from below. The distance between the two edges'
+    points there counts against it.
+  - A meeting that is neither shown to cross nor decided apart both ways
+    refuses (`EdgeMeetingTangent`), so no tie is made with a tangency
+    unread.
+  - The tie says which side one edge goes to at the point, and nothing of
+    the faces. That their materials lie on opposite sides is the gate's
+    reading, and that they stay apart is the question's.
+  - *Two rims of one plane* that are tangent tie too. The question then
+    refuses them, though the body is valid: no separator that it tries
+    parts two faces of one plane that touch at a point
+    (`work/embedgate/two-faces-tangent-to-a-plane-through-their-vertex-have-no-separator.md`).
 
 A record or a key names each end of a shared span, and never where it
 lies. Edges tied in pairs are one edge only where every pair has a record
