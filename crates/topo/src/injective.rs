@@ -23344,7 +23344,7 @@ fn first_order(
     let carried = two && creased;
     if carried {
         for (sep, other) in [(x, &py), (y, &px)] {
-            let Some((psi, other)) = carrier_reads(carried, sep, other, band) else {
+            let (Some(psi), Ok(other)) = (signing_carrier(carried, sep, band), other) else {
                 continue;
             };
             // Every piece of the other face, each signed and parted, read
@@ -23416,7 +23416,7 @@ fn first_order(
     }
     // Against a part unpresented at a vertex, the other is stuck there
     // where its corner is two shared arcs ([`unsigned_against`]), but for
-    // a run the carrier arm reads ([`carrier_reads`]), or its
+    // a run the carrier arm may sign ([`signing_carrier`]), or its
     // side along an edge ending there is a row read alone
     // ([`unsigned_by_row`]; that every smaller cell is read so is read
     // off the code, not shown). A pair stuck together is refused, or read
@@ -23431,9 +23431,9 @@ fn first_order(
                    at: &Stuck,
                    of: &Piece<'_>| {
         let at = at.vertices(of);
-        // A run is not stuck where the carrier arm above reads the face:
-        // smaller cells may be signed by it.
-        let partner_signs = carrier_reads(carried, of, read, band).is_some();
+        // A run is not stuck where the carrier arm above has a carrier to
+        // sign it by: a smaller cell may be signed.
+        let partner_signs = signing_carrier(carried, of, band).is_some();
         let mut vs = unsigned_against(p, edges, &near.vertices, &at, partner_signs, band);
         for v in unsigned_by_row(p, read, &at) {
             if !vs.contains(&v) {
@@ -24087,7 +24087,7 @@ fn held_to_turns(
 /// cell may decide it onto the face's side and read the curve alone,
 /// with nothing past the shared cell; where it is, the run is on the
 /// shared cell and is stuck only against an unpresented partner whose carrier
-/// does not read it ([`unsigned_against`], [`carrier_reads`]). At a vertex `near` shares alone it is: no
+/// does not sign it ([`unsigned_against`], [`signing_carrier`]). At a vertex `near` shares alone it is: no
 /// cell reads the curve alone there ([`graph_read`]).
 fn stuck(
     piece: &Piece<'_>,
@@ -24112,24 +24112,20 @@ fn stuck(
     }
 }
 
-/// **What the carrier arm of [`first_order`] reads the face `other` by**:
-/// `sep`'s carrier, and the face's presentation. `None` where it does not
-/// read it: the arm is not asked of the pair at all (`carried`: two faces,
-/// every shared edge near a crease or unread), `sep` has no carrier
-/// ([`implicit_of`]), or `other` is not presented in its cell. The arm and the
-/// exemption in [`unsigned_against`] both ask this, so a face is exempt only
-/// where the arm reads it.
+/// **The carrier the carrier arm of [`first_order`] signs a face by**: `sep`'s,
+/// as its separator. `None` where the arm is not asked of the pair at all
+/// (`carried`: two faces, every shared edge near a crease or unread) or `sep`
+/// has no carrier ([`implicit_of`]). The arm and the exemption in
+/// [`unsigned_against`] both ask this, so a run is exempt only where the arm
+/// has a carrier to sign it by.
 ///
-/// A face not presented in this cell for a reason a smaller cell may change is
-/// not read by it: a pair refused so may be one a split would decide.
-fn carrier_reads<'p, 'a>(
-    carried: bool,
-    sep: &Piece<'_>,
-    other: &'p Result<Presentation<'a>, Unpresented>,
-    band: Band,
-) -> Option<(Psi, &'p Presentation<'a>)> {
-    let other = other.as_ref().ok().filter(|_| carried)?;
-    Some((Psi::Carrier(implicit_of(sep, band)?), other))
+/// The arm signs a face only where it is presented, and the exemption does not
+/// ask that: a face not presented here ([`Unpresented::Local`]) may be in a
+/// smaller cell, which a refusal here would never reach. One that never is
+/// splits until the budget runs out, as any pair with such a face does.
+fn signing_carrier(carried: bool, sep: &Piece<'_>, band: Band) -> Option<Psi> {
+    let imp = implicit_of(sep, band).filter(|_| carried)?;
+    Some(Psi::Carrier(imp))
 }
 
 /// **Where a face is stuck against a partner unpresented at `at`**: the
@@ -24137,8 +24133,8 @@ fn carrier_reads<'p, 'a>(
 /// edges there, is two shared arcs ([`OnShared::Both`]) read neither as
 /// one conic nor as one run a carrier signs ([`signs_run`]).
 /// [`corner_read`] asks whether any reading reads a corner; this asks
-/// whether the one a carrier signs does. `partner_signs`: the carrier arm
-/// reads this face by the partner's carrier ([`carrier_reads`]).
+/// whether the one a carrier signs does. `partner_signs`: the carrier
+/// arm has the partner's carrier to sign this face by ([`signing_carrier`]).
 ///
 /// With the partner unpresented there, the one arm left is the
 /// partner's carrier signing this face. Both arcs lie on that carrier,
@@ -43684,10 +43680,10 @@ mod presentation_rows {
     }
 
     /// **A run the carrier arm is not asked of is stuck beside an unpresented
-    /// cap** ([`carrier_reads`]): the pair certified above, asked as one face
-    /// against itself, or with its arcs seams, is refused at once. And the arm
-    /// reads no face that is not presented. Red if the exemption is wider than
-    /// the arm: the pair would split for an arm that never runs.
+    /// cap** ([`signing_carrier`]): the pair certified above, asked as one face
+    /// against itself, or with its arcs seams, is refused at once. Red if the
+    /// exemption is wider than the arm: the pair would split for an arm that
+    /// never runs.
     #[test]
     fn a_run_the_carrier_arm_does_not_read_is_refused_at_once() {
         let convex = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
@@ -43707,12 +43703,6 @@ mod presentation_rows {
                 "{what}: {got:?}"
             );
         }
-        let (s, b, local) = (floor(), halves(true, 11, None), both_arcs());
-        let sep = piece_on(&s, &b, &local, 1);
-        let local_only = Err(Unpresented::Local(None));
-        assert!(carrier_reads(true, &sep, &local_only, band()).is_none());
-        let read = Ok(Presentation::Vacuous);
-        assert!(carrier_reads(true, &sep, &read, band()).is_some());
     }
 
     /// **A run holding an arc no carrier is read along is stuck though the
