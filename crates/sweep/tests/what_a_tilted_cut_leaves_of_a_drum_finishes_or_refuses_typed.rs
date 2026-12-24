@@ -47,11 +47,12 @@ fn what_a_tilted_cut_leaves_of_a_drum_finishes() {
     }
 }
 
-/// **Elsewhere the bigger side is refused `Departure` at an edge its wall and the
-/// cut's face share.** The body is valid: this holds the refusal's kind until
-/// the tip is read.
+/// **Elsewhere the bigger side is refused `Departure`, and by nothing else**, at
+/// the tip or an edge that runs into it, whichever its wall and the cut's face
+/// are asked at last. The body is valid: this holds the refusal's kind until the
+/// tip is read.
 #[test]
-fn the_bigger_side_of_a_tilted_cut_is_refused_departure_at_the_cuts_edge() {
+fn the_bigger_side_of_a_tilted_cut_is_refused_departure_elsewhere() {
     use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
     for (psi, phi) in [(1e-2, 0.86), (1e-2, 2.2), (1e-3, 2.2)] {
         let got = cut(psi, phi).map(|_| ());
@@ -67,14 +68,14 @@ fn the_bigger_side_of_a_tilted_cut_is_refused_departure_at_the_cuts_edge() {
                 findings.as_slice(),
                 [topo::ValidationError::EmbeddingUncertified {
                     refusal: EngineRefusal::Uncertified {
-                        shared: SharedCell::Edge(_),
+                        shared: SharedCell::Edge(_) | SharedCell::Vertex(_),
                         arm: CertificateArm::Departure,
                         ..
                     },
                     ..
                 }]
             ),
-            "ψ {psi:e}, φ {phi}: at an edge the wall and the cut share: {findings:?}"
+            "ψ {psi:e}, φ {phi}: at a cell the wall and the cut share: {findings:?}"
         );
     }
 }
