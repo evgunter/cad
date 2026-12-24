@@ -5849,7 +5849,9 @@ mod offset_fit_door_rows {
             panic!("the free function mints the same surface");
         };
         let (a, b) = (
-            slot.certificate().expect("a minted slot holds one"),
+            slot.certificate()
+                .and_then(geom::FitCertificate::offset)
+                .expect("a minted slot holds one"),
             free.certificate(),
         );
         crate::fixtures::assert_certificates_agree("the mint door", a, b);

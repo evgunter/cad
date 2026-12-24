@@ -219,7 +219,9 @@ fn n1r2_approx_lift_evaluates_to_source() {
     let Surface::Approx(l) = &sd else {
         panic!("variant")
     };
-    let SurfaceDescription::Offset { base, d } = l.description();
+    let SurfaceDescription::Offset { base, d } = l.description() else {
+        panic!("an offset describes this surface")
+    };
     assert_eq!(d.value.to_bits(), 0.5f64.to_bits());
     assert_eq!(base.weights_f64_interim(), fit.weights_f64_interim());
     for u in params(fit.knots_u_f64_interim()) {

@@ -148,7 +148,9 @@ fn image(
     face: &geom::ApproxSurface<f64>,
     map: &Affine3<f64>,
 ) -> (geom::SurfaceDescription<f64>, NurbsSurface<f64>) {
-    let geom::SurfaceDescription::Offset { base, d } = face.description();
+    let geom::SurfaceDescription::Offset { base, d } = face.description() else {
+        panic!("an offset describes this surface")
+    };
     (
         geom::SurfaceDescription::Offset {
             base: Arc::new(base.map_points(|p| map.transform_point(p))),
@@ -240,6 +242,9 @@ fn every_image_of_a_face_minted_near_eps_re_derives() {
                 band,
             )
             .unwrap_or_else(|e| panic!("d = {d}: the meters read: {e:?}"))
+            .offset()
+            .copied()
+            .expect("an offset's certificate")
         };
         let source = read(face.description(), face.fit());
         let mut worst_hull = 0.0f64;
@@ -300,11 +305,17 @@ fn a_rigid_map_moves_a_face_minted_near_eps() {
             let geom::SurfaceDescription::Offset {
                 base: want,
                 d: want_d,
-            } = &description;
+            } = &description
+            else {
+                panic!("an offset describes this surface")
+            };
             let geom::SurfaceDescription::Offset {
                 base: got,
                 d: got_d,
-            } = after.description();
+            } = after.description()
+            else {
+                panic!("an offset describes this surface")
+            };
             assert!(
                 same_net(got, want) && got_d.to_bits() == want_d.to_bits(),
                 "d = {d}, {name}: the description maps exactly"
@@ -356,7 +367,7 @@ fn a_planted_face_is_moved_and_refused_by_the_finishs_door() {
         fit: nudged,
         window: face.window(),
     };
-    let stale = *face.certificate();
+    let stale = geom::FitCertificate::Offset(*face.certificate());
     let planted = topo::SurfaceSlot::stale_for_tests(
         spec.clone(),
         stale,

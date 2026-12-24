@@ -79,7 +79,8 @@ use crate::frame::Frame;
 use crate::azimuth;
 pub use along::JetAlong;
 pub use approx::{
-    ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
+    ApproxSurface, ApproxWindow, BlendCertificate, BlendDescription, BlendForm, BlendSupport,
+    FitCertificate, NormalSide, OffsetCertificate, OffsetClassification, SurfaceDescription,
     SurfaceSpec,
 };
 pub use half_angle::{HalfAngle, HalfAngleRefusal};
@@ -1934,7 +1935,9 @@ mod tests {
             panic!("an approximating surface lifted to another variant");
         };
         assert_eq!(lifted.window(), ApproxWindow::of(&*fit));
-        let SurfaceDescription::Offset { d, .. } = lifted.description();
+        let SurfaceDescription::Offset { d, .. } = lifted.description() else {
+            panic!("an offset describes this surface")
+        };
         assert_eq!(d.value, 0.25);
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
             let p = sd.eval(Dual::constant(u), Dual::constant(v));

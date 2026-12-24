@@ -493,16 +493,16 @@ pub mod test_support {
         approx: &geom_brep::CertifiedOffset,
         tol: geom_core::Tol,
     ) -> crate::SurfaceSlot<T> {
-        struct Stamped(geom::OffsetCertificate);
+        struct Stamped(geom::FitCertificate);
         impl<T: Real> geom_core::CertifyHalf<T> for Stamped {
-            type Record = geom::OffsetCertificate;
+            type Record = geom::FitCertificate;
             type Finding = core::convert::Infallible;
-            fn run(self) -> Result<geom::OffsetCertificate, core::convert::Infallible> {
+            fn run(self) -> Result<geom::FitCertificate, core::convert::Infallible> {
                 Ok(self.0)
             }
         }
         fn hold<T: Real>(
-            stamp: geom::OffsetCertificate,
+            stamp: geom::FitCertificate,
             classified: geom::OffsetClassification,
         ) -> Result<(crate::HeldOffset<T>, geom::OffsetClassification), core::convert::Infallible>
         {
@@ -510,7 +510,10 @@ pub mod test_support {
         }
         let classified = geom_brep::run_classification(tol)
             .unwrap_or_else(|e| panic!("the run's band forms: {e:?}"));
-        let (held, classified) = match hold::<T>(*approx.certificate(), classified) {
+        let (held, classified) = match hold::<T>(
+            geom::FitCertificate::Offset(*approx.certificate()),
+            classified,
+        ) {
             Ok(pair) => pair,
             Err(never) => match never {},
         };

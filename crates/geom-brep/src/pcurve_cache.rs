@@ -5308,6 +5308,46 @@ mod limb2_memo {
         structure(k, n.knot_values_v().structure());
     }
 
+    /// A surface's kind, and what its kind holds that is no number of its
+    /// own walk.
+    fn shape<T: CertifiedBounds>(k: &mut Words, surface: &Surface<T>) {
+        k.word(surface.kind() as u64);
+        match surface {
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone { .. }
+            | Surface::Sphere { .. }
+            | Surface::Torus { .. } => {}
+            Surface::Spindle { sheet, .. } => k.word(sheet.side() as u64),
+            Surface::Nurbs(n) => structures(k, n),
+            Surface::Approx(approx) => {
+                structures(k, approx.fit());
+                match approx.description() {
+                    geom::SurfaceDescription::Offset { base, d: _ } => {
+                        k.word(0);
+                        structures(k, base);
+                    }
+                    geom::SurfaceDescription::Blend(blend) => {
+                        let geom::BlendDescription {
+                            form,
+                            supports,
+                            length: _,
+                            witness: _,
+                        } = &**blend;
+                        k.word(1);
+                        k.word(*form as u64);
+                        for geom::BlendSupport { surface, side } in supports {
+                            k.word(*side as u64);
+                            shape(k, surface);
+                        }
+                    }
+                }
+                let geom::ApproxWindow { u, v } = approx.window();
+                k.floats(&[u.0, u.1, v.0, v.1]);
+            }
+        }
+    }
+
     /// **The operands a reading of either kind reads**: the scalar's
     /// witness kind, the carrier, the surface and the locus. A carrier or
     /// a surface is its kind, what its kind holds that is no number, and
@@ -5337,23 +5377,7 @@ mod limb2_memo {
             }
         }
         k.scalars(&numbers(carrier));
-        k.word(surface.kind() as u64);
-        match surface {
-            Surface::Plane { .. }
-            | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
-            | Surface::Sphere { .. }
-            | Surface::Torus { .. } => {}
-            Surface::Spindle { sheet, .. } => k.word(sheet.side() as u64),
-            Surface::Nurbs(n) => structures(&mut k, n),
-            Surface::Approx(approx) => {
-                let geom::SurfaceDescription::Offset { base, d: _ } = approx.description();
-                let geom::ApproxWindow { u, v } = approx.window();
-                structures(&mut k, approx.fit());
-                structures(&mut k, base);
-                k.floats(&[u.0, u.1, v.0, v.1]);
-            }
-        }
+        shape(&mut k, surface);
         k.scalars(&numbers(surface));
         k.word(locus.key());
         k

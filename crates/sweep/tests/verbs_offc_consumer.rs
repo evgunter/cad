@@ -125,7 +125,9 @@ fn a_degraded_fit_on_a_face_goes_red_at_tier_three() {
     let Ok(Surface::Approx(live)) = body.face_surface(face) else {
         panic!("the wall carries an approximating surface")
     };
-    let geom::SurfaceDescription::Offset { base, .. } = live.description();
+    let geom::SurfaceDescription::Offset { base, .. } = live.description() else {
+        panic!("an offset describes this surface")
+    };
     let base = Arc::clone(base);
     let honest =
         geom_brep::approx_offset_surface_at(Arc::clone(&base), d, MINT_TARGET, band()).unwrap();
@@ -293,6 +295,7 @@ fn held(body: &Body<f64>, face: FaceKey) -> geom::OffsetCertificate {
     *body
         .surface_slot(record)
         .and_then(topo::SurfaceSlot::certificate)
+        .and_then(geom::FitCertificate::offset)
         .expect("an approximating face's slot holds a certificate")
 }
 
@@ -344,7 +347,7 @@ fn plant(
             fit,
             window,
         },
-        cert,
+        geom::FitCertificate::Offset(cert),
         geom_brep::run_classification(Tol::witness()).unwrap(),
     )
 }
@@ -385,8 +388,12 @@ fn an_approx_faced_body_moves_under_a_rigid_map() {
 
         let before = approx_face_surface(&body, face);
         let after = approx_face_surface(&moved, face);
-        let geom::SurfaceDescription::Offset { base: b0, d: d0 } = before.description();
-        let geom::SurfaceDescription::Offset { base: b1, d: d1 } = after.description();
+        let geom::SurfaceDescription::Offset { base: b0, d: d0 } = before.description() else {
+            panic!("an offset describes this surface")
+        };
+        let geom::SurfaceDescription::Offset { base: b1, d: d1 } = after.description() else {
+            panic!("an offset describes this surface")
+        };
         assert_eq!(d1, d0, "d = {d}: the offset distance is a rigid invariant");
         assert_eq!(
             after.window(),
@@ -505,7 +512,9 @@ fn the_mapped_face_is_a_certified_fit_of_the_mapped_description() {
         )
         .expect("the body moves");
         let after = approx_face_surface(&moved, face);
-        let geom::SurfaceDescription::Offset { base, .. } = after.description();
+        let geom::SurfaceDescription::Offset { base, .. } = after.description() else {
+            panic!("an offset describes this surface")
+        };
         let fresh = geom_brep::approx_offset_surface_at(Arc::clone(base), d, MINT_TARGET, band())
             .unwrap_or_else(|e| {
                 panic!(
@@ -561,7 +570,9 @@ fn a_degraded_fit_is_moved_and_refused_at_rest() {
     let d = 0.05;
     let (mut body, face) = box_with_approx_cap(d, MINT_TARGET);
     let good = approx_face_surface(&body, face);
-    let geom::SurfaceDescription::Offset { base, .. } = good.description();
+    let geom::SurfaceDescription::Offset { base, .. } = good.description() else {
+        panic!("an offset describes this surface")
+    };
     let base = Arc::clone(base);
     let fit = good.fit();
     let mut control = fit.control().to_vec();
