@@ -219,7 +219,7 @@ fn display_messages_and_error_objects() {
         .with_predicate(Asked::SideOfPlane.erased());
     assert_eq!(named.predicate, Some(Asked::SideOfPlane.erased()));
     assert_eq!(named.to_string(), msg);
-    assert!(format!("{named:?}").contains("side_of_plane"));
+    assert!(format!("{named:?}").contains(Asked::SideOfPlane.key()));
     // The invalid-margin message is the poison one.
     let nan = f64::NAN
         .sign_within(b)

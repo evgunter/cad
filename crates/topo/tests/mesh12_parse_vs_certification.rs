@@ -136,8 +136,16 @@ fn parse_disp<V: core::fmt::Debug>(r: &Result<V, PropsError>) -> Disp {
         {
             Disp::Escalate
         }
-        Err(PropsError::SpanUncertified { what }) if *what == NAME => Disp::Refuse,
-        Err(PropsError::SphereLoop { what }) if *what == ARC_NAME => Disp::Refuse,
+        Err(PropsError::SpanUncertified { what })
+            if *what == geom_brep::MeridianRead::SpanWinding.key() =>
+        {
+            Disp::Refuse
+        }
+        Err(PropsError::SphereLoop { what })
+            if *what == geom_brep::SphereFaceRead::ArcSpanWinding.key() =>
+        {
+            Disp::Refuse
+        }
         Err(e) => Disp::Other(format!("{e:?}")),
     }
 }

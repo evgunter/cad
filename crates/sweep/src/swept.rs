@@ -3136,7 +3136,7 @@ pub(crate) mod undecided_fixtures {
     /// The three readings an escalation of `name` can carry against
     /// `(1e-9, 1e-8)`: a value in the band, a straddle of the band, and
     /// a margin nobody could read.
-    pub(crate) fn readings(name: &'static str) -> [Indeterminate; 3] {
+    pub(crate) fn readings(name: geom_core::Predicate) -> [Indeterminate; 3] {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let value = Indeterminate {
             margin: MarginDiag::value(5e-9),
@@ -3145,7 +3145,7 @@ pub(crate) mod undecided_fixtures {
             terminal_sliver: false,
         };
         let straddle = geom_core::k_stats::straddle(
-            name,
+            geom_core::Handed(name),
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
