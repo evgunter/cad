@@ -490,3 +490,205 @@ fn four_takers_of_one_gather_hold_the_serial_walks_records() {
     met.dedup();
     assert_eq!(met, [serial.clone()], "serial {serial:?}");
 }
+
+/// A body that keeps pieces, and four readers of it, by how it is made.
+fn read_by_four(what: &str) -> (ProfileDoc, Vec<RecipeNodeId>) {
+    let doc = ProfileDoc::empty_derived("rev-doors", Tol::witness());
+    let (doc, a) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
+    let (doc, b) = block(doc, (3.0, 4.0), (0.0, 1.0), 1.0);
+    let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 0.0]);
+    let (doc, tool) = block(doc, (0.21, 3.73), (0.27, 0.71), 3.0);
+    let (doc, tool) = fixture::slid(doc, a, tool, [0.0, 0.0, -1.0]);
+    let all = |of: &[RecipeNodeId]| Bodies::spelled(of.iter().map(|&n| n.into()).collect());
+    let (mut doc, door) = fixture::insert(
+        doc,
+        Node::Assemble {
+            members: all(&[a, b]),
+        },
+    );
+    let mut ats = vec![door; 4];
+    match what {
+        "gather" => {}
+        "cut" | "meet" => {
+            let node = if what == "cut" {
+                Node::Subtract {
+                    from: door.into(),
+                    tool: tool.into(),
+                }
+            } else {
+                Node::Intersect {
+                    members: all(&[door, tool]),
+                }
+            };
+            let (d, made) = fixture::insert(doc, node);
+            doc = d;
+            ats = vec![made; 4];
+        }
+        "copies" => {
+            for at in &mut ats {
+                (doc, *at) = fixture::slid(doc, a, door, [0.0, 0.0, 0.0]);
+            }
+        }
+        _ => unreachable!(),
+    }
+    let mut readers = Vec::new();
+    for at in ats {
+        let (d, reader) = fixture::insert(
+            doc,
+            Node::Union {
+                members: all(&[at]),
+            },
+        );
+        doc = d;
+        readers.push(reader);
+    }
+    (doc, readers)
+}
+
+/// Prints, for each way to keep pieces and at `f64` and `Interval`, which
+/// of the things a run says of a node differ from the serial walk's.
+#[test]
+fn what_a_first_reader_is_left_with() {
+    macro_rules! ran { ($t:ty, $what:expr) => {{
+        let what: &str = $what;
+        let tol = Tol::witness();
+        let (doc, readers) = read_by_four(what);
+        let of = |o: &EvalOptions, n| {
+            on_pool(n, || {
+                editor_core::evaluate::<$t>(&doc, None, &CancelToken::new(), o, tol)
+            })
+            .unwrap()
+        };
+        let clean = |s: String| s.replace("run: true", "run: false");
+        let says = |ev: &Evaluation<$t>| {
+            ev.stands()
+                .map(|(id, s)| {
+                    let v = s.unwrap().value().unwrap();
+                    (
+                        id,
+                        [
+                            ("verdicts", format!("{:?}", v.verdicts)),
+                            ("escalations", format!("{:?}", v.escalations)),
+                            ("marks", format!("{:?}", v.marks)),
+                            ("coincidences", format!("{:?}", v.coincidences)),
+                            ("keys", format!("{:?} {:?}", v.content_key, v.naming_key)),
+                            ("payload", clean(format!("{:?}", v.payload))),
+                            ("carry", clean(format!("{:?}", v.carry))),
+                            ("sym", format!("{:?}", v.sym)),
+                            ("witness", format!("{:?}", v.witness)),
+                        ],
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let count = |ev: &Evaluation<$t>| {
+            readers
+                .iter()
+                .map(|&r| ev.value(r).unwrap().verdicts.len())
+                .collect::<Vec<_>>()
+        };
+        let first = of(&EvalOptions::default(), 1);
+        let serial = says(&first);
+        let mut counts = std::collections::BTreeMap::new();
+        let mut differ = std::collections::BTreeSet::new();
+        // The leaked decisions, by role and question; whether the ε audit's
+        // summary and a name's diagnosis would tell the two runs apart.
+        let mut leaked = std::collections::BTreeMap::new();
+        let (mut audit, mut branch) = (0, 0);
+        let tally = |ev: &Evaluation<$t>| {
+            let mut all = std::collections::BTreeMap::new();
+            for &r in &readers {
+                for v in ev.value(r).unwrap().verdicts.iter() {
+                    *all.entry(format!("{:?} {:?}", v.role, v.predicate)).or_insert(0i64) += 1;
+                }
+            }
+            all
+        };
+
+        for k in 0..20 {
+            let ev = if k < 10 {
+                of(&drawn(k), 1)
+            } else {
+                of(&parallel(), 4)
+            };
+            *counts.entry(count(&ev)).or_insert(0) += 1;
+            let (was, now) = (tally(&first), tally(&ev));
+            for (q, n) in &now {
+                let more = n - was.get(q).copied().unwrap_or(0);
+                if more != 0 {
+                    leaked.insert(q.clone(), more);
+                }
+            }
+            use editor_core::resolve as r;
+            audit += usize::from(!r::diff_summaries(&r::verdict_summary(&first), &r::verdict_summary(&ev)).is_empty());
+            branch += usize::from(!readers.iter().all(|&at| r::compare_at(&first, &ev, at).records.unwrap().branch == r::FirstTurn::Agree));
+
+            for ((id, was), (_, now)) in serial.iter().zip(&says(&ev)) {
+                for (was, now) in was.iter().zip(now) {
+                    if was != now {
+                        differ.insert((was.0, readers.contains(id)));
+                    }
+                }
+            }
+        }
+        println!(
+            "DOOR {what} {}: serial {:?}, met {counts:?}, differ (field, at a reader) {differ:?}",
+            std::any::type_name::<$t>(),
+            count(&first)
+        );
+        println!("   leaked {leaked:?}; of 20 runs the audit summary differs in {audit}, a branch in {branch}");
+    }}; }
+    for what in ["gather", "cut", "meet", "copies"] {
+        ran!(f64, what);
+        ran!(geom_core::Interval, what);
+    }
+}
+
+/// Prints. One reader reads the gather and nothing else, the other the
+/// gather and the end of a chain that is deeper: by levels the first is
+/// always first.
+#[test]
+fn a_reader_a_level_deeper_can_be_first() {
+    let tol = Tol::witness();
+    let (doc, _) = read_by_four("gather");
+    let ids = doc.ids();
+    let door = ids
+        .iter()
+        .copied()
+        .find(|&n| matches!(doc.node(n), Some(Node::Assemble { .. })))
+        .unwrap();
+    let a = ids
+        .iter()
+        .copied()
+        .find(|&n| matches!(doc.node(n), Some(Node::Extrude { .. })))
+        .unwrap();
+    let (mut doc, far) = block(doc, (8.0, 9.0), (0.0, 1.0), 1.0);
+    let mut end = far;
+    for _ in 0..4 {
+        (doc, end) = fixture::slid(doc, a, end, [0.0, 0.0, 0.0]);
+    }
+    let (doc, deep) = fixture::insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![door.into(), end.into()]),
+        },
+    );
+    let mut met = std::collections::BTreeMap::new();
+    for k in 0..60 {
+        let o = if k == 0 {
+            EvalOptions::default()
+        } else {
+            drawn(k)
+        };
+        let ev = on_pool(1, || {
+            editor_core::evaluate::<f64>(&doc, None, &CancelToken::new(), &o, tol)
+        })
+        .unwrap();
+        let n = ev.value(deep).unwrap().verdicts.len();
+        if k == 0 {
+            println!("DEEP serial {n}");
+        }
+        *met.entry(n).or_insert(0) += 1;
+    }
+    println!("DEEP met {met:?}");
+}
