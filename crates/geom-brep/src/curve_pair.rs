@@ -522,7 +522,7 @@ pub fn meet<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     match method(a.carrier().kind(), b.carrier().kind()) {
-        Method::Closed(arm) => closed(arm, (a, b), Coplanarity::Read, band),
+        Method::Closed(arm) => closed(arm, (a, b), Coplanarity::Read, &[], band),
         Method::Walk => walk::meet(a, b, band),
     }
 }
@@ -541,14 +541,25 @@ pub fn meet<T: geom::StoresFoot>(
 /// Where the pair's one plane is `Given` ([`plane`]), each root is settled
 /// by its place on each span ([`Found::read_placed`]). An end and a run's
 /// witness are roots of nothing, and are read as points either way.
+///
+/// **An end of each that is one vertex, in `vertices`, is a meeting with no
+/// reading** ([`InOnePlane::sharing`]), found before the rest: neither end
+/// is measured, against the other or against the other's span.
 fn closed<T: geom::StoresFoot>(
     arm: Arm,
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     planes: Coplanarity,
+    vertices: &[(SpanEnd, SpanEnd)],
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
-    for c in pose::end_candidates(a, b, band) {
+    for &(on_a, on_b) in vertices {
+        let at = (a.end(on_a).1, Hit::End(on_a), Hit::End(on_b));
+        found
+            .points
+            .push(tangent::meeting((a, b), Root::Own, at, band));
+    }
+    for c in pose::end_candidates(a, b, vertices, band) {
         found.read(a, b, c, band);
     }
     let known: Vec<_> = found.points.iter().map(|m| candidate(a, b, m)).collect();

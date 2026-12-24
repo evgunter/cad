@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [the-seg-differential-agrees-with-the-plane-instance, two-ends-that-are-one-vertex-are-read-against-each-other, a-found-joint-of-two-lines-certainly-not-parallel-is-solved-again, two-halves-of-one-boxed-circle-refuse-as-one-curve, a-meeting-does-not-say-how-far-its-stretch-runs]
+blocked_on: [the-seg-differential-agrees-with-the-plane-instance, two-halves-of-one-boxed-circle-refuse-as-one-curve, a-meeting-does-not-say-how-far-its-stretch-runs]
 ---
 
 

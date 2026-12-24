@@ -850,7 +850,7 @@ use geom_core::k_stats::{Pick, choose, decide, straddle};
 use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Vec3};
 
-use super::span::Span;
+use super::span::{Span, SpanEnd};
 use super::{Arm, MeetFault, Method, TouchArc};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
@@ -1254,14 +1254,18 @@ fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
 
 /// **Each span's ends, read against the other** (module docs, "The
 /// spans' ends"): each end's point on its own carrier, with its foot on
-/// the other's.
+/// the other's. An end that `vertices` names, one of each span at one
+/// vertex, is a meeting already and is not offered.
 pub(super) fn end_candidates<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
+    vertices: &[(SpanEnd, SpanEnd)],
     band: Band,
 ) -> Vec<Candidate<T>> {
     let mut out = Vec::with_capacity(4);
-    for (ta, point) in a.ends() {
+    let which = [SpanEnd::Start, SpanEnd::Stop];
+    let own = which.into_iter().zip(a.ends());
+    for (_, (ta, point)) in own.filter(|(end, _)| vertices.iter().all(|v| v.0 != *end)) {
         out.push(Candidate {
             point,
             ta,
@@ -1270,7 +1274,8 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
             root: Root::Own,
         });
     }
-    for (tb, point) in b.ends() {
+    let own = which.into_iter().zip(b.ends());
+    for (_, (tb, point)) in own.filter(|(end, _)| vertices.iter().all(|v| v.1 != *end)) {
         out.push(Candidate {
             point,
             ta: foot(a, point, band),

@@ -448,9 +448,10 @@ pub type ContactsAsRead<T> = Vec<(Point2<T>, ContactAsRead)>;
 pub struct PairAsRead<T: Real> {
     /// The two segments.
     pub pair: [SegmentAsRead<T>; 2],
-    /// Whether they are neighbours in one loop, so that a vertex is an end
-    /// of both.
-    pub neighbours: bool,
+    /// The ends that are one vertex, as neighbours in one loop share: each
+    /// an end of the first and an end of the second, 0 its start and 1 its
+    /// end.
+    pub vertices: Vec<[usize; 2]>,
     /// Its contacts, `None` for an overlap of positive length, or the
     /// predicate that it escalated on.
     pub read: Result<Option<ContactsAsRead<T>>, Option<geom_core::Predicate>>,
@@ -481,10 +482,15 @@ impl<T: geom_core::Decide> PairAsRead<T> {
     pub(crate) fn of(
         s1: &seg::Seg<T>,
         s2: &seg::Seg<T>,
-        neighbours: bool,
-        shared: Option<seg::SharedEnds>,
+        ends: &[seg::SharedEnds],
         band: Band,
     ) -> Option<Self> {
+        // As `validate::judge_pair` hands them: a two-vertex loop's pair,
+        // which shares both, is read with none.
+        let shared = match ends {
+            [one] => Some(*one),
+            _ => None,
+        };
         let kind = |kind| match kind {
             seg::CKind::Touch => ContactAsRead::Touch,
             seg::CKind::SharedVertex => ContactAsRead::SharedVertex,
@@ -500,7 +506,13 @@ impl<T: geom_core::Decide> PairAsRead<T> {
         };
         Some(Self {
             pair: [SegmentAsRead::of(s1)?, SegmentAsRead::of(s2)?],
-            neighbours,
+            vertices: ends
+                .iter()
+                .map(|ends| match ends {
+                    seg::SharedEnds::EndToStart => [1, 0],
+                    seg::SharedEnds::StartToEnd => [0, 1],
+                })
+                .collect(),
             read,
         })
     }
@@ -555,14 +567,10 @@ pub fn pairs_and_rays_as_read<T: geom_core::Decide>(
         for (si, s1) in first.iter().enumerate() {
             for (sj, s2) in first.iter().enumerate().skip(si + 1) {
                 let ends = crate::validate::shared_ends(first.len(), si, sj);
-                let shared = match ends {
-                    [e] => Some(*e),
-                    _ => None,
-                };
-                pairs.extend(PairAsRead::of(s1, s2, !ends.is_empty(), shared, band));
+                pairs.extend(PairAsRead::of(s1, s2, ends, band));
             }
             for s2 in loops.iter().skip(li + 1).flatten() {
-                pairs.extend(PairAsRead::of(s1, s2, false, None, band));
+                pairs.extend(PairAsRead::of(s1, s2, &[], band));
             }
         }
         let Some(origin) = first.first().map(|s| s.a) else {
