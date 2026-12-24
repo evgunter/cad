@@ -248,46 +248,47 @@ fn each_kind_of_answer_at_a_known_point() {
 }
 
 /// **A cut's questions of the plate read the faces about the new hole**,
-/// however many holes stand far from it: as many faces in a plate of 5
-/// holes as in one of 40.
+/// however many holes stand far from it and off its rays: as many faces in
+/// a plate of one row of 10 as in one of four. A row the first ray runs
+/// along is read whole.
 #[test]
 fn a_cut_reads_no_far_hole_to_place_its_sides() {
-    let cut = |nx: u32| {
-        let plate = at_rest(&plate_less::<f64>(nx, 1, Some((0, 0))), tol());
+    let cut = |ny: u32| {
+        let plate = at_rest(&plate_less::<f64>(10, ny, Some((0, 0))), tol());
         let drill = extruded(sketch_at(-0.1), vec![disc(0.0, 0.0)], 0.5, tol());
         let drill = at_rest(&drill, tol());
         let (faces, out) = point_reads_during(|| subtract(&plate, &drill, tol()));
         let BooleanResult::Body(out) = out.expect("the hole cuts") else {
             panic!("the plate is left");
         };
-        assert_eq!(out.body.faces().count(), 6 + 2 * nx as usize);
+        assert_eq!(out.body.faces().count(), 6 + 20 * ny as usize);
         faces
     };
-    let (few, many) = (cut(6), cut(41));
+    let (few, many) = (cut(1), cut(4));
     assert!(few > 0, "the questions ask the plate's boxes");
-    assert_eq!(few, many, "faces read, at 5 holes and at 40");
+    assert_eq!(few, many, "faces read, at one row and at four");
 }
 
 /// **One question reads no far hole**, inside the plate, on its top beside
-/// a hole's rim, and outside it: as many faces and rings at 10 holes as
-/// at 40.
+/// a hole's rim, and outside it: as many faces and rings with one row of
+/// holes as with four.
 #[test]
 fn a_question_reads_no_far_hole() {
-    let asked = |nx: u32| {
-        let plate = at_rest(&plate::<f64>(nx, 1), tol());
+    let asked = |ny: u32| {
+        let plate = at_rest(&plate::<f64>(10, ny), tol());
         [[0.5, 0.4, 0.15], [0.25, 0.0, 0.3], [0.0, 0.0, 0.1]].map(|p| {
             let ask = || point_in_solid_near(&plate, &[Point3::from_array(p)], band(), tol());
             let (read, mut side) = point_reads_during(ask);
             (read, side.pop().unwrap())
         })
     };
-    let (few, many) = (asked(10), asked(40));
+    let (few, many) = (asked(1), asked(4));
     assert_eq!(
         few.each_ref().map(|(_, side)| side.clone()),
         [Ok(C::In), Ok(C::OnBoundary), Ok(C::Out)]
     );
     assert!(few.iter().all(|&(read, _)| read > 0), "each reads: {few:?}");
-    assert_eq!(few, many, "at 10 holes and at 40");
+    assert_eq!(few, many, "with one row and with four");
 }
 
 /// **A face the ray test cannot read refuses only near it**: a ball and a
