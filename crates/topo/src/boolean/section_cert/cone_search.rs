@@ -54,6 +54,7 @@ test_utils::gated_to![
 
 use super::search_kit::{band, find, label, matched, near_cells, offset, unit_vec};
 use super::*;
+use crate::boolean::section_cert::SectionCertRead;
 use core::f64::consts::{PI, TAU};
 use geom::Surface;
 use geom_core::{Point3, Vec3};
@@ -520,7 +521,7 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
         return match &sec {
             Section::Tangent(_) if !matches!(pose.partner, Surface::Plane { .. }) => Vec::new(),
             // Coaxial apexes in the band: R-tan as a touch at the apex.
-            Section::Touch(t) if t.name == "section_cone_coaxial_apexes" => Vec::new(),
+            Section::Touch(t) if t.name == SectionCertRead::ConeApexes.erased() => Vec::new(),
             _ if parabola => Vec::new(),
             other => vec![format!("margin {m} in the band, answered {other:?}")],
         };
@@ -533,7 +534,9 @@ fn check(k: &Frame, pose: &Pose) -> Vec<String> {
         Section::Tangent(_) if value_read && m < super::cone_pair_search::must_answer(k.scale) => {
             return Vec::new();
         }
-        Section::Touch(t) if t.name == "section_cone_coaxial_apexes" && m < 4.0 * b.escalate() => {
+        Section::Touch(t)
+            if t.name == SectionCertRead::ConeApexes.erased() && m < 4.0 * b.escalate() =>
+        {
             return Vec::new();
         }
         other => return vec![format!("margin {m}: not classified: {other:?}")],

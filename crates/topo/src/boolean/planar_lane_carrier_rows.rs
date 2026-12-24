@@ -331,7 +331,7 @@ fn an_arc_touching_a_plane_inside_the_face_escalates() {
     match sweep_a(&a, &b) {
         Err(BooleanError::Escalated { diag, .. }) => assert_eq!(
             diag.predicate,
-            Some("spline_composite_past_the_band"),
+            Some(geom_brep::CompositeRead::PastTheBand.erased()),
             "the composite's reading escalates"
         ),
         other => panic!("the arc touches the face: {other:?}"),

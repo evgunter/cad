@@ -1,11 +1,10 @@
 //! Rows for the split's whole-face parallelism door
 //! ([`super::parallel_face`]).
 
+use crate::splitting::parallel_face::SplitFaceRead;
 use geom_core::{Band, Point3, Tol, Vec3};
 
-use super::parallel_face::{
-    COPLANAR_STRADDLE, FaceAlignment, FaceUnreached, SectorReach, face_alignment,
-};
+use super::parallel_face::{FaceAlignment, FaceUnreached, SectorReach, face_alignment};
 use super::rules::{Graze, WallReading, apply_rule_a};
 use super::{PlaneSide, SplitPlane};
 use crate::body::Body;
@@ -153,7 +152,7 @@ fn a_tilt_within_the_band_at_one_reach_and_past_it_at_the_other_refuses() {
     );
     let between = read(0.2 * eps);
     assert!(
-        matches!(&between, Err(diag) if diag.predicate == Some(COPLANAR_STRADDLE)),
+        matches!(&between, Err(diag) if diag.predicate == Some(SplitFaceRead::CoplanarStraddle.erased())),
         "0.4ε at the reach from below and 20ε at the reach from above straddle the band: \
          {between:?}"
     );

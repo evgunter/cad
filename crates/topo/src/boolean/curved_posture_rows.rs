@@ -182,7 +182,7 @@ fn a_covered_cone_reads_its_pose() {
 /// plane touching the generator `x = z` of the cone of half-angle `π/4`
 /// from outside at `(1, 0, 1)`. Its form has a second harmonic, so the
 /// pose hands it to the ladder, whose walk reads its side in band at the
-/// touch (`conic_quadric_sub_side`); under the cover, which rules out a
+/// touch (`geom_brep::ConicQuadricRead::SubSide`); under the cover, which rules out a
 /// crossing, that is a touch, read by the covered rung's ends and interior.
 /// Mutant: a method's sign in band read as the coincidence's refusal, red.
 #[test]
@@ -240,7 +240,7 @@ fn a_methods_unsettled_tangency_is_the_zero_posture_and_its_meter_the_frontier()
     ));
     assert!(matches!(
         refused(method(MeetFault::Unsettled(Unsettled::Meter {
-            row: "a row"
+            row: geom_core::test_support::StandIn::Reading.erased()
         }))),
         CoveredPosture::Frontier
     ));
@@ -254,17 +254,19 @@ fn a_pose_rung_in_its_zero_band_is_the_zero_posture() {
     use geom_brep::curve_face::{CrossWhy, PoseRefusal, PoseRung};
     let b = band();
     let zero = geom_core::k_stats::decide_nonzero(
-        "test_curve_posture_zero",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of(0.0_f64),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
     let gap = geom_core::k_stats::decide_nonzero(
-        "test_curve_posture_gap",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of((b.zero() + b.escalate()) / 2.0),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a reading in the gap is undecided"));
     let rung = |diag| {
@@ -546,10 +548,11 @@ fn a_refused_window_is_read_alike_by_both_maps() {
     use geom_brep::curve_pair::MeetFault;
     let b = band();
     let zero = geom_core::k_stats::decide_nonzero(
-        "test_curve_posture_zero",
+        geom_core::test_support::StandIn::Reading,
         geom_core::Margin::of(0.0_f64),
         b,
     )
+    .map_err(geom_core::Escalation::erased)
     .err()
     .unwrap_or_else(|| panic!("a zero reading is rejected"));
     let cone = geom::Surface::Cone {
