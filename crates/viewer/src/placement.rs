@@ -1487,10 +1487,9 @@ impl Shape {
         let adjective = self.carrier.map(|carrier| match carrier {
             pose::Carrier::Surface(kind) => match kind {
                 S::Plane => "flat",
-                S::Cylinder => "cylindrical",
+                S::Cylinder | S::EllipticCylinder => "cylindrical",
                 S::Cone => "conical",
                 S::Sphere => "spherical",
-                S::EllipticCylinder => "elliptic cylindrical",
                 S::Spheroid => "spheroidal",
                 S::Torus | S::Spindle => "ring-shaped",
                 S::Nurbs | S::Approx => "freeform",
@@ -6800,12 +6799,11 @@ mod side_tests {
                 None if shape == EDGE => ("edge", "edges"),
                 None => ("vertex", "vertices"),
                 Some(Surface(S::Plane)) => ("flat face", "flat faces"),
-                Some(Surface(S::Cylinder)) => ("cylindrical face", "cylindrical faces"),
+                Some(Surface(S::Cylinder | S::EllipticCylinder)) => {
+                    ("cylindrical face", "cylindrical faces")
+                }
                 Some(Surface(S::Cone)) => ("conical face", "conical faces"),
                 Some(Surface(S::Sphere)) => ("spherical face", "spherical faces"),
-                Some(Surface(S::EllipticCylinder)) => {
-                    ("elliptic cylindrical face", "elliptic cylindrical faces")
-                }
                 Some(Surface(S::Spheroid)) => ("spheroidal face", "spheroidal faces"),
                 Some(Surface(S::Torus | S::Spindle)) => ("ring-shaped face", "ring-shaped faces"),
                 Some(Surface(S::Nurbs | S::Approx)) => ("freeform face", "freeform faces"),
