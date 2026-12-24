@@ -361,14 +361,13 @@ fn the_vessel_opens_its_mouth_into_one_rim() {
     assert_eq!(rims, 1, "one chart, one rim");
 }
 
-/// **A pole-touching cap opens from a document into a seamed band.**
-/// The revolve wears the cap as one face whose seam ends at the pole,
-/// and the document names it; the kernel keeps it as the band, its seam
-/// cut short at the cavity's corner, and the name table names it through
-/// the record's `rim`, with no face left unnamed. Tier 3 holds on the
-/// evaluated body.
+/// **A pole-touching cap opens from a document into one flat band.** The
+/// revolve wears the cap as one face whose seam ends at the pole, and the
+/// document names it. The wall under it stands upright, so it ends in a
+/// flat ring, named for the cap by the record's `rim`, with no face left
+/// unnamed. Tier 3 holds on the evaluated body.
 #[test]
-fn the_capped_vessel_opens_its_cap_into_a_seamed_band() {
+fn the_capped_vessel_opens_its_cap_into_a_flat_band() {
     let (doc, shell, pot) = vessel::capped_document();
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
@@ -395,8 +394,8 @@ fn the_capped_vessel_opens_its_cap_into_a_seamed_band() {
         panic!("the band's name resolves to a face, got {named:?}")
     };
     assert!(
-        matches!(body.face_surface(band), Ok(geom::Surface::Sphere { .. })),
-        "the band is the cap's sphere face, got {:?}",
+        matches!(body.face_surface(band), Ok(geom::Surface::Plane { .. })),
+        "the band is the wall's flat end, got {:?}",
         body.face_surface(band)
     );
     for (face, _) in body.faces() {

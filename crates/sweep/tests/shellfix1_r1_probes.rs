@@ -370,12 +370,12 @@ fn p4_annular_split_holds_on_fresh_radii() {
 }
 
 // ---------------------------------------------------------------------
-// P5 — TWO holes in the designated face: the stated single-hole
-// limitation must refuse typed, never guess a pairing.
+// P5 — TWO holes in the designated face: one rim, whose outline and two
+// holes each end square.
 // ---------------------------------------------------------------------
 
 #[test]
-fn p5_two_holed_designation_refuses_typed() {
+fn p5_two_holed_designation_opens() {
     let (w, d, h, t) = (1.2, 0.9, 0.3, 0.04);
     let s = 0.1; // hole half-side
     let outer = polygon(&[(0.0, 0.0), (w, 0.0), (w, d), (0.0, d)]);
@@ -395,31 +395,18 @@ fn p5_two_holed_designation_refuses_typed() {
         2,
         "carrying two holes"
     );
-    match topo::shell_open(
+    let topo::Shelled { body: tray, .. } = topo::shell_open(
         &finished("the operand", body.clone(), Tol::witness()),
         t,
         &top,
         Tol::witness(),
         geom_core::WorkAllowance::ONE,
-    ) {
-        Err(ShellError::OpenFaceRimNotExpressible { what, .. }) => {
-            println!("[p5] refused: {what}");
-            assert!(
-                what.contains("single"),
-                "[p5] the refusal must name the single-hole scope, got: {what}"
-            );
-        }
-        Err(e) => panic!(
-            "[p5] expected OpenFaceRimNotExpressible, got {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        ),
-        Ok(topo::Shelled { body: cup, .. }) => {
-            // If it builds, it must at least be coherent — but the PR
-            // says this door refuses, so a build is a finding either way.
-            assert_coherent("p5 two-holed cup", &cup, None);
-            panic!("[p5] the PR says a two-holed designation refuses; it built");
-        }
-    }
+    )
+    .unwrap_or_else(|e| panic!("[p5] {}", e.render(geom_brep::recourse::Reading::Build)));
+    let plate =
+        |inset: f64| (w - 2.0 * inset) * (d - 2.0 * inset) - 2.0 * (2.0 * (s + inset)).powi(2);
+    let want = plate(0.0) * h - plate(t) * (h - t);
+    assert_coherent("p5 two-holed tray", &tray, Some(want));
 }
 
 // ---------------------------------------------------------------------

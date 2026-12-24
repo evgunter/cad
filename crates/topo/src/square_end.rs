@@ -360,31 +360,33 @@ impl<T: Decide> SweptCylinder<T> {
 
 /// **Where a cylinder or a cone leans farthest toward `up`** along its cut
 /// by the plane through `on` square to `up`: the point of the cut whose
-/// outward normal is nearest `up`. `None` for any other surface.
-pub(crate) fn steepest<T: Real>(
+/// outward normal is nearest `up`. `None` for any other surface, and where
+/// it leans alike all along the cut or the cut runs along it.
+pub(crate) fn steepest<T: Decide>(
     (surface, sense): (&Surface<T>, FaceSense),
     on: Point3<T>,
     up: Vec3<T>,
 ) -> Option<Point3<T>> {
     let level = |frame: &Frame<T>| {
         let axis = frame.axis();
-        let toward = (up - axis * up.dot(axis)).normalize();
-        (axis, sense.signed(toward))
+        let (toward, level) = (up - axis * up.dot(axis)).direction_and_length();
+        geom_core::structure_nonzero(level).then(|| (axis, sense.signed(toward)))
     };
     let (from, along) = match surface {
         Surface::Cylinder { frame, radius } => {
-            let (axis, n) = level(frame);
+            let (axis, n) = level(frame)?;
             (frame.origin() + n * radius.get(), axis)
         }
         Surface::Cone { frame, half_angle } => {
-            let (axis, n) = level(frame);
+            let (axis, n) = level(frame)?;
             let nappe = axis * (on - frame.origin()).dot(axis);
             let (sin, cos) = half_angle.get().sin_cos();
             (frame.origin(), nappe.normalize() * cos + n * sin)
         }
         _ => return None,
     };
-    Some(from + along * ((on - from).dot(up) / along.dot(up)))
+    let climbs = along.dot(up);
+    geom_core::structure_nonzero(climbs).then(|| from + along * ((on - from).dot(up) / climbs))
 }
 
 /// The knots over `(from, to)` of `spans` equal pieces of one degree, each

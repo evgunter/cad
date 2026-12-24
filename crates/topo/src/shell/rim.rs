@@ -56,12 +56,12 @@ struct Rim<T: Real> {
 
 /// Where the walls beside one corner of the rim end.
 enum Corner<T: Real> {
-    /// Both ends reach the cavity at one place, on the cavity's edge
-    /// `along` where the walls are two. `parts` where the ends are two
-    /// faces.
+    /// Both ends reach the cavity at one place, on the cavity's edges
+    /// `along`, one between each two walls that meet there. `parts` where
+    /// the ends are two faces.
     One {
         at: Point3<T>,
-        along: Option<EdgeKey>,
+        along: Vec<EdgeKey>,
         parts: bool,
     },
     /// The end before the corner stands at `before` and the one after it at
@@ -470,32 +470,69 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     };
     let (reached, out_before) = of_span(before, forward(arriving));
     let (starts, out_after) = of_span(after, !forward(leaving));
-    let [edge] = kept[..] else {
-        if kept.is_empty() {
-            return Ok(Corner::One {
-                at: reached,
-                along: None,
-                parts,
-            });
-        }
-        return Err(cannot(
-            site.named,
-            "three walls or more meet at a corner of its boundary",
-        ));
-    };
-    let along = site.edges[edge_of(body, edge)];
-    let curve = body
-        .proven_edge(along)
-        .certified()
-        .unwrap_or_else(|| unreachable!("{along:?} bounds two inner walls"));
-    let (carrier, span) = (curve.carrier(), curve.params());
     let twin = site.vertices[start(body, leaving)];
-    let first = proven(&body.edges, along, EntityId::Edge).he_plus;
-    let here = if start(body, first) == twin {
-        span.0
-    } else {
-        span.1
+    // The cavity's edge under one of them, and its parameter at the corner.
+    let under = |he: HeKey| {
+        let along = site.edges[edge_of(body, he)];
+        let curve = body
+            .proven_edge(along)
+            .certified()
+            .unwrap_or_else(|| unreachable!("{along:?} bounds two inner walls"));
+        let first = proven(&body.edges, along, EntityId::Edge).he_plus;
+        let (t0, t1) = curve.params();
+        let starts = start(body, first) == twin;
+        (along, curve, if starts { t0 } else { t1 }, starts)
     };
+    let (Some(&by_after), Some(&by_before)) = (kept.first(), kept.last()) else {
+        return Ok(Corner::One {
+            at: reached,
+            along: Vec::new(),
+            parts,
+        });
+    };
+    // Each end faces out of its own wall, and that wall's edge with the next
+    // leaves the opening into it, unless the wall turns round the corner.
+    for (out, edge) in [(out_before, by_before), (out_after, by_after)] {
+        let (_, curve, here, starts) = under(edge);
+        let runs = curve.carrier().deriv(here).normalize();
+        let leaves = if starts { runs } else { -runs };
+        if sign(ShellRead::WallRises, out.dot(leaves) * site.thickness, site)? == Sign::Positive {
+            return Err(Barred::WallRises.at(site.named));
+        }
+    }
+    // A corner that both walls' ends reach at one point needs no root: the
+    // point is on both inner walls, so on the edge between them. A wall
+    // between the two has no end, so it has to hold the point as well.
+    let met = sign(ShellRead::EndsMeet, (starts - reached).norm(), site)? == Sign::Zero;
+    let [edge] = kept[..] else {
+        let here = point(body, start(body, leaving));
+        let mut held = met;
+        for &he in &kept[1..] {
+            let wall = body.proven_face(body.face_of_linked(he));
+            let surface = wall.expect_described();
+            held = held && geom_brep::is_analytic(surface);
+            if held {
+                let normal = implicit_outward_normal(surface, wall.record().sense, here).vec();
+                let off = (here - normal * site.thickness - reached).norm();
+                held = sign(ShellRead::EndsMeet, off, site)? == Sign::Zero;
+            }
+        }
+        return if held {
+            Ok(Corner::One {
+                at: reached,
+                along: kept.iter().map(|&he| under(he).0).collect(),
+                parts,
+            })
+        } else {
+            Err(cannot(
+                site.named,
+                "three walls or more meet at a corner of its boundary and their ends stand apart \
+                 there",
+            ))
+        };
+    };
+    let (along, curve, here, _) = under(edge);
+    let (carrier, span) = (curve.carrier(), curve.params());
     let near = carrier.param_near(reached, here).unwrap_or(here);
     let root = |end: &SquareEnd<T>| {
         // A cylinder's patch is as good as a flat end here: its inner side is
@@ -524,26 +561,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
                 }
             })
     };
-    // Each end faces out of its own wall, and that wall's edge with the next
-    // leaves the opening into it, unless the wall turns round the corner.
-    let leaves = {
-        let runs = carrier.deriv(here).normalize();
-        if start(body, first) == twin {
-            runs
-        } else {
-            -runs
-        }
-    };
-    for out in [out_before, out_after] {
-        let ahead = out.dot(leaves) * site.thickness;
-        if sign(ShellRead::WallRises, ahead, site)? == Sign::Positive {
-            return Err(Barred::WallRises.at(site.named));
-        }
-    }
-    // A corner that both walls' ends reach at one point needs no root: the
-    // point is on both inner walls, so on the edge between them.
-    let apart = (starts - reached).norm();
-    let (p, q) = if sign(ShellRead::EndsMeet, apart, site)? == Sign::Zero {
+    let (p, q) = if met {
         (reached, starts)
     } else {
         (root(&before.end)?, root(&after.end)?)
@@ -556,7 +574,7 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     {
         return Ok(Corner::One {
             at: p,
-            along: Some(along),
+            along: vec![along],
             parts,
         });
     }
@@ -704,7 +722,7 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
             let source = start(body, component.hes[i]);
             let w = site.vertices[source];
             match component.corners[i] {
-                Corner::One { at, along, .. } => {
+                Corner::One { at, ref along, .. } => {
                     moves.push((w, at));
                     walls.extend(along);
                     places.push((w, w));
