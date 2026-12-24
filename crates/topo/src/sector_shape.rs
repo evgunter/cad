@@ -592,6 +592,12 @@ mod tests {
     /// this row while the ending table still reads `Negative`.
     #[test]
     fn a_straight_corner_offers_to_tighten_and_a_spike_does_not() {
+        // At the least ε the straight corner's offer is withheld (its
+        // ending says no tolerance decides it); the rung rows still run.
+        let tightens = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_straight_corner_offers_to_tighten_and_a_spike_does_not",
+        );
         // Arm just past the escalation band, so `sin θ` and `cos θ` at
         // 45° off either axis both land in band.
         let arm = 1.2 * band().escalate();
@@ -612,7 +618,7 @@ mod tests {
                 .to_string();
             assert_eq!(
                 text.contains("tighten the tolerance"),
-                offers,
+                offers && tightens,
                 "{theta_deg}°: {text}"
             );
         }
