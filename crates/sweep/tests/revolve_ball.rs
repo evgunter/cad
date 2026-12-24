@@ -33,11 +33,11 @@ fn half_disc() -> ProfileLoop<f64> {
 /// **A revolved sphere mints its radius under the convention's row**,
 /// through the door: the half-disc's arc is centred on the axis, its
 /// radius the sphere's, decided as a stated radius
-/// (`surface_radius_positive`) and under no other producer's row. The
+/// (`geom::RadiusMint::Convention`) and under no other producer's row. The
 /// arc's ends are on the axis, pinned, so no vertex mints a radius.
 ///
 /// Mutant: `classify_segment` minting the sphere under the vertex's row
-/// (`RadiusMint::RevolveVertex`) logs `axis_vertex_radius` Positive.
+/// (`RadiusMint::RevolveVertex`) logs `geom::RadiusMint::RevolveVertex` Positive.
 #[test]
 fn a_revolved_sphere_mints_its_radius_under_the_conventions_row() {
     let vp = validated(vec![half_disc()]);
@@ -54,13 +54,14 @@ fn a_revolved_sphere_mints_its_radius_under_the_conventions_row() {
         .verdicts
         .iter()
         .filter(|v| {
-            geom::rows::RADIUS_ROWS.contains(&v.predicate) && v.sign == geom_core::Sign::Positive
+            geom::RadiusMint::ALL.iter().any(|m| m.key() == v.predicate)
+                && v.sign == geom_core::Sign::Positive
         })
         .map(|v| v.predicate)
         .collect();
     assert_eq!(
         minted,
-        ["surface_radius_positive"],
+        [geom::RadiusMint::Convention.key()],
         "one radius is minted, the sphere's, as a stated one"
     );
 }

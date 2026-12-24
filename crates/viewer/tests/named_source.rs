@@ -1291,7 +1291,7 @@ fn a_source_links_its_variable_and_body_and_the_body_lists_its_placements() {
     let source = doc
         .copied_read(second)
         .expect("the placement reads a source");
-    let reads = relations(doc, &index, second, files).reads;
+    let reads = relations(doc, index, second, files).reads;
     let row = reads
         .iter()
         .find(|row| row.seat == Seat::Operand(OperandSlot::Source))
@@ -1331,7 +1331,7 @@ fn a_source_links_its_variable_and_body_and_the_body_lists_its_placements() {
         "the variable by its name"
     );
 
-    let read_by = relations(doc, &index, body, files).read_by;
+    let read_by = relations(doc, index, body, files).read_by;
     let placements: Vec<_> = read_by
         .iter()
         .filter(|row| row.seat == Seat::Operand(OperandSlot::Source))
@@ -1373,7 +1373,7 @@ fn a_read_of_a_deleted_node_says_so_in_words() {
     .expect("a delete refuses nothing")
     .doc;
     assert!(doc.node(body).is_some(), "the body stays, stranded");
-    let reads = relations(&doc, &doc.read_index(), body, session.part_files()).reads;
+    let reads = relations(&doc, doc.read_index(), body, session.part_files()).reads;
     let row = reads
         .iter()
         .find(|row| row.seat == Seat::Operand(OperandSlot::Profile))

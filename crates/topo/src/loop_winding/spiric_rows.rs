@@ -93,7 +93,7 @@ fn lifted(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> (Curve3<Interval>, (In
 /// the length bounds the polygon's.
 #[test]
 fn a_spiric_arcs_bulge_is_the_area_it_cuts_off_its_chord() {
-    use geom_core::Bounds;
+    use geom_core::test_support::RawEnds as _;
     for (name, carrier) in carriers() {
         for (t0, t1) in [(0.2, 0.9), (-1.0, 2.5), (2.0, 4.0), (-PI, PI), (0.0, TAU)] {
             for forward in [true, false] {

@@ -15,9 +15,8 @@
 
 use core::cell::Cell;
 
-use geom_core::{
-    Bounds, CertifiedBounds, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol,
-};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{CertifiedBounds, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, Tol};
 use sweep::Revolution;
 use sweep::test_support::revolved_about_y_at;
 use topo::test_support::{restate_geometry, seamless_drum, volume_role_reading};

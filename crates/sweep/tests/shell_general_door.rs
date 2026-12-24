@@ -303,11 +303,7 @@ fn tangent_charts_shell_onto_their_closed_forms() {
                 )
             });
             let props = topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(&shelled.body),
-                    Tol::witness(),
-                ),
+                &shelled.body,
                 Tol::witness(),
                 topo::test_support::pinned_resolution(Tol::witness()),
             )

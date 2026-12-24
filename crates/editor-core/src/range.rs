@@ -609,10 +609,10 @@ pub enum RangeRefusal {
         /// The slot asked for.
         slot: SlotId,
     },
-    /// The slot is STRUCTURAL (`Count`-typed): it selects between
-    /// shapes rather than measuring one, and a structural slot has no
-    /// interval to certify over.
-    StructuralSlot {
+    /// The slot holds a `Count`: a structural slot, or the bound of a
+    /// claim about a count ([`Doc::slot_dimension`]). A count steps
+    /// between whole numbers, and has no interval to certify over.
+    CountSlot {
         /// The node, spoken from the document asked about.
         node: SpokenNode,
         /// The slot.
@@ -681,12 +681,12 @@ impl crate::Say for RangeRefusal {
                     format_args!(" carries no {} slot", slot.label())
                 )
             }
-            Self::StructuralSlot { node, slot } => say!(
+            Self::CountSlot { node, slot } => say!(
                 f,
                 format_args!("the {} slot of ", slot.label()),
                 by.mention(node),
-                " is structural (Count) — a structural slot selects \
-                 between shapes and has no interval to certify over"
+                " holds a count, which steps between whole numbers and has \
+                 no interval to certify over"
             ),
             Self::SlotIsDefined { node, slot } => say!(
                 f,
@@ -841,9 +841,9 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
                 });
             };
             // Whether THIS node carries the slot is asked first: a slot
-            // id is a vocabulary-wide name, so `Count` is structural
+            // id is a vocabulary-wide name, so `Count` holds a count
             // whatever node it is aimed at, and "the count slot of node
-            // N is structural" about a node with no count slot states
+            // N holds a count" about a node with no count slot states
             // the vocabulary's fact where the caller asked about this
             // document's.
             let Some(var) = n.expr(*slot) else {
@@ -852,8 +852,8 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
                     slot: *slot,
                 });
             };
-            if slot.is_structural() {
-                return Err(RangeRefusal::StructuralSlot {
+            if doc.slot_dimension(*node, *slot).dimension() == Some(crate::Dimension::Count) {
+                return Err(RangeRefusal::CountSlot {
                     node: doc.spoken(*node),
                     slot: *slot,
                 });
@@ -1568,7 +1568,7 @@ mod tests {
                 node: node(7),
                 role: Role::Choice,
                 flip: VerdictFlip {
-                    predicate: "segment_gap",
+                    predicate: profile::Gate::SegmentGap.key(),
                     from: Sign::Negative,
                     to: Sign::Positive,
                 },

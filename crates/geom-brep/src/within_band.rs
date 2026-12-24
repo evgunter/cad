@@ -33,6 +33,7 @@ use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
 use geom_core::{
     Band, Bounds, CertifiedEnclosure, Decide, Indeterminate, Interval, Margin, MarginDiag, Real,
+    SpanLocate as _,
 };
 
 use crate::AnalyticRung3Refusal;
@@ -341,7 +342,7 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
             at.dot(chart.axes[1]),
             at.dot(chart.axes[2]),
         );
-        let mid = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        let mid = |x: Interval| x.middle().unwrap_or(f64::NAN);
         let pose = chart
             .form
             .pose([&[mid(q.x)], &[mid(q.y)], &[mid(q.z)]], &[1.0], mid);
@@ -511,7 +512,7 @@ pub fn distance_within(surface: &Surface<Interval>, zero: f64) -> Option<f64> {
     Meters::of(surface, Locus::Carrier, |x| x)?
         .of_residual(Interval::from_bounds(zero, zero))
         .certified_bracket()
-        .map(|(_, hi)| hi)
+        .map(geom_core::Ends::hi)
         .filter(|hi| hi.is_finite())
 }
 

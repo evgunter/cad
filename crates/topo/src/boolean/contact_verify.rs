@@ -371,7 +371,7 @@ fn table_extent<T: Decide>(
         geom_brep::SharedRun::Arm(arm) => match arm.beside() {
             None => (SecondArm::LocusOnly, None),
             Some((near, far)) => {
-                let one = (far.length() - near.length()).structure_bracket() == Some((0.0, 0.0));
+                let one = (far.length() - near.length()).point_value() == Some(0.0);
                 (
                     SecondArm::Beside(near),
                     (!one).then_some(SecondArm::Beside(far)),
@@ -884,6 +884,8 @@ fn tangent_pass<T: Decide>(
                         band,
                     )
                 });
+                // This verdict is the answer's only record: a splice that dropped
+                // it would let two runs answer differently unseen.
                 geom_core::scope::splice_superseded(log);
                 matches!(at, Ok(Sign::Positive))
             });

@@ -403,10 +403,8 @@ pub(super) fn proposed<T: Decide>(
 /// read as a unit direction.
 ///
 /// The same axis proposed twice (a cover's and each coaxial rim's)
-/// proposes two directions that agree only to rounding. They are kept,
-/// as [`crate::separating::face_axes`] keeps every normal at a
-/// scalar with no bracket to key them by: a second reading of a span
-/// that no verdict depends on.
+/// proposes two directions that agree only to rounding. Both are kept:
+/// a second reading of a span that no verdict depends on.
 pub(super) fn toward<T: Decide>(
     ra: &Read<T>,
     rb: &Read<T>,
@@ -634,8 +632,9 @@ mod tests {
     /// whole run from the end `p`; the row below does.
     #[test]
     fn a_segment_along_the_axis_over_a_wide_box_logs_its_toward() {
+        use geom_core::Sign;
         use geom_core::interval::Interval;
-        use geom_core::{Bounds, Sign};
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_bounds;
         let d = 1e-3;
         let axis = Around::Line(geom::Line {
@@ -686,8 +685,8 @@ mod tests {
     /// depth then reads `p`'s box alone and misses that member.
     #[test]
     fn a_segment_whose_far_box_reaches_nearer_the_axis_is_read_over_its_run() {
-        use geom_core::Bounds;
         use geom_core::interval::Interval;
+        use geom_core::test_support::RawEnds as _;
         let iv = Interval::from_bounds;
         let d = 1e-3;
         let axis = Around::Line(geom::Line {

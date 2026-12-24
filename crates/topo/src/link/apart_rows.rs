@@ -9,8 +9,9 @@ use super::{
     Reading, Sector, Sign, Unread,
 };
 use geom_brep::LeverBounds;
+use geom_core::test_support::RawEnds as _;
 use geom_core::test_support::fixture_lever;
-use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Interval, Point3, Real, UnitVec3, Vec3};
 use test_utils::fuzz;
 
 const ZERO: f64 = 1e-9;

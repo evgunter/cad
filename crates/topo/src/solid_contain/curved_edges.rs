@@ -368,7 +368,10 @@ fn passes<T: geom::StoresFoot>(
     // reading's own walk): a point far off the carrier asks no foot.
     let clear = match carrier.clearance(seed) {
         // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
-        Some(lower) => decide("curve_carrier_clear", Margin::of(lower), band) == Ok(Sign::Positive),
+        Some(lower) => matches!(
+            decide(geom::CarrierRead::Clear, Margin::of(lower), band),
+            Ok(Sign::Positive)
+        ),
         None => matches!(
             carrier.foot(seed, near, band).on_carrier(band),
             Ok(geom::OnCarrier::Off)
@@ -392,7 +395,7 @@ fn passes<T: geom::StoresFoot>(
         // Off the carrier, or past the span clear of both ends, whatever
         // the carrier read there: no reading of the carrier puts the point
         // on the edge.
-        Ok(Reading::Off(_)) => Passes::Clear,
+        Ok(Reading::Off) => Passes::Clear,
         // In band of an end, or undecided against one, whatever the
         // carrier read: the ray passes within reach of its vertex, a
         // graze, which refuses the ray rather than answering it.
@@ -505,7 +508,7 @@ mod straddle_rows {
         assert!(
             matches!(
                 passes(&through, &geom::Ray::new(q_near, geom::stated_direction(d)), near, band),
-                Passes::Inside(_, Err(diag)) if diag.predicate == Some("curve_carrier_straddle")
+                Passes::Inside(_, Err(diag)) if diag.predicate == Some(geom::CarrierRead::Straddle.key())
             ),
             "an arc through the vertex"
         );

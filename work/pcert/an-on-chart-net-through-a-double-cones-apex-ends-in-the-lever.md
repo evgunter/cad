@@ -28,7 +28,7 @@ So a stated net through a cone's apex gets no edge certificate.
 Limb 2's reader (`limb2_offset_sup`) reads one nappe, the one
 `projected::face_locus` picks at the window's middle. The parts on the
 other nappe have no positive lever, and the apex reading
-(`Meters::apex_part`) does not bound them. The composite either refuses
+(`Meters::apex_root`) does not bound them. The composite either refuses
 the bound (`NoOffsetBound`) or stalls (`KernelLimit` at a point scalar).
 Both now end as a logged straddle in the lever. Before PR 6826's fix
 OO1, `NoOffsetBound` ended as a poisoned margin, a defect.

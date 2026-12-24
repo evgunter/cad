@@ -159,7 +159,7 @@ fn every_chart_singularity_a_file_puts_in_a_face_imports_as_a_vertex_of_it() {
         assert_eq!(found, row.found, "{name}: the reported dispositions");
         // Every record's deltas sum to the body's own counts change, so
         // the census pair is a mapping and not decoration.
-        let b = &*body;
+        let b = &body;
         let census = (
             b.faces().count(),
             b.edges().count(),
@@ -167,24 +167,14 @@ fn every_chart_singularity_a_file_puts_in_a_face_imports_as_a_vertex_of_it() {
         );
         assert_eq!(census, row.census, "{name}: the body's census");
         assert_eq!(topo::validate_geometric(b, tol), Ok(()), "{name}: tier 3");
-        let volume = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished("the measured body", b.clone(), tol),
-            tol,
-        )
-        .volume;
+        let volume = topo::test_support::pinned_volume("the measured body", b, tol).volume;
         assert!(
             (volume - row.volume).abs() <= 1e-9 * row.volume,
             "{name}: volume {volume} vs the closed form {}",
             row.volume
         );
         assert_eq!(
-            mesh::tessellate(
-                &topo::test_support::finished("the body", b.clone(), geom_core::Tol::witness()),
-                1e-4,
-                tol
-            )
-            .map(|_| ()),
+            mesh::tessellate(b, 1e-4, tol).map(|_| ()),
             Ok(()),
             "{name}: meshes"
         );
@@ -218,7 +208,7 @@ fn a_singularity_record_maps_the_census_it_changes() {
             sum.1 = sum.1 + n.kernel_census.edges - n.file_census.edges;
             sum.2 = sum.2 + n.kernel_census.vertices - n.file_census.vertices;
         }
-        let b = &*body;
+        let b = &body;
         assert_eq!(
             sum,
             (
@@ -272,7 +262,7 @@ fn a_spur_off_the_u_ref_meridian_imports_as_one_on_it() {
         else {
             panic!("{what}: the spurred cap imports");
         };
-        let b = &*body;
+        let b = &body;
         assert_eq!(
             (
                 b.faces().count(),
@@ -282,12 +272,7 @@ fn a_spur_off_the_u_ref_meridian_imports_as_one_on_it() {
             (2, 2, 2),
             "{what}: the census"
         );
-        let volume = topo::test_support::pinned_volume(
-            "the spurred cap",
-            &topo::test_support::finished("the spurred cap", b.clone(), tol),
-            tol,
-        )
-        .volume;
+        let volume = topo::test_support::pinned_volume("the spurred cap", b, tol).volume;
         assert!(
             (volume - want).abs() <= 1e-9 * want,
             "{what}: volume {volume} vs {want}"

@@ -3,7 +3,7 @@
 //! cone wall of half-angle about `1e-7`, its apex `1e7` below, beside the
 //! cylinder `r = 1` it shares its bottom rim with, the two `1e-7` apart at
 //! the top. The cylinder's top arc is read off the cone's carrier along
-//! the circle ([`geom::cover::arc_off_cone_or_torus`]) from the axis point
+//! the circle ([`geom::cover::arc_forms`]) from the axis point
 //! level with it as well as from the apex, where its floor is lost to
 //! cancellation and the at-rest gate's part reading would spend its run
 //! cuts

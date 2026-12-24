@@ -1521,14 +1521,14 @@ mod tests {
             if !pooled
                 .iter()
                 .chain(&retired)
-                .any(|name| raw.contains(name.as_str()))
+                .any(|name| test_utils::source::holds(&raw, name))
             {
                 continue;
             }
             let text = test_utils::source::code_and_literals(&raw);
             for name in &retired {
                 assert!(
-                    !text.contains(name.as_str()),
+                    !test_utils::source::holds(&text, name),
                     "{} spells the retired per-reader sector predicate {name}",
                     path.display()
                 );
@@ -1538,7 +1538,7 @@ mod tests {
             }
             for name in &pooled {
                 assert!(
-                    !text.contains(name.as_str()),
+                    !test_utils::source::holds(&text, name),
                     "{} spells the sector-shape predicate {name}: the rungs are decided \
                      only in `sector_shape`",
                     path.display()

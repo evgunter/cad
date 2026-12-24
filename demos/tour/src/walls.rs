@@ -125,8 +125,8 @@ pub struct JoinStop {
 /// reaches each stop the moment a probe is re-pinned onto it.
 pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
     // The union is joined and stops describing a quarter of the neck's
-    // rim (`klein::wall3_pinned`); the subtract is described and stops
-    // sorting its pieces, or at 1e-12 at its volume
+    // rim (`klein::wall3_pinned`); the subtract sorts its pieces and
+    // stops at the interior-loop guard, or at 1e-12 at its volume
     // (`klein::wall4_pinned`).
     JoinStop {
         scene: "bottle",
@@ -137,7 +137,7 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         scene: "bottle",
         wall: 4,
         rows: &[
-            "point-in-solid-refuses-a-ruled-face-a-spline-bounds",
+            "the-interior-loop-guard-has-no-spline-by-curved-analytic-arm",
             "a-trimmed-faces-round-cost-does-not-count-its-images-own-knots",
         ],
     },

@@ -16,7 +16,8 @@ use editor_core::{
     ProfileDoc, ProfileProgram, Ratio, RecipeNodeId, SlotId, VarDecl, VarEnv, VarId, VarName,
     VarNameReason, apply, eval, evaluate, expr::ParamValue, load, parse_formula, save,
 };
-use geom_core::{Bounds, Interval, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Tol};
 
 fn n(name: &'static str) -> VarName {
     VarName::from_static(name)

@@ -367,7 +367,7 @@ fn an_unusable_v_degree_refuses_typed() {
             assert_eq!(*admits, 1..=2, "three sections admit degrees 1 to 2");
             assert_eq!(
                 kind.to_string(),
-                "the v degree input evaluated to 3, and it admits 1 to 2. Recourse: make it \
+                "the degree between sections input evaluated to 3, and it admits 1 to 2. Recourse: make it \
                  evaluate within that range"
             );
         }

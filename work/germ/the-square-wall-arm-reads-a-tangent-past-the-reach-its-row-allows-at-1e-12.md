@@ -2,9 +2,11 @@
 id: the-square-wall-arm-reads-a-tangent-past-the-reach-its-row-allows-at-1e-12
 kind: issue
 title: section_cert's square-wall search at ε 1e-12: a pipe along the core's tangent reads Tangent(ct_critical_gap) 8.4e-10 from the degeneracy, five times past the reach the row allows a tangent, on one seed
-status: open
+status: closed
 opened: 2026-11-15
-priority: P2
+closed: 2026-12-23
+branch: sectarms/graze-row-reference
+priority: P1
 cost: M
 ---
 
@@ -47,3 +49,22 @@ Moved from HONEROOT to GERM on 2026-11-20, by `git mv`, when HONEROOT merged int
 It is not one seed. With the tube-top family fixed (`the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent`), this case is what keeps the search red at ε 1e-12: 10 of the 97 seeds that row records fail at `CAD_FUZZ_EFFORT=1` (one draw each), and 4 of 5 fresh seeds at `CAD_FUZZ_EFFORT=20` (`0x27fb12946e6c51b7`, `0x2d6d7c8b733bcaf1`, `0x846eeb725fba733e`, `0x9ca3ac773cc7c0c3`; 11 draws). It did not occur at ε 1e-9 or 1e-6 over the same runs. Every draw is "a pipe along the core's tangent", 1.6e-10 to 5.5e-9 from the tangency.
 
 The refusal is `SectionError::Escalated`: the critical-gap sweep (`crates/geom-brep/src/pair_section/gap.rs`) leaves the gap undecided there (`ct_critical_gap`, once `ct_critical_gap_straddle`). That it is undecided and not decided `Zero` was checked at `0x96ec838c8a0d073e`. The question is why the sweep cannot decide a gap of hundreds of zeros on two nearly coincident tubes, or whether the row's allowance should follow the sweep's own resolution.
+
+**The sweep's own rounding charge is what cannot decide it (2026-12-23).**
+The slope of the squared distance is charged for rounding at the size of
+the whole pose, and beside a near touch the slope itself is far smaller
+than that charge. With the same sweep read in `Interval`, which charges
+nothing, all 97 seeds above pass at ε 1e-12, and so do the four seeds that
+failed at `CAD_FUZZ_EFFORT=20` and five fresh ones. So the row's allowance
+is not at fault. The poses, stated without the draw order, are
+`crates/geom-brep/tests/torus_gap_near_tangent.rs`
+`the_recorded_pipes_along_the_tangent_read_transverse`. The form the fix
+takes is being settled on PR 9892.
+
+## Closed (2026-12-23, SECTARMS)
+
+The row's allowance was right and the sweep was wrong: its rounding charge
+is gone (`crates/geom-brep/src/pair_section/gap.rs`), and at ε 1e-12 the
+search passes on all 102 recorded seeds, `0x96ec838c8a0d073e` among them,
+at `CAD_FUZZ_EFFORT=1`, and on the four seeds above at effort 20. The
+poses are pinned in `the_recorded_pipes_along_the_tangent_read_transverse`.

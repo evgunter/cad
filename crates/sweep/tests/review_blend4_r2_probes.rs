@@ -351,7 +351,7 @@ fn r2_the_mixed_corner_refusal_names_the_concave_odd_edge() {
 /// degenerates only where `det(n₁, n₂, n₃) = 0` or the dihedral
 /// decides Zero — `1 ± n_a·n_b`, `n_a × n_b`, `Σn` and the Cramer
 /// `det` all vanish only there, and the exact singularities are what
-/// `fillet3_corner_independence` and the dihedral sign refuse. But
+/// `sweep::blend::BlendDecision::CornerIndependence` and the dihedral sign refuse. But
 /// the net that actually catches NEAR-singular poses is elsewhere,
 /// and this row is where that is measured rather than argued: every
 /// refusing pose of this grid refuses at the battery's clearance
@@ -410,11 +410,7 @@ fn r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path() {
                     assert_eq!(topo::validate(&out.body), Ok(()), "{pose}: tier 1");
                     assert_eq!(topo::validate_closed(&out.body), Ok(()), "{pose}: tier 2");
                     let props = topo::mass_properties(
-                        &topo::test_support::finished(
-                            "the measured body",
-                            topo::Body::clone(&out.body),
-                            Tol::witness(),
-                        ),
+                        &out.body,
                         Tol::witness(),
                         topo::test_support::pinned_resolution(Tol::witness()),
                     )

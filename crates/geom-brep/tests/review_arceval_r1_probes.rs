@@ -31,7 +31,8 @@
 use crate::shared::arc::lowered_arc;
 use crate::shared::interval::iv;
 use geom_brep::SketchSegment;
-use geom_core::{Arc2, Bounds, Interval, Point2, Real, Vec2};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Arc2, Interval, Point2, Real, Vec2};
 
 fn wide(x: f64, w: f64) -> Interval {
     Interval::from_bounds(x - w, x + w)

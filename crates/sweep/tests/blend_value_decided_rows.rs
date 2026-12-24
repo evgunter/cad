@@ -1,8 +1,8 @@
 //! **The blend battery records every coincidence it decides from
 //! values** (D10): beside the isosceles turn (`band_planar_mitre`), a
-//! chain junction decided tangent (`fillet3_chain_g1`) and a curved
+//! chain junction decided tangent (`sweep::blend::BlendDecision::ChainG1`) and a curved
 //! support pair decided to share an axis or a ruling
-//! (`fillet3_support_coaxiality`). Each Zero is one row, carried out on
+//! (`sweep::blend::BlendDecision::SupportCoaxiality`). Each Zero is one row, carried out on
 //! `Blended::coincidences`.
 //!
 //! - `a_disc_rim_records_its_joints_and_its_supports` — a three-arc

@@ -742,7 +742,6 @@ fn a_non_finite_measure_refuses_and_asserts_nothing() {
         matches!(
             err,
             NodeErrorKind::PayloadExpr {
-                index: 0,
                 source: editor_core::EvalError::NonFiniteResult,
                 ..
             }
@@ -899,7 +898,8 @@ fn a_measure_at_a_placement_reads_the_placed_carrier() {
 /// the f64 value — the containment claim, on the measurement channel.
 #[test]
 fn a_measure_at_interval_contains_the_f64_value() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let (doc, _, assertion) = plate_with_web();
     let web = crate::fixture::assertion_value(&doc, assertion);
     let at_f64 = crate::fixture::reading(&doc, &eval(&doc), web).expect("the web reads");
@@ -1087,19 +1087,15 @@ fn an_assertion_over_a_failed_measure_is_poisoned() {
 
 // ---- The slot vocabulary is untouched ----
 
-/// A measure carries no SLOT, and an assertion's value and bound are
-/// not addressable by a slot id, which is exactly why they are payload.
+/// A measure carries no SLOT, and an assertion over a value one, its
+/// bound: the value is payload, which no slot id addresses.
 /// Pinned so a later unit does not quietly grow one.
 #[test]
-fn the_measurement_nodes_carry_no_slots() {
+fn a_measure_carries_no_slot_and_an_assertion_its_bound() {
     let (doc, measure, assertion) = plate_with_web();
-    for id in [measure, assertion] {
+    for (id, slots) in [(measure, vec![]), (assertion, vec![SlotId::Bound])] {
         let node = doc.node(id).expect("live");
-        assert!(
-            node.slots().is_empty(),
-            "node {id:?} grew a slot: {:?}",
-            node.slots()
-        );
+        assert_eq!(node.slots(), slots, "node {id:?}");
         assert!(node.expr(SlotId::Distance).is_none());
     }
 }

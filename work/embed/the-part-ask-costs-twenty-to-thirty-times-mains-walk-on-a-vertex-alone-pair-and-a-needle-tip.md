@@ -26,9 +26,12 @@ rows in files this diff edits", from `2a4521e974`.
 The verdicts are the same on both trees. Both rows were moved to the slow
 set, so main's fast set no longer runs them.
 
-## Where the time goes
+## Where the time went
 
-The lane took 8 and 6 gdb samples. Every one sat in
+`by_placement` below is gone: `by_feet` reads such a part now, a run of
+pieces with one station. The two rows' times have not been taken again.
+
+The near-run lane took 8 and 6 gdb samples. Every one sat in
 `part_distance::ask` → `distance_to_face` → `by_placement`, that is the
 carrier distance plus the station-region placement
 (`RegionMemo::station` → `cell_region::place` → `contain::contfp`). This

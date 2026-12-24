@@ -401,7 +401,7 @@ fn changing_the_display_unit_leaves_the_value_bit_identical() {
     let mut session = DocSession::inline(doc, tol);
     let outcome = session.perform(SessionOp::SetSlotUnit {
         node: placed,
-        slot: SlotId::RevolveAngle,
+        slots: vec![SlotId::RevolveAngle],
         unit: PI.def(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -442,7 +442,7 @@ fn changing_the_display_unit_leaves_the_value_bit_identical() {
     // same kind of edit as moving it to degrees.
     session.perform(SessionOp::SetSlotUnit {
         node: placed,
-        slot: SlotId::RevolveAngle,
+        slots: vec![SlotId::RevolveAngle],
         unit: RAD.def(),
     });
     let after = props::slot_rows(session.doc(), placed)
@@ -479,7 +479,7 @@ fn a_unit_change_refuses_typed_on_a_computed_slot_and_a_foreign_unit() {
     let mut session = DocSession::inline(doc, tol);
     let outcome = session.perform(SessionOp::SetSlotUnit {
         node: extrude,
-        slot: SlotId::Distance,
+        slots: vec![SlotId::Distance],
         unit: MM.def(),
     });
     assert!(matches!(outcome.refusal, Some(Refusal::SlotUnit(_))));

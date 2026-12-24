@@ -79,3 +79,17 @@ Neither is raised over the whole topo suite (PR 6184's reviews). A
 typed limit here would move them with the rest.
 
 - 2026-11-03 — moved from CLEAVE to CLEAVETAIL by `git mv` when CLEAVE closed, id and body unchanged (CLEAVE had no dispatchable row above P2 left, and CLEAVETAIL is its own tail on the same ground; Ev, in chat).
+
+## One more limit, `Limit::RingUnread` (2026-12-23, PR 10130)
+
+The cut winds a ring it closes by the ring's own edges
+(`fate::winds_ccw`, `crates/topo/src/boolean/fate.rs`). Where an edge has
+an area only as a certified enclosure, a spiric or a rational spline, and
+no enclosure of it can be built, the cut has no winding: always at a scalar
+that does not certify (a dual), and over some spans at any
+(`crate::loop_winding`, `Unwound::Uncertified`). On valid input the section
+path then refuses `ClassificationInvariant`, "a fate cut closes a ring an
+edge of which has no certified area", and the containment fallback records
+the face uncut and builds, which no reader is told
+(`borders/no-reader-reads-a-fallbacks-uncut-faces`). By reading; no body
+was driven to it.

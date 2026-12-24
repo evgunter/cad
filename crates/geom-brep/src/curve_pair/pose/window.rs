@@ -22,12 +22,16 @@
 //! point within the gap there is a near-miss the band leaves undecided,
 //! and the root goes to the polish, which escalates on it (the parent
 //! module's docs). A piece receding there reads off where its point at
-//! the near end does, `d` being least at that end; otherwise it settles,
-//! and the root goes to the polish.
+//! the near end does, `d` being least at that end. That is second order,
+//! and clears a near miss in a few pieces.
 //! **Off there is off `b`'s span**, not only its carrier:
 //! where `b`'s carrier runs on past its span beside `a`, a piece whose
 //! carrier readings fail is read against the span by its carrier's point
-//! walk (`curve_pair_window_off_span`), and one that does not is halved.
+//! walk (`curve_pair_window_off_span`), which is first order and clears
+//! only pieces shorter than the gap. A piece that neither clears is not
+//! off where its middle is near the span, and is halved otherwise. No
+//! other reading of the carrier is taken there: it could only say that the
+//! piece is near a carrier whose span may end before it.
 //! Each piece of such an arc stands alone, so the span's reading needs
 //! nothing of its neighbours.
 //!
@@ -107,7 +111,7 @@ use geom_core::bisect::Step;
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Margin, Point3, Rounded, Sign};
 
-use super::super::span::{Place, Span};
+use super::super::span::Span;
 use super::{Conic, Level, level_on};
 use crate::piece::Taylor;
 
@@ -135,11 +139,15 @@ pub(super) struct Joint<T: geom_core::Real> {
 /// How a piece reads (module docs).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Read {
-    Off = 0,
-    On = 1,
-    Recedes = 2,
+    Off,
+    On,
+    Recedes,
     /// Off `b`'s span, not its carrier (module docs).
-    OffSpan = 3,
+    OffSpan,
+    /// Not off, on an arc no ring bounds: the piece's middle is within the
+    /// band of `b`'s span, up to the walk's last reach, so no halving reads
+    /// it off. It says nothing of the rest of the piece.
+    NotOff,
 }
 
 /// How a point reads against `b`'s span (`Window::off_span`).
@@ -286,43 +294,30 @@ impl<T: Decide> Window<'_, T> {
         if self.off_by((l, r), h.least, z) {
             return Some(Read::Off);
         }
-        // Unless the middle's foot on `b`'s carrier is read inside `b`'s
-        // span, the span is read instead of the carrier.
-        let past = || {
-            !matches!(
-                self.span_b.place(q, self.foot_seed(q), band),
-                Ok(Place::Inside)
-            )
-        };
-        // Only off certifies an arc no ring bounds: where the middle's foot
-        // is not read inside the span, a piece that does not read off the
-        // span is halved, unless its middle itself is not read off it,
-        // which no halving mends.
-        if away.is_none() && past() {
-            return match self.off_span(q, reach, z, band) {
-                SpanRead::Off => Some(Read::Off),
-                SpanRead::Near => Some(Read::On),
-                SpanRead::Unread => None,
-            };
-        }
-        match away {
-            Some(up) if recedes(up) => return Some(Read::Recedes),
-            Some(_) => {}
+        let Some(up) = away else {
             // With no ring, `d` is least at a receding piece's near end, in
             // either direction: the piece is off past `z` where that end is.
-            // Otherwise it settles unhalved and the arc goes to the polish:
-            // the piece's least `d` did not read off.
-            None => {
-                for (up, near) in [(true, l), (false, r)] {
-                    if recedes(up) {
-                        return Some(if self.off((near, near), z) {
-                            Read::Off
-                        } else {
-                            Read::Recedes
-                        });
-                    }
+            // Second order, so it clears a near miss in a few pieces where
+            // the span's walk needs pieces shorter than the gap.
+            for (up, near) in [(true, l), (false, r)] {
+                if recedes(up) && self.off((near, near), z) {
+                    return Some(Read::Off);
                 }
             }
+            // Only off certifies the arc, and `b`'s carrier may pass by it
+            // past `b`'s end, so what the carrier leaves is read against the
+            // span: not off where the middle itself is not, which no
+            // halving mends, and halved otherwise. The carrier's other
+            // readings answer nothing here: near it is no answer past the
+            // span's end, and inside the span the middle reads near.
+            return match self.off_span(q, reach, z, band) {
+                SpanRead::Off => Some(Read::Off),
+                SpanRead::Near => Some(Read::NotOff),
+                SpanRead::Unread => None,
+            };
+        };
+        if recedes(up) {
+            return Some(Read::Recedes);
         }
         // The on reading is an upper bound on `d`, the distance to `b`'s
         // carrier, so any point of the carrier serves as its anchor, and
@@ -341,8 +336,7 @@ impl<T: Decide> Window<'_, T> {
         if on(close) || on(gap) || on(self.along_b(m, w, &foot)) {
             return Some(Read::On);
         }
-        (away.is_some() && past() && self.off_span(q, reach, z, band) == SpanRead::Off)
-            .then_some(Read::OffSpan)
+        (self.off_span(q, reach, z, band) == SpanRead::Off).then_some(Read::OffSpan)
     }
 
     /// **(i) off** (module docs): whether the piece `(l, r)`, a point where
@@ -460,7 +454,7 @@ impl<T: Decide> Window<'_, T> {
                     true
                 }
                 Read::OffSpan => false,
-                Read::On | Read::Recedes => {
+                Read::On | Read::Recedes | Read::NotOff => {
                     if !self.piece_off_span((l, r), z, band) {
                         return false;
                     }

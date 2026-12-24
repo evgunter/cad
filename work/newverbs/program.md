@@ -2,7 +2,7 @@
 id: newverbs
 kind: program
 title: NEWVERBS — the everyday modelling verbs the kernel does not have: draft, threads and text
-status: ready
+status: active
 opened: 2026-12-23
 group: kernel/sweep/verbs
 prefix: newverbs/

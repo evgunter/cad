@@ -37,3 +37,12 @@ topo/sweep-testing,topo/test-support`), for each crate it cuts, and hold that
 every member resolves as before. `--members` in `scripts/check-gate-features.py`
 reads the committed manifests, so it has to run before any cut. Measure the gain
 on the harness as it is now before building this.
+
+## Measured on the corrupt input job (2026-12-23)
+
+That job runs topo's harness alone, at opt 0, and builds the library only
+because the harness waits for it. With topo's
+dev-dependency on itself deleted from the manifest and
+`--features topo/sweep-testing,topo/test-support` passed instead, its build
+goes from 271 to 185 seconds on a 4-core box, the same 49 tests passing. It
+selects `-p topo` alone, so the cut could change no other member's features.

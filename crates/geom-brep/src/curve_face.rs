@@ -35,7 +35,7 @@
 use geom::{CurveKind, SurfaceKind};
 use geom_core::{Band, Decide, Indeterminate, Point3};
 
-use crate::curve_pair::{Hit, MeetFault, MeetKind, Meetings, Span, meet};
+use crate::curve_pair::{Hit, MeetFault, MeetKind, Span, meet};
 
 /// The door that reads a span against a face's interior, once its
 /// boundary has left the span undecided.
@@ -194,13 +194,21 @@ pub const DOOR_K_PREFIXES: &[(Door, &str)] = &[
 pub const TABLE_K_PREFIX: &str = "curve_face_";
 
 /// Whether `predicate` is decided by the curve × face table or one of
-/// its doors in this crate ([`TABLE_K_PREFIX`], [`DOOR_K_PREFIXES`]).
+/// its doors in this crate ([`TABLE_K_PREFIX`], [`DOOR_K_PREFIXES`]),
+/// the pose's re-reading of a spiric's regime among them, whose sites
+/// `geom` names.
 #[must_use]
 pub fn decided_by_curve_face(predicate: &str) -> bool {
     predicate.starts_with(TABLE_K_PREFIX)
         || DOOR_K_PREFIXES
             .iter()
             .any(|(_, prefix)| predicate.starts_with(prefix))
+        || [
+            geom::SpiricSite::CurveFaceOffAxis,
+            geom::SpiricSite::CurveFaceTwoOvals,
+        ]
+        .iter()
+        .any(|site| site.key() == predicate)
 }
 
 /// What the boundary pass makes of a span ([`boundary`]).
@@ -278,12 +286,13 @@ pub struct BoundaryMeeting<T: geom_core::Real> {
 pub struct BoundaryReading<T: geom_core::Real> {
     /// The meetings: each vertex read on the span, then each edge's point
     /// meetings, those beside the run where the span shares one with it
-    /// ([`Meetings::beside`]).
+    /// ([`crate::curve_pair::Meetings::beside`]).
     pub meetings: Vec<BoundaryMeeting<T>>,
     /// The edges, by index in the walk, whose carrier the meeting reader
-    /// read as the span's own curve ([`Meetings::shared`]), each with
-    /// whether they share a run of positive length ([`shares_a_run`]). The
-    /// run's witnesses are not in `meetings`.
+    /// read as the span's own curve ([`crate::curve_pair::Meetings::shared`]), each with
+    /// whether they share a run of positive length
+    /// ([`crate::curve_pair::Meetings::shares_a_run`]). The run's witnesses
+    /// are not in `meetings`.
     pub shared: Vec<(usize, bool)>,
 }
 
@@ -627,7 +636,7 @@ fn pass<T: geom::StoresFoot>(
     }
     for (i, met) in met_edges {
         if met.shared.is_some() {
-            pass.reading.shared.push((i, shares_a_run(&met)));
+            pass.reading.shared.push((i, met.shares_a_run()));
         }
         // Along a run the points are its witnesses; the meetings are those
         // beside it.
@@ -711,15 +720,6 @@ impl BoundaryRefusal {
     pub const fn of(fault: MeetFault) -> Self {
         Self::Met(fault.kind())
     }
-}
-
-/// **Whether two spans share a run of positive length**: the meeting reader
-/// read them as one curve, and a witness of the run lies strictly inside the
-/// first span. Spans on one curve that share only an end (the rest of a rim's
-/// circle) have witnesses at that end alone.
-#[must_use]
-pub fn shares_a_run<T: geom_core::Real>(met: &Meetings<T>) -> bool {
-    met.shared.is_some() && met.points.iter().any(|m| matches!(m.on_a, Hit::On { .. }))
 }
 
 /// A point-on-span refusal of a vertex reading.

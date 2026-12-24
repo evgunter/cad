@@ -26,7 +26,8 @@ State on 2026-12-23. Account outages have stopped every session four times; the 
 - **The link's cone** landed (PR 8333, 2026-12-18); what follows it is LEVER's.
 - **One record per set of faces: closed on this track.** TOPO built the rule on main (`crates/topo/README.md`'s `[topo.one-record]`, PR 8544).
 - **The session box:** landed (PRs 7225, 7272, 9413).
-- **With Ev:** what a stored direction means (PR 9965, one question): the designers now recommend Ev's own version, a vector stored as made and read as unit. It lands with or after the unit that steps a motion to its nearest rotation. PR 9588 follows once its unit's runs are in; its rule is settled.
+- **What a stored direction means is decided** (PR 9965, approved 2026-12-23): one type, its vector stored as made, one read that returns the unit vector, a line's parameter untouched by a move. Its unit follows the one that steps a motion to its nearest rotation, which is being built on PR 9031's branch.
+- **Next with Ev:** PR 9588, once its unit's runs are in; its rule is settled.
 - **Ev's answers are read from state, not from a time window.** At each check-in, take the newest comment of Ev's on every open PR of the track and check that the body or a later comment of ours answers it. PR 9594's answer was missed for three days because each check looked only past the last check's time.
 - **Answered by Ev and merged:** PR 9594 (2026-12-19, into PR 7948's branch: a pose's arm is owed what its reader acts on, a claim where read as geometry and the divisor's budget where it only divides), PR 7523 (what a reader may ask a conic; its third decision is now on the re-posing row), PR 8274 (a memory correction), PR 8239 (into PR 7948's branch).
 - **Tail:** `the-interval-revalidation-escalation-row-is-reached-only-past-the-box-at-1e-9` (P2), and the P2 and P3 rows on the board.

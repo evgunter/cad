@@ -32,6 +32,7 @@ use core::ops::Deref;
 
 use geom::{Curve3, Surface};
 use geom_core::sym::with_session;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Real, RigidMotion, Sym, SymBudget, Tol,
     UnitVec3, Vec2, Vec3,
@@ -1242,7 +1243,7 @@ fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_refuse
         .expect_err("today the box is refused");
         assert!(
             matches!(refused, ExtrudeError::ExtrusionEscalated { ref source }
-                if source.predicate == Some("extrusion_obliquity")),
+                if source.predicate == Some(sweep::ExtrusionRead::Obliquity.key())),
             "{refused:?}"
         );
     });

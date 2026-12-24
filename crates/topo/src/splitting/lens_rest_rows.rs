@@ -7,6 +7,7 @@
 //! ellipse is the only stratum of the section near the rim.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::test_support::RawEnds as _;
 use std::collections::BTreeMap;
 
 use geom_core::{Interval, Point3, Tol, Vec3};

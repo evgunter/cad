@@ -269,7 +269,8 @@ fn a_circle_stated_as_an_iso_line_on_a_spline_chart_is_refused_at_the_door() {
 /// which a dual refuses.
 #[test]
 fn at_a_dual_a_split_seam_takes_its_stated_column() {
-    use geom_core::{Bounds, Dual64, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Dual64, Real};
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     let profile = || {
         vec![bulge_loop(vec![

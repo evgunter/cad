@@ -1,7 +1,7 @@
 ---
 id: a-carried-line-contact-an-op-cuts-is-dropped
 kind: issue
-title: An edge-in-face line contact carried into an intersect or subtract that cuts it comes out unrecorded at tier 3′
+title: No witness shows that a union fold keeps the record of two members touching along a tangent curve when a third folds in after them
 status: open
 opened: 2026-10-15
 priority: P2
@@ -140,3 +140,31 @@ census a check. The refusals in (a) are not the editor's at-rest gate:
 it was. So (a) and (b) both stand, and the row is open.
 
 Moved from `work/contacthold/` to `work/heldrecords/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live. Re-banded P3 → P2: it absorbed the P2 `a-boolean-drops-its-operands-curve-and-patch-records`.
+
+### 2026-12-23: (a) is fixed; what is left is the three-member witness (REACHHOLD, PR 10042)
+
+The first section's finding was not a dropped record. The intersection
+and the held pair less the cylinder carry the edge–face record onto the
+cut piece (z from 0.47 to 1, or from 1 to 1.7, on the holding prism's
+side face, citing the operand's own record). They also record the piece's
+new end inside the section edge the cut mints in that face. Tier 3′ asks
+for a record at each end of the overlap (`census::ef_bound_backed`), and
+it looked for that vertex–edge record among the face's straight boundary
+edges alone. The section edge is an arc, so the end read unbacked and the
+overlap unrecorded. It now looks among every boundary edge of the face.
+
+- `a_plane_face_holding_the_pierce_over_a_cylinder_builds_in_every_op_and_order`
+  pins no unrecorded touch, in every op, operand order and join order,
+  over both cylinder spans.
+- `a_tool_face_grazing_the_holding_face_…` pins none at its first pose
+  (β 60, φ 70), measured at 1e-6, 1e-9 and 1e-12. Its nearer-tangent poses
+  keep their older counts, one and two dropped lines: every op there
+  refuses today at the section's coincidence
+  (`work/measuredoor/a-wall-grazing-a-plane-face-leaves-its-volume-uncomputable-at-1e-12.md`),
+  so nothing reads them.
+- `review_4737_span_battery`: none of its `plate I x` lines refuses
+  tier 3′.
+
+Still owed: (b), the union of three members where two touch along a
+tangent curve and the third folds in after them, with its tier 3′
+verdict. The title now names that.

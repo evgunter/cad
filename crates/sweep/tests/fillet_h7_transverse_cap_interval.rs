@@ -1,13 +1,13 @@
 //! The ruled band at the CERTIFIED scalar — the
 //! interval twin of `fillet_h7_transverse_cap`'s rod row and of its
-//! `fillet3_cap_transverse` trio, at the f64 sibling's depth.
+//! `sweep::blend::BlendDecision::CapTransverse` trio, at the f64 sibling's depth.
 //!
 //! The rod with a flat is built at `Interval` through the extrude door
 //! — the D-profile spelling of the same body (`rod_d_profile_at`),
 //! because the boolean door's scalar bound is `Decide + Bounds`, a
 //! compound `test_support` is not ratified to spell — both creases
 //! carve with the census delta of two cut-off bands, every cap end is
-//! decided `Zero` by `fillet3_cap_transverse` (four verdicts, read off
+//! decided `Zero` by `sweep::blend::BlendDecision::CapTransverse` (four verdicts, read off
 //! the funnel's log), the arcs are exact circles described as the
 //! band×cap intersection and the trimlines lines described as the
 //! band's tangent contact, naming is total, the result is tier-3 valid
@@ -25,7 +25,8 @@ use crate::common::interval::{iv, v3};
 use geom::Curve3;
 use geom_brep::EdgeDescription;
 use geom_core::scope::Bracket;
-use geom_core::{Band, Bounds, Interval, Sign, Tol};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Band, Interval, Sign, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{BlendError, EndSection, cap_transverse};
 use sweep::test_support::{
@@ -83,7 +84,7 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     let log = bracket.finish().verdicts;
     let caps: Vec<_> = log
         .iter()
-        .filter(|v| v.predicate == "fillet3_cap_transverse")
+        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.key())
         .collect();
     assert_eq!(
         caps.len(),
@@ -165,12 +166,8 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     }
     assert_naming_totality(&source, &out, &creases, "the rod at Interval");
 
-    let p1 = topo::mass_properties(
-        &topo::test_support::finished("the measured body", topo::Body::clone(&out.body), tol),
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .expect("interval props");
+    let p1 = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("interval props");
     assert_eq!(
         p1.enclosure.volume_pad, 0.0,
         "closed-form inventory at the certified scalar too"
@@ -190,7 +187,7 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     );
 }
 
-/// **The kind-picker `fillet3_cap_transverse` at `Interval`**: the
+/// **The kind-picker `sweep::blend::BlendDecision::CapTransverse` at `Interval`**: the
 /// circle, the ellipse and the escalation are each reachable and
 /// distinct at the certified scalar.
 #[test]
@@ -225,7 +222,10 @@ fn cap_transverse_trio_at_the_certified_scalar() {
         .expect_err("an in-band cap escalates");
     match escalated {
         BlendError::Escalated { source, .. } => {
-            assert_eq!(source.predicate, Some("fillet3_cap_transverse"));
+            assert_eq!(
+                source.predicate,
+                Some(sweep::blend::BlendDecision::CapTransverse.key())
+            );
         }
         other => panic!("the in-band row must escalate, got {other:?}"),
     }

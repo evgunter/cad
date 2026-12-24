@@ -14,8 +14,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::predicate::{Band, Margin, Sign};
-use geom_core::real::Bounds;
 use geom_core::sym::with_session;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, ParamSymbol, Real, Sym, SymBudget, Tol};
 
 fn budget() -> SymBudget {

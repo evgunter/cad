@@ -1,0 +1,27 @@
+---
+id: main-red-two-quadrature-floor-pins-read-narrower-at-1e-12
+kind: issue
+title: main-red: two of review_r1_rational_probes' stopping widths read narrower than their pins at ε 1e-12
+status: open
+opened: 2026-12-23
+priority: P2
+cost: E
+---
+
+
+Two rows of `crates/geom-brep/tests/review_r1_rational_probes.rs` fail at
+`CAD_TOLERANCE_EPS=1e-12` on main at `b5a964706`:
+
+| row | carrier | stopping width | pin |
+|---|---|---|---|
+| `probe_scale_extremes` (`:733`) | huge-cylinder | 2.1404052040627622e-8 | 3.298068401329e-8 |
+| `probe_sphere_octant` (`:546`) | sphere-octant | 1.4938064747790727e-8 | 5.794444984153e-8 |
+
+Both widths are narrower than the pin, and both runs still stop sound at
+the work wall. The rows ask for a deliberate re-measure and re-pin where a
+width moves. Which change moved them was not looked for. Both are green at
+the default ε.
+
+Replay: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p geom-brep --test all --ignore-default-filter --no-fail-fast -E 'test(probe_scale_extremes) | test(probe_sphere_octant)'`.
+Met by SCALAR's PR 10086, whose head gives the same two widths to the last
+digit and changes nothing in the quadrature.

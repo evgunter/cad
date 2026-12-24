@@ -67,3 +67,16 @@ unchanged. No row is dispatchable; the track opens `blocked`.
   - Two slow-set reds the lane met on main are on GREEN's slate already.
     Ten more topo slow tests failed with the meter on and were not re-run
     without it.
+- 2026-12-23 (orchestrator): **the line contact is built** (PR 10042; rows
+  1a). A union records a straight edge that lies in another solid's curved
+  face, and the census confirms the record with the sides of the walls. The
+  chain's row 2 now waits on the head and on HELDRECORDS' rim row.
+  - The lane ran `scripts/gates/` without `GATE_BASE`, so the counting gates
+    compared nothing and read clean, and hosted lint was red on three.
+  - Left open: the planar and curved readings of a wall's side are two
+    rules (`a-walls-side-beside-an-edge-in-a-face-has-two-rules`, P3).
+- 2026-12-23 (orchestrator): `covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only`
+  went to P1 with the topo README's *Not yet* and is dispatched, stacked on
+  PR 10042, tier single FULL. The row's measurement already picks its
+  second shape (the touch set certified from the cover's own locus), so it
+  is no fork.
