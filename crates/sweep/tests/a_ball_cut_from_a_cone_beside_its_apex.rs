@@ -128,7 +128,7 @@ fn apex_shell(band: Band) -> f64 {
 fn at_the_apex(e: &PointInSolidError) -> bool {
     match e {
         PointInSolidError::Escalated { diag, .. } => {
-            diag.predicate == Some(geom_brep::EdgeFacePose::ConeDepth.key())
+            diag.predicate == Some(geom_brep::EdgeFacePose::ConeDepth.erased())
         }
         PointInSolidError::RayExhausted => true,
         _ => false,
@@ -195,7 +195,7 @@ fn cut_answers(d: f64, want: &Want) {
             Ok(SolidContainment::OnBoundary) if truth.abs() <= x => {}
             Err(PointInSolidError::Escalated { diag, .. })
                 if truth.abs() <= 2.0 * x
-                    || diag.predicate == Some(topo::SolidPointRead::OnPlane.key()) => {}
+                    || diag.predicate == Some(topo::SolidPointRead::OnPlane.erased()) => {}
             Err(e) if (p - apex()).norm() <= apex_shell(band) && at_the_apex(&e) => {}
             got => panic!("d {d:e} at {p:?}, depth {truth:e}: {got:?}"),
         }

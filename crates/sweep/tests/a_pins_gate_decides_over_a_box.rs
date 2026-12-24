@@ -54,7 +54,7 @@ fn swept(outline: ProfileLoop<Boxed>, depth: Boxed) -> Arc<AtRestBody<Boxed>> {
 fn undecided(
     (radius, height): (Boxed, Boxed),
     cube: Option<[Boxed; 3]>,
-) -> Result<Vec<&'static str>, String> {
+) -> Result<Vec<geom_core::Predicate>, String> {
     let half = Segment::Arc(Arc2 {
         centre: Point2::new(f(0.0), f(0.0)),
         radius,

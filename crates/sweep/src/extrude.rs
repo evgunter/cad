@@ -1563,8 +1563,8 @@ mod tests {
     fn an_extrude_escalation_ends_by_its_decisions_kind() {
         use crate::swept::undecided_fixtures::{LEVER, SIZED, expected, readings};
         for name in [
-            ExtrusionRead::NormalComponent.key(),
-            ExtrusionRead::Obliquity.key(),
+            ExtrusionRead::NormalComponent.erased(),
+            ExtrusionRead::Obliquity.erased(),
         ] {
             for (source, text) in readings(name).into_iter().zip(expected(
                 "whether the extrusion leaves the sketch plane",
@@ -1577,7 +1577,7 @@ mod tests {
                 );
             }
         }
-        for (source, text) in readings(crate::swept::CosurfaceRead::SidePlanes.key())
+        for (source, text) in readings(crate::swept::CosurfaceRead::SidePlanes.erased())
             .into_iter()
             .zip(expected(
                 "whether the walls meeting at loop 0 vertex 4 share one surface",
@@ -1646,7 +1646,7 @@ mod tests {
             source: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(ExtrusionRead::NormalComponent.key()),
+                predicate: Some(ExtrusionRead::NormalComponent.erased()),
                 terminal_sliver: false,
             },
         }

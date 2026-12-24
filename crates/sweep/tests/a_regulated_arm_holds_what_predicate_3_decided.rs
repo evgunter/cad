@@ -13,10 +13,10 @@ use sweep::blend::arms::{
 };
 use sweep::blend::{BlendKind, Convexity};
 
-const P3: &str = sweep::blend::BlendDecision::SpineRegularity.key();
+const P3: geom_core::Predicate = sweep::blend::BlendDecision::SpineRegularity.erased();
 /// Predicate 3 on a straight spine: the band cylinder's radius decided
 /// positive (`geom::RadiusMint::BlendCylinder`).
-const CYLINDER: &str = geom::RadiusMint::BlendCylinder.key();
+const CYLINDER: geom_core::Predicate = geom::RadiusMint::BlendCylinder.erased();
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -86,7 +86,7 @@ fn a_torus_is_decided_where_it_is_regulated_and_the_mint_decides_nothing() {
     let names: Vec<_> = decided.verdicts.iter().map(|v| v.predicate).collect();
     assert_eq!(
         names,
-        [P3, geom::RingConvention::Ring.key()],
+        [P3, geom::RingConvention::Ring.erased()],
         "regulating a torus decides the margin, then the ring half"
     );
     assert!(decided.escalations.is_empty(), "and escalates nothing");
@@ -239,7 +239,7 @@ fn a_straight_spine_is_asked_once_of_the_records_own_radius() {
             .iter()
             .map(|v| v.predicate)
             .collect::<Vec<_>>(),
-        [P3, geom::RingConvention::Ring.key()],
+        [P3, geom::RingConvention::Ring.erased()],
         "a circular spine is decided by the token's mint alone"
     );
 }
