@@ -6273,3 +6273,8 @@ PR 9751 now merges main as the second of the two `curve_pair` PRs.
 - **A boxed plate's volume** answered no bracket because the sum's value over the box is invalid (PR 9570's cylinder form divides by a distance whose interval holds zero), and the bracket's reader returned nothing before it read the expression. Cure: an invalid value's bracket is its expression's alone, with every operation shown inside its domain, as the sign's reader does already.
 - PR 10804 blamed PR 10267 for the two red editor-core rows, which had been filed against PR 10780.
 - PR 10682's delta is read and sound; it compiles with main 3f29c7d00a2. It waits for its author's checks.
+
+## 2026-12-24 19:53Z — a reach's type; the census's undecided heights
+
+- **A reach gets an opaque type.** The lane proposed a `Decide` method that gives a `T`'s upper end as an `f64`. `real.rs` holds the ruling that no projection to a number exists (2026-08-27), so instead: `geom_core::solved::Reach`, minted from an `f64` bound or per scalar from a `T`, with no accessor and no ordering, which goes into a margin and combines by a sum or by the larger of two. `Option<Reach>` says absence. Alternative, if a leaf that main certifies is lost to the broken correlation: a margin that keeps the reach's `T` as its term and settles finality on the value alone.
+- **The census's undecided heights have a driven document**: a cube with a block standing 31 to 60 eps over it, then a union or a subtract of the assembly. The drive certifies none of it, in one leaf, though every member is clear. Agreed cure: a pair that every sign's attempt reads clear leaves nothing on the record; a refusal is final only where no smaller box can decide any of what is left.
