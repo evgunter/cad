@@ -10,7 +10,9 @@
 
 use geom_core::{Affine3, Band, Point2, Point3, Tol, Vec3};
 use topo::Body;
-use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EmbeddingReport};
+use topo::clearance::{
+    Budgets, DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_DECISIONS, Embedding, EmbeddingReport,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -29,6 +31,7 @@ fn asked_at(what: &str, body: &Body<f64>, band: Band, max_cell_pairs: usize) -> 
         band,
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_decisions: DEFAULT_MAX_DECISIONS,
             max_cell_pairs,
         },
     )
@@ -224,6 +227,7 @@ fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
                         Band::linear(tol()).unwrap(),
                         Budgets {
                             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                            max_decisions: DEFAULT_MAX_DECISIONS,
                             max_cell_pairs: 4_096,
                         },
                     );
