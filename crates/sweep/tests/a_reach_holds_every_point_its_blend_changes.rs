@@ -230,6 +230,10 @@ impl Tally {
             self.bad.join("\n"),
             fuzz::replay()
         );
+        panic!(
+            "HELD {what}: {:?}, {} points changed",
+            self.outcomes, self.changed
+        );
     }
 }
 
@@ -276,7 +280,7 @@ fn wedge(rng: &mut Rng) -> Vec<V> {
 fn a_ruling_between_leaning_ends() {
     let mut rng = fuzz::start("a ruling between leaning ends");
     let mut t = Tally::default();
-    for _ in 0..fuzz::scaled(12) {
+    for _ in 0..fuzz::scaled(15 * 12) {
         let shape = wedge(&mut rng);
         let flat = shape.iter().all(|p| p.2 == 0.0);
         let Some(mut bar) = slab(shape, -12.0, 24.0) else {
@@ -345,7 +349,7 @@ fn a_far_foot_at_a_leaning_end() {
 fn a_corner_of_three_planes() {
     let mut rng = fuzz::start("a corner of three planes");
     let mut t = Tally::default();
-    let cases = fuzz::scaled(12);
+    let cases = fuzz::scaled(15 * 12);
     let mut seen = 0;
     while seen < cases {
         let dirs = [0, 1, 2].map(|_| {
@@ -391,7 +395,7 @@ fn a_corner_of_three_planes() {
 fn a_corner_that_mixes() {
     let mut rng = fuzz::start("a corner that mixes");
     let mut t = Tally::default();
-    for _ in 0..fuzz::scaled(8) {
+    for _ in 0..fuzz::scaled(15 * 8) {
         let flush = rng.below(2) == 0;
         let phi = if flush {
             rng.range(0.6, 2.5)
@@ -454,7 +458,7 @@ fn a_corner_that_mixes() {
 fn a_run_over_an_arc() {
     let mut rng = fuzz::start("a run over an arc");
     let mut t = Tally::default();
-    for _ in 0..fuzz::scaled(8) {
+    for _ in 0..fuzz::scaled(15 * 8) {
         let (turn, r) = (rng.range(0.3, 2.6), rng.range(0.2, 1.5));
         let (la, lb) = (rng.range(0.2, 2.0), rng.range(0.2, 2.0));
         // A flat along +x, an arc turning left by `turn`, a flat on.
@@ -485,7 +489,7 @@ fn a_run_over_an_arc() {
 fn a_rim_about_an_axis() {
     let mut rng = fuzz::start("a rim about an axis");
     let mut t = Tally::default();
-    for _ in 0..fuzz::scaled(8) {
+    for _ in 0..fuzz::scaled(15 * 8) {
         let (spin, at) = (
             rng.range(0.0, core::f64::consts::TAU),
             (rng.range(3.2, 6.0), 0.0),
