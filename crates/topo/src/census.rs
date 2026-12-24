@@ -324,6 +324,7 @@ pub use depth_gap::DepthGapRead;
 use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
 pub use in_plane::InPlaneRead;
+pub use one_carrier::OneCarrierRead;
 pub use point::PointTouchRead;
 use std::collections::BTreeSet;
 
@@ -10876,6 +10877,7 @@ mod depth_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
+pub(crate) mod one_carrier;
 mod pair_reads;
 #[cfg(test)]
 mod pierce_fuzz;
