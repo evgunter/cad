@@ -110,13 +110,13 @@ and traced, sure.
    to make a loop that no seam crosses, so I could not build a loop with nothing else on it.
 4. **Held.** Prism, turned over, three-seamed, revolved and mirrored rods, as branch, run, both and
    through; bodies moved before and after the union, up to 1 km out; a branch glued from two; a
-   tee chopped afterwards; a twig standing on the branch's own seam. All right to 1e-11 or better.
+   tee chopped afterwards; a twig standing on the branch's own seam. All right to 2e-11 or better.
 5. **Not as framed.** `carried_alike`: unreachable (m4). `edge_crossings`: 21 traced reads, none periodic;
    no input found, and skipping is harmless. A third reader: `plan_reanchors`' `Curve3::Periodic(_)` arm answers
    `NurbsLaneUnsupported` at `f64`, whose text would be false, but it too reads `carrier()` and is dead.
    At the wrap: `net_about` centred on the seed is needed (mutant 14, 6 rows red). The "whole turn from one vertex"
    arm of `read_ends` is held by no row, and two poses of one-vertex edges pass without it.
-6. **Held for unions.** 507 distinct poses: 413 runs shelled, all at the reference volume (integrals
+6. **Held for unions.** 526 runs over 507 distinct poses: 413 shelled, all at the reference volume (integrals
    over the thin rod's disc, or the union of inset operands for cones and balls; mostly 1e-10 relative or better, worst 3e-8), 113 refused, none with a wrong
    volume. Angles 30° to 80°, ratios 1:1.01 to 1:20, walls 1 µm to 5.99 mm of 6, scales 100 to 0.01,
    every choice of one, two and three open ends. The claim fell on "builds a right body or refuses with a true
