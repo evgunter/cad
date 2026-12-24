@@ -2598,3 +2598,22 @@ PR 10765 at `14e43420c9f`: single, full, brief
 made and waits for a container. The fix passes of PRs 10664, 10693 and 10675 are read
 and accepted, and none waits for its long runs: main conflicts with 10693 already. Each
 reports what is red, and is merged on that; the slower rows run on main.
+
+## 2026-12-24 19:28Z: unit 3 of the loop reader is on main (PRs 10664 and 10693); a pinned count moves by one
+
+- PR 10664 merged 19:18Z (`be70ff76f10`) on the lane's word that the workspace checks
+  and `topo`'s fast set is green at its head, 6,418 of 6,418. Its lane is archived.
+- PR 10693 merged 19:28Z (`c925cc835de`): it met 10664 in three places, `topo`'s fast set
+  green on the merge before (6,479 of 6,479), clippy of the workspace clean on the last one.
+  Its lane goes on with `topo`'s slow set on main, the rows that list a body's findings
+  first. The lane and I made the same merge at once, since my word that I would take it over
+  came after the lane had begun: the code was the same, and the lane's stands.
+- **`revalue_cut_cylinder`** (slow, pinned red at the default ε) compares 3,114 decisions and
+  not 3,115: the splitter asks no area of its section. Measured by the lane at 10664's head.
+  The pin moves with this entry.
+- PR 10672's mutants: six of six caught, each by its own row; the viewer's 2,665 rows pass.
+  Lane archived 19:11Z.
+- PR 10765's review runs since 19:16Z.
+- `topo`'s test build needs 6 GB by itself, so on this box it is built with one job.
+- The fast sets of `topo`, `geom-brep`, `sweep`, `verbs`, the STEP crates, `mesh`,
+  `editor-core` and `pncad` run on main as merged (`c925cc835de`).
