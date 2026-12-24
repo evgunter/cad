@@ -851,9 +851,13 @@
 //! (`MeetRead::Same`). Two that land apart, neither ringing, are
 //! read as two candidates, and `stretches` reads the point between them.
 //!
-//! Two lines' crossing is solved linearly, with no square root to
-//! condition, so it lands inside a found joint's ring and is not read
-//! again: that form divides nothing out.
+//! Two lines that are certainly not parallel cross once, and a meeting
+//! that the ends found is that crossing: nothing is owed beside it. The
+//! found end is within the band's zero of the other line, and a line's
+//! distance from another falls all the way to where they cross. So the
+//! stretch between the two is within the zero throughout, and the end owns
+//! the crossing (the end rule). Solved again over a box, the crossing
+//! would be read against the found end, whose own width it carries.
 //!
 //! **A crossing of the other's plane is not a meeting**, so the arms
 //! across a plane divide nothing out. (Where a line's crossing is steep
@@ -977,7 +981,7 @@ use geom_core::k_stats::{Pick, choose, decide, straddle};
 use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
 
-use super::span::Span;
+use super::span::{Span, SpanEnd};
 use super::{Arm, Flank, MeetFault, Method, OpenDistance, Parting};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
@@ -1291,7 +1295,7 @@ pub(super) fn closed<T: geom::StoresFoot>(
     // reads by its crossing, whatever the kinds (`conic_conic`).
     let flipped: Vec<_> = known.iter().copied().map(flip).collect();
     match arm {
-        Arm::LineLine => line_line(a, b, band),
+        Arm::LineLine => line_line((a, b), known, band),
         Arm::LineConic => line_conic((a, b), planes, known, band),
         Arm::ConicLine => Ok(swapped(line_conic((b, a), planes, &flipped, band)?)),
         Arm::CircleCircle => conic_conic((a, b), Coplanar::Circles, planes, known, band),
@@ -1405,14 +1409,18 @@ fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
 
 /// **Each span's ends, read against the other** (module docs, "The
 /// spans' ends"): each end's point on its own carrier, with its foot on
-/// the other's.
+/// the other's. An end that `vertices` names, one of each span at one
+/// vertex, is a meeting already and is not offered.
 pub(super) fn end_candidates<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
+    vertices: &[(SpanEnd, SpanEnd)],
     band: Band,
 ) -> Vec<Candidate<T>> {
     let mut out = Vec::with_capacity(4);
-    for (ta, point) in a.ends() {
+    let which = [SpanEnd::Start, SpanEnd::Stop];
+    let own = which.into_iter().zip(a.ends());
+    for (_, (ta, point)) in own.filter(|(end, _)| vertices.iter().all(|v| v.0 != *end)) {
         out.push(Candidate {
             point,
             ta,
@@ -1421,7 +1429,8 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
             root: Root::Own,
         });
     }
-    for (tb, point) in b.ends() {
+    let own = which.into_iter().zip(b.ends());
+    for (_, (tb, point)) in own.filter(|(end, _)| vertices.iter().all(|v| v.1 != *end)) {
         out.push(Candidate {
             point,
             ta: foot(a, point, band),
@@ -2063,10 +2072,11 @@ fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], at: &OnOneLine<T>, band:
     })
 }
 
-/// Two lines (module docs).
+/// Two lines (module docs). Two that cross are owed no crossing beside a
+/// meeting that the ends found ("The spans' ends, and deflation").
 fn line_line<T: Decide>(
-    a: &Span<'_, T>,
-    b: &Span<'_, T>,
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    known: &[Candidate<T>],
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
     let (la, lb) = (line_of(a.carrier())?, line_of(b.carrier())?);
@@ -2113,6 +2123,9 @@ fn line_line<T: Decide>(
     // two parameter terms, so its rounding is the carriers' separation and
     // the spans' own, never the coordinates'.
     let crossing = || {
+        if !known.is_empty() {
+            return Pose::Generic(Vec::new());
+        }
         let ((ta0, _), (tb0, _)) = (a.params(), b.params());
         let w = (o2 - o1) + (d2.get() * tb0 - d1.get() * ta0);
         let along = w.cross(u2.get()).dot(n) / s.powi(2);

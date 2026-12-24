@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use geom::StoresFoot;
 use geom_brep::SketchLine;
-use geom_brep::curve_pair::{InOnePlane, MeetFault, SketchSpan};
+use geom_brep::curve_pair::{InOnePlane, MeetFault, SketchSpan, SpanEnd};
 use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol, UnitVec2};
 use profile::test_support::{
     CarrierAsRead, PairAsRead, RayAsRead, SegmentAsRead, pairs_and_rays_as_read,
@@ -159,8 +159,17 @@ pub fn lowered<T: Lane>(s: &SegmentAsRead<T>) -> SketchSpan<T> {
     }
 }
 
-fn by_the_instance<T: Lane>([a, b]: [SketchSpan<T>; 2], band: Band) -> Said {
-    match InOnePlane::in_sketch(a, b).meet(band) {
+fn by_the_instance<T: Lane>(
+    [a, b]: [SketchSpan<T>; 2],
+    vertices: &[[usize; 2]],
+    band: Band,
+) -> Said {
+    let end = |k: usize| [SpanEnd::Start, SpanEnd::Stop][k];
+    let vertices: Vec<_> = vertices.iter().map(|&[a, b]| (end(a), end(b))).collect();
+    match InOnePlane::in_sketch(a, b)
+        .sharing(&vertices, band)
+        .meet(band)
+    {
         Err(refusal) => Said::Undecided(match refusal.fault {
             MeetFault::Escalated(why) => why.predicate,
             _ => None,
@@ -401,7 +410,11 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
     let (zero, escalate) = (band.zero(), band.escalate());
     let near = apart <= escalate + slack;
     let clear = apart > zero - slack;
-    let met = by_the_instance([lowered(&p.pair[0]), lowered(&p.pair[1])], band);
+    let met = by_the_instance(
+        [lowered(&p.pair[0]), lowered(&p.pair[1])],
+        &p.vertices,
+        band,
+    );
     let seg = match &p.read {
         Err(why) => Said::Undecided(*why),
         Ok(None) => Said::Run,
@@ -538,7 +551,10 @@ pub fn judge_ray<T: Lane>(r: &RayAsRead<T>, band: Band) -> Result<Option<RayDiff
         &SketchLine::along(r.origin, along, length),
         r.origin + along.get() * length,
     );
-    match (r.count, by_the_instance([ray, lowered(&r.segment)], band)) {
+    match (
+        r.count,
+        by_the_instance([ray, lowered(&r.segment)], &[], band),
+    ) {
         (None, Said::Undecided(_)) => Ok(None),
         (None, _) => Ok(Some(RayDifference::SegGrazes)),
         (Some(_), Said::Undecided(_)) => Ok(Some(RayDifference::InstanceRefuses)),

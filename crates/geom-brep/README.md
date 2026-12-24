@@ -432,8 +432,11 @@ it, and answers where they meet.
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
-  knows that they share it says so (`Span::joined`), because the two
-  ends can each be ε from the vertex and so 2ε from each other.
+  knows the vertex names it as each edge's end (`Span::joined`), because
+  the two ends can each be ε from the vertex and so 2ε from each other.
+  A caller that knows that an end of each is one vertex says that
+  (`InOnePlane::sharing`), and no distance is read there, because a
+  vertex that is a box is as far from itself as the box is wide.
 - **Two spans are proved apart from where each can lie, before a reading
   of their whole curves escalates.** Two circles may come within the
   band of touching at a place that neither arc holds, and that says

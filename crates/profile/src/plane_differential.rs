@@ -74,7 +74,7 @@ fn fuzzed<T: Lane>((source, draw, may_refuse): (&str, Draw, f64), n: usize) {
         let (Some(p), Some(q)) = (built::<T>(s1, band()), built::<T>(s2, band())) else {
             continue;
         };
-        let read = PairAsRead::of(&p, &q, false, None, band()).expect("a line has a direction");
+        let read = PairAsRead::of(&p, &q, &[], band()).expect("a line has a direction");
         let how = match judge_pair(&read, band()) {
             Err(wrong) => panic!("{s1:?} × {s2:?}: {wrong}\n{}", fuzz::replay()),
             Ok(None) => "agree",
@@ -191,7 +191,7 @@ pub(crate) fn tap<T: Lane>(s1: &Seg<T>, s2: &Seg<T>, shared: Option<SharedEnds>,
     if !one_more::<T>() {
         return;
     }
-    let read = PairAsRead::of(s1, s2, shared.is_some(), shared, band).expect("a line's direction");
+    let read = PairAsRead::of(s1, s2, shared.as_slice(), band).expect("a line's direction");
     hold(KNOWN, judge_pair(&read, band));
 }
 

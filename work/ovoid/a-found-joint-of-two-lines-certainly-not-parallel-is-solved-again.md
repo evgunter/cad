@@ -2,10 +2,11 @@
 id: a-found-joint-of-two-lines-certainly-not-parallel-is-solved-again
 kind: issue
 title: The crossing of two lines that meet at a joint is solved again beside the joint, and over a box the second reading refuses
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: E
+closed: 2026-12-24
 ---
 
 Found by the seg differential (`crates/profile/tests/common/plane_differential.rs`), `seg` being `profile::seg`'s pair reader.

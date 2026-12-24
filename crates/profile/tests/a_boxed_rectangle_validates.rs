@@ -23,22 +23,7 @@ type Lane = Sym<Interval>;
 
 /// Where the plane instance and `profile::seg` differ on this suite's pairs
 /// today ([`plane::Difference`], which says who is right).
-const KNOWN: plane::Known = &[
-    (
-        "a_cornered_rectangle_with_a_boxed_width_validates_at_interval",
-        plane::Shows::These(&[
-            "InstanceRefuses geom::CarrierRead::Gap",
-            "InstanceRefuses geom_brep::MeetRead::PairGap",
-        ]),
-    ),
-    (
-        "a_square_with_a_boxed_corner_validates_at_interval",
-        plane::Shows::These(&[
-            "InstanceRefuses geom::CarrierRead::Gap",
-            "InstanceRefuses geom_brep::MeetRead::PairGap",
-        ]),
-    ),
-];
+const KNOWN: plane::Known = &[];
 
 fn tol() -> Tol {
     Tol::witness()

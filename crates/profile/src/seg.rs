@@ -2239,10 +2239,10 @@ pub(crate) enum PairRefusal {
     EllipseUnbuilt,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl PairRefusal {
     /// The predicate that escalated; `None` where nothing was read.
-    fn predicate(&self) -> Option<geom_core::Predicate> {
+    pub(crate) fn predicate(&self) -> Option<geom_core::Predicate> {
         match self {
             Self::Escalated(source) => source.source().predicate,
             Self::EllipseUnbuilt => None,
@@ -3536,7 +3536,7 @@ pub(crate) mod pair_contact_tests {
         s2: &Seg<T>,
         shared: Option<SharedEnds>,
         band: Band,
-    ) -> Result<PairOutcome<T>, Escalation> {
+    ) -> Result<PairOutcome<T>, super::PairRefusal> {
         crate::plane_differential::tap(s1, s2, shared, band);
         super::pair_contacts(s1, s2, shared, band)
     }

@@ -2,10 +2,11 @@
 id: two-ends-that-are-one-vertex-are-read-against-each-other
 kind: issue
 title: The plane instance reads two ends that are one vertex against each other as numbers, so a boxed corner refuses
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: M
+closed: 2026-12-24
 ---
 
 Found by the seg differential (`crates/profile/tests/common/plane_differential.rs`), `seg` being `profile::seg`'s pair reader.

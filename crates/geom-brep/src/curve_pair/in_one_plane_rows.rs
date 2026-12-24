@@ -18,13 +18,16 @@ use geom::{CarrierRead, Curve3, Frame, NurbsCurve3, Radius, StoresFoot, Surface}
 use geom_core::k_stats;
 use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Tol, Vec3};
+use geom_core::{
+    Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Tol, UnitVec2, Vec2, Vec3,
+};
 
 use super::on_surface::Charted;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
 use super::{
-    Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, MeetingKind, Meetings, Method,
-    PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method, walk,
+    Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, Meeting, MeetingKind,
+    Meetings, Method, PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method,
+    walk,
 };
 use crate::SketchLine;
 use crate::keys::SurfaceKey;
@@ -1176,4 +1179,149 @@ fn a_root_whose_places_part_is_refused() {
         (0, Some(MeetFault::Unsettled(_)))
     ));
     assert!(matches!(placed(0.1, 2.0), (0, None)));
+}
+
+/// A sketch's line from `a` along `d`, its length `len`, to `end` as its
+/// sketch stores it.
+fn boxed_line(
+    a: Point2<Interval>,
+    d: [f64; 2],
+    len: Interval,
+    end: Point2<Interval>,
+) -> SketchSpan<Interval> {
+    let along = UnitVec2::normalized(Vec2::new(
+        Interval::from_f64(d[0]),
+        Interval::from_f64(d[1]),
+    ));
+    SketchSpan::line(&SketchLine::along(a, along, len), end)
+}
+
+/// A half-width a thousand times the escalation, so that a box of it is read
+/// against itself as undecided.
+const WIDE: f64 = 1e4 * Z;
+
+/// **Two lines that a found end joins are owed no crossing beside it**: a
+/// rectangle's roof, which starts at a corner known to a box and stops at one
+/// stored exactly, and the wall down from there. The ends decide that they
+/// meet at the exact corner. The crossing is that corner, and solved again
+/// from the roof's start it is a box to read against it.
+///
+/// Red where the crossing is offered: `MeetRead::PairGap` escalates.
+#[test]
+fn a_found_end_is_the_crossing_of_two_lines() {
+    let (zero, one) = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let width = Interval::from_bounds(1.0 - WIDE, 1.0 + WIDE);
+    let corner = Point2::new(zero, one);
+    let roof = boxed_line(Point2::new(width, one), [-1.0, 0.0], width, corner);
+    let wall = boxed_line(corner, [0.0, -1.0], one, Point2::new(zero, zero));
+    for (label, [a, b], at) in [
+        (
+            "roof first",
+            [roof.clone(), wall.clone()],
+            [SpanEnd::Stop, SpanEnd::Start],
+        ),
+        ("wall first", [wall, roof], [SpanEnd::Start, SpanEnd::Stop]),
+    ] {
+        let met = InOnePlane::in_sketch(a, b)
+            .meet(band())
+            .unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+        assert!(
+            matches!(&met.points[..], [m] if ends_at(m, at)),
+            "{label}: {met:?}"
+        );
+    }
+}
+
+/// Whether `m` is at these ends of the two spans.
+fn ends_at(m: &Meeting<Interval>, [on_a, on_b]: [SpanEnd; 2]) -> bool {
+    matches!((m.on_a, m.on_b), (Hit::End(a), Hit::End(b)) if a == on_a && b == on_b)
+}
+
+/// **An end of each span that is one vertex is a meeting with no reading**
+/// ([`InOnePlane::sharing`]): a rectangle's corner known to a box, a loop of
+/// a chord and an arc that share both ends.
+///
+/// Red where the ends are read against each other, as each pair is with its
+/// vertices unsaid: `CarrierRead::Gap` escalates.
+#[test]
+fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
+    use SpanEnd::{Start, Stop};
+    let (zero, one) = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let boxed = |x: f64| Interval::from_bounds(x - WIDE, x + WIDE);
+    let corner = Point2::new(boxed(1.0), zero);
+    let floor = boxed_line(Point2::new(zero, zero), [1.0, 0.0], boxed(1.0), corner);
+    let wall = boxed_line(corner, [0.0, 1.0], one, Point2::new(boxed(1.0), one));
+    let (west, east) = (
+        Point2::new(boxed(-1.0), zero),
+        Point2::new(boxed(1.0), zero),
+    );
+    let chord = boxed_line(west, [1.0, 0.0], boxed(2.0), east);
+    let round = |a, b| {
+        let arc = Arc2 {
+            centre: Point2::new(zero, zero),
+            radius: boxed(1.0),
+            sweep: Interval::from_f64(PI),
+        };
+        SketchSpan::arc(a, b, arc).unwrap()
+    };
+    for (label, [a, b], vertices) in [
+        ("corner", [floor, wall], &[(Stop, Start)][..]),
+        (
+            "chord and arc",
+            [chord, round(east, west)],
+            &[(Stop, Start), (Start, Stop)],
+        ),
+    ] {
+        let swapped: Vec<_> = vertices.iter().map(|&(a, b)| (b, a)).collect();
+        for (a, b, vertices) in [
+            (a.clone(), b.clone(), vertices),
+            (b.clone(), a.clone(), &swapped[..]),
+        ] {
+            let pair = InOnePlane::in_sketch(a, b);
+            let unsaid = pair.meet(band()).map_err(|r| r.fault);
+            assert!(
+                matches!(unsaid, Err(MeetFault::Escalated(_))),
+                "{label}, unsaid: {unsaid:?}"
+            );
+            let met = pair
+                .sharing(vertices, band())
+                .meet(band())
+                .unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+            let said = |m| vertices.iter().any(|&(a, b)| ends_at(m, [a, b]));
+            assert!(
+                met.points.len() == vertices.len() && met.points.iter().all(said),
+                "{label}: {met:?}"
+            );
+        }
+    }
+}
+
+/// **Only the ends that are one vertex go unread.** Two lines that share a
+/// corner, and the second's far end is on the first: a corner folded shut.
+/// The far end is read, and the two share a run.
+#[test]
+fn a_shared_vertex_leaves_the_other_ends_read() {
+    let zero = Interval::from_f64(0.0);
+    let at = |x: f64| Point2::new(Interval::from_f64(x), zero);
+    let out = boxed_line(at(0.0), [1.0, 0.0], Interval::from_f64(1.0), at(1.0));
+    let back = boxed_line(at(1.0), [-1.0, 0.0], Interval::from_f64(0.5), at(0.5));
+    let met = InOnePlane::in_sketch(out, back)
+        .sharing(&[(SpanEnd::Stop, SpanEnd::Start)], band())
+        .meet(band())
+        .unwrap();
+    assert!(met.shares_a_run(), "{met:?}");
+}
+
+/// Two ends proved past the band of each other are not one vertex.
+#[test]
+#[cfg(debug_assertions)]
+#[should_panic(expected = "two ends named one vertex that stand apart")]
+fn two_ends_that_stand_apart_are_not_one_vertex() {
+    let (zero, one) = (Interval::from_f64(0.0), Interval::from_f64(1.0));
+    let line = |y| {
+        let y = Interval::from_f64(y);
+        boxed_line(Point2::new(zero, y), [1.0, 0.0], one, Point2::new(one, y))
+    };
+    let _ = InOnePlane::in_sketch(line(0.0), line(1.0))
+        .sharing(&[(SpanEnd::Stop, SpanEnd::Stop)], band());
 }
