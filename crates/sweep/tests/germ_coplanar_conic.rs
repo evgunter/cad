@@ -277,14 +277,17 @@ fn fixtures() -> Vec<Fixture> {
     ]
 }
 
-/// **The equator donut joined with its box, and less it, are embedded**, each
-/// solid asked as the at-rest gate asks it (`clearance::embedded`, depth 40,
-/// 65,536 pairs). The box's side planes cut the lower tube face in spirics that
-/// leave the outer equator square to it, at two vertices the face shares alone
-/// with a plane face. Red, `Uncertified` at one of the two on the departure
-/// arm, where a torus's corner of a parallel and a spiric has no reading there.
+/// **A torus and a plane that share a vertex alone, where the torus turns from
+/// a parallel onto a spiric, are embedded**: every torus and plane face of the
+/// equator donut joined with its box, and of the donut less it, that share no
+/// edge, each pair asked as the at-rest gate asks a solid
+/// (`clearance::embedded`, depth 40, 65,536 pairs). The box's side planes cut
+/// the lower tube face in spirics that leave the outer equator square to it, at
+/// two vertices it shares alone with a plane face. Red, `Uncertified` at one of
+/// the two on the departure arm, where that corner has no reading there.
 #[test]
-fn the_equator_donut_with_its_box_is_embedded() {
+fn a_torus_and_a_plane_at_a_spirics_end_on_the_equator_are_embedded() {
+    use geom::SurfaceKind;
     let tol = Tol::witness();
     let fx = &fixtures()[1];
     let band = Band::linear(tol).expect("the run's band");
@@ -298,13 +301,21 @@ fn the_equator_donut_with_its_box_is_embedded() {
     ] {
         let built = built.expect("the op builds");
         let at = &built.body().expect("a body").body;
-        for (solid, _) in at.solids() {
-            let faces = at.faces_of_solid(solid).expect("its faces");
-            let verdict = topo::clearance::embedded(&at.geometric(), faces, band, budgets).verdict;
+        let of = |kind| {
+            let faces = at.faces().map(|(f, _)| f);
+            faces.filter(move |&f| topo::query::face_surface_kind(at, f) == Some(kind))
+        };
+        let pairs: Vec<_> = of(SurfaceKind::Torus)
+            .flat_map(|t| of(SurfaceKind::Plane).map(move |p| (t, p)))
+            .filter(|&(t, p)| topo::query::edges_between(at, t, p).is_none_or(|e| e.is_empty()))
+            .collect();
+        assert!(!pairs.is_empty(), "{op}: a pair with no shared edge");
+        for (t, p) in pairs {
+            let verdict =
+                topo::clearance::embedded(&at.geometric(), vec![t, p], band, budgets).verdict;
             assert!(
                 matches!(verdict, topo::clearance::Embedding::Embedded),
-                "{}, {op}: {verdict:?}",
-                fx.name
+                "{op}, {t:?} and {p:?}: {verdict:?}"
             );
         }
     }
