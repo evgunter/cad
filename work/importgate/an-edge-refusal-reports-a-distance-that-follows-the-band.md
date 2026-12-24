@@ -67,3 +67,14 @@ under ten times ε_in again at 5e-6, 2e-6, 1e-6 and 1e-7.
 **Done when** a first cut on the ball's sphere holds no cell undecided, and
 an escalated section reading is reported as what it read and not as a
 distance between the edge and its description.
+
+## A turned fillet that misses its taper (2026-12-24)
+
+Our own export of a filleted taper, with the fillet's tube radius moved in
+the text, at ε 1e-9 (`a_fillet_that_misses_its_taper_by_a_hair_refuses_typed`
+in `crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs`
+pins the kind and not the distance). 3e-8 m too large, the cone and torus
+cross, and the refusal reports a miss of 1.3e-4 m. 3e-8 m too small, they
+stand apart, there is no section to measure to, and the miss is `inf`,
+which the message puts down to numbers "too large, or too degenerate, to
+measure".

@@ -20,7 +20,9 @@ use geom::SurfaceKind;
 use geom_core::{Point2, Tol, Vec2};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use step_export::{StepOptions, step_string};
-use step_import::{StepImport, import_step};
+use step_import::{
+    InterpretationReading, InterpretationRefusal, StepImport, StepImportError, import_step,
+};
 use sweep::{Revolution, RevolveAxis, revolve};
 use topo::AtRestBody;
 use topo::test_support::finished;
@@ -311,4 +313,46 @@ fn a_dish_whose_other_nappe_crosses_its_rim_imports_as_built() {
 #[test]
 fn a_wedge_ring_both_nappes_touch_imports_as_built() {
     imports_as_built("a wedge ring whose rim both nappes touch");
+}
+
+/// **A pair the file states tangent and its own numbers leave short of it
+/// refuses typed**: the taper's fillet, its torus's tube radius moved
+/// either way. In the band the reading is undecided, and past it the two
+/// surfaces cross or part, which the printed edge misses.
+#[test]
+fn a_fillet_that_misses_its_taper_by_a_hair_refuses_typed() {
+    let tol = Tol::witness();
+    let name = "a taper filleted into a neck";
+    let (_, _, runs) = parts()
+        .into_iter()
+        .find(|(part, ..)| *part == name)
+        .expect("a part of the table");
+    let text = export(name, &turned(name, &runs, tol), tol);
+    let at = text.find("TOROIDAL_SURFACE(").expect("the fillet's torus");
+    let end = at + text[at..].find(')').expect("the torus's arguments end");
+    let radius = text[..end].rfind(',').expect("the tube radius is last") + 1;
+    let stated: f64 = text[radius..end].trim().parse().expect("a tube radius");
+    for widths in [3.0, -3.0, 1e3, -1e3] {
+        let moved = format!(
+            "{}{:?}{}",
+            &text[..radius],
+            stated + widths * tol.eps(),
+            &text[end..]
+        );
+        let got = import_step(&moved, &common::own_import_options(), tol).map(|_| "a body");
+        let Err(StepImportError::Interpretation { refusal, .. }) = &got else {
+            panic!("{widths} band widths off: refuses to read the edge, got {got:?}");
+        };
+        let in_band = widths.abs() < 10.0;
+        assert!(
+            match refusal {
+                InterpretationRefusal::Ambiguous { reading, .. } =>
+                    in_band && *reading == InterpretationReading::EdgeOnDescription,
+                InterpretationRefusal::EvidenceMiss { reading, .. } =>
+                    !in_band && *reading == InterpretationReading::EdgeOnDescription,
+                _ => false,
+            },
+            "{widths} band widths off: {refusal:?}"
+        );
+    }
 }

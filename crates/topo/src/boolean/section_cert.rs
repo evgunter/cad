@@ -1812,9 +1812,11 @@ pub(super) fn of_pair_section<T: Decide>(
 /// multiplicity, and a tangency counts two, so the tangent parallel is
 /// the whole section.
 ///
-/// It covers a cylinder and a sphere of one radius, and a sphere or a
-/// cylinder coaxial with a ring torus and tangent to its tube. It does
-/// not cover two tori (coaxial or not), a cone and a torus, a plane and a
+/// It covers a cylinder and a sphere of one radius, and a sphere, a
+/// cylinder or a second ring torus coaxial with a ring torus and tangent
+/// to its tube. It does not cover two tori off one axis, a cone and a
+/// sphere or a torus (their coaxial section is read elsewhere,
+/// [`geom_brep::SectionRead::Elsewhere`]), a plane and a
 /// torus (the table holds its tangent circle, but its pose names no
 /// tangent parallel, [`geom_brep::PairPose::tangent_parallel`]), a
 /// spindle torus (whose tube crosses the axis), or a touch at a point;

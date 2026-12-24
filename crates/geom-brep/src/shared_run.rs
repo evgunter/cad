@@ -18,8 +18,8 @@
 //! locus, since a face's boundary may stand nearer the locus at one
 //! point of it than at another. A plane's support along the direction
 //! across the locus, its distance range from a coaxial circle's axis, and
-//! a cylinder's axial support round a coaxial circle are exact, and their
-//! enclosure is a point. A curved sheet's is read from its boundary's
+//! a cylinder's axial support or a cone's along its ruling round a coaxial
+//! circle are exact, and their enclosure is a point. A curved sheet's is read from its boundary's
 //! boxes in its chart ([`FaceRun::of_chart`]), padded by its chord slack.
 //! A face the reading does not measure is [`SharedRun::Unread`]: no wider
 //! extent stands in for the run.

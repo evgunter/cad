@@ -7,6 +7,8 @@
 //! surfaces meet; the second gives every circle they touch along. They
 //! part where a torus touches one nappe of a cone and meets the other.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use crate::shared::tol::band;
 use geom::{Curve3, Frame, HalfAngle, Radius, RingTorus, Surface};
 use geom_brep::{
@@ -249,10 +251,7 @@ fn a_pair_off_its_kiss_has_no_circle_and_one_in_the_band_escalates() {
         ] {
             let other = moved(x, dr);
             for (a, b) in [(&still, &other), (&other, &still)] {
-                assert!(
-                    matches!(alone(a, b), Ok(None)),
-                    "{name}, {what}: no circle"
-                );
+                assert!(matches!(alone(a, b), Ok(None)), "{name}, {what}: no circle");
                 assert!(
                     matches!(every(a, b), Ok(circles) if circles.is_empty()),
                     "{name}, {what}: no circle to describe an edge on"

@@ -314,6 +314,55 @@ fn cone_and_ring_poses() -> Vec<Pose> {
     ]
 }
 
+/// **Two turned walls that run on smoothly from one ring to another join
+/// along their rim**: a neck hollowed by the ring `R = 1.5, r = 0.5` and a
+/// crown rounded by the ring `R = 0.6, r = 0.4`, cut at `z = 0`, where the
+/// two tubes touch and both walls stand upright. The rim is a junction and
+/// the whole of where the two carriers meet, so every op answers at its
+/// closed form with no record, at rest and turned.
+#[test]
+fn a_neck_and_a_crown_join_along_the_circle_their_rings_touch_on() {
+    let quarter = (PI / 8.0).tan();
+    let neck = || {
+        revolved(
+            bulge_loop(vec![
+                (Point2::new(0.0, -0.5), 0.0),
+                (Point2::new(1.5, -0.5), -quarter),
+                (Point2::new(1.0, 0.0), 0.0),
+                (Point2::new(0.0, 0.0), 0.0),
+            ]),
+            0.0,
+        )
+    };
+    let crown = || {
+        revolved(
+            bulge_loop(vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(1.0, 0.0), quarter),
+                (Point2::new(0.6, 0.4), 0.0),
+                (Point2::new(0.0, 0.4), 0.0),
+            ]),
+            0.0,
+        )
+    };
+    // `π∫(R ∓ √(r² − y²))² dy` over the height `r`.
+    let volume = |big: f64, r: f64, side: f64| {
+        PI * (big * big * r + side * PI * big * r * r / 2.0 + 2.0 * r.powi(3) / 3.0)
+    };
+    for turned in [false, true] {
+        let a = at_rest("the neck", neck(), turned);
+        let b = at_rest("the crown", crown(), turned);
+        let volumes = (volume(1.5, 0.5, -1.0), volume(0.6, 0.4, 1.0), 0.0);
+        for (op, got, want) in every_op_both_orders(&a, &b, volumes, tol()) {
+            let label = format!("turned {turned}, {op}");
+            if let Ok(BooleanResult::Body(r)) = &got {
+                assert!(r.contacts().is_empty(), "{label}: no record");
+            }
+            answers_apart(&label, got, want);
+        }
+    }
+}
+
 /// **A countersink that starts above the ball's circle refuses typed**:
 /// a ball clear of a bore that opens into a countersink above the circle
 /// the two carriers touch along, so no face of the block holds the circle

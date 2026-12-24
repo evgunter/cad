@@ -61,3 +61,18 @@ whose pairs share no axis.
 
 Both profiles and the Klein bottle's bulb re-import, each with its volume
 and its faces' kinds unchanged.
+
+## Closed
+
+`geom_brep::coaxial_tangent` reads cone × torus, cone × sphere and
+torus × torus, and still promises that the pair meets on the one circle
+and nowhere else: a torus that touches one nappe and meets the other
+answers `None` there. `geom_brep::coaxial_tangent_circles` gives every
+circle the two touch along and promises nothing more, and import reads
+that one, so a dish whose cone's other nappe crosses its rim's torus
+comes back too. Both profiles above, the bulb, and four more parts
+re-import at ε 1e-6, 1e-9 and 1e-12 at their closed forms, with their face
+kinds unchanged
+(`crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs`).
+A spindle torus has no section arm and no STEP export
+(`work/export/a-spindle-sheet-exports-as-degenerate-toroidal-surface.md`).

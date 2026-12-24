@@ -134,13 +134,15 @@ pub enum TangentLocusError {
 /// restating its own residual-sign story.
 ///
 /// **A coaxial pair's circle is read elsewhere**
-/// ([`crate::coaxial_tangent`]: a cylinder and a sphere, a sphere, a
-/// cylinder or a plane and a torus, from the pose rows the section
-/// classifier decides with), and satisfies this contract too. Coaxial
-/// surfaces of revolution meet where their meridian profiles meet, and
-/// two tangent circles, or a circle and a tangent line, meet in the
-/// meridian half-plane once, so each carrier lies in one closed residual
-/// half-space of the other: at the coaxial cylinder × sphere tangency,
+/// ([`crate::coaxial_tangent`]: a cylinder or a cone and a sphere, and a
+/// sphere, a cylinder, a cone, a plane or a torus and a torus, from the
+/// pose rows the section classifier decides with), and satisfies this
+/// contract too. Coaxial surfaces of revolution meet where their meridian
+/// profiles meet, and two tangent circles, or a circle and a tangent
+/// line, meet in the meridian half-plane once, so each carrier lies in
+/// one closed residual half-space of the other (a cone's profile is two
+/// rays, and the pair is given only where the partner is clear of the
+/// second): at the coaxial cylinder × sphere tangency,
 /// `R = r`, the sphere in the cylinder's non-positive half-space and the
 /// cylinder in the sphere's non-negative one, opposite orientations per
 /// direction, which the contract allows (the internally tangent parallel

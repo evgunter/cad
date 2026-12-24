@@ -2667,7 +2667,10 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// is tangent to it along an equator and is a global side. A kind row
 /// cannot tell the coaxial cylinder from the tube chain, and admitting
 /// the chain would cover a crossing, so the row stays out and the
-/// coaxial case keeps its typed frontier. A cone's tangent plane leaves
+/// coaxial case keeps its typed frontier. Two coaxial tori tangent along
+/// a parallel are each a global side too, as are a cone and a sphere, and
+/// a glued circle's cover is read off the circle
+/// ([`GluedPairs::index`]) without this table. A cone's tangent plane leaves
 /// its second nappe on the other side. While (Sphere, Cylinder) is
 /// covered, a junction's end on that pair never reaches the end-root
 /// door's side check (`reduce::junction_end_window`); if it ever leaves

@@ -55,7 +55,7 @@ parallel) and a stand-in. Arms that list the same stand-in shape:
 - `cone_torus.rs`.
 
 Where the value certifies a whole parallel it says so beside the count,
-in `pair_section::coaxial_tangent_circle`.
+in `pair_section::coaxial_tangent`.
 
 ## What is owed
 
@@ -84,6 +84,6 @@ It also covers the readers of `Components::Counted`:
 
 Until then, the one reader that needs a whole-section claim
 (`section_cert::lone_tangent_parallel`, the no-crossings pass's junction
-exemption) reads `pair_section::coaxial_tangent_circle` beside the
+exemption) reads `PairPose::tangent_parallel` beside the
 count. That is the pair's own coaxial pose deciding tangency along one
 parallel, which for these meridians is the whole section.
