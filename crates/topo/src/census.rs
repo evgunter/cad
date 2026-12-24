@@ -26388,6 +26388,8 @@ mod curved_edge_edge {
     /// point asked**: the cube's edge under the steep slab, divided, touches
     /// it along each piece. Red where a piece's image is evaluated at the
     /// parameter its line is read on: it names another point of the top.
+    /// The reader is asked directly: no body the suites build brings such an
+    /// edge to the gate, whose ring edges are splines.
     #[test]
     fn a_divided_edge_has_its_sides_read_on_its_own_stretch() {
         let band = Band::linear(Tol::witness()).unwrap();

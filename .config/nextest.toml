@@ -169,6 +169,9 @@ failure-output = "immediate-final"
 #   2.84 s  sweep::all a_plane_splits_a_loft::two_frusta_cut_across_along_and_at_their_ring_are_two_halves
 #   5 s     sweep::all a_plane_splits_a_loft::a_loft_cut_through_a_corner_is_two_halves
 #  15 s     sweep::all a_plane_splits_a_loft::a_plane_holding_a_ring_edge_cuts_or_only_touches (ε 1e-6, dev)
+#   1.42 s  topo census::curved_edge_edge::a_spline_face_that_turns_past_the_other_between_the_points_refuses (dev)
+#   0.33 s  topo census::curved_edge_edge::a_divided_edge_has_its_sides_read_on_its_own_stretch (dev)
+#   0.72 s  topo census::arc_interiors::a_divided_edges_midpoint_answers_as_the_touch (dev)
 #  13 s     sweep::all a_plane_splits_a_loft::pieces_that_overlap_along_a_spline_edge_are_refused (ε 1e-6, dev)
 #   9.27 s  sweep::all a_plane_splits_a_loft::a_round_loft_cut_across_is_two_halves
 #   7.20 s  sweep::all a_plane_splits_a_loft::a_round_loft_cut_along_is_two_halves
@@ -3554,6 +3557,7 @@ not (
   (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses) | test(=germs_along_a_spline_edge::two_halves_unite_along_the_ellipse_they_share))) |
   (binary_id(topo) & test(=boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired)) |
   (binary_id(topo) & test(=spline_region::rows::a_ball_that_reaches_a_spline_face_is_not_clear_of_it)) |
+  (binary_id(topo) & (test(=census::curved_edge_edge::a_spline_face_that_turns_past_the_other_between_the_points_refuses) | test(=census::curved_edge_edge::a_divided_edge_has_its_sides_read_on_its_own_stretch) | test(=census::arc_interiors::a_divided_edges_midpoint_answers_as_the_touch))) |
   (binary_id(topo) & (test(=boolean::sectors::one_run_rows::a_copy_near_the_band_is_one_run_or_refuses) | test(=boolean::sectors::one_run_rows::two_splines_with_one_pair_of_ends_are_not_one_run) | test(=boolean::sectors::one_run_rows::two_solids_unite_along_the_spline_edges_they_share))) |
   (binary_id(sweep::all) & (test(=a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls) | test(=a_plane_splits_a_loft::a_barrel_cut_beside_its_knot_is_two_halves) | test(=a_plane_splits_a_loft::a_barrel_cut_a_few_eps_from_its_widest_refuses_on_a_divider) | test(=a_plane_splits_a_loft::a_barrel_cut_along_is_two_halves) | test(=a_plane_splits_a_loft::a_cut_that_clips_a_belly_is_two_halves) | test(=a_plane_splits_a_loft::a_half_is_cut_again_across_its_cap) | test(=a_plane_splits_a_loft::a_barrel_cut_on_a_lean_is_two_halves) | test(=a_plane_splits_a_loft::two_frusta_cut_across_along_and_at_their_ring_are_two_halves) | test(=a_plane_splits_a_loft::a_loft_cut_through_a_corner_is_two_halves) | test(=a_plane_splits_a_loft::a_plane_holding_a_ring_edge_cuts_or_only_touches) | test(=a_plane_splits_a_loft::pieces_that_overlap_along_a_spline_edge_are_refused) | test(=a_plane_splits_a_loft::a_round_loft_cut_across_is_two_halves) | test(=a_plane_splits_a_loft::a_round_loft_cut_along_is_two_halves) | test(=a_plane_splits_a_loft::a_hollow_loft_cut_across_and_along_is_two_halves) | test(=a_plane_splits_a_loft::a_twisted_loft_cut_across_and_along_is_two_halves) | test(=a_plane_splits_a_loft::the_cuts_that_refuse_do_so_by_name) | test(=a_plane_splits_a_loft::a_section_query_across_a_spline_wall_names_the_edge_it_cannot_state))) |
   (binary_id(verbs::all) & test(=run_door::the_split_dispatch_cuts_a_lofts_spline_walls)) |
