@@ -476,6 +476,24 @@ targets, all features) and every gate are clean on `3ef5bd35ea`.
 Before the merge, on main `d110898afe`: at `2e1984c8c7` the tour (104 of 104 at 1e-9, 103 at the least ε) and the wild corpus ran;
 the tour's red there, the impeller's digest, main has too, and so with the six reds of 221 slow cone rows at 1e-9.
 
+On `44813f8f4d`, which merges main `0e1abbc94e`: the whole fast set at
+1e-9 is 22,433 of 22,433, and the fast rows of the files that both sides
+changed are 3,017 of 3,017 at 1e-6 and at 1.37e-12. The rows that the
+merge touched, slow ones included (390), leave these red:
+
+- at every ε, `m10_bulge_interval`'s three splits at the nominal, main's
+  (`work/green/main-red-three-m10-bulge-rows-miss-the-cylinder-axial-gates-decisions.md`);
+- at 1e-6, two that are red on main alone with the same readings
+  (`work/green/main-red-a-cone-apex-chord-row-refuses-otherwise-at-1e-6.md`,
+  `work/green/main-red-the-spline-past-the-seam-row-holds-a-flat-slack-at-1e-6.md`);
+- at 1.37e-12, two pins of `near_circular_sections`, whose margins are
+  re-aimed since as measured; the file passes at the three ε (11 of 11).
+
+The whole step-import set, slow rows included, passes on that merge with the
+importer's line stored where its surfaces alone fix it, at 1e-9 and 1.37e-12
+(552 of 552); at 1e-6 one row is red, and red on main alone
+(`work/green/main-red-a-section-edge-in-either-sense-misses-its-volume-pad-at-1e-6.md`).
+
 ## The rows keyed to 1e-12, and what stands down
 
 The door asks each stored point's extent against the scaled box (section

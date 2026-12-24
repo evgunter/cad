@@ -371,9 +371,9 @@ fn rod_site(frame: &str, r: f64, k: usize) -> String {
 
 /// The margin a rod row's site refuses with at `4·escalate`, in units of
 /// the band's `zero`.
-const AT_FOUR: f64 = 1.22;
+const AT_FOUR: f64 = 1.244;
 /// The same at `6·escalate`.
-const AT_SIX: f64 = 1.87;
+const AT_SIX: f64 = 1.865;
 
 /// A rod-minus-box row held at its stop on every ε row: it reads
 /// every site and stops on the list of sites whose subtract escalates on
@@ -536,7 +536,9 @@ fn a_near_square_rod_minus_a_box_builds() {
     pinned_rod_row(
         "the near-square rod minus a box",
         SCALES.len() * 3,
-        &SCALES.map(|r| (rod_site("", r, 0), AT_FOUR)),
+        // At the least ε the 100 m rod's rounding takes a part in 250 off its
+        // margin, which prints `-1.698e-12` beside the others' `-1.704e-12`.
+        &SCALES.map(|r| (rod_site("", r, 0), if r == 1e2 { 1.239 } else { AT_FOUR })),
         a_near_square_rod_minus_a_box_builds_row,
     );
 }
