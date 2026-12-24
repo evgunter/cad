@@ -746,7 +746,13 @@ impl BandCounts {
     /// `du` wide: post-`ceil` spacings, the lattice that exists.
     #[allow(clippy::cast_precision_loss)]
     pub(crate) fn aspect(&self, du: f64) -> f64 {
-        (du / self.nuc as f64) / ((self.vb - self.va) / self.nvc as f64)
+        (du / self.nuc as f64) / self.row()
+    }
+
+    /// The band's realized row step `s_v`.
+    #[allow(clippy::cast_precision_loss)]
+    fn row(&self) -> f64 {
+        (self.vb - self.va) / self.nvc as f64
     }
 }
 
@@ -817,12 +823,41 @@ pub(crate) struct BandSchedule {
     /// The face's lattice metric: a power of two `k`, and the trimmed
     /// lane's CDT runs on `(u/k, v)` ([`lattice_metric`]).
     pub metric: f64,
+    /// At most the nodes the bands lay, held to the cap on a lattice's
+    /// points ([`crate::sizing::capped_product`]).
+    pub nodes: usize,
+}
+
+/// **Whether band `i` is a strip that the trim leaves past a cut**: the
+/// first or the last of `bands`, one row high, that row under
+/// [`BOUNDARY_CLEARANCE`](crate::trimmed::BOUNDARY_CLEARANCE) of the row
+/// step of the band beside it. The share is the clearance's because the
+/// lattice already reads such a strip as no row of its own: a node on the
+/// cut stands within the neighbour's clearance of a trim edge that ends
+/// the strip, and is not laid.
+///
+/// A strip just over that share counts, sixteen times shorter than its
+/// neighbour's rows: with like columns the metric then moves by 4 and the
+/// neighbour takes at most about `√2` times its rows
+/// ([`MAX_RESIDUAL_SQ`]), whatever the deviation. A strip of several rows
+/// has them from its own bound, and counts. So does a thin band between
+/// two others, whose height is the net's own spacing.
+fn is_trim_strip(bands: &[BandCounts], i: usize) -> bool {
+    let beside = if i == 0 {
+        bands.get(1)
+    } else if i + 1 == bands.len() {
+        bands.get(i - 1)
+    } else {
+        None
+    };
+    let b = bands[i];
+    b.nvc == 1 && beside.is_some_and(|n| b.row() < crate::trimmed::BOUNDARY_CLEARANCE * n.row())
 }
 
 /// **The lattice metric** a face's trimmed CDT runs in: the power of
 /// two nearest (in `log₂`) the geometric mean of the extreme band
-/// aspects, `√(min a_b · max a_b)`, `a_b = s_u/s_v` realized by each
-/// band's own schedule.
+/// aspects, `√(min a_b · max a_b)`, `a_b = s_u/s_v` realized by the own
+/// schedule of each band that counts ([`is_trim_strip`]).
 ///
 /// Delaunay is not stretch-invariant. In raw UV, a band whose columns
 /// are far narrower than its rows (a ruled wall's strip: `a_b ≈ 0.03`
@@ -1169,6 +1204,13 @@ impl NurbsCellGrid {
     /// measured, `mvv ≈ 0`, so a wide band's `v` extent costs nothing. A
     /// doubly curved wide-column band is unwitnessed.
     ///
+    /// **A strip the trim leaves past a cut is no part of the metric**
+    /// ([`is_trim_strip`]). Its height is where the face was cut, and not
+    /// what any bound asks, so counted it would set the whole wall's
+    /// rows by how near a cut the trim happens to end: an ulp past one,
+    /// to ten million times their count. It stays a band, with its own
+    /// columns and rows, and its triangles are certified as any other's.
+    ///
     /// A sliver the rows do not cure still fails the face's certificate,
     /// and the face then refuses typed
     /// ([`TessellateError::CertificateExceeded`]): loud, never a wrong
@@ -1179,8 +1221,9 @@ impl NurbsCellGrid {
     ///
     /// # Errors
     ///
-    /// [`TessellateError::ResolutionOverflow`] via
-    /// [`crate::sizing::ceil_count`], as the uniform schedule.
+    /// [`TessellateError::ResolutionOverflow`] for a count of one axis
+    /// ([`crate::sizing::ceil_count`]) or for the nodes of the whole
+    /// lattice ([`crate::sizing::capped_product`]).
     pub(crate) fn band_schedule(
         &self,
         u: (f64, f64),
@@ -1208,7 +1251,11 @@ impl NurbsCellGrid {
                 cap: steps.cap,
             });
         }
-        let metric = lattice_metric(bands.iter().map(|b| b.aspect(du)));
+        let metric = lattice_metric(
+            (0..bands.len())
+                .filter(|&i| !is_trim_strip(&bands, i))
+                .map(|i| bands[i].aspect(du)),
+        );
         // Rows for a band whose columns are too narrow for its rows over
         // the metric (doc: **Rows for narrow-column bands**). The metric
         // stays the one taken from the bands' own counts.
@@ -1221,15 +1268,21 @@ impl NurbsCellGrid {
             if residual.is_finite() && residual > 0.0 && residual.powi(2) * MAX_RESIDUAL_SQ < 1.0 {
                 // `ceil(nvc / (residual·√MAX_RESIDUAL_SQ))`, through the
                 // crate's one count door: a row count past `MAX_COUNT`
-                // refuses typed (`ResolutionOverflow`). The cap is per
-                // count; the band's `nuc·nvc` is not capped here.
+                // refuses typed (`ResolutionOverflow`).
                 #[allow(clippy::cast_precision_loss)]
                 let want =
                     crate::sizing::ceil_count(b.nvc as f64, residual * MAX_RESIDUAL_SQ.sqrt())?;
                 b.nvc = b.nvc.max(want);
             }
         }
-        Ok(BandSchedule { bands, metric })
+        let nodes = crate::sizing::capped_product(
+            bands.iter().map(|b| (b.nuc.saturating_sub(1), b.nvc + 1)),
+        )?;
+        Ok(BandSchedule {
+            bands,
+            metric,
+            nodes,
+        })
     }
 
     /// The index of the half-open cell `[cut_i, cut_{i+1})` containing
@@ -2748,6 +2801,97 @@ pub(crate) mod tests {
             bands.iter().all(|b| !b.cap),
             "no cap activity in this fixture: {bands:?}"
         );
+    }
+
+    /// A chart of two cells, cut at `v = ½`, bent alike in both.
+    fn two_cells() -> NurbsCellGrid {
+        let cell = |v| CellBound {
+            u: (0.0, 1.0),
+            v,
+            bound: NurbsFaceBound {
+                muu: 1.0,
+                muv: 0.0,
+                mvv: 1.0,
+                mu1: 1.0,
+                mv1: 1.0,
+            },
+        };
+        let cells = [cell((0.0, 0.5)), cell((0.5, 1.0))];
+        NurbsCellGrid::from_cells(&cells, (Vec::new(), Vec::new()))
+    }
+
+    /// **How far past a cut the trim ends does not set the wall's rows**
+    /// ([`is_trim_strip`]). A trim that ends past the cut at `½`, by a
+    /// rounding or by a height of its own, schedules the rest of the face
+    /// as one that ends on it does while the strip is under the clearance
+    /// of a row, and past that within twice its rows, at every deviation.
+    /// The other end of the chart is read alike: a trim past the domain by
+    /// a rounding leaves a strip there. A face of the strip alone is
+    /// scheduled by it.
+    ///
+    /// *Breaks if* a strip counts in the metric whatever its height (an
+    /// ulp's asks 10⁷ times the rows, or refuses), or only while its
+    /// height is under δ (one just over it asks more rows the finer δ is).
+    #[test]
+    fn a_strip_past_a_cut_leaves_the_rows_of_the_wall_alone() {
+        let grid = two_cells();
+        for budget in [5e-3, 1e-4, 1e-6, 1e-8] {
+            let schedule = |v| {
+                grid.band_schedule((0.0, 1.0), v, budget)
+                    .unwrap_or_else(|e| panic!("{v:?} at {budget:e}: {e:?}"))
+            };
+            let at = schedule((0.5, 1.0));
+            let [whole] = at.bands[..] else {
+                panic!("one band above the cut: {at:?}")
+            };
+            let row = 0.5 / whole.nvc as f64;
+            for past in [0.5 - 0.5_f64.next_down(), 1e-12, 1e-9, 0.06 * row] {
+                let got = schedule((0.5 - past, 1.0));
+                let [strip, rest] = got.bands[..] else {
+                    panic!("{past:e} past the cut: {got:?}")
+                };
+                assert_eq!(got.metric, at.metric, "{past:e} at {budget:e}");
+                assert_eq!(
+                    (strip.nvc, rest.nuc, rest.nvc),
+                    (1, whole.nuc, whole.nvc),
+                    "{past:e} at {budget:e}"
+                );
+            }
+            for share in [0.07, 0.1, 0.3, 1.0, 2.0, 10.0] {
+                let got = schedule((0.5 - share * row, 1.0));
+                let rest = got.bands[1];
+                assert!(
+                    rest.nvc <= 2 * whole.nvc + 1,
+                    "{share} of a row past the cut at {budget:e}: {got:?}"
+                );
+            }
+            let past_the_end = schedule((0.5, 1.0_f64.next_up()));
+            assert_eq!(past_the_end.metric, at.metric, "{past_the_end:?}");
+            let alone = schedule((0.25, 0.25 + 1e-9));
+            assert_eq!(alone.bands.len(), 1);
+            assert_eq!(
+                alone.metric,
+                lattice_metric(alone.bands.iter().map(|b| b.aspect(1.0)))
+            );
+        }
+    }
+
+    /// **A lattice is held to the cap by its points, before any is made**:
+    /// each axis of the two cells' lattice counts under the cap at this
+    /// budget, and the two multiply past it.
+    ///
+    /// *Breaks if* only each axis is capped.
+    #[test]
+    fn a_lattice_past_the_cap_refuses_by_its_points() {
+        let budget = 1e-8;
+        let whole = two_cells().band_schedule((0.0, 1.0), (0.0, 1e-3), budget);
+        assert!(whole.is_ok(), "a slab of it is under the cap: {whole:?}");
+        match two_cells().band_schedule((0.0, 1.0), (0.0, 1.0), budget) {
+            Err(TessellateError::ResolutionOverflow { count }) => {
+                assert!(count > 1e8, "the points of the whole lattice: {count}");
+            }
+            other => panic!("expected ResolutionOverflow, got {other:?}"),
+        }
     }
 
     /// **The lattice metric** is the power of two nearest the geometric

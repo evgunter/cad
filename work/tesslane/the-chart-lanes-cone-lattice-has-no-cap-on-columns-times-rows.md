@@ -2,8 +2,9 @@
 id: the-chart-lanes-cone-lattice-has-no-cap-on-columns-times-rows
 kind: issue
 title: The chart lane's cone lattice caps each axis's count but not their product: a needle frustum asks for 5.4 GB
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -17,3 +18,4 @@ On main a needle cone face that is not a rectangle takes this arm too. Whether o
 
 - 2026-12-05 (second pass, `148358f8512`) — with the cone's `lattice_rows` switched off, `winding_rows::the_whole_frustum_refuses_in_its_window_and_meshes_outside_it` no longer asks for 5.4 GB, and `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` still aborts on allocation. So that second lattice is not the cone's rows; which face and which arm lays it is not traced. The cap is owed whatever the cone's rows become.
 - 2026-12-06 — **the `quadric_pair_sections` abort above is withdrawn** (the measuring lane's own finding, `tesslane/rectangle-measure` @ `53d2a226ca2`): that test never calls the mesher, and aborts under the lane's `ulimit -v` at the default ε with no switch set; it passes uncapped. The needle frustum's 5.4 GB is the evidence this row stands on.
+- 2026-12-24 — closed: `trimmed::lattice_candidates` holds the lattice's points to `MAX_COUNT` before it makes one (`sizing::capped_product`), pinned by `trimmed::tests::an_analytic_lattice_past_the_cap_refuses_by_its_points`. With `how-near-a-bound-cell-a-wall-is-cut-sets-its-whole-lattice`.

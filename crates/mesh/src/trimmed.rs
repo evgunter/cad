@@ -732,7 +732,7 @@ pub(crate) fn tessellate_trimmed(
                 None => rows,
             };
             (
-                lattice_candidates(&columns, column_step, (v0, v1), &rows),
+                lattice_candidates(&columns, column_step, (v0, v1), &rows)?,
                 None,
                 // The cone's CDT runs in its development and reads no
                 // metric; every other arm's rows are uniform, one fewer
@@ -753,7 +753,7 @@ pub(crate) fn tessellate_trimmed(
                 crate::nurbs_cert::lattice_budget(tol.delta),
             )?;
             if let Some(c) = &creases {
-                c.cut_candidates(&mut cand);
+                c.cut_candidates(&mut cand)?;
             }
             (cand, Some(stats), stats.metric)
         }
@@ -3066,8 +3066,19 @@ fn lattice_columns(
 /// With no column (or no row) the other axis' computed count is dropped
 /// (issue 685): the candidates are seeds, and the per-triangle
 /// certificate is the stated guarantee.
-fn lattice_candidates(columns: &[f64], hu: f64, v: (f64, f64), rows: &[f64]) -> Vec<Node> {
-    let mut cand = Vec::new();
+///
+/// # Errors
+///
+/// [`TessellateError::ResolutionOverflow`] where the lattice's points pass
+/// the cap ([`crate::sizing::capped_product`]).
+fn lattice_candidates(
+    columns: &[f64],
+    hu: f64,
+    v: (f64, f64),
+    rows: &[f64],
+) -> Result<Vec<Node>, TessellateError> {
+    let points = crate::sizing::capped_product([(columns.len(), rows.len())].into_iter())?;
+    let mut cand = Vec::with_capacity(points);
     for (k, &vv) in rows.iter().enumerate() {
         // A row's own step: the smaller of its gaps to the lines beside
         // it, the box's ends among them. Uniform rows have one gap; the
@@ -3088,7 +3099,7 @@ fn lattice_candidates(columns: &[f64], hu: f64, v: (f64, f64), rows: &[f64]) -> 
         }
     }
     sort_nodes(&mut cand);
-    cand
+    Ok(cand)
 }
 
 /// The NURBS lane's interior grid candidates: a **per-v-band
@@ -3122,7 +3133,6 @@ fn per_cell_candidates(
     v: (f64, f64),
     budget: f64,
 ) -> Result<(Vec<Node>, ScheduleStats), TessellateError> {
-    let mut cand: Vec<Node> = Vec::new();
     let mut stats = ScheduleStats {
         grid_cells: 0,
         bands: 0,
@@ -3132,6 +3142,7 @@ fn per_cell_candidates(
     };
     let du = u.1 - u.0;
     let schedule = grid.band_schedule(u, v, budget)?;
+    let mut cand: Vec<Node> = Vec::with_capacity(schedule.nodes);
     stats.metric = schedule.metric;
     for b in schedule.bands {
         stats.grid_cells += b.nuc * b.nvc;
@@ -4085,7 +4096,12 @@ impl Creases {
     /// steps ([`Node`], "its own step"). No node is moved: one near a
     /// crease is not laid ([`lay`]), and the crease's own point on its
     /// line serves.
-    fn cut_candidates(&self, cand: &mut Vec<Node>) {
+    ///
+    /// # Errors
+    ///
+    /// [`TessellateError::ResolutionOverflow`] where the crease points and
+    /// the lattice's together pass the cap.
+    fn cut_candidates(&self, cand: &mut Vec<Node>) -> Result<(), TessellateError> {
         let line = |n: &Node| if self.axis == 0 { n.v } else { n.u };
         let mut lines: Vec<Node> = cand.clone();
         lines.sort_by(|a, b| {
@@ -4095,6 +4111,7 @@ impl Creases {
                 .then(a.step.1.total_cmp(&b.step.1))
         });
         lines.dedup_by(|b, a| line(a) == line(b) && a.step == b.step);
+        crate::sizing::capped_product([(1, cand.len()), (self.at.len(), lines.len())].into_iter())?;
         for &c in &self.at {
             for n in &lines {
                 cand.push(if self.axis == 0 {
@@ -4113,6 +4130,7 @@ impl Creases {
             }
         }
         sort_nodes(cand);
+        Ok(())
     }
 
     /// Records `h` at `p` in `on`, as `(crease, position along it,
@@ -4615,7 +4633,7 @@ pub(super) mod tests {
             })
             .collect();
         super::sort_nodes(&mut nodes);
-        c.cut_candidates(&mut nodes);
+        c.cut_candidates(&mut nodes).unwrap();
         #[allow(clippy::cast_possible_truncation)]
         let outer: Vec<(f64, f64, u32)> = boundary
             .iter()
@@ -6447,6 +6465,25 @@ pub(super) mod tests {
         t0 <= t1
     }
 
+    /// **An analytic arm's lattice is held to the cap by its points**: 5000
+    /// columns and 5000 rows are each under it, and their 25 million points
+    /// refuse before one is laid.
+    ///
+    /// *Breaks if* only each axis is capped.
+    #[test]
+    fn an_analytic_lattice_past_the_cap_refuses_by_its_points() {
+        let lines: Vec<f64> = (0..5000).map(f64::from).collect();
+        match super::lattice_candidates(&lines, 1.0, (-1.0, 5000.0), &lines) {
+            Err(TessellateError::ResolutionOverflow { count }) => assert_eq!(count, 2.5e7),
+            other => panic!(
+                "expected ResolutionOverflow, got {:?}",
+                other.map(|n| n.len())
+            ),
+        }
+        let laid = super::lattice_candidates(&lines[..9], 1.0, (-1.0, 5000.0), &lines);
+        assert_eq!(laid.unwrap().len(), 45_000);
+    }
+
     /// **A node is laid exactly where its box meets no side of any loop**
     /// ([`super::lay`], `crates/mesh/README.md` `[mesh.sizing]`): on an
     /// oblique quadrilateral holding a triangular ring, under a lattice
@@ -6468,7 +6505,7 @@ pub(super) mod tests {
         let rows: Vec<f64> = (1..23).map(|j| 3.0 * (j as f64 / 23.0)).collect();
         #[allow(clippy::cast_precision_loss)]
         let columns: Vec<f64> = (1..37).map(|i| 4.0 * (i as f64 / 37.0)).collect();
-        let nodes = super::lattice_candidates(&columns, 4.0 / 37.0, (0.0, 3.0), &rows);
+        let nodes = super::lattice_candidates(&columns, 4.0 / 37.0, (0.0, 3.0), &rows).unwrap();
         let plane = super::CdtPlane::Lattice { metric: 1.0 };
         let mut before: Option<Vec<(f64, f64)>> = None;
         let shipped = super::BOUNDARY_CLEARANCE;
@@ -6538,7 +6575,7 @@ pub(super) mod tests {
                 .collect();
             let mut nodes = nodes;
             super::sort_nodes(&mut nodes);
-            creases.cut_candidates(&mut nodes);
+            creases.cut_candidates(&mut nodes).unwrap();
             let outer = [(0.0, 0.0, 0), (1.0, 0.0, 1), (1.0, 1.0, 2), (0.0, 1.0, 3)];
             let laid = super::lay(
                 &nodes,
@@ -6625,7 +6662,7 @@ pub(super) mod tests {
         // On a row two bands lay, the crease gains a point for each.
         let creases = creases(0, &[0.37]);
         let mut row = copies(false);
-        creases.cut_candidates(&mut row);
+        creases.cut_candidates(&mut row).unwrap();
         assert_eq!(
             row.iter().filter(|n| n.on_crease && n.u == 0.37).count(),
             2,
@@ -7401,7 +7438,7 @@ pub(super) mod tests {
             if tightest < 0.5 * step {
                 tighter += 1;
             }
-            let nodes = super::lattice_candidates(&columns, step, (0.0, 1.0), &[0.5]);
+            let nodes = super::lattice_candidates(&columns, step, (0.0, 1.0), &[0.5]).unwrap();
             assert!(
                 nodes.iter().all(|n| n.step.0 == d.step),
                 "{fk:?}: each node's box"

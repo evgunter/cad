@@ -335,8 +335,9 @@ const PIECES_PER_TURN: f64 = 8.0;
 /// cap.
 const MAX_ANGULAR_TURNS: f64 = (PIECES_PER_TURN + 1.0) / (PIECES_PER_TURN * PIECES_PER_TURN);
 
-/// Sanity cap on any single count (δ small enough to exceed this would
-/// allocate gigabytes before failing anywhere else). **Structural.**
+/// Sanity cap on any single count, and on the points of one lattice
+/// ([`capped_product`]): a δ small enough to exceed it would allocate
+/// gigabytes before failing anywhere else. **Structural.**
 const MAX_COUNT: f64 = 16_777_216.0; // 2^24
 
 /// The per-chord angular step for sagitta ≤ `target` on a circle of
@@ -888,6 +889,20 @@ pub(crate) fn capped_count(count: f64) -> Result<usize, TessellateError> {
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     Ok(count as usize)
+}
+
+/// The points of the lattices `(columns, rows)` together, under the same
+/// cap as one axis's count ([`capped_count`]): read before the points are
+/// made, since two counts under the cap can multiply far past it.
+///
+/// # Errors
+///
+/// [`capped_count`]'s.
+pub(crate) fn capped_product(
+    lattices: impl Iterator<Item = (usize, usize)>,
+) -> Result<usize, TessellateError> {
+    #[allow(clippy::cast_precision_loss)]
+    capped_count(lattices.map(|(c, r)| c as f64 * r as f64).sum())
 }
 
 /// **The count of an angular window**: [`ceil_count`] over
