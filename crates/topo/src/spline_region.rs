@@ -43,6 +43,7 @@
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
+use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
 use crate::Escalation;
@@ -62,6 +63,8 @@ geom_core::decisions! {
     pub enum SplineRegionRead {
         /// The point is on the carrier.
         Carrier,
+        /// A cell of the chart lies past a ball ([`none_within`]).
+        Ball,
     }
 }
 
@@ -344,6 +347,61 @@ fn carrier_walk<T: Decide<Value = T>>(
         (true, _, false) => Reading::Out,
         _ => Reading::Unsettled(pending),
     }
+}
+
+/// The cells [`none_within`] may visit before it proves nothing.
+const BALL_VISITS: usize = 1 << 10;
+
+/// **Whether a spline face holds no point within `r` of `c`, nor within
+/// the band past it**: every one of its chart's `cells`, quartered as far
+/// as it takes, is shown past that ball ([`Patch::floor`]) or lies
+/// wholly outside the face's `trim`.
+///
+/// `true` is a proof and `false` is none. A cell neither shows is
+/// quartered to half the ball's radius and no further, so what the
+/// walk costs goes by the ball and not by the band; one left there, or
+/// the visits spent, is `false`. The carrier is not placed: whether `c`
+/// is on it is no question about the face. A caller refuses on `false`,
+/// so what the cells were quartered for want of is on the record then
+/// ([`Wanting`]); under `true` the ball's readings leave nothing.
+pub(crate) fn none_within<T: Decide<Value = T>>(
+    cells: &[Patch<T>],
+    trim: &Trim<T>,
+    (c, r): (Point3<T>, T),
+    band: Band,
+) -> bool {
+    let least = (r.value_channel() + band.escalate()) / 2.0;
+    let mut open: Vec<Patch<T>> = cells.to_vec();
+    let mut visits = 0;
+    let mut wanting = Wanting::default();
+    while let Some(cell) = open.pop() {
+        visits += 1;
+        if visits > BALL_VISITS {
+            wanting.rests();
+            return false;
+        }
+        let past = one_sided(
+            SplineRegionRead::Ball,
+            Margin::of(cell.floor(c).value() - r),
+            band,
+            "a cell not shown past the ball is placed against the trim, or quartered",
+        );
+        if past.shows_positive() {
+            continue;
+        }
+        wanting.note(&past);
+        if matches!(trim.place(cells, cell.rect, band), Side::Out) {
+            continue;
+        }
+        let extent = cell.extent();
+        if extent.is_nan() || least.is_nan() || extent <= least {
+            wanting.rests();
+            return false;
+        }
+        let (lower, upper) = cell.quartered();
+        open.extend([lower.0, lower.1, upper.0, upper.1]);
+    }
+    true
 }
 
 #[cfg(test)]

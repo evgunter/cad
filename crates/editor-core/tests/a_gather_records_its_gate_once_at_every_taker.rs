@@ -1,7 +1,7 @@
 //! **A `⊔`'s gate is asked once per value, and each taker holds its
 //! record whole, at every lane** (`topo::Replay`'s one gate run).
 //!
-//! The document: a union of two blocks, copied twice into the world,
+//! The document: two blocks as one body, copied twice into the world,
 //! once turned about `z` by a driven angle (`theta`) a few centimetres
 //! off the axis and once at rest, gathered (`⊔`), and the gather taken by
 //! unions of it alone. At `f64` the gather's own door finishes its graft
@@ -38,10 +38,51 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     })
 }
 
-/// The gathered copies, `theta` uniform over `±half` about 0, and
+/// Two blocks united, holding no contact record.
+fn united(r: &mut Recorder) -> RecipeNodeId {
+    let a = block(r, 0.0);
+    let b = block(r, 0.004);
+    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    r.insert(Node::Union {
+        members: Bodies::spelled(vec![a.into(), b.into()]),
+    })
+}
+
+/// Two blocks assembled and a corner of the first cut away, the second
+/// diagonally past the first and slid along it: they touch along part of
+/// an edge of each, which the body records. A `⊔` of copies of it confirms each copy's
+/// records at its gate, so that gate's record holds census verdicts
+/// however far apart the copies stand; copies of a body holding no record
+/// leave it none. The cut is there because its body is finished, and holds
+/// the records, at every lane; a `⊔`'s own leaf holds them at `f64` alone
+/// (`work/boxfinish/a-box-lanes-join-hands-on-none-of-the-records-its-census-wrote.md`).
+fn touching(r: &mut Recorder) -> RecipeNodeId {
+    let a = block(r, 0.0);
+    let b = block(r, 0.0);
+    let b = r.against(a, b, &editor_core::Frame::translation([0.01, 0.002, 0.01]));
+    let touching = r.insert(Node::Assemble {
+        members: Bodies::spelled(vec![a.into(), b.into()]),
+    });
+    let corner = block(r, 0.0);
+    let corner = r.against(
+        a,
+        corner,
+        &editor_core::Frame::translation([-0.008, -0.008, 0.002]),
+    );
+    r.insert(Node::Subtract {
+        from: touching.into(),
+        tool: Bodies::spelled(vec![corner.into()]),
+    })
+}
+
+/// The gathered copies of `member`, `theta` uniform over `±half` about 0, and
 /// `takers` unions each of the gather alone. Returns the document, the
 /// gather and the takers.
-fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
+fn gathered(
+    member: fn(&mut Recorder) -> RecipeNodeId,
+    half: f64,
+    takers: usize,
+) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>) {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: VarName::from_static("theta"),
@@ -55,12 +96,7 @@ fn gathered(half: f64, takers: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNo
             }),
         }),
     });
-    let a = block(&mut r, 0.0);
-    let b = block(&mut r, 0.004);
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
-    let member = r.insert(Node::Union {
-        members: Bodies::spelled(vec![a.into(), b.into()]),
-    });
+    let member = member(&mut r);
     r.in_world_by(
         member,
         fixture::turned_to(
@@ -138,7 +174,7 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
         (false, 0.1, 4),
         (false, 0.3, 8),
     ] {
-        let (doc, _, _) = gathered(half, 1);
+        let (doc, _, _) = gathered(united, half, 1);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let mut config = DriveConfig {
             max_leaves: 16,
@@ -173,7 +209,7 @@ fn the_gather_under_a_union_driven_certifies_its_leaves() {
 #[test]
 fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
     let tol = Tol::witness();
-    let (doc, _, takers) = gathered(0.01, 2);
+    let (doc, _, takers) = gathered(touching, 0.01, 2);
     let nominal = EvalOptions::default();
     let census = |log: &[String]| log.iter().filter(|v| census_question(v)).count();
     let witness: Evaluation<f64> = evaluate(&doc, None, &CancelToken::new(), &nominal, tol);
@@ -222,7 +258,7 @@ fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
 #[test]
 fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
     let tol = Tol::witness();
-    let (doc, gather, _) = gathered(0.01, 0);
+    let (doc, gather, _) = gathered(touching, 0.01, 0);
     let nominal = EvalOptions::default();
     macro_rules! read_then_take {
         ($t:ty) => {{
@@ -244,12 +280,17 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
                 .holding()
                 .finished(tol)
                 .expect("the gather is taken finished");
-            let taken = take.finish().verdicts;
+            let taken: Vec<String> = take
+                .finish()
+                .verdicts
+                .iter()
+                .map(|v| format!("{v:?}"))
+                .collect();
             #[cfg(debug_assertions)]
             let gates = Some(topo::gates_on_this_thread() - before);
             #[cfg(not(debug_assertions))]
             let gates: Option<u64> = None;
-            (read, taken.len(), gates)
+            (read, taken, gates)
         }};
     }
     // The gate runs counted, where the counter is built.
@@ -270,14 +311,14 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
         "f64: the census verdict read asks no census question: {read:?}"
     );
     assert!(
-        witness > 0,
-        "f64: the taker relogs the door's finish record"
+        witness.iter().any(|v| census_question(v)),
+        "f64: the taker relogs the door's finish record, its census among it: {witness:?}"
     );
     let (at_interval, taken, gates) = read_then_take!(Interval);
     runs("Interval", gates, 1);
     assert_eq!(
-        (&at_interval, taken),
-        (&read, witness),
+        (&at_interval, &taken),
+        (&read, &witness),
         "Interval: the read logs what f64's does, and one gate run serves the read and the \
          taker, its record relogged whole"
     );
@@ -285,8 +326,8 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
     let (symbolic, _) = geom_core::sym::with_session(budget, || read_then_take!(Sym<Interval>));
     runs("Sym<Interval>", symbolic.2, 1);
     assert_eq!(
-        (&symbolic.0, symbolic.1),
-        (&read, witness),
+        (&symbolic.0, &symbolic.1),
+        (&read, &witness),
         "Sym<Interval>: the read logs what f64's does, and one gate run serves the read and \
          the taker, its record relogged whole"
     );

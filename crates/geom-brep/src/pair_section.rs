@@ -23,7 +23,12 @@
 //!   margin ([`ZeroVerdict`]): a coincidence (the sphere's centre on the
 //!   cylinder's axis) is a record its consumer keeps (D10), and a
 //!   tangency is classification data that refuses toward C7 wherever a
-//!   carrier is wanted;
+//!   carrier is wanted. An arm that lists its tangent locus over the
+//!   region (a tangent ruling, a touch point, a cone pair's touch on its
+//!   rulings) keeps the tangency only where the region reaches that
+//!   locus, by the one test that lists it (`where_reached`): one the
+//!   region is decided clear of lies past every face the operation
+//!   holds, so the pair cannot meet there;
 //! - **its components, where a closed form counts them**
 //!   ([`Components::Counted`]): each a loop, a point, or a curve or region
 //!   that reaches a surface's chart boundary ([`ComponentShape`]),
@@ -541,14 +546,15 @@ impl<T: Decide> CylinderSpherePose<T> {
 // The section value
 // ---------------------------------------------------------------------
 
-/// What a `Zero` verdict that chose the arm means.
+/// What a `Zero` verdict among the section's ([`PairSection::decided`])
+/// means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ZeroKind {
     /// The surfaces stand in a coincident pose (D10): the consumer keeps
     /// it as a record.
     Coincidence,
-    /// The surfaces are tangent along a component or at a point (C7):
-    /// classification data, no carrier.
+    /// The surfaces are tangent along a component or at a point (C7),
+    /// where the region reaches it: classification data, no carrier.
     Tangency,
 }
 
@@ -631,13 +637,24 @@ impl SectionDecision {
     }
 }
 
-/// One `Zero` verdict that chose the section's arm.
+/// One `Zero` verdict that chose the section's arm: every coincidence,
+/// and a tangency where the region reaches its locus
+/// ([`PairSection::decided`]).
 #[derive(Clone, Copy, Debug)]
 pub struct ZeroVerdict {
     /// The decision, and what it means.
     pub decision: SectionDecision,
     /// Its margin.
     pub margin: MarginDiag,
+}
+
+/// **An arm's tangency, where the region reaches its locus** (module
+/// docs, [`PairSection::decided`]): `listed` is whether the arm's own
+/// listing over the region holds that locus, so the verdict follows the
+/// one test that lists it, and a locus the region is decided clear of,
+/// past every face the operation holds, leaves no tangency behind.
+pub(crate) fn where_reached(tangency: Option<ZeroVerdict>, listed: bool) -> Option<ZeroVerdict> {
+    tangency.filter(|_| listed)
 }
 
 /// Whether a component is a closed curve, one point, or a curve with
@@ -2386,7 +2403,9 @@ impl<T: Decide> PairSection<T> {
         &self.pose
     }
 
-    /// Every `Zero` verdict that chose the arm.
+    /// Every `Zero` verdict that chose the arm, less a tangency whose
+    /// locus the arm lists over the region and the region is decided
+    /// clear of (module docs).
     pub fn decided(&self) -> &[ZeroVerdict] {
         &self.decided
     }
@@ -2454,7 +2473,8 @@ impl<T: Decide> PairSection<T> {
         })
     }
 
-    /// The tangency among [`Self::decided`], where the arm stands on one.
+    /// The tangency among [`Self::decided`], where the arm stands on one
+    /// and the region reaches its locus.
     pub fn tangency(&self) -> Option<ZeroVerdict> {
         self.decided
             .iter()

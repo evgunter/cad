@@ -2439,6 +2439,8 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   Since PR 10215, two slow `union_fold_face_face_touch` rows refuse. The
   refusal is right: the union leaves a hole touching its outer loop where the
   face owes one cycle.
+
+- 2026-12-24 — (lane `sectarms/germs-order-along-a-spline-edge`) A germ along an edge is matched with the germ at the edge's other end, on any carrier, which opens spline and spiric edges of both solids in the join. Filed: `a-closed-spline-edge-of-both-solids-is-copied-by-no-joiner` (P2), `a-ball-cut-by-a-rod-combines-with-neither-again` (P0, SPLICE). The same PR (10392) reads two solids' edges as one segment where the curves are one from end to end (`sectors::one_run`), and a point on a spline face's carrier off its trim by the trim (`spline_region::none_within`): stops 6, 7 and 9 of `a-loft-cut-in-two-does-not-unite-again`.
 - 2026-12-24 05:14Z — Safety check: no lane has failed; main merged into this branch. The container limit still holds 10397's and 10392's reviewers; the idle lanes wait on their own builds. 10319's lane is told to merge main, not rebase. (SECTARMS orchestrator)
 - 2026-12-24 05:17Z — 10397's Fable reviewer has started; 10281's is refused again, next try 05:31Z. (SECTARMS orchestrator)
 - 2026-12-24 05:18Z — 10319's lane pushed 7c39914549 (main merged) without having read the hold; told again to stop its suites and send the measure first. Its request to hold other merges to certify.rs: declined, since other programs land there too. (SECTARMS orchestrator)
