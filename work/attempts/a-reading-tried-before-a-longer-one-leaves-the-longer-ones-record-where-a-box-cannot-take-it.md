@@ -27,7 +27,9 @@ and the leaf is `Parted`.
   chord), so a question left open wherever a bound is would hold a leaf open
   at every width. That has to be told apart first.
 - **Whether two conics are one curve** (`conic_conic`), read before that
-  stage, its record put back where the arms in one plane take it.
+  stage, its record put back where the arms in one plane take it; and in it
+  (`one_curve`) a gap proven zero, tried before the gap with its rounding
+  charged.
 - **Two lines held off along their overlap** (`held_off`).
 - **Two end-to-end lines read whole** (`is_whole`) **or crossing**
   (`crosses`, `EdgePairPose::Tilt`).

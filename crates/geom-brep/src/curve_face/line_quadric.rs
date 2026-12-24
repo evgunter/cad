@@ -137,7 +137,7 @@ pub fn line_quadric_roots<T: crate::ScalarLanes>(
                 ..
             },
         ) => return Ok(Some(Err(Unsettled::AtApex))),
-        Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag, rung)),
+        Err(PoseRefusal::InBand { rung, diag }) => return Err(arm(diag.reading(), rung)),
         Err(PoseRefusal::Meter { row, .. }) => return Ok(Some(Err(Unsettled::Meter { row }))),
         // The reader's kernel limit: nothing decides whether the span
         // lies on the surface.
@@ -1031,7 +1031,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         Ok(ConeRead::ApexUndecided {
             why: PoseRefusal::InBand { diag, .. },
             ..
-        }) => Err(diag),
+        }) => Err(diag.reading()),
         Ok(ConeRead::ApexUndecided { .. }) => Ok(Err(Unsettled::AtApex)),
         Ok(ConeRead::Apart) => Ok(Ok(ConeRoots::Miss)),
         Ok(ConeRead::Graze { .. }) => Ok(Err(Unsettled::Tangency)),
@@ -1052,7 +1052,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
             },
         ) => Ok(Err(Unsettled::AtApex)),
         Err(refusal) if let Some(why) = refusal.unsettled() => Ok(Err(why)),
-        Err(PoseRefusal::InBand { diag, .. }) => Err(diag),
+        Err(PoseRefusal::InBand { diag, .. }) => Err(diag.reading()),
         // The reader's kernel limit: nothing decides whether the run lies
         // on the cone.
         Err(PoseRefusal::KernelLimit(_)) => Ok(Err(Unsettled::KernelLimit)),
