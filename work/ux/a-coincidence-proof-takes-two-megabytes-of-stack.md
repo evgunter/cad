@@ -2,10 +2,12 @@
 id: a-coincidence-proof-takes-two-megabytes-of-stack
 kind: issue
 title: A coincidence proof takes two megabytes of stack, which is all that a worker thread has and twice what the browser page has
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+closed: 2026-12-24
+pr: 10313
 ---
 
 The prover (`editor_core::coincide::prove`) evaluates at `Sym<f64>`, and where a
@@ -48,3 +50,7 @@ the deepest of them fits. Branch `ux/stack-room`.
 **What grows with the document** is a chain of poses alone, and it is held by `work/doctail/a-pose-chain-written-deeper-than-the-load-doors-envelope-does-not-load.md`.
 
 **The row that holds it** is `editor-core` `range_over_a_boolean_stack`: a range over a boolean on 640 KiB.
+
+## Closed (2026-12-24)
+
+PR 10313. The viewer row that overflowed 2 MiB in the unoptimised build needs 1456 KiB and passes; it needed 2092.
