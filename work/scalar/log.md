@@ -2317,3 +2317,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **The author's repair works**: first derivatives alone, formed once for each cell and restricted to its parts, take the dome's change from 8.4 s to 1.0 s, and to 0.27 s with sheets of sine 0.5 (the walk is 0.28 s). δ then stands 8.6 % past ε·A, inside the eighth that the told tolerance is stated to.
 - **Ruled**: that, at 0.5, and the reading in two steps of the entry above is withdrawn: it is not worth its code any more. A sharper angle for a part near the pole is not taken either.
+
+## 2026-12-24 00:20Z: CIW's conversions are on main
+
+- **PRs 10061 and 10065 landed at 00:17Z**, before PR 10129 could: its last check on main as of 23:58Z was still running (green: 10,190 fast tests of `geom`, `geom-brep` and `topo`). Two files conflict, and the author makes the merge.
+- Each open lane is told: PR 10104 takes its last merge now, and does not wait for 10129; PRs 10159 and 10173 merge main once within their fix passes; the loop's reader after 10104; PR 10241 stays frozen for its review.
