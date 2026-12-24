@@ -1428,6 +1428,7 @@ failure-output = "immediate-final"
 # and five members of each, every point's side read on all of them. The
 # hosted kernel shard's time (run 51323065964):
 #   1.24 s  topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
+# The corner offer's six results, each asked whether it is embedded:
 #    0.76 s  topo::all a_corner_reads_only_its_own_sectors::the_corners_bodies_are_embedded_just_under_its_offer (this box, opt 1, alone)
 # Two sweeps over the bar for any fast-set row on main as it stands (probes
 # 51418951466 and 51421921671 on main, and PR 10061's kernel shard, run
@@ -2753,6 +2754,7 @@ failure-output = "immediate-final"
 # and five members of each, every point's side read on all of them. The
 # hosted kernel shard's time (run 51323065964):
 #   1.24 s  topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
+# The corner offer's six results, each asked whether it is embedded:
 #    0.76 s  topo::all a_corner_reads_only_its_own_sectors::the_corners_bodies_are_embedded_just_under_its_offer (this box, opt 1, alone)
 # A plate cut from two posts and a boss over an arc of its hole (a local
 # run, 0.23 to 0.29 s alone):
