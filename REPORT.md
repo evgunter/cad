@@ -187,7 +187,7 @@ these bodies now reach. Likely. DEMONSTRATED (`random`, SCALE=1e-4).
 - **Idiom and structure: 4.** One quadratic with knots put in is a clean idea, and
   `held_off_the_value` got simpler. `ring_in_run` is a second hand-written climb.
 - **Test quality: 3.** Independent quadratures and most mutants caught; but no moved
-  parabola, no use of a body after building it, and the pad has no row.
+  parabola, no built body moved and checked again, and the pad has no row.
 - **Doc and comment honesty: 3.** The derivations are careful and "Least sure of" is candid;
   the window paragraph and the tube sentence promise what this path does not do.
 
@@ -198,7 +198,7 @@ The four that matter most are marked **(*)**.
 
 - **(*) Q1, `chord_join.rs:6322` `ring_in_run`.** It walks a ring's vertices, keeps the first
   escalation and lets the first decided vertex speak. `loop_side::side_of_a_loop_the_division_does_not_cross`
-  is that walk, `fate::rehome` already uses it, and so does `ring_side` thirty lines below.
+  is that walk, `fate::rehome` already uses it, and so does `ring_side` just below.
   The copies differ already: off the carrier is `Out` in `fate` and a defect here, and the
   doc explains the difference in prose. Class: a loop's side read by its vertices; look for
   other `loop_points` loops with an `escalated.get_or_insert`. Sure.
@@ -243,7 +243,7 @@ The four that matter most are marked **(*)**.
 - **Not run:** main itself; the gates, clippy and `doc-gate`; ε 1e-12 and the rest of 1e-6; Booleans
   at `Interval`; editor-core, viewer and Python tests; `cone_operand_rows` to its end (9 of 13).
   `r1-mutants.patch` applies to this head.
-- **I opened nothing that the isolation rule bars.** The PR had no conversation comments when I looked. A
+- **Isolation:** one glimpse to declare, below; nothing barred was opened. The PR had no conversation comments when I looked. A
   directory search over `docs/` printed one line of `docs/DUAL-REVIEW-LOG.md` (row DR-446, about
   PR 6466): it says nothing of this PR.
 - **Time:** start 2026-12-24 06:38:48 UTC, end 2026-12-24 07:49:26 UTC.
