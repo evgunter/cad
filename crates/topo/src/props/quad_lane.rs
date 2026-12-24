@@ -95,11 +95,11 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 ///
 /// A closed-form face (`quadrature` is `None`): its surface and loops
 /// lifted point for point (a walk, which does no arithmetic),
-/// carried by `−centre` ([`translated_surface`], [`translated_curve`]),
+/// carried by `−centre` ([`translated_surface`], [`LoopEdge::carried`]),
 /// and handed to the same closed form the face walk runs
 /// (`super::closed_form_of`), whose flux about the moved origin is the
 /// face's flux about `centre`. A plane is taken about `centre` directly
-/// ([`planar_face_about`]), and so is a torus or a spindle sheet
+/// ([`planar_face_about`]), and so is a cylinder, a torus or a spindle sheet
 /// ([`geom_brep::props::curved_face_about`]).
 ///
 /// A face already measured (`quadrature` is its flux and area
@@ -167,18 +167,17 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     {
         return Ok((read?, true));
     }
-    let place = <Interval as super::AtRestPolicy>::anchor_place();
     match moved_by(&surface, &loops, centre) {
         Some((surface, moved_loops)) => {
             let moved_held: Vec<Point3<Interval>> =
                 held.iter().map(|&p| moved_point(p, centre)).collect();
             Ok((
-                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band, place)?,
+                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band)?,
                 true,
             ))
         }
         None => {
-            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band, place)?;
+            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band)?;
             about_centre(about_origin.flux, about_origin.area, Point3::origin())
         }
     }
@@ -192,7 +191,7 @@ pub(super) type Loops<U> = Vec<Vec<LoopEdge<U>>>;
 /// about `by`. The one home of reading a closed-form face about a point,
 /// at the walk's scalar (`closed_form_about`) and at the interval scalar
 /// ([`closed_form`]) alike. `None` for a kind with no analytic datum to
-/// move ([`translated_surface`], [`translated_curve`]).
+/// move ([`translated_surface`]).
 pub(super) fn moved_by<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
@@ -200,19 +199,8 @@ pub(super) fn moved_by<U: Decide>(
 ) -> Option<(Surface<U>, Loops<U>)> {
     let loops = loops
         .iter()
-        .map(|edges| {
-            edges
-                .iter()
-                .map(|e| {
-                    translated_curve(&e.carrier, by).map(|carrier| LoopEdge {
-                        carrier,
-                        vertices: e.vertices.as_ref().map(|v| v.moved(|p| moved_point(p, by))),
-                        ..e.clone()
-                    })
-                })
-                .collect::<Option<Vec<_>>>()
-        })
-        .collect::<Option<Vec<_>>>()?;
+        .map(|edges| edges.iter().map(|e| e.carried(by)).collect())
+        .collect();
     Some((translated_surface(surface, by)?, loops))
 }
 
@@ -311,30 +299,6 @@ pub(super) fn translated_surface<T: Decide>(
             sheet,
         },
         _ => return None,
-    })
-}
-
-/// `curve` carried by `−by`: the analytic kinds' centre or origin moved,
-/// a spline's control net moved point for point (its net is stored
-/// Euclidean, so a translation is the curve's image).
-pub(super) fn translated_curve<T: Decide>(curve: &Curve3<T>, by: Point3<T>) -> Option<Curve3<T>> {
-    let shift = |p: Point3<T>| Point3::origin() + (p - by);
-    let back = -(by - Point3::origin());
-    Some(match curve.clone() {
-        Curve3::Line(geom::Line { origin, dir }) => Curve3::line(shift(origin), dir),
-        Curve3::Circle(c) => Curve3::Circle(c.placed(|f| f.translated(back))),
-        Curve3::Ellipse(e) => Curve3::Ellipse(e.translated(back)),
-        Curve3::Spiric {
-            frame: carrier_frame,
-            ring,
-            offset,
-        } => Curve3::Spiric {
-            frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            ring,
-            offset,
-        },
-        Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_points(shift))),
-        Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_points(shift))),
     })
 }
 

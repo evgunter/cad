@@ -320,6 +320,16 @@ fn the_mint_scanner_finds_a_shipped_literal_and_nothing_else() {
         "a return type NAMES the type; it does not construct one"
     );
     assert_eq!(
+        found("fn f(x: &T) -> &geom_core::Indeterminate {\n    g(x)\n}"),
+        0,
+        "nor does a reference to it, by its path"
+    );
+    assert_eq!(
+        found("fn f() -> R { geom_core::Indeterminate { band } }"),
+        1,
+        "a mint by the type's path"
+    );
+    assert_eq!(
         found("impl Indeterminate {\n    fn f() {}\n}"),
         0,
         "nor does an inherent impl block"
@@ -345,7 +355,12 @@ fn shipped_mints(code: &str) -> Vec<usize> {
         // friends NAME the type where a literal CONSTRUCTS one, and a
         // `{` follows either way.
         let before = code[..start].trim_end();
-        let names_rather_than_builds = before.ends_with("->")
+        // A return type may be a reference, or the type's path.
+        let returned = before
+            .trim_end_matches(|c: char| c.is_alphanumeric() || c == '_' || c == ':')
+            .trim_end_matches('&')
+            .trim_end();
+        let names_rather_than_builds = returned.ends_with("->")
             || ["impl", "struct", "enum", "union", "for"].iter().any(|kw| {
                 before.ends_with(kw)
                     && test_utils::source::boundary_before(before, before.len() - kw.len())
