@@ -1522,3 +1522,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 01:38Z Strip rule form 3 loses no verdict on its full guard (at 2232473b09; one slow row not finished); rerunning on main with 10100 in, then its PR. PR 10218 has two review sessions made, both refused a start for the limit: message each once places free (ids in the scratchpad facts file).
 
 2026-12-24 01:43Z PR 10151: main in locally (`RunEdge`), pushes when clean, merges after 10210. PR 10207 point 3 answered: the dropped points stand within 2 ε (piece to vertex, plus the row envelope), inside the joint's stated 4 ε; check in the delta that nothing else spends the same.
+
+2026-12-24 01:46Z **PR 10274 frozen at 77c48cfcc3** (the 16 ε floor, 2,048 splits; main in). M, one full review, waits for a place after PRs 10218 and 10294. PR 10208 pushed c3e11ea3fe (main in, one test line); its review reads 1b2635f8e2.
