@@ -3271,7 +3271,8 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
     cube_topped_at(top, geom_core::Tol::witness())
 }
 
-/// [`cube_topped_by`], at the run's tolerance `tol`.
+/// The cube whose top face lies on `top`, built at the tolerance `tol`, and
+/// that face.
 #[cfg(any(test, feature = "test-support"))]
 #[allow(clippy::unwrap_used)]
 pub(crate) fn cube_topped_at(
