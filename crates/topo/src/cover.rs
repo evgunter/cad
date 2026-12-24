@@ -1305,7 +1305,7 @@ pub(crate) fn face_run_above<T: geom_brep::ScalarLanes>(
             }));
             // A disc's cover stands exactly the radius off, at the centre,
             // and its section crosses: so a rounding under it counts as it.
-            let short = radius * (T::one() - T::from_f64(1.0 / (1_u64 << 40) as f64));
+            let short = radius * (T::one() - T::from_f64(crate::section_run::ROUNDING));
             (short - d).select_le_zero(T::integer(2) * radius + d, d)
         }
         _ => {

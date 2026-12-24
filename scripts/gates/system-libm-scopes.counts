@@ -20,7 +20,7 @@ crates/geom-brep/src/curve_pair/pose.rs 2
 crates/geom-brep/src/curve_pair/span.rs 4
 crates/geom-brep/src/edge_nurbs.rs 2
 crates/geom-brep/src/edge_wedge.rs 2
-crates/geom-brep/src/extent.rs 1
+crates/geom-brep/src/extent.rs 2
 crates/geom-brep/src/extent/near_run.rs 6
 crates/geom-brep/src/implicit.rs 1
 crates/geom-brep/src/locus.rs 5

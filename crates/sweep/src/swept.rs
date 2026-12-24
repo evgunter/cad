@@ -312,7 +312,8 @@ pub(crate) fn centre_on_material_side(canonical_turn: ArcSweep) -> bool {
 /// tangency made exact, by the door that computes one, or a move.
 pub(crate) const JOIN_LEVERS: &str = concat!(
     "make the tangency exact (the PATHS .fillet(r) door computes it), or ",
-    geom_core::move_lever!(@words "so the walls clearly part")
+    geom_core::coincidence_move_arm!(),
+    " so the walls clearly part"
 );
 
 /// What cures a rim whose class is in band: the wall and the cap are not

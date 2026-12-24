@@ -205,7 +205,7 @@ fn counted<T: Decide>(gap: T, at: T) -> T {
 /// What a range along a direction is padded by, relative to its own
 /// size, before a piece is read clear of the plane: well over the
 /// rounding of the reading at `f64`, and nothing at a certified scalar.
-const ROUNDING: f64 = 1.0 / (1_u64 << 40) as f64;
+pub(crate) const ROUNDING: f64 = 1.0 / (1_u64 << 40) as f64;
 
 impl<T: Decide> RimEdge<T> {
     /// **Where a conic edge meets the plane across it again**: how far
@@ -283,6 +283,8 @@ impl<T: Decide> RimEdge<T> {
                     // member's.
                     let outer = |at: T, ends: Ends, point: f64| {
                         if ends.lo() < ends.hi() {
+                            // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
+                            // the piece's own outer end
                             T::from_f64(point)
                         } else {
                             at
