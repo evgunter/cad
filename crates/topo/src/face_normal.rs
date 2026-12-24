@@ -71,11 +71,32 @@
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`).
 
 use geom_brep::{CarrierDesc, OutwardNormal, PlaneDesc};
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;
 use crate::entity::{Face, FaceKey};
 use crate::validate::decide;
+
+geom_core::decisions! {
+    /// Whether a face has one outward normal at a point.
+    pub enum FaceNormalRead {
+        /// The point is on the face's carrier, where the chart is
+        /// regular.
+        OnChart,
+        /// The point is on the cone.
+        OnCone,
+        /// The point stands off the locus whose nearest point on the
+        /// carrier is not one.
+        OffLocus,
+        /// The point is on the spline face.
+        OnSpline,
+        /// A point of a cone face stands clear of the axis.
+        OffAxis,
+        /// A point of a cone face near the axis is the apex.
+        AtApex,
+    }
+}
 
 /// A resolved planar face's OUTWARD normal from its plane's chart
 /// normal — the by-value door, for a caller that has already matched
@@ -486,12 +507,12 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
             let arm = geom_brep::curvature_lever_arm(surface, p);
             let grad = geom_brep::implicit_gradient(surface, p);
             let margin = Margin::levered(grad.norm() - T::one(), arm);
-            match decide("bool_pierce_normal_on_chart", margin, band) {
+            match decide(FaceNormalRead::OnChart, margin, band) {
                 Ok(Sign::Zero) => Ok(Ok(OutwardNormal::from_chart(grad, f.sense()))),
                 Ok(Sign::Positive | Sign::Negative) => Err(NormalAtError::OffSurface),
                 Err(diag) => Err(NormalAtError::Escalated {
                     decision: NormalDecision::OnSurface,
-                    diag,
+                    diag: diag.erased(),
                 }),
             }
         }
@@ -509,7 +530,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 nappe,
                 p,
             );
-            let on = decide("bool_pierce_normal_on_cone", Margin::of(elevation), band);
+            let on = decide(FaceNormalRead::OnCone, Margin::of(elevation), band);
             if let Ok(Sign::Positive | Sign::Negative) = on {
                 return Err(NormalAtError::OffSurface);
             }
@@ -525,7 +546,7 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
                 Ok(_) => Ok(Ok(surface_outward_normal(surface, p, f.sense()))),
                 Err(diag) => Err(NormalAtError::Escalated {
                     decision: NormalDecision::OnSurface,
-                    diag,
+                    diag: diag.erased(),
                 }),
             }
         }
@@ -589,7 +610,7 @@ pub(crate) enum NoNormalAt {
 /// cone's axis is ([`cone_axis_clearance`]): a cylinder's axis, a
 /// sphere's centre, a cone's axis, and the plane through a cone's apex
 /// square to its axis, where the two nappes are equally near; a torus's
-/// axis and its core circle (`foot_off_locus`).
+/// axis and its core circle (`FaceNormalRead::OffLocus`).
 ///
 /// # Errors
 ///
@@ -606,7 +627,7 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
     let Some(f) = body.face(face) else {
         return Ok(None);
     };
-    let clear = |margin: Margin<T>| match decide("foot_off_locus", margin, band) {
+    let clear = |margin: Margin<T>| match decide(FaceNormalRead::OffLocus, margin, band) {
         Ok(Sign::Positive | Sign::Negative) => Ok(()),
         Ok(Sign::Zero) | Err(_) => Err(FootNormalError::NoFoot { band }),
     };
@@ -728,12 +749,17 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
     let chart = values.spline_chart().ok_or(SplineNormalError::NotSpline)?;
     let p = p.map(Real::without_tangent);
     placed_normal(chart, p, band, |reach| {
-        geom_brep::chart_point_normal_at(chart, sense, uv, p, reach, PIERCE_NORMAL_ON_SPLINE, band)
+        geom_brep::chart_point_normal_at(
+            chart,
+            sense,
+            uv,
+            p,
+            reach,
+            FaceNormalRead::OnSpline.key(),
+            band,
+        )
     })
 }
-
-/// The site a spline face's chart point is decided onto its point by.
-const PIERCE_NORMAL_ON_SPLINE: &str = "bool_pierce_normal_on_spline";
 
 /// `face`'s surface and sense, for the spline door.
 fn charted<T: Decide>(
@@ -815,8 +841,8 @@ pub(crate) enum ConePoint {
 }
 
 /// **Where `p` stands against a cone's axis**: its distance off the axis
-/// (`cone_off_axis`, metres), and where that is not definitely positive,
-/// its distance from the apex (`cone_at_apex`, metres). The one test of
+/// (`FaceNormalRead::OffAxis`, metres), and where that is not definitely positive,
+/// its distance from the apex (`FaceNormalRead::AtApex`, metres). The one test of
 /// a point of a cone face for the crate's readers of a normal there
 /// ([`cone_axis_clearance`], which refuses both of the last two, and
 /// [`crate::sector_face::resolve`], which reads the apex as its rulings
@@ -842,11 +868,13 @@ pub(crate) fn cone_point<T: Decide>(
     .offset(p);
     // An off-axis reading in the band reads on: the apex test below
     // decides whether the point is the apex or only near the axis.
-    if let Ok(Sign::Positive) = decide("cone_off_axis", Margin::norm3(radial), band) {
+    if let Ok(Sign::Positive) = decide(FaceNormalRead::OffAxis, Margin::norm3(radial), band) {
         return Ok(ConePoint::OffAxis);
     }
     Ok(
-        match decide("cone_at_apex", Margin::norm3(p - apex), band)? {
+        match decide(FaceNormalRead::AtApex, Margin::norm3(p - apex), band)
+            .map_err(Escalation::erased)?
+        {
             Sign::Positive | Sign::Negative => ConePoint::NearAxis,
             Sign::Zero => ConePoint::Apex,
         },

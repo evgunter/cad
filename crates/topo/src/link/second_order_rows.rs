@@ -377,7 +377,7 @@ fn two_wedges<T: Decide>(p: Point3<T>, first: f64, second: f64) -> Vec<TangentPi
 /// the frame the whole-plane rows are stated in. Their plane spans the
 /// apex's `y` and `z` there. Spanning its `x` and `y` (a kilometre and
 /// two off), the plane's own cut rays read against its own wedges, on
-/// `Interval` at the finest band, in band (`link_wedge`), at first order,
+/// `Interval` at the finest band, in band (`LinkRead::Wedge`), at first order,
 /// before any reading one order down.
 fn turned<T: Real>(a: f64, b: f64, c: f64) -> Vec3<T> {
     v(c, a, b)

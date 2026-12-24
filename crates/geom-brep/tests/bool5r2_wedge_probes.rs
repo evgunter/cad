@@ -223,7 +223,7 @@ fn an_off_origin_tilted_ball_of_another_radius_reads_the_same_width() {
 
 /// **The band ladder across a hairline wedge.** Below the coincidence
 /// threshold the two meridians' departures at each pole are antiparallel
-/// within the band, a cusp refused typed (`props_sphere_loop_cusp`);
+/// within the band, a cusp refused typed (`geom_brep::SphereFaceRead::LoopCusp`);
 /// through the ladder's middle the cusp decide escalates; above the
 /// escalate threshold the arm answers the wedge's own width. No rung
 /// answers a degenerate face or another width.
@@ -252,9 +252,11 @@ fn the_hairline_ladder_is_decided_by_the_cusp_alone() {
             }
             Err(PropsError::Escalated { .. }) => "escalated",
             Err(PropsError::DegenerateFace) => "degenerate",
-            Err(PropsError::SphereLoop {
-                what: "props_sphere_loop_cusp",
-            }) => "slit",
+            Err(PropsError::SphereLoop { what })
+                if *what == geom_brep::SphereFaceRead::LoopCusp.key() =>
+            {
+                "slit"
+            }
             Err(_) => "other refusal",
         };
         seen.push((f, tag));
@@ -281,7 +283,7 @@ fn the_hairline_ladder_is_decided_by_the_cusp_alone() {
             (20.0, "own width"),
             (1e3, "own width"),
         ],
-        "the ladder is decided by props_sphere_loop_cusp alone"
+        "the ladder is decided by geom_brep::SphereFaceRead::LoopCusp alone"
     );
 }
 
@@ -302,7 +304,7 @@ fn a_hairline_wedge_and_a_slit_refuse_as_cusps() {
             )
             .map(|_| ()),
             Err(PropsError::SphereLoop {
-                what: "props_sphere_loop_cusp"
+                what: geom_brep::SphereFaceRead::LoopCusp.key()
             }),
             "theta = {theta}"
         );
@@ -311,7 +313,7 @@ fn a_hairline_wedge_and_a_slit_refuse_as_cusps() {
 
 /// **Two meridian arcs that stop short of both poles do not close.**
 /// Tagged as a closed loop, they leave a gap at each end, and the arm
-/// refuses them on its own closure decide (`props_loop_closed`)
+/// refuses them on its own closure decide (`geom_brep::SphereFaceRead::LoopClosed`)
 /// rather than trusting the tags.
 #[test]
 fn meridian_arcs_that_never_reach_the_poles_refuse_as_an_open_loop() {
@@ -322,7 +324,7 @@ fn meridian_arcs_that_never_reach_the_poles_refuse_as_an_open_loop() {
     assert_eq!(
         curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(PropsError::SphereLoop {
-            what: "props_loop_closed"
+            what: geom_brep::SphereFaceRead::LoopClosed.key()
         })
     );
 }

@@ -331,6 +331,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::Pcurve { .. }
         | ValidationError::RingMeetsOuter { .. }
         | ValidationError::RingContactEscalated { .. }
+        | ValidationError::RingContactUnread { .. }
         | ValidationError::RingOutsideOuter { .. }
         | ValidationError::RingNestingUndecided { .. }
         | ValidationError::CycleOffFaceSide { .. }
@@ -338,6 +339,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::EssentialCyclesUnpaired { .. }
         | ValidationError::RingMeetsRing { .. }
         | ValidationError::RingPairContactEscalated { .. }
+        | ValidationError::RingPairContactUnread { .. }
         | ValidationError::RingInsideRing { .. }
         | ValidationError::RingPairNestingUndecided { .. }
         | ValidationError::PinchCornerCrossed { .. }
