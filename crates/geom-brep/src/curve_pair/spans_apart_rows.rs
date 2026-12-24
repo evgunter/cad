@@ -23,7 +23,7 @@ use geom_core::{Interval, Point3, Real, Size, Vec3};
 use test_utils::fuzz::{self, Rng};
 
 use super::meet_rows::{ZERO, band, circle, ellipse, line};
-use super::pose::{EdgePairPose, apart_bounds};
+use super::pose::{EdgePairPose, some_apart_bound};
 use super::{MeetFault, Meetings, Span, meet};
 
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
@@ -266,15 +266,21 @@ fn a_pair_whose_ends_met_is_not_read_apart() {
     }
 }
 
-/// Every bound the stage reads of a pair; it decides on the greatest.
+/// Every bound the stage reads of a pair, in the order it reads them.
 fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Vec<T> {
     let axis = |c: &Curve3<T>| c.conic().map(Conic::axis);
     let (na, nb) = (axis(a.0), axis(b.0));
-    apart_bounds(
+    let mut out = Vec::new();
+    some_apart_bound(
         (&Span::new(a.0, a.1), na.or(nb).unwrap()),
         (&Span::new(b.0, b.1), nb.or(na).unwrap()),
         band(),
-    )
+        |gap| {
+            out.push(gap);
+            false
+        },
+    );
+    out
 }
 
 /// Whether the stage leaves a pair to the readings after it at `band`:
@@ -285,7 +291,9 @@ pub(super) fn left_by_the_stage(
     b: (&Curve3<f64>, (f64, f64)),
     band: geom_core::Band,
 ) -> bool {
-    bounds(a, b).into_iter().all(|gap| gap < band.escalate())
+    bounds(a, b)
+        .into_iter()
+        .all(|gap| gap.is_nan() || gap < band.escalate())
 }
 
 /// A unit vector, uniform on the sphere.
@@ -627,6 +635,20 @@ fn ellipses_apart_off_their_near_touch_have_no_meeting() {
     for (how, got) in every_way(&(one(), (-0.5, 0.5)), &(two(), (PI - 0.5, PI + 0.5))) {
         assert!(got.is_err(), "on the touch, {how}: {got:?}");
     }
+}
+
+/// **A bound that certifies nothing takes no other with it**: a whole
+/// circle's chord is no direction, so at an enclosure its bound certifies
+/// nothing, and the line that stops a metre short of grazing the circle is
+/// proved off it by its distance from it.
+#[test]
+fn a_bound_that_certifies_nothing_takes_no_other_with_it() {
+    all_read(
+        "a whole circle beside a line's end",
+        &(line([0.0; 3], [1.0, 0.0, 0.0]), (-1.0, 1.0)),
+        &(circle([2.0, 1.0 + IN_GAP, 0.0], UP, 1.0), (0.0, TAU)),
+        Ok((0, false)),
+    );
 }
 
 /// **Each kind of direction parts a pair that the other does not**: past
