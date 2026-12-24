@@ -866,7 +866,7 @@ fn analytic_pair(
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
     use topo::SectionVerdict as V;
-    if let Some(circle) = section_circle(spec, (sa, sb), (file, eps_band)) {
+    if let Some(circle) = section_circle(id, spec, (sa, sb), (file, eps_band))? {
         let carrier = running_with(id, circle, spec, file)?;
         on_description(id, spec, &carrier, file)?;
         return Ok(Chosen::built(Description::Intersection, carrier));
@@ -937,23 +937,30 @@ fn analytic_pair(
 /// **The section circle a taper or a ball and a bend cross along**
 /// ([`geom_brep::crossing_section_circles`]), where the printed edge is an
 /// arc of one. Each is one component of the pair's section, so a printed
-/// edge clear of them is another's, and a pair the run does not read as
-/// holding one has a section all the same: the section readings answer both.
+/// edge clear of them is another's, and the section readings answer it, as
+/// they do a pair the run reads clearly off one.
 fn section_circle(
+    id: u64,
     spec: &EdgeSpec,
     (sa, sb): (&Surface<f64>, &Surface<f64>),
     (file, eps_band): (FileBand, geom_core::Band),
-) -> Option<Curve3<f64>> {
-    let (gap, circle) = geom_brep::crossing_section_circles(sa, sb, eps_band)
-        .ok()?
+) -> Result<Option<Curve3<f64>>, StepImportError> {
+    let nearest = geom_brep::crossing_section_circles(sa, sb, eps_band)
+        .map_err(|source| escalated(file, id, source))?
         .into_iter()
         .map(|circle| (description_gap(spec, &circle), circle))
-        .min_by(|(a, _), (b, _)| a.total_cmp(b))?;
-    let clear = matches!(
-        decide(Reading::EdgeOnDescription, Margin::of(gap), file.band()),
-        Ok(Sign::Positive)
-    );
-    (!clear).then_some(circle)
+        .min_by(|(a, _), (b, _)| a.total_cmp(b));
+    let Some((gap, circle)) = nearest else {
+        return Ok(None);
+    };
+    match file.agree_at(id, Reading::EdgeOnDescription, gap) {
+        Ok(()) => Ok(Some(circle)),
+        Err(StepImportError::Interpretation {
+            refusal: crate::interpret::Refusal::EvidenceMiss { .. },
+            ..
+        }) => Ok(None),
+        Err(undecided) => Err(undecided),
+    }
 }
 
 /// The two normals of a pair of planes; `None` for any other pair.

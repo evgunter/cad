@@ -700,6 +700,20 @@ fn a_taper_at_either_end_of_a_bend_imports_on_its_circles() {
     }
 }
 
+/// A taper whose width misses the bend's by three ε is undecided on the
+/// circle's reading, and refuses as that.
+#[test]
+fn a_taper_off_the_section_circle_refuses_in_band() {
+    let legs = [turn(1000.0, 0.7, 1.0), taper(150.0)];
+    match moved(&legs, WIDE, 3.0 * tol().eps()) {
+        Err(StepImportError::BuildEscalated { source, .. }) => assert_eq!(
+            source.predicate,
+            Some(geom_brep::SectionCircleRead::Circles.erased())
+        ),
+        other => panic!("three ε wide: {:?}", other.map(|b| made_of(&b))),
+    }
+}
+
 /// **A ball on a bend's end round-trips on the circle it meets it at**: a
 /// ball wider than the pipe, united with it, whose centre stands behind the
 /// end on the pipe's own line.

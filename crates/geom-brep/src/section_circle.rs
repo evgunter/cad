@@ -32,9 +32,6 @@ use crate::dihedral::decide;
 geom_core::decisions! {
     /// Whether two tube walls share a section circle.
     pub enum SectionCircleRead {
-        /// A cylinder's or a cone's axis is square to a torus's, as a
-        /// line touching its spine is.
-        AxisSquare,
         /// Two tori's centres and axes span one plane, which the circle's
         /// is where they share one.
         SectionPlane,
@@ -226,8 +223,17 @@ fn balls<T: Decide>(
     // How far the centre stands out of the spine's plane, and where it
     // stands in it.
     let out = apart.dot(bend.axis);
-    let within = apart - bend.axis * out;
-    let reach = within.norm();
+    let (toward, reach) = (apart - bend.axis * out).direction_and_length();
+    // A length along the tangent and a width across it, each none where
+    // the tangent or the ball falls short.
+    let root = |square: T| square.select_le_zero(T::zero(), square).sqrt();
+    let station = root((reach - bend.ring) * (reach + bend.ring));
+    let width = root((radius - station) * (radius + station));
+    let off = out.abs() + (width - bend.tube.get()).abs();
+    match decide(SectionCircleRead::Circles, Margin::of(off), band).map_err(|e| e.erased())? {
+        Sign::Zero => {}
+        Sign::Positive | Sign::Negative => return Ok(Vec::new()),
+    }
     // A tangent passes a point clearly outside the spine alone.
     match decide(
         SectionCircleRead::OutsideSpine,
@@ -239,17 +245,7 @@ fn balls<T: Decide>(
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(Vec::new()),
     }
-    let station = ((reach - bend.ring) * (reach + bend.ring)).sqrt();
-    // The ball is no wider than the tube where it does not reach the
-    // tangent's touch at all.
-    let square = (radius - station) * (radius + station);
-    let width = square.select_le_zero(T::zero(), square).sqrt();
-    let off = out.abs() + (width - bend.tube.get()).abs();
-    match decide(SectionCircleRead::Circles, Margin::of(off), band).map_err(|e| e.erased())? {
-        Sign::Zero => {}
-        Sign::Positive | Sign::Negative => return Ok(Vec::new()),
-    }
-    let (toward, across) = (within / reach, bend.axis.cross(within) / reach);
+    let across = bend.axis.cross(toward);
     let (cos, sin) = (bend.ring / reach, station / reach);
     Ok([sin, -sin]
         .map(|sin| {
@@ -271,12 +267,10 @@ fn on_the_axis<T: Decide>(
     width: impl Fn(T) -> T,
     band: Band,
 ) -> Result<Option<Curve3<T>>, Indeterminate> {
+    // An axis out of square to the bend's leans the two circles apart, up
+    // to the bend's whole ring where the two axes are one.
     let along = frame.axis_unit();
     let lean = bend.lean(along.get());
-    match decide(SectionCircleRead::AxisSquare, Margin::of(lean), band).map_err(|e| e.erased())? {
-        Sign::Zero => {}
-        Sign::Positive | Sign::Negative => return Ok(None),
-    }
     let line = frame.axis_line();
     let sites = bend
         .ends(along.get())
@@ -565,6 +559,29 @@ mod tests {
         assert!(undecided.is_err(), "three ε out: {undecided:?}");
         let resting = crossing_section_circles(&bend, &ball(at, 0.25), band());
         assert!(resting.is_ok_and(|c| c.is_empty()), "the tube's own ball");
+    }
+
+    /// **A pose in the band where the circles are clearly apart is no
+    /// question**: an axis three ε out of square beside the tube, a wide
+    /// ball centred three ε outside the spine.
+    #[test]
+    fn a_pair_clear_of_the_circle_is_not_undecided() {
+        let e = band().zero();
+        let bend = bend(v(0.0, 0.0, 0.0), 1.0, 0.0);
+        let leaned = Vec3::unit_z() + Vec3::unit_y() * (3.0 * e);
+        let rod = rod(v(0.1, 0.0, 0.0), leaned, 0.25);
+        assert!(matches!(
+            shared_section_circle(&rod, &bend, band()),
+            Ok(None)
+        ));
+        let wide = Surface::Sphere {
+            frame: frame(v(-3.0 * e, 0.0, 0.0), Vec3::unit_z()),
+            radius: Radius::fixture(0.4, Tol::witness()),
+        };
+        for other in [taper(v(0.1, 0.0, 0.0), leaned, 0.2, 0.25), wide] {
+            let circles = crossing_section_circles(&other, &bend, band());
+            assert!(circles.is_ok_and(|c| c.is_empty()));
+        }
     }
 
     /// Pairs that share no section circle, among them those that touch

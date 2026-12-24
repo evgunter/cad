@@ -31,10 +31,10 @@ A stack taken at 7 min stands in `ssi::exhaust::sweep_r3` (called by
 `ssi::certify::probe_tube_analytic`.
 
 A cone does the same (2026-12-24, `importgate/tapered-bends`): a taper of
-half-angle 0.2 rad running into a bend, its cone stated 3e-9 m wide of the
+half-angle 0.2 rad running into a bend, its cone stated 1e-6 m wide of the
 bend's tube at the joint, refuses after 46 s in a debug build on the same
-200000-cell budget, and as long at 1e-6 m. Where the two agree the import
-takes the circle and marches nothing.
+200000-cell budget. Where the two agree the import takes the circle and
+marches nothing, and where they are undecided it refuses before the march.
 
 ## What would close it
 
