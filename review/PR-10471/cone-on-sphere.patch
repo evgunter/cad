@@ -1,0 +1,51 @@
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93af..388698dbb4 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "r71_cone"
++path = "tests/review_10471_cone_on_sphere.rs"
+diff --git a/crates/sweep/tests/review_10471_cone_on_sphere.rs b/crates/sweep/tests/review_10471_cone_on_sphere.rs
+new file mode 100644
+index 0000000000..d6c3eb47c5
+--- /dev/null
++++ b/crates/sweep/tests/review_10471_cone_on_sphere.rs
+@@ -0,0 +1,33 @@
++//! Review probe, PR 10471: the corpus's `cone_on_sphere` union at its own numbers.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use geom_core::{Affine3, Point2, Point3, Tol, Vec2, Vec3};
++use profile::{Profile, SketchPlane, test_support::bulge_loop};
++use std::f64::consts::PI;
++use sweep::{Revolution, RevolveAxis, revolve};
++use topo::{AtRestBody, BooleanResult};
++fn tol() -> Tol { Tol::witness() }
++fn turned(v: Vec<(f64, f64, f64)>, m: &Affine3<f64>) -> AtRestBody<f64> {
++    let vp = Profile::new(SketchPlane::xy(), vec![bulge_loop(v.into_iter().map(|(x, y, b)| (Point2::new(x, y), b)).collect())]).validate(tol()).unwrap();
++    let b = revolve(&vp, RevolveAxis { origin: Point2::new(0.0, 0.0), dir: Vec2::new(0.0, 1.0) }, Revolution::Full, tol()).unwrap().body.into_body();
++    sweep::test_support::finished("part", topo::transform_rigid(&b, &geom_core::test_support::rigid(m, tol())).unwrap(), tol())
++}
++#[test]
++fn r71_cone_on_sphere() {
++    let (r, y, rho, apex) = (1.25_f64, -1.0, 0.75, -25.0 / 16.0);
++    let sphere_v = 4.0 * PI * r.powi(3) / 3.0; let cone_v = PI * rho * rho * (y - apex) / 3.0; let h: f64 = 0.25; let cap = PI * h * h * (3.0 * r - h) / 3.0;
++    let poses = [("at rest", Affine3::translation(Vec3::new(0.0, 0.0, 0.0))), ("turned", Affine3::translation(Vec3::new(3.0, -7.0, 11.0)) * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.7))];
++    for (pose, m) in &poses { for spin in [0.0, 0.9] {
++        let mc = *m * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), spin);
++        let a = turned(vec![(0.0, -r, 1.0), (0.0, r, 0.0)], m); let b = turned(vec![(0.0, apex, 0.0), (rho, y, 0.0), (0.0, y, 0.0)], &mc);
++        type Op = fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, topo::BooleanError>;
++        for (op, f, p, q, want) in [("sphere u cone", topo::union as Op, &a, &b, sphere_v + cone_v - cap), ("cone u sphere", topo::union, &b, &a, sphere_v + cone_v - cap), ("sphere n cone", topo::intersect, &a, &b, cap), ("cone n sphere", topo::intersect, &b, &a, cap), ("sphere - cone", topo::subtract, &a, &b, sphere_v - cap), ("cone - sphere", topo::subtract, &b, &a, cone_v - cap)] {
++            let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match f(p, q, tol()) {
++                Err(e) => format!("REFUSE {}", format!("{e:?}").chars().take(120).collect::<String>()), Ok(BooleanResult::Empty) => "EMPTY".into(),
++                Ok(BooleanResult::Body(res)) => { let bd = &res.body; let mut kinds: Vec<_> = bd.faces().map(|(f, _)| bd.face_surface(f).unwrap().kind().name()).collect(); kinds.sort();
++                    let edges = bd.edges().count(); let verts = bd.vertices().count(); let vol = topo::test_support::pinned_volume("r", bd, tol()).volume;
++                    format!("{:?} faces {kinds:?} E {edges} V {verts} contacts {} rel vol err {:.1e} tier3 {:?}", res.kind, res.contacts().len(), (vol - want) / want, topo::validate_geometric(bd, tol()).map_err(|e| format!("{e:?}").chars().take(100).collect::<String>())) }
++            })).unwrap_or("PANIC".into());
++            println!("CONE {pose} spin {spin} | {op} | {out}");
++        }
++    } }
++}

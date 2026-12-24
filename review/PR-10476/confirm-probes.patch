@@ -1,0 +1,315 @@
+diff --git a/crates/geom-brep/tests/all.rs b/crates/geom-brep/tests/all.rs
+index 93039a8295..408d461dac 100644
+--- a/crates/geom-brep/tests/all.rs
++++ b/crates/geom-brep/tests/all.rs
+@@ -441,3 +441,6 @@ mod torus_gap;
+ mod torus_gap_near_tangent;
+ #[path = "torus_meridian_radial.rs"]
+ mod torus_meridian_radial;
++
++#[path = "review_10476_crossing.rs"]
++mod review_10476_crossing;
+diff --git a/crates/geom-brep/tests/review_10476_crossing.rs b/crates/geom-brep/tests/review_10476_crossing.rs
+new file mode 100644
+index 0000000000..2fccc66070
+--- /dev/null
++++ b/crates/geom-brep/tests/review_10476_crossing.rs
+@@ -0,0 +1,108 @@
++//! Review probe, PR 10476: `crossing_section_circles` against an independent
++//! minimum over every meridian circle of the torus.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
++use geom::{Curve3, Frame, HalfAngle, Radius, RingTorus, Surface};
++fn crossing_section_circles(a: &Surface<f64>, b: &Surface<f64>, band: Band) -> Result<Vec<Curve3<f64>>, geom_core::Indeterminate> {
++    geom_brep::crossing_section_circles(a, b).into_iter().filter_map(|c| c.shared(band).transpose()).collect()
++}
++use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
++use std::collections::BTreeMap;
++
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn s(&mut self) -> f64 { 2.0 * self.u() - 1.0 }
++    fn dir(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.s(), self.s(), self.s()); if v.norm() > 0.1 && v.norm() < 1.0 { return v.normalize(); } } }
++    fn log(&mut self, lo: f64, hi: f64) -> f64 { (lo.ln() + self.u() * (hi / lo).ln()).exp() }
++}
++fn band() -> Band { Band::linear(Tol::witness()).unwrap() }
++fn frame(at: Vec3<f64>, axis: Vec3<f64>) -> Frame<f64> {
++    let t = if axis.x.abs() < 0.9 { Vec3::unit_x() } else { Vec3::unit_y() };
++    Frame::of_motion(&RigidMotion::squared_about_stated(Point3::origin() + at, UnitVec3::squared(axis), t))
++}
++#[derive(Clone, Copy)]
++struct T { c: Vec3<f64>, x: Vec3<f64>, y: Vec3<f64>, a: Vec3<f64>, ring: f64, tube: f64 }
++impl T {
++    fn new(g: &mut Rng) -> T {
++        let a = g.dir(); let d = g.dir(); let x = (d - a * d.dot(a)).normalize();
++        let ring = g.log(0.1, 10.0);
++        T { c: g.dir(), x, y: a.cross(x), a, ring, tube: ring * (0.02 + 0.9 * g.u()) }
++    }
++    fn surf(&self) -> Surface<f64> { Surface::Torus { frame: frame(self.c, self.a), ring: RingTorus::fixture(self.ring, self.tube, Tol::witness()) } }
++    fn at(&self, th: f64) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) { let r = self.x * th.cos() + self.y * th.sin(); (self.c + r * self.ring, r, self.a.cross(r)) }
++    /// The furthest the meridian circle at `th` stands off `wall`.
++    fn dev(&self, th: f64, wall: &dyn Fn(Vec3<f64>) -> f64) -> f64 {
++        let (p, r, _) = self.at(th);
++        (0..12).map(|i| { let q = i as f64 * std::f64::consts::TAU / 12.0; wall(p + (r * q.cos() + self.a * q.sin()) * self.tube).abs() }).fold(0.0, f64::max)
++    }
++    fn best(&self, wall: &dyn Fn(Vec3<f64>) -> f64) -> f64 {
++        let n = 240; let h = std::f64::consts::TAU / n as f64;
++        let v: Vec<f64> = (0..n).map(|i| self.dev(i as f64 * h, wall)).collect();
++        let mut best = f64::MAX;
++        for i in 0..n { if v[i] <= v[(i + 1) % n] && v[i] <= v[(i + n - 1) % n] {
++            let (mut lo, mut hi) = ((i as f64 - 1.0) * h, (i as f64 + 1.0) * h);
++            for _ in 0..90 { let (a, b) = (lo + (hi - lo) * 0.382, lo + (hi - lo) * 0.618); if self.dev(a, wall) < self.dev(b, wall) { hi = b } else { lo = a } }
++            best = best.min(self.dev(0.5 * (lo + hi), wall));
++        } }
++        best
++    }
++}
++fn check(name: &str, t: &T, other: &Surface<f64>, wall: &dyn Fn(Vec3<f64>) -> f64, stats: &mut BTreeMap<String, (usize, f64, f64)>, shown: &mut usize) -> usize {
++    let e = band().zero();
++    let r = crossing_section_circles(&t.surf(), other, band());
++    let q = crossing_section_circles(other, &t.surf(), band());
++    let cls = |r: &Result<Vec<Curve3<f64>>, _>| match r { Ok(v) => v.len(), Err(_) => 9 };
++    if cls(&r) != cls(&q) { println!("ORDER {name}"); }
++    let best = t.best(wall) / e;
++    let class = match &r {
++        Ok(v) if v.is_empty() => "none".to_string(),
++        Ok(v) => {
++            for c in v { for i in 0..8 { let p = c.eval(i as f64) - Point3::origin(); let off = wall(p).abs() / e; if off > 1.05 { println!("OFF {name}: {off} eps"); } } }
++            format!("{} circles", v.len())
++        }
++        Err(_) => "undecided".to_string(),
++    };
++    if class == "undecided" && best > 11.0 { *shown += 1; if *shown < 9 { println!("UNDECIDED BUT CLEAR {name}: nearest meridian circle is {best:e} eps off"); } }
++    if class == "undecided" && best > 11.0 { let s = stats.entry(format!("{name} undecided, clear")).or_insert((0, f64::MAX, 0.0)); s.0 += 1; s.1 = s.1.min(best); s.2 = s.2.max(best); return 9; }
++    let s = stats.entry(format!("{name} {class}")).or_insert((0, f64::MAX, 0.0));
++    s.0 += 1; s.1 = s.1.min(best); s.2 = s.2.max(best);
++    cls(&r)
++}
++#[test]
++fn r76_fuzz() {
++    let e = band().zero(); let mut g = Rng(0x9e3779b97f4a7c15); let mut st = BTreeMap::new(); let mut shown = 0;
++    for i in 0..12000 {
++        let t = T::new(&mut g);
++        let (p, _, w) = t.at(g.u() * 6.28);
++        let k = [0.0, 0.0, 0.3, 1.0, 3.0, 30.0, 1e4][i % 7] * e;
++        let half = g.log(0.003, 1.5); let nappe = if g.u() < 0.5 { 1.0 } else { -1.0 };
++        let axis = (w + g.dir() * (k * g.u() / t.ring)).normalize() * nappe;
++        let apex = p + g.dir() * (k * g.u()) - axis * ((t.tube + k * g.s()) / half.tan()) * (if g.u() < 0.5 { 1.0 } else { -1.0 });
++        let cone = Surface::Cone { frame: frame(apex, axis), half_angle: HalfAngle::fixture(half) };
++        let wall = move |q: Vec3<f64>| { let d = q - apex; let z = d.dot(axis); (d - axis * z).norm() * half.cos() - z.abs() * half.sin() };
++        let n = check(&format!("cone k={}", k / e), &t, &cone, &wall, &mut st, &mut shown);
++        if k == 0.0 && n != 1 { println!("CONE MISSED {n} half {half} ring {}", t.ring); }
++        let s = t.ring * g.log(0.003, 5.0);
++        let c = p + w * s + g.dir() * (k * g.u()); let rad = (t.tube.hypot(s) + k * g.s()).max(1e-3);
++        let ball = Surface::Sphere { frame: frame(c, g.dir()), radius: Radius::fixture(rad, Tol::witness()) };
++        let n = check(&format!("ball k={}", k / e), &t, &ball, &move |q: Vec3<f64>| (q - c).norm() - rad, &mut st, &mut shown);
++        if k == 0.0 && s * s / t.ring > 30.0 * e { assert_eq!(n, 2, "exact ball missed"); } else if k == 0.0 { println!("NEAR {} {}", s / t.ring, n); }
++        // A ball anywhere in the spine's plane, inside the ring, k wider than the tube.
++        let c = p + (t.c - p) * (0.02 + 0.98 * g.u()); let rad = t.tube + k;
++        let ball = Surface::Sphere { frame: frame(c, g.dir()), radius: Radius::fixture(rad, Tol::witness()) };
++        check(&format!("ball inside the ring k={}", k / e), &t, &ball, &move |q: Vec3<f64>| (q - c).norm() - rad, &mut st, &mut shown);
++        // The same outside the ring, clear of the spine's tangent.
++        let c = p + (p - t.c) * (0.02 + 2.0 * g.u()); let rad = (t.tube + k * if g.u() < 0.5 { 1.0 } else { -1.0 }).max(0.5 * t.tube);
++        let ball = Surface::Sphere { frame: frame(c, g.dir()), radius: Radius::fixture(rad, Tol::witness()) };
++        check(&format!("ball outside the ring k={}", k / e), &t, &ball, &move |q: Vec3<f64>| (q - c).norm() - rad, &mut st, &mut shown);
++        // The tube's own ball a hair outside the spine.
++        let c = p + (p - t.c).normalize() * k; let rad = t.tube;
++        let ball = Surface::Sphere { frame: frame(c, g.dir()), radius: Radius::fixture(rad, Tol::witness()) };
++        check(&format!("own ball a hair out k={}", k / e), &t, &ball, &move |q: Vec3<f64>| (q - c).norm() - rad, &mut st, &mut shown);
++        // Nothing planted.
++        let (c, rad) = (t.c + g.dir() * t.ring * 2.0 * g.u(), t.ring * g.log(0.05, 3.0));
++        let ball = Surface::Sphere { frame: frame(c, g.dir()), radius: Radius::fixture(rad, Tol::witness()) };
++        check("any ball", &t, &ball, &move |q: Vec3<f64>| (q - c).norm() - rad, &mut st, &mut shown);
++    }
++    for (k, (n, lo, hi)) in &st { println!("{k:44} {n:6}  nearest meridian circle {lo:.3} to {hi:.3e} eps off"); }
++}
+diff --git a/crates/step-import/tests/a_bent_pipe_round_trips.rs b/crates/step-import/tests/a_bent_pipe_round_trips.rs
+index 3c0c5ef3b6..0ad0e367e7 100644
+--- a/crates/step-import/tests/a_bent_pipe_round_trips.rs
++++ b/crates/step-import/tests/a_bent_pipe_round_trips.rs
+@@ -781,3 +781,185 @@ fn a_ball_on_a_bends_end_comes_back_on_its_circle() {
+     let back = round_trip("knob", &knob, want);
+     assert_eq!(made_of(&back), made_of(&knob));
+ }
++
++// ---- review probes, PR 10476 ----
++#[allow(clippy::all, clippy::pedantic, clippy::print_stdout, dead_code)]
++mod review_10476 {
++    use super::*;
++    use std::time::Instant;
++    use topo::BooleanResult;
++
++    fn upright(ps: Vec<(Point2<f64>, f64)>, cx: f64) -> AtRestBody<f64> {
++        let up = RigidMotion::rotation(UnitVec3::exact_x(), QUARTER).unwrap();
++        let p = Profile::new(SketchPlane::from_frame(up), vec![bulge_loop(ps)]).validate(tol()).expect("profile");
++        let about = RevolveAxis { origin: Point2::new(cx, 0.0), dir: Vec2::new(0.0, 1.0) };
++        sweep::revolve(&p, about, sweep::Revolution::Full, tol()).expect("revolve").body
++    }
++    fn ball(cx: f64, cz: f64, r: f64) -> AtRestBody<f64> {
++        upright(vec![(Point2::new(cx, cz - r), 1.0), (Point2::new(cx, cz + r), 0.0)], cx)
++    }
++    /// About z: radius r0 at z0 to r1 at z1.
++    fn frustum(z0: f64, r0: f64, z1: f64, r1: f64) -> AtRestBody<f64> {
++        upright([(0.0, z0), (r0, z0), (r1, z1), (0.0, z1)].map(|(x, z)| (Point2::new(x, z), 0.0)).to_vec(), 0.0)
++    }
++    fn donut() -> AtRestBody<f64> {
++        let p = Profile::new(SketchPlane::xy(), vec![circle(TUBE, 0.4)]).validate(tol()).unwrap();
++        let about = RevolveAxis { origin: Point2::new(1.0, 0.0), dir: Vec2::new(0.0, 1.0) };
++        sweep::revolve(&p, about, sweep::Revolution::Full, tol()).expect("donut").body
++    }
++    fn brick(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
++        topo::test_support::finished("a brick", topo::test_support::brick::<f64>(x, y, z, tol()), tol())
++    }
++    fn vol(b: &AtRestBody<f64>) -> (f64, f64) {
++        let e = b.measure(topo::test_support::pinned_resolution::<f64>(tol())).unwrap().enclosure;
++        (e.volume, e.volume_pad)
++    }
++    fn cut(s: String, n: usize) -> String { s.chars().take(n).collect() }
++    fn got(name: &str, r: Result<BooleanResult<f64>, topo::BooleanError>) -> Option<AtRestBody<f64>> {
++        match r {
++            Ok(BooleanResult::Body(b)) => {
++                let raw = b.body.into_body();
++                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| topo::test_support::finished("r", raw, tol()))) { Ok(b) => Some(b), Err(_) => { println!("{name}: native does not finish"); None } }
++            }
++            Ok(BooleanResult::Empty) => { println!("{name}: empty"); None }
++            Err(e) => { println!("{name}: native refuses {}", cut(format!("{e:?}"), 260)); None }
++        }
++    }
++    fn trip(name: &str, b: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
++        let text = match step_export::step_string(b, &step_export::StepOptions::default(), tol()) { Ok(t) => t, Err(e) => { println!("{name}: export refuses {e:?}"); return None } };
++        let t = Instant::now();
++        match read(&text) {
++            Ok(back) => { println!("{name}: back in {:?}, same {}, volumes {:?} {:?}\n    {:?}", t.elapsed(), made_of(&back) == made_of(b), vol(b), vol(&back), made_of(b)); Some(back) }
++            Err(e) => { println!("{name}: IMPORT REFUSES in {:?} {}\n    {:?}", t.elapsed(), cut(e.render(), 420), made_of(b)); None }
++        }
++    }
++    fn elbow() -> AtRestBody<f64> { pipe(&[TUBE], 0.0, &[bend(1.0, 1.0)]) }
++
++    /// A taper starting inside the bend and leaving through its outer wall: its cone holds the
++    /// joint's circle, and the edge is another component's.
++    #[test]
++    fn r76_poke() {
++        for k in [0.0, 3.0, 1e6] {
++            let w = |z: f64| 0.25 + k * tol().eps() - z * 0.4 / 3.0;
++            let t = Instant::now();
++            let name = format!("poke, cone {k} eps wide of the circle");
++            if let Some(b) = got(&name, topo::union(&elbow(), &frustum(0.1, w(0.1), 1.5, w(1.5)), tol())) { println!("{name}: union {:?}", t.elapsed()); trip(&name, &b); }
++        }
++    }
++    #[test]
++    fn r76_ball_radii() {
++        for behind in [0.1, 0.01] { for k in [0.0, 0.3, 0.5, 0.9, 3.0, 30.0, 1000.0] {
++            let name = format!("ball behind {behind}, {k} eps wide");
++            let t = Instant::now();
++            if let Some(b) = got(&name, topo::union(&elbow(), &ball(0.0, -behind, TUBE.hypot(behind) + k * tol().eps()), tol())) { println!("{name}: union {:?}", t.elapsed()); trip(&name, &b); }
++        }}
++    }
++    #[test]
++    fn r76_two_circles() {
++        let far = ball(1.0 - 2f64.sqrt(), 0.0, 1f64.hypot(TUBE));
++        for (name, r) in [("donut less ball", topo::subtract(&donut(), &far, tol())), ("donut and ball", topo::intersect(&donut(), &far, tol())), ("donut plus ball", topo::union(&donut(), &far, tol()))] {
++            if let Some(b) = got(name, r) { trip(name, &b); }
++        }
++    }
++    /// A ball in the spine's plane, inside the ring, a hair wider than the tube.
++    #[test]
++    fn r76_ball_inside() {
++        for k in [0.0, 3.0, 1000.0] { for x in [0.3, 0.45] {
++            let name = format!("ball {x} from the axis, {k} eps wider than the tube");
++            if let Some(b) = got(&name, topo::union(&donut(), &ball(1.0 - x, 0.0, TUBE + k * tol().eps()), tol())) { trip(&name, &b); }
++        }}
++    }
++    #[test]
++    fn r76_booleans() {
++        let knob = got("knob", topo::union(&elbow(), &ball(0.0, -0.1, TUBE.hypot(0.1)), tol())).unwrap();
++        let Some(back) = trip("knob", &knob) else { return };
++        for (tool, b) in [
++            ("bite", brick((-0.6, 0.6), (0.05, 0.6), (-0.13, 0.17))), ("slab", brick((-0.6, 0.6), (-0.6, 0.6), (-0.05, 0.07))),
++            ("face on the joint", brick((-0.6, 0.6), (-0.6, 0.6), (0.0, 0.2))), ("needle", brick((-0.6, 0.6), (-0.05, 0.06), (-0.04, 0.05))),
++            ("corner", brick((0.03, 0.6), (0.04, 0.6), (-0.6, 0.11))), ("under", brick((-0.6, 0.6), (-0.6, 0.6), (-0.7, 0.03))),
++        ] {
++            for (op, f) in [("cut", topo::subtract as fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> _), ("union", topo::union), ("common", topo::intersect)] {
++                let v = [&knob, &back].map(|a| match f(a, &b, tol()) { Ok(BooleanResult::Body(r)) => { let r = topo::test_support::finished("r", r.body.into_body(), tol()); Ok(vol(&r).0) } Ok(_) => Ok(0.0), Err(e) => Err(cut(format!("{e:?}"), 60)) });
++                println!("{tool} {op}: {v:?} {}", match &v { [Ok(a), Ok(b)] => (a - b).abs() < 1e-9, [Err(_), Err(_)] => true, _ => false });
++            }
++        }
++    }
++    /// A flare tangent to the bend at its start: a fillet of 0.1 turned about the pipe's line.
++    #[test]
++    fn r76_flare() {
++        let b = (PI / 8.0).tan();
++        let flare = upright(vec![(Point2::new(0.0, -0.1), 0.0), (Point2::new(0.35, -0.1), -b), (Point2::new(0.25, 0.0), 0.0), (Point2::new(0.0, 0.0), 0.0)], 0.0);
++        if let Some(x) = got("flare", topo::union(&elbow(), &flare, tol())) { trip("flare", &x); }
++        let flat = frustum(-0.1, 0.35, 0.0, 0.25);
++        let t = Instant::now();
++        if let Some(x) = got("taper", topo::union(&elbow(), &flat, tol())) { println!("taper union {:?}", t.elapsed()); trip("taper", &x); }
++    }
++    /// Tapers of our own whose width misses the bend's by a fraction of ε.
++    #[test]
++    fn r76_taper_radii() {
++        for k in [0.3, 0.5, 0.9] {
++            let name = format!("taper {k} eps wide"); let t = Instant::now();
++            if let Some(x) = got(&name, topo::union(&elbow(), &frustum(-0.5, 0.4 + k * tol().eps(), 0.0, 0.25 + k * tol().eps()), tol())) { println!("{name}: union {:?}", t.elapsed()); trip(&name, &x); }
++        }
++    }
++
++    #[test]
++    fn r76_half_eps() {
++        for to in [150.0, 245.0, 400.0] { for k in [0.1, 0.3, 0.5, 0.9, 3.0] { for (nm, unit) in [("wide", WIDE), ("aside", OUT)] {
++            let t = Instant::now();
++            println!("to {to} {nm} {k} eps: {}", match moved(&[turn(1000.0, 0.7, 1.0), taper(to)], unit, k * tol().eps()) { Ok(b) => format!("joined {:?}", made_of(&b)), Err(e) => format!("({:?}) {}", t.elapsed(), cut(e.render(), 330)) });
++        }}}
++    }
++
++    /// A ball across the inner wall of the ring, k eps wider than the tube: no circle is shared.
++    #[test]
++    fn r76_ball_across() {
++        for x in [0.7, 0.6] { for k in [0.0, 3.0, 1000.0] {
++            let name = format!("ball {x} from the axis, {k} eps wider than the tube");
++            let t = Instant::now();
++            if let Some(b) = got(&name, topo::union(&donut(), &ball(1.0 - x, 0.0, TUBE + k * tol().eps()), tol())) { println!("{name}: union {:?}", t.elapsed()); trip(&name, &b); }
++        }}
++    }
++
++    /// Do the levers the refusals name work?
++    #[test]
++    fn r76_levers() {
++        for (behind, k) in [(0.1, 0.5), (0.1, 0.9), (0.01, 0.3), (0.01, 0.9)] {
++            let b = got("b", topo::union(&elbow(), &ball(0.0, -behind, TUBE.hypot(behind) + k * tol().eps()), tol())).unwrap();
++            let text = step_export::step_string(&b, &step_export::StepOptions::default(), tol()).unwrap();
++            let i = text.find("LENGTH_MEASURE(").unwrap(); println!("{}", cut(text[i..].to_string(), 60));
++            let j = i + text[i..].find(')').unwrap();
++            for wide in ["1.E-6", "3.E-5", "1.E-4"] {
++                let t = format!("{}LENGTH_MEASURE({wide}{}", &text[..i], &text[j..]);
++                println!("ball {behind} {k} eps, file declares {wide} mm: {}", match read(&t) { Ok(b) => format!("joined {:?}", vol(&b)), Err(e) => cut(e.render(), 260) });
++            }
++        }
++    }
++    #[test]
++    fn r76_tightened() {
++        let t = Instant::now();
++        println!("3e-9 wide at eps {}: {}", tol().eps(), match moved(&[turn(1000.0, 0.7, 1.0), taper(150.0)], WIDE, 3e-9) { Ok(b) => format!("joined {:?}", made_of(&b)), Err(e) => format!("({:?}) {}", t.elapsed(), cut(e.render(), 330)) });
++    }
++
++    #[test]
++    fn r76_confirm_balls() {
++        let e = tol().eps();
++        let mut go = |name: String, a: &AtRestBody<f64>, b: &AtRestBody<f64>| {
++            for (order, r) in [("a u b", topo::union(a, b, tol())), ("b u a", topo::union(b, a, tol()))] {
++                let Some(u) = got(&name, r) else { println!("CONF {name} {order}: no native body"); continue };
++                let text = match step_export::step_string(&u, &step_export::StepOptions::default(), tol()) { Ok(t) => t, Err(x) => { println!("CONF {name} {order}: no export {}", cut(format!("{x:?}"), 80)); continue } };
++                println!("CONF {name} {order}: {}", match read(&text) { Ok(back) => format!("imports, volume {:.1e} off", vol(&back).0 / vol(&u).0 - 1.0), Err(x) => format!("REFUSES {}", cut(x.render(), 260)) });
++            }
++        };
++        for d in [0.7, 0.6] { for k in [0.0, 3.0, -3.0, 9.0, 1000.0] { go(format!("donut + ball {d} from its axis, {k}e wide"), &donut(), &ball(1.0 - d, 0.0, TUBE + k * e)); } }
++        for d in [1.3, 1.4] { for k in [0.0, 3.0, -3.0, 1000.0] { go(format!("donut + ball {d} from its axis, {k}e wide"), &donut(), &ball(1.0 - d, 0.0, TUBE + k * e)); } }
++    }
++    #[test]
++    fn r76_confirm_own() {
++        let e = tol().eps();
++        for k in [0.0, 0.3, 0.5, 0.9, 3.0, 30.0, 1000.0, -0.5] {
++            for (o, x) in [("a u b", topo::union(&elbow(), &ball(-k * e, 0.0, TUBE), tol())), ("b u a", topo::union(&ball(-k * e, 0.0, TUBE), &elbow(), tol()))] { println!("OWN elbow {k}e {o}: {}", match x { Err(x) => format!("refuses {}", cut(format!("{x:?}"), 150)), Ok(_) => "BUILT".into() }); }
++            for (o, x) in [("a u b", topo::union(&donut(), &ball(-k * e, 0.0, TUBE), tol())), ("b u a", topo::union(&ball(-k * e, 0.0, TUBE), &donut(), tol()))] { println!("OWN donut {k}e {o}: {}", match x { Err(x) => format!("refuses {}", cut(format!("{x:?}"), 150)), Ok(_) => "BUILT".into() }); }
++        }
++    }
++}

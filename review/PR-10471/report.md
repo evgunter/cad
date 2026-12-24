@@ -228,3 +228,12 @@ promise more than the code decides. **1 and 2 matter most.**
 Probes, as patches on `a0884d0cb`: `boolean-probes.patch` (`cargo test -p sweep
 --test r71`; `R71_N` sets the poses per kind, `R71_OFF=1` moves the axes apart),
 `tangency-probes.patch`, `import-probes.patch`.
+
+## Addendum: the corpus's cone on a sphere
+
+At `a0884d0cb`, from the document's numbers and not through `editor-core`: at
+rest and turned, the cone's seam spun 0 and 0.9 rad, both orders of union and
+intersection, both differences, at ε 1e-9, 1e-6 and 1e-12. 72 of 72 build, at
+their closed forms within 7.7e-15 (the unions within 2.1e-16), and pass tier 3.
+The union has one cone and one sphere face and no contact. The re-pin is right.
+Probe: `cone-on-sphere.patch`. DEMONSTRATED.

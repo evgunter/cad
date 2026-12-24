@@ -194,3 +194,36 @@ the checks not run. Silent: the loosened `holds` (NOTE 2).
   distance, lean, nearer circle), two survive (NOTE 1).
 - `holds` at 1e-13, at three ε.
 - Not run: the body's own suites, clippy, `topo`, `sweep`, the docs gate.
+
+## Confirmation: MINOR 1 is fixed
+
+Run on `main` at `b3354a4a25` (which holds this PR as `cc71e8178b`) merged with
+PR 10265's head `99825165056`. The merge is local only: it conflicts in
+step-import's `build.rs`, `entities.rs`, `error.rs` and `lib.rs`. I kept main's
+`BuildQuestion` with an arm for 10265's `SectionExit`, and 10265's reading of a
+curved face's bounds. ε is 1e-9, 1e-6 and 1.37e-12. DEMONSTRATED unless marked.
+
+- **Ball beside the ring** (function): 1,714 to 3,430 random poses each at 0,
+  0.3, 1, 3, 30 and 1e4 ε off the tube's radius, on each side of the spine. All
+  read none, and none undecided. At `9083fd165` all 1,714 at 3 ε were undecided.
+- **Donut and ball united** (ring 1 m, tube 0.25 m), exported and imported: the
+  ball 0.6, 0.7, 1.3 and 1.4 m from the axis; 0, 3, -3 and 1000 ε off the
+  tube's radius, and 9 ε at the inner two; both orders. 36 of 36 import at each
+  ε, 108 in all, at the native volume within 1.3e-15.
+- **The tube's own ball a hair outside the centre line**: at 0 and 0.3 ε the
+  function answers none, always. At 1 ε it is none or undecided by rounding, at
+  3 ε undecided, from 30 ε none. No body of ours reaches import with it: the
+  native union with an elbow or a donut refuses at every offset I ran, 0 to
+  1000 ε (at ε 1e-9). Import would ask only for an edge that lies on the placed
+  circle, which stands some √(2·ring·offset) along the pipe from the ball.
+- **The delta since `9083fd165`**, read in full: nothing wrong found. The edge
+  is asked before the pair, and an unbounded gap falls through. The two rows
+  state MINOR 2 and MINOR 4 as I measured them, and `holds` is back at 1e-13.
+- NOTE (BY-INSPECTION, unsure): `OutsideSpine` is still asked before `Circles`,
+  so a ball 1 to 10 ε outside the spine reads undecided where its circle misses
+  by more than 10 ε. The fuzz has 48 of 1,714 at 1e-6 and 30 ε. It matters only
+  for an edge that lies on that circle.
+
+`main` now ignores an ε below 1.37e-12 and runs at 1e-9 instead. My first run
+"at 1e-12" was such a run; I threw it away and repeated it at 1.37e-12.
+Probes: `confirm-probes.patch`.
