@@ -2292,7 +2292,7 @@ fn pair_region_verified<T: crate::props::AtRestPolicy>(
 /// Whether the region door's refusal is of the whole question, so that no
 /// reading after it is asked: one that aborts a ladder
 /// ([`ChartRegionError::refusal`]).
-const fn ends_the_question(refusal: &ChartRegionError) -> bool {
+fn ends_the_question(refusal: &ChartRegionError) -> bool {
     refusal.refusal().is_err()
 }
 
