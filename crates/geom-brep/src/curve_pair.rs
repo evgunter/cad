@@ -1599,6 +1599,8 @@ mod ladder_rows;
 #[cfg(test)]
 mod lever_rows;
 #[cfg(test)]
+mod lines_beside_rows;
+#[cfg(test)]
 mod meet_oracle;
 #[cfg(test)]
 mod meet_rows;

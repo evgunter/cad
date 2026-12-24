@@ -2,8 +2,7 @@
 //! its offset at** (the pose's module docs, "The router"): a tilt whose
 //! Zero is level where the pair can meet is levered by the nearer span's
 //! reach from above, and one whose definite sign is a crossing by the
-//! farther span's from below. The rows read the tilt's verdicts off the
-//! recorder by the read's name, never by their order.
+//! farther span's from below.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -42,98 +41,6 @@ fn reach(carrier: &Curve3<f64>, (t0, t1): (f64, f64), at: Point3<f64>) -> (f64, 
     let above = crate::ExtentBall::of_cover_from(cover.as_ref(), at).lever();
     let bounds = crate::edge_reach_bounds(carrier, (t0, t1), at, above);
     (bounds.below().length(), bounds.above().length())
-}
-
-/// **Two lines end to end at a shallow corner read their tilt over the
-/// spans, not over the projected overlap.** The unit segment along `x̂`
-/// and a unit segment leaving its end tilted `10⁻⁶`: their projections
-/// share one point, so a lever read off the projected overlap is the
-/// band's width and reads the tilt Zero. Each span reaches a metre from
-/// that point, where the tilt is `10⁻⁶`, past the band. Red where the
-/// level tilt is levered by the overlap's projected length.
-#[test]
-fn a_shallow_corners_tilt_is_levered_by_the_spans() {
-    let t = 1e-6;
-    let a = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-    let b = line([1.0, 0.0, 0.0], [1.0, t, 0.0]);
-    let (got, tilts) = meet_and_tilts(
-        &Span::new(&a, (0.0, 1.0)),
-        &Span::new(&b, (0.0, 1.0)),
-        band(),
-    );
-    assert!(
-        !tilts.is_empty() && tilts.iter().all(|&s| s == Sign::Positive),
-        "every tilt read is definite over a metre: {tilts:?}, {got:?}"
-    );
-    let met = got.unwrap();
-    assert!(
-        met.points.len() == 1 && met.points[0].point.distance(Point3::new(1.0, 0.0, 0.0)) < 1e-9,
-        "the corner is the one meeting: {met:?}"
-    );
-}
-
-/// **Two segments crossing at their middles, within the band of each
-/// other everywhere, are levered at their reach from the crossing, not
-/// their diameter** (the review of the diameter levers). Unit
-/// half-length segments tilted `0.9·10⁻⁹` apart under the band
-/// `(10⁻⁹, 1.5·10⁻⁹)`: each reaches 1 from their common middle, where
-/// the tilt reads `0.9·10⁻⁹`, Zero, and the pair is level. At the
-/// diameter, 2, it would read `1.8·10⁻⁹`, definite, and pose a crossing
-/// of two segments the band reads as one. Red where a lever is the
-/// diameter.
-#[test]
-fn segments_within_the_band_everywhere_are_levered_at_their_reach() {
-    let band = geom_core::Band::new(1e-9, 1.5e-9).unwrap();
-    let s: f64 = 0.9e-9;
-    let a = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-    let b = line([0.0, 0.0, 0.0], [s.cos(), s.sin(), 0.0]);
-    let (got, tilts) = meet_and_tilts(
-        &Span::new(&a, (-1.0, 1.0)),
-        &Span::new(&b, (-1.0, 1.0)),
-        band,
-    );
-    assert!(
-        !tilts.is_empty() && tilts.iter().all(|&s| s == Sign::Zero),
-        "every tilt read is Zero at the reach: {tilts:?}, {got:?}"
-    );
-    assert!(
-        got.as_ref().map_or(true, |m| m.shared.is_some()),
-        "no crossing is posed: {got:?}"
-    );
-}
-
-/// **The level reading takes the nearer span, the crossing the
-/// farther.** Two lines crossing at the origin, one reaching half a
-/// metre from it and the other ten, tilted `1.5·10⁻⁹` under the band
-/// `(10⁻⁹, 10⁻⁸)`: over the nearer reach the tilt reads Zero, so the
-/// pair is level where it can meet; the farther's ends then stand past
-/// the band off the other line, and the farther reach reads a crossing
-/// (whose stretch then escalates, a crossing this shallow). Red where
-/// the two reaches are swapped.
-#[test]
-fn the_level_tilt_takes_the_nearer_span_and_the_crossing_the_farther() {
-    let t: f64 = 1.5e-9;
-    let a = line([0.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-    let b = line([0.0, 0.0, 0.0], [t.cos(), t.sin(), 0.0]);
-    let (got, tilts) = meet_and_tilts(
-        &Span::new(&a, (-0.5, 0.5)),
-        &Span::new(&b, (-10.0, 10.0)),
-        band(),
-    );
-    assert!(
-        tilts.contains(&Sign::Zero) && tilts.contains(&Sign::Positive),
-        "Zero over the nearer reach, definite over the farther: {tilts:?}, {got:?}"
-    );
-    match got {
-        Ok(met) => assert!(
-            met.points.len() == 1 && met.points[0].point.distance(Point3::origin()) < 1e-9,
-            "the crossing at the origin: {met:?}"
-        ),
-        Err(r) => assert!(
-            matches!(r.fault, MeetFault::Escalated(_)),
-            "a crossing this shallow may only escalate: {r:?}"
-        ),
-    }
 }
 
 /// **A line against a short arc of a large circle levers its tilt by

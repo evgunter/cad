@@ -1,0 +1,467 @@
+//! **Two lines read where they lie beside each other** (the pose's module
+//! docs, "Two lines"), against exact arithmetic on the stored numbers.
+//!
+//! Two segments' projections on one of them overlap, or meet end to end.
+//! Over an overlap longer than the band the lines are within the zero of
+//! each other all along it, or part inside it, or pass; end to end they
+//! meet at the ends that face each other or not at all. Each row holds
+//! [`meet`]'s answer to which of those the exact segments do.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use geom::Curve3;
+use geom_core::{Band, Interval, Point3, UnitVec3, Vec3};
+use test_utils::fuzz;
+
+use super::{Hit, Meetings, OneOver, Sense, Span, meet};
+use crate::exact_q::Q;
+
+type V = [f64; 3];
+/// A segment's start and stop.
+type Seg = (V, V);
+
+const K: f64 = 10.0;
+
+fn band(eps: f64) -> Band {
+    Band::new(eps, K * eps).unwrap()
+}
+
+/// What [`meet`] says of two segments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Said {
+    /// A run inside both, over as much of them as named.
+    Run(Sense, OneOver),
+    /// A meeting inside both, and no run.
+    Inside,
+    /// Meetings at an end alone.
+    Ends,
+    /// No meeting.
+    Nowhere,
+    /// Undecided.
+    Refused,
+}
+
+/// The segment's line, its parameter metres from the start.
+fn carrier<T: geom_core::Decide>((p, q): Seg) -> (Curve3<T>, T) {
+    let at = |v: V| Point3::from_array(v).map(T::from_f64);
+    let along: Vec3<T> = at(q) - at(p);
+    (Curve3::line(at(p), UnitVec3::squared(along)), along.norm())
+}
+
+fn said<T: geom::StoresFoot>(a: Seg, b: Seg, eps: f64) -> Said {
+    let ((ca, la), (cb, lb)) = (carrier::<T>(a), carrier::<T>(b));
+    let (a, b) = (
+        Span::new(&ca, (T::zero(), la)),
+        Span::new(&cb, (T::zero(), lb)),
+    );
+    meet(&a, &b, band(eps)).map_or(Said::Refused, |m| word(&m))
+}
+
+fn word<T: geom_core::Real>(m: &Meetings<T>) -> Said {
+    let inside = m
+        .points
+        .iter()
+        .any(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })));
+    match (m.shared, inside) {
+        (Some(one), true) => Said::Run(one.sense, one.over),
+        (None, true) => Said::Inside,
+        _ if m.points.is_empty() => Said::Nowhere,
+        _ => Said::Ends,
+    }
+}
+
+/// `pair` reads as `want` in both orders, at `f64` and at `Interval`.
+fn reads(what: &str, (a, b): (Seg, Seg), eps: f64, want: Said) {
+    for (order, (a, b)) in [("as given", (a, b)), ("swapped", (b, a))] {
+        assert_eq!(said::<f64>(a, b, eps), want, "{what}, {order}");
+        assert_eq!(
+            said::<Interval>(a, b, eps),
+            want,
+            "{what}, {order}, at Interval"
+        );
+    }
+}
+
+/// A segment in the `xy` plane of `len` metres from `from`, rising by
+/// `rise` over it.
+fn rising(from: V, len: f64, rise: f64) -> Seg {
+    (from, [from[0] + len, from[1] + rise, from[2]])
+}
+
+/// **A short span lying along a long one shares its whole length with
+/// it, however far the long one goes on to leave it.** A centimetre rises
+/// `0.3ε` over itself off a long line, which past it leaves by `3ε`, by
+/// `45ε` and by thousands. Red where one curve is asked of both whole
+/// spans: the pair then reads as a crossing, which the end rule gives to
+/// an end of the short span, and the run is lost, or escalates.
+#[test]
+fn a_run_along_a_short_span_is_not_lost_to_its_end() {
+    let eps = 1e-9;
+    let short = ([0.0; 3], [0.01, 0.0, 0.0]);
+    for ratio in [3.0, 10.0, 20.0, 300.0, 1e5] {
+        for (rise, lift) in [(0.3, 0.0), (0.3, 0.5), (0.9, 0.0)] {
+            let (len, all) = (0.01 * ratio, rise * eps * ratio);
+            for (what, from) in [
+                (
+                    "about its middle",
+                    [0.005 - len / 2.0, -all / 2.0, lift * eps],
+                ),
+                ("from its start", [0.0, 0.0, lift * eps]),
+            ] {
+                // Leaving by less than the zero, the two are one line all
+                // along both.
+                let leaves = if from[0] < 0.0 { all / 2.0 } else { all };
+                if leaves < 1.5 * eps {
+                    continue;
+                }
+                reads(
+                    &format!("rise {rise} ε, {ratio} times as long, lifted {lift} ε, {what}"),
+                    (short, rising(from, len, all)),
+                    eps,
+                    Said::Run(Sense::Same, OneOver::Run),
+                );
+            }
+        }
+    }
+}
+
+/// **Two spans of one line that overlap by more than the band share a
+/// run**, however little more: the overlap's length decides it, and its
+/// middle is not read against ends that stand in the band of it. Red
+/// where the run's middle is placed by those ends, which answers only from
+/// about `2Kε`. Facing each other, the run is read the other way round.
+#[test]
+fn an_overlap_just_longer_than_the_band_is_a_run() {
+    let eps = 1e-9;
+    for width in [10.5, 12.0, 15.0, 19.5, 25.0, 1e6] {
+        let a = ([0.0; 3], [0.5, 0.0, 0.0]);
+        let (from, to) = ([0.5 - width * eps, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        for (b, sense) in [((from, to), Sense::Same), ((to, from), Sense::Opposite)] {
+            reads(
+                &format!("{width} ε, {sense:?}"),
+                (a, b),
+                eps,
+                Said::Run(sense, OneOver::Spans),
+            );
+        }
+    }
+}
+
+/// **Two spans that leave one point meet there and nowhere else.** One
+/// runs on past the other's end bent by `0.3ε`–`60ε` over its length: the
+/// bend lies where the two are not beside each other, and says nothing.
+/// Folded back, one lies beside the other, and leaves it by `12ε` and
+/// more: they part inside the overlap. Red where the tilt is read over the
+/// spans' own reach before either is asked.
+#[test]
+fn two_spans_from_one_point_meet_at_it_alone() {
+    let eps = 1e-9;
+    let a = ([0.0; 3], [1.0, 0.0, 0.0]);
+    for bend in [1.5, 3.0, 5.0, 8.0, 12.0, 60.0] {
+        for len in [0.3, 1.0, 7.0] {
+            let on = rising([0.0; 3], -len, bend * eps);
+            reads(
+                &format!("on, bent {bend} ε over {len} m"),
+                (a, on),
+                eps,
+                Said::Ends,
+            );
+        }
+    }
+    for fold in [12.0, 15.0, 60.0] {
+        let back = rising([0.0; 3], 1.0, fold * eps);
+        reads(&format!("folded {fold} ε"), (a, back), eps, Said::Ends);
+    }
+}
+
+/// **Two lines that pass beside each other past the band meet nowhere**,
+/// though the tilt between them, over their length, would make up the
+/// little by which they clear it. Red where the offset at the middle gives
+/// up the whole of the tilt's drift, across the offset as well as along
+/// it.
+#[test]
+fn two_lines_passing_past_the_band_meet_nowhere() {
+    let eps = 1e-9;
+    let a = ([0.0; 3], [1.0, 0.0, 0.0]);
+    for height in [10.1, 10.5, 11.0, 12.0] {
+        for drift in [0.9, 1.5, 1.9] {
+            let from = [0.0, -drift * eps, height * eps];
+            reads(
+                &format!("{height} ε apart, drifting {} ε", 2.0 * drift),
+                (a, rising(from, 1.0, 2.0 * drift * eps)),
+                eps,
+                Said::Nowhere,
+            );
+        }
+    }
+}
+
+/// **Two lines on each other over a part of their overlap cross**, and a
+/// crossing that an end rests beside is that end's: a metre crossing a
+/// metre at `20ε` to `1000ε` of rise, once at the middle and once `0.5ε`
+/// from the second's start. Red where the part is answered as a run.
+#[test]
+fn a_shallow_crossing_is_no_run() {
+    let eps = 1e-9;
+    let a = ([0.0; 3], [1.0, 0.0, 0.0]);
+    for rise in [40.0, 100.0, 1000.0] {
+        let middle = rising([0.0, -rise * eps / 2.0, 0.0], 1.0, rise * eps);
+        reads(&format!("{rise} ε, middle"), (a, middle), eps, Said::Inside);
+        let end = rising([0.25, -0.5 * eps, 0.0], 0.5, rise * eps);
+        reads(&format!("{rise} ε, an end"), (a, end), eps, Said::Ends);
+    }
+}
+
+// ---- The exact oracle.
+
+type Q3 = [Q; 3];
+
+fn exact(v: V) -> Q3 {
+    v.map(Q::of)
+}
+
+fn sub(a: &Q3, b: &Q3) -> Q3 {
+    [0, 1, 2].map(|i| a[i].sub(&b[i]))
+}
+
+fn dot(a: &Q3, b: &Q3) -> Q {
+    let [x, y, z] = [0, 1, 2].map(|i| a[i].mul(&b[i]));
+    x.add(&y).add(&z)
+}
+
+fn at(p: &Q3, d: &Q3, t: &Q) -> Q3 {
+    [0, 1, 2].map(|i| p[i].add(&d[i].mul(t)))
+}
+
+fn least(a: Q, b: Q) -> Q {
+    if a.le(&b) { a } else { b }
+}
+
+fn most(a: Q, b: Q) -> Q {
+    if a.le(&b) { b } else { a }
+}
+
+/// A point's fraction along `s`, and its squared distance from `s`'s line.
+fn on_line(p: &Q3, (s0, s1): &(Q3, Q3)) -> (Q, Q) {
+    let d = sub(s1, s0);
+    let t = dot(&sub(p, s0), &d).div(&dot(&d, &d));
+    let off = sub(p, &at(s0, &d, &t));
+    (t, dot(&off, &off))
+}
+
+/// What two stored segments do, measured exactly, in metres.
+#[derive(Debug)]
+struct Measured {
+    /// Their least distance.
+    apart: f64,
+    /// The length of `b`'s projection on `a` that lies on `a`, negative
+    /// where the two part by that much.
+    beside: f64,
+    /// `a`'s line's distances from `b`'s at the two ends of it.
+    offsets: [f64; 2],
+    /// The farthest an end of either lies from the other's line.
+    ends: f64,
+}
+
+fn measure(a: Seg, b: Seg) -> Measured {
+    let lift = |(p, q): Seg| (exact(p), exact(q));
+    let (a, b) = (lift(a), lift(b));
+    let (zero, one) = (Q::of(0.0), Q::of(1.0));
+    let root = |sq: &Q| sq.ratio(&one).sqrt();
+    let (da, db) = (sub(&a.1, &a.0), sub(&b.1, &b.0));
+    let ([(t0, f0), (t1, f1)], [(s0, g0), (s1, g1)]) = (
+        [&b.0, &b.1].map(|p| on_line(p, &a)),
+        [&a.0, &a.1].map(|p| on_line(p, &b)),
+    );
+    let ends = [&f0, &f1, &g0, &g1].into_iter().map(root);
+    let ends = ends.fold(0.0, f64::max);
+    let lo = most(zero.clone(), least(t0.clone(), t1.clone()));
+    let hi = least(one.clone(), most(t0.clone(), t1.clone()));
+    let offsets = [&lo, &hi].map(|t| root(&on_line(&at(&a.0, &da, t), &b).1));
+    let beside = hi.sub(&lo).ratio(&one) * root(&dot(&da, &da));
+    // The least distance: an end against the other segment, or the two
+    // lines' own where they come nearest inside both.
+    let held = |p: &Q3, s: &(Q3, Q3), d: &Q3, t: Q| {
+        let t = least(one.clone(), most(zero.clone(), t));
+        let off = sub(p, &at(&s.0, d, &t));
+        dot(&off, &off)
+    };
+    let mut nearest = [
+        held(&b.0, &a, &da, t0),
+        held(&b.1, &a, &da, t1),
+        held(&a.0, &b, &db, s0),
+        held(&a.1, &b, &db, s1),
+    ]
+    .into_iter()
+    .reduce(least)
+    .unwrap();
+    let w = sub(&b.0, &a.0);
+    let (aa, ab, bb) = (dot(&da, &da), dot(&da, &db), dot(&db, &db));
+    let det = aa.mul(&bb).sub(&ab.mul(&ab));
+    if !det.le(&zero) {
+        let (wa, wb) = (dot(&w, &da), dot(&w, &db));
+        let t = wa.mul(&bb).sub(&wb.mul(&ab)).div(&det);
+        let s = wa.mul(&ab).sub(&wb.mul(&aa)).div(&det);
+        if [&t, &s].into_iter().all(|x| zero.le(x) && x.le(&one)) {
+            let off = sub(&at(&b.0, &db, &s), &at(&a.0, &da, &t));
+            nearest = least(nearest, dot(&off, &off));
+        }
+    }
+    Measured {
+        apart: root(&nearest),
+        beside,
+        offsets,
+        ends,
+    }
+}
+
+fn add(a: V, b: V, s: f64) -> V {
+    [0, 1, 2].map(|i| a[i] + b[i] * s)
+}
+
+/// A point and three unit directions square to each other.
+fn frame(r: &mut fuzz::Rng) -> (V, V, V, V) {
+    let mut unit = || loop {
+        let v = Vec3::new(r.range(-1.0, 1.0), r.range(-1.0, 1.0), r.range(-1.0, 1.0));
+        let n = v.norm();
+        if n > 0.1 && n < 1.0 {
+            return v / n;
+        }
+    };
+    let a = unit();
+    let w = loop {
+        let w = a.cross(unit());
+        if w.norm() > 0.1 {
+            break w.normalize();
+        }
+    };
+    let x = [0, 1, 2].map(|_| r.range(-2.0, 2.0));
+    (x, a.to_array(), w.to_array(), a.cross(w).to_array())
+}
+
+/// Two segments near the band of each other: crossing or passing at any
+/// angle, near an end of either half the time; nearly parallel; along one
+/// line, overlapping by about the band; or leaving one point.
+fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
+    let (x, a, w, n) = frame(r);
+    let (la, lb) = (r.log_uniform(1e-2, 3.0), r.log_uniform(1e-2, 3.0));
+    let turned = |phi: f64| add(a.map(|c| c * phi.cos()), w, phi.sin());
+    let place = |r: &mut fuzz::Rng, len: f64| {
+        let at = if r.unit() < 0.5 {
+            r.range(-3.0, 30.0) * eps
+        } else {
+            r.range(-0.2, 0.5) * len
+        };
+        if r.unit() < 0.5 { at } else { len - at }
+    };
+    let gap = if r.unit() < 0.3 {
+        0.0
+    } else {
+        r.range(0.0, 20.0) * eps
+    };
+    let shallow = r.log_uniform(0.1 * eps / la.max(lb), 1e4 * eps / la.min(lb));
+    match r.below(4) {
+        kind @ (0 | 1) => {
+            let (what, phi) = if kind == 0 {
+                ("any angle", r.log_uniform(1e-3, 1.57))
+            } else {
+                ("shallow", shallow)
+            };
+            let (sa, sb) = (place(r, la), place(r, lb));
+            let (b, y) = (turned(phi), add(x, n, gap));
+            (
+                what,
+                (add(x, a, -sa), add(x, a, la - sa)),
+                (add(y, b, -sb), add(y, b, lb - sb)),
+            )
+        }
+        2 => {
+            let from = add(add(x, a, la - r.range(-15.0, 40.0) * eps), w, gap);
+            let to = add(from, a, lb);
+            let b = if r.unit() < 0.5 {
+                (from, to)
+            } else {
+                (to, from)
+            };
+            ("one line", (x, add(x, a, la)), b)
+        }
+        _ => {
+            let phi = if r.unit() < 0.5 {
+                shallow
+            } else {
+                std::f64::consts::PI - shallow
+            };
+            (
+                "one point",
+                (x, add(x, a, la)),
+                (x, add(x, turned(phi), lb)),
+            )
+        }
+    }
+}
+
+/// **No answer on two lines is false, and no run is missed**, against the
+/// segments measured exactly ([`measure`]), in both orders at `f64` and at
+/// `Interval`:
+/// - a meeting is at segments within `ε`, and no meeting at segments past
+///   `ε` of each other;
+/// - lines within `ε` at both ends of an overlap longer than `Kε` share a
+///   run, and a run is read of no others;
+/// - one curve over both whole spans is read only where all four ends are
+///   within `ε` of the other's line.
+///
+/// A measure within a thousandth of the mark it is held to is left out: a
+/// carrier's direction is the segment's, rounded.
+#[test]
+fn every_reading_of_two_lines_holds_of_the_segments() {
+    let mut r = fuzz::start("lines-beside");
+    let (mut runs, mut refused, mut read) = (0, 0, 0);
+    for eps in [1e-6, 1e-9] {
+        let (under, over) = (
+            |m: f64, of: f64| m < 0.999 * of,
+            |m: f64, of: f64| m > 1.001 * of,
+        );
+        for _ in 0..fuzz::scaled(30) {
+            let (what, a, b) = draw(&mut r, eps);
+            for (a, b) in [(a, b), (b, a)] {
+                let m = measure(a, b);
+                let on = m.offsets.iter().all(|&d| under(d, eps));
+                let must_run = on && over(m.beside, K * eps);
+                let off = m.offsets.iter().any(|&d| over(d, eps));
+                for got in [said::<f64>(a, b, eps), said::<Interval>(a, b, eps)] {
+                    let why = || {
+                        format!(
+                            "{what}, ε {eps:e}: {got:?} of {m:?}, a {a:?}, b {b:?}; {}",
+                            fuzz::replay()
+                        )
+                    };
+                    read += 1;
+                    let ran = matches!(got, Said::Run(..));
+                    runs += usize::from(ran);
+                    refused += usize::from(got == Said::Refused);
+                    assert!(!must_run || ran, "a run missed: {}", why());
+                    assert!(
+                        !ran || !(off || under(m.beside, K * eps)),
+                        "no run there: {}",
+                        why()
+                    );
+                    match got {
+                        Said::Nowhere => assert!(!under(m.apart, eps), "a miss: {}", why()),
+                        Said::Refused => {}
+                        _ => assert!(!over(m.apart, eps), "no meeting there: {}", why()),
+                    }
+                    assert!(
+                        !matches!(got, Said::Run(_, OneOver::Spans)) || !over(m.ends, eps),
+                        "not one line over both: {}",
+                        why()
+                    );
+                }
+            }
+        }
+    }
+    println!("[fuzz] lines-beside: {read} readings, {runs} runs, {refused} refused");
+    assert!(
+        runs * 20 > read && refused * 2 < read,
+        "{runs}, {refused} of {read}"
+    );
+}

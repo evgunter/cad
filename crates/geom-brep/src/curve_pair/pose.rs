@@ -62,16 +62,35 @@
 //!   height above a conic's plane, only a lower bound on its distance
 //!   from the conic, is level, read by the arm in the plane with its
 //!   candidates read on both spans. A tilt in its band escalates.
-//! - **Two lines.** Crossing, the candidate is the first line's point
-//!   nearest the second. Level, the lines are [`Pose::Coincident`] only
-//!   where each span's two ends lie within the zero band of the other's
-//!   carrier (`EdgePairPose::Offset`): a line's distance from another is
-//!   affine along it, so its ends bound it over the whole span, and
-//!   `Coincident` claims one curve over both spans, not only where they
-//!   can meet. Two lines level at a shallow corner, their overlap one
-//!   point and an end apart past the band, are read as the crossing the
-//!   farther span's tilt decides, and refuse [`Unsettled::Meter`] where it
-//!   reads zero.
+//! - **Two lines** are read where they lie beside each other, between the
+//!   router's screens and its tilt (`beside`). Their distance is the norm
+//!   of an affine function of the parameter, so its values at the two
+//!   ends of the overlap bound it over the whole of it. Where the overlap
+//!   is definitely positive (`EdgePairPose::Overlap`), those two
+//!   (`EdgePairPose::Offset`) decide:
+//!   - both zero, the lines are within the zero of each other all along
+//!     it: a shared run, [`Pose::Run`]. Its middle is inside both spans
+//!     by half a length that was decided, so it is not read against
+//!     their ends again. It says, past that, whether each whole span lies
+//!     within the zero of the other's line ([`OneOver`]);
+//!   - one zero and the other past the band, they part inside the
+//!     overlap: a crossing, whatever the tilt reads;
+//!   - both past the band, the pair is [`Pose::Parallel`] where the
+//!     offset's part along the middle one's direction stays past it
+//!     (`EdgePairPose::Parallel`), and the tilt's otherwise;
+//!   - one in the gap, the tilt's, and where the tilt poses no crossing
+//!     the pair escalates by that one.
+//!
+//!   Where the projections meet end to end, their gap read zero, a
+//!   meeting is within the zero of both ends that face each other, so
+//!   those ends were read within the band of the other span and answer
+//!   for the pair: no candidate is offered, or, where the two are one
+//!   line over both spans, [`Pose::Coincident`]'s. An overlap neither
+//!   end to end nor definitely positive goes to the tilt. Crossing, the
+//!   candidate is the first line's point nearest the second. Level, the
+//!   lines are [`Pose::Coincident`] where each whole span lies within the
+//!   zero of the other's line, else the crossing the farther span's tilt
+//!   decides, and refuse [`Unsettled::Meter`] where it reads zero.
 //! - **A line and a conic.** Crossing, the line crosses the plane once,
 //!   and the candidate is the closest pair polished from there (below).
 //!   Level, the line lies in the plane where it can meet, and there the
