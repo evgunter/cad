@@ -45,11 +45,23 @@ as standing past it.
 - Not only light weights: a closed cubic is certified by its loop's
   least speed and read on its clamped view, whose own net can have none.
   4 of 5108 random views, weights all one, had a positive loop bound and
-  a negative view bound, so **a certified body edge can reach it**.
+  a negative view bound. So a certified edge can reach it, and a finished
+  body's was not seen to (below).
 - A clamped spline edge cannot, once certified: check 2 (`certify.rs`,
   `CertifyRead::NurbsSpanMeter`) wants its bound decided positive.
 - Exact conic arcs of 30 to 179 degrees have positive bounds, and so
   does the net above at an end weight of 1e-3. A weight ratio below that
   or a near cusp is needed.
 
-P1 and not P0: no boolean has been shown to finish wrong by it.
+## Whether a boolean finishes wrong by it
+
+Driven on `main` at `2f52809662`, ε 1e-6: a unit cylinder's top rim restated as a closed cubic with one slow stretch, against a box, by union, cut and common, beside the same rim as its exact circle.
+
+| the rim | what `main` does |
+|---|---|
+| the edge's own view has no least speed (loop 2.0e-5, view -1.9e-5) | the edge certifies; **the body does not finish**: tier 3's chart-image check meters the same view and escalates (`ParamSpan`) |
+| the view has one, and the tool's side face splits the rim in the slow stretch, so that a piece's view has none | every one of 60 poses refuses, typed, two loops at 30 each: at the split's insertion on one, at the crossing itself on the other |
+
+P1 and not P0: no boolean was made to finish wrong by it. The second row
+is what was driven and no proof: both refusals are other gates' and
+neither reads the dropped window.
