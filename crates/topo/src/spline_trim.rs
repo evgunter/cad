@@ -555,7 +555,7 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
 #[cfg(test)]
 fn mutant(site: &str) -> bool {
     debug_assert!(MUTANTS.contains(&site), "an unlisted mutant site: {site}");
-    option_env!("SPLINE_TRIM_MUTANT") == Some(site)
+    probe::mutant(site)
 }
 
 /// Every site [`mutant`] answers for: a piece's box of its nodes'
@@ -2353,6 +2353,14 @@ impl<S: Decide<Value = S>> Trim<S> {
             }
         };
         let reach = (room(su, du), room(sv, dv));
+        #[cfg(test)]
+        if probe::order() == 1 || probe::mutant("base-order") {
+            return self.window_side_before(cells, at, q, reach, (chart, clear), copies);
+        }
+        #[cfg(test)]
+        let go_on = probe::order() == 2 || probe::mutant("break-continues");
+        #[cfg(not(test))]
+        let go_on = false;
         let mut pending = Pending::default();
         // The narrowest first, since each reads the cells it overlaps.
         for window in self.windows(q, reach).rev() {
@@ -2364,7 +2372,11 @@ impl<S: Decide<Value = S>> Trim<S> {
                 |arms| arms.as_ref().err().copied().flatten(),
             );
             // A wider window holds this one, and its arms are no longer.
-            let Ok(arms) = arms else { break };
+            let arms = match arms {
+                Ok(arms) => arms,
+                Err(_) if go_on => continue,
+                Err(_) => break,
+            };
             // A path from `q` out of the window is at least the window's
             // way out long, so every piece's clearance is at most that:
             // it is decided past the band once, here. A wider window has a
@@ -2373,10 +2385,59 @@ impl<S: Decide<Value = S>> Trim<S> {
                 || self.exits_clear(q, window, arms, clear),
                 |out| out.err().flatten(),
             );
+            #[cfg(test)]
+            let out = if probe::mutant("no-way-out") {
+                Ok(())
+            } else {
+                out
+            };
             if out.is_err() {
                 continue;
             }
+            #[cfg(test)]
+            if probe::mutant("no-past") {
+                drop(core::mem::take(&mut pending));
+            }
             pending.past();
+            return if copies {
+                self.copies(at, arms, clear)
+            } else {
+                self.copy(at, arms, clear)
+            };
+        }
+        pending.stops(ChainSideStop::NoWindow)
+    }
+
+    /// Review probe: the order at the unit's base, the widest window first.
+    #[cfg(test)]
+    fn window_side_before(
+        &self,
+        cells: &[Patch<S>],
+        at: Rect,
+        q: Rect,
+        reach: (f64, f64),
+        (chart, clear): (Band, Band),
+        copies: bool,
+    ) -> Side {
+        let mut pending = Pending::default();
+        for window in self.windows(q, reach) {
+            let Some(window) = window else {
+                return pending.stops(ChainSideStop::NoWindow);
+            };
+            let [ou, ov] = self.origin_value();
+            let arms = pending.read(
+                || window_arms(cells, window.shifted(ou, ov), chart),
+                |arms| arms.as_ref().err().copied().flatten(),
+            );
+            let Ok(arms) = arms else { continue };
+            match self.exits_clear(q, window, arms, clear) {
+                Ok(()) => pending.past(),
+                Err(None) => return pending.stops(ChainSideStop::NoWindow),
+                Err(Some(diag)) => {
+                    pending.past();
+                    return Side::Near(ChainSideUnread::InBand(diag));
+                }
+            }
             return if copies {
                 self.copies(at, arms, clear)
             } else {
@@ -2775,6 +2836,29 @@ pub(crate) mod probe {
 
     std::thread_local! {
         static CELLS: Cell<u64> = const { Cell::new(0) };
+        static ORDER: Cell<u8> = const { Cell::new(0) };
+    }
+
+    /// 0 the unit's order, 1 its base's, 2 the unit's going on past a window
+    /// with no arms at all.
+    pub(crate) fn order() -> u8 {
+        ORDER.with(Cell::get)
+    }
+
+    /// Review probe: the mutant named at run time.
+    pub(crate) fn mutant(site: &str) -> bool {
+        static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        ON.get_or_init(|| std::env::var("SPLINE_TRIM_MUTANT").ok())
+            .as_deref()
+            == Some(site)
+    }
+
+    /// `f` read in the order `o`.
+    pub(crate) fn in_order<R>(o: u8, f: impl FnOnce() -> R) -> R {
+        ORDER.with(|c| c.set(o));
+        let r = f();
+        ORDER.with(|c| c.set(0));
+        r
     }
 
     /// A cell restricted to a window, counted ([`cells_read_by`]).

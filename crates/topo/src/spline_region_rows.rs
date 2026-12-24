@@ -2495,3 +2495,6 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         );
     }
 }
+
+#[path = "stations_probe_rows.rs"]
+mod stations_probe_rows;

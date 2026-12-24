@@ -191,7 +191,7 @@ fn restate<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestP
 
 /// The end of the line edge between the chart points `a` and `b` of `face`'s
 /// net, and that edge, its image the chart's own line between them.
-fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
+pub(crate) fn side<T: Decide<Value = T> + geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     a: (f64, f64),

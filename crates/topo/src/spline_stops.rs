@@ -209,4 +209,4 @@ fn farthest(
 #[cfg(test)]
 #[path = "spline_stops_rows.rs"]
 #[allow(clippy::unwrap_used, clippy::panic)]
-mod rows;
+pub(crate) mod rows;
