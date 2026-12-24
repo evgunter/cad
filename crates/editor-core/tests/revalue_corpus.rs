@@ -329,9 +329,9 @@ const QUESTION: &str = "F41";
 /// them ends there. [`Found::asks_less_picks`] leaves them out; what that
 /// loses is a constant that should have moved in one of these margins.
 const COPY_PICKS: [&str; 4] = [
-    "geom_core::PeriodRow::NearMark",
-    "geom_core::PeriodRow::RunBehind",
-    "geom_core::PeriodRow::WindowEnd",
+    geom_core::period::PeriodRow::NearMark.key(),
+    geom_core::period::PeriodRow::RunBehind.key(),
+    geom_core::period::PeriodRow::WindowEnd.key(),
     geom::AzimuthCut::Near.key(),
 ];
 
