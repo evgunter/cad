@@ -563,9 +563,12 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     if decided.sign == Sign::Positive {
         Ok(())
     } else {
-        Err(refused(SectorRung::Arm)(
-            gate_rejection(SectorRead::Arm, decided, band, SizedPass::Positive).erased(),
-        ))
+        Err(refused(SectorRung::Arm)(gate_rejection(
+            SectorRead::Arm,
+            decided,
+            band,
+            SizedPass::Positive,
+        )))
     }
 }
 
