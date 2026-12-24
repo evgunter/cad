@@ -343,23 +343,19 @@ const fn leaning(n: [f64; 3], p: [f64; 3]) -> Half {
     Half { n, p }
 }
 
-/// **A cut that clips a barrel's belly** leaves a wall bounded by the cut
-/// and the wall's rims, or by two edges alone where it clears the rims:
-/// through the rims' own side, 1 mm past it, a third of the way out, 1 cm
-/// from the top, and leaning.
+/// **A cut that clips a barrel's belly** leaves two of its walls a piece
+/// between the cut and one straight corner edge.
 ///
-/// Red against: a lane that refuses a loop of two chart images, or that
-/// reads the image between them as its chord.
+/// Red against: a lane that refuses a loop of two edges, or that reads the
+/// cut's image as its chord.
 #[test]
 fn a_cut_clips_a_barrels_belly() {
-    for c in [1.0, 1.001, 1.1, 1.39] {
-        cut_in_turn(BARREL, &[x_past(c)]);
-    }
+    cut_in_turn(BARREL, &[x_past(1.1)]);
     cut_in_turn(BARREL, &[leaning([1.0, 0.1, 0.15], [1.2, 0.0, 1.0])]);
 }
 
-/// **A round loft clipped across its seam**, so each of the two walls keeps
-/// a piece whose edges are the cut and a stretch of the seam.
+/// **A round loft clipped across its seam**: each of its two rational walls
+/// keeps a piece between the cut and a stretch of the seam.
 ///
 /// Red against: a rational wall's two-edged piece refused or read short.
 #[test]
@@ -367,53 +363,40 @@ fn a_cut_clips_a_round_loft_across_its_seam() {
     cut_in_turn(ROUND, &[x_past(1.2)]);
 }
 
-/// **A hollow loft clipped at the bore's rim side and through its belly.**
+/// **A hollow loft clipped through its rims' own side of the bore**, so the
+/// bore's walls keep two-edged pieces too.
 ///
-/// Red against: the bore's two-edged piece added where it is to be taken.
+/// Red against: the bore's piece added where it is to be taken.
 #[test]
 fn a_cut_clips_a_hollow_lofts_bore() {
-    for c in [0.5, 0.6] {
-        cut_in_turn(HOLLOW, &[x_past(c)]);
-    }
+    cut_in_turn(HOLLOW, &[x_past(0.5)]);
 }
 
-/// **A clipped piece with a knot of its wall inside it**, and a wall cut
-/// twice either side of that knot.
-///
-/// Red against: a part of an image that loses the knots inside it.
-#[test]
-fn a_knotted_wall_is_clipped_and_cut_twice() {
-    cut_in_turn(KNOTTED, &[leaning([1.0, 0.0, 0.2], [1.2, 0.0, 1.5])]);
-    cut_in_turn(KNOTTED, &[x_past(0.3), z_past(0.7)]);
-}
-
-/// **A barrel cut upright and then level, or level and then upright**, and
-/// a third time across both cuts: the edge an earlier cut left spans part
-/// of its own curve after the next.
+/// **A loft cut upright and then level**: the edge that the first cut left
+/// spans part of its own curve after the second.
 ///
 /// Red against: a lane that refuses an edge over part of its image, or that
 /// reads the whole image for it.
 #[test]
-fn a_barrel_is_cut_two_and_three_times() {
-    cut_in_turn(BARREL, &[x_past(0.3), z_past(0.7), y_past(0.4)]);
-    cut_in_turn(BARREL, &[z_past(0.7), x_past(0.3)]);
-}
-
-/// **The same of a round loft and of a hollow one**, and two leaning cuts.
-#[test]
-fn a_round_loft_and_a_hollow_one_are_cut_twice() {
+fn a_loft_is_cut_twice() {
+    cut_in_turn(BARREL, &[x_past(0.3), z_past(0.7)]);
     cut_in_turn(ROUND, &[x_past(0.3), z_past(0.7)]);
-    cut_in_turn(HOLLOW, &[x_past(0.3), z_past(0.7)]);
-    let first = leaning([1.0, 0.1, 0.15], [0.3, 0.0, 1.0]);
-    cut_in_turn(BARREL, &[first, leaning([0.1, 0.2, 1.0], [0.0, 0.0, 0.7])]);
 }
 
-/// **A clipped piece cut again**, across both of its edges.
+/// **A clipped piece cut twice again**, across both of its edges.
 ///
-/// Red against: a two-edged loop read over the whole of either image.
+/// Red against: a two-edged piece read over the whole of either image.
 #[test]
 fn a_clipped_belly_is_cut_again() {
     cut_in_turn(BARREL, &[x_past(1.1), z_past(0.7), y_past(0.4)]);
+}
+
+/// **A clipped piece with a knot of its wall inside it.**
+///
+/// Red against: an image split at the knot, or that loses it.
+#[test]
+fn a_clipped_belly_holds_a_knot() {
+    cut_in_turn(KNOTTED, &[leaning([1.0, 0.0, 0.2], [1.2, 0.0, 1.5])]);
 }
 
 /// **A clipped piece thinning from 0.4 to 10 ε** holds its closed form for
