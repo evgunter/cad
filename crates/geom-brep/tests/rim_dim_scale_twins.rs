@@ -171,7 +171,7 @@ fn rim_level_streams(surface: &Surface<Probe>, edges: &[LoopEdge<Probe>]) -> (St
 fn rim_level_margins(surface: &Surface<Probe>, edges: &[LoopEdge<Probe>]) -> (Vec<f64>, bool) {
     let (streams, refused) = rim_level_streams(surface, edges);
     let margins = streams
-        .get(geom_brep::RimRead::Level.key())
+        .get(&geom_brep::RimRead::Level.erased())
         .map_or(&[][..], Vec::as_slice)
         .iter()
         .map(|s| s.margin.abs())
@@ -191,8 +191,8 @@ fn rim_level_scales_linearly(
         rim_level_streams(&surface, &edges).0
     };
     let (mm, m) = (read(1e-3), read(1.0));
-    let pairs =
-        Twins::of(geom_brep::RimRead::Level.key(), &mm, &m).decisive_pairs(Pairing::Rank, |_| true);
+    let pairs = Twins::of(geom_brep::RimRead::Level.erased(), &mm, &m)
+        .decisive_pairs(Pairing::Rank, |_| true);
     assert!(
         !pairs.is_empty(),
         "{what}: the twins decide no geom_brep::RimRead::Level margin"
@@ -421,18 +421,18 @@ fn whole_rim(scale: f64, h: f64, forward: bool) -> Vec<LoopEdge<Probe>> {
 /// answers 1e6) and clears the run's escalation threshold at mm scale.
 #[test]
 fn the_cone_flux_lane_decides_lengths_at_both_scales() {
-    const LENGTHS: &[&str] = &[
-        geom_brep::ConeFaceRead::Nappe.key(),
-        geom_brep::ConeFaceRead::AreaSide.key(),
-        geom_brep::ConeFaceRead::LoopOffApex.key(),
-        geom_brep::ConeFaceRead::ArcSense.key(),
-        geom_brep::ChartLoopRead::LoopTurns.key(),
-        geom_brep::ChartLoopRead::LoopSense.key(),
-        geom_brep::ConeFaceRead::LoopVertex.key(),
-        geom_brep::ConeFaceRead::ApexLoopNet.key(),
-        geom_brep::ConeFaceRead::ApexLoopSweep.key(),
-        geom_brep::ConeFaceRead::LoopVertexSheet.key(),
-        geom_brep::ConeFaceRead::OuterSide.key(),
+    const LENGTHS: &[geom_core::Predicate] = &[
+        geom_brep::ConeFaceRead::Nappe.erased(),
+        geom_brep::ConeFaceRead::AreaSide.erased(),
+        geom_brep::ConeFaceRead::LoopOffApex.erased(),
+        geom_brep::ConeFaceRead::ArcSense.erased(),
+        geom_brep::ChartLoopRead::LoopTurns.erased(),
+        geom_brep::ChartLoopRead::LoopSense.erased(),
+        geom_brep::ConeFaceRead::LoopVertex.erased(),
+        geom_brep::ConeFaceRead::ApexLoopNet.erased(),
+        geom_brep::ConeFaceRead::ApexLoopSweep.erased(),
+        geom_brep::ConeFaceRead::LoopVertexSheet.erased(),
+        geom_brep::ConeFaceRead::OuterSide.erased(),
     ];
     let surface = |scale: f64| cone_interior_rim(scale, 0.5).0;
     let faces = |scale: f64| -> Vec<Vec<Vec<LoopEdge<Probe>>>> {
@@ -489,7 +489,7 @@ fn the_cone_flux_lane_decides_lengths_at_both_scales() {
     );
     let (mm, m) = (streams(mm), streams(m));
     let escalate = band().escalate();
-    for name in LENGTHS {
+    for &name in LENGTHS {
         let pairs = Twins::of(name, &mm, &m).decisive_pairs(Pairing::Site, |_| true);
         assert!(
             !pairs.is_empty(),
@@ -540,7 +540,7 @@ fn torus_axis_margins(scale: f64) -> Vec<f64> {
     geom_brep::require_iso_rectangle(&torus, &edges, band()).expect("one meridian edge");
     k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == geom_brep::MeridianRead::TorusAxis.key())
+        .filter(|s| s.predicate == geom_brep::MeridianRead::TorusAxis.erased())
         .map(|s| s.margin)
         .collect()
 }

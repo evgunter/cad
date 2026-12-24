@@ -182,6 +182,7 @@ pub use certify::{
     schedule_param,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
+pub use chart_cover::repeated::{ChartOver, chart_over};
 pub use chart_cover::{eval_in_cover, placed_on_net};
 pub use chart_singularity::ChartSingularityRead;
 pub use conic_bend::ConicBendRead;
@@ -399,7 +400,7 @@ pub use ssi::{
     march_cone_torus, march_cylinder_torus, march_torus_torus, plane_nurbs_ssi, sphere_torus_ssi,
     spline_is_c1_in, spline_jet, torus_torus_ssi, trace_plane_nurbs_uncertified,
 };
-pub use ssi::{BoundaryRead, MarchRead, PartnerZeroRead, SectionLimbRead};
+pub use ssi::{BoundaryRead, MarchRead, PairTangency, PartnerZeroRead, SectionLimbRead};
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use ssi::{charted_nurbs_mints, implicit_pair_marches};

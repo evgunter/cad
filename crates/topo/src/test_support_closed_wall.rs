@@ -1,0 +1,499 @@
+//! **A solid whose spline wall runs across its chart's seam** ([`barrel`],
+//! [`barrel_solid`]): the wall is one net closed in `u` and curved both ways,
+//! cut into two faces by generators at two `u`s, so which face lies across the
+//! seam is where the generators stand. A rim there is one edge whose image
+//! runs past the knot domain.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::sync::Arc;
+
+use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
+use geom_brep::{ChartAxis, EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
+use geom_core::spline::KnotVector;
+use geom_core::{Point2, Point3, Real, Tol, Vec3};
+
+use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
+use crate::{Body, SurfaceKey};
+
+/// The wall's three rows of control: each one's scale and height.
+const BARREL: [(f64, f64); 3] = [(1.0, 0.0), (1.3, 0.5), (1.0, 1.0)];
+
+/// **A wall closed in `u`**: a rounded 16-gon of inradius 1 from `z = 0` to
+/// `z = 1`, one quadratic net smooth in `u` over `[0, period]`, a knot every
+/// sixteenth, its seam at `(1, 0)`, where its last row stands `gap` metres
+/// inside its first.
+///
+/// # Panics
+///
+/// For a `period` that is no positive length.
+#[must_use]
+pub fn barrel(period: f64, gap: f64) -> NurbsSurface<f64> {
+    let corner = |k: i32| {
+        let half = std::f64::consts::PI / 16.0;
+        let (y, x) = Real::sin_cos(f64::from(2 * k + 1) * half);
+        (x / Real::cos(half), y / Real::cos(half))
+    };
+    let mut ring = vec![(1.0, 0.0)];
+    ring.extend((0..16).map(corner));
+    ring.push((1.0 - gap, 0.0));
+    let mut knots = vec![0.0; 2];
+    knots.extend((0..=16).map(|k| line(period, k)));
+    knots.extend([period; 2]);
+    NurbsSurface::new(
+        KnotVector::clamped(knots, 2).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        ring.iter()
+            .flat_map(|&(x, y)| BARREL.map(|(s, z)| Point3::new(s * x, s * y, z)))
+            .collect(),
+        vec![1.0; 54],
+    )
+    .unwrap()
+}
+
+/// The volume inside a [`barrel`] that closes: its section's area times the
+/// integral of its scale squared up its height. The section is the 16-gon
+/// less a third of the triangle each corner's parabola cuts, and the scale
+/// at height `z` is `1 + 0.6 z (1 − z)`.
+#[must_use]
+pub fn barrel_volume() -> f64 {
+    let turn = std::f64::consts::PI / 16.0;
+    let (s, c) = Real::sin_cos(turn);
+    let half = s / c;
+    let section = 16.0 * (half - half.powi(2) * Real::sin(2.0 * turn) / 6.0);
+    section * (1.0 + 0.2 + 0.36 / 30.0)
+}
+
+/// Knot line `k` of a [`barrel`] of `period`, in its cover.
+fn line(period: f64, k: i32) -> f64 {
+    let laps = k.div_euclid(16);
+    f64::from(laps) * period + f64::from(k - 16 * laps) * period / 16.0
+}
+
+/// The period of a [`barrel`].
+fn period(wall: &NurbsSurface<f64>) -> f64 {
+    wall.knot_values_u().domain().1
+}
+
+/// The wall's point at `u` in its cover, `u` past its first line.
+fn at(wall: &NurbsSurface<f64>, u: f64, z: f64) -> Point3<f64> {
+    let p = period(wall);
+    wall.eval(u - (u / p - 1.0).ceil().max(0.0) * p, z)
+}
+
+/// The rim from `u = a` to `u = b`, `a < b`, at height `z`, stated as one
+/// edge: the wall's own arcs, joined at its knots, and the row it is.
+fn rim(
+    wall: &NurbsSurface<f64>,
+    key: SurfaceKey,
+    (a, b): (f64, f64),
+    z: f64,
+) -> EdgeCurveSpec<f64> {
+    let mut cuts = vec![a];
+    cuts.extend(
+        (1..32)
+            .map(|k| line(period(wall), k))
+            .filter(|&k| a < k && k < b),
+    );
+    cuts.push(b);
+    // A control point is the blossom at its two knots, which lie in one
+    // cell: twice the middle's point less the ends' mean.
+    let mut knots = vec![a, a];
+    knots.extend(&cuts);
+    knots.extend([b, b]);
+    let control: Vec<_> = knots[1..knots.len() - 1]
+        .windows(2)
+        .map(|k| {
+            let (p, m, q) = (
+                at(wall, k[0], z),
+                at(wall, 0.5 * (k[0] + k[1]), z),
+                at(wall, k[1], z),
+            );
+            p + (m - p) * 2.0 - (q - p) * 0.5
+        })
+        .collect();
+    let weights = vec![1.0; control.len()];
+    let image = NurbsCurve2::new(
+        KnotVector::clamped(vec![a, a, b, b], 1).unwrap(),
+        vec![Point2::new(a, z), Point2::new(b, z)],
+        vec![1.0; 2],
+    )
+    .unwrap();
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
+        )),
+        param_start: a,
+        param_end: b,
+    }
+}
+
+/// The generator at `u`, stated as the wall's column.
+fn generator(wall: &NurbsSurface<f64>, key: SurfaceKey, u: f64) -> EdgeCurveSpec<f64> {
+    let foot = at(wall, u, 0.0);
+    let control = BARREL.map(|(s, z)| Point3::new(s * foot.x, s * foot.y, z));
+    let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            Pcurve::iso_column(u, (0.0, 1.0), (0.0, 1.0)),
+        ),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(
+                KnotVector::clamped(knots, 2).unwrap(),
+                control.to_vec(),
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        )),
+        param_start: 0.0,
+        param_end: 1.0,
+    }
+}
+
+/// **The solid inside a [`barrel`]**, between `z = 0` and `z = 1`, its wall
+/// cut by the generators at `a` and `b`, `0 ≤ a < b < period`: one wall face
+/// over `[a, b]` and one over `[b, a + period]`, across the seam.
+///
+/// At ε 1e-12 a rim over most of a bulging wall's turn, 0.8 of it and more,
+/// does not certify
+/// (`work/pcert/a-correct-stated-image-far-from-the-origin-reads-in-band-at-a-fine-band.md`),
+/// so a row that runs there cuts nearer the middle.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid(wall: &NurbsSurface<f64>, cuts: (f64, f64), tol: Tol) -> Body<f64> {
+    let (body, ends, _) = walled(wall, cuts, tol);
+    capped(body, ends, tol)
+}
+
+/// **[`barrel_solid`] with a window in the face across the seam**: the
+/// rectangle of the wall's chart over `[c, d]` by `[z0, z1]`, `[c, d]` in
+/// the cover, a ring of that face and the outline of a face of its own on
+/// the same wall. The solid is the one without it.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid_windowed(
+    wall: &NurbsSurface<f64>,
+    cuts: (f64, f64),
+    (window, height): ((f64, f64), (f64, f64)),
+    tol: Tol,
+) -> Body<f64> {
+    let (mut body, ends, across) = walled(wall, cuts, tol);
+    plant_window(&mut body, across, wall, (window, height), tol);
+    capped(body, ends, tol)
+}
+
+/// [`barrel_solid`] before its ends are planes and its rows minted, beside
+/// its floor and top and the wall face across the seam.
+fn walled(
+    wall: &NurbsSurface<f64>,
+    (a, b): (f64, f64),
+    tol: Tol,
+) -> (Body<f64>, [crate::FaceKey; 2], crate::FaceKey) {
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(at(wall, a, 0.0), FaceSense::ALONG).unwrap();
+    let key = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Nurbs(Arc::new(wall.clone())),
+                sense: FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let first = body
+        .mev(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            at(wall, b, 0.0),
+            rim(wall, key, (a, b), 0.0),
+            tol,
+        )
+        .unwrap();
+    let floor = body
+        .mef(
+            MefSite::Chords {
+                he1: first.he_minus,
+                he2: first.he_plus,
+            },
+            rim(wall, key, (b, a + period(wall)), 0.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    // The seed face keeps the side the generators rise on.
+    let up_a = body
+        .mev(
+            fan(first.he_plus),
+            at(wall, a, 1.0),
+            generator(wall, key, a),
+            tol,
+        )
+        .unwrap();
+    let up_b = body
+        .mev(
+            fan(floor.he_plus),
+            at(wall, b, 1.0),
+            generator(wall, key, b),
+            tol,
+        )
+        .unwrap();
+    let wall_ab = body
+        .mef(
+            MefSite::Chords {
+                he1: up_a.he_minus,
+                he2: up_b.he_minus,
+            },
+            rim(wall, key, (a, b), 1.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    let across = body
+        .mef(
+            MefSite::Chords {
+                he1: up_b.he_minus,
+                he2: wall_ab.he_plus,
+            },
+            rim(wall, key, (b, a + period(wall)), 1.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    (body, [floor.face, seed.face], across.face)
+}
+
+/// The window over `[a, b]` by `[z0, z1]` planted in the wall face `host`
+/// of `body`, whose rows are not minted yet.
+fn plant_window(
+    body: &mut Body<f64>,
+    host: crate::FaceKey,
+    wall: &NurbsSurface<f64>,
+    ((a, b), (z0, z1)): ((f64, f64), (f64, f64)),
+    tol: Tol,
+) {
+    let key = body.get_face(host).unwrap().surface;
+    let outer = body.get_face(host).unwrap().outer;
+    let crate::LoopBoundary::Cycle { first: at_rim } = body.get_loop(outer).unwrap().boundary
+    else {
+        panic!("the wall's outline is a cycle");
+    };
+    let rise = |u: f64| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            Pcurve::iso_column(u % period(wall), (z0, z1), (z0, z1)),
+        ),
+        param_start: z0,
+        param_end: z1,
+        ..generator(wall, key, u)
+    };
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let strut = body.mev_line(fan(at_rim), at(wall, a, z0), tol).unwrap();
+    let ring = body.kemr(strut.he_plus, strut.he_minus).unwrap().ring;
+    let foot = body
+        .mev(
+            MevSite::Lone { r#loop: ring },
+            at(wall, b, z0),
+            rim(wall, key, (a, b), z0),
+            tol,
+        )
+        .unwrap();
+    let up_a = body
+        .mev(fan(foot.he_plus), at(wall, a, z1), rise(a), tol)
+        .unwrap();
+    let up_b = body
+        .mev(fan(foot.he_minus), at(wall, b, z1), rise(b), tol)
+        .unwrap();
+    body.mef(
+        MefSite::Chords {
+            he1: up_a.he_minus,
+            he2: up_b.he_minus,
+        },
+        rim(wall, key, (a, b), z1),
+        FaceSurface::Inherit,
+        tol,
+    )
+    .unwrap();
+}
+
+/// `body` with its `floor` and `top` described as the planes at `z = 0` and
+/// `z = 1`, and its rows minted.
+fn capped(mut body: Body<f64>, [floor, top]: [crate::FaceKey; 2], tol: Tol) -> Body<f64> {
+    let plane = |z: f64, n: Vec3<f64>| Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), n, Vec3::unit_x()),
+    };
+    body.set_face_surfaces_describing(
+        vec![
+            Rechart::new(plane(0.0, -Vec3::unit_z()), floor, FaceSense::ALONG),
+            Rechart::new(plane(1.0, Vec3::unit_z()), top, FaceSense::ALONG),
+        ],
+        &[],
+        tol,
+    )
+    .unwrap();
+    crate::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
+/// The rim over `[a, b]` in the knot domain, at `v = 0` or `1`: the wall's
+/// own boundary row and the iso image it is.
+fn iso_rim(
+    wall: &NurbsSurface<f64>,
+    key: SurfaceKey,
+    axis: ChartAxis,
+    (a, b): (f64, f64),
+    z: f64,
+) -> EdgeCurveSpec<f64> {
+    let row = if z == 0.0 { 0 } else { 2 };
+    let control: Vec<_> = wall
+        .control()
+        .iter()
+        .skip(row)
+        .step_by(3)
+        .copied()
+        .collect();
+    let weights = vec![1.0; control.len()];
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            match axis {
+                ChartAxis::U => Pcurve::iso_row(z, (a, b), (a, b)),
+                ChartAxis::V => Pcurve::iso_column(z, (a, b), (a, b)),
+            },
+        ),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(wall.knot_values_u().clone(), control, weights).unwrap(),
+        )),
+        param_start: a,
+        param_end: b,
+    }
+}
+
+/// `wall` with its channels exchanged: closed in `v`, its normal inward.
+fn exchanged(wall: &NurbsSurface<f64>) -> NurbsSurface<f64> {
+    let (_, rows) = wall.control_counts();
+    let row = |r| wall.control().iter().skip(r).step_by(rows).copied();
+    let control: Vec<_> = (0..rows).flat_map(row).collect();
+    let weights = vec![1.0; control.len()];
+    let (u, v) = (wall.knot_values_v().clone(), wall.knot_values_u().clone());
+    NurbsSurface::new(u, v, control, weights).unwrap()
+}
+
+/// **[`barrel_solid`], `0 < a`, its rims split at vertices on the seam**, so
+/// that every image of the face across it is an iso line in the knot domain,
+/// on the wall's net with its closed channel `axis`.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid_split_on_the_seam(
+    wall: &NurbsSurface<f64>,
+    axis: ChartAxis,
+    (a, b): (f64, f64),
+    tol: Tol,
+) -> Body<f64> {
+    let (net, sense) = match axis {
+        ChartAxis::U => (wall.clone(), FaceSense::ALONG),
+        ChartAxis::V => (exchanged(wall), FaceSense::AGAINST),
+    };
+    let generator = |wall, key, u| match axis {
+        ChartAxis::U => generator(wall, key, u),
+        ChartAxis::V => EdgeCurveSpec {
+            description: EdgeDescriptionSpec::chart_image(
+                key,
+                Pcurve::iso_row(u, (0.0, 1.0), (0.0, 1.0)),
+            ),
+            ..generator(wall, key, u)
+        },
+    };
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(at(wall, a, 0.0), sense).unwrap();
+    let key = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Nurbs(Arc::new(net)),
+                sense,
+            },
+        )
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let chords = |he1, he2| MefSite::Chords { he1, he2 };
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let ab = body
+        .mev(
+            lone,
+            at(wall, b, 0.0),
+            iso_rim(wall, key, axis, (a, b), 0.0),
+            tol,
+        )
+        .unwrap();
+    let bs = body
+        .mev(
+            fan(ab.he_minus),
+            at(wall, 0.0, 0.0),
+            iso_rim(wall, key, axis, (b, period(wall)), 0.0),
+            tol,
+        )
+        .unwrap();
+    let floor = body
+        .mef(
+            chords(bs.he_minus, ab.he_plus),
+            iso_rim(wall, key, axis, (0.0, a), 0.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    let up_a = body
+        .mev(
+            fan(ab.he_plus),
+            at(wall, a, 1.0),
+            generator(wall, key, a),
+            tol,
+        )
+        .unwrap();
+    let up_b = body
+        .mev(
+            fan(bs.he_plus),
+            at(wall, b, 1.0),
+            generator(wall, key, b),
+            tol,
+        )
+        .unwrap();
+    let top = body
+        .mef(
+            chords(up_a.he_minus, up_b.he_minus),
+            iso_rim(wall, key, axis, (a, b), 1.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    let top_s = body
+        .mev(
+            fan(up_b.he_minus),
+            at(wall, 0.0, 1.0),
+            iso_rim(wall, key, axis, (b, period(wall)), 1.0),
+            tol,
+        )
+        .unwrap();
+    body.mef(
+        chords(top_s.he_minus, top.he_plus),
+        iso_rim(wall, key, axis, (0.0, a), 1.0),
+        FaceSurface::Inherit,
+        tol,
+    )
+    .unwrap();
+    capped(body, [floor.face, seed.face], tol)
+}
