@@ -675,7 +675,7 @@ pub(crate) fn joined_as_alone<D: Paths<f64>>(
 
 /// `edge` with no cover to read, which every leg is crossed with.
 #[cfg(test)]
-pub(crate) fn uncovered<T: Clone + geom_core::Real>(edge: &RegionEdge<T>) -> RegionEdge<T> {
+pub(crate) fn uncovered<T: Decide>(edge: &RegionEdge<T>) -> RegionEdge<T> {
     RegionEdge {
         covered: None.into(),
         ..edge.clone()
@@ -897,9 +897,9 @@ impl<T: Decide> RegionEdge<T> {
     /// read: the carrier is what a crossing reads, so the cover is of it
     /// and not of the vertices. `None` where the carrier has none.
     fn cover(&self) -> Option<&geom::cover::Cover<T::Value>> {
-        // cover-reader: prunes — an edge the cover says is clear of a leg is not crossed with it, so a bigger cover leaves more edges to the crossing and moves no answer; one with no cover is crossed
         let read = || {
             let span = (self.t0.without_tangent(), self.t1.without_tangent());
+            // cover-reader: prunes — an edge the cover says is clear of a leg is not crossed with it, so a bigger cover leaves more edges to the crossing and gives no answer another side; one with no cover is crossed
             crate::cover::arc_cover(&*self.carrier.value_view(), span).ok()
         };
         self.covered.get_or_init(read).as_ref()
