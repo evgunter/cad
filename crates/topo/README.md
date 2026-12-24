@@ -314,10 +314,15 @@ the *one-sided cover*:
   - Where neither end touches and no such meeting is read, it waits until
     each operand's edges have been cut by the other. If a vertex then
     stands at the touch, it is read there. If none does, it refuses.
-  - Where an end touches, the ends are the whole answer only once the rest
-    of the edge is accounted for: each stretch that comes within the band
-    of the surface is that end's, holds a meeting, or is off the face.
-    Otherwise it refuses.
+  - Where an end touches, every meeting inside the edge is still a touch
+    of its own, however near that end it is. The ends are the whole answer
+    only once each stretch that comes within the band of the surface has
+    an end on the surface, holds a meeting, or is off the face. Otherwise
+    it refuses.
+  - A straight edge against a cylinder or a sphere, with an end that
+    touches, is read by its ends alone and not against that curve. It is
+    in the band over one stretch, and the end's record stands for all of
+    it.
 - **A straight edge that lies in a face**, flat or curved, is recorded
   along its length: once each operand's edges have been cut by the
   other, each piece of it that the face holds is an edge–face record.

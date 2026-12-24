@@ -4,6 +4,9 @@
 //! the ruling the rod touches the top along, at `(1, 0, 0)`, and meets
 //! it again at `(−1, 0, 0)`, where neither body has a vertex.
 //!
+//! The same holds of a rod nearer the puck's edge, whose ruling cuts a
+//! short chord of the arc, wherever the arc starts beside that chord.
+//!
 //! The arc's plane is tangent to the rod's wall, so the arc lies in one
 //! side of it (`topo/README.md` C4). The arms that read such a covered
 //! arc against each other kind of surface have rows of their own
@@ -21,53 +24,153 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-/// Three quarters of the puck `r = 1`, `y ∈ [−0.3, 0]`, spun by `spin`
-/// about `y`: at 0 its rim arc starts at `(1, 0, 0)`, at a quarter turn
-/// it ends there.
-fn puck(spin: f64) -> topo::AtRestBody<f64> {
-    let puck = about_y(tol(), (0.0, 1.0), (-0.3, 0.0), Some(1.5 * PI), spin, 0.0);
+fn eps() -> f64 {
+    Band::linear(tol()).unwrap().zero()
+}
+
+/// The point of the puck's rim at angle `a`.
+fn rim(a: f64) -> Point3<f64> {
+    Point3::new(a.cos(), 0.0, -a.sin())
+}
+
+/// The sector of the puck `r = 1`, `y ∈ [−0.3, 0]`, whose rim arc runs
+/// from [`rim`]`(from)` through the angle `sweep`.
+fn puck(from: f64, sweep: f64) -> topo::AtRestBody<f64> {
+    let puck = about_y(tol(), (0.0, 1.0), (-0.3, 0.0), Some(sweep), from, 0.0);
     topo::finish(topo::Built::of(puck), tol()).unwrap()
 }
 
-/// The rod `r = 0.25` along `x` over `[−1.5, 1.5]`, `gap` above the
-/// puck's top, its seam 0.7 rad off the ruling it touches along.
-fn rod(gap: f64) -> topo::AtRestBody<f64> {
-    let lay = Affine3::translation(Vec3::new(0.0, 0.25 + gap, 0.0))
+/// A rod along `x` over `[−1.5, 1.5]` that touches the plane of the
+/// puck's top along the line `z = −d`.
+#[derive(Clone, Copy)]
+struct Rod {
+    r: f64,
+    d: f64,
+    /// How far above the puck's top it stands.
+    gap: f64,
+    /// Where its seam is: at [`ON_THE_RULING`] along the line it touches.
+    seam: f64,
+}
+
+const ON_THE_RULING: f64 = FRAC_PI_2;
+
+/// The rod `r = 0.25` across the middle of the puck's top, its seam off
+/// the ruling it touches along.
+const MIDDLE: Rod = Rod {
+    r: 0.25,
+    d: 0.0,
+    gap: 0.0,
+    seam: 0.7,
+};
+
+fn rod(rod: Rod) -> topo::AtRestBody<f64> {
+    let lay = Affine3::translation(Vec3::new(0.0, rod.r + rod.gap, -rod.d))
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), -FRAC_PI_2);
     let rod = topo::transform_rigid(
-        &about_y(tol(), (0.0, 0.25), (-1.5, 1.5), None, 0.7, 0.0),
+        &about_y(tol(), (0.0, rod.r), (-1.5, 1.5), None, rod.seam, 0.0),
         &geom_core::test_support::rigid(&lay, tol()),
     )
     .unwrap();
     topo::finish(topo::Built::of(rod), tol()).unwrap()
 }
 
-/// Whether a record of `r` names a vertex at `p`, or the puck's rim arc
-/// through it, which the union may keep whole across the touch: of the
-/// edges these poses record, only that arc has an end off `z = 0`.
+/// Whether `curve`, over its span, passes through `p`.
+fn passes_through(curve: &geom_brep::EdgeCurve<f64>, p: Point3<f64>) -> bool {
+    let (t0, t1) = curve.params();
+    let off = |t: f64| (curve.carrier().eval(t) - p).norm();
+    let n = 256;
+    let step = (t1 - t0) / f64::from(n);
+    let nearest = |a: f64, b: f64| if off(b) < off(a) { b } else { a };
+    let mut at = (0..=n).map(|i| t0 + step * f64::from(i)).fold(t0, nearest);
+    let mut h = step;
+    for _ in 0..60 {
+        h *= 0.5;
+        at = [at - h, at + h]
+            .into_iter()
+            .map(|t| t.clamp(t0, t1))
+            .fold(at, nearest);
+    }
+    off(at) < 10.0 * eps()
+}
+
+/// Whether a record of `r` is of the puck's rim arc touching at `p`: its
+/// cells but faces all pass through `p`, and one is a vertex or a curved
+/// edge. (The rod's seam runs along the line it touches, and passes
+/// through every touch there.)
 fn touch_is_recorded(r: &topo::BooleanBody<f64>, p: Point3<f64>) -> bool {
     let body: &topo::Body<f64> = &r.body;
-    let at = |v| {
-        let (_, q) = body.vertex_points().find(|(k, _)| *k == v).unwrap();
-        q
-    };
     let holds = |c: topo::Cell| match c {
-        topo::Cell::Vertex(v) => (at(v) - p).norm() < 1e-6,
+        topo::Cell::Vertex(v) => {
+            let (_, q) = body.vertex_points().find(|(k, _)| *k == v).unwrap();
+            (q - p).norm() < 10.0 * eps()
+        }
         topo::Cell::Edge(e) => {
-            let (u, v) = body.edge_vertices(e).unwrap();
-            at(u).z.abs() > 0.5 || at(v).z.abs() > 0.5
+            passes_through(body.edge(e).unwrap().certified().expect("a curve"), p)
+        }
+        topo::Cell::Face(_) => true,
+    };
+    let of_the_arc = |c: topo::Cell| match c {
+        topo::Cell::Vertex(_) => true,
+        topo::Cell::Edge(e) => {
+            let curve = body.edge(e).unwrap().certified();
+            curve.is_some_and(|c| c.carrier().is_curved())
         }
         topo::Cell::Face(_) => false,
     };
-    r.contacts().cell_pairs().any(|(x, y)| holds(x) || holds(y))
+    r.contacts()
+        .cell_pairs()
+        .any(|(x, y)| holds(x) && holds(y) && (of_the_arc(x) || of_the_arc(y)))
+}
+
+/// ∪ of the pair in both orders: `true` where it builds, with a record at
+/// each of `touches`, and `false` where it escalates.
+fn unions(
+    what: &str,
+    puck: &topo::AtRestBody<f64>,
+    rod: &topo::AtRestBody<f64>,
+    touches: &[Point3<f64>],
+) -> bool {
+    [("puck, rod", puck, rod), ("rod, puck", rod, puck)].map(|(order, p, q)| {
+        match topo::union(p, q, tol()) {
+            Ok(BooleanResult::Body(u)) => {
+                for &t in touches {
+                    assert!(
+                        touch_is_recorded(&u, t),
+                        "{what}, {order}: ∪ builds with no record of the touch at {t:?}"
+                    );
+                }
+                true
+            }
+            Err(topo::BooleanError::Escalated { .. }) => false,
+            other => panic!("{what}, {order}: ∪ {other:?}"),
+        }
+    }) == [true; 2]
+}
+
+/// ∖ of the pair is its first operand and ∩ is empty, in both orders.
+fn cuts_nothing(what: &str, puck: &topo::AtRestBody<f64>, rod: &topo::AtRestBody<f64>) {
+    for (order, p, q) in [("puck, rod", puck, rod), ("rod, puck", rod, puck)] {
+        match topo::subtract(p, q, tol()) {
+            Ok(BooleanResult::Body(d)) => {
+                assert_eq!(d.kind, BooleanResultKind::OperandA, "{what}, {order}: ∖");
+            }
+            other => panic!("{what}, {order}: ∖ {other:?}"),
+        }
+        let common = topo::intersect(p, q, tol());
+        assert!(
+            matches!(common, Ok(BooleanResult::Empty)),
+            "{what}, {order}: ∩ {common:?}"
+        );
+    }
 }
 
 /// **The inner touch is never dropped in silence**, the puck's arc
 /// starting or ending on the ruling, the rod at the top or half a zero
 /// band off it, in both operand orders. ∖ is its first operand and ∩ is
-/// empty. ∪ carries the touch as a record, and the result gate's confirm
-/// of that record is what answers today: it root-finds the rim's double
-/// root on the wall and escalates
+/// empty. With the rod's seam on the ruling ∪ builds, both touches on
+/// record. With it elsewhere ∪ carries the touch as a record, and the
+/// result gate's confirm of that record is what answers today: it
+/// root-finds the rim's double root on the wall and escalates
 /// (`work/reachhold/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`),
 /// so the row takes that refusal too.
 ///
@@ -75,36 +178,78 @@ fn touch_is_recorded(r: &topo::BooleanBody<f64>, p: Point3<f64>) -> bool {
 /// no record at `(−1, 0, 0)`.
 #[test]
 fn a_rim_arc_touching_a_rod_at_an_end_and_inside_is_not_dropped() {
-    let inner = Point3::new(-1.0, 0.0, 0.0);
-    for gap in [0.0, 0.5 * Band::linear(tol()).unwrap().zero()] {
-        let rod = rod(gap);
-        for (pose, spin) in [("starts", 0.0), ("ends", FRAC_PI_2)] {
-            let puck = puck(spin);
-            for (order, p, q) in [("puck, rod", &puck, &rod), ("rod, puck", &rod, &puck)] {
-                let what = format!("the arc {pose} on the ruling, {gap:e} off, {order}");
-                match topo::union(p, q, tol()) {
-                    Ok(BooleanResult::Body(u)) => assert!(
-                        touch_is_recorded(&u, inner),
-                        "{what}: ∪ builds with no record of the inner touch"
-                    ),
-                    Err(topo::BooleanError::Escalated {
-                        decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
-                        diag,
-                    }) if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key()) => {}
-                    other => panic!("{what}: ∪ {other:?}"),
-                }
-                match topo::subtract(p, q, tol()) {
-                    Ok(BooleanResult::Body(d)) => {
-                        assert_eq!(d.kind, BooleanResultKind::OperandA, "{what}: ∖");
-                    }
-                    other => panic!("{what}: ∖ {other:?}"),
-                }
-                let common = topo::intersect(p, q, tol());
-                assert!(
-                    matches!(common, Ok(BooleanResult::Empty)),
-                    "{what}: ∩ {common:?}"
-                );
+    let touches = [rim(0.0), rim(PI)];
+    for gap in [0.0, 0.5 * eps()] {
+        for seam in [MIDDLE.seam, ON_THE_RULING] {
+            let rod = rod(Rod {
+                gap,
+                seam,
+                ..MIDDLE
+            });
+            for (pose, from) in [("starts", 0.0), ("ends", FRAC_PI_2)] {
+                let puck = puck(from, 1.5 * PI);
+                let what = format!("the arc {pose} on the ruling, {gap:e} off, seam at {seam}");
+                let builds = unions(&what, &puck, &rod, &touches);
+                assert!(builds || seam != ON_THE_RULING, "{what}: ∪ escalates");
+                cuts_nothing(&what, &puck, &rod);
             }
         }
+    }
+}
+
+/// **An end beside one touch does not hide the other.** The rod lies near
+/// the puck's side, so its ruling cuts a chord off the top whose arc rises
+/// `1/2`, 1 or 10 times `√ε` over it, and the puck's arc starts beside
+/// that chord's end: outside it, on it, or inside, up to halfway. In band
+/// of the wall the start is on it by the band alone, and the arc's one
+/// meeting with the ruling may be the far one. ∪ in both orders records
+/// every touch the arc holds, or escalates.
+///
+/// Mutant: the one meeting in an end's stretch taken for that end's, red
+/// at a start inside the chord.
+#[test]
+fn a_touch_across_a_short_chord_is_not_the_starts() {
+    for rise in [0.5, 1.0, 10.0].map(|k| k * eps().sqrt()) {
+        let d = 1.0 - rise;
+        let near = d.asin();
+        let half = FRAC_PI_2 - near;
+        for seam in [MIDDLE.seam, ON_THE_RULING] {
+            let rod = rod(Rod { d, seam, ..MIDDLE });
+            for f in [-0.5, -0.1, 0.0, 0.05, 0.2, 0.5, 1.0] {
+                let from = near + f * half;
+                let what = format!("rise {rise:e}, start {f} of the way in, seam at {seam}");
+                let mut touches = vec![rim(PI - near)];
+                if f <= 0.0 {
+                    touches.push(rim(near));
+                }
+                unions(&what, &puck(from, 1.5 * PI), &rod, &touches);
+            }
+        }
+    }
+}
+
+/// **A short arc that leaves the ruling holds one touch and builds**: 10
+/// times `√ε` of the rim, starting or ending on the ruling of a rod of
+/// radius 3, so the crossing reading answers it with the whole arc. The
+/// meetings with the ruling account for it, and every op is right.
+///
+/// Mutant: a stretch that is the whole of an arc refused, red.
+#[test]
+fn a_short_arc_leaving_the_ruling_builds() {
+    let d = 0.99_f64;
+    let (at, sweep) = (d.asin(), 10.0 * eps().sqrt());
+    let rod = rod(Rod {
+        r: 3.0,
+        d,
+        ..MIDDLE
+    });
+    for (pose, from) in [("starts", at), ("ends", at - sweep)] {
+        let what = format!("the short arc {pose} on the ruling");
+        let puck = puck(from, sweep);
+        assert!(
+            unions(&what, &puck, &rod, &[rim(at)]),
+            "{what}: ∪ escalates"
+        );
+        cuts_nothing(&what, &puck, &rod);
     }
 }

@@ -1441,11 +1441,11 @@ failure-output = "immediate-final"
 #    0.26 s  geom-brep extent::tests::a_station_in_a_splines_plane_reads_its_distance_from_the_whole_curve
 #    0.26 s  topo boolean::section_cert::cone_pair_search::an_apex_by_a_tangent_plane_at_infinity_refuses_the_asymptote
 #    0.25 s  topo boolean::section_cert::section_cert_cone_pair_rows::a_tilted_cone_sharing_asymptotic_directions_cuts_unbounded_branches
+#    0.25 s  topo boolean::section_cert::section_cert_cone_pair_rows::a_narrow_cone_through_the_side_cuts_two_loops_round_it
+#    0.25 s  topo boolean::section_cert::section_cert_cone_pair_rows::a_parallel_axis_cone_cuts_one_loop_each_side_round_the_partner
 # A rod on three quarters of a puck, four poses through every op in both
 # orders (a local debug run, alone):
 #    2.3 s   sweep::all a_covered_curve_touching_twice::a_rim_arc_touching_a_rod_at_an_end_and_inside_is_not_dropped
-#    0.25 s  topo boolean::section_cert::section_cert_cone_pair_rows::a_narrow_cone_through_the_side_cuts_two_loops_round_it
-#    0.25 s  topo boolean::section_cert::section_cert_cone_pair_rows::a_parallel_axis_cone_cuts_one_loop_each_side_round_the_partner
 # The run from a pieced locus held to its reference bit for bit: seven
 # carriers at both scalars, the reference a whole cover's fold a piece
 # and a station (a local debug run):

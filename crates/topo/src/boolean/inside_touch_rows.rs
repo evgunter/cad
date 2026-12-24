@@ -14,6 +14,7 @@
 
 use super::{ContactAcc, CurvedEvent, curved_face_arm};
 use crate::boolean::{BooleanError, CoverSide, GluedPairs, Operand, tagged};
+use crate::construction::FaceSurface;
 use crate::rim_wedge::{Locus, Rim};
 use crate::test_support_fixtures::{
     CylFrame, CylKey, cone_cap, cyl_wall_sheet, cyl_wall_sheet_tilted, prism_z, sphere_cap,
@@ -22,8 +23,9 @@ use crate::{Body, EdgeKey, FaceKey};
 use core::f64::consts::{FRAC_PI_4, FRAC_PI_6, PI};
 use geom_brep::curve_face::{
     CrossRefusal, CrossWhy, Crossings, Meeting, MeetingKind, OnSpan, Place, Pose, PoseRefusal,
-    SpanEnd, Undecided,
+    Undecided,
 };
+use geom_brep::curve_pair::SpanEnd;
 use geom_core::{Affine3, Band, Point3, Sign, Tol, Vec3};
 
 fn band() -> Band {
@@ -223,24 +225,19 @@ fn an_end_beside_a_touch_hides_no_other() {
 /// **A touch nothing places refuses, and one off the face is none.** The
 /// same line with no tangent circle kept: the crossing reading sees the
 /// line come within the band of the torus and cannot say where, so the
-/// arm refuses typed. So it does where the circle kept is not on the
-/// torus, whose meetings with the line land nowhere in the face. With the
-/// tangent circle kept, on a patch of the torus that stops short of the
-/// second touch, the line reads by its ends.
+/// arm refuses typed. With the circle kept, on a patch of the torus that
+/// stops short of the second touch, the line reads by its ends.
 ///
-/// Mutants: a stretch nothing accounts for passed over, red; a landing
-/// nothing places taken for one off the face, red.
+/// Mutant: a stretch nothing accounts for passed over, red.
 #[test]
 fn a_touch_nothing_places_refuses_and_one_off_the_face_is_none() {
     let (x, parent, edge) = plate(0.5, (1.6, -3.0));
     let (y, face) = torus((-0.5, 3.6));
-    for locus in [None, Some(about_z(1.3, 0.5))] {
-        let got = arm((&x, parent, edge), (&y, face), Sign::Positive, locus);
-        assert!(
-            matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
-            "the second touch is not placed by {locus:?}: {got:?}"
-        );
-    }
+    let got = arm((&x, parent, edge), (&y, face), Sign::Positive, None);
+    assert!(
+        matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
+        "the second touch is not placed: {got:?}"
+    );
     let (y, face) = torus((-0.5, 1.5));
     let locus = Some(about_z(2.0, 0.5));
     let got = arm((&x, parent, edge), (&y, face), Sign::Positive, locus);
@@ -363,7 +360,7 @@ fn a_circle_touches_a_cone_inside_itself() {
         let x = ball_in_cone(off);
         let of = (&x.ball, x.cap, x.edge);
         let got = arm(of, (&y, face), Sign::Negative, Some(x.locus));
-        let near = |p: Point3<f64>, want, within| (p - want).norm() < within;
+        let near = |p: Point3<f64>, want: Point3<f64>, within| (p - want).norm() < within;
         assert!(
             matches!(
                 got,
@@ -485,6 +482,33 @@ fn a_stretch_off_the_face_is_no_touch() {
     assert!(
         matches!(beyond, Ok(None)),
         "the edge meets the sphere beyond the face: {beyond:?}"
+    );
+}
+
+/// **A touch that its face's boundary does not place refuses.** The same
+/// edge with its tangent circle kept, against a face on the sphere whose
+/// one loop is a lone vertex, which no point is placed against.
+///
+/// Mutant: a landing nothing places taken for one off the face, red.
+#[test]
+fn a_touch_its_face_does_not_place_refuses() {
+    let (x, wall, edge, _) = ellipse_on_the_equator();
+    let mut y = Body::<f64>::new();
+    let along = geom_brep::FaceSense::ALONG;
+    let face = y.mvfs(Point3::new(1.0, 0.0, 0.0), along).unwrap().face;
+    let key = y.add_surface(geom::Surface::Sphere {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    });
+    y.set_face_surface(face, FaceSurface::Shared { key, sense: along })
+        .unwrap();
+    let answer = crossing((&x, edge), (&y, face));
+    let equator = Some(about_z(1.0, 0.0));
+    let of = (&x, wall, edge);
+    let got = inside(of, (&y, face), Sign::Positive, equator, &answer);
+    assert!(
+        matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
+        "{got:?}"
     );
 }
 
