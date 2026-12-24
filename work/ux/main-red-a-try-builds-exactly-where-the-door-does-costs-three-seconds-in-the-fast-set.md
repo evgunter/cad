@@ -5,7 +5,7 @@ title: Main red (cost bar): a_try_builds_exactly_where_the_door_does takes 3.2 s
 status: open
 opened: 2026-12-24
 priority: P1
-cost: S
+cost: E
 ---
 
 ## Finding
