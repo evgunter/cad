@@ -84,7 +84,7 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_every};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
 
@@ -2036,24 +2036,16 @@ pub(super) fn rays_within<T: geom_brep::ScalarLanes>(
     read: DeclarationRead,
     band: Band,
 ) -> Result<(bool, bool), BooleanError> {
-    // Within every sector, an identity: any sector not holding `d`
-    // answers `false`, whatever an earlier sector read ([`climb`],
-    // [`Answering::Any`]); a sector in band is kept by its standing
-    // ([`BooleanError::refusal`]), refusing only where every other holds.
-    let holds = |d| -> Result<bool, BooleanError> {
+    // Any sector not holding `d` answers `false`, whatever an earlier
+    // sector read; one in band refuses only where every other holds.
+    let holds = |d| {
         // any-climb: pin — a_sector_not_holding_the_line_answers_past_one_in_band
-        let outside = climb(Answering::Any, sectors, |s| {
-            Rung::holds(
-                within(s, d, false, read, band).map(|w| !w),
-                (),
-                BooleanError::refusal,
-            )
-        });
-        match outside {
-            Climb::Answered { answer, .. } => answer.map(|()| false),
-            Climb::Passed => Ok(true),
-            Climb::Undecided(e) => Err(e),
-        }
+        climb_every(
+            ApexSectorRead::RayWithin,
+            sectors,
+            |s| within(s, d, false, read, band),
+            BooleanError::refusal,
+        )
     };
     let m = line.line();
     Ok((holds(m)?, holds(-m)?))

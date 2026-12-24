@@ -96,6 +96,10 @@ geom_core::decisions! {
         PoleOnArc,
         /// The side of a loop a pole lies on.
         PoleWinding,
+        /// Where a pole stands to a loop, asked of the loop's arcs and
+        /// winding together: Positive on its left, Negative on its right,
+        /// Zero on it.
+        PoleSide,
         /// A pole's turning about a loop is past a half turn.
         PoleTurning,
         /// An arc is a whole circle.
@@ -5727,7 +5731,27 @@ fn pole_against_arc<T: Decide>(
 /// point, which side of the loop the pole is on, and not a loop's turns
 /// about a periodic direction: [`closure`]'s face-boundary facts have no
 /// sphere analogue to check.
+///
+/// The whole is one question (`SphereFaceRead::PoleSide`,
+/// [`geom_core::k_stats::asked`]): the arcs' circulations are read on the
+/// way to it and go nowhere else, so its record is the side alone.
 fn pole_side<T: Decide>(
+    center: Point3<T>,
+    radius: T,
+    arm: Lever<T>,
+    pole: Vec3<T>,
+    lp: &SphereLoop<T>,
+    band: Band,
+) -> Result<Option<Sign>, PropsError> {
+    let side = geom_core::k_stats::asked_bare(SphereFaceRead::PoleSide, || {
+        read_pole_side(center, radius, arm, pole, lp, band)
+            .map(|side| side.map_or(Sign::Zero, Sign::from))
+    })?;
+    Ok((side != Sign::Zero).then_some(side))
+}
+
+/// [`pole_side`]'s readings: the side, or `None` for a pole on the loop.
+fn read_pole_side<T: Decide>(
     center: Point3<T>,
     radius: T,
     arm: Lever<T>,

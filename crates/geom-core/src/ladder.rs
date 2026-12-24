@@ -49,10 +49,21 @@
 //! does; its disagreement and an abort keep every run live. A differing
 //! ladder's difference supersedes its kept rungs the same way. Every run
 //! is spliced in rung order.
+//!
+//! **A ladder that answers past a kept rung is a question of the reader
+//! door** (ERROR-DESIGN E6): a box keeps a rung that its witness decides,
+//! so the rungs' verdicts part the two records though both answer alike.
+//! [`climb_any`] and [`climb_every`] ask whether any item holds, or every
+//! one, and record that answer alone. A ladder whose caller makes more of
+//! it than that (which side, a count the rungs kept beside it) is read
+//! inside [`crate::k_stats::asked`], under an answer that says it whole.
+//! There the splicing above decides one thing: which escalations the
+//! answer rests on. *Not yet* every such ladder
+//! (`work/attempts/a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node.md`).
 
 use crate::decision::Names;
 use crate::k_stats::{
-    Detached, Magnitude, decide_magnitude_reported, decide_reported, detached, splice,
+    Detached, Magnitude, asked_bare, decide_magnitude_reported, decide_reported, detached, splice,
     splice_superseded,
 };
 use crate::predicate::{Decided, Indeterminate};
@@ -586,10 +597,20 @@ pub fn climb<I, A, E>(
 pub fn climb_evidence<I, A, E>(
     answering: Answering,
     rungs: impl IntoIterator<Item = I>,
+    read: impl FnMut(I) -> Rung<A, E>,
+) -> Result<(usize, A), Evidence<E>> {
+    climb_from(std::panic::Location::caller(), answering, rungs, read)
+}
+
+/// [`climb_evidence`]'s body, for the ladder `caller` climbs: where the
+/// first-refusal mutant asks whether it fires.
+#[cfg_attr(not(any_first_mutant), allow(unused_variables))]
+fn climb_from<I, A, E>(
+    caller: &'static std::panic::Location<'static>,
+    answering: Answering,
+    rungs: impl IntoIterator<Item = I>,
     mut read: impl FnMut(I) -> Rung<A, E>,
 ) -> Result<(usize, A), Evidence<E>> {
-    #[cfg(any_first_mutant)]
-    let caller = std::panic::Location::caller();
     let mut held = Held::default();
     let mut rungs = rungs.into_iter();
     let mut at = 0;
@@ -609,6 +630,65 @@ pub fn climb_evidence<I, A, E>(
         return Ok((at, answer));
     }
     Err(held.splice_all(false))
+}
+
+/// **Whether any of `items` holds**, asked as one question of the reader
+/// door: an item that holds answers yes, past any item kept undecided
+/// ahead of it ([`Answering::Any`]), and all of them read as not holding
+/// answers no. The record holds that answer under `name`
+/// ([`crate::k_stats::asked`]) and no item's reading.
+///
+/// The caller goes on from yes or no alone: what an item's reading wrote
+/// elsewhere, or which item held, is on no record, so it may name a
+/// refusal and decide nothing.
+///
+/// # Errors
+///
+/// No item holds and one was kept: the refusal [`Evidence`] ranks first,
+/// by the `standing` its type states. Or an item whose standing aborts.
+#[cfg_attr(any_first_mutant, track_caller)]
+pub fn climb_any<I, E>(
+    name: impl Names,
+    items: impl IntoIterator<Item = I>,
+    mut holds: impl FnMut(I) -> Result<bool, E>,
+    standing: impl Fn(&E) -> Result<Refusal, Aborts>,
+) -> Result<bool, E> {
+    let caller = std::panic::Location::caller();
+    asked_bare(name, || {
+        let climbed = climb_from(caller, Answering::Any, items, |item| {
+            Rung::holds(holds(item), (), &standing)
+        });
+        match climbed {
+            Ok((_, held)) => held.map(|()| true),
+            Err(kept) => kept.refusal().map_or(Ok(false), Err),
+        }
+    })
+}
+
+/// **Whether every one of `items` holds**: [`climb_any`]'s dual. An item
+/// that does not hold answers no, past any item kept undecided ahead of
+/// it, and all of them holding answers yes.
+///
+/// # Errors
+///
+/// As [`climb_any`]: every item decided holds, and one was kept.
+#[cfg_attr(any_first_mutant, track_caller)]
+pub fn climb_every<I, E>(
+    name: impl Names,
+    items: impl IntoIterator<Item = I>,
+    mut holds: impl FnMut(I) -> Result<bool, E>,
+    standing: impl Fn(&E) -> Result<Refusal, Aborts>,
+) -> Result<bool, E> {
+    let caller = std::panic::Location::caller();
+    asked_bare(name, || {
+        let climbed = climb_from(caller, Answering::Any, items, |item| {
+            Rung::holds(holds(item).map(|held| !held), (), &standing)
+        });
+        match climbed {
+            Ok((_, fails)) => fails.map(|()| false),
+            Err(kept) => kept.refusal().map_or(Ok(true), Err),
+        }
+    })
 }
 
 /// **The next rung, read**: the iterator's step and the reading under one

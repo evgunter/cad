@@ -65,6 +65,7 @@
 //! the public doors take finished operands).
 
 use geom_core::decision::Escalation;
+use geom_core::k_stats::{AttemptEnd, Ended};
 use geom_core::{Band, Bounds, Decide, Margin, MarginDiag, Point3, Sign, Vec3};
 
 use super::{BooleanDecision, Coincide, CrossingDecision, DeclarationRead};
@@ -88,6 +89,9 @@ geom_core::decisions! {
     /// Where the vertices and edges of one solid meet the faces of the
     /// other.
     pub enum ReduceRead {
+        /// A face holds a piece of an edge lying in it, asked of the
+        /// corners the piece leaves and then of its midpoint.
+        PieceHeld,
         /// A vertex is on a face's plane.
         VertexFaceSide,
         /// A germ in a face's plane is inside the corner.
@@ -2079,10 +2083,6 @@ struct InFace {
 /// piece the face holds ends at a vertex no record places on the face, or
 /// at one tied to two vertices bounding it, or where an edge bounding the
 /// face no longer resolves ([`held_at_corners`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the corners' settle, handed to the midpoint read where it does not decide; that read logs its own"
-)]
 fn settle_in_face<T: crate::props::AtRestPolicy>(
     [a, b]: [&Body<T>; 2],
     contacts: &mut ContactAcc,
@@ -2143,11 +2143,8 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
             // witness (the guard compares it with the end, where the
             // refusing read compares it with the face's corner, up to a
             // zero band away): such a piece reads where it leaves a
-            // corner. Run detached, and spliced without its escalations:
-            // a corner read that decides is the outcome, and one that
-            // does not hands the piece to the midpoint read, which logs
-            // its own.
-            let (at_corners, log) = geom_core::k_stats::detached(|| {
+            // corner.
+            let at_corners = || {
                 if plane.is_none() || super::one_vertex_at(mid, p0, band).is_ok() {
                     return Ok(None);
                 }
@@ -2155,31 +2152,26 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
                     return Ok(None);
                 };
                 held_at_corners(y, lie.face, [(c0, p0, p1), (c1, p1, p0)], band)
-            });
-            // This verdict is the answer's only record: a splice that dropped
-            // it would let two runs answer differently unseen.
-            geom_core::k_stats::splice_superseded(log);
+            };
+            let at_midpoint = || -> Result<bool, BooleanError> {
+                let refused = |e| esc(e, lie.x_is.other(), lie.face);
+                let at = match &plane {
+                    Some(plane) => {
+                        // question-mark: not-a-search — every piece is recorded or passed over by its own reading.
+                        contfp_decided(y, lie.face, plane.normal, mid, band)
+                            .map_err(refused)?
+                            .0
+                    }
+                    // question-mark: not-a-search — settle_in_face: each piece the
+                    // face holds is recorded, so none waits on another.
+                    None => curved_midpoint(y, (lie.x_is.other(), lie.face), mid, band)?,
+                };
+                Ok(matches!(at, FaceContainment::In))
+            };
             let held = [w0, w1]
                 .into_iter()
                 .any(|w| contacts.rests_in(lie.x_is, w, lie.face))
-                || match at_corners? {
-                    Some(held) => held,
-                    None => {
-                        let refused = |e| esc(e, lie.x_is.other(), lie.face);
-                        let at = match &plane {
-                            Some(plane) => {
-                                // question-mark: not-a-search — every piece is recorded or passed over by its own reading.
-                                contfp_decided(y, lie.face, plane.normal, mid, band)
-                                    .map_err(refused)?
-                                    .0
-                            }
-                            // question-mark: not-a-search — settle_in_face: each piece the
-                            // face holds is recorded, so none waits on another.
-                            None => curved_midpoint(y, (lie.x_is.other(), lie.face), mid, band)?,
-                        };
-                        matches!(at, FaceContainment::In)
-                    }
-                };
+                || piece_held(at_corners, at_midpoint)?;
             if !held {
                 continue;
             }
@@ -2203,6 +2195,55 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
         }
     }
     Ok(())
+}
+
+/// **Whether a face holds a piece lying in it** ([`settle_in_face`]), one
+/// question of the reader door (`ReduceRead::PieceHeld`): the corners the
+/// piece leaves, then, where they say nothing, its midpoint. A box can
+/// leave a corner undecided that its members read, so the record holds the
+/// answer and not which of the two gave it.
+///
+/// # Errors
+///
+/// A corner's fault, or the midpoint's refusal.
+fn piece_held(
+    at_corners: impl FnOnce() -> Result<Option<bool>, BooleanError>,
+    at_midpoint: impl FnOnce() -> Result<bool, BooleanError>,
+) -> Result<bool, BooleanError> {
+    enum Reading<C, M> {
+        Corners(C),
+        Midpoint(M),
+    }
+    let said = |held| if held { Sign::Positive } else { Sign::Negative };
+    let read = geom_core::k_stats::read_in_turn(
+        ReduceRead::PieceHeld,
+        [Reading::Corners(at_corners), Reading::Midpoint(at_midpoint)],
+        |reading| match reading {
+            Reading::Corners(read) => {
+                let held = geom_core::k_stats::step(
+                    "one corner speaks for the whole piece, whatever the other left undecided",
+                    read,
+                    |read| matches!(read, Ok(Some(_))),
+                )?;
+                Ok::<_, BooleanError>(held.map(said).ok_or(Ended {
+                    ending: AttemptEnd::Unread,
+                    report: None,
+                }))
+            }
+            Reading::Midpoint(read) => Ok(read().map(said).map_err(|refusal| Ended {
+                ending: AttemptEnd::Unread,
+                report: Some(refusal),
+            })),
+        },
+    )?;
+    match read {
+        Ok(sign) => Ok(sign == Sign::Positive),
+        // reader_door: refusal — neither reading answered: the midpoint's refusal is handed on
+        Err(unanswered) => match unanswered.into_attempts().pop() {
+            Some((_, Some(refusal))) => Err(refusal),
+            _ => unreachable!("the midpoint ends with its refusal, and is read last"),
+        },
+    }
 }
 
 /// Where curved face `face` of `y`, operand `y_is`, holds `mid`, the

@@ -119,6 +119,16 @@ use geom_core::scalar_map::MapScalar as _;
 geom_core::decisions! {
     /// How a vertex on the other solid's face is joined to it.
     pub enum VertexGlueRead {
+        /// Which side of a pierced face a paired vertex's link lies on,
+        /// asked of its bounds together: Positive outside it, Negative
+        /// inside, Zero neither.
+        PartnerSide,
+        /// How far that link runs along the face: Zero where a bound does,
+        /// Positive where a face of it does, Negative where a touching
+        /// face lies flush.
+        PartnerAlong,
+        /// That link runs along a curved face.
+        PartnerAlongCurved,
         /// A cap's line has a direction.
         NodeCapLine,
         /// An edge leaves inside the corner.
@@ -424,6 +434,45 @@ pub(super) enum PartnerRead {
     Along(AlongFace),
 }
 
+/// [`PartnerRead`], with the side its bounds read: on the record, so that
+/// a link that changes sides is a turn, and in no caller's hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PartnerSaid {
+    read: PartnerRead,
+    side: Option<SideCode>,
+}
+
+impl geom_core::k_stats::Answer for PartnerSaid {
+    fn says(self) -> geom_core::k_stats::Says {
+        let along = |sign| Some((VertexGlueRead::PartnerAlong.erased(), sign));
+        let sign = match self.side {
+            Some(SideCode::Out) => Sign::Positive,
+            Some(SideCode::In) => Sign::Negative,
+            Some(SideCode::On) | None => Sign::Zero,
+        };
+        let beside = match self.read {
+            PartnerRead::Side { along: false } => [None, None],
+            PartnerRead::Side { along: true } => [along(Sign::Zero), None],
+            PartnerRead::Across => {
+                return geom_core::k_stats::Says {
+                    sign: Sign::Zero,
+                    beside: [None, None],
+                };
+            }
+            PartnerRead::Along(how) => {
+                let curved = (VertexGlueRead::PartnerAlongCurved.erased(), Sign::Positive);
+                match how {
+                    AlongFace::FaceOnFace => [along(Sign::Positive), None],
+                    AlongFace::Flush => [along(Sign::Negative), None],
+                    AlongFace::Curved => [Some(curved), None],
+                    AlongFace::FacesInOnePlane => [Some(curved), along(Sign::Negative)],
+                }
+            }
+        };
+        geom_core::k_stats::Says { sign, beside }
+    }
+}
+
 /// **The side of a pierced face a paired vertex's link lies on**, where
 /// the piercing vertex only touches the face, read by the reading the
 /// touch itself was decided by: the side every bound of `partner`'s
@@ -460,6 +509,24 @@ pub(super) fn partner_side<T: Decide>(
     flush: bool,
     band: Band,
 ) -> Result<PartnerRead, BooleanError> {
+    geom_core::k_stats::asked_bare(VertexGlueRead::PartnerSide, || {
+        read_partner_side(partner, own_at, datum, flush, band)
+    })
+    .map(|said| said.read)
+}
+
+/// [`partner_side`]'s reading.
+fn read_partner_side<T: Decide>(
+    partner: &Partner<T>,
+    own_at: Point3<T>,
+    datum: PierceDatum<T::Value>,
+    flush: bool,
+    band: Band,
+) -> Result<PartnerSaid, BooleanError> {
+    let across = PartnerSaid {
+        read: PartnerRead::Across,
+        side: None,
+    };
     let rd = crate::link::metric::Reading::apart(band, (partner.at - own_at).norm());
     // Two decided bounds on opposite sides answer `Across`, a theorem
     // whatever the other bounds read, so they answer past a bound kept
@@ -474,10 +541,10 @@ pub(super) fn partner_side<T: Decide>(
         Ok(code) => Rung::Answers(Ok(code)),
         Err(e) => Rung::refused(e, BooleanError::refusal, Err),
     };
-    let across = |a: &Result<SideCode, _>, b: &Result<SideCode, _>| matches!((a, b), (Ok(x), Ok(y)) if *x != SideCode::On && *y != SideCode::On && x != y);
+    let differ = |a: &Result<SideCode, _>, b: &Result<SideCode, _>| matches!((a, b), (Ok(x), Ok(y)) if *x != SideCode::On && *y != SideCode::On && x != y);
     // any-climb: pin — a_partners_side_of_a_face_is_read_off_its_bounds
-    let codes: Vec<SideCode> = match climb_differing(bounds, read, across) {
-        Differing::Differ(_) => return Ok(PartnerRead::Across),
+    let codes: Vec<SideCode> = match climb_differing(bounds, read, differ) {
+        Differing::Differ(_) => return Ok(across),
         Differing::Undecided(e) => return Err(e),
         // An abort's answer is its refusal (`Rung::refused`'s `Err`),
         // read through the one `Result` channel the agreement's are.
@@ -498,11 +565,12 @@ pub(super) fn partner_side<T: Decide>(
             (along && flush).then_some(AlongFace::Flush)
         }
     });
-    Ok(match (refused, side) {
+    let read = match (refused, side) {
         (Some(how), _) => PartnerRead::Along(how),
         (None, Some(_)) => PartnerRead::Side { along },
-        (None, None) => PartnerRead::Across,
-    })
+        (None, None) => return Ok(across),
+    };
+    Ok(PartnerSaid { read, side })
 }
 
 /// **One partner of a vertex**: the other operand's vertex at its point,

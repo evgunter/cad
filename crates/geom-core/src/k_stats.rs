@@ -1289,10 +1289,12 @@ impl<R> Unanswered<R> {
 /// [`AttemptEnd::Undecided`], ONE escalation is recorded, the question's:
 /// named `name`, on the margin of the first such ending in the
 /// question's own order, terminal (no subdivision decides it) only
-/// where every undecided ending was terminal and no attempt declared
-/// [`AttemptEnd::Unsettled`], whatever its frame held: an attempt that
-/// says it did not settle is one a narrower box may settle, though the
-/// reading its frame caught was terminal. The set of endings is the run's, not the
+/// where every undecided ending was terminal, as was every reading an
+/// attempt left undecided on its frame (a ladder's kept rungs, any of
+/// which could have answered), and no attempt declared
+/// [`AttemptEnd::Unsettled`]: an attempt that says it did not settle is
+/// one a narrower box may settle, though the reading its frame caught was
+/// terminal. The set of endings is the run's, not the
 /// order's, so the escalation is a function of what the run's scalar
 /// reads. Otherwise nothing is recorded ([`Unanswered::Unrecorded`]).
 ///
@@ -1437,6 +1439,14 @@ impl Answer for Sign {
     }
 }
 
+/// A yes or a no: `Positive` yes, `Negative` no.
+impl Answer for bool {
+    fn says(self) -> Says {
+        let sign = if self { Sign::Positive } else { Sign::Negative };
+        sign.says()
+    }
+}
+
 /// **A value, and not a choice**: what a reader may hand back beside its
 /// answer off the record, as any computed value is. A decision its caller
 /// takes on it is classified and recorded where it is taken.
@@ -1540,6 +1550,14 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
             }
         };
         let undecided = recorded.escalations.first().map(|e| e.source);
+        // What the attempt left undecided beside its ending: a reading a
+        // split may decide could have answered.
+        let held = recorded.escalations.iter().fold((true, true), |held, e| {
+            (
+                held.0 && e.source.terminal_sliver,
+                held.1 && e.source.in_band(),
+            )
+        });
         let (ending, report) = match read {
             Err(Ended { ending, report }) => (ending, report),
             Ok(read) => {
@@ -1575,8 +1593,8 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
             (AttemptEnd::Unsettled, _) => (false, false),
             (AttemptEnd::Unread, None) => (true, true),
         };
-        terminal &= last;
-        in_band &= inside;
+        terminal &= last && held.0;
+        in_band &= inside && held.1;
         // A claim of `Unread` or `Unsettled` does not hide a reading
         // its frame caught: the attempt ended undecided on the first.
         let ending = match (ending, undecided) {
@@ -1635,6 +1653,45 @@ pub fn ask<A: Answer, V: Value, E>(
         unreachable!("the question's one attempt ended")
     };
     Err(Refused { refusal, escalated })
+}
+
+/// **[`ask`] for a question that reads its refusal off its own readings**:
+/// a ladder answering past a kept rung ([`crate::ladder`]), or runs held
+/// by hand and superseded as they are read past. The record holds the
+/// answer under `name`, and nothing of the route.
+///
+/// **The answer is what `readings` makes of everything it read**, whatever
+/// it wrote beside its ladder, so [`Answer::says`] tells apart any two
+/// outcomes the caller goes on from differently: once the route is
+/// dropped, the answer has no other trace.
+///
+/// Refused, the record holds one escalation, on the first reading left
+/// undecided (a kept rung's, superseded only by an answer). Where none was
+/// (a limit, an enclosure with no margin) it holds nothing under `name`.
+/// That is a record no answer leaves, so a run that refuses here never
+/// reads as one that answered, even where its caller goes on from the
+/// refusal.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn asked<A: Answer, V: Value, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Answered<A, V>, E>,
+) -> Result<Answered<A, V>, E> {
+    ask(name, readings, |_| AttemptEnd::Unread).map_err(|refused| refused.refusal)
+}
+
+/// [`asked`] for an answer that carries no value.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn asked_bare<A: Answer, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<A, E>,
+) -> Result<A, E> {
+    asked(name, || readings().map(Answered::<A, ()>::bare)).map(|answered| answered.answer)
 }
 
 /// Why a question of [`ask`] was not answered.

@@ -211,6 +211,8 @@ gates! {
     PathSeamArrivalSide => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival carries straight on or doubles back into a cusp";
     /// The sine of the seam arrival's turn, levered by its arm.
     PathSeamArrivalTurn => Lever(SEAM_ARRIVAL_LEVER), "whether the seam arrival turns";
+    /// Whether a point lies inside a loop: the question the containment rays are tried in turn for ([`geom_core::k_stats::read_in_turn`]), inside `Negative`; it has no margin of its own, and an escalation under it carries the first undecided ray's.
+    PointInLoop => Lever(COINCIDENCE_RECOURSE), "whether a point lies inside a loop";
     /// How far along a containment ray a crossing falls.
     RayAdvance => Sized(COINCIDENCE_RECOURSE), "whether a crossing lies ahead on a containment ray";
     /// Which side of a containment ray a point falls on.

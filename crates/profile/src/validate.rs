@@ -185,7 +185,7 @@
 use core::fmt;
 
 use crate::gate::{Escalation, Gate};
-use geom_core::k_stats::{decide, prove};
+use geom_core::k_stats::{AttemptEnd, Ended, decide, prove, read_in_turn};
 use geom_core::{
     Arc2, ArcSweep, Band, BandError, COINCIDENCE_RECOURSE, Decide, Indeterminate,
     KERNEL_DEFECT_ENDING, Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
@@ -2595,7 +2595,8 @@ fn judge_joints<T: Decide>(
 /// chosen whose own carrier question can turn over a box while the
 /// containment does not. Either undecided escalates, as a touch the
 /// simplicity pass let through would. Every other loop is read by ray
-/// parity, retrying grazing rays deterministically (module docs).
+/// parity, retrying grazing rays deterministically (module docs), and the
+/// record holds that side alone (**`Gate::PointInLoop`**).
 fn point_in_loop<T: Decide>(
     p: Point2<T>,
     segs: &[Seg<T>],
@@ -2611,21 +2612,36 @@ fn point_in_loop<T: Decide>(
             Sign::Zero => {}
         }
     }
-    'ray: for (c, s) in RAYS {
+    // One question, its rays the attempts: which ray answers is on no
+    // record, since a box sets a ray aside that its members read. A ray
+    // answers from readings definite at every member, and every such ray
+    // reads the one side.
+    let read = read_in_turn(Gate::PointInLoop, RAYS, |(c, s)| {
         let dir = Vec2::new(T::lit(c), T::lit(s));
-        let mut crossings = 0usize;
-        for seg in segs {
-            match seg::ray_crossings(p, dir, seg, band) {
-                Ok(count) => crossings += count,
-                Err(seg::Graze) => continue 'ray,
-            }
-        }
-        return Ok(crossings % 2 == 1);
+        let crossings: Result<usize, seg::Graze> = segs
+            .iter()
+            .map(|seg| seg::ray_crossings(p, dir, seg, band))
+            .sum();
+        Ok::<_, core::convert::Infallible>(match crossings {
+            Ok(crossings) if crossings % 2 == 1 => Ok(Sign::Negative),
+            Ok(_) => Ok(Sign::Positive),
+            // An undecided reading is on the attempt's frame, which the
+            // door reads the ending off; a decided graze says nothing at
+            // any member.
+            Err(seg::Graze) => Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: (),
+            }),
+        })
+    });
+    match read {
+        Ok(Ok(side)) => Ok(side == Sign::Negative),
+        Ok(Err(_)) => Err(ProfileError::RayCastingExhausted {
+            loop_index,
+            against_loop,
+        }),
+        Err(never) => match never {},
     }
-    Err(ProfileError::RayCastingExhausted {
-        loop_index,
-        against_loop,
-    })
 }
 
 /// The circle a loop of arcs lies on, where every arc and the next

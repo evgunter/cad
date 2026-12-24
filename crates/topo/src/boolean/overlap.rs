@@ -41,7 +41,7 @@ use std::sync::Arc;
 use geom_brep::curve_face::BoundaryRefusal;
 use geom_brep::curve_pair::MeetKind;
 use geom_brep::curve_pair::Span;
-use geom_core::ladder::{Answering, Climb, Evidence, Rung, climb};
+use geom_core::ladder::{Evidence, climb_any};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use super::BooleanError;
@@ -59,6 +59,8 @@ geom_core::decisions! {
         Senses,
         /// Which of two cuts along an edge comes first.
         CutOrder,
+        /// Some corner of the other face meets a piece of an edge.
+        CornerMeets,
     }
 }
 
@@ -647,23 +649,21 @@ fn piece_witness<T: geom_brep::ScalarLanes>(
 }
 
 /// **Whether any of `corners` meets the piece** ([`piece_witness`]'s
-/// ladder, each corner read by `meets`): a ladder over them ([`climb`],
-/// [`Answering::Any`]: every corner meeting the piece says the same "a
-/// witness"), so a corner read in band refuses only where no later one
+/// ladder, each corner read by `meets`; [`climb_any`]): every corner
+/// meeting the piece says the same "a witness", so a corner read in band refuses only where no later one
 /// meets it, each refusal kept by its standing
 /// ([`OverlapRefusal::refusal`]).
 fn any_corner_meets<C>(
     corners: impl IntoIterator<Item = C>,
-    mut meets: impl FnMut(C) -> Result<bool, OverlapRefusal>,
+    meets: impl FnMut(C) -> Result<bool, OverlapRefusal>,
 ) -> Result<bool, OverlapRefusal> {
     // any-climb: pin — a_corner_that_meets_answers_past_one_in_band
-    match climb(Answering::Any, corners, |c| {
-        Rung::holds(meets(c), true, OverlapRefusal::refusal)
-    }) {
-        Climb::Answered { answer, .. } => answer,
-        Climb::Passed => Ok(false),
-        Climb::Undecided(r) => Err(r),
-    }
+    climb_any(
+        OverlapRead::CornerMeets,
+        corners,
+        meets,
+        OverlapRefusal::refusal,
+    )
 }
 
 /// Keeps a piece's refusal `r` in `kept` by its standing

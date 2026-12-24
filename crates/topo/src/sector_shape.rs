@@ -30,6 +30,8 @@ geom_core::decisions! {
         Tilt,
         /// That tilt's two readings disagree.
         TiltStraddle,
+        /// A ray lies within every one of the corners it is read against.
+        RayWithin,
         /// A ruling is off the corner's bounds.
         ///
         /// How far a ruling of a cone's apex stands from a bound of

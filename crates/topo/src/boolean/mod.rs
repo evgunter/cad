@@ -602,7 +602,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use geom_brep::MeetRead as R;
         return Some(match read {
             R::Same | R::Stretch => "how two edges' carriers meet",
-            R::Window | R::WindowContact | R::OverGap | R::Order => return None,
+            R::Ringed | R::Window | R::WindowContact | R::OverGap | R::Order => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -652,6 +652,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::CutOrder => "where along an edge its meetings with a face's boundary lie",
             R::Senses => "whether two faces on one carrier face one way",
+            R::CornerMeets => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -660,7 +661,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             // The coincidences these names decide.
             R::VertexFaceSide => Coincide::VertexOnFace.subject(),
             R::SheetsPart => Coincide::Sectors.subject(),
-            R::InPlaneCornerSide
+            R::PieceHeld
+            | R::InPlaneCornerSide
             | R::SheetsPartStraddle
             | R::SplineSheetOffCarrier
             | R::JunctionWhich
@@ -707,7 +709,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::HeldCarrierDatum => {
                 "whether a face lies on the carrier of a face its pierce point's vertex bounds"
             }
-            R::NodeCapLine
+            R::PartnerSide
+            | R::PartnerAlong
+            | R::PartnerAlongCurved
+            | R::NodeCapLine
             | R::NodeEdgeSector
             | R::NodeRimWedge
             | R::GermLine
@@ -764,6 +769,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Within => Coincide::Sectors.subject(),
             R::Tilt
             | R::TiltStraddle
+            | R::RayWithin
             | R::Window
             | R::WindowStraddle
             | R::PartnerTilt
