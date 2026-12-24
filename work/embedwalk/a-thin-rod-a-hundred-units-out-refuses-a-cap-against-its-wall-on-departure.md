@@ -2,10 +2,11 @@
 id: a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure
 kind: issue
 title: A rod of radius 1e-6 a hundred units out refuses a cap against its wall on Departure at the default ε, whole or as a 100° or 170° sector
-status: open
+status: closed
 opened: 2026-12-10
 priority: P2
 refs: [a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9]
+closed: 2026-12-24
 ---
 
 
@@ -48,3 +49,12 @@ Pinned, so a move is seen, by
 ## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
 
 Evidence only; the status is EMBEDWALK's. With the walk's depth floor read per cell on area (`clearance::at_floor`), `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`'s 100° rod of radius `1e-6` a hundred units out no longer refuses its cap against its wall on `Departure`. It spends the pair budget on that cap and wall, at both scalars: 65,527 splits at the default ε (hosted probes 48719401928 and 48724574109) and at `1e-12` (48719039110). PR 8930 re-pins the leg so.
+
+## Closed (2026-12-24): the sector holds on main
+
+The 100° rod of radius `1e-6` a hundred units out is `Embedded` in 7 splits at
+both scalars, at the default ε and at 1.37e-12, on main as of `2ee18d582d` with
+`embedgate/side-names-its-graph`'s change switched off. On main of an hour
+before (`ef83cf0105`) it still spent the pair budget. Which merge between them
+did it was not found. The pin now asks for `Embedded`. The whole rod and the
+170° sector of the table above were not asked again.

@@ -13195,14 +13195,6 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// the walls are parted along one seam by its graph (`topo::injective`'s
 /// `one_side_edge`): red there, `Budget(Pairs)` between the two walls at
 /// `1e-4` and under, where a cell holding both seams is offered no graph.
-/// The 100° rod of radius `1e-6` a hundred units out refuses a cap against
-/// a wall, pinned here so a move is seen: it spends the
-/// pair budget there at both scalars, the cap's and the wall's cells
-/// each going to their own depth floor (`topo::clearance`'s
-/// `at_floor`; measured at the default ε and `1e-12`). Under the
-/// per-pair floor it refused that pair on `Departure`, as the whole rod
-/// of that radius there does
-/// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`).
 #[test]
 fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
     use topo::clearance::Embedding;
@@ -13234,21 +13226,8 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     "[sector rod] {degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                     report.verdict, report.receipt
                 );
-                let far = pose == "a hundred units out" && r <= 1e-6;
-                let read = match report.verdict {
-                    Embedding::Embedded => !far,
-                    Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::Pairs { .. },
-                        a,
-                        b,
-                    }) => {
-                        let kinds = [a, b].map(|f| surface(&body, f));
-                        far && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
-                            && kinds.iter().any(|s| matches!(s, Surface::Cylinder { .. }))
-                    }
-                    _ => false,
-                };
-                if !read || (!posed && !far && report.receipt.splits >= 100) {
+                let read = matches!(report.verdict, Embedding::Embedded);
+                if !read || (!posed && report.receipt.splits >= 100) {
                     wrong.push(format!(
                         "{degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                         report.verdict, report.receipt
@@ -13316,12 +13295,15 @@ fn thin_rod_at<T: Scalar>(r: f64) -> topo::AtRestBody<T> {
 /// major circle into every component; the walk slices the tube along its
 /// length (65,533 splits). Each cell's cover read along its carrier's
 /// axis (`clearance`'s `support_separation`) parts them at the first
-/// halvings. Below ε `1e-9` a tube a thousand ε round, turned, need not
-/// finish: at `1e-12` the torus's volume does not decide its
-/// orientation, and that alone is stood down by name. There the
-/// turned rod refuses, pinned so a move is seen: at both scalars on a
-/// departure between a cap and its wall
-/// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`).
+/// halvings. Red for the rod at `Interval` below ε `1e-9` where a cell
+/// holding both seams is offered no graph along one of them
+/// (`injective`'s `one_side_edge`).
+///
+/// **Below ε `1e-9` the torus refuses `Budget(Pairs)`**, or does not finish
+/// (its volume does not decide its orientation, stood down by name): its cost
+/// grows as the tube thins, and a tube a thousand ε round there is past the
+/// budget. Pinned so a move is seen
+/// (`work/embedwalk/a-turned-thin-torus-in-an-upper-and-a-lower-half-runs-out-of-pairs-below-a-tenth-of-a-micrometre.md`).
 #[test]
 fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     fn row<T: Scalar + geom_core::Certifies>(scalar: &str, wrong: &mut Vec<String>) {
@@ -13357,11 +13339,11 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
                 "[thintube-turned] {what} of radius {thin:e}, turned, at {scalar}: {:?} {:?}",
                 report.verdict, report.receipt
             );
-            let refuses = what == "the rod" && tol().eps() < 1e-9;
+            let refuses = what == "the torus" && tol().eps() < 1e-9;
             let read = match report.verdict {
                 topo::clearance::Embedding::Embedded => !refuses,
-                topo::clearance::Embedding::Refused(EngineRefusal::Uncertified {
-                    arm: topo::clearance::CertificateArm::Departure,
+                topo::clearance::Embedding::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Pairs { .. },
                     ..
                 }) => refuses,
                 _ => false,
