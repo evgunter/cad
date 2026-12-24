@@ -13,6 +13,7 @@ workspace = true
 wasmi = { workspace = true }
 
 [dev-dependencies]
+dev-externals = { path = "../dev-externals" }
 sha2 = { workspace = true }
 test-utils = { path = "../test-utils" }
 # Readers written out in the tests, to break the call in each way.

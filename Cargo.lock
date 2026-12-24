@@ -680,6 +680,7 @@ dependencies = [
  "getrandom 0.3.4",
  "getrandom 0.4.3",
  "libc",
+ "memchr",
  "num-integer",
  "num-traits",
  "ppv-lite86",
@@ -3971,6 +3972,7 @@ dependencies = [
 name = "text-outlines"
 version = "0.0.0"
 dependencies = [
+ "dev-externals",
  "sha2",
  "test-utils",
  "wasmi",

@@ -3,7 +3,7 @@
 use sha2::{Digest, Sha256};
 use test_utils::fuzz;
 
-use crate::readers::{self, Reader, reader};
+use crate::readers::{self, Reader, hash};
 use crate::run::{self, CAPS, Caps};
 use crate::{Cap, Line, Refusal, Segment, answer, newest, outlines, published};
 
@@ -19,9 +19,11 @@ const ARABIC: &[u8] = include_bytes!("../tests/fonts/NotoNaskhArabic-Regular.ttf
 const DEVANAGARI: &[u8] = include_bytes!("../tests/fonts/NotoSansDevanagari-Regular.ttf");
 
 /// The same reader over harfrust 0.12.0 and skrifa 0.44.0.
-static OLDER: Reader = reader!(
-    "../tests/readers/",
-    "82b7d811a21b16ce78e2d6dd26fce407bb2ed7846699c3c606f7a08594a36a94"
+static OLDER: Reader = Reader::new(
+    hash("82b7d811a21b16ce78e2d6dd26fce407bb2ed7846699c3c606f7a08594a36a94"),
+    include_bytes!(
+        "../tests/readers/82b7d811a21b16ce78e2d6dd26fce407bb2ed7846699c3c606f7a08594a36a94.wasm"
+    ),
 );
 
 fn read(font: &[u8], text: &str) -> Result<Line, Refusal> {
@@ -152,13 +154,13 @@ fn a_letter_that_would_leave_nothing_refuses() {
     assert!(matches!(refusal, Refusal::NoOutline { glyph: _, from } if from == (0..1)));
 }
 
-/// What every line has to be, whatever font it came from.
-fn is_whole(line: &Line, text: &str) {
+/// Every letter of `text`, which has no space in it, is there and is drawn.
+fn is_whole(line: &Line, text: &str) -> bool {
     let mut covered = vec![false; text.len()];
     for glyph in &line.glyphs {
-        covered[glyph.from.clone()].fill(true);
+        covered[glyph.from.clone()].fill(!glyph.contours.is_empty());
     }
-    assert!(covered.iter().all(|&letter| letter), "{line:?}");
+    covered.iter().all(|&letter| letter)
 }
 
 #[test]
@@ -178,7 +180,7 @@ fn a_damaged_font_never_panics_and_never_drops_a_letter() {
         }
         match read(&font, text) {
             Ok(line) => {
-                is_whole(&line, text);
+                assert!(is_whole(&line, text), "{line:?}; {}", fuzz::replay());
                 lines += 1;
             }
             Err(Refusal::Broken { what }) => panic!("{what}; {}", fuzz::replay()),

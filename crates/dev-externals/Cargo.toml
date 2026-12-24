@@ -40,6 +40,7 @@ bitflags = { version = "2", default-features = false, features = ["std"] }
 either = { version = "1", default-features = false, features = ["std", "use_std"] }
 getrandom = { workspace = true, features = ["std"] }
 libc = { version = "0.2", features = ["default"] }
+memchr = { version = "2", features = ["default"] }
 num-integer = { version = "0.1.46", features = ["default"] }
 num-traits = { version = "0.2.19", features = ["default", "libm"] }
 # `proptest`'s, which only test targets link, so the check does not hold them:

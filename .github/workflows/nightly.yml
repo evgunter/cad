@@ -1190,6 +1190,13 @@ jobs:
       - name: freecad import check (validity, counts, volume)
         run: REQUIRE_FREECAD=1 FREECADCMD="$HOME/freecad-appimage/squashfs-root/usr/bin/freecadcmd" scripts/check_step.sh
 
+  font-readers:
+    name: font readers
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    uses: ./.github/workflows/font-readers.yml
+    permissions:
+      contents: read
   interval:
     name: interval
     needs: gate
@@ -1348,7 +1355,7 @@ jobs:
     runs-on: ubuntu-latest
     # Every test row, so the tag is written once each has finished; ci-latency
     # is the per-PR gate's latency alarm, not a row of the nightly's own.
-    needs: [gate, watertight, viewer-toolkit, rebuild-latency, criterion, rustdoc-roots, gate-selftests, any-first-mutant, full-suite-build, topo-scalpel, full-suite, full-suite-coverage, all-features, k-lint, python, topo-release, step-import, interval, renders]
+    needs: [gate, watertight, viewer-toolkit, rebuild-latency, criterion, rustdoc-roots, gate-selftests, any-first-mutant, full-suite-build, topo-scalpel, full-suite, full-suite-coverage, all-features, k-lint, python, topo-release, step-import, font-readers, interval, renders]
     if: ${{ !cancelled() && needs.gate.outputs.run == 'true' && inputs.ref == '' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: write

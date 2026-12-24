@@ -47,22 +47,12 @@ impl Reader {
     }
 }
 
-/// A reader from its hash, which is the name of its file.
-macro_rules! reader {
-    ($directory:literal, $hash:literal) => {
-        $crate::readers::Reader::new(
-            $crate::readers::hash($hash),
-            include_bytes!(concat!($directory, $hash, ".wasm")),
-        )
-    };
-}
-#[cfg(test)]
-pub(crate) use reader;
-
 /// harfrust 0.16.2 and skrifa 0.50.0 (`font-readers/harfrust-0.16.2`).
-static PUBLISHED: [Reader; 1] = [reader!(
-    "../readers/",
-    "117c95e6e875b69731a9d1b44a66d901c219abe001a6d23aec88472f02132ae2"
+static PUBLISHED: [Reader; 1] = [Reader::new(
+    hash("117c95e6e875b69731a9d1b44a66d901c219abe001a6d23aec88472f02132ae2"),
+    include_bytes!(
+        "../readers/117c95e6e875b69731a9d1b44a66d901c219abe001a6d23aec88472f02132ae2.wasm"
+    ),
 )];
 
 /// The reader that new text is written with.

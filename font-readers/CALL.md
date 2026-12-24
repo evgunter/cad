@@ -96,7 +96,8 @@ to right, for right-to-left text too:
   right-to-left text they descend. Together they cover the text, unless
   it holds only characters that may be ignored, which can give no glyph.
 - **A contour is closed**, and its last segment ends where it starts:
-  where the font leaves the closing line unsaid, the reader says it.
+  where the font leaves the closing line unsaid, the reader says it. It
+  has at least one segment, so a lone point in a font is no contour.
   Points are measured from the glyph's origin. What is inside is where
   the winding number of the glyph's contours together is not 0.
 - **A segment is a Bézier curve** of its degree, as the font states it.
@@ -114,7 +115,7 @@ to right, for right-to-left text too:
 | 4 | the file is a collection of fonts, and not one | |
 | 5 | the font does not have a character | `character: u32`, `at: u32` |
 | 6 | the font has a glyph for these letters, and no outline that can be read | `glyph: u32`, `start: u32`, `end: u32` |
-| 7 | letters that should show would leave nothing | `start: u32`, `end: u32` |
+| 7 | the font draws nothing for letters that should show | `start: u32`, `end: u32` |
 | 8 | a glyph has a number that is no whole count of 2^-`k` units, or is too large | `glyph: u32`, `start: u32`, `end: u32` |
 | 9 | the text holds a line break | `at: u32` |
 | 10 | the text runs both ways | `at: u32`, where the way first changes |
@@ -127,7 +128,8 @@ else the same request always gives the same one.
 Code 7 is what keeps a damaged font, or one whose letters are pictures,
 from dropping a letter without a word. White space, and the characters
 that Unicode says may be ignored (a joiner, a variation selector), may
-leave nothing.
+leave nothing. So may a letter whose neighbour is drawn across its place,
+as a font for programs draws `->`.
 
 ## Growth
 

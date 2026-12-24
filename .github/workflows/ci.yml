@@ -83,6 +83,7 @@ jobs:
       run_mesh_budget: ${{ steps.paths.outputs.mesh_budget }}
       run_demos: ${{ steps.paths.outputs.demos }}
       run_tools: ${{ steps.paths.outputs.tools }}
+      run_font_readers: ${{ steps.paths.outputs.font_readers }}
       run_sym_instrument: ${{ steps.paths.outputs.sym_instrument }}
       run_filter_selftest: ${{ steps.paths.outputs.filter_selftest }}
       eps_extra: ${{ steps.paths.outputs.eps_extra }}
@@ -225,6 +226,9 @@ jobs:
             # k-lint's predicate roster reads its MINT_SOURCES as text, so an
             # edit there is the roster's own subject too.
             flag tools "touched '^(tools/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
+            # Nothing else in the tree can move a font reader's bytes or its
+            # answers, so TIER=all does not run this row.
+            if [ "$DRAFT" != true ] && touched '^(font-readers|crates/text-outlines)/|^\.github/workflows/font-readers\.yml$'; then echo "font_readers=true"; else echo "font_readers=false"; fi
             # THE EXTRA EPS ROWS: scripts/ci-filter.py's EPS_EXTRA (whole
             # crates, and the rows of the test files this diff changes).
             # Every row runs at every eps nightly.
@@ -1093,6 +1097,15 @@ jobs:
             (cd "tools/$t" && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
           done
 
+  font-readers:
+    name: font readers
+    needs: filter
+    if: needs.filter.outputs.run_font_readers == 'true'
+    uses: ./.github/workflows/font-readers.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ needs.filter.outputs.sha }}
   interval:
     name: interval
     needs: filter
@@ -1212,7 +1225,7 @@ jobs:
   gate-ok:
     name: gate ok
     if: always() && !cancelled() && github.event_name != 'push' && github.event.action != 'closed'
-    needs: [filter, lint, test, slow, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, demos-walk, tools, interval]
+    needs: [filter, lint, test, slow, viewer, python, topo-release, sym-instrument, mesh-budget, step-import, demos, demos-walk, tools, font-readers, interval]
     runs-on: ubuntu-latest
     steps:
       - name: every job that ran is green

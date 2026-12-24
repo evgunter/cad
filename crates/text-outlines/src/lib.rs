@@ -16,6 +16,9 @@
 //! # Ok::<(), text_outlines::Refusal>(())
 //! ```
 
+// Every library root carries it (scripts/gates/conic-centre-reads.sh).
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
 mod answer;
 mod readers;
 mod refusal;
