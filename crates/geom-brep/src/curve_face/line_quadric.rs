@@ -219,7 +219,7 @@ pub(super) fn line_method<T: Decide>(
                     walked.windows.push((
                         (t - slack, t + slack),
                         MeetFault::Unsettled(Unsettled::Meter {
-                            row: LineQuadricRead::ConeRootSlack.key(),
+                            row: LineQuadricRead::ConeRootSlack.erased(),
                         }),
                         None,
                     ));
@@ -438,10 +438,12 @@ impl<T: Decide> Moved<T> {
     ///
     /// Per scalar:
     ///
-    /// - `f64`, `Dual<T>`: the first reading alone, the moved offset's
-    ///   own bits; the clamped form is never built.
+    /// - `f64`: the first reading alone, the moved offset's own bits; the
+    ///   clamped form is never built.
     /// - `Interval`: the intersection, no wider than either reading and
     ///   independent of their order.
+    /// - `Dual<T>`: `T`'s meet on the value channel, with the first
+    ///   reading's tangent.
     /// - `Sym<T>`: the value channel is `T`'s meet, the node the first
     ///   reading's, so at `Sym<f64>` the recorded form is the moved
     ///   offset's and at `Sym<Interval>` the value is the intersection.
@@ -1073,7 +1075,7 @@ fn cone_roots<T: Decide>(
         Ok(read.map(|(t, slack, _)| (t, slack)))
     } else {
         Err(Unsettled::Meter {
-            row: LineQuadricRead::ConeRootSlack.key(),
+            row: LineQuadricRead::ConeRootSlack.erased(),
         })
     }
 }
@@ -1755,7 +1757,7 @@ mod line_cone_rows {
                 got,
                 Ok(Err(Unsettled::Meter {
                     row
-                })) if row == LineQuadricRead::ConeRootSlack.key()),
+                })) if row == LineQuadricRead::ConeRootSlack.erased()),
             "the meter refuses, got {got:?}"
         );
     }

@@ -7,21 +7,20 @@ Opened 2026-10-10 by CARVE's third priority-seam cut
 
 ## The slate
 
-**21.5 budget points** of dispatchable work against a ceiling of 30.
+**22 budget points** in the rows below. Only P0 and P1 rows count
+against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost | title |
 |---|---|---|---|
+| P0 | `open-rim-end-corner-of-a-partial-revolve-does-not-classify` | M | a partial revolve's open neck-flare rim ends in a corner `corner_at` reads as Indeterminate |
 | P3 | `a-walked-chain-closes-at-a-corner-without-a-junction` | M | walk_chains closes a chain at a corner vertex without recording a junction there |
-| P3 | `corner-valence-reads-a-self-closed-edge-once` | M | corner_at, cap_incidence and the corner admission count a self-closed edge once at its vertex |
-| P3 | `loft-doors-take-a-non-finite-placement` | M | the loft doors take a non-finite placement: an infinite z refuses ReversedStacking and a NaN escalates |
-| P3 | `loft-geometry-refuses-a-bad-parameter-vector-as-a-count-mismatch` | E | loft_geometry refuses a NaN, descending or unclamped parameter vector as a count mismatch |
 | P3 | `material-jet-readings-take-plus-minus-order` | M | tier 3, rim_wedge and contact_verify read the tangent jet in (plus, minus) order, a third order beside the certificate's key order |
 | P3 | `skin-union-mints-a-hairline-span-from-knots-an-ulp-apart` | M | make_compatible's knot union keeps two section knots an ulp apart as two knots |
-| P3 | `cap-plane-refusals-end-as-typed-kernel-defects` | E | CapPlaneError's Orientation and EdgeOn, and LoftError's SeamStructure and SectionStructure, name the kernel alone for states a validated input never reaches |
-| P3 | `corner-config-indeterminate-has-no-real-body-witness` | E | `CornerConfig::Indeterminate` has no real-body witness once a plane–plane end reads its end face first |
-| P3 | `open-rim-end-corner-of-a-partial-revolve-does-not-classify` | M | a partial revolve's open neck-flare rim ends in a corner `corner_at` reads as Indeterminate |
+| P3 | `cap-plane-refusals-end-as-typed-kernel-defects` | E | A loft refuses states its own validation rules out: LoftError's SeamStructure and SectionStructure, and section_slab's pole counts |
 | P3 | `blend-an-edge-in-another-shell-moves-predicate-4-at-a-cavity-corner` | M | one island edge added to a sealed cavity's request makes predicate 4 refuse `ChainNotG1` at a cavity corner |
-| P3 | `skinned-wall-weights-drift-an-ulp-along-the-stacking` | E | a skinned wall's weights differ by an ulp along the stacking |
+| P4 | `corner-valence-reads-a-self-closed-edge-once` | M | corner_at, cap_incidence and the corner admission count a self-closed edge once at its vertex |
+| P4 | `loft-doors-take-a-non-finite-placement` | E | loft_geometry and loft_parameters take a non-finite placement unchecked |
+| P4 | `corner-config-indeterminate-has-no-real-body-witness` | E | `CornerConfig::Indeterminate` has no real-body witness once a plane–plane end reads its end face first |
 | P4 | `certify-residual-predicates-still-name-a-slot` | E | certify's residual predicate names still name a slot of the surface pair |
 
 ## Order
@@ -42,9 +41,7 @@ The rows pair up:
   `corner_at`'s lossy fold of a neighbour's refusal into
   `Indeterminate`. The walk unit's taker reads all five.
 - **The loft doors' input checks.**
-  `loft-doors-take-a-non-finite-placement` and
-  `loft-geometry-refuses-a-bad-parameter-vector-as-a-count-mismatch`.
-  One unit.
+  `loft-doors-take-a-non-finite-placement`, a unit of its own.
 - **The kernel-defect endings.** `cap-plane-refusals-end-as-typed-kernel-defects`
   is a child of ENCL's census of typed kernel-defect endings, and is
   repaired in the shape that census gives.

@@ -341,7 +341,7 @@ fn a_plane_touching_a_counterbores_floor_rim_splits_at_tier_three_prime() {
                                 },
                             ) => {
                                 // A point margin escalates only inside its band.
-                                diag.predicate == Some(geom_brep::EntersRead::Enters.key())
+                                diag.predicate == Some(geom_brep::EntersRead::Enters.erased())
                                     && diag.margin.kind() == geom_core::MarginKind::Value
                                     && diag.margin.rejected_sign().is_none()
                             }

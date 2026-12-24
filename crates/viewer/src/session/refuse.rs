@@ -111,7 +111,7 @@ pub fn admits_read(doc: &Doc<ProfileProgram>, read: &Operand, wanted: NodeKindWa
         Operand::Name(name) => doc.var_named(name.as_str()),
         // A pick reads one piece of a copy, and a source one body.
         Operand::Pick { .. } | Operand::Source(_) => return wanted == NodeKindWanted::Body,
-        Operand::Select { .. } | Operand::Pose(_) => return false,
+        Operand::Select { .. } | Operand::Pose(_) | Operand::Pose2(_) => return false,
     };
     match wanted {
         NodeKindWanted::Body => holds_body(doc, var),
@@ -758,6 +758,9 @@ pub enum Refusal {
         space: Box<SpokenSpace>,
         /// How many of its constraints read that space.
         reading: usize,
+        /// What the button that removes them all reads, in the editor
+        /// this opens ([`crate::spaces::remove_readers`]).
+        button: Box<str>,
         /// The space it would move into, `None` for a new space.
         into: Option<Box<SpokenSpace>>,
         /// The target the editor opens with.
@@ -774,6 +777,17 @@ pub enum Refusal {
         space: Box<SpokenSpace>,
         /// The first operand's space.
         into: Box<SpokenSpace>,
+    },
+    /// A combine was asked of a body and of a list that holds it, or of
+    /// what is built from that list: the result takes the body's place
+    /// in the list, so the list would be built from itself.
+    ListedInOperand {
+        /// The body, as the document held it at the refusal.
+        held: SpokenNode,
+        /// The `⊔` that lists it.
+        list: Box<SpokenNode>,
+        /// The operand built from the list, where it is not the list.
+        built: Option<Box<SpokenNode>>,
     },
     /// A combine would move a placement out of a space something else
     /// goes on reading it in ([`super::Relation::Move`]): the reader
@@ -956,15 +970,22 @@ impl Refusal {
                 placement,
                 space,
                 reading,
+                button: _,
                 into,
                 target,
             } => Self::TargetHeld {
                 copy: again(copy),
                 placement,
+                button: crate::spaces::remove_readers(doc, reading, space.id()).into(),
                 space: Box::new(doc.spoken_space(space.id())),
                 reading,
                 into: into.map(|into| Box::new(doc.spoken_space(into.id()))),
                 target,
+            },
+            Self::ListedInOperand { held, list, built } => Self::ListedInOperand {
+                held: again(held),
+                list: Box::new(again(*list)),
+                built: built.map(|built| Box::new(again(*built))),
             },
             Self::OperandInAnotherSpace {
                 operand,
@@ -1155,6 +1176,7 @@ impl Refusal {
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
+            | Self::ListedInOperand { .. }
             | Self::OperandInAnotherSpace { .. }
             | Self::SpaceStillRead { .. }
             | Self::DrawnElsewhere { .. }
@@ -1223,6 +1245,7 @@ impl Refusal {
             | Self::BundleStale { .. }
             | Self::PlaceOnACopy { .. }
             | Self::SeveralSources { .. }
+            | Self::ListedInOperand { .. }
             | Self::OperandInAnotherSpace { .. }
             | Self::SpaceStillRead { .. }
             | Self::DrawnElsewhere { .. }
@@ -1286,6 +1309,15 @@ impl Refusal {
             | Self::WrongGesture
             | Self::NothingToDo { .. } => 2,
         }
+    }
+
+    /// **Whether this refuses a move or a release for want of a drag**: it
+    /// follows a press that was refused, or a drag that was let go of.
+    pub(crate) fn is_of_no_drag(&self) -> bool {
+        matches!(
+            self,
+            Self::NoGesture | Self::Display(DisplayFault::NoFreeMove)
+        )
     }
 
     /// The refusal a frame should show, given the one it already has.
@@ -1518,6 +1550,25 @@ impl Refusal {
         out
     }
 
+    /// **Its sentence where a control is withheld over it**, before any
+    /// press: [`Self::said`] without the frame of an edit made, since
+    /// none was, and for a pick of the wrong kind what to pick in its
+    /// place.
+    #[must_use]
+    pub fn withheld_said(&self, by: Speaker<'_>) -> Sentence {
+        let mut out = match self {
+            Self::Edit(error) => return pncad::document::sentence!(Said(&**error, by)),
+            _ => self.said(by, None),
+        };
+        if let Self::WrongNodeKind {
+            wanted, each: None, ..
+        } = self
+        {
+            out.append(format!("; pick {}", wanted.name()).into());
+        }
+        out
+    }
+
     /// `edit`'s own words, in this layer's frame: an edit's refusal, or
     /// what a surface leaves of it.
     pub(crate) fn edit_said(edit: &impl pncad::document::Say, by: Speaker<'_>) -> Sentence {
@@ -1707,7 +1758,7 @@ impl Refusal {
                 say!(out, format_args!("nothing to {}", direction.verb()))
             }
             Self::Display(fault) => {
-                let text = fault.to_string();
+                let text = pncad::geom_brep::recourse::read_at(fault, at).to_string();
                 say!(out, text)
             }
             Self::SlotUnit(fault) => {
@@ -1787,6 +1838,7 @@ impl Refusal {
                 copy,
                 space: from,
                 reading,
+                button,
                 into,
                 ..
             } => say!(
@@ -1805,7 +1857,24 @@ impl Refusal {
                  target set to ",
                 into.as_ref()
                     .map_or_else(|| Sentence::from("a new space"), |into| space(into)),
-                ": re-pick or strike the marked rows"
+                format_args!(": re-pick the marked rows, or press \"{button}\"")
+            ),
+            Self::ListedInOperand { held, list, built } => say!(
+                out,
+                node(held),
+                " is in ",
+                node(list),
+                ", where the result would take its place, so it cannot be combined with ",
+                match built {
+                    Some(built) => {
+                        pncad::document::sentence!(
+                            node(built),
+                            ", which is built from ",
+                            node(list)
+                        )
+                    }
+                    None => pncad::document::sentence!(node(list)),
+                }
             ),
             Self::OperandInAnotherSpace {
                 operand,
@@ -2183,7 +2252,7 @@ impl AnywayChoice {
 
 /// A path as a label names it: its file name, both files of a
 /// [`SaveChoice`] being in one folder.
-fn file_name(path: &Path) -> std::borrow::Cow<'_, str> {
+pub(crate) fn file_name(path: &Path) -> std::borrow::Cow<'_, str> {
     path.file_name()
         .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
 }
