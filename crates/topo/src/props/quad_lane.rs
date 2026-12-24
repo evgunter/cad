@@ -2440,6 +2440,7 @@ fn held_poles<T: Decide>(
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     /// **A spheroid is carried as every analytic kind is**: its centre
     /// moved and its axis, seam and radii kept, so a body holding one is

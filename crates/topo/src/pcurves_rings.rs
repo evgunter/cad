@@ -923,7 +923,7 @@ impl<'a, T: Decide> Outer<'a, T> {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use core::f64::consts::{FRAC_PI_2, PI, TAU};
 

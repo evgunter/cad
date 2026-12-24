@@ -3636,7 +3636,7 @@ mod recourse_tests {
                     geom_brep::WedgeRung::Kind(geom::SurfaceKind::Spheroid),
                     Indeterminate {
                         margin: MarginDiag::INVALID,
-                        band: Band::new(1e-9, 1e-8).unwrap(),
+                        band: Band::new(1e-9, 1e-8).expect("a band"),
                         predicate: Some(geom_brep::WedgeRead::Arm.erased()),
                         terminal_sliver: false,
                     },

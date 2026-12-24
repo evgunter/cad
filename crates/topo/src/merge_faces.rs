@@ -6949,7 +6949,6 @@ pub(crate) mod winding_arm_tests {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::panic)]
 mod simply_connected_rows {
     use super::simply_connected_kind;
     use geom_core::{Point3, Tol, Vec3};
@@ -6979,6 +6978,7 @@ mod simply_connected_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
 mod declared_reach_rows {
     use crate::body::Body;
     use crate::entity::{FaceKey, LoopBoundary, VertexKey};
