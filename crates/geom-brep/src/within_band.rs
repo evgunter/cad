@@ -550,6 +550,16 @@ pub trait ScalarLanes:
         ask: (crate::growth::Grown, Self::Value),
         band: Band,
     ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal>;
+
+    /// Whether a growth's region is of `edge` between `supports`
+    /// ([`crate::growth::Region::went_over`]), read as [`Self::grow`] read
+    /// what it was asked.
+    fn went_over(
+        region: &crate::growth::Region,
+        supports: [&Surface<Self::Value>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self::Value>,
+    ) -> bool;
 }
 
 /// **Which reading of the within-band reader** ([`read`]) a
@@ -664,6 +674,15 @@ macro_rules! the_reader {
             ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
                 crate::growth::grow(supports, sides, edge, extent, ask, band)
             }
+
+            fn went_over(
+                region: &crate::growth::Region,
+                supports: [&Surface<Self>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<Self>,
+            ) -> bool {
+                region.went_over(supports, sides, edge)
+            }
         }
     )*};
 }
@@ -720,6 +739,15 @@ where
     ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
         crate::growth::grow(supports, sides, edge, extent, ask, band)
     }
+
+    fn went_over(
+        region: &crate::growth::Region,
+        supports: [&Surface<Self>; 2],
+        sides: [crate::SurfaceSide; 2],
+        edge: crate::growth::Stretch<Self>,
+    ) -> bool {
+        region.went_over(supports, sides, edge)
+    }
 }
 
 /// A dual's method is its base scalar's, on its value part.
@@ -758,6 +786,15 @@ macro_rules! the_base {
                 band: Band,
             ) -> Result<crate::growth::Growth, crate::growth::GrowthRefusal> {
                 <$base as ScalarLanes>::grow(supports, sides, edge, extent, ask, band)
+            }
+
+            fn went_over(
+                region: &crate::growth::Region,
+                supports: [&Surface<$base>; 2],
+                sides: [crate::SurfaceSide; 2],
+                edge: crate::growth::Stretch<$base>,
+            ) -> bool {
+                <$base as ScalarLanes>::went_over(region, supports, sides, edge)
             }
         }
     )*};

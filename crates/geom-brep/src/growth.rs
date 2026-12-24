@@ -78,9 +78,12 @@
 mod ask;
 mod flat;
 mod read;
+mod region;
 mod stop;
 mod support;
 mod tube;
+
+pub use region::{Piece, Region};
 
 use geom::Surface;
 use geom_core::interval::certification::Certification;
@@ -253,6 +256,7 @@ pub struct Growth {
     chord: Reading,
     fold: Reading,
     sections: Vec<Section>,
+    region: Option<Region>,
 }
 
 impl Growth {
@@ -280,6 +284,14 @@ impl Growth {
     #[must_use]
     pub fn sections(&self) -> &[Section] {
         &self.sections
+    }
+
+    /// **The region the growth swept**: what the blend takes off or fills.
+    /// `None` for a flat, whose feet are not kept at the sizes on the way,
+    /// and whose region meets its supports by an argument of its own.
+    #[must_use]
+    pub fn region(&self) -> Option<&Region> {
+        self.region.as_ref()
     }
 }
 
@@ -388,6 +400,11 @@ pub fn grow<T: CertifiedBounds>(
         extent,
         size,
         band,
+        along: region::Along {
+            from,
+            toward: support::vector(edge.toward),
+            to: edge.to.map(support::position),
+        },
     };
     match grown {
         Grown::Ball => run.ball(track, &mut Work(BALL_WORK)),
@@ -402,6 +419,7 @@ struct Run {
     extent: f64,
     size: Interval,
     band: Band,
+    along: region::Along,
 }
 
 impl Run {
@@ -443,6 +461,8 @@ impl Run {
         // been taken: what a stop is joined to.
         let mut under: Option<Layer> = None;
         let mut trail: Vec<V3> = Vec::new();
+        // The parts of the layers that the blend asked for grew through.
+        let mut swept: Vec<region::Part> = Vec::new();
         // A size refuted already, and the critical point that refutes it
         // where it is not a support's own radius.
         let mut ceiling = self.bore(track.start.place());
@@ -462,9 +482,10 @@ impl Run {
                     if reached < low && to >= size {
                         asked = self.path_at(low, (&track, reached), &layer, work);
                     }
+                    swept.extend(region::parts(&layer, size));
                     if ceiling.is_none() && to >= goal {
                         return match &asked {
-                            Some(there) => self.grown_ball(there, work),
+                            Some(there) => self.grown_ball(there, swept, work),
                             None => Err(Self::undecided(reached, track.start.place())),
                         };
                     }
@@ -548,8 +569,13 @@ impl Run {
     }
 
     /// The blend itself, over the edge's path `there` at the least size
-    /// asked for.
-    fn grown_ball(&self, there: &Track, work: &mut Work) -> Result<Growth, GrowthRefusal> {
+    /// asked for, and grown through the parts `swept`.
+    fn grown_ball(
+        &self,
+        there: &Track,
+        swept: Vec<region::Part>,
+        work: &mut Work,
+    ) -> Result<Growth, GrowthRefusal> {
         let (low, high) = (least(self.size), greatest(self.size));
         let last = self
             .layer(there, (low, high), work)
@@ -574,6 +600,13 @@ impl Run {
             chord,
             fold,
             sections,
+            region: Some(Region {
+                pair: self.pair,
+                parts: swept,
+                size: self.size,
+                along: self.along,
+                slender: self.extent / greatest(self.size),
+            }),
         })
     }
 

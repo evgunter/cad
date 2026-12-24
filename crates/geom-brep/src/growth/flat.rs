@@ -602,6 +602,7 @@ impl Run {
             chord: self.flat_chord(&chain, &carried, work),
             fold: self.flat_fold(&chain, &carried, work),
             sections,
+            region: None,
         })
     }
 

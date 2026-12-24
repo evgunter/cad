@@ -204,6 +204,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/growth.rs
   crates/geom-brep/src/growth/flat.rs
   crates/geom-brep/src/growth/read.rs
+  crates/geom-brep/src/growth/region.rs
   crates/geom-brep/src/growth/stop.rs
   crates/geom-brep/src/growth/support.rs
   crates/geom-brep/src/growth/tube.rs

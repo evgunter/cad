@@ -3,7 +3,8 @@
 //! the direct fit bound (F1), projection fuzz + poison/plateau probes
 //! (F2), a Householder-QR differential against `linalg::lsq` (F3),
 //! pointwise composite exactness/containment across all five implicit
-//! surfaces plus a hand-derived degree-1 sphere check and the
+//! surfaces (three in world coordinates, the cone and the torus in their
+//! own frame) plus a hand-derived degree-1 sphere check and the
 //! binomials' exactness pin (`pieces::binomial`, F4), worked-example and loose-tolerance
 //! probes (F6), and the F9 end-to-end: cylinder fit -> project ->
 //! compose -> Decide accept/refuse. The randomized rows draw from
@@ -30,6 +31,7 @@ test_utils::gated_to![
 ];
 
 use geom::{NurbsCurve2, NurbsCurve3};
+use geom_core::canonical_form::CanonicalSurface;
 use geom_core::interval::certification::Certification;
 use geom_core::spline::KnotVector;
 use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
@@ -565,30 +567,35 @@ fn implicit_value(surface: &ImplicitSurface, p: &[f64]) -> f64 {
             let qa: f64 = (0..3).map(|d| q[d] * axis[d]).sum();
             q2 - qa * qa / a2 - radius * radius
         }
-        ImplicitSurface::Cone {
-            apex,
-            axis,
-            tan_half_angle,
-        } => {
-            let a2: f64 = axis.iter().map(|a| a * a).sum();
-            let q: Vec<f64> = (0..3).map(|d| p[d] - apex[d]).collect();
-            let q2: f64 = q.iter().map(|x| x * x).sum();
-            let qa: f64 = (0..3).map(|d| q[d] * axis[d]).sum();
-            q2 - (1.0 + tan_half_angle * tan_half_angle) * qa * qa / a2
+    }
+}
+
+/// A cone's or a torus's form at `p`, a point of its own frame.
+fn canonical_value(surface: &CanonicalSurface<f64>, [x, y, z]: [f64; 3]) -> f64 {
+    let radial = x * x + y * y;
+    match *surface {
+        CanonicalSurface::Cone { cos2, sin2 } => cos2 * radial - sin2 * z * z,
+        CanonicalSurface::Torus { major, minor } => {
+            let c = radial + z * z + major * major - minor * minor;
+            c * c - 4.0 * major * major * radial
         }
-        ImplicitSurface::Torus {
-            center,
-            axis,
-            major_radius,
-            minor_radius,
-        } => {
-            let a2: f64 = axis.iter().map(|a| a * a).sum();
-            let q: Vec<f64> = (0..3).map(|d| p[d] - center[d]).collect();
-            let q2: f64 = q.iter().map(|x| x * x).sum();
-            let qa: f64 = (0..3).map(|d| q[d] * axis[d]).sum();
-            let c = q2 + major_radius * major_radius - minor_radius * minor_radius;
-            c * c - 4.0 * major_radius * major_radius * (q2 - qa * qa / a2)
-        }
+        _ => unreachable!("read in world coordinates"),
+    }
+}
+
+/// `surface` with its scalars entered exactly.
+fn enclosed(surface: &CanonicalSurface<f64>) -> CanonicalSurface {
+    let at = Interval::point;
+    match *surface {
+        CanonicalSurface::Cone { cos2, sin2 } => CanonicalSurface::Cone {
+            cos2: at(cos2),
+            sin2: at(sin2),
+        },
+        CanonicalSurface::Torus { major, minor } => CanonicalSurface::Torus {
+            major: at(major),
+            minor: at(minor),
+        },
+        _ => unreachable!("read in world coordinates"),
     }
 }
 
@@ -634,20 +641,38 @@ fn f4_compose_exactness_and_containment_all_surfaces() {
                 axis: [rng.range(0.5, 2.0), 0.4, 1.1],
                 radius: rng.range(0.5, 2.0),
             },
-            ImplicitSurface::Cone {
-                apex: [0.5, -0.5, 0.0],
-                axis: [0.2, 1.3, rng.range(0.5, 1.5)],
-                tan_half_angle: rng.range(0.2, 1.5),
+        ];
+        let (sin, cos) = rng.range(0.2, 1.0).sin_cos();
+        let framed = [
+            CanonicalSurface::Cone {
+                cos2: cos * cos,
+                sin2: sin * sin,
             },
-            ImplicitSurface::Torus {
-                center: [-0.2, 0.3, 0.1],
-                axis: [0.1, rng.range(0.5, 1.5), 0.9],
-                major_radius: rng.range(1.0, 2.5),
-                minor_radius: rng.range(0.2, 0.9),
+            CanonicalSurface::Torus {
+                major: rng.range(1.0, 2.5),
+                minor: rng.range(0.2, 0.9),
             },
         ];
-        for surface in &surfaces {
-            let form = compose::implicit_composite(&data, surface).unwrap();
+        type Reading<'a> = (
+            String,
+            compose::CompositeForm,
+            Box<dyn Fn([f64; 3]) -> f64 + 'a>,
+        );
+        let world = surfaces.iter().map(|s| -> Reading<'_> {
+            (
+                format!("{s:?}"),
+                compose::implicit_composite(&data, s).unwrap(),
+                Box::new(move |p| implicit_value(s, &p)),
+            )
+        });
+        let framed = framed.iter().map(|s| -> Reading<'_> {
+            (
+                format!("{s:?}"),
+                compose::canonical_composite(&data, &enclosed(s)).unwrap(),
+                Box::new(move |p| canonical_value(s, p)),
+            )
+        });
+        for (surface, form, value) in world.chain(framed) {
             let bound = form.sup_bound();
             assert!(
                 bound.is_finite(),
@@ -659,7 +684,7 @@ fn f4_compose_exactness_and_containment_all_surfaces() {
             for k in 0..=grid {
                 let t = k as f64 / grid as f64;
                 let p = curve.eval(t);
-                let direct = implicit_value(surface, &p.to_array());
+                let direct = value(p.to_array());
                 let composed = eval_form(&form, t.min(1.0 - 1e-12));
                 let scale = direct.abs().max(bound).max(1e-9);
                 let rel = (direct - composed).abs() / scale;

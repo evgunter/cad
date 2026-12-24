@@ -124,6 +124,8 @@ mod closed_form_limb2;
 mod cone_torus_pose;
 #[path = "growth.rs"]
 mod growth;
+#[path = "growth_region.rs"]
+mod growth_region;
 
 #[path = "a_cone_face_reads_no_datum_at_a_lever.rs"]
 mod a_cone_face_reads_no_datum_at_a_lever;

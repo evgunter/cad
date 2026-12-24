@@ -90,6 +90,14 @@
 //! the face's whole box: a face whose surface leaves the material
 //! outside its trim is read uncertified, never inside.
 
+// Its caller is the carve of a band with no closed form, which is unbuilt:
+// until then only tests ask it.
+#[cfg(any(test, feature = "test-support"))]
+mod grown;
+
+#[cfg(any(test, feature = "test-support"))]
+pub use grown::{GrownBand, grown_reach, region_reach};
+
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
 use std::collections::{BTreeMap, VecDeque};
@@ -2267,6 +2275,7 @@ fn farthest<T: Real>(o: Point3<T>, pts: &[Point3<T>]) -> T {
 struct Least<T: Real> {
     least: Option<T>,
     spent: usize,
+    budget: usize,
 }
 
 // sole-bounds: selection — the blend reach meter's cell driver. The read decides whether a cell is
@@ -2280,6 +2289,36 @@ impl<T: Bounds> Least<T> {
         Self {
             least: None,
             spent: 0,
+            budget: CELL_BUDGET,
+        }
+    }
+
+    /// The same, with a budget of its own.
+    #[cfg(any(test, feature = "test-support"))]
+    fn within(budget: usize) -> Self {
+        Self {
+            budget,
+            ..Self::new()
+        }
+    }
+
+    /// Read `all`, and the halves of every cell that is to be halved: `read`
+    /// gives a cell's readings as [`Self::read`] takes them.
+    fn search<C>(
+        &mut self,
+        all: C,
+        read: impl Fn(&C) -> (T, Option<T>, bool),
+        halves: impl Fn(&C) -> [C; 2],
+        band: Band,
+    ) {
+        // Breadth first, so that when the budget runs out every cell left is
+        // as small as the ones already read.
+        let mut queue = VecDeque::from([all]);
+        while let Some(cell) = queue.pop_front() {
+            let (inner, off, small) = read(&cell);
+            if self.read(inner, off, small, band) {
+                queue.extend(halves(&cell));
+            }
         }
     }
 
@@ -2299,7 +2338,7 @@ impl<T: Bounds> Least<T> {
         // A cell neither bound clears may hold a point of the face, so
         // what it gives the face is the reach's bound alone.
         self.spent += 1;
-        if small || self.spent >= CELL_BUDGET {
+        if small || self.spent >= self.budget {
             self.fold(inner);
             return false;
         }
@@ -2319,15 +2358,11 @@ impl<T: Bounds> Least<T> {
 fn face_bound<T: Decide + Bounds>(
     reach: &Stretch<T>,
     surface: &Surface<T>,
-    (lo, hi): ([f64; 3], [f64; 3]),
+    all: ([f64; 3], [f64; 3]),
     extra: &dyn Fn(&Cell<T>) -> Option<T>,
     band: Band,
 ) -> T {
-    // Breadth first, so that when the budget runs out every cell left is
-    // as small as the ones already read.
-    let mut queue = VecDeque::from([(lo, hi)]);
-    let mut least = Least::new();
-    while let Some((lo, hi)) = queue.pop_front() {
+    let read = |&(lo, hi): &([f64; 3], [f64; 3])| {
         let cell = Cell::<T>::new(lo, hi);
         let inner = reach
             .bounds
@@ -2340,10 +2375,10 @@ fn face_bound<T: Decide + Bounds>(
             (Some(a), Some(b)) => Some(a.max(b)),
             (a, b) => a.or(b),
         };
-        if least.read(inner, off, small, band) {
-            queue.extend(halves(lo, hi));
-        }
-    }
+        (inner, off, small)
+    };
+    let mut least = Least::new();
+    least.search(all, read, |&(lo, hi)| halves(lo, hi), band);
     least.done(band)
 }
 

@@ -51,6 +51,18 @@ pub(super) struct Support {
     sign: Interval,
 }
 
+/// Whether two enclosures have the same ends; a refusal is the same as none.
+fn one_enclosure(a: Interval, b: Interval) -> bool {
+    a.ends()
+        .zip(b.ends())
+        .is_some_and(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi())
+}
+
+/// [`one_enclosure`] in each coordinate.
+pub(super) fn one_box(a: V3, b: V3) -> bool {
+    one_enclosure(a.x, b.x) && one_enclosure(a.y, b.y) && one_enclosure(a.z, b.z)
+}
+
 /// The second derivative of `φ`, as what it is a sum of.
 #[derive(Clone, Copy, Debug)]
 enum Bends {
@@ -121,6 +133,38 @@ fn axial(x: V3, origin: V3, axis: V3) -> Axial {
 }
 
 impl Support {
+    /// Whether it is `other`, to the last bit: the one a surface was read
+    /// into is the one it is read into again.
+    pub(super) fn is(&self, other: &Self) -> bool {
+        let none = Interval::zero();
+        let read = |s: &Self| match s.shape {
+            Shape::Plane { origin, normal } => (0u8, [origin, normal], [none; 2]),
+            Shape::Sphere { center, radius } => (1, [center; 2], [radius, none]),
+            Shape::Cylinder {
+                origin,
+                axis,
+                radius,
+            } => (2, [origin, axis], [radius, none]),
+            Shape::Cone {
+                apex,
+                axis,
+                sin,
+                cos,
+            } => (3, [apex, axis], [sin, cos]),
+            Shape::Torus {
+                center,
+                axis,
+                major,
+                minor,
+            } => (4, [center, axis], [major, minor]),
+        };
+        let ((kind, places, sizes), (their, at, of)) = (read(self), read(other));
+        kind == their
+            && one_enclosure(self.sign, other.sign)
+            && places.into_iter().zip(at).all(|(a, b)| one_box(a, b))
+            && sizes.into_iter().zip(of).all(|(a, b)| one_enclosure(a, b))
+    }
+
     /// `s` with the ball on `side`, read at `beside`, a point by it,
     /// which says the nappe of a cone. `None` for a kind that has no
     /// distance in closed form here (a spindle sheet, a spline, a fit).
