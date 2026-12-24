@@ -267,3 +267,10 @@ Nothing dispatched.
   refuse over what cannot change it; `Both` stays an answer of its own; a
   pull for a body with no flat face, and a selection by draft angle, are
   filed and not built.
+- 2026-12-24 — **The font reader is built and in review** (PR 10295, two
+  reviewers at once). By its lane's measurements it differs from the font
+  library nowhere in 417 fonts by 32 texts, and on ARM and in Chromium
+  nowhere either; 120,000 damaged fonts gave no panic. **Owed by the fix
+  pass**, from my reading of `CALL.md`: the page has to say that a later
+  reader may answer what an earlier one refused, and that the ranges' order
+  holds for text that runs one way.
