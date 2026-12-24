@@ -1476,7 +1476,10 @@ Today's means (`spaces::name_of`):
 
 *Not yet*: a refusal of the kernel's names its spaces in the kernel's
 words, and two with one label read alike there
-(`work/ux/a-kernel-refusal-names-two-spaces-alike.md`).
+(`work/ux/a-kernel-refusal-names-two-spaces-alike.md`). And labels that
+themselves say "the space of ..." can still make two spaces read alike,
+once both are told further
+(`work/ux/two-spaces-told-further-can-be-made-to-read-alike.md`).
 
 ### The placement editor commits a placement's whole bundle
 
