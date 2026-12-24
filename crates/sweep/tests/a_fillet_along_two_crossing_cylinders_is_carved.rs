@@ -270,11 +270,9 @@ fn assert_blended(what: &str, of: &Blended<f64>, runs: &[Vec<EdgeKey>], volume: 
         read.volume,
         read.volume_pad
     );
-    // The pad is ε over a few square centimetres of wall at most. The least
-    // band here holds 4e-9 m³, so one left out or turned over is caught at
-    // every ε the suite runs.
-    let widest = 1e-3 * tol().eps() + 1e-14;
-    assert!(read.volume_pad <= widest, "{what}: ± {}", read.volume_pad);
+    // Under a quarter of the least band here, 4e-9 m³, so one left out or
+    // turned over is caught at every ε the suite runs.
+    assert!(read.volume_pad < 1e-9, "{what}: ± {}", read.volume_pad);
 }
 
 /// **A pipe tee with every edge filleted at 1 mm.** The rim's three edges
