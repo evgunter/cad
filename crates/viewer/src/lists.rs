@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pncad::document::{
-    Bodies, BodyRead, Doc, DocEdit, EditError, Formula, Node, Operand, ProfileProgram,
+    Bodies, BodyRead, Doc, DocEdit, EditError, Formula, KeptMember, Node, Operand, ProfileProgram,
     RecipeNodeId, Recording, Spell, VarId,
 };
 
@@ -234,15 +234,29 @@ pub fn product(doc: &Doc<ProfileProgram>) -> Vec<Entry> {
 pub fn shows(doc: &Doc<ProfileProgram>, list: RecipeNodeId, entry: &Stored) -> Option<ReadBody> {
     let read = entry.read();
     let shown = crate::world::shown_by(doc, list, read.read, &read.at)?;
-    let keys = entry.left_out();
-    if keys.is_empty() {
+    if entry.left_out().is_empty() {
         return Some(shown);
     }
-    let out: BTreeSet<u32> = keys
-        .iter()
-        .filter_map(|key| crate::world::members_read(doc, list, shown.node, key))
-        .flatten()
-        .flat_map(|member| bodies_of_member(doc, shown.node, member))
+    // A list inside a binder lists for each of its own members: what any of
+    // them does.
+    let alone = doc
+        .node_reach(list)
+        .chain()
+        .is_none_or(|indices| indices.is_empty());
+    let readers: Vec<Option<&KeptMember>> = match doc.members(list) {
+        Some(members) if !alone => members.iter().map(Some).collect(),
+        _ => vec![None],
+    };
+    let lists = |member: &KeptMember| {
+        readers.iter().any(|&reader| {
+            let value = |key: &[VarId]| key.iter().map(|&at| doc.count_at(at, reader)).collect();
+            entry.lists(&member.at, value) != Some(false)
+        })
+    };
+    let out: BTreeSet<u32> = (0u32..)
+        .zip(doc.members(shown.node).into_iter().flatten())
+        .filter(|(_, member)| !lists(member))
+        .flat_map(|(at, _)| bodies_of_member(doc, shown.node, at))
         .collect();
     let covers = match &shown.covers {
         Covers::AllBut(but) => Covers::AllBut(&out | but),
@@ -261,6 +275,102 @@ fn bodies_of_member(doc: &Doc<ProfileProgram>, node: RecipeNodeId, member: u32) 
     } else {
         vec![member]
     }
+}
+
+/// The family that `var` reads whole, or a half of each member of, and how
+/// many members it has; `None` where it reads one body.
+fn family_read(doc: &Doc<ProfileProgram>, var: VarId) -> Option<(ReadBody, u32)> {
+    let source = doc.through_sources(var);
+    let family = crate::world::shown_by(doc, RecipeNodeId::WORLD, var, &[])?;
+    if source.is_indexed() || family.piece.is_some() {
+        return None;
+    }
+    let count = crate::world::members_of(doc, family.node)?.len();
+    Some((family, u32::try_from(count).ok()?))
+}
+
+/// **The member that body `body` of what `var` reads is of**, by its place
+/// in the family: itself, or of a split of each member the one it is a half
+/// of. `None` where `var` reads no family, or it has no such member.
+pub fn member_at(doc: &Doc<ProfileProgram>, var: VarId, body: u32) -> Option<u32> {
+    let (family, count) = family_read(doc, var)?;
+    let split = matches!(doc.node(family.node), Some(Node::Split { .. }));
+    let member = if split { body / 2 } else { body };
+    (member < count).then_some(member)
+}
+
+/// **The members of the family `var` reads that `entries`, those of
+/// `list`, show**, and how many it has; `is_it` says which reads are of
+/// it. `None` where `var` reads no family.
+pub fn members_shown(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, &[Entry]),
+    var: VarId,
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Option<(u32, BTreeSet<u32>)> {
+    let (family, count) = family_read(doc, var)?;
+    let shown: Vec<Covers> = entries
+        .iter()
+        .filter(|entry| is_it(entry.var()))
+        .filter_map(|entry| Some((entry.is_member(), shows(doc, list, &entry.reads)?.covers)))
+        // A member read past the family's end shows nothing.
+        .filter(|(member, covers)| !member || matches!(covers, Covers::Only(_)))
+        .map(|(_, covers)| covers)
+        .collect();
+    let shows = |member: &u32| {
+        let bodies = bodies_of_member(doc, family.node, *member);
+        bodies
+            .into_iter()
+            .filter(|&body| family.covers.covers(body))
+            .any(|body| shown.iter().any(|covers| covers.covers(body)))
+    };
+    Some((count, (0..count).filter(shows).collect()))
+}
+
+/// **`entries`, those of `list`, with the members `at` of the family `var`
+/// back in**, `is_it` saying which reads are of it: the entry that leaves one out leaves it out no more, and one
+/// that no entry leaves out is an entry of its own after the rest.
+pub fn with_members(
+    doc: &Doc<ProfileProgram>,
+    (list, entries): (RecipeNodeId, Vec<Entry>),
+    (var, at): (VarId, &BTreeSet<u32>),
+    is_it: &dyn Fn(VarId) -> bool,
+) -> Vec<Rewritten> {
+    let node = doc.operation_of(doc.through_sources(var).read);
+    let mut absent = at.clone();
+    let mut out: Vec<Rewritten> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let mut written = entry.written;
+        if is_it(entry.reads.read().read) {
+            let stays: Vec<bool> = entry
+                .reads
+                .left_out()
+                .iter()
+                .map(|key| {
+                    let member = node
+                        .and_then(|node| crate::world::members_read(doc, list, node, key))
+                        .and_then(|members| members.first().copied());
+                    !member.is_some_and(|member| absent.remove(&member))
+                })
+                .collect();
+            for entry in [&mut written.kept, &mut written.afresh] {
+                if let Spell::All { less, .. } = entry {
+                    let mut stays = stays.iter();
+                    less.retain(|_| stays.next().copied().unwrap_or(true));
+                }
+            }
+        }
+        out.push(written);
+    }
+    let values = node.and_then(|node| crate::world::members_of(doc, node));
+    for (_, key) in (0u32..)
+        .zip(values.unwrap_or_default())
+        .filter(|(at, _)| absent.contains(at))
+    {
+        let index = key.into_iter().map(Formula::count).collect();
+        out.push(Spell::One(BodyRead::indexed(written_out(doc, var), index)).into());
+    }
+    out
 }
 
 /// **How an operation makes its result of what it reads**, which says
@@ -373,11 +483,9 @@ type Body = (RecipeNodeId, Option<u32>);
 
 /// The bodies that `read` reads.
 fn bodies(doc: &Doc<ProfileProgram>, read: &ReadBody) -> Vec<Body> {
-    let every: Vec<u32> = match &read.covers {
-        Covers::Only(bodies) => bodies.iter().copied().collect(),
-        Covers::AllBut(but) => (0..crate::world::body_count(doc, read.node).unwrap_or(0))
-            .filter(|body| !but.contains(body))
-            .collect(),
+    let every = match &read.covers {
+        Covers::Only(bodies) => bodies.clone(),
+        covers => covers.within(crate::world::body_count(doc, read.node).unwrap_or(0)),
     };
     if every.is_empty() {
         return vec![(read.node, None)];
@@ -403,17 +511,19 @@ fn hold(doc: &Doc<ProfileProgram>, taken: &[ReadBody], shown: &ReadBody) -> bool
         && match &shown.covers {
             Covers::Only(bodies) => bodies.iter().all(|&body| held(body)),
             Covers::AllBut(_) if whole.contains(&&Covers::all()) => true,
-            Covers::AllBut(but) => crate::world::body_count(doc, shown.node)
-                .is_some_and(|count| (0..count).all(|body| but.contains(&body) || held(body))),
+            covers => crate::world::body_count(doc, shown.node)
+                .is_some_and(|count| covers.within(count).into_iter().all(held)),
         }
 }
 
 /// **What is left of `entry` once the bodies in `taken` have gone from
-/// it**: nothing, where it shows no more than they are, or, of a family,
-/// the entry less them. `None` for an entry that stays as it is: it shows
-/// none of them, or no entry spells the rest of it (a body two reads
-/// share), and what was not read is never dropped. The writing half of
-/// [`shows`].
+/// it**: nothing, where it reads one body that they are, or a family that
+/// one of them reads whole; and of a family of which they are members, the
+/// entry less those, even where none is left: the members that a larger
+/// count adds are in the list still (DESIGN `[repetition]`). `None` for an
+/// entry that stays as it is: it shows none of them, or no entry spells the
+/// rest of it (a body two reads share), and what was not read is never
+/// dropped. The writing half of [`shows`].
 fn left(
     doc: &Doc<ProfileProgram>,
     list: RecipeNodeId,
@@ -431,21 +541,50 @@ fn left(
         return None;
     }
     let shown = shows(doc, list, &entry.reads)?;
-    if hold(doc, taken, &shown) {
-        return Some(Vec::new());
+    let whole = !entry.reads.is_splice() || shown.piece.is_some() || {
+        let count = crate::world::members_of(doc, shown.node).map_or(0, |members| members.len());
+        taken.iter().any(|read| {
+            read.node == shown.node
+                && read.piece.is_none()
+                && match &read.covers {
+                    covers @ Covers::AllBut(_) => *covers == Covers::all(),
+                    // A half of each member; of a family of one, its member's.
+                    Covers::Only(read_of) => {
+                        let mut each = (0u32..).zip(0..count);
+                        count > 1
+                            && each.all(|(member, _)| {
+                                let of_it = bodies_of_member(doc, shown.node, member);
+                                of_it.iter().any(|body| read_of.contains(body))
+                            })
+                            && hold(doc, core::slice::from_ref(read), &shown)
+                    }
+                }
+        })
+    };
+    if whole {
+        return hold(doc, taken, &shown).then(Vec::new);
     }
-    if !entry.reads.is_splice() || shown.piece.is_some() {
-        return None;
-    }
+    less_met(doc, &shown, &entry.written.kept, taken).map(|rest| vec![rest])
+}
+
+/// `written`, a family's entry that shows `shown`, leaving out the members
+/// of which `met` holds all that it shows; `None` where there are none.
+fn less_met(
+    doc: &Doc<ProfileProgram>,
+    shown: &ReadBody,
+    written: &Written,
+    met: &[ReadBody],
+) -> Option<Written> {
     let went = |member: u32| {
         let of_it = bodies_of_member(doc, shown.node, member).into_iter();
         let bodies: BTreeSet<u32> = of_it.filter(|&body| shown.covers.covers(body)).collect();
-        !bodies.is_empty()
+        let covers = Covers::Only(bodies);
+        covers != Covers::Only(BTreeSet::new())
             && hold(
                 doc,
-                taken,
+                met,
                 &ReadBody {
-                    covers: Covers::Only(bodies),
+                    covers,
                     ..shown.clone()
                 },
             )
@@ -455,7 +594,46 @@ fn left(
         .filter(|&(member, _)| went(member))
         .map(|(_, values)| values)
         .collect();
-    (!gone.is_empty()).then(|| vec![less(entry.written.kept.clone(), &keys_written(&gone))])
+    (!gone.is_empty()).then(|| less(written.clone(), &keys_written(&gone)))
+}
+
+/// Whether `shown` is any body, and not a family less all its members.
+pub fn holds_a_body(doc: &Doc<ProfileProgram>, shown: &ReadBody) -> bool {
+    match &shown.covers {
+        Covers::Only(bodies) => !bodies.is_empty(),
+        covers => crate::world::body_count(doc, shown.node)
+            .is_none_or(|count| !covers.within(count).is_empty()),
+    }
+}
+
+/// **How much of what an entry shows is new**, beside the bodies met
+/// ([`unmet`]).
+pub enum Unmet {
+    /// All of it: the entry stands as it is written.
+    All,
+    /// Some members of the family it reads: the entry less those met.
+    Some(Written),
+    /// None.
+    Nothing,
+}
+
+/// **What `written`, an entry that shows `shown`, adds to the bodies in
+/// `met`**, so that a list holds each body once: a member at a time, since
+/// two entries may each show some of one family.
+pub fn unmet(
+    doc: &Doc<ProfileProgram>,
+    shown: &ReadBody,
+    written: &Written,
+    met: &[ReadBody],
+) -> Unmet {
+    if holds_a_body(doc, shown) && hold(doc, met, shown) {
+        return Unmet::Nothing;
+    }
+    let family = written.is_splice() && shown.piece.is_none();
+    match family.then(|| less_met(doc, shown, written, met)).flatten() {
+        Some(rest) => Unmet::Some(rest),
+        None => Unmet::All,
+    }
 }
 
 /// The nodes that `from` and what it is made of come to

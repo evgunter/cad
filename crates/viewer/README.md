@@ -1499,10 +1499,12 @@ It is drawn clear of the rest by a display frame, which is nobody's work:
 when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature takes the place of exactly the bodies it reads, in the
-  lists that show them.** A list is a `⊔` or the product. An entry whose
-  bodies were all read gives way to the result, however it spells them,
-  and a family of which one member was read stays, less that member,
-  beside the result. Every other entry stays as it was written, and
+  lists that show them.** A list is a `⊔` or the product. The entry
+  of a body that was read, or of a family that was read whole, gives way
+  to the result, however the list spells it. A family of which one member
+  was read stays, less that member, beside the result, and stays so when
+  each of its members has been read in turn: it then shows nothing, and a
+  member that a larger count adds is in the list. Every other entry stays as it was written, and
   no member that was not read is dropped. A family added to the product
   after a member of it was used joins less that member too, so the order
   of the two does not matter.

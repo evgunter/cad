@@ -58,6 +58,11 @@ impl Covers {
         Self::AllBut(BTreeSet::new())
     }
 
+    /// The bodies covered, of a value of `count`.
+    pub fn within(&self, count: u32) -> BTreeSet<u32> {
+        (0..count).filter(|&body| self.covers(body)).collect()
+    }
+
     /// Whether the body at `body` is covered.
     pub fn covers(&self, body: u32) -> bool {
         match self {
@@ -572,9 +577,7 @@ impl Picture {
                     // A family less some of its members.
                     (Covers::AllBut(but), Some(held)) if !but.is_empty() => {
                         match body_count(doc, at) {
-                            Some(count) => {
-                                held.extend((0..count).filter(|body| !but.contains(body)));
-                            }
+                            Some(count) => held.extend(covers.within(count)),
                             None => *entry = None,
                         }
                     }

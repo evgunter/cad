@@ -806,7 +806,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::NotFinished { .. }
         | K::UnfinishedLeaf { .. }
         | K::MemberOutOfRange { .. }
-        | K::MemberLeftOutTwice { .. }
+        | K::MemberLeftOut { .. }
         | K::TwoBinders { .. }
         | K::YieldsNothing { .. }
         | K::IndexCount { .. }
