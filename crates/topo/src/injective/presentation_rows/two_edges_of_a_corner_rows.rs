@@ -94,7 +94,7 @@ fn on_the_cylinder(pts: &[P], keys: &[u64], names: &[u64]) -> Boundary {
             let up = |[x, y]: [u64; 2]| if plus { [x, y] } else { [y, x] };
             Rim {
                 key: edge(keys[k]),
-                arc: Some((carrier, (iv0(lo), iv0(hi)))),
+                arc: Some(RunEdge::new(carrier, (iv0(lo), iv0(hi)))),
                 ends: up(ends).map(vertex),
                 uses: vec![Use {
                     plus,
