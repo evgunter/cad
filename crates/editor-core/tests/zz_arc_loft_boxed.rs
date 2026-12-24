@@ -32,6 +32,7 @@ fn fixed_arc(w: Formula) -> LoopProgram<Formula> {
         at(w, len(2.0)),
         at(len(0.0), len(2.0)),
         at(len(0.0), len(0.25)),
+        P::Tangent,
         P::TangentArcTo(G::Start),
     ])
 }
@@ -44,6 +45,7 @@ fn moving_arc(w: Formula) -> LoopProgram<Formula> {
         at(len(2.0), len(2.0)),
         at(len(0.0), len(2.0)),
         at(len(0.0), w),
+        P::Tangent,
         P::TangentArcTo(G::Start),
     ])
 }
