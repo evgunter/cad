@@ -121,6 +121,18 @@ fn one(mode: &str, turns: f64, a0: f64, fit: Fit, tol: Tol) {
             let Some(x) = join("JOIN", topo::union(&x, &hi, tol), t, true) else { return };
             (x, area * len + 2.0 * std::f64::consts::PI * R * R * h)
         }
+        // A shank by the die: a ring outside the thread, longer than the
+        // bar, itself cut by the long tap, then taken from a plain bar.
+        "die" => {
+            let gap = 0.3 * P;
+            let ring = bar(4e-3, -gap, len + 2.0 * gap, tol);
+            let t = Instant::now();
+            let Some(die) = join("DIE", topo::subtract(&ring, &b, tol), t, true) else { return };
+            let blank = bar(3.3e-3, 0.0, len, tol);
+            let t = Instant::now();
+            let Some(x) = join("CUT", topo::subtract(&blank, &die, tol), t, true) else { return };
+            (x, area * len)
+        }
         _ => {
             let half = 5e-3;
             let (z0, thick) = if mode == "blind" { (-len - 2e-3, len + 2e-3) } else { (0.0, len) };
@@ -147,16 +159,37 @@ fn holes(n: usize, turns: f64, a0: f64, fit: Fit, tol: Tol) {
     let half = (cols as f64 * pitch / 2.0, rows as f64 * pitch / 2.0);
     let mut body = plate(half, 0.0, len, tol);
     let (mut build, mut cut, mut last) = (0.0, 0.0, 0.0);
+    let mut tools: Vec<AtRestBody<f64>> = Vec::new();
     for k in 0..n {
         let at = ((k % cols) as f64 * pitch + pitch / 2.0 - half.0, (k / cols) as f64 * pitch + pitch / 2.0 - half.1);
         let t = Instant::now();
         let r = rod(&section, at, a0 + k as f64 * 0.37, (-0.6 * P, len + 0.6 * P), fit, tol).unwrap();
         let tool = topo::finish(topo::Built::of(r.body), tol).unwrap();
         build += secs(t);
+        if arg("one", 0.0) > 0.0 { tools.push(tool); continue; }
         let t = Instant::now();
         let Some(x) = join("CUT", topo::subtract(&body, &tool, tol), t, false) else { return };
         last = secs(t);
         cut += last;
+        body = x;
+    }
+    // One cut: the taps, clear of each other, gathered pair by pair first.
+    if !tools.is_empty() {
+        let t = Instant::now();
+        while tools.len() > 1 {
+            let mut next = Vec::new();
+            let mut it = tools.into_iter();
+            while let Some(a) = it.next() {
+                next.push(match it.next() {
+                    None => a,
+                    Some(b) => { let Some(x) = join("GATHER", topo::union(&a, &b, tol), Instant::now(), false) else { return }; x }
+                });
+            }
+            tools = next;
+        }
+        println!("GATHER {:.3}s", secs(t));
+        let t = Instant::now();
+        let Some(x) = join("CUT", topo::subtract(&body, &tools[0], tol), t, true) else { return };
         body = x;
     }
     println!("CUTS total {cut:.3}s, last {last:.3}s; tools built and finished {build:.3}s");
