@@ -1745,6 +1745,7 @@ mod role_battery_tests;
 #[cfg(test)]
 mod tier3_tests;
 pub(crate) mod torus_region;
+pub(crate) mod touch_arc;
 pub mod transform;
 #[cfg(test)]
 mod turn_rows;
@@ -2049,6 +2050,7 @@ pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;
 pub use torus_region::TorusRegionRead;
+pub use touch_arc::TouchArcRead;
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
 pub use validate::AtRestRead;
