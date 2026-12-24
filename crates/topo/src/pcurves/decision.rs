@@ -2452,7 +2452,7 @@ fn fit_gap_within_allowance<T: Decide>(
 /// length (the step is a fixed half or whole period, so the sine is a
 /// constant factor, not a turn), must decide definitely past the band's
 /// escalation (`PcurveJointRead::JointRoom`), which puts
-/// the chord past `4·K·ε > 4ε` at every admitted `K > 1`. The ends are
+/// the chord past `4·K·ε > 4ε` at every admitted K. The ends are
 /// each within `2ε` of the vertex in 3-D (its row's envelope and the edge
 /// certificate's pin), which moves their parallel's radius by as much and
 /// the quarter chord, whose factor is at most `1/2`, by at most `ε`: the

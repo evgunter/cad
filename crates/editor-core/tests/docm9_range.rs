@@ -21,10 +21,11 @@ use editor_core::range::{
     CertifiedRange, DifferenceKind, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
     Step, Unproven, admit, certified_range, derive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
-    StableName, VarName, evaluate,
+    StableName, VarName,
 };
 
 use fixture::{Recorder, len, scl, tol};
@@ -1414,7 +1415,7 @@ fn a_profile_step_argument_widens() {
     let doc = r.doc;
     let profile = doc.node(p).expect("the profile");
     let slot = profile
-        .slots()
+        .own_slots()
         .into_iter()
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");

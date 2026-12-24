@@ -2,11 +2,11 @@
 id: a-union-that-becomes-flush-later-can-only-be-deleted-and-re-added
 kind: issue
 title: A boolean that becomes flush after it is committed has no recourse but cascade delete and re-add
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P2
 cost: M
-design: true
 refs: [no-docedit-splices-a-deleted-node]
 ---
 
@@ -128,3 +128,7 @@ re-point" (narrowed on `[ev]` PR 6353), and the viewer's delete splices
 by continuation. Whether a union made flush later can be repaired by an
 edit that attaches a declaration, or replaced through that splice, stays
 this row's question.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+A flush union no longer refuses, so it needs no recourse. `docs/DESIGN.md` says that a zero coincidence glues and "nothing is declared", and neither `UndeclaredContact` nor `SetDeclare` is in the kernel. The tour shows this row's own case building: `flush_fins` (`demos/tour/src/heatsink.rs`) edits the fin count from 5 to 7, and the union glues the two new feet in one edit.

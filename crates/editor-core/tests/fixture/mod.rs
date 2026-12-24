@@ -55,11 +55,12 @@ pub mod seat;
 pub mod value_channel;
 
 use editor_core::AuthoredNode;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, NameTable, Node, ProfileDoc, ProfileEdgeRef, ProfilePieces, ProfileProgram,
     ProfileVertexRef, RecipeNodeId, RoleSeg, SitedRef, SolvedPoses, StableName, VarId, VarName,
-    evaluate, names::EntityKey, names::Entry, solve_document,
+    names::EntityKey, names::Entry, solve_document,
 };
 use geom_core::{Point3, Tol};
 use std::collections::HashSet;
@@ -2382,14 +2383,18 @@ pub fn revolve_about(
 ) -> AuthoredNode {
     Node::Revolve {
         profile: profile.into(),
-        axis_through: [origin.0, origin.1].map(|at| {
-            if at == 0.0 {
-                Formula::zero(Dimension::Length)
-            } else {
-                len(at)
-            }
-        }),
-        axis_heading: heading,
+        axis: editor_core::Pose2Def::moved(
+            editor_core::SketchAxis::X,
+            [origin.0, origin.1].map(|at| {
+                if at == 0.0 {
+                    Formula::zero(Dimension::Length)
+                } else {
+                    len(at)
+                }
+            }),
+            heading,
+        )
+        .into(),
         angle,
     }
 }
@@ -2457,7 +2462,7 @@ impl Recorder {
     /// **The document as edited so far, evaluated**, the last such
     /// evaluation its prior: what a placement reads its bodies off.
     pub fn evaluated(&mut self) -> &Evaluation<f64> {
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             &self.doc,
             self.last.as_ref(),
             &editor_core::CancelToken::new(),
@@ -2552,7 +2557,7 @@ impl Recorder {
                 (editor_core::Coord::SPIN, Formula::zero(Dimension::Angle)),
             ],
         );
-        let ev = editor_core::evaluate::<f64>(
+        let ev = editor_core::test_support::evaluate::<f64>(
             &self.doc,
             None,
             &editor_core::CancelToken::new(),

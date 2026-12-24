@@ -5,6 +5,7 @@ title: A foot on a circle is the circle evaluated at the point's angle, where th
 status: open
 opened: 2026-12-24
 priority: P2
+cost: E
 ---
 
 

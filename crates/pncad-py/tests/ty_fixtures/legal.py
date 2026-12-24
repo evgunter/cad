@@ -88,6 +88,7 @@ from pncad import (
     NamePat,
     MeridianEnd,
     Node,
+    Pose2Def,
     PoseDef,
     MateSense,
     NodeId,
@@ -113,6 +114,7 @@ from pncad import (
     Chain,
     Orientation,
     Start,
+    Stretched,
     AuthoredStep,
     Piece,
     Role,
@@ -136,6 +138,7 @@ from pncad import (
     circle,
     content_pin,
     deg,
+    ellipse,
     rad,
     enforce_checks,
     band,
@@ -198,10 +201,14 @@ walked = (
     .arc_to(Via((-5 * mm, 10 * mm), (0 * mm, 5 * mm)))
     .arc_to(Center((0 * mm, 0 * mm), ArcSweep.Ccw, (5 * mm, 0 * mm)))
     .arc_to(Bulge((-5 * mm, 0 * mm), 0.5))
+    .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (0 * mm, 2.5 * mm)))
+    .tangent()
+    .ellipse_to(Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Cw, (5 * mm, 0 * mm)))
     .line_to(Start)
 )
 
 disc = circle((0 * mm, 0 * mm), 10 * mm)
+oval = ellipse((0 * mm, 0 * mm), (3, 4), 10 * mm, 5 * mm)
 
 doc = Doc()
 plate = doc.insert(Node.extrude(doc.insert(Node.profile(rounded)), Formula.length_in(8, mm)))
@@ -238,13 +245,12 @@ stood: NodeId = doc.place(
 )
 sideways: NodeId = doc.insert(Node.extrude(doc.insert(Node.profile(circle((0 * m, 0 * m), 1 * m))), Formula.length_in(4, m)))
 
-# A revolve's axis is written in the profile's own two coordinates: an
-# origin pair of lengths and a bare direction pair, on the node itself.
+# A revolve's axis is a line in the profile's own coordinates: one of
+# its axes, moved by slides and a spin, or along one of its pieces.
 turned: NodeId = doc.insert(
     Node.revolve(
         doc.insert(Node.profile(circle((3 * m, 0 * m), 1 * m))),
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
+        Pose2Def.moved("y"),
         Formula.angle_in(360, deg),
     )
 )
@@ -283,8 +289,8 @@ skinned_stop: Literal["settled", "met", "floor", "wall", "band"] = _skinned.stop
 skinned_verdict: Literal["outer", "void"] | bool | None = _skinned.verdict
 skinned_volume: float = _skinned.enclosure.volume
 _asked: list[Settle] = [
-    Settle.at_most(1.0),
-    Settle.at_least(0.0),
+    Settle.at_most(1.0, 0.0),
+    Settle.at_least(0.0, 1e-7),
     Settle.contains(0.0, 1.0),
 ]
 
@@ -1064,6 +1070,10 @@ _report: ImportReport = import_step(
     evaluate(doc).step_string(lightened, product_name="plate")
 )
 imported_body: Body = _report.body
+# A file read from disk is bytes.
+_from_bytes: ImportReport = import_step(
+    evaluate(doc).step_string(lightened, product_name="plate").encode()
+)
 # The gate's own certificate, measured — continuing its rounds rather
 # than running the quadrature a second time.
 enclosure: MassProperties = _report.measure(Settle.resolution(1.024e-6 * m).within(65536.0)).enclosure
@@ -1118,8 +1128,7 @@ _names_profile: NodeId = _names_doc.insert(
 _revolved: NodeId = _names_doc.insert(
     Node.revolve(
         _names_profile,
-        (Formula.length_in(0, m), Formula.length_in(0, m)),
-        Formula.turn_over(4),
+        Pose2Def.moved("y"),
         Formula.angle_in(360, deg),
     )
 )
@@ -1130,6 +1139,14 @@ _step_ids: list[list[StepId]] = _names_doc.step_ids(_names_profile)
 _carrier: AuthoredStep = circle((2 * m, 1 * m), 0.5 * m).step
 _first: Piece = _names_doc.piece(_names_profile, 0, _carrier.piece(0))
 _second: Piece = Piece(_names_doc.step(_names_profile, 0, _carrier), Role.piece(1))
+_along: Pose2Def = Pose2Def.along(_first)
+_moved: Pose2Def = Pose2Def.moved("x", (0 * m, 1 * mm), 90 * deg)
+_edited: DocEdit = DocEdit.set_param(_revolved, "axis_line", _along)
+_line: Pose2Def | None = _names_doc.axis_line(_revolved)
+if _line is not None:
+    _of: Piece | None = _line.piece
+    _slides: tuple[Formula, Formula] | None = _line.slides
+    _spin: Formula | None = _line.spin
 minted_band: str = band(_revolved, _first)
 minted_rim: str = band_rim(_revolved, _second)
 minted_vertex: str = meridian_vertex(MeridianEnd.Seam, _revolved, _second)
@@ -1147,7 +1164,7 @@ _hollowed: NodeId = _names_doc.insert(
 # the slot's own dimension — written, or bare in its canonical unit.
 q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
-Node.revolve(q9_solid, (0 * m, 0 * m), Formula.turn_over(4), 90 * deg)
+Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
 Node.fillet(q9_solid, 1 * mm, [])
 Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], 2)
 DocEdit.set_param(q9_solid, "distance", 1 * m)

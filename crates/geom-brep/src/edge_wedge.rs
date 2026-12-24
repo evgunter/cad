@@ -3433,19 +3433,18 @@ mod tests {
     /// crease: the faces close flat, their outward normals one there. With
     /// one face turned they close folded at that corner, the vertex's tie,
     /// and the edge still reads its crease, never a turn: the vertex reads
-    /// the tie. Either way the crease says which end it closes at, at order
-    /// one, and names none at the other: the edge's end over the quarter up
-    /// to the corner, its start over the quarter past it.
+    /// the tie. Either way the crease says which end it closes at, and that
+    /// the other does not: the edge's end over the quarter up to the corner,
+    /// its start over the quarter past it.
     #[test]
     fn a_fillet_mitre_closes_flat_at_its_corner() {
         let (a, b, ellipse) = mitre();
         let quarter = core::f64::consts::FRAC_PI_2;
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let first = Some(crate::contact::CloseOrder::First);
         for (what, sense_b) in [("flat", true), ("folded", false)] {
             for (t0, t1, start, end) in [
-                (0.0, quarter, None, first),
-                (quarter, 2.0 * quarter, first, None),
+                (0.0, quarter, false, true),
+                (quarter, 2.0 * quarter, true, false),
             ] {
                 let walk = WedgeWalk::along_edge(
                     face(&a, crate::FaceSense::of_same_sense(true)),
@@ -3746,7 +3745,7 @@ mod a_crease_within_a_bracketed_reach {
         fn over<T: Decide>(
             reach: T,
             lane: impl crate::NurbsLaneOf<T>,
-        ) -> (String, Vec<String>, Vec<Option<&'static str>>) {
+        ) -> (String, Vec<String>, Vec<Option<geom_core::Predicate>>) {
             let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
             let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
             let prof = [(0.0, 0.0), (0.0, 0.5), (0.0, 1.0), (0.5, 1.5), (1.0, 2.0)];
@@ -3815,7 +3814,7 @@ mod a_crease_within_a_bracketed_reach {
             Interval::from_bounds(0.5, 1.5),
             crate::NurbsLane::certified(),
         );
-        let unread = vec![Some(crate::contact::ContactRead::Crossing.key())];
+        let unread = vec![Some(crate::contact::ContactRead::Crossing.erased())];
         assert_eq!(
             (witness.2, boxed.2),
             (unread.clone(), unread),

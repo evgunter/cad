@@ -588,7 +588,7 @@ fn moving_a_variable_moves_no_key_outside_its_readers() {
         doc: &ProfileDoc,
         prior: Option<&editor_core::Evaluation<f64>>,
     ) -> editor_core::Evaluation<f64> {
-        editor_core::evaluate::<f64>(
+        editor_core::test_support::evaluate::<f64>(
             doc,
             prior,
             &editor_core::CancelToken::new(),

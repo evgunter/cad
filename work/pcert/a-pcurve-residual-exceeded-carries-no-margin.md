@@ -32,3 +32,10 @@ test says so at its site.
 `carrier_resolution` bounds it like `Escalated`.
 
 (filed by the WALKS orchestrator, sitting in, 2026-12-12)
+
+## Clean-up (2026-12-24)
+
+`IntervalNotForward` is the same gap: `CertifyError`'s carries its verdict,
+and `PcurveCertifyError`'s is a unit variant that decides
+`SignCertain(None)`, so a zero span and a backward one read alike. Carried
+here from `recourse-chain-stops-at-pcurve-certify-error`, closed today.

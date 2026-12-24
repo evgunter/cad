@@ -404,6 +404,7 @@ impl<'a> Edits<'a> {
         let before = self.standing.get_or_init(|| {
             let doc = only(self.doc, &self.copies());
             crate::evaluate(&doc, None, cancel, &opts, self.tol)
+                .unwrap_or_else(|stopped| stopped.settled_alone())
         });
         let mut run = Recording::start(&part, self.tol).served_from(before);
         let mated = run.constrain(edit.placement, edit.mating(), &opts, cancel);
@@ -413,7 +414,8 @@ impl<'a> Edits<'a> {
         let Some(mated) = mated.ok().and_then(|_| run.finish().ok()) else {
             return Ok(None);
         };
-        let after = crate::evaluate(&mated.doc, Some(before), cancel, &opts, self.tol);
+        let after = crate::evaluate(&mated.doc, Some(before), cancel, &opts, self.tol)
+            .unwrap_or_else(|stopped| stopped.settled_alone());
         if cancel.is_canceled() {
             return Err(Canceled);
         }
@@ -793,8 +795,12 @@ mod tests {
             doc,
             Node::Revolve {
                 profile: profile.into(),
-                axis_through: [zero(), zero()],
-                axis_heading: Formula::turn_over(4).unwrap(),
+                axis: crate::Pose2Def::moved(
+                    crate::SketchAxis::Y,
+                    [zero(), zero()],
+                    Formula::zero(Dimension::Angle),
+                )
+                .into(),
                 angle: Formula::turn_over(1).unwrap(),
             },
         );
@@ -853,7 +859,7 @@ mod tests {
         let tol = Tol::witness();
         let (doc, union) = bore_and_shaft();
         let stop = crate::Stop::default();
-        let ev: Evaluation<f64> = crate::evaluate(
+        let ev: Evaluation<f64> = crate::test_support::evaluate(
             &doc,
             None,
             &stop.cancel,

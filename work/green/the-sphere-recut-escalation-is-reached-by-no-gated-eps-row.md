@@ -1,7 +1,7 @@
 ---
 id: the-sphere-recut-escalation-is-reached-by-no-gated-eps-row
 kind: issue
-title: the sphere recut's mapped-source escalation arm (RECUT_MAPPED_ENCLOSURE_HI) is reached by no gated eps row
+title: The sphere recut's escalation arm (RECUT_MAPPED_ENCLOSURE_HI) is reached at no admissible ε: delete it
 status: open
 opened: 2026-09-25
 priority: P4
@@ -67,3 +67,5 @@ D4 ¶4 now gives ε a floor: `geom_core::tolerance::EPS_MIN` = 1 km · 2⁻⁵²
 What is owed narrows to deleting the arm and its pinned constants (`RECUT_PIN_EPS`, `RECUT_MAPPED_ENCLOSURE_HI`, `RECUT_HI_PER_EPS`). The other option is to re-measure at an admissible ε.
 
 Moved from TCOST to GREEN on 2026-11-20, by `git mv`, when TCOST merged into GREEN: TCOST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one GREEN carries.
+
+2026-12-24 (tracker clean-up): retitled to what is owed. The arm and its three constants still stand in `crates/sweep/tests/common/sphere_recut.rs` and the two rows that read them.

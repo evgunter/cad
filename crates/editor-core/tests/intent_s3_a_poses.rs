@@ -21,11 +21,12 @@ use crate::fixture::{self, ang, len, scl};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::eval::bound_pose;
 use editor_core::pose::{PoseConstruction, PoseDef, PoseReadFault, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EditError, EvalOptions, Evaluation,
     Formula, FreeVar, LoopProgram, Node, NodeErrorKind, Operand, OperandSlot, PoseValue,
     ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotKind, UnitSym, VarId, VarKind, VarName,
-    all_faces, evaluate, face_carrier_kind,
+    all_faces, face_carrier_kind,
 };
 use geom::SurfaceKind;
 use geom_core::test_support::RawEnds as _;
@@ -359,11 +360,15 @@ fn headed_revolve(width: f64) -> (ProfileDoc, RecipeNodeId) {
         doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::named(VarName::from_static("h"), Dimension::Angle),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::named(VarName::from_static("h"), Dimension::Angle),
+            )
+            .into(),
             angle: ang(std::f64::consts::TAU),
         },
     );

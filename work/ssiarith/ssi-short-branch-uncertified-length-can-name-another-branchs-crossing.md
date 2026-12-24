@@ -5,6 +5,7 @@ title: ssi: ShortBranchUncertified's length can be the distance to another branc
 status: open
 opened: 2026-10-04
 priority: P3
+cost: M
 ---
 
 

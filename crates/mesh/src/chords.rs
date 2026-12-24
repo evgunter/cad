@@ -596,14 +596,14 @@ type SideAsk = Result<(f64, f64), TessellateError>;
 
 /// One side of an edge as the rule reads it: its face's lattice steps,
 /// the edge's span and its image's per-axis speed over all of it, and the
-/// image with its speed reader where the bound reads a piece of it
+/// image where its bound reads a piece of it
 /// ([`reads_the_span`]; `None` for an image whose bound is the same over
 /// every piece).
 struct Side<'a> {
     steps: (f64, f64),
     span: (f64, f64),
     speeds: (f64, f64),
-    image: Option<(&'a Pcurve<f64>, geom_brep::SpeedReader<'a>)>,
+    image: Option<&'a Pcurve<f64>>,
 }
 
 impl Side<'_> {
@@ -618,8 +618,8 @@ impl Side<'_> {
     /// image's speed bound over that piece: `(∞, 0)` where the bound does
     /// not read it.
     fn over(&self, a: f64, b: f64) -> SideAsk {
-        let speeds = match &self.image {
-            Some((_, reader)) => match reader.bound(a, b) {
+        let speeds = match self.image {
+            Some(image) => match image.speed_bound(a, b) {
                 Ok(speeds) => speeds,
                 Err(_) => return Ok((f64::INFINITY, 0.0)),
             },
@@ -650,9 +650,9 @@ impl Side<'_> {
         // its own `s·Δ/h` of any partition; one whose bound reads the
         // piece is floored by its chart displacement across it, which no
         // chord sequence covers in fewer steps.
-        let floor = match &self.image {
+        let floor = match self.image {
             None => share(su * (b - a), hu).max(share(sv * (b - a), hv)),
-            Some((image, _)) => {
+            Some(image) => {
                 let (p, q) = (image.eval(a), image.eval(b));
                 share((q.x - p.x).abs(), hu).max(share((q.y - p.y).abs(), hv))
             }
@@ -828,9 +828,9 @@ impl Schedule {
 struct Ask<'a> {
     speeds: (f64, f64),
     joints: usize,
-    /// The stored image and its speed reader, where the image's bound
-    /// reads the span it is asked over ([`reads_the_span`]).
-    image: Option<(&'a Pcurve<f64>, geom_brep::SpeedReader<'a>)>,
+    /// The stored image, where its bound reads the span it is asked over
+    /// ([`reads_the_span`]).
+    image: Option<&'a Pcurve<f64>>,
 }
 
 /// A face's lattice as the chord rule reads it: the widths its steps
@@ -958,15 +958,8 @@ impl FaceLattice {
             (e, _) => refuse(no_speed_note(e)),
         };
         let image = cache.pcurve();
-        let (speeds, image) = if reads_the_span(image) {
-            let reader = image.speed_reader().map_err(unbounded)?;
-            (
-                reader.bound(t0, t1).map_err(unbounded)?,
-                Some((image, reader)),
-            )
-        } else {
-            (image.speed_bound(t0, t1).map_err(unbounded)?, None)
-        };
+        let speeds = image.speed_bound(t0, t1).map_err(unbounded)?;
+        let image = reads_the_span(image).then_some(image);
         Ok(Ask {
             speeds,
             joints,
@@ -1716,12 +1709,12 @@ pub(crate) mod tests {
     /// escalation and said loudly, `None` for the row to pass over: at
     /// ε `10⁻⁶` a circle `d = 10⁻⁶` from the pole puts the second ball's
     /// vertex `1.4·10⁻⁶` from the first's face, inside the band
-    /// (`topo::ReduceRead::VertexFaceSide`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
+    /// (`topo::VertexFaceRead::Curved`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
     /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
-    /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`);
+    /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`);
     /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
-    /// of its partner over its whole span (`geom_brep::WallRead::Departure`,
+    /// of its partner over its whole span (`topo::SectorPairRead::FaceDeparture`,
     /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
     fn spun_pair(d: f64, spin: f64) -> Option<Body<f64>> {
         use test_utils::kernel_limit::at_row;
@@ -1745,11 +1738,11 @@ pub(crate) mod tests {
         let eps = tol.get().eps;
         #[allow(clippy::float_cmp)]
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
-            Some(topo::ReduceRead::VertexFaceSide.erased())
-        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
+            Some(topo::VertexFaceRead::Curved.erased())
+        } else if d == 1e-5 && spin == 0.0 && at_row(eps, &[test_utils::least_eps()]) {
             Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
-            Some(geom_brep::WallRead::Departure.erased())
+            Some(topo::SectorPairRead::FaceDeparture.erased())
         } else {
             None
         };
@@ -1758,7 +1751,7 @@ pub(crate) mod tests {
             (Ok(out), None) => Some(out.body().expect("a body").body.clone().into_body()),
             (Err(e), Some(predicate)) => {
                 assert!(
-                    format!("{e:?}").contains(predicate),
+                    format!("{e:?}").contains(predicate.name()),
                     "d {d:e}, spin {spin}: pinned to escalate at {predicate}, got {e:?}"
                 );
                 test_utils::vacuity::stood_down(
@@ -1823,7 +1816,15 @@ pub(crate) mod tests {
     /// search keeps state from the side it read first.
     #[test]
     fn the_schedule_is_the_same_whichever_side_asks_first() {
-        let body = tilted_pair(1e-5).expect("the pair at d 1e-5 builds at every ε row");
+        // At the least ε the pair at d 1e-5 escalates on the azimuth
+        // period (pinned in `tilted_pair`); the circle at d 1e-4 reads the
+        // approach there instead.
+        let d = if test_utils::eps_row(geom_core::Tol::witness().get().eps) == "least" {
+            1e-4
+        } else {
+            1e-5
+        };
+        let body = tilted_pair(d).expect("the pair builds at this ε row");
         let (ek, _, n_sides) = busiest(&body, 1e-2);
         assert_eq!(n_sides, 2, "both faces of the circle read a lattice");
         let curve = crate::boundary::edge_curve(&body, ek).unwrap();
@@ -1918,7 +1919,8 @@ pub(crate) mod tests {
 
     /// **Where the circle's parameter starts moves its count by little,
     /// and a vertex on its closest approach halves it.** The tilted pair
-    /// at `d = 10⁻⁵`, the second ball spun about the line of centres
+    /// at `d = 10⁻⁵` (`10⁻⁴` at the least ε, where the pair at `10⁻⁵`
+    /// escalates), the second ball spun about the line of centres
     /// through sixteen steps of a turn: the circle is the same, and where
     /// its closest approach to the pole falls against the schedule's
     /// dyadic cuts moves with the spin, as does where that ball's seam
@@ -1939,16 +1941,25 @@ pub(crate) mod tests {
     /// one coarser than the rule cannot pass.
     #[test]
     fn the_circles_phase_against_the_cuts_moves_its_count_and_a_vertex_on_the_approach_halves_it() {
+        // At the least ε the pair at d 1e-5 escalates on the azimuth period
+        // (pinned in `tilted_pair`); the row reads the pair at d 1e-4 there.
+        let d = if test_utils::eps_row(geom_core::Tol::witness().get().eps) == "least" {
+            1e-4
+        } else {
+            1e-5
+        };
         let circle_chords = |k: u32| {
-            let body = spun_pair(1e-5, core::f64::consts::TAU * f64::from(k) / 16.0)
-                .expect("the pair at d 1e-5 builds at every ε row");
+            let body = spun_pair(d, core::f64::consts::TAU * f64::from(k) / 16.0)
+                .expect("the pair builds at this ε row");
             let pass = chords_of(&body, 1e-2);
             assert!(
                 premise_holds(&body, 1e-2) > 0,
                 "spin {k}: the premise is read"
             );
             let pole = geom_core::Point3::new(0.0, 1.0, 0.0);
-            let on_the_approach = body.vertex_points().any(|(_, p)| (p - pole).norm() < 2e-5);
+            let on_the_approach = body
+                .vertex_points()
+                .any(|(_, p)| (p - pole).norm() < 2.0 * d);
             let count = body
                 .edges()
                 .filter(|&(ek, _)| {
@@ -2170,15 +2181,12 @@ pub(crate) mod tests {
         let image =
             geom_brep::chart_pcurve(&Curve3::Nurbs(std::sync::Arc::new(quarter)), &sphere, band)
                 .expect("a spline arc of the equator has a projected image");
-        let reader = image
-            .speed_reader()
-            .expect("a projected image has a reader");
-        let speeds = reader.bound(0.0, 1.0).expect("its own span reads");
+        let speeds = image.speed_bound(0.0, 1.0).expect("its own span reads");
         let side = Side {
             steps: (0.05, 0.05),
             span: (0.0, 1.0),
             speeds,
-            image: Some((&image, reader)),
+            image: Some(&image),
         };
         let past = side.over(0.5, 1.5).unwrap();
         assert!(

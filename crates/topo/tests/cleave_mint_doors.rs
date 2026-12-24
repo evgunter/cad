@@ -13,7 +13,7 @@ use geom_core::spline::{Knots, SpanLocate};
 use topo::construction::Construct;
 
 use geom_core::{Dual64, Point3, Real, Tol};
-use topo::construction::Rechart;
+use topo::construction::{Rechart, Redescription};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey};
 
 /// The M7-8 edges of `body` with their restated specs, in arena order.
@@ -66,12 +66,9 @@ fn set_edge_curve_re_describes_every_m7_8_edge_at_f64() {
 /// The split is construction state, and its pcurves minted, tier 3 says
 /// so through check 11: the two children are one transverse locus of the
 /// plane and the NURBS wall, regular at the split vertex, which the wall
-/// is read at on its own chart. Beside it, the minted body's one other
-/// verdict is check 7's on the wall's sub-range trim image, which the
-/// quadrature declines: made although check 11 refused, and reported
-/// first, which is the composed door's order when check 11 is the only
-/// structural refusal (`validate_geometric_certificate`). The join takes
-/// the vertex back.
+/// is read at on its own chart. It is the minted body's one finding: the
+/// quadrature measures the wall over the children's sub-range trim images.
+/// The join takes the vertex back.
 #[test]
 fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     let mut body = m7_8_cube::<f64>();
@@ -86,12 +83,8 @@ fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the split body's pcurves mint");
     let errors = topo::validate_geometric(&body, Tol::witness())
         .expect_err("a split vertex is construction state");
-    let [
-        topo::ValidationError::VolumeUncomputable { .. },
-        topo::ValidationError::JoinableVertexAtRest { vertex },
-    ] = &errors[..]
-    else {
-        panic!("check 7's quadrature refusal, then check 11's joinable vertex: {errors:?}");
+    let [topo::ValidationError::JoinableVertexAtRest { vertex }] = &errors[..] else {
+        panic!("check 11's joinable vertex alone: {errors:?}");
     };
     assert_eq!(*vertex, split, "it names the split vertex");
 
@@ -112,7 +105,7 @@ fn a_rechart_beside_the_wall_re_certifies_its_m7_8_edge_at_f64() {
     let top = top_face(&body);
     let face = body.get_face(top).unwrap().clone();
     let plane = body.face_surface(top).unwrap().clone();
-    let specs: Vec<_> = body
+    let stored: Vec<_> = body
         .edges()
         .filter(|(_, e)| {
             [e.he_plus, e.he_minus]
@@ -120,16 +113,20 @@ fn a_rechart_beside_the_wall_re_certifies_its_m7_8_edge_at_f64() {
                 .any(|&h| body.face_of_half_edge(h) == Some(top))
         })
         .map(|(k, e)| match body.get_curve_geom(e.curve) {
-            Some(topo::CurveGeom::Certified(c)) => (k, c.restated_spec()),
+            Some(topo::CurveGeom::Certified(c)) => (k, c.clone()),
             other => panic!("edge {k:?} on the top face is certified: {other:?}"),
         })
         .collect();
     assert!(
-        specs
+        stored
             .iter()
-            .any(|(_, s)| matches!(s.carrier, geom::Curve3::Nurbs(_))),
+            .any(|(_, c)| matches!(c.carrier(), geom::Curve3::Nurbs(_))),
         "the listed edges include the wall's"
     );
+    let specs: Vec<_> = stored
+        .iter()
+        .map(|(k, c)| (*k, Redescription::KeepsCurve(c.restated_spec().description)))
+        .collect();
     body.set_face_surfaces_describing(
         vec![Rechart::new(plane, top, face.sense)],
         &specs,
@@ -242,7 +239,7 @@ fn at_a_dual_a_rechart_mints_the_class() {
     let got = body
         .set_face_surfaces_describing(
             vec![Rechart::new(net, wall_face, face.sense)],
-            &[(edge, spec)],
+            &[(edge, Redescription::TakesCurve(spec))],
             Tol::witness(),
         )
         .map(|_| ());

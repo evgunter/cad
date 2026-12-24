@@ -2,8 +2,9 @@
 id: a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor
 kind: issue
 title: A cone/plane cell pair whose enclosures touch beside the apex holds no Near piece, so the distance fall-through halves it by metres along v to the depth floor
-status: open
+status: closed
 opened: 2026-12-10
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -67,3 +68,11 @@ before PR 8910 (run 48652100983) and main `65bc9018c8` (run
 (`clearance` `Hull::Chart`), not 8910's `clip_to_cell`: 8907 was gated
 without 8643. The pin is re-pinned at `Embedded` by PR 8769, with
 EMBEDCONE's OK.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The witness left `Budget(Depth)` and is re-pinned, which is what the row asked for:
+`a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose` asserts `Embedded` in every
+pose at `f64`, since a cell's support is read off its carrier's cover (`Hull::Chart`, PR
+8643). The `Interval` leg refuses in the split, which is
+`an-interval-cut-through-a-cones-apex-refuses-its-sector-window`.

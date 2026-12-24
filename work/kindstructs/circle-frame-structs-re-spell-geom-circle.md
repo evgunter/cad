@@ -2,11 +2,11 @@
 id: circle-frame-structs-re-spell-geom-circle
 kind: issue
 title: Four topo and sweep structs re-spell geom::Circle's fields: rim_wedge::Rim, surgery::CircleFrame, ring_path::CircleArc, contain::LoopCircle
-status: parked
+status: closed
 opened: 2026-11-02
+closed: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [analytic-surfaces-spell-their-frame-field-by-field]
 ---
 
 
@@ -46,3 +46,7 @@ a circle or a narrower reading.
 ## Dispatch (2026-11-03)
 
 - Rides `the-frame-carries-every-placement-reading` (stage 2 of the placement decision) for `CircleFrame`, `CircleArc` and `LoopCircle`. `rim_wedge::Rim` waits on PR 6443 and goes with stage 3 (`analytic-surfaces-spell-their-frame-field-by-field`); this row stays open for it if the unit lands first.
+
+## Closed (2026-12-24, tracker clean-up): merged into `frame-azimuth-waits-on-the-frame-module`
+
+`CircleFrame` and `LoopCircle` are gone, and `ring_path::CircleArc` and `rim_wedge::Rim` each hold a `geom::Circle`, so no struct re-spells its fields. What is left is the angle `rim_wedge.rs` still reads by hand, which that row now lists.

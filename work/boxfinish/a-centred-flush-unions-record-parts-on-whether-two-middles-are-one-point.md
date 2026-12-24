@@ -2,8 +2,9 @@
 id: a-centred-flush-unions-record-parts-on-whether-two-middles-are-one-point
 kind: issue
 title: A block flush inside another and centred on it is never certified over its slide: the union asks whether the middles of their edges are one point, which holds at the nominal alone
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -58,7 +59,8 @@ cut inside a run only parts it in two.
   that refused with a window the band's far edge wider than it, and
   `boolean/overlap.rs` cuts the edge at the window's ends, so one of them is
   compared with the edge's own end exactly at the far edge.
-- **Two lines** are cured on ONECOPY's PR 10373 too, by its own reading of a run.
+- **Two lines** are cured first by PR 10372 and what it carries, which reads their
+  run by its length and asks no witness.
   What is left to this is two arcs of one circle or ellipse, and no document is
   known to need it: such arcs move along each other by a turn alone, and a disc
   turned on another is stopped before
@@ -70,3 +72,9 @@ cut inside a run only parts it in two.
 drew. `walk::walked` reads the spans' middles too, and sets no `shared`, so it has
 no run to stop for; over a box wider than a few ε it refuses a crossing whether
 or not it is at a middle (measured, a line across a quadratic spline).
+
+## Closed (2026-12-24)
+
+The centred pair takes the `f64` record over its slide, pinned beside the off-centre
+one. Two arcs stop at their first witness, pinned in `curve_pair`'s
+`found_meeting_rows`.

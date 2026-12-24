@@ -543,6 +543,7 @@ fn a_stretch_is_read_across_the_seam() {
             point: c.eval(angle),
             on_a: on(angle.rem_euclid(core::f64::consts::TAU)),
             on_b: on(r * angle.sin()),
+            kind: super::MeetingKind::Undecided,
         };
         super::stretches(&endless, &b, (&[at(half), at(-half)], &[0, 1]), band())
     };
@@ -627,8 +628,9 @@ fn an_end_in_the_gap_is_not_passed_over_for_another() {
 /// **A run is one whatever an end of it is left at**: a line's span `[0, 1]`
 /// and one from a little inside or before its start, 1.1 to 9.9 times the
 /// zero, to past its stop. Their run is a metre long, and which of the two
-/// starts bounds it is left undecided, on the record. Red where an end's
-/// undecided reading refuses a pair whose run is found.
+/// starts bounds it is left undecided, on the record and on the answer
+/// ([`Meetings::undecided`]). Red where an end's undecided reading refuses a
+/// pair whose run is found.
 #[test]
 fn a_run_is_read_beside_an_end_in_the_gap() {
     let l = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x());
@@ -638,9 +640,37 @@ fn a_run_is_read_beside_an_end_in_the_gap() {
         for met in either_way(&Span::new(&l, (0.0, 1.0)), &Span::new(&l, (off * z, 2.0))) {
             let met = met.unwrap_or_else(|r| panic!("{off}: {r:?}"));
             assert!(met.shares_a_run(), "{off}: {met:?}");
+            assert!(met.undecided.is_some(), "{off}: {met:?}");
         }
         let left = bracket.finish().escalations;
         assert!(!left.is_empty(), "{off}: the end is on the record");
+    }
+}
+
+/// **A run says that an end beside it is left undecided**
+/// ([`Meetings::undecided`]): a unit circle's arcs `(0, 4)` and `(3, 2π)`
+/// share the run `(3, 4)` and touch at the circle's start, a meeting of two
+/// ends. With the second's stop five zeros short of there or past it,
+/// whether they touch is undecided, and the answer says so. Red where the
+/// end is dropped once the run is found.
+#[test]
+fn a_run_says_that_an_end_beside_it_is_open() {
+    let c = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let z = band().zero();
+    let touch = |m: &super::Meeting<f64>| {
+        matches!((m.on_a, m.on_b), (super::Hit::End(_), super::Hit::End(_)))
+    };
+    for (off, open) in [(0.0, false), (5.0, true), (-5.0, true)] {
+        let far = core::f64::consts::TAU + off * z;
+        for met in either_way(&Span::new(&c, (0.0, 4.0)), &Span::new(&c, (3.0, far))) {
+            let met = met.unwrap_or_else(|r| panic!("{off}: {r:?}"));
+            assert!(met.shares_a_run(), "{off}: {met:?}");
+            assert_eq!(
+                (met.undecided.is_some(), met.points.iter().any(touch)),
+                (open, !open),
+                "{off}: {met:?}"
+            );
+        }
     }
 }
 
@@ -863,5 +893,72 @@ fn an_overlap_a_box_leaves_open_refuses_and_is_not_read_as_none() {
     for (p, q) in [(&a, &b), (&b, &a)] {
         let met = meet(p, q, band());
         assert!(met.is_err(), "the box holds both: {met:?}");
+    }
+}
+
+/// **Two spans of one curve meet where their ends do, and nowhere past
+/// them** ([`Span::witness_params`]), by the pose and by the walk:
+/// on a line, a circle, an ellipse `60` to `1` read on its flank, and a
+/// parabola's spline. Twelve bands apart they do not meet, though the
+/// middle of the gap stands six from each; with one end shared and the
+/// others twelve bands apart (a closed carrier's two arcs, or a second span
+/// twelve bands long) they meet at that end alone. Ends in the band's gap
+/// of each other still refuse, and ends within the zero band still meet.
+///
+/// Red where the gap's middle is read as a witness, a foot past the span
+/// giving one.
+#[test]
+fn two_spans_of_one_curve_meet_only_where_their_ends_do() {
+    let b = band();
+    let z = b.zero();
+    let line = super::meet_rows::line([0.3, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let round = circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+    let steep = ellipse([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], 60.0, 1.0);
+    let spline = |poles: [(f64, f64); 3]| {
+        let knots = geom_core::spline::KnotVector::bezier(2, (0.0, 1.0)).unwrap();
+        let poles = poles.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
+        Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, poles, vec![1.0; 3]).unwrap(),
+        ))
+    };
+    let bowl = spline([(-1.0, 1.0), (0.0, -1.0), (1.0, 1.0)]);
+    for (name, c, (t0, at, t1)) in [
+        ("line", &line, (-0.5, 0.2, 0.9)),
+        ("circle", &round, (0.4, 1.3, 2.9)),
+        ("ellipse", &steep, (-2.0, -0.785, 0.5)),
+        ("spline", &bowl, (0.0, 0.4, 1.0)),
+    ] {
+        let speed = c.deriv(at).norm();
+        // Two spans `bands` zero bands apart along the curve at `at`.
+        let parted = |bands: f64| at + bands * z / speed;
+        let read = |x: (f64, f64), y: (f64, f64)| {
+            let (x, y) = (Span::new(c, x), Span::new(c, y));
+            let got = [
+                meet(&x, &y, b),
+                meet(&y, &x, b),
+                super::walk::meet(&x, &y, b),
+                super::walk::meet(&y, &x, b),
+            ];
+            got.map(|got| got.map(|met| met.points.len()).map_err(|r| r.fault))
+        };
+        let all = |x, y, want: usize, what: &str| {
+            for got in read(x, y) {
+                assert!(matches!(got, Ok(n) if n == want), "{name}, {what}: {got:?}");
+            }
+        };
+        all((t0, at), (parted(12.0), t1), 0, "twelve bands apart");
+        all((t0, at), (parted(0.5), t1), 1, "ends within the zero band");
+        all((t0, at), (at, parted(12.0)), 1, "a second span twelve long");
+        for got in read((t0, at), (parted(6.0), t1)) {
+            assert!(
+                matches!(got, Err(MeetFault::Escalated(_))),
+                "{name}, ends in the band's gap: {got:?}"
+            );
+        }
+        if c.period().is_some() {
+            let turn = core::f64::consts::TAU;
+            let (x, y) = ((t0, at), (parted(12.0), t0 + turn));
+            all(x, y, 1, "one end shared about a turn");
+        }
     }
 }

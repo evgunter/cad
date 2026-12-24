@@ -23,3 +23,9 @@ C6's sub-arc rule (S3 of `work/inlane/an-enclosure-carrier-holds-point-weights-a
 **Done when:** `arc_loft_1e9eps`'s pads are back at or under their two-span values, and the two refusals' widths are back at or under theirs. Re-cut the digest on that cause.
 
 Moved from QUADTAIL to QUAD on 2026-11-20, by `git mv`, when QUADTAIL merged into QUAD: QUADTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
+
+## 2026-12-24 (tracker clean-up)
+
+The committed digest is gone from the tree, so "re-cut the digest" falls
+away. The row is done when `arc_loft_1e9eps`'s pads are at or under their
+two-span values, read directly.

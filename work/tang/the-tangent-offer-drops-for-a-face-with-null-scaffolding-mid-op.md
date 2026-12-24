@@ -2,8 +2,9 @@
 id: the-tangent-offer-drops-for-a-face-with-null-scaffolding-mid-op
 kind: issue
 title: vtxfac's admission probe drops the Tangent offer for an undeclared pair whose face has a null-scaffold edge mid-op
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -47,3 +48,7 @@ E leaves the probe as it was (`crates/topo/src/boolean/vtxfac.rs:599`–`:611`).
 ## Released by stage 4 F (2026-10-11)
 
 Stage 4 F (`declared-pairs-retire`) retired every boolean declaration: no author can declare a pair, the glue is what the margins decide, and the declare offer, the flush detector and the carried declarations are gone. What this row waited on has fired; re-read it against that tree.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The probe and the offer it fed are gone: boolean declarations are retired, so no refusal offers a `Tangent`. In `vtxfac.rs` `pair_extent` is read only by `one_carrier`, whose unread extent answers `false` by contract (the face is read rather than passed over).

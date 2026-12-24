@@ -2,8 +2,9 @@
 id: few-ulps-is-taken-at-several-scales-across-injectives-readings
 kind: issue
 title: few_ulps is taken at several differently spelled scales across injective.rs's touch, cover and placement readings
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -65,3 +66,7 @@ cover and the reach, each at its own value's scale as before, and
 `chart_slack` at `sheets`' periodic overlap alone; deleting those made
 valid classes refuse
 (`work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps.md`).
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon`
+
+`the-sheets-overlap-and-the-touch-concede-a-chart-length-so-on-a-large-curved-face-they-pass-epsilon` now carries this finding, its evidence and what its fix needs.

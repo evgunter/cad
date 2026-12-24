@@ -4,6 +4,8 @@ kind: issue
 title: Share::of and Real::integer take an integer cast from a computed f64 and give a literal at Sym
 status: open
 opened: 2026-12-04
+priority: P2
+cost: M
 ---
 
 

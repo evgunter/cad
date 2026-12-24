@@ -42,10 +42,20 @@ nobody has checked.
 
 - `the_spline_edge_placement_under_every_op` reads all six at 1e-9 and
   1e-6, and none at 1e-12.
-- `the_spline_edge_placement_under_every_op_at_1e_12` is the same six at
+- `the_spline_edge_placement_under_every_op_at_the_least_eps` is the same six at
   1e-12, `#[ignore]`d with a reason citing this item, so a run lists it
   as ignored. It asserts ε 1e-12 and is run with
   `CAD_TOLERANCE_EPS=1e-12 … --run-ignored only`.
 - `a_ball_against_a_donut_carries_onto_the_torus_and_builds` runs the
   donut-first ∪ at every ε: 1012 s at 1e-12, so it is in `.config/nextest.toml`'s
   start-first list.
+
+## Not the crest's graze (2026-12-24)
+
+`embed/a-parallel-beside-the-crest-is-read-as-running-along-it` made a side
+beside a torus's top circle answer in place of trying every path. It does not
+move these ops: donut first, ∖, at 1e-12 takes 141 s with the old reading and
+139 s with the new, two processes at once, release. That was a body of the same
+sizes and pose built by an example of the EMBED hunt and not by the row, its
+donut parted at its equators, so the 774 s above and these are not one
+measurement.

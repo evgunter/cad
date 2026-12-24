@@ -2,8 +2,9 @@
 id: ab-log-sample-numbers-collide-under-branch-side-block-records
 kind: issue
 title: Branch-side block records make 'prior highest sample on main' collide: TRIM-3 PR-2 and D290 both recorded #201
-status: deferred
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -75,3 +76,11 @@ while the suspension stands; item 6 says "Resuming is Ev's call and is a
 new entry here". That ratification is the not-now. The row's fix (derive
 the number from `git log --first-parent main` at block close, or a small
 script) is owed the day the protocol resumes.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`docs/MODEL-AB-LOG.md` is deleted. Ev concluded the experiment on
+2026-11-10 (`docs/doc-ledger/model-ab-experiment-concludes.md`): its
+rows are not pooled and no further ones are written, and the log is
+recoverable at `b5075b345e`. No sample number is drawn any more, so none
+can collide.

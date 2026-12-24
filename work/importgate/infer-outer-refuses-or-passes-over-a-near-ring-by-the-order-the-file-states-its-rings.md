@@ -2,8 +2,9 @@
 id: infer-outer-refuses-or-passes-over-a-near-ring-by-the-order-the-file-states-its-rings
 kind: issue
 title: infer_outer refuses on a ring near a candidate's boundary, or passes over it, by the order the file states the rings
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -24,3 +25,7 @@ pair too, which was not worked out. It takes a face of three bounds or more.
 **What done is.** Every ring is read against a candidate before the candidate
 is judged, and one clear outside it decides that it is not the outer, or a
 test shows that no order changes the outcome.
+
+## Closed (2026-12-24, tracker clean-up): merged into `import-infers-the-outer-loop-from-a-sampled-polygon`
+
+The order of the rings is part of the same containment reading. The finding is carried there.

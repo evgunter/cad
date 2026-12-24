@@ -4,6 +4,8 @@ kind: issue
 title: A touch that the pair walk finds would be stored with a tangent that is not real
 status: open
 opened: 2026-12-23
+priority: P3
+cost: M
 ---
 
 Every pair that the walk offers is one no reading decided at an angle

@@ -142,7 +142,7 @@ fn each_refusal_on_the_way_to_a_fillet_names_what_its_state_takes() {
     assert!(
         said.ends_with(
             "loop 0 refused at step 1: \"fillet corner\" cannot come there. Recourse: write there \
-             \"head at angle\", \"head toward\", \"line to\", \"arc\", \"arc onto\", \
+             \"head at angle\", \"head toward\", \"line to\", \"arc\", \"ellipse arc to\", \"arc onto\", \
              \"arc, then fillet corner\" or \"arc, fillet corner, arc\""
         ),
         "the start point names the legs that may precede a fillet: {said}"

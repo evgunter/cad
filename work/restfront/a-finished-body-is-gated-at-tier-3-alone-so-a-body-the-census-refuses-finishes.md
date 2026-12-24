@@ -5,7 +5,7 @@ title: A finished body is gated at tier 3 alone, so a body the census refuses fi
 status: open
 opened: 2026-10-21
 refs: [boolean-door-runs-the-census-over-its-result]
-priority: P2
+priority: P1
 cost: H
 ---
 
@@ -58,14 +58,48 @@ an operand.
 FLUX's seam-region witness B (the 1e-12 dimple's flip) was a second
 witness: the census refused it `CensusEscalated` while the gate passed
 it. Since PR 5516, check 6 refuses it at tier 3
-(`SeamRegionOvercovered`), so the old crown is the witness left. It is a
-fixture, and no verb is known to build a body the census refuses that
-tier 3 passes.
+(`SeamRegionOvercovered`). The old crown is a fixture.
+
+- **A verb-built one: a leaning extrusion** (2026-12-24). A profile of
+  lines extrudes along any vector out of its sketch plane, and the walls
+  stand closer than the profile's sides the shallower the vector is against
+  the plane. The unit square at ε = 1e-9 along `(60, 80, 3e-8)` stands two
+  opposite walls 3.75e-10 apart: `extrude` returns it finished, and
+  `validate_pseudomanifold` with no contacts refuses it with 14 findings,
+  the first `UnrecordedContact { VertexOnFace }` at margin −3.75e-10.
+
+  One sample of 189 sweeps (three polygons, three headings) finished 153, of
+  which the census refused 22: 7 first on an unrecorded contact, 15 first on
+  an escalation. **All 22 belong to this row.** The least distance from a
+  vertex to a wall it is not on, computed in closed form, is under ε for the
+  7 and in `[ε, Kε]` for the 15, and for each of the 15 it is the margin of
+  the first finding. The sample bounds nothing. Each of these, outside its
+  runs and heights, is finished by `extrude` and refused by the census too
+  (ε = 1e-9; PR 10404's review):
+
+  | profile | heading (rad) | run along the plane | height | nearest approach of two walls |
+  |---|---|---|---|---|
+  | unit square | 0.6435 | 3 | 22ε | 9.2e-9 |
+  | 1 × 0.01 rectangle | 0.3 | 0.3 | 88ε | 9.9e-9 |
+  | 1 × 0.001 rectangle | 2.2 | 30 | 22 500ε | 9.3e-10 |
+
+  Others of the family do refuse at the finish
+  (`UnrecordedContact { EdgeEdgeOverlap }`, `OrientationUndecided`,
+  `MergeUndecidedAtRest`).
+
+## The census refuses correct bodies too
+
+**Putting the census into the finish as it stands would refuse correct
+bodies that finish today.** A leaning L whose walls stand more than 2000 `Kε`
+apart, right in volume, is refused by the census alone
+(`work/censusread/the-census-pierce-refuses-a-grazing-edge-within-its-placement-span-of-the-boundary.md`
+has the body). That row's fix, or a reading of how many such bodies the
+doors build, comes before this one's.
 
 ## Proposed
 
-- **A defect against the stated contract, kept at P2** because no verb
-  is known to reach it. It rises to P1 on the first verb-built witness.
+- **A defect against the stated contract, at P1** since the leaning
+  extrusion above: it was held at P2 until a verb built a witness.
 - **The cost is H.** Running the census in `AtRestBody::validate` will
   refuse fixtures and results that finish today, as REACHHOLD measured
   at the door (175 results), and it charges every finish a census.
@@ -74,3 +108,13 @@ tier 3 passes.
   with tier 3′ at the doors that declare contacts.
 
 Moved from RESTGATE to RESTFRONT on 2026-11-20, by `git mv`, when RESTGATE merged into RESTFRONT: RESTGATE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one RESTFRONT carries.
+
+- 2026-12-24 — **A loft's fold, once its seams are cut (LOFTMATCH, a kernel
+  probe).** A 40 × 30 rectangle lofted to a radius 8 circle of four arcs,
+  first joint at 45°, 10 mm apart. Uncut, tier 3 refuses it as
+  `MixedDihedral`. With each strut cut by `split_edge` where its dihedral
+  changes sign, it finishes, though its walls pass through each other: the
+  census refuses it with `EdgeEdgeCross`, and the volume, the mesh and a
+  Boolean all answer. PR 10571 decides a fold before the cut, so the loft
+  will not make one. A body cut by hand, or imported cut, still can be.
+  (LOFTMATCH orchestrator)

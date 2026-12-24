@@ -2,8 +2,9 @@
 id: pose-route-levers-a-conic-span-at-its-whole-turn
 kind: issue
 title: replace_face's C5 pose gate levers a conic edge round its whole turn, not the span it holds
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -23,3 +24,11 @@ The span-bounded reach (`Reach::span_reach_from`) would shorten it, but that mak
 Read `Reach::span_reach_from` from each anchor, then run main against head over conic-edged faces on cones, spheres and tori, listing every pose admitted where main escalated, against its truth.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`pose_route` is given the edge's own region
+(`Reach::Region` of its cover, from `region_reach` in
+`crates/topo/src/replace_face.rs`), and its docs say that it is never a
+ball around the edge. A conic span is levered at its arc and not at its
+whole turn.

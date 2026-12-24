@@ -2,8 +2,7 @@
 id: a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box
 kind: issue
 title: A circle's closed foot goes through atan2 and back, so over a box a point on the circle reads its gap a second-order remainder off zero
-status: parked
-blocked_on: [a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them]
+status: open
 opened: 2026-12-23
 priority: P1
 cost: M
@@ -64,10 +63,7 @@ declines that case, and changed no outcome on any document below.
 
 **What it cures and what is left.** For the disc at 0.7 rad, containment and
 `EndpointEnd` both pass at ±1e-4, ±1e-3 and ±1e-2, and it still certifies at no
-width tried. What refuses next is `RuledRegionRead::Component`, in the ray test
-that places a vertex on the other disc's wall. It reads the window of a crossing
-that was left unplaced just before: the root against the edge's end,
-`SpanRead::EndSide`, `±8.1e-5` at ±1e-3. For a rim in quarters at 0.3 rad
+width tried. What refuses next is below. For a rim in quarters at 0.3 rad
 `EndpointEnd` itself still reads the box squared, `[0, 1.0e-6]` at ±1e-3. Why the
 fold does not reach that one was not read.
 
@@ -94,5 +90,29 @@ the direction. The rest are chart phases and the crests and roots of harmonics.
 `atan2` folds (`rule_d_folds_nothing_at_any_other_argument`,
 `r2_rule_d_folds_nothing_past_its_caps_or_at_other_shapes`).
 
-**Parked** until it finishes a document, behind
-`work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`.
+**The re-chart no longer stands in front of it** (2026-12-24): `work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`
+is closed, and the disc holds the `f64` record over ±1e-6 without this rule. The rule
+still finishes no document by itself.
+
+**What refuses once the rule is on: two arcs' meetings, and no ray test**
+(2026-12-24, main `265e7a7d604`). An earlier note here named the ray test that places
+a vertex on the other disc's wall (`RuledRegionRead::Component`). It is not so on this main; whether that was misread
+or main moved was not traced. The ray test reads its paths in turn: a path left open is set aside, and a later one
+answered in every walk traced.
+
+Discs of height 1 on one of radius 1, one variable boxed, union and intersection:
+
+| | runs | lost to the ray test |
+|---|---|---|
+| main `cc38bd4eac3`, ten poses or parts of them, ±1e-6 to ±1e-2 | 77 | 0 |
+| with the rule, five poses, ±1e-4 to ±1e-2 | 30 | 0 |
+
+On main 30 of the 77 refuse on this row's gap. With the rule on:
+
+| pose | refuses on |
+|---|---|
+| stacked halves, 0.7 rad | `MeetRead::Same`, two rims' meetings (`CurvedPierceEscalated`), `[0, 3.0e-6]` at ±1e-3 |
+| stacked halves, 1.9 rad | `SpanRead::EndChord`, the same place, `[0, 1.8e-6]` at ±1e-3 |
+| stacked quarters, 0.3 rad | `EndpointEnd`, as above |
+| overlapping halves turned | `CurvedPierceUnsupported`, as on main at ±1e-6: a limit, not a margin |
+| half off centre, slid | this row's gap still, which the rule does not fold there; not traced |

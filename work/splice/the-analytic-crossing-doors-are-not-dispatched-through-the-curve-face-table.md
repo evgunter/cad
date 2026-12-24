@@ -2,8 +2,9 @@
 id: the-analytic-crossing-doors-are-not-dispatched-through-the-curve-face-table
 kind: issue
 title: The sweep's analytic crossing doors are routed by curve_face::route on paper only: the sweep reaches them through its own surface and carrier matches
-status: open
+status: closed
 opened: 2026-10-26
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-span-is-read-against-a-faces-boundary-edges-first, nurbs-edge-crossing-rung-is-the-ring-composite]
@@ -55,3 +56,7 @@ Moved from SPLICEFACE to SPLICE on 2026-11-02, by `git mv`, when SPLICEFACE merg
 The curved lane's `wall_crossing` reads `curve_face::cross` and the face
 reading (`boolean::face_reading`), so its doors are the table's; the
 planar lane's are U4c's.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+GERM's U4b and U4c moved both lanes: the sweep's planar and curved arms (`boolean/reduce.rs`) read `geom_brep::curve_face::cross`, which picks its door by `route(curve, surface).door`. `plane_crossing_lane` and `PlaneCrossingLane` are gone. `docs/GERM-CROSSING-U4-SPEC.md` names this row as one U4c closes.

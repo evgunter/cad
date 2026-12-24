@@ -5,7 +5,7 @@ title: planar_face is a linear find per declared pair per crossing, and confirm_
 status: open
 opened: 2026-09-13
 priority: P4
-cost: D
+cost: E
 ---
 
 

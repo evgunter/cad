@@ -292,7 +292,8 @@ fn a_torus_tangent_inside_the_tube_along_a_tube_circle_reads_tangent() {
 /// bound is at most the four data, the tilt's chord within `√2` of its
 /// sine): at a band of `(ε, 2ε)` three data of `0.9ε` each decide `Zero`
 /// and sum to `2.7ε`. The band is pinned here, not the run's, because
-/// the run's factor never reaches the arm.
+/// the default factor never reaches the arm (a run at a factor between
+/// [`geom_core::tolerance::K_FLOOR`] and four can).
 #[test]
 fn data_each_zero_beside_a_bound_past_the_band_straddle() {
     let b = Band::new(1e-9, 2e-9).unwrap();

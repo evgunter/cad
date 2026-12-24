@@ -19,9 +19,9 @@
 #     - every `impl … Display for …` body. It may not spell a reading
 #       (`Reading::`, `ReadAt::`), call `render…(` (a `render(f, …)`
 #       formatter helper excepted), `.ended(`, `Ended::ended(`,
-#       `defect_ending(`, `unreadable_margin_note(`,
-#       `recourse::at_build(` / `at_rest(`, `read_at(_, Some(…))`, its
-#       own `write(f, Some(…))`, or `.ending(…)` with anything but a
+#       `defect_ending(`, `defect_after(`, `builders_ending(`,
+#       `unreadable_margin_note(`, `recourse::at_build(` /
+#       `at_rest(`, `read_at(_, Some(…))`, its own `write(f, Some(…))`, or `.ending(…)` with anything but a
 #       constant lever (an all-caps constant, or a `.recourse` field);
 #     - every function that takes an optional reading,
 #       `…: Option<ReadAt>`: the `write(f, at)` that
@@ -36,9 +36,9 @@
 #     `// reads-at: READING — WHY` (the census rule,
 #     `scripts/gates/README.md`): `Reading::Build` and
 #     `recourse::at_build(` are `build`, `Reading::AtRest` and
-#     `recourse::at_rest(` are `at_rest`, `ReadAt::File` is `import`.
-#     Only the path-qualified `recourse::at_…(` is a reading: a bare
-#     `at_rest(` is another function. The marker's READING must be the
+#     `recourse::at_rest(` are `at_rest`, `ReadAt::File` is `import`. Only the path-qualified
+#     `recourse::at_…(` is a reading: a bare `at_rest(` is another
+#     function. The marker's READING must be the
 #     one spelled, and WHY says which door this is. A new site reds
 #     until its marker is written, so it is added knowingly with its
 #     reason beside it, and a marker whose site went is stale and reds.
@@ -137,7 +137,7 @@ BOTH = [
 DISPLAY_ONLY = [
     r"\brender\w*\s*\((?!\s*f\s*[,)])",
     r"\.ended\s*\(",
-    r"\bdefect_ending\s*\(",
+    r"\b(?:defect_ending|defect_after|builders_ending)\s*\(",
     r"\bunreadable_margin_note\s*\(",
     r"\brecourse::at_(?:build|rest)\s*\(",
     # An ending taken with anything but a constant lever.
@@ -266,6 +266,10 @@ plant_stale() {
   printf 'pub fn door(e: &E) -> String {\n    // reads-at: at_rest — a site that went\n    e.payload()\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
+plant_unmarked_door() {
+  printf 'pub fn door(e: &E, at: Option<ReadAt>) -> String {\n    e.render(geom_brep::recourse::at_rest(at))\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+
 # The mechanism's home declares the readings and is not read.
 plant_home() {
   mkdir -p "$1/crates/geom-brep/src"
@@ -297,6 +301,14 @@ plant_display_defect_ending() {
   printf 'impl core::fmt::Display for E {\n    fn fmt(&self, f: &mut F) -> R {\n        f.write_str(geom_brep::recourse::defect_ending(self.1))\n    }\n}\n' \
     >> "$1/crates/clean/src/lib.rs"
 }
+plant_display_defect_after() {
+  printf 'impl core::fmt::Display for E {\n    fn fmt(&self, f: &mut F) -> R {\n        write!(f, "x{}", geom_brep::recourse::defect_after(self.1))\n    }\n}\n' \
+    >> "$1/crates/clean/src/lib.rs"
+}
+plant_display_builders_ending() {
+  printf 'impl core::fmt::Display for E {\n    fn fmt(&self, f: &mut F) -> R {\n        write!(f, "x{}", geom_brep::recourse::builders_ending("r", self.1))\n    }\n}\n' \
+    >> "$1/crates/clean/src/lib.rs"
+}
 plant_display_write_some() {
   printf 'impl core::fmt::Display for E {\n    fn fmt(&self, f: &mut F) -> R {\n        self.write(f, Some(self.1))\n    }\n}\n' \
     >> "$1/crates/clean/src/lib.rs"
@@ -323,17 +335,20 @@ gate_selftest() {
   gate_selftest_case "reaches an ending" plant_display_ufcs
   gate_selftest_case "reaches an ending" plant_display_read_at_some
   gate_selftest_case "reaches an ending" plant_display_defect_ending
+  gate_selftest_case "reaches an ending" plant_display_defect_after
+  gate_selftest_case "reaches an ending" plant_display_builders_ending
   gate_selftest_case "reaches an ending" plant_display_write_some
   gate_selftest_case "reaches an ending" plant_display_ending_of_a_reading
   gate_selftest_case "reaches an ending" plant_write_body_renders_at_a_build
   gate_selftest_passes "a write body that ends only through its at, and a constant lever" plant_write_body_through_at
   gate_selftest_case "with no marker" plant_new_site
+  gate_selftest_case "with no marker" plant_unmarked_door
   gate_selftest_case "where the site spells at_rest" plant_wrong_reading
   gate_selftest_case "covers no spelling" plant_stale
   gate_selftest_passes "two marked sites" plant_marked_sites
   gate_selftest_passes "the mechanism's home" plant_home
   gate_selftest_passes "a formatter helper, a test module and a comment" plant_not_sites
-  printf '%s selftest OK: passes a clean fixture, marked sites, the mechanism'"'"'s home, a formatter helper, a test module, a comment, a write body ending only through its at and a constant lever; fires on a Display that renders at a reading or through a variable, through Ended::ended, read_at(_, Some), defect_ending, write(f, Some) or .ending(reading), on a write body that renders at a build, and on an unmarked spelling site, a marker naming another reading and a stale marker\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture, marked sites, the mechanism'"'"'s home, a formatter helper, a test module, a comment, a write body ending only through its at and a constant lever; fires on a Display that renders at a reading or through a variable, through Ended::ended, read_at(_, Some), defect_ending, defect_after, builders_ending, write(f, Some) or .ending(reading), on a write body that renders at a build, and on an unmarked spelling site, a marker naming another reading and a stale marker\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

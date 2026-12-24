@@ -2,8 +2,9 @@
 id: a-face-with-no-stored-image-refuses-differently-by-its-route
 kind: issue
 title: A curved face with no stored chart image refuses DomainUnread or a chord-pass UnsupportedCurve by which route reached the trimmed lane: two readers of image presence
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -36,3 +37,6 @@ One reader of image presence, ahead of both: the route's, so a face that
 stores no image refuses `DomainUnread` whatever sent it to the trimmed lane,
 and the chord pass's arm becomes the defect it then is.
 
+## Closed (2026-12-24, tracker clean-up): moot
+
+`tessellate::route_of` now reads the domain of every curved face before the chord pass, and `tessellate` takes only finished bodies, which store every image (PR 9054). `trimmed::face_domain` panics on a missing one. The chord pass's two leftover sentences are on `missing-pcurve-cache-refusal-has-five-spellings-and-a-wrong-noun`.
