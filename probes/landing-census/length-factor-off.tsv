@@ -1,0 +1,217 @@
+test	length factor on	CPU s	length factor off	CPU s	moves
+editor-core names::emit_topo::wavy_loft::a_union_across_a_nurbs_edge_names_its_crossings_and_ties_two_of_one_sense	red: Departure at Edge	58.2	red: Departure at Edge	52.5	
+editor-core::all a_bridges_minted_edges_meeting_is_quiet::a_bridges_minted_edges_meeting_is_quiet_under_its_gap	red: SelfContactUnread/EdgeMeetingTangent	0.5	red: SelfContactUnread/EdgeMeetingTangent	0.4	
+editor-core::all intent_e_operation_frame_of_reads::every_corpus_document_reads_alike_in_a_second_computing_frame	red: Departure at Edge	40.8	red: Departure at Edge	38.4	
+editor-core::all intent_s6_e_traced_on_a_face::a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves	red: text: undecided (Departure)	2.3	red: text: undecided (Departure)	1.9	
+editor-core::all m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged	red: no refusal printed	0.4	red: no refusal printed	0.4	
+editor-core::all union_fold_face_face_touch::a_slab_across_the_line_leaves_the_touch_on_its_pieces	red: Boolean	0.9	red: Boolean	0.9	
+editor-core::all union_fold_face_face_touch::a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side	red: Boolean	1.0	red: Boolean	1.0	
+mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal	red: text: undecided	30.7	red: text: undecided	31.7	
+mesh trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps	red: text: undecided	30.7	red: text: undecided	31.2	
+mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close	red: Budget/Decisions	537.5	passes	140.4	yes
+mesh::all one_division::a_run_whose_charts_start_or_wind_differently_reads_one_division	red: Departure at Edge	8.6	red: Departure at Edge	8.6	
+mesh::all one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count	red: Budget/Pairs	135.4	red: Budget/Pairs	137.3	
+mesh::all one_division::the_worked_case_half_a_step_from_a_division_point_meshes	red: Budget/Pairs	37.3	red: Budget/Pairs	35.8	
+mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale	red: Budget/Pairs	615.6	passes	141.8	yes
+mesh::all reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta	red: Departure at Vertex	12.5	red: Departure at Vertex	12.2	
+mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes	red: Budget/Decisions	526.5	passes	258.1	yes
+mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes	no verdict in 900 CPU s	898.8	passes	836.6	yes
+mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes	passes	844.7	passes	863.0	
+mesh::all spline_section_trims::a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta	red: Budget/Decisions	269.9	red: Budget/Decisions	278.0	
+mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes	no verdict in 900 CPU s	898.9	no verdict in 900 CPU s	897.2	
+sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest	red: BoundaryCrossesItselfUndecided	0.2	red: BoundaryCrossesItselfUndecided	0.2	
+sweep::all a_ball_resting_at_a_point_builds_its_closed_forms::a_crossing_beside_a_touch_inside_the_face_builds_one_pinched_solid	red: SelfContactUnread/FaceFace	0.2	red: SelfContactUnread/FaceFace	0.2	
+sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_build_alike_at_a_tenth_of_a_millimetre	red: SelfContactUnread/EdgeMeetingTangent	0.3	red: SelfContactUnread/EdgeMeetingTangent	0.3	
+sweep::all a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact	red: SelfContactUnread/EdgeMeetingTangent	0.3	red: SelfContactUnread/EdgeMeetingTangent	0.3	
+sweep::all a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling	red: Uncertified	11.1	red: Uncertified	11.1	
+sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip	red: Budget/Pairs	10.2	passes	2.4	yes
+sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose	red: Uncertified	0.5	red: Uncertified	0.5	
+sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_tangent_to_it_turned	red: Uncertified	0.6	red: Uncertified	0.5	
+sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair	red: Uncertified	0.6	red: Uncertified	0.5	
+sweep::all a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit	red: BoundaryCrossesItselfUndecided	0.3	red: BoundaryCrossesItselfUndecided	0.3	
+sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_inside_build_every_op	red: Uncertified	0.9	red: Uncertified	0.8	
+sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op	red: Uncertified	60.5	red: Uncertified	61.6	
+sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so	red: Budget/Pairs	11.3	passes	0.2	yes
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip	red: Budget/Pairs	11.4	red: Departure at Edge	17.0	yes
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band	red: Budget/Pairs	11.5	red: Departure at Edge	13.9	yes
+sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded	red: no refusal printed	0.2	red: no refusal printed	0.2	
+sweep::all a_closed_rider_lying_in_a_face::a_closed_rim_in_a_plane_face_divides_it	red: SelfContactUnread/EdgeCurve	0.3	red: SelfContactUnread/EdgeCurve	0.2	
+sweep::all a_closed_rider_lying_in_a_face::a_rim_on_a_sphere_divides_its_face	red: SelfContactUnread/EdgeCurve	0.3	red: SelfContactUnread/EdgeCurve	0.3	
+sweep::all a_closed_rider_lying_in_a_face::a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face	red: SelfContactUnread/EdgeCurve	0.3	red: SelfContactUnread/EdgeCurve	0.2	
+sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_in_a_plane_face_divides_it	red: SelfContactUnread/EdgeCurve	0.3	red: SelfContactUnread/EdgeCurve	0.2	
+sweep::all a_closed_rider_lying_in_a_face::a_small_closed_rim_on_a_sphere_divides_its_face	red: SelfContactUnread/EdgeCurve	0.3	red: SelfContactUnread/EdgeCurve	0.2	
+sweep::all a_cone_apex_meets_a_vertex::a_box_cornered_at_the_apex_off_the_axis_holds_the_cone_in_its_wedge	red: Departure at Edge	2.8	red: Departure at Edge	2.6	
+sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	red: Departure at Vertex	154.3	red: Departure at Vertex	157.4	
+sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_cross_along_their_common_rulings	red: Departure at Vertex	59.0	red: Departure at Vertex	59.0	
+sweep::all a_cone_apex_on_a_plane_through_it::a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices	red: Departure at Edge	1.5	red: Departure at Edge	1.1	
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone	red: text: undecided	36.0	red: text: undecided	35.2	
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola	red: text: undecided	34.4	red: text: undecided	34.5	
+sweep::all a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola	red: text: undecided	35.8	red: text: undecided	35.6	
+sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_trimmed_ball_crossing_the_cut_face_is_read_by_its_radical_plane	red: Departure at Edge	3.4	red: Departure at Edge	3.3	
+sweep::all a_curved_keel_in_the_plane::a_curved_keel_closed_at_both_ends_records_its_ring	red: SelfContactUnread/EdgeCurve	0.9	red: SelfContactUnread/EdgeCurve	0.8	
+sweep::all a_curved_keel_in_the_plane::a_curved_keel_in_the_plane_splits_sound_and_sections_with_no_spur	red: SelfContactUnread/EdgeCurve	1.0	red: SelfContactUnread/EdgeCurve	0.9	
+sweep::all a_curved_keel_in_the_plane::a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads	red: SelfContactUnread/EdgeCurve	1.0	red: SelfContactUnread/EdgeCurve	0.9	
+sweep::all a_curved_keel_in_the_plane::the_keels_side_grafted_reversed_refuses_its_wedges_at_the_gate	red: SelfContactUnread/EdgeCurve	0.9	red: SelfContactUnread/EdgeCurve	0.9	
+sweep::all a_curved_keel_on_the_floor_builds_its_slit_form::a_curved_keel_on_the_floor_builds_its_slit_form	red: no refusal printed	0.6	red: no refusal printed	0.5	
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes	red: Budget/Pairs	149.6	red: Budget/Pairs	150.8	
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	red: Budget/Pairs	149.1	red: Budget/Pairs	149.1	
+sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	red: Budget/Pairs	159.5	red: Budget/Pairs	157.9	
+sweep::all a_finished_revolved_body_moved_rigidly_stays_finished::a_finished_revolved_body_moved_rigidly_stays_finished_with_its_home_volume	red: BandGap	13.2	red: BandGap	13.2	
+sweep::all a_grazed_rim_never_pinches::a_grazed_rim_lands_whole_or_refuses_typed	red: Departure at Edge	1.1	red: Departure at Edge	1.0	
+sweep::all a_line_contact_band_is_minted_whatever_its_seams::both_feet_of_a_crescent_past_seams_build	red: SelfContactUnread/EdgeMeetingTangent	0.3	red: SelfContactUnread/EdgeMeetingTangent	0.3	
+sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_builds	red: no refusal printed	31.3	red: no refusal printed	32.8	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::a_rod_in_a_corner_keeps_its_wall_contact	red: no refusal printed	0.4	red: no refusal printed	0.3	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_at_every_scale	red: SelfContactUnread/EdgeMeetingTangent	0.3	red: SelfContactUnread/EdgeMeetingTangent	0.3	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::the_bridged_tubes_cap_ring_reads_in_every_shape	red: SelfContactUnread/EdgeMeetingTangent	0.3	red: SelfContactUnread/EdgeMeetingTangent	0.3	
+sweep::all a_line_contact_carves_alike_whatever_its_seams::three_mutual_touches_each_consume_their_own_records	red: no refusal printed	2.7	red: no refusal printed	2.5	
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::a_rod_in_a_channel_builds_its_contacts_in_every_order	red: no refusal printed	0.9	red: no refusal printed	0.8	
+sweep::all a_line_contact_fuses_its_caps_whatever_rings_they_hold::two_rods_in_one_bore_build_their_bore_contacts_in_either_order	red: no refusal printed	1.7	red: no refusal printed	1.6	
+sweep::all a_lofted_cylinder_less_a_ball_holds_its_volume::a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form	red: Departure at Edge	39.1	red: Departure at Edge	36.5	
+sweep::all a_long_bound_beside_a_short_arm::a_boss_beside_a_holes_long_edge_at_every_angle	red: Uncertified	1.0	red: Uncertified	1.0	
+sweep::all a_long_bound_beside_a_short_arm::a_boss_poking_out_of_a_hole	red: Uncertified	0.6	red: Uncertified	0.5	
+sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	red: Departure at Edge	272.0	red: Departure at Edge	276.4	
+sweep::all a_minted_vertex_on_a_curved_face::a_difference_leaving_a_cusp_beside_a_tangent_box_builds	red: Departure at Vertex	27.0	red: Departure at Vertex	26.7	
+sweep::all a_near_right_angle_drum_pair::the_unions_ask_refuses_where_the_stuck_wall_meets_the_row	no such test	0	no such test	0	
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest	red: Departure at Edge	7.3	red: Departure at Edge	7.3	
+sweep::all a_partner_across_a_lofted_wall_is_joined_on_its_section_value::a_slab_round_the_prism_closes_a_ring_on_each_of_its_big_faces	red: Departure at Edge	13.0	red: Departure at Edge	13.1	
+sweep::all a_pierce_held_in_a_curved_face::a_cylinder_wall_holding_the_pierce_builds_in_every_op_and_order	red: text: not finished	0.2	red: text: not finished	0.2	
+sweep::all a_pierce_held_in_a_curved_face::a_ringed_wall_holding_the_pierce_builds_either_operand_first_and_pocketed_last	red: text: not finished	0.3	red: text: not finished	0.3	
+sweep::all a_pierce_held_in_a_curved_face::a_wall_the_ruling_pierces_twice_builds_in_every_op_and_order	red: text: not finished	0.2	red: text: not finished	0.2	
+sweep::all a_plane_moved_to_a_cone_apex::a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op	red: Departure at Edge	2.9	red: Departure at Edge	2.7	
+sweep::all a_plane_moved_to_a_cone_apex::a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op	red: Departure at Edge	7.9	red: Departure at Edge	7.9	
+sweep::all a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size	passes	38.9	passes	39.1	
+sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width	red: no refusal printed	1.3	red: no refusal printed	1.0	
+sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume	passes	342.3	passes	157.9	
+sweep::all a_rigid_turn_keeps_a_slivers_volume::the_faces_beside_a_slivers_ellipse_run_its_width	red: no refusal printed	316.0	red: no refusal printed	132.9	
+sweep::all a_rim_in_a_face_beside_a_resting_ridge::a_rim_in_a_face_beside_a_resting_ridge_answers_every_op_as_before	red: Departure at Edge	4.1	red: Departure at Edge	4.1	
+sweep::all a_rod_down_the_donuts_tube_answers_its_chord_integral::a_rod_down_the_tubes_inner_side_answers_each_volume_its_chord_integral_does	red: Departure at Edge	52.6	red: Departure at Edge	53.0	
+sweep::all a_ruling_lying_on_a_wall::a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face	red: Departure at Vertex	1.8	red: Departure at Vertex	1.7	
+sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_holes_rim_at_a_vertex_builds_sound	red: Departure at Edge	43.4	red: Departure at Edge	40.2	
+sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_two_arc_holes_rim_builds_sound	red: Departure at Vertex	10.7	red: Departure at Vertex	10.7	
+sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_holes_rim_at_a_vertex_splits_sound	red: Departure at Edge	32.3	red: Departure at Edge	26.8	
+sweep::all a_split_through_a_wrap_edges_vertex::a_plane_tangent_to_a_two_arc_holes_rim_splits_sound	red: Departure at Vertex	6.2	red: Departure at Vertex	6.2	
+sweep::all a_split_through_a_wrap_edges_vertex::a_split_through_a_hole_walls_strut_vertex_keeps_one_face_where_the_piece_goes_round	red: Departure at Edge	21.9	red: Departure at Edge	21.5	
+sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged	red: SecondOrder at Edge	0.4	red: SecondOrder at Edge	0.4	
+sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged	red: Budget/Pairs	15.8	red: Budget/Pairs	15.3	
+sweep::all a_tangent_joint_on_near_concentric_carriers::a_cusp_whose_walls_part_definitely_builds_legal	red: Budget/Pairs	54.8	red: Budget/Pairs	52.1	
+sweep::all a_tangent_joint_on_near_concentric_carriers::a_joint_at_a_crossing_builds_a_corner	red: Budget/Pairs	136.6	red: Budget/Pairs	146.3	
+sweep::all a_vertex_on_a_grazing_plane::a_far_stated_planes_section_reading_is_the_stored_planes	red: Departure at Vertex	5.1	red: Departure at Vertex	5.1	
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::the_seam_split_census_reads_no_side_inside_out	red: Budget/Pairs	92.5	red: Departure at Vertex	265.7	yes
+sweep::all an_aimed_ray_from_far_reads_a_split_side_right::the_side_readers_reach_bounds_a_section_arc_not_its_ellipse	red: Departure at Vertex	4.6	red: Departure at Vertex	4.6	
+sweep::all an_arc_tangent_at_a_boolean_vertex::a_round_tilted_to_bend_its_arc_out_of_the_slab_answers	red: Departure at Edge	1.8	red: Departure at Edge	1.6	
+sweep::all an_arc_tangent_at_a_boolean_vertex::a_tilted_dipping_round_meets_the_slab_in_its_closed_form	red: Departure at Vertex	45.0	red: Departure at Vertex	41.4	
+sweep::all an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime	red: SelfContactUnread/EdgeFaceOffPlanes	0.2	red: SelfContactUnread/EdgeFaceOffPlanes	0.2	
+sweep::all an_edge_running_past_a_face_reads_its_crossings::a_crossing_at_a_shallow_angle_builds_or_refuses_typed	red: text: undecided (Departure)	4.0	red: text: undecided (Departure)	3.9	
+sweep::all band_apart_partners_on_a_steep_ellipse::band_apart_partners_on_a_steep_ellipse_build_at_the_closed_form	red: Departure at Edge	24.0	red: Departure at Edge	23.6	
+sweep::all band_closed_mixed_chain_shapes::rounded_outlines_at_their_limits_chamfer_whole	red: Budget/Decisions	26.0	red: Budget/Decisions	25.9	
+sweep::all band_mixed_corner_odd_plus_one::a_short_odd_or_pair_edge_refuses_at_its_meter	red: Departure at Edge	0.5	red: Departure at Edge	0.4	
+sweep::all band_one_cycle_members::a_cup_with_a_handle_and_a_u_tube_refuse_wholly_inside	red: text: undecided (Departure)	1.7	red: text: undecided (Departure)	1.7	
+sweep::all band_subdivided_side_walls::lofted_continuation_walls_carry_one_key_per_segment	red: Departure at Edge	15.8	red: Departure at Edge	15.9	
+sweep::all bisector_nodes::a_bores_steep_mouth_through_the_nodes_builds	red: Departure at Vertex	7.6	red: Departure at Vertex	7.7	
+sweep::all bisector_nodes::a_rim_through_the_nodes_builds_at_an_oblique_angle	red: Departure at Vertex	2.5	red: Departure at Vertex	2.4	
+sweep::all bisector_nodes::a_rod_in_a_bore_as_extruded_builds_and_its_unions_self_touches_are_unread	red: BoundaryCrossesItselfUndecided	0.3	red: BoundaryCrossesItselfUndecided	0.3	
+sweep::all bisector_nodes::a_seam_builds_from_twice_root_band_off_a_node	red: Budget/Decisions	65.4	red: Budget/Decisions	68.4	
+sweep::all bisector_nodes::a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it	red: Departure at Edge	64.3	red: Departure at Edge	69.5	
+sweep::all bisector_nodes::an_arc_beside_a_far_node_refuses_as_itself	red: Budget/Decisions	175.8	red: Budget/Decisions	183.9	
+sweep::all bisector_nodes::an_edge_near_a_node_crosses_through_the_bisector_planes	red: SecondOrder at Vertex	2.4	red: SecondOrder at Vertex	2.3	
+sweep::all bisector_nodes::an_oblique_seam_near_a_node_builds	red: Budget/Decisions	60.7	red: Budget/Decisions	62.4	
+sweep::all bisector_nodes::the_pipe_cross_builds_with_its_seams_through_the_nodes	red: SecondOrder at Vertex	1.3	red: SecondOrder at Vertex	1.3	
+sweep::all bisector_nodes::the_tee_and_the_capped_cross_build_with_a_rim_through_the_nodes	red: Departure at Vertex	2.8	red: Departure at Vertex	2.5	
+sweep::all bool5r1_probes::probe_the_dimple_lune_through_revolve_across_the_slit_window	red: Budget/Pairs	48.4	red: Budget/Pairs	48.5	
+sweep::all conic_edge_curved_face::a_rim_crossing_builds_in_every_op	red: Departure at Edge	18.3	red: Departure at Edge	17.8	
+sweep::all contact_edge_must_carry::the_contact_recourse_is_followable_at_each_site_kind	red: text: undecided (Departure)	1.5	red: text: undecided (Departure)	1.4	
+sweep::all curved_notch_pinch::a_curved_notch_at_a_corner_pinch_builds_bodies_the_census_cannot_read_yet	red: Departure at Vertex	8.8	red: Departure at Vertex	8.6	
+sweep::all curved_notch_pinch::the_curved_notch_less_a_corner_pinch_meshes	red: Departure at Vertex	0.7	red: Departure at Vertex	0.7	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_inside	red: Budget/Decisions	722.8	passes	219.6	yes
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim	red: Departure at Edge	98.1	red: Departure at Edge	99.4	
+sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_2_across_the_rim	red: Departure at Edge	85.3	red: Departure at Edge	89.0	
+sweep::all face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes	red: SelfContactUnread/EdgeMeetingTangent	0.4	red: SelfContactUnread/EdgeMeetingTangent	0.4	
+sweep::all face_face_touch::a_cut_reads_the_records_its_tools_solids_hold	red: SelfContactUnread/EdgeMeetingTangent	0.3	red: SelfContactUnread/EdgeMeetingTangent	0.2	
+sweep::all face_face_touch::a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it	red: SelfContactUnread/EdgeMeetingTangent	0.3	red: SelfContactUnread/EdgeMeetingTangent	0.2	
+sweep::all germ_coplanar_conic::every_op_refuses_or_answers_its_closed_form	red: no refusal printed	12.9	red: no refusal printed	12.9	
+sweep::all germ_interior_oval::the_corner_bar_builds_its_lenses	red: Departure at Edge	53.2	red: Departure at Edge	54.3	
+sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume	red: Departure at Edge	255.0	red: Departure at Edge	254.4	
+sweep::all germ_plane_torus_frame::a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume	red: Departure at Edge	555.7	red: Departure at Edge	567.7	
+sweep::all germ_plane_torus_frame::a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume	red: Departure at Edge	517.9	red: Departure at Edge	521.5	
+sweep::all germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares	red: Departure at Edge	79.6	red: Departure at Edge	80.7	
+sweep::all germ_plane_torus_frame::two_one_site_loops_on_one_face_pair_pass_the_dispatch	red: Departure at Edge	30.8	red: Departure at Edge	28.5	
+sweep::all germ_plane_torus_spiric::every_point_of_the_spiric_box_on_the_one_face_torus_reads_its_side	red: Departure at Edge	2.1	red: Departure at Edge	2.1	
+sweep::all germ_plane_torus_spiric::the_donuts_spiric_poses_build_their_true_bodies	red: Departure at Vertex	38.1	red: Departure at Vertex	36.6	
+sweep::all germ_plane_torus_spiric::the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts	red: Departure at Edge	1.1	red: Departure at Edge	1.0	
+sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in	red: Budget/Decisions	459.2	passes	385.1	yes
+sweep::all germ_sphere_torus_placements::the_spline_edge_placement_under_every_op	red: Departure at Edge	633.2	red: Departure at Edge	629.2	
+sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint	no verdict in 900 CPU s	897.1	no verdict in 900 CPU s	897.2	
+sweep::all germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint	red: Departure at Edge	592.3	red: Departure at Edge	592.3	
+sweep::all germ_torus_doors::subtract_and_intersect_reach_the_doors_union_does	red: Departure at Edge	43.7	red: Departure at Edge	45.3	
+sweep::all join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	red: Uncertified	16.7	red: Uncertified	16.6	
+sweep::all join_pierce_runs_sweep::a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies	red: no refusal printed	42.5	red: no refusal printed	40.1	
+sweep::all join_pierce_runs_sweep::the_sweep_subset_ships_no_bad_body	red: SelfContactUnread	52.8	red: SelfContactUnread	52.7	
+sweep::all near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed	red: no refusal printed	3.7	red: no refusal printed	3.5	
+sweep::all near_tangent_pierce_poses::the_pierce_germs_witnesses_build_every_run	red: no refusal printed	0.2	red: no refusal printed	0.1	
+sweep::all operand_gate_support_plates::plates_at_the_exact_support_of_a_frustum_and_a_torus_are_right_at_every_op	red: BandGap	17.2	red: BandGap	16.9	
+sweep::all parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region	red: Uncertified	13.3	red: Uncertified	12.4	
+sweep::all reach_continuation::a_covered_touch_no_vertex_splits_answers_in_both_orders	red: SelfContactUnread/EdgeFaceOffPlanes	1.0	red: SelfContactUnread/EdgeFaceOffPlanes	1.0	
+sweep::all reach_split_gate_azimuth::every_cut_clear_of_a_partial_turn_sphere_face_splits	red: text: undecided (Departure)	137.5	red: text: undecided (Departure)	139.5	
+sweep::all reach_wall_chord_rows::a_cube_touching_a_drum_at_a_corner_answers_its_closed_form	red: SelfContactUnread/VertexCurvedFace	0.2	red: SelfContactUnread/VertexCurvedFace	0.2	
+sweep::all reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim	red: no refusal printed	0.2	red: no refusal printed	0.2	
+sweep::all rest_zip_admission::the_tangent_site_keeps_building_pure_contacts	red: no refusal printed	9.6	red: no refusal printed	9.6	
+sweep::all review_4781_r1_probes::review_4781_kiss_with_overlap	red: TangencyUnread	0.8	red: TangencyUnread	0.6	
+sweep::all rim_star_nodes::a_bores_square_mouth_through_the_nodes_builds	red: SecondOrder at Vertex	18.6	red: SecondOrder at Vertex	18.4	
+sweep::all rim_star_nodes::a_mouth_and_a_foot_at_half_slope_through_the_nodes_build	red: Departure at Vertex	11.1	red: Departure at Vertex	10.8	
+sweep::all rim_star_nodes::a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime	red: BoundaryCrossesItselfUndecided	1.1	red: BoundaryCrossesItselfUndecided	1.0	
+sweep::all rim_star_nodes::a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name	red: SecondOrder at Vertex	19.9	red: SecondOrder at Vertex	20.1	
+sweep::all rim_star_nodes::a_rod_on_a_steep_slab_through_the_nodes_builds	red: Departure at Vertex	7.6	red: Departure at Vertex	7.7	
+sweep::all rim_star_nodes::a_rods_foot_on_a_plate_through_the_nodes_builds	red: SecondOrder at Vertex	18.1	red: SecondOrder at Vertex	18.0	
+sweep::all rim_star_nodes::a_rods_steep_end_through_the_nodes_builds	red: Departure at Vertex	5.6	red: Departure at Vertex	5.5	
+sweep::all rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order	red: no refusal printed	52.5	red: no refusal printed	58.0	
+sweep::all rim_star_nodes::a_trace_between_two_edges_in_one_sector_answers_as_seams_off	red: no refusal printed	17.9	red: no refusal printed	19.8	
+sweep::all rim_star_nodes::the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build	red: Departure at Vertex	87.5	red: Departure at Vertex	88.9	
+sweep::all rim_star_nodes::the_steep_foot_off_the_node_answers_by_operand_order	red: Departure at Vertex	2.7	red: Departure at Vertex	2.7	
+sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds	red: Departure at Edge	49.0	red: Departure at Edge	49.3	
+sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits	red: Departure at Edge	20.3	red: Departure at Edge	20.6	
+sweep::all section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation	passes	5.5	passes	6.1	
+sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds	red: Departure at Edge	279.0	red: Departure at Edge	272.8	
+sweep::all section_end_poses::the_torus_square_lever_off_its_centre_builds_at_its_volumes	red: Departure at Edge	255.5	red: Departure at Edge	256.1	
+sweep::all self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded	red: Budget/Pairs	127.1	red: no refusal printed	86.4	yes
+sweep::all self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned	red: Budget/Pairs	125.5	red: no refusal printed	3.2	yes
+sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone	red: Departure at Edge	0.3	red: Departure at Edge	0.2	
+sweep::all self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame	red: Departure at Edge	4.6	red: Departure at Edge	4.5	
+sweep::all sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges	red: text: undecided	37.7	red: text: undecided	35.7	
+sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses	red: Departure at Vertex	6.9	red: Departure at Vertex	6.8	
+sweep::all sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op	red: Departure at Vertex	6.6	red: Departure at Vertex	6.6	
+sweep::all sheets_part_on_slanted_rims::the_bodies_at_the_slanted_rims_touch_read_right_point_by_point	red: no refusal printed	1.3	red: no refusal printed	1.2	
+sweep::all sheets_part_on_slanted_rims::two_slanted_rims_tangent_on_the_ruling_build_at_their_touch	red: Departure at Vertex	1.0	red: Departure at Vertex	0.9	
+sweep::all shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows	red: text: undecided	34.8	red: text: undecided	34.4	
+sweep::all shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified	red: Departure at Edge	0.4	red: Departure at Edge	0.3	
+sweep::all spline_spiric_operands::a_poke_into_the_cavitys_torus_band_builds	red: Departure at Edge	19.5	red: Departure at Edge	19.2	
+sweep::all split_seam_vanishing_tilt::a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses	red: Departure at Vertex	2.9	red: Departure at Vertex	2.8	
+sweep::all split_tangent_edge_curved::a_near_graze_of_a_cylinder_never_answers_wrongly	passes	28.9	passes	30.1	
+sweep::all tang_circle_cylinder::a_tilted_rod_through_a_rim_builds_at_its_sliced_volume	red: Uncertified	37.4	red: Uncertified	35.8	
+sweep::all the_football_revolves::a_kill_across_a_closed_meridian_through_a_horns_cusp_has_no_turn	red: Budget/Pairs	72.1	red: Budget/Pairs	77.4	
+sweep::all the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs	red: Budget/Pairs	15.7	red: Budget/Pairs	15.4	
+sweep::all verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly	red: Budget/Decisions	788.8	passes	695.3	yes
+sweep::all verbs_cylsph_opening::a_torus_operand_passes_the_pair_gate_and_builds	red: Departure at Edge	107.8	red: Departure at Edge	116.5	
+sweep::all verbs_germarms2::the_steinmetz_pair_answers_identically_under_a_rigid_re_pose	red: SecondOrder at Vertex	1.2	red: SecondOrder at Vertex	1.1	
+sweep::all verbs_germarms2::the_steinmetz_seams_are_tangent_at_the_sections_pinch_points	red: SecondOrder at Vertex	1.9	red: SecondOrder at Vertex	1.7	
+topo boolean::holdings_rows::a_face_parted_after_a_substitution_holds_the_tile_only_where_it_lies	red: no refusal printed	0.4	red: no refusal printed	0.3	
+topo boolean::reduce::planar_lane_rows::a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds	red: Departure at Edge	3.4	red: Departure at Edge	3.4	
+topo boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand	red: Departure at Edge	3.5	red: Departure at Edge	3.6	
+topo::all a_corner_reads_only_its_own_sectors::the_corners_offer_executes	red: Departure at Vertex	2.6	red: Departure at Vertex	2.5	
+topo::all a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_fall_in_a_plate_builds_or_refuses_typed	red: Departure at Edge	0.7	red: Departure at Edge	0.6	
+topo::all a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_stand_out_of_a_plate_builds_or_refuses_typed	red: Departure at Edge	0.7	red: Departure at Edge	0.6	
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_boolean_through_the_apex_at_the_slits_tip_builds	red: text: undecided	22.3	red: text: undecided	22.4	
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_at_the_slits_tip_builds	red: text: undecided	22.5	red: text: undecided	22.0	
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds	red: text: undecided	22.5	red: text: undecided	22.2	
+topo::all a_slit_tip_at_a_cone_apex_reads_its_full_turn::the_cone_carries_the_ruling_as_a_slit_to_its_apex	red: text: undecided	22.3	red: text: undecided	22.2	
+topo::all a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ	red: no refusal printed	84.8	red: no refusal printed	86.2	
+topo::all a_vertex_read_by_two_sector_passes::a_partner_tipped_off_the_face_builds_sound_or_refuses_typed_at_every_pose	red: Departure at Edge	3.8	red: Departure at Edge	3.4	
+topo::all a_vertex_read_by_two_sector_passes::a_touching_vertex_paired_on_the_face_builds_sound_in_every_op	red: BoundaryMeetsItself	1.5	red: BoundaryMeetsItself	1.4	
+topo::all a_vertex_read_by_two_sector_passes::a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once	red: BoundaryMeetsItself	1.6	red: BoundaryMeetsItself	1.5	
+topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	red: BoundaryMeetsItself	2.3	red: BoundaryMeetsItself	2.3	
+topo::all contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex	red: text: undecided (Departure)	0.2	red: text: undecided (Departure)	0.2	
+topo::all contact9_side_codes::a_vertex_pair_reads_a_dipping_chord_at_its_far_vertex	red: text: undecided (Departure)	0.2	red: text: undecided (Departure)	0.2	
+topo::all three_solids_on_one_line::a_contact_line_beside_a_face_holding_it_builds_in_every_op	red: SelfContactUnread/EdgeFaceOnTiedEdge	0.2	red: SelfContactUnread/EdgeFaceOnTiedEdge	0.2	
+topo::all three_solids_on_one_line::a_contact_line_in_a_face_of_the_other_builds_in_every_op	red: SelfContactUnread/EdgeFaceOnTiedEdge	0.5	red: SelfContactUnread/EdgeFaceOnTiedEdge	0.5	
+topo::all three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order	red: Departure at Edge	33.0	red: Departure at Vertex	32.2	yes
+topo::all three_solids_on_one_line::a_split_of_an_edge_lying_in_an_earlier_face_reads_its_vertex_against_it	red: SelfContactUnread/EdgeFaceOnTiedEdge	0.2	red: SelfContactUnread/EdgeFaceOnTiedEdge	0.2	
+topo::all three_solids_on_one_line::the_recourse_of_a_prism_crossing_a_face_beside_a_resting_corner_builds	red: SelfContactUnread/EdgeFace	1.4	red: SelfContactUnread/EdgeFace	1.4	

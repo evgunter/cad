@@ -55,6 +55,9 @@ What stands between `embedgate/gate` and main, measured at the gate tip
 - `pair-readings.tsv`: for 25 tests that refused a body without printing its
   pair, every refused pair, where it stops, and which lane holds the shape.
   `raw/pair-stops.txt` and `raw/pair-cells.tsv` are the logs it is read from.
+- `length-factor-off.tsv`: 216 refused tests at `5b9a410aa4` (merge 3 and probes),
+  default ε, with the certificate's length factor on and off (`PROTO_NOLEVER=1`).
+  Off is a stand-in for a tighter bound and no proof that one is sound.
 - `no-verdict.tsv`: the 34 of them with no verdict, and whether a refused body
   already shows before the cap (`raw/undec.py`).
 - `raw/missing.py`: the slow tests of a build that no run of the census has asked;
