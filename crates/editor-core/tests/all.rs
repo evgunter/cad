@@ -734,6 +734,8 @@ mod place_mate_frame_offset;
 mod product_finishes_once;
 #[path = "props_verdict_shapes.rs"]
 mod props_verdict_shapes;
+#[path = "review_loft_match_doc_probes.rs"]
+mod review_loft_match_doc_probes;
 
 #[path = "ops_over_an_overlapping_assemble.rs"]
 mod ops_over_an_overlapping_assemble;
