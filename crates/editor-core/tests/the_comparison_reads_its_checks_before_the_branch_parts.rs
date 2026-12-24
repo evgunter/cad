@@ -406,10 +406,10 @@ fn searched(n: usize, standing: &[[u32; 2]]) -> Record {
     let mut verdicts = Vec::new();
     for &pair in standing {
         marks.push(mark(verdicts.len(), MarkItem::Stands(pair)));
-        verdicts.extend(vec![choice("touch", true); n]);
+        verdicts.extend(vec![choice(Asked::A, true); n]);
         marks.push(mark(verdicts.len(), MarkItem::Closed));
     }
-    verdicts.push(choice("after", true));
+    verdicts.push(choice(Asked::B, true));
     (verdicts, marks)
 }
 
@@ -520,10 +520,10 @@ fn a_checks_candidate_behind_an_earlier_difference_parts() {
     let (old, new) = (as_check(searched(1, &[[0, 3]])), as_check(searched(1, &[])));
     assert_eq!(compared(&old, &new).checks, stood([0, 3], Stands, Clear, 1));
     let mut late = new.clone();
-    late.0.insert(0, choice("a", true));
+    late.0.insert(0, choice(Asked::J, true));
     late.1.iter_mut().for_each(|m| m.before += 1);
     let mut early = old.clone();
-    early.0.push(choice("a", true));
+    early.0.push(choice(Asked::J, true));
     let c = compared(&early, &late);
     assert_eq!(c.branch, FirstTurn::Agree);
     assert_eq!(c.checks, FirstTurn::Parted(Parting::Step { step: 1 }));

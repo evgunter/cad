@@ -1132,6 +1132,11 @@ fn push_mark(site: Site, item: MarkItem) {
 /// taken, so a margin near the band on a clear candidate is a sample like
 /// any other.
 ///
+/// A candidate no built reading decides stands with nothing undecided on the
+/// record. Handed on by a wide leaf's boxes alone, it is named there as a
+/// turn, though what the leaf shows is only that nothing said it is clear: a
+/// smaller leaf stops handing it on.
+///
 /// `work` returns its answer beside its value. Costs two marks, three
 /// lengths read, and a truncation: the open frame records as it always
 /// does, and no frame is opened.
