@@ -3361,3 +3361,43 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+/// REVIEW PROBE (not for merge): what the value and its carry read where
+/// a crossing tangency, or a bisector's nodes, stand outside the region.
+#[test]
+fn review_probe_crossings_outside_the_region() {
+    let cone = unit_cone();
+    let graze = cylinder(p(0.0, 0.0, 1.0), Vec3::unit_x(), FRAC_1_SQRT_2);
+    let w1 = cylinder(Point3::origin(), Vec3::unit_z(), 0.5);
+    let turned = Vec3::unit_z() * 0.4f64.cos() + Vec3::unit_x() * 0.4f64.sin();
+    let w2 = cylinder(p(0.6, 0.0, 0.0), turned, 0.5);
+    let cases: Vec<(&str, &Surface<f64>, &Surface<f64>, ExtentBall<f64>)> = vec![
+        ("graze clear of both crossings", &cone, &graze, ExtentBall::fixture(p(1.2, 0.0, 1.5), 0.6)),
+        ("graze holding one crossing", &cone, &graze, ExtentBall::fixture(p(0.0, 0.5, 0.5), 0.4)),
+        ("graze holding both", &cone, &graze, region()),
+        ("bisector arc, no node", &w1, &w2, ExtentBall::fixture(p(0.5, 0.0, -1.52), 0.2)),
+        ("bisector whole", &w1, &w2, ExtentBall::fixture(p(0.0, 0.0, -1.42), 3.0)),
+    ];
+    for (what, a, b, region) in cases {
+        for (order, x, y) in [("a,b", a, b), ("b,a", b, a)] {
+            match read(x, y, region) {
+                Ok(SectionRead::Built(s)) => {
+                    let shapes: Option<Vec<_>> =
+                        s.counted().map(|l| l.iter().map(|c| c.shape).collect());
+                    let carried = s
+                        .carry(Some(SsiLane::marched()), band())
+                        .map(|c| c.components().len())
+                        .map_err(|e| format!("{e:?}"));
+                    eprintln!(
+                        "PROBE {what} [{order}]: tangency {} nodes {} decided {:?} shapes {shapes:?} carry {carried:?}",
+                        s.tangency().is_some(),
+                        s.nodes().len(),
+                        s.decided(),
+                    );
+                }
+                other => eprintln!("PROBE {what} [{order}]: not built: {other:?}"),
+            }
+        }
+    }
+    panic!("probe: read the PROBE lines above");
+}
