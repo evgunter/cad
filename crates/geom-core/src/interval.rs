@@ -1443,20 +1443,20 @@ impl crate::spline::SpanLocate for Interval {
         ))
     }
 
-    fn restrict_window(
-        window: &[Self],
+    fn restrict_windows<const N: usize>(
+        windows: [&[Self]; N],
         span: crate::spline::Span<'_>,
         held: &[Self],
         ends: (f64, f64),
         _held_ends: (Self, Self),
-    ) -> Vec<Self> {
+    ) -> [Vec<Self>; N] {
         // The certified restriction reads the knots' `f64` vector (C6's
         // interim), which a carrier's point knots have; the held values
         // are checked for length only, as at every scalar.
         if held.len() != span.structure().len() {
-            return vec![Self::from_f64(f64::NAN); span.degree() + 1];
+            return core::array::from_fn(|_| vec![Self::from_f64(f64::NAN); span.degree() + 1]);
         }
-        crate::spline::blossom::restrict_window(window, span, ends)
+        span.bernstein_rows(windows, ends)
     }
 
     fn point_value(self) -> Option<f64> {

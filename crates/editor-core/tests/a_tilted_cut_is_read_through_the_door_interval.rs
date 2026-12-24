@@ -515,9 +515,10 @@ fn vertices<T: topo::AtRestPolicy + geom_core::Decide, R>(
 
 /// **The cut's ± 0.05 root leaf hands on no face pair more than the
 /// witness.** The cut evaluated once over its whole ± 0.05 box builds
-/// every node, and its subtract holds as many `bool_vertex_face_side` and
-/// `plane_eq_parallel` choices as the witness's, with its volume check
-/// (`positive_volume_exact`) decided over the box; so the drive compares
+/// every node, and its subtract holds as many
+/// `topo::ReduceRead::VertexFaceSide` and `geom_brep::PlaneEqRead::Parallel`
+/// choices as the witness's, with its volume check
+/// (`topo::AtRestRead::VolumeExact`) decided over the box; so the drive compares
 /// this leaf with the witness and certifies it. Red where a moving
 /// value's ends are its own number's: the boxes the glue query meets are
 /// then wider than the members spread and hand on one pair more.
@@ -561,7 +562,7 @@ fn the_cuts_root_leaf_hands_on_no_pair_more_than_the_witness() {
     })
     .0;
     assert!(
-        !undecided.contains("positive_volume_exact"),
+        !undecided.contains(topo::AtRestRead::VolumeExact.key()),
         "the subtract's volume check is decided over the box: {undecided}"
     );
     let count = |row: &editor_core::drive::VerdictVector, name: &str| {
@@ -573,7 +574,10 @@ fn the_cuts_root_leaf_hands_on_no_pair_more_than_the_witness() {
             .filter(|v| format!("{v:?}").contains(name))
             .count()
     };
-    for name in ["bool_vertex_face_side", "plane_eq_parallel"] {
+    for name in [
+        topo::ReduceRead::VertexFaceSide.key(),
+        geom_brep::PlaneEqRead::Parallel.key(),
+    ] {
         assert!(count(&witness, name) > 0, "{name}: the witness asks it");
         assert_eq!(
             count(&leaf, name),

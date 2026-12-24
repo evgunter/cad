@@ -109,7 +109,7 @@ fn read_door_cost() {
 /// hole's reaches every hole's.
 fn many_parameter_plate(holes: usize, half: f64, chained: bool) -> ProfileDoc {
     let mut doc = ProfileDoc::empty_derived("many-parameter-plate", Tol::witness());
-    let name = |n: &str, i: usize| VarName::new(&format!("{n}_{i}")).expect("a legal name");
+    let name = |n: &str, i: usize| VarName::new(format!("{n}_{i}")).expect("a legal name");
     let mut declare = |n: VarName, value: f64| {
         doc = step(
             std::mem::replace(&mut doc, ProfileDoc::empty_derived("taken", Tol::witness())),

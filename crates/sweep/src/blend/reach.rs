@@ -4005,7 +4005,7 @@ mod tests {
         let rim = 0.21_f64.sqrt() * t.sin();
         let low = 0.2 * t.cos() - 0.5;
         assert!(
-            (z1 - rim).abs() < 1e-9 && z0 <= low + 1e-9,
+            (z1 - rim).abs() < 1e-12 + 8.0 * tol.eps() && z0 <= low + 1e-9,
             "the bowl's span along the axis runs up to its rim {rim}: {z0}..{z1}"
         );
     }
