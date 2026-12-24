@@ -578,9 +578,10 @@ const _: () = {
         power /= r;
         j += 1;
     }
-    let truncation = 4.02 * power / (1.0 - 1.0 / (r * r));
-    let unit = f64::EPSILON / 2.0;
-    assert!(truncation + unit / (REACH - 1.0) + 2.0 * unit <= LEFT_OUT);
+    let truncation = 4.02 * power * r / (r - 1.0 / r);
+    // The rule's stored constants are each within a `2⁻⁵³` of their size.
+    let stored = 1.0 / 9_007_199_254_740_992.0;
+    assert!(truncation + stored / (REACH - 1.0) + 2.0 * stored <= LEFT_OUT);
     assert!(REACH * core::f64::consts::PI / PIECES as f64 <= REACH_MOST);
 };
 
