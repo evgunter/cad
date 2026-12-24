@@ -2617,3 +2617,12 @@ reports what is red, and is merged on that; the slower rows run on main.
 - `topo`'s test build needs 6 GB by itself, so on this box it is built with one job.
 - The fast sets of `topo`, `geom-brep`, `sweep`, `verbs`, the STEP crates, `mesh`,
   `editor-core` and `pncad` run on main as merged (`c925cc835de`).
+
+## 2026-12-24 19:31Z: reached-cap units 5 and 6 go by crate
+
+One brief, `briefs/a-stop-says-which-it-was.md` @ `5157decb121`: a search that stops
+says whether it met its floor or its cap, at the sites that unit 4's sweep left. Part G
+(`geom-brep`) and part S (`sweep`, `editor-core`) are made at 19:30Z and run side by side;
+part T (`topo`) waits for PR 10765 and the spline face's reader, which are in the same
+files. Letter M, tier SINGLE, each a PR of its own. PR 10796 merged 19:29Z (the pin, and
+the log).
