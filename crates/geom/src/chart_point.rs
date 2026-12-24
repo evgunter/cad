@@ -45,7 +45,11 @@
 //! incidence and not distance, so a point ON the spheroid reads its own
 //! coordinates, and one off it reads those of the point where the ray
 //! from the centre meets the surface, which is farther from it than its
-//! foot off the axis and the equator. The nearest point of a spheroid is
+//! foot off the axis and the equator: for a point `δ` off the surface,
+//! at most `(a/c + c/a)/2` times `δ` to first order, five times at a
+//! stretch of ten. So a point within the band of the surface reads a
+//! place on it, near the point, that need not be within the band of it.
+//! Its azimuth is exact wherever it stands. The nearest point of a spheroid is
 //! a root of a quartic, so it is no arm's here and [`Surface::foot`]
 //! answers `None`. A reader that takes the coordinates of a point it has
 //! not shown to lie on the carrier, or their distance from it, asks a
@@ -744,6 +748,40 @@ mod tests {
                 let pole = surface.chart_point(surface.eval(0.3, v), band()).unwrap();
                 assert!(pole.singular && (pole.uv.y - v).abs() < 1e-12, "{pole:?}");
             }
+        }
+    }
+
+    /// **Off a spheroid the arm's place is near and not nearest**: for a
+    /// point `δ` off along the normal, on either side, it stands at least
+    /// `δ` and at most `(a/c + c/a)/2·δ` away to first order, at the same
+    /// azimuth; and at 10:1 some latitude reads over four times `δ`.
+    ///
+    /// Mutant: the arm read as a foot, which would stand `δ` away at
+    /// every latitude.
+    #[test]
+    fn a_spheroids_place_for_a_point_off_it_is_not_its_nearest() {
+        for (a, c) in [(1.0, 0.1), (0.1, 1.0)] {
+            let surface: Surface<f64> = Surface::Spheroid {
+                frame: crate::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radii: crate::SpheroidRadii::fixture(a, c, geom_core::Tol::witness()),
+            };
+            let most = f64::midpoint(a / c, c / a);
+            let mut worst: f64 = 0.0;
+            for i in 0..=60 {
+                let v = 1.5 * (f64::from(i) / 30.0 - 1.0);
+                for d in [1e-6, -1e-6] {
+                    let p = surface.eval(0.7, v) + surface.normal(0.7, v) * d;
+                    let uv = surface.chart_point(p, band()).unwrap().uv;
+                    let ratio = surface.eval(uv.x, uv.y).distance(p) / d.abs();
+                    assert!(
+                        (1.0 - 1e-6..=most * (1.0 + 1e-3)).contains(&ratio),
+                        "({a}, {c}) at {v}, {d} off: {ratio}"
+                    );
+                    assert!((uv.x - 0.7).abs() < 1e-9, "the azimuth at {v}: {}", uv.x);
+                    worst = worst.max(ratio);
+                }
+            }
+            assert!(worst > 4.0, "({a}, {c}): {worst}");
         }
     }
 

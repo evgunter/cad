@@ -50,6 +50,8 @@
 //! | torus, spindle | `A/r + 8π·r` | `8π` |
 //! | cone | `2π·cos α·S`, `S` the farthest the face reaches from the apex | 0 |
 //!
+//! A spheroid's two integrals are not written yet, and its face refuses.
+//!
 //! A torus's second curvature is `cos v/(R + r·cos v)`, which its area
 //! element cancels: the integrals are the whole chart's, `2π·r·∫|cos v|`
 //! and `2π·∫|cos v|`. A cone's is `1/(s·tan α)` at the slant distance `s`,
