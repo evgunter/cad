@@ -268,19 +268,6 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
         Refused(NEARPOLAR_RIM_IN_BAND),
     ),
     (NEARPOLAR_NOSPLIT, 1e-12, "file", Pass(1, 1, 3, 4, 3)),
-    // -- tests/fixtures/declined/cyl_declined_loose.step --------------
-    // The declined rim nudged 8e-11 m: at the fine band the circle
-    // composite reads its stand-off about 2.7 times over and refuses
-    // in band, where three samples read it Zero
-    // (`work/exch/the-printed-on-built-certificate-reads-curved-pairs-loosely.md`).
-    (CYL_DECLINED_LOOSE, 1e-9, "file", Pass(1, 1, 3, 3, 2)),
-    (CYL_DECLINED_LOOSE, 1e-6, "file", Pass(1, 1, 3, 3, 2)),
-    (
-        CYL_DECLINED_LOOSE,
-        1e-12,
-        "file",
-        Refused(CYL_DECLINED_LOOSE_IN_BAND),
-    ),
     // -- tests/fixtures/band/ftc11_uref_off.stp -----------------------
     (FTC11, 1e-9, "file", Pass(1, 1, 6, 12, 8)),
     // Read at an ε_in of 1e-6, a rim vertex 1.6e-6 m from the seam
@@ -385,9 +372,6 @@ const EPS_ROWS: [(&str, f64, &str, Disposition); 42] = [
 ];
 
 const FTC11: &str = "tests/fixtures/band/ftc11_uref_off.stp";
-const CYL_DECLINED_LOOSE: &str = "tests/fixtures/declined/cyl_declined_loose.step";
-const CYL_DECLINED_LOOSE_IN_BAND: &str =
-    "(step_import::Reading::EdgeOnDescription), in the band it is read at";
 /// FTC11's rim vertex beside the seam azimuth, read in the file's band.
 const FTC11_SEAM_VERTEX_IN_BAND: &str = "(step_import::Reading::BandSeamVertex) lies in the";
 pub(crate) const TAIL_TURBINE: &str = "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp";
@@ -533,7 +517,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/declined/cyl_declined_loose.step",
-        EpsSensitive,
+        Pass(1, 1, 3, 3, 2),
     ),
     (
         "tests/fixtures/declined/side_column_declined.step",

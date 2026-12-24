@@ -373,6 +373,21 @@ fn meets(line: Line<f64>, (p, n): (Point3<f64>, Vec3<f64>)) -> Option<Point3<f64
         .then(|| line.at(n.dot(p - line.origin) / across))
 }
 
+/// **How far a cylinder of radius `radius` stands off tangency to a
+/// plane** along a stretch of its axis whose ends stand at the signed
+/// `heights` over the plane: the greatest `||h| − radius|` between them.
+/// `h` is affine along the axis, so that is at an end, or, where the axis
+/// crosses the plane, at the crossing, where it is the radius.
+fn tangency_gap(heights: [f64; 2], radius: f64) -> f64 {
+    let [a, b] = heights;
+    let ends = geom_core::interval::max_bound((a.abs() - radius).abs(), (b.abs() - radius).abs());
+    if a * b < 0.0 {
+        geom_core::interval::max_bound(ends, radius)
+    } else {
+        ends
+    }
+}
+
 /// **A relation's gap, in metres**, read where the faces are (`reach`):
 /// a tangency's offset from the radius at the ends of the faces' extent
 /// along the axis; an axis's tilt off a plane's normal levered at the
@@ -389,11 +404,7 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
             else {
                 return far;
             };
-            reach
-                .ends_on(line)
-                .into_iter()
-                .map(|q| (n.dot(q - p).abs() - radius).abs())
-                .fold(0.0, f64::max)
+            tangency_gap(reach.ends_on(line).map(|q| n.dot(q - p)), radius)
         }
         SnapRelation::AxisNormal => {
             let (Some(plane), Some(line)) = (plane_of(a), axis(b)) else {
@@ -941,6 +952,15 @@ mod tests {
             }) => assert_eq!((id, reading), (7, Reading::SnapSide)),
             other => panic!("a side in the file's band is its ambiguity: {other:?}"),
         }
+    }
+
+    /// **An axis that crosses the plane is no tangency**, though it stands
+    /// a radius off at both ends of its stretch: the crossing is read.
+    #[test]
+    fn an_axis_crossing_the_plane_between_two_tangent_ends_is_apart() {
+        assert_eq!(tangency_gap([0.5, 0.5], 0.5), 0.0);
+        assert_eq!(tangency_gap([-0.5, -0.25], 0.5), 0.25);
+        assert_eq!(tangency_gap([-0.5, 0.5], 0.5), 0.5);
     }
 
     /// **Two planes a cylinder is tangent to**: crossing, the axis moves to

@@ -19,13 +19,12 @@
 //!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
-//!    over its trim ([`description_gap`]): certified by locus where an arm
-//!    of [`crate::on_built`] serves the pair (its tightness depends on
-//!    the pair, so a promoted carrier may certify tighter than the spline
-//!    it was promoted from), at its ends and middle where none does. A
+//!    over its trim, certified by locus for every pair of kinds
+//!    ([`crate::on_built::printed_on`]). A
 //!    printed carrier the file band reads off the built one
 //!    refuses as the file's (D7: data no description satisfies within
-//!    ε_in); a description the kernel cannot construct refuses
+//!    ε_in); a description the kernel cannot construct, or whose distance
+//!    from the printed carrier it cannot settle, refuses
 //!    not-yet-supported, naming the lane.
 //! 3. **Vertices.** Each vertex is the root of a surface around it along
 //!    a built carrier through it that the surface does not hold
@@ -49,6 +48,7 @@ use crate::entities::{EdgeSpec, FaceSpec, SolidSpec, SurfaceRecord};
 use crate::error::{BuiltEntity, StepImportError};
 use crate::interpret::Reading;
 use crate::interpret::{FileBand, Read};
+use crate::on_built::printed_on;
 use crate::{FaceCensus, NormalizationKind, StructureNormalization};
 
 /// One of an edge's two uses: the forward use's face (`Plus`, the
@@ -299,6 +299,7 @@ pub(crate) fn build<'a>(
             between_ends,
             carrier,
             (p_start, p_end),
+            spec,
             file,
         ));
         let whole = matches!(description, Description::Iso { .. });
@@ -332,7 +333,7 @@ pub(crate) fn build<'a>(
             moves.push(StructureNormalization {
                 face: id,
                 kind: NormalizationKind::CarrierBuilt {
-                    moved_by: held_gap(&carrier, spec),
+                    moved_by: printed_on(spec, &carrier, file).sup,
                 },
                 file_census: FaceCensus::EMPTY,
                 kernel_census: FaceCensus::EMPTY,
@@ -1245,7 +1246,7 @@ fn deferred_carrier(
         // The plane's curve between two points is the segment; the printed
         // carrier only has to lie on it.
         let segment = Curve3::line(p_start, unit_direction(id, dir)?);
-        if file.read(Reading::EdgeOnDescription, held_gap(&segment, spec)) != Read::Zero {
+        if !lies_on(spec, &segment, file) {
             return Err(unbuilt(
                 file,
                 id,
@@ -1266,7 +1267,7 @@ fn deferred_carrier(
         .map(|p| {
             generators_through(surface, p)
                 .into_iter()
-                .filter(|g| file.read(Reading::EdgeOnDescription, held_gap(g, spec)) == Read::Zero)
+                .filter(|g| lies_on(spec, g, file))
                 .collect::<Vec<_>>()
         })
         .find(|held| !held.is_empty())
@@ -1289,7 +1290,10 @@ fn deferred_carrier(
         // cross, and the file's band does not say which one the edge runs
         // along.
         Err(on) => {
-            let gap = on.iter().map(|g| held_gap(g, spec)).fold(0.0_f64, f64::max);
+            let gap = on
+                .iter()
+                .map(|g| printed_on(spec, g, file).sup)
+                .fold(0.0_f64, geom_core::interval::max_bound);
             return Err(file.refused(id, file.touching(Reading::EdgeOnDescription, gap)));
         }
     };
@@ -1542,47 +1546,44 @@ fn spline_gap(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<f64> {
     n.project(p).best.map(|f| f.distance)
 }
 
-/// The farthest of the printed carrier's ends, quarters and middle from
-/// `built`: how far the printed edge stands off a candidate.
-fn held_gap(built: &Curve3<f64>, spec: &EdgeSpec) -> f64 {
-    [0.0, 0.25, 0.5, 0.75, 1.0]
-        .into_iter()
-        .map(|f| spec.carrier.eval(spec.t0 + (spec.t1 - spec.t0) * f))
-        .map(|p| gap_to(built, p))
-        .fold(0.0_f64, f64::max)
+/// Whether the printed carrier lies on `built` over its whole trim, within
+/// the file's band ([`printed_on`]).
+fn lies_on(spec: &EdgeSpec, built: &Curve3<f64>, file: FileBand) -> bool {
+    file.read(
+        Reading::EdgeOnDescription,
+        printed_on(spec, built, file).sup,
+    ) == Read::Zero
 }
 
 /// **D7 step 2's verification**: the printed carrier lies on the built one
-/// within the file's band, else the file's statements are no description
-/// there. The gap read is [`description_gap`].
+/// within the file's band over its whole trim ([`printed_on`]), else the
+/// file's statements are no description there. A distance the certificate
+/// does not settle is no evidence against the file, unless a point of the
+/// printed carrier shows one: it refuses not-yet-supported.
 fn on_description(
     id: u64,
     spec: &EdgeSpec,
     built: &Curve3<f64>,
     file: FileBand,
 ) -> Result<(), StepImportError> {
-    file.agree_at(id, Reading::EdgeOnDescription, description_gap(spec, built))
-}
-
-/// **How far the printed carrier stands off `built` over its trim**: the
-/// whole-trim certificate ([`crate::on_built::printed_on`]) where an arm
-/// serves the pair, a non-finite one included, which reads as a miss in
-/// band; else, where no arm serves it, the farthest of the printed
-/// carrier's ends and middle from it, a sampled read
-/// (`work/exch/the-printed-on-built-certificate-has-no-arm-for-a-built-spline.md`).
-fn description_gap(spec: &EdgeSpec, built: &Curve3<f64>) -> f64 {
-    if let Some(bound) = crate::on_built::printed_on(spec, built) {
-        return bound;
+    let off = printed_on(spec, built, file);
+    let zero = |gap| file.read(Reading::EdgeOnDescription, gap) == Read::Zero;
+    if off.settled || zero(off.sup) {
+        return file.agree_at(id, Reading::EdgeOnDescription, off.sup);
     }
-    let c = &spec.carrier;
-    [
-        c.eval(spec.t0),
-        c.mid_point(spec.t0, spec.t1),
-        c.eval(spec.t1),
-    ]
-    .into_iter()
-    .map(|p| gap_to(built, p))
-    .fold(0.0_f64, f64::max)
+    if off.seen.is_finite() {
+        file.agree_at(id, Reading::EdgeOnDescription, off.seen)?;
+    }
+    Err(unbuilt(
+        file,
+        id,
+        format!(
+            "an edge whose printed curve's distance from the curve built for it is not settled: \
+             {:e} m is seen, and only {:e} m certified",
+            off.seen, off.sup
+        ),
+        "the certified distance between two curves (`step_import`'s `stand_off`)",
+    ))
 }
 
 /// **A spline wall's own boundary column or row the printed carrier
@@ -1688,9 +1689,8 @@ fn iso_of_wall(
 /// beside a plane, the boundary row
 /// or column the plane holds (every control in it at the file's band, so
 /// the rational iso lies in it) and the printed edge lies on, read at the
-/// file's band by the segment gap where the row is straight as a locus
-/// ([`segment_gap`]) and by [`description_gap`] otherwise. The wall's exact iso is the carrier, on its
-/// own parameter, or reflected through 0 ([`Running::Mirror`]) where the
+/// file's band over its trim ([`printed_on`]). The wall's exact iso is the
+/// carrier, on its own parameter, or reflected through 0 ([`Running::Mirror`]) where the
 /// edge runs against it.
 fn cap_row(
     id: u64,
@@ -1779,9 +1779,7 @@ fn cap_row(
                 {
                     let (dir, len) = chord.direction_and_length();
                     let line = Curve3::line(origin, unit_direction(id, dir)?);
-                    if file.read(Reading::EdgeOnDescription, description_gap(spec, &line))
-                        != Read::Zero
-                    {
+                    if !lies_on(spec, &line, file) {
                         continue;
                     }
                     let (r0, r1) = running_domain;
@@ -1793,16 +1791,7 @@ fn cap_row(
                     };
                     return Ok(Some(chosen(wall, line, map)));
                 }
-                // A row straight as a locus is certified as the segment it
-                // covers; any other is read by the one gap, against itself.
-                let held = match straight {
-                    Some(LineOnColumn::Locus) => segment_gap(spec, &iso, (p_start, p_end), file),
-                    _ => None,
-                }
-                .unwrap_or_else(|| {
-                    description_gap(spec, &Curve3::Nurbs(std::sync::Arc::new(iso.clone())))
-                });
-                if file.read(Reading::EdgeOnDescription, held) != Read::Zero {
+                if !lies_on(spec, &Curve3::Nurbs(std::sync::Arc::new(iso.clone())), file) {
                     continue;
                 }
                 let Some((carrier, running)) = column_carrier(iso, spec, file) else {
@@ -1880,13 +1869,15 @@ enum ColumnMatch {
 ///   straight MAP ([`line_on_column`], INV-C5) carries the edge on its
 ///   line, with the affine chart image that map certifies;
 /// - one straight at the band but re-timed along it is the segment as a
-///   locus, carried on itself ([`segment_gap`]);
-/// - a curved one is certified against a circle: the printed one, or,
-///   under a printed spline, the column's own as a witness, with the
-///   spline certified on the arc the column covers
-///   ([`circle_column_match`]). Any other printed carrier on a curved
-///   column is withheld
-///   (`work/exch/the-printed-on-built-certificate-has-no-arm-for-a-built-spline.md`).
+///   locus, carried on itself, as is a curved one whose two ends the
+///   band reads apart: a printed carrier that lies on the column and runs
+///   between its ends covers it;
+/// - a curved one that closes on itself is certified against a circle, on
+///   which the turn it covers is read: the printed one, or, under a
+///   printed spline, the column's own as a witness, with the spline
+///   certified on the arc the column covers ([`circle_column_match`]). Any
+///   other printed carrier on a closed column is withheld, since lying on
+///   it does not say that it runs once round.
 ///
 /// The edge is carried on the column itself ([`column_carrier`]) but for
 /// the straight map. `None` withholds the column.
@@ -1901,9 +1892,7 @@ fn column_match(
     {
         return Some(ColumnMatch::Column);
     }
-    let on = |gap: Option<f64>| {
-        gap.is_some_and(|gap| file.read(Reading::EdgeOnDescription, gap) == Read::Zero)
-    };
+    let on_column = || lies_on(spec, &Curve3::Nurbs(std::sync::Arc::new(iso.clone())), file);
     match line_on_column(iso, ends, file) {
         Some(LineOnColumn::Chord {
             origin,
@@ -1911,15 +1900,14 @@ fn column_match(
             forward,
         }) => {
             let line = Curve3::line(origin, geom_core::UnitVec3::chord(chord).0);
-            on(crate::on_built::printed_on(spec, &line)).then_some(ColumnMatch::Line {
+            lies_on(spec, &line, file).then_some(ColumnMatch::Line {
                 origin,
                 chord,
                 forward,
             })
         }
-        Some(LineOnColumn::Locus) => {
-            on(segment_gap(spec, iso, ends, file)).then_some(ColumnMatch::Column)
-        }
+        Some(LineOnColumn::Locus) => on_column().then_some(ColumnMatch::Column),
+        None if open_between(iso, ends, file) => on_column().then_some(ColumnMatch::Column),
         None => match &spec.carrier {
             Curve3::Circle(circle) => {
                 circle_column_match(iso, circle, ends, None, file).then_some(ColumnMatch::Column)
@@ -1934,31 +1922,18 @@ fn column_match(
     }
 }
 
-/// **How far the printed carrier stands off a straight column it would be
-/// carried on as a locus** ([`LineOnColumn::Locus`]), a certified bound.
-/// The column covers the segment between its ends within the farthest of
-/// its controls from that segment, `δ`: each column point lies in its
-/// controls' hull, and its projection on the segment's line runs
-/// continuously from one end to the other, so every segment point has a
-/// column point within `δ`. The printed carrier lies within its own bound
-/// of that segment ([`crate::on_built::printed_on_segment`]), so within
-/// the sum of the two of the column. `None` where the column's ends are
-/// not the edge's vertices; a bound that certifies nothing is non-finite.
-fn segment_gap(
-    spec: &EdgeSpec,
+/// Whether a column runs between the edge's two printed vertices, one at
+/// each of its ends ([`ends_order`]), and does not close on itself.
+fn open_between(
     iso: &geom::NurbsCurve3<f64>,
     ends: (Point3<f64>, Point3<f64>),
     file: FileBand,
-) -> Option<f64> {
-    let control = iso.control();
-    let (first, last) = (*control.first()?, *control.last()?);
-    ends_order((first, last), ends, file)?;
-    let spread = control
-        .iter()
-        .map(|&p| crate::on_built::point_segment_sup(p, (first, last)))
-        .fold(0.0_f64, geom_core::interval::max_bound);
-    let printed = crate::on_built::printed_on_segment(spec, (first, last));
-    Some(geom_core::interval::add_up(printed, spread))
+) -> bool {
+    let (Some(&first), Some(&last)) = (iso.control().first(), iso.control().last()) else {
+        return false;
+    };
+    file.read(Reading::RecognizedClosure, first.distance(last)) == Read::Apart
+        && ends_order((first, last), ends, file).is_some()
 }
 
 /// What a straight column is to the edge whose ends it spans
@@ -2048,8 +2023,8 @@ fn line_on_column(
 /// on the arc the column covers within the column's residual; a promoted
 /// spline lies within its promotion residual of that circle besides, and
 /// a printed spline read here within the sum above. The edge's
-/// `CarrierBuilt` reports the move measured at five samples
-/// ([`held_gap`]), not either bound.
+/// `CarrierBuilt` reports the move certified on the column itself
+/// ([`printed_on`]), not either bound.
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -2736,13 +2711,15 @@ fn settled_foot(
 }
 
 /// A section the band does not certify straight, rebuilt between its
-/// built ends (`between_ends`): the segment between them, where the
-/// section holds that chord at the file's band (its ends, quarters and
-/// middle on the section). Every other carrier as built.
+/// built ends (`between_ends`): the segment between them, where at the
+/// file's band the whole segment lies on the section and the printed
+/// carrier on the segment's line, each certified ([`printed_on`]). Every
+/// other carrier as built.
 fn rebuilt_in_surface(
     between_ends: bool,
     carrier: Curve3<f64>,
     (p_start, p_end): (Point3<f64>, Point3<f64>),
+    spec: &EdgeSpec,
     file: FileBand,
 ) -> Curve3<f64> {
     if !between_ends {
@@ -2751,17 +2728,21 @@ fn rebuilt_in_surface(
     let Ok((dir, len)) = (p_end - p_start).checked_direction() else {
         return carrier;
     };
-    let off = [0.0, 0.25, 0.5, 0.75, 1.0]
-        .into_iter()
-        .map(|f| gap_to(&carrier, p_start + dir * (len * f)))
-        .fold(0.0_f64, f64::max);
-    // The printed carrier is kept where the segment does not hold, or its
-    // direction is not unit to rounding.
-    match geom_core::UnitVec3::stated(dir) {
-        Some(dir) if file.read(Reading::EdgeOnDescription, off) == Read::Zero => {
-            Curve3::line(p_start, dir)
-        }
-        _ => carrier,
+    // A direction not unit to rounding makes no segment.
+    let Some(dir) = geom_core::UnitVec3::stated(dir) else {
+        return carrier;
+    };
+    let line = Curve3::line(p_start, dir);
+    let segment = EdgeSpec {
+        carrier: line.clone(),
+        t0: 0.0,
+        t1: len,
+        ..*spec
+    };
+    if lies_on(spec, &line, file) && lies_on(&segment, &carrier, file) {
+        line
+    } else {
+        carrier
     }
 }
 
@@ -3997,8 +3978,7 @@ mod tests {
         );
     }
 
-    /// **A straight column carries its own spread into the gap**: a
-    /// printed line exactly on the segment between a bowed column's ends
+    /// **A column's own bow is in the gap**: a printed line exactly on the segment between a bowed column's ends
     /// stands off the column by the bow, and the gap holds it.
     #[test]
     fn a_line_on_a_bowed_columns_segment_reads_the_bow() {
@@ -4025,7 +4005,12 @@ mod tests {
             reversed: false,
             curve: None,
         };
-        let gap = segment_gap(&line, &column, (a, b), file).unwrap();
+        let gap = printed_on(
+            &line,
+            &Curve3::Nurbs(std::sync::Arc::new(column.clone())),
+            file,
+        )
+        .sup;
         let samples: Vec<Point3<f64>> = (0..=4000)
             .map(|k| column.eval(f64::from(k) / 4000.0))
             .collect();

@@ -2354,7 +2354,7 @@ impl NurbsCurve3<Interval> {
 
     fn read_span_enclosure(&self, lo: f64, hi: f64) -> Option<Point3<Interval>> {
         let mut acc: Option<Point3<Interval>> = None;
-        for (net, _) in self.restricted(lo, hi, &|_, _| Some(Point3::origin()))? {
+        for Piece { net, .. } in self.restricted(lo, hi, &|_, _| Some(Point3::origin()))? {
             for [x, y, z, w] in net {
                 let p = Point3::new(x / w, y / w, z / w);
                 acc = Some(acc.map_or(p, |a| {
@@ -2402,7 +2402,7 @@ impl NurbsCurve3<Interval> {
             net::cell_origin(self.eval(Interval::from_bounds(m, m)))
         };
         let mut acc: Option<Vec3<Interval>> = None;
-        for (net, slope) in self.restricted(lo, hi, &about)? {
+        for Piece { net, slope, .. } in self.restricted(lo, hi, &about)? {
             let fold = |it: &mut dyn Iterator<Item = [Interval; 4]>| {
                 it.reduce(|x, y| [0, 1, 2, 3].map(|c| x[c].enclosure_hull(y[c])))
             };
@@ -2410,6 +2410,55 @@ impl NurbsCurve3<Interval> {
                 fold(&mut net.iter().copied())?,
                 fold(&mut slope.iter().copied())?,
             )?;
+            acc = Some(acc.map_or(piece, |x| {
+                Vec3::new(
+                    x.x.enclosure_hull(piece.x),
+                    x.y.enclosure_hull(piece.y),
+                    x.z.enclosure_hull(piece.z),
+                )
+            }));
+        }
+        acc
+    }
+
+    /// **The second derivative over the parameter range `lo..hi`**,
+    /// enclosed: `C″(t)` at every `t` in it that is no knot, and both
+    /// one-sided values at one that is.
+    ///
+    /// [`Self::span_deriv`]'s reading at the next order: each piece's
+    /// second derivative row is its restricted derivative's differenced
+    /// over the range, and `C″` follows by the quotient rule over the
+    /// three hulls ([`net::rational_bend`]). The width shrinks with the
+    /// range until the differences read the row's own rounding over it.
+    ///
+    /// `None` as [`Self::span_deriv`].
+    pub fn span_deriv2(&self, lo: f64, hi: f64) -> Option<Vec3<Interval>> {
+        let about = |a: f64, b: f64| {
+            let m = geom_core::mid_param(a, b);
+            net::cell_origin(self.eval(Interval::from_bounds(m, m)))
+        };
+        let hull = |row: &[[Interval; 4]]| {
+            row.iter()
+                .copied()
+                .reduce(|x, y| [0, 1, 2, 3].map(|c| x[c].enclosure_hull(y[c])))
+        };
+        let mut acc: Option<Vec3<Interval>> = None;
+        for Piece {
+            net,
+            slope,
+            range: (a, b),
+        } in self.restricted(lo, hi, &about)?
+        {
+            #[allow(clippy::cast_precision_loss)]
+            let degree = (slope.len() - 1) as f64;
+            let rate = Interval::from_f64(degree)
+                / (Interval::from_bounds(b, b) - Interval::from_bounds(a, a));
+            let bend: Vec<[Interval; 4]> = slope
+                .windows(2)
+                .map(|s| [0, 1, 2, 3].map(|c| (s[1][c] - s[0][c]) * rate))
+                .collect();
+            let bend = hull(&bend).unwrap_or([Interval::zero(); 4]);
+            let piece = net::rational_bend(hull(&net)?, hull(&slope)?, bend)?;
             acc = Some(acc.map_or(piece, |x| {
                 Vec3::new(
                     x.x.enclosure_hull(piece.x),
@@ -2429,13 +2478,12 @@ impl NurbsCurve3<Interval> {
     /// `None` for a range with no extent or past the domain, a
     /// restriction the blossom door refuses, an uncertified weight, and a
     /// piece `origin` names no point for.
-    #[allow(clippy::type_complexity)]
     fn restricted(
         &self,
         lo: f64,
         hi: f64,
         origin: &dyn Fn(f64, f64) -> Option<Point3<f64>>,
-    ) -> Option<Vec<(Vec<[Interval; 4]>, Vec<[Interval; 4]>)>> {
+    ) -> Option<Vec<Piece>> {
         use geom_core::Bounds as _;
         let (start, end) = self.domain();
         if !(lo < hi && start <= lo && hi <= end) {
@@ -2481,10 +2529,23 @@ impl NurbsCurve3<Interval> {
             if !net.iter().all(|h| certainly_positive(&[h[3]])) {
                 return None;
             }
-            out.push((net, slope));
+            out.push(Piece {
+                net,
+                slope,
+                range: (a, b),
+            });
         }
         (!out.is_empty()).then_some(out)
     }
+}
+
+/// One knot span's part of a parameter range
+/// ([`NurbsCurve3::span_deriv`]): its homogeneous Bernstein net, that of
+/// its derivative, and the parameters it covers.
+struct Piece {
+    net: Vec<[Interval; 4]>,
+    slope: Vec<[Interval; 4]>,
+    range: (f64, f64),
 }
 
 impl<T: geom_core::CertifiedBounds> NurbsCurve2<T> {

@@ -265,6 +265,7 @@ mod recognize;
 mod recognize_curve;
 mod signed_zero;
 mod snap;
+mod stand_off;
 mod units;
 
 pub use error::{
@@ -593,9 +594,11 @@ pub enum NormalizationKind {
     /// printed one is not reported. Keyed by the `EDGE_CURVE`; its census
     /// pair is empty.
     CarrierBuilt {
-        /// The move (metres): the farthest of the printed carrier's ends,
-        /// quarters and middle from the built carrier, measured as read
-        /// (zero for the same locus under another datum).
+        /// The move (metres): a certified bound on how far any point of
+        /// the printed carrier over the edge stands off the built
+        /// carrier's locus. It is within a small share of the file's band
+        /// of the distance it bounds, so the same locus under another
+        /// datum may read as that share and not zero.
         moved_by: f64,
     },
     /// **A NURBS carrier promoted to an analytic kind** (D7 stage 1,

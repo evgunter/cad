@@ -58,7 +58,7 @@ geom_core::decisions! {
         /// the side's first: Zero makes the side that one point.
         CollapsedSide,
         /// Whether a printed carrier lies on the description built for it: how
-        /// far it stands off the built carrier over its trim (`build::description_gap`),
+        /// far it stands off the built carrier over its trim (`on_built::printed_on`),
         /// read at the file's band.
         EdgeOnDescription,
         /// Whether a wall's column lies on the arc of an edge's printed circle (a

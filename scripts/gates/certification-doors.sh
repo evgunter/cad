@@ -245,6 +245,7 @@ CERT_IMPORTERS=(
   crates/mesh/src/nurbs_cert.rs
   crates/step-import/src/on_built.rs
   crates/step-import/src/recognize_curve.rs
+  crates/step-import/src/stand_off.rs
   crates/topo/src/props/quad_lane.rs
 )
 
