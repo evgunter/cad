@@ -1,6 +1,6 @@
 //! **A cell of a body**: a vertex, an edge or a face, by key.
 
-use crate::entity::{FaceKey, VertexKey};
+use crate::entity::{EntityId, FaceKey, VertexKey};
 
 /// One cell of a body: what a contact record names, two at a time
 /// ([`crate::Contact`]).
@@ -34,6 +34,15 @@ impl core::fmt::Display for Cell {
 }
 
 impl Cell {
+    /// The cell as the entity it is.
+    pub(crate) fn entity(self) -> EntityId {
+        match self {
+            Self::Vertex(v) => EntityId::Vertex(v),
+            Self::Edge(e) => EntityId::Edge(e),
+            Self::Face(f) => EntityId::Face(f),
+        }
+    }
+
     /// Whether `body` holds this cell.
     pub(crate) fn held_by<T: geom_core::Real>(self, body: &crate::Body<T>) -> bool {
         match self {
