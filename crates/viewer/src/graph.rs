@@ -561,7 +561,9 @@ pub fn kind_glyph(node: &Node<ProfileProgram>) -> &'static str {
         Node::Union { .. } | Node::Subtract { .. } | Node::Intersect { .. } => combined,
         Node::Assemble { .. } => assembled,
         Node::Split { .. } | Node::Mirror { .. } => cut,
-        Node::Fillet { .. } | Node::Chamfer { .. } | Node::Shell { .. } => finished,
+        Node::Fillet { .. } | Node::Chamfer { .. } | Node::Shell { .. } | Node::Draft { .. } => {
+            finished
+        }
         Node::Place { .. } | Node::InstantiatePart { .. } => placed,
         Node::Measure { .. } | Node::Assertion(_) => observed,
     }

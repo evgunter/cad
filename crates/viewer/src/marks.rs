@@ -2441,7 +2441,7 @@ enum Spelled {
 /// **Whose ids the level spelled at `minter` is in, read at `site`**:
 /// `site` followed through the nodes that pass their input's names on
 /// unchanged (a placement's copy, a split's intact entities, a mirror's
-/// image) reaches `minter`, and the level is this document's, or
+/// image, a drafted body) reaches `minter`, and the level is this document's, or
 /// reaches an instance first, and the level is the part's. `None` where
 /// it reaches neither — a node that spells nothing it carries.
 fn spelled_at(

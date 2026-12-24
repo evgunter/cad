@@ -2331,6 +2331,8 @@ fn node_error_tags_are_the_published_words() {
         FoldStep => "fold_step",
         Shell => "shell",
         ShellLaneUnsupported => "shell_lane_unsupported",
+        Draft => "draft",
+        DraftLaneUnsupported => "draft_lane_unsupported",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
         PartNotHeld => "part_not_held",
@@ -2425,6 +2427,13 @@ fn inner_arm_tags_are_stable() {
             refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
         }))),
         ("shell", Some("thickness"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::Draft {
+            error: Box::new(pncad::topo::DraftError::NoWalls),
+            site: Box::default(),
+        }),
+        ("draft", Some("no_walls"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Profile(ProfileError::PlaneNotFinite)),

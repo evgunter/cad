@@ -150,9 +150,9 @@ use pncad::sweep::{
 };
 use pncad::topo::splitting::SplitError as SplitOpError;
 use pncad::topo::{
-    BooleanErrorKind, CensusContact, CensusSubject, CrossingSideVerdict, EntityId, JoinRefusal,
-    RingContact, RingPairContact, ShellError, SplitFinishError, StaleDeclaration, TransformError,
-    ValidationError,
+    BooleanErrorKind, CensusContact, CensusSubject, CrossingSideVerdict, DraftError, EntityId,
+    JoinRefusal, RingContact, RingPairContact, ShellError, SplitFinishError, StaleDeclaration,
+    TransformError, ValidationError,
 };
 // All three STL refusals are prelude-curated; the module path is the
 // spelling this file uses throughout, not a reach past the façade.
@@ -506,6 +506,7 @@ pub fn slot_id_tag(slot: &SlotId) -> &'static str {
         SlotId::Radius => "radius",
         SlotId::ChamferDistance => "chamfer_distance",
         SlotId::ShellThickness => "shell_thickness",
+        SlotId::DraftAngle => "draft_angle",
         SlotId::RevolveAngle => "revolve_angle",
         SlotId::AxisHeading => "axis_heading",
         SlotId::TubeMajorRadius => "tube_major_radius",
@@ -559,6 +560,9 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
         S::Target => "target",
         S::Selection => "selection",
         S::Open => "open",
+        S::Walls => "walls",
+        S::Neutral => "neutral",
+        S::Pull => "pull",
         S::Face => "face",
         S::Traced(_) => "traced",
         S::Side { .. } => "side",
@@ -1057,6 +1061,9 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         // are prose in the message), and the lane refusal.
         C::Shell => "shell",
         C::ShellLaneUnsupported => "shell_lane_unsupported",
+        // The draft, as the shell.
+        C::Draft => "draft",
+        C::DraftLaneUnsupported => "draft_lane_unsupported",
         // A read of a half of a split whose target is a family.
         C::WitnessBifurcation => "witness_bifurcation",
         // The seam faults stay separable at the tag level:
@@ -1218,6 +1225,8 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::FoldStep { .. } => None,
         NodeErrorKind::Shell(inner) => Some(shell_error_tag(inner)),
         NodeErrorKind::ShellLaneUnsupported { .. } => None,
+        NodeErrorKind::Draft { error, .. } => Some(draft_error_tag(error)),
+        NodeErrorKind::DraftLaneUnsupported { .. } => None,
         NodeErrorKind::WitnessBifurcation(_) => None,
         NodeErrorKind::Part { .. } => None,
         NodeErrorKind::Mate(_) => None,
@@ -2078,6 +2087,38 @@ pub fn shell_error_tag(err: &ShellError<f64>) -> &'static str {
         ShellError::Join { refusal } => join_refusal_tag(refusal),
         ShellError::Carry { .. } => "carry",
         ShellError::NotValid { .. } => "not_valid",
+    }
+}
+
+/// The stable tag for the DRAFT op's refusal — the inner arm of
+/// [`NodeErrorKind::Draft`], which the node carries at its `f64`
+/// witness.
+pub fn draft_error_tag(err: &DraftError<f64>) -> &'static str {
+    match err {
+        DraftError::Band { .. } => "band",
+        DraftError::NoWalls => "no_walls",
+        DraftError::WallStale { .. } => "wall_stale",
+        DraftError::WallRepeated { .. } => "wall_repeated",
+        DraftError::NotPlanar { .. } => "not_planar",
+        DraftError::NeighbourNotPlanar { .. } => "neighbour_not_planar",
+        DraftError::Angle { .. } => "angle",
+        DraftError::ParallelToNeutral { .. } => "parallel_to_neutral",
+        DraftError::PivotMissesWall { .. } => "pivot_misses_wall",
+        DraftError::FacesPull { .. } => "faces_pull",
+        DraftError::TooSteep { .. } => "too_steep",
+        DraftError::MeetsNeutral { .. } => "meets_neutral",
+        DraftError::WallInPart { .. } => "wall_in_part",
+        DraftError::Corner { .. } => "corner",
+        DraftError::SweptPast { .. } => "swept_past",
+        DraftError::Interfere { .. } => "interfere",
+        DraftError::InterferenceUncertified { .. } => "interference_uncertified",
+        DraftError::PassUnread { .. } => "pass_unread",
+        DraftError::RecordedTouch { .. } => "recorded_touch",
+        DraftError::SharedPoint { .. } => "shared_point",
+        DraftError::Undecided { .. } => "undecided",
+        DraftError::Restate { .. } => "restate",
+        DraftError::Carry { .. } => "carry",
+        DraftError::NotValid { .. } => "not_valid",
     }
 }
 

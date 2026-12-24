@@ -2441,6 +2441,44 @@ class Node:
         """
 
     @staticmethod
+    def draft(
+        target: _BodyArg,
+        walls: list[str],
+        neutral: _PoseRead,
+        pull: _PoseRead,
+        angle: _AngleArg,
+    ) -> Node:
+        """Tilt plane walls of `target` so that each makes `angle` with
+        the `pull`, turning about the line it meets the `neutral` plane
+        in.
+
+        `walls` is face names as TEXT, in any order; a repeat keeps its
+        first occurrence. `neutral` is a plane, or a frame's coordinate
+        plane read through its role; its normal may point either way.
+        `pull` is a direction or an axis, or a role that is one
+        (`RoleRead(plane, "normal")`). Both read `target`'s space alone,
+        as a split's tool does.
+
+        `angle` is the wall's OWN angle with the pull afterwards, not an
+        amount added to the lean it had. A positive angle turns the
+        wall's outward normal toward the pull, so an outside wall and a
+        pocket's wall drafted together both release along it; at zero the
+        wall is parallel to the pull.
+
+        The drafted body keeps `target`'s names for every face, edge and
+        vertex. A name of the wrong kind, or a plane or pull of the wrong
+        kind, refuses at the insert; an unresolvable name
+        (`select_resolve`), an empty selection, a curved wall or
+        neighbour, a plane that misses a wall, or walls that run into
+        each other (`draft`) refuse typed at `evaluate`, each naming its
+        walls as the document does. `angle` mints a literal in the node's
+        `draft_angle` slot, and the plane and the pull are its `neutral`
+        and `pull` slots, each a pose's `Var`, all moved by
+        `DocEdit.set_param`; a wall that
+        has come to denote the wrong face is repaired by
+        `DocEdit.rebind`."""
+
+    @staticmethod
     def fillet(target: _BodyArg, radius: _LengthArg, selection: list[str]) -> Node:
         """Constant-radius blends on named edges of `target`: a body, or
         one member of a family, `xs[i]`, named by that member's own

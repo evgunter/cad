@@ -9496,6 +9496,7 @@ fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
         | Node::Fillet { .. }
         | Node::Chamfer { .. }
         | Node::Shell { .. }
+        | Node::Draft { .. }
         | Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Subtract { .. }

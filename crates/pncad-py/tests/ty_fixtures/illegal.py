@@ -160,6 +160,13 @@ Node.chamfer(solid, Formula.length_in(1, m), [solid])  # ty: error
 Node.shell(solid, 1.0, [])  # ty: error
 Node.shell(solid, Formula.length_in(0.01, m), [solid])  # ty: error
 
+# A draft's angle is an angle, its walls are names, and its pull is a
+# pose, not a triple.
+level = PoseDef.plane(solid, "a face")
+Node.draft(solid, [], level, level, 1.0)  # ty: error
+Node.draft(solid, [solid], level, level, 1 * rad)  # ty: error
+Node.draft(solid, [], level, (0.0, 0.0, 1.0), 1 * rad)  # ty: error
+
 # A tube's radii are `Formula`s, its window is a `TubeWindow` and never a
 # pair of raw angles, and the hollow kind's WALL IS REQUIRED — the
 # three ways a caller reaches for the shape this vocabulary refuses to

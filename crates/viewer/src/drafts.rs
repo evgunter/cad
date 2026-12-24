@@ -1570,6 +1570,7 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
         Node::Fillet { .. } => Some(SlotId::Radius),
         Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
         Node::Shell { .. } => Some(SlotId::ShellThickness),
+        Node::Draft { .. } => Some(SlotId::DraftAngle),
         Node::Sweep { .. } => Some(SlotId::Heading),
         // The second section's height, the first of the loft's rows; the
         // low bound of a clearance, or the one it has.

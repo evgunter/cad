@@ -64,7 +64,8 @@ pub const fn class(seat: OperandSlot) -> SeatClass {
         | OperandSlot::Member(_)
         | OperandSlot::Members
         | OperandSlot::Selection
-        | OperandSlot::Open => SeatClass::Material,
+        | OperandSlot::Open
+        | OperandSlot::Walls => SeatClass::Material,
         OperandSlot::Profile | OperandSlot::Section(_) | OperandSlot::Path => SeatClass::Shape,
         OperandSlot::Axis
         | OperandSlot::Frame
@@ -79,6 +80,8 @@ pub const fn class(seat: OperandSlot) -> SeatClass {
         | OperandSlot::Input
         | OperandSlot::Of
         | OperandSlot::Plane
+        | OperandSlot::Neutral
+        | OperandSlot::Pull
         | OperandSlot::Space => SeatClass::Reference,
     }
 }

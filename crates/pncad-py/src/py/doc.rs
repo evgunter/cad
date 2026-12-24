@@ -3397,6 +3397,56 @@ impl Node {
         })
     }
 
+    /// Tilt plane walls of `target` so that each makes `angle` with the
+    /// `pull`, turning about the line it meets the `neutral` plane in.
+    ///
+    /// `walls` is face names as TEXT, as `Node.shell`'s `open` is, in
+    /// any order; a repeated name keeps its first occurrence. `neutral`
+    /// is a plane, or a frame's coordinate plane read through its role;
+    /// its normal may point either way. `pull` is a direction or an
+    /// axis, or a role that is one: a plane's normal
+    /// (`RoleRead(plane, "normal")`), a frame's axis. Both read
+    /// `target`'s space alone, as a split's tool does.
+    ///
+    /// `angle` is the wall's OWN angle with the pull afterwards, and
+    /// not an amount added to the lean it had. A positive angle turns
+    /// the wall's outward normal toward the pull, so an outside wall and
+    /// a pocket's wall drafted together both release along it; at zero
+    /// the wall is parallel to the pull. It is less than a right angle.
+    ///
+    /// The drafted body keeps `target`'s names: every face, edge and
+    /// vertex is named as `target` names it.
+    ///
+    /// A name of the wrong kind, and a plane or pull of the wrong kind,
+    /// refuse at the insert. A name that resolves to nothing
+    /// (`select_resolve`), an empty selection, a wall or a neighbour
+    /// that is curved, a plane that misses a wall, walls that run into
+    /// each other (`draft`) are typed refusals at `evaluate`, and each
+    /// names its walls as the document does.
+    ///
+    /// `angle` is the node's `draft_angle` slot, and the plane and the
+    /// pull its `neutral` and `pull` slots, each a pose's `Var`, moved
+    /// afterwards by `DocEdit.set_param`; a wall that has come to denote the wrong
+    /// face is repaired by `DocEdit.rebind`.
+    #[staticmethod]
+    fn draft(
+        py: Python<'_>,
+        target: BodyArg,
+        walls: Vec<String>,
+        neutral: super::pose::PoseArg,
+        pull: super::pose::PoseArg,
+        angle: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        let angle = slot_expr(py, d::SlotId::DraftAngle, &angle)?;
+        let walls = walls
+            .iter()
+            .map(|text| name_from_text(text))
+            .collect::<PyResult<Vec<_>>>()?;
+        Ok(Self {
+            inner: d::Node::draft(target.read(), walls, neutral.read(), pull.read(), angle),
+        })
+    }
+
     /// Split a target body by a tool: a plane, or a frame's coordinate
     /// plane read through its role (`RoleRead(frame, "xy")`).
     ///
