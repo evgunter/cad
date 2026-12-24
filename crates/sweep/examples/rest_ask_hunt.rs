@@ -327,6 +327,29 @@ fn pose(n: usize) -> Option<RigidMotion<f64>> {
     match n {
         0 => None,
         1 => Some(m(Vec3::new(1., 2., 3.), 0.7)),
+        // Shifts without a turn, by half a metre, 50 mm and 5 mm; then turns
+        // about the origin shifted by the same.
+        20..=25 => {
+            let d = [0.5, 0.05, 0.005][(n - 20) % 3];
+            let m = if n < 23 {
+                m(Vec3::unit_z(), 0.0)
+            } else {
+                m(Vec3::new(1., 2., 3.), 0.7)
+            };
+            Some(m.translated(Vec3::new(0.6 * d, -0.7 * d, 0.4 * d)).unwrap())
+        }
+        // Poses about a point off the body: 10 is `rest_ask_review_probe`'s
+        // "turned", and those after it turn about other axes.
+        n if n >= 10 => {
+            let a = (n - 10) as f64;
+            let (axis, by) = if n == 10 {
+                (Vec3::new(1., 2., 3.), 0.7)
+            } else {
+                (Vec3::new((1.7 * a).sin(), (2.9 * a).cos(), (0.6 * a).sin() + 0.1), 0.37 * a)
+            };
+            let c = Point3::new(0.3, -0.2, 0.1);
+            Some(RigidMotion::rotation_about_normalized_axis(c, axis.normalize(), by).unwrap())
+        }
         n => {
             let a = n as f64;
             Some(m(Vec3::new((1.7 * a).sin(), (2.9 * a).cos(), (0.6 * a).sin() + 0.1), 0.37 * a))
@@ -346,7 +369,11 @@ fn asked(what: &str, body: &AtRestBody<f64>, mode: &str, cap: u64, later: Vec<St
             println!("{said}");
             if !later[2].is_empty() {
                 let me = std::env::current_exe().unwrap();
-                let _ = std::process::Command::new(me).args(&later).status();
+                // In this process's place: the capped ask must not run on
+                // beside the poses after it.
+                let _ = std::os::unix::process::CommandExt::exec(
+                    std::process::Command::new(me).args(&later),
+                );
             }
             std::process::exit(0);
         }
