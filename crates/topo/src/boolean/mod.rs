@@ -97,7 +97,9 @@ pub use overlap::OverlapRead;
 pub use point_touch::PairTouchRead;
 pub use recl::ReclassifyRead;
 pub use reduce::factored_crossing::{CrossingsApartRead, FactoredCrossingRead};
-pub use reduce::{ReduceRead, VertexFaceRead};
+pub use reduce::{
+    ConeNappeRead, JunctionRead, ReduceUnraisedRead, TouchSheetsRead, VertexFaceRead,
+};
 pub use section_cert::SectionCertRead;
 pub use sectors::{DeclaredSectorRead, SectorPairRead, SectorUnaskedRead};
 pub use spline_known::SplineKnownRead;
@@ -665,27 +667,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::boolean::reduce::ReduceRead as R;
+        use crate::boolean::reduce::TouchSheetsRead as R;
         return Some(match read {
             // The coincidence this name decides.
-            R::SheetsPart => Coincide::Sectors.subject(),
-            R::InPlaneCornerSide
-            | R::SheetsPartStraddle
-            | R::SplineSheetOffCarrier
-            | R::JunctionWhich
-            | R::JunctionBoundaryAtEnd
-            | R::JunctionBoundarySplit
-            | R::JunctionBoundaryClear
-            | R::JunctionCornerVertex
-            | R::JunctionCorner
-            | R::JunctionCornerStraight
-            | R::JunctionOnRim
-            | R::JunctionSide
-            | R::JunctionReach
-            | R::JunctionRimReach
-            | R::JunctionWindowsApart
-            | R::ConeRootNappe
-            | R::TouchInStretch => return None,
+            R::Part => Coincide::Sectors.subject(),
+            R::Straddle => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -6934,8 +6920,8 @@ impl BooleanError {
                 match refusal {
                     ContainError::EmptyLoop(_) => write!(
                         f,
-                        "{preamble}: one of the face's loops is a lone vertex, which bounds \
-                         no region"
+                        "{preamble}: one of the face's loops is a single point or not \
+                         drawn yet, so it bounds no region"
                     ),
                     ContainError::LoopUnreadable(_) => write!(
                         f,
