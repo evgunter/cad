@@ -115,18 +115,6 @@ use crate::link::metric::Reading;
 geom_core::decisions! {
     /// How the corners two faces leave at one vertex meet.
     pub enum SectorPairRead {
-        /// Two corners' planes meet in a line.
-        DividerSection,
-        /// A departure rises off the face.
-        EntersRise,
-        /// Two tangent faces face one way.
-        LumpSenses,
-        /// A junction is at the vertex.
-        JunctionSite,
-        /// A bound rides the rim at the junction.
-        JunctionBoundRidesRim,
-        /// Which side of the locus a bound leaves to.
-        BoundSideOfLocus,
         /// Which side of a corner's wall a direction is on.
         Wall,
         /// A tied germ is in the face's plane.
@@ -147,6 +135,62 @@ geom_core::decisions! {
         BoundsParallel,
         /// Two solids' edges are along one ray.
         EdgesCollinear,
+    }
+}
+
+geom_core::decisions! {
+    /// How a corner of a face pair whose contact the door read as
+    /// declared, a tangency or a junction, lies against the other solid.
+    pub enum DeclaredSectorRead {
+        /// Two tangent faces face one way.
+        LumpSenses,
+        /// Which side of the locus a bound leaves to.
+        BoundSideOfLocus,
+        /// A junction is at the vertex.
+        JunctionSite,
+        /// A bound rides the rim at the junction.
+        JunctionBoundRidesRim,
+    }
+}
+
+geom_core::decisions! {
+    /// The sector readings that ask no question of their own.
+    pub enum SectorUnaskedRead {
+        /// A divider's section passes the vertex, along the divider or
+        /// against it: undecided, the divider has no section and its side
+        /// is the charged reading's.
+        DividerSection,
+        /// A departure rises off the face: undecided, the arm's gate
+        /// quotes it and is raised under the arm's question.
+        EntersRise,
+    }
+}
+
+/// Each reading asks one coincidence of the two solids.
+impl super::refusal_routes::OneQuestion for SectorPairRead {
+    fn question(self) -> BooleanDecision {
+        let which = match self {
+            Self::Wall
+            | Self::RunsIntoBend
+            | Self::CrescentAcross
+            | Self::Crescent
+            | Self::RunAhead
+            | Self::CutOnRay
+            | Self::BoundsParallel => Coincide::Sectors,
+            Self::GermTiePlane => Coincide::EdgeOnPlane,
+            Self::DepartureSense => Coincide::SectorSide,
+            Self::EdgesCollinear => Coincide::EdgeOnEdge,
+        };
+        BooleanDecision::Coincidence(which, DeclarationRead::Moot)
+    }
+}
+
+impl super::refusal_routes::CoincidenceQuestion for DeclaredSectorRead {
+    fn coincidence(self) -> Coincide {
+        match self {
+            Self::LumpSenses | Self::BoundSideOfLocus => Coincide::TangentSide,
+            Self::JunctionSite | Self::JunctionBoundRidesRim => Coincide::Rim,
+        }
     }
 }
 
@@ -325,7 +369,7 @@ fn section_span<T: Decide>(
                         l.param_near(at, T::zero()).is_some_and(|t| {
                             let off = (l.eval(t) - at).norm();
                             matches!(
-                                decide(SectorPairRead::DividerSection, Margin::of(off), band),
+                                decide(SectorUnaskedRead::DividerSection, Margin::of(off), band),
                                 Ok(Sign::Zero)
                             )
                         })
@@ -356,7 +400,7 @@ fn section_span<T: Decide>(
     // The section leaves along the divider or against it: the cosine of
     // its tangent against the divider, levered at the divider's arm.
     let forward = decide(
-        SectorPairRead::DividerSection,
+        SectorUnaskedRead::DividerSection,
         Margin::levered(tangent.normalize().dot(dir.normalize()), arm),
         band,
     )
@@ -1084,7 +1128,7 @@ impl<T: Decide> PierceLever<T> {
 /// departure in band reads no side, so the escalation carries the
 /// departure's own margin, through the arm gate's funnel, and the
 /// tolerance it offers decides both, logged under its own name
-/// (`SectorPairRead::EntersRise`). An exactly zero departure (a bound in the
+/// (`SectorUnaskedRead::EntersRise`). An exactly zero departure (a bound in the
 /// face's plane) reads `On` at every tolerance that decides the arm, so
 /// there the arm binds and keeps its own margin, the edge's length, as an
 /// arm with no tolerance to offer does (poisoned, or no smaller tolerance
@@ -1101,7 +1145,7 @@ fn at_departure<T: Decide>(
         return escalation;
     }
     match geom_core::k_stats::decide_positive(
-        SectorPairRead::EntersRise,
+        SectorUnaskedRead::EntersRise,
         Margin::of(departure.abs()),
         band,
     ) {
@@ -1241,7 +1285,7 @@ pub(super) fn tangent_lump<T: Decide>(
         // conformal, so the pair's sense bit picks the Eq. 15.3 posture.
         Ok(Climb::Passed) => {
             let posture = match crate::validate::decide(
-                SectorPairRead::LumpSenses,
+                DeclaredSectorRead::LumpSenses,
                 Margin::levered(sector_outward.vec().dot(n_ref), arm),
                 band,
             ) {
@@ -1252,13 +1296,7 @@ pub(super) fn tangent_lump<T: Decide>(
                         what: "a tangent sector pair's outward normals are perpendicular",
                     });
                 }
-                Err(diag) => {
-                    return Err(BooleanError::coincidence(
-                        Coincide::TangentSide,
-                        read,
-                        diag.erased(),
-                    ));
-                }
+                Err(undecided) => return Err(BooleanError::with_read(undecided, Some(read))),
             };
             Ok(super::tables::posture_lump(op, on_side, posture))
         }
@@ -1333,8 +1371,8 @@ pub(super) fn junction_lump<T: Decide>(
         let at = other.resolve_vertex_point(vertex, crate::live::Proven);
         let gap = Margin::of((at - p).norm());
         // question-mark: which — the vertex at the point names the faces that meet there.
-        let off = crate::validate::decide(SectorPairRead::JunctionSite, gap, band)
-            .map_err(|e| in_band(e.erased()))?;
+        let off = crate::validate::decide(DeclaredSectorRead::JunctionSite, gap, band)
+            .map_err(|undecided| BooleanError::with_read(undecided, Some(read)))?;
         if off != Sign::Zero {
             continue;
         }
@@ -1366,7 +1404,7 @@ pub(super) fn junction_lump<T: Decide>(
 /// the junction never read. It is refused typed
 /// ([`BooleanError::CurvedBooleanUnsupported`] on the sector's face). The
 /// bound's sine against the rim's tangent is decided at the bound's own
-/// reach, the first-order code's lever, under `SectorPairRead::JunctionBoundRidesRim`;
+/// reach, the first-order code's lever, under `DeclaredSectorRead::JunctionBoundRidesRim`;
 /// in band it, or the edge's identity, is the rim's coincidence.
 ///
 /// # Errors
@@ -1401,11 +1439,11 @@ pub(super) fn junction_bound_side<T: Decide>(
     let tangent = rim.axis().get().cross(p - rim.center()).normalize();
     let sine = d.normalize().cross(tangent).norm();
     match crate::validate::decide(
-        SectorPairRead::JunctionBoundRidesRim,
+        DeclaredSectorRead::JunctionBoundRidesRim,
         Margin::levered(sine, support.lever()),
         band,
     )
-    .map_err(|e| in_band(e.erased()))?
+    .map_err(|undecided| BooleanError::with_read(undecided, Some(read)))?
     {
         Sign::Zero => Err(BooleanError::CurvedBooleanUnsupported {
             operand: on_side,
@@ -1479,11 +1517,11 @@ pub(super) fn tangent_relative_side<T: Decide>(
     };
     // Which side of the locus the direction leaves to, over its reach.
     let lean = crate::validate::decide(
-        SectorPairRead::BoundSideOfLocus,
+        DeclaredSectorRead::BoundSideOfLocus,
         Margin::levered(d_hat.dot(across), reach),
         band,
     )
-    .map_err(|diag| BooleanError::coincidence(Coincide::TangentSide, read, diag.erased()))?;
+    .map_err(|undecided| BooleanError::with_read(undecided, Some(read)))?;
     let run = match lean {
         Sign::Positive => runs[0],
         Sign::Negative => runs[1],
@@ -1980,9 +2018,7 @@ fn wall_side<T: geom_brep::ScalarLanes>(
         SectorPairRead::Wall,
         Margin::levered(normal.dot(left), arm),
         band,
-    )
-    .map_err(|e| escalate(e.erased()))?
-    {
+    )? {
         Sign::Positive => true,
         Sign::Negative => false,
         Sign::Zero => return Ok(None),
@@ -2672,9 +2708,7 @@ fn on_planar_face<T: geom_brep::ScalarLanes>(
         return Ok(PlaneRead::NotPlane);
     };
     let height = Margin::of(geom::plane_offset(origin, normal, p));
-    match decide(SectorPairRead::GermTiePlane, height, band).map_err(|diag| {
-        BooleanError::coincidence(Coincide::EdgeOnPlane, DeclarationRead::Moot, diag.erased())
-    })? {
+    match decide(SectorPairRead::GermTiePlane, height, band)? {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => return Ok(PlaneRead::OffPlane),
     }
@@ -2921,9 +2955,7 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
             (m - d * m.dot(d)).normalize()
         };
         let entered = geom_brep::parting(k - kb, u, l.min(lb));
-        return Ok(decide(SectorPairRead::RunsIntoBend, entered, band)
-            .map_err(|diag| sectors_coincide(DeclarationRead::Moot, diag.erased()))?
-            == Sign::Positive);
+        return Ok(decide(SectorPairRead::RunsIntoBend, entered, band)? == Sign::Positive);
     }
     Ok(true)
 }
@@ -2932,8 +2964,8 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
 /// sine of their angle levered at `arm`, decided Zero, then their sense
 /// ([`direction_sense`]). Both are read off the directions normalized,
 /// so a margin is a length whatever the directions' norms. The caller's
-/// `reading` names the parallelism margin and the coincidence an in-band
-/// reading refuses as.
+/// `reading` names the parallelism margin, and so the coincidence an
+/// in-band reading refuses as.
 pub(super) fn parallel_same_as<T: Decide>(
     u: Vec3<T>,
     v: Vec3<T>,
@@ -2949,13 +2981,7 @@ pub(super) fn parallel_same_as<T: Decide>(
     ) {
         Ok(Sign::Zero) => {}
         Ok(_) => return Ok(false),
-        Err(diag) => {
-            return Err(BooleanError::coincidence(
-                reading.coincide,
-                DeclarationRead::Moot,
-                diag.erased(),
-            ));
-        }
+        Err(undecided) => return Err(undecided.into()),
     }
     direction_sense(u, v, arm, band)
 }
@@ -3170,7 +3196,6 @@ fn crescent<T: Decide>(
 ) -> Result<bool, BooleanError> {
     let (a, b) = (ca.sector, cb.sector);
     let arm = a.arm.min(b.arm);
-    let escalate = |diag| sectors_coincide(DeclarationRead::Moot, diag);
     // Whether one pair of bounds, `a`'s and `b`'s, opens a crescent.
     let pair = |((a_start, da, ra), (b_start, db, rb)): (CrescentBound<T>, CrescentBound<T>)|
      -> Result<bool, BooleanError> {
@@ -3197,7 +3222,7 @@ fn crescent<T: Decide>(
         let across = || {
             let across = Margin::levered(square(b.middle()).normalize().dot(u), arm);
             decide(SectorPairRead::CrescentAcross, across, band)
-                .map_err(|e| escalate(e.erased()))
+                .map_err(BooleanError::from)
                 .map(|s| s == Sign::Negative)
         };
         // Measured inert since circles are read by their walls: no row
@@ -3208,7 +3233,7 @@ fn crescent<T: Decide>(
         let opened = || {
             let opened = geom_brep::parting(kb - ka, u, l);
             decide(SectorPairRead::Crescent, opened, band)
-                .map_err(|e| escalate(e.erased()))
+                .map_err(BooleanError::from)
                 .map(|s| s == Sign::Positive)
         };
         every_holds([&parallel as &dyn Fn() -> _, &across, &run, &opened])
@@ -3406,9 +3431,7 @@ fn within_half_turn<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let ahead = Margin::of(dir.normalize().dot(chord));
-    Ok(decide(SectorPairRead::RunAhead, ahead, band)
-        .map_err(|diag| sectors_coincide(DeclarationRead::Moot, diag.erased()))?
-        == Sign::Positive)
+    Ok(decide(SectorPairRead::RunAhead, ahead, band)? == Sign::Positive)
 }
 
 /// **A bound's side code against a sector's face** ([`datum_code`]
@@ -3469,7 +3492,6 @@ fn cut_ray<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     use geom_core::{SizedPass, k_stats};
-    let refuse = |diag| sectors_coincide(DeclarationRead::Moot, diag);
     let (d, reach, which) = match codes {
         (SideCode::On, SideCode::On) => {
             // The start bound's side of `other`'s plane, which a ray would
@@ -3479,16 +3501,15 @@ fn cut_ray<T: Decide>(
                 SectorPairRead::CutOnRay,
                 Margin::levered(s.start.normalize().dot(other.tangent().vec()), arm),
                 band,
-            )
-            .map_err(|e| refuse(e.erased()))?;
+            )?;
             let passes = if read.sign == Sign::Zero {
                 SizedPass::NonZero
             } else {
                 SizedPass::Zero
             };
-            return Err(refuse(
-                k_stats::gate_rejection(SectorPairRead::CutOnRay, read, band, passes).erased(),
-            ));
+            return Err(
+                k_stats::gate_rejection(SectorPairRead::CutOnRay, read, band, passes).into(),
+            );
         }
         (SideCode::On, _) => (s.start.normalize(), s.start_reach, Which::Start),
         (_, SideCode::On) => (s.end.normalize(), s.end_reach, Which::End),
@@ -3510,27 +3531,22 @@ fn cut_ray<T: Decide>(
             SectorPairRead::CutOnRay,
             Margin::levered(charge - sine.without_tangent(), arm),
             band,
-        )
-        .map_err(|e| refuse(e.erased()))?;
+        )?;
         if off.sign == Sign::Negative {
-            return Err(refuse(
-                k_stats::gate_rejection(
-                    SectorPairRead::CutOnRay,
-                    off,
-                    band,
-                    SizedPass::NonNegative,
-                )
-                .erased(),
-            ));
+            return Err(k_stats::gate_rejection(
+                SectorPairRead::CutOnRay,
+                off,
+                band,
+                SizedPass::NonNegative,
+            )
+            .into());
         }
     }
     match k_stats::decide_nonzero(
         SectorPairRead::CutOnRay,
         Margin::levered(d.dot(m), arm),
         band,
-    )
-    .map_err(|e| refuse(e.erased()))?
-    {
+    )? {
         geom_core::NonzeroSign::Positive => Ok(true),
         geom_core::NonzeroSign::Negative => Ok(false),
     }
@@ -4040,8 +4056,7 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
                 .dot(normal.vec()),
         ),
         band,
-    )
-    .map_err(|e| escalate(e.erased()))?;
+    )?;
     let outward = match sense {
         Sign::Positive => true,
         Sign::Negative => false,
@@ -4439,7 +4454,7 @@ mod tests {
     fn in_band() -> BooleanError {
         let diag = decide(SectorPairRead::Crescent, Margin::of(gray()), band_witness())
             .expect_err("mid-band");
-        sectors_coincide(DeclarationRead::Moot, diag.erased())
+        diag.into()
     }
     fn fault() -> BooleanError {
         BooleanError::ClassificationInvariant {
@@ -6355,7 +6370,7 @@ mod tests {
         assert_eq!(
             diag.predicate,
             Some(if offers {
-                SectorPairRead::EntersRise.erased()
+                SectorUnaskedRead::EntersRise.erased()
             } else {
                 geom_brep::EntersRead::EntersArm.erased()
             })
