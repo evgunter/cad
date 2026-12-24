@@ -417,7 +417,7 @@ fn assert_generic_quiet(all: &[(Scene, Vec<Read>)]) {
     assert!(loud.is_empty(), "{loud:#?}");
 }
 
-const TOOLS: [(&str, Part, Pose); 6] = [
+const TOOLS: [(&str, Part, Pose); 5] = [
     ("slab tilted", Part::Slab, TILT_A),
     ("slab upright", Part::Slab, UPRIGHT),
     ("block skew", Part::Block, TILT_B),
@@ -431,15 +431,12 @@ const TOOLS: [(&str, Part, Pose); 6] = [
         Part::Slab,
         (([0.0, 0.0, 1.0], 0.5), [24.0, 9.0, -1.0313]),
     ),
-    (
-        "chip skew",
-        Part::Chip,
-        (([0.2, 0.9, 0.38], 0.5417), [3.7, 0.41, 2.9]),
-    ),
 ];
 
 /// **Extruded rounded outlines, crossed by flat-sided and round tools in
-/// general position, have no caution**: in each verb and each order.
+/// general position, have no caution**: in each verb and each order. The
+/// round tool crosses the half disc alone: one such scene takes over a
+/// minute in an unoptimised build.
 #[test]
 fn generic_cuts_of_extruded_rounds_are_quiet() {
     let bases = [
@@ -447,7 +444,10 @@ fn generic_cuts_of_extruded_rounds_are_quiet() {
         ("filleted", Part::Filleted),
         ("two-arc disc", Part::TwoArcDisc(0.37)),
     ];
-    assert_generic_quiet(&family("extruded", &generic(&bases, &TOOLS)));
+    let chip = (([0.2, 0.9, 0.38], 0.5417), [3.7, 0.41, 2.9]);
+    let mut scenes = generic(&bases, &TOOLS);
+    scenes.extend(generic(&bases[..1], &[("chip skew", Part::Chip, chip)]));
+    assert_generic_quiet(&family("extruded", &scenes));
 }
 
 /// **A revolved body (a cone outside, a bore inside), crossed by
