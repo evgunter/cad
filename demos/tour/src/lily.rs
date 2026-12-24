@@ -2321,7 +2321,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     );
 
     // 4. A bud is an OVOID, not a ball: a sphere scaled along its own
-    //    axis. There is no ellipsoid surface and no non-uniform map —
+    //    axis. No feature makes a spheroid, and there is no non-uniform map —
     //    a body moves only by a `RigidMotion`, and a matrix becomes one
     //    only through the door that decides its rigidity.
     let stretch = Affine3::from_parts(
