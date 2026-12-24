@@ -99,16 +99,25 @@ the flat wall (`sweep` `a_rod_through_a_lofted_wall`,
 | pose | outcome |
 |---|---|
 | the post, r 0.2 and 0.3; the loft, r 0.2, `y` 0 and 0.03; the prism | builds |
-| the post, pole tilted off the wall by 0.5 ε, and by 1e-3 | builds |
-| tilted by 5 ε | builds at 1e-9, `Escalated` over `VertexOnCurvedFace` (`ReduceRead::VertexFaceSide`) at 1e-6 |
-| tilted by 20 and 50 ε | `Escalated` over `VertexOnCurvedFace`, read at `VertexFaceRead::Curved` and at `ReduceRead::VertexFaceSide`: the ball's vertex at a pole is between ε and 10 ε off the wall |
+| the post, pole tilted off the wall by 0.5 and 1 ε, and by 1e-3 | builds |
+| tilted by 2 to 4.9 ε | `ResultInvalid`, `Certify`, `Escalated`: the arc ends on the ball's vertex, up to ε from the pole, and its image there is in the band's gap |
+| tilted by 5 to 50 ε | `Escalated` over `VertexOnCurvedFace`: the ball's vertex at the pole is between ε and 10 ε off the wall |
 | the loft, r 0.3 | stops at the sector side at `y = 0` at every ε, and at `y = 0.03` at 1e-9; builds there at 1e-6 and 1e-12 ([[a-ball-tangent-edge-at-a-lofted-wall-reads-its-side-off-a-chart-point-good-to-eps]]) |
 
-The 5 ε pose answers by ε, and alike in every operation and order: with r
-0.2 the pole is ε off the wall to first order, exactly the band's edge. The
-wall's reading is `(ρ² − 1)/2 = d + d²/2`, whose second term is `5·10⁻¹³` at
-1e-6, enough to put the margin past ε (`1.0000005e-6`), and `5·10⁻¹⁹` at
-1e-9, below the rounding of `1 + d`.
+Every operation and order answers alike there, and each ε. Past 50 ε the
+vertex is off the wall and the arc runs by the pole, and what answers is by
+ε. At 1e-6 tilts of 51 to 1000 ε build and mesh, and 1e4 ε (a tilt of 1e-2)
+stops at `SectorPairRead::FaceDeparture`. At 1e-9, 51 to 130 ε stop at the
+azimuth's period gate
+(`work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`)
+with the post first, and from 55 ε build with the ball first, some of them
+with no mesh
+(`work/tesslane/a-sliver-between-an-arc-and-a-balls-pole-does-not-mesh.md`);
+from 160 ε all build and mesh. At 1.37e-12 every tilt measured from 51 to
+1e4 ε (1.4e-8) stops at the period gate, and 1e-3 builds. There
+`point_in_solid` leaves some points round the ball unplaced, as it does
+round the ball turned right away
+(`work/sectcone/the-moved-rods-meets-answer-no-point-within-them-at-the-least-eps.md`).
 
 The prism's ball poled along `z` stops in the sweep, before any image:
 [[a-balls-seam-lying-in-a-flat-spline-wall-refuses-the-sweep]].

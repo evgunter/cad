@@ -7,7 +7,7 @@
 
 use geom_core::{Band, Point3, Tol};
 use topo::{
-    AtRestBody, ContactRecords, SolidContainment, point_in_solid, validate_geometric,
+    AtRestBody, ContactRecords, ContainError, SolidContainment, point_in_solid, validate_geometric,
     validate_pseudomanifold,
 };
 
@@ -71,18 +71,20 @@ pub fn holds_short_of_tier_3_prime(
         mp.volume_pad
     );
     assert_eq!(validate_geometric(b, tol), Ok(()), "{what}: tier 3");
-    holds_the_points(what, b, region, lattice, n);
+    let unplaced = holds_the_points(what, b, region, lattice, n);
+    assert!(unplaced.is_empty(), "{what}: unplaced {unplaced:?}");
 }
 
 /// [`holds`]' lattice alone, for a body whose volume and tiers its caller
-/// reads.
+/// reads. Every point placed is placed right. Answers the points the
+/// reading refuses, each with its refusal.
 pub fn holds_the_points(
     what: &str,
     b: &AtRestBody<f64>,
     region: &dyn Fn(Point3<f64>) -> f64,
     (lo, hi): (Point3<f64>, Point3<f64>),
     n: usize,
-) {
+) -> Vec<(Point3<f64>, ContainError)> {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let span = hi - lo;
@@ -91,6 +93,7 @@ pub fn holds_the_points(
     // plane of the region by construction.
     let at = |t: usize, o: f64, a: f64, w: f64| a + w * (t as f64 + o) / (n as f64 - 1.0 + 0.37);
     let mut asked = 0;
+    let mut unplaced = Vec::new();
     for i in 0..n {
         for j in 0..n {
             for k in 0..n {
@@ -109,11 +112,12 @@ pub fn holds_the_points(
                 } else {
                     SolidContainment::Out
                 };
-                assert_eq!(
-                    point_in_solid(b, p, band, tol),
-                    Ok(inside),
-                    "{what}: places {p:?} (region {s})"
-                );
+                match point_in_solid(b, p, band, tol) {
+                    Ok(placed) => {
+                        assert_eq!(placed, inside, "{what}: places {p:?} (region {s})");
+                    }
+                    Err(refused) => unplaced.push((p, refused)),
+                }
             }
         }
     }
@@ -122,4 +126,5 @@ pub fn holds_the_points(
         "{what}: the lattice asked {asked} of {} points",
         n * n * n
     );
+    unplaced
 }

@@ -852,19 +852,20 @@ struct OnTheWall<'a> {
 }
 
 impl OnTheWall<'_> {
-    /// Each operation in both orders, with the ball's pole along `pole`:
-    /// `refused` says whether an outcome that is no body is one the pose may
-    /// have. A body holds its volume and its points round the ball, and
-    /// meshes. Answers how many of the six built.
+    /// Each operation in both orders, with `ball` the ball as the pose turns
+    /// it: `refused` says whether an outcome that is no body is one the pose
+    /// may have. A body holds its volume and its points round the ball, and
+    /// meshes. Answers how many of the six built, and how many of their
+    /// points were left unplaced ([`uncrossable`]).
     fn every_order(
         &self,
         what: &str,
-        pole: P3,
+        ball: Body<f64>,
         refused: impl Fn(&BooleanError) -> bool,
         t: Tol,
-    ) -> usize {
+    ) -> (usize, usize) {
         let (c, r) = (self.centre, self.r);
-        let ball = finished("the ball", ball_poled(r, vec3(c), vec3(pole), t), t);
+        let ball = finished("the ball", ball, t);
         let volume = 4.0 / 3.0 * PI * r.powi(3);
         let [x, y, z] = c;
         let within = membership::ball(Point3::new(x, y, z), r);
@@ -873,7 +874,7 @@ impl OnTheWall<'_> {
             Point3::new(x - reach, y - reach, z - reach),
             Point3::new(x + reach, y + reach, z + reach),
         );
-        let mut built = 0;
+        let (mut built, mut unplaced) = (0, 0);
         for host_first in [true, false] {
             let operands = if host_first {
                 (self.host, &ball)
@@ -902,12 +903,35 @@ impl OnTheWall<'_> {
                         BooleanOp::Subtract => b.min(-h),
                     }
                 };
-                membership::holds_the_points(&what, &body, &region, lattice, 6);
+                let left = membership::holds_the_points(&what, &body, &region, lattice, 6);
+                if let Some((p, e)) = left.iter().find(|(_, e)| !uncrossable(e)) {
+                    panic!("{what}: at {p:?}, {e:?}");
+                }
+                unplaced += left.len();
                 built += 1;
             }
         }
-        built
+        (built, unplaced)
     }
+}
+
+/// A point left unplaced because no ray is read across a marched edge: what
+/// `point_in_solid` answers of some points at the least ε
+/// (`work/sectcone/the-moved-rods-meets-answer-no-point-within-them-at-the-least-eps.md`).
+fn uncrossable(e: &topo::ContainError) -> bool {
+    let said = format!("{e:?}");
+    said.contains("cause: Uncrossable") && said.contains("carrier: Spline")
+}
+
+/// The ball of radius `r` about `c`, its pole turned by `tilt` from `y`
+/// toward `x`. The turn is by the angle itself: `ball_poled` finds it again
+/// from a cosine, which rounds away a tilt under about `1.5·10⁻⁸`.
+fn ball_turned_off_y(r: f64, c: P3, tilt: f64, t: Tol) -> Body<f64> {
+    let ball = sweep::test_support::ball_poled_y(r, vec3([0.0; 3]), t);
+    let turn = Affine3::rotation_about_axis(Point3::origin(), vec3([0.0, 0.0, -1.0]), tilt);
+    let turned = topo::transform_rigid(&ball, &geom_core::test_support::rigid(&turn, t)).unwrap();
+    let place = geom_core::RigidMotion::translation(vec3(c)).unwrap();
+    topo::transform_rigid(&turned, &place).unwrap()
 }
 
 fn never(_: &BooleanError) -> bool {
@@ -916,8 +940,8 @@ fn never(_: &BooleanError) -> bool {
 
 /// The post's rows: a round post about `y`, and a ball of radius `r` about a
 /// point of its wall with its pole `tilt` off the ruling there, toward the
-/// wall's normal. Answers how many of the six built.
-fn ball_on_a_post(r: f64, tilt: f64, refused: impl Fn(&BooleanError) -> bool) -> usize {
+/// wall's normal. Answers as [`OnTheWall::every_order`].
+fn ball_on_a_post(r: f64, tilt: f64, refused: impl Fn(&BooleanError) -> bool) -> (usize, usize) {
     let t = Tol::witness();
     let post = Rod {
         from: [0.0, -1.0, 0.0],
@@ -935,7 +959,8 @@ fn ball_on_a_post(r: f64, tilt: f64, refused: impl Fn(&BooleanError) -> bool) ->
         shared: ball_inside_the_post(r),
     };
     let what = format!("post, ball {r}, pole {tilt:e} off the ruling");
-    pose.every_order(&what, [tilt.sin(), tilt.cos(), 0.0], refused, t)
+    let ball = ball_turned_off_y(r, pose.centre, tilt, t);
+    pose.every_order(&what, ball, refused, t)
 }
 
 /// **A ball about a point of a round post's wall, its poles on the ruling
@@ -947,7 +972,7 @@ fn ball_on_a_post(r: f64, tilt: f64, refused: impl Fn(&BooleanError) -> bool) ->
 #[test]
 fn a_ball_with_its_poles_on_a_posts_wall_builds() {
     for r in [0.2, 0.3] {
-        assert_eq!(ball_on_a_post(r, 0.0, never), 6);
+        assert_eq!(ball_on_a_post(r, 0.0, never), (6, 0));
     }
 }
 
@@ -955,40 +980,57 @@ fn a_ball_with_its_poles_on_a_posts_wall_builds() {
 /// the pole all the same.
 #[test]
 fn a_ball_with_its_poles_within_eps_of_a_posts_wall_builds() {
-    assert_eq!(ball_on_a_post(0.2, 0.5 * Tol::witness().eps(), never), 6);
+    let eps = Tol::witness().eps();
+    for tilt in [0.5, 1.0] {
+        assert_eq!(ball_on_a_post(0.2, tilt * eps, never), (6, 0), "{tilt} eps");
+    }
 }
 
-/// **And with the arc past the pole**, `2·10⁻⁴` from it.
+/// **And with the arc past the pole**, `2·10⁻⁴` from it. At the least ε some
+/// of the points round the ball are left unplaced, as they are round the
+/// ball turned right away.
 #[test]
 fn a_ball_with_its_poles_beside_a_posts_wall_builds() {
-    assert_eq!(ball_on_a_post(0.2, 1e-3, never), 6);
+    let (built, unplaced) = ball_on_a_post(0.2, 1e-3, never);
+    assert_eq!(built, 6);
+    let least = Tol::witness().eps() == test_utils::least_eps();
+    assert_eq!(unplaced > 0, least, "{unplaced} unplaced");
 }
 
-/// **Between the two the ball's own vertex at the pole is in the band's gap
-/// off the wall**, and which side the wall leaves it on is undecided: at a
-/// tilt of 20 ε, 4 ε from the wall, and at 50 ε, where the pole inside the
-/// wall is `10 ε − 50 ε²` from it. At 5 ε it is ε from the wall to first
-/// order, on the gap's edge: the reading, `(ρ² − 1)/2`, puts it in the gap
-/// where `ε²/2` is past rounding, and else within ε. Every operation and
-/// order answers alike.
+/// **Between the two the pose is undecided, in every operation and order.**
+/// The ball has a vertex at its pole, `0.2` of the tilt off the wall. Within
+/// ε of the wall it is on it, and the arc that ends there runs up to ε from
+/// the pole itself: from a tilt of 2 ε the arc's image there, certified to
+/// ε, is in the band's gap. From 5 ε to 50 ε the vertex is, between ε and
+/// 10 ε off the wall.
 #[test]
 fn a_ball_with_its_poles_in_the_gap_off_a_posts_wall_is_undecided() {
     let eps = Tol::witness().eps();
-    let undecided = |e: &BooleanError| {
+    let image = |e: &BooleanError| {
+        let said = format!("{e:?}");
+        matches!(e, BooleanError::ResultInvalid { .. })
+            && said.contains("finding: Certify")
+            && said.contains("error: Escalated")
+    };
+    let vertex = |e: &BooleanError| {
         matches!(e, BooleanError::Escalated { .. })
             && format!("{e:?}").contains("Coincidence(VertexOnCurvedFace")
     };
-    for tilt in [20.0, 50.0] {
-        assert_eq!(ball_on_a_post(0.2, tilt * eps, undecided), 0, "{tilt} eps");
+    for tilt in [2.0, 4.0] {
+        assert_eq!(ball_on_a_post(0.2, tilt * eps, image).0, 0, "{tilt} eps");
     }
-    let built = ball_on_a_post(0.2, 5.0 * eps, undecided);
-    assert!([0, 6].contains(&built), "5 eps: {built} built");
+    // On the vertex gap's own edge, where rounding may leave either.
+    let either = |e: &BooleanError| image(e) || vertex(e);
+    assert_eq!(ball_on_a_post(0.2, 5.0 * eps, either).0, 0, "5 eps");
+    for tilt in [6.0, 20.0, 49.0] {
+        assert_eq!(ball_on_a_post(0.2, tilt * eps, vertex).0, 0, "{tilt} eps");
+    }
 }
 
 /// Each operation in both orders of a barrel and a ball of radius `r` about
 /// a point of its bulge, `y` off the barrel's plane of symmetry, the poles
-/// along the wall's own edge. Answers how many of the six built.
-fn ball_on_a_barrel(r: f64, y: f64, refused: impl Fn(&BooleanError) -> bool) -> usize {
+/// along the wall's own edge. Answers as [`OnTheWall::every_order`].
+fn ball_on_a_barrel(r: f64, y: f64, refused: impl Fn(&BooleanError) -> bool) -> (usize, usize) {
     let t = Tol::witness();
     let bulge = 1.25;
     let host = Loft([(1.0, 0.0), (bulge, 0.0), (1.0, 0.0)]).host(t);
@@ -1007,14 +1049,15 @@ fn ball_on_a_barrel(r: f64, y: f64, refused: impl Fn(&BooleanError) -> bool) -> 
         shared: ball_inside_the_barrel(bulge, centre, r),
     };
     let what = format!("barrel, ball {r} at y = {y}");
-    pose.every_order(&what, [0.0, 1.0, 0.0], refused, t)
+    let ball = ball_turned_off_y(r, centre, 0.0, t);
+    pose.every_order(&what, ball, refused, t)
 }
 
 /// **And on a spline wall**, a barrel's at its bulge.
 #[test]
 fn a_ball_with_its_poles_on_a_barrels_wall_builds() {
     for y in [0.0, 0.03] {
-        assert_eq!(ball_on_a_barrel(0.2, y, never), 6, "y = {y}");
+        assert_eq!(ball_on_a_barrel(0.2, y, never), (6, 0), "y = {y}");
     }
 }
 
@@ -1030,7 +1073,7 @@ fn a_larger_ball_with_its_poles_on_a_barrels_wall_builds_or_is_undecided() {
     };
     for y in [0.0, 0.03] {
         let built = ball_on_a_barrel(0.3, y, side);
-        assert!([0, 6].contains(&built), "y = {y}: {built} built");
+        assert!([(0, 0), (6, 0)].contains(&built), "y = {y}: {built:?}");
     }
 }
 
@@ -1047,6 +1090,6 @@ fn a_ball_with_its_poles_on_a_flat_spline_wall_builds() {
         r,
         shared: 2.0 / 3.0 * PI * r.powi(3),
     };
-    let built = pose.every_order("flat wall", [1.0, 0.0, 0.0], never, t);
-    assert_eq!(built, 6);
+    let ball = ball_poled(r, vec3(pose.centre), vec3([1.0, 0.0, 0.0]), t);
+    assert_eq!(pose.every_order("flat wall", ball, never, t), (6, 0));
 }
