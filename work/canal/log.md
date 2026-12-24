@@ -114,3 +114,14 @@ the reach is dispatched on top of it (`canal/reach`). Difficulty M, review
 tier **single, full**: which faces the reading may leave out is an
 argument to falsify, and the result feeds the carve alone. Every row that
 does not need the carve now has a lane.
+
+## 2026-12-24 — the volume runs here, and the first review
+
+The volume's cloud session never got a start in two hours, so it is
+archived and the lane runs on the orchestrator's machine with the rest.
+The coaxial arms (PR 10369) are under their one review.
+
+The reviewer comparison ended today. A single review is on Opus with no
+draw, and the dual units (the fit, the growth, the contact) go by
+`docs/OPUS-FIRST-PROTOCOL.md`: all three are lettered H, so each gets a
+concurrent pair.
