@@ -87,6 +87,8 @@ What stands between `embedgate/gate` and main, measured at the gate tip
   on the tip, by document and predicate: the build's time, the distinct definite margins, and
   what the test's own checker spends on a sample of each. The time is the checker's, at the
   smooth-contact reader's two margins, and main's PR 10178 ends it.
+- `known-losses.tsv`: valid bodies main builds that the gate will refuse on landing, by
+  decision, whose tests pin the refusal. They are in no count of reds: count them from here.
 - `landing-table.tsv`: a line a cause over the 295 reds and 23 no-verdicts of the slow set.
   A red with no refused body in it that main's nightly has too is MAIN; one with a refused
   body stays at its cause.

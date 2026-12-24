@@ -29,7 +29,7 @@ SAY={
 'V-NEAR':'plane faces at a vertex they share alone that stay in the band beside it down to the floor',
 'TIE-curve':'two edges of one solid recorded along one circle',
 'TORUS-FITTED':'a torus face\'s corner beside its fitted section edge with a plane',
-'ARC-RETURN':'a cap\'s arc that runs back over its column at the end of the rim it shares with a cylinder',
+'ARC-RETURN':'a cap and a wall share an arc 64 eps long, shorter than the smallest cell: one cell holds both ends and three edges',
 'TORUS-MERIDIAN':'two torus faces across their shared meridian, whose seam has no known place on the period',
 'CONE-APEX':'a cone cell beside its apex against a plane',
 'SPLINE-CUSP':'two spline walls that meet smooth or at a cusp, at second order',

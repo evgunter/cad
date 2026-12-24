@@ -21,6 +21,8 @@ H.update({'UNTRACED':('traced (traces.tsv): PR 10311 by its subject; the torus l
 'SINGLE':('traced (traces.tsv): cones lane; two-cylinder-walls lane; PR 10464 and PR 10438 by shape; the cone past a graze by PR 10264, being confirmed','told'),
 'PIERCE-WIDE':('freed since the tip by PR 10310: passes on the gate at 2d1d2417a8','told'),'SEAM-ON-WALL':('two-cylinder-walls lane','told'),'FLAT-VEE300':('nobody: the trial tree is to show whether anything frees them','')}) # 12:15Z
 H.update({'TORUS-CUT-SMALL':('nobody has said; PR 10208 on main is near it',''),'COLLAPSED':('nobody has said',''),'BOX-DOC':('nobody has said',''),'TIPS':('PR 10640','by title; its branch being run')})
+H['ARC-RETURN']=('nobody: a known loss against main, see known-losses.tsv','told by its lane; the orchestrator\'s decision')
+H['CUBIC-NET']=('PR 10438','told: its branch certifies a copy of the prism at 1e-9; the tests not run with it')
 H['SLOW-EXACT']=('this lane','run alone; main took 160 to 300 s before PR 10178, 138 s after')
 H['COLLAPSED']=('PR 10269 (fan_apart), on main; with merge 5','a prototype of the like frees it; the head of merge 5 being run')
 H['TIE-curve']=('PR 10311','measured: all nine pass on a644385f3ea')
