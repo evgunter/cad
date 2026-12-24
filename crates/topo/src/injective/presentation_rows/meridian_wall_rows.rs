@@ -13,13 +13,16 @@ use core::f64::consts::PI;
 use super::wall_corner_alone_rows::{Corner, Cut};
 use super::*;
 
+/// A chart rectangle, `u` then `v`.
+type Rect = ((f64, f64), (f64, f64));
+
 /// Which of the corner's two edges the pair shares, by its place in
 /// [`Corner::face`].
 const MERIDIAN: usize = 0;
 const WALL: usize = 1;
 
 /// The rectangle `size` about `at`, off its middle.
-fn about(at: (f64, f64), size: f64) -> ((f64, f64), (f64, f64)) {
+fn about(at: (f64, f64), size: f64) -> Rect {
     (
         (at.0 - size, at.0 + 1.2 * size),
         (at.1 - size, at.1 + 1.1 * size),
@@ -27,11 +30,7 @@ fn about(at: (f64, f64), size: f64) -> ((f64, f64), (f64, f64)) {
 }
 
 /// `b` read about its vertex 1, the edge `shared` and the vertex near.
-fn read(
-    b: &Boundary,
-    shared: usize,
-    cell: ((f64, f64), (f64, f64)),
-) -> Result<Presentation<'_>, Unpresented> {
+fn read(b: &Boundary, shared: usize, cell: Rect) -> Result<Presentation<'_>, Unpresented> {
     let s = Box::leak(Box::new(ring(2.0)));
     let local = Box::leak(Box::new(at_the_corner()));
     on_wall(s, b, local, (&[shared], &[vertex(1)]), cell)
@@ -333,15 +332,14 @@ fn a_meridian_corners_reading_holds_the_faces_part_of_its_cell() {
     );
 }
 
+/// A face's surface and boundary, and the cell of it read.
+type Faced<'a> = (&'a Surface<Interval>, &'a Boundary, Rect);
+
 /// Whether two faces' cells are certified sharing the edge at `edges` in each and
 /// vertex 1: the same whichever is first.
-fn parted(
-    (s, b, cell): (&Surface<Interval>, &Boundary, ((f64, f64), (f64, f64))),
-    (t, d, other): (&Surface<Interval>, &Boundary, ((f64, f64), (f64, f64))),
-    (i, j): (usize, usize),
-) -> bool {
+fn parted((s, b, cell): Faced<'_>, (t, d, other): Faced<'_>, (i, j): (usize, usize)) -> bool {
     let local = at_the_corner();
-    let piece = |surface, boundary, (u, v): ((f64, f64), (f64, f64)), n| Piece {
+    let piece = |surface, boundary, (u, v): Rect, n| Piece {
         toward: None,
         face: face(n),
         surface,
