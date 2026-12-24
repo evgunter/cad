@@ -947,8 +947,11 @@ fn split_face_once(
     // The parameter along `column` (an iso curve of the chart) of a point
     // within the band of it.
     let on = |column: &NurbsCurve3<f64>, p: Point3<f64>| {
-        let f = column.project(p).best?;
-        (f.distance <= band.escalate()).then_some(f.t)
+        let column = Curve3::Nurbs(std::sync::Arc::new(column.clone()));
+        let p = geom_core::scalar_map::Included::included::<geom_core::Interval>(&p);
+        let within = band.zero() / 64.0;
+        let f = geom::NearestOn::whole(&column).nearest(p, None, within, usize::MAX);
+        (f.upper <= band.escalate()).then_some(f.t)
     };
     // The chart's iso pcurve at `at` an edge runs along, certified, as
     // its ends' parameters on that iso's curve `column`. The vertices'

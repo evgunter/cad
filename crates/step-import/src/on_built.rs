@@ -60,10 +60,10 @@
 //! coefficients' middles, with a slack derived from their widths (both
 //! values are taken where the amplitude does not read apart from zero).
 //!
-//! **What a reading does not settle is said** ([`StandOff::settled`]):
-//! the bound still holds, but a large one is then no evidence that the
-//! printed carrier stands off, and the build refuses not-yet-supported
-//! rather than as the file's.
+//! **Only a proved distance says the printed carrier misses**
+//! ([`StandOff::proved`]). A bound from above past the band is no evidence
+//! that it stands off, and a build reading neither one refuses
+//! not-yet-supported rather than as the file's.
 
 // The `!(a > b)` forms are deliberate, NaN-catching negations: a NaN
 // quantity refuses, where the positive form would accept it.
@@ -77,11 +77,7 @@ use geom_core::{Bounds, Ends, Interval, Point3, Vec3};
 use crate::entities::EdgeSpec;
 use crate::interpret::FileBand;
 use crate::recognize_curve::circle_locus_within;
-use crate::stand_off::{StandOff, stand_off};
-
-/// The share of the file band's zero within which a closed form's bound is
-/// the answer with no second reading.
-const CLOSED: f64 = 1.0 / 64.0;
+use crate::stand_off::{StandOff, settled, stand_off};
 
 /// **How far the printed carrier stands off `built` over its trim**: the
 /// lesser of its pair's closed form ([`closed_form`]), where one serves
@@ -90,22 +86,20 @@ const CLOSED: f64 = 1.0 / 64.0;
 /// alone. Both are bounds over the whole trim, so the lesser is one.
 pub(crate) fn printed_on(spec: &EdgeSpec, built: &Curve3<f64>, file: FileBand) -> StandOff {
     let zero = file.band().zero();
-    let closed = closed_form(spec, built).unwrap_or(f64::INFINITY);
-    if closed <= zero * CLOSED {
-        return StandOff {
-            sup: closed,
-            seen: 0.0,
-            settled: true,
-        };
+    let closed = StandOff {
+        sup: closed_form(spec, built)
+            .filter(|sup| !sup.is_nan())
+            .unwrap_or(f64::INFINITY),
+        proved: 0.0,
+    };
+    if settled(closed, zero) {
+        return closed;
     }
-    let general = stand_off((&spec.carrier, (spec.t0, spec.t1)), built, zero);
-    if closed < general.sup {
-        return StandOff {
-            sup: closed,
-            ..general
-        };
+    let read = stand_off((&spec.carrier, (spec.t0, spec.t1)), built, None, zero);
+    StandOff {
+        sup: read.sup.min(closed.sup),
+        ..read
     }
-    general
 }
 
 /// The pair's closed form, a certified sup of the printed carrier's

@@ -98,13 +98,21 @@ Decided with it:
   any printed carrier that lies on it. A closed column still takes only a
   circle or a spline, since lying on it does not say that the edge runs
   once round.
-- **A bound settles only on a foot searched over the whole built curve.**
-  A foot searched near its neighbour stops at a closed curve's start, and
-  a loose bound then looked settled on it: `TAIL_TURBINE.stp` refused
-  falsely in a draft of this fix, at 8.3e-5 m for a curve inside its
-  5e-6 m.
-- **A distance the budget does not settle** refuses not-yet-supported,
-  unless a point of the printed curve is itself seen off the built one.
+- **Only a proof says that the file's statements miss each other**
+  (the review of PR 10536). A distance to a foot that a search found bounds
+  the true one from above, so it can say a printed curve lies on its built
+  one and never that it does not. A draft that settled on searched feet
+  refused 63 of 660 sound prisms that main imports, one "by 0.6959 m", on
+  feet that lay on another stretch of a curve doubling back.
+  `geom::NearestOn` reads a point's distance from a whole curve from both
+  sides, by branch and bound over tubes round its chords, and the lower
+  bound is the proof. A distance proved neither within the band nor past it
+  refuses not-yet-supported.
+- **A built spline is read back on the printed trim** (`build::covered`): a
+  printed curve that cuts across the neck of a bulb narrower than the band
+  lies on the built one all along, and the body would come in with the
+  bulb. Refused only where proved past the band's escalation, since a
+  printed end may stand off its built vertex by more than the zero.
 - **`CarrierBuilt.moved_by`** is the certified bound, no longer the
   farthest of five samples.
 

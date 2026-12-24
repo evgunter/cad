@@ -1,9 +1,15 @@
 //! **How far one curve stands off another over a trim**: a certified
 //! upper bound on `sup dist(P(t), B)`, `t` over the trim `[t0, t1]` of the
-//! carrier `P` and `B` the whole locus of a second carrier, for every pair
-//! of kinds ([`stand_off`]). No sample is read as a bound.
+//! carrier `P` and `B` a second carrier, whole or over a window, for every
+//! pair of kinds ([`stand_off`]); and a certified lower bound beside it, the
+//! proof that `P` stands off at all. No sample is read as either.
 //!
-//! **The bound on one piece.** Take a piece `[a, b]` of the trim that
+//! **The lower bound** is a distance some printed point is proved to have
+//! from every point of `B` ([`geom::NearestOn`]). It is all that says a
+//! printed curve misses: a distance to a point of `B` that a search found
+//! says only that it stands no farther.
+//!
+//! **The upper bound on one piece.** Take a piece `[a, b]` of the trim that
 //! holds no knot of `P` inside it, and any map `φ` from it into `B`'s
 //! parameters. `dist(P(t), B) ≤ |D(t)|` for `D(t) = P(t) − B(φ(t))`,
 //! whatever `φ` is: a poor `φ` costs width and never soundness. Two
@@ -16,164 +22,153 @@
 //!   chord by at most `(b − a)²/8 · sup |D″|`, so
 //!   `|D| ≤ max(|D(a)|, |D(b)|) + (b − a)²/8 · sup |D″|`. `D″` is enclosed
 //!   over the piece, and also read at its middle, with `D‴` enclosed over
-//!   the piece, as `|D″| ≤ |D″(m)| + (b − a)/2 · sup |D‴|`. Where the two
+//!   the piece, as `|D″| ≤ |D″(m)| + r · sup |D‴|`, `r` the farther end's
+//!   distance from the middle. Where the two
 //!   curves run together, `D″(m)` and the middle of `D‴`'s enclosure are
 //!   both small and what is left is that enclosure's width, itself of the
 //!   order of the piece: the excess falls as its fourth power. Neither is
 //!   read where `B` has a crease strictly inside `φ`'s range, where `D′`
 //!   may jump, nor the middle's reading where it has any knot there, where
 //!   `D″` may;
-//! - **first order**: `|P(m) − B(sm)| + (b − a)/2 · sup |P′|`, `m` the
-//!   piece's middle and `sm` its foot. It asks nothing of `B`, so it is
-//!   what closes on a crease of `B`, or on the start of a closed one.
+//! - **first order**: `|P(m) − B(sm)| + r · sup |P′|`, `m` the piece's
+//!   middle and `sm` its foot. It asks nothing of `B`, so it is what closes
+//!   on a crease of `B`, or on the start of a closed one.
 //!
-//! **The refinement.** The piece of greatest bound is halved until that
-//! bound settles on the greatest distance the same piece shows at its ends
-//! and middle ([`settles`]), each read at a foot searched over the whole of
-//! `B`, or the budget is spent. The bound over the trim is the greatest
-//! piece's at either end: a spent budget leaves a looser bound, which
-//! [`StandOff::settled`] reports, and never a sample.
+//! **The refinement.** The piece of greatest bound is halved until the two
+//! bounds meet ([`settled`]), the lower one is past the band's zero (a miss
+//! is proved, and no more is asked), or the work allowed is spent, which
+//! leaves both bounds as they stand.
 //!
-//! The feet are searched at `f64` and certify nothing: each only names a
-//! parameter of `B`. Every term of the two bounds is outward at
-//! [`Interval`], the carriers entering by the inclusion.
+//! The feet name parameters of `B` and certify nothing. Every term of the
+//! bounds is outward at [`Interval`], the carriers entering by the
+//! inclusion.
 
 // The `!(a > b)` forms are deliberate, NaN-catching negations.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use std::collections::BinaryHeap;
 
-use geom::{Curve3, NurbsCurve3};
+use geom::{Curve3, NearestOn, RatesOver};
+use geom_core::Interval;
 use geom_core::interval::certification::Certification as _;
 use geom_core::interval::{add_up, certified_hi, max_bound, norm_sup};
 use geom_core::scalar_map::Included as _;
-use geom_core::{Interval, Point3, Vec3};
 
-/// The most pieces one reading cuts its trim into.
-const PIECES: usize = 4096;
-
-/// The share of the band's zero a bound inside it settles within.
+/// The share of the band's zero that a bound inside the band settles
+/// within: what `CarrierBuilt.moved_by` overstates by at most. The pieces
+/// cost its inverse fourth root.
 const INSIDE: f64 = 1.0 / 8.0;
 
-/// The share of the band's zero, or of the distance seen where that is
-/// more, a bound past the zero settles within: finer, since the reading
-/// turns on it.
+/// The share of the band's zero within which a bound still past the zero is
+/// given up as undecided: how near the zero a distance has to be to refuse
+/// as neither inside nor past.
 const PAST: f64 = 1.0 / 64.0;
 
-/// How far apart (metres) a spline's two ends are tried as one foot: a
-/// guess about which parameter to name, charged in the bound like any foot.
-const CLOSES: f64 = 1e-9;
+/// The work one reading may spend, in tubes read ([`NearestOn::work`]) with
+/// each piece charged [`PIECE`]: a second or two, far past what any curve of
+/// the corpora asks.
+const WORK: usize = 1_000_000;
 
-/// How many Newton steps a foot takes from its seed.
-const FOOT_STEPS: usize = 6;
+/// What a piece costs beside reading one tube: the enclosures of both
+/// carriers' derivatives over it.
+const PIECE: usize = 100;
 
-/// **What [`stand_off`] read.**
+/// **What [`stand_off`] read**: the greatest distance of the printed trim
+/// from the built curve, from both sides (metres).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct StandOff {
-    /// The certified bound (metres), settled or not; infinite where none
-    /// was certified.
+    /// No printed point stands farther; infinite where none was certified.
     pub(crate) sup: f64,
-    /// The greatest distance to `B` found at a point of the piece that
-    /// carries the bound: read at a searched foot, a witness and no bound.
-    pub(crate) seen: f64,
-    /// Whether `sup` came within the slack of `seen`. Where it did not, a
-    /// large `sup` says nothing of how far the curve stands off.
-    pub(crate) settled: bool,
+    /// Some printed point is proved to stand this far from every point of
+    /// the built curve. Zero proves nothing.
+    pub(crate) proved: f64,
 }
 
-/// Whether the bound `sup` is settled at `zero` for the distance `seen`.
-fn settles(sup: f64, seen: f64, zero: f64) -> bool {
-    let slack = if sup <= zero {
-        zero * INSIDE
-    } else {
-        zero.max(seen) * PAST
-    };
-    sup <= seen + slack
+/// Whether the two bounds have met as near as a band of `zero` asks.
+pub(crate) fn settled(StandOff { sup, proved }: StandOff, zero: f64) -> bool {
+    sup <= proved + zero * if sup <= zero { INSIDE } else { PAST }
 }
 
-/// **The certified sup of the distance of `printed` over `(t0, t1)` from
-/// the locus of `built`** (module docs), settled at a band's `zero`
-/// ([`settles`]).
+/// A curve over a parameter range.
+pub(crate) type Trim<'a> = (&'a Curve3<f64>, (f64, f64));
+
+/// **How far `printed` over its trim stands off `built`** (module docs),
+/// read for a band of `zero`: the whole of `built`'s locus, or the part over
+/// `window`.
 pub(crate) fn stand_off(
-    (printed, (t0, t1)): (&Curve3<f64>, (f64, f64)),
+    (printed, (t0, t1)): Trim<'_>,
     built: &Curve3<f64>,
+    window: Option<(f64, f64)>,
     zero: f64,
 ) -> StandOff {
-    let refused = StandOff {
-        sup: f64::INFINITY,
-        seen: f64::NAN,
-        settled: false,
-    };
-    // A periodic loop's locus is its base turn's.
-    let whole;
-    let built = match built {
-        Curve3::Periodic(p) => {
-            whole = Curve3::Nurbs(std::sync::Arc::new(p.whole_loop().clone()));
-            &whole
-        }
-        other => other,
-    };
     if !(t0 < t1) || !t0.is_finite() || !t1.is_finite() {
-        return refused;
+        return StandOff {
+            sup: f64::INFINITY,
+            proved: 0.0,
+        };
     }
-    let pair = Pair {
+    let mut pair = Pair {
         printed,
-        built,
         printed_in: printed.included::<Interval>(),
-        built_in: built.included::<Interval>(),
+        built: match window {
+            Some(window) => NearestOn::over(built, window),
+            None => NearestOn::whole(built),
+        },
+        zero,
+        pieces: 0,
+        proved: 0.0,
     };
     let mut cuts = vec![t0];
     if let Curve3::Nurbs(n) = printed {
         cuts.extend(n.knot_values().breakpoints().filter(|&k| t0 < k && k < t1));
     }
     cuts.push(t1);
-    let mut heap: BinaryHeap<Piece> = cuts
+    let mut near = None;
+    let stations: Vec<Station> = cuts
+        .into_iter()
+        .map(|t| {
+            let station = pair.station(t, near);
+            near = Some(station.foot);
+            station
+        })
+        .collect();
+    let mut heap: BinaryHeap<Piece> = stations
         .windows(2)
-        .map(|w| pair.piece((w[0], w[1]), None))
+        .map(|w| pair.piece([w[0], w[1]]))
         .collect();
     loop {
         let Some(top) = heap.peek() else {
-            return refused;
+            unreachable!("a trim has a piece, and a halved one has two")
         };
-        // A piece's own feet lie on one stretch of the built carrier, so at
-        // the start of a closed one they can stand farther off than the
-        // carrier does: a bound settles only on feet searched over it all.
-        if settles(top.sup, top.seen, zero) {
-            let seen = pair.seen(top);
-            if settles(top.sup, seen, zero) {
-                return StandOff {
-                    sup: top.sup,
-                    seen,
-                    settled: true,
-                };
-            }
+        let read = StandOff {
+            sup: top.sup,
+            proved: pair.proved,
+        };
+        let [a, m, b] = top.at;
+        if settled(read, zero) || pair.proved > zero || pair.spent() || !(a.t < m.t && m.t < b.t) {
+            return read;
         }
-        let ((a, b), m) = (top.over, top.mid);
-        if heap.len() >= PIECES || !(a < m && m < b) {
-            return StandOff {
-                sup: top.sup,
-                seen: pair.seen(top),
-                settled: false,
-            };
-        }
-        let [sa, sm, sb] = top.feet;
-        let grown = top.seen + zero;
         heap.pop();
-        heap.push(pair.piece((a, m), Some(((sa + sm) / 2.0, grown))));
-        heap.push(pair.piece((m, b), Some(((sm + sb) / 2.0, grown))));
+        heap.push(pair.piece([a, m]));
+        heap.push(pair.piece([m, b]));
     }
 }
 
-/// One piece of the trim, its feet and its bound; ordered by the bound.
+/// A printed point and its nearest on the built curve.
+#[derive(Clone, Copy)]
+struct Station {
+    t: f64,
+    foot: f64,
+    /// Its distance from the foot, from above.
+    off: f64,
+}
+
+/// One piece of the trim and its bound; ordered by the bound.
 struct Piece {
-    over: (f64, f64),
-    mid: f64,
-    /// The feet of its start, middle and end on the built carrier.
-    feet: [f64; 3],
+    /// Its start, middle and end.
+    at: [Station; 3],
     /// The certified bound over it: never NaN.
     sup: f64,
-    /// The greatest distance to those feet.
-    seen: f64,
 }
 
 impl PartialEq for Piece {
@@ -195,92 +190,122 @@ impl Ord for Piece {
         // Equal bounds go by place, so the refinement is one order.
         self.sup
             .total_cmp(&other.sup)
-            .then(other.over.0.total_cmp(&self.over.0))
+            .then(other.at[0].t.total_cmp(&self.at[0].t))
     }
 }
 
-/// The two carriers, at `f64` for the feet and included for the bounds.
+/// The two carriers and what has been read of them.
 struct Pair<'a> {
     printed: &'a Curve3<f64>,
-    built: &'a Curve3<f64>,
     printed_in: Curve3<Interval>,
-    built_in: Curve3<Interval>,
+    built: NearestOn,
+    zero: f64,
+    pieces: usize,
+    /// The greatest distance proved of a printed point so far.
+    proved: f64,
 }
 
 impl Pair<'_> {
-    /// The piece `over` of the trim. `seed` is its middle's foot as its
-    /// parent guesses it, with the distance past which a foot found from a
-    /// guess is checked against a search of the whole carrier; `None`
-    /// searches.
-    fn piece(&self, over: (f64, f64), seed: Option<(f64, f64)>) -> Piece {
-        let (a, b) = over;
-        let mid = geom::mid_param(a, b);
-        let [pa, pm, pb] = [a, mid, b].map(|t| self.printed.eval(t));
-        let sm = match seed {
-            Some((near, grown)) => foot_near(self.built, pm, near, grown),
-            None => foot_on(self.built, pm, 0.0),
-        };
-        let grown = seed.map_or(0.0, |(_, grown)| grown);
-        let end = |p| beside(self.built, sm, foot_near(self.built, p, sm, grown));
-        let (sa, sb) = (end(pa), end(pb));
-        let apart = |t: f64, s: f64| {
-            let (p, q) = (
-                self.printed_in.eval(Interval::point(t)),
-                self.built_in.eval(Interval::point(s)),
-            );
-            norm_sup(&(p - q).to_array())
-        };
-        let (at_a, at_m, at_b) = (apart(a, sa), apart(mid, sm), apart(b, sb));
-        let half = (Interval::point(b) - Interval::point(a)) / Interval::point(2.0);
-        let run = rates(&self.printed_in, over);
+    /// Whether the work allowed is spent.
+    fn spent(&self) -> bool {
+        self.pieces * PIECE + self.built.work() > WORK
+    }
+
+    /// The printed point at `t`, read against the built curve from the guess
+    /// `near`.
+    fn station(&mut self, t: f64, near: Option<f64>) -> Station {
+        let p = self.printed_in.eval(Interval::point(t));
+        let mut found = self.built.nearest(p, near, self.within(), WORK);
+        // A miss is proved by the finer reading alone.
+        if found.upper > self.zero && found.lower <= self.zero {
+            let within = self.zero * PAST / 2.0;
+            found = self.built.nearest(p, Some(found.t), within, WORK);
+        }
+        self.proved = self.proved.max(found.lower);
+        Station {
+            t,
+            foot: found.t,
+            off: found.upper,
+        }
+    }
+
+    /// How closely a distance inside the band is read: to half the slack a
+    /// bound there settles within.
+    fn within(&self) -> f64 {
+        self.zero * INSIDE / 2.0
+    }
+
+    /// The piece between two stations.
+    fn piece(&mut self, [a, b]: [Station; 2]) -> Piece {
+        self.pieces += 1;
+        let t = geom::mid_param(a.t, b.t);
+        let m = self.station(t, Some(f64::midpoint(a.foot, b.foot)));
+        // The derivatives are read over one stretch of the built curve: each
+        // end's foot is the one found from the middle's, where that is as
+        // near as the nearest.
+        let (from, to) = (self.beside(a, m.foot), self.beside(b, m.foot));
+        let half = farther(a.t, t, b.t);
+        let run = RatesOver::of(&self.printed_in, (a.t, b.t)).filter(|_| !self.spent());
         let first = run.as_ref().map_or(f64::INFINITY, |run| {
             let reach = half * Interval::point(norm_sup(&run.first.to_array()));
-            add_up(at_m, certified_hi(reach))
+            add_up(m.off, certified_hi(reach))
         });
-        let second =
-            run.and_then(|run| self.bend(&run, over, (sa, sb)))
-                .map_or(f64::INFINITY, |sup| {
-                    let excess = half.sqr() / Interval::point(2.0) * Interval::point(sup);
-                    add_up(max_bound(at_a, at_b), certified_hi(excess))
-                });
+        let second = run
+            .and_then(|run| self.bend(&run, (a.t, b.t), (from.foot, to.foot)))
+            .map_or(f64::INFINITY, |sup| {
+                let span = Interval::point(b.t) - Interval::point(a.t);
+                let excess = span.sqr() / Interval::point(8.0) * Interval::point(sup);
+                add_up(max_bound(from.off, to.off), certified_hi(excess))
+            });
         // Each bound holds alone, so a refused one leaves the other.
         let sup = [first, second]
             .into_iter()
             .filter(|x| !x.is_nan())
             .fold(f64::INFINITY, f64::min);
-        Piece {
-            over,
-            mid,
-            feet: [sa, sm, sb],
-            sup,
-            seen: max_bound(max_bound(at_a, at_m), at_b),
-        }
+        Piece { at: [a, m, b], sup }
     }
 
-    /// The greatest distance of the piece's ends and middle from the built
-    /// carrier, each at the nearer of its foot in the piece and its foot
-    /// searched over the whole carrier.
-    fn seen(&self, piece: &Piece) -> f64 {
-        let (a, b) = piece.over;
-        [a, piece.mid, b]
-            .into_iter()
-            .zip(piece.feet)
-            .map(|(t, foot)| {
-                let p = self.printed.eval(t);
-                let foot = nearer(self.built, p, [foot, foot_on(self.built, p, foot)]);
-                self.built.eval(foot).distance(p)
-            })
-            .fold(0.0, max_bound)
+    /// `station` at the foot found beside the parameter `near`, where that
+    /// is no farther than its nearest by more than a reading resolves: its
+    /// own Newton foot, or the other end of a closed spline whose end its
+    /// foot is.
+    fn beside(&self, station: Station, near: f64) -> Station {
+        let p = self.printed_in.eval(Interval::point(station.t));
+        let (foot, _) = self.built.foot_from(self.printed.eval(station.t), near);
+        let other = match self.built.curve() {
+            Curve3::Nurbs(n) => {
+                let (lo, hi) = n.domain();
+                match station.foot {
+                    t if t == lo => hi,
+                    t if t == hi => lo,
+                    t => t,
+                }
+            }
+            _ => station.foot,
+        };
+        let mut best = station;
+        for foot in [foot, other] {
+            let off = self.built.apart(p, foot);
+            if off <= station.off + self.within() && (foot - near).abs() < (best.foot - near).abs()
+            {
+                best = Station {
+                    foot,
+                    off,
+                    ..station
+                };
+            }
+        }
+        best
     }
 
     /// The sup of `|D″|` over the piece (module docs), from the printed
     /// carrier's derivatives `run` there and the feet of its ends; `None`
     /// where the built carrier has a crease inside `φ`'s range or no
     /// enclosure over it.
-    fn bend(&self, run: &Rates, (a, b): (f64, f64), (sa, sb): (f64, f64)) -> Option<f64> {
+    fn bend(&self, run: &RatesOver, (a, b): (f64, f64), (sa, sb): (f64, f64)) -> Option<f64> {
         let (lo, hi) = (sa.min(sb), sa.max(sb));
         let inside = |k: f64| lo < k && k < hi;
-        let spline = match self.built {
+        let spline = match self.built.curve() {
             Curve3::Nurbs(n) => Some(n.knot_values()),
             _ => None,
         };
@@ -291,8 +316,9 @@ impl Pair<'_> {
         if lo == hi {
             return Some(norm_sup(&run.second.to_array()));
         }
+        let held = self.built.held();
         let phi = Cubic::through([(a, sa), (b, sb)], [self.rate(a, sa), self.rate(b, sb)]);
-        let built = rates(&self.built_in, (lo, hi))?;
+        let built = RatesOver::of(held, (lo, hi))?;
         let off = run.second - built.second * phi.first.sqr() - built.first * phi.second;
         let direct = norm_sup(&off.to_array());
         let smooth = !spline.is_some_and(|k| k.breakpoints().any(inside));
@@ -305,10 +331,9 @@ impl Pair<'_> {
             - built.first * phi.third;
         let m = Interval::point(phi.mid);
         let [at, rate, bend] = phi.at_mid;
-        let middle = self.printed_in.deriv2(m)
-            - self.built_in.deriv2(at) * rate.sqr()
-            - self.built_in.deriv(at) * bend;
-        let reach = phi.half * Interval::point(norm_sup(&turn.to_array()));
+        let middle =
+            self.printed_in.deriv2(m) - held.deriv2(at) * rate.sqr() - held.deriv(at) * bend;
+        let reach = farther(a, phi.mid, b) * Interval::point(norm_sup(&turn.to_array()));
         let centred = add_up(norm_sup(&middle.to_array()), certified_hi(reach));
         // Each holds alone, so a refused one leaves the other.
         Some(if centred < direct { centred } else { direct })
@@ -317,10 +342,21 @@ impl Pair<'_> {
     /// The rate `ds/dt` at which the foot `s` of the printed point at `t`
     /// moves, by its first-order equation: a guess, as the feet are.
     fn rate(&self, t: f64, s: f64) -> f64 {
+        let built = self.built.curve();
         let (p, along) = self.printed.ders1(t);
-        let (q, tangent) = self.built.ders1(s);
-        along.dot(tangent) / (tangent.dot(tangent) - (p - q).dot(self.built.deriv2(s)))
+        let (q, tangent) = built.ders1(s);
+        along.dot(tangent) / (tangent.dot(tangent) - (p - q).dot(built.deriv2(s)))
     }
+}
+
+/// How far a point of `[a, b]` can lie from its middle `m`, which rounding
+/// puts nearer one end.
+fn farther(a: f64, m: f64, b: f64) -> Interval {
+    let iv = Interval::point;
+    iv(max_bound(
+        certified_hi(iv(m) - iv(a)),
+        certified_hi(iv(b) - iv(m)),
+    ))
 }
 
 /// The cubic `φ` over a piece (module docs): its derivatives enclosed over
@@ -330,7 +366,6 @@ struct Cubic {
     second: Interval,
     third: Interval,
     mid: f64,
-    half: Interval,
     at_mid: [Interval; 3],
 }
 
@@ -360,144 +395,9 @@ impl Cubic {
             second: Interval::hull(d2[0], d2[1]),
             third: (d2[1] - d2[0]) / span,
             mid,
-            half: Interval::hull(iv(mid) - iv(a), iv(b) - iv(mid)),
             at_mid: [at, rate, step(d2[0], d2[1])],
         }
     }
-}
-
-/// A carrier's derivatives over a parameter range, enclosed.
-struct Rates {
-    first: Vec3<Interval>,
-    second: Vec3<Interval>,
-    /// `None` on a spiric, whose third derivative has no closed form here.
-    third: Option<Vec3<Interval>>,
-}
-
-/// [`Rates`] of `curve` over `lo..hi`. `None` where a spline reads no
-/// enclosure there.
-fn rates(curve: &Curve3<Interval>, (lo, hi): (f64, f64)) -> Option<Rates> {
-    let t = Interval::from_bounds(lo, hi);
-    let third = match curve {
-        Curve3::Nurbs(n) => {
-            let [first, second, third] = n.span_ders3(lo, hi)?;
-            return Some(Rates {
-                first,
-                second,
-                third: Some(third),
-            });
-        }
-        Curve3::Periodic(_) => return None,
-        Curve3::Line(_) => Some(Vec3::zero()),
-        // `P + P″` is a conic's centre, so `P‴ = −P′`.
-        Curve3::Circle(_) | Curve3::Ellipse(_) => Some(-curve.deriv(t)),
-        Curve3::Spiric { .. } => None,
-    };
-    Some(Rates {
-        first: curve.deriv(t),
-        second: curve.deriv2(t),
-        third,
-    })
-}
-
-/// Of two parameters of `built`, the one whose point is nearer `p`.
-fn nearer(built: &Curve3<f64>, p: Point3<f64>, [x, y]: [f64; 2]) -> f64 {
-    if built.eval(y).distance(p) < built.eval(x).distance(p) {
-        y
-    } else {
-        x
-    }
-}
-
-/// `p`'s foot on `built`, searched over the whole of it: on a spline, from
-/// the projection's own seeds and from each end, since a closed one's two
-/// ends are one point and a search from either never crosses it.
-fn foot_on(built: &Curve3<f64>, p: Point3<f64>, near: f64) -> f64 {
-    let Curve3::Nurbs(n) = built else {
-        return foot_from(built, p, built.param_near(p, near).unwrap_or(near));
-    };
-    let (lo, hi) = n.domain();
-    [Some(hi), n.project(p).best.map(|f| f.t)]
-        .into_iter()
-        .flatten()
-        .fold(foot_from(built, p, lo), |best, seed| {
-            nearer(built, p, [best, foot_from(built, p, seed)])
-        })
-}
-
-/// `p`'s foot on `built` from the guess `near`: a search held at an end of
-/// a spline is taken up from the other end, which on a closed one is the
-/// same point, and one that stops farther than `grown` is checked against
-/// [`foot_on`].
-fn foot_near(built: &Curve3<f64>, p: Point3<f64>, near: f64, grown: f64) -> f64 {
-    let mut foot = foot_from(built, p, near);
-    if let Some(other) = other_end(built, foot) {
-        foot = nearer(built, p, [foot, foot_from(built, p, other)]);
-    }
-    if built.eval(foot).distance(p) <= grown {
-        return foot;
-    }
-    nearer(built, p, [foot, foot_on(built, p, near)])
-}
-
-/// The other end of a spline's domain, where `t` is one end of it.
-fn other_end(built: &Curve3<f64>, t: f64) -> Option<f64> {
-    let Curve3::Nurbs(n) = built else {
-        return None;
-    };
-    let (lo, hi) = n.domain();
-    if t == lo {
-        Some(hi)
-    } else if t == hi {
-        Some(lo)
-    } else {
-        None
-    }
-}
-
-/// `foot`, or, where it is one end of a spline that closes on itself, the
-/// other end if that is nearer the parameter `near`: the two name one point.
-fn beside(built: &Curve3<f64>, near: f64, foot: f64) -> f64 {
-    let Some(other) = other_end(built, foot) else {
-        return foot;
-    };
-    let closes = built.eval(foot).distance(built.eval(other)) <= CLOSES;
-    if closes && (other - near).abs() < (foot - near).abs() {
-        other
-    } else {
-        foot
-    }
-}
-
-/// `p`'s foot on `built` by Newton from `seed`, held to a spline's domain:
-/// the nearest iterate.
-fn foot_from(built: &Curve3<f64>, p: Point3<f64>, seed: f64) -> f64 {
-    let held = |t: f64| match built {
-        Curve3::Nurbs(n) => clamped(n, t),
-        _ => t,
-    };
-    let mut at = held(seed);
-    let mut best = at;
-    for _ in 0..FOOT_STEPS {
-        let (q, d1) = built.ders1(at);
-        let off = q - p;
-        let slope = d1.dot(d1) + off.dot(built.deriv2(at));
-        // Past a centre of curvature Newton climbs: the first-order step.
-        let slope = if slope > 0.0 { slope } else { d1.dot(d1) };
-        let next = held(at - off.dot(d1) / slope);
-        if !next.is_finite() || next == at {
-            break;
-        }
-        at = next;
-        best = nearer(built, p, [best, at]);
-    }
-    best
-}
-
-/// `t` held to the spline's domain.
-fn clamped(n: &NurbsCurve3<f64>, t: f64) -> f64 {
-    let (lo, hi) = n.domain();
-    t.clamp(lo, hi)
 }
 
 /// The bound against the distance read densely off the printed carrier:
@@ -505,10 +405,16 @@ fn clamped(n: &NurbsCurve3<f64>, t: f64) -> f64 {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    test_utils::gated_to![
+        "crates/step-import/src/stand_off.rs",
+        "crates/geom/src/curves/nearest_on.rs",
+    ];
+
     use super::*;
     use core::f64::consts::{PI, TAU};
-    use geom_core::Size;
+    use geom::NurbsCurve3;
     use geom_core::spline::KnotVector;
+    use geom_core::{Point3, Size, Vec3};
 
     const FINE: f64 = 1e-5;
 
@@ -587,26 +493,37 @@ mod tests {
                         far(*a).total_cmp(&far(*b))
                     })
                     .unwrap();
-                built.eval(foot_from(built, p, near)).distance(p)
+                NearestOn::whole(built).foot_from(p, near).1
             })
             .fold(0.0, f64::max)
     }
 
     fn held(what: &str, printed: (&Curve3<f64>, (f64, f64)), built: &Curve3<f64>) -> f64 {
-        let read = stand_off(printed, built, FINE);
+        let read = stand_off(printed, built, None, FINE);
         let truth = dense(printed, built);
-        assert!(read.settled, "{what}: settled: {read:?}");
+        assert!(
+            read.proved > FINE || settled(read, FINE),
+            "{what}: settled: {read:?}"
+        );
         assert!(
             read.sup >= truth * (1.0 - 1e-9) - 1e-15,
             "{what}: sound: {:e} < {truth:e}",
             read.sup
         );
         assert!(
-            read.sup <= truth * (1.0 + 2.0 * PAST) + FINE,
-            "{what}: tight: {:e} vs {truth:e}",
-            read.sup
+            read.proved <= truth * 1.01 + 1e-15,
+            "{what}: a proof past the truth: {:e} > {truth:e}",
+            read.proved
         );
-        read.sup
+        if read.proved <= FINE {
+            assert!(
+                read.sup <= truth + FINE,
+                "{what}: tight: {:e} vs {truth:e}",
+                read.sup
+            );
+        }
+        // Past the band the proof is the answer, and no bound is refined.
+        read.proved
     }
 
     /// **A bulge that vanishes at the ends, the quarters and the middle of
@@ -621,10 +538,11 @@ mod tests {
         for (what, on) in &built {
             let up = |t: f64| on.eval(t) + Vec3::new(0.0, 0.0, bulge(t));
             let printed = cubic(up, trim, 32);
-            let sup = held(what, (&printed, trim), on);
-            assert!(sup > 5e-5, "{what}: the bulge shows: {sup:e}");
+            let proved = held(what, (&printed, trim), on);
+            assert!(proved > FINE, "{what}: the bulge is proved: {proved:e}");
             let still = cubic(|t| on.eval(t), trim, 32);
-            let sup = held(what, (&still, trim), on);
+            held(what, (&still, trim), on);
+            let sup = stand_off((&still, trim), on, None, FINE).sup;
             assert!(sup < 3e-6, "{what}: no bulge: {sup:e}");
         }
     }
@@ -647,11 +565,8 @@ mod tests {
         // search held to one side of it stops at the start, `past` off.
         let zero = 1e-5;
         for past in [6e-6, 4e-5, 1.0] {
-            let across = stand_off((&ellipse, (-0.3, past)), &loops, zero);
-            assert!(
-                across.settled && across.sup <= 5e-7 + zero * INSIDE,
-                "{past}: {across:?}"
-            );
+            let across = stand_off((&ellipse, (-0.3, past)), &loops, None, zero);
+            assert!(across.sup <= 5e-7 + zero * INSIDE, "{past}: {across:?}");
         }
     }
 
@@ -670,26 +585,142 @@ mod tests {
         )
         .unwrap();
         let bent = Curve3::Nurbs(std::sync::Arc::new(bent));
-        let own = stand_off((&bent, (0.25, 1.75)), &bent, FINE);
-        assert!(own.settled && own.sup <= FINE * INSIDE, "{own:?}");
-        // The arc's nearer side is `min(x, y)` off, farthest at its middle.
-        let arc = stand_off((&conics()[0].1, (0.0, PI / 2.0)), &bent, FINE);
+        let own = stand_off((&bent, (0.25, 1.75)), &bent, None, FINE);
+        assert!(own.sup <= FINE * INSIDE, "{own:?}");
+        // The arc's nearer side is `min(x, y)` off, farthest at its middle:
+        // a band past that settles, and one short of it reads the miss.
         let truth = core::f64::consts::FRAC_1_SQRT_2;
+        let arc = |zero| stand_off((&conics()[0].1, (0.0, PI / 2.0)), &bent, None, zero);
+        let (inside, past) = (arc(1.0), arc(0.5));
         assert!(
-            arc.settled && arc.sup >= truth && arc.sup <= truth * (1.0 + 2.0 * PAST),
-            "{arc:?}"
+            inside.sup >= truth && inside.sup <= truth + INSIDE,
+            "{inside:?}"
+        );
+        assert!(past.proved > 0.5 && past.proved <= truth, "{past:?}");
+    }
+
+    /// **A piece an ulp wide is bounded from its farther end**: a unit
+    /// segment over one ulp against a corner at its start, whose rounded
+    /// middle is an end. Red if the reach is half the piece.
+    #[test]
+    fn a_piece_an_ulp_wide_reads_its_farther_end() {
+        let (lo, hi) = (1.0, 1.0_f64.next_up());
+        let polyline = |knots: Vec<f64>, control: Vec<Point3<f64>>| {
+            let weights = vec![1.0; control.len()];
+            let knots = KnotVector::clamped(knots, 1).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(knots, control, weights).unwrap(),
+            ))
+        };
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let segment = polyline(
+            vec![lo, lo, hi, hi],
+            vec![origin, Point3::new(1.0, 0.0, 0.0)],
+        );
+        let corner = polyline(
+            vec![0.0, 0.0, 1.0, 2.0, 2.0],
+            vec![
+                Point3::new(0.0, 1.0, 0.0),
+                origin,
+                Point3::new(0.0, 0.0, 1.0),
+            ],
+        );
+        let read = stand_off((&segment, (lo, hi)), &corner, None, 2.0);
+        assert!(read.sup >= 1.0, "{read:?}");
+    }
+
+    /// A cubic on even simple knots whose controls walk at random, and a
+    /// copy with each control moved by at most `by` along each axis: at one
+    /// parameter the two stand at most `√3·by` apart.
+    fn walk_and_copy(
+        unit: &mut impl FnMut() -> f64,
+        by: f64,
+    ) -> (Curve3<f64>, Curve3<f64>, (f64, f64)) {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let spans = 2 + ((unit() * 8.0) as u32).min(7);
+        let mut knots = vec![0.0; 4];
+        knots.extend((1..spans).map(f64::from));
+        knots.extend([f64::from(spans); 4]);
+        let step = |unit: &mut dyn FnMut() -> f64, reach: f64| {
+            let mut axis = || -reach + 2.0 * reach * unit();
+            Vec3::new(axis(), axis(), axis())
+        };
+        let mut at = Point3::new(0.0, 0.0, 0.0);
+        let control: Vec<_> = (0..spans + 3)
+            .map(|_| {
+                at = at + step(unit, 0.5);
+                at
+            })
+            .collect();
+        // A draw a control, unused: the pinned seeds' stream has one here.
+        let weights = vec![1.0; control.len()];
+        control.iter().for_each(|_| {
+            unit();
+        });
+        let moved: Vec<_> = control.iter().map(|&q| q + step(unit, by)).collect();
+        let curve = |control| {
+            let knots = KnotVector::clamped(knots.clone(), 3).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(
+                NurbsCurve3::new(knots, control, weights.clone()).unwrap(),
+            ))
+        };
+        (curve(control), curve(moved), (0.0, f64::from(spans)))
+    }
+
+    /// **A copy a tenth of the band off is never read past it**, however the
+    /// curve doubles back beside itself: a foot on another stretch settles
+    /// nothing.
+    fn reads_the_copy(what: &str, mut unit: impl FnMut() -> f64) {
+        let (by, zero) = (1e-7, 1e-6);
+        let (printed, built, trim) = walk_and_copy(&mut unit, by);
+        let read = stand_off((&printed, trim), &built, None, zero);
+        let gap = by * 3.0_f64.sqrt();
+        assert!(
+            read.sup <= gap + zero * INSIDE && read.proved <= gap,
+            "{what}: {read:?}"
         );
     }
 
-    /// **A spent budget is a looser bound that says so, never a sample.**
+    #[test]
+    fn copies_of_curves_that_double_back_are_read_on_their_own_stretch() {
+        // The stream of the review that found them.
+        for seed in [43_u64, 151] {
+            let mut state = seed * 31337 + 3;
+            reads_the_copy(&format!("seed {seed}"), || {
+                state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+                let mut z = state;
+                z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                #[allow(clippy::cast_precision_loss)]
+                let unit = ((z ^ (z >> 31)) >> 11) as f64 / (1_u64 << 53) as f64;
+                unit
+            });
+        }
+    }
+
+    /// The same over random walks (a fuzzer: any walk is a counterexample).
+    #[test]
+    fn fuzz_a_copy_is_read_on_its_own_stretch() {
+        let mut rng = test_utils::fuzz::start("stand_off copies");
+        for k in 0..test_utils::fuzz::scaled(12) {
+            reads_the_copy(&format!("walk {k}: {}", test_utils::fuzz::replay()), || {
+                rng.unit()
+            });
+        }
+    }
+
+    /// **A spent budget leaves both bounds standing, never a sample.**
     #[test]
     fn a_reading_the_budget_does_not_settle_still_bounds() {
         let ellipse = conics()[1].1.clone();
         let printed = cubic(|t| ellipse.eval(t), (0.0, 3.0), 16);
-        let read = stand_off((&printed, (0.0, 3.0)), &ellipse, 1e-18);
+        let read = stand_off((&printed, (0.0, 3.0)), &ellipse, None, 1e-18);
         let truth = dense((&printed, (0.0, 3.0)), &ellipse);
         assert!(read.sup >= truth && read.sup.is_finite(), "{read:?}");
-        let refused = stand_off((&printed, (0.0, f64::NAN)), &ellipse, FINE);
-        assert!(!refused.settled && refused.sup.is_infinite(), "{refused:?}");
+        let refused = stand_off((&printed, (0.0, f64::NAN)), &ellipse, None, FINE);
+        assert!(
+            refused.sup.is_infinite() && refused.proved == 0.0,
+            "{refused:?}"
+        );
     }
 }

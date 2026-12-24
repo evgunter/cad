@@ -132,6 +132,8 @@ mod curves_n1r2_dump;
 mod curves_n1r2_lift_probes;
 #[path = "curves/n1r2_lift_probes_interval.rs"]
 mod curves_n1r2_lift_probes_interval;
+#[path = "curves/nearest_on.rs"]
+mod curves_nearest_on;
 #[path = "curves/nurbs_differential.rs"]
 mod curves_nurbs_differential;
 #[path = "curves/nurbs_interval.rs"]

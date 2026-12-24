@@ -56,6 +56,7 @@ pub mod boxes;
 pub mod compose;
 pub mod conic;
 pub mod fit;
+pub mod nearest_on;
 pub mod nurbs;
 mod on_carrier;
 pub mod one_foot;

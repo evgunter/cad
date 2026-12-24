@@ -179,6 +179,9 @@ struct Chosen {
     /// A straight edge whose carrier is the segment between its built
     /// ends.
     between_ends: bool,
+    /// How far the printed carrier was certified to stand off `carrier`
+    /// ([`printed_on`]), where the choice read it.
+    off: Option<f64>,
 }
 
 impl Chosen {
@@ -206,6 +209,15 @@ impl Chosen {
             intrinsic: true,
             iso: None,
             between_ends: false,
+            off: None,
+        }
+    }
+
+    /// The choice with its certified distance from the printed carrier.
+    fn standing(self, off: f64) -> Self {
+        Self {
+            off: Some(off),
+            ..self
         }
     }
 }
@@ -287,6 +299,7 @@ pub(crate) fn build<'a>(
             carrier,
             iso,
             between_ends,
+            off,
             ..
         },
     ) in chosen
@@ -299,13 +312,15 @@ pub(crate) fn build<'a>(
                 what: "internal: an edge whose carrier waits on ends the build did not reach",
             });
         };
-        let carrier = crate::signed_zero::plus_zero_curve(rebuilt_in_surface(
-            between_ends,
-            carrier,
-            (p_start, p_end),
-            spec,
-            file,
-        ));
+        let (carrier, off) = match between_ends {
+            true => rebuilt_in_surface((carrier, off), (p_start, p_end), spec, file),
+            false => (carrier, off),
+        };
+        let carrier = crate::signed_zero::plus_zero_curve(carrier);
+        let moved_by =
+            |carrier: &Curve3<f64>| off.unwrap_or_else(|| printed_on(spec, carrier, file).sup);
+        let moved_by =
+            (carrier_sig(&carrier) != carrier_sig(&spec.carrier)).then(|| moved_by(&carrier));
         let whole = matches!(description, Description::Iso { .. });
         let (carrier, t0, t1) = params(
             id,
@@ -315,6 +330,7 @@ pub(crate) fn build<'a>(
             whole,
             (tol, file),
         )?;
+        covered(id, spec, (&carrier, (t0, t1)), file)?;
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
                 wall,
@@ -333,12 +349,10 @@ pub(crate) fn build<'a>(
         }
         // Reported where the built carrier is not the printed one, by
         // value; the move is measured only then.
-        if carrier_sig(&carrier) != carrier_sig(&spec.carrier) {
+        if let Some(moved_by) = moved_by {
             moves.push(StructureNormalization {
                 face: id,
-                kind: NormalizationKind::CarrierBuilt {
-                    moved_by: printed_on(spec, &carrier, file).sup,
-                },
+                kind: NormalizationKind::CarrierBuilt { moved_by },
                 file_census: FaceCensus::EMPTY,
                 kernel_census: FaceCensus::EMPTY,
             });
@@ -807,14 +821,14 @@ fn spline_pair(
         }
         _ => carrier,
     };
-    on_description(id, spec, &carrier, file)?;
+    let off = on_description(id, spec, &carrier, file)?;
     // A spline section the recognition does not certify straight at the
     // band (a marched branch's fit) is the segment between its built ends
     // where the section holds that chord ([`rebuilt_in_surface`]).
     let between_ends = matches!(carrier, Curve3::Nurbs(_));
     Ok(Chosen {
         between_ends,
-        ..Chosen::built(Description::Intersection, carrier)
+        ..Chosen::built(Description::Intersection, carrier).standing(off)
     })
 }
 
@@ -864,13 +878,13 @@ fn level_iso(
         return Ok(None);
     };
     let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
-    on_description(id, spec, &carrier, file)?;
+    let off = on_description(id, spec, &carrier, file)?;
     let map = IsoMap {
         fixed: at,
         column: matches!(fixed, geom_brep::ChartAxis::U),
         running,
     };
-    Ok(Some(Chosen::wall_iso(wall, carrier, map)))
+    Ok(Some(Chosen::wall_iso(wall, carrier, map).standing(off)))
 }
 
 /// Two distinct analytic surfaces: the section at the file band chooses
@@ -896,8 +910,8 @@ fn analytic_pair(
         // (`crate::snap`), run before this, did not make exact.
         Ok(_) => match read(eps_band) {
             Ok(Ok(carrier)) => {
-                on_description(id, spec, &carrier, file)?;
-                Ok(Chosen::built(Description::Intersection, carrier))
+                let off = on_description(id, spec, &carrier, file)?;
+                Ok(Chosen::built(Description::Intersection, carrier).standing(off))
             }
             Ok(Err(verdict)) => Err(unbuilt(
                 file,
@@ -1056,12 +1070,12 @@ fn served_pair(
                 SECTION_LANE,
             ),
             Ok(carried) => {
-                // The printed middle on no component at the file's band:
-                // the file's statements are no description there.
+                // The printed middle proved past the file's band from every
+                // component: the file's statements are no description there.
                 let nearest = carried
                     .components()
                     .iter()
-                    .map(|c| gap_to(c.carrier(), mid))
+                    .map(|c| distance_to(c.carrier(), mid, file).lower)
                     .fold(f64::INFINITY, f64::min);
                 file.agree_at(id, Reading::EdgeOnDescription, nearest)?;
                 unbuilt(
@@ -1084,8 +1098,8 @@ fn served_pair(
         other => other,
     };
     let carrier = running_with(id, carrier, spec, file)?;
-    on_description(id, spec, &carrier, file)?;
-    Ok(Chosen::built(Description::Intersection, carrier))
+    let off = on_description(id, spec, &carrier, file)?;
+    Ok(Chosen::built(Description::Intersection, carrier).standing(off))
 }
 
 /// A tangency read at the file band: the tangent locus at the run, a
@@ -1194,8 +1208,8 @@ fn tangent(
         }
     };
     let carrier = running_with(id, locus, spec, file)?;
-    on_description(id, spec, &carrier, file)?;
-    Ok(Chosen::built(description, carrier))
+    let off = on_description(id, spec, &carrier, file)?;
+    Ok(Chosen::built(description, carrier).standing(off))
 }
 
 /// Whether [`geom_brep::shared_section_circle`] reads the pair: two ring
@@ -1253,6 +1267,7 @@ fn one_surface(
         intrinsic: matches!(deferred, Deferred::Generator),
         iso: None,
         between_ends: false,
+        off: None,
     })
 }
 
@@ -1273,7 +1288,7 @@ fn unit_direction(
 
 /// **A deferred carrier built through its edge's built ends**: the
 /// segment between them, or the surface's generator through one of them
-/// that the printed carrier's middle lies on at the file's band (exactly
+/// that the printed carrier lies on over its whole trim (exactly
 /// one: a torus has two through a point, a sphere a meridian and a
 /// parallel). Where no built end names a generator (both stand on the
 /// axis), the generator through the printed middle's own foot on the
@@ -1297,7 +1312,7 @@ fn deferred_carrier(
         // The plane's curve between two points is the segment; the printed
         // carrier only has to lie on it.
         let segment = Curve3::line(p_start, unit_direction(id, dir)?);
-        if !lies_on(spec, &segment, file) {
+        if lies_on(spec, &segment, file).is_none() {
             return Err(unbuilt(
                 file,
                 id,
@@ -1318,7 +1333,7 @@ fn deferred_carrier(
         .map(|p| {
             generators_through(surface, p)
                 .into_iter()
-                .filter(|g| lies_on(spec, g, file))
+                .filter(|g| lies_on(spec, g, file).is_some())
                 .collect::<Vec<_>>()
         })
         .find(|held| !held.is_empty())
@@ -1545,7 +1560,10 @@ fn param_at(c: &Curve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f6
 /// root's seed), so an iterate the band does not place on the point is
 /// no foot.
 fn spline_param(n: &geom::NurbsCurve3<f64>, p: Point3<f64>, band: geom_core::Band) -> Option<f64> {
-    geom_brep::stopped_foot::foot_on(n.project(p), band, Reading::SplineFoot)
+    let near = geom::NearestOn::whole(&Curve3::Nurbs(std::sync::Arc::new(n.clone())))
+        .nearest(included(p), None, band.zero() / 64.0, usize::MAX)
+        .t;
+    geom_brep::stopped_foot::foot_on(n.project_from_seed(p, near), band, Reading::SplineFoot)
         .ok()
         .map(|f| f.iterate().t)
 }
@@ -1577,61 +1595,73 @@ fn span_on(
     })
 }
 
-/// `p`'s distance from `c`, at its foot.
-fn gap_to(c: &Curve3<f64>, p: Point3<f64>) -> f64 {
-    match c {
-        Curve3::Nurbs(n) => spline_gap(n, p).unwrap_or(f64::INFINITY),
-        _ => c
-            .param_near(p, 0.0)
-            .map_or(f64::INFINITY, |t| c.eval(t).distance(p)),
+/// `p`'s distance from the whole of `c`, from both sides
+/// ([`geom::NearestOn`]), read for the file's band.
+fn distance_to(c: &Curve3<f64>, p: Point3<f64>, file: FileBand) -> geom::NearestFound {
+    let within = file.band().zero() / 64.0;
+    geom::NearestOn::whole(c).nearest(included(p), None, within, usize::MAX)
+}
+
+/// `p`, exact, at the certified scalar.
+fn included(p: Point3<f64>) -> Point3<geom_core::Interval> {
+    geom_core::scalar_map::Included::included(&p)
+}
+
+/// The printed carrier's certified distance from `built` over its whole
+/// trim, where that lies within the file's band ([`printed_on`]).
+fn lies_on(spec: &EdgeSpec, built: &Curve3<f64>, file: FileBand) -> Option<f64> {
+    let off = printed_on(spec, built, file).sup;
+    (file.read(Reading::EdgeOnDescription, off) == Read::Zero).then_some(off)
+}
+
+/// **The built edge runs nowhere the printed one does not**: a spline
+/// carrier between the built ends is read back against the printed trim. The
+/// printed carrier lying on the built one says nothing of a stretch of the
+/// built one that it cuts across, as a bulb behind a neck narrower than the
+/// band. Refused as the file's where a built point is proved farther from
+/// the whole printed trim than the band's escalation: a printed end may
+/// stand off its built vertex by more than the band's zero, never by that.
+fn covered(
+    id: u64,
+    spec: &EdgeSpec,
+    built: crate::stand_off::Trim<'_>,
+    file: FileBand,
+) -> Result<(), StepImportError> {
+    if !matches!(built.0, Curve3::Nurbs(_)) {
+        return Ok(());
     }
-}
-
-/// **`p`'s distance from a spline carrier**: the projection run's best
-/// iterate's ([`geom::NurbsCurve3::project`]), whatever stopped it, a
-/// point of the carrier, so it bounds `p`'s distance from above. Every
-/// caller decides it at the file's band, where a Zero is sound on an
-/// upper bound and any other reading refuses, as a run with no iterate
-/// does.
-fn spline_gap(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<f64> {
-    n.project(p).best.map(|f| f.distance)
-}
-
-/// Whether the printed carrier lies on `built` over its whole trim, within
-/// the file's band ([`printed_on`]).
-fn lies_on(spec: &EdgeSpec, built: &Curve3<f64>, file: FileBand) -> bool {
-    file.read(
-        Reading::EdgeOnDescription,
-        printed_on(spec, built, file).sup,
-    ) == Read::Zero
+    let window = Some((spec.t0, spec.t1));
+    let past = file.band().escalate();
+    let back = crate::stand_off::stand_off(built, &spec.carrier, window, past);
+    if back.proved > past {
+        return file.agree_at(id, Reading::EdgeOnDescription, back.proved);
+    }
+    Ok(())
 }
 
 /// **D7 step 2's verification**: the printed carrier lies on the built one
-/// within the file's band over its whole trim ([`printed_on`]), else the
-/// file's statements are no description there. A distance the certificate
-/// does not settle is no evidence against the file, unless a point of the
-/// printed carrier shows one: it refuses not-yet-supported.
+/// within the file's band over its whole trim ([`printed_on`]), and the
+/// distance certified is answered. A printed point proved past the band
+/// refuses as the file's: its statements are no description there. A
+/// distance neither proves refuses not-yet-supported.
 fn on_description(
     id: u64,
     spec: &EdgeSpec,
     built: &Curve3<f64>,
     file: FileBand,
-) -> Result<(), StepImportError> {
+) -> Result<f64, StepImportError> {
     let off = printed_on(spec, built, file);
-    let zero = |gap| file.read(Reading::EdgeOnDescription, gap) == Read::Zero;
-    if off.settled || zero(off.sup) {
-        return file.agree_at(id, Reading::EdgeOnDescription, off.sup);
+    if file.read(Reading::EdgeOnDescription, off.sup) == Read::Zero {
+        return Ok(off.sup);
     }
-    if off.seen.is_finite() {
-        file.agree_at(id, Reading::EdgeOnDescription, off.seen)?;
-    }
+    file.agree_at(id, Reading::EdgeOnDescription, off.proved)?;
     Err(unbuilt(
         file,
         id,
         format!(
-            "an edge whose printed curve's distance from the curve built for it is not settled: \
-             {:e} m is seen, and only {:e} m certified",
-            off.seen, off.sup
+            "an edge whose printed curve is not settled to lie on the curve built for it: it is \
+             certified within {:e} m of it and proved at least {:e} m off",
+            off.sup, off.proved
         ),
         "the certified distance between two curves (`step_import`'s `stand_off`)",
     ))
@@ -1701,14 +1731,14 @@ fn iso_of_wall(
                     continue;
                 }
                 match column_match(spec, &iso, (p_start, p_end), file) {
-                    Some(ColumnMatch::Column) => {
+                    Some(ColumnMatch::Column(off)) => {
                         if let Some((carrier, running)) = column_carrier(iso, spec, file) {
                             let map = IsoMap { running, ..own };
-                            return Ok(Some(chosen(
-                                wall,
-                                Curve3::Nurbs(std::sync::Arc::new(carrier)),
-                                map,
-                            )));
+                            let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+                            return Ok(Some(Chosen {
+                                off,
+                                ..chosen(wall, carrier, map)
+                            }));
                         }
                     }
                     Some(ColumnMatch::Line {
@@ -1830,7 +1860,7 @@ fn cap_row(
                 {
                     let (dir, len) = chord.direction_and_length();
                     let line = Curve3::line(origin, unit_direction(id, dir)?);
-                    if !lies_on(spec, &line, file) {
+                    if lies_on(spec, &line, file).is_none() {
                         continue;
                     }
                     let (r0, r1) = running_domain;
@@ -1842,9 +1872,10 @@ fn cap_row(
                     };
                     return Ok(Some(chosen(wall, line, map)));
                 }
-                if !lies_on(spec, &Curve3::Nurbs(std::sync::Arc::new(iso.clone())), file) {
+                let whole = Curve3::Nurbs(std::sync::Arc::new(iso.clone()));
+                let Some(off) = lies_on(spec, &whole, file) else {
                     continue;
-                }
+                };
                 let Some((carrier, running)) = column_carrier(iso, spec, file) else {
                     continue;
                 };
@@ -1853,11 +1884,8 @@ fn cap_row(
                     column,
                     running,
                 };
-                return Ok(Some(chosen(
-                    wall,
-                    Curve3::Nurbs(std::sync::Arc::new(carrier)),
-                    map,
-                )));
+                let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+                return Ok(Some(chosen(wall, carrier, map).standing(off)));
             }
         }
     }
@@ -1897,8 +1925,9 @@ fn column_carrier(
 
 /// How the edge on a wall's column is carried ([`column_match`]).
 enum ColumnMatch {
-    /// The column itself ([`column_carrier`]).
-    Column,
+    /// The column itself ([`column_carrier`]), with the printed carrier's
+    /// certified distance from it where that was read.
+    Column(Option<f64>),
     /// The line from `origin` along `chord`, its chart image affine in
     /// the line's parameter (`forward` where the edge starts at the
     /// column's start).
@@ -1941,7 +1970,7 @@ fn column_match(
     if let Curve3::Nurbs(n) = &spec.carrier
         && crate::on_built::bitwise_twin(n, iso)
     {
-        return Some(ColumnMatch::Column);
+        return Some(ColumnMatch::Column(Some(0.0)));
     }
     let on_column = || lies_on(spec, &Curve3::Nurbs(std::sync::Arc::new(iso.clone())), file);
     match line_on_column(iso, ends, file) {
@@ -1951,22 +1980,23 @@ fn column_match(
             forward,
         }) => {
             let line = Curve3::line(origin, geom_core::UnitVec3::chord(chord).0);
-            lies_on(spec, &line, file).then_some(ColumnMatch::Line {
+            lies_on(spec, &line, file).map(|_| ColumnMatch::Line {
                 origin,
                 chord,
                 forward,
             })
         }
-        Some(LineOnColumn::Locus) => on_column().then_some(ColumnMatch::Column),
-        None if open_between(iso, ends, file) => on_column().then_some(ColumnMatch::Column),
+        Some(LineOnColumn::Locus) => on_column().map(|off| ColumnMatch::Column(Some(off))),
+        None if open_between(iso, ends, file) => {
+            on_column().map(|off| ColumnMatch::Column(Some(off)))
+        }
         None => match &spec.carrier {
-            Curve3::Circle(circle) => {
-                circle_column_match(iso, circle, ends, None, file).then_some(ColumnMatch::Column)
-            }
+            Curve3::Circle(circle) => circle_column_match(iso, circle, ends, None, file)
+                .then_some(ColumnMatch::Column(None)),
             Curve3::Nurbs(printed) => {
                 let witness = column_circle(iso, ends, file)?;
                 circle_column_match(iso, &witness, ends, Some((printed, spec)), file)
-                    .then_some(ColumnMatch::Column)
+                    .then_some(ColumnMatch::Column(None))
             }
             _ => None,
         },
@@ -2768,27 +2798,23 @@ fn settled_foot(
     settled(printed, foot).ok().flatten()
 }
 
-/// A section the band does not certify straight, rebuilt between its
-/// built ends (`between_ends`): the segment between them, where at the
+/// A section the band does not certify straight, with the printed
+/// carrier's distance from it, rebuilt between its built ends: the segment between them, where at the
 /// file's band the whole segment lies on the section and the printed
 /// carrier on the segment's line, each certified ([`printed_on`]). Every
 /// other carrier as built.
 fn rebuilt_in_surface(
-    between_ends: bool,
-    carrier: Curve3<f64>,
+    section: (Curve3<f64>, Option<f64>),
     (p_start, p_end): (Point3<f64>, Point3<f64>),
     spec: &EdgeSpec,
     file: FileBand,
-) -> Curve3<f64> {
-    if !between_ends {
-        return carrier;
-    }
+) -> (Curve3<f64>, Option<f64>) {
     let Ok((dir, len)) = (p_end - p_start).checked_direction() else {
-        return carrier;
+        return section;
     };
     // A direction not unit to rounding makes no segment.
     let Some(dir) = geom_core::UnitVec3::stated(dir) else {
-        return carrier;
+        return section;
     };
     let line = Curve3::line(p_start, dir);
     let segment = EdgeSpec {
@@ -2797,10 +2823,9 @@ fn rebuilt_in_surface(
         t1: len,
         ..*spec
     };
-    if lies_on(spec, &line, file) && lies_on(&segment, &carrier, file) {
-        line
-    } else {
-        carrier
+    match lies_on(spec, &line, file) {
+        Some(off) if lies_on(&segment, &section.0, file).is_some() => (line, Some(off)),
+        _ => section,
     }
 }
 
@@ -2837,8 +2862,9 @@ fn params(
         return Err(unbuilt(
             file,
             id,
-            "a built spline carrier whose end reads at or before its start (an edge across \
-             a marched loop's start)"
+            "a built spline carrier on which the edge's end reads at or before its start: the \
+             edge crosses a closed carrier's start, or its printed curve runs back along the \
+             carrier at its middle, where its sense is read"
                 .to_owned(),
             MARCHED_LANE,
         ));
@@ -3914,7 +3940,9 @@ mod tests {
             "a cylinder has one generator through a point"
         );
         assert!(
-            gap_to(&rulings[0], p) < 1e-15,
+            rulings[0]
+                .param_near(p, 0.0)
+                .is_some_and(|t| rulings[0].eval(t).distance(p) < 1e-15),
             "the ruling passes through the point"
         );
         let torus = Surface::Torus {
@@ -3931,7 +3959,8 @@ mod tests {
         assert_eq!(isos.len(), 2, "a torus has two generators through a point");
         for iso in &isos {
             assert!(
-                gap_to(iso, q) < 1e-14,
+                iso.param_near(q, 0.0)
+                    .is_some_and(|t| iso.eval(t).distance(q) < 1e-14),
                 "each passes through the point: {iso:?}"
             );
             for t in [0.3, 1.9, 4.4] {
@@ -3997,14 +4026,14 @@ mod tests {
         assert!(
             matches!(
                 column_match(&circle, &column, ends, file),
-                Some(ColumnMatch::Column)
+                Some(ColumnMatch::Column(_))
             ),
             "the printed circle matches"
         );
         assert!(
             matches!(
                 column_match(&spline, &column, ends, file),
-                Some(ColumnMatch::Column)
+                Some(ColumnMatch::Column(_))
             ),
             "the re-knotted spline of the same locus matches"
         );
@@ -4033,7 +4062,7 @@ mod tests {
         assert!(
             matches!(
                 column_match(&first, &column, ends, file),
-                Some(ColumnMatch::Column)
+                Some(ColumnMatch::Column(_))
             ),
             "a spline trimmed inside its domain matches the column it covers"
         );
@@ -4066,7 +4095,6 @@ mod tests {
     #[test]
     fn a_line_on_a_bowed_columns_segment_reads_the_bow() {
         use geom_core::spline::KnotVector;
-        let file = FileBand::test(1e-9);
         let bow = 1e-3;
         let column = geom::NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
@@ -4088,16 +4116,18 @@ mod tests {
             reversed: false,
             curve: None,
         };
-        let gap = printed_on(
-            &line,
-            &Curve3::Nurbs(std::sync::Arc::new(column.clone())),
-            file,
-        )
-        .sup;
-        let true_sup = bow / 2.0;
+        let column = Curve3::Nurbs(std::sync::Arc::new(column));
+        let at = |eps: f64| printed_on(&line, &column, FileBand::test(eps));
+        let truth = bow / 2.0;
+        let inside = at(1e-3);
         assert!(
-            gap >= true_sup && gap <= true_sup * 1.05,
-            "the bow, bounded: {gap:e} for {true_sup:e}"
+            inside.sup >= truth && inside.sup <= truth + 1e-3 / 8.0,
+            "the bow, bounded: {inside:?} for {truth:e}"
+        );
+        let past = at(1e-9);
+        assert!(
+            past.proved > 1e-9 && past.proved <= truth && past.sup >= truth,
+            "the bow, proved: {past:?} for {truth:e}"
         );
     }
 

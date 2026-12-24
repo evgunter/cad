@@ -389,8 +389,8 @@ fn tangency_gap(heights: [f64; 2], radius: f64) -> f64 {
 }
 
 /// **A relation's gap, in metres**, read where the faces are (`reach`):
-/// a tangency's offset from the radius at the ends of the faces' extent
-/// along the axis; an axis's tilt off a plane's normal levered at the
+/// a tangency's greatest offset from the radius over the faces' extent
+/// along the axis ([`tangency_gap`]); an axis's tilt off a plane's normal levered at the
 /// faces' reach from where the axis meets the plane; two axes'
 /// separation at the ends of the faces' extent along one of them. The
 /// pair is in the relation's order. Infinite for a pair the relation does

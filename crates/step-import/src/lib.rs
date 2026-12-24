@@ -56,10 +56,10 @@
 //!    pole or an apex), else, where the description leaves it free along
 //!    one built carrier, at the foot of its printed point on that
 //!    carrier, each interval by the carrier's own inverse; each printed
-//!    carrier is read on its built one over its trim, certified by locus
-//!    where [`on_built`] has an arm for the pair and at its ends and
-//!    middle where it has none. No curve or point the file printed is a cache. Surfaces attach (one
-//!    kernel surface key per surface record: the faces citing one entity
+//!    carrier is certified on its built one over its whole trim, for every
+//!    pair of kinds ([`on_built`]), and a built spline on the printed trim
+//!    it stands for. No curve or point the file printed is a cache.
+//!    Surfaces attach (one kernel surface key per surface record: the faces citing one entity
 //!    share it), `same_sense` lands as [`topo::Face::sense`] honored, not
 //!    healed, and the one built description is **certified** by the
 //!    kernel's own gates at ε; a smooth join the must-carry rule answers
