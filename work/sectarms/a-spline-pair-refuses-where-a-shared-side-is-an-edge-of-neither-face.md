@@ -27,6 +27,10 @@ cut into three.
 It is P1 and not P0 because no union reaches it yet: the pieces' cut walls
 have first to be decided one carrier.
 
+A square loft slid along its side on another refuses for another reason, and
+has a row of its own
+(`work/sectarms/a-straight-edge-along-part-of-a-loft-walls-side-is-not-handed-to-the-guard.md`).
+
 ## Fix
 
 Ask over the two faces' own part of each chart, which is what the guard's

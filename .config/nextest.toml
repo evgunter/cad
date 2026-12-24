@@ -2828,13 +2828,17 @@ failure-output = "immediate-final"
 #   0.29 s  editor-core::all emit_union_borders::a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls
 # Two walls that share a side or a corner of their charts, read clear of
 # anything else, or refused after every width of cover (this box, opt 1):
-#   5.0 s  geom-brep ssi::apart::rows::a_loop_beside_the_side_is_never_cleared
+#   5.0 s  geom-brep ssi::apart::rows::a_loop_beside_the_side_is_never_cleared (over 100 s at ε 1e-6)
+#   2.4 s  geom-brep ssi::apart::rows::a_side_at_the_high_end_reads_as_one_at_the_low_end
 #   7.9 s  geom-brep ssi::apart::rows::a_loop_in_the_gap_of_the_two_sides_clears_to_eps_alone
 #   8.0 s  geom-brep ssi::apart::rows::walls_folded_back_along_the_side_refuse
 #   2.5 s  geom-brep ssi::apart::rows::a_smooth_side_reads_however_it_is_stated
 #   1.8 s  geom-brep ssi::apart::rows::a_side_two_walls_share_is_all_they_share
+#   0.6 s  geom-brep ssi::apart::rows::a_loop_partly_beside_the_side_is_never_cleared
+#   0.4 s  geom-brep ssi::apart::rows::walls_that_swing_through_one_another_are_tangent_at_the_side
 #   0.28 s  geom-brep ssi::apart::rows::a_shared_side_answers_for_no_loop_beside_it
 #   15 s  sweep::all walls_that_share_a_side::a_round_loft_stacked_on_another_unites
+#   70 s  sweep::all walls_that_share_a_side::a_round_loft_stacked_turned_on_another_unites
 #   9 s  sweep::all walls_that_share_a_side::a_round_loft_turning_square_shares_its_seams_alone
 #   9 s  sweep::all walls_that_share_a_side::a_round_barrel_cut_across_shares_its_seams_alone
 #   6 s  sweep::all walls_that_share_a_side::a_round_barrel_cut_along_shares_its_seams_alone
@@ -2889,8 +2893,8 @@ failure-output = "immediate-final"
 #   6.5 s    sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings
 default-filter = """
 not (
-  (binary_id(geom-brep) & (test(=ssi::apart::rows::a_loop_beside_the_side_is_never_cleared) | test(=ssi::apart::rows::a_loop_in_the_gap_of_the_two_sides_clears_to_eps_alone) | test(=ssi::apart::rows::walls_folded_back_along_the_side_refuse) | test(=ssi::apart::rows::a_smooth_side_reads_however_it_is_stated) | test(=ssi::apart::rows::a_side_two_walls_share_is_all_they_share) | test(=ssi::apart::rows::a_shared_side_answers_for_no_loop_beside_it))) |
-  (binary_id(sweep::all) & (test(=walls_that_share_a_side::a_round_loft_stacked_on_another_unites) | test(=walls_that_share_a_side::a_round_loft_turning_square_shares_its_seams_alone) | test(=walls_that_share_a_side::a_round_barrel_cut_across_shares_its_seams_alone) | test(=walls_that_share_a_side::a_round_barrel_cut_along_shares_its_seams_alone) | test(=walls_that_share_a_side::a_twist_cut_across_shares_its_seams_alone) | test(=walls_that_share_a_side::a_barrel_cut_across_shares_its_seams_alone) | test(=walls_that_share_a_side::a_barrel_cut_along_shares_its_seams_alone))) |
+  (binary_id(geom-brep) & (test(=ssi::apart::rows::a_loop_beside_the_side_is_never_cleared) | test(=ssi::apart::rows::a_side_at_the_high_end_reads_as_one_at_the_low_end) | test(=ssi::apart::rows::a_loop_partly_beside_the_side_is_never_cleared) | test(=ssi::apart::rows::walls_that_swing_through_one_another_are_tangent_at_the_side) | test(=ssi::apart::rows::a_loop_in_the_gap_of_the_two_sides_clears_to_eps_alone) | test(=ssi::apart::rows::walls_folded_back_along_the_side_refuse) | test(=ssi::apart::rows::a_smooth_side_reads_however_it_is_stated) | test(=ssi::apart::rows::a_side_two_walls_share_is_all_they_share) | test(=ssi::apart::rows::a_shared_side_answers_for_no_loop_beside_it))) |
+  (binary_id(sweep::all) & (test(=walls_that_share_a_side::a_round_loft_stacked_on_another_unites) | test(=walls_that_share_a_side::a_round_loft_stacked_turned_on_another_unites) | test(=walls_that_share_a_side::a_round_loft_turning_square_shares_its_seams_alone) | test(=walls_that_share_a_side::a_round_barrel_cut_across_shares_its_seams_alone) | test(=walls_that_share_a_side::a_round_barrel_cut_along_shares_its_seams_alone) | test(=walls_that_share_a_side::a_twist_cut_across_shares_its_seams_alone) | test(=walls_that_share_a_side::a_barrel_cut_across_shares_its_seams_alone) | test(=walls_that_share_a_side::a_barrel_cut_along_shares_its_seams_alone))) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::faces::rows::the_hard_loops_that_finish_decline_and_their_twins_clear) | test(=pair_section::spline_implicit::faces::rows::the_hard_loops_that_run_long_decline) | test(=pair_section::spline_implicit::faces::rows::the_hard_loops_beside_the_edge_decline) | test(=pair_section::spline_implicit::faces::rows::a_loop_with_its_waist_at_the_end_declines) | test(=pair_section::spline_implicit::faces::rows::a_loop_on_the_edge_is_the_edges_to_answer_across_the_band) | test(=pair_section::spline_implicit::faces::rows::a_loop_at_a_pole_a_crown_or_an_apex_declines) | test(=pair_section::spline_implicit::faces::rows::a_torus_face_reaches_to_the_angles_that_hold_it))) |
   (binary_id(sweep::all) & (test(=the_two_faces_asked_first::a_wall_going_on_at_a_tangent_from_the_rim_is_the_rims_to_answer) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_torus_faces_turn_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_torus_faces_tube_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_spheres_face_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_cones_face_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_cylinders_face_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_planes_face_clears) | test(=the_two_faces_asked_first::a_loop_or_a_touch_on_the_rim_is_refused_by_the_rim) | test(=a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tubes_walls_stand_past_the_cylinders_face))) |
   (binary_id(topo) & test(=rest_rows::oracle::no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level)) |

@@ -1,15 +1,14 @@
 //! The reading's rows: two walls over the `x` axis, or about the origin,
 //! whose section is known in closed form.
 
-use std::sync::Arc;
-
-use geom::{Curve3, NurbsSurface, Surface};
+use geom::NurbsSurface;
+use geom_core::interval::certification::Certification as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point3, Tol, UnitVec3};
+use geom_core::{Band, Interval, Point3, Tol};
 
-use crate::ssi::pair::{PairReading, PairRegion, PairRow, Section};
+use crate::Pcurve;
+use crate::ssi::pair::{PairReading, PairRegion, PairRow, Section, line_row};
 use crate::ssi::{ChartCorner, ChartEnd, PairCorner, SsiDomain, SsiError};
-use crate::{Pcurve, PcurveCache};
 
 fn eps() -> f64 {
     Tol::witness().eps()
@@ -58,16 +57,26 @@ fn weighted(c: Height, (x0, l): (f64, f64), (y0, s): (f64, f64), w: [f64; 4]) ->
 /// `x`: the line `y = y`, `z = 0`, certified on each wall. `None` where a
 /// certificate refuses it.
 fn row(walls: [(&NurbsSurface<f64>, (f64, f64)); 2], span: (f64, f64), y: f64) -> Option<PairRow> {
-    let line = Curve3::Line(geom::Line {
-        origin: Point3::new(0.0, y, 0.0),
-        dir: UnitVec3::exact_x(),
+    row_at(walls, [0.0; 2], span, y)
+}
+
+/// [`row`] on each wall's own side: the first wall's at `v = held[0]`, the
+/// second's at `v = held[1]`.
+fn row_at(
+    walls: [(&NurbsSurface<f64>, (f64, f64)); 2],
+    held: [f64; 2],
+    span: (f64, f64),
+    y: f64,
+) -> Option<PairRow> {
+    let images = [0, 1].map(|i| {
+        let (wall, (x0, l)) = walls[i];
+        let at = |x: f64| (x - x0) / l;
+        (
+            wall,
+            Pcurve::iso_row(held[i], (at(span.0), at(span.1)), span),
+        )
     });
-    let [a, b] = walls.map(|(w, (x0, l))| {
-        let image = Pcurve::iso_row(0.0, ((span.0 - x0) / l, (span.1 - x0) / l), span);
-        let wall = Surface::Nurbs(Arc::new(w.clone()));
-        PcurveCache::certify(image, span.0, span.1, &line, &wall, band()).ok()
-    });
-    Some(PairRow::new((walls[0].0, &a?), (walls[1].0, &b?)).unwrap())
+    line_row(images, span, y, band())
 }
 
 fn section<'a>(
@@ -163,6 +172,128 @@ fn a_smooth_side_reads_however_it_is_stated() {
     }
 }
 
+/// **The side at either end of each chart**: a wall held at its high end is
+/// left by a falling coordinate. At a crease and at a smooth seam.
+#[test]
+fn a_side_at_the_high_end_reads_as_one_at_the_low_end() {
+    // The walls `z = slope·|y| + bend·y²` on one side of the `x` axis,
+    // `toward` it, with the side at `v = held`.
+    let half = |toward: f64, held: f64, slope: f64, bend: f64| {
+        if held == 0.0 {
+            let c = height(&[((0, 1), slope), ((0, 2), bend)]);
+            wall(c, FULL, (0.0, toward))
+        } else {
+            // |y| = 1 − v.
+            let c = height(&[
+                ((0, 0), slope + bend),
+                ((0, 1), -slope - 2.0 * bend),
+                ((0, 2), bend),
+            ]);
+            wall(c, FULL, (toward, -toward))
+        }
+    };
+    for (seam, slope) in [("crease", 0.6), ("smooth", 0.0)] {
+        for held in [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]] {
+            let a = half(-1.0, held[0], 0.0, 0.1);
+            let b = half(1.0, held[1], slope, -0.3);
+            let shared = row_at([(&a, FULL), (&b, FULL)], held, FULL, 0.0).unwrap();
+            let got = read((&a, &b), (vec![shared], Vec::new()));
+            assert!(alone(&got, 1), "{seam} {held:?}: {got:?}");
+        }
+    }
+}
+
+/// **The reach holds every solution whose Jacobian is in the box's
+/// enclosure**, where the row's direction turns over the box, so that the
+/// direction that parts the walls is not square to it, and where the inward
+/// columns lean along the row, so that a step across it is a step along it.
+/// Each solution is solved for: `d₁c₁ + d₂c₂ + τT = g·e`, `e` a unit
+/// vector, for `T` at either end of its turn.
+#[test]
+fn the_reach_holds_the_solutions_of_a_row_that_turns() {
+    let mut nearest = 0.0_f64;
+    for turn in [0.0, 0.1, 0.3] {
+        for opening in [0.2, 0.8, 1.4] {
+            for leans in [[0.0, 0.0], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]] {
+                let what = format!("turn {turn}, opening {opening}, leans {leans:?}");
+                let farthest = farthest_in_reach(turn, opening, leans);
+                // The walls all but fold there, and the lean takes the rest.
+                let parted = turn < 0.3 || opening < 1.4 || leans == [0.0, 0.0];
+                assert_eq!(farthest.is_some(), parted, "{what}");
+                let Some(farthest) = farthest else { continue };
+                assert!(farthest <= 1.0 + 1e-12, "{what}: {farthest} of the reach");
+                nearest = nearest.max(farthest);
+            }
+        }
+    }
+    assert!(nearest > 0.9, "the bound is met to {nearest}");
+}
+
+/// How far the farthest solution stands as a share of the reach
+/// ([`the_reach_holds_the_solutions_of_a_row_that_turns`]): the row's
+/// direction within `turn` of the `x` axis, the inward columns `opening`
+/// off the `z` axis to either side, each with `lean` along `x`. `None`
+/// where there is no reach.
+fn farthest_in_reach(turn: f64, opening: f64, leans: [f64; 2]) -> Option<f64> {
+    use super::{cross, dot};
+    let gap = 1e-9;
+    let (s, c) = opening.sin_cos();
+    let [c1, c2] = [(leans[0], s), (leans[1], -s)].map(|(lean, s)| {
+        let rest = (1.0 - lean * lean).sqrt();
+        [lean, s * rest, c * rest]
+    });
+    let ends = [-turn, turn].map(|t: f64| [t.cos(), 0.0, t.sin()]);
+    let j: [[Interval; 4]; 3] = core::array::from_fn(|r| {
+        let [p, q] = [ends[0][r], ends[1][r]];
+        // `cos` peaks between the two ends.
+        let top = if r == 0 { 1.0 } else { p.max(q) };
+        [
+            Interval::point(if r == 0 { 1.0 } else { 0.0 }),
+            Interval::point(c1[r]),
+            Interval::from_bounds(p.min(q), top),
+            Interval::point(c2[r]),
+        ]
+    });
+    let reach = super::row_reach(j, [(1, true), (3, true)], 2, gap)?;
+    let mut farthest = 0.0_f64;
+    for t in ends {
+        let det = dot(c1, cross(c2, t));
+        for (i, k) in (0..=24).flat_map(|i| (0..48).map(move |k| (i, k))) {
+            let (sa, ca) = (f64::from(i) * std::f64::consts::PI / 24.0).sin_cos();
+            let (sb, cb) = (f64::from(k) * std::f64::consts::PI / 24.0).sin_cos();
+            let e = [gap * sa * cb, gap * sa * sb, gap * ca];
+            let d1 = dot(e, cross(c2, t)) / det;
+            let d2 = dot(c1, cross(e, t)) / det;
+            if d1 >= 0.0 && d2 >= 0.0 {
+                farthest = farthest.max((d1 + d2) / reach);
+            }
+        }
+    }
+    Some(farthest)
+}
+
+/// **The cover of a side reaches the row's end**, where the row's span is
+/// one whose length, added to its start, rounds short of its end.
+#[test]
+fn a_sides_cover_reaches_the_rows_end() {
+    let a = wall(height(&[((0, 2), 0.1)]), FULL, (0.0, -1.0));
+    let b = wall(height(&[((0, 2), -0.3)]), FULL, (0.0, 1.0));
+    let end = 0.798_854_676_142_682_6;
+    let starts: Vec<f64> = (1..400)
+        .map(|i| f64::from(i) / 1000.0)
+        .filter(|t0| t0 + (end - t0) < end)
+        .take(3)
+        .collect();
+    assert_eq!(starts.len(), 3, "spans that round short");
+    for t0 in starts {
+        let shared = row([(&a, FULL), (&b, FULL)], (t0, end), 0.0).unwrap();
+        let section = section((&a, &b), (vec![shared], Vec::new())).unwrap();
+        let cells = section.row_cells().unwrap();
+        let reach = cells.iter().flatten().map(|c| c.0[0].1);
+        assert!(reach.fold(0.0, f64::max) >= end, "from {t0}");
+    }
+}
+
 /// **A side handed in for part of what the walls share leaves the rest
 /// unread**, and the pair refuses.
 #[test]
@@ -255,16 +386,11 @@ fn a_loop_beside_the_side_is_never_cleared() {
 /// however deep the loop is, so the rest of the reading meets it.
 #[test]
 fn a_shared_side_answers_for_no_loop_beside_it() {
-    let mut covered = 0;
     for depth in [1e3 * eps(), 1e-3, 0.03, 0.12] {
         let [a, b] = with_a_loop(depth);
         let shared = row([(&a, FULL), (&b, FULL)], FULL, 0.0).unwrap();
         let read = section((&a, &b), (vec![shared], Vec::new())).unwrap();
-        // A cover that refuses answers for nothing.
-        let Ok(cells) = read.row_cells() else {
-            continue;
-        };
-        covered += 1;
+        let cells = read.row_cells().expect("each depth is covered");
         for k in 0..64 {
             let (sin, cos) = (f64::from(k) * std::f64::consts::TAU / 64.0).sin_cos();
             let (x, y) = (0.5 + LOOP_HALF * cos, depth * (2.0 + sin) / 3.0);
@@ -276,7 +402,61 @@ fn a_shared_side_answers_for_no_loop_beside_it() {
             assert!(!held, "depth {depth:e}: the cover holds {at:?}");
         }
     }
-    assert!(covered > 0, "some depth is covered");
+}
+
+/// **A loop that the cover holds a part of is never cleared**: the second
+/// wall meets the first, a plane, in a loop whose near side runs a few ε
+/// from the shared side, in the cover, and whose far side is a tenth of
+/// the wall away.
+#[test]
+fn a_loop_partly_beside_the_side_is_never_cleared() {
+    // z = k(y² − D(x)·y + δ), D(x) = 0.1·(1 − ((2x − 1)/0.8)²): the near
+    // side stands at y ≈ δ/D(x), the far one at y ≈ D(x), and they close
+    // where D(x)² = 4δ.
+    let (k, far, a2, off) = (0.5, 0.1, 0.64, eps());
+    let c = height(&[
+        ((0, 0), k * off),
+        ((0, 1), -k * far * (1.0 - 1.0 / a2)),
+        ((1, 1), -4.0 * k * far / a2),
+        ((2, 1), 4.0 * k * far / a2),
+        ((0, 2), k),
+    ]);
+    let (a, b) = (wall([[0.0; 4]; 3], FULL, FULL), wall(c, FULL, FULL));
+    let part = (0.35, 0.65);
+    let shared = |span| row([(&a, FULL), (&b, FULL)], span, 0.0).unwrap();
+    let cells = section((&a, &b), (vec![shared(part)], Vec::new()))
+        .unwrap()
+        .row_cells()
+        .expect("the walls cross along this part");
+    let root = (far * far - 4.0 * off).sqrt();
+    let held = |y: f64| {
+        let at = [0.5, y, 0.5, y];
+        cells
+            .iter()
+            .flatten()
+            .any(|c| (0..4).all(|i| c.0[i].0 <= at[i] && at[i] <= c.0[i].1))
+    };
+    assert!(
+        held(2.0 * off / (far + root)),
+        "the near side is in the cover"
+    );
+    assert!(!held(0.5 * (far + root)), "the far side is not");
+    for span in [part, FULL] {
+        let got = read((&a, &b), (vec![shared(span)], Vec::new()));
+        assert!(!alone(&got, 1), "{span:?}: {got:?}");
+    }
+}
+
+/// **Walls that swing through one another about the side refuse as
+/// tangent there**: both leave it toward `y > 0`, and the angle between
+/// them changes sign at the middle.
+#[test]
+fn walls_that_swing_through_one_another_are_tangent_at_the_side() {
+    let a = wall([[0.0; 4]; 3], FULL, FULL);
+    let b = wall(height(&[((0, 1), -0.35), ((1, 1), 0.7)]), FULL, FULL);
+    let shared = row([(&a, FULL), (&b, FULL)], FULL, 0.0).unwrap();
+    let got = read((&a, &b), (vec![shared], Vec::new()));
+    assert!(matches!(got, Err(SsiError::PairRowTangent)), "{got:?}");
 }
 
 /// **Walls folded back on one another are not apart**: both leave the side

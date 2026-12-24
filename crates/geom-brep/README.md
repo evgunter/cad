@@ -192,8 +192,12 @@ accounting of the whole domain shows that none was missed.
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this
   is so only for a shared row or corner that the caller names, and any
-  other refuses. A section that is tangent to a side refuses, and names
-  the side.
+  other refuses. What the section does beside a named row is proved, and
+  not assumed: the walls cross there at an angle, or they leave the row to
+  opposite sides of a plane, so that each solution is on it to ε. The
+  second holds where the walls run on smoothly into one another
+  (`src/ssi/apart.rs`). A section that is tangent to a side refuses, and
+  names the side.
 - **More samples go only where the certificate asked for them.** When
   limb 1 or 2 refuses, it names the spans it refused, and those are
   halved. If halving does not help, the certificate's refusal stands,
@@ -351,6 +355,9 @@ arcs meet.
   - A component that reaches the edge of a spline's rectangle is not
     inside the face, where each side that it reaches is an edge of the
     face.
+  - Two spline walls are read with what their faces share handed in from
+    the topology: each edge that runs along a side of both, or the stretch
+    of it that does, and each corner.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where

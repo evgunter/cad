@@ -45,8 +45,8 @@
 //! choice is sound: the bounds are read over the enclosure.
 
 use geom_core::Interval;
-use geom_core::interval::certification::Certification;
-use geom_core::interval::{certified_hi, certified_lo, middle_of};
+use geom_core::interval::certification::Certification as _;
+use geom_core::interval::{certified_hi, certified_lo, max_bound, middle_of, min_bound, norm_sup};
 
 /// `J`'s column `k`.
 fn column(j: &[[Interval; 4]; 3], k: usize) -> [Interval; 3] {
@@ -90,12 +90,7 @@ fn along(n: [f64; 3], c: [Interval; 3]) -> Interval {
 
 /// The greatest `|x|`; `NaN` where `x` is no enclosure.
 fn most(x: Interval) -> f64 {
-    let (lo, hi) = (certified_lo(x), certified_hi(x));
-    if lo.is_nan() || hi.is_nan() {
-        f64::NAN
-    } else {
-        lo.abs().max(hi.abs())
-    }
+    max_bound(certified_lo(x).abs(), certified_hi(x).abs())
 }
 
 /// **The unit direction whose least product with the unit vectors `cs` is
@@ -129,13 +124,7 @@ fn proposal(cs: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// the domain. `None` where a column has no length or no bound.
 fn metres(mut j: [[Interval; 4]; 3], inward: &[(usize, bool)]) -> Option<[[Interval; 4]; 3]> {
     for k in 0..4 {
-        let length = certified_hi(
-            column(&j, k)
-                .into_iter()
-                .map(|x| Interval::point(most(x)))
-                .fold(Interval::point(0.0), |sum, x| sum + x * x)
-                .sqrt(),
-        );
+        let length = norm_sup(&column(&j, k).map(|x| Interval::point(most(x))));
         if !(length > 0.0 && length.is_finite()) {
             return None;
         }
@@ -168,7 +157,7 @@ pub(super) fn corner_reach(j: [[Interval; 4]; 3], low: [bool; 4], gap: f64) -> O
     let q = cs
         .iter()
         .map(|&c| certified_lo(along(n, c)))
-        .fold(f64::INFINITY, |a, b| if b.is_nan() { b } else { a.min(b) });
+        .fold(f64::INFINITY, min_bound);
     reach(gap, 0.0, q)
 }
 
@@ -208,7 +197,7 @@ pub(super) fn row_reach(
                     - Interval::point(slope) * Interval::point(most(along(m, c))),
             )
         })
-        .fold(f64::INFINITY, |a, b| if b.is_nan() { b } else { a.min(b) });
+        .fold(f64::INFINITY, min_bound);
     reach(gap, slope, q)
 }
 

@@ -1031,7 +1031,15 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
     #[allow(clippy::cast_precision_loss)]
     let roots: Vec<(f64, f64, u32)> = (0..ROW_PIECES)
         .map(|k| {
-            let at = |k: usize| t0 + (t1 - t0) * (k as f64 / ROW_PIECES as f64);
+            // The last piece ends at `t1` itself, which the step's rounding
+            // can miss, so the pieces cover the row to its end.
+            let at = |k: usize| {
+                if k == ROW_PIECES {
+                    t1
+                } else {
+                    t0 + (t1 - t0) * (k as f64 / ROW_PIECES as f64)
+                }
+            };
             (at(k), at(k + 1), 0)
         })
         .collect();

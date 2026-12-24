@@ -5,7 +5,9 @@
 //! smooth seam, or one smooth at an end.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::Surface;
+use std::sync::Arc;
+
+use geom::{NurbsSurface, Surface};
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{brick, finished, stacked_at};
@@ -54,15 +56,9 @@ fn body(what: &str, r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f
     }
 }
 
-/// What the quadrature says of a cut wall whose rim's image, at a fine ε,
-/// holds more knot spans than it measures a face under
-/// (`work/sectarms/a-trimmed-faces-round-cost-does-not-count-its-images-own-knots.md`).
-const SPAN_LIMIT: &str = "more knot spans than the trimmed lane";
-
 /// The two parts `of` is cut into by the plane `y = 0.13` (`across`) or
-/// `z = 0.6`; `None` where the cut's own result is not measured
-/// ([`SPAN_LIMIT`]), at an ε below the default alone.
-fn halves(of: &AtRestBody<f64>, across: bool) -> Option<[AtRestBody<f64>; 2]> {
+/// `z = 0.6`.
+fn halves(of: &AtRestBody<f64>, across: bool) -> [AtRestBody<f64>; 2] {
     const FAR: (f64, f64) = (-5.0, 5.0);
     let half = if across {
         brick::<f64>(FAR, (0.13, 5.0), FAR, tol())
@@ -70,29 +66,17 @@ fn halves(of: &AtRestBody<f64>, across: bool) -> Option<[AtRestBody<f64>; 2]> {
         brick::<f64>(FAR, FAR, (0.6, 5.0), tol())
     };
     let half = finished("the half space", half, tol());
-    let parts = [
-        ("below", topo::subtract(of, &half, tol())),
-        ("above", topo::intersect(of, &half, tol())),
-    ];
-    let unmeasured = |r: &Result<_, BooleanError>| {
-        tol().eps() < geom_core::tolerance::DEFAULT_EPS
-            && matches!(r, Err(e) if format!("{e:?}").contains(SPAN_LIMIT))
-    };
-    if parts.iter().any(|(_, r)| unmeasured(r)) {
-        test_utils::vacuity::stood_down(
-            "the cut loft is not measured",
-            "that its two parts' neighbouring walls read clear",
-        );
-        return None;
-    }
-    Some(parts.map(|(what, r)| body(what, r)))
+    [
+        body("below", topo::subtract(of, &half, tol())),
+        body("above", topo::intersect(of, &half, tol())),
+    ]
 }
 
-/// `b`'s spline walls, each with its net spelled out.
-fn walls(b: &AtRestBody<f64>) -> Vec<(FaceKey, String)> {
+/// `b`'s spline walls.
+fn walls(b: &AtRestBody<f64>) -> Vec<(FaceKey, Arc<NurbsSurface<f64>>)> {
     b.faces()
         .filter_map(|(f, _)| match b.face_surface(f) {
-            Ok(Surface::Nurbs(net)) => Some((f, format!("{net:?}"))),
+            Ok(Surface::Nurbs(net)) => Some((f, Arc::clone(net))),
             _ => None,
         })
         .collect()
@@ -106,14 +90,16 @@ fn walls(b: &AtRestBody<f64>) -> Vec<(FaceKey, String)> {
 /// walls beside it reads clear, with the two parts of each cut wall taken
 /// as one carrier and glued, whichever half is asked first.
 fn parts_share_their_seams_alone(sections: [Square; 3], across: bool) {
-    let Some([x, y]) = halves(&loft(sections, [0.0, 0.5, 1.0]), across) else {
-        return;
-    };
+    let [x, y] = halves(&loft(sections, [0.0, 0.5, 1.0]), across);
     for (order, a, b) in [("ab", &x, &y), ("ba", &y, &x)] {
         let (wa, wb) = (walls(a), walls(b));
         let mut one = Vec::new();
         for (f, net) in &wa {
-            one.extend(wb.iter().filter(|w| w.1 == *net).map(|w| (*f, w.0)));
+            one.extend(
+                wb.iter()
+                    .filter(|w| w.1.same_values(net, |x, y| x == y))
+                    .map(|w| (*f, w.0)),
+            );
         }
         assert!(!one.is_empty(), "no wall is cut");
         let report = no_event_section_report_beside(a, b, &one, tol()).expect("it reads");
@@ -174,28 +160,50 @@ fn a_round_loft_turning_square_shares_its_seams_alone() {
     parts_share_their_seams_alone(sections, false);
 }
 
-/// **A round loft stacked on another unites with it**: walls that are no
-/// neighbours along the shared rim share a corner of their charts alone,
-/// and run on smoothly round the rim there. Ten faces, eight walls and two
-/// caps, of the two volumes' sum.
-#[test]
-fn a_round_loft_stacked_on_another_unites() {
-    let round = |halves: [f64; 3], zs| loft(halves.map(|h| square(h, 0.0, QUARTER)), zs);
-    let low = round([1.0, 1.3, 1.0], [0.0, 0.5, 1.0]);
-    let high = round([1.0, 1.2, 1.0], [1.0, 1.5, 2.0]);
+/// `low` and `high` stacked, united in both orders: ten faces, eight walls
+/// and two caps, of the two volumes' sum.
+fn stacked_unite(what: &str, low: &AtRestBody<f64>, high: &AtRestBody<f64>) {
     let read = |what, b: &AtRestBody<f64>| pinned_volume(what, b, tol());
-    let (l, h) = (read("low", &low), read("high", &high));
-    for (what, a, b) in [("low ∪ high", &low, &high), ("high ∪ low", &high, &low)] {
+    let (l, h) = (read("low", low), read("high", high));
+    for (order, a, b) in [("low ∪ high", low, high), ("high ∪ low", high, low)] {
         let whole = body(what, topo::union(a, b, tol()));
-        assert_eq!(whole.faces().count(), 10, "{what}");
+        assert_eq!(whole.faces().count(), 10, "{what}, {order}");
         let v = read(what, &whole);
         let pad = v.volume_pad + l.volume_pad + h.volume_pad + 1e-12;
         assert!(
             (v.volume - l.volume - h.volume).abs() <= pad,
-            "{what}: {} against {} + {} within {pad:e}",
+            "{what}, {order}: {} against {} + {} within {pad:e}",
             v.volume,
             l.volume,
             h.volume
         );
+    }
+}
+
+/// A round loft of these half-widths, turned by `turn` as a whole.
+fn round(halves: [f64; 3], turn: f64, zs: [f64; 3]) -> AtRestBody<f64> {
+    loft(halves.map(|h| square(h, turn, QUARTER)), zs)
+}
+
+/// **A round loft stacked on another unites with it**: walls that are no
+/// neighbours along the shared rim share a corner of their charts alone,
+/// and run on smoothly round the rim there.
+#[test]
+fn a_round_loft_stacked_on_another_unites() {
+    let low = round([1.0, 1.3, 1.0], 0.0, [0.0, 0.5, 1.0]);
+    let high = round([1.0, 1.2, 1.0], 0.0, [1.0, 1.5, 2.0]);
+    stacked_unite("stacked", &low, &high);
+}
+
+/// **One turned on the other unites too**: each rim arc of one runs past a
+/// vertex of the other, so what two walls share is a stretch of an edge of
+/// each, and neither's edge. Turned by half an arc, and by a part
+/// of one either way.
+#[test]
+fn a_round_loft_stacked_turned_on_another_unites() {
+    let low = round([1.0, 1.3, 1.0], 0.0, [0.0, 0.5, 1.0]);
+    for turn in [std::f64::consts::FRAC_PI_4, 0.3, -0.3] {
+        let high = round([1.0, 1.2, 1.0], turn, [1.0, 1.5, 2.0]);
+        stacked_unite(&format!("turned {turn}"), &low, &high);
     }
 }

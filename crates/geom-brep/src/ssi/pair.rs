@@ -43,14 +43,13 @@
 //!   - *the walls cross*: the crossing reading is zero-free across the
 //!     first chart's coordinate along the row, so each slice of the box at
 //!     that coordinate holds at most one solution;
-//!   - *the walls are apart*: they leave the row to opposite sides of a
-//!     plane, so every solution in the box is on the row to ε
-//!     ([`super::apart`]). It holds where the walls run on smoothly into
-//!     one another, which the first does not.
+//!   - *the walls are apart*, so every solution in the box is on the row
+//!     to ε ([`super::apart`]).
 //!
-//!   A closed loop in the cover passes twice through each slice it
+//!   A closed loop wholly in the cover passes twice through each slice it
 //!   reaches, so it lies in boxes read apart alone, and is on the row to
-//!   ε. The boxes are contact cells in the accounting,
+//!   ε. One partly in it runs on outside, where the walk or the
+//!   accounting meets it. The boxes are contact cells in the accounting,
 //!   and the pass walks no piece they hold. Where one wall's side stops
 //!   along the other's, a cell past the row's end is read as a shared
 //!   corner is, by the walls being apart.
@@ -610,6 +609,8 @@ impl<'a> PairLane<'a> {
             along[along_a] = chord[along_a];
             (state, along)
         };
+        // Both flags swapped read alike: that turns both inward columns
+        // round, and `row_reach` takes the direction between them either way.
         let low = |i: usize| row.sides[i].end == ChartEnd::Low;
         let apart = |jacobian| {
             let held = [(held_a, low(0)), (held_b, low(1))];
@@ -939,6 +940,30 @@ impl Section<'_> {
             regions: pass.regions,
         })
     }
+}
+
+/// The shared row of two test walls: the line `y = y`, `z = 0` over
+/// `x ∈ span`, stated on `x`, with each wall's image of it, certified.
+/// `None` where a certificate refuses it.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub(super) fn line_row(
+    walls: [(&NurbsSurface<f64>, crate::Pcurve<f64>); 2],
+    span: (f64, f64),
+    y: f64,
+    band: Band,
+) -> Option<PairRow> {
+    let line = geom::Curve3::Line(geom::Line {
+        origin: Point3::new(0.0, y, 0.0),
+        dir: geom_core::UnitVec3::exact_x(),
+    });
+    let [a, b] = walls.map(|(wall, image)| {
+        let on = geom::Surface::Nurbs(std::sync::Arc::new(wall.clone()));
+        let cache = crate::PcurveCache::certify(image, span.0, span.1, &line, &on, band);
+        cache.ok().map(|cache| (wall, cache))
+    });
+    let (a, b) = (a?, b?);
+    Some(PairRow::new((a.0, &a.1), (b.0, &b.1)).unwrap())
 }
 
 #[cfg(test)]
@@ -1398,26 +1423,8 @@ mod r2_line_rows {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3};
 
-    use super::{PairRow, Section};
+    use super::{Section, line_row};
     use crate::ssi::{BranchEnd, SsiDomain};
-
-    /// `a`'s and `b`'s images `ia`, `ib` of the segment `x ∈ [0, 1]` of the
-    /// `x` axis, certified, as a row.
-    fn axis_row(
-        (a, ia): (&NurbsSurface<f64>, crate::Pcurve<f64>),
-        (b, ib): (&NurbsSurface<f64>, crate::Pcurve<f64>),
-        band: Band,
-    ) -> PairRow {
-        let axis = geom::Curve3::Line(geom::Line {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::exact_x(),
-        });
-        let [ca, cb] = [(a, ia), (b, ib)].map(|(wall, image)| {
-            let wall = geom::Surface::Nurbs(std::sync::Arc::new(wall.clone()));
-            crate::PcurveCache::certify(image, 0.0, 1.0, &axis, &wall, band).unwrap()
-        });
-        PairRow::new((a, &ca), (b, &cb)).unwrap()
-    }
 
     /// `z = k·y·(y − δ)` over the unit square, a biquadratic (exact).
     fn wall(k: f64, delta: f64, (x0, x1): (f64, f64)) -> NurbsSurface<f64> {
@@ -1456,7 +1463,7 @@ mod r2_line_rows {
             rate: 0.5,
         };
         let band = Band::new(zero, 10.0 * zero).unwrap();
-        let row = axis_row((&a, image), (&b, image_b), band);
+        let row = line_row([(&a, image), (&b, image_b)], (0.0, 1.0), 0.0, band).unwrap();
         let domain = SsiDomain {
             center: Point3::new(0.5, 0.5, 0.0),
             half_extent: 40.0,
@@ -1508,7 +1515,7 @@ mod r2_line_rows {
             rate: 0.5,
         };
         let band = Band::new(zero, 10.0 * zero).unwrap();
-        let row = axis_row((&a, image), (&b, image_b), band);
+        let row = line_row([(&a, image), (&b, image_b)], (0.0, 1.0), 0.0, band).unwrap();
         let domain = SsiDomain {
             center: Point3::new(0.5, 0.5, 0.0),
             half_extent: 40.0,
@@ -1548,26 +1555,8 @@ mod r2_ellipse_rows {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3};
 
-    use super::{PairRow, Section};
+    use super::{Section, line_row};
     use crate::ssi::{BranchEnd, SsiDomain, SsiError};
-
-    /// `a`'s and `b`'s images `ia`, `ib` of the segment `x ∈ [0, 1]` of the
-    /// `x` axis, certified, as a row.
-    fn axis_row(
-        (a, ia): (&NurbsSurface<f64>, crate::Pcurve<f64>),
-        (b, ib): (&NurbsSurface<f64>, crate::Pcurve<f64>),
-        band: Band,
-    ) -> PairRow {
-        let axis = geom::Curve3::Line(geom::Line {
-            origin: Point3::new(0.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::exact_x(),
-        });
-        let [ca, cb] = [(a, ia), (b, ib)].map(|(wall, image)| {
-            let wall = geom::Surface::Nurbs(std::sync::Arc::new(wall.clone()));
-            crate::PcurveCache::certify(image, 0.0, 1.0, &axis, &wall, band).unwrap()
-        });
-        PairRow::new((a, &ca), (b, &cb)).unwrap()
-    }
 
     fn binom(n: usize, k: usize) -> f64 {
         (0..k).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64)
@@ -1628,7 +1617,7 @@ mod r2_ellipse_rows {
             rate: 1.0,
         };
         let band = Band::new(zero, 10.0 * zero).unwrap();
-        let row = axis_row((&a, image.clone()), (&b, image), band);
+        let row = line_row([(&a, image.clone()), (&b, image)], (0.0, 1.0), 0.0, band).unwrap();
         let domain = SsiDomain {
             center: Point3::new(0.5, 0.5, 0.0),
             half_extent: 40.0,

@@ -4,7 +4,7 @@ kind: issue
 title: A shared row whose two spline charts hold different nets along it is read as a crease only, so a touch there refuses
 status: open
 opened: 2026-12-17
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -20,3 +20,5 @@ Filed by the contact-reader lane (2026-12-17).
 - An interior section's arc rim at v-degree 1. Its images are `Pcurve::IsoArc` rows, and `net_cover` reads `IsoLine` images only. `a_degree_one_slab_is_the_skinned_wall_on_its_span` refused at its first arc rim when the rim was stated as a shared row.
 
 Once the reader reaches either kind, the gate in `describe_section_rim` and the strut loop in `assemble` can drop.
+
+**The boolean's guard reads such a row and the edge's certificate does not** (2026-12-24). The interior-loop guard's reading of two spline walls along a shared row (`row_cover` in `crates/geom-brep/src/ssi/four.rs`) takes a piece the crossing margin reads no sign of as read where the walls leave the row to opposite sides of a plane (`crates/geom-brep/src/ssi/apart.rs`), whatever nets hold it. `row_crossing` is that walk with no such reading (`|_| false`), so the one row is clear to the guard and unread to the certificate. The cost is a refusal and no wrong body: a union that passes the guard can then stop where the rim is described, on a smooth rim whose two walls hold different nets. The apart reading shows that the walls meet nowhere else beside the row. The certificate also needs the row's class, a touch along all of it, so it cannot take that reading as it stands.
