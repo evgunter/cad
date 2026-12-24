@@ -32300,8 +32300,8 @@ mod presentation_rows {
     fn convex_reads_a_corner_the_edges_leave_into() {
         let b = seam_strip(true);
         let clip = |side, i: usize| Clip::line(side, iv0(0.0), vec![i]);
-        assert!(convex(&b, &clip(Side::XHi, 0), &clip(Side::YLo, 3)));
-        assert!(!convex(&b, &clip(Side::XLo, 0), &clip(Side::YLo, 3)));
+        assert!(convex(&b, &clip(Side::XHi, 0), &clip(Side::YLo, 3), None));
+        assert!(!convex(&b, &clip(Side::XLo, 0), &clip(Side::YLo, 3), None));
     }
 
     /// **`zero_of`**: the sides on the shared cell. One shared line is a
