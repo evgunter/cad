@@ -187,11 +187,11 @@ fn refused(pose: &Pose, what: &str, params: (f64, f64), stop: &str) -> CrossRefu
 }
 
 /// The end's own reading against the surface, as the end pass reads it.
-const END_AT: &str = super::carrier_distance::EndRunRead::At.erased();
+const END_AT: geom_core::Predicate = super::carrier_distance::EndRunRead::At.erased();
 
 /// The run's question whether an end of it is off the surface, as the
 /// root's place reads it.
-const RUN_OFF: &str = super::carrier_distance::EndRunRead::Off.erased();
+const RUN_OFF: geom_core::Predicate = super::carrier_distance::EndRunRead::Off.erased();
 
 /// **A crossing just past the stop, the start in the gap: the stop's
 /// meeting is found and the arc refuses on the start.** The root's one
