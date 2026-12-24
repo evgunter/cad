@@ -37,3 +37,44 @@ and its region-door lane (`ee_crossing_lane`) read anything `meet`'s
 answer does not carry is the first thing to check.
 
 **Not measured:** whether the two readings disagree anywhere.
+
+## Measured, 2026-12-24: the two readings disagree
+
+Probe commit `797e9c8fd9` on `onecopy/census-line-pairs` (over main
+`8636efbd3`), taken out by the commit after it. Seeded random segments
+near the band at ε = 1e-6 and 1e-9, at `f64` and `Interval`, with an
+exact oracle for distance; and both readings logged at each caller of
+`ee_meeting` over the topo and sweep suites (ci profile).
+
+**No definite answer of either reading was false about distance.** They
+differ in which entity owns a meeting, in runs, and in what they leave
+undecided:
+
+| Chain | Table | Where | Right |
+| --- | --- | --- | --- |
+| crossing | none | a shallow crossing an end rests beside (493 draws at `f64`) | the table: C5 gives it to the end, and a vertex event was always there |
+| overlap | none | a short span along a long one that leaves it | **the chain**: `the-curve-pair-line-arm-gives-a-run-along-a-short-span-to-its-end` |
+| overlap | escalates | the long span leaves by 1–20 ε, or the overlap is 10–20 ε long | the chain: `the-curve-pair-line-arm-escalates-where-two-spans-share-only-an-end-or-nothing` |
+| none | escalates | a bend of 1–10 ε at a shared vertex; lines 10–12.8 ε apart | the chain: `the-curve-pair-line-arm-escalates-where-two-spans-share-only-an-end-or-nothing` |
+| none | escalates | an end of one edge in band of the other's line | neither: passes 1 and 2 escalate the body already |
+| escalates | none or crossing | an end's meeting with its span in band; long or far `f64` poses that the chain's charge leaves open | the table |
+| crossing | escalates | an end in band of the other edge; long or far `Interval` poses | neither |
+
+**In the suites**, 272 logged pairs in 18 tests disagree, 228 of them
+in pass 5 on different records. With every different-record
+pair answered by the table (`CLP_TABLE=1`), 17 of the 18 tests pass, and
+`census::tests::a_transverse_declared_pair_holds_no_crossing_its_edges_hug`
+loses four `CensusRead::EdgesSpan` findings on a body refused either way.
+No suite body holds the silent class on different records. The one-record
+body that holds it is in `the-curve-pair-line-arm-gives-a-run-along-a-short-span-to-its-end`.
+
+**What the pass reads that `meet` does not carry:** the overlap's
+span (from `ee_overlap_span`, by value), and the margin of the lines' gap
+(the table gives the first edge's own margin at the point). The region
+door, the records and the declared pairs are read after the meeting, from
+its point, and neither reading takes them.
+
+**Nothing can be deleted until PLANAR's row lands**: pairs on one record
+and the siblings that read the same chain (`line_overlap`,
+`collinear_overlaps`, `line_holds_another_edge`, `line_segments_overlap`,
+`span_clear_as`, `line_segments_meet`) call every part of it.
