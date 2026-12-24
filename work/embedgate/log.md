@@ -2076,3 +2076,5 @@ Order: plane against cylinder at a node, traced; the two-curve corner; walls tan
 2026-12-24 10:41Z **PR 10466: one of its two reviews is in** (no false certificate in 16,000 random cases); held for the other, then coded.
 
 2026-12-24 10:41Z **Thin tori (part C), narrower than approved:** the graph is offered only where both faces' sides run along the same shared edge; a face with no zero is never signed under a graph, so that case is dropped. The table is measured again on the real code.
+
+2026-12-24 10:43Z **Main with PR 10353 (merged before its hosted tests): its fast tests are green.** PR 10294's final head holds 10353, and its hosted kernel job passed all it ran at three ε (6,159 / 6,061 / 6,061). My own run was stopped at its two-hour limit with 4,492 of topo's 6,816 passing and two red, both main's known ones. What neither covered, 374 slow topo tests and sweep's swept-cusp rows, runs now.
