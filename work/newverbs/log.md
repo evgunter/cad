@@ -349,4 +349,146 @@ Nothing dispatched.
   cylinders that Ev asked about. Nine units are cut;
   `a-section-sweeps-along-a-screw` goes first, dual, letter H, because all
   the others stand on what its wall stores.
+- 2026-12-24 — PR 10203 merged. `a-section-sweeps-along-a-screw` is
+  dispatched to a cloud session of its own (`newverbs/screw-sweep`). It
+  reports early, once its wall's description and certificate are settled,
+  so that the boolean and document units can stack on it. The square-wire
+  spring's row came over from CARVEREST.
+- 2026-12-24 — **The font reader's fix pass is in** (PR 10295 at
+  `1941048cc2`), and one of its two reviewers re-reads it. The rule for lost
+  letters held on 42 programming fonts and 434 fonts in all; two real fonts
+  refuse, and rightly. I took the lane's reading that a letter which the
+  font's own rules delete is served, since the host cannot tell a deletion
+  from a joined glyph.
+- 2026-12-24 — **The screw wall's form is settled** (PR 10374, draft; its
+  lane's interim report). An `Approx` described by its screw and the curve
+  that it moves, in a chart whose rows are the flat section turned, so a cut
+  square to the axis is one row. The certificate adds three bounds: the
+  section's fit, one span of the turn, and every stored pole against the one
+  that those two give. The boolean unit is dispatched once the door builds a
+  rod.
+- 2026-12-24 — **The font reader's re-read: one more small round** (PR
+  10295). A real font (EBGaramond08-Italic) still loses a letter: "Ё" is
+  split into its parts by Unicode's rules, and the blank part is served. The
+  condition judged each letter's range. **It now judges each glyph of the
+  answer**: a blank glyph refuses if the font's character map gives it to a
+  typed character or to a part of one, and any other blank is a rule of the
+  font's and is served. What that cannot see, a blank shaped form in a
+  damaged font, goes on the page. The rest of the fix pass held.
+- 2026-12-24 — **The rule for lost letters, corrected by its lane** (PR
+  10295). The shaper also joins characters by Unicode's rules, so my rule
+  served "Έ" typed as two characters as a blank. Now a blank glyph refuses
+  if the font's character map gives it to any character that ought to show.
+  Both rules ran over 434 fonts and 2,692 strings and differ on 259, all of
+  them letters typed as their parts, and right in the five looked at.
+- 2026-12-24 — **The font reader is ready to merge** (PR 10295 at
+  `fd9cca2917`), once its gate is green. I read the new rule: a blank glyph
+  refuses if the font's character map gives it to a character that should
+  show. Of 434 fonts one answers differently for it, EBGaramond08-Italic,
+  which now refuses 14 characters that it drew wrongly.
+- 2026-12-24 — **The draft's document node is reviewed** (PR 10322):
+  NOT-MERGEABLE-AS-IS, one MAJOR, four MINOR; its fix pass is dispatched.
+  A drafted wall of a family's member was proved to be the source's own,
+  because the coincidence walk took a name that it did not find for a proof.
+  **The class:** a failed comparison of names is no evidence that a face was
+  left alone. The fix gives the carrying edge the body that it reads, so
+  that no caller has to unwrap a selection.
+- 2026-12-24 — **The draft kernel's fix pass is in** (PR 10205 at
+  `54fd216b35`) and its reviewer has it again. Each changed face is now read
+  against itself before it is read against others, and shells are asked both
+  ways. `shell` was tried for the same blind spot and **has it**: a leaning
+  wall beside a turned post shells into a cavity that crosses itself, with
+  `Ok`. Filed on SHELL at P0.
+- 2026-12-24 — **The class, for any door that checks moved faces in
+  pairs:** the pair reading is right only for faces whose own boundary does
+  not cross itself, so that has to be asked first.
+- 2026-12-24 — **The font reader is on main** (PR 10295, `bc260e512a`).
+  Its gate was red for two breaks that main has already and for four of its
+  own tests over the fast set's limit, which are in the slow set now. No row
+  in an experiment (the reviewer comparison is over). Next on text:
+  `a-sketch-holds-text-in-a-font-that-the-document-carries`, which waits for
+  regions (PR 10225) alone.
+- 2026-12-24 — **The draft's document node has its fix pass** (PR 10322 at
+  `4c2d5b8707`), and its reviewer reads it again. The walk now takes a face
+  for the source's own only where every selected wall is spelled in the
+  drafted body and is another face. The same change makes the walk ask about
+  a pick at every step, for every verb, and the re-read weighs that most.
+  The delete gesture was found to refuse a chamfer under a draft whose pull
+  is a plane's normal, as the guide writes it: a row on DOCTAIL, P1.
+- 2026-12-24 — **The draft kernel is approved with small fixes** (PR 10205
+  at `54fd216b35`). 50,853 served drafts of flat parts and about 3,270 of
+  curved ones held no wrong body, against an oracle and the kernel's own
+  census. One sound pose refuses for a reason that is not true (the wall
+  turns past its neighbour's plane and the edge goes from convex to
+  concave): the words are fixed in the PR, and serving it is a row. The
+  `shell` fault is reproduced and stays P0.
+- 2026-12-24 — **The draft's document node is approved with one fix** (PR
+  10322 at `4c2d5b8707`). The walk now reads 17,991 corpus cells as it did
+  before. The fix is for a false proof that main has already: a pick
+  through nested copies records one placement and not each one between, so
+  two walls that line up only at a variable's value are proven to be one.
+  It is fixed in this PR if it is small, since the PR carries it to a draft
+  and a split; if it is not, it is a P0 row on COINCIDE.
+- 2026-12-24 — **The lean selector's fix pass is in** (PR 10206 at
+  `f30902e58f`), and its reviewer reads it again. The run is one length
+  now, how far one steepest line moves sideways while it leans that way,
+  and both bounds are of it. The atom takes a *set* of leans, since a mould
+  seldom asks for one. The rules on SELECT-DESIGN go no further than DR3,
+  which gives that page's text to the unit that builds the selector, so
+  they are not a question for Ev.
+- 2026-12-24 — **The false proof through nested copies is fixed** in PR
+  10322 (`4834821e21`). A pick records every placement from the copy down,
+  so it is one construction with the same piece read in the whole copy, and
+  not with its twin. No corpus row changed (316 lines, 23 documents). Asked
+  for before it merges: the walk refuses a node on the pick's path that is
+  no assembly and no copy, in place of taking it for one.
+- 2026-12-24 — **The draft kernel is at its last gate** (PR 10205 at
+  `ba7776cfb9`). The last pass changed words and tests: `SweptPast` no
+  longer says that an edge has no length where it only turned the other
+  way.
+- 2026-12-24 — **The lean selector's hosted gate is red for cost and one
+  stale name alone** (PR 10206 at `f30902e58f`): every test that ran
+  passed. The renamed blend tests in the slow set are put right on main
+  since (`042107436a`, `f89a6e4580`). `movefac_on_a_few_torn_bodies` and
+  `selection_is_pinned_over_a_fixed_stream_set` were held to the bar for a
+  test that the diff edits, and the PR's diff names neither. It merges when
+  its re-review is in.
+- 2026-12-24 — **The lean selector is approved with small fixes** (PR 10206
+  at `f30902e58f`): no wrong answer, and neither bound on the wrong side of
+  the run. Its last pass adds the row for a mutant that is unsound and that
+  every row survived, and says (or serves) the thin planar faces that refuse
+  with a run far past the band.
+- 2026-12-24 — **A gate that a draft ran is no gate.** A draft's hosted run
+  skips the tests and still says `gate ok`, so a wait has to ask that
+  `test (kernel)` ran on the head. PR 10205 was nearly merged on one, with
+  tests that did not compile on the main of that hour.
+- 2026-12-24 — **The draft's document node is ready for its gate** (PR 10322
+  at `de322b0e0f`), and merges after the kernel half. The walk of a pick
+  answers unproven at any node on its path that is no copy and no assembly
+  that holds the step. A pick read through a named source is not followed:
+  a row on COINCIDE, P2.
+- 2026-12-24 — **Draft is in the kernel** (PR 10205, `153c2cb7a4`):
+  `topo::draft_faces`, plane walls among plane neighbours. No row in an
+  experiment (dispatched under the protocol that closed). PR 10322 is on
+  main as its base now and is taking main in for its gate. Next after it:
+  `the-viewer-has-a-draft-tool`.
+- 2026-12-24 — **The lean selector is at its last gate** (PR 10206 at
+  `27a0fdda80`). A plane's steepest line is followed to the first edge that
+  it meets, so long thin faces answer. I read that code in place of a third
+  review: every doubt in it shortens the line, and a shorter line can only
+  refuse.
+- 2026-12-24 — **The screw sweep is with its two reviewers** (PR 10374,
+  frozen at `58cbc227c8`, letter H; the draw is on
+  `analysis/opus-first/newverbs-1224`, the brief on `newverbs/screw-brief`).
+  The square cut and the document node are dispatched on top of it at once,
+  in cloud sessions, rather than after its merge: a review could change its
+  interface, and that is cheaper than a day's wait.
 - 2026-12-24 — **From LOFTMATCH:** CARVEREST merged into LOFTMATCH, and its square-wire spring row is now parked on your `a-document-and-python-sweep-along-a-screw`, since PR 10203's helix states how the section stands to the axis. The turning square of PR 9154 is on that row too. (LOFTMATCH orchestrator)
+- 2026-12-24 — **A document and Python can draft a part's walls** (PR 10322,
+  `f2320302f3`). Its five red tests were each main's own. The viewer's tool
+  is dispatched (`newverbs/draft-tool`), and the lean selector (PR 10206)
+  merges next, once it is checked on a main that has the draft.
+- 2026-12-24 — The square-wire spring's row stays LOFTMATCH's, with the
+  settlement that it already records: what is left on it after our document
+  form is its comparison cell. I had moved it here at the same time, and
+  that move is dropped.

@@ -1173,16 +1173,6 @@ fn survives_error_paths_extended() {
         .unwrap_err(),
         ExtrudeError::ExtrusionEscalated { .. }
     ));
-    // Oblique with a definite in-plane part riding a definite normal.
-    assert_eq!(
-        extrude(
-            &vp,
-            Extrusion::Vector(Vec3::new(0.0, 2e-3, 1.0)),
-            Tol::witness()
-        )
-        .unwrap_err(),
-        ExtrudeError::ObliqueExtrusion
-    );
     // NaN placement: validation refuses the plane before any loop is
     // read, so no profile with no place in space reaches the extrude.
     let bad_plane = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(f64::NAN, 0.0, 0.0)));

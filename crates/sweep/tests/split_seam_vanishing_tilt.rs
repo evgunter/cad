@@ -280,13 +280,20 @@ fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
         }
     }
     assert!(answered >= 20, "the ψ = 10⁻³ poses answer: {answered}");
-    // Measured: 30 at ε = 1e-9, 18 at 1e-12, none at 1e-6, where
-    // the semi-axis's rounding stays inside ε.
-    if tol().eps() <= 1e-9 {
+    // Measured: 8 at ε = 1e-9. None at 1e-6, where the semi-axis's rounding
+    // stays inside ε, and none at the least ε, where every smaller tilt
+    // stops before a side is built.
+    if tol().eps() == 1e-9 {
         assert!(
             refused_at_rest > 0,
             "the witness poses reach the at-rest gate at ε = {:e}",
             tol().eps()
+        );
+    } else {
+        test_utils::vacuity::clause_not_asked(
+            "a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses",
+            "a pose reaches the at-rest gate",
+            "no pose does at this ε; every pose's own check ran",
         );
     }
     eprintln!(

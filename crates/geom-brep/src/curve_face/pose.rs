@@ -1075,9 +1075,8 @@ fn lies_in_plane<T: Decide>(
         .carrier()
         .cover_over(geom::cover::ParamWindow::new(t0, t1))
         .ok()?;
-    let (least, most) = cover.range_along(n);
-    let at = (origin - Point3::origin()).dot(n);
-    let farthest = (least - at).abs().max((most - at).abs());
+    let (least, most) = cover.range_along(origin, n);
+    let farthest = least.abs().max(most.abs());
     k_stats::ask(
         SplinePlaneRead::InPlane,
         || {
@@ -1370,7 +1369,7 @@ fn spiric_plane<T: ScalarLanes>(
         geom::SpiricReader::CurveFace.sites(),
         band,
     )
-    .map_err(PoseRefusal::in_band(PoseRung::SpiricRegime))?
+    .map_err(|why| PoseRefusal::in_band(PoseRung::SpiricRegime)(why.erased()))?
     {
         geom::SpiricRegime::TwoOvals => {}
         regime @ (geom::SpiricRegime::ThroughAxis | geom::SpiricRegime::PastInnerEquator) => {
@@ -2167,7 +2166,7 @@ pub(crate) enum QuadricHarmonics<T: Real> {
     /// second harmonic is zero by kind.
     First(super::circle_roots::FirstHarmonic<T>),
     /// The form the lane choice reads ([`lane_first_as`]), and on a cone
-    /// its floor on `|res|/|F|`.
+    /// its floor on `|F|/|res|`.
     Lane {
         h: crate::ConicForm<T>,
         cone: Option<T>,
@@ -2292,7 +2291,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
 /// records nothing: either lane is
 /// sound on either reading (the forced-ladder row,
 /// `conic_quadric::ladder_lane_fuzz`). `cone` is the cone's floor on
-/// `|res|/|F|` where `F` is a cone's form.
+/// `|F|/|res|` where `F` is a cone's form.
 fn lane<T: ScalarLanes>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
