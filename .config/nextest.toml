@@ -2235,8 +2235,25 @@ failure-output = "immediate-final"
 # and five members of each, every point's side read on all of them. The
 # hosted kernel shard's time (run 51323065964):
 #   1.24 s  topo::all a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates
+# The side of one edge out of another's end (`claim::edge`), and a block at
+# a closed rim's vertex, on one local box beside a second build:
+#   20 s    geom-brep claim::edge::rows::any_seat::a_side_read_is_the_side_from_any_seat
+#   19 s    geom-brep claim::edge::rows::stand_off::a_rim_and_a_cut_read_their_side_however_they_are_stored
+#   10.7 s  geom-brep claim::edge::rows::stand_off::two_arcs_of_one_circle_past_a_half_turn_are_not_together_over_the_longer
+#   7.6 s   geom-brep claim::edge::rows::stand_off::an_answer_is_the_edges_own_stand_off_anywhere_in_space
+#   5.4 s   geom-brep claim::edge::rows::any_seat::the_floor_is_of_the_edge_that_comes_back
+#   3.3 s   geom-brep claim::edge::rows::two_edges_run_together_no_further_than_the_first_to_end
+#   2.3 s   geom-brep claim::edge::rows::any_seat::an_interval_side_is_the_f64_side
+#   2.2 s   geom-brep claim::edge::rows::any_seat::edges_a_zero_either_side_of_their_plane_are_not_together
+#   1.8 s   geom-brep claim::edge::rows::any_seat::arcs_past_a_half_turn_are_not_together_past_the_shorters_end
+#   1.2 s   geom-brep claim::edge::rows::any_seat::a_departure_answers_the_side_first_stood_clear_on
+#   1.0 s   geom-brep claim::edge::rows::any_seat::a_curve_leaving_a_line_up_a_saddle_is_not_together_with_it
+#   0.9 s   geom-brep claim::edge::rows::a_spent_budget_refuses
+#   3.3 s   sweep::all a_block_at_a_closed_rims_vertex::a_block_in_a_discs_corner_builds_at_its_closed_forms
 default-filter = """
 not (
+  (binary_id(geom-brep) & (test(=claim::edge::rows::any_seat::a_side_read_is_the_side_from_any_seat) | test(=claim::edge::rows::stand_off::a_rim_and_a_cut_read_their_side_however_they_are_stored) | test(=claim::edge::rows::stand_off::two_arcs_of_one_circle_past_a_half_turn_are_not_together_over_the_longer) | test(=claim::edge::rows::stand_off::an_answer_is_the_edges_own_stand_off_anywhere_in_space) | test(=claim::edge::rows::any_seat::the_floor_is_of_the_edge_that_comes_back) | test(=claim::edge::rows::two_edges_run_together_no_further_than_the_first_to_end) | test(=claim::edge::rows::any_seat::an_interval_side_is_the_f64_side) | test(=claim::edge::rows::any_seat::edges_a_zero_either_side_of_their_plane_are_not_together) | test(=claim::edge::rows::any_seat::arcs_past_a_half_turn_are_not_together_past_the_shorters_end) | test(=claim::edge::rows::any_seat::a_departure_answers_the_side_first_stood_clear_on) | test(=claim::edge::rows::any_seat::a_curve_leaving_a_line_up_a_saddle_is_not_together_with_it) | test(=claim::edge::rows::a_spent_budget_refuses))) |
+  (binary_id(sweep::all) & test(=a_block_at_a_closed_rims_vertex::a_block_in_a_discs_corner_builds_at_its_closed_forms)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::curved::cone_rows::a_wall_just_off_the_apex_meets_the_cone_in_a_small_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_across_the_axis_meets_either_nappe_in_a_loop) | test(=pair_section::spline_implicit::curved::cone_rows::a_saddle_on_the_flank_lists_its_node_and_arcs) | test(=pair_section::spline_implicit::curved::cone_rows::a_node_within_the_band_of_the_apex_refuses) | test(=pair_section::spline_implicit::curved::cone_rows::a_wall_within_the_band_of_the_apex_is_never_misread) | test(=pair_section::spline_implicit::curved::cone_rows::a_classification_agrees_with_the_sampled_form))) |
   (binary_id(topo) & test(=boolean::section_cert::section_cert_rows::a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis)) |
@@ -2246,6 +2263,7 @@ not (
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_f64::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=rest_rows::at_interval::rows::walls_parting_shallowly_from_a_shared_apex_are_read_within_the_band_to_where_they_part) | test(=clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets) | test(=splitting::lens_rest_rows::every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed_form) | test(=splitting::lens_rest_rows::a_line_leaving_an_ellipse_trim_at_an_angle_is_read_out_to_its_leave) | test(=rest_rows::corner_sliver::the_rests_beside_a_splines_corner_hold_on_both_its_branches) | test(=clearance::part_distance::rows::a_head_beside_a_spline_edge_reaches_its_leave_on_every_branch_and_turn) | test(=rest_rows::oracle::no_head_of_a_neck_or_a_tongue_claims_a_point_past_the_level))) |
   (binary_id(editor-core::all) & (test(=intent_s5_c_quietable::a_ball_in_a_socket_is_quietable) | test(=intent_s5_c_quietable::a_ball_in_a_shallow_dimple_is_quietable) | test(=intent_s5_c_quietable::a_ball_pressed_into_a_plates_top_is_quietable) | test(=intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud) | test(=intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable) | test(=intent_s5_c_quietable::two_revolves_with_aligned_seams_are_loud_today))) |
   (binary_id(geom-brep::all) & (test(=spline_pair_arc_rim::an_in_band_pick_reads_the_fitted_image_at_interval) | test(=spline_pair_arc_rim::an_in_band_certificate_reads_the_fitted_image_at_interval))) |
+  (binary_id(geom-brep) & test(=claim::edge::rows::a_side_read_is_the_side_the_edges_stand_on)) |
   (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read)) |
   (binary_id(geom-brep::all) & test(=review_r1_turn_probes::r1_certify_turn_is_sound_against_the_true_defect_length)) |
   (binary_id(topo) & (test(=chord_join::cone_ring_rows::a_path_escalating_by_a_corner_hands_the_winding_to_the_next) | test(=chord_join::cone_ring_rows::a_ring_on_a_cone_face_is_re_homed_by_a_path))) |

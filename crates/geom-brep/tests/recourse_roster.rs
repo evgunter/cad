@@ -370,6 +370,7 @@ const CARRIERS: &[NameCarrier] = &[
     // The claims' doors (`claim.rs`) decide as the rows their callers name.
     NameCarrier::Call("all_points_as"),
     NameCarrier::Call("some_point_as"),
+    NameCarrier::Call("all_points_on_side_as"),
     // Whether the cover's range of a stand-off and its tilt's range meet,
     // decided where they do not under this constant (`claim.rs`).
     NameCarrier::Const("BOUNDS_MEET"),

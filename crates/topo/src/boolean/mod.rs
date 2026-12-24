@@ -417,7 +417,14 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         // Where an edge leaving a shared vertex goes past it against a face
         // of the other solid (`curve_face::carrier_distance::departure`), and
         // which way the face's carrier faces there.
-        "curve_face_departure" | "bool_departure_sense" => Coincide::SectorSide.subject(),
+        "curve_face_departure" | "curve_face_departure_one_sided" | "bool_departure_sense" => {
+            Coincide::SectorSide.subject()
+        }
+        // Which side of one edge another leaves their common point on
+        // (`geom_brep::claim::edge::edge_side`).
+        p if p.starts_with("edge_side_") => {
+            "which side of one edge another leaves their shared corner on"
+        }
         "bool_sector_within"
         | "bool_sector_wall"
         | "bool_cut_on_ray"
