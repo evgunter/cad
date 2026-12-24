@@ -182,7 +182,7 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::canonical_form::CanonicalSurface;
-use geom_core::k_stats::{Got, Replayable, decide, run_replayable};
+use geom_core::k_stats::{Replayable, decide, run_replayable};
 use geom_core::predicate::{Band, BandError};
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -7457,11 +7457,15 @@ impl<T: Decide> PcurveCache<T> {
         };
         crate::locus_certificate::read_or_derive(
             Certified::Row,
-            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some())),
+            held.and_then(|held| self.held_for(held, carrier, surface, band, lane.is_some()))
+                .map(|(held, recorded)| crate::locus_certificate::Held::own(held, recorded)),
             derive,
-            PcurveCertificate::same_as,
+            |held| match derive() {
+                Ok(again) if held.same_as(&again) => None,
+                Ok(_) => Some("another certificate".to_owned()),
+                Err(_) => Some("a refusal".to_owned()),
+            },
         )
-        .map(Got::into_value)
     }
 }
 
