@@ -489,14 +489,15 @@ impl Say for Reason<'_> {
                         BudgetKind::Leaves { max_leaves } => {
                             write!(out, "the search spent its {max_leaves} leaves")
                         }
-                        BudgetKind::Resolution => {
-                            out.write_str("the ground is as narrow as the number grid allows")
-                        }
                     }?;
                     let Some(stopped_on) = stopped_on else {
                         return Ok(());
                     };
                     out.write_str(", and ")?;
+                    deciding(out, by, stopped_on)
+                }
+                RefusalReason::Resolution(stopped_on) => {
+                    out.write_str("the ground is as narrow as the number grid allows, and ")?;
                     deciding(out, by, stopped_on)
                 }
                 RefusalReason::ReadsNoVariable(stopped_on) => {
@@ -618,13 +619,10 @@ mod tests {
                     side: Side::Above,
                     past: 0.003,
                     nominal: 0.002,
-                    reason: Unproven::Floor(RefusalReason::Budget {
-                        kind: BudgetKind::Resolution,
-                        stopped_on: Some(Deciding {
-                            node,
-                            unsettled: Unsettled::Undecided,
-                        }),
-                    }),
+                    reason: Unproven::Floor(RefusalReason::Resolution(Deciding {
+                        node,
+                        unsettled: Unsettled::Undecided,
+                    })),
                     more_time_helps: false,
                 },
                 &format!(
@@ -820,13 +818,10 @@ mod tests {
                 &format!("the search spent its 9 leaves, and {called} fails (a sliver)"),
             ),
             (
-                Unproven::Floor(RefusalReason::Budget {
-                    kind: BudgetKind::Resolution,
-                    stopped_on: Some(Deciding {
-                        node,
-                        unsettled: Unsettled::Undecided,
-                    }),
-                }),
+                Unproven::Floor(RefusalReason::Resolution(Deciding {
+                    node,
+                    unsettled: Unsettled::Undecided,
+                })),
                 &format!(
                     "the ground is as narrow as the number grid allows, and {called} does not \
                      settle"

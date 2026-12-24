@@ -214,6 +214,11 @@ pub enum SegmentError {
         /// The sweep's distance to the breakpoint, as read.
         margin: MarginDiag,
     },
+    /// The segment is an ellipse arc, whose curve and wall are not built
+    /// yet
+    /// (`work/splinewall/extrude-loft-and-sweep-mint-the-wall-of-an-ellipse-or-spline-segment.md`):
+    /// the profile may be valid.
+    EllipseUnbuilt,
     /// The curve's spline refused validated construction
     /// (`CarrierWeightNotAPoint` for a weight wider than a point, C6's
     /// interim until S4/S5).
@@ -233,6 +238,7 @@ impl core::fmt::Display for SegmentError {
                  or bulge until that reading clears the breakpoint; if the width is rounding \
                  alone (a constant sweep of exactly a full turn), {SEGMENT_SCALAR_LEVER}"
             ),
+            Self::EllipseUnbuilt => write!(f, "a segment {}", crate::swept::ELLIPSE_UNBUILT),
             Self::Structure(e) => spline_refused(f, "a segment's", e, SEGMENT_SCALAR_LEVER),
         }
     }
@@ -1003,6 +1009,7 @@ pub fn segment_curve<T: SpanLocate>(seg: SketchSegment<T>) -> Result<NurbsCurve3
     );
     match seg {
         SketchSegment::Line(line) => line_net(line.start(), line.eval(T::one()), line.length()),
+        SketchSegment::Ellipse { .. } => Err(SegmentError::EllipseUnbuilt),
         SketchSegment::Arc { a, b, arc } => {
             let Arc2 {
                 centre,
@@ -1711,7 +1718,7 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
     type Channel = ProfileLoop<f64>;
 
     fn channel(&self) -> ProfileLoop<f64> {
-        geom_core::scalar_map::Reads::point_values(self)
+        self.value_channel()
     }
 
     fn vertices(&self) -> &[Point2<T>] {
@@ -1771,16 +1778,6 @@ impl<T: Decide> SectionLoop<T> for ConstructedLoop<T> {
     ) -> Result<ValidatedProfile<T>, ProfileError> {
         ConstructedProfile::new(plane, loops).validate_guided(tol, structure)
     }
-}
-
-/// The section's world-space traversal data for segment `j`, as the
-/// [`SketchSegment`] [`segment_curve`] consumes (`segment_curve` stays
-/// public as the exact-path-leg door, and routing every wall through
-/// it keeps the produced NURBS on one code path). The carrier is
-/// selected by the validated segment's kind; an arc crosses into the
-/// sketch-segment form with its carrier and sweep.
-fn vertex_segment<T: Real>(lp: &profile::ValidatedLoop<T>, j: usize) -> SketchSegment<T> {
-    crate::swept::sketch_segment(&crate::swept::SweptSeg::forward(lp, j))
 }
 
 /// Validates every section at the door: each section runs through
@@ -1970,17 +1967,35 @@ pub(crate) const fn check_degree(v_degree: usize, k: usize) -> Result<(), SkinEr
     Ok(())
 }
 
-/// Every canonical section has a loop, section 0's loop count and then,
-/// loop by loop, its vertex count: the shape a by-index pairing needs.
+/// Every canonical section has a loop and no ellipse arc, section 0's
+/// loop count and then, loop by loop, its vertex count: the shape a
+/// by-index pairing needs.
+///
+/// An ellipse arc comes before the counts, because no count of vertices
+/// gives a section that has one a wall, and a refusal of the count would
+/// ask for a change that cannot help.
 ///
 /// # Errors
 ///
 /// [`SkinError::Section`] naming the first section with no loops, then
+/// the first with an ellipse arc ([`SegmentError::EllipseUnbuilt`]), then
 /// [`SkinError::SectionShapeMismatch`] naming the disagreeing section
 /// and what differs.
 pub(crate) fn check_shapes<T: Real>(validated: &[ValidatedProfile<T>]) -> Result<(), SkinError> {
     if let Some(section) = validated.iter().position(|s| s.loops().is_empty()) {
         return Err(section_refusal(section, ProfileRefusal::Empty));
+    }
+    let is_ellipse =
+        |s: &profile::ValidatedSegment<T>| matches!(s.kind, profile::SegmentKind::Ellipse { .. });
+    if let Some(section) = validated.iter().position(|s| {
+        s.loops()
+            .iter()
+            .any(|l| l.segments().iter().any(is_ellipse))
+    }) {
+        return Err(section_refusal(
+            section,
+            ProfileRefusal::Segment(SegmentError::EllipseUnbuilt),
+        ));
     }
     let loops = validated[0].loops().len();
     for (i, s) in validated.iter().enumerate().skip(1) {
@@ -2023,6 +2038,18 @@ const fn section_refusal(section: usize, source: ProfileRefusal) -> SkinError {
     SkinError::Section { section, source }
 }
 
+/// An ellipse arc met in loft section `section` past the conversion that
+/// refuses it ([`side_curve`]), in that refusal's own words.
+pub(crate) const fn section_ellipse(
+    section: usize,
+    crate::swept::EllipseUnbuilt { .. }: crate::swept::EllipseUnbuilt,
+) -> SkinError {
+    section_refusal(
+        section,
+        ProfileRefusal::Segment(SegmentError::EllipseUnbuilt),
+    )
+}
+
 /// Curves three levels deep: a loft's section curves
 /// `[section][loop][segment]`, or its strips `[loop][segment][section]`.
 pub(crate) type CurveGrid<T> = Vec<Vec<Vec<NurbsCurve3<T>>>>;
@@ -2061,7 +2088,12 @@ fn side_curve<T: SpanLocate>(
     let side = &lp.segments()[j];
     match side.kind {
         profile::SegmentKind::Line { stride } => line_net(side.start, side.end, stride.length()),
-        profile::SegmentKind::Arc { .. } => segment_curve(vertex_segment(lp, j)),
+        profile::SegmentKind::Arc { arc, .. } => segment_curve(SketchSegment::Arc {
+            a: side.start,
+            b: side.end,
+            arc,
+        }),
+        profile::SegmentKind::Ellipse { .. } => Err(SegmentError::EllipseUnbuilt),
     }
 }
 
@@ -2712,7 +2744,7 @@ impl PathCarry {
                 // The step is a selection at `f64` from the path alone: it
                 // selects the station's roll as a reference vector (fork 266),
                 // and each lane mints the station's frame from the tangent read
-                // there, aimed verbatim (`Self::minted`). No claim consumes the
+                // there, aimed along it (`Self::minted`). No claim consumes the
                 // step's landing, so it owes no conditioning: it decides the
                 // pole alone (`RigidMotion::least_turn_selected`), over the
                 // session box's lever, with no geometry in hand.

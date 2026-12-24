@@ -54,7 +54,9 @@ use geom_core::interval::certified_hi;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distance, reach};
+pub(super) use geom_brep::curve_face::carrier_distance::{
+    MedialDistance, distance, foot, reach, reach_over,
+};
 
 use super::BooleanDecision;
 use super::BooleanError;
@@ -519,10 +521,10 @@ struct OnMember<T: Real> {
 /// told the crossing apart from the end.
 ///
 /// The list needs no entry for an edge the span runs along
-/// (`curve_pair::Meetings::shared`). The two are then one carrier within
-/// the band, and the crossing's point is on it: on the edge, where
-/// [`trim_side`] has already answered, or past an end of the edge, whose
-/// vertex the span meets on the way.
+/// (`curve_pair::Meetings::shared`). The two are then within the zero of
+/// each other wherever they lie beside each other, so the crossing's
+/// point is on the edge, where [`trim_side`] has already answered, or past
+/// an end of the edge, whose vertex the span meets on the way.
 ///
 /// # Errors
 ///
@@ -688,7 +690,7 @@ fn boundary_near<'y, T: Decide + Bounds>(
         span.carrier(),
         geom_brep::curve_face::ascending(span.params()),
     );
-    let speed = geom::carrier_speed::speed_range(carrier).1;
+    let speed = geom::carrier_speed::speed_sup(carrier);
     let centre = carrier.eval(geom::mid_param(run.0, run.1));
     let radius = geom_core::bisect::reach(speed, run);
     let (mut edges, mut lone) = (Vec::new(), Vec::new());
@@ -969,7 +971,8 @@ fn ball_clear_at<T: Decide, S: Decide>(
 /// holds every point of the run or none, so the span's end and the root
 /// the run joins to it stand on one side of the trim, and the end
 /// vertex's own placement reads both. `false` on a carrier with no
-/// distance and foot here.
+/// distance and foot here, and where the ball is not decided inside the
+/// carrier's reach over the run ([`reach_over`]), as beside a cone's apex.
 ///
 /// # Errors
 ///
@@ -997,13 +1000,13 @@ fn run_clear_of_boundary<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (surface, carrier) = (surface.value_view(), carrier.value_view());
-    let Some(rho) = reach(&surface) else {
+    let Some(rho) = reach_over(&surface, &carrier, (lo, hi), band) else {
         return Ok(false);
     };
-    let Some((dist, foot, _)) = distance(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
+    let Some((dist, foot, _)) = foot(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
         return Ok(false);
     };
-    let speed = geom::carrier_speed::speed_range(&carrier).1;
+    let speed = geom::carrier_speed::speed_sup(&carrier);
     let radius = geom_core::bisect::reach(speed, (lo, hi))
         + dist.abs()
         + band.escalate_width().at::<T::Value>();

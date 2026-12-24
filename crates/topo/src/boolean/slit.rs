@@ -1263,8 +1263,9 @@ impl ClosedStrut {
 ///
 /// # Errors
 ///
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut's face is
-/// not a plane ([`crate::strut::StrutRefusal::Curved`]);
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut has both
+/// ends free in a face that is no plane, or its free end where the face's
+/// chart is singular ([`crate::strut::StrutRefusal::Curved`]);
 /// [`BooleanError::SlitFaceClosesMidSlit`] where a stretch does not part
 /// its loop into a ring of the slit ([`part_mid_slit`]);
 /// [`BooleanError::JoinDesync`] where a strut with both ends free is its
@@ -1276,6 +1277,7 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Vec<ClosedStrut>, BooleanError> {
     let one_face = |body: &Body<T>, edge: EdgeKey| body.both_sides_face(edge).flatten();
+    let band = Band::linear(tol)?;
     let mut closed = Vec::new();
     loop {
         let open: Vec<(EdgeKey, FaceKey)> = candidates
@@ -1293,16 +1295,16 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
             closed.push(ClosedStrut::Parted { face, edge });
             continue;
         };
-        let plan = body
-            .plan_strut_prune(face, toward_free)
-            .map_err(|refusal| match refusal {
-                crate::strut::StrutRefusal::Curved => {
-                    BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
-                }
-                crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
-                    what: "a strut the zip kept with both ends free is its face's outline",
-                },
-            })?;
+        let plan =
+            body.plan_strut_prune(face, toward_free, band)
+                .map_err(|refusal| match refusal {
+                    crate::strut::StrutRefusal::Curved => {
+                        BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
+                    }
+                    crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
+                        what: "a strut the zip kept with both ends free is its face's outline",
+                    },
+                })?;
         let vertices = body.prune_strut(&plan, tol)?;
         closed.push(ClosedStrut::Pruned {
             face,
@@ -1427,10 +1429,10 @@ impl CutRoots {
 ///   survivor ([`ClosedStrut::Merged`]), so a record on either piece
 ///   lands on the one face;
 /// - a piece one of whose ends dangles goes with that end (`kev`,
-///   [`crate::strut`]), on a plane. Two meridians of one sphere meet only
-///   at its poles, which keep their own seam or wrap edge, so no measured
-///   sphere cut leaves one; a piece that dangled on a curved face would
-///   refuse as a strut there does;
+///   [`crate::strut`]), unless that end is a pole of the face's chart or
+///   both ends are free in a curved face, which refuse. Two meridians of
+///   one sphere meet only at its poles, which keep their own seam or wrap
+///   edge, so no measured sphere cut leaves one;
 /// - a piece with one face on both sides and no free end parts that
 ///   face's loop (`kemr`, [`part_cut`]).
 ///
@@ -1446,9 +1448,8 @@ impl CutRoots {
 /// by section circles alone has its chart pole beyond it;
 /// [`BooleanError::JoinDesync`] where a
 /// piece with both ends free is its face's outline, and
-/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a piece with a free
-/// end lies in a curved face ([`crate::strut::StrutRefusal`]); the Euler operators'
-/// refusals.
+/// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a dangling piece
+/// stays in a curved face ([`crate::strut::StrutRefusal`]); the Euler operators' refusals.
 pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     pieces: &[EdgeKey],
@@ -1519,16 +1520,16 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
             .find_map(|&edge| body.toward_free_end(edge).map(|t| (edge, t)))
         {
             let face = one_face(edge);
-            let plan =
-                body.plan_strut_prune(face, toward_free)
-                    .map_err(|refusal| match refusal {
-                        crate::strut::StrutRefusal::Curved => {
-                            BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
-                        }
-                        crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
-                            what: "a chart cut's piece with both ends free is its face's outline",
-                        },
-                    })?;
+            let plan = body
+                .plan_strut_prune(face, toward_free, band)
+                .map_err(|refusal| match refusal {
+                    crate::strut::StrutRefusal::Curved => {
+                        BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
+                    }
+                    crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
+                        what: "a chart cut's piece with both ends free is its face's outline",
+                    },
+                })?;
             let vertices = body.prune_strut(&plan, tol)?;
             closed.push(ClosedStrut::Pruned {
                 face,
@@ -1738,10 +1739,7 @@ fn pole_beyond<T: Decide>(
             Margin::of(normal.dot(p - at)),
             band,
         )
-        .map_err(|diag| BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(super::SphereQuestion::CutIn),
-            diag: diag.erased(),
-        })
+        .map_err(BooleanError::from)
     };
     // A circle read in band may not be the one the pole lies beyond, so
     // its reading is kept until every other circle has been read.
@@ -2324,7 +2322,9 @@ fn carrier_pose<T: geom_brep::ScalarLanes>(
 ) -> Result<Placed, BooleanError> {
     use geom_brep::curve_face::{Pose, PoseRefusal};
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-    let escalated = |diag| BooleanError::coincidence(coincide, DeclarationRead::Moot, diag);
+    let escalated = |margin: geom_brep::curve_face::PoseMargin| {
+        BooleanError::coincidence(coincide, DeclarationRead::Moot, margin.reading())
+    };
     match geom_brep::curve_face::pose(&span, surface, band).map_err(|u| u.why) {
         Ok(Pose::Lies(margin)) => Ok(Placed::On(margin)),
         Ok(Pose::Apart | Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_)) => {
@@ -2440,7 +2440,13 @@ fn spline_crosses<T: geom_brep::ScalarLanes>(
 
 /// The rows [`spiric_on_curved`] reads a spiric's regime under
 /// ([`geom::spiric_regime`]): its offset off zero, and short of `R − r`.
-const RIDER_SPIRIC_REGIME: geom::SpiricRegimeSites = geom::SpiricReader::BooleanRider.sites();
+const RIDER_SPIRIC_REGIME: geom::SpiricRegimeSites<SlitRead> = geom::SpiricRegimeSites::of(
+    SlitRead::RiderSpiricOffAxis,
+    [
+        SlitRead::RiderSpiricTwoOvals,
+        SlitRead::RiderSpiricTwoOvalsFloor,
+    ],
+);
 
 /// **Where spiric `carrier`, over `(t0, t1)`, lies against sphere,
 /// cylinder, cone or ring torus `surface`**: off it along every piece
@@ -2509,12 +2515,10 @@ fn spiric_on_curved<T: Decide>(
     band: Band,
 ) -> Result<Placed, BooleanError> {
     let unread = Placed::Unread(EdgeInFaceGap::CarrierUnread);
-    let refused =
-        |diag| BooleanError::coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot, diag);
     let Some(ring) = carrier.spiric_torus() else {
         return Ok(unread);
     };
-    if geom::spiric_regime(ring, offset, T::zero(), RIDER_SPIRIC_REGIME, band).map_err(refused)?
+    if geom::spiric_regime(ring, offset, T::zero(), RIDER_SPIRIC_REGIME, band)?
         != geom::SpiricRegime::TwoOvals
     {
         return Ok(unread);
@@ -2527,10 +2531,7 @@ fn spiric_on_curved<T: Decide>(
         .map(|f| carrier.eval(t0 + (t1 - t0) * f))
         .collect();
     Ok(
-        match variety
-            .read_piece(&points, SlitRead::RiderOnCurved, band)
-            .map_err(refused)?
-        {
+        match variety.read_piece(&points, SlitRead::RiderOnCurved, band)? {
             Piece::Off => Placed::Off,
             Piece::Sampled => unread,
         },
@@ -2866,8 +2867,6 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
         // Read on the value channel, as the side's coefficient is.
         let arm_free = geom_brep::TangentFree::of(arm_read.bounds());
         let arm = arm_free.bounds();
-        let sectors =
-            |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
         // Bent alike, the wall's sheet and the floor's are one to the
         // order read ([`coplanar_wall_inside`]).
         let coplanar = || coplanar_wall_inside(normal, floor, arm, band, refused);
@@ -2880,7 +2879,7 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
                 arm,
                 band,
             )
-            .map_err(|e| sectors(e.erased()))
+            .map_err(BooleanError::from)
         };
         let surface = |face: FaceKey| body.proven_face(face).expect_described();
         let side = into.dot(floor);
@@ -2889,8 +2888,7 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
             geom_brep::Levered::first(side),
             arm,
             band,
-        )
-        .map_err(|e| sectors(e.erased()))?
+        )?
         .sign
         {
             Sign::Negative => true,
@@ -3022,6 +3020,39 @@ fn spline_floor<T: Decide>(
     }
 }
 
+/// Each rider reading asks one question, whatever the site.
+impl super::refusal_routes::OneQuestion for SlitRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::ClosePoleSide => BooleanDecision::Sphere(super::SphereQuestion::CutIn),
+            Self::RiderOnCurved
+            | Self::RiderSpiricOffAxis
+            | Self::RiderSpiricTwoOvals
+            | Self::RiderSpiricTwoOvalsFloor => {
+                BooleanDecision::Coincidence(Coincide::EdgeOnCurvedFace, DeclarationRead::Moot)
+            }
+            Self::RiderWallSide
+            | Self::RiderWallSideStraddle
+            | Self::RiderWallCoplanar
+            | Self::RiderWallBendAcross
+            | Self::RiderWallBendAcrossStraddle => {
+                BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
+            }
+            Self::PassAfterLeaving
+            | Self::PassBeforeArriving
+            | Self::PassTurn
+            | Self::PassStraight
+            | Self::PassStraddle
+            | Self::PassBend
+            | Self::PassBendStraddle => BooleanDecision::RiderPass,
+            Self::ClosedDisc => BooleanDecision::ClosedDisc,
+            Self::PartingOrder | Self::PartingOnePoint | Self::PartingStraddle => {
+                BooleanDecision::PartingOrder
+            }
+        }
+    }
+}
+
 /// The bend across's rows at the wall's reach
 /// ([`geom_brep::decide_at_reach`]): outside, inside on a flat floor, and
 /// the coplanar reading are three actions.
@@ -3065,9 +3096,6 @@ fn coplanar_wall_inside<T: Decide>(
             Margin::levered(normal.dot(floor), lo),
             band,
         )
-    })
-    .map_err(|diag| {
-        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
     })? {
         geom_core::NonzeroSign::Negative => Ok(false),
         geom_core::NonzeroSign::Positive => Err(refused(EdgeInFaceGap::Tangent)),
@@ -3487,10 +3515,7 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     {
         Ok(Sign::Zero) => Err(refused(EdgeInFaceGap::DiscSide)),
         Ok(sign) => Ok(sign),
-        Err(diag) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::ClosedDisc,
-            diag: diag.erased(),
-        }),
+        Err(undecided) => Err(undecided.into()),
     };
     // A conic's second derivative in its angle is the centre less the
     // point (`p = c + a cos θ u + b sin θ v`).
@@ -4006,17 +4031,12 @@ fn parting_order<T: Decide>(
     at_one_point: impl FnOnce() -> BooleanError,
 ) -> Result<bool, BooleanError> {
     use geom_core::k_stats::{decide_flagged_reported, decide_reported, straddle};
-    let escalated = |diag| BooleanError::Escalated {
-        decision: BooleanDecision::PartingOrder,
-        diag,
-    };
     let (inf, sup) = geom::carrier_speed::speed_range(carrier);
     let order = if geom_core::structure_ascends(T::zero(), inf.get()) {
         decide_reported(SlitRead::PartingOrder, Margin::metered(a - b, inf), band)
     } else {
         decide_flagged_reported(SlitRead::PartingOrder, a - b, band, "F45")
-    }
-    .map_err(|e| escalated(e.erased()))?;
+    }?;
     match order.sign {
         Sign::Positive => return Ok(true),
         Sign::Negative => return Ok(false),
@@ -4026,16 +4046,11 @@ fn parting_order<T: Decide>(
         SlitRead::PartingOnePoint,
         Margin::metered_sup(a - b, sup),
         band,
-    )
-    .map_err(|e| escalated(e.erased()))?;
+    )?;
     match one.sign {
         Sign::Zero => Err(at_one_point()),
-        Sign::Positive => Err(escalated(
-            straddle(SlitRead::PartingStraddle, order, one, band).erased(),
-        )),
-        Sign::Negative => Err(escalated(
-            straddle(SlitRead::PartingStraddle, one, order, band).erased(),
-        )),
+        Sign::Positive => Err(straddle(SlitRead::PartingStraddle, order, one, band).into()),
+        Sign::Negative => Err(straddle(SlitRead::PartingStraddle, one, order, band).into()),
     }
 }
 
@@ -4289,10 +4304,7 @@ fn pass_into<T: Decide>(
             aim.placed_at(p),
             bounds,
             || Err(unread()),
-            |diag| BooleanError::Escalated {
-                decision: BooleanDecision::RiderPass,
-                diag,
-            },
+            BooleanError::from,
             n,
             band,
         )?;
@@ -4506,7 +4518,7 @@ mod marched_rider {
         let carried = section
             .carry(Some(geom_brep::SsiLane::marched()), band)
             .unwrap();
-        let geom::Curve3::Periodic(loop_) = &carried.components()[0].carrier else {
+        let geom::Curve3::Periodic(loop_) = &carried.components()[0].carrier() else {
             panic!("a marched loop is a periodic cubic");
         };
         let (a, b) = loop_.base_span();
@@ -6421,7 +6433,7 @@ mod parting_order_rows {
             )
             .unwrap(),
         ));
-        let floor = geom::carrier_speed::speed_range(&c).0.get();
+        let floor = geom::carrier_speed::speed_inf(&c).get();
         assert!(
             !geom_core::structure_ascends(0.0, floor),
             "the premise: floor {floor}"

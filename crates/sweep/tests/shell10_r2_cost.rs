@@ -50,6 +50,7 @@ fn r2_cost_rows() {
             0.05,
             &[],
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap();
     });
@@ -62,6 +63,7 @@ fn r2_cost_rows() {
             0.05,
             &[],
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap();
     });
@@ -71,6 +73,7 @@ fn r2_cost_rows() {
             0.05,
             &lid,
             tol(),
+            geom_core::WorkAllowance::ONE,
         )
         .unwrap();
     });

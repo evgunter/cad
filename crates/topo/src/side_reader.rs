@@ -49,12 +49,10 @@ geom_core::decisions! {
         /// from outside the body, on a shell whose every face's
         /// sense agrees with its traversal: check 6 refuses a face
         /// where the two disagree, before any role is read, and a
-        /// face whose side it cannot read is the premise's gap
-        /// (each arm's exemptions:
-        /// `ValidationError::LoopRoleInverted`'s and
-        /// `ValidationError::CurvedSenseInverted`'s, the spline
-        /// reading's including a chart that may fold over the
-        /// loops' window,
+        /// curved face whose side it cannot read is the premise's
+        /// gap (`ValidationError::CurvedSenseInverted`'s
+        /// exemptions, the spline reading's including a chart that
+        /// may fold over the loops' window,
         /// `crate::spline_trim::ChartSideUnread::Fold`). So where
         /// one ray reads and another reads differently is a
         /// tie-break the band forbids the instrument to represent
@@ -97,6 +95,9 @@ geom_core::decisions! {
         Vertex,
         /// The ray meets an edge.
         Edge,
+        /// The two ends of a ray's enclosed distance from a line edge
+        /// disagree.
+        EdgeStraddle,
         /// The ray meets an edge within its span.
         EdgeSpan,
         /// Which way the boundary winds about the ray.
@@ -169,20 +170,19 @@ pub(crate) enum MarkKind {
 /// Why an aimed ray read nothing ([`SetAside`]).
 ///
 /// **NOT carried to the façade's curated list, and that is a
-/// decision rather than an omission** (`scripts/payload-rung-sweep.py`
-/// names this rung; the disposition table cites this paragraph as its
-/// home). A Rust caller can already name and match it — `pncad`
-/// re-exports `topo` whole — and the Python door says which refusal it
-/// rides in (`orientation_undecided`, a shell's `corner`) and carries
-/// its sentence, which names each ray set aside and why. Publishing it
+/// decision rather than an omission.** No refusal on those lists holds
+/// it directly, so `scripts/payload-rung-sweep.py` does not name it. A
+/// Rust caller can already name and match it — `pncad` re-exports `topo`
+/// whole — and the Python door says which refusal it rides in
+/// (`orientation_undecided`) and carries its sentence, which names each
+/// ray set aside and why. Publishing it
 /// owes the CUR3 property row
 /// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
 /// Python word per arm, both the façade crate's to write.
 ///
 /// **The falsifier is a Python caller who must tell a corner from
 /// a crossing in band of a face's boundary** without reading the
-/// sentence. When the façade carries the reading, delete this paragraph
-/// and the disposition row with it.
+/// sentence. When the façade carries the reading, delete this paragraph.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SetAsideWhy {
     /// It passes within the band of a vertex, and reads nothing (D10,

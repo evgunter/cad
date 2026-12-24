@@ -69,12 +69,10 @@
 //! ([`Ellipse::quarter_turned_where`], [`Ellipse::restatements`])
 //! permutes `u_ref`, the semi-axes and the pair exactly and keeps its
 //! point at each parameter. The derived centre is read from the same
-//! anchor at every turn, but not to the same bits: at `f64` a quarter
-//! turn takes the turned direction renormalized
-//! ([`Frame::quarter_turned_renormalized`]), a rounding apart from the
-//! frame's own `v`, and the centre read through the turned frame moves
-//! by a few roundings of the semi-axis; across a half turn, which is
-//! exact, it does not move.
+//! anchor at every turn, but not to the same bits: a conic's `v` is read
+//! as `axis × u_ref`, so the centre read through a frame a quarter turn on
+//! moves by a few roundings of the semi-axis; across a half turn, which
+//! only negates, it does not move.
 //!
 //! The placement is private to this module, and nothing outside it asks
 //! which point a conic holds. Where a conic is, against a foreign point
@@ -155,8 +153,8 @@
 //! - **The seam.** A section's arcs are seamed at an end of one axis
 //!   the ellipse decides ([`Ellipse::seamed_across`]), the end nearer the
 //!   arc, so every arc of one section is an exact restatement of the
-//!   others: a quarter turn rounds, and two arcs seamed a quarter apart
-//!   would state two curves. On an ellipse held at its centre an arc's
+//!   others: a quarter turn's second direction rounds, and two arcs
+//!   seamed a quarter apart would state two curves. On an ellipse held at its centre an arc's
 //!   parameter then lies within a quarter turn of zero. Re-seaming one
 //!   at the principal vertex nearest a part of it
 //!   ([`Ellipse::seamed_near`]) puts the parameter there near zero, at
@@ -1271,6 +1269,17 @@ fn over_anchor<T: Real>(amp: T, k: T, cross: T) -> T {
 }
 
 impl<T: Real> Circle<T> {
+    /// **The extent this circle stores** ([`crate::StoredExtent`]): its
+    /// centre, with its radius.
+    #[must_use]
+    pub fn stored_extent(&self) -> crate::StoredExtent<T> {
+        crate::StoredExtent::one(
+            crate::StoredPoint::Centre,
+            self.at.origin(),
+            self.radius.get(),
+        )
+    }
+
     /// The circle of `radius` placed by `frame`.
     #[must_use]
     pub fn new(frame: Frame<T>, radius: Size<T>) -> Self {
@@ -1864,7 +1873,8 @@ impl<T: Real> Ellipse<T> {
     /// A quarter turn is not among them. It would state `u_ref` as the
     /// old `v_ref` and need `axis × (axis × u_ref)` to be `−u_ref`,
     /// which holds of stored axes only where they are rigid to the bit;
-    /// [`Self::quarter_turned_where`] rounds, and its ellipse is another
+    /// [`Self::quarter_turned_where`] permutes the stored axes exactly,
+    /// but its `v_ref` is that product, rounded, so its ellipse is another
     /// statement a rounding from this one.
     #[must_use]
     pub fn restatements(&self) -> [Self; 4] {
@@ -1955,6 +1965,22 @@ impl<T: Real> Ellipse<T> {
     #[must_use]
     pub fn frame(&self) -> Frame<T> {
         Conic::frame(self)
+    }
+
+    /// **The extent this ellipse stores** ([`crate::StoredExtent`]): held
+    /// at its centre, the centre with its larger semi-axis; held on its
+    /// arc, its anchor alone, its semi-axes read about the anchor.
+    #[must_use]
+    pub fn stored_extent(&self) -> crate::StoredExtent<T> {
+        use crate::StoredPoint::{Anchor, Centre};
+        match self.held {
+            Held::Centre => crate::StoredExtent::one(
+                Centre,
+                self.at.origin(),
+                self.semi_u.get().max(self.semi_v.get()),
+            ),
+            Held::Arc { .. } => crate::StoredExtent::one(Anchor, self.at.origin(), T::zero()),
+        }
     }
 
     /// The centre as a datum ([`Conic::centre`]).
@@ -2086,19 +2112,10 @@ impl<T: Real> Ellipse<T> {
     /// `turn > 0`**, as stored where `turn ≤ 0`, read without a branch.
     /// Held at its centre the seam turns with it: `θ = s + π/2` reads
     /// `center + v·(semi_v·cos s) − u_ref·(semi_u·sin s)` with
-    /// `v = axis × u_ref`: the seam turns to `v`, renormalized so the turn
-    /// adds no length to the frame, and the semi-axes swap. The turned
-    /// frame keeps its axis bit for bit. At an `Inexact` witness kind
-    /// (`f64`, `Probe` and the duals and forms over them) its seam is
-    /// `v_ref().normalize()` as given, not re-squared to the axis
-    /// ([`Frame::quarter_turned_renormalized`], which decides nothing):
-    /// the merge base's bits, a rounding apart from the frame's own `v`
-    /// (`a_quarter_turned_seam_is_the_base_formula_bit_for_bit`). At
-    /// an `Exact` kind (`Interval` and the duals and forms over it) it
-    /// takes the exact turn ([`Frame::quarter_turned`], a permutation of
-    /// the frame's axes), which encloses the same turned rotation and adds
-    /// no width, where re-squaring there would widen every entry by the
-    /// squaring's own.
+    /// `v = axis × u_ref`: the seam turns to the frame's own second axis
+    /// and the semi-axes swap. The turned frame is the frame's axes
+    /// permuted and signed ([`Frame::quarter_turned`]), so it keeps its
+    /// axis bit for bit and takes no arithmetic at any scalar.
     ///
     /// An ellipse held on its arc keeps its anchor and its parameter: the
     /// principal direction turns under the anchor and the phase turns back
@@ -2115,11 +2132,7 @@ impl<T: Real> Ellipse<T> {
         // The turn is read on the frame at the centre, which an ellipse
         // held there stores, so its bits are the stored frame's.
         let f = self.at;
-        let turned = if T::WITNESS == geom_core::Witness::Inexact {
-            f.quarter_turned_renormalized()
-        } else {
-            f.quarter_turned()
-        };
+        let turned = f.quarter_turned();
         let pick = |a: Size<T>, b: Size<T>| match Size::new(turn.select_le_zero(a.get(), b.get())) {
             Ok(size) => size,
             #[allow(clippy::panic)]
@@ -3907,4 +3920,4 @@ mod distance_rows;
 mod phase_rows;
 
 mod polynomial;
-pub use polynomial::{ConicPoly, MAX_DEGREE, Position, jet_product};
+pub use polynomial::{ConicPoly, MAX_DEGREE, Position, jet_product, trig_product};

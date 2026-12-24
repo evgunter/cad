@@ -46,9 +46,9 @@ use crate::corpus;
 use crate::fixture;
 
 use editor_core::{
-    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, persist,
+    Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName, persist,
 };
-use fixture::digest::digest;
+use fixture::digest::{digest, names_digest};
 use fixture::{len, prism_edges, tol};
 
 /// The cube side and the two blend sizes, all dyadic.
@@ -180,27 +180,18 @@ fn both_blends_evaluate_in_one_document() {
 /// judgment: the pin holds it still so the next move reds, and says
 /// nothing about the body being right.
 ///
-/// **Pinned, unjudged** in
+/// Each document of
 /// [`the_blend_documents_evaluate_to_their_committed_digests`]:
-/// `die_fillet`, whose body moved when a blend band came to read its
-/// directions off its stored geometry. It waits on
-/// `work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`,
-/// and again when conic radii became minted sizes, on
-/// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`.
-/// Its move at PR 9108 is judged right: it renamed the type of an
-/// edge's `turn` from `CertifiedTurn` to `SpanTurn`, a type name
-/// `fixture::digest::canonical` keeps, and no stored value or cell
-/// moved, on
-/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`.
-/// `die_chamfer`, judged until PR 9006 moved the last bits of every
-/// squared frame, on
-/// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
+/// - `die_fillet`: judged, but for its move at PR 8072, pinned unjudged on
+///   `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
+/// - `die_chamfer`: judged, but for its move at PR 9006, pinned unjudged on
+///   `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
 #[test]
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("die_fillet", 0x01d0_b00c_c95d_63c1_u64),
-        ("die_chamfer", 0x6b52_775f_ff3c_a461),
+        ("die_fillet", 0x8f3d_7e34_beeb_3f39_u64),
+        ("die_chamfer", 0xb8cb_4bde_cbf8_86d9),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -294,12 +285,12 @@ fn a_boolean_document_round_trips_byte_identical() {
 fn the_boolean_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("crossing_slots", 0x56ea_b7ff_de29_9532_u64),
+        ("crossing_slots", 0xeb25_8350_3a8a_dbd9_u64),
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is
         // a family, `Stand::Family`); fed `instances` instead, the old pin holds.
-        ("heat_sink", 0x4fdc_2372_6daf_247d),
-        ("kiss_carry", 0xee0f_b99e_2678_c234),
+        ("heat_sink", 0x523b_eaa3_3b54_d1bf),
+        ("kiss_carry", 0x7056_a4eb_20a5_d21a),
     ] {
         let doc = corpus::documents()
             .into_iter()
@@ -418,7 +409,39 @@ fn the_boolean_documents_evaluate_to_their_committed_digests() {
 /// so nothing else moved.
 #[test]
 fn an_empty_boolean_evaluates_to_its_committed_digest() {
+    let (ev, boolean) = disjoint_intersect(corpus::Recorder::new());
+    assert!(
+        matches!(
+            &ev.value(boolean).expect("the boolean has a value").payload,
+            editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Empty)
+        ),
+        "a disjoint intersect is the typed empty; the fixture no longer produces it"
+    );
+    let got = digest(&ev);
+    println!("seat5 empty_intersect: {got:#018x}");
+    assert_eq!(
+        got, 0x8c05_468a_933e_a880,
+        "the empty-boolean evaluation moved — value token, bodies or name tables"
+    );
+}
+
+/// **An id minted that no name mentions moves neither digest**
+/// (`fixture::digest::IdFree`): the same recipe after a variable that
+/// nothing reads, which re-mints every id behind it.
+#[test]
+fn a_variable_that_nothing_reads_moves_no_digest() {
+    let (plain, at) = disjoint_intersect(corpus::Recorder::new());
     let mut r = corpus::Recorder::new();
+    r.define("unread", len(L));
+    let (after, then) = disjoint_intersect(r);
+    assert_ne!(at, then, "the premise: the ids behind it are other ids");
+    assert_eq!(digest(&after), digest(&plain));
+    assert_eq!(names_digest(&after), names_digest(&plain));
+}
+
+/// Two unit prisms three apart and their intersect, recorded after what
+/// `r` holds.
+fn disjoint_intersect(mut r: corpus::Recorder) -> (Evaluation<f64>, RecipeNodeId) {
     let square =
         |x0: f64| LoopProgram::polygon([(x0, 0.0), (x0 + L, 0.0), (x0 + L, L), (x0, L)]).unwrap();
     let pa = r.insert(Node::Profile(ProfileProgram {
@@ -446,17 +469,5 @@ fn an_empty_boolean_evaluates_to_its_committed_digest() {
     let ev = corpus::eval::<f64>(&r.doc);
     let failures = corpus::failures(&ev);
     assert!(failures.is_empty(), "the fixture evaluates: {failures:?}");
-    assert!(
-        matches!(
-            &ev.value(boolean).expect("the boolean has a value").payload,
-            editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Empty)
-        ),
-        "a disjoint intersect is the typed empty; the fixture no longer produces it"
-    );
-    let got = digest(&ev);
-    println!("seat5 empty_intersect: {got:#018x}");
-    assert_eq!(
-        got, 0xf151_00c8_14bc_eea4,
-        "the empty-boolean evaluation moved — value token, bodies or name tables"
-    );
+    (ev, boolean)
 }
