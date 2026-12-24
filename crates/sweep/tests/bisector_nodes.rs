@@ -998,7 +998,7 @@ fn rod_at(z0: f64, z1: f64, phi: f64) -> Body<f64> {
 ///
 /// Every operation, both operand orders, both poses, at every ε.
 #[test]
-fn an_edge_near_a_node_crosses_through_the_bisector_planes() {
+fn probe_an_edge_near_a_node_crosses_through_the_bisector_planes() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     let (zero, escalate) = (band.zero(), band.escalate());
