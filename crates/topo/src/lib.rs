@@ -374,6 +374,8 @@ mod test_support_impl;
 // gated on the test arms alone and its file-level `#![allow]` stays
 // exactly as wide as the code that earns it. Its own docs state what
 // separates it from `fixtures`.
+#[cfg(test)]
+mod lens_cut_short;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 mod lens_fixture;
@@ -477,7 +479,7 @@ pub mod test_support {
     /// **Where two edges' interiors meet at one point, by the census's one
     /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
     /// `None` where they meet nowhere, along a run, at more than one
-    /// point, or the reading does not settle.
+    /// point, or at a point the reading does not settle is the only one.
     #[cfg(any(test, feature = "test-support"))]
     pub fn edges_meet_at_a_point(
         body: &Body<f64>,
@@ -2033,7 +2035,6 @@ pub use validate::{
     validate_pseudomanifold_certificate_structural, validate_pseudomanifold_structural,
 };
 pub use vertex_section::VertexSectionRead;
-pub use wedge_reach::WedgeReachRead;
 #[cfg(test)]
 mod loop_crossing_rows;
 #[cfg(test)]

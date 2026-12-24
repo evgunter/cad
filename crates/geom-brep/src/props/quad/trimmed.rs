@@ -15,7 +15,7 @@ use super::cells::{
 };
 use super::net::{
     Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_slice, grid_slice_at,
-    grid_vec, knots_inside, newton_cotes_weights, norm_hi, normal_partials, range_spans,
+    grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partials, range_spans,
     refused_vec, rv_add, widen,
 };
 use super::run::{
@@ -1019,7 +1019,7 @@ fn area_at(
     cv: Collapse<'_>,
 ) -> Interval {
     let c = cross(&grid_vec(su, cu, cv), &grid_vec(sv, cu, cv));
-    (c[0].sqr() + c[1].sqr() + c[2].sqr()).sqrt()
+    norm(c)
 }
 
 /// The area integrand's CELL reading over one chart rectangle: the
@@ -1053,11 +1053,7 @@ fn area_cell(
         &grid_vec(suv, u, v),
         &grid_vec(svv, u, v),
     );
-    (
-        (c[0].sqr() + c[1].sqr() + c[2].sqr()).sqrt(),
-        norm_hi(d_u),
-        norm_hi(d_v),
-    )
+    (norm(c), norm_hi(d_u), norm_hi(d_v))
 }
 
 /// **The chart the lane reads**, as everything outside the flux rules
@@ -1238,14 +1234,13 @@ impl Quotient {
         ];
         let slices = grids.map(|g| grid_slice(g, Collapse::At(u)));
         move |v| {
-            let [a, au, av, w, wu, wv] = core::array::from_fn(|k| {
-                grid_slice_at(grids[k], slices[k].as_ref(), Collapse::At(v))
-            });
+            let [a, au, av, w, wu, wv] =
+                core::array::from_fn(|k| grid_slice_at(slices[k].as_ref(), Collapse::At(v)));
             let (w, wu, wv) = (w[0], wu[0], wv[0]);
             let (base, ta, tb) = (cross(&au, &av), cross(&au, &a), cross(&a, &av));
             let w3 = w.powi(3);
             let n: RVec3 = core::array::from_fn(|k| (w * base[k] - wv * ta[k] - wu * tb[k]) / w3);
-            (n[0].sqr() + n[1].sqr() + n[2].sqr()).sqrt()
+            norm(n)
         }
     }
 
@@ -2322,7 +2317,7 @@ impl QuotientIntegrand<'_> {
             q.wvv.as_ref(),
         ];
         let slices = grids.map(|g| grid_slice(g, u));
-        let at = |k: usize, v: Collapse<'_>| grid_slice_at(grids[k], slices[k].as_ref(), v);
+        let at = |k: usize, v: Collapse<'_>| grid_slice_at(slices[k].as_ref(), v);
         column_midpoint(
             column,
             top,
@@ -2362,7 +2357,7 @@ impl QuotientIntegrand<'_> {
             q.wuu.as_ref(),
         ];
         let slices = grids.map(|g| grid_slice(g, u));
-        let at = |k: usize, v: Collapse<'_>| grid_slice_at(grids[k], slices[k].as_ref(), v);
+        let at = |k: usize, v: Collapse<'_>| grid_slice_at(slices[k].as_ref(), v);
         column_mean(column, top, pieces, &|v| {
             let vecs: [RVec3; 7] = core::array::from_fn(|k| at(k, v));
             let [a, au, av, auu, auv, ..] = vecs;
@@ -2948,7 +2943,7 @@ fn trimmed_rounds<T: Decide>(
     // a whole-box hull inside a fixed-resolution midpoint rule is a pad
     // that does not shrink with the cell, which is how an ordinary
     // curved chart came out `DegenerateFace`.
-    let sup_g = (normal[0].sqr() + normal[1].sqr() + normal[2].sqr()).sqrt();
+    let sup_g = norm(normal);
     // The chart's own metric RATE, bounded above over the trim box:
     // the door crosses each cell's chart variation to metres with it
     // rather than taking a caller's length (`TrimChord`'s docs, and
@@ -2968,9 +2963,7 @@ fn trimmed_rounds<T: Decide>(
         ),
         None => (refused_vec(), Interval::refused().mag()),
     };
-    let col_g = (col_normal[0].sqr() + col_normal[1].sqr() + col_normal[2].sqr())
-        .sqrt()
-        .mag();
+    let col_g = norm(col_normal).mag();
     // `cost` does not count the pieces an iso chord's knot and crossing
     // cuts add, in either rule (the exact rule's cells have always been
     // counted so). The area's reads are charged to the call's entry by
@@ -3198,7 +3191,7 @@ impl Polygon {
                 None => (Interval::refused(), refused_vec()),
             };
             lune_f += a * hf.mag();
-            lune_g += a * (hc[0].sqr() + hc[1].sqr() + hc[2].sqr()).sqrt().mag();
+            lune_g += a * norm(hc).mag();
         }
         let winding = Winding::of(&cells, vertex_pad, gap_u);
         Ok(Self {

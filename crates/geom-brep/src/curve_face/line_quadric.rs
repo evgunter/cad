@@ -19,7 +19,7 @@ use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::curve_pair::MeetFault;
 use crate::quartic::{QuarticRoots, depressed_quartic_roots, quadratic_roots};
 use crate::roots::{RootRefusal, Roots, Unsettled};
-use geom_core::canonical_form::{FormTerm as _, Powers, torus_by_centre};
+use geom_core::canonical_form::{FormTerm as _, Powers, Unweighted, centre_radii, torus_by_centre};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
@@ -856,11 +856,15 @@ impl<T: Decide> LineTorusQuartic<T> {
         let norm2 = Powers(vec![perp.norm_squared(), T::zero(), T::one()]);
         let height = Powers(vec![perp.dot(axis.get()), e]);
         let radial = norm2.minus(&height.squared());
-        let one = Powers(vec![T::one()]);
         // By the centre: the line's closest approach is anywhere, so its
         // terms are not the tube's size, and by the axis the tube's
         // `(R² + r²)²` is the larger of the two associations' terms.
-        let quartic = torus_by_centre((major_radius, minor_radius), &norm2, &radial, &one);
+        let quartic = torus_by_centre(
+            centre_radii(major_radius, minor_radius),
+            &norm2,
+            &radial,
+            &Unweighted,
+        );
         Self {
             p: quartic.at(2),
             q_hat: quartic.at(1),

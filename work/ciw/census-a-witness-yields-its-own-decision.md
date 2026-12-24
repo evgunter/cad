@@ -114,10 +114,7 @@ In four of these the escalation is erased below the site, so the helper
 is retyped with the module. The doors that read at a lever's two bounds
 (`geom_brep::decide_at_lever` and its kin, `decide_levered`,
 `star::corner::corner_holds`) and `ops/interior_cuts.rs`'s helpers
-return the typed escalation. Two lower doors wait for step 4, and their
-one raise each states its question in full until then: `Period::decide`'s
-`BranchMiss` in `fate.rs`, and `Variety::read_piece` (over
-`ladder::read_identity`) in `slit.rs`. `join.rs`'s
+return the typed escalation. `join.rs`'s
 `FootRefusal::Heading` carries the typed one.
 
 **2. One variant, two questions**: each is split before its enum can map.
@@ -195,11 +192,10 @@ escalation of the family that decided it.
 - geom-brep: `SectionError::Escalated`, `TangentLocusError::Escalated`,
   `SiteRefusal::Escalated`, `MeetKind::{Escalated, Touch}`,
   `PoseRefusal::InBand`,
-  `Span::place_root`, `directions_parallel`,
+  `Span::place_root`,
   and `ApartAxes::posed`, which takes its caller's name as text.
-- geom: `Curve3::on_carrier`'s refusal and `spiric_regime`.
-- topo's root: `TangentVerdict::InBand`, the rim routing's wedge
-  (`classify_shared_rim`, raised as `Rim`),
+- geom: `Curve3::on_carrier`'s refusal.
+- topo's root: `TangentVerdict::InBand`,
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
   `link::Unread`,

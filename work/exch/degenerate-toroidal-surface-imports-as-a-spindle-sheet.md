@@ -29,3 +29,9 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 - `isl-org/OpenBot` @ `75e7f8323c3b`, `body/diy/cad/glue_body/glue_connector_top_A.step` ($; MIT; sha256 `3c02307cdbc6`)
 - `tscircuit/stepts` @ `66301dc95a77`, `tests/roundtrip/kicadoutput01/kicadoutput01-roundtrip.step` (; MIT; sha256 `4d21cecb5961`)
 - `Open-Cascade-SAS/OCCT` @ `e9852726ce12`, `data/step/screw.step` (EUCLID; LGPL-2.1; sha256 `4b3649a4f5c4`)
+
+A fourth, since a curved face may hold rings:
+`usnistgov/engineering-design-models` @ `dc4ed1c352bf`,
+`models/STEP/STI/piston/piston.stp` (ST-ACIS; US-Gov PD as asserted by NIST;
+sha256 `53e51989a305`), whose `#265` is a `TOROIDAL_SURFACE` of radii 0.498
+and 38.202 mm.

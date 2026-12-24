@@ -94,7 +94,7 @@ fn a_well_conditioned_touch_reads_one_meeting_at_the_touch() {
 }
 
 /// The admission rule holds `(ε, K = 10)` ([`geom_core::tolerance::admissible`]).
-fn admitted(eps: f64) -> Band {
+pub(super) fn admitted(eps: f64) -> Band {
     assert!(
         geom_core::tolerance::admissible(eps, 10.0),
         "ε {eps:e} is admitted"
@@ -104,18 +104,23 @@ fn admitted(eps: f64) -> Band {
 
 /// What a pin expects a touch to read.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Expect {
+pub(super) enum Expect {
     /// One meeting.
     One,
     /// An escalation on the spread.
     Spread,
     /// A refusal on the spread's meter, past the band.
     Past,
+    /// A refusal where no closest pair is proved beside the meeting.
+    Unplaced,
     /// An escalation on the extreme, before the spread is read.
     Extreme,
 }
 
-fn held<T: geom_core::Real>(got: &Result<Meetings<T>, MeetFault>, expect: Expect) -> bool {
+pub(super) fn held<T: geom_core::Real>(
+    got: &Result<Meetings<T>, MeetFault>,
+    expect: Expect,
+) -> bool {
     match (got, expect) {
         (Ok(m), Expect::One) => m.points.len() == 1,
         (Err(MeetFault::Escalated(gap)), Expect::Spread) => {
@@ -123,6 +128,9 @@ fn held<T: geom_core::Real>(got: &Result<Meetings<T>, MeetFault>, expect: Expect
         }
         (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Past) => {
             *row == EdgePairPose::TouchSpread.erased()
+        }
+        (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Unplaced) => {
+            *row == super::PolishRead::Placed.erased()
         }
         (Err(MeetFault::Escalated(gap)), Expect::Extreme) => {
             gap.predicate == Some(EdgePairPose::Extreme.erased())

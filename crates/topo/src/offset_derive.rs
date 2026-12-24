@@ -3099,13 +3099,16 @@ mod branches {
 
     /// **A far branch needs no foot.** Two spiric ovals of one plane and
     /// torus, and the point of the near one on the axis of symmetry they
-    /// share, a hair off it, from which the far oval's search stops at its
-    /// farthest point, at `f64` and over a box. Either order, one verdict.
-    /// Red where a branch with no foot found refuses the pick.
+    /// share, a hair off it. Whether the far oval's search stops at its
+    /// farthest point there turns on the last bit of the plane's place, so
+    /// the plane stands at forty, and some of them stop it, at `f64` and over
+    /// a box. Either order, the near oval and one verdict. Red where a branch
+    /// with no foot found refuses the pick.
     #[test]
     fn a_far_oval_is_ranked_without_its_foot() {
         use geom_core::Interval;
-        fn at<T: geom::StoresFoot>(name: &str) {
+        /// How many of the far oval's searches found no foot.
+        fn at<T: geom::StoresFoot>(name: &str) -> usize {
             let f = T::from_f64;
             let band = Band::linear(Tol::witness()).expect("the witness band");
             let oval = |flip: f64, offset: f64| -> Curve3<T> {
@@ -3120,32 +3123,41 @@ mod branches {
                 };
                 oval.fixture_at(geom_core::lift::Embed)
             };
-            let (near, far) = (oval(1.0, 0.036), oval(-1.0, 0.036));
-            // The near oval's own arc on a plane a hair off.
-            let old = oval(1.0, 0.036 + 1e-5);
-            for middle in [0.0, core::f64::consts::PI] {
-                let span = (f(middle - 0.5), f(middle + 0.5));
-                for (order, first) in [
-                    (vec![(near.clone(), None), (far.clone(), None)], true),
-                    (vec![(far.clone(), None), (near.clone(), None)], false),
-                ] {
-                    let bracket = geom_core::k_stats::Bracket::open();
-                    let got = nearest(order, &old, span, band);
-                    let log = bracket.finish();
-                    let label = format!("{name}, {middle}, near first {first}");
-                    let Ok(Ok(got)) = got else {
-                        panic!("{label}: {got:?}");
-                    };
-                    let q = near.eval(f(middle));
-                    let off = (got.eval(f(middle)) - q).norm();
-                    assert!(off.middle().is_some_and(|x| x < 1e-9), "{label}: {off:?}");
-                    assert_eq!(log.verdicts.len(), 1, "{label}");
-                    assert!(log.escalations.is_empty(), "{label}");
+            let mut unfound = 0;
+            for place in 0..40 {
+                let offset = 0.030 + 0.0002 * f64::from(place);
+                let (near, far) = (oval(1.0, offset), oval(-1.0, offset));
+                // The near oval's own arc on a plane a hair off.
+                let old = oval(1.0, offset + 1e-5);
+                for middle in [0.0, core::f64::consts::PI] {
+                    let span = (f(middle - 0.5), f(middle + 0.5));
+                    let mid = old.mid_point(span.0, span.1);
+                    let label = format!("{name}, plane at {offset}, {middle}");
+                    let seed = far.param_near(mid, f(0.0)).expect("an oval's angle");
+                    unfound += usize::from(far.foot(mid, seed, band).unsettled().is_some());
+                    for order in [[&near, &far], [&far, &near]] {
+                        let candidates = order.map(|c| (c.clone(), None)).to_vec();
+                        let bracket = geom_core::k_stats::Bracket::open();
+                        let got = nearest(candidates, &old, span, band);
+                        let log = bracket.finish();
+                        let Ok(Ok(got)) = got else {
+                            panic!("{label}: {got:?}");
+                        };
+                        let q = near.eval(f(middle));
+                        let off = (got.eval(f(middle)) - q).norm();
+                        assert!(off.middle().is_some_and(|x| x < 1e-9), "{label}: {off:?}");
+                        assert_eq!(log.verdicts.len(), 1, "{label}");
+                        assert!(log.escalations.is_empty(), "{label}");
+                    }
                 }
             }
+            unfound
         }
-        at::<f64>("f64");
-        at::<Interval>("a box");
+        let unfound = [at::<f64>("f64"), at::<Interval>("a box")];
+        assert!(
+            unfound.iter().all(|&n| n > 0),
+            "some search finds no foot, or the row shows nothing: {unfound:?}"
+        );
     }
 
     /// **Over a box a branch is ranked by what holds at every member**: an
