@@ -5,7 +5,7 @@ title: A rational spline wall of degree above 64 refuses its volume, because rea
 status: open
 opened: 2026-12-24
 priority: P3
-cost: L
+cost: H
 ---
 
 

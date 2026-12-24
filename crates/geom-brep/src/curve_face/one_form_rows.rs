@@ -197,7 +197,7 @@ fn on_a_net(
         row.iter()
             .enumerate()
             .map(|(k, c)| {
-                c * geom_core::spline::pieces::binomial(n, k)
+                c * geom_core::spline::pieces::binomial_rounded(n, k)
                     * share.powi(i32::try_from(k).unwrap())
                     * (1.0 - share).powi(i32::try_from(n - k).unwrap())
             })
