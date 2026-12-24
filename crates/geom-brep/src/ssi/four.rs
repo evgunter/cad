@@ -434,13 +434,13 @@ fn free_of(k: usize) -> [usize; 3] {
 ///
 /// # Errors
 ///
-/// The piece that resolved no way within [`EXIT_DEPTH`] cuts; `None`
+/// The piece that resolved no way within `deepest` cuts; `None`
 /// where `pieces` passes `budget` or `x` is no box.
 fn face_walk<T: CertifiedBounds>(
     pair: &PairBoxes<'_, T>,
     (x, k): (Box4, usize),
     roots: &mut Vec<Box4>,
-    pieces: &mut Budget,
+    (pieces, deepest): (&mut Budget, u32),
     skip: &[Box4],
 ) -> Result<(), Option<Box4>> {
     let free = free_of(k);
@@ -452,7 +452,7 @@ fn face_walk<T: CertifiedBounds>(
             .residual_unless(x, |r| r.iter().any(|c| sign(*c).is_some()))
             .iter()
             .any(|c| sign(*c).is_some())
-            || covered(x, skip)
+            || covered(x, skip, SKIP_CUTS)
         {
             return Step::Settled;
         }
@@ -464,7 +464,7 @@ fn face_walk<T: CertifiedBounds>(
             Some(Krawczyk::None) => return Step::Settled,
             None => {}
         }
-        if depth >= EXIT_DEPTH {
+        if depth >= deepest {
             return Step::Stop(x);
         }
         let a = pair.widest(x, &free);
@@ -484,8 +484,13 @@ fn face_walk<T: CertifiedBounds>(
 }
 
 /// The pieces the boundary pass's walk of the domain box may read:
-/// eight faces of the whole product, each read from its full extent.
+/// eight faces of the whole product, each read from its full extent. A
+/// cap: spent, it refuses ([`super::PairBoundaryCause::Budget`]).
 pub(crate) const PAIR_BOUNDARY_PIECES: Budget = Budget::new(1 << 18);
+
+/// The deepest that walk cuts one face piece. A cap: spent, it refuses
+/// ([`super::PairBoundaryCause::Unresolved`]).
+const PAIR_BOUNDARY_DEPTH: u32 = 40;
 
 /// The solutions of `F = 0` on the boundary of `r`, each in a box that
 /// holds exactly one ([`face_walk`] on each of its eight faces), with the
@@ -498,7 +503,7 @@ pub(crate) fn face_roots<T: CertifiedBounds>(
     r: Box4,
     budget: Budget,
 ) -> Option<Vec<(Box4, usize, bool)>> {
-    walk_faces(pair, r, budget, &[]).ok()
+    walk_faces(pair, r, (budget, EXIT_DEPTH), &[]).ok()
 }
 
 /// [`face_roots`] outside `skip`: a piece the boxes of `skip` cover
@@ -508,7 +513,7 @@ pub(crate) fn face_roots<T: CertifiedBounds>(
 /// # Errors
 ///
 /// [`super::PairBoundaryCause::Unresolved`] for a piece no cut resolved
-/// within [`EXIT_DEPTH`], and [`super::PairBoundaryCause::Budget`] past
+/// within [`PAIR_BOUNDARY_DEPTH`], and [`super::PairBoundaryCause::Budget`] past
 /// `budget` pieces (or for a piece that is no box).
 pub(crate) fn face_roots_outside<T: CertifiedBounds>(
     pair: &PairBoxes<'_, T>,
@@ -516,23 +521,32 @@ pub(crate) fn face_roots_outside<T: CertifiedBounds>(
     budget: Budget,
     skip: &[Box4],
 ) -> Result<Vec<(Box4, usize, bool)>, super::PairBoundaryCause> {
-    walk_faces(pair, r, budget, skip).map_err(|stopped| match stopped {
+    walk_faces(pair, r, (budget, PAIR_BOUNDARY_DEPTH), skip).map_err(|stopped| match stopped {
         Some(_) => super::PairBoundaryCause::Unresolved,
         None => super::PairBoundaryCause::Budget,
     })
 }
 
-/// The most cuts [`covered`] takes in all, over every piece of one
-/// question, before it answers no.
-const COVER_CUTS: u32 = 256;
+/// The most cuts [`covered`] takes of a face piece that the boundary
+/// pass's walk may drop.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a piece that spends it is read, so a solution that the cover's boxes
+/// hold together is listed as a crossing of its own.
+const SKIP_CUTS: u32 = 256;
+
+/// The most cuts [`covered`] takes of a cell of the accounting
+/// (`super::exhaust`). A cap: a cell that spends it is halved, or refuses
+/// at the floor, and no branch turns on it.
+pub(crate) const ACCOUNT_CUTS: u32 = 256;
 
 /// **Whether the boxes of `cover` together hold `x`**, sides included:
 /// `x` inside one of them, or cut along a side of one that meets it into
-/// pieces each held. Past [`COVER_CUTS`] cuts in total it answers `false`,
+/// pieces each held. Past `most` cuts in total it answers `false`,
 /// which only ever leaves a piece to be read.
-pub(crate) fn covered(x: Box4, cover: &[Box4]) -> bool {
+pub(crate) fn covered(x: Box4, cover: &[Box4], most: u32) -> bool {
     let mut cuts = 0u32;
-    let mut reads = Budget::implied_by_halvings(1, COVER_CUTS as usize);
+    let mut reads = Budget::implied_by_halvings(1, most as usize);
     let walked = bisect_within([x], &mut reads, |x| {
         if cover.iter().any(|c| x.contained_in(*c)) {
             return Step::Settled;
@@ -554,7 +568,7 @@ pub(crate) fn covered(x: Box4, cover: &[Box4]) -> bool {
             return Step::Stop(());
         };
         cuts += 1;
-        if cuts > COVER_CUTS {
+        if cuts > most {
             return Step::Stop(());
         }
         let (lo, hi) = x.0[k];
@@ -571,11 +585,11 @@ pub(crate) fn covered(x: Box4, cover: &[Box4]) -> bool {
 }
 
 /// [`face_roots`], with the piece its walk stopped in where it stopped
-/// at [`EXIT_DEPTH`] ([`face_walk`]).
+/// at `deepest` cuts ([`face_walk`]).
 fn walk_faces<T: CertifiedBounds>(
     pair: &PairBoxes<'_, T>,
     r: Box4,
-    budget: Budget,
+    (budget, deepest): (Budget, u32),
     skip: &[Box4],
 ) -> Result<Vec<(Box4, usize, bool)>, Option<Box4>> {
     let mut out = Vec::new();
@@ -583,7 +597,13 @@ fn walk_faces<T: CertifiedBounds>(
     for k in 0..4 {
         for (high, c) in [(false, r.0[k].0), (true, r.0[k].1)] {
             let mut roots = Vec::new();
-            face_walk(pair, (r.holding(k, c), k), &mut roots, &mut pieces, skip)?;
+            face_walk(
+                pair,
+                (r.holding(k, c), k),
+                &mut roots,
+                (&mut pieces, deepest),
+                skip,
+            )?;
             out.extend(roots.into_iter().map(|q| (q, k, high)));
         }
     }
@@ -640,7 +660,14 @@ fn reaches_end<T: CertifiedBounds>(
     }
     let mut on_slice = Vec::new();
     let mut pieces = EXIT_PIECES;
-    let sliced = face_walk(pair, (r.holding(k, c), k), &mut on_slice, &mut pieces, &[]).ok();
+    let sliced = face_walk(
+        pair,
+        (r.holding(k, c), k),
+        &mut on_slice,
+        (&mut pieces, EXIT_DEPTH),
+        &[],
+    )
+    .ok();
     if !on_slice.is_empty() {
         return Ok(());
     }
@@ -731,7 +758,7 @@ pub(crate) fn one_arc_pair<T: CertifiedBounds>(
         .ok_or(Shortfall::Undecided)?;
     let mut roots = Vec::with_capacity(cut.len());
     for (i, r) in cut.iter().enumerate() {
-        match walk_faces(pair, *r, EXIT_PIECES, &[]) {
+        match walk_faces(pair, *r, (EXIT_PIECES, EXIT_DEPTH), &[]) {
             Ok(v) if v.len() == 2 => roots.push(v),
             #[allow(clippy::cast_possible_truncation)]
             Ok(v) => return Err(Shortfall::Count(v.len() as u32)),
@@ -864,8 +891,18 @@ fn margin_of<T: CertifiedBounds>(
 /// The pieces a row's span is first cut into ([`row_crossing`]).
 const ROW_PIECES: usize = 8;
 
-/// How many times [`row_crossing`] may halve a piece before it stops.
+/// How many times [`row_crossing`] may halve a piece before it stops. A
+/// cap: a row that spends it is [`RowCrossing::Unread`], which refuses.
 const ROW_DEPTH: u32 = 10;
+
+/// How many times [`row_cover`] may halve a piece of the pair lane's cover
+/// before it stops.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a width that spends it gives way to the next narrower one, whose boxes
+/// the boundary pass then drops its pieces by. Spent at the narrowest, it
+/// refuses.
+pub(crate) const COVER_ROW_DEPTH: u32 = 10;
 
 /// The share of a chart's domain a row's box is widened by across the row
 /// ([`row_crossing`]).
@@ -930,7 +967,7 @@ pub(crate) enum RowCrossing {
     /// Every piece read zero-free, with no turn: the least graph margin
     /// over the cover.
     Clear(f64),
-    /// A piece, halved [`ROW_DEPTH`] times, still read no sign, and no
+    /// A piece, halved as often as the reading may, still read no sign, and no
     /// turn was read.
     Unread,
 }
@@ -982,7 +1019,7 @@ pub(crate) fn row_crossing<T: CertifiedBounds>(
     span: (f64, f64),
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
 ) -> Result<RowCrossing, RowUnreadable> {
-    row_cover(walls, span, [0.0; 4], false, read).map(|(crossing, _)| crossing)
+    row_cover(walls, span, [0.0; 4], (ROW_DEPTH, false), read).map(|(crossing, _)| crossing)
 }
 
 /// **[`row_crossing`] at a width**, with the boxes it read: each piece's
@@ -997,14 +1034,14 @@ pub(crate) fn row_crossing<T: CertifiedBounds>(
 /// `e`, one at most in each slice square to `e`.
 ///
 /// With `give_up` the pieces are read depth first and the first piece
-/// that reads no sign at [`ROW_DEPTH`] ends the reading, [`RowCrossing::Unread`]
+/// that reads no sign at `deepest` halvings ends the reading, [`RowCrossing::Unread`]
 /// with no turn looked for: a caller trying a narrower width next asks
 /// only whether this one reads clear.
 pub(crate) fn row_cover<T: CertifiedBounds>(
     (a, b): (&NurbsSurface<T>, &NurbsSurface<T>),
     (t0, t1): (f64, f64),
     width: [f64; 4],
-    give_up: bool,
+    (deepest, give_up): (u32, bool),
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
 ) -> Result<(RowCrossing, Vec<Box4>), RowUnreadable> {
     let ca = super::ChartedNurbs::mint(a).map_err(|e| unreadable(0, e))?;
@@ -1023,7 +1060,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
     // is zero-free (`None` for a piece read at depth with no sign).
     let mut pieces: Vec<(f64, Box4, Option<bool>)> = Vec::new();
     let mut least = f64::INFINITY;
-    let mut reads = Budget::implied_by_depth(ROW_PIECES, ROW_DEPTH);
+    let mut reads = Budget::implied_by_depth(ROW_PIECES, deepest);
     let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
         let (x, chord) = read(lo, hi);
         let x = Box4(core::array::from_fn(|k| {
@@ -1053,7 +1090,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
                 pieces.push((lo, x, Some(positive)));
                 Step::Settled
             }
-            None if depth < ROW_DEPTH => {
+            None if depth < deepest => {
                 let half = geom::mid_param(lo, hi);
                 Step::Halve([(lo, half, depth + 1), (half, hi, depth + 1)])
             }

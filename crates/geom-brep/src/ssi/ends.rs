@@ -58,6 +58,10 @@ use super::{
 use crate::locus_certificate::LocusCertificate;
 
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a grading that spends it stops short of the node, and the carrier is
+/// built on it as it stands.
 pub(crate) const NODE_GRADES: usize = 512;
 
 /// The most samples [`Ends::enter`] settles inside a node's box, each

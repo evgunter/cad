@@ -1362,7 +1362,7 @@ impl SweepCell for PairCell {
     /// pointwise.
     fn covered_by(self, regions: &[Self]) -> bool {
         let boxes: Vec<Box4> = regions.iter().map(|r| r.b).collect();
-        super::four::covered(self.b, &boxes)
+        super::four::covered(self.b, &boxes, super::four::ACCOUNT_CUTS)
     }
     fn reach(self) -> f64 {
         self.b

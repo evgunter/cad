@@ -220,6 +220,11 @@ pub const SSI_TUBE_RADIUS_MAX: f64 = 1.0 / 8.0;
 
 /// How many halvings the ladder tries before giving up. The last rung
 /// is `SSI_TUBE_RADIUS_MAX · 2^−(SSI_TUBE_RUNGS−1)` of the extent.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a ladder that spends them gives way to another layout of the tube or a
+/// finer grade at a node, and in the boundary pass to another reading of a
+/// side's stretch (`super::boundary`).
 pub const SSI_TUBE_RUNGS: usize = 20;
 
 /// The absolute floor on the tube radius, as a multiple of ε: below

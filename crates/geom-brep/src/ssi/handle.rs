@@ -33,8 +33,8 @@ use super::ends::Ends;
 use super::exhaust::UvRect;
 use super::four::Box4;
 use super::march::{
-    BranchEnd, BranchTip, RectEnd, StepperMode, decide_transversality, domain_margin, march,
-    newton_refine,
+    BranchEnd, BranchTip, RectEnd, SETTLE_ITERS, StepperMode, decide_transversality, domain_margin,
+    march, newton_refine, newton_within,
 };
 use super::system::SectionSystem;
 use super::{SsiBranch, SsiError, SsiLimb};
@@ -123,7 +123,7 @@ where
     /// ([`SsiError::TransversalityBand`] where the surfaces are tangent).
     pub(crate) fn settle(&self, start: [f64; N]) -> Result<[f64; N], SsiError> {
         let mode = StepperMode::Realized;
-        let x = newton_refine(self.sys, start, self.ctx.tol)
+        let x = newton_within(self.sys, start, self.ctx.tol, SETTLE_ITERS)
             .ok_or(SsiError::SeedRefinementFailed { mode: mode.name() })?;
         if !self.exit.holds_domain(&x, &self.ctx) {
             return Err(SsiError::SeedOffDomain {

@@ -4745,9 +4745,17 @@ pub fn trace_plane_nurbs_uncertified(
         (seed_uv, domain),
         march_tol,
         band,
-        SSI_MAX_STEPS,
+        UNCERTIFIED_STEPS,
     )
 }
+
+/// The steps one branch of [`trace_plane_nurbs_uncertified`] may hold,
+/// counted as [`SSI_MAX_STEPS`] counts them.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a refinement that spends it ends on the last triple the certificate
+/// refused, and that triple is what the door returns.
+const UNCERTIFIED_STEPS: usize = 20_000;
 
 /// [`trace_plane_nurbs_uncertified`] under a step budget of `max_steps`.
 fn trace_plane_nurbs_within(

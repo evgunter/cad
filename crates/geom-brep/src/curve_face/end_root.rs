@@ -127,11 +127,19 @@ pub enum EndRootRefusal {
     Window(Option<Indeterminate>),
 }
 
-/// The halvings each of the door's three searches takes at most (the
-/// window against its tail, the window's far end, the spread's
-/// bisection): a double's mantissa, past which a halving moves the
-/// window's length by less than the start's own rounding.
+/// The halvings each of a window's two searches takes at most (against its
+/// tail, and for a clear far end): a double's mantissa, past which a
+/// halving moves the window's length by less than the start's own rounding.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a pivot that spends them gives way to the next, which reads another
+/// window.
 const HALVINGS: u32 = 52;
+
+/// The halvings that close on a window's spread, as many as [`HALVINGS`].
+/// A cap: the spread stands at the bracket's upper end, so a search cut
+/// short leaves it wider and moves neither window nor pivot.
+const SPREAD_HALVINGS: u32 = 52;
 
 /// `Σ |c_j| s^j` over `js`.
 fn abs_terms<T: Real>(a: &[T], js: impl Iterator<Item = usize>, s: T) -> T {
@@ -418,7 +426,7 @@ impl<T: Decide> Pivot<'_, T> {
                     // The spread, bracketed from above: the least `s` the
                     // excess is proven positive at.
                     let (mut lo, mut hi) = (T::zero(), s_w);
-                    for _ in 0..HALVINGS {
+                    for _ in 0..SPREAD_HALVINGS {
                         let mid = geom_core::mid_param(lo, hi);
                         if geom_core::k_stats::prove(
                             EndRootRead::Spread,

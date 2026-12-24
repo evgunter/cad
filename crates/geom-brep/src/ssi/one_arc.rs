@@ -114,6 +114,10 @@ use geom_core::bisect::{Budget, Step, bisect_within};
 mod fold;
 
 /// The deepest a walk cuts one edge or face piece.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a walk that spends it leaves its rung undecided, and the tube's next
+/// rung or layout is the one a branch then stores.
 pub(crate) const EXIT_DEPTH: u32 = 40;
 
 /// Where a walk cuts a piece, as a fraction of it from its low end. The
@@ -138,6 +142,9 @@ pub(crate) const EXIT_STRIP: f64 = 1.0 / 1_073_741_824.0;
 /// one wall they share. It is not [`geom_core::bisect::PIECE_BUDGET`],
 /// which bounds one walk; the two share a size by choice, not by
 /// derivation.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// spent, it picks the next rung or layout, as [`EXIT_DEPTH`] does.
 pub(crate) const EXIT_PIECES: Budget = Budget::new(4096);
 
 /// Why a chain was not proved one arc.

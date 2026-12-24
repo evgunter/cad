@@ -4641,6 +4641,13 @@ where
     }
 }
 
+/// The Gauss–Newton steps [`coincidence`] takes at most.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the last iterate is offered as a point the two cells share, and one that
+/// is confirmed is where a coincidence is reported.
+const COINCIDENCE_STEPS: usize = 32;
+
 /// **A common point of two cells, sought**: Gauss–Newton on
 /// `S_a(p) − S_b(q)` from the closest pair of the two station lattices,
 /// each step the least-norm one (`J` is 3×4) with a vanishing damping
@@ -4676,7 +4683,7 @@ fn coincidence<T: Real>(
     let (start, mut p, mut q) = best?;
     let clamp = |(u, v): (f64, f64), c: Cell| (u.clamp(c.u.0, c.u.1), v.clamp(c.v.0, c.v.1));
     let mut gap = start;
-    for _ in 0..32 {
+    for _ in 0..COINCIDENCE_STEPS {
         let (pa, au, av) = jet(&x.surface, p);
         let (pb, bu, bv) = jet(&y.surface, q);
         let f = pa - pb;

@@ -236,7 +236,18 @@ impl<T: Real> Run<T> {
 /// what it found. No line's run on a plane, a cylinder or a sphere reaches
 /// that walk ([`ConvexLine`]). A conic's or a spline's does, and a line's on
 /// a torus or a cone.
+///
+/// A cap: a run that spends it reads [`RunReading::Uncertified`], and the
+/// end rule and [`departure`] refuse on it.
 const RUN_BUDGET: usize = 64;
+
+/// The most pieces [`walk_pieces`] reads of a run against another curve's
+/// plane or wall ([`run_on_curve`]).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a run that spends it joins nothing, and the two meetings at its ends
+/// are then listed as two (`curve_pair::meet`).
+const JOIN_BUDGET: usize = 64;
 
 /// **What a run or an end read neither on nor off refuses on**
 /// ([`RunReading::Uncertified`]): `Ok` the band's diagnosis where a point
@@ -275,7 +286,7 @@ pub fn run_on<T: Decide>(
     run: Run<T>,
     band: Band,
 ) -> bool {
-    reading(surface, carrier, run, Root::Read, band) == RunReading::On
+    reading(surface, carrier, run, (Root::Read, RUN_BUDGET), band) == RunReading::On
 }
 
 /// **What a run of a carrier reads against a surface** ([`run_reading`]):
@@ -314,7 +325,7 @@ pub fn run_reading<T: Decide>(
     run: Run<T>,
     band: Band,
 ) -> RunReading {
-    reading(surface, carrier, run, Root::Held, band)
+    reading(surface, carrier, run, (Root::Held, RUN_BUDGET), band)
 }
 
 /// Whether a reader holds a run's root on the surface, or reads it.
@@ -326,12 +337,12 @@ enum Root {
 
 /// A run read at its ends ([`ends_then`]) and then between them
 /// ([`between_ends`]). A root held is not read where [`ConvexLine`] needs
-/// no more than that.
+/// no more than that. `most` is the pieces the walk between them may read.
 fn reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     run: Run<T>,
-    root: Root,
+    (root, most): (Root, usize),
     band: Band,
 ) -> RunReading {
     let Some(rho) = reach(surface) else {
@@ -345,7 +356,7 @@ fn reading<T: Decide>(
     } else {
         &both[..]
     };
-    let inner = |open| between_ends(line, dist, rho, (carrier, run), open, band);
+    let inner = |open| between_ends(line, dist, rho, (carrier, run, most), open, band);
     ends_then(dist, carrier, ends, inner, band)
 }
 
@@ -357,13 +368,13 @@ fn between_ends<T: Decide>(
     line: Option<ConvexLine<T>>,
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     rho: MedialDistance<T>,
-    (carrier, run): (&geom::Curve3<T>, Run<T>),
+    (carrier, run, most): (&geom::Curve3<T>, Run<T>, usize),
     open: Option<geom_core::Indeterminate>,
     band: Band,
 ) -> Between {
     match line {
         Some(line) => line.run(run, open, band),
-        None => walk_pieces(dist, rho, carrier, run.ascending(), band),
+        None => walk_pieces(dist, rho, carrier, (run.ascending(), most), band),
     }
 }
 
@@ -504,15 +515,26 @@ fn end_at<T: Decide>(dist: T, band: Band) -> RunReading {
 /// [`run_on`] the plane through `origin` with unit normal `normal`. A
 /// line is read at its two ends ([`ConvexLine`]).
 pub fn run_on_plane<T: Decide>(
+    plane: (Point3<T>, Vec3<T>),
+    carrier: &geom::Curve3<T>,
+    run: Run<T>,
+    band: Band,
+) -> bool {
+    run_on_plane_within(plane, carrier, run, RUN_BUDGET, band)
+}
+
+/// [`run_on_plane`] in at most `most` pieces.
+fn run_on_plane_within<T: Decide>(
     (origin, normal): (Point3<T>, Vec3<T>),
     carrier: &geom::Curve3<T>,
     run: Run<T>,
+    most: usize,
     band: Band,
 ) -> bool {
     let dist = |q: Point3<T>| Some(((q - origin).dot(normal), normal));
     let line = ConvexLine::on_plane(carrier);
     let rho = MedialDistance::Unbounded;
-    let inner = |open| between_ends(line, dist, rho, (carrier, run), open, band);
+    let inner = |open| between_ends(line, dist, rho, (carrier, run, most), open, band);
     ends_then(dist, carrier, &[run.end, run.root], inner, band) == RunReading::On
 }
 
@@ -667,12 +689,16 @@ pub fn run_on_curve<T: Decide>(
     let Ok(narrow) = Band::new(band.zero() * root_half, band.escalate() * root_half) else {
         return false;
     };
-    let on_plane =
-        |origin: Point3<T>, normal: Vec3<T>| run_on_plane((origin, normal), carrier, run, narrow);
+    let on_plane = |origin: Point3<T>, normal: Vec3<T>| {
+        run_on_plane_within((origin, normal), carrier, run, JOIN_BUDGET, narrow)
+    };
     if let Some(circle) = other.as_circle() {
         let (centre, n) = (circle_centre(circle), circle.axis_unit().get());
         return on_plane(centre, n)
-            && cylinder_over(circle, band).is_some_and(|wall| run_on(&wall, carrier, run, narrow));
+            && cylinder_over(circle, band).is_some_and(|wall| {
+                let asked = (Root::Read, JOIN_BUDGET);
+                reading(&wall, carrier, run, asked, narrow) == RunReading::On
+            });
     }
     let Some(line) = other.as_line() else {
         return false;
@@ -754,7 +780,7 @@ pub fn run_within_reading<T: Decide>(
     band: Band,
 ) -> RunReading {
     let ends = [run.end, run.root];
-    let pieces = |_| walk_pieces(&dist, rho, carrier, run.ascending(), band);
+    let pieces = |_| walk_pieces(&dist, rho, carrier, (run.ascending(), RUN_BUDGET), band);
     ends_then(&dist, carrier, &ends, pieces, band)
 }
 
@@ -812,7 +838,7 @@ fn ends_then<T: Decide>(
 /// foot, `rho` a lower bound on the surface's reach over the run.
 ///
 /// The pieces are read widest first, a level at a time, on one budget of
-/// [`RUN_BUDGET`] pieces. A level is read whole or not at all, so a run's
+/// `most` pieces. A level is read whole or not at all, so a run's
 /// reading is alike from either end. A piece reaches at most `ℓ` metres
 /// along the curve from its middle ([`geom_core::bisect::reach`] at the
 /// carrier's greatest speed over the run), and the greater end of its
@@ -842,7 +868,7 @@ fn walk_pieces<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     rho: MedialDistance<T>,
     carrier: &geom::Curve3<T>,
-    run: (T, T),
+    (run, most): ((T, T), usize),
     band: Band,
 ) -> Between {
     let speed = geom::carrier_speed::speed_sup_between(carrier, run.0, run.1);
@@ -850,7 +876,7 @@ fn walk_pieces<T: Decide>(
     // The bound scaled so the band's escalation stands at its zero: a
     // scaled bound within the zero is one within the escalation.
     let to_zero = band.zero_width().at::<T>() / band.escalate_width().at::<T>();
-    let mut budget = Budget::new(RUN_BUDGET);
+    let mut budget = Budget::new(most);
     let mut level = vec![run];
     let mut widest_gap = None;
     loop {
@@ -1022,7 +1048,7 @@ pub(super) fn between<T: Decide>(
         let [_, at_end] = ends;
         let open = at_end.and_then(Result::err);
         let line = ConvexLine::of(surface, carrier);
-        between_ends(line, dist, rho, (carrier, run), open, band)
+        between_ends(line, dist, rho, (carrier, run, RUN_BUDGET), open, band)
     };
     recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
 }

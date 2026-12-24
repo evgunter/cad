@@ -345,6 +345,10 @@ const STEPS_DOWN: [f64; 6] = [1.0, 0.85, 0.7, 0.5, 0.25, 0.1];
 /// How many halvings close the gap between the last size refused and
 /// the first that built ([`answered`]): the widest step, from a
 /// half to a quarter, closes to a sixteenth of it, and the others finer.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the size that a refusal states as one that builds is the largest these
+/// reach.
 const HALVINGS: usize = 3;
 
 /// **The work one answer may take, in edges blended**: every build the
@@ -360,6 +364,9 @@ const HALVINGS: usize = 3;
 /// ([`super::reach::Ask::Whether`]), and not after every pair of bands: without
 /// that, one hopeless try of a 24-gon's cap costs ten seconds and no
 /// count of edges bounds an answer.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a search that spends it states the best of the sizes it had tried.
 pub const MOST_EDGES: usize = 24;
 
 /// **What was built in a refused request's place, and how it

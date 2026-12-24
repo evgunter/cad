@@ -52,7 +52,7 @@
 //!    **`MarchRead::StepProgress`** refuses: a stepper that cannot move at this
 //!    tolerance says so.
 //! 7. Advance by the cubic approximant, then **Newton refinement** to
-//!    the surface pair: a fixed [`SSI_NEWTON_ITERS`] cap of
+//!    the surface pair: a fixed [`SSI_NEWTON_ITERS`] of
 //!    minimum-norm corrections, early-exiting on
 //!    [`SSI_NEWTON_TOL`]·ε, or the coordinates' noise where that is larger
 //!    (`Readout`; an f64 structure branch, C6 lane).
@@ -425,8 +425,18 @@ impl MarchTol {
     }
 }
 
-/// Fixed Newton-refinement cap per step (D9 — never data-dependent).
+/// Newton-refinement iterations per step, a fixed count (D9 — never
+/// data-dependent).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a state that spends it unsettled ends the branch there, takes the step
+/// shorter, skips the seed or leaves the gap whole, by who asked.
 pub const SSI_NEWTON_ITERS: usize = 8;
+
+/// The iterations a seed handed in, or a crossing isolated on a face, is
+/// settled in. A cap: a state that spends it refuses, and one that settles
+/// is the same at any larger count.
+pub(crate) const SETTLE_ITERS: usize = 8;
 
 /// Newton's early-exit residual, as a fraction of ε: refinement stops
 /// once the state satisfies both surfaces two orders inside tolerance,
@@ -1934,19 +1944,32 @@ fn returned(margin: f64, band: Band) -> Result<bool, SsiError> {
     }
 }
 
-/// Minimum-norm Newton onto `F = 0`, fixed cap, early exit at
-/// [`MarchTol::settling`]. `None` when the iteration poisons or fails to
-/// settle — never a best-effort state.
+/// [`newton_within`] [`SSI_NEWTON_ITERS`] iterations.
 pub(crate) fn newton_refine<const M: usize, const N: usize, S>(
     sys: &S,
-    mut x: [f64; N],
+    x: [f64; N],
     step_tol: MarchTol,
 ) -> Option<[f64; N]>
 where
     S: LocalSystem<M, N>,
 {
+    newton_within(sys, x, step_tol, SSI_NEWTON_ITERS)
+}
+
+/// Minimum-norm Newton onto `F = 0` in at most `iters` iterations, early
+/// exit at [`MarchTol::settling`]. `None` when the iteration poisons or
+/// fails to settle — never a best-effort state.
+pub(crate) fn newton_within<const M: usize, const N: usize, S>(
+    sys: &S,
+    mut x: [f64; N],
+    step_tol: MarchTol,
+    iters: usize,
+) -> Option<[f64; N]>
+where
+    S: LocalSystem<M, N>,
+{
     let tol = step_tol.settling();
-    for _ in 0..SSI_NEWTON_ITERS {
+    for _ in 0..iters {
         let f = sys.residual(&x);
         let mut worst = 0.0f64;
         for v in f.iter() {
@@ -1974,7 +1997,7 @@ where
             }
         }
     }
-    // One last look: the cap is fixed, so a state that arrived inside
+    // One last look: the count is fixed, so a state that arrived inside
     // tolerance on the final correction still counts.
     let f = sys.residual(&x);
     if f.iter().all(|v| v.abs() <= tol) {

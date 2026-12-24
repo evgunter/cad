@@ -79,15 +79,15 @@ use super::enclose::Box3;
 use super::ends::Ends;
 use super::exhaust::{self, FloorKind, PairCell, SweepFloor};
 use super::four::{
-    Box4, PAIR_BOUNDARY_PIECES, PairBoxes, RowCrossing, covered, direction_over,
+    Box4, COVER_ROW_DEPTH, PAIR_BOUNDARY_PIECES, PairBoxes, RowCrossing, covered, direction_over,
     face_roots_outside, row_cover,
 };
 use super::handle::{Banked, foot, passed};
-use super::march::{MarchContext, MarchTol, Readout};
+use super::march::{MarchContext, MarchTol, Readout, SETTLE_ITERS};
 use super::system::{Chart, LocalSystem, ParametricPairR4};
 use super::{
-    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SSI_NEWTON_ITERS,
-    SSI_SPLINE_NOISE_ULPS, SsiBranch, SsiDomain, SsiError, SsiOutcome, finite_net,
+    ChartAxis, ChartedNurbs, PairBoundaryCause, SSI_MAX_STEPS, SSI_SPLINE_NOISE_ULPS, SsiBranch,
+    SsiDomain, SsiError, SsiOutcome, finite_net,
 };
 use crate::Pcurve;
 use geom_core::linalg::svd::Svd;
@@ -457,8 +457,9 @@ impl<'a> PairLane<'a> {
                     ChartEnd::High => r.0[k].1,
                 }
             });
-            // A corner a row's cover holds is that row's end.
-            if covered(Box4::at(at), &covers) {
+            // A corner a row's cover holds is that row's end. No box cuts a
+            // point, so none is spent.
+            if covered(Box4::at(at), &covers, 0) {
                 continue;
             }
             let inward: [bool; 4] = core::array::from_fn(|k| at[k] == r.0[k].0);
@@ -562,8 +563,10 @@ impl<'a> PairLane<'a> {
             for k in [held_a, held_b, along_b] {
                 wide[k] = width[k];
             }
-            let (crossing, boxes) = row_cover(walls, row.span, wide, !last, read)
-                .map_err(|super::four::RowUnreadable(_, refusal)| SsiError::ChartSpeed(refusal))?;
+            let (crossing, boxes) =
+                row_cover(walls, row.span, wide, (COVER_ROW_DEPTH, !last), read).map_err(
+                    |super::four::RowUnreadable(_, refusal)| SsiError::ChartSpeed(refusal),
+                )?;
             match crossing {
                 RowCrossing::Clear(_) => return Ok(boxes),
                 RowCrossing::Turns => return Err(SsiError::PairRowTangent),
@@ -633,7 +636,7 @@ impl<'a> PairLane<'a> {
             bracket: q.0[along],
         };
         let mut settled = false;
-        for _ in 0..SSI_NEWTON_ITERS {
+        for _ in 0..SETTLE_ITERS {
             let f = self.sys.residual(&x);
             if f.iter().any(|v| v.is_nan()) {
                 return Err(refuse());
@@ -856,7 +859,8 @@ impl PairLane<'_> {
 }
 
 /// The most halvings [`branch_witness`] takes of a slice about the
-/// branch's middle before it gives up.
+/// branch's middle before it gives up. A cap: a branch with no witness is
+/// one the pair's rule cannot place, which refuses.
 const WITNESS_HALVINGS: u32 = 48;
 
 /// **A point of a certified branch, and how far it may stand from it**,

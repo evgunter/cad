@@ -187,6 +187,12 @@ const ENTRY: f64 = 0.5;
 /// the band, which is what keeps the path on its own sheet where a
 /// whole step would land on another, or where the projection does not
 /// settle.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// spent short of a break ([`crossing`], [`landing`]), it leaves the span
+/// its middle knot in the break's place, and spent on the path itself the
+/// refusal can be one that a trace answers with a finer fit
+/// (`ssi::certify::located_image_refusal`).
 const FOLLOW_HALVINGS: u32 = 16;
 
 /// How many halvings place a path's crossing of a wall's knot line
