@@ -4,6 +4,9 @@
 //! the session's ops, each row checked on the document, the picture and
 //! the product's volume, and undone.
 
+#![allow(clippy::expect_used)]
+#![allow(clippy::panic)]
+
 use std::collections::BTreeSet;
 
 use crate::common::{self, drawn, len, near, session_insert};
@@ -764,7 +767,6 @@ fn a_member_taken_out_of_a_group_leaves_its_other_entries() {
     let entries = vec![Spell::One(member(across, 1)), all(up), one(hollow)];
     let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries));
     let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
-    let tol = Tol::witness();
     let edit = DocEdit::SetProduct {
         product: Some(copy.into()),
     };
