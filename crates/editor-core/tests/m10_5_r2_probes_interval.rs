@@ -45,10 +45,10 @@ use std::collections::BTreeMap;
 use editor_core::UnitSym;
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::clearance::{
-    Budgets, CellReceipt, ClearanceBound, ClearanceConfig, ClearanceQuery, ClearanceRefusal,
-    ClearanceReport, ClearanceVerdict, EngineRefusal, FaceScope, MonotoneOracle, NoTangents,
-    Pruning, SELF_INTERSECTION_GAP, Selection, Which, clearance_at_dials, clearance_over_at_dials,
-    self_intersection,
+    Budgets, CellBudget, CellReceipt, ClearanceBound, ClearanceConfig, ClearanceQuery,
+    ClearanceRefusal, ClearanceReport, ClearanceVerdict, EngineRefusal, FaceScope, MonotoneOracle,
+    NoTangents, Pruning, SELF_INTERSECTION_GAP, Selection, Which, clearance_at_dials,
+    clearance_over_at_dials, self_intersection,
 };
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
@@ -687,17 +687,20 @@ fn self_intersection_over_a_sound_body_examines_every_face_pair() {
     assert_ne!(r, CellReceipt::default());
 }
 
-/// A round pin of radius 1, a unit high, placed by a document parameter:
-/// its cylinder walls meet each cap in an arc, and no first cell certifies
-/// such a pair.
-fn pin() -> (ProfileDoc, RecipeNodeId) {
+/// A pipe a unit high, of radii 1 and 0.5, each circle two arcs, placed by
+/// a document parameter: its two outer walls meet along two seams, and its
+/// two inner ones, and no first cell certifies such a pair.
+fn pipe() -> (ProfileDoc, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
+    let circle = |radius: f64| LoopProgram::CircleSplit {
+        centre: [len(0.0), len(0.0)],
+        radius: len(radius),
+        n: 2,
+        phase: Formula::zero(Dimension::Angle),
+    };
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: len(1.0),
-        }],
+        loops: vec![circle(1.0), circle(0.5)],
         ids: Vec::new(),
         on: None,
     }));
@@ -734,36 +737,42 @@ fn asked_with_no_depth(doc: &ProfileDoc, of: &Selection) -> ClearanceReport {
     clearance_at_dials(doc, &box_of(doc, "place"), of, of, &query)
 }
 
-/// Whether `report` refuses a pair of two faces the certificate could not
-/// part without splitting.
+/// Whether `report` refuses a pair of two faces for want of a split: a
+/// touching pair the certificate could not part whole, or a pair that
+/// shares nothing, for its depth.
 fn refuses_to_split(report: &ClearanceReport) -> bool {
-    matches!(
-        report.verdict(),
-        ClearanceVerdict::Refused(ClearanceRefusal::Engine {
-            refusal: EngineRefusal::Uncertified { a, b, .. },
-            ..
-        }) if a != b
-    )
+    let ClearanceVerdict::Refused(ClearanceRefusal::Engine { refusal, .. }) = report.verdict()
+    else {
+        return false;
+    };
+    match refusal {
+        EngineRefusal::Uncertified { a, b, .. }
+        | EngineRefusal::Budget {
+            stop: CellBudget::Depth { max_cell_depth: 0 },
+            a,
+            b,
+        } => a != b,
+        _ => false,
+    }
 }
 
 /// **The door's self-intersection question ends at its first
-/// finding.** The pin asked with no depth to split in: the first
-/// touching pair that would split refuses, naming its two faces, and
-/// the question ends there, one cell pair refused and the rest
-/// abandoned. A wall against either cap, asked alone, refuses too, so more
-/// than one pair of the pin would. Red where the walk reads on past a
-/// refusal: every such pair refuses in its turn.
+/// finding.** The pipe asked with no depth to split in: the first pair that
+/// would split refuses, naming its two faces, and the question ends there,
+/// one cell pair refused and the rest abandoned. The two outer walls, asked
+/// alone, refuse, and so do the two inner ones, so more than one pair of
+/// the pipe would. Red where the walk reads on past a refusal: every such
+/// pair refuses in its turn.
 #[test]
 fn self_intersection_ends_at_its_first_refusal() {
-    let (doc, minted) = pin();
-    let wall = wall_name(&doc, minted, 0);
-    for end in [CapEnd::Start, CapEnd::End] {
-        let pair = named(
-            minted,
-            vec![fixture::fname(minted, RoleSeg::Cap(end)), wall.clone()],
-        );
-        let alone = asked_with_no_depth(&doc, &pair);
-        assert!(refuses_to_split(&alone), "{end:?}: {}", alone.serialize());
+    let (doc, minted) = pipe();
+    for circle in [0, 1] {
+        let wall = |arc: usize| {
+            let piece = fixture::piece(&doc, minted, circle, arc);
+            fixture::fname(minted, RoleSeg::Lateral(piece.into()))
+        };
+        let alone = asked_with_no_depth(&doc, &named(minted, vec![wall(0), wall(1)]));
+        assert!(refuses_to_split(&alone), "{circle}: {}", alone.serialize());
     }
     let report = asked_with_no_depth(&doc, &Selection::body_of(minted));
     assert!(refuses_to_split(&report), "{}", report.serialize());

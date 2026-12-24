@@ -9208,8 +9208,8 @@ fn the_plate_built_far_off_the_origin_is_told_a_finding_at_interval() {
 /// each read alike at both scalars:
 ///
 /// - no depth, the rod: the first touching pair that would split refuses
-///   `Uncertified` at the departure arm, across the edge its two faces
-///   share;
+///   `Uncertified` at the departure arm, its two half walls across a seam
+///   they share, the last pair of its level;
 /// - no depth, the plate: its faces are convex planes, each pair across an
 ///   edge certified in the first cell, so the first to split shares nothing
 ///   (the void's wall under the top) and refuses for its depth;
@@ -9218,7 +9218,8 @@ fn the_plate_built_far_off_the_origin_is_told_a_finding_at_interval() {
 ///   abandoned and no pair counted refused, since none was examined;
 /// - two hundred cell pairs: a split is refused at admission.
 ///
-/// All but the five-pair ask refuse one cell pair and abandon the rest. Red
+/// All but the five-pair ask refuse one cell pair, and the plate's abandon
+/// the rest. Red
 /// where a site keeps its refusal and reads on: the receipt then
 /// refuses more, or abandons nothing.
 #[test]
@@ -9258,7 +9259,7 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
             !touching_pairs(&plate).contains(&(a.min(b), a.max(b))),
             "{a:?} and {b:?} share nothing"
         );
-        for (what, r) in [("the rod", &no_depth), ("the plate", &shallow)] {
+        for (what, r, last) in [("the rod", &no_depth, true), ("the plate", &shallow, false)] {
             let r = r.receipt;
             assert_eq!((r.refused, r.splits), (1, 0), "{what}: {r:?}");
             assert_eq!(
@@ -9266,7 +9267,7 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
                 r.candidates - r.discharged - r.refused,
                 "{what}: the rest of the level abandoned: {r:?}"
             );
-            assert!(r.abandoned > 0, "{what}: {r:?}");
+            assert_eq!(r.abandoned == 0, last, "{what}: {r:?}");
         }
 
         let no_level = door(&plate, DEFAULT_MAX_CELL_DEPTH, 5);
