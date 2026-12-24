@@ -4,7 +4,8 @@
 
 use geom::{Curve3, NurbsCurve3};
 use geom_brep::Station;
-use geom_core::{Bounds as _, Decide, Interval, Point3, Real, Size, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decide, Interval, Point3, Real, Size, UnitVec3, Vec3};
 use slotmap::KeyData;
 
 use super::Rim;

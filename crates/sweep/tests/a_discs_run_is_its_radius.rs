@@ -5,7 +5,7 @@
 
 use geom::Curve3;
 use geom_brep::ReadAcross;
-use geom_core::{Band, Decide, Interval, Point2, SpanLocate, Tol};
+use geom_core::{Band, Decide, Interval, Point2, Tol};
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{arc_polygon, extruded};
@@ -27,7 +27,7 @@ fn runs<T: Decide + topo::AtRestPolicy + geom_brep::ScalarLanes>(
                 return None;
             };
             let reach = topo::edge_wedge_reach(body, key, band)?;
-            let run = ReadAcross::run(&reach).length().structure_bracket()?;
+            let run = ReadAcross::run(&reach).length().structure_ends()?.pair();
             Some((circle.radius().middle()?, run))
         })
         .collect();

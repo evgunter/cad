@@ -179,8 +179,8 @@ impl<T: Decide> Rim<T> {
         // The boundary meets the plane again wherever the edge leaves it
         // once, so a run no crossing ends is a reading that missed one.
         let run = if run
-            .structure_bracket()
-            .is_some_and(|(_, hi)| hi >= f64::MAX)
+            .structure_ends()
+            .is_some_and(|ends| ends.hi() >= f64::MAX)
         {
             T::zero()
         } else {
@@ -194,8 +194,8 @@ impl<T: Decide> Rim<T> {
 /// clear of it by `gap`. One whose gap is not read positive counts whole,
 /// so no enclosure of the run spans the two answers.
 fn counted<T: Decide>(gap: T, at: T) -> T {
-    match gap.structure_bracket() {
-        Some((lo, _)) if lo > 0.0 => T::from_f64(f64::MAX),
+    match gap.structure_ends() {
+        Some(ends) if ends.lo() > 0.0 => T::from_f64(f64::MAX),
         _ => at,
     }
 }
@@ -291,8 +291,8 @@ impl<T: Decide> RimEdge<T> {
                     };
                     // Offsets past the edge's end are none of it.
                     if !matches!(
-                        (lo.structure_bracket(), hi.structure_bracket()),
-                        (Some((lo, _)), Some((_, hi))) if lo >= hi
+                        (lo.structure_ends(), hi.structure_ends()),
+                        (Some(lo), Some(hi)) if lo.lo() >= hi.hi()
                     ) {
                         pieces.push(ParamWindow::new(lo, hi));
                     }

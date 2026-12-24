@@ -2,11 +2,12 @@
 //! (`work/onecopy/touch-point-spread.md`; `pose`'s module docs, "A
 //! touch's spread"): the subdivision's touch and the two closed forms'
 //! read as before where they are well conditioned, and escalate or
-//! refuse on `curve_pair_pose_touch_spread` where the point they report
+//! refuse on `EdgePairPose::TouchSpread` where the point they report
 //! could lie further than the band from another reading of it.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_pair::pose::EdgePairPose;
 use core::f64::consts::TAU;
 
 use geom::Curve3;
@@ -15,8 +16,6 @@ use geom_core::{Band, Point3};
 use super::meet_rows::{circle, flat_ellipse, line};
 use super::{MeetFault, Meetings, Span, meet};
 use crate::roots::Unsettled;
-
-const SPREAD: &str = "curve_pair_pose_touch_spread";
 
 /// A touching pair: its name, the two carriers and spans, and where it
 /// touches.
@@ -119,10 +118,14 @@ enum Expect {
 fn held<T: geom_core::Real>(got: &Result<Meetings<T>, MeetFault>, expect: Expect) -> bool {
     match (got, expect) {
         (Ok(m), Expect::One) => m.points.len() == 1,
-        (Err(MeetFault::Escalated(gap)), Expect::Spread) => gap.predicate == Some(SPREAD),
-        (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Past) => *row == SPREAD,
+        (Err(MeetFault::Escalated(gap)), Expect::Spread) => {
+            gap.predicate == Some(EdgePairPose::TouchSpread.key())
+        }
+        (Err(MeetFault::Unsettled(Unsettled::Meter { row })), Expect::Past) => {
+            *row == EdgePairPose::TouchSpread.key()
+        }
         (Err(MeetFault::Escalated(gap)), Expect::Extreme) => {
-            gap.predicate == Some("curve_pair_pose_extreme")
+            gap.predicate == Some(EdgePairPose::Extreme.key())
         }
         _ => false,
     }

@@ -137,7 +137,8 @@ The design:
    reads the same placement from below: Outside gives the boundary
    distance (exact within the carrier's reach). Not a second predicate.
    Open here (PR 9713's review): on a plane face with a straight part,
-   `by_placement` still runs after `by_projection` leaves it undecided,
+   a second reading (`by_placement`, since replaced with `by_projection` by
+   `by_feet`) still ran after the projection left it undecided,
    and what it decides there that the projection does not is this
    row's question. A piece off the carrier is placed only at a reach of
    at least its height: `cell_region::Near`'s premise, checked from
@@ -244,9 +245,9 @@ strata, cheap first, then the middle:
 - **the surface** (`within_by_surface`): the distance to the carrier
   within the level (`farthest_from_carrier`: a straight piece over a
   plane by its ends, any other by the mean value of each signed form),
-  and the feet placed `Inside` by `cell_region::near_region_lifted`. A
+  and the feet placed `Inside` by `cell_region::near_is_free` and `witness`. A
   straight piece over a plane is placed by its projection (`plane_feet`,
-  which `by_projection` shares); any other piece by itself. Either is
+  which `by_feet` shares); any other piece by itself. Either is
   read at its own distance to the carrier, the bound `Near`'s premise is
   checked with (`piece_farthest_from_carrier`);
 - **last, about the middle**: the middle's distance to a vertex, to a

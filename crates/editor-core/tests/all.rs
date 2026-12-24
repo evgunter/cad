@@ -307,8 +307,6 @@ mod eval6_placers_over_instances;
 mod eval6_placers_over_instances_interval;
 #[path = "eval9_nominal_in_the_key.rs"]
 mod eval9_nominal_in_the_key;
-#[path = "every_predicate_name_is_minted_once.rs"]
-mod every_predicate_name_is_minted_once;
 #[path = "f64_lane_validates_once.rs"]
 mod f64_lane_validates_once;
 #[path = "face_chart_and_signed_depth.rs"]
@@ -369,6 +367,10 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_10171.rs"]
+mod review_10171;
+#[path = "review_10194.rs"]
+mod review_10194;
 #[path = "review_9816.rs"]
 mod review_9816;
 #[path = "review_9816_delta.rs"]
@@ -918,6 +920,8 @@ mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
 mod a_faces_loop_reads_each_joint_off_the_body;
 #[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
+#[path = "a_finding_names_an_edit_it_checked.rs"]
+mod a_finding_names_an_edit_it_checked;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]
@@ -1097,6 +1101,8 @@ mod vessel_cavity_interval;
 
 #[path = "a_read_through_a_pick_reaches_its_copy_however_spelled.rs"]
 mod a_read_through_a_pick_reaches_its_copy_however_spelled;
+#[path = "review_10254_unread.rs"]
+mod review_10254_unread;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]

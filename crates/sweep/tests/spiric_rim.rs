@@ -972,7 +972,8 @@ fn the_export_splines_difference_vanishes_at_its_nodes_and_respects_its_bound() 
 }
 
 mod interval_rows {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     use super::*;
 
@@ -1099,7 +1100,7 @@ mod interval_rows {
         assert_eq!(n, 2, "two spiric rims at the certified scalar");
 
         // **Row 9 at the certified scalar.** Every new `decide` site
-        // executed to get here — the mint's `pcurve_spiric_chart_axis`
+        // executed to get here — the mint's `geom_brep::SpiricImageRead::ChartAxis`
         // and check 1's four scalar gates — and the wall's identity
         // compare ran at BRACKETED fields: the image's three scalars
         // are the carrier's own brackets, endpoint for endpoint, which

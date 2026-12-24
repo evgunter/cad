@@ -988,10 +988,10 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
                 edge,
                 check: topo::WedgeCheck::Sign,
                 cause: geom_core::Indeterminate {
-                    predicate: Some("dihedral_sign"),
+                    predicate: Some(read),
                     ..
                 },
-            } if edge == circ.edge
+            } if read == geom_brep::WedgeRead::Sign.key() && edge == circ.edge
         ),
         "the self-loop's sign is undecided where it crosses the crease: {sign:?}"
     );

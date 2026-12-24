@@ -21,7 +21,7 @@
 //!    great circle `cos s·p̂ + sin s·t`, `s ∈ (0, 2π)`, in the plane
 //!    through the centre with normal `ĝ = p̂ × t`.
 //! 2. Every arc of every loop meets the ray where the arc crosses the
-//!    ray's plane ([`region::landings`], through the plane door, a
+//!    ray's plane ([`region::meetings`], through the plane door, a
 //!    spline's piece by piece): the
 //!    plane cuts the sphere in the ray's circle alone, so every root of
 //!    the arc on it is a meeting, and a root within the band of an arc's
@@ -116,33 +116,33 @@
 //!
 //! # Predicates (meters)
 //!
-//! - `bool_sphere_region_arm`: a ray direction's share of the tangent
+//! - `SphereRegionRead::Arm`: a ray direction's share of the tangent
 //!   plane at `p`, at the sphere's radius — a schedule member near the
 //!   normal, or a target at `p` or its antipode, casts no ray.
-//! - `bool_sphere_region_at`: a crossing's place along a leg, from its
+//! - `SphereRegionRead::At`: a crossing's place along a leg, from its
 //!   start: arc length round the leg's circle (a ray's, at the sphere's
 //!   radius; a parallel's, at its own).
-//! - `bool_sphere_region_order`: two crossings' places along the ray.
-//! - `bool_sphere_region_parallel`: a two-leg path's parallel's radius,
+//! - `SphereRegionRead::Order`: two crossings' places along the ray.
+//! - `SphereRegionRead::Parallel`: a two-leg path's parallel's radius,
 //!   the sine of the target's angle from `p` at the sphere's radius.
-//! - `bool_sphere_region_corner`: a crossing's place along a path's first
+//! - `SphereRegionRead::Corner`: a crossing's place along a path's first
 //!   leg against its corner.
-//! - `bool_sphere_region_cross`: the sine between the ray and the arc's
+//! - `SphereRegionRead::Cross`: the sine between the ray and the arc's
 //!   face side at the closest crossing, at the sphere's radius.
-//! - `bool_sphere_region_component`: an arc's offset from a leg's plane
+//! - `SphereRegionRead::Component`: an arc's offset from a leg's plane
 //!   it is parallel to: on the leg's circle, or apart from it.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: where an arc crosses
 //!   a leg's plane, the curve × face pose's and crossing's rows.
-//! - `bool_sphere_region_arc_span`: an arc's gap to a period. Where `p`
+//! - `SphereRegionRead::ArcSpan`: an arc's gap to a period. Where `p`
 //!   sits against the arc is [`ConicArc::hit`](crate::containment::ConicArc::hit), the on-carrier and span
-//!   readings' rows (`curve_carrier_*`, `curve_pair_span_*`). `bool_sphere_region_arc_straddle`
+//!   readings' rows (`curve_carrier_*`, `curve_pair_span_*`). `SphereRegionRead::ArcStraddle`
 //!   is the name an ellipse's straddle would carry; a circle never does.
-//! - `bool_sphere_region_spline_end`, `_clear`, `_on`, `_leaf`: a spline
+//! - `SphereRegionRead::SplineEnd`, `_clear`, `_on`, `_leaf`: a spline
 //!   arc's boundary reading
 //!   ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)'s rows).
 //! - Where a spline arc crosses a leg's plane, and whether an end of it
 //!   is near the plane, is the ring composite's (`spline_composite_*`,
-//!   [`region::landings`]).
+//!   [`region::meetings`]).
 
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
@@ -161,11 +161,46 @@ use crate::solid_contain::PointInSolidError;
 use crate::stands::Strict;
 use crate::validate::decide;
 
+geom_core::decisions! {
+    /// Where a point lies against a sphere face's boundary.
+    pub enum SphereRegionRead {
+        /// Whether a point off the boundary is in the face, whichever ray
+        /// read it.
+        Read,
+        /// A leg has a direction.
+        Arm,
+        /// A leg runs along an edge's circle.
+        Parallel,
+        /// A leg meets a boundary corner.
+        Corner,
+        /// The point is on an edge.
+        At,
+        /// A leg crosses an edge.
+        Component,
+        /// Which of two crossings comes first.
+        Order,
+        /// Which way a leg crosses an edge.
+        Cross,
+        /// A circle edge's span holds the point.
+        ArcSpan,
+        /// A circle span's two readings disagree.
+        ArcStraddle,
+        /// The point is an end of a spline edge.
+        SplineEnd,
+        /// The point is clear of a piece of a spline edge.
+        SplineClear,
+        /// The point is on a spline edge.
+        SplineOn,
+        /// A piece of a spline edge is a point within the band.
+        SplineLeaf,
+    }
+}
+
 /// A circle arc's boundary reading's rows (module docs).
-const BOUNDARY: ConicRows = crate::rows::SPHERE_REGION_CONIC;
+const BOUNDARY: ConicRows<SphereRegionRead> = crate::rows::SPHERE_REGION_CONIC;
 
 /// A spline arc's boundary reading's rows (module docs).
-const SPLINE: ArcRows = crate::rows::SPHERE_REGION_SPLINE;
+const SPLINE: ArcRows<SphereRegionRead> = crate::rows::SPHERE_REGION_SPLINE;
 
 /// The fraction of each arc's span [`SphereFaceRegion::aim`] steps from:
 /// the golden section ([`geom_core::GOLDEN_SECTION`]), off the middle a
@@ -209,7 +244,7 @@ fn tangent<T: Decide>(a: Vec3<T>, raw: Vec3<T>) -> Vec3<T> {
 /// its certified carrier (a periodic cubic's clamped view over the
 /// edge's span), which tier 3 places on the face's sphere, as every
 /// edge of the face, and crossed with a leg's plane by the curve × face
-/// table's ring composite at the region's scalar ([`region::landings`]).
+/// table's ring composite at the region's scalar ([`region::meetings`]).
 ///
 /// # Errors
 ///
@@ -320,7 +355,7 @@ impl<T: Decide> SphereFaceRegion<T> {
                             raw.norm() / toward.norm(),
                             geom_brep::uniform_curvature_arm(self.charted.surface()),
                         );
-                        match decide("bool_sphere_region_arm", arm, band) {
+                        match decide(SphereRegionRead::Arm, arm, band).map_err(|e| e.erased()) {
                             Ok(Sign::Positive) => self
                                 .ray(foot, tangent(a, raw))
                                 .and_then(|leg| region::read_leg(self, &leg, band)),
@@ -498,7 +533,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         let across = a.cross(b);
         let (side, sin) = across.direction_and_length();
         match decide(
-            "bool_sphere_region_parallel",
+            SphereRegionRead::Parallel,
             Margin::levered(
                 sin,
                 geom_brep::uniform_curvature_arm(self.charted.surface()),
@@ -507,7 +542,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         ) {
             Ok(Sign::Positive) => {}
             Ok(Sign::Zero | Sign::Negative) => return Err(RayFault::Unread),
-            Err(diag) => return Err(RayFault::InBand(RegionRefusal::Escalated(diag))),
+            Err(diag) => return Err(RayFault::InBand(RegionRefusal::Escalated(diag.erased()))),
         }
         let side = if first_forward { side } else { -side };
         let cos = a.dot(b);
@@ -515,7 +550,7 @@ impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
         let corner = self.center + (a * cos + side * sin) * self.radius;
         let end = End {
             place: first.arc(corner),
-            row: "bool_sphere_region_corner",
+            row: SphereRegionRead::Corner.key(),
             open: false,
         };
         // The parallel about `a` through the corner, starting along
@@ -553,13 +588,16 @@ impl<T: geom::StoresFoot> Region<T> for SphereFaceRegion<T> {
 impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
     type Course = Round<T>;
 
-    const AT: &'static str = "bool_sphere_region_at";
+    type Row = SphereRegionRead;
 
-    const COMPONENT: &'static str = "bool_sphere_region_component";
+    const AT: SphereRegionRead = SphereRegionRead::At;
 
-    const READ: &'static str = "bool_sphere_region_read";
-    const SIDE_ROWS: (&'static str, &'static str) =
-        ("bool_sphere_region_order", "bool_sphere_region_cross");
+    const READ: SphereRegionRead = SphereRegionRead::Read;
+
+    const COMPONENT: SphereRegionRead = SphereRegionRead::Component;
+
+    const SIDE_ROWS: (SphereRegionRead, SphereRegionRead) =
+        (SphereRegionRead::Order, SphereRegionRead::Cross);
 
     fn lever(&self) -> T {
         self.radius
@@ -816,6 +854,38 @@ mod tests {
     /// A unit-sphere face of `sense` bounded by `edges`.
     fn face(sense: geom_brep::FaceSense, edges: Vec<RegionEdge<f64>>) -> SphereFaceRegion<f64> {
         SphereFaceRegion::on(fixture_sphere(Point3::origin(), 1.0), sense, edges)
+    }
+
+    /// **The room off a very short arc is its own distance**
+    /// ([`SphereFaceRegion::clearance`]): an arc of forty zeros of the
+    /// equator, and one that much short of a turn, from a dozen zeros of
+    /// arc to either side of its start. Zero inside, and the chord to the
+    /// start past it. Red where an arc's distance compares cosines, whose
+    /// difference is under their rounding there.
+    #[test]
+    fn the_room_off_a_very_short_arc_is_its_distance() {
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let zero = geom_core::Tol::witness().eps();
+        for i in 0..20 {
+            let start = 0.3 * f64::from(i);
+            let turn = core::f64::consts::TAU;
+            for end in [start + 40.0 * zero, start + turn - 40.0 * zero] {
+                let arc = circle_arc(z, core::f64::consts::FRAC_PI_2, x, (start, end), true, 1);
+                let at = |t: f64| arc.carrier.eval(t);
+                let (inside, past) = (at(start + 12.0 * zero), at(start - 12.0 * zero));
+                let (first, region) = (
+                    at(start),
+                    face(geom_brep::FaceSense::of_same_sense(true), vec![arc]),
+                );
+                let off = |m| region.clearance(usize::MAX, m);
+                assert!(off(inside).abs() < 1e-3 * zero, "inside, from {start}");
+                let chord = (past - first).norm();
+                assert!(
+                    (off(past) - chord).abs() < 1e-3 * zero,
+                    "past, from {start}"
+                );
+            }
+        }
     }
 
     /// **The aim lands in the face**, on the sphere, for both senses:
@@ -1442,7 +1512,7 @@ mod tests {
                 matches!(
                     &got,
                     Err(crate::contain::ContainError::Escalated { diag, .. })
-                        if diag.predicate == Some("bool_sphere_region_order")
+                        if diag.predicate == Some(SphereRegionRead::Order.key())
                             && !diag.margin.is_invalid()
                 ),
                 "the {pole} pole is undecided on the order row: {got:?}"
@@ -1462,7 +1532,7 @@ mod tests {
                         reading: Undecided::Side(SideUnread::Banded(diag)),
                     } if *f == zone
                         && *point == pole
-                        && diag.predicate == Some("bool_sphere_region_order")
+                        && diag.predicate == Some(SphereRegionRead::Order.key())
                         && !diag.margin.is_invalid()
                 )),
                 "tier 3 refuses {pole:?} undecided on the order row: {errors:?}"
@@ -1795,7 +1865,7 @@ mod tests {
         read::<geom_core::Interval>(
             "Interval",
             crate::region::fixture_turn_interval,
-            geom_core::Bounds::hi,
+            geom_core::test_support::RawEnds::hi,
         );
     }
 

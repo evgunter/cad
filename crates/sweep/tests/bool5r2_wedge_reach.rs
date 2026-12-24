@@ -2,7 +2,7 @@
 //! probe for the rim-free wedge, issue 542.)
 //!
 //! The sphere arm decides a lune's pole junction against a cusp
-//! (`props_sphere_loop_cusp`): the chord `2·sin(δ/2)` between one
+//! (`geom_brep::SphereFaceRead::LoopCusp`): the chord `2·sin(δ/2)` between one
 //! meridian's tangent at the pole and the other's reversed, for
 //! meridians `δ` apart, levered by the SPHERE's radius `R`. `revolve`
 //! gates its angle on `r_max·|θ|` and `r_max·(τ − |θ|)`, where `r_max` is the whole

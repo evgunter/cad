@@ -22,6 +22,7 @@ use crate::band_open_mixed_chain::{
     R, assert_shared_row_unadmitted, edges_at, l_plate, outline, run_row, section, tol, volume,
 };
 use crate::common::interval::iv;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point3};
 use sweep::blend::{BlendError, fillet_edges};
 use sweep::test_support::{at_rest, extruded};

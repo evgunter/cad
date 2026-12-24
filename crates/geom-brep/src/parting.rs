@@ -57,9 +57,9 @@
 
 use crate::extent::bent_run_lever;
 use geom_core::k_stats::{decide_reported, detached, splice, splice_superseded};
-use geom_core::{Band, Decide, Decided, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Ends, Escalation, Lever, Margin, Point3, Real, Sign, Vec3};
 
-use crate::dihedral::{DIHEDRAL_WEDGE_ROWS, FaceJet, Station};
+use crate::dihedral::{DIHEDRAL_WEDGE_ROWS, FaceJet, Station, WedgeRead};
 use crate::reach::ReachBounds;
 
 /// **What is known of the edge at the point a class is read at**.
@@ -119,11 +119,16 @@ impl<T: Decide> AcrossBend<T> {
         let read = Self::of(k1, k2 * n1.dot(n2).unit_sign(), sin);
         // An enclosure too wide to read a face's bend from its gradient:
         // the greatest it bends any way, off its stored sizes, is less.
-        let Some((_, hi)) = read.above.structure_bracket().filter(|(lo, hi)| hi > lo) else {
+        let Some((_, hi)) = read
+            .above
+            .structure_ends()
+            .map(Ends::pair)
+            .filter(|(lo, hi)| hi > lo)
+        else {
             return read;
         };
         let any = Self::any_way([f1, f2], p);
-        match any.above.structure_bracket() {
+        match any.above.structure_ends().map(Ends::pair) {
             Some((_, most)) if hi > 2.0 * most => any,
             _ => read,
         }
@@ -180,7 +185,7 @@ fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
 pub(crate) fn sine<T: Decide>(n1: Vec3<T>, n2: Vec3<T>) -> T {
     let magnitudes = n1.norm() * n2.norm();
     let sin = n1.cross(n2).norm() / magnitudes;
-    if !sin.structure_bracket().is_some_and(|(_, hi)| hi > 2.0) {
+    if !sin.structure_ends().is_some_and(|ends| ends.hi() > 2.0) {
         return sin;
     }
     let one = T::one();
@@ -200,7 +205,7 @@ fn at_run<T: Decide>(
     bend: T,
     run: Lever<T>,
     band: Band,
-) -> Result<(Decided, Lever<T>), Indeterminate> {
+) -> Result<(Decided, Lever<T>), Escalation<WedgeRead>> {
     let name = DIHEDRAL_WEDGE_ROWS.name;
     let read = |lever| {
         Ok((
@@ -264,7 +269,7 @@ pub(crate) fn decide_parting<T: Decide>(
     reach: ReachBounds<'_, T>,
     station: Option<&Station<T>>,
     band: Band,
-) -> Result<(Decided, [Lever<T>; 2]), Indeterminate> {
+) -> Result<(Decided, [Lever<T>; 2]), Escalation<WedgeRead>> {
     let reach = if station.is_some() {
         reach
     } else {
@@ -323,7 +328,7 @@ pub(crate) fn sliver_at<T: Decide>(
     station: &Station<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<(), Indeterminate> {
+) -> Result<(), Escalation<WedgeRead>> {
     let p = station.point();
     let [n1, n2] = faces.map(|f| f.normal(p));
     let sin = sine(n1, n2);

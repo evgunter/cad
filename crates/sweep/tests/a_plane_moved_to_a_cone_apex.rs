@@ -329,7 +329,7 @@ fn a_cap_moved_off_a_needle_apex_refuses_the_hyperbola() {
 /// door had returned a body that fails tier 3.** A cap of
 /// [`apex_wedge`]`(1/4)` moved by `−0.3·ε` cuts the wall in a hyperbola
 /// whose branches start `0.3·ε/sin α ≈ 1.24·ε` from the apex vertex,
-/// inside the band: the offset escalates naming `pn_apex_pair_reach`
+/// inside the band: the offset escalates naming `geom_brep::SectionPoseRead::PlaneConeApexPair`
 /// and leaves the body untouched. The door used to serve the generator
 /// pair there and return a body whose volume tier 3 cannot compute.
 #[test]
@@ -356,7 +356,7 @@ fn a_cap_moved_into_the_band_of_a_wedge_apex_escalates() {
         match topo::replace_face_offset(&mut moved, face, d, tol) {
             Err(topo::ReplaceFaceError::Escalated { source }) => assert_eq!(
                 source.predicate,
-                Some("pn_apex_pair_reach"),
+                Some(geom_brep::SectionPoseRead::PlaneConeApexPair.key()),
                 "{face:?}: escalates on the pair's reach"
             ),
             other => panic!("{face:?}: wanted the pair's escalation, got {other:?}"),
@@ -541,29 +541,8 @@ fn frustum_wedge(y0: f64, t: f64) -> (AtRestBody<f64>, Solid) {
 /// and the union builds: `V_wedge + V_brick − overlap`, against the
 /// closed-form volume, tier 3 and `point_in_solid` on a grid. Read at
 /// the apex alone, 20 of the 24 refuse.
-///
-/// At ε 1e-6 that is the row's claim and not what is built: the first
-/// union misses its closed form, and the row is pinned there.
 #[test]
 fn a_half_space_flush_with_a_frustum_wedge_cap_builds_the_union() {
-    // Pinned red at 1e-6: the first union builds 1.0e-6 under its closed
-    // form, where the row holds it to 3.9e-8
-    // (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the half-space flush with the wedge's cap",
-        &[
-            "y0 = 0.25, tan α = 0.015625, 0.5·ε over the cap, wedge ∪ half-space (start 32.004·ε)",
-            "volume 24.00006791",
-            "against 24.00006891",
-        ],
-        a_half_space_flush_with_a_frustum_wedge_cap_builds_the_union_row,
-    );
-}
-
-/// The row [`a_half_space_flush_with_a_frustum_wedge_cap_builds_the_union`] runs, under its pin.
-fn a_half_space_flush_with_a_frustum_wedge_cap_builds_the_union_row() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let mut past_the_apex_reading = 0;
@@ -888,7 +867,7 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
 /// so it stands within ε of the apex while its section's far branch
 /// starts `|δ|/D ≈ 5·ε` from it, in the band: the reading over the
 /// operation's region, which holds the apex, refuses
-/// (`pn_apex_pair_reach`), and that region is what the section value
+/// (`geom_brep::SectionPoseRead::PlaneConeApexPair`), and that region is what the section value
 /// reads.
 /// The frustum stays `≈ 0.55/cos α` clear of the apex, and over that
 /// span the line pair through the apex stands within ε of the section by
@@ -979,7 +958,7 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
 /// `d = 1e-2` and `1e-3`. Below those main refuses or builds an invalid
 /// body, except at the default ε, where main builds `d = 3e-7` at
 /// `w = 0.1` on the probe's runner but one such pose refuses a pcurve's
-/// certification (`pcurve_envelope`, 1.5·ε) on another machine: the row
+/// certification (`geom_brep::EnvelopeRead::Envelope`, 1.5·ε) on another machine: the row
 /// stops short of it.
 /// Both apex heights, every op in both
 /// orders, against volume, tier 3 and `point_in_solid`; it asserts the

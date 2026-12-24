@@ -2,10 +2,11 @@
 id: a-placement-values-refused-text-goes-unsaid-with-its-row
 kind: issue
 title: Text that a placement's value refused goes unsaid when its row goes
-status: open
+status: dispatched
 opened: 2026-12-23
 priority: P3
 cost: E
+branch: ux/easy-said
 ---
 
 ## Finding

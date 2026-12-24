@@ -12,7 +12,8 @@
 
 use core::f64::consts::TAU;
 
-use geom_core::{Arc2, Bounds, Interval, Point2, Real, RigidMotion, Tol, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Arc2, Interval, Point2, Real, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::FinishedBody as _;

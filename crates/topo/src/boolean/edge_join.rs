@@ -42,7 +42,7 @@
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
 //!   transverse there, or, for the tangent arm, definitely determined
-//!   one order up (`tangent_second_order`).
+//!   one order up (`geom_brep::WedgeRead::SecondOrder`).
 //! - **an iso family of one chart**: both faces on one surface key,
 //!   both edges `Chart` images in it on one iso family, and the chart
 //!   regular at the vertex.
@@ -121,6 +121,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
 use super::ops::{Descendants, describe_minted_edges};
@@ -130,6 +131,24 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::readback::edge_sides_of;
+
+geom_core::decisions! {
+    /// Whether two edges join into one.
+    pub enum EdgeJoinRead {
+        /// A face is regular at the shared vertex.
+        RegularPoint,
+        /// The two faces meet at a crease.
+        CreaseAt,
+        /// The two edges are on one carrier.
+        OneCarrierPast,
+        /// The far end is on the first edge's carrier.
+        CarriedFar,
+        /// The joined edge comes a turn round.
+        FarATurnOn,
+        /// The joined edge is short of a turn.
+        FarShortOfATurn,
+    }
+}
 
 /// A joinable vertex's two edges: `gone` dies with the vertex, `kept`
 /// becomes the joined edge; `he` is `gone`'s half-edge that ends at the
@@ -539,8 +558,9 @@ pub(super) fn singular_at<T: Decide>(
         return Ok(false);
     };
     let arm = points.fold((p - first).norm(), |d, (_, x)| d.min((p - x).norm()));
-    geom_core::k_stats::decide("join_regular_point", Margin::of(arm), band)
+    geom_core::k_stats::decide(EdgeJoinRead::RegularPoint, Margin::of(arm), band)
         .map(|sign| sign != Sign::Positive)
+        .map_err(Escalation::erased)
 }
 
 /// What `e`'s carrier holds at its end `w`, decided ([`crease_at`]).
@@ -601,11 +621,11 @@ fn crease_read<T: Decide>(
 ) -> Result<Crease, Indeterminate> {
     let mut undecided = None;
     for k in creases {
-        match geom_core::k_stats::param_order("edge_join_crease_at", t, k) {
+        match geom_core::k_stats::param_order(EdgeJoinRead::CreaseAt, t, k) {
             Ok(Sign::Zero) => return Ok(Crease::Decided),
             Ok(Sign::Positive | Sign::Negative) => {}
             Err(why) => {
-                undecided.get_or_insert(why);
+                undecided.get_or_insert(why.erased());
             }
         }
     }
@@ -1039,11 +1059,11 @@ fn one_carrier<T: geom::StoresFoot>(
         } else {
             Sign::Positive
         };
-        match geom_core::k_stats::param_order("edge_join_one_carrier_past", last, onto.at_w) {
+        match geom_core::k_stats::param_order(EdgeJoinRead::OneCarrierPast, last, onto.at_w) {
             Ok(past) if past == away => {}
             Ok(_) => return Ok(OneCarrier::Off),
             Err(why) => {
-                undecided.get_or_insert(why.into());
+                undecided.get_or_insert(why.erased().into());
             }
         }
     }
@@ -1490,7 +1510,7 @@ fn carried_far<T: Decide>(
         return None;
     }
     let past = if backward { tw - gx } else { gx - tw };
-    let pick = geom_core::k_stats::choose("edge_join_carried_far", Margin::of(past), "F39");
+    let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 
@@ -1578,7 +1598,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                             let start = carrier.eval(if backward { t1 } else { t0 });
                             matches!(
                                 geom_core::k_stats::decide(
-                                    "edge_join_far_a_turn_on",
+                                    EdgeJoinRead::FarATurnOn,
                                     Margin::of((far - start).norm()),
                                     band
                                 ),
@@ -1587,7 +1607,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                         };
                         let short = matches!(
                             geom_core::k_stats::decide(
-                                "edge_join_far_short_of_a_turn",
+                                EdgeJoinRead::FarShortOfATurn,
                                 Margin::of(past),
                                 band
                             ),
@@ -2399,7 +2419,7 @@ mod undecided_text {
         let diag = Indeterminate {
             margin: MarginDiag::enclosure(-2e-9, 5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("dihedral_arm"),
+            predicate: Some(geom_brep::WedgeRead::Arm.key()),
             terminal_sliver: false,
         };
         let refusal = JoinRefusal::Undecided(JoinUndecided {
@@ -2593,11 +2613,18 @@ mod undecided_text {
     /// lever alone, with the unreadable note where its margin is poison.
     #[test]
     fn the_booleans_undecided_join_ends_once() {
-        let regularity =
-            |margin| boolean_text(JoinReading::Regularity(diag("dihedral_arm", margin)));
+        let regularity = |margin| {
+            boolean_text(JoinReading::Regularity(diag(
+                geom_brep::WedgeRead::Arm.key(),
+                margin,
+            )))
+        };
         let chart_class = |margin| {
             boolean_text(JoinReading::ChartClass(
-                geom_brep::IsoFamilyRefusal::Undecided(diag("pcurve_chart_radial_moving", margin)),
+                geom_brep::IsoFamilyRefusal::Undecided(diag(
+                    geom_brep::ChartClass::RadialMoving.key(),
+                    margin,
+                )),
             ))
         };
         let cases = [
