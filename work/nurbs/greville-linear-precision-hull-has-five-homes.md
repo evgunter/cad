@@ -1,13 +1,14 @@
 ---
 id: greville-linear-precision-hull-has-five-homes
 kind: issue
-title: the Greville linear-precision hull is hand-copied in three production sites and two test re-derivations
+title: the Greville linear-precision hull has two production homes, and its abscissae are re-spelled at four more sites
 status: open
 opened: 2026-09-04
 priority: P1
-cost: D
+cost: M
 ---
 
+**State, 2026-12-24 (tracker clean-up).** Two production hulls remain, not three: the LINE limb in `crates/geom-brep/src/pcurve_cache.rs`, which now serves cap and seam through the transpose, and `straight_map` in `crates/step-import/src/recognize_curve.rs`. Both gate on one constant weight, so the drift in the gate is gone. The abscissae alone are also re-spelled in `carrier_image.rs` (`greville`), in `pcurve_cache/spline_incidence.rs` (`own_parameters`), and in two test modules (`analytic_net_rows.rs`, `analytic_image_rows.rs`). Done when `geom_core::spline` holds the abscissae and the hull once and these sites read it.
 
 The bound `sup |B(v) − M(v)| ≤ maxᵢ |bᵢ − M(ξᵢ)|` — Greville
 abscissae `ξᵢ = mean(knots[i+1..=i+p])`, valid for unit weights by

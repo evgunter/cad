@@ -2,8 +2,9 @@
 id: check-ten-falls-silent-on-a-shell-whose-every-vertex-touches-another
 kind: issue
 title: Check 10 reads a shell's winding only at its vertices, so a shell whose every vertex touches another shell is left unchecked where an edge or face interior point would decide it
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -64,3 +65,7 @@ and `a_void_in_a_void_touching_at_every_edge_refuses` (a face
 interior). The owner may close this row once that PR lands.
 
 - 2026-11-02 — moved from RESTSHELL to RESTFRONT by `git mv` when RESTSHELL merged into RESTFRONT, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and RESTSHELL had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Check 10 now reads `stands::witness_insides_everywhere`: a shell's vertices, then its edge midpoints, then planar face interiors. `crates/topo/tests/shell_winding.rs` pins shells whose every vertex touches another. A shell no witness of which stands off the others is still silent; `check-10-is-silent-where-point-in-solid-refuses` holds the check's remaining silences.

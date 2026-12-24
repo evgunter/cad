@@ -1,11 +1,11 @@
 ---
 id: the-conic-plane-root-solve-has-three-homes
 kind: issue
-title: the clamped-acos root solve of a conic against a plane is written three times, and each copy decides its graze arm on its own
+title: Two sites still solve a conic against a plane with their own clamped acos: rim_wedge crossings and sweep blend surgery
 status: open
 opened: 2026-10-06
 priority: P3
-cost: M
+cost: E
 ---
 
 
@@ -78,3 +78,7 @@ The same sinusoid solve, `atan2` of the two amplitudes for the phase and `acos` 
 - `crates/topo/src/shell.rs` `cut_counting` (~:4979-4983, `b.atan2(a)`);
 - `crates/topo/src/offset_axial.rs` `solve_corner` (~:1683-1684, `b_co.atan2(a_co)`, `cos_d.acos()`);
 - `crates/geom-brep/src/curve_face/circle_roots.rs` `FirstHarmonic::conic_off_plane` (~:241) and `harmonic_crossing` (~:432), now in the same directory as `crates/geom-brep/src/curve_face/plane_crossing.rs`'s `conic_plane_candidates` and `span_roots`, with nothing in either naming the other.
+
+## What remains (2026-12-24, tracker clean-up)
+
+The shared home exists: `geom`'s conic polynomial (`height_along`, `crest`, `roots`) and `geom_brep::curve_face` (`circle_roots.rs`, `plane_crossing.rs`). The crossing lane, the shell cut and the cone's apex lane read it or place their graze at the extremum. Two sites still solve the sinusoid by hand with a clamped `acos`: `crates/topo/src/rim_wedge.rs` `crossings` (the `Locus::Rim` arm, whose near-tangent residue pair is the risk described above) and `crates/sweep/src/blend/surgery.rs` (about line 4128).

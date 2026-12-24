@@ -2,8 +2,9 @@
 id: chord-join-copies-only-line-and-circle-edges-and-ends-an-ellipse-as-an-invariant
 kind: issue
 title: chord_join's along_edge_spec and closed_edge_spec end an ellipse edge as a SectionInvariant, which a lane choice's general form reaches; chord_section_loop ends an in-band Zero the same way
-status: open
+status: closed
 opened: 2026-10-20
+closed: 2026-12-24
 ---
 
 
@@ -63,3 +64,7 @@ derived image in the chart of the face it divides
 (`EdgeDescriptionSpec::chart`), with no declaration, and is run back by
 `run_back`'s general arm. Still open here: the scaffold reversal and
 `chord_section_loop`'s Zero.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The ellipse copies landed on both arms, as the notes above say. Of the two remainders, `chord_join::section_loop` (once `chord_section_loop`) escalates an undecided margin, and its doc shows from the section table's own decision that a site in the band is no site of the section, so its Zero is a true invariant. `run_back` refuses only a scaffold that is neither a line nor a circle, which no path mints. The in-band `between_edge_is_section` stays with `join-adjacency-escalation-surfaces-as-a-section-invariant`.

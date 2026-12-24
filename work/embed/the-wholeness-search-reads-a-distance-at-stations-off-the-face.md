@@ -25,9 +25,9 @@ after 1,300 s. The stations close in on the shared edge, where each
 spends all its cuts. With no distance read off the face the same search
 ends in 2.4 s, at `WitnessCells`.
 
-That body's own cause is another row's: its cone face, bounded by a
-spline, places no point
-(`the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds`),
+That body's own cause is fixed: its cone face, bounded by a
+spline, placed no point
+(`the-walk-drops-no-cell-of-a-cylinder-or-cone-face-a-spline-edge-bounds`, closed),
 and with that reading its search ends after 14 stations. This row is the
 cost any other failing search would meet.
 

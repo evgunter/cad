@@ -2,8 +2,9 @@
 id: the-meeting-axes-pose-escalates-the-joins-endpoint-end-at-1e-12
 kind: issue
 title: verbs_germarms2_interval's meeting-axes pose refuses at 1e-12 on main: the join's certification escalates EndpointEnd in band
-status: open
+status: closed
 opened: 2026-10-21
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -54,3 +55,7 @@ At its first parent `e996c0049` the stop was the re-posed twin's
 pinned at operand B's stop and cites both rows.
 
 Moved from HONEPOSE to HONE on 2026-11-20, by `git mv`, when HONEPOSE merged into HONE: HONEPOSE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`crates/sweep/tests/verbs_germarms2_interval.rs` `the_meeting_axes_pose_builds_at_the_certified_scalar` now asserts that the direct union builds at ε 1e-12 too: the walls' frames take the centered `Real::square_frame`. Only the re-posed twin may still take a typed certification escape there, which that row admits by name.

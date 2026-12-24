@@ -2,8 +2,9 @@
 id: rational-patch-flux-quadrature-budget
 kind: issue
 title: dm1's last refusal is the banked rational-patch-flux lane — QuadratureBudget on a rational cylinder wall
-status: open
+status: closed
 opened: 2026-08-11
+closed: 2026-12-24
 refs: [327, 388, 1195, 1314, 1315]
 priority: P2
 cost: D
@@ -91,3 +92,7 @@ resolution answers the bracket it reached, with `stop` `Floor` or
 still asks for is unchanged by that: route 2's algebraic certificate
 would make the rational cylinder wall's bracket narrow, and a bracket
 that is narrow is a number that `met()` reads.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Route 2, the one part left, landed with PR 7172: a cylinder, like every other kind, is certified by `geom_brep::patch_distance_sup`, an exact tensor-product composite bound over the whole patch, so the rational wall promotes to an analytic cylinder (`crates/step-import/src/recognize.rs`, module docs). `QuadratureBudget`, which the title names, went with PR 5741. dm1 now refuses at the assembled body's at-rest gate, on its parts' unrecorded shared vertices: `dm1s-touching-instances-refuse-at-the-aggregate-gate-unrecorded`.

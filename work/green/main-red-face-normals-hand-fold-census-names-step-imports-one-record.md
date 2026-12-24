@@ -2,8 +2,9 @@
 id: main-red-face-normals-hand-fold-census-names-step-imports-one-record
 kind: issue
 title: Main red: face_normal's hand-fold census names step-import's one_record.rs from_n since the import-records fix pass
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 ---
 
 
@@ -18,3 +19,7 @@ edits neither it nor `face_normal.rs`. The row's message names the
 recourse: fold the normal through `OutwardNormal::from_chart` or a
 `face_normal` door, or, for a genuinely signed scalar, list it with what
 it negates.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The hand-fold census (`face_normal`'s `no_source_file_folds_the_bit_by_hand`) is deleted; `FaceSense` is a type. `step-import/src/one_record.rs` no longer holds the `from_n` fold that the census named.

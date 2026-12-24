@@ -45,7 +45,7 @@ different and, at `Interval`, wider decision than `r > 0` (the sum and
 difference each round outward), so it decides something predicate 1 did
 not.
 
-Sibling across crates: `work/germ/a-validated-arcs-radius-is-held-raw-past-its-gate.md`,
+Sibling across crates: `work/germ/a-swept-arcs-radius-is-decided-at-the-profile-and-again-at-its-walls-witness.md`,
 a profile arc's radius decided at validation and held raw, re-minted at
 `sweep::swept`'s `ARC_*_PAST_THE_BAND` sites.
 

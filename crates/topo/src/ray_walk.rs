@@ -184,12 +184,12 @@ pub(crate) trait AttemptRefusal {
 }
 
 /// A refusal's standing as the reader door's ending: a margin is the
-/// undecided reading itself; in band or unsettled with no margin did not
-/// settle; a limit, or a refusal of the whole query, read nothing.
+/// undecided reading itself; in band or unsettled with no margin, or a
+/// reached cap, did not settle; a limit, or a refusal of the whole query, read nothing.
 pub(crate) fn ending_of(standing: Result<Refusal, Aborts>) -> AttemptEnd {
     match standing {
         Ok(Refusal::Margin(source)) => AttemptEnd::Undecided(source),
-        Ok(Refusal::InBand | Refusal::Unsettled) => AttemptEnd::Unsettled,
+        Ok(Refusal::InBand | Refusal::Unsettled | Refusal::Capped(_)) => AttemptEnd::Unsettled,
         Ok(Refusal::Limit) | Err(Aborts) => AttemptEnd::Unread,
     }
 }
@@ -259,7 +259,7 @@ pub(crate) fn walk<R, E: AttemptRefusal>(
         }
     }
     Err(match kept.ranked() {
-        Ranked::Blocked(e) | Ranked::InBand(e) | Ranked::Unsettled(e) => e,
+        Ranked::Capped(e) | Ranked::Blocked(e) | Ranked::InBand(e) | Ranked::Unsettled(e) => e,
         Ranked::Neither => exhausted(),
     })
 }

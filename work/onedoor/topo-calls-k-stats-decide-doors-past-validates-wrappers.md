@@ -43,3 +43,5 @@ which before the mechanical pass. Either result is a mechanical rename.
 The grep cannot see an alias import (`use geom_core::k_stats as ks`)
 or the doors it does not name (`decide_magnitude`, `decide_negative`,
 `decide_across`). `validate` has no wrapper for those.
+
+**2026-12-24 (tracker clean-up):** `validate.rs` has no wrapper for `decide_flagged`, `decide_passing` or the `_reported` and `_served` forms either, and it has one that is no pass-through, `decide_levered`.

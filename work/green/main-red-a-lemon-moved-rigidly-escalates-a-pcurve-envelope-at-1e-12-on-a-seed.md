@@ -4,6 +4,8 @@ kind: issue
 title: Main red (1e-12, seed): the lemon moved rigidly escalates a pcurve envelope certificate, so a_finished_revolved_body_moved_rigidly_stays_finished refuses its image
 status: open
 opened: 2026-12-08
+priority: P2
+cost: M
 ---
 
 

@@ -328,11 +328,21 @@ const MINT_UNITS: u32 = 32;
 ///
 /// ```compile_fail
 /// use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
 /// let band = Band::linear(Tol::witness()).unwrap();
-/// let x = UnitVec3::new(Vec3::unit_x(), "doc", band).unwrap();
-/// let y = UnitVec3::new(Vec3::unit_y(), "doc", band).unwrap();
-/// let z = UnitVec3::new(Vec3::unit_z(), "doc", band).unwrap();
+/// let x = UnitVec3::new(Vec3::unit_x(), Asked::Axis, band).unwrap();
+/// let y = UnitVec3::new(Vec3::unit_y(), Asked::Axis, band).unwrap();
+/// let z = UnitVec3::new(Vec3::unit_z(), Asked::Axis, band).unwrap();
 /// let f: RigidMotion<f64> = RigidMotion { origin: Point3::origin(), u: x, v: y, w: z };
+/// ```
+///
+/// The lines before the last compile and run, so the last is what fails:
+///
+/// ```
+/// use geom_core::{Band, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
+/// let band = Band::linear(Tol::witness()).unwrap();
+/// let x: UnitVec3<f64> = UnitVec3::new(Vec3::unit_x(), Asked::Axis, band).unwrap();
 /// ```
 ///
 /// and the one mint that takes perpendicularity on trust —
@@ -345,9 +355,10 @@ const MINT_UNITS: u32 = 32;
 ///
 /// ```compile_fail
 /// use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+/// geom_core::decisions! { enum Asked { Axis } }
 /// let band = Band::linear(Tol::witness()).unwrap();
-/// let aim = UnitVec3::new(Vec3::unit_z(), "doc", band).unwrap();
-/// let f = RigidMotion::from_aim(Point3::origin(), aim, Vec3::unit_x(), "doc", band).unwrap();
+/// let aim = UnitVec3::new(Vec3::unit_z(), Asked::Axis, band).unwrap();
+/// let f = RigidMotion::from_aim(Point3::origin(), aim, Vec3::unit_x(), Asked::Axis, band).unwrap();
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub struct RigidMotion<T: Real> {
@@ -1936,10 +1947,16 @@ impl RigidMotion<f64> {
     /// magnitudes it subtracts: `|c|² + 1` for a norm, `|cᵢ|² + |cⱼ|²`
     /// for an orthogonality, the mean squared norm cubed plus one for the
     /// determinant) is the margin of a rigid map stored in floating
-    /// point. That is the admission floor's own statement
-    /// ([`crate::tolerance::ADMISSION_FLOOR`]): a dimensionless defect
-    /// `δ` displaces a point at the box's edge by about `δ·S`, and the
-    /// floor budgets `16u·S` of rounding on in-box coordinates. Beyond
+    /// point. For one motion applied about the box's centre it fits
+    /// inside the admission floor
+    /// ([`crate::tolerance::ADMISSION_FLOOR`]): each margin's term bound
+    /// is about 2, so a defect `δ` of at most `32u` displaces an in-box
+    /// point, no farther than half the box's diagonal from its centre, by
+    /// at most `16u·D`, half the floor's `32u·D`. That is all it covers: a
+    /// frame levers its defect about its own origin, up to `D` away, and
+    /// composed frames add their defects (the admission floor's
+    /// composed-frames row prints the frames' own term at 91 to 99 u·D,
+    /// `crates/geom-core/tests/admission_families.rs`). Beyond
     /// it the map is not rigid: no band is asked, nothing is levered and
     /// nothing is re-minted. Then the translation's finiteness. The door
     /// decides nothing and logs no row.

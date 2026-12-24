@@ -53,7 +53,7 @@
 //! ```compile_fail,E0423
 //! use geom_core::period::{Exact, Headroom, TurnRate as _, TurnRows};
 //! let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-//! let _ = Exact::new(1.0_f64).read(TurnRows::exact("t"), Headroom(7.0), band);
+//! let _ = Exact::new(1.0_f64).read(TurnRows::exact(geom_core::LeastTurn::Conditioning), Headroom(7.0), band);
 //! ```
 //!
 //! Their twins, through the doors, compile:
@@ -63,7 +63,7 @@
 //! let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
 //! let extent = Extent::hull([1.0_f64, 0.0]).unwrap();
 //! assert_eq!(extent.get(), 1.0);
-//! let _ = Period::new(7.0_f64).turn(TurnRows::exact("t"), extent, Exact::new(1.0), band);
+//! let _ = Period::new(7.0_f64).turn(TurnRows::exact(geom_core::LeastTurn::Conditioning), extent, Exact::new(1.0), band);
 //! ```
 
 use crate::NonzeroSign;

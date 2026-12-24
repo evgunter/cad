@@ -49,3 +49,7 @@ again. At the default ε `unit b-a rod` costs 6.3 s against `unit i rod`'s
 a reader of the same memo entries.
 
 Moved from SECTRUNG to SECT on 2026-11-02, by `git mv`, when SECTRUNG merged back into SECT: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so SECT and the three tracks cut from it (SECTTAIL, SECTRUNG, SECTSITE) came in under one budget.
+
+## Merged from `a-surface-pairs-march-is-repeated-per-operation-and-per-germ` (2026-12-24)
+
+Measured there (2026-10-29): each operation marches its pair once, and the march is 3–16 % of each torus row's time at either ε. Within one operand order two operations march the same bits. Across orders they list the same loops, but no carrier is bit-identical. Sharing every march and seat across operations and orders would save at most about 11 % of the slowest row at 1e-12. The canonical order comes first. Where a shared section would live after that (a value the caller holds, a memo in the kernel, or the document's evaluation) touches the public API and `[pure-model]`, so it is a design question, and is not worth asking for that saving alone.

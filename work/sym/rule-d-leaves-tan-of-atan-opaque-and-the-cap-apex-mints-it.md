@@ -2,8 +2,9 @@
 id: rule-d-leaves-tan-of-atan-opaque-and-the-cap-apex-mints-it
 kind: issue
 title: Rule D folds sin/cos of q·atan X but not tan, and the cap apex's tan(|Δθ|/4) mints that atom: 104 plate freezes on the coefficient bound
-status: open
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [the-negative-arm-lost-its-document-consumer]
@@ -55,3 +56,7 @@ SYM: rule D's arm. The apex spelling is PATHS's, and it is deliberate
 ## Witness pin (CIW, 2026-11-23)
 
 PR 7501 (`ciw/census-digest-goldens`) removes the plate's ledger golden. This row's defect, a reader that mints `tan(q·atan X)`, which rule D does not fold, keeps a witness: `m10_sym_profile_interval::the_plates_largest_form_is_under_the_growth_guard` asserts that the plate's `Early/Assertion` and `Door/Decision` lines freeze nothing. The pin cites this row, and goes when it closes.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The cap apex reads `Arc2::quarter_tan` (`crates/geom-core/src/arc.rs`), which is the quarter turn's sine over its cosine, so no `tan` atom is minted and rule D folds both parts. `the_plates_largest_form_is_under_the_growth_guard` (`crates/editor-core/tests/m10_sym_profile_interval.rs`) guards it: the apex's lines freeze nothing.

@@ -174,7 +174,7 @@ fn name(n: &'static str) -> VarName {
 }
 
 /// The leaf box: one axis at [`half`] around the nominal.
-fn box_of(doc: &ProfileDoc, axis: &str) -> ParamBox {
+pub(crate) fn box_of(doc: &ProfileDoc, axis: &str) -> ParamBox {
     let mut axes = BTreeMap::new();
     axes.insert(
         doc.var_named(axis).expect("the fixture declares the axis"),
@@ -407,7 +407,7 @@ fn hexagon() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// nothing. A cylinder cell's support along any direction is its box's,
 /// so a bound under the gap holds only by refining: this is the fixture
 /// where the inner subdivision earns its keep.
-fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     declare(&mut r, "place", 0.0);
     let circle = |radius: f64| LoopProgram::Circle {
@@ -433,7 +433,7 @@ fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 
 /// The tube's outer and inner walls, each its own scope, by the names
 /// the extrude minted.
-fn tube_walls(doc: &ProfileDoc, minted: RecipeNodeId) -> (Selection, Selection) {
+pub(crate) fn tube_walls(doc: &ProfileDoc, minted: RecipeNodeId) -> (Selection, Selection) {
     let wall = |l: usize| Selection {
         at: minted,
         body: 0,
@@ -484,12 +484,12 @@ fn witness_distance(report: &ClearanceReport) -> f64 {
 }
 
 /// **A bound no reading of the tube's walls decides**: past their 0.5
-/// gap by three ε, inside the band (DESIGN `[verdicts.bound]`), so the
+/// gap by half the band's escalation (DESIGN `[verdicts.bound]`), so the
 /// cell pairs at the walls' closest approach stay undecided at every
 /// depth and the walk spends whatever dial it is given. The gap itself
 /// holds at the root.
 fn in_band_past_the_gap() -> f64 {
-    0.5 + 3.0 * Tol::witness().eps()
+    in_doubt_from(0.5)
 }
 
 /// A query at a bound and a config, with no accelerator.
@@ -597,6 +597,16 @@ fn the_bound_the_neck_breaks_is_violated_with_a_verified_witness() {
     assert!(r.violated > 0);
 }
 
+/// A lower bound that two faces `gap` apart fall short of by half the
+/// band's escalation: past it, where alone a claim is in doubt
+/// (`[verdicts.bound]`).
+pub(crate) fn in_doubt_from(gap: f64) -> f64 {
+    let step = geom_core::Band::linear(Tol::witness())
+        .expect("the witness tolerance forms a band")
+        .escalate();
+    gap + 0.5 * step
+}
+
 /// **VERBS acceptance, arm 3**: a starved budget refuses, priced and
 /// named — never a silent partial and never a false certificate.
 ///
@@ -679,8 +689,8 @@ fn a_starved_cell_depth_refuses_on_its_own_axis() {
 /// - `≤ 0.5 − 2·escalate`: exceeded.
 ///
 /// The edges of the reading (exactly `zero` past the bound, and an ulp
-/// further) are `topo::clearance`'s
-/// `the_one_sided_reading_turns_at_the_bands_zero`.
+/// further) are `geom_core::k_stats`'
+/// `a_claim_on_a_bound_turns_at_the_bands_zero`.
 #[test]
 fn the_tubes_gap_answers_each_bound_as_the_band_reads_it() {
     let (doc, minted, _at) = tube();
@@ -1355,7 +1365,7 @@ fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
 /// - **A held bound is cheap where the tree, the faces' depths or a
 ///   support can separate the pair at its root** — the tube's coaxial
 ///   walls below are 0.5 m apart, their depths about the axis say so,
-///   and a bound under that holds in one cell.
+///   and a bound at or under that holds in one cell.
 /// - **The frontier between them is what no budget settles**: a bound
 ///   in the band past the pair's own separation leaves cell pairs whose
 ///   enclosures reach past it by less than the band at every depth, and
@@ -1429,12 +1439,9 @@ fn the_cost_curve_is_measured_at_both_ends() {
         "a bound the walls' depths clear costs a handful of cells, as a witnessed one does: \
          {held_cells} against {violated_cells:?}"
     );
-    // And it is flat in the slack too, down to a bound eight of the
-    // band's escalation widths under the gap (the pads are under three).
-    let step = geom_core::Band::linear(Tol::witness())
-        .expect("the witness tolerance forms a band")
-        .escalate();
-    let near = clearance(&tube, &leaf, &fa, &fb, 0.5 - 8.0 * step, Tol::witness());
+    // And it is flat in the slack too, down to a bound at the gap itself,
+    // past any the band could put in doubt.
+    let near = clearance(&tube, &leaf, &fa, &fb, 0.5, Tol::witness());
     assert_eq!(
         (near.verdict(), near.receipt().splits),
         (&ClearanceVerdict::Holds, 0),
@@ -1623,23 +1630,90 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
     );
 }
 
+/// **A band is one subdivision** (the fused sweep). The tube's walls
+/// are 0.5 apart, and the walk's radial reading (`topo::clearance`'s
+/// depths about a curved carrier's locus) reads two coaxial
+/// walls' gap exactly at the root, so a bound the gap keeps is answered
+/// there. The two bounds here are each passed by less than the
+/// escalation band: `≤ 0.5 − escalate/4`, and `≥` a bound that varies
+/// over the run up to `0.5 + escalate/2` (a lower bound that starts at or
+/// under the upper, so the band is not empty). Each is undecided at every
+/// cell pair until a split would take a cell below `2^-6` of its window,
+/// where each refuses. Asked as one
+/// band, the sweep splits as often as either bound alone, not as often
+/// as both together.
+#[test]
+fn a_band_costs_the_larger_of_its_bounds_not_their_sum() {
+    let (doc, minted, _) = tube();
+    let (outer, inner) = tube_walls(&doc, minted);
+    let leaf = box_of(&doc, "place");
+    let run = |bound: ClearanceBound| {
+        clearance_at_dials(
+            &doc,
+            &leaf,
+            &outer,
+            &inner,
+            &ClearanceQuery {
+                config: ClearanceConfig {
+                    budgets: Budgets {
+                        max_cell_depth: 6,
+                        ..ClearanceConfig::default().budgets
+                    },
+                    ..ClearanceConfig::default()
+                },
+                ..ClearanceQuery::at_dials(bound, crate::fixture::no_stop(), Tol::witness())
+            },
+        )
+    };
+    let at = |c: f64| geom_core::Interval::from_bounds(c, c);
+    let step = geom_core::Band::linear(Tol::witness())
+        .expect("the witness tolerance forms a band")
+        .escalate();
+    let lo = geom_core::Interval::from_bounds(0.45, 0.5 + 0.5 * step);
+    let hi = 0.5 - 0.25 * step;
+    let lower = run(ClearanceBound::AtLeast(lo));
+    let upper = run(ClearanceBound::AtMost(at(hi)));
+    let band = run(ClearanceBound::Within { lo, hi: at(hi) });
+    for (what, report) in [("lower", &lower), ("upper", &upper), ("band", &band)] {
+        assert!(
+            matches!(
+                report.verdict(),
+                ClearanceVerdict::Refused(ClearanceRefusal::Engine {
+                    refusal: EngineRefusal::Budget {
+                        stop: CellBudget::Depth { .. },
+                        ..
+                    },
+                    ..
+                })
+            ),
+            "the {what} bound runs out of depth: {}",
+            report.render()
+        );
+    }
+    let splits = |r: &ClearanceReport| r.receipt().splits;
+    assert!(
+        splits(&lower) > 0 && splits(&upper) > 0,
+        "the fixture's point: each bound costs splits of its own ({} and {})",
+        splits(&lower),
+        splits(&upper)
+    );
+    assert_eq!(
+        splits(&band),
+        splits(&lower).max(splits(&upper)),
+        "a band splits as its costlier bound does: lower {}, upper {}, band {}",
+        splits(&lower),
+        splits(&upper),
+        splits(&band)
+    );
+}
+
 /// **A band whose upper bound answers at the root splits as its lower
-/// bound alone** (the fused sweep). The tube's walls are 0.5 apart, and
-/// the walk's radial reading (`topo::clearance`'s depths about a curved
-/// carrier's locus) reads two coaxial walls' gap exactly at the root.
-/// The lower bound sits in the band past the gap, `≥ 0.5 +
-/// escalate/2`, undecided at every cell pair until a split would take a
-/// cell below `2^-6` of its window, where it refuses. The upper bound,
-/// `≤ 0.5 + 3·escalate/4`, is proved at the root by the pair at the gap,
-/// with no split. Asked as one band, the sweep splits as often as the
-/// lower bound alone: the answered upper bound adds nothing.
-///
-/// Both bounds of one band cannot be left undecided by one gap: each is
-/// a claim about the closest approach, the lower undecided only in the
-/// band past it and the upper only in the band short of it, and a lower
-/// end above the upper is no band (DESIGN `[verdicts.bound]`). A band
-/// whose two bounds both cost splits and are both answered is
-/// `work/clear/a-band-whose-bounds-both-cost-splits-is-unpinned.md`.
+/// bound alone**: the pose main asked of the tube before the claims' door
+/// (a lower bound in the band past the 0.5 gap, `>= 0.5 + escalate/2`,
+/// and an upper bound the gap keeps, `<= 0.5 + 3*escalate/4`), asked of
+/// this door. The lower bound and the band run out of depth, the upper
+/// bound is proved at the root with no split, and the band splits as
+/// often as its lower bound alone.
 #[test]
 fn a_band_whose_upper_bound_answers_at_the_root_splits_as_its_lower_alone() {
     let (doc, minted, _) = tube();

@@ -1,7 +1,7 @@
 ---
 id: gate-findings-name-no-columns-and-recoverable-has-two-aggregations
 kind: issue
-title: the gate's finding lines render figures through a helper and name no columns; Row::recoverable and SceneTotals::recoverable are one name over two aggregations
+title: tess-lint's finding lines and its constraint-activity line name no columns, and recoverable is one name over two aggregations
 status: open
 opened: 2026-09-08
 priority: P3
@@ -88,3 +88,11 @@ walk opened the successor (`docs/METER-EXIT-WALK.md` §4, ratified by Ev on
 the claim. This row is one of the twenty on INSTR's opening slate.
 
 - 2026-12-23 — moved from BUDGET to INSTR by `git mv` when BUDGET merged into INSTR (`docs/doc-ledger/budget-merges-into-instr.md`), id and body unchanged.
+
+## Merged from report-constraint-activity-line-names-no-columns
+
+One block over in `tools/tess-lint/src/main.rs`, the constraint-activity line
+prints four figures without naming their columns: `cap_bands`, `snap_bands`,
+`bands` (twice) and `realized_aspect`. A reader resolves them through
+`tess_meter`'s field docs. `snap_bands` goes at the next re-cut
+(`snap-bands-column-reads-zero-since-the-snap-retired`).

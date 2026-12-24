@@ -1,7 +1,7 @@
 ---
 id: the-pcurves-module-header-restates-the-posture-table-below-it
 kind: issue
-title: pcurves.rs opens with 264 doc lines that restate the posture table twenty lines below them, one paragraph per unit
+title: pcurves.rs's header restates the postures that staleness_posture.rs states, and claims that a recycled slot can read another half-edge's row
 status: open
 opened: 2026-09-14
 refs: [pcurve-posture-guard-is-blind-to-body-producing-doors, 2594]
@@ -35,3 +35,20 @@ per-door note belongs in; the header's job is then the MODEL (what a
 row is, what a chart is, why absence is not a claim) and the pointer,
 with the per-door paragraphs deleted rather than summarised. Sibling
 rows on the same table: `pcurve-posture-guard-is-blind-to-body-producing-doors`.
+
+## Now (2026-12-24)
+
+The posture table is gone. The reasons live once in
+`crates/topo/src/pcurves/staleness_posture.rs`'s module docs, each door names
+its posture at its own site, and `scripts/gates/mutation-doors.sh` holds
+that. The "Persistence and transfer posture" section of
+`crates/topo/src/pcurves.rs`'s header still walks the same postures door by
+door. Cut it to the model and a pointer.
+
+## Merged from `pcurves-docs-claim-a-recycled-slot-can-read-another-half-edges-row`
+
+The same section says that a stale row can be attached, "once a slot is
+recycled, to a different half-edge entirely". It cannot: `Body::pcurves` is
+a `SecondaryMap`, which compares the key's version on every read and
+write. A dead row is reachable only through the dead key. The docs of
+`mint_pcurves_of` in `pcurves/mint.rs` repeat the premise, and go with it.

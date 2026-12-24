@@ -225,6 +225,7 @@ fn sense_row(centre_rho: f64, winding: ArcSweep, scale: f64, what: &str) {
                 .expect("a finished operand"),
             t,
             tol,
+            pncad::geom_core::WorkAllowance::ONE,
         )
         .unwrap_or_else(|e| {
             panic!(
@@ -325,6 +326,7 @@ fn one_body_carrying_both_senses_moves_each_chart_its_own_way() {
             .expect("a finished operand"),
         t,
         tol,
+        pncad::geom_core::WorkAllowance::ONE,
     )
     .expect("a body carrying both senses hollows in one call")
     .body;

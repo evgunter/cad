@@ -2,8 +2,9 @@
 id: arc-rim-span-count-hand-spells-interior
 kind: issue
 title: topo pcurves' arc-rim span count hand-spells the interior-knot filter KnotVector::interior already names
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -25,3 +26,7 @@ It is CHART's: TRIM's 2026-09-20 cut gave `pcurves.rs` to CHART
 Two places still say TRIM owns the file and were left for their
 owners: `work/exch/program.md`'s `keep_out` and
 `work/chart/angular-arms-are-an-untagged-lever-beside-a-typed-rate.md:51`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `arc-rim-spans-reads-the-break-count-off-the-chart-not-the-rim`
+
+The hand-spelled filter is `geom_brep::edge_nurbs::arc_rim_spans` now, the function that row replaces.

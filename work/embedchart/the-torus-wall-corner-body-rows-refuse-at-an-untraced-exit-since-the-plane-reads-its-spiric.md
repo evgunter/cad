@@ -2,8 +2,9 @@
 id: the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric
 kind: issue
 title: The torus-wall-corner body rows still refuse Departure on a plane cap against its torus after the plane reads its spiric (PR 8050), at an exit no one has traced, and the lens now takes 74 s at opt-level 1
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-24
 priority: P3
 cost: M
 pr: 9422
@@ -166,3 +167,6 @@ residue: the pierced ring turned about a generic axis at `Interval`,
 ε 1e-12, refuses Departure on plane × torus (pinned by
 `waits_on_the_plane`, untraced).
 
+## Closed (2026-12-24, tracker clean-up): merged into `the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12`
+
+Everything else that this row owed is done: the lens and the pierced ring are embedded and re-pinned, and the notch's exit was traced (PR 9422). The one residue is an untraced refusal of a torus against a plane at `Interval` and ε 1e-12, which that row now lists with its other witnesses of that shape.

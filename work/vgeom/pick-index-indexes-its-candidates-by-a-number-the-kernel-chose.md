@@ -2,8 +2,9 @@
 id: pick-index-indexes-its-candidates-by-a-number-the-kernel-chose
 kind: issue
 title: pick_for indexes its candidate list with a position editor-core chose, and a bad one panics
-status: open
+status: closed
 opened: 2026-09-21
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [3007]
@@ -53,3 +54,10 @@ over. `Ok(None)` reads as a miss the ray did not make;
 minting one reaches `crates/editor-core` (EDIT's and MSOLVE's).
 
 Moved from `work/issues/` to `work/vgeom/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The indexing is gone with PR 7928: `PickIndex::pick_for`
+(`crates/viewer/src/pickindex.rs`) hands the drawn targets to one
+`pick_face` call and returns its answer. No candidate list is indexed by
+a number from the kernel.

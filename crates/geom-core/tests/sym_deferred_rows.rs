@@ -328,7 +328,7 @@ fn an_open_margin_under_a_bound_keeps_an_opaque_atom() {
         let x = p("x", 1.0);
         [p("z", 1.0) - p("w", 1.0), x - x].map(|r| {
             let d = geom_core::k_stats::decide_reported(
-                "sym_deferred_row",
+                geom_core::test_support::StandIn::Reading,
                 Margin::of(r).less(-1e-12),
                 band(),
             )
@@ -352,8 +352,12 @@ fn a_margin_under_a_bound_keeps_its_readings_marks_and_marks_as_open() {
     use geom_core::test_support::fixture_lever;
     let (got, _) = with_deferred_session(budget(), SymRules::shipped(), SymRetry::none(), || {
         let on_zero = |m: Margin<Sym<f64>, geom_core::Allowance>| {
-            let d = geom_core::k_stats::decide_reported("sym_deferred_row", m, band())
-                .expect("decided");
+            let d = geom_core::k_stats::decide_reported(
+                geom_core::test_support::StandIn::Reading,
+                m,
+                band(),
+            )
+            .expect("decided");
             assert_eq!(d.sign, Sign::Zero);
             d.margin
         };

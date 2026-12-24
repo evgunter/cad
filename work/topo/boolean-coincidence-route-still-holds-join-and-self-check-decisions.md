@@ -2,8 +2,9 @@
 id: boolean-coincidence-route-still-holds-join-and-self-check-decisions
 kind: issue
 title: topo: join matching, strut order, germ-line self-checks and the ray lane still end in the coincidence menu, which no face-pair declaration settles
-status: open
+status: closed
 opened: 2026-09-30
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -148,3 +149,7 @@ Stage 4 F (`declared-pairs-retire`) retired every boolean declaration: no author
 - 2026-11-02 — moved from TOPOTAIL to TOPO by `git mv` when TOPOTAIL merged into TOPO, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and TOPOTAIL had fallen far under it).
 
 - 2026-12-21 (SECTCONE U4, `sectcone/turn-lane-retires`): `SelfCheck::ArcFacing` and `bool_join_arc_facing` are gone with `rotational_sense`; `self_check_rows` keeps `RingWinding`. A germ's heading along a conic edge is decided as a join coincidence (`bool_join_edge_heading`), as a carried germ's is (`bool_join_foot_heading`).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+What remained was `BooleanError::Join` and `PointInSolidError` ending in a `COINCIDENCE_RECOURSE` that offered a declaration and an unvalued tolerance. That constant is now "move the geometry" alone. The circle × torus lane's rung is `circle-torus-lane-escalates-without-its-rung`.

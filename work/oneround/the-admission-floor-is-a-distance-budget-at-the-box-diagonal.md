@@ -2,13 +2,15 @@
 id: the-admission-floor-is-a-distance-budget-at-the-box-diagonal
 kind: unit
 title: the admission floor is a distance budget at the session box's diagonal, shown by an interval test per family, with stored lengths asked against the reach
-status: dispatched
+status: closed
 opened: 2026-12-18
 priority: P1
 cost: H
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/ev-admission-floor
 refs: [9580, 9010, 8299, 6380, 6964]
+closed: 2026-12-24
+pr: 9580
 ---
 
 

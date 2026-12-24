@@ -2,8 +2,9 @@
 id: a-sphere-pole-copy-and-two-nodes-of-one-meridian-would-wind-tangent
 kind: issue
 title: A pole copy and two lattice nodes of one meridian would make a resolved triangle whose normal is tangent to the sphere; unmeasured
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -17,3 +18,7 @@ The cone's like triangle (an apex copy and two nodes of one ruling) has no area 
 ## Not measured
 
 Whether any body makes the triangle. The designers' sphere cells (a ball and a sphere band with a split meridian, δ 0.1 to 0.001) mesh and pass the resolution check; none ran an outward check on them. A sweep of sphere faces through a pole with split and unsplit meridians, read by `reach_probes::geometry`, settles it.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The finding is about the rectangle lane's triangulation in the raw chart, and that lane is gone (PR 8613). The chart lane reads every triangle for a fold against the sphere's own normal (`AnalyticRow::folded`, `validate::folded`), so a triangle whose normal is tangent is cured or refused typed and cannot ship.

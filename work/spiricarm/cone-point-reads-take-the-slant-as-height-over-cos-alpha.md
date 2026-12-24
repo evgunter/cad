@@ -2,11 +2,12 @@
 id: cone-point-reads-take-the-slant-as-height-over-cos-alpha
 kind: issue
 title: five crates read a point's cone slant as its height over cos α, which levers its normal offset by 1/cos α, where the harmonic images now project on the generator
-status: open
+status: closed
 priority: P4
 cost: M
 refs: [a-flat-frustums-revolve-refuses-its-rim-image-at-1e-12, focal-section-image-reads-its-slant-off-height-on-a-flat-cone]
 opened: 2026-10-14
+closed: 2026-12-24
 ---
 
 Found by the sibling sweep of `a-flat-frustums-revolve-refuses-its-rim-image-at-1e-12`.
@@ -53,3 +54,12 @@ if any, was over the band.
 Moved from `work/issues/` to `work/conearm/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Moved from CONEARM to SPIRICARM on 2026-11-20, by `git mv`, when CONEARM merged into SPIRICARM: CONEARM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one SPIRICARM carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-cone-points-v-is-read-off-its-height-in-props-and-replace-face`
+
+`geom::ChartInverse` now reads a cone point's `v` as its foot on the
+generator, and `topo::chart` and `step-import` read through it, so two of
+the five crates are done and `solid_contain` spells no slant of its own.
+What still divides a height by `cos α` is `props/curved.rs` and
+`replace_face.rs`, which is exactly what that open PCERT row (P2) lists,
+with the fix.

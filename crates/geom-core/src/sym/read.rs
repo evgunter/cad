@@ -88,7 +88,7 @@
 
 use super::{IdMap, SESSION, Session, SymId, SymNode, SymOp, indet_param, plain_form, signed};
 use crate::interval::{Interval, certified_hi, certified_lo, max_bound};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
 use crate::real::{Bounds, Real};
 use crate::{Ends, SpanLocate as _};
 use std::sync::Arc;
@@ -233,12 +233,12 @@ enum Domain {
 pub(super) fn read(
     node: SymId,
     value: Interval,
-    band: Band,
+    against: Against,
 ) -> Option<Result<Decided, Indeterminate>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
-        read_in(sess, node, value, band)
+        read_in(sess, node, value, against)
     })
 }
 
@@ -247,7 +247,7 @@ pub(super) fn read(
 /// one ([`Asks::HullBound`](super::Asks::HullBound)). `None` where it does
 /// not, and [`read`] is then asked as for any margin; the leaf's memo
 /// keeps the enclosure, so nothing is walked twice.
-pub(super) fn read_first_order(node: SymId, value: Interval, band: Band) -> Option<Decided> {
+pub(super) fn read_first_order(node: SymId, value: Interval, against: Against) -> Option<Decided> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
@@ -258,7 +258,7 @@ pub(super) fn read_first_order(node: SymId, value: Interval, band: Band) -> Opti
         let domain = if held { Domain::Held } else { Domain::Checked };
         let e = first_order(sess, node, domain)?;
         let x = if held { meet(value, e)? } else { e };
-        let decided = settled(sess, x, e, band)?;
+        let decided = settled(sess, x, e, against)?;
         sess.reads.counts.asks += 1;
         sess.reads.counts.decided += 1;
         Some(decided)
@@ -343,7 +343,7 @@ fn read_in(
     sess: &mut Session,
     node: SymId,
     value: Interval,
-    band: Band,
+    against: Against,
 ) -> Option<Result<Decided, Indeterminate>> {
     if !opens(sess, node) {
         return None;
@@ -358,7 +358,7 @@ fn read_in(
             sess.reads.counts.declined += 1;
             return None;
         };
-        if let Some(decided) = settled(sess, x, e, band) {
+        if let Some(decided) = settled(sess, x, e, against) {
             sess.reads.counts.decided += 1;
             return Some(Ok(decided));
         }
@@ -372,7 +372,7 @@ fn read_in(
             sess.reads.counts.declined += 1;
             return None;
         };
-        if let Some(decided) = settled(sess, x, e, band) {
+        if let Some(decided) = settled(sess, x, e, against) {
             sess.reads.counts.decided += 1;
             sess.reads.counts.by_form += 1;
             return Some(Ok(decided));
@@ -385,7 +385,7 @@ fn read_in(
         return None;
     }
     // read-door: door — the intersection's own reading, unsettled
-    match at.map(|x| x.sign_within(band)) {
+    match at.map(|x| x.sign_within(against)) {
         // Only a zero `settled` refused reads as settled here: the door
         // declines it, and the value's answer stands.
         Some(Ok(_)) => {
@@ -407,12 +407,14 @@ fn read_in(
 /// where both enclose one real over one box; after a bracket the
 /// session held was moved (a value made over the old bracket, its
 /// expression read over the new one) a `Zero` stands only where `e`
-/// alone reads it.
-fn settled(sess: &Session, x: Interval, e: Interval, band: Band) -> Option<Decided> {
+/// alone reads it. That covers a claim's `Zero` ([`Against`]), which
+/// takes the lower end alone: the value held no claim, so the end that
+/// does is a method's.
+fn settled(sess: &Session, x: Interval, e: Interval, against: Against) -> Option<Decided> {
     // read-door: door — the intersection with a method's enclosure
-    let decided = x.sign_within(band).ok()?;
+    let decided = x.sign_within(against).ok()?;
     // read-door: door — a zero across a moved bracket, on the method alone
-    let alone = || matches!(e.sign_within(band), Ok(d) if d.sign == Sign::Zero);
+    let alone = || matches!(e.sign_within(against), Ok(d) if d.sign == Sign::Zero);
     (decided.sign != Sign::Zero || !sess.reads.moved || alone()).then_some(decided)
 }
 
@@ -1002,7 +1004,7 @@ mod review_rows;
 mod tests {
     use super::super::{ParamSymbol, Sym, SymBudget, SymCounts, SymRules, with_session_rules};
     use super::*;
-    use crate::predicate::Sign;
+    use crate::predicate::{Band, Sign};
     use crate::test_support::RawEnds as _;
     use crate::tolerance::Tol;
 
@@ -1502,11 +1504,11 @@ mod tests {
             }
             let wide = Interval::from_bounds(-1e300, 1e300);
             for m in &margins {
-                let _ = read(m.node(), wide, band());
+                let _ = read(m.node(), wide, band().into());
             }
             let once = read_counts().expect("a session");
             for m in &margins {
-                let _ = read(m.node(), wide, band());
+                let _ = read(m.node(), wide, band().into());
             }
             (once, read_counts().expect("a session"))
         });

@@ -2,8 +2,9 @@
 id: the-cursor-sweep-reds-on-a-cursor-over-an-edge-at-eps-1e-6
 kind: issue
 title: viewer's cursor sweep expects no refusal, and a drawn cursor over a slab's edge answers Ambiguous at eps 1e-6
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P4
 cost: E
 refs: [8613]
@@ -34,3 +35,7 @@ Replay the seed at ε 1e-6 first. If the tie is the pick's contract (two faces w
 one another along the ray), the sweep takes `Ambiguous` as a typed answer and goes on, and the
 cursor is pinned as a deterministic row that expects it. If it is not, the pick is the defect
 and the cursor is its witness.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-pick-fuzzer-expects-no-ambiguous-pick-at-coarse-eps`
+
+The same premise in a second fuzzer: a pick near an edge never answers `Ambiguous`. The seed is carried there.

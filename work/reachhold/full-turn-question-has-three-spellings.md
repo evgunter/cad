@@ -2,8 +2,9 @@
 id: full-turn-question-has-three-spellings
 kind: issue
 title: topo/geom-brep: the arc's gap to a full turn is asked under four spellings (LoopDecision::ArcSpan, WindowPeriod, certify ParamWinding, BooleanDecision::ArcSpan)
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -62,3 +63,6 @@ Both readings can stand, because they are different doors:
 Whether they are one decision, with a defect ending at the Boolean and
 a lever at rest, belongs in the same repair.
 
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The lever has one home, `geom_brep::recourse::SpanDecision::Winding`. `CertCheck::ParamWinding` and `topo`'s `ArcSpan` (`crates/topo/src/containment.rs`) both read it. The other two spellings, `ContainDecision::WindowPeriod` and `BooleanDecision::ArcSpan`, are gone.

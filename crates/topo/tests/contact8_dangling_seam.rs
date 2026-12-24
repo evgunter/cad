@@ -159,8 +159,8 @@ fn the_merged_union_takes_a_third_brick() {
 
 /// **The bent seam's corner is deleted, and no record survives to
 /// cite it.** The union ships no contact records at all: every
-/// reduction record here rests at a seam vertex the zip fused, and is
-/// consumed there, before the merge runs. That is why the rule for a
+/// reduction record here rests at a seam vertex that bounds a piece of
+/// the face it rested on, and is structure before the merge runs. That is why the rule for a
 /// pruned vertex (a record citing it lands on the face that swallowed
 /// it) is pinned on the merge's real outcome in `boolean::ops`'
 /// `a_record_citing_a_pruned_free_end_lands_on_the_face_that_swallowed_it`

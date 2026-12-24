@@ -5,6 +5,7 @@ title: The cone (0,0),(1000,0),(0,1000) does not revolve at eps 1e-12, a 4000 on
 status: open
 opened: 2026-11-17
 priority: P3
+cost: M
 ---
 
 Found by PR 7054's review and reproduced by its implementer (`a-run-of-ruling-points-the-development-merges-is-re-split-after-the-triangulation`); neither looked into the cause.

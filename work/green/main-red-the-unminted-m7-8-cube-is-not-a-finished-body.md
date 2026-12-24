@@ -2,8 +2,9 @@
 id: main-red-the-unminted-m7-8-cube-is-not-a-finished-body
 kind: issue
 title: Main red: topo's review_cleave_nurbs_lane rows find the unminted M7-8 cube not a finished body
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-24
 ---
 
 Found by `oneround/spline-control-rounding`'s slow-set pass (PR 7652),
@@ -17,3 +18,7 @@ Both panic at `crates/topo/tests/review_cleave_nurbs_lane.rs:185`: "the
 unminted M7-8 cube is not a finished body", so the fixture the two rows
 share no longer passes the finished-body gate, before either row reaches
 what it tests.
+
+## Closed (2026-12-24, tracker clean-up): merged into `main-red-the-unminted-m7-8-cube-is-not-a-finished-body-in-two-review-cleave-rows`
+
+The same work: one lane would do both in one change. Its text is carried there.

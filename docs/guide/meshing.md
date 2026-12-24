@@ -67,7 +67,7 @@ is worth more when you sum the triangles yourself:
 ```python
 import math
 
-from pncad import Doc, Formula, Node, deg, evaluate, m, mm, Settle
+from pncad import Doc, Formula, Node, Pose2Def, deg, evaluate, m, mm, Settle
 
 
 def signed_volume(mesh):
@@ -122,11 +122,8 @@ outline = doc.insert(
 )
 # The axis in the sketch's own coordinates: the frame's v is world
 # +y, so the world y axis IS its own +y through (0, 0).
-axis = (
-    (Formula.length_in(0, m), Formula.length_in(0, m)),
-    Formula.turn_over(4),
-)
-washer = doc.insert(Node.revolve(outline, *axis, Formula.angle_in(360, deg)))
+axis = Pose2Def.moved("y")
+washer = doc.insert(Node.revolve(outline, axis, Formula.angle_in(360, deg)))
 
 body = evaluate(doc).value(washer).body()
 body.validate()

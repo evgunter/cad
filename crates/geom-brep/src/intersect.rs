@@ -430,8 +430,9 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    witnesses (geom_brep::ssi::cone_ruled_ssi), both cones read through \
                    their elevations; an arc that ends at a node (one apex on the other \
                    cone, or a crossing tangency) is classified and not marched; two \
-                   cones through one apex, and two of one aperture on parallel axes, \
-                   are not classified here",
+                   cones through one apex are not classified here, and two of one \
+                   aperture on parallel axes are read elsewhere, their plane's conic \
+                   listed through their door for the Boolean (ClosedDoor::on_the_value)",
         },
         (Cone, Sphere) | (Sphere, Cone) => PairRoute {
             rung: Rung::General,
@@ -2449,7 +2450,10 @@ pub enum PlaneConeSection<T: Real> {
     /// plane's section starting within the zero band of the apex on both
     /// nappes: two generator lines through the apex, each along a ruling
     /// over the cone's squared frame, unit to rounding and never the zero
-    /// vector, so a reader needs no decision that it has a direction.
+    /// vector, so a reader needs no decision that it has a direction. Each
+    /// stores the reach's foot on it ([`Reach::foot_on`]), not the apex: a
+    /// reader that needs the apex's parameter reads it from the cone
+    /// ([`geom::Line::param`]).
     ApexLinePair {
         /// The generator at azimuth `φ + δ`.
         l1: Curve3<T>,
@@ -2458,7 +2462,9 @@ pub enum PlaneConeSection<T: Real> {
     },
     /// Apex on the plane, plane tangent along one generator, and the
     /// real plane's section starting within the zero band of the apex —
-    /// classification data, not a constructible edge (C7 / M5 PR 9).
+    /// classification data, not a constructible edge (C7 / M5 PR 9). The
+    /// line stores the reach's foot on it, not the apex, as
+    /// [`Self::ApexLinePair`]'s do.
     ApexTangentLine(Curve3<T>),
     /// Apex on the plane, plane through it clearing the cone, and the
     /// real plane's section within the zero band of the apex: the apex
@@ -3069,7 +3075,16 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                 cos_a,
             };
             let phi = fan.azimuth(n);
-            let gen_at = |u: T| -> Curve3<T> { Curve3::line(apex, fan.ruling(u)) };
+            // Held where the section is consumed, as the plane × cylinder
+            // rulings are, and not at the apex, which stands as far off as
+            // the cone is slender: an edge on the ruling stores its origin.
+            let gen_at = |u: T| -> Curve3<T> {
+                let ruling = geom::Line {
+                    origin: apex,
+                    dir: fan.ruling(u),
+                };
+                Curve3::line(reach.foot_on(ruling), ruling.dir)
+            };
             return Ok((
                 if verdict == Sign::Zero {
                     // A graze's one root is the extremum of g·n over the
@@ -3183,7 +3198,10 @@ pub(crate) fn plane_cone_section_read<T: Decide>(
                     // the major axis, in the plane by construction. The
                     // arc there is stored at its own scale however far
                     // the centre lies; the centre lies from it along
-                    // `δσ·û` and is not computed here.
+                    // `δσ·û` and is not computed here. The vertex is
+                    // itself derived, and off a slender cone's wall it can
+                    // stand as far as the apex:
+                    // work/conic/a-slender-cones-ellipse-is-held-at-its-vertex-by-the-apex.md
                     // copysign-mint: owed — the apex gap signed by c (δσ), naming the near vertex;
                     // the nominal census not re-asked since it arrived;
                     // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
@@ -3904,6 +3922,59 @@ pub fn cone_sphere_section<T: Decide>(
         lever.into().below(),
         band,
     )
+    .map(|(section, _)| section)
+}
+
+/// **The rows a coaxial cone pair's closed form decided `Zero` past its
+/// pose that its section stands on** ([`cone_sphere_section_read`],
+/// [`cone_torus_section_read`]), each with the margin it was decided on:
+/// a root station at the apex (the partner through the cone's apex, a
+/// point of the section the circles do not list), and each tangent
+/// circle's reach, in the order the section lists its tangent circles.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CoaxialConeRows {
+    /// `SectionPoseRead::ConeSphereStation` or `ConeTorusStation` decided
+    /// `Zero` on a root:
+    /// the partner passes through the apex.
+    pub(crate) apex: Option<MarginDiag>,
+    /// `SectionPoseRead::ConeSphereReach` or `ConeTorusReach` decided
+    /// `Zero`, one per tangent circle.
+    pub(crate) tangent: Vec<MarginDiag>,
+}
+
+/// [`cone_sphere_section`], with the rows it decided `Zero` that its
+/// section stands on ([`CoaxialConeRows`]): one reading, the same
+/// decisions in the same order.
+///
+/// # Errors
+///
+/// As [`cone_sphere_section`].
+pub(crate) fn cone_sphere_section_read<T: Decide>(
+    cone: &Surface<T>,
+    sphere: &Surface<T>,
+    lever: impl Into<LeverBounds<T>>,
+    band: Band,
+) -> Result<(ConeSphereSection<T>, CoaxialConeRows), SectionError> {
+    let (
+        &Surface::Cone { half_angle, .. },
+        Some(frame),
+        &Surface::Sphere {
+            frame: sphere_frame,
+            radius,
+            ..
+        },
+    ) = (cone, cone.frame(), sphere)
+    else {
+        return Err(SectionError::WrongLane {
+            expected: "cone×sphere (cone first)",
+        });
+    };
+    coaxial_cone_sphere(
+        (frame, half_angle.get()),
+        (sphere_frame.origin(), radius.get()),
+        lever.into().below(),
+        band,
+    )
 }
 
 /// [`cone_sphere_section`]'s reading, past the kinds: the cone by its
@@ -3915,7 +3986,7 @@ fn coaxial_cone_sphere<T: Decide>(
     (center, radius): (Point3<T>, T),
     below: geom_core::Lever<T>,
     band: Band,
-) -> Result<ConeSphereSection<T>, SectionError> {
+) -> Result<(ConeSphereSection<T>, CoaxialConeRows), SectionError> {
     let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
     let (sin_a, cos_a) = half_angle.sin_cos();
     for (name, margin, at_edge, outside) in [
@@ -3973,33 +4044,37 @@ fn coaxial_cone_sphere<T: Decide>(
     };
     let cos2 = cos_a.powi(2);
     let reach = radius - c.abs() * sin_a;
-    Ok(
-        match decide(SectionPoseRead::ConeSphereReach, Margin::of(reach), band)
-            .map_err(|e| SectionError::Escalated(e.erased()))?
-        {
-            Sign::Positive => {
-                let root = (reach * (radius + c.abs() * sin_a)).sqrt() * cos_a;
-                let mut circles = Vec::with_capacity(2);
-                for h in [c * cos2 + root, c * cos2 - root] {
-                    match decide(
-                        SectionPoseRead::ConeSphereStation,
-                        Margin::of(h.abs()),
-                        band,
-                    )
-                    .map_err(|e| SectionError::Escalated(e.erased()))?
-                    {
-                        Sign::Positive => circles.push(circle(h)?),
-                        Sign::Zero | Sign::Negative => {}
-                    }
+    let mut rows = CoaxialConeRows::default();
+    let reached = decide_reported(SectionPoseRead::ConeSphereReach, Margin::of(reach), band)
+        .map_err(|e| SectionError::Escalated(e.erased()))?;
+    let section = match reached.sign {
+        Sign::Positive => {
+            let root = (reach * (radius + c.abs() * sin_a)).sqrt() * cos_a;
+            let mut circles = Vec::with_capacity(2);
+            for h in [c * cos2 + root, c * cos2 - root] {
+                let station = decide_reported(
+                    SectionPoseRead::ConeSphereStation,
+                    Margin::of(h.abs()),
+                    band,
+                )
+                .map_err(|e| SectionError::Escalated(e.erased()))?;
+                match station.sign {
+                    Sign::Positive => circles.push(circle(h)?),
+                    Sign::Zero => rows.apex = Some(station.margin),
+                    Sign::Negative => {}
                 }
-                ConeSphereSection::CoaxialCircles(circles)
             }
-            // `SectionPoseRead::ConeSphereReach` Zero puts `|c|·sin α` at the sphere's radius, a
-            // size, so the station `c·cos²α` is off the apex.
-            Sign::Zero => ConeSphereSection::TangentCircle(circle(c * cos2)?),
-            Sign::Negative => ConeSphereSection::Empty,
-        },
-    )
+            ConeSphereSection::CoaxialCircles(circles)
+        }
+        // `SectionPoseRead::ConeSphereReach` Zero puts `|c|·sin α` at the sphere's radius, a
+        // size, so the station `c·cos²α` is off the apex.
+        Sign::Zero => {
+            rows.tangent.push(reached.margin);
+            ConeSphereSection::TangentCircle(circle(c * cos2)?)
+        }
+        Sign::Negative => ConeSphereSection::Empty,
+    };
+    Ok((section, rows))
 }
 
 /// **The cone × torus section, the coaxial configuration only**
@@ -4069,6 +4144,42 @@ pub fn cone_torus_section<T: Decide>(
         lever.into().below(),
         band,
     )
+    .map(|(section, _)| section)
+}
+
+/// [`cone_torus_section`], with the rows it decided `Zero` that its
+/// section stands on ([`CoaxialConeRows`]): one reading, the same
+/// decisions in the same order.
+///
+/// # Errors
+///
+/// As [`cone_torus_section`].
+pub(crate) fn cone_torus_section_read<T: Decide>(
+    cone: &Surface<T>,
+    torus: &Surface<T>,
+    lever: impl Into<LeverBounds<T>>,
+    band: Band,
+) -> Result<(ConeTorusSection<T>, CoaxialConeRows), SectionError> {
+    let (
+        &Surface::Cone { half_angle, .. },
+        Some(frame),
+        &Surface::Torus {
+            frame: torus_frame,
+            ring,
+            ..
+        },
+    ) = (cone, cone.frame(), torus)
+    else {
+        return Err(SectionError::WrongLane {
+            expected: "cone×torus (cone first)",
+        });
+    };
+    coaxial_cone_torus(
+        (frame, half_angle.get()),
+        (torus_frame.origin(), torus_frame.axis(), ring),
+        lever.into().below(),
+        band,
+    )
 }
 
 /// [`cone_torus_section`]'s reading, past the kinds: the cone by its apex,
@@ -4080,7 +4191,7 @@ fn coaxial_cone_torus<T: Decide>(
     (center, torus_axis, ring): (Point3<T>, Vec3<T>, geom::RingTorus<T>),
     below: geom_core::Lever<T>,
     band: Band,
-) -> Result<ConeTorusSection<T>, SectionError> {
+) -> Result<(ConeTorusSection<T>, CoaxialConeRows), SectionError> {
     let (apex, SquareFrame { axis: a, .. }) = (frame.origin(), frame.square());
     let (big_r, r) = (ring.major_radius(), ring.minor_radius());
     let (sin_a, cos_a) = half_angle.sin_cos();
@@ -4158,22 +4269,25 @@ fn coaxial_cone_torus<T: Decide>(
         crossing: Vec::with_capacity(4),
         tangent: Vec::new(),
     };
+    let mut rows = CoaxialConeRows::default();
     for s in [T::one(), -T::one()] {
         let d = (big_r * s * cos_a - c * sin_a).abs();
         let foot = big_r * sin_a + s * c * cos_a;
         let reach = r - d;
-        let on_ray = |lambda: T| -> Result<bool, SectionError> {
-            Ok(matches!(
-                // question-mark: not-a-search — the nappe of each circle; the section needs all.
-                decide(SectionPoseRead::ConeTorusStation, Margin::of(lambda), band)
-                    .map_err(|e| SectionError::Escalated(e.erased()))?,
-                Sign::Positive
-            ))
+        let mut on_ray = |lambda: T| -> Result<bool, SectionError> {
+            // question-mark: not-a-search — the nappe of each circle; the section needs all.
+            let station =
+                decide_reported(SectionPoseRead::ConeTorusStation, Margin::of(lambda), band)
+                    .map_err(|e| SectionError::Escalated(e.erased()))?;
+            if station.sign == Sign::Zero {
+                rows.apex = Some(station.margin);
+            }
+            Ok(station.sign == Sign::Positive)
         };
         // question-mark: not-a-search — the reach on each nappe; the section needs both.
-        match decide(SectionPoseRead::ConeTorusReach, Margin::of(reach), band)
-            .map_err(|e| SectionError::Escalated(e.erased()))?
-        {
+        let reached = decide_reported(SectionPoseRead::ConeTorusReach, Margin::of(reach), band)
+            .map_err(|e| SectionError::Escalated(e.erased()))?;
+        match reached.sign {
             Sign::Positive => {
                 let root = (reach * (r + d)).sqrt();
                 for lambda in [foot + root, foot - root] {
@@ -4185,12 +4299,13 @@ fn coaxial_cone_torus<T: Decide>(
             Sign::Zero => {
                 if on_ray(foot)? {
                     section.tangent.push(circle(s, foot)?);
+                    rows.tangent.push(reached.margin);
                 }
             }
             Sign::Negative => {}
         }
     }
-    Ok(section)
+    Ok((section, rows))
 }
 
 /// The classified cone×cylinder section — the one exact-degenerate

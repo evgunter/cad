@@ -1,6 +1,6 @@
 ---
 name: agent-lane-operations
-description: Lane rules — creation, machine-wide build slots, disk, liveness, death recovery, and the ways CI silently does not run
+description: Lane rules — creation, machine-wide build slots, disk, liveness, death recovery
 metadata:
   type: project
 ---
@@ -87,48 +87,6 @@ to depend on it. (The lint job keeps it, to lint its Python.)
   test results from that time.
 - Remove worktrees one `git worktree remove` to a call. The permission
   classifier blocks loops.
-
-## CI that silently does not run
-
-**The run's record says what ran, and the workflow file does not.**
-After a push whose run you rely on, look at the list of workflow *runs*
-and see that jobs are running. Judge coverage by the conclusions of the
-*steps* (`gh api .../jobs`). The ways that it goes wrong:
-
-| What you see | What happened |
-|---|---|
-| no run for a push | the PR conflicts with its base. GitHub starts no run then, and none later for those pushes. The push that resolves the conflict gets one. A red `merge ref` check marks the time between |
-| a run with no jobs, on a clean PR | it is stuck behind a superseded run, and cancelling that does not free it |
-| every job dead in seconds, no logs | the Actions spending limit, if unrelated PRs die in the same minutes. Nothing helps until Ev raises it. Then re-run the failed jobs once |
-| jobs dead in seconds, with `${{ matrix.* }}` in their names | the run never expanded. A red `gate ok` on a `crates/` diff is the sign. `git merge-tree --write-tree origin/main origin/<branch>` says whether the branch conflicts |
-| a green job | it may hold a skipped step, or a step that only compiles its tests (`cargo clippy` and `cargo check` with `--all-targets`) |
-
-- Start a run again with a real code commit. An empty one is classed as
-  docs only, and skips the code jobs.
-- Every push cancels the run in progress. So push tracker and log
-  commits with the code, or after the run ends.
-- **A red step lists all its failures**, since the `ci` nextest profile
-  sets `fail-fast = false`. Doc-tests are a separate step, so open every
-  red one. A local `cargo nextest run` without `--profile ci` or
-  `--no-fail-fast` stops at the first.
-
-## Merging
-
-- **Merge when the change is verified**
-  (`docs/prompts/implementer-discipline.md` §2). A check that is still
-  running is no reason to wait where the risk is low (Ev, 2026-11-22),
-  and you may cancel a redundant run.
-- **A red inherited from main does not block** (Ev, 2026-08-31), if you
-  reproduced it on main's own tree. Note it on the PR with its issue.
-  The lane that caused it owes the fix, so tell that lane, and do not
-  absorb the fix in passing.
-- **Where both sides of a conflict deleted something, take both
-  deletions**, worked out from `main`. Keeping both sides brings back
-  what another lane removed, and looks clean.
-- After you resolve a conflict, search the whole tree for conflict
-  markers, since `git add -A` stages a conflicted file as it is. Then
-  check the merged tree, and not your diff, which cannot show a row that
-  you never touched.
 
 ## Is a lane alive?
 

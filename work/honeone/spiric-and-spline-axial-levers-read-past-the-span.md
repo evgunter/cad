@@ -2,8 +2,9 @@
 id: spiric-and-spline-axial-levers-read-past-the-span
 kind: issue
 title: a spiric edge's axial lever is its torus's support and a spline's its whole control net, past the span the edge holds
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P4
 cost: M
 ---
@@ -42,3 +43,7 @@ fixture builds a cylinder wall bounded by such an edge today.
   `(u·a)·offset + (m·a)·√((R + r cos v)² − offset²) + (k·a)·r·sin v`).
 
 Moved from TWICE to HONEONE on 2026-11-20, by `git mv`, when TWICE merged into HONEONE: TWICE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEONE carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The axial reach is now read off the span's cover. `crates/geom/src/cover/readings.rs` meets a spiric's tube with its window's rectangle (`spiric_rectangle`) and restricts a spline's net to the window (`restrict_windows`), and `conic_arc_range` is gone.

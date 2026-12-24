@@ -228,7 +228,7 @@ impl Rows {
 /// the light row of the rest would otherwise outrun the nightly cap
 /// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
 pub fn at_1e_12() -> bool {
-    test_utils::kernel_limit::at_row(Tol::witness().eps(), &[1e-12])
+    test_utils::kernel_limit::at_row(Tol::witness().eps(), &[test_utils::least_eps()])
 }
 
 /// Each op alone, as one-op parts ([`Rows::Part`]): [`SIX`]' names in

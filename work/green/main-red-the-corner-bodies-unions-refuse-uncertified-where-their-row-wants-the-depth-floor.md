@@ -2,8 +2,9 @@
 id: main-red-the-corner-bodies-unions-refuse-uncertified-where-their-row-wants-the-depth-floor
 kind: issue
 title: Main red: the corner bodies' two unions refuse Uncertified at a departure where topo's slow row wants the depth floor
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -32,3 +33,7 @@ Related: EMBEDCORNER's
 
 **What done is.** The new reading shown right and the row re-pinned, with
 the merge that moved it named, or the depth floor restored.
+
+## Closed (2026-12-24, tracker clean-up): merged into `main-red-the-thin-faces-corners-rows-read-departure-uncertified-since-pr-8333`
+
+ONEROUND's open row holds the same test, the same two unions and the same payloads, and names the merge (PR 8333).

@@ -2,8 +2,9 @@
 id: radius-headroom-on-a-spline-support-builds-its-margin-from-poison
 kind: issue
 title: blend: fillet3_radius_headroom on a spline support face whose ball lies on its outer side builds its margin from a poison arm
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -35,3 +36,7 @@ the first thing to check.
 - The predicate refuses a spline support's unbounded bend by name, or
   reads a certified bound for it, with a row pinning it; no margin is
   built from poison.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+No request takes a spline support to this predicate. Every arm of the blend table is between planes, spheres, cylinders and cones (`ARM_ROSTER`, `crates/sweep/src/blend/battery.rs`), and a link outside it refuses when its arm is classified, before predicate 1 runs. The row had not found a request that reached it either. An arm for a spline support would owe the bound then.

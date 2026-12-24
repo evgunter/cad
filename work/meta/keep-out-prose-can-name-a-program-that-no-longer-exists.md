@@ -2,8 +2,9 @@
 id: keep-out-prose-can-name-a-program-that-no-longer-exists
 kind: issue
 title: keep_out prose can name a closed program, and lint cannot see it — two instances found in one day
-status: open
+status: closed
 opened: 2026-09-11
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -140,3 +141,11 @@ all. It is past tense in a dated block, so it is a record by the test
 above and INSTR left it; noting it here because "the id resolves
 elsewhere" is doing work in the argument above, and this is the case
 where it does not.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+`work/README.md` (Territory) now says that `keep_out` is for the next
+reader, not for a checker, and closing a program is no longer held to
+the other headers' prose. A stale name there misleads nobody into a
+wrong edit: `territory` reads `paths`, not `keep_out`. The orchestrator
+who meets one corrects it.

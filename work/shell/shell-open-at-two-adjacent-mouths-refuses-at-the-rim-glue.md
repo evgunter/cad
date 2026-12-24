@@ -5,6 +5,7 @@ title: shell_open at two designated faces that share an edge refuses OpenFaceRim
 status: open
 opened: 2026-10-06
 priority: P3
+cost: H
 ---
 
 

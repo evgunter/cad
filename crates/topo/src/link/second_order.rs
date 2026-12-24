@@ -1,6 +1,7 @@
 //! **A tangent link one order down, at a ray where its first order
-//! ties** ([`super::rest::one_material`]): a cusp corner's face, which
-//! side of the shared tangent its two edges bend to ([`cusp`]); a ray
+//! ties** ([`super::rest::one_material`]): a face between two edges of one
+//! tangent (a cusp corner's, or one held inside both), which side of that
+//! tangent the two bend to ([`cusp`]); a ray
 //! where every sheet is a horn, the thorn they bound ([`thorns`]); and a
 //! ray where sheets' bounds or planes meet without an edge they share,
 //! whether the sheets part across it ([`parts`]); and two sheets on one

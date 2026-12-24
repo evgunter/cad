@@ -20,3 +20,7 @@ Found by unit 6's strand sweep (`rectangle-faces-move-to-the-chart-lane`, branch
 - `tools/tess-meter/tests/{mesh5_probe,r1_mesh5_premise,r1_mesh5_reach}.rs`: review instruments that restate the curved lane's cone schedule (`grid_counts`); they now describe a retired lane, and whether they stay as a record or go is the same question.
 
 Not this unit's: removing them changes two other crates' public API and moves their rows, and `props/curved.rs` is NEARPOINT's and SPIRICARM's ground (`scripts/work.py territory`). The question is whether each stays as a door a caller may still want (props' shape facts are asked by rows that pin a body's statement) or goes with its rows.
+
+## Merged from `sphere-rim-level-cosine-cancels-near-a-pole` (2026-12-24)
+
+If `require_iso_rectangle` stays, it owes a fix: `sphere_boundary` (`crates/geom-brep/src/props/curved.rs`) recovers a rim level's cosine as `√(1 − s²)`, which cancels near a pole. A rim within about 1e-8 rad of a pole on a sphere of radius 1e3 carries up to 1e-5 m of rounding into `level_gap`, against a band of 1e-9 m. The cure is to carry each level as its `(axial, radial)` pair from the geometry. If the door goes, this goes with it.

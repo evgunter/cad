@@ -2,8 +2,9 @@
 id: session-vocabulary-gained-step-and-nothingtodo-grew-a-payload
 kind: issue
 title: session::Step, a NothingToDo payload, and a new pub(crate) door in app.rs, from a VNEWS unit
-status: open
+status: closed
 opened: 2026-09-20
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -119,3 +120,7 @@ That table is the map this change introduces and it is now observed:
 the real toolbar out headlessly, hovers each control, and reads the
 words back off the painted frame, so a permutation of the direction
 column reds.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The row is a notice of a crossing between two programs, not a defect, and VNEWS, the program that crossed, has closed. `session::Step` and `Refusal::NothingToDo`'s direction are in use on main as described; nothing is owed.

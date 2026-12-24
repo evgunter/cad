@@ -69,7 +69,7 @@ fn a_loop_smaller_than_the_seed_floor_is_found_or_refused_typed() {
             );
             for b in &out.branches {
                 assert_eq!(b.end, BranchEnd::Closed);
-                assert!(b.certificate.hull_sup <= eps(), "{:?}", b.certificate);
+                assert!(b.certificate().hull_sup <= eps(), "{:?}", b.certificate());
             }
             let z: Vec<f64> = out.branches.iter().map(|b| b.witness.z).collect();
             assert!(z[0] * z[1] < 0.0, "one loop per pole: {z:?}");

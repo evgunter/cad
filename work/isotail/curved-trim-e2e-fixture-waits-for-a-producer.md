@@ -1,13 +1,14 @@
 ---
 id: curved-trim-e2e-fixture-waits-for-a-producer
 kind: issue
-title: No end-to-end body exercises the trimmed lane's chord machinery; the only General image at rest is a 2e-16 rectangle
+title: No end-to-end body measures the trimmed lane's chords: run a body with a curved General image through mass_properties against an oracle
 status: open
 opened: 2026-09-18
 priority: P3
-cost: D
+cost: M
 ---
 
+**State, 2026-12-24 (tracker clean-up).** The producer exists, so nothing waits: `topo::test_support::cyl_wall_sheet_tilted` carries a `General` image with real chart curvature (`crates/topo/tests/a_bending_carrier_on_a_spline_wall_takes_the_general_lane.rs`), and `PXN_IMAGE_DEGREE` is gone. What is owed is one row that runs a body with such an image through `mass_properties` against an independent oracle.
 
 ## What
 

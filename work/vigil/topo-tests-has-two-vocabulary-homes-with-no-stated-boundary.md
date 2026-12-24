@@ -2,8 +2,9 @@
 id: topo-tests-has-two-vocabulary-homes-with-no-stated-boundary
 kind: issue
 title: topo/tests has two tests-only vocabulary homes and neither names the other
-status: open
+status: closed
 opened: 2026-09-18
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -109,3 +110,9 @@ same threading over its four sites first.
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
 
 - 2026-11-22 — **Re-banded P3 → P4 by CIW triage.** Prose boundary between `topo/tests/common/mod.rs` and `fixture/mod.rs`; nothing duplicated.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`crates/topo/tests/common/` is gone: its builders moved to
+`topo::test_support`, a crate module that other crates' suites use too.
+`crates/topo/tests/fixture/` is now the only vocabulary module of that test binary.

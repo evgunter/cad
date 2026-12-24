@@ -31,7 +31,7 @@ use sweep::{Revolution, RevolveAxis};
 use topo::ClearanceLaneOf;
 use topo::splitting::SplitPart;
 
-use super::anchor::{self, ProfilePre, ProfileValue};
+use super::anchor::{self, PieceLines, ProfilePre, ProfileValue};
 use super::slots::{self, SlotValues};
 use super::{BooleanValue, NodeErrorKind, PoseValue, SplitSide, Stand, ValuePayload};
 use crate::mate::solve::distance_from;
@@ -250,11 +250,13 @@ impl<'a, T: topo::AtRestPolicy + super::ProfileLane> LaneEnv<'a, T> {
     pub(crate) fn pass_one<'p>(
         &self,
         pre: &'p ProfilePre,
-    ) -> Option<&'p profile::ValidatedProfile<T>> {
+    ) -> Option<(&'p profile::ValidatedProfile<T>, &'p PieceLines<T>)> {
         match self.pass_two {
-            super::PassTwo::SkippedAtF64 => {
-                T::pass_one(&pre.validated_f64, self.params, self.nominal)
-            }
+            super::PassTwo::SkippedAtF64 => T::pass_one(
+                (&pre.validated_f64, &pre.lines_f64),
+                self.params,
+                self.nominal,
+            ),
             #[cfg(any(test, feature = "test-support"))]
             super::PassTwo::Run => None,
         }
@@ -299,6 +301,13 @@ pub(crate) struct OpEnv<'a, T: topo::AtRestPolicy + Decide> {
     #[cfg(any(test, feature = "test-support"))]
     pub twist: Option<super::ComputingTwist>,
     pub boolean_sweep: topo::SweepStrategy,
+    /// What the run lets each question spend
+    /// ([`super::EvalOptions::allowance`]).
+    pub allowance: geom_core::WorkAllowance,
+    /// What stops a refused op's search for what builds in its place;
+    /// `None` where the run asks for none
+    /// ([`super::EvalOptions::remedies`]).
+    pub remedies: Option<&'a super::CancelToken>,
     pub parts: &'a super::parts::Reached<T>,
     /// The environments profile geometry is elaborated over.
     pub lane: LaneEnv<'a, T>,
@@ -353,7 +362,7 @@ pub(crate) enum OpInput<'n, T: geom_core::Real> {
 pub(crate) enum ProfileForm<T: geom_core::Real> {
     /// The `f64` lane over the nominal IS the first pass: its validated
     /// form is the value.
-    FirstPass(profile::ValidatedProfile<T>),
+    FirstPass(profile::ValidatedProfile<T>, PieceLines<T>),
     /// Every other lane replays the program, resolved at the lane
     /// scalar, guided by the first pass's records.
     Lane(crate::ResolvedProgram<T>),
@@ -403,7 +412,7 @@ impl<T: geom_core::Real> OpInput<'_, T> {
                 ..
             } => Some(resolved),
             Self::Profile {
-                form: ProfileForm::FirstPass(_),
+                form: ProfileForm::FirstPass(..),
                 ..
             }
             | Self::Path {
@@ -594,10 +603,12 @@ where
                 tol,
             ))
         }
-        Node::Revolve { profile, .. } => {
+        Node::Revolve { profile, axis, .. } => {
             let results = &seat_view(O::Profile)?;
             constructed(wire_revolve(
                 id,
+                doc,
+                (*axis, &seat_view(O::AxisLine)?),
                 at(O::Profile, *profile)?,
                 results,
                 vals,
@@ -647,7 +658,7 @@ where
                 &crate::verbs::blend::fillet(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (doc, results),
+                (results, env.remedies),
                 vals,
                 tol,
             )
@@ -658,7 +669,7 @@ where
                 &crate::verbs::blend::chamfer(),
                 id,
                 &select(doc, results, O::Selection, *selection, env.lane.params)?,
-                (doc, results),
+                (results, env.remedies),
                 vals,
                 tol,
             )
@@ -671,6 +682,7 @@ where
                 (doc, results),
                 vals,
                 tol,
+                env.allowance,
             )
         }
         Node::Split { target, tool } => {
@@ -1804,7 +1816,7 @@ pub(crate) fn need_angle<T: Decide>(
 /// # Panics
 ///
 /// When `found` is `None`, which only a kernel bug reaches:
-/// `slots::eval_slots` evaluates every row `Node::slots` declares for
+/// `slots::eval_slots` evaluates every row `Doc::slots` declares for
 /// the node, a reader asks only for the slots its node's kind declares,
 /// and the slot's address fixes whether it is a scalar or a count, so
 /// the value is always there.
@@ -1813,7 +1825,7 @@ fn declared<V>(found: Option<V>, slot: SlotId) -> V {
     let Some(value) = found else {
         unreachable!(
             "the node's {slot:?} slot is not among its evaluated values, though \
-             `slots::eval_slots` evaluates every slot `Node::slots` declares and its reader \
+             `slots::eval_slots` evaluates every slot `Doc::slots` declares and its reader \
              asks only for one its node declares"
         )
     };
@@ -1839,19 +1851,68 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
     declared(slots::count(vals, slot), slot)
 }
 
-/// A declared `[Expr; 2]` slot pair as a sketch-plane point, each
-/// component read through [`declared`] under its own slot.
-#[track_caller]
-fn slot_point2<T: Decide>(vals: &SlotValues<T>, f: fn(Axis3) -> SlotId) -> Point2<T> {
-    Point2::new(
-        slot_scalar(vals, f(Axis3::X)),
-        slot_scalar(vals, f(Axis3::Y)),
-    )
+/// **The line a revolve turns about**, in its profile's coordinates:
+/// the one reading its body ([`wire_revolve`]) and its `axis` output
+/// ([`pose`]) share. A line along a piece is the piece's own start and
+/// ray, as its profile's finished outline drew them, read in `results`,
+/// the view of the seat the line is read at; an axis moved is through the
+/// point its slides reach, `vals` holding its numbers, along the axis
+/// turned by its spin.
+///
+/// # Errors
+///
+/// [`NodeErrorKind::UnresolvedRead`] for a line the document does not
+/// hold, and [`NodeErrorKind::AxisPiece`] for a piece the profile does
+/// not draw.
+fn revolve_axis<T: topo::AtRestPolicy + Decide>(
+    doc: &crate::doc::Doc<ProfileProgram>,
+    axis: crate::VarId,
+    results: &View<'_, T>,
+    vals: &SlotValues<T>,
+) -> Result<RevolveAxis<T>, NodeErrorKind> {
+    use crate::pose2::{LineMove, Pose2Def, SketchAxis};
+    let Some(line) = doc.var(axis).and_then(|held| held.def().pose2()) else {
+        return Err(NodeErrorKind::UnresolvedRead {
+            slot: crate::OperandSlot::AxisLine,
+            var: axis,
+        });
+    };
+    Ok(match line {
+        Pose2Def::Along { piece } => {
+            let gone = || NodeErrorKind::AxisPiece {
+                piece: piece.clone(),
+            };
+            let at = doc.profile_of_step(piece.step).ok_or_else(gone)?;
+            let drawn = &value_as(results, at, super::family::PROFILE)?.payload;
+            let ValuePayload::Profile(drawn) = drawn else {
+                return Err(gone());
+            };
+            let (origin, ray) = drawn.lines.along(piece).ok_or_else(gone)?;
+            RevolveAxis {
+                origin,
+                dir: ray.get(),
+            }
+        }
+        Pose2Def::Moved { axis, .. } => {
+            let at = SlotId::AxisLine;
+            let along_x = heading(vals, at(LineMove::Spin));
+            RevolveAxis {
+                origin: Point2::new(
+                    slot_scalar(vals, at(LineMove::SlideX)),
+                    slot_scalar(vals, at(LineMove::SlideY)),
+                ),
+                dir: match axis {
+                    SketchAxis::X => along_x,
+                    SketchAxis::Y => Vec2::new(-along_x.y, along_x.x),
+                },
+            }
+        }
+    })
 }
 
 /// **A direction in a profile's plane, at the heading `slot` holds**:
 /// the unit vector at that angle from the profile's x axis, `(cos h,
-/// sin h)` — a revolve's axis ([`SlotId::AxisHeading`]), a path
+/// sin h)` — the turn of a line of the profile, a path
 /// sweep's bend ([`SlotId::Heading`]). Unit by construction, up to the
 /// rounding of the sine and cosine, which a heading written as a
 /// fraction of a turn reads exactly ([`geom_core::Angle`]); its readers
@@ -1982,7 +2043,14 @@ pub(crate) fn prepare_profile(
             read.push(one);
         }
         let Some(stop) = wrong.or(unfinished) else {
-            let (loops, records): (Vec<_>, Vec<_>) = read.into_iter().flatten().unzip();
+            let mut loops = Vec::with_capacity(read.len());
+            let mut records = Vec::with_capacity(read.len());
+            let mut emitted = Vec::with_capacity(read.len());
+            for (lp, record, pieces) in read.into_iter().flatten() {
+                loops.push(lp);
+                records.push(record);
+                emitted.push(pieces);
+            }
             // The loops are the replay's own construction, so validation
             // decides no arc's consistency checks (D1).
             let replayed = profile::ConstructedProfile::new(plane, loops);
@@ -1992,7 +2060,7 @@ pub(crate) fn prepare_profile(
                     .map_err(|error| validation_refusal(error, &resolved.written))
             });
             return match validated {
-                Ok((validated_f64, canonical)) => Ok((records, validated_f64, canonical)),
+                Ok((validated_f64, canonical)) => Ok((records, emitted, validated_f64, canonical)),
                 Err(kind) => Err(Box::new(ProfileRefused {
                     kind,
                     stop: None,
@@ -2036,11 +2104,12 @@ pub(crate) fn prepare_profile(
     });
     let decided = unpinned(recording.recorded());
     geom_core::k_stats::splice(recording);
-    let (replay_records, validated_f64, canonical) = elaborated?;
+    let (replay_records, emitted, validated_f64, canonical) = elaborated?;
     let naming = anchor::validated_naming(&canonical);
     let pieces = super::ProfilePieces::publish(&naming, &replay_records, &resolved.written, ids);
     Ok(ProfilePre {
         validated_f64,
+        lines_f64: PieceLines::of(&emitted, &resolved.written, ids),
         naming,
         pieces,
         structure: profile::ProfileStructure {
@@ -2340,12 +2409,14 @@ fn lane_replay_refusal<T: geom_core::Real>(
 // bound of its own
 pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
     resolved: &crate::ResolvedProgram<T>,
+    ids: &[Vec<crate::node::StepId>],
     plane: profile::SketchPlane<T>,
     pre: &ProfilePre,
     tol: Tol,
-) -> Result<profile::ValidatedProfile<T>, NodeErrorKind> {
+) -> Result<(profile::ValidatedProfile<T>, PieceLines<T>), NodeErrorKind> {
     let kernel_loops = resolved.loops.iter().zip(resolved.written.loops());
     let mut loops = Vec::with_capacity(resolved.loops.len());
+    let mut emitted = Vec::with_capacity(resolved.loops.len());
     for (li, (steps, at)) in loop_coordinates(resolved.loops.len())?.zip(kernel_loops) {
         let Some(record) = pre.structure.replay.get(li as usize) else {
             unreachable!(
@@ -2354,13 +2425,15 @@ pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
                 pre.structure.replay.len()
             )
         };
-        let lp = profile::replay_guided(steps, record, tol)
+        let (lp, pieces) = profile::path::program::replay_guided_emitting(steps, record, tol)
             .map_err(|error| lane_replay_refusal(at, &error))?;
         loops.push(lp);
+        emitted.push(pieces);
     }
-    profile::ConstructedProfile::new(plane, loops)
+    let validated = profile::ConstructedProfile::new(plane, loops)
         .validate_guided(tol, &pre.structure.canonical)
-        .map_err(|error| validation_refusal(error, &resolved.written))
+        .map_err(|error| validation_refusal(error, &resolved.written))?;
+    Ok((validated, PieceLines::of(&emitted, &resolved.written, ids)))
 }
 
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
@@ -2375,15 +2448,15 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
     tol: Tol,
 ) -> Result<Arc<ProfileValue<T>>, NodeErrorKind> {
     let plane = profile::SketchPlane::xy();
-    let validated = match form {
+    let (validated, lines) = match form {
         // The first pass's validated form is the value, on the
         // profile's own `xy`, and the node logs what the second pass it
         // skips decides.
-        ProfileForm::FirstPass(first) => {
+        ProfileForm::FirstPass(first, lines) => {
             geom_core::k_stats::relog(&pre.decided);
-            first.clone().on_plane(plane)
+            (first.clone().on_plane(plane), lines.clone())
         }
-        ProfileForm::Lane(resolved) => lane_profile::<T>(resolved, plane, pre, tol)?,
+        ProfileForm::Lane(resolved) => lane_profile::<T>(resolved, &program.ids, plane, pre, tol)?,
     };
     // The profile stands in the frame it is drawn on, carried over its
     // own loops' reach.
@@ -2398,6 +2471,7 @@ fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::Profile
         naming: pre.naming.clone(),
         written: pre.written.clone(),
         pieces: pre.pieces.clone(),
+        lines,
         edge_radii: edge_radii(program, pre),
         forms: written_forms(program, pre),
         frame,
@@ -2598,6 +2672,8 @@ fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
 // bound of its own
 fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
+    doc: &crate::doc::Doc<ProfileProgram>,
+    (axis, axis_results): (crate::VarId, &View<'_, T>),
     profile: RecipeNodeId,
     results: &View<'_, T>,
     vals: &SlotValues<T>,
@@ -2606,12 +2682,9 @@ fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
     operand(results, profile, super::family::PROFILE, |v| {
         matches!(v.payload, ValuePayload::Profile(_)).then_some(())
     })?;
-    // The kernel's `RevolveAxis` and the node's axis line are both in
-    // the profile's own 2-D coordinates, so the wiring is the identity.
-    let axis2 = RevolveAxis {
-        origin: slot_point2(vals, SlotId::Origin),
-        dir: heading(vals, SlotId::AxisHeading),
-    };
+    // The kernel's `RevolveAxis` and the line are both in the profile's
+    // own 2-D coordinates, so the wiring is the identity.
+    let axis2 = revolve_axis(doc, axis, axis_results, vals)?;
     let b = band(tol)?;
     // Kernel contract: exactly-full must SAY Full. Anything else wires
     // Partial and the kernel's own classification rules on it.
@@ -2787,6 +2860,9 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 /// the op itself is [`NodeErrorKind::Blend`], carrying
 /// the kernel's error unaltered; the input body is never passed
 /// through, so a blend that did not happen reads as a failed node.
+/// Where the run asks for remedies ([`super::EvalOptions::remedies`]), it
+/// carries what builds in the request's place too
+/// ([`verbs::Blend::what_builds`]).
 /// An operand record the carry onto the blended body refuses is
 /// [`NodeErrorKind::ContactCarry`].
 ///
@@ -2804,7 +2880,7 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::blend::BlendVerb<T>,
     id: RecipeNodeId,
     selection: &Selected<topo::EdgeKey>,
-    (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
+    (results, remedies): (&View<'_, T>, Option<&super::CancelToken>),
     vals: &SlotValues<T>,
     tol: Tol,
 ) -> OpResult<T> {
@@ -2824,8 +2900,15 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // D9 order; the kernel refuses a repeated edge itself.
     let mut edges: Vec<topo::EdgeKey> = selection.ents.iter().map(|&(_, edge)| edge).collect();
     edges.sort_unstable();
-    let out = (verb.build)(edges, size)
+    let blend = (verb.build)(edges, size);
+    let out = blend
         .run(&body, tol)
+        .map_err(|refusal| match (refusal, remedies) {
+            (verbs::VerbError::Blend(refused), Some(cancel)) => verbs::VerbError::Blend(
+                blend.what_builds(&body, refused, tol, || cancel.is_canceled()),
+            ),
+            (refusal, _) => refusal,
+        })
         .map_err(|refusal| match refusal {
             // The kernel names its entities by key; the reader is told
             // each one's name in the operand's table, or that it has none.
@@ -2900,6 +2983,7 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     (_, results): (&crate::doc::Doc<ProfileProgram>, &View<'_, T>),
     vals: &SlotValues<T>,
     tol: Tol,
+    allowance: geom_core::WorkAllowance,
 ) -> OpResult<T> {
     let (target_read, target) = (open.read, open.at);
     // It computes in its operand's frame.
@@ -2921,7 +3005,9 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // rather than at an unvalidated hollow.
     let door = <T as topo::AtRestPolicy>::shell_door()
         .ok_or(NodeErrorKind::ShellLaneUnsupported { scalar: T::NAME })?;
-    let out = built.run_shell(&body, tol, door).map_err(verb_refused)?;
+    let out = built
+        .run_shell(&body, tol, allowance, door)
+        .map_err(verb_refused)?;
     let body = out.body;
     let table = names::name_shell(id, target, target_read, &target_table, &body, &out.record)
         .map_err(NodeErrorKind::Naming)?;
@@ -2974,21 +3060,22 @@ mod ladder {
     /// so no door can read a table — and so raise a refusal ABOUT the
     /// tables — before the `NodeGone` check. Carrying the name means the
     /// table is read for the same name.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub(super) struct Live<'n>(&'n StableName);
+    pub(super) struct Live<'n, P> {
+        name: &'n StableName,
+        /// Where the name is read.
+        read: crate::doc::ReadIn<'n, P>,
+    }
 
     /// Rung 1: `NodeGone` with the deleted-vs-foreign split, taken
     /// from the one home that mints it ([`ResolveError::node_gone`]).
     pub(super) fn live<'n, P: crate::program::ProfilePayload>(
         name: &'n StableName,
-        doc: &crate::doc::Doc<P>,
+        doc: &'n crate::doc::Doc<P>,
         read: crate::VarId,
-    ) -> Result<Live<'n>, Box<ResolveError>> {
-        if ResolveError::part_name(name, read, doc) {
-            return Ok(Live(name));
-        }
-        match ResolveError::node_gone(name, doc) {
-            None => Ok(Live(name)),
+    ) -> Result<Live<'n, P>, Box<ResolveError>> {
+        let read = doc.read_in(read);
+        match ResolveError::node_gone(name, doc, read) {
+            None => Ok(Live { name, read }),
             Some(gone) => Err(Box::new(gone)),
         }
     }
@@ -3011,7 +3098,7 @@ mod ladder {
         refuse: impl Fn(Box<ResolveError>) -> super::NodeErrorKind,
     ) -> Result<(u32, K), super::NodeErrorKind> {
         let live = live(name, doc, read).map_err(&refuse)?;
-        key_in::<K>(table, live.0).map_err(|refusal| match refusal {
+        key_in::<K>(table, live.name).map_err(|refusal| match refusal {
             TableRefusal::NoSuchName => refuse(vanished(&live)),
             TableRefusal::Ambiguous { candidates } => refuse(tied(&live, candidates)),
             TableRefusal::Kind { found } => unreachable!(
@@ -3027,13 +3114,19 @@ mod ladder {
     }
 
     /// Rung 2's payload: the tie row is the name itself.
-    fn tied(live: &Live<'_>, width: usize) -> Box<ResolveError> {
-        Box::new(ResolveError::ambiguous(live.0, live.0.node, width))
+    fn tied<P: crate::program::ProfilePayload>(
+        live: &Live<'_, P>,
+        width: usize,
+    ) -> Box<ResolveError> {
+        let node = live.read.came_in(live.name);
+        Box::new(ResolveError::ambiguous(live.name, node, width))
     }
 
     /// Rung 3's payload, from the one home that mints it.
-    pub(super) fn vanished(live: &Live<'_>) -> Box<ResolveError> {
-        Box::new(ResolveError::vanished_fallback(live.0))
+    pub(super) fn vanished<P: crate::program::ProfilePayload>(
+        live: &Live<'_, P>,
+    ) -> Box<ResolveError> {
+        Box::new(ResolveError::vanished_fallback(live.name, live.read))
     }
 }
 
@@ -3745,12 +3838,9 @@ where
         && let Some(upper) = sweep.bound.upper()
     {
         let reach = geom_core::Interval::from_bounds(lo, hi);
-        // The reading is the cue; its sign is not an answer.
-        let _ = geom_core::k_stats::decide(
-            topo::ClearanceRead::Margin,
-            geom_core::Margin::of(reach - upper),
-            b,
-        );
+        // Read as the verifier reads a pair's separation against this
+        // bound. It is the cue; no answer is taken from it.
+        let _ = topo::clearance::Ask::Within { bound: upper }.confirms(reach, b);
     }
     // **The seats' material** (ERROR-DESIGN E3): a body seat selects
     // its material, a face seat its face. Past a verdict that certified

@@ -9,7 +9,8 @@
 //! with the march door where the caller holds them, and answers either
 //! the section ([`SectionRead::Built`]) or that the pair is read
 //! elsewhere ([`SectionRead::Elsewhere`], with the door that reads it,
-//! [`ClosedDoor`]):
+//! [`ClosedDoor`], which lists a coaxial cone pair's circles and two
+//! parallel cones' conic on the value, [`door_value`]):
 //! its match on kinds is exhaustive with no wildcard arm, so a kind added
 //! to [`SurfaceKind`] is a compile-time visit here as it is at `route`.
 //! With no march door it refuses a spline against an implicit surface
@@ -103,7 +104,7 @@
 
 pub use cone_torus::ConeTorusRead;
 pub use gap::GapSweepRead;
-use geom::{Curve3, Surface, SurfaceKind};
+use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
@@ -114,6 +115,7 @@ pub use torus_arms::TorusArmRead;
 
 use crate::ExtentBall;
 use crate::intersect::{SectionError, route};
+use crate::locus_certificate::LocusCertificate;
 use crate::ssi::{BranchEnd, SsiCertificate, SsiDomain, SsiError};
 
 pub mod closed_door;
@@ -121,6 +123,7 @@ pub mod cone_torus;
 pub mod cones;
 pub mod conic_pairs;
 pub mod cylinders;
+pub mod door_value;
 pub mod gap;
 pub mod plane_cone;
 pub mod plane_torus;
@@ -137,6 +140,7 @@ pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, K
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
 pub use conic_pairs::{PlaneCylinderPose, PlaneSpherePose, SphereSpherePose};
 pub use cylinders::{CcDecision, CcNode, CcStance, CylinderCylinderPose, RegionPlacement};
+pub use door_value::{DoorForm, DoorPose};
 pub use gap::Gap;
 pub use plane_cone::PlaneConePose;
 pub use plane_torus::{
@@ -567,6 +571,13 @@ pub enum Coincident {
     /// `ConeDecision::ApexOnPartner`: a cone's apex on the other surface, a node
     /// or a touch.
     ConeApex,
+    /// `SectionPoseRead::ConeSphereStation`: a sphere centred on a cone's
+    /// axis through its apex, a touch (a root station of the coaxial closed form at the
+    /// apex, [`ClosedDoor::on_the_value`]).
+    SphereThroughApex,
+    /// `SectionPoseRead::ConeTorusStation`: a torus sharing a cone's axis
+    /// through its apex, a touch (likewise).
+    TorusThroughApex,
 }
 
 impl Coincident {
@@ -580,6 +591,10 @@ impl Coincident {
             Self::CylinderRadii => CcDecision::RadiusEquality.erased(),
             Self::CylinderAxesMeet => CcDecision::AxesMeet.erased(),
             Self::ConeApex => ConeDecision::ApexOnPartner.erased(),
+            Self::SphereThroughApex => {
+                crate::intersect::SectionPoseRead::ConeSphereStation.erased()
+            }
+            Self::TorusThroughApex => crate::intersect::SectionPoseRead::ConeTorusStation.erased(),
         }
     }
 }
@@ -1080,9 +1095,6 @@ pub enum NoCarrier {
     /// A spline pair's section is a handed-in row, or leaves the domain at
     /// a handed-in corner.
     RowRegion,
-    /// A spline × implicit loop closes inside the wall's chart, and no
-    /// seat opens a loop certified on a chart.
-    ChartLoop,
     /// A spline pair's section is read whole for its certificate alone,
     /// which carries none of its components.
     SplinePairWhole,
@@ -1122,10 +1134,6 @@ impl NoCarrier {
                 "a Side or Corner region of a handed-in row or corner: the section there is the \
                  row, or leaves the domain at the corner, and no carrier is minted for it"
             }
-            Self::ChartLoop => {
-                "a loop of a spline × implicit section closes inside the spline's chart, and no \
-                 seat opens a loop certified on a chart"
-            }
             Self::SplinePairWhole => {
                 "a spline pair's section is read whole for the section certificate alone, which \
                  carries none of its components"
@@ -1157,33 +1165,26 @@ impl NoCarrier {
             | Self::Touch
             | Self::WallRegion
             | Self::RowRegion
-            | Self::ChartLoop
             | Self::SplinePairWhole
             | Self::ApexTouch => None,
         }
     }
 
     /// **The recourse every rendering of this reason ends with.** A
-    /// tangency and an inner pinch are each a meeting the surfaces can be
-    /// moved off, to cross or to part clearly; a spline × implicit touch,
-    /// only to part.
-    /// A loop on a chart and a spline pair's section are components the
-    /// kernel does not carry yet, and a section leaving a wall at its
+    /// tangency, an inner pinch and a touch are each a meeting the
+    /// surfaces can be moved off, to cross or to part clearly.
+    /// A spline pair's section is a component the kernel does not carry
+    /// yet, and a section leaving a wall at its
     /// corner or along a handed-in row, or a plane × cone parabola or
     /// hyperbola, is one it mints no carrier for yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
         match self {
-            Self::Tangent | Self::Pinch | Self::ApexTouch => {
+            Self::Tangent | Self::Pinch | Self::Touch | Self::ApexTouch => {
                 geom_core::move_recourse!("so the surfaces clearly cross or clearly part")
             }
-            // A touch moved to cross opens a loop on the wall's chart,
-            // which is not carried (`ChartLoop`), so parting is the one
-            // way through.
-            Self::Touch => geom_core::move_recourse!("so the surfaces clearly part"),
             Self::WallRegion
             | Self::RowRegion
-            | Self::ChartLoop
             | Self::SplinePairWhole
             | Self::Parabola
             | Self::Hyperbola => geom_core::NOT_YET_ENDING,
@@ -1205,7 +1206,13 @@ pub struct SectionComponent<T: Real> {
     /// Whether the arm proves it winds about each surface's carrier (it
     /// is essential there), in the order the section was asked of:
     /// `false` claims nothing, since an arm that does not read
-    /// essentiality lists none. An arc that ends at nodes claims
+    /// essentiality lists none. A component carried as its classification
+    /// fitted it ([`ClassCarrier::Fitted`]) is listed with the winding it
+    /// carries, so the certificate reads what the join does. The
+    /// certificate clears a loop that winds about a surface whose face
+    /// holds none that does (`topo`'s `section_cert`, W2), so a wrong claim
+    /// here would pass a loop inside both faces unseen, a wrong body; a
+    /// missing one only refuses. An arc that ends at nodes claims
     /// nothing here: its node-joined set, the connected component,
     /// claims it ([`PairSection::node_sets`]).
     pub winds: [bool; 2],
@@ -1361,6 +1368,10 @@ pub enum PairPose<T: Real> {
     PlaneCylinder(PlaneCylinderPose<T>),
     /// Plane × cone.
     PlaneCone(PlaneConePose<T>),
+    /// A cone pair the value reads elsewhere, listed through its door
+    /// ([`ClosedDoor::on_the_value`]): a sphere or a torus on the cone's
+    /// axis, or two cones of one aperture on parallel axes.
+    Door(DoorPose<T>),
 }
 
 impl<T: Real> PairPose<T> {
@@ -1382,7 +1393,8 @@ impl<T: Real> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
-            | Self::PlaneCone(_) => None,
+            | Self::PlaneCone(_)
+            | Self::Door(_) => None,
         }
     }
 }
@@ -1425,6 +1437,7 @@ impl<T: Decide> PairPose<T> {
             Self::SphereSphere(p) => p.operands(),
             Self::PlaneCylinder(p) => p.operands(),
             Self::PlaneCone(p) => p.operands(),
+            Self::Door(p) => p.operands(),
         }
     }
 
@@ -1460,6 +1473,7 @@ impl<T: Decide> PairPose<T> {
             Self::SphereSphere(p) => p.ball(),
             Self::PlaneCylinder(p) => p.region(),
             Self::PlaneCone(p) => p.region(),
+            Self::Door(p) => p.ball(),
         }
     }
 
@@ -1483,7 +1497,8 @@ impl<T: Decide> PairPose<T> {
             | Self::PlaneSphere(_)
             | Self::SphereSphere(_)
             | Self::PlaneCylinder(_)
-            | Self::PlaneCone(_) => false,
+            | Self::PlaneCone(_)
+            | Self::Door(_) => false,
         }
     }
 }
@@ -1815,8 +1830,11 @@ pub fn spline_pair_section<T: Decide>(
 /// through [`pair_section`]'s march door ([`spline_pair_section`] where
 /// rows are handed in) by the reader that asks it ([`builds`]). A
 /// cone against a torus is among them, though its coaxial pose is read
-/// elsewhere ([`ConeTorusPose`]), as a sphere on a cone's axis is, so a
-/// reader of a served pair still meets `Elsewhere` there.
+/// elsewhere ([`ConeTorusPose`]), as a sphere on a cone's axis and two
+/// cones of one aperture on parallel axes are, so a reader of a served
+/// pair still meets `Elsewhere` there; those three doors list their
+/// components on the value for a reader that carries them
+/// ([`ClosedDoor::on_the_value`]).
 #[must_use]
 pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
@@ -2790,17 +2808,36 @@ impl<T: Decide> PairSection<T> {
 // The carried section
 // ---------------------------------------------------------------------
 
+/// **A carrier over a span with its certificate, in the shape the scalar
+/// holds a record in** ([`Real::Carries`]): the carrier and the span are
+/// the certificate's own ([`Proved::of`]), so none stands beside another
+/// curve's, and a dual holds none by type.
+#[derive(Clone, Debug)]
+struct Proved<T: Real> {
+    carrier: Curve3<T>,
+    span: (T, T),
+    certificate: T::Carries<LocusCertificate<T>>,
+}
+
+impl Proved<f64> {
+    /// What `locus` certifies, with it.
+    fn of(locus: LocusCertificate<f64>) -> Self {
+        Self {
+            carrier: locus.carrier().clone(),
+            span: locus.span(),
+            certificate: locus,
+        }
+    }
+}
+
 /// One branch the general rung fitted ([`SsiLane`]).
 #[derive(Clone, Debug)]
 pub struct FittedCarrier<T: Real> {
-    /// The fitted carrier.
-    pub carrier: Curve3<T>,
-    /// Its parameter span.
-    pub span: (T, T),
+    /// The fitted carrier, its span and the three-limb certificate over
+    /// them.
+    proved: Proved<T>,
     /// How the march ended it: closed on itself, or cut by the domain.
     pub end: BranchEnd,
-    /// The three-limb certificate.
-    pub certificate: SsiCertificate,
     /// A point of it (`carrier(mid)`).
     pub witness: Point3<T>,
     /// How it winds about each operand, in the order the section was
@@ -2819,6 +2856,26 @@ pub struct FittedCarrier<T: Real> {
     /// ([`BranchEnd::Node`]), each with the ray it names (C5); none
     /// otherwise.
     pub nodes: NodeEnds,
+}
+
+impl<T: Real> FittedCarrier<T> {
+    /// The fitted carrier.
+    #[must_use]
+    pub fn carrier(&self) -> &Curve3<T> {
+        &self.proved.carrier
+    }
+
+    /// Its parameter span.
+    #[must_use]
+    pub fn span(&self) -> (T, T) {
+        self.proved.span
+    }
+
+    /// The three-limb certificate, as the scalar holds one.
+    #[must_use]
+    pub fn certificate(&self) -> &T::Carries<LocusCertificate<T>> {
+        &self.proved.certificate
+    }
 }
 
 impl<T: Decide> FittedCarrier<T> {
@@ -2858,10 +2915,10 @@ impl<T: Decide> FittedCarrier<T> {
             }
         };
         Ok(CarriedComponent {
-            carrier: self.carrier,
-            span: self.span,
+            carrier: self.proved.carrier,
+            span: self.proved.span,
             shape,
-            certificate: Some(self.certificate),
+            certificate: Some(self.proved.certificate),
             winds: self.winding.map(Winding::essential),
             pad: self.pad,
             reach: self.reach,
@@ -3116,7 +3173,7 @@ impl<T: Real> SsiLaneOf<T> for geom_core::NoLane {
 /// ball the sweep cut the section by ([`PairPose::cut`]). Each closed
 /// branch's winding about each operand is read over its narrow chain
 /// ([`winds`]), the narrowest rung limb 3 proves one arc over, which
-/// the carry asks of each branch ([`narrow_asked`]).
+/// the carry asks of each branch ([`LocusCertificate::narrowed`]).
 fn march_over_the_ball(
     section: &PairSection<f64>,
     band: Band,
@@ -3167,7 +3224,8 @@ fn march_over_the_ball(
         PairPose::PlaneSphere(_)
         | PairPose::SphereSphere(_)
         | PairPose::PlaneCylinder(_)
-        | PairPose::PlaneCone(_) => {
+        | PairPose::PlaneCone(_)
+        | PairPose::Door(_) => {
             return Err(CarryError::Desync(
                 "a conic pair's march asked past its closed forms",
             ));
@@ -3184,20 +3242,23 @@ fn march_over_the_ball(
     out.into_iter()
         .map(|br| {
             let closed = matches!(br.end, BranchEnd::Closed);
-            let certificate = narrow_asked(
-                (&br.carrier, br.params),
-                (a, b),
-                (&domain, band),
-                br.certificate,
-            )?;
+            // The carry is the reader of the narrow rung, so it asks it.
+            let locus = br.locus().narrowed().ok_or(CarryError::Desync(
+                "an ℝ³ march's certificate proved no spatial tube",
+            ))?;
+            let certificate = locus.limbs().ok_or(CarryError::Desync(
+                "an ℝ³ march's certificate left no limbs' numbers",
+            ))?;
+            let (carrier, params) = (br.carrier(), br.params());
+            let net = locus.net();
             let tube = Tube::of(
-                (&br.carrier, br.params, closed),
+                (&net, closed),
                 (a, b),
-                &certificate,
-                geom::mid_param(br.params.0, br.params.1),
+                certificate,
+                geom::mid_param(params.0, params.1),
             )?;
             let winding = if closed {
-                let read = |s| winds::winding(s, &br.carrier, br.params, &tube.narrow);
+                let read = |s| winds::winding(s, carrier, params, &tube.narrow);
                 [read(a), read(b)]
                     .into_iter()
                     .collect::<Result<Vec<_>, _>>()
@@ -3209,9 +3270,9 @@ fn march_over_the_ball(
             };
             let nodes = match (br.end, lever) {
                 (BranchEnd::Node { from, to }, Some(lever)) => carried_node_ends(
-                    (&br.carrier, br.params),
+                    (carrier, params),
                     (a, b),
-                    &certificate,
+                    (&net, certificate),
                     ([from, to], section.nodes()),
                     (lever, band),
                 )?,
@@ -3223,10 +3284,8 @@ fn march_over_the_ball(
                 _ => NodeEnds::default(),
             };
             Ok(FittedCarrier {
-                carrier: br.carrier,
-                span: br.params,
+                proved: Proved::of(locus),
                 end: br.end,
-                certificate,
                 witness: br.witness,
                 winding,
                 pad: tube.pad,
@@ -3269,7 +3328,7 @@ fn same_node_ends(listed: ComponentShape, marched: ComponentShape) -> bool {
 fn carried_node_ends(
     (carrier, span): (&Curve3<f64>, (f64, f64)),
     pair: (&Surface<f64>, &Surface<f64>),
-    certificate: &SsiCertificate,
+    (net, certificate): (&NurbsCurve3<f64>, &SsiCertificate),
     (tips, nodes): ([crate::ssi::BranchTip; 2], &[SectionNode<f64>]),
     (lever, band): (geom_core::Lever<geom_core::Interval>, Band),
 ) -> Result<NodeEnds, CarryError> {
@@ -3283,9 +3342,8 @@ fn carried_node_ends(
             "an ℝ³ march's certificate proved no spatial tube",
         ));
     };
-    let net = certified_net(carrier, span)?;
     let chain =
-        crate::ssi::certify::counted_chain(&net, pair, (radius, certificate.tube_boxes), cubes)
+        crate::ssi::certify::counted_chain(net, pair, (radius, certificate.tube_boxes), cubes)
             .ok_or(CarryError::Desync(
                 "a marched branch's tube is not the chain its certificate counted",
             ))?;
@@ -3343,53 +3401,6 @@ fn carried_node_ends(
     })
 }
 
-/// The carrier of a marched branch over its span as the net its
-/// certificate was proved on (a loop's base opening).
-fn certified_net(
-    carrier: &Curve3<f64>,
-    span: (f64, f64),
-) -> Result<std::sync::Arc<geom::NurbsCurve3<f64>>, CarryError> {
-    match carrier.clamped_net(span) {
-        Some(Ok(net)) => Ok(net),
-        _ => Err(CarryError::Desync(
-            "a fitted component's carrier is not a spline over its span",
-        )),
-    }
-}
-
-/// **A marched branch's certificate with its narrow rung asked** (C2):
-/// the carry is the reader of that rung, so the carry asks it
-/// (`ssi::certify::narrow_rung`), over the march's own slab, extent and
-/// band. A search nobody carries, and an edge at rest, never pay for it.
-fn narrow_asked(
-    (carrier, span): (&Curve3<f64>, (f64, f64)),
-    pair: (&Surface<f64>, &Surface<f64>),
-    (domain, band): (&SsiDomain, Band),
-    certificate: SsiCertificate,
-) -> Result<SsiCertificate, CarryError> {
-    let crate::ssi::SsiTube::Spatial { radius, nodes, .. } = certificate.tube else {
-        return Err(CarryError::Desync(
-            "an ℝ³ march's certificate proved no spatial tube",
-        ));
-    };
-    let net = certified_net(carrier, span)?;
-    let narrow = crate::ssi::certify::narrow_rung(
-        &net,
-        pair,
-        (domain.slab(), domain.extent, band),
-        (radius, certificate.tube_boxes),
-        nodes,
-    );
-    Ok(SsiCertificate {
-        tube: crate::ssi::SsiTube::Spatial {
-            radius,
-            narrow: Some(narrow),
-            nodes,
-        },
-        ..certificate
-    })
-}
-
 /// **A marched branch's two claims of limb 3** (C2), each a chain limb 3
 /// proved one arc and a reader re-derives from the certificate's rung
 /// at the count it recorded (`ssi::certify::counted_chain`):
@@ -3417,10 +3428,10 @@ struct Tube {
 }
 
 impl Tube {
-    /// The tube of the branch `carrier` over `span`, a loop where
-    /// `closed`, between the surfaces `pair`, certified by `certificate`
-    /// on its net over that span with its narrow rung asked
-    /// ([`narrow_asked`]), its witness at `carrier(at)`.
+    /// The tube of a branch, a loop where `closed`, between the surfaces
+    /// `pair`: certified by `certificate`, its narrow rung asked
+    /// ([`LocusCertificate::narrowed`]), on `net`, the net the certificate
+    /// was proved on, with the branch's witness at `net(at)`.
     ///
     /// The pad and reach are [`pad_and_reach`]'s over the pieces that
     /// hold the component, each read against [`PAD_SAMPLES`] carrier
@@ -3431,7 +3442,7 @@ impl Tube {
     /// in the piece of the tube's end box (limb 3: one piece a box), so
     /// those two boxes bound it where the narrow chain does not reach.
     fn of(
-        (carrier, span, closed): (&Curve3<f64>, (f64, f64), bool),
+        (net, closed): (&NurbsCurve3<f64>, bool),
         pair: (&Surface<f64>, &Surface<f64>),
         certificate: &SsiCertificate,
         at: f64,
@@ -3447,8 +3458,6 @@ impl Tube {
                 "a carried branch's certificate holds no narrow rung of a spatial tube",
             ));
         };
-        let net = certified_net(carrier, span)?;
-        let net = &*net;
         let counted = |rung, boxes, what| {
             counted_chain(net, pair, (rung, boxes), nodes).ok_or(CarryError::Desync(what))
         };
@@ -3459,22 +3468,26 @@ impl Tube {
         )?;
         // One rung, one chain: no narrower rung proved.
         let narrow = if narrow.rung == radius && narrow.boxes == certificate.tube_boxes {
-            chain.clone()
+            None
         } else {
-            counted(
+            Some(counted(
                 narrow.rung,
                 narrow.boxes,
                 "a marched branch's narrow chain is not the one its certificate counted",
-            )?
+            )?)
         };
+        let narrow = winds::of_chain(narrow.as_deref().unwrap_or(&chain));
         let ends = match (closed, chain.first(), chain.last()) {
-            (false, Some(first), Some(last)) => vec![*first, *last],
+            (false, Some(&(first, _, from)), Some(&(last, _, to))) => {
+                vec![(first, from), (last, to)]
+            }
             _ => Vec::new(),
         };
         let pieces: Vec<TubePiece> = narrow
             .iter()
-            .chain(&ends)
-            .map(|&(b, _, span)| TubePiece {
+            .map(|&(b, _, span)| (b, span))
+            .chain(ends)
+            .map(|(b, span)| TubePiece {
                 boxes: vec![b],
                 span,
                 samples: PAD_SAMPLES,
@@ -3891,7 +3904,7 @@ crate::ended_by_write!(CarryError);
 
 /// **Which stop ended two arcs' refinement** ([`CarryRefusal::PadsMeet`],
 /// `spline_implicit::cells::apart`): the two a refining loop stops on
-/// short of its target (`crate::descent`).
+/// short of its target (`geom_core::descent`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(any(test, feature = "test-support"), derive(strum::VariantArray))]
 pub enum PadsStop {
@@ -3982,23 +3995,31 @@ impl core::fmt::Display for LoopTubeRefusal {
     }
 }
 
-/// One component of a carried section.
+/// One component of a carried section. Its carrier, its span and the
+/// certificate of the two are private: a component is made whole, by the
+/// carry or as a closed form's loop ([`Self::closed_loop`]). A reader may
+/// give one another span and keep its certificate, as
+/// [`PairSection::seat`] does, since the certificate names the curve and
+/// the span it was proved over and is asked of those
+/// ([`LocusCertificate::covers_curve`]), never of the component's.
 #[derive(Clone, Debug)]
 pub struct CarriedComponent<T: Real> {
     /// Its carrier.
-    pub carrier: Curve3<T>,
-    /// The carrier's parameter span over the component.
-    pub span: (T, T),
+    carrier: Curve3<T>,
+    /// The carrier's parameter span over the component: a closed one's
+    /// is one turn from its seat ([`PairSection::seat`]).
+    span: (T, T),
     /// A loop, whose span's ends are one point, or a curve with ends.
     pub shape: ComponentShape,
-    /// The certificate of the fitted carrier: the general rung's, or the
-    /// spline × implicit whole reading's ([`ClassCarrier::Fitted`]);
-    /// `None` for a closed form.
-    pub certificate: Option<SsiCertificate>,
+    /// The certificate of the fitted carrier over its whole span: the
+    /// general rung's, or the spline × implicit whole reading's
+    /// ([`ClassCarrier::Fitted`]); `None` for a closed form.
+    certificate: Option<T::Carries<LocusCertificate<T>>>,
     /// Whether it winds about each surface's carrier, in the order the
     /// section was asked of: a closed form's as classified, a fitted
     /// loop's turns about each surface's axis and core read over its
-    /// narrow chain ([`winds`]). An arc of a node-joined set claims
+    /// narrow chain, or over its chart tube's windows where it was
+    /// certified on a spline's chart ([`winds`]). An arc of a node-joined set claims
     /// nothing here (`[false, false]`): its set does
     /// ([`PairSection::node_sets`]), so a reader of a carried arc asks the
     /// set.
@@ -4190,6 +4211,79 @@ impl TubeRun {
     }
 }
 
+impl<T: Real> CarriedComponent<T> {
+    /// Its carrier.
+    #[must_use]
+    pub fn carrier(&self) -> &Curve3<T> {
+        &self.carrier
+    }
+
+    /// The carrier's parameter span over the component.
+    #[must_use]
+    pub fn span(&self) -> (T, T) {
+        self.span
+    }
+
+    /// The certificate of a fitted carrier, as the scalar holds one, for
+    /// an edge door to read ([`crate::Kept::Component`]); `None` for a
+    /// closed form.
+    #[must_use]
+    pub fn certificate(&self) -> Option<&T::Carries<LocusCertificate<T>>> {
+        self.certificate.as_ref()
+    }
+
+    /// **The carrier, where the component's certificate covers it over
+    /// `span`** ([`LocusCertificate::covers_curve`]): the evidence that
+    /// the piece lies on both surfaces. Refused for a closed form, which
+    /// needs none, and for a span outside what was proved. A dual holds no
+    /// certificate to ask, and no fitted component either: no scalar but
+    /// `f64` marches one ([`SsiLane::marched`]).
+    ///
+    /// # Errors
+    ///
+    /// [`PieceUncovered`].
+    pub fn certified_piece(&self, span: (T, T)) -> Result<&Curve3<T>, PieceUncovered> {
+        let held = self.certificate.as_ref().ok_or(PieceUncovered)?;
+        T::certified(Piece {
+            held,
+            carrier: &self.carrier,
+            span,
+        })?;
+        Ok(&self.carrier)
+    }
+}
+
+/// Whether a component's certificate covers its carrier over a span, as a
+/// certify half ([`CarriedComponent::certified_piece`]).
+struct Piece<'a, T: Real> {
+    held: &'a T::Carries<LocusCertificate<T>>,
+    carrier: &'a Curve3<T>,
+    span: (T, T),
+}
+
+/// No certificate of the component's covers its carrier over the span
+/// asked ([`CarriedComponent::certified_piece`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PieceUncovered;
+
+impl<T: Real> geom_core::CertifyHalf<T> for Piece<'_, T> {
+    type Record = ();
+    type Finding = PieceUncovered;
+
+    // bounds: certify-half — PR 8100's clause: Piece's run restates what CertifyHalf declares to
+    // read a certificate's own containment; it reads no bracket itself
+    fn run(self) -> Result<(), PieceUncovered>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        if T::held(self.held).covers_curve(self.carrier, self.span) {
+            Ok(())
+        } else {
+            Err(PieceUncovered)
+        }
+    }
+}
+
 impl<T: Decide> CarriedComponent<T> {
     /// **A closed form's loop: the whole of `curve`**, one period of it
     /// from parameter zero, read by its closed-form foot (no pad, no
@@ -4213,6 +4307,25 @@ impl<T: Decide> CarriedComponent<T> {
             boxes: Vec::new(),
             runs: Vec::new(),
         })
+    }
+
+    /// **A row's component on a stated curve**, with no certificate, no
+    /// pads and no pieces: what a closed form's is, of any `shape`.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn uncertified(carrier: Curve3<T>, span: (T, T), shape: ComponentShape) -> Self {
+        CarriedComponent {
+            witness: carrier.mid_point(span.0, span.1),
+            carrier,
+            span,
+            shape,
+            certificate: None,
+            winds: [false, false],
+            pad: 0.0,
+            reach: 0.0,
+            boxes: Vec::new(),
+            runs: Vec::new(),
+        }
     }
 
     /// Whether it is a loop.
@@ -4356,7 +4469,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::carrier_speed::{curvature_hi_over, speed_range};
+        use geom::carrier_speed::{curvature_hi_over, speed_inf};
         let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
@@ -4368,7 +4481,7 @@ impl<T: Decide> CarriedComponent<T> {
         let arc = band.escalate_width().at::<T>();
         // The parameter run the arc spans at most: over the speed's inf,
         // which over-states it, the side a curvature bound over it needs.
-        let w = arc / speed_range(&self.carrier).0.get();
+        let w = arc / speed_inf(&self.carrier).get();
         // Raised to the least positive normal it is still a bound on the
         // curvature, and its reciprocal a finite radius at every scalar: a
         // straight carrier's `κ = 0` is a radius past any reach, where
@@ -4538,7 +4651,7 @@ impl<T: Decide> CarriedComponent<T> {
             Ok(Sign::Negative) => self.span.0,
             _ => return None,
         };
-        let sup = geom::carrier_speed::speed_between(&self.carrier, t, end).1;
+        let sup = geom::carrier_speed::speed_sup_between(&self.carrier, t, end);
         matches!(
             decide(
                 SectionSiteRead::SiteFootAtEnd,
@@ -5840,7 +5953,7 @@ mod wiring {
         for w in [1e-3, 1e-1] {
             assert_eq!(
                 placed(w, Some(0.0)),
-                Err(Some(super::SectionSiteRead::SiteFootAlong.key())),
+                Err(Some(super::SectionSiteRead::SiteFootAlong.erased())),
                 "±{w:e}, a reach of zero"
             );
         }
@@ -6428,8 +6541,8 @@ mod wiring {
     /// witnessed at its own midpoint: two different branches over one arc.
     fn halves(branch: &super::FittedCarrier<f64>) -> [super::FittedCarrier<f64>; 2] {
         let net = branch
-            .carrier
-            .clamped_net(branch.span)
+            .carrier()
+            .clamped_net(branch.span())
             .expect("a fitted branch is a spline")
             .expect("over its own span");
         let (lo, hi) = net.domain();
@@ -6439,8 +6552,11 @@ mod wiring {
             let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(half));
             super::FittedCarrier {
                 witness: carrier.eval(0.5 * (span.0 + span.1)),
-                carrier,
-                span,
+                proved: super::Proved {
+                    carrier,
+                    span,
+                    certificate: branch.certificate().clone(),
+                },
                 ..branch.clone()
             }
         })
@@ -6510,15 +6626,16 @@ mod wiring {
             branches
                 .iter()
                 .flat_map(|b| {
-                    let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) =
-                        (b.carrier.clamped_net(b.span), b.certificate.tube)
-                    else {
+                    let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) = (
+                        b.carrier().clamped_net(b.span()),
+                        b.certificate().limbs().unwrap().tube,
+                    ) else {
                         panic!("a fitted ℝ³ branch");
                     };
                     crate::ssi::certify::counted_chain(
                         &net,
                         pair,
-                        (radius, b.certificate.tube_boxes),
+                        (radius, b.certificate().limbs().unwrap().tube_boxes),
                         [None, None],
                     )
                     .expect("the chain the certificate counted")
@@ -6557,15 +6674,16 @@ mod wiring {
             branches
                 .iter()
                 .flat_map(|b| {
-                    let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) =
-                        (b.carrier.clamped_net(b.span), b.certificate.tube)
-                    else {
+                    let (Some(Ok(net)), crate::ssi::SsiTube::Spatial { radius, .. }) = (
+                        b.carrier().clamped_net(b.span()),
+                        b.certificate().limbs().unwrap().tube,
+                    ) else {
                         panic!("a fitted ℝ³ branch");
                     };
                     crate::ssi::certify::counted_chain(
                         &net,
                         pair,
-                        (radius, b.certificate.tube_boxes),
+                        (radius, b.certificate().limbs().unwrap().tube_boxes),
                         [None, None],
                     )
                     .expect("the chain the certificate counted")
@@ -6761,7 +6879,10 @@ mod wiring {
 
     /// The farthest a corner or centre of any of `boxes` stands from
     /// the nearest of `dense`, carrier points.
-    fn farthest_sampled(boxes: &[super::winds::Piece], dense: &[geom_core::Point3<f64>]) -> f64 {
+    fn farthest_sampled<E>(
+        boxes: &[(crate::ssi::enclose::Box3, E, (f64, f64))],
+        dense: &[geom_core::Point3<f64>],
+    ) -> f64 {
         use geom_core::Point3;
         use geom_core::test_support::RawEnds as _;
         let mut worst = 0.0f64;
@@ -6787,9 +6908,9 @@ mod wiring {
     /// `br`'s carrier at 4097 even parameters of its span, and the
     /// widest gap between neighbours.
     fn dense_carrier(br: &super::FittedCarrier<f64>) -> (Vec<geom_core::Point3<f64>>, f64) {
-        let (lo, hi) = br.span;
+        let (lo, hi) = br.span();
         let dense: Vec<_> = (0..=4096)
-            .map(|i| br.carrier.eval(lo + (hi - lo) * f64::from(i) / 4096.0))
+            .map(|i| br.carrier().eval(lo + (hi - lo) * f64::from(i) / 4096.0))
             .collect();
         let spacing = dense
             .windows(2)
@@ -6800,7 +6921,7 @@ mod wiring {
 
     /// A box's sides as bounds, with its span: what two chains are
     /// compared by.
-    fn sides(l: &super::winds::Piece) -> ([(f64, f64); 3], (f64, f64)) {
+    fn sides<E>(l: &(crate::ssi::enclose::Box3, E, (f64, f64))) -> ([(f64, f64); 3], (f64, f64)) {
         use geom_core::test_support::RawEnds as _;
         ([l.0.x, l.0.y, l.0.z].map(|s| (s.lo(), s.hi())), l.2)
     }
@@ -6839,35 +6960,35 @@ mod wiring {
                     radius,
                     narrow: Some(narrow),
                     ..
-                } = br.certificate.tube
+                } = br.certificate().limbs().unwrap().tube
                 else {
                     panic!("{what}: a spatial tube, its narrow rung asked");
                 };
                 assert!(
-                    br.certificate.hull_sup <= br.pad
+                    br.certificate().limbs().unwrap().hull_sup <= br.pad
                         && narrow.rung < br.pad
                         && narrow.rung < radius,
                     "{what}: limb 2 {:e}, narrow rung {:e}, tube {radius:e}, pad {:e}",
-                    br.certificate.hull_sup,
+                    br.certificate().limbs().unwrap().hull_sup,
                     narrow.rung,
                     br.pad
                 );
-                let (lo, hi) = br.span;
+                let (lo, hi) = br.span();
                 let mid = 0.5 * (lo + hi);
-                let of = |certificate: &super::SsiCertificate| {
-                    Tube::of((&br.carrier, br.span, true), pair, certificate, mid)
-                };
-                let tube = of(&br.certificate).expect("the tube");
-                assert_eq!((tube.pad, tube.reach), (br.pad, br.reach), "{what}");
                 let net = br
-                    .carrier
-                    .clamped_net(br.span)
+                    .carrier()
+                    .clamped_net(br.span())
                     .expect("a spline")
                     .expect("its net");
+                let of = |certificate: &super::SsiCertificate| {
+                    Tube::of((&net, true), pair, certificate, mid)
+                };
+                let tube = of(br.certificate().limbs().unwrap()).expect("the tube");
+                assert_eq!((tube.pad, tube.reach), (br.pad, br.reach), "{what}");
                 let wide = counted_chain(
                     &net,
                     pair,
-                    (radius, br.certificate.tube_boxes),
+                    (radius, br.certificate().limbs().unwrap().tube_boxes),
                     [None, None],
                 )
                 .expect("the tube's chain is the one the certificate counted");
@@ -6929,7 +7050,7 @@ mod wiring {
                     "{what}: pad {:e} against the chain's farthest sampled point {worst:e}",
                     br.pad
                 );
-                let mut loose = br.certificate;
+                let mut loose = *br.certificate().limbs().unwrap();
                 loose.hull_sup = 2.0 * br.pad;
                 assert!(
                     matches!(
@@ -6938,9 +7059,9 @@ mod wiring {
                     ),
                     "{what}: a limb-2 bound past the pad refuses"
                 );
-                let mut miscounted = br.certificate;
+                let mut miscounted = *br.certificate().limbs().unwrap();
                 miscounted.tube_boxes += 1;
-                let mut narrow_miscounted = br.certificate;
+                let mut narrow_miscounted = *br.certificate().limbs().unwrap();
                 narrow_miscounted.tube = SsiTube::Spatial {
                     radius,
                     narrow: Some(NarrowRung {
@@ -6949,7 +7070,7 @@ mod wiring {
                     }),
                     nodes: [None, None],
                 };
-                let mut unasked = br.certificate;
+                let mut unasked = *br.certificate().limbs().unwrap();
                 unasked.tube = SsiTube::Spatial {
                     radius,
                     narrow: None,
@@ -6989,18 +7110,18 @@ mod wiring {
                 !matches!(br.end, super::BranchEnd::Closed),
                 "an arc cut by the domain"
             );
-            let SsiTube::Spatial { radius, .. } = br.certificate.tube else {
+            let SsiTube::Spatial { radius, .. } = br.certificate().limbs().unwrap().tube else {
                 panic!("a spatial tube");
             };
             let net = br
-                .carrier
-                .clamped_net(br.span)
+                .carrier()
+                .clamped_net(br.span())
                 .expect("a spline")
                 .expect("its net");
             let wide = counted_chain(
                 &net,
                 pair,
-                (radius, br.certificate.tube_boxes),
+                (radius, br.certificate().limbs().unwrap().tube_boxes),
                 [None, None],
             )
             .expect("the counted tube");
@@ -7012,8 +7133,8 @@ mod wiring {
                 "the tube's end boxes reach {reach:e}, within the pad {:e}",
                 br.pad
             );
-            let mid = 0.5 * (br.span.0 + br.span.1);
-            let as_a_loop = Tube::of((&br.carrier, br.span, true), pair, &br.certificate, mid)
+            let mid = 0.5 * (br.span().0 + br.span().1);
+            let as_a_loop = Tube::of((&net, true), pair, br.certificate().limbs().unwrap(), mid)
                 .expect("the narrow chain alone");
             assert!(
                 as_a_loop.pad + spacing < reach,
@@ -7051,13 +7172,13 @@ mod wiring {
                 radius,
                 narrow: Some(narrow),
                 ..
-            } = br.certificate.tube
+            } = br.certificate().limbs().unwrap().tube
             else {
                 panic!("a spatial tube, its narrow rung asked");
             };
             let net = br
-                .carrier
-                .clamped_net(br.span)
+                .carrier()
+                .clamped_net(br.span())
                 .expect("a spline")
                 .expect("its net");
             // No box is ten metres wide, so nothing is halved at that rung.
@@ -7065,7 +7186,7 @@ mod wiring {
             let chain = counted_chain(
                 &net,
                 pair,
-                (radius, br.certificate.tube_boxes),
+                (radius, br.certificate().limbs().unwrap().tube_boxes),
                 [None, None],
             )
             .expect("the chain the certificate counted");
@@ -7077,8 +7198,8 @@ mod wiring {
             );
             assert!(
                 chain.windows(2).all(|w| w[0].2.1 == w[1].2.0)
-                    && chain.first().map(|l| l.2.0) == Some(br.span.0)
-                    && chain.last().map(|l| l.2.1) == Some(br.span.1),
+                    && chain.first().map(|l| l.2.0) == Some(br.span().0)
+                    && chain.last().map(|l| l.2.1) == Some(br.span().1),
                 "the halves tile the carrier's span"
             );
             let swapped = tube_chain(&net, (pair.1, pair.0), radius);
@@ -7087,8 +7208,8 @@ mod wiring {
                 swapped.iter().map(sides).collect::<Vec<_>>(),
                 "the pair's order does not move the cover"
             );
-            let mid = 0.5 * (br.span.0 + br.span.1);
-            let tube = Tube::of((&br.carrier, br.span, true), pair, &br.certificate, mid)
+            let mid = 0.5 * (br.span().0 + br.span().1);
+            let tube = Tube::of((&net, true), pair, br.certificate().limbs().unwrap(), mid)
                 .expect("the carry reads the tube");
             assert_eq!(tube.runs.len(), chain.len(), "and reads that chain");
         }
@@ -7123,19 +7244,21 @@ mod wiring {
         for branch in branches {
             assert!(
                 matches!(
-                    branch.certificate.tube,
+                    branch.certificate().tube,
                     SsiTube::Spatial { narrow: None, .. }
                 ),
                 "a search's certificate asks no narrow rung: {:?}",
-                branch.certificate.tube
+                branch.certificate().tube
             );
             let banked = crate::ssi::branch_tubes(&branch, pair);
             assert!(
-                !banked.is_empty() && banked.len() == branch.certificate.tube_boxes as usize,
+                !banked.is_empty() && banked.len() == branch.certificate().tube_boxes as usize,
                 "the tube's boxes, at the count recorded"
             );
             let mut miscounted = branch;
-            miscounted.certificate.tube_boxes += 1;
+            let mut limbs = *miscounted.certificate();
+            limbs.tube_boxes += 1;
+            miscounted.relimb(limbs);
             assert!(
                 crate::ssi::branch_tubes(&miscounted, pair).is_empty(),
                 "a chain that is not the one counted banks nothing"

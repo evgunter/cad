@@ -2,11 +2,12 @@
 id: main-red-two-carried-coincidence-rows-assert-what-9873-and-9818-moved
 kind: issue
 title: two carried-coincidence rows are red on main: one reads the old copies wording, one counts part resolves the door no longer makes
-status: open
+status: closed
 priority: P2
 cost: E
 refs: [9818, 9873, 9530]
 opened: 2026-12-23
+closed: 2026-12-24
 ---
 
 Both are in `crates/editor-core/tests/atrest_carried_coincidence.rs` and in the
@@ -39,3 +40,7 @@ PR 9877 re-worded the first row's assertion, and it passes in PR 9530's slow set
 main at `42c927aa72`, probe run 51342022834. Probe run 51309875303 shows both
 red on main at `9fd4c9ebb5`; run 51300656583, cited above, was replaced before
 it ran.
+
+## Closed (2026-12-24, tracker clean-up): merged into `main-red-a-part-instanced-twice-counts-resolves-its-door-no-longer-makes`
+
+The same work: one lane would do both in one change. Its text is carried there.

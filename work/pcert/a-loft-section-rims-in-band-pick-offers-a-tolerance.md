@@ -60,7 +60,7 @@ v-degree 2 or more", fits only the second. Reading
 `geom_brep::read_edge_incidence` first, as `nurbs_iso_derive`'s arc rim now
 does, would end the first as the carrier's incidence read. A kernel-built
 loft places its rim on the row, so only a section the loft itself mis-placed
-reaches it. `sweep/src/loft.rs` is carverest's and lathe's ground per
+reaches it. `sweep/src/loft.rs` is loftmatch's and lathe's ground per
 `work.py territory`; the row stays here, where E5 filed it.
 
 ## 2026-12-09 — the in-band half lands; the decided-off half is its own row

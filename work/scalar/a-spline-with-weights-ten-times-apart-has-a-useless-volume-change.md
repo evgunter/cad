@@ -4,6 +4,8 @@ kind: issue
 title: A spline face with weights ten times apart has a useless bound on its volume's change
 status: open
 opened: 2026-12-24
+priority: P3
+cost: M
 ---
 
 `geom_brep::boundary_move` bounds what a move of a spline face's points

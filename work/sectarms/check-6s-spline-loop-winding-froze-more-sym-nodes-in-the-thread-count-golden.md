@@ -2,8 +2,9 @@
 id: check-6s-spline-loop-winding-froze-more-sym-nodes-in-the-thread-count-golden
 kind: issue
 title: Since PR 7028 the thread-count golden's two Sym validate_geometric lines freeze 16 nodes (were 14 and 12) at every eps; pinned until the move is accounted for
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -57,3 +58,7 @@ loses this move.
 PR 7501 deletes the thread-count golden that pinned `frozen` 16. This row's "Done when" — confirm which nodes freeze — was never measured, so the row stays open. Nothing pins these freeze counts now. The suite's serial comparison and its dispute-coverage guard (a floor on the share of contradiction checks that saw a whole form) are what remain.
 
 - 2026-11-23 — accounted by BOXFINISH's PR 7394 (a definite numeric sign asks the symbolic tier nothing): the two lines read `frozen` 14 and 12 again at every ε, and the +2/+4 were freezes of the contradiction check that walked every definite margin's forms at `Sym<f64>` (it ran in every build). Decisions, `sym` and `num` do not move. (BOXFINISH)
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The golden went with PR 7501, and the last note answers the question: the +2 and +4 were freezes of the contradiction check, and PR 7394 brought the two counts back to 14 and 12. No pin and no unexplained count is left.

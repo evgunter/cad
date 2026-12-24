@@ -82,13 +82,18 @@ pub use interrogate::{
 pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
 pub(crate) use nest::{read_door, write_door};
+pub use role::Level;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use role::read_edge;
 pub use role::{
     CapEnd, EntityKind, FaceName, MemberAt, MeridianEnd, NameRef, NotAFaceName, PieceRole,
     PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RolePath, RoleSeg, RunLine,
     SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
 };
-pub(crate) use role::{Carry, Referent, SegRewrite, inert_seg, locator_seg};
-pub(crate) use role::{FOLD_A, FOLD_B, read_edge};
+pub(crate) use role::{
+    Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg,
+};
+pub(crate) use role::{FOLD_A, FOLD_B};
 pub use role::{VerbatimEdge, verbatim_edge};
 pub(crate) use role::{edge_line, fragment_tail_start, name_free_seg, wrapped_edge};
 pub use select::{
@@ -105,7 +110,7 @@ pub use table::{
 /// layer renders quotes the kernel's own words.
 pub use topo::{CONTACT_RECOURSE, ContactPair, ContactReach, ContactRefusal};
 pub(crate) use words::said_at;
-pub use words::{LeafRole, Spelled, leaf_role, role_leaf};
+pub use words::{LeafRole, Spelled, Whose, leaf_role, role_leaf};
 
 /// **Every edge name of a node's output body, as of THIS evaluation**
 /// — the materializer for an every-edge fillet selection (M6-5, the

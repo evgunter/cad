@@ -2,8 +2,9 @@
 id: two-viewer-docs-cite-a-drag-clause-for-a-typed-value
 kind: issue
 title: widgets.rs and props.rs cite a ratification for a band and a typed write it does not cover
-status: open
+status: closed
 opened: 2026-09-24
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -29,3 +30,9 @@ on VGEOM's ground are PARTIAL.
 
 Both are one-sentence repairs: say what is ratified and what is this
 crate's own choice. Neither changes a value.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Neither citation is in the tree: `props.rs` no longer says "ratified",
+and the one use of the word in `widgets.rs` is about something else. The
+band's doc went with the render grid, which `geom_core::Told` now owns.

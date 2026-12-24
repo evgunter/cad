@@ -2,8 +2,9 @@
 id: a-plate-touching-a-cut-torus-at-its-cap-rim-builds-an-assembly
 kind: issue
 title: A plate touching a 270° torus on its cut-cap rim (δ = 0) builds an Assembly, and ∩ comes back Empty
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -118,3 +119,7 @@ the row red at 90 rows (branch `cleave/support-plates-main-red`).
 `validate_pseudomanifold` refuses these results `CensusUndecidable`,
 because the census over boolean results is parked (D1). Closing this
 item is TALLY's call.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The question is answered. DESIGN D1 has two solids that touch without fusing stand as an assembly with a contact record, which is what the op builds, and `crates/sweep/tests/operand_gate_support_plates.rs` pins it.

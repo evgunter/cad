@@ -2,8 +2,9 @@
 id: parametric-polygon-loop-certifies-nothing
 kind: issue
 title: A profile loop with a document parameter in a polygon vertex certifies nothing at any box width
-status: open
+status: closed
 opened: 2026-09-13
+closed: 2026-12-24
 priority: P1
 cost: H
 ---
@@ -97,3 +98,7 @@ first step when the hold fires is to re-take them. Its fix site is
 the re-measurement still reproduces. (NURBS orchestrator)
 
 **Re-read 2026-10-29 (INTENT, D10 hold):** released. Both halves of its ground are built: stage 1 took the parameter table and floats out of the vertex (`LoopProgram::polygon_expr` takes `[Formula; 2]`, `crates/editor-core/src/program.rs:3104`), and stage 4 rebuilt the symbolic tier (`the-door-s-third-rung-is-the-symbolic-tier`, `carriers-compare-in-canonical-form`, both closed). First step, as above: re-take the measurements on the new representation.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The case this row was widened to, one hand-drawn polygon loop with the document parameter in a vertex, now certifies: `a_pen_drawn_and_a_cornered_rectangle_certify_over_a_boxed_width` in `crates/editor-core/tests/a_boxed_rectangle_certifies_over_its_box.rs` drives a `LoopProgram::polygon_expr` whose two right-hand x's are the parameter, and asserts no refused leaf and certified mass 1 at half-widths 1e-6 and 0.05. This row measured nothing certified past 1e-8. The two-loop document first filed (a square hole whose four x's are `hole_x` plus a literal) is asserted by no row that was found, and was not re-run; the widened section reads it as the same cause.

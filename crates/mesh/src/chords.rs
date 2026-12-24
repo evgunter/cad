@@ -1719,7 +1719,7 @@ pub(crate) mod tests {
     /// (`topo::ReduceRead::VertexFaceSide`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
     /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
-    /// `work/pcert/azimuth-period-gate-escalates-between-two-pass-readings.md`);
+    /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`);
     /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
     /// of its partner over its whole span (`geom_brep::WallRead::Departure`,
     /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
@@ -1746,7 +1746,7 @@ pub(crate) mod tests {
         #[allow(clippy::float_cmp)]
         let refused = if d <= 1e-6 && at_row(eps, &[1e-6]) {
             Some(topo::ReduceRead::VertexFaceSide.erased())
-        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-12]) {
+        } else if d == 1e-5 && spin == 0.0 && at_row(eps, &[test_utils::least_eps()]) {
             Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
         } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
             Some(geom_brep::WallRead::Departure.erased())
@@ -1758,7 +1758,7 @@ pub(crate) mod tests {
             (Ok(out), None) => Some(out.body().expect("a body").body.clone().into_body()),
             (Err(e), Some(predicate)) => {
                 assert!(
-                    format!("{e:?}").contains(predicate),
+                    format!("{e:?}").contains(predicate.name()),
                     "d {d:e}, spin {spin}: pinned to escalate at {predicate}, got {e:?}"
                 );
                 test_utils::vacuity::stood_down(
@@ -1823,7 +1823,15 @@ pub(crate) mod tests {
     /// search keeps state from the side it read first.
     #[test]
     fn the_schedule_is_the_same_whichever_side_asks_first() {
-        let body = tilted_pair(1e-5).expect("the pair at d 1e-5 builds at every ε row");
+        // At the least ε the pair at d 1e-5 escalates on the azimuth
+        // period (pinned in `tilted_pair`); the circle at d 1e-4 reads the
+        // approach there instead.
+        let d = if test_utils::eps_row(geom_core::Tol::witness().get().eps) == "least" {
+            1e-4
+        } else {
+            1e-5
+        };
+        let body = tilted_pair(d).expect("the pair builds at this ε row");
         let (ek, _, n_sides) = busiest(&body, 1e-2);
         assert_eq!(n_sides, 2, "both faces of the circle read a lattice");
         let curve = crate::boundary::edge_curve(&body, ek).unwrap();
@@ -1918,7 +1926,8 @@ pub(crate) mod tests {
 
     /// **Where the circle's parameter starts moves its count by little,
     /// and a vertex on its closest approach halves it.** The tilted pair
-    /// at `d = 10⁻⁵`, the second ball spun about the line of centres
+    /// at `d = 10⁻⁵` (`10⁻⁴` at the least ε, where the pair at `10⁻⁵`
+    /// escalates), the second ball spun about the line of centres
     /// through sixteen steps of a turn: the circle is the same, and where
     /// its closest approach to the pole falls against the schedule's
     /// dyadic cuts moves with the spin, as does where that ball's seam
@@ -1939,16 +1948,25 @@ pub(crate) mod tests {
     /// one coarser than the rule cannot pass.
     #[test]
     fn the_circles_phase_against_the_cuts_moves_its_count_and_a_vertex_on_the_approach_halves_it() {
+        // At the least ε the pair at d 1e-5 escalates on the azimuth period
+        // (pinned in `tilted_pair`); the row reads the pair at d 1e-4 there.
+        let d = if test_utils::eps_row(geom_core::Tol::witness().get().eps) == "least" {
+            1e-4
+        } else {
+            1e-5
+        };
         let circle_chords = |k: u32| {
-            let body = spun_pair(1e-5, core::f64::consts::TAU * f64::from(k) / 16.0)
-                .expect("the pair at d 1e-5 builds at every ε row");
+            let body = spun_pair(d, core::f64::consts::TAU * f64::from(k) / 16.0)
+                .expect("the pair builds at this ε row");
             let pass = chords_of(&body, 1e-2);
             assert!(
                 premise_holds(&body, 1e-2) > 0,
                 "spin {k}: the premise is read"
             );
             let pole = geom_core::Point3::new(0.0, 1.0, 0.0);
-            let on_the_approach = body.vertex_points().any(|(_, p)| (p - pole).norm() < 2e-5);
+            let on_the_approach = body
+                .vertex_points()
+                .any(|(_, p)| (p - pole).norm() < 2.0 * d);
             let count = body
                 .edges()
                 .filter(|&(ek, _)| {

@@ -2,8 +2,9 @@
 id: a-rim-split-at-its-carriers-anti-seam-refuses-at-interval
 kind: issue
 title: blend: a foot at a curved rim's anti-seam reads the whole turn at Interval, so split_param_in_span refuses it as off-span
-status: open
+status: closed
 opened: 2026-10-19
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -34,3 +35,7 @@ wrong branch: `arc_window`'s second anchor at the half turn,
 `split_param_in_span`'s `±τ` shift into the stored window, and
 `seam_split_param`'s branch shift. The fix here should share one
 helper with `arc_window` rather than add a copy of its re-read.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`split_param_in_span` (`crates/sweep/src/blend/surgery.rs`) now reads the foot near the span's middle, and `geom::Azimuth::near` (`crates/geom/src/azimuth.rs`) reads it in a window whose cut is away from the anti-seam. Its row `near_is_the_windowed_read_renamed_and_narrow_at_both_jumps` pins the read narrow at both jumps at `Interval`.

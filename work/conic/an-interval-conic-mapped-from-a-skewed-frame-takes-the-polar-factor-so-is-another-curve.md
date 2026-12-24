@@ -5,6 +5,7 @@ title: Frame::map_scalar from f64 to Interval takes the polar factor, so an Inte
 status: open
 opened: 2026-12-13
 priority: P2
+cost: M
 ---
 
 

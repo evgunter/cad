@@ -2,10 +2,11 @@
 id: the-interior-loop-guard-has-no-spline-by-curved-analytic-arm
 kind: issue
 title: The interior-loop guard reads a spline wall against its partner's whole carrier, so a touch past the partner face's edge refuses the pair
-status: open
+status: parked
 opened: 2026-10-31
 priority: P0
 cost: H
+blocked_on: [10060]
 ---
 
 

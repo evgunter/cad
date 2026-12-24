@@ -80,16 +80,18 @@ fn coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it() {
             ("lower·upper", &lower, &upper),
             ("upper·lower", &upper, &lower),
         ] {
-            match op(a, b, tol()) {
-                Err(BooleanError::Escalated {
-                    decision: topo::BooleanDecision::Coincidence(topo::Coincide::Rim, _),
-                    ..
-                }) => {}
-                other => panic!(
-                    "k = 3, {order} {name}: refuses at the rim: {:?}",
-                    other.map(|_| ())
+            let r = op(a, b, tol());
+            assert!(
+                matches!(
+                    r.as_ref().err().and_then(BooleanError::escalated),
+                    Some((
+                        topo::BooleanDecision::Coincidence(topo::Coincide::Rim, _),
+                        _
+                    ))
                 ),
-            }
+                "k = 3, {order} {name}: refuses at the rim: {:?}",
+                r.map(|_| ())
+            );
         }
     }
 }

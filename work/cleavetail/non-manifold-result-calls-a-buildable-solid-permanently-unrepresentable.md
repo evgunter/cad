@@ -53,3 +53,11 @@ shape that cannot exist.
 - Moved to HONEWORD (`work/honeword/`) by `git mv`, id and body unchanged: whose charter is split and boolean refusal text, payloads and endings. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Merged from two-crossing-pairs-sharing-both-vertices-refuse-non-manifold-result
+
+Found by designer C on fork `shared-vertex-pairing` (2026-11-11), reading the code; not measured.
+
+`crates/topo/src/boolean/insert.rs` refuses `NonManifoldResult` when two crossing vertex pairs share both their vertices. Its doc reasons from a single result vertex. Since `zip::split_cones` (a pinch is one vertex per cone, Ev on PR 4057), the result's vertices are read per cone downstream, so that premise may no longer hold. Under the fork's first ruling (pairing along the lead vertex's In arcs, since withdrawn; the row's `## Decided, revised` on `shared-vertex-crossings-that-tie-or-interleave-are-unprobed` replaced it with the kept-side start and a joint choice of starts at a shared vertex), C read this as the one place where pairs' runs could nest across pairs. Under the revised rule it is still the one place two pairs' runs share both vertices. `four_pairs_battery` does not reach it.
+
+**Done when** a witness reaches it, and the refusal is either shown honest or retired with the shape built and pinned.

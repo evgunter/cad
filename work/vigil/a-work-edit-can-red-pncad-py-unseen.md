@@ -31,5 +31,5 @@ the read reach learns `join("work")` as a directory read, or ci-filter checks
 
 - 2026-11-22 — **Re-banded unbanded → P4 by CIW triage.** Never bit: no log mentions `tracker_row_exists` outside this row. Exposure is one
 suppressed attribute (`pncad-py/src/tests.rs:9665-9680`, row
-`validation-error-reason-is-raised-and-the-stub-declares-only-door`), and the check
+`validation-error-reason-is-raised-and-the-stub-declares-only-door`, now merged into `evaluationerror-stub-lists-five-reasons-and-the-door-raises-six`), and the check
 (`:9701-9708`) searches every slate, so a `git mv` re-home cannot red it; only a delete can.

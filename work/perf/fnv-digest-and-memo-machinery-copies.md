@@ -4,8 +4,8 @@ kind: issue
 title: the FNV-1a digest, the goldens' mesh digest and the picture-counter memo machinery exist in many copies
 status: open
 opened: 2026-09-12
-priority: P1
-cost: D
+priority: P4
+cost: M
 ---
 
 
@@ -67,3 +67,25 @@ helper for the tests, a `pub` digest beside `mesh::validate` for the
 two production consumers that hash meshes, and the generational map
 lifted out of the two memos. Not scheduled by PERF; filed so the
 copies are named where the next one would otherwise be added.
+
+## Re-read (2026-12-24)
+
+- In `src/` the FNV-1a constants stand in `editor-core/src/eval/memo.rs`,
+  `mesh/src/memo.rs`, `geom-core/src/sym.rs` (`Hash128`, whose doc argues
+  that it is deliberately not shared), `topo/src/seqgen.rs` (a test) and
+  `test-utils/src/fuzz.rs`. `stackup.rs` holds none now. The rest, about
+  thirty, are in test files.
+- The picture-counter machinery is still spelled in `mesh/src/memo.rs` and
+  twice in `editor-core/src/resolve/pick.rs`.
+- **Re-banded P1 to P4.** Each copy is correct, none is a stored format that
+  another change builds on, and folding them later costs what it costs now: a
+  code improvement that is not architectural.
+
+## Merged from `mesh-tests-carry-eight-private-fnv-digests` (2026-12-24, tracker clean-up)
+
+On `crates/mesh/tests`' eight copies:
+
+- They fold different things (positions; positions and triangles; boundaries and keys), so their constants are not interchangeable. The shared digest names what it folds, and a constant that moves with the fold is re-pinned in the same change.
+- Two of them assert nothing: `r1_probe_hash.rs` prints its digests, and `r2_bytes.rs` asserts only how many lines it printed. Each gets a pinned digest or goes.
+
+The digest helper for tests can land without the memo half.

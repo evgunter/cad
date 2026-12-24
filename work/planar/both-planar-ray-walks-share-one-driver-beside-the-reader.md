@@ -47,8 +47,8 @@ after the differential agrees.
   (`splitting::containment` `point_in_carrier_loop`) are green, the
   verdicts unchanged or each move listed.
 - `RayCastingExhausted` renders the driver's sentence and recourse
-  (PROFILE's `profile-ray-casting-exhaustion-is-a-copy-of-the-ray-walk`,
-  claimed, `parent:` this unit).
+  (`profile-ray-casting-exhaustion-is-a-copy-of-the-ray-walk`,
+  merged here).
 - No ray-against-segment reading remains in `profile` (grep).
 
 ## First check, and what to do if it fails
@@ -68,7 +68,7 @@ a question in the cut's PR. Stop until it is answered.
 
 Closes `point-in-carrier-loop-is-a-second-copy-of-seg-ray-crossings`
 (moved here, parked on this unit) and
-`profile-ray-casting-exhaustion-is-a-copy-of-the-ray-walk` (claimed).
+`profile-ray-casting-exhaustion-is-a-copy-of-the-ray-walk` (merged here).
 
 ## Territory
 

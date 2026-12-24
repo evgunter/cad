@@ -2,8 +2,9 @@
 id: main-red-each-arc-verbs-slab-over-a-box-reads-three-rows-off-their-pinned-stages
 kind: issue
 title: Main red: each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage reads three rows (split circle, bulge cw, fillet) off their pinned stages
-status: open
+status: closed
 opened: 2026-12-11
+closed: 2026-12-24
 ---
 
 
@@ -25,3 +26,7 @@ The table is the `STAGES` pins beside the test (from line 1276). Not
 bisected: the row is in the slow set, so only the nightly and a PR that
 edits its file run it. PR 7272 edits that file and leaves this row as
 main has it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`STAGES` in `crates/sweep/tests/a_sweep_keeps_the_frame_it_is_handed.rs` is re-pinned at the stages these rows report, and its doc names PR 8960 as the cause. The two rows on this test close together.

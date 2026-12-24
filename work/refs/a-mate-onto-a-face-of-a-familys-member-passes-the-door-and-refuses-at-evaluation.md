@@ -3,6 +3,8 @@ id: a-mate-onto-a-face-of-a-familys-member-passes-the-door-and-refuses-at-evalua
 kind: issue
 title: A mate onto a face of a family's member is taken by the edit door and refused at evaluation
 status: open
+priority: P3
+cost: M
 opened: 2026-12-23
 ---
 
@@ -28,3 +30,5 @@ Either the evaluation reads the member the name says, or the door refuses
 and names the indexed read (`xs[0]`). Until then `coincide::edit::family`
 withholds a mate whose side would read one, and a finding between a copy
 and a family's member keeps the general words.
+
+- 2026-12-24, tracker clean-up: P3, from unbanded: the door and the evaluation disagree about one read, and the refusal is loud.

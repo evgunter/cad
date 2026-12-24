@@ -598,7 +598,7 @@ pub use topo::{
 // spellable from this list, save `ContactContradicted`'s verdict and
 // `MaterialOnBothSides`'s ruling (`topo::ContactVerdict`,
 // `topo::TangentRuling`, filed:
-// `work/bind/contact-verdict-is-a-rung-under-contact-contradicted.md`).
+// `work/bind/payload-rungs-behind-struct-payloads.md`).
 //
 // All four cross to Python as well, and this list is what made that
 // spellable. `ValidationError.findings` carries one word per failure —

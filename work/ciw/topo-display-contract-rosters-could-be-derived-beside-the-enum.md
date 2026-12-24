@@ -2,8 +2,9 @@
 id: topo-display-contract-rosters-could-be-derived-beside-the-enum
 kind: issue
 title: topo's two display-contract enums could carry a compiler-derived variant list beside the enum, as its own src rows already do
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -79,3 +80,10 @@ row.
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
 
 - 2026-11-22 — **Re-banded P3 → P4 by CIW triage.** The transcription is compiler-checked both ways (`crates/topo/tests/display_contract.rs:31,55` `f6_variants!`), so nothing can drift silently. `contact.rs:129` already derives `EnumIter` for `ContactRefusalKind`. This is code improvement with no latency effect.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+By the row's own account nothing can drift: `f6_variants!` in
+`crates/topo/tests/display_contract.rs` writes the match and the roster
+from one list, and the compiler checks that list both ways. What is left
+is a move of tests between directories that would catch nothing new.

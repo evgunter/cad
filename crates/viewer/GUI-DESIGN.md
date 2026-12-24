@@ -153,8 +153,9 @@ rest completes.
   picture and no other. A body is left out for being an input only while
   every node built from it has a value; where one has none, the input is
   drawn, marked as standing in for it, with the places the failure names
-  marked on it. A profile with no value stands in as the loops it
-  writes.
+  marked on it. (A node whose new body is still being worked out keeps
+  its last one there: GQ6.) A profile with no value stands in as the
+  loops it writes.
 - **What has a value and still cannot be drawn is said loudly**, naming
   its node, because no status reports it.
 - The index as a whole refuses only for a fault of its own (a name map
@@ -222,19 +223,39 @@ deterministic `Bvh::ray`, with the GPU's id pass advisory. The toolkit
 sits behind the non-default `app` feature; without it the crate has no
 renderer.
 
-**Slow work leaves the UI thread, and its result is current or absent,
-never behind.** Evaluation, the display budget's fit and the pick index
-each have their own worker (`src/evalseam.rs`), since one that cannot be
-interrupted must not hold up another's cancel. The fit comes before the
-index, which waits for the δ it chooses.
+**Slow work leaves the UI thread, and each answer in the window is about
+the document as it stands, or says that it is still being worked out.**
+An answer is anything computed: a drawn body, a node's status, a
+measurement, a check, the product. It waits for what it reads and for
+nothing else, so what is ready is shown beside what is not. Evaluation,
+the display budget's fit and the pick index each have their own worker
+(`src/evalseam.rs`), since one that cannot be interrupted must not hold
+up another's cancel. The fit comes before the index, which waits for the
+δ it chooses. *Not yet:* a run is shown whole, once its slowest
+operation has ended, and until then the window keeps the older picture,
+which only the toolbar says
+(`work/ux/a-cheap-result-waits-for-the-slow-one-beside-it.md`).
 
+- **While a node's body is being worked out again, its place shows the
+  last body that the node finished, as a picture and marked as one.** It
+  is there only as long as something computes the new body, or a body
+  that the new one waits for. Once nothing does (a cancel, a run out of
+  its member budget, a failure), or where the node never had a body, its
+  inputs are drawn, as GQ2 says. Today's means: the picture is faded and
+  captioned with the node that it waits for, once it has been out of
+  date for longer than a glance (0.2 s), so a body that trails a drag
+  closely is not marked. It is triangles and a node. No face, edge or
+  name can be read off it, so nothing that takes a body can be handed
+  it. A click on it refuses, naming the node.
+- **A tool does not take what stands in for a running node.** Its inputs,
+  where they are drawn in its place, can be selected, and a tool's pick
+  of one refuses until the node has its result. Otherwise one click
+  would mean the uncut plate now and the cut one a moment later.
 - **The index is dropped when its successor is requested**, and a build
   whose document has been replaced is discarded when it lands. Until the
   new one arrives the viewport keeps the last mesh, the toolbar reads
   `indexing…`, and a click is refused as `NotIndexed`, a different
-  answer from *nothing there*. An evaluation that is running, was
-  cancelled or ran out of its member budget keeps the older picture too,
-  and the toolbar names each. An index refused as a whole draws nothing.
+  answer from *nothing there*. An index refused as a whole draws nothing.
 - **The index restarts without cancelling**, because neither
   tessellation nor the BVH build takes a cancel token. A display change
   part-way through costs a second build.

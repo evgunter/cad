@@ -1,13 +1,15 @@
 ---
 id: certified-lane-non-real-contract-audit
 kind: issue
-title: Contract - what a certified enclosure lane owes when a value goes non-real (poison absorbs vs widens)
+title: Audit the certified lane against DL6: which reducing operations absorb a NaI, and which refusals call a well-posed question ill-posed
 status: open
 opened: 2026-08-29
 refs: [701, 1107, 1116, 1142, 1146, 1157, 1277]
 priority: P2
-cost: D
+cost: M
 ---
+
+**State, 2026-12-24 (tracker clean-up).** The contract question is settled: `docs/DUAL-DESIGN.md` DL6 (PR 1146). What is left is the audit that DL6 leaves to this row: (1) the reducing operations that absorb a NaI (`min`, `max`, hull) and their callers, each either widening or naming the site that minted the non-real; (2) the third member below, a decidedly coincident pair whose diagnostic claims an ill-posed question. The rest of the body is history.
 
 ## From GitHub issue 1143
 

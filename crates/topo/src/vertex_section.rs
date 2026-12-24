@@ -325,7 +325,7 @@ mod apart_sine {
                 |arm| Margin::levered(sine, arm),
                 band,
             )
-            .map_err(SinePose::Undecided)?;
+            .map_err(|raised| SinePose::Undecided(raised.erased()))?;
             if decided.sign == Sign::Zero {
                 return Err(SinePose::Zero);
             }

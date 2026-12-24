@@ -2,8 +2,9 @@
 id: the-render-grids-cap-is-a-length-and-angles-go-through-it
 kind: issue
 title: the render grid's absolute cap is derived from epsilon, which is a length, and the chrome renders angles and scalars through the same door
-status: open
+status: closed
 opened: 2026-09-22
+closed: 2026-12-24
 priority: P3
 cost: D
 ---
@@ -54,3 +55,12 @@ angular ε the chrome may cite is the first half of the question.
 
 `the-camera-hud-spells-its-angles-at-a-fixed-tenth-of-a-degree` is the
 one production render waiting on it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The rule is now `geom_core::Told`'s, and a told number carries its
+dimension. The cap applies to lengths alone, which
+`the_tolerance_caps_a_lengths_grid_and_no_other`
+(`crates/geom-core/src/told.rs`) pins; an angle and a bare number take
+four figures. `crates/viewer/src/readout.rs` passes the dimension and
+holds no grid of its own.

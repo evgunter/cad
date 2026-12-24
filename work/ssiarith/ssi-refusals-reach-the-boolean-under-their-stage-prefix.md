@@ -4,6 +4,8 @@ kind: issue
 title: SsiError's sentences open with an ssi: stage prefix inside the Boolean's GermSectionUnbuilt refusal
 status: open
 opened: 2026-11-09
+priority: P4
+cost: E
 ---
 
 
@@ -33,3 +35,5 @@ own stage render the prefix-free sentence. Then delete the `March` and
 `SideRow` entries from `section_unbuilt_rows`' `ADMITTED` list
 (`CarryRefusal::SideRow`, added by PR 9303, renders a spline wall's side
 row's certificate refusal through the same `read_at`).
+
+**2026-12-24 (tracker clean-up): banded P4.** Wording: a stage prefix inside another refusal's sentence.

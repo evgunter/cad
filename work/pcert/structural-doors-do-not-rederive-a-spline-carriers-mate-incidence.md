@@ -2,8 +2,9 @@
 id: structural-doors-do-not-rederive-a-spline-carriers-mate-incidence
 kind: issue
 title: The structural at-rest doors do not re-derive a spline carrier's incidence with its mate
-status: open
+status: closed
 opened: 2026-10-12
+closed: 2026-12-24
 priority: P3
 ---
 
@@ -40,3 +41,11 @@ would mean handing them a NURBS lane, which H5 ruling 3 rules out
 Whether the doors should state a count of the edges they made no
 claim about (the sibling item), or whether the doc statement is the
 whole answer.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The structural doors no longer skip an edge whose certificate needs the
+spline lane: `NurbsLaneNotSupplied` is gone from `crates/`, and check 2
+certifies each edge again through `EdgeCurve::reattach` with every check
+at a certifying scalar (`validate_geometric_structural`'s docs). The mate
+is read there.

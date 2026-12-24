@@ -23,7 +23,7 @@
 
 use super::resting::Rests;
 use super::{Session, SymId, SymNode, SymOp, intern, mint};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, MarginDiag};
 use crate::real::{Real, StoredHarmonic};
 use crate::spline::SpanLocate;
 
@@ -86,6 +86,17 @@ pub(super) enum Posed {
     AxisRadialZ = 8,
     /// [`Real::axis_foot`]'s standing off the cylinder.
     AxisOffset = 9,
+    /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
+    /// `by`, `apex`, `k` and `half_angle` (thirteen operands).
+    ConeRadialX = 14,
+    /// [`Real::cone_foot`]'s offset along the second axis.
+    ConeRadialY = 15,
+    /// [`Real::cone_foot`]'s offset along the third axis.
+    ConeRadialZ = 16,
+    /// [`Real::cone_foot`]'s height from the apex.
+    ConeHeight = 17,
+    /// [`Real::cone_foot`]'s standing off the cone.
+    ConeOffset = 18,
 }
 
 impl Posed {
@@ -100,6 +111,11 @@ impl Posed {
             Self::AxisRadialY,
             Self::AxisRadialZ,
             Self::AxisOffset,
+            Self::ConeRadialX,
+            Self::ConeRadialY,
+            Self::ConeRadialZ,
+            Self::ConeHeight,
+            Self::ConeOffset,
         ]
         .into_iter()
         .find(|p| *p as u64 == payload)
@@ -186,6 +202,11 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             Posed::AxisRadialY => foot(x).radial[1],
             Posed::AxisRadialZ => foot(x).radial[2],
             Posed::AxisOffset => foot(x).offset,
+            Posed::ConeRadialX => cone_foot(x).radial[0],
+            Posed::ConeRadialY => cone_foot(x).radial[1],
+            Posed::ConeRadialZ => cone_foot(x).radial[2],
+            Posed::ConeHeight => cone_foot(x).height,
+            Posed::ConeOffset => cone_foot(x).offset,
         },
     })
 }
@@ -211,6 +232,11 @@ fn foot_operands<X: Copy>(at: [X; 3], by: [X; 3], o: [X; 3], k: [X; 3], r: X) ->
 fn foot<T: Real>(x: &[T]) -> crate::AxisFoot<T> {
     let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
     T::axis_foot(v(0), v(3), v(6), v(9), x[12])
+}
+
+fn cone_foot<T: Real>(x: &[T]) -> crate::ConeFoot<T> {
+    let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
+    T::cone_foot(v(0), v(3), v(6), v(9), x[12])
 }
 
 fn belly_operands<X: Copy>(curve: StoredHarmonic<X>, o: [X; 3], n: [X; 3]) -> [X; 19] {
@@ -577,6 +603,36 @@ impl<T: Real> Sym<T> {
         }
     }
 
+    /// [`Real::cone_foot`]: five readings over the plain formulas, all
+    /// numbered by one call.
+    pub(super) fn posed_cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
+        let operands = foot_operands(at, by, apex, k, half_angle);
+        let values = cone_foot(&operands.map(|x| x.value));
+        let read = |posed: Posed, plain: Self, value: T| {
+            Self::minted(
+                Self::reading_node(posed, plain, &operands),
+                value,
+                &operands,
+            )
+        };
+        crate::ConeFoot {
+            radial: [
+                read(Posed::ConeRadialX, plain.radial[0], values.radial[0]),
+                read(Posed::ConeRadialY, plain.radial[1], values.radial[1]),
+                read(Posed::ConeRadialZ, plain.radial[2], values.radial[2]),
+            ],
+            height: read(Posed::ConeHeight, plain.height, values.height),
+            offset: read(Posed::ConeOffset, plain.offset, values.offset),
+        }
+    }
+
     /// **A posed reading**: the node of `posed` over the plain formula's
     /// `plain`, numbered by [`number`] over `operands`.
     fn reading(posed: Posed, plain: Self, operands: &[Self]) -> Self {
@@ -646,7 +702,7 @@ impl<T: Real> Sym<T> {
     /// reads the carrier at; the identity's own number is discarded,
     /// because the margin's reading is the caller's and not the
     /// identity's evaluation over the box
-    /// (`work/sym/free-identity-is-two-expressions-in-one-scalar.md`).
+    /// (`work/decide/register-equal-and-free-identity-are-answered-by-every-scalar.md`).
     fn identity_over_free(self, identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self) -> Self {
         let free = |at: Self| Self::free(at.value);
         let identity = identity(&free);
@@ -661,10 +717,10 @@ impl<T: Real> Sym<T> {
 impl<T: Decide> Sym<T> {
     /// The decision, kept by the re-valuation recorder where one is
     /// installed.
-    fn decide_noted(self, asks: super::Asks, band: Band) -> Result<Decided, Indeterminate> {
+    fn decide_noted(self, asks: super::Asks, against: Against) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = super::revalue::note(self.node(), self.own_number(), asks);
-        let decided = self.decide_sign(asks, band);
+        let decided = self.decide_sign(asks, against);
         #[cfg(feature = "sym-revalue-testing")]
         super::revalue::settle(noted, &decided);
         decided
@@ -758,12 +814,12 @@ impl<T: Decide> Sym<T> {
 ///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.decide_noted(super::Asks::Value, band)
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::Value, against.into())
     }
 
-    fn hull_bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.decide_noted(super::Asks::HullBound, band)
+    fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::HullBound, against.into())
     }
 
     /// The named exception [`Sym::identity_over_free`], the limb identity.

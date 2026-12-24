@@ -57,6 +57,7 @@ from pncad import (
     NodePick,
     Open,
     PncadError,
+    Pose2Def,
     SelectRefusal,
     Start,
     VarName,
@@ -253,8 +254,7 @@ class TestInOneRead(unittest.TestCase):
         profile = doc.insert(Node.profile(chain))
         revolve = doc.insert(Node.revolve(
             profile,
-            (Formula.length_in(0, m), Formula.length_in(0, m)),
-            Formula.turn_over(4),
+            Pose2Def.moved("y"),
             Formula.angle_in(360, deg),
         ))
         cube = unit_cube(doc, at=(9.0, 9.0))

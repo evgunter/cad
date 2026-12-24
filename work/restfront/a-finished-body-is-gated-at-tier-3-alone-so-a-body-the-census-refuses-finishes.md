@@ -74,3 +74,13 @@ tier 3 passes.
   with tier 3′ at the doors that declare contacts.
 
 Moved from RESTGATE to RESTFRONT on 2026-11-20, by `git mv`, when RESTGATE merged into RESTFRONT: RESTGATE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one RESTFRONT carries.
+
+- 2026-12-24 — **A loft's fold, once its seams are cut (LOFTMATCH, a kernel
+  probe).** A 40 × 30 rectangle lofted to a radius 8 circle of four arcs,
+  first joint at 45°, 10 mm apart. Uncut, tier 3 refuses it as
+  `MixedDihedral`. With each strut cut by `split_edge` where its dihedral
+  changes sign, it finishes, though its walls pass through each other: the
+  census refuses it with `EdgeEdgeCross`, and the volume, the mesh and a
+  Boolean all answer. PR 10571 decides a fold before the cut, so the loft
+  will not make one. A body cut by hand, or imported cut, still can be.
+  (LOFTMATCH orchestrator)

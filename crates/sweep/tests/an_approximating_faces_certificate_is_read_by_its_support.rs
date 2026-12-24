@@ -36,7 +36,14 @@ fn minted() -> (Body<f64>, FaceKey) {
         },
     )
     .expect("the cap takes a NURBS surface");
-    topo::replace_faces_offset(&mut body, &[cap], 0.05, tol()).expect("the offset mints");
+    topo::replace_faces_offset(
+        &mut body,
+        &[cap],
+        0.05,
+        tol(),
+        geom_core::WorkAllowance::ONE,
+    )
+    .expect("the offset mints");
     topo::mint_pcurves(&mut body, tol()).expect("the cap's rows derive on its chart");
     (body, cap)
 }

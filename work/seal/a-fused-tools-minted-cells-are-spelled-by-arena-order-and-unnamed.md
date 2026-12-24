@@ -2,8 +2,9 @@
 id: a-fused-tools-minted-cells-are-spelled-by-arena-order-and-unnamed
 kind: issue
 title: A cut by a fused tool spells a seam beside a merged face by its least tool face key, and names no vertex the union minted where outlines cross
-status: open
+status: closed
 opened: 2026-11-12
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -23,3 +24,7 @@ Filed by SEAL's orchestrator from the delta review of PR 6860, 2026-11-12. Neith
 
 - A three-solid fused group with a seam beside a merged face is built, and the seam is spelled by a face that reaches it, chosen by no arena order.
 - An editor row names a crossing vertex of a fused cut, stably across a reorder of the tool's pieces.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-row-on-a-merged-face-of-a-cuts-material-names-one-tool-face`
+
+Both are the same first-by-key pick of one tool face in `crates/topo/src/boolean/material.rs`. Its crossing-vertex point is carried there.

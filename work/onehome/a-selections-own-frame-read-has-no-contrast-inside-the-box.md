@@ -4,6 +4,8 @@ kind: issue
 title: A selection's own-frame read has no row that a world-composed read would fail inside the session box
 status: open
 opened: 2026-11-18
+priority: P3
+cost: E
 ---
 
 
@@ -32,3 +34,5 @@ rotation, where composing widens the plane's enclosure past the band
 while the own-frame read stays exact. Another is a lever on the rounding
 that composing adds, read at the witness. Whichever is chosen, it is a
 row red against a selection that composes the copy into the world.
+
+- 2026-12-24 (tracker clean-up): P3, banded: a missing contrast row is a guard.
