@@ -700,6 +700,11 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
 /// loft's construction, filed as
 /// `work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`;
 /// this row pins the refusal until the loft builds the walls G1.
+///
+/// Three seams refuse so. Along two more a station falls beside the middle
+/// section's row, where the walls meet G1: there, at the sine 6.81e-5, the
+/// walls curving apart by 4.78e-4, they part by `sin²θ/2κ` = 4.857e-6.
+/// Where that is in band (ε 1e-6) the station refuses as `SliverDihedral`.
 #[test]
 fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
@@ -731,13 +736,31 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams() {
         "the arc wall is cut at ⅓, ½ and ⅔"
     );
     let refused = loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
-    assert!(
-        matches!(&refused, Err(sweep::LoftError::NotFinished { findings })
-        if findings.as_slice().iter().all(|f| {
-            matches!(f, topo::ValidationError::MixedDihedral { .. })
-        })),
-        "the arc's seams refuse as mixed: {:?}",
-        refused.err()
+    let Err(sweep::LoftError::NotFinished { findings }) = &refused else {
+        panic!("the arc's seams refuse at rest: {:?}", refused.err())
+    };
+    const PARTING: f64 = 4.8568e-6;
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let in_band = band.zero() < PARTING && PARTING < band.escalate();
+    let (mut mixed, mut slivers) = (0, 0);
+    for finding in findings.as_slice() {
+        match finding {
+            topo::ValidationError::MixedDihedral { .. } => mixed += 1,
+            topo::ValidationError::SliverDihedral { cause, .. } => {
+                let read = cause.margin.diagnostic_f64_for_error_text().value();
+                assert!(
+                    read.is_some_and(|m| (m / PARTING - 1.0).abs() < 1e-4),
+                    "the walls part by {PARTING:e} beside the middle row: {read:?}"
+                );
+                slivers += 1;
+            }
+            other => panic!("a seam refuses as mixed or in band: {other:?}"),
+        }
+    }
+    assert_eq!(
+        (mixed, slivers),
+        (3, if in_band { 2 } else { 0 }),
+        "the arc's seams refuse as mixed: {findings:?}"
     );
 }
 
