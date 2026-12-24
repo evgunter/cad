@@ -1077,7 +1077,11 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
         let near = rod_y_cut(half, 0.3 * zero, true, phi());
         for (cell, r) in every_op(&end_at(half, phi()), &near) {
             let read = match &r {
-                Err(topo::BooleanError::Escalated { decision, diag }) if !seams => {
+                Err(topo::BooleanError::NodeUnbuilt {
+                    why: topo::NodeWhy::CoplanarCaps,
+                    ..
+                }) => true,
+                Err(e) => e.escalated().is_some_and(|(decision, diag)| {
                     let on_edge = topo::BooleanDecision::Crossing(topo::CrossingDecision::OnEdge);
                     let want = topo::BooleanDecision::VertexOnVertex;
                     let said = format!("{diag:?}");
@@ -1089,15 +1093,11 @@ fn two_caps_on_one_plane_at_a_node_refuse_by_name() {
                         && tol.eps() == 1e-12
                         && ["as built, y ∪ x", "as built, y ∩ x", "as built, y ∖ x"]
                             .contains(&cell.as_str())
-                        && *decision == on_edge
+                        && decision == on_edge
                         && said.contains(geom_brep::SpanRead::EndChord.key());
-                    (*decision == want || end_chord) && !said.contains("Invalid")
-                }
-                Err(topo::BooleanError::NodeUnbuilt {
-                    why: topo::NodeWhy::CoplanarCaps,
-                    ..
-                }) => true,
-                _ => false,
+                    !seams && (decision == want || end_chord) && !said.contains("Invalid")
+                }),
+                Ok(_) => false,
             };
             assert!(
                 read,
@@ -1226,11 +1226,8 @@ fn the_steep_foot_off_the_node_answers_by_operand_order() {
         if foot_first {
             assert!(
                 matches!(
-                    r,
-                    Err(topo::BooleanError::Escalated {
-                        decision: topo::BooleanDecision::VertexOnVertex,
-                        ..
-                    })
+                    r.as_ref().err().and_then(topo::BooleanError::escalated),
+                    Some((topo::BooleanDecision::VertexOnVertex, _))
                 ),
                 "{op}: the foot first escalates, got {r:?}"
             );
@@ -1316,9 +1313,9 @@ fn a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order() {
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
     let half = 0.5_f64.atan();
-    let kind = |e: &topo::BooleanError| match e {
-        topo::BooleanError::Escalated { decision, .. } => format!("{decision:?}"),
-        other => format!("{:?}", other.kind()),
+    let kind = |e: &topo::BooleanError| match e.escalated() {
+        Some((decision, _)) => format!("{decision:?}"),
+        None => format!("{:?}", e.kind()),
     };
     let volume = |r: &Result<BooleanResult<f64>, topo::BooleanError>| match r {
         Ok(BooleanResult::Body(out)) => {

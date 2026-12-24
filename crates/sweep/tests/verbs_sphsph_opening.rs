@@ -104,10 +104,8 @@ fn a_nested_ball_near_tangency_offers_a_tolerance_only_short_of_it() {
     let delta = (band.zero() + band.escalate()) / 2.0;
     for (d, offered) in [(-delta, true), (delta, false)] {
         let err = union(d);
-        let BooleanError::Escalated {
-            decision: topo::BooleanDecision::Sphere(topo::SphereQuestion::Nested),
-            diag,
-        } = &err
+        let Some((topo::BooleanDecision::Sphere(topo::SphereQuestion::Nested), diag)) =
+            err.escalated()
         else {
             panic!("{d:e}: the nesting question escalates: {err:?}");
         };
