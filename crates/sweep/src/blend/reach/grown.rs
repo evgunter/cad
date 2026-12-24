@@ -194,9 +194,9 @@ impl<'a> GrownBand<'a> {
 /// band's. And room to go down once to each of `pieces`, since a growth is
 /// cut finely where its supports are close, whatever stands beside it.
 fn budget(region: &Region, pieces: usize) -> usize {
-    // `max` first, so that a length that is no number asks for no more.
-    let share = (region.slenderness() / SLENDER).max(1.0).min(MOST);
-    // cast: a share of a small count, at least one and at most `MOST`
+    let share = (region.slenderness() / SLENDER).clamp(1.0, MOST);
+    // cast: a small count times at most `MOST`; a length that is no number
+    // gives nought, and what is not read refuses
     (CELL_BUDGET as f64 * share) as usize + 2 * pieces
 }
 
