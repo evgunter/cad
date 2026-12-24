@@ -3671,8 +3671,9 @@ impl Indeterminate {
     /// values but whose upper end the band does not answer for. A
     /// poisoned reading holds nothing, and reaches both.
     ///
-    /// It differs from [`Self::in_band`] on an enclosure straddling zero inside both edges: every
-    /// value lies in the band, and a finer reading may still decide it.
+    /// It differs from [`Self::in_band`] on an enclosure straddling zero
+    /// inside both edges: every value lies in the band, and a finer reading
+    /// may still decide it.
     #[must_use]
     pub fn edge_reach(&self) -> EdgeReach {
         self.margin.edge_reach(self.band)
@@ -3689,11 +3690,14 @@ impl Indeterminate {
     /// the band here and past it on a smaller box, whose bound is smaller.
     #[must_use]
     pub fn in_band(&self) -> bool {
-        match self.margin.kind() {
-            MarginKind::Value => true,
-            MarginKind::Enclosure => self.terminal_sliver || self.margin.open(),
-            MarginKind::Invalid => false,
-        }
+        self.margin.kind() == MarginKind::Value || self.encloses_in_band()
+    }
+
+    /// **Whether the reading is an enclosure that lies in the band**:
+    /// [`Self::in_band`] of an enclosure, and never of a point margin.
+    #[must_use]
+    pub fn encloses_in_band(&self) -> bool {
+        self.terminal_sliver || self.margin.open()
     }
 
     /// This escalation where a smaller box may decide it: final no more,
@@ -3798,9 +3802,9 @@ impl Indeterminate {
     /// neither names a tolerance that decides. Each takes its own first
     /// lever in front of the door's instead. An enclosure the band
     /// leaves undecided can be subdivided, unless no smaller box
-    /// could decide it ([`Indeterminate::terminal_sliver`]). A margin nobody could read at a build is
-    /// a question about the operation's inputs, and takes the build's
-    /// note ([`UNREADABLE_MARGIN_NOTE`]).
+    /// could decide it ([`Indeterminate::terminal_sliver`]). A margin
+    /// nobody could read at a build is a question about the operation's
+    /// inputs, and takes the build's note ([`UNREADABLE_MARGIN_NOTE`]).
     #[must_use]
     pub fn ending(&self, levers: &str) -> String {
         self.ending_with(levers, KindLever::Inputs, UNREADABLE_MARGIN_NOTE)
