@@ -1359,10 +1359,7 @@ fn return_in<T: geom::StoresFoot>(
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => AttemptEnd::Undecided(*diag),
             _ => AttemptEnd::Unsettled,
         },
-    )
-    // A refusal on no margin leaves nothing on the record: it is typed, as
-    // the walk's spent budget is, and refuses the pair's meeting.
-    .map_err(|refused| refused.refusal)?;
+    )?;
     Ok(match (back.answer, back.value) {
         (Back::Kept(end), _) => {
             let kept = super::Hit::End(end);

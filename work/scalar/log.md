@@ -2617,3 +2617,53 @@ reports what is red, and is merged on that; the slower rows run on main.
 - `topo`'s test build needs 6 GB by itself, so on this box it is built with one job.
 - The fast sets of `topo`, `geom-brep`, `sweep`, `verbs`, the STEP crates, `mesh`,
   `editor-core` and `pncad` run on main as merged (`c925cc835de`).
+- 2026-12-24 — **From SECT:** a SECT lane (`sect/turn-by-sign`) changes how `EnclosedSum` (`crates/topo/src/loop_winding/turn.rs`) climbs its counts, so that a spline-edged loop's turn is not read off an area taken twice at sixteen pieces a span (`work/sect/a-loops-turn-is-read-off-an-area-taken-twice-at-sixteen-pieces-a-span.md`, 41 % of one boolean). What the reader proves does not change. (SECT orchestrator)
+
+## 2026-12-24 19:31Z: reached-cap units 5 and 6 go by crate
+
+One brief, `briefs/a-stop-says-which-it-was.md` @ `5157decb121`: a search that stops
+says whether it met its floor or its cap, at the sites that unit 4's sweep left. Part G
+(`geom-brep`) and part S (`sweep`, `editor-core`) are made at 19:30Z and run side by side;
+part T (`topo`) waits for PR 10765 and the spline face's reader, which are in the same
+files. Letter M, tier SINGLE, each a PR of its own. PR 10796 merged 19:29Z (the pin, and
+the log).
+
+## 2026-12-24 19:32Z: PR 10797 (the easy owed re-entries) is frozen for its review
+
+At `a5690341a93`: single, full, brief `briefs/review-the-easy-owed-re-entries.md`. 22
+marks retired. The fast sets of the crates that it touches had not run whole when it was
+frozen: the lane runs them beside the review, and what they find goes into the fix pass.
+
+## 2026-12-24 19:58Z: check-in
+
+Main at `c925cc835de` (PRs 10672, 10664 and 10693 in): the fast sets of `topo` and
+`geom-brep` pass, 10,463 of 10,463. `sweep` and the rest run now. PR 10693's lane is
+archived (19:34Z) for the room; the slow rows that these three can move run here after.
+
+## 2026-12-24 20:22Z: PR 10817 (the spline face's side) is frozen for its two reviews
+
+At `57b00f41a38`, on main at `e962251bd6`. Letter H, tier DUAL, a concurrent pair: a
+side read the wrong way passes a body that is inside out, and some three thousand lines of
+the old reader's rows go with it. Brief
+`briefs/review-a-spline-faces-side-is-read-at-a-point.md` @ `3290d2ee414`, the same for both.
+The draw follows this entry. The author's long runs go on beside the reviews.
+
+PR 10765's author reports its runs: 16,911 fast tests of seven crates pass, and nothing red
+is its own. Five slow rows of `editor-core` are red on main since the afternoon, none by a
+merge of ours: PR 10675's lane found them, and files them to GREEN with its PR.
+
+## 2026-12-24 20:29Z: PR 10817's draw is made, PR 10765's review is in, and a doc link on main is mended
+
+- **PR 10817**: the draw is recorded and both reviews run since 20:23Z. Its author runs its
+  long suites at the frozen head, measures the count of faces and the mutants again, and
+  begins on check 6's refusal by counting the bodies that it would touch.
+- **PR 10765**: APPROVE-WITH-FIXES, two MAJORs, both shown by running.
+  `SSI_MAX_STEPS` is spent per seed, and a seed that spends it gives way to another, whose
+  carrier is stored. `RIM`'s stations do not nest, so a larger one can turn an answer into
+  a refusal. Both are part of the construction. And the row on check 4 gave a false reason
+  for P2: the loft family it names has a witness, in a window 700ε high. Fix brief
+  `briefs/fix-a-spent-bound-picks-nothing.md` @ `d123fff3b8e`; the report is beside it.
+  For later briefs: *a budget spent per attempt picks among attempts, whatever its own
+  refusal says*, and *more samples only narrow a bound where the samples nest*.
+- **`census.rs` named a function that is gone** (`segment_cross_point`), which reds the doc
+  gate of `topo`. Mended with this.
