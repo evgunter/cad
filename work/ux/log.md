@@ -4902,3 +4902,18 @@ read of the fixes).
   one command after it. The three reds are main's own (PR 10580), and the PR's
   body is corrected. **A landing reads each check's result from a file that names
   the head, and refuses one that is red and has no row.**
+
+**2026-12-24 18:05Z. The slow rows that our own merges turned red** (PR 10749; the
+orchestrator's read, as only tests change).
+
+- **A pin that holds an id by its number moves at every new id before it.** One
+  variable more in a revolve (PR 10323) turned four tables red with no body and
+  no name moved. The digests now read an id by its rank among the ids that the
+  names mention, so an id that nothing names moves none of them. What proved the
+  new spelling: with the old one put back on the same tree, every old pin held.
+- **"Pinned, unjudged" was the debt here**: `kitchen_sink`'s digest had moved at
+  three merges, and nobody could say whether the body was right. A row now holds
+  the body to its recipe's closed form, so the next move of the digest can be
+  judged.
+- **A row whose distances were written for one ε** (from PR 10277) was red at the
+  other two. They are multiples of ε now.
