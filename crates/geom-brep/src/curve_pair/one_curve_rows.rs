@@ -3,7 +3,7 @@
 //! the band of the other, a tilt out of the plane counted like any other
 //! move, and [`meet`] reads it alike on every conic pair.
 
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
 use geom::Curve3;
 use geom_core::{Band, Point3, Size, Tol, Vec3};
