@@ -160,7 +160,8 @@ pub enum CellRegion {
     Undecided,
 }
 
-/// **The verdict on the cell `u × v` of `face`'s stored chart.**
+/// **The verdict on the cell `u × v` of `face`'s stored chart**, or of the
+/// cover of a closed spline chart.
 ///
 /// `u` and `v` are closed ranges of the face's own carrier parameters,
 /// the chart [`Surface::eval`] reads. A face that does not resolve, a
@@ -342,7 +343,8 @@ fn certified_worst(boundary: &[BoundaryStop]) -> Option<f64> {
 }
 
 /// **Where the face's point door places the point `(u, v)` of `face`'s
-/// stored chart**: [`crate::contfp`] on a plane,
+/// stored chart**, or of a closed spline chart's cover
+/// ([`geom_brep::eval_at_in_cover`]): [`crate::contfp`] on a plane,
 /// [`crate::contain::curved_face_placement`] on a curved carrier. `None`
 /// for a face that does not resolve, a door that refuses, and a curved
 /// door's unread remainder.
@@ -369,7 +371,7 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> Option<FaceContainment> {
     let surface = body.face(face)?.surface().ok()?;
-    let station = surface.eval_at(u, v);
+    let station = geom_brep::eval_at_in_cover(surface, (u, v), band);
     place(body, face, surface, station, (band, band))
 }
 

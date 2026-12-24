@@ -133,7 +133,7 @@ fn windows<T: AtRestPolicy + geom_core::CertifiedBounds>(
         body,
         faces: vec![face],
     }
-    .windows(Which::First)
+    .windows(Which::First, band())
     .map(|_| ())
 }
 
@@ -398,7 +398,7 @@ fn every_trimmed_spline_window_holds_its_chart_images() {
             body: &body,
             faces: faces.clone(),
         }
-        .windows(Which::First)
+        .windows(Which::First, band())
         .unwrap_or_else(|e| panic!("{what}: every face has a window: {e:?}"))
         .rects();
         for (face, u, v) in rects {

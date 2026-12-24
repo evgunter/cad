@@ -417,7 +417,7 @@ pub(super) fn embedding(of: &crate::Geometric<'_, Boxed>, max_cell_pairs: usize)
 /// the decisions its log holds, stations included.
 fn readings(of: &crate::Geometric<'_, Boxed>) -> Vec<usize> {
     let faces = of.body().faces().map(|(k, _)| k).collect();
-    let windows = Side::windows_of(of, faces, Which::First).expect("the plate's windows");
+    let windows = Side::windows_of(of, faces, Which::First, band()).expect("the plate's windows");
     let (rects, boundaries) = (windows.rects(), windows.boundaries());
     let local = Local {
         edges: Vec::new(),

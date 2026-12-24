@@ -1,7 +1,9 @@
 //! **A closed chart's net repeated over the laps a face touches**, for a
-//! reader that reads one net over one knot domain: the volume lane, on a
-//! bracketed net ([`crate::props::quad::trim_in_cover`]), and the mesher, on
-//! the net itself ([`chart_over`]).
+//! reader that reads one net over one knot domain: the volume lane and the
+//! clearance engine, on a bracketed net
+//! ([`crate::props::quad::trim_in_cover`], [`crate::props::quad::face_in_cover`]),
+//! and the mesher, on the net itself ([`chart_over`]). Which laps a face
+//! touches is read once for all three ([`laps_touched`]).
 //!
 //! The repeated net holds each lap's own knots and rows, moved, and at each
 //! seam between two laps one knot of the degree's multiplicity and one row,
@@ -36,6 +38,29 @@ pub(crate) fn touched(
         to -= 1;
     }
     (to.saturating_sub(from) < COVER_LAPS).then_some((from, to))
+}
+
+/// A face touches more laps than any has ([`COVER_LAPS`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TooManyLaps;
+
+/// **The laps of `chart`'s channel `axis` that the coordinates `reach`
+/// touch**, first and last, less one they pass into by no more than the
+/// band's zero in metres. `None` where the channel does not close.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the volume lane's, the clearance
+// engine's and the mesher's one reading of a face's laps, never formed at a dual
+pub(crate) fn laps_touched<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    axis: ChartAxis,
+    reach: (f64, f64),
+    band: Band,
+) -> Result<Option<(Laps, i32, i32)>, TooManyLaps> {
+    let Some(laps) = laps(chart, axis, band) else {
+        return Ok(None);
+    };
+    let metres = metres_along(chart, axis);
+    let (from, to) = touched(laps, reach, |over| metres(over) <= band.zero()).ok_or(TooManyLaps)?;
+    Ok(Some((laps, from, to)))
 }
 
 /// The metres a run along `axis` of `chart` covers, at most.
@@ -170,12 +195,11 @@ pub fn chart_over(
         if domain.0 <= reach.0 && reach.1 <= domain.1 {
             continue;
         }
-        let Some(laps) = laps(chart, axis, band) else {
+        let Some((laps, from, to)) = laps_touched(chart, axis, reach, band)
+            .map_err(|TooManyLaps| "a face over more laps of its closed chart than a face has")?
+        else {
             continue;
         };
-        let metres = metres_along(chart, axis);
-        let (from, to) = touched(laps, reach, |over| metres(over) <= band.zero())
-            .ok_or("a face over more laps of its closed chart than a face has")?;
         if (from, to) == (0, 0) {
             continue;
         }

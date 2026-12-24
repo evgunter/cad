@@ -14,7 +14,11 @@
 //!   own cells, inside the knot rectangle: an image that crosses a seam is
 //!   cut there and each piece laid in its own lap ([`between_seams`]);
 //! - the edge lanes' transversality sweep, which reads the wall's partials
-//!   at the image's chart points ([`named`]).
+//!   at the image's chart points ([`named`]);
+//! - a station in the cover read on the stored chart
+//!   ([`crate::eval_at_in_cover`], by [`named`]);
+//! - a net repeated past its seam, and the laps a face touches
+//!   ([`super::repeated`]).
 
 use geom::{NurbsCurve2, NurbsSurface};
 use geom_core::interval::{certified_hi, max_bound, middle_of as mid};

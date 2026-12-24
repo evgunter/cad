@@ -146,7 +146,8 @@ fn two_faces_on_one_torus_are_read_apart_only_past_the_band_and_on_one_record() 
     let sheet = crate::boxes::sphere_rect_rows::sphere_zone_sheet;
     let (body, face) = sheet((0.3, 1.9), (-0.5, 0.5), Tol::witness());
     let on_torus = |body| {
-        let mut w = window_of(body, face, Which::First, None).expect("the window");
+        let mut w =
+            window_of(body, face, Which::First, None, super::witness_band()).expect("the window");
         w.surface = lifted(&torus(0.5));
         w
     };

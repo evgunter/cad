@@ -1160,8 +1160,17 @@ pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPoli
     body: &mut Body<T>,
     tol: Tol,
 ) {
+    let edges = body.edges().map(|(k, _)| k).collect();
+    describe_these_as_intersections(body, edges, tol);
+}
+
+/// [`describe_as_intersections`] of `edges` alone.
+pub(crate) fn describe_these_as_intersections<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    edges: Vec<EdgeKey>,
+    tol: Tol,
+) {
     let band = Band::linear(tol).unwrap();
-    let edges: Vec<EdgeKey> = body.edges().map(|(k, _)| k).collect();
     for edge_key in edges {
         let (s1, s2) = crate::readback::edge_sides(body, edge_key)
             .unwrap()

@@ -4,7 +4,7 @@ kind: issue
 title: A cell at a reflex corner of a torus, spindle or spline face is read by no separator, since only the face's own carrier reads a reflex corner and implicit_of builds none for those kinds
 status: open
 opened: 2026-11-22
-priority: P3
+priority: P2
 cost: H
 ---
 
@@ -139,3 +139,13 @@ half of its rate row pins nothing; `second_order_edge` now splits a
 torus edge to the floor where it refused at once) are passed to EMBED
 for 8652. What this row keeps is the spline reflex corner, with no
 witness, so it drops to P3.
+
+## A body that reaches it, 2026-12-24
+
+`topo::test_support::barrel_solid_with_a_pocket`: a spline wall with the mouth
+of a flat-sided pocket in it, valid by tier 3. At the mouth's corners the wall
+fills three quarters of the turn. The wall face by itself is `Embedded`.
+Against the pocket's sides it is refused `Uncertified { arm: Departure }` at an
+edge of the mouth, `f64`, ε 1e-9, wherever the mouth stands (measured in the
+lane that read closed walls in their cover). The refusal was not traced to its
+cell, so that it is this row's corner is a reading of the shape, not a trace.
