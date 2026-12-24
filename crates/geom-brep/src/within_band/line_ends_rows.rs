@@ -1,7 +1,7 @@
 //! Rows of a line against a plane read at its two ends
 //! ([`super::line_ends_lie`]).
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
 use geom_core::{
