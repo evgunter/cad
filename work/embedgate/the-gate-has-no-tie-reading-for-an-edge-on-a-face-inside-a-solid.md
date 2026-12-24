@@ -50,9 +50,10 @@ Branch `embedgate/edge-face-ties`, stacked on `embedgate/edge-span-ties` (PR 875
   - Caveat: the census's `Declared::index` lets an edge–face record back the vertex-on-face event at `e`'s conventional vertices. A door may therefore have folded that vertex–face record into the edge–face one. That is the doors' gap, and the census below counts it.
 - **a vertex of `f`'s rim inside `e`**: a confirmed vertex–edge record of that vertex on `e` (8729's cut).
 - **an end of `e` at a vertex of `f`'s rim**: one vertex, one point key or a vertex–vertex record.
+- **an end of `e` inside an edge of `f`'s rim**: a confirmed vertex–edge record of that end on that edge (`a-face-parted-after-a-substitution-does-not-union-on-the-gate`, 2026-12-23).
 - **`e` crossing an edge of `f`'s rim at a point inside both**: this needs an edge–edge crossing record, a kind that refuses `EdgeCrossing`. It refuses `EdgeFaceAcrossRim`.
 
-Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. More than two refuse `EdgeFace` (contradictory records; kept fail-loud, with a comment on its producer).
+Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. The names are candidates: the overlap's two bounds each take the one that lies there, and a name at neither is no end (PR 10236). Two names at one bound that no record or key joins refuse `EdgeFace`.
 
 **Cases.**
 - **Partly over the face**: one end inside `f` (a vertex–face end) and one on its rim (a vertex–edge or common end). `e` is pieced at both; only the piece between them is the slit.
@@ -71,7 +72,7 @@ Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. More than two refuse `
 - `EdgeFaceAcrossRim`;
 - `EdgeFaceOnTiedEdge`;
 - `EdgeFaceUnrecordedPair` (an edge tied to `e` over a piece of the slit, with no record of its own on `f`);
-- `EdgeFace` for more than two ends.
+- `EdgeFace` for two names at one end that are not one point, and for more or fewer than one overlap.
 
 **Pins.**
 - At the gate, Boolean-built where a Boolean builds the shape:
@@ -95,3 +96,12 @@ Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. More than two refuse `
 The PR also gives `EdgeFaceEndUnrecorded` and `EdgeFaceAcrossRim` by door, with a `work/heldrecords/` row for each door missing an end record.
 
 Review tier: dual Opus.
+
+## An edge along a cylinder's ruling
+
+`EdgeFaceOffPlanes` still refuses a line edge lying in a cylinder face along its
+ruling. Where only the edge's corner is recorded on the wall, and not the edge, the
+corner's tie is read (a cylinder face is punctured since 2026-12-23) and the question is
+asked. In a cavity of a block it takes 9 s alone in CI's build settings, where the gate
+refused `VertexCurvedFace` at once before (PR 10239's review). Reading the edge along
+the ruling as a slit frees it, once the edge's own record is held.

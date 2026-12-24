@@ -3084,7 +3084,7 @@ impl fmt::Display for CensusContact {
 /// question reads** ([`ValidationError::SelfContactUnread`]): a kind it
 /// has no reading for yet, each retiring as it gets one, or a record the
 /// census holds on its citation alone. The question reads two vertices
-/// at one point as one shared vertex, a vertex inside a planar face, or
+/// at one point as one shared vertex, a vertex inside a plane or cylinder face, or
 /// inside an edge it can cut (a line or a circle whose faces are planes,
 /// or cylinders on which it is a coordinate line), as one shared vertex
 /// with the point it rests on, two line edges end to end on one segment
@@ -3111,8 +3111,8 @@ pub enum UnreadTie {
     /// that is neither a line nor a circle, or bounds a face that is
     /// neither a plane nor a cylinder on which it is a coordinate line.
     VertexEdgeOffPlanes,
-    /// A vertex on a curved face's interior: the question punctures only
-    /// a planar face.
+    /// A vertex on the interior of a face that is neither a plane nor a
+    /// cylinder: the question punctures only those.
     VertexCurvedFace,
     /// A vertex on the interior of a line edge that a record ties end to
     /// end to another: the edge is read as one with the other, and is
@@ -3167,10 +3167,10 @@ pub enum UnreadTie {
     /// from two others.
     EdgeUnrecordedPair,
     /// A line edge along a planar face's interior that is not one
-    /// overlap: its records name more than two ends of it, or it lies in
-    /// the face over more or fewer than one cell (an edge leaving and
-    /// entering the face again, across a notch of its rim), or the cuts
-    /// between its cells do not read. One overlap is read.
+    /// overlap with one name at each end: it lies in the face over more or
+    /// fewer than one cell (an edge leaving and entering the face again,
+    /// across a notch of its rim), or the records name two points at one
+    /// end that no record or key joins. One overlap is read.
     EdgeFace,
     /// An edge along part of a face's interior where the edge is no line
     /// between planar faces or the face is not planar.
@@ -3203,7 +3203,7 @@ impl UnreadTie {
         match self {
             Self::Held => "a contact no census lane reads, held on its citation",
             Self::VertexEdgeOffPlanes => "a vertex on an edge the question cannot cut",
-            Self::VertexCurvedFace => "a vertex on a curved face",
+            Self::VertexCurvedFace => "a vertex on a curved face that is no cylinder",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
             Self::EdgePointOffPlanes => {
                 "a point meeting of two edges where an edge is one the question cannot cut"

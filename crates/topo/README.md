@@ -700,16 +700,28 @@ of both faces:
   keeps the edge whole. The edge has to be one that the question can cut:
   a line or a circle, between planes or cylinders on which it is a
   coordinate line.
-- **A vertex inside a planar face** is a puncture of the face: a vertex
-  of its boundary that is on no rim.
+- **A vertex inside a plane or cylinder face** is a puncture of the face:
+  a vertex of its boundary that is on no rim. The face lies on its own
+  carrier, and what rests on it has to leave that carrier at first order.
+  This reading rests on tier 3′'s sides. A cone that meets the face at the
+  vertex alone may stand in the face's own material, and the question, which
+  asks where surfaces meet and not what they bound, reads it embedded. The
+  sides at the vertex refuse it. The gate reads them first, does not ask a
+  solid they refuse, and is the only door that hands the question such a
+  tie. One that asks with tier 3's facts alone, as the shell does of a
+  cavity, has the vertex untied, and the question refuses.
 - **Two line edges between planar faces** are one edge over the span that
   they share. Each is cut where the other ends inside it.
 - **A line edge along a planar face's interior** is a slit of that face:
   a rim on no loop, used once each way. An edge that lies in the face
-  over more than one cell refuses. An edge may be a slit along one part and
-  tied to another edge along the next, since each piece is named by one
-  tie. A piece in both refuses, whether or not the other edge has a record
-  of its own on the face, where it would lie too. A missing record is named.
+  over more than one cell refuses. Each end is a vertex inside the face, a
+  corner of the face, or a vertex resting inside an edge of its rim, and it
+  has to be where the edge enters the face. A point where the edge only
+  touches the rim ends no slit, and is read by its own tie. An edge may be a
+  slit along one part and tied to another edge along the next, since each
+  piece is named by one tie. A piece in both refuses, whether or not the
+  other edge has a record of its own on the face, where it would lie too. A
+  missing record is named.
 - **Two edges that cross at one point inside both**, at first order, are
   one vertex there. The record names the tie and the gate's own reading
   places it, so a record whose edges no longer meet names none. A tangent
