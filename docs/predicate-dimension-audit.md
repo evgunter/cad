@@ -610,7 +610,8 @@ which is what actually moves the number.
 | boolean/join.rs (`foot_travel`, for `along_facing` and `edge_facing`) | bool_join_foot_ahead | the carrier parameter from one site's foot to the other's, the way the germ leaves, metered by a floor on the carrier's speed between the two feet | m | OK |
 | boolean/join.rs (`along_sign`) | bool_join_foot_travel | a DIFFERENCE of two such parameters, metered by that speed: which partner's foot the germ reaches first | m | OK |
 | boolean/join.rs (`along_sign`) | bool_join_line_travel | a DIFFERENCE of two partners' foot parameters on a straight germ's line, each the germ's unit direction · the chord to the partner: which partner the germ reaches first | m | OK |
-| boolean/join.rs (`ring_run_ccw`, through `Body::planar_run_winding_decided`) | bool_ring_run_winding | (n̂ · Newell sum, each curved edge's bulge added) / run perimeter, the closing curve's length included — 2A/P, the run's mean width | m | FIXED (F4; was a bare **m² AREA**) |
+| boolean/join.rs (`ring_run_sign`, through `Body::planar_run_winding_decided`) | bool_ring_run_winding | (n̂ · Newell sum, each curved edge's bulge added) / run perimeter, the closing curve's length included — 2A/P, the run's mean width | m | FIXED (F4; was a bare **m² AREA**) |
+| boolean/join.rs (`corners_on_chord`) | GermJoinRead::RunCornerOnChord | a run's corner's distance from the segment between the run's two ends, asked only where the run's area reads Zero | m | OK |
 | boolean/fate.rs (`chord`, through `Body::planar_run_winding_decided`; `circular`, through `Body::closed_curve_winding`) | bool_ring_run_winding | the same sum over the ring a kept edge closes, its own curve the closing one: 2A/P, the mean width of the piece the cut makes | m | OK |
 | boolean/ops.rs:1194–1480 | bool_sphere_* | radius/gap differences; sin × radius | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_parallel | sin(n̂1,n̂2) × arm | m | OK |
@@ -737,7 +738,7 @@ which is what actually moves the number.
 | splitting/classify.rs (`split_vertex_side`) | split_vertex_side | plane residual | m | OK |
 | geom-brep curve_face/plane_crossing.rs and curve_face/pose.rs, curve_face/cross.rs (the plane arm's pose, `place`) | curve_face_pose_plane_parallel / curve_face_pose_belly_graze / curve_face_pose_graze_side / curve_face_cross_apart / curve_face_cross_order (a span place is `curve_pair::Span::place_param`'s, below) | plane residual; rooted amplitude; the roots' chord (`_roots_apart`), then their parameter gap × the span's sup speed (`_root_order`) | m | OK |
 | geom-brep curve_face/stretch.rs (`reach_toward`, `stretch`) | curve_face_stretch_chord / curve_face_stretch_order | a probe's chord to the vertex; the next probe's reach along the span less the run's length at its greatest speed, or two span parameters' difference, each proved on its sign alone (`curve_pair::compare`) | m / m or the span's parameter | OK |
-| geom-brep curve_face/carrier_distance.rs (`run_within` and `between`, for the end rule and `Stored::until`) | curve_face_end_run_at / curve_face_end_run / curve_face_end_run_off_axis | the distance from the face's surface to a point of the edge; the upper end of its range over a piece (`piece_range`), at the band's zero and, scaled by zero over escalation, at its escalation; the medial axis's distance past the piece | m | OK |
+| geom-brep curve_face/carrier_distance.rs (`run_within` and `between`, for the end rule and `Stored::until`) | curve_face_end_run_at / curve_face_end_run / curve_face_end_run_off_axis / curve_face_end_run_nearest | the distance from the face's surface to a point of the edge, a line's nearest point among them; the upper end of its range over a piece (`piece_range`), at the band's zero and, scaled by zero over escalation, at its escalation, and over a line's run parallel to a cylinder's axis; the medial axis's distance past the piece; a run's end from its line's nearest approach, two parameters of a unit-speed line | m | OK |
 | splitting/classify.rs `reach_clears` | split_gate_box_side | an unarmed entity's reach, read in the plane's own frame, against the plane: its gap from the plane's offset along the unit normal, less the sweep pad (metres) | m | OK |
 | ray_walk.rs (via `containment.rs`'s `ROWS`) | point_in_loop_segment | a loop segment's own length — the degeneracy gate, through the `Margin::norm3` door | m | OK (split off `point_in_loop_boundary` by #712, which was deciding two questions under one name) |
 | ray_walk.rs (via `containment.rs`'s `ROWS`) | point_in_loop boundary/side/advance | distances; m²/m advance | m | OK |
@@ -847,7 +848,7 @@ which is what actually moves the number.
 | chart_region.rs (`shared_area`) | chart_region_shared | the reader door's question (`geom_core::k_stats::read_in_turn`): whether two trims share an area, answered by the first of the matched rotations, the two outlines, the region walk and the interior witness that reads it. It carries no margin of its own; an escalation under it carries the first undecided reading's | — | OK |
 | chart_region.rs | chart_region_arm_inf | a chart lever arm — metres per chart unit, gated as a length (the collapsed-arm idiom, `pcurve_interval_meter`'s shape) | m | OK. The arm is a certified LOWER stretch bound (`certified_arms`), which is the side a positive-extent claim needs: an over-stated arm would inflate the metred region and certify a sliver, so the sup bounds (`geom_brep::chart_stretch_sup`) are deliberately not reachable from this lane. Definite-positive walks on; a collapsed arm is `ArmUnbounded`; an in-band arm escalates |
 | chart_region.rs (M9-2, `seam_span_over`) | chart_region_seam_span | the pair's azimuth hull against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Over` refuses (the margin is the headroom, the negation of the excess it was) | m | OK (new in M9-2) |
-| chart_region.rs (`wrap_band`, `cyl_wrap_whole`) | chart_region_cyl_wrap_forward / chart_region_cyl_wrap | the rectangle's azimuth span, its first row edge's, taken the way that edge runs (edge order) and the other way where that is backwards, at `r`, through `Extent::forward` (a span not forward is no band); then that span against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Whole` is a full wrap (the margin is the headroom, the negation of the excess it was) | m | OK |
+| chart_region.rs (`wrap_band`, `cyl_wrap_whole`) | chart_region_cyl_wrap_forward / chart_region_cyl_wrap | the rectangle's azimuth span from its least to its greatest corner (ordered by the exact reads) at `r`, through `Extent::forward` (a span not forward is no band); then that span against one turn through the turn rule (`Period::turn`'s row) at `Exact(r)`; `Whole` is a full wrap (the margin is the headroom, the negation of the excess it was) | m | OK |
 | cell_region.rs (CHART) | cell_region_vertex_gap | the distance from the station to one vertex of the face, less the radius of the ball about the cell's centre station that holds the cell's patch enclosure | m | OK (new in CHART). Only a definite `Positive` clears; `Zero`, in-band and poison keep the cell |
 | cell_region.rs (CHART) | cell_region_segment_gap | the distance from the station to a line edge's closed segment (`geom::Line::foot_within` on the edge's span), less the radius of the ball about the cell's centre station that holds the cell's patch enclosure | m | OK (new in CHART). Only a definite `Positive` clears; `Zero`, in-band and poison keep the cell |
 | cell_region.rs (CHART) | cell_region_conic_gap | a lower bound on the distance from the station to a circular or elliptic edge: its cover's nearest distance (the conic's annulus over the arc's sector), then on an elliptic edge each piece of its arc, the piece's middle point's distance less its reach (`splitting::containment::ArcPieces`), each asked under this name, any clearing, less the radius of the ball about the cell's centre station that holds the cell's patch enclosure | m | OK (new in CHART). Only a definite `Positive` clears; `Zero`, in-band and poison keep the cell |
@@ -1071,7 +1072,7 @@ speculative — each row below states what it measured):
   at 1e-6 (`test_support_volume`'s module docs; its
   `the_slack_is_eps_over_the_operands_boundary` pins the slack).
 - **F4** `bool_ring_run_winding` (one predicate, six readers — the
-  boolean join's ring lane `ring_run_ccw`, the fate cut's ring
+  boolean join's ring lane `ring_run_sign`, the fate cut's ring
   (`boolean/fate.rs`, `chord` and `circular`), the merge's role assigner
   `merged_outline_ring`, tier 3's check 6 planar arm, the splitter's
   `section_loops::loop_sense` and the chord joiner's
@@ -2630,6 +2631,29 @@ Flagged, NOT fixed here (dispositions):
   an escalation on a ring that was placed. **Carried as `k_stats::unlogged("F59", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
   `topo` `pcurves::rings::tests::picking_a_rings_point_leaves_nothing_on_the_log`.
+- **F60** (added by EMBED's crest-leg unit) `OnSurfaceRead::SquareArm`:
+  `geom-brep/src/curve_pair/on_surface.rs` `SurfaceCurve::square`, a
+  `k_stats::choose`: whether a torus's parallel leg stands nearer an
+  equator than a crest, on `|cos v| − |sin v|` at its tube angle `v`. A
+  difference of two ratios, no length, read on its sign alone, so
+  `Margin::sign_of` fits it. What keeps it off the logged doors is that
+  **no outcome is a reading, only which surface an edge is read across**:
+  - Past the tie each side takes a surface square to the torus along the
+    leg, the cone of its normals or the sphere through it. Beside the
+    tie both are, so either answer reads the edge's foot against the leg
+    at the same place, and the crossing is decided on the log by the
+    crossing reading's own rows.
+  - A tie takes the sphere. An enclosure that straddles holds `|sin v|`
+    near `|cos v|`, so far from zero, where the sphere's radius is under
+    twice the parallel's or so.
+  - The second question under the same name, whether the cone's nappes
+    stand apart, is proved on the log and refuses where it is not
+    (`MeetRefusal::NoSquare`): there one candidate alone is sound.
+
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:
+  `topo`
+  `torus_region::crest_leg_rows::at_each_border_between_the_surfaces_no_station_is_lost`,
+  at the tie and either side of it, `f64` and `Interval`.
 
 - **F60** (added by SCALAR's one-meeting unit)
   `geom-brep/src/curve_face/store.rs` `Stored::part_about`, under the
