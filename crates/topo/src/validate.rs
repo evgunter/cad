@@ -3801,6 +3801,13 @@ const HOLE_INSIDE: &str = "Recourse: move the hole so it lies strictly inside th
 const CYCLES_NEST: &str = "Recourse: keep each hole strictly inside the outline and outside \
                            every other hole";
 
+/// The recourse for a spline face's loops that its region's proof does not
+/// tell apart, or does not place. It may stand well inside the outline and
+/// still not be told: the proof measures on the chart, and one whose speed
+/// is uneven reads a gap short.
+const LOOPS_CLEAR: &str = "Recourse: keep each hole well clear of the outline and of every \
+                           other hole, or space the surface's control points more evenly";
+
 /// The recourse for two holes of one face that meet.
 const HOLES_APART: &str = "Recourse: keep the holes apart, or make them one hole";
 
@@ -5978,12 +5985,12 @@ impl ValidationError {
             Self::LoopsNotShownApart { .. } => write!(
                 f,
                 "two loops of the boundary of a face on a spline surface could not be shown \
-                 apart: they cross, touch, or run too close to tell. {CYCLES_NEST}"
+                 apart: they cross, touch, or run too close to tell. {LOOPS_CLEAR}"
             ),
             Self::LoopPlaceUnread { .. } => write!(
                 f,
                 "where a loop of the boundary of a face on a spline surface lies among the \
-                 others could not be decided. {CYCLES_NEST}"
+                 others could not be decided. {LOOPS_CLEAR}"
             ),
             Self::EssentialCyclesUnpaired { .. } => write!(
                 f,
@@ -6479,7 +6486,7 @@ impl ValidationError {
                 cycles_nest_end(&source.margin).standing(rest)
             }
             Self::LoopsNotShownApart { .. } | Self::LoopPlaceUnread { .. } => {
-                geom_brep::recourse::End::lever(CYCLES_NEST).standing(rest)
+                geom_brep::recourse::End::lever(LOOPS_CLEAR).standing(rest)
             }
             Self::PinchCornerEscalated { source, .. } => {
                 pinch_corner_end(&source.margin).standing(rest)
@@ -7357,8 +7364,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   - containment against curved surfaces: check 5's between-vertices
 ///     residual off the plane;
 ///   - off the plane, the faces and cycles the region arm cannot read,
-///     each its doors' own residue: a face with a ring on a spline chart,
-///     one of whose loops winds the chart or has no lift; a face with an
+///     each its doors' own residue: on a spline chart, what
+///     [`crate::one_region`] lists as exempt there; a face with an
 ///     edge of a kind its
 ///     door does not admit (a cylinder's or a cone's other than a line,
 ///     a circle or an ellipse; a sphere's other than a circle, or one

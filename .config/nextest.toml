@@ -35,6 +35,7 @@ failure-output = "immediate-final"
 #    1.3 s  geom-brep props::quad::trimmed::tests::a_ringed_face_measures_its_outer_loop_less_its_rings
 #    1 to 27 s  sweep::all a_body_with_a_ringed_spline_face_is_usable (five rows)
 #   64 s  topo::all a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume
+#    7 s  topo::all a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused
 # A nearly osculating sphere read, carried and certified at rest at its node
 # (this box, opt 1, alone; at ε 1e-12 its refusal takes 80 s), and the same
 # node a millimetre from the wall's side, carried to at two sizes and refused
@@ -2880,6 +2881,7 @@ not (
   (binary_id(topo) & (test(=spline_trim::loops::rows::a_chart_with_a_stalled_side_is_read_on_windows) | test(=spline_trim::loops::rows::a_side_by_side_gap_is_read_in_metres) | test(=spline_trim::loops::rows::loops_that_meet_refuse) | test(=spline_trim::loops::rows::loops_touching_at_a_corner_refuse_on_a_small_stack))) |
   (binary_id(geom-brep) & test(=props::quad::trimmed::tests::a_ringed_face_measures_its_outer_loop_less_its_rings)) |
   (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_face_across_its_walls_seam_with_a_ring_has_its_volume)) |
+  (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_ring_on_a_closed_wall_is_shown_apart_or_refused)) |
   (binary_id(sweep::all) & (test(=a_body_with_a_ringed_spline_face_is_usable::a_pocketed_flat_wall_is_measured_meshed_and_cut_again) | test(=a_body_with_a_ringed_spline_face_is_usable::a_thin_slot_in_a_flat_wall_is_measured) | test(=a_body_with_a_ringed_spline_face_is_usable::a_pocketed_rational_wall_is_measured_and_meshed) | test(=a_body_with_a_ringed_spline_face_is_usable::a_ringed_cap_is_measured_stated_or_fitted) | test(=a_body_with_a_ringed_spline_face_is_usable::rings_that_bound_no_region_have_no_volume))) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::a_part_that_comes_down_over_the_face_is_not_cleared_by_where_it_began)) |
   (binary_id(topo::all) & test(=a_turned_side_leaves_another_record::a_box_answers_as_its_members_or_escalates)) |
