@@ -1625,6 +1625,8 @@ mod sphere_aims_reader_ties;
 mod volume_premises_door_bodies;
 #[path = "volume_premises_over_a_box.rs"]
 mod volume_premises_over_a_box;
+#[path = "walls_that_share_a_side.rs"]
+mod walls_that_share_a_side;
 
 #[path = "fallback_rows_review.rs"]
 mod fallback_rows_review;

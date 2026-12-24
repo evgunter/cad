@@ -432,6 +432,7 @@ fn scan_with(
         a,
         b,
         &crate::boolean::section_table::SectionTable::default(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
