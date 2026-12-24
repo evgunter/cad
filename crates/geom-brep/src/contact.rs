@@ -50,14 +50,12 @@
 //!   points of a tangency: only a crossing is taken from it
 //!   ([`contact_over`]).
 //! - **A row of both faces' spline charts** ([`net_cover`]): the edge, a
-//!   line or a spline, is one side of each chart's domain. `det(C′, D₊,
+//!   line, a spline or a circle, is one side of each chart's domain. `det(C′, D₊,
 //!   D₋)`, each `D` that chart's derivative across its row, is a
 //!   polynomial between the breakpoints of the three, bounded there by its
-//!   Bernstein coefficients.
-//!   An arc rim is read off the walls' own copies of it, which have to be
-//!   one row value for value ([`rim_cover`]): *not yet* compared with the
-//!   edge
-//!   (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
+//!   Bernstein coefficients. Along a circle it is one in the half-angle
+//!   about each stretch's middle, in which an arc rim's place on its row is
+//!   a quotient of two linear functions ([`Bend`]).
 //! - **A spline wall's row against a plane** ([`plane_cover`]): the edge
 //!   is one side of the wall's chart domain, and the plane's normal `n`
 //!   is one vector everywhere, so `(N × n)·C′`, `N = C′ × D`, is the sine
@@ -117,7 +115,7 @@ geom_core::decisions! {
         RowWay,
         /// Where a breakpoint lies on the edge, against an end of it or
         /// another curve's breakpoint; and that the edge runs past the band
-        /// along an arc rim's row or a spline carrier.
+        /// along a spline carrier.
         RowSpan,
         /// Whether a stretch of a knot span at an end of the edge is read,
         /// a choice ([`kept`]).
@@ -3434,9 +3432,9 @@ fn pairings<T: Decide>(
 /// image of the edge's parameter. The sine's sign is the posed charts'
 /// turned back to the faces' own chart normals.
 ///
-/// `None` where an image is no iso line along a domain side of its chart
-/// (an arc rim is [`rim_cover`]'s), or the carrier is neither a line nor a
-/// spline.
+/// `None` where an image is neither an iso line nor an arc rim along a
+/// domain side of its chart, or does not run as the carrier is read
+/// ([`EdgeSpans::takes`]).
 ///
 /// # Errors
 ///

@@ -2,10 +2,12 @@
 id: an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge
 kind: issue
 title: An arc rim of two spline walls is read off the walls' own copies of it, which have to be one row number for number
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
+closed: 2026-12-24
+branch: boxfinish/an-arc-rim-is-read-on-its-edge
 refs: [an-enclosure-carrier-holds-point-weights-and-knots]
 ---
 
@@ -30,3 +32,9 @@ So a run over a box takes another route at such a rim than its witness does, whi
 **What is in the way.** The reader multiplies polynomials in one parameter. A line's or a spline's image runs along the chart at a constant rate, so the edge and the row share theirs. An arc rim's runs by its sub-arc map (`Pcurve::IsoArc`), so the edge's tangent has to be written in the row's own parameter on each sub-arc, or the row in the arc's half-angle. The sample points read an arc rim about the edge already (`EdgeOnRow`).
 
 **Done when** `rim_cover` and `rim_plane_cover` are gone, or read the edge's own curve, and two copies of an arc that differ in the last digit read the class they read when equal.
+
+## Built (2026-12-24)
+
+An arc rim is read about the edge's own circle, by the reader of a line's row and a spline's (`net_cover`, `plane_cover`). On each stretch the circle is a polynomial in the half-angle about the stretch's middle, and the row's place is a quotient of two linear functions of it, so the wall's forms are polynomials there too (`Bend`, `crates/geom-brep/src/contact.rs`). The comparison of two copies is gone, with the functions that made it and `SpanLocate::same_structure`. Two copies on other sub-arcs, in other end weights and in every pose read one class, at `f64` and over a size of ±1e-9 and ±1e-6 (`two_copies_of_an_arc_read_one_class_over_a_box`).
+
+An arc rim with no stored row is read along the image its derivation certifies (`walk_of`, `crates/topo/src/edge_wedge.rs`), so none is left unread for want of one.

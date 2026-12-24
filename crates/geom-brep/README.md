@@ -83,10 +83,7 @@ needs proof. What is certified is that it lies on each surface within ε,
 by its image there, at every parameter of the edge. Whether the two walls
 cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
 that about the edge, and does not compare the walls' own copies of it
-with each other. *Not yet* for an arc rim of two walls: C7 reads it off
-their copies, which have to be one row number for number
-([row](../../work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md)).
-A row that reaches a cone's apex refuses. *Not yet*: a row whose walls
+with each other. A row that reaches a cone's apex refuses. *Not yet*: a row whose walls
 are not decided to do one or the other refuses too
 (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
 
@@ -694,10 +691,6 @@ reader.
   of it has its class from the stations and the turn bound alone, so a
   smooth join there goes unread
   (`work/embedsmooth/a-face-that-stores-no-image-of-the-edge-has-its-smooth-join-unread.md`).
-  *Not yet*: over the whole of an arc rim two walls are
-  read off their own copies of it, which have to be one row number for
-  number
-  (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
   *Not yet*: the turn
   bound, the last of the methods below, carries the sign of the stored
   charts' normals between the stations
@@ -755,8 +748,8 @@ reader.
 - **The method is chosen by the geometry**, and never by the class that
   the stations suggest. The methods are today's means: a trigonometric
   polynomial along a line or conic, a polynomial per knot span along a
-  spline carrier, a B-spline along a row of spline charts (an iso line
-  or an arc rim), and the turn bound for any crease these do not decide
+  spline carrier, a polynomial between breakpoints along a row of spline
+  charts (an iso line, or an arc rim in the half-angle of its circle), and the turn bound for any crease these do not decide
   (`contact`, `ssi::row_crossing`, `edge_wedge`'s `WedgeWalk`). A spline
   carrier is a fit, on its faces within its tolerance and not by
   construction, so along one only a crease is read and never a tangency.
