@@ -151,15 +151,9 @@ impl core::fmt::Display for CoverPoint {
 /// **Where a crease's faces close toward its edge's ends** (C7), where
 /// both ends were read: whether they close at each with the crease's own
 /// sign, or are decided apart up to that end. Closed there, the two faces
-/// are tangent at that vertex, flat or folded, to within ε.
-///
-/// It is decided as a distance between the faces, over the stretch of the
-/// edge at that end that the reader settled: what the lower orders of the
-/// dihedral's sine carry there is within ε, and with them set aside the
-/// sine has the crease's sign over the whole stretch. A reader may not take
-/// the sine's derivative at the vertex from it: a slope that leans the
-/// other way by less than ε over the stretch is conceded, and neither its
-/// size nor the order the faces close at is kept.
+/// are tangent at that vertex, flat or folded, to within ε. Neither the
+/// order they close at nor the sine's derivative at the vertex is kept, and
+/// neither may be read off it.
 ///
 /// Both ends are read of every crease between two analytic faces along a
 /// line, a conic or a spline carrier, whose cover runs from the span's
@@ -1378,7 +1372,9 @@ fn classify<T: Decide>(
 /// its value at the piece's far end, unscaled. Where order two answers a
 /// sign, that value is decided off zero with it, so order one is decided
 /// against the other sign, over the piece and at every member of its box.
-/// A member may answer at order one, and then answers the same.
+/// A member may answer at order one, and then answers the same. Nor does
+/// an order one whose own lower order was left undecided: order two
+/// concedes no less, so it does not answer there.
 ///
 /// In Bernstein form the quotient is exact:
 /// `Bᵢⁿ(x) = C(n,i)/C(n−k,i−k)·xᵏ·Bᵢ₋ₖⁿ⁻ᵏ(x)` for `i ≥ k`. `None` where the
@@ -1460,6 +1456,12 @@ fn end_read_factor<T: Decide>(
 /// ruling closes exactly at its apex, so its factor is read one order
 /// down there, and only there. `None` where a factor is neither, or two
 /// read opposite signs.
+///
+/// It is decided as a distance between the faces, over the piece: what the
+/// lower orders of the dihedral's sine carry there is within ε, and with
+/// them set aside the sine has the crease's sign over all of it. A slope at
+/// the vertex that leans the other way by less than ε over the piece is
+/// conceded.
 fn end_read<T: Decide>(
     p: &Piece<T>,
     end: End,
@@ -1728,19 +1730,18 @@ pub(crate) fn decide_cover<T: Decide>(
         // Where an end closes, the ends' readings are the whole record. A
         // crossing beside them may be only the half that a box had to cut,
         // of a piece that its member settled at the end.
-        let closing = read
-            .iter()
-            .any(|(_, got)| matches!(got, PieceRead::Closing(..)));
-        let crossings = read.iter().filter_map(|(p, got)| match *got {
-            PieceRead::Crossing(s) => Some(((p, *got), crossing_margin(p, s, arms, faces))),
-            _ => None,
-        });
-        if let Some((p, got)) = closest(crossings, Closest::Least).filter(|_| !closing) {
-            take(p, got);
-        }
-        for (p, got) in &read {
-            if let PieceRead::Closing(..) = got {
+        let closing = |got: &PieceRead| matches!(got, PieceRead::Closing(..));
+        if read.iter().any(|(_, got)| closing(got)) {
+            for (p, got) in read.iter().filter(|(_, got)| closing(got)) {
                 take(p, *got);
+            }
+        } else {
+            let crossings = read.iter().filter_map(|(p, got)| match *got {
+                PieceRead::Crossing(s) => Some(((p, *got), crossing_margin(p, s, arms, faces))),
+                _ => None,
+            });
+            if let Some((p, got)) = closest(crossings, Closest::Least) {
+                take(p, got);
             }
         }
         let first_jump = (1..read.len()).find(|&k| !read[k - 1].1.same(read[k].1));
@@ -4114,6 +4115,152 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A box and its member that both cross record alike, and close at the
+    /// same ends**, over drawn covers of one or two pieces whose norms vary,
+    /// a lone piece over a cone's ruling or over none. Each sine is of one
+    /// sign but for a rare coefficient, an end of the edge zero or about the
+    /// band, and the member lies anywhere in the box. Red, at most seeds,
+    /// where a crossing is recorded beside a closing end.
+    #[test]
+    fn a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms() {
+        struct Drawn {
+            pieces: Vec<Vec<(f64, f64)>>,
+            apex: Option<End>,
+            norm: [f64; 2],
+            arm: f64,
+            reach: f64,
+        }
+        struct Reach<T: geom_core::Real>(Lever<T>);
+        impl<T: geom_core::Real> crate::ReadAbove<T> for Reach<T> {
+            fn above(&self) -> Option<Lever<T>> {
+                Some(self.0)
+            }
+        }
+        // The crossing and what was recorded of it; `None` where the cover
+        // reads no one crossing or leaves a decision open.
+        type Said = (Crossed, Vec<(geom_core::Predicate, Sign)>);
+        fn read<T: Decide>(d: &Drawn, mut at: impl FnMut((f64, f64)) -> T) -> Option<Said> {
+            let lever = |x: f64| geom_core::test_support::fixture_lever(c::<T>(x));
+            let above = Reach(lever(d.reach));
+            let arms = ContactArms {
+                crossing: LazyArm::known(lever(d.arm)),
+                touching: crate::ReachBounds::lazy(lever(d.arm), &above),
+            };
+            let mut cover = Vec::new();
+            for (k, form) in (0_u32..).zip(&d.pieces) {
+                let mut piece = Piece::first(
+                    k,
+                    ParamMap::Affine(T::one(), c(f64::from(k))),
+                    Bern(form.iter().map(|&x| at(x)).collect()),
+                    (
+                        vec![Bern::line(c(d.norm[0]), c(d.norm[1]))],
+                        vec![Bern::constant(T::one())],
+                    ),
+                    Regular::ByConstruction,
+                );
+                piece.rulings.extend(d.apex.map(|end| {
+                    let (a, b) = match end {
+                        End::Start => (T::zero(), T::one()),
+                        End::Finish => (T::one(), T::zero()),
+                    };
+                    Ruling {
+                        scale: Bern::line(a, b),
+                        arm: lever(d.arm),
+                        apex: Some(end),
+                    }
+                }));
+                cover.push(piece);
+            }
+            let planes = [floor::<T>(), floor::<T>()];
+            let carrier = line::<T>([0.0; 3], [1.0, 0.0, 0.0]);
+            let faces = AlongFaces {
+                faces: [&planes[0], &planes[1]],
+                carrier: &carrier,
+                span: (T::zero(), c(d.pieces.len() as f64)),
+            };
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = decide_cover(cover, arms, Some(faces), band());
+            let log = bracket.finish();
+            match got {
+                Ok(Contact::Crossing(crossed)) if log.escalations.is_empty() => Some((
+                    crossed,
+                    log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
+                )),
+                _ => None,
+            }
+        }
+        let mut rng = test_utils::fuzz::start("contact-box-and-member");
+        let (zero, escalate) = (band().zero(), band().escalate());
+        // Pairs that both cross, of a closing end and of a ruling.
+        let (mut closing, mut ruled) = (0, 0);
+        for _ in 0..test_utils::fuzz::scaled(500) {
+            let apex = [None, Some(End::Start), Some(End::Finish)][rng.below(3)];
+            let count = if apex.is_some() { 1 } else { 1 + rng.below(2) };
+            let near = [rng.below(3) > 0, rng.below(3) == 0];
+            let flip = [1.0, -1.0][rng.below(2)];
+            let mut pieces = Vec::new();
+            for k in 0..count {
+                let n = 1 + rng.below(6);
+                let mut b: Vec<f64> = (0..=n)
+                    .map(|_| {
+                        let lean = if rng.below(20) == 0 { -0.3 } else { 1.0 };
+                        let size = if rng.below(5) == 0 {
+                            10.0 * escalate
+                        } else {
+                            1.0
+                        };
+                        lean * size * rng.range(0.2, 1.2)
+                    })
+                    .collect();
+                let ends = [near[0] && k == 0, near[1] && k + 1 == count];
+                for (end, i, j) in [(ends[0], 0, 1), (ends[1], n, n - 1)] {
+                    if end {
+                        b[i] = [0.0, zero, 2.0 * escalate][rng.below(3)] * rng.unit();
+                        if n > 1 {
+                            b[j] = [0.0, 1.5 * zero, 4.0 * escalate][rng.below(3)] * rng.unit();
+                        }
+                    }
+                }
+                let boxed = b.iter().map(|&x| {
+                    let u = rng.unit();
+                    let w = [0.0, 0.6 * x.abs() * u, 0.3 * x.abs(), zero * u][rng.below(4)];
+                    (flip * x - w, flip * x + w)
+                });
+                pieces.push(boxed.collect());
+            }
+            let arm = rng.range(0.3, 1.3);
+            let d = Drawn {
+                pieces,
+                apex,
+                norm: [rng.range(0.3, 1.3), rng.range(0.3, 1.3)],
+                arm,
+                reach: arm * rng.range(1.0, 6.0),
+            };
+            let Some(member) = read(&d, |(lo, hi)| [lo, hi, 0.5 * (lo + hi)][rng.below(3)]) else {
+                continue;
+            };
+            let whole = read(&d, |(lo, hi)| Interval::from_bounds(lo, hi));
+            if let Some(whole) = whole {
+                assert_eq!(
+                    whole,
+                    member,
+                    "{:?}, apex {:?}, norm {:?}; {}",
+                    d.pieces,
+                    d.apex,
+                    d.norm,
+                    test_utils::fuzz::replay()
+                );
+                let ends = whole
+                    .0
+                    .closes
+                    .expect("a cover between faces names its ends");
+                closing += usize::from(ends.start || ends.end);
+                ruled += usize::from(d.apex.is_some());
+            }
+        }
+        assert!(closing > 0 && ruled > 0, "{closing} closing, {ruled} ruled");
     }
 
     /// **A crease that closes at its second order logs its answer alone.**

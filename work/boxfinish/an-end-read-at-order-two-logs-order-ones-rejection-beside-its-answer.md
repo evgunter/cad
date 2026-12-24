@@ -5,7 +5,7 @@ title: A crease that closes at its second order logs order one's rejection besid
 status: review
 opened: 2026-12-24
 priority: P2
-cost: E
+cost: M
 branch: boxfinish/an-end-read-keeps-one-orders-record
 pr: 10533
 refs: [two-walls-rows-held-in-enclosures-read-no-one-net]
