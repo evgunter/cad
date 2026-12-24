@@ -13,6 +13,18 @@ use crate::descent::Work;
 use crate::props::bracket::{hi_or_refuse, lo_or_refuse, mid};
 use crate::props::{PropsCheck, PropsError};
 
+geom_core::decisions! {
+    /// What a face's quadrature reads of its enclosures.
+    pub enum QuadRead {
+        /// The face has an area.
+        FaceExtent,
+        /// A trimming image stays short of its closed chart's seam.
+        ///
+        /// How far it runs past the seam, in metres.
+        TrimPastSeam,
+    }
+}
+
 /// Pieces per trim edge at round 0, doubling per round: the composite
 /// rule of the cylinder lane and of the spiric lane.
 pub(in crate::props) const EDGE_INIT_PIECES: usize = 16;
@@ -242,20 +254,24 @@ pub struct FaceCutBounds {
 /// are certification-substrate `f64` lengths decided at the caller's
 /// scalar ([`Margin::bound_of`]) so every lane (f64 / Probe / Interval)
 /// records identically.
-pub(super) fn classify_len_as<T: Decide>(
-    name: &'static str,
+pub(super) fn classify_len_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<f64>,
     band: Band,
     check: PropsCheck,
 ) -> Result<Sign, PropsError> {
-    geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band)
-        .map_err(|cause| PropsError::Escalated { cause, check })
+    geom_core::k_stats::decide(name, Margin::<T>::bound_of(margin), band).map_err(|cause| {
+        PropsError::Escalated {
+            cause: N::erase(cause),
+            check,
+        }
+    })
 }
 
 /// **The face-extent gate**, asked of the enclosure a lane answers an
 /// accepting caller with: the area must be definitely positive, metered
 /// as the face's mean width `area/perimeter` — a length (the
-/// closed-form lanes' `props_face_extent` lever, quadrature-shaped).
+/// closed-form lanes' `FaceRead::Extent` lever, quadrature-shaped).
 ///
 /// **Two readings, under the one name.**
 ///
@@ -288,8 +304,8 @@ pub(in crate::props) fn face_extent<T: Decide>(
     perimeter: f64,
     band: Band,
 ) -> Result<(), PropsError> {
-    let lower = classify_len_as::<T>(
-        "props_quad_face_extent",
+    let lower = classify_len_as::<_, T>(
+        QuadRead::FaceExtent,
         Margin::over_lever(lo_or_refuse(area), perimeter),
         band,
         PropsCheck::Extent,
@@ -311,12 +327,12 @@ pub(in crate::props) fn face_extent<T: Decide>(
         Interval::from_bounds(lo.max(0.0), hi)
     };
     match geom_core::k_stats::decide(
-        "props_quad_face_extent",
+        QuadRead::FaceExtent,
         Margin::over_lever(unsigned, Interval::point(perimeter)),
         band,
     )
     .map_err(|cause| PropsError::Escalated {
-        cause,
+        cause: cause.erased(),
         check: PropsCheck::Extent,
     })? {
         Sign::Positive => Ok(()),
@@ -740,7 +756,7 @@ pub struct CellsRun {
 }
 
 /// **The extent gate of a rectangle face read through its cells**
-/// (`props_quad_face_extent`, [`face_extent`]): the area its reading
+/// (`QuadRead::FaceExtent`, [`face_extent`]): the area its reading
 /// read, metered over its `perimeter` ([`CellsRun`]). A walk asks it
 /// where a resolution is met, as a whole-face caller asks it of the
 /// round it accepts; a sign walk does not.
@@ -867,7 +883,7 @@ pub fn batch_end(units: &[(f64, usize)], spent: usize, left: usize) -> (usize, u
 
 /// **Whether a later round can decide a ring reading this round left
 /// undecided.** The predicates the ringed lanes' `rings` reach are
-/// `props_chart_area_side` (the face's whole) and `props_ring_winding`
+/// `FaceRead::AreaSide` (the face's whole) and `FaceRead::RingWinding`
 /// (each ring), both the mean width `2·A/P` of a loop through
 /// `curved::require_holes_wound_against` at the interval scalar: `A` is
 /// this round's sound enclosure of the loop's signed chart area,

@@ -672,7 +672,10 @@ fn a_shared_row_between_tangent_walls_holding_one_net_certifies_as_a_touch() {
             .map(|v| v.sign)
             .collect::<Vec<_>>()
     };
-    let (touch, crossing) = (decided("contact_touch"), decided("contact_crossing"));
+    let (touch, crossing) = (
+        decided(geom_brep::ContactRead::Touch.key()),
+        decided(geom_brep::ContactRead::Crossing.key()),
+    );
     assert!(
         !touch.is_empty() && touch.iter().all(|&sign| sign == geom_core::Sign::Zero),
         "every piece touches: {touch:?}"
