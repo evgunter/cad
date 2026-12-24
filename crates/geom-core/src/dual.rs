@@ -1078,6 +1078,20 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// `(meet_readings(a, b), a')`: the value channel is `T`'s meet, so it
+    /// is the plain-`T` run's (DUAL-DESIGN DL1), and the tangent is
+    /// `first`'s alone. The two readings are of one real, so `first`'s
+    /// tangent encloses that real's derivative by itself, whatever
+    /// `second`'s is; the two may part in their last bits and are not met.
+    /// `second` is built only where `T` meets, inside `T`'s own door, so
+    /// over a [`Sym`](crate::Sym) that door asserts that it mints no name.
+    fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
+        Self {
+            value: T::meet_readings(first.value, || second().value),
+            deriv: first.deriv,
+        }
+    }
+
     /// `(select_le_zero(d, a, b), select_le_zero_kink(d) applied to (a', b'))` —
     /// the value channel is `T::select_le_zero` verbatim, poison rule
     /// included, and the tangent is the read arm's via
@@ -3580,6 +3594,53 @@ mod tests {
             .any(|d| crate::test_support::RawEnds::lo(d.deriv).abs() > 1e-3);
         assert!(tangent_lives, "the frame's tangent is not zero");
     }
+
+    /// **A dual over an enclosure meets two readings through its base
+    /// (DL1)**: `x³ − x` over a box, `x` with a live tangent, read as
+    /// `(x − 1)·x·(x + 1)` and as `x³ − x`. The value is `Interval`'s meet
+    /// bit for bit, narrower than either reading; the tangent is the first
+    /// reading's bit for bit, which is not the second's, whichever is first,
+    /// and holds the tangent `Dual64` reads at points of the box. At
+    /// `Dual64` the first reading answers alone and the second is never
+    /// built. Red where the dual keeps the first reading's value, or
+    /// answers another tangent.
+    #[test]
+    fn a_dual_over_an_enclosure_meets_two_readings_through_its_base() {
+        use crate::test_support::RawEnds;
+        fn factored<T: Real>(x: T) -> T {
+            (x - T::one()) * x * (x + T::one())
+        }
+        fn expanded<T: Real>(x: T) -> T {
+            x.powi(3) - x
+        }
+        let bits = |x: Interval| (RawEnds::lo(x).to_bits(), RawEnds::hi(x).to_bits());
+        let width = |x: Interval| RawEnds::hi(x) - RawEnds::lo(x);
+        let (lo, hi) = (0.45, 0.65);
+        let boxed = Interval::from_bounds(lo, hi);
+        let x = Dual::new(boxed, Interval::from_f64(0.7));
+        let (f, e) = (factored(x), expanded(x));
+        assert_ne!(bits(f.deriv), bits(e.deriv), "the two tangents part");
+        let base = Interval::meet_readings(factored(boxed), || expanded(boxed));
+        assert!(width(base) < width(f.value).min(width(e.value)));
+        for (first, second) in [(f, e), (e, f)] {
+            let met = Real::meet_readings(first, || second);
+            assert_eq!(bits(met.value), bits(base), "the value is the base's");
+            assert_eq!(bits(met.deriv), bits(first.deriv), "the tangent is first's");
+            for k in 0..=8 {
+                let at = Dual::new(lo + (hi - lo) * f64::from(k) / 8.0, 0.7);
+                let point = Real::meet_readings(factored(at), || panic!("a point meets nothing"));
+                assert_eq!(point.value.to_bits(), factored(at.value).to_bits());
+                assert!(
+                    RawEnds::lo(met.deriv) <= point.deriv && point.deriv <= RawEnds::hi(met.deriv),
+                    "at {}: {} outside {:?}",
+                    at.value,
+                    point.deriv,
+                    met.deriv
+                );
+            }
+        }
+    }
+
     /// One box squared at `Dual<Interval>` against `Interval`'s door, the
     /// tangent `[0.7, 0.1, −0.2]` on `w` and `[−0.3, 0.5, 0.4]` on `u`:
     /// the entries whose value is not the door's bit for bit or whose

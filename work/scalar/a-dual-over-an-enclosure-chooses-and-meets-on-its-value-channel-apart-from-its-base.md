@@ -54,3 +54,18 @@ It found no reader that compares the dual's value against the `Interval` build, 
 Once 9047 lands, re-point this half to `anchor_place`. The question becomes whether DL1 governs that door. The seam note is on PR 9047's thread.
 
 The `meet_readings` half is untouched by 9047. `real.rs` states the dual's `first` as a written choice ("`Dual<T>`: the default, `first` alone").
+
+## 2026-12-24: the `meet_readings` half is done
+
+`Dual::meet_readings` answers `T`'s meet on the value channel and `first`'s
+tangent. The two readings are of one real, so `first`'s tangent encloses that
+real's derivative whatever `second`'s is. Row: `geom-core`
+`a_dual_over_an_enclosure_meets_two_readings_through_its_base`.
+
+The adjudication above found no reader that compares the dual's value with the
+`Interval` build. There is one: `topo`'s
+`at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build`, which went red
+on the at-rest gate's branch once a plane's normal was a meet there.
+
+**What stays open** is the `chosen_point` half, whose door is
+`topo::AtRestPolicy::anchor_place` now.
