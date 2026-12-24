@@ -150,7 +150,7 @@ fn lying<T: Decide + AtRestPolicy>(p: T) -> Vec<T> {
     let (mut b, face) = wall(1.0, (0.0, 1.0), (0.0, 1.0), &Affine3::identity());
     let edge = edge_near(&a, [0.4_f64.cos(), 0.4_f64.sin(), 0.0]);
     let ends = super::edge_ends(&a, edge).unwrap();
-    let ends = [ends.0, ends.1].map(|(w, at)| (w, at, None));
+    let ends = super::ends_of_a_lying_curve([ends.0, ends.1]);
     let arc = super::ArcOnCarrier {
         x: &a,
         x_is: Operand::A,
