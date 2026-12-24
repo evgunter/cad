@@ -983,6 +983,16 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         ),
         "the self-loop's sign is undecided where it crosses the crease: {sign:?}"
     );
+    // Off its plane, the circle is seen from it edge-on, as a line run out
+    // and back, so which way it turns there is not read either.
+    let turn = errors.pop();
+    assert!(
+        matches!(
+            turn,
+            Some(ValidationError::LoopTurnUndecided { face, .. }) if face == circ.face
+        ),
+        "the circle does not turn on a plane it stands across: {turn:?}"
+    );
     assert_eq!(
         Err::<(), _>(errors),
         Err(vec![

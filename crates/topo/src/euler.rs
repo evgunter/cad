@@ -6494,6 +6494,33 @@ mod tests {
         found.remove(
             at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
         );
+        // The plane face's loop turns no way that a reading can tell, in
+        // either body, and each is refused for its own reason. The pillow's
+        // is its two edges, which lie along one segment. The split's holds
+        // the circle as well, which that plane sees edge-on, so no two of
+        // its edges are the whole of why: there is no room beside it.
+        let turn_unread = |findings: &mut Vec<crate::ValidationError>| {
+            let unread = |e: &crate::ValidationError| {
+                matches!(e, crate::ValidationError::LoopTurnUndecided { .. })
+            };
+            let at = findings
+                .iter()
+                .position(unread)
+                .expect("the turn is not read");
+            match findings.remove(at) {
+                crate::ValidationError::LoopTurnUndecided { face, unread, .. } => {
+                    assert_eq!(face, plane_face);
+                    unread.why
+                }
+                _ => unreachable!("the finding at its own place"),
+            }
+        };
+        let pillows = turn_unread(&mut expected);
+        assert!(
+            matches!(pillows, crate::LoopTurnWhy::Together(_)),
+            "{pillows:?}"
+        );
+        assert_eq!(turn_unread(&mut found), crate::LoopTurnWhy::Thin);
         assert_eq!(found, expected);
     }
 
