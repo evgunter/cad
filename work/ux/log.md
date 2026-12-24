@@ -4725,3 +4725,13 @@ review, and my own read of the fixes and of the one conflict with PR 10160).
   the rest of the class.
 - Next: `ux/checks-off-the-window` (the checks leave the window's thread). The
   two other P1 rows that this PR opens want a design first.
+
+**2026-12-24 08:21Z. What the window shows while something is still being worked out**
+(PR 10449; Ev said yes to both halves).
+
+- Each thing appears as soon as what it reads is worked out, and a body that is
+  being worked out again keeps its last finished picture, faded and named. GQ2 and
+  GQ6 say it. The kernel's half is on `ux/as-it-settles`, and the window's follows
+  it.
+- The chain downstream of an older finished result is left out of the first
+  version (`a-copy-trails-its-body-by-an-edit-during-a-drag`).
