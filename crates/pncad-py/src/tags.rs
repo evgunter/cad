@@ -862,6 +862,7 @@ pub fn unproven_tag(reason: &Unproven) -> &'static str {
     match reason {
         Unproven::Unfinished { .. } => "unfinished",
         Unproven::Stalled { .. } => "stalled",
+        Unproven::Depth { .. } => "budget",
         Unproven::Floor(reason) => refusal_reason_tag(reason),
     }
 }
@@ -1638,6 +1639,7 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::RadiusHeadroom { .. } => "radius_headroom",
         BlendError::FaceClearanceUncertified { .. } => "face_clearance_uncertified",
         BlendError::FaceClearance { .. } => "face_clearance",
+        BlendError::ReachSpent { .. } => "reach_spent",
         BlendError::KnifeEdge { .. } => "knife_edge",
         BlendError::BallDoesNotFit { .. } => "ball_does_not_fit",
         BlendError::SpineIrregular { .. } => "spine_irregular",

@@ -1645,6 +1645,21 @@ mod tests {
         }
     }
 
+    /// **A join or rim whose wedge walk spent its cap is told as the
+    /// kernel's limit**, with no lever on the geometry. Mutant: the spent
+    /// arm taken out of `sliver_text`.
+    #[test]
+    fn a_sliver_whose_walk_spent_its_cap_is_the_kernels_limit() {
+        let text = RevolveError::SliverRim {
+            loop_index: 0,
+            segment_index: 1,
+            escalation: crate::swept::must_carry_fixtures::spent_span(),
+        }
+        .render(geom_brep::recourse::Reading::Build);
+        assert!(text.ends_with(geom_core::KERNEL_LIMIT_RECOURSE), "{text}");
+        assert!(!text.contains(geom_core::COINCIDENCE_RECOURSE), "{text}");
+    }
+
     /// S6 (two-tolerance, D4 ¶1 addendum): the three revolve pairs —
     /// axis length, angle, and vertex radius — each describe one user
     /// situation across their definite and in-band arms; every arm
