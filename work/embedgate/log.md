@@ -1981,3 +1981,5 @@ Correction: PR 10444 adds the tracker row only, for the UX program; the test its
 2026-12-24 09:31Z **Sliver PR in about two hours** (the torus cap at 5e-7: 65,533 splits to none; 70 of 70 cuts); one pose refuses turned at 1e-12, being traced; a shared edge must be one edge of the body. **PR 10264:** fast sets pass at three ε; it frees `a_cone_cut_a_millionth_past_a_graze…` (from SINGLE), being confirmed; then main in, then its review.
 
 2026-12-24 09:32Z **TORUS-MERIDIAN's six are fixed by PR 10208**, in main already; they come with merge 5. The lane's part C is a cost alone (one more graph on a thin tube): measured on main first, built (H) only if a valid body still spends over half its budget or a test over five minutes, else a P3 row.
+
+2026-12-24 09:32Z **SECOND-ORDER-EDGE (2 tests) is a right refusal:** a nested kiss with a material crescent, which the Boolean builds with two seams and a record where two cusp edges are owed (TANG's row `a-nested-internal-kiss-subtracts-as-two-pi-seams-…`). Re-pins, by 10264's lane after that PR, every cell printed first; S, into the gate.
