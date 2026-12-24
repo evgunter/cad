@@ -73,7 +73,8 @@ pub(super) fn whole(
 ) -> Result<PairSection<f64>, SectionError> {
     let partner = pose.partner().clone();
     let reading = ImplicitSection::of(&partner, pose.net(), pose.domain(), band)
-        .map_err(super::super::whole_reading_refused)?;
+        .map_err(super::super::whole_reading_refused)?
+        .on_grid(pose.grid());
     let form = reading.form().clone();
     let out = super::Whole::read(reading, |r| {
         r.all().map_err(super::super::whole_reading_refused)
@@ -119,7 +120,8 @@ pub(super) fn section(
     let domain = pose.domain();
     let partner = pose.partner().clone();
     let reading = ImplicitSection::of(&partner, pose.net(), domain, band)
-        .map_err(super::super::whole_reading_refused)?;
+        .map_err(super::super::whole_reading_refused)?
+        .on_grid(pose.grid());
     let reach = {
         let pass = reading
             .pass()
@@ -153,7 +155,7 @@ pub(super) fn section(
             listed(pose, partner, out, None, band)
         }
         Sweep::Enclosing { decided } => {
-            let (out, listing) = super::read_listing(reading, &decided)?;
+            let (out, listing) = super::read_listing(reading, pose.grid(), &decided)?;
             let partner = Bracketed {
                 surface: &partner,
                 form: &form,
@@ -161,7 +163,7 @@ pub(super) fn section(
             listed(pose, partner, out, Some(&listing.of(&decided)), band)
         }
         Sweep::LoopFree(decided) if super::crosses(&decided, reach) => {
-            let (out, listing) = super::read_listing(reading, &decided)?;
+            let (out, listing) = super::read_listing(reading, pose.grid(), &decided)?;
             let partner = Bracketed {
                 surface: &partner,
                 form: &form,
@@ -172,7 +174,7 @@ pub(super) fn section(
             if decided.is_empty() && !reach.any() {
                 super::sides::past_the_band(reading.boxes(), &form, band)?;
             }
-            let witnesses = super::witnesses(reading.boxes(), &decided);
+            let witnesses = super::witnesses(reading.boxes(), pose.grid(), &decided);
             drop(reading);
             Ok(super::loop_free(pose, reach, &decided, &witnesses))
         }

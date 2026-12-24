@@ -482,7 +482,7 @@ A file may be under more than one decision.
 | G1 layer 3: values and operations | `src/camera.rs`, `src/g1.rs` (the preview and commit rules that both drags obey), `src/session.rs` (`DocSession::perform`) and `session::{select, refuse, op, author, delete, range, product}`, `src/history.rs` (undo as a tree), `src/input.rs`, `src/tools.rs` and one module for each tool |
 | G3: hiding and free moves | `src/display.rs`, `src/layout.rs` (the saved positions) |
 | G3: mates | `src/placement.rs`, `src/one_mate.rs`, `src/offer.rs` (an editor's draft over the document) |
-| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/group.rs` (which bodies are mated together) |
+| The graph, the panels, files, the workers, the scene | `src/graph.rs`, `src/graph_layout.rs`, `src/nodes.rs`, `src/props.rs`, `src/docio.rs`, `src/evalseam.rs` (every worker) with `src/generation.rs`, `src/scene.rs`, `src/world.rs` (which bodies are drawn), `src/lists.rs` (what an entry of a list of bodies shows, and how a list is rewritten), `src/group.rs` (which bodies are mated together) |
 | Where a body stands, in words | `src/spaces.rs`, `src/pane/captions.rs` |
 | Failures and what is said (G4, GQ2) | `src/frame.rs`, `src/recourse.rs`, `src/marks.rs`, `src/pane/status.rs` |
 | Colour and preferences (G5) | `src/theme.rs`, `src/prefs.rs` |
@@ -1562,10 +1562,27 @@ when it goes, nothing is said, unless a person has moved the part since.
 
 - **A feature takes the place of exactly the bodies it reads, in the
   lists that show them.** A list is a `⊔` or the product. An entry whose
-  bodies were all read gives way to the result, and a family of which one
-  member was read stays, less that member, beside the result. *Not yet*
+  bodies were all read gives way to the result, however it spells them,
+  and a family of which one member was read stays, less that member,
+  beside the result. Every other entry stays as it was written. *Not yet*
   for one member of a family that a list shows whole
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`):
+  the list stays as it is, and no member that was not read is dropped.
+  - **The result takes the place of the first operand that the product
+    shows**, the body cut counted first; where the product shows none, of
+    the first operand that any list shows. The other operands' entries go,
+    since their material is in the result or is only the tool. So the
+    result is in the product once, and no press takes material out of the
+    product without showing the result there. The product shows what its
+    value holds, through a feature of a list as well.
+  - **A list that is itself an operand gives up the others that it shows**,
+    and only where nothing else reads it. Where something does, the press
+    is refused and names the reader, which would lose the body too.
+  - **An operation on each member** puts each result in its own member's
+    place. A list that shows none of the members it leaves alone, the
+    tool's entry included. A mirror's images are bodies beside the
+    family's, and take no place. *Not yet* for a split, whose halves are
+    not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.
@@ -1599,6 +1616,9 @@ adding a feature and deleting it leaves the document as it was. The
 button says what goes and which names it strands.
 
 ### The product
+
+**A press that adds or removes one body leaves the rest of the list as it
+was written** (`src/lists.rs`).
 
 **A body reaches the product through one door**, **Add to the product**,
 and nothing joins unasked, a document's first body included. A copy in
