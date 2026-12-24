@@ -44,7 +44,9 @@ crates/geom 200
 # face door's spline arm).
 # geom-brep 220 -> 219: patch_bound's composite nets take their row count
 # from the net held and not from the knots (SCALAR).
-crates/geom-brep 219
+# geom-brep 219 -> 218: the exact rule's node reads through the one located
+# collapse, which borrows its knots, and not through a reader of its own.
+crates/geom-brep 218
 crates/geom-core 18
 crates/mesh 27
 crates/step-export 9
