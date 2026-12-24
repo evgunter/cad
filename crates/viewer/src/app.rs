@@ -1074,9 +1074,7 @@ impl core::error::Error for StartupError {}
 fn evaluator() -> Result<Box<dyn crate::evalseam::EvalService>, StartupError> {
     #[cfg(not(target_family = "wasm"))]
     {
-        Ok(Box::new(
-            ThreadEvaluator::spawn().map_err(StartupError::Worker)?,
-        ))
+        Ok(Box::new(ThreadEvaluator::new()))
     }
     #[cfg(target_family = "wasm")]
     {

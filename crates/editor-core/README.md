@@ -216,6 +216,40 @@ as soon as they have settled. Asked for a node past them, it refuses with
 a standing of its own (`NodeStanding::NotAsked`), so a door that asked
 for too little is told so and never reads a node as missing or failed.
 
+## Results that outlive a run
+
+**An operation belongs to what it reads, and not to the run that began
+it.** That is the principle. A caller that evaluates one document again
+and again holds a `KeptResults` for it, and each run (`evaluate_kept`) is
+served from it and adds to it (`src/eval/resident.rs`, over the slots of
+`src/eval/kept.rs`).
+
+- **Nothing is worked out twice under equal keys**, at once or in turn. A
+  step whose result another run is working out waits for it, and gives its
+  seat back meanwhile, so what does not read it goes on.
+- **An equal key is an equal result, with its record.** What an operation
+  reads and no key says is held beside the result, and asked before it is
+  served; `src/eval/resident.rs` lists it.
+- **At most two versions of one node run at once.** The newest starts
+  beside at most one that it replaced, and otherwise waits for one of them
+  to end; those asked for between are never started. An operation cannot
+  be stopped part-way, so ten edits to what a slow one reads start it
+  three times at most.
+- **A run that is given up finishes what it has running and places it**
+  (`Place`, `InstantiatePart`), so that a window has a body to draw, and
+  begins nothing else. What it finished is kept.
+- **What is kept has a bound**, counted in the faces, edges and vertices of
+  the bodies held (`MOST`). Two states are outside it: what the newest run
+  used, and what the last run of a committed state before it used, so an
+  undo to the state before is served whole. Past the bound the results of
+  previews go first, then those of committed states, the oldest first.
+  Results are dropped when a run ends and never during one.
+- **A run over kept results has threads of its own** for every seat, the
+  first included, since a slow step of the run it replaced may still be
+  going.
+- A run in a symbolic session or under a shape report takes and leaves
+  nothing.
+
 ## Whose a name is
 
 An instance's copy carries its part's names as the part spells them, in

@@ -21,7 +21,7 @@ use crate::common;
 use std::sync::Arc;
 
 use editor_core::test_support::evaluate;
-use pncad::document::{CancelToken, EvalOptions, Halted, ProfileProgram, SlotId};
+use pncad::document::{CancelToken, EvalOptions, Halted, KeptResults, RunOf, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{
     EvalRequest, EvalSeen, EvalService, FitDone, FitRequest, FitService, FitSubject, IndexDone,
@@ -343,7 +343,7 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
         doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
-        seed: None,
+        kept: unkept(),
     });
     assert!(seam.busy());
     seam.cancel();
@@ -366,7 +366,7 @@ fn cancel_reaches_the_shipped_token_and_the_prefix_is_typed_canceled() {
         doc: Arc::new(doc),
         tol,
         resolver: None,
-        seed: None,
+        kept: unkept(),
     });
     let done = seam.poll().expect("the next run answers");
     assert!(done.ran.is_ok());
@@ -382,7 +382,7 @@ fn an_edit_during_an_evaluation_cancels_and_restarts_rather_than_queueing() {
         doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
-        seed: None,
+        kept: unkept(),
     });
     let second = Generation::FIRST.next();
     seam.submit(EvalRequest {
@@ -390,7 +390,7 @@ fn an_edit_during_an_evaluation_cancels_and_restarts_rather_than_queueing() {
         doc: Arc::new(doc),
         tol,
         resolver: None,
-        seed: None,
+        kept: unkept(),
     });
     let done = seam.poll().expect("a result");
     assert_eq!(
@@ -407,13 +407,14 @@ fn an_edit_during_an_evaluation_cancels_and_restarts_rather_than_queueing() {
 fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
     let tol = Tol::witness();
     let (doc, _profile, extrude) = common::parametric_plate(tol);
+    let kept = KeptResults::default();
     let mut seam = InlineEvaluator::new();
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
         doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
-        seed: None,
+        kept: (kept.clone(), RunOf::Committed),
     });
     let first = seam
         .poll()
@@ -441,7 +442,7 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
         doc: Arc::new(edited),
         tol,
         resolver: None,
-        seed: None,
+        kept: (kept.clone(), RunOf::Committed),
     });
     let second = seam
         .poll()
@@ -462,8 +463,7 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
 /// run of the document runs out of its member budget at a row of copies
 /// after it has built the plate, as an edit's cancel stops one between
 /// two nodes; the edit that follows makes the row three long. Red if
-/// the seam primes from a completed run alone: the plate is then built
-/// again.
+/// a completed run alone keeps its results: the plate is then built again.
 #[test]
 fn a_stopped_runs_nodes_prime_the_next() {
     let tol = Tol::witness();
@@ -478,6 +478,7 @@ fn a_stopped_runs_nodes_prime_the_next() {
         )
         .0
     };
+    let kept = KeptResults::default();
     let mut seam = InlineEvaluator::new();
     let mut run = |generation, doc| {
         seam.submit(EvalRequest {
@@ -485,7 +486,7 @@ fn a_stopped_runs_nodes_prime_the_next() {
             doc: Arc::new(doc),
             tol,
             resolver: None,
-            seed: None,
+            kept: (kept.clone(), RunOf::Committed),
         });
         seam.poll().expect("a result").ran
     };
@@ -597,7 +598,7 @@ fn two_parts(tol: Tol) -> TwoParts {
 fn a_run_is_seen_while_it_goes_on_and_not_after_its_last_word() {
     let tol = Tol::witness();
     // Dropped after `parts`, which lets go of a run still held.
-    let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("the worker starts");
+    let mut seam = viewer::evalseam::ThreadEvaluator::new();
     let parts = two_parts(tol);
     let doc = Arc::new(parts.host);
     seam.submit(EvalRequest {
@@ -605,7 +606,7 @@ fn a_run_is_seen_while_it_goes_on_and_not_after_its_last_word() {
         doc: Arc::clone(&doc),
         tol,
         resolver: Some(parts.store),
-        seed: None,
+        kept: unkept(),
     });
     parts
         .at_the_second
@@ -631,9 +632,9 @@ fn a_run_is_seen_while_it_goes_on_and_not_after_its_last_word() {
 }
 
 /// **An edit that cancels a run part-way loses none of what it had
-/// built**: the run is cancelled, as a person's edit cancels it, while it
-/// reads the second of two parts, and the edit's own run does not build
-/// the first one again. Red if a cancelled run primes nothing.
+/// built**: the run is given up, as a person's edit gives it up, while it
+/// reads the second of two parts, and the edit's own run begins beside it
+/// and does not build the first one again. Red if a run given up keeps nothing.
 #[cfg(not(target_family = "wasm"))]
 #[test]
 fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
@@ -649,20 +650,31 @@ fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
         ..
     } = two_parts(tol);
     let (edited, _) = common::inserted(&host, common::square(0.03), tol);
+    let kept = KeptResults::default();
     let request = |generation, doc: &ProfileDoc| EvalRequest {
         generation,
         doc: Arc::new(doc.clone()),
         tol,
         resolver: Some(store.clone()),
-        seed: None,
+        kept: (kept.clone(), RunOf::Committed),
     };
-    let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("the worker starts");
+    let mut seam = viewer::evalseam::ThreadEvaluator::new();
     seam.submit(request(Generation::FIRST, &host));
     at_the_second
         .recv()
         .expect("the run comes to build the second part");
     let next = Generation::FIRST.next();
     seam.submit(request(next, &edited));
+    // The edit's run goes on beside the one it gave up, which is held yet.
+    let seen = std::iter::repeat_with(|| {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        seam.poll()
+    })
+    .take(10_000)
+    .flatten()
+    .next()
+    .expect("the edit's run is seen while the one before it is held");
+    assert_eq!(seen.generation, next);
     let first_read = store.read[0].load(Ordering::SeqCst);
     let_go.send(()).expect("the run waits");
 
@@ -694,7 +706,7 @@ fn the_seams_result_agrees_with_a_direct_evaluation() {
         doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
-        seed: None,
+        kept: unkept(),
     });
     let through_seam = seam.poll().expect("a result");
     let direct = evaluate::<f64>(
@@ -721,13 +733,13 @@ fn the_threaded_seam_answers_the_same_generations() {
     // arrives rather than asserting when it does.
     let tol = Tol::witness();
     let (doc, _profile, _extrude) = common::parametric_plate(tol);
-    let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("the worker starts");
+    let mut seam = viewer::evalseam::ThreadEvaluator::new();
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
         doc: Arc::new(doc),
         tol,
         resolver: None,
-        seed: None,
+        kept: unkept(),
     });
     let mut results = drained(&mut seam, 1);
     assert_eq!(results.len(), 1, "one submit is answered once");
@@ -738,27 +750,22 @@ fn the_threaded_seam_answers_the_same_generations() {
 }
 
 /// The seam never sends anything but values across the boundary — the
-/// **The threaded lane coalesces too** — the property the module doc
-/// states for the seam and not for one implementation of it.
-///
-/// The inline row above proves it for the seam the tests drive; this
-/// proves it for the seam the APPLICATION drives, which is the lane
-/// where "N submits queue N jobs" would actually have cost work. Two
-/// submits, one result, carrying the newer generation: the superseded
-/// request dies inside the seam rather than travelling up to be
-/// discarded by generation.
+/// **Two submits at once: the newer has the last word**, and it is said
+/// once. The older may have said its own first, if it made something before
+/// it was given up. Red if the older is waited for once the newer has ended,
+/// or answers after it.
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn the_threaded_seam_coalesces_two_submits_into_one_result() {
+fn the_newest_of_two_submits_has_the_last_word() {
     let tol = Tol::witness();
     let (doc, _profile, _extrude) = common::parametric_plate(tol);
-    let mut seam = viewer::ThreadEvaluator::spawn().expect("the worker starts");
+    let mut seam = viewer::ThreadEvaluator::new();
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
         doc: Arc::new(doc.clone()),
         tol,
         resolver: None,
-        seed: None,
+        kept: unkept(),
     });
     let second = Generation::FIRST.next();
     seam.submit(EvalRequest {
@@ -766,68 +773,48 @@ fn the_threaded_seam_coalesces_two_submits_into_one_result() {
         doc: Arc::new(doc),
         tol,
         resolver: None,
-        seed: None,
+        kept: unkept(),
     });
 
     let results: Vec<Generation> = drained(&mut seam, 0)
         .into_iter()
         .map(|done| done.generation)
         .collect();
-    assert_eq!(
-        results,
-        vec![second],
-        "two submits must answer once, for the newer request"
+    assert!(
+        results == [second] || results == [Generation::FIRST, second],
+        "{results:?}"
     );
+    assert!(seam.poll().is_none(), "nothing comes after it");
     assert!(!seam.busy(), "and the seam is idle afterwards");
 }
 
-/// **A cancel raised against a threaded seam with a job WAITING** —
-/// the window the per-job token exists for, and the one no row reached
-/// before.
-///
-/// `cancel()` names the newest submitted job's token whether that job
-/// is running or waiting, so the cancelation cannot be lost in the
-/// hand-off between the two. What comes back is a `Canceled` outcome
-/// (or nothing, if the seam had already finished) — never a completed
-/// run for a request the user stopped.
+/// **A cancel reaches the run that goes on**: canceled while it builds the
+/// second of two parts, it answers as stopped and never as whole, and the
+/// seam owes nothing after. Red if the cancel is lost, or if a run that was
+/// stopped leaves the seam busy.
 #[cfg(not(target_family = "wasm"))]
 #[test]
-fn a_cancel_reaches_a_threaded_seams_waiting_job() {
+fn a_cancel_reaches_a_run_on_its_thread() {
     let tol = Tol::witness();
-    let (doc, _profile, _extrude) = common::parametric_plate(tol);
-    let mut seam = viewer::ThreadEvaluator::spawn().expect("the worker starts");
+    // Dropped after `parts`, which lets go of a run still held.
+    let mut seam = viewer::ThreadEvaluator::new();
+    let parts = two_parts(tol);
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc: Arc::new(doc.clone()),
+        doc: Arc::new(parts.host),
         tol,
-        resolver: None,
-        seed: None,
+        resolver: Some(parts.store),
+        kept: unkept(),
     });
-    let second = Generation::FIRST.next();
-    seam.submit(EvalRequest {
-        generation: second,
-        doc: Arc::new(doc),
-        tol,
-        resolver: None,
-        seed: None,
-    });
-    // The second job is waiting behind the first; cancel names it.
+    (parts.at_the_second.recv()).expect("the run comes to build the second part");
     seam.cancel();
-
-    // Zero, not one: a cancel may leave the seam idle with nothing to
-    // hand back, which is one of the two answers this row accepts.
-    let results = drained(&mut seam, 0);
+    parts.let_go.send(()).expect("the run waits");
+    let last = drained(&mut seam, 1)
+        .pop()
+        .expect("it says that it stopped");
+    let run = last.ran.expect_err("it was canceled");
+    assert_eq!(run.halted(), Some(Halted::Canceled));
     assert!(!seam.busy());
-    for done in &results {
-        assert_eq!(
-            done.generation, second,
-            "only the newest request is ever answered"
-        );
-        assert!(
-            done.ran.is_err(),
-            "a canceled job must not answer as a completed run"
-        );
-    }
 }
 
 /// property that makes a Worker-backed sibling possible without
@@ -1097,90 +1084,37 @@ fn a_panic_inside_an_egui_frame_is_not_swallowed() {
     );
 }
 
-/// **A seeded request starts from its seed, not the seam's own run**
-/// (`EvalRequest::seed`): a completed evaluation of the document, made
-/// beside the seam (a takeover's door reads one before it writes its
-/// rebinds), primes the run, so the seam recomputes nothing it already
-/// holds. The same request unseeded, on a fresh seam, recomputes every
-/// node. Goes red if the seam stops reading the seed.
+/// **A run is served what was evaluated of its document beside the seam**
+/// ([`EvalRequest::kept`]): a takeover's door evaluates one before it writes
+/// its rebinds. Red if the seam holds results of its own instead.
 #[test]
-fn a_seeded_request_starts_from_its_seed() {
+fn a_run_is_served_what_was_evaluated_beside_the_seam() {
     let tol = Tol::witness();
     let (doc, _profile, _extrude) = common::parametric_plate(tol);
-    let seeded = seeded_run(&doc, Some(&doc));
-    assert_eq!(seeded.recomputed, 0, "every node read off the seed");
-    let unseeded = seeded_run(&doc, None);
-    assert!(
-        unseeded.recomputed > 0,
-        "a fresh seam computes the document"
-    );
-}
-
-/// **A seed that answers another document, or an earlier state of
-/// this one, costs work and never a wrong answer**: the memo keys on
-/// content and the document's id, so a seed of another document is
-/// dropped by the kernel and one of an earlier state answers only what
-/// did not change. Each run recomputes, and every node's value is the
-/// one a direct evaluation gives. Goes red if a seed is trusted beyond
-/// what it holds.
-#[test]
-fn a_wrong_seed_recomputes_and_answers_as_a_direct_run() {
-    let tol = Tol::witness();
-    let (earlier, _profile, extrude) = common::parametric_plate(tol);
-    let (doc, _) = common::placed_at(&earlier, extrude, [0.1, 0.0, 0.0], tol);
-    let (other, _, _) = common::broken_document(tol);
-    let direct = beside(&doc);
-    for (what, of) in [("another document", &other), ("an earlier state", &earlier)] {
-        let run = seeded_run(&doc, Some(of));
-        assert!(
-            run.recomputed > 0,
-            "{what}: the seed does not answer the new nodes"
-        );
-        for id in &direct.order {
-            assert_eq!(
-                format!("{:?}", run.value(*id)),
-                format!("{:?}", direct.value(*id)),
-                "{what}: {id:?} is evaluated as a direct run evaluates it"
-            );
-        }
-    }
-}
-
-/// A completed evaluation of `doc` beside the seam.
-fn beside(doc: &pncad::document::Doc<ProfileProgram>) -> Arc<pncad::document::Evaluation<f64>> {
-    Arc::new(evaluate::<f64>(
-        doc,
-        None,
+    let kept = KeptResults::default();
+    let beside = pncad::document::Answered::evaluate(
+        Arc::new(doc.clone()),
+        Some(&kept),
         &CancelToken::new(),
         &EvalOptions::default(),
-        Tol::witness(),
-    ))
-}
-
-/// `doc` through a fresh seam, started from a seed made by evaluating
-/// `seed_of` (a seed is made only by evaluating), where one is given.
-fn seeded_run(
-    doc: &pncad::document::Doc<ProfileProgram>,
-    seed_of: Option<&pncad::document::Doc<ProfileProgram>>,
-) -> Arc<pncad::document::Evaluation<f64>> {
+        tol,
+    )
+    .expect("nothing stops the run");
+    assert!(beside.evaluation().recomputed > 0);
     let mut seam = InlineEvaluator::new();
     seam.submit(EvalRequest {
         generation: Generation::FIRST,
-        doc: Arc::new(doc.clone()),
-        tol: Tol::witness(),
+        doc: Arc::new(doc),
+        tol,
         resolver: None,
-        seed: seed_of.map(|of| {
-            let answered = pncad::document::Answered::evaluate(
-                Arc::new(of.clone()),
-                None,
-                &CancelToken::new(),
-                &EvalOptions::default(),
-                Tol::witness(),
-            )
-            .expect("nothing stops the run");
-            viewer::evalseam::Seed::of(answered)
-        }),
+        kept: (kept, RunOf::Committed),
     });
     let done = seam.poll().expect("the run answers");
-    done.ran.expect("nothing stops the run")
+    let run = done.ran.expect("nothing stops the run");
+    assert_eq!(run.recomputed, 0, "every node read off the run beside it");
+}
+
+/// Results that nothing was kept in yet, for a run of its own.
+fn unkept() -> (KeptResults<f64>, RunOf) {
+    (KeptResults::default(), RunOf::Committed)
 }

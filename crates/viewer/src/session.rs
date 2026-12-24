@@ -59,9 +59,9 @@ use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
     DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    Halted, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
-    PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
-    VarId, VarName, apply, parse_formula,
+    Halted, HeldNodes, HeldVersion, KeptResults, Label, LoopProgram, Maintenance, Node, Operand,
+    OperandSlot, PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording,
+    RunOf, SlotId, StepId, VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -601,6 +601,12 @@ pub struct DocSession {
     /// it — one value, so that replacing that document is one
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
+    /// **The results of the document's runs, kept for its next**
+    /// ([`EvalRequest::kept`]): the seam's, and those that a takeover takes
+    /// beside it.
+    kept: KeptResults<f64>,
+    /// The document they are of.
+    kept_of: DocumentId,
     /// What the document is called and where it lives.
     backing: Backing,
     /// Layer-3 display state — hide and free-move — with its one home
@@ -1651,6 +1657,7 @@ impl DocSession {
             // second copy nobody ever looks at.
             requested_doc: Arc::new(Doc::empty_derived("unsubmitted", tol)),
             requested_resolver: None,
+            kept_of: doc.id(),
             history: History::new(doc, tol).unwrap_or_else(|error| {
                 unreachable!("a session opens on a document the validator takes: {error}")
             }),
@@ -1665,6 +1672,7 @@ impl DocSession {
             generation: Generation::FIRST,
             exhausted: None,
             derived: Derived::none(),
+            kept: KeptResults::default(),
             backing: Backing::Untitled,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
@@ -6490,7 +6498,7 @@ impl DocSession {
         let doc = self.committed_doc();
         let (onto, onto_node) = repoint_refusal(doc, source, onto, self.tol)?;
         let resolver = self.run_resolver();
-        let prior = self.memo();
+        let kept = self.kept.clone();
         // A split's halves carry the body's entities as themselves: the
         // takeover looks for a name's successor in them too.
         let intact = split_halves_read(doc, onto_node);
@@ -6503,13 +6511,13 @@ impl DocSession {
                     &crate::evalseam::options(&resolver),
                     &pncad::document::CancelToken::new(),
                 ),
-                prior.as_deref(),
+                Some(&kept),
                 held,
             )?;
             Ok(Made {
                 node: onto_node,
                 moved: taken.moved,
-                seed: taken.evaluation.take().map(crate::evalseam::Seed::of),
+                seed: taken.evaluation.take(),
             })
         }))
     }
@@ -6537,12 +6545,12 @@ impl DocSession {
 
     /// **The takeover of the body `read` names**, not yet asked whether
     /// it strands a pick, reading the result's table under the
-    /// session's runs: their resolver, and the landed run as the memo.
+    /// session's runs: their resolver, and their results.
     fn unchecked_takeover(&self, read: &Operand) -> Takeover {
         let resolver = self.run_resolver();
         Takeover {
             reads: TakeoverReads {
-                prior: self.memo(),
+                kept: Some(self.kept.clone()),
                 resolver,
             },
             ..Takeover::of(self.committed_doc(), read)
@@ -8187,12 +8195,11 @@ impl DocSession {
     /// **A staged run, recorded**: the whole run is one history state,
     /// so one user action is one undo.
     ///
-    /// `seed` is an evaluation the run of the recorded document may
-    /// start from ([`crate::evalseam::EvalRequest::seed`]).
+    /// `seed` is what the action evaluated of the document on the way.
     fn record_run(
         &mut self,
         staged: Recorded<ProfileProgram>,
-        seed: Option<crate::evalseam::Seed>,
+        seed: Option<pncad::document::Answered>,
     ) -> OpOutcome {
         let Recorded {
             doc,
@@ -8235,9 +8242,9 @@ impl DocSession {
         self.forward_from = self.generation;
     }
 
-    /// [`Self::request_eval`], the run starting from `seed` where one is
-    /// given ([`EvalRequest::seed`]).
-    fn request_eval_from(&mut self, seed: Option<crate::evalseam::Seed>) {
+    /// [`Self::request_eval`], where `seed` is what the action that made
+    /// the document evaluated of it.
+    fn request_eval_from(&mut self, seed: Option<pncad::document::Answered>) {
         // **Every route that changes the shown document passes here**,
         // which is why the range run is stopped and its reading dropped
         // here: a commit, a gesture preview, an undo, an open, a new
@@ -8260,6 +8267,11 @@ impl DocSession {
         // ONE clone of the shown document per request, which the session
         // and the request share.
         self.requested_doc = Arc::new(self.doc().clone());
+        // Another document's results serve this one nothing.
+        if self.kept_of != self.requested_doc.id() {
+            self.kept_of = self.requested_doc.id();
+            self.kept = KeptResults::default();
+        }
         // A door's evaluation of this document answers the names that
         // followed its takeover until this run lands
         // ([`Self::name_run`]).
@@ -8267,9 +8279,8 @@ impl DocSession {
             // The door's run answers names of the shown document only
             // where it is a run of that document: a door whose last
             // round wrote rebinds, or a run the action went on past (a
-            // label, a combine's deletes), ran on an earlier one, which
-            // the run of this one only starts from.
-            Some(seed) if **seed.answers() == *self.requested_doc => {
+            // label, a combine's deletes), ran on an earlier one.
+            Some(seed) if **seed.doc() == *self.requested_doc => {
                 self.derived.seeded = Some(SeededRun {
                     generation: self.generation,
                     doc: Arc::clone(&self.requested_doc),
@@ -8308,7 +8319,13 @@ impl DocSession {
             doc: Arc::clone(&self.requested_doc),
             tol: self.tol,
             resolver: self.requested_resolver.clone(),
-            seed,
+            kept: (
+                self.kept.clone(),
+                match self.derived.scratch {
+                    Some(_) => RunOf::Preview,
+                    None => RunOf::Committed,
+                },
+            ),
         });
     }
 }
@@ -8450,7 +8467,7 @@ type Creating = Box<
 struct Made {
     node: RecipeNodeId,
     moved: pncad::document::Moved,
-    seed: Option<crate::evalseam::Seed>,
+    seed: Option<pncad::document::Answered>,
 }
 
 /// **What a creating door's action wrote** ([`taking_over`]): the node
@@ -8853,16 +8870,13 @@ impl Takeover {
                 &crate::evalseam::options(&self.reads.resolver),
                 &pncad::document::CancelToken::new(),
             ),
-            self.reads.prior.as_deref(),
+            self.reads.kept.as_ref(),
             held,
         )?;
         for var in self.dropped {
             drop_seats(run, var)?;
         }
-        // The door's run, which carries the document it ran on and the
-        // resolver it ran under: the seed the run of the recorded document
-        // starts from.
-        let seed = taken.evaluation.take().map(crate::evalseam::Seed::of);
+        let seed = taken.evaluation.take();
         Ok(Made {
             node: made,
             moved: taken.moved,
@@ -8966,16 +8980,15 @@ fn drop_seats(run: &mut Recording<'_, ProfileProgram>, var: VarId) -> Result<(),
 }
 
 /// **What a takeover reads the result's table under**: the session's
-/// evaluation options, and its landed run as the memo
-/// ([`DocSession::takeover`]). The default (no resolver, no memo) is a
+/// evaluation options, over the document's kept results
+/// ([`DocSession::takeover`]). The default (no resolver, no results) is a
 /// [`Takeover`]'s until the session gives it its own.
 #[derive(Default, Clone)]
 struct TakeoverReads {
     /// The resolver the door's evaluation runs under: its options are
-    /// this resolver's ([`crate::evalseam::options`]), and its seed
-    /// carries it ([`crate::evalseam::Seed`]).
+    /// this resolver's ([`crate::evalseam::options`]).
     resolver: Option<Arc<dyn PartResolver>>,
-    prior: Option<Arc<Evaluation<f64>>>,
+    kept: Option<KeptResults<f64>>,
 }
 
 /// **The body `node` defines, as a read**: its first `Body` output (a
