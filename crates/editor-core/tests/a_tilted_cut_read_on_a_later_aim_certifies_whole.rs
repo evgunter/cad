@@ -136,7 +136,7 @@ fn side_reads<R>(run: impl FnOnce() -> R) -> (R, usize, usize) {
     let side: Vec<usize> = watch
         .finish()
         .iter()
-        .filter(|a| a.name == topo::SideAtInfinityRead::Side.key())
+        .filter(|a| a.name == topo::SideAtInfinityRead::Side.erased())
         .map(|a| a.at)
         .collect();
     let later = side.iter().filter(|&&at| at > 0).count();

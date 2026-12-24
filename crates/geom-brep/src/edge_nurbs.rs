@@ -243,7 +243,8 @@ pub enum PlaneNurbsRefusal {
     /// else: the declared carrier may join two arcs of the intersection,
     /// or overrun its arc's end.
     TubeNotOneArc {
-        /// How many rungs were graphs but not proved one arc.
+        /// How many rungs were read whole, as graphs, and not proved one
+        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -849,10 +850,10 @@ impl core::fmt::Display for PlaneNurbsRefusal {
                 "the image stated for an arc rim on its spline wall did not certify: {}",
                 exact_arc_rim_words(*iso)
             ),
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
-                 at the narrowest, {cause}"
+                "the tube was not proved to hold one arc spanning the carrier at any rung; at the \
+                 narrowest, {cause}"
             ),
             Self::ReportedTransversalityPoisoned(cause) => write!(
                 f,
@@ -1594,7 +1595,7 @@ pub fn pick_arc_rim<T: Decide>(
     };
     let pick = |candidates| {
         probe_pick(
-            IsoImageRead::ArcRowDirection.key(),
+            IsoImageRead::ArcRowDirection,
             carrier,
             (t0, span),
             wall,
@@ -1641,7 +1642,7 @@ pub fn pick_arc_rim<T: Decide>(
 /// not rob the rest of their turn; the first is answered only when no
 /// candidate holds.
 pub fn probe_pick<T: Decide>(
-    what: &'static str,
+    what: impl geom_core::Names,
     carrier: &Curve3<T>,
     (t0, span): (T, T),
     surface: &Surface<T>,
@@ -2610,9 +2611,9 @@ fn limb2_enclosure_as<T: Decide>(
     identity: impl FnOnce(&dyn Fn(T) -> T) -> T,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let (predicate, limb) = if floor > 0.0 {
-        (SectionLimbRead::HullValue.key(), Rung3Limb::HullValue)
+        (SectionLimbRead::HullValue, Rung3Limb::HullValue)
     } else {
-        (SectionLimbRead::HullSup.key(), Rung3Limb::HullSup)
+        (SectionLimbRead::HullSup, Rung3Limb::HullSup)
     };
     let enclosure = identity_bracket(floor, upper, identity);
     match crate::dihedral::decide_reported(predicate, geom_core::Margin::of(enclosure), band) {
@@ -2624,9 +2625,12 @@ fn limb2_enclosure_as<T: Decide>(
         Err(cause) if floor > 0.0 => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb,
-            cause,
+            cause: cause.erased(),
         }),
-        Err(cause) => Err(AnalyticRung3Refusal::Stalled { operand, cause }),
+        Err(cause) => Err(AnalyticRung3Refusal::Stalled {
+            operand,
+            cause: cause.erased(),
+        }),
     }
 }
 
@@ -3156,7 +3160,8 @@ pub enum AnalyticRung3Refusal {
     /// The tube was a graph at some rung, but at none was its chain
     /// proved to hold one arc spanning the carrier and nothing else.
     TubeNotOneArc {
-        /// How many rungs were graphs but not proved one arc.
+        /// How many rungs were read whole, as graphs, and not proved one
+        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -3423,10 +3428,10 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 verdict.margin(),
                 crate::ssi::certify::HalvedUntil(*stop)
             ),
-            Self::TubeNotOneArc { rungs, cause } => write!(
+            Self::TubeNotOneArc { cause, .. } => write!(
                 f,
-                "the tube was not proved to hold one arc spanning the carrier at {rungs} rungs; \
-                 at the narrowest, {cause}"
+                "the tube was not proved to hold one arc spanning the carrier at any rung; at the \
+                 narrowest, {cause}"
             ),
             Self::Unsupported { what } => {
                 write!(f, "outside the analytic rung-3 certificate: {what}")
@@ -3949,7 +3954,7 @@ mod tests {
                     free_residual(&line, (k(0.0), k(1.0)), &[&y0, &z0], free)
                 });
                 let bare = crate::dihedral::decide_reported(
-                    "touch_row_bare",
+                    geom_core::test_support::StandIn::Reading,
                     geom_core::Margin::of(bare),
                     band,
                 )
@@ -3961,7 +3966,7 @@ mod tests {
                 tangent_touch_limb(&line, (k(0.0), k(1.0)), [(&y0, true), (&z0, true)], band).map(
                     |touch| match touch {
                         TouchMargin::Scalar(margin) => crate::dihedral::decide_reported(
-                            "touch_row",
+                            geom_core::test_support::StandIn::Reading,
                             geom_core::Margin::of(margin),
                             band,
                         )
@@ -4105,7 +4110,7 @@ mod tests {
             cause: OneArcRefusal::Undecided(Indeterminate {
                 margin: geom_core::MarginDiag::value(m),
                 band,
-                predicate: Some(SectionLimbRead::TubeOneArc.key()),
+                predicate: Some(SectionLimbRead::TubeOneArc.erased()),
                 terminal_sliver: false,
             }),
         };
@@ -4682,7 +4687,7 @@ mod tests {
         let verdicts = read
             .verdicts
             .iter()
-            .filter(|v| v.predicate == SectionLimbRead::HullValue.key())
+            .filter(|v| v.predicate == SectionLimbRead::HullValue.erased())
             .count();
         assert_eq!(verdicts, 1, "only the answering end is on the log");
     }
@@ -4890,8 +4895,8 @@ mod tests {
             .into_iter()
             .filter(|d| {
                 [
-                    SectionLimbRead::HullSup.key(),
-                    SectionLimbRead::HullValue.key(),
+                    SectionLimbRead::HullSup.erased(),
+                    SectionLimbRead::HullValue.erased(),
                 ]
                 .contains(&d.predicate)
             })
@@ -4960,8 +4965,8 @@ mod tests {
                 .map(|d| (d.predicate, d.sign, d.proven))
                 .collect::<Vec<_>>(),
             vec![
-                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
-                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
+                (SectionLimbRead::HullSup.erased(), Some(Sign::Zero), true),
+                (SectionLimbRead::HullSup.erased(), Some(Sign::Zero), true),
             ],
             "one decision per operand, each a theorem"
         );
@@ -5002,7 +5007,7 @@ mod tests {
         assert!(
             limb2
                 .iter()
-                .any(|d| d.predicate == SectionLimbRead::HullSup.key() && d.proven),
+                .any(|d| d.predicate == SectionLimbRead::HullSup.erased() && d.proven),
             "the cylinder's decision is a theorem: {limb2:?}"
         );
     }

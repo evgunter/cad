@@ -38,7 +38,7 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
     let (carrier, t0, t1) = if t1 > t0 {
         (e.carrier.clone(), t0, t1)
     } else {
-        (e.carrier.reversed().unwrap(), -t0, -t1)
+        (e.carrier.reversed(), -t0, -t1)
     };
     EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::Intersection {

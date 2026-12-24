@@ -582,6 +582,19 @@ pub mod test_support {
         crate::clearance::posed_extents_holding(body, face, point, band)
     }
 
+    /// **A face's chart extent as stored and as the embedding question
+    /// reads it** at `band`, `[u, v]` each: apart where a row that ends past
+    /// its neighbour's line in the loop is read up to it. `None` where the
+    /// face has no extent or does not lift.
+    #[must_use]
+    pub fn chart_extents(
+        body: &Body<f64>,
+        face: crate::FaceKey,
+        band: geom_core::Band,
+    ) -> Option<[[(f64, f64); 2]; 2]> {
+        crate::clearance::chart_extents(body, face, band)
+    }
+
     /// **An edge's reach from below, for a test that reads the length**:
     /// [`crate::edge_wedge_reach`]'s bound from below. A production reader
     /// hands the reach to `geom_brep::decide_at_reach` or a gate instead

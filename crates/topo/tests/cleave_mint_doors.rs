@@ -102,7 +102,7 @@ fn split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64() {
     };
     assert_eq!(
         diag.predicate,
-        Some(geom_brep::WedgeRead::Arm.key()),
+        Some(geom_brep::WedgeRead::Arm.erased()),
         "{diag:?}"
     );
     let band = geom_core::Band::linear(Tol::witness()).expect("the run's band");
