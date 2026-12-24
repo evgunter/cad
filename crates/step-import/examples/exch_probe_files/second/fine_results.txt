@@ -1,0 +1,216 @@
+closed_3_1_1e-12.step main 0.14s SOLID
+closed_3_1_1e-9.step main 0.13s SOLID
+closed_3_2_1e-11.step main 0.19s SOLID
+closed_3_1_1e-11.step main 0.21s SOLID
+closed_3_1_1e-9.step two 0.26s SOLID
+closed_3_1_1e-12.step two 0.29s SOLID
+closed_3_2_1e-11.step two 0.30s SOLID
+closed_3_2_1e-9.step main 0.17s SOLID
+closed_3_2_1e-12.step main 0.24s SOLID
+closed_3_3_1e-11.step main 0.17s SOLID
+closed_3_1_1e-11.step two 0.53s SOLID
+closed_3_2_1e-9.step two 0.27s SOLID
+closed_3_3_1e-11.step two 0.23s SOLID
+closed_3_3_1e-12.step main 0.17s SOLID
+closed_3_3_1e-9.step main 0.12s SOLID
+closed_3_4_1e-11.step main 0.11s SOLID
+closed_3_2_1e-12.step two 0.41s SOLID
+closed_3_3_1e-12.step two 0.18s SOLID
+closed_3_4_1e-12.step main 0.11s SOLID
+closed_3_3_1e-9.step two 0.17s SOLID
+closed_3_4_1e-11.step two 0.22s SOLID
+closed_3_4_1e-9.step main 0.13s SOLID
+closed_3_5_1e-11.step main 0.14s SOLID
+closed_3_5_1e-12.step main 0.15s SOLID
+closed_3_4_1e-12.step two 0.25s SOLID
+closed_3_4_1e-9.step two 0.20s SOLID
+closed_3_5_1e-11.step two 0.25s SOLID
+closed_3_6_1e-11.step main 0.14s SOLID
+closed_3_5_1e-9.step main 0.21s SOLID
+closed_3_6_1e-12.step main 0.12s SOLID
+closed_3_5_1e-12.step two 0.33s SOLID
+closed_3_6_1e-11.step two 0.18s SOLID
+closed_3_5_1e-9.step two 0.22s SOLID
+closed_3_6_1e-9.step main 0.21s SOLID
+closed_3_6_1e-12.step two 0.24s SOLID
+closed_3_6_1e-9.step two 0.32s SOLID
+closed_5_1_1e-11.step main 0.49s SOLID
+closed_5_1_1e-12.step main 0.44s SOLID
+closed_5_1_1e-9.step main 0.43s SOLID
+closed_5_2_1e-11.step main 0.24s SOLID
+closed_5_1_1e-12.step two 1.36s REFUSED step import: edge #20: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 5.928971445227465e-12 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pri
+closed_5_2_1e-12.step main 0.24s SOLID
+closed_5_1_1e-9.step two 2.62s SOLID
+closed_5_2_1e-9.step main 0.43s SOLID
+closed_5_2_1e-12.step two 1.98s REFUSED step import: edge #19: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 3.3869347935130985e-12 m of it and proved at least 1.281799213511757e-14 m off, which the kernel does not yet construct (no
+closed_5_3_1e-11.step main 0.34s SOLID
+closed_5_1_1e-11.step two 5.19s SOLID
+closed_5_3_1e-12.step main 0.26s SOLID
+closed_5_2_1e-9.step two 3.35s SOLID
+closed_5_2_1e-11.step two 6.43s SOLID
+closed_5_3_1e-9.step main 0.19s SOLID
+closed_5_3_1e-12.step two 1.45s REFUSED step import: edge #17: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 1.8864525065955058e-12 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pr
+closed_5_4_1e-11.step main 0.29s SOLID
+closed_5_4_1e-12.step main 0.30s SOLID
+closed_5_3_1e-11.step two 4.60s SOLID
+closed_5_4_1e-11.step two 1.68s REFUSED step import: edge #21: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 1.1660401690854333e-11 m of it and proved at least 4.826795778322405e-13 m off, which the kernel does not yet construct (no
+closed_5_3_1e-9.step two 2.12s SOLID
+closed_5_4_1e-9.step main 0.30s SOLID
+closed_5_5_1e-11.step main 0.32s SOLID
+closed_5_4_1e-12.step two 1.78s REFUSED step import: edge #21: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 1.150709539119104e-11 m of it and proved at least 4.8752491314679064e-14 m off, which the kernel does not yet construct (no
+closed_5_5_1e-12.step main 0.31s SOLID
+closed_5_5_1e-9.step main 0.30s SOLID
+closed_5_5_1e-12.step two 2.05s REFUSED step import: edge #21: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 9.135082204417553e-12 m of it and proved at least 7.58816912638722e-14 m off, which the kernel does not yet construct (no v
+closed_5_4_1e-9.step two 2.45s SOLID
+closed_5_6_1e-11.step main 0.26s SOLID
+closed_5_6_1e-12.step main 0.25s SOLID
+closed_5_5_1e-9.step two 3.47s SOLID
+closed_5_6_1e-9.step main 0.49s SOLID
+closed_5_6_1e-12.step two 1.74s REFUSED step import: edge #20: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 4.642143263578494e-12 m of it and proved at least 5.3886839257434885e-14 m off, which the kernel does not yet construct (no
+wave_3_1_1e-11.step main 0.10s SOLID
+wave_3_1_1e-11.step two 0.14s SOLID
+wave_3_1_1e-12.step main 0.10s SOLID
+wave_3_1_1e-12.step two 0.14s SOLID
+wave_3_1_1e-9.step main 0.10s SOLID
+wave_3_1_1e-9.step two 0.13s SOLID
+wave_3_2_1e-11.step main 0.14s SOLID
+wave_3_2_1e-11.step two 0.22s SOLID
+wave_3_2_1e-12.step main 0.22s SOLID
+wave_3_2_1e-12.step two 0.25s SOLID
+wave_3_2_1e-9.step main 0.29s SOLID
+wave_3_2_1e-9.step two 0.21s SOLID
+wave_3_3_1e-11.step main 0.17s SOLID
+wave_3_3_1e-11.step two 0.22s SOLID
+closed_5_6_1e-9.step two 2.74s SOLID
+wave_3_3_1e-12.step main 0.18s SOLID
+wave_3_3_1e-9.step main 0.13s SOLID
+wave_3_3_1e-12.step two 0.16s SOLID
+wave_3_4_1e-11.step main 0.12s SOLID
+wave_3_3_1e-9.step two 0.19s SOLID
+closed_5_5_1e-11.step two 7.47s SOLID
+wave_3_4_1e-12.step main 0.09s SOLID
+wave_3_4_1e-11.step two 0.15s SOLID
+wave_3_4_1e-9.step main 0.09s SOLID
+wave_3_5_1e-11.step main 0.11s SOLID
+wave_3_4_1e-12.step two 0.13s SOLID
+wave_3_4_1e-9.step two 0.13s SOLID
+wave_3_5_1e-12.step main 0.12s SOLID
+wave_3_5_1e-9.step main 0.16s SOLID
+wave_3_5_1e-11.step two 0.22s SOLID
+wave_3_5_1e-12.step two 0.20s SOLID
+wave_3_6_1e-11.step main 0.12s SOLID
+wave_3_5_1e-9.step two 0.15s SOLID
+wave_3_6_1e-12.step main 0.10s SOLID
+wave_3_6_1e-9.step main 0.09s SOLID
+wave_3_6_1e-11.step two 0.12s SOLID
+wave_3_6_1e-9.step two 0.12s SOLID
+wave_3_6_1e-12.step two 0.14s SOLID
+closed_5_6_1e-11.step two 5.91s SOLID
+wave_5_1_1e-11.step main 0.36s SOLID
+wave_5_2_1e-11.step main 0.24s SOLID
+wave_5_1_1e-12.step main 0.52s SOLID
+wave_5_1_1e-9.step main 0.51s SOLID
+wave_5_1_1e-9.step two 2.51s SOLID
+wave_5_2_1e-12.step main 0.23s SOLID
+wave_5_1_1e-12.step two 3.92s REFUSED step import: edge #30: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 1.9157808460926874e-12 m of it and proved at least 5.91196821008284e-14 m off, which the kernel does not yet construct (no 
+wave_5_2_1e-11.step two 4.26s SOLID
+wave_5_2_1e-9.step main 0.24s SOLID
+wave_5_3_1e-11.step main 0.22s SOLID
+wave_5_1_1e-11.step two 5.10s SOLID
+wave_5_3_1e-12.step main 0.18s SOLID
+wave_5_2_1e-9.step two 1.97s SOLID
+wave_5_3_1e-9.step main 0.18s SOLID
+wave_5_2_1e-12.step two 3.66s REFUSED step import: edge #29: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 1.2122803115344869e-12 m of it and proved at least 5.760287424846145e-14 m off, which the kernel does not yet construct (no
+wave_5_4_1e-11.step main 0.28s SOLID
+wave_5_3_1e-12.step two 2.58s REFUSED step import: edge #27: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 1.1249197320030763e-12 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pr
+wave_5_3_1e-9.step two 1.40s SOLID
+wave_5_4_1e-12.step main 0.29s SOLID
+wave_5_4_1e-9.step main 0.55s SOLID
+wave_5_3_1e-11.step two 5.04s SOLID
+wave_5_5_1e-11.step main 0.29s SOLID
+wave_5_4_1e-9.step two 2.02s SOLID
+wave_5_4_1e-12.step two 2.63s REFUSED step import: edge #31: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 3.258987327458144e-12 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pri
+wave_5_5_1e-12.step main 0.29s SOLID
+wave_5_5_1e-9.step main 0.28s SOLID
+wave_5_4_1e-11.step two 5.01s SOLID
+wave_5_6_1e-11.step main 0.26s SOLID
+wave_5_5_1e-9.step two 2.32s SOLID
+wave_5_6_1e-12.step main 0.26s SOLID
+wave_5_5_1e-12.step two 3.56s REFUSED step import: edge #31: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 2.333926690370833e-12 m of it and proved at least 6.06579502013841e-14 m off, which the kernel does not yet construct (no v
+wave_5_6_1e-9.step main 0.26s SOLID
+wave_5_5_1e-11.step two 4.96s SOLID
+weights_3_1_1e-11.step main 0.78s SOLID
+wave_5_6_1e-12.step two 2.58s REFUSED step import: edge #30: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 2.29257230082243e-12 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file prin
+wave_5_6_1e-9.step two 2.09s SOLID
+weights_3_1_1e-12.step main 0.66s SOLID
+wave_5_6_1e-11.step two 4.82s SOLID
+weights_3_1_1e-9.step main 0.68s SOLID
+weights_3_2_1e-11.step main 1.17s SOLID
+weights_3_1_1e-11.step two 3.26s SOLID
+weights_3_1_1e-9.step two 1.84s SOLID
+weights_3_2_1e-12.step main 1.20s SOLID
+weights_3_1_1e-12.step two 3.28s REFUSED step import: edge #26: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 3.606475065181411e-12 m of it and proved at least 5.785220686199599e-14 m off, which the kernel does not yet construct (no 
+weights_3_2_1e-9.step main 1.36s SOLID
+weights_3_3_1e-11.step main 0.74s SOLID
+weights_3_2_1e-11.step two 3.43s REFUSED step import: edge #30: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 3.0292924754067567e-11 m of it and proved at least 6.997510537769497e-13 m off, which the kernel does not yet construct (no
+weights_3_3_1e-12.step main 0.55s SOLID
+weights_3_2_1e-12.step two 3.16s REFUSED step import: edge #30: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 3.012210919947427e-11 m of it and proved at least 6.813410077321573e-14 m off, which the kernel does not yet construct (no 
+weights_3_3_1e-9.step main 0.65s SOLID
+weights_3_2_1e-9.step two 3.41s SOLID
+weights_3_3_1e-11.step two 3.82s SOLID
+weights_3_4_1e-11.step main 0.76s SOLID
+weights_3_4_1e-12.step main 0.60s SOLID
+weights_3_3_1e-12.step two 3.54s REFUSED step import: edge #25: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 5.65561875135162e-12 m of it and proved at least 5.177264591284635e-14 m off, which the kernel does not yet construct (no v
+weights_3_3_1e-9.step two 2.24s SOLID
+weights_3_4_1e-9.step main 0.63s SOLID
+weights_3_5_1e-11.step main 0.71s SOLID
+weights_3_4_1e-9.step two 2.10s SOLID
+weights_3_4_1e-12.step two 3.45s REFUSED step import: edge #25: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 4.689415838231521e-12 m of it and proved at least 7.359274148446178e-14 m off, which the kernel does not yet construct (no 
+weights_3_5_1e-12.step main 0.92s SOLID
+weights_3_5_1e-9.step main 0.67s SOLID
+weights_3_4_1e-11.step two 5.62s SOLID
+weights_3_6_1e-11.step main 0.74s SOLID
+weights_3_5_1e-11.step two 4.84s SOLID
+weights_3_5_1e-9.step two 2.50s SOLID
+weights_3_5_1e-12.step two 2.84s REFUSED step import: edge #26: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 7.463113360102161e-12 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pri
+weights_3_6_1e-12.step main 0.56s SOLID
+weights_3_6_1e-9.step main 0.66s SOLID
+weights_3_6_1e-9.step two 1.83s SOLID
+weights_5_1_1e-11.step main 2.47s SOLID
+weights_3_6_1e-12.step two 2.57s REFUSED step import: edge #25: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 4.136856110293055e-12 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pri
+weights_3_6_1e-11.step two 3.92s SOLID
+weights_5_1_1e-12.step main 2.20s SOLID
+weights_5_2_1e-11.step main 1.72s SOLID
+weights_5_1_1e-9.step main 2.67s SOLID
+weights_5_1_1e-12.step two 6.17s REFUSED step import: edge #30: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 7.393810373523696e-12 m of it and proved at least 6.757451553925447e-14 m off, which the kernel does not yet construct (no 
+weights_5_1_1e-9.step two 6.22s SOLID
+weights_5_1_1e-11.step two 9.39s SOLID
+weights_5_2_1e-11.step two 7.97s SOLID
+weights_5_2_1e-12.step main 2.01s SOLID
+weights_5_3_1e-11.step main 1.19s SOLID
+weights_5_2_1e-9.step main 1.83s SOLID
+weights_5_3_1e-12.step main 1.13s SOLID
+weights_5_2_1e-9.step two 4.04s SOLID
+weights_5_2_1e-12.step two 4.94s REFUSED step import: edge #29: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 5.474055800918027e-12 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pri
+weights_5_3_1e-12.step two 4.26s REFUSED step import: edge #27: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 7.486803197146372e-12 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pri
+weights_5_3_1e-9.step main 1.26s SOLID
+weights_5_4_1e-11.step main 2.26s SOLID
+weights_5_3_1e-11.step two 6.89s SOLID
+weights_5_4_1e-12.step main 2.38s SOLID
+weights_5_4_1e-9.step main 2.11s SOLID
+weights_5_3_1e-9.step two 4.08s SOLID
+weights_5_5_1e-11.step main 2.08s SOLID
+weights_5_4_1e-11.step two 5.94s REFUSED step import: edge #31: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 3.061893453426465e-11 m of it and proved at least 6.558557247712663e-13 m off, which the kernel does not yet construct (no 
+weights_5_4_1e-12.step two 6.53s REFUSED step import: edge #31: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 3.032398023378668e-11 m of it and proved at least 6.502571349846495e-14 m off, which the kernel does not yet construct (no 
+weights_5_4_1e-9.step two 5.79s SOLID
+weights_5_5_1e-12.step main 2.30s SOLID
+weights_5_5_1e-9.step main 2.17s SOLID
+weights_5_5_1e-11.step two 4.51s REFUSED step import: edge #31: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 2.2477897381953127e-11 m of it and proved at least 2.6691825303351257e-13 m off, which the kernel does not yet construct (n
+weights_5_6_1e-11.step main 1.92s SOLID
+weights_5_6_1e-12.step main 1.85s SOLID
+weights_5_5_1e-12.step two 4.40s REFUSED step import: edge #31: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 2.22870224451322e-11 m of it and proved at least 3.280652398716419e-14 m off, which the kernel does not yet construct (no v
+weights_5_6_1e-11.step two 4.24s REFUSED step import: edge #30: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 1.9789530082659875e-11 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pr
+weights_5_6_1e-9.step main 1.90s SOLID
+weights_5_5_1e-9.step two 5.40s SOLID
+weights_5_6_1e-12.step two 4.12s REFUSED step import: edge #30: an edge whose printed curve is not settled to lie on the curve built for it: it is certified within 1.9647071138713963e-11 m of it and proved at least 0e0 m off, which the kernel does not yet construct (no value the file pr
+weights_5_6_1e-9.step two 4.47s SOLID
