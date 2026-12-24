@@ -522,14 +522,17 @@ fn a_rim_tangent_to_a_shallow_wall_certifies() {
 /// certifies, as with no offset. Red on the cone against a side's distance
 /// read by a divisor bounded over the whole row, whose control box reaches
 /// the partner's axis, and on the torus at 0.99 ε against one bounded over
-/// each of its 64 pieces.
+/// each of its 64 pieces. A wall tangent at the start stands at most 0.9 ε
+/// off along the whole rim: its node is there, and a node's own distance
+/// from a torus reads 2% long
+/// (`work/sectarms/a-nodes-distance-from-a-torus-reads-two-percent-long.md`).
 #[test]
 fn neither_side_of_a_partner_splits_from_the_other() {
     let (eps, at_rest) = (band().zero(), RigidMotion::identity());
     for rim in every_rim() {
-        for lean in [from_the_start(5.0 * LEAN), [LEAN; 3]] {
-            for k in [0.0, 0.3, -0.3, 0.6, -0.6, 0.99, -0.99] {
-                for o in [[k * eps; 3], [0.0, 0.0, k * eps]] {
+        for (lean, whole) in [(from_the_start(5.0 * LEAN), 0.9), ([LEAN; 3], 0.99)] {
+            for k in [0.0_f64, 0.3, -0.3, 0.6, -0.6, 0.99, -0.99] {
+                for o in [[k.clamp(-whole, whole) * eps; 3], [0.0, 0.0, k * eps]] {
                     let wall = standing_off(&rim, [0, 1, 2].map(|i| lean[i] + o[i]), o);
                     let got = read_wall(&rim, &wall, &at_rest);
                     let what = rim.what;
