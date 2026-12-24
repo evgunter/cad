@@ -192,7 +192,7 @@ type Proved = Result<Rung, Left>;
 pub(super) struct FromCells {
     /// What the row is left with whatever its own margin proves: its
     /// verdict is proven on a Zero that is not, or was not read.
-    settled: Option<Left>,
+    settled: Option<Box<Left>>,
     /// The first component not established, of two cells with an axis.
     component: Option<Component>,
     /// The verdict's own open Zeros, as a variable edit reads them
@@ -461,7 +461,7 @@ impl Session<'_> {
             return Ok(Rung::MarginIdentity);
         }
         let settled = |left| FromCells {
-            settled: Some(left),
+            settled: Some(Box::new(left)),
             ..FromCells::default()
         };
         let read_gap = |read: Option<Rests>| read.and_then(|read| gap(doc, read));
@@ -763,7 +763,7 @@ fn prove_at_node(
         return left(Unreplayed::OtherDecisions);
     };
     if let Some(left) = &cells.settled {
-        return Ok(Err(left.clone()));
+        return Ok(Err(Left::clone(left)));
     }
     let standing = Standing::of((doc, ev), row, reads);
     let deciding = Rests::on(replayed.margin);

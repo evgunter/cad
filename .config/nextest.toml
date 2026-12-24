@@ -3447,6 +3447,9 @@ failure-output = "immediate-final"
 # A row PR 10519 edits, timed by its gate (hosted runner, alone, on the
 # bar's scale):
 #    0.27 s  topo boolean::reduce::crossing_review_a::a_spline_barely_dipping_through_a_cylinder_is_two_crossings_or_a_refusal
+# A box of lines against every member, fuzzed (hosted, scaled; main's row, in
+# no slow set when it landed):
+#    7.8 s  geom-brep curve_face::line_patch::rows::a_boxs_crossings_are_every_members
 # A coincidence proof kept from run to run: each row proves its document from
 # nothing for every edit it makes, and a mate or a part costs that much. The
 # fast set keeps the bits, the witness, the tolerance and a short random run
@@ -3468,11 +3471,6 @@ not (
   (binary_id(editor-core::all) & (test(=kept_proofs::an_edit_asks_again_the_rows_that_read_it_and_no_others) | test(=kept_proofs::a_proof_under_other_limits_is_another) | test(=kept_proofs::a_row_proven_on_a_copy_asks_again_the_row_that_would_mate_it) | test(=kept_proofs::a_mate_elsewhere_asks_again_the_row_it_states_a_pose_of) | test(=kept_proofs::a_part_is_compared_as_the_document_that_was_read) | test(=kept_proofs::a_second_reader_of_a_variable_asks_again_the_row_that_offers_it) | test(=kept_proofs::a_name_is_read_where_an_edit_is_offered) | test(=kept_proofs::random_edits_keep_only_the_answer_the_door_would_give))) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::an_edit_beside_every_coincidence_leaves_the_badge_as_it_stands) | test(=app::properties_pane_tests::the_badge_never_turns_clear_while_the_door_is_out) | test(=app::properties_pane_tests::review_the_badge_goes_with_the_rows_while_the_door_is_out))) |
   (binary_id(viewer::all) & (test(=door_at_rest::an_opened_document_starts_with_no_answers_kept))) |
-# A box of lines against every member, fuzzed (hosted, scaled; main's row, in
-# no slow set when it landed):
-#    7.8 s  geom-brep curve_face::line_patch::rows::a_boxs_crossings_are_every_members
-default-filter = """
-not (
   (binary_id(sweep::all) & (test(=a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls) | test(=a_plane_splits_a_loft::a_barrel_cut_beside_its_knot_is_two_halves) | test(=a_plane_splits_a_loft::a_barrel_cut_a_few_eps_from_its_widest_refuses_on_a_divider) | test(=a_plane_splits_a_loft::a_barrel_cut_along_is_two_halves) | test(=a_plane_splits_a_loft::a_cut_that_clips_a_belly_is_two_halves) | test(=a_plane_splits_a_loft::a_half_is_cut_again_across_its_cap) | test(=a_plane_splits_a_loft::a_barrel_cut_on_a_lean_is_two_halves) | test(=a_plane_splits_a_loft::two_frusta_cut_across_along_and_at_their_ring_are_two_halves) | test(=a_plane_splits_a_loft::a_loft_cut_through_a_corner_is_two_halves) | test(=a_plane_splits_a_loft::a_plane_holding_a_ring_edge_cuts_the_narrowing_and_only_touches_the_belly) | test(=a_plane_splits_a_loft::a_round_loft_cut_across_is_two_halves) | test(=a_plane_splits_a_loft::a_round_loft_cut_along_is_two_halves) | test(=a_plane_splits_a_loft::a_hollow_loft_cut_across_and_along_is_two_halves) | test(=a_plane_splits_a_loft::a_twisted_loft_cut_across_and_along_is_two_halves) | test(=a_plane_splits_a_loft::the_cuts_that_refuse_do_so_by_name) | test(=a_plane_splits_a_loft::a_section_query_across_a_spline_wall_names_the_edge_it_cannot_state))) |
   (binary_id(verbs::all) & test(=run_door::the_split_dispatch_cuts_a_lofts_spline_walls)) |
   (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name)) |

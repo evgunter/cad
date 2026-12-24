@@ -261,9 +261,7 @@ impl PartialEq for Resolved {
     fn eq(&self, other: &Self) -> bool {
         match (&self.0, &other.0) {
             (Ok(a), Ok(b)) => a.bit_eq(b),
-            (Err(a), Err(b)) => {
-                a.fault == b.fault && a.message.to_string() == b.message.to_string()
-            }
+            (Err(a), Err(b)) => a.fault == b.fault && a.message == b.message,
             _ => false,
         }
     }

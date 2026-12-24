@@ -465,7 +465,7 @@ mod tests {
                 name: crate::StableName {
                     kind: crate::EntityKind::Face,
                     node: node(n),
-                    path: vec![crate::RoleSeg::Cap(crate::CapEnd::End)].into(),
+                    path: vec![crate::RoleSeg::Cap(crate::CapEnd::End)],
                 },
             }],
             relation: topo::Relation::SameOpposite,
@@ -525,7 +525,8 @@ mod tests {
             allowance: geom_core::WorkAllowance::times(factor),
             ..crate::Stop::default()
         };
-        let changes: [(&str, fn(&mut Inputs, [Limits; 2])); 9] = [
+        type Change = fn(&mut Inputs, [Limits; 2]);
+        let changes: [(&str, Change); 9] = [
             ("kind", |i, _| i.kind = Kind::Node),
             ("node", |i, _| i.node = node(2)),
             ("ordinal", |i, _| i.ordinal = Some(1)),

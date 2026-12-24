@@ -136,7 +136,7 @@ impl<'a> Door<'a> {
                 left.push((at, why));
                 None
             }
-            Answer::AskNode(cells) => return Some(cells),
+            Answer::AskNode(cells) => Some(cells),
             Answer::Said(_) => unreachable!("only the edit's question says a whole answer"),
         };
         let places =
