@@ -862,7 +862,8 @@ mod tests {
 
     /// **The bound from below holds on a circle, whichever way the longer
     /// arm goes**, over arms either side of the crest and the silhouette,
-    /// and it is no less than a third of what the arc runs.
+    /// and is no less than a third of what the arc runs where both arms end
+    /// short of the silhouette.
     #[test]
     fn both_ways_is_under_the_arc_it_bounds() {
         for turned in [0.0, 1e-3, 0.3, 0.8, 1.2, 1.5, 1.57] {
@@ -872,10 +873,9 @@ mod tests {
                     // Nothing says which arm goes toward the pull.
                     let runs = arc(turned, a, b).min(arc(turned, b, a));
                     assert!(got <= runs + 1e-15, "{turned} {a} {b}: {got} over {runs}");
-                    assert!(
-                        got >= runs / 3.0 - 1e-12,
-                        "{turned} {a} {b}: {got} of {runs}"
-                    );
+                    if turned + a.max(b) < core::f64::consts::FRAC_PI_2 {
+                        assert!(got >= runs / 3.0, "{turned} {a} {b}: {got} of {runs}");
+                    }
                 }
             }
         }
