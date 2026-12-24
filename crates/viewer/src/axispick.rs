@@ -231,7 +231,7 @@ pub fn same_drawing(
         doc.nominal_env().bindings.get(&var).copied()
     };
     node == other
-        && (node.slots().into_iter()).all(|slot| {
+        && (a.slots(profile).into_iter()).all(|slot| {
             let (was, is) = (value(a, slot), value(b, slot));
             was.is_some() && was == is
         })

@@ -391,7 +391,7 @@ fn the_chamfer_twin_authors_the_other_node_from_the_same_picks() {
             .committed_doc()
             .node(chamfer)
             .expect("the node is there")
-            .slots(),
+            .own_slots(),
         vec![SlotId::ChamferDistance]
     );
 

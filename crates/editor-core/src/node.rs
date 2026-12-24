@@ -299,12 +299,11 @@ pub enum StepArg {
     /// programs.** No recording surface can put a `Sweep`, `ArcLen` or
     /// `Bulge` in a fused step's arrival position — `profile`'s
     /// `family::ArrivalSpec` is implemented for `Center`, `Via` and
-    /// `Radius` alone — and the replay lattice refuses the shape, so
-    /// both document doors (`InsertNode`'s lattice check and the
-    /// persistence snapshot walk) reject a program carrying one.
+    /// `Radius` alone — and the replay refuses the shape, so a program
+    /// carrying one has no value. A document holds it all the same:
     /// [`crate::ProgramStep`]'s fields are public data by design (the
-    /// node-slot pattern), so such a program is nonetheless
-    /// REPRESENTABLE and is a supported construction; slot addressing
+    /// node-slot pattern), and the document doors judge no step's
+    /// order. Slot addressing
     /// is total over the data type, so the arrival spec's argument
     /// gets its own role rather than sharing the incoming spec's.
     SweepVal2,
@@ -1141,7 +1140,7 @@ pub fn payload_expr<P, S: Slot>(node: &Node<P, S>) -> Option<&S> {
 /// carrier's expressions, read by `$exprs` of its claim, passed through
 /// `$wrap`, and every other node bound to `$rest` and answered by
 /// `$other` (its slot rows, or nothing). One text, so the
-/// readers [`payload_expr`], [`Node::exprs`] and [`Node::exprs_mut`] cannot
+/// readers [`payload_expr`], [`Node::own_exprs`] and [`Node::own_exprs_mut`] cannot
 /// come to disagree about which node carries an expression outside its
 /// slots.
 macro_rules! expr_table {
@@ -1441,12 +1440,12 @@ impl core::fmt::Display for ListFault {
 /// edit doors before they lower. A stored slot holds a variable, and a
 /// variable of another kind is the read walks' fault (VR4).
 ///
-/// The domain is [`Node::slots`], which is EVERY node kind: a profile
+/// The domain is [`Node::own_slots`], which is EVERY node kind: a profile
 /// program's step arguments, an extrude's distance, a value's number
 /// and a pattern's count are the same question asked of
 /// different addresses.
 /// ONE fact, so a struct: the dimensions disagree. A slot
-/// [`Node::slots`] names and [`Node::expr`] cannot answer for is not a
+/// [`Node::own_slots`] names and [`Node::expr`] cannot answer for is not a
 /// property of the document at all — it is a disagreement between two
 /// matches in this module, which [`Node::formula_dimension_fault`]
 /// asserts against at the site rather than routing to a door as a
@@ -2087,7 +2086,7 @@ fn station_label<R, S>(then: &[LoftSection<R, S>], section: usize, step: usize) 
 /// expressions carries, in enumeration order** — the node's own field
 /// order, deterministic.
 ///
-/// The one declaration [`Node::slots`], [`Node::expr`] and
+/// The one declaration [`Node::own_slots`], [`Node::expr`] and
 /// [`Node::expr_mut`] read, through [`row_readers`], so a slot the
 /// enumeration lists is a slot the addressing answers for, and the
 /// shared and exclusive borrows reach the same field. `$rows` names the
@@ -2228,15 +2227,29 @@ macro_rules! node_rows {
 }
 
 impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
-    row_readers!(pub(crate) node_rows -> SlotId, S);
+    row_readers!(node_rows -> SlotId, S);
 
-    /// The expression slots this node actually carries, deterministic
-    /// order — the domain of [`Node::expr`]. Profile nodes enumerate
+    /// **The slot rows of this node's own fields.** Partial for a
+    /// revolve, whose line holds its numbers in a variable's definition:
+    /// what a live node carries is [`crate::Doc::slots`]'s to answer.
+    pub(crate) fn own_rows(&self) -> Vec<(SlotId, &S)> {
+        self.rows()
+    }
+
+    /// [`Self::own_rows`], exclusive.
+    pub(crate) fn own_rows_mut(&mut self) -> Vec<(SlotId, &mut S)> {
+        self.rows_mut()
+    }
+
+    /// The expression slots of this node's own fields, deterministic
+    /// order — the domain of [`Node::expr`]. Partial for a live node,
+    /// whose slots [`crate::Doc::slots`] lists: a revolve's line holds
+    /// its numbers in a variable's definition. Profile nodes enumerate
     /// their PROGRAM's slots (LIB-SWITCH §4c behavior delta 3: the
     /// formerly slot-free payload now carries one slot per continuous
     /// step argument), through the payload's own [`crate::program::ProfilePayload`]
     /// rows.
-    pub fn slots(&self) -> Vec<SlotId> {
+    pub fn own_slots(&self) -> Vec<SlotId> {
         self.rows().into_iter().map(|(slot, _)| slot).collect()
     }
 
@@ -2289,12 +2302,13 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         find_row(self.rows_mut(), slot)
     }
 
-    /// **Every expression this node carries**: its slot rows, and a
+    /// **Every expression this node's own fields carry**: its slot rows, and a
     /// payload carrier's payload ahead of them ([`payload_expr`]) — the one walk
     /// the edit door lowers and checks, a document's read queries ask,
-    /// and a split or an inline re-points readers through.
-    ///
-    pub(crate) fn exprs(&self) -> Vec<&S> {
+    /// and a split or an inline re-points readers through. The numbers of
+    /// a pose or a line it reads are not among them: a reader of the
+    /// document asks [`crate::Doc::node_exprs`].
+    pub(crate) fn own_exprs(&self) -> Vec<&S> {
         expr_table!(self, exprs, core::convert::identity, rest => rest
             .rows()
             .into_iter()
@@ -2302,9 +2316,9 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
             .collect())
     }
 
-    /// [`Node::exprs`], exclusive: the same expressions in the same
+    /// [`Node::own_exprs`], exclusive: the same expressions in the same
     /// order.
-    pub(crate) fn exprs_mut(&mut self) -> Vec<&mut S> {
+    pub(crate) fn own_exprs_mut(&mut self) -> Vec<&mut S> {
         expr_table!(self, exprs_mut, core::convert::identity, rest => rest
             .rows_mut()
             .into_iter()
@@ -3580,6 +3594,13 @@ impl<P, S: Slot> Node<P, S> {
         matches!(self, Node::World | Node::Space)
     }
 
+    /// **Whether this node is a `new_space()`**: the one space a person
+    /// authors. Not [`Self::is_space`], which holds of the world too.
+    #[must_use]
+    pub fn is_new_space(&self) -> bool {
+        matches!(self, Node::Space)
+    }
+
     /// Builds a [`Node::InstantiatePart`] with the EMPTY interface
     /// record, placed into `target` by `constraints`, which pin it
     /// there ([`crate::mate::pin::Placed::bundle`]). A mate reads poses
@@ -3836,7 +3857,7 @@ where
         }
         // Equal payloads have identical slot sets; compare each
         // slot's literal bits (slots() order is deterministic).
-        self.slots()
+        self.own_slots()
             .into_iter()
             .all(|slot| match (self.expr(slot), other.expr(slot)) {
                 (Some(a), Some(b)) => a.bit_eq(b),

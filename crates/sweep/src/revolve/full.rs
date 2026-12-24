@@ -540,7 +540,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     for (j, he) in hes.iter().enumerate() {
         let Some(f) = swept.faces[j] else { continue };
         if let WallClass::Wall {
-            kind: WallKind::Plane { outward },
+            kind: WallKind::Plane { outward, .. },
             ..
         } = cls.walls[j]
         {
@@ -956,7 +956,7 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
     let mut pole_killed = [false, false];
     for i in 0..k {
         let WallClass::Wall {
-            kind: WallKind::Plane { outward },
+            kind: WallKind::Plane { outward, .. },
             ..
         } = walls[i]
         else {

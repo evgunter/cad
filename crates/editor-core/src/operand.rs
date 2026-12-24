@@ -133,6 +133,22 @@ impl Operand {
         }
     }
 
+    /// **This operand with every name `scope` lowers lowered in a line's
+    /// numbers** ([`crate::Formula::lower_held`]), any other operand as it
+    /// is.
+    pub(crate) fn lower_held(
+        &self,
+        scope: &impl Fn(&crate::VarName) -> Option<(VarId, crate::VarKind)>,
+    ) -> Self {
+        let Self::Pose2(def) = self else {
+            return self.clone();
+        };
+        let Ok(held) = def.try_map(&mut |_, formula| {
+            Ok::<_, core::convert::Infallible>(formula.lower_held(scope))
+        });
+        Self::Pose2(Box::new(held))
+    }
+
     /// The pick of the piece `of` names in the copy `placement` reads.
     #[must_use]
     pub fn pick(placement: impl Into<Operand>, of: Vec<VarId>) -> Self {

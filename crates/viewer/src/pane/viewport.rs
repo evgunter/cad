@@ -220,7 +220,8 @@ pub(crate) type LitPoint = (pncad::profile::SketchPlane<f64>, [f64; 2], [f64; 2]
 /// names.
 #[derive(Debug, Default)]
 pub(crate) struct CommittedLanes {
-    /// The validated profiles' loops, and the datums' origins.
+    /// The validated and the unfinished profiles' loops, and the datums'
+    /// origins.
     pub(crate) profiles: marks::LegLane,
     /// The failed profiles' loops ([`marks::EdgeOverlay::stand_ins`]).
     pub(crate) stand_ins: marks::LegLane,
@@ -231,6 +232,9 @@ pub(crate) struct CommittedLanes {
     /// on the plane it is drawn on: marked by a cross once the camera is
     /// settled, at [`sketch::TIP_MARK_PX`] on screen ([`LitPoint`]).
     pub(crate) lit_points: Vec<LitPoint>,
+    /// Where the loops of the profiles that are only unfinished stop,
+    /// marked as [`Self::lit_points`] are, in the profiles' lane.
+    pub(crate) tips: Vec<LitPoint>,
 }
 
 /// What a frame's camera half takes: the camera it starts from, what
@@ -345,7 +349,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     let mut steps = marks::LegLane::default();
     // A refused tip a failed profile's lit point already marks is marked
     // once, by the lit cross: the preview's gives way to it.
-    let lit: Vec<_> = (profiles.lit_points.iter())
+    let lit: Vec<_> = (profiles.lit_points.iter().chain(&profiles.tips))
         .map(|(plane, at, _)| plane.to_world(pncad::geom_core::Point2::from_array(*at)))
         .collect();
     push_previews_marks(&mut steps, previews, view, &lit);
@@ -356,6 +360,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     push_constructions(&mut construction, constructions, view);
     push_datums(&mut profiles.profiles, datums, view);
     push_lit_points(&mut profiles.lit, &profiles.lit_points, view);
+    push_lit_points(&mut profiles.profiles, &profiles.tips, view);
     FramedCamera {
         fit,
         start,
@@ -500,7 +505,9 @@ pub(crate) fn push_committed(
                 continue;
             }
             sketch::OutlineDrawing::Profile => None,
-            sketch::OutlineDrawing::StandIn(mark) => Some(mark),
+            sketch::OutlineDrawing::StandIn(mark) | sketch::OutlineDrawing::Unfinished(mark) => {
+                Some(mark)
+            }
         };
         let polylines: Vec<_> = profile
             .loops
@@ -517,6 +524,9 @@ pub(crate) fn push_committed(
                     profile.plane,
                     display.outline_map(profile.frame, profile.copy),
                 );
+                // An outline only unfinished is drawn as any profile is,
+                // and where it stops is marked as no failure.
+                let failed = matches!(profile.kind, sketch::OutlineDrawing::StandIn(_));
                 for polyline in &mark.lit {
                     match polyline[..] {
                         // A place with no leg is marked once the
@@ -524,9 +534,12 @@ pub(crate) fn push_committed(
                         [at] => {
                             // A point the fit frames now; its cross is
                             // sized once the camera is settled.
-                            lanes
-                                .stand_ins
-                                .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
+                            (if failed {
+                                &mut lanes.stand_ins
+                            } else {
+                                &mut lanes.profiles
+                            })
+                            .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
                             // Turned to the chain's heading at the tip it
                             // marks, as the preview's cross there is.
                             let heading = (profile.loops.iter())
@@ -536,7 +549,12 @@ pub(crate) fn push_committed(
                                         .then(|| heading(&lp.points, tip, lp.end.closes()))?
                                 })
                                 .unwrap_or([1.0, 0.0]);
-                            lanes.lit_points.push((plane, at, heading));
+                            let points = if failed {
+                                &mut lanes.lit_points
+                            } else {
+                                &mut lanes.tips
+                            };
+                            points.push((plane, at, heading));
                         }
                         _ => {
                             let world: Vec<_> = (polyline.iter())
@@ -546,7 +564,11 @@ pub(crate) fn push_committed(
                         }
                     }
                 }
-                &mut lanes.stand_ins
+                if failed {
+                    &mut lanes.stand_ins
+                } else {
+                    &mut lanes.profiles
+                }
             }
             None => &mut lanes.profiles,
         };
@@ -3405,7 +3427,10 @@ impl ViewerBehavior<'_> {
         let line = |at: usize| lines.as_ref().ok()?.get(at);
         let waits = match &lines {
             Err(crate::session::NoLines::Waits(waits)) => Some(*waits),
-            Ok(_) | Err(crate::session::NoLines::NoValue) => None,
+            Ok(_)
+            | Err(crate::session::NoLines::NoValue | crate::session::NoLines::Unfinished(_)) => {
+                None
+            }
         };
         let said = hovered.and_then(|at| match waits {
             Some(waits) => Some(waits.words().to_owned()),
@@ -6229,10 +6254,11 @@ mod tests {
         let said = crate::pane::headless::painted_text(|ui| {
             crate::pane::profile::preview_verdict(
                 ui,
-                crate::theme::Theme::DEFAULT,
-                crate::props::Notation::DEFAULT,
-                Some(&preview),
-                &|_| false,
+                (
+                    crate::theme::Theme::DEFAULT,
+                    crate::props::Notation::DEFAULT,
+                ),
+                &preview,
             );
         });
         assert!(

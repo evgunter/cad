@@ -2,13 +2,14 @@
 id: a-fitted-bands-contact-is-read-from-its-description
 kind: issue
 title: A fitted band's edges hold its own boundary rows, and whether they touch or cross is read from what the band describes
-status: parked
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
 parent: a-fillet-along-two-crossing-cylinders-refuses
 blocked_on: [a-blends-band-is-fitted-and-certified]
 refs: [an-offset-faces-dihedral-could-be-read-from-its-description]
+branch: canal/band-contact
 ---
 
 

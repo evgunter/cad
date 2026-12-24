@@ -477,10 +477,9 @@ pub const MEASUREMENT_UNMET: &str = "unmet";
 ///
 /// A slot is a per-node-type NAME, never an index, so the word is the
 /// slot's own identity and not a position: `distance`, `count`,
-/// `origin_x`. The two vector families spell their component into
-/// the word rather than beside it, because `origin` alone names three
-/// slots and a caller branching on it could not tell which expression
-/// refused.
+/// `axis_slide_x`. A line's numbers spell which of them into the word
+/// rather than beside it, because the line alone names three slots and a
+/// caller branching on it could not tell which expression refused.
 ///
 /// An operand is a slot too (D10): its word is the field's own
 /// ([`operand_slot_tag`]), `profile`, `target`, `input`.
@@ -829,6 +828,7 @@ pub fn range_refusal_tag(refusal: &RangeRefusal) -> &'static str {
     match refusal {
         RangeRefusal::SeedNotABracket { .. } => "seed_not_a_bracket",
         RangeRefusal::NotAContinuousParam { .. } => "not_a_continuous_param",
+        RangeRefusal::ParamIsDefined { .. } => "param_is_defined",
         RangeRefusal::UnknownNode { .. } => "unknown_node",
         RangeRefusal::UnknownSlot { .. } => "unknown_slot",
         RangeRefusal::CountSlot { .. } => "count_slot",
@@ -2124,14 +2124,11 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
 /// The stable tag for why a program is not a path's — the payload of
 /// [`program_refusal_tag`]'s `not_a_path` arm, published on
 /// `EditError.path_fault`: a count of loops other than one, a
-/// complete-loop form, a chain that closes, a lattice refusal spoken
-/// as a path's, a program drawn on a frame, or a block.
+/// complete-loop form, a program drawn on a frame, or a block.
 pub fn path_fault_tag(fault: &PathFault) -> &'static str {
     match fault {
         PathFault::LoopCount { .. } => "loop_count",
         PathFault::CompleteLoop => "complete_loop",
-        PathFault::Closes => "closes",
-        PathFault::Lattice { .. } => "lattice",
         PathFault::DrawnOn => "drawn_on",
         PathFault::Block => "block",
     }
@@ -3749,6 +3746,7 @@ pub fn section_id_fault_tag(fault: &SectionIdFault) -> &'static str {
 pub fn product_read_fault_tag(fault: &ProductReadFault) -> &'static str {
     match fault {
         ProductReadFault::Unresolved => "unresolved",
+        ProductReadFault::SourceBodyGone { .. } => "source_body_gone",
         ProductReadFault::Kind { .. } => "kind",
         ProductReadFault::Space { .. } => "space",
         ProductReadFault::Member => "member_at_product",

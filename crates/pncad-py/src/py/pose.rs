@@ -423,7 +423,8 @@ impl Pose2Def {
         }
     }
 
-    /// Bit-exact equality: the same line, its numbers equal.
+    /// The same line: the same piece, or the same axis moved by equal
+    /// formulas.
     fn __eq__(&self, other: &Self) -> bool {
         self.inner == other.inner
     }

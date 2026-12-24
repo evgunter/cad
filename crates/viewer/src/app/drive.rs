@@ -1698,7 +1698,7 @@ mod drive_review_unclosed {
 
     use eframe::egui;
     use pncad::geom_core::{ArcSweep, Notation, Point2, Tol};
-    use pncad::profile::{ArcData, ArcSide, SketchPlane, Step, Target};
+    use pncad::profile::{ArcData, ArcSide, SketchPlane, Step, Target, Verb};
 
     use super::Driver;
     use crate::drafts::RowEdit;
@@ -1781,6 +1781,7 @@ mod drive_review_unclosed {
                     "fit",
                     "corner",
                     "step ",
+                    "writes the next",
                 ]
                 .iter()
                 .any(|w| t.contains(w))
@@ -1947,16 +1948,30 @@ mod drive_review_unclosed {
     /// the app, and the editor's verdict is read after each. Until the row
     /// that closes it, the one verdict is that the loop is not closed, with
     /// a way to close it that the next row offers (after a fillet, closing
-    /// with it), and that nothing is drawn while no side has both its ends
-    /// written.
+    /// with it), the button that writes that row, and that nothing is drawn
+    /// while no side has both its ends written.
     ///
     /// Red if the pane says anything of a step nobody has written, or says
     /// a refusal of an outline that goes on to close.
     #[test]
     fn review_the_first_minute_of_an_outline_says_only_what_is_missing() {
-        let not_closed = "loop 0 is not closed: its last row has to end at \"Start (close)\" (\"Add step\", under its rows, writes the next one)";
-        let filleted = "loop 0 is not closed: its last row can be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
-        let no_rows = "loop 0 is not closed: it has no rows yet, and its last row has to end at \"Start (close)\" or be \"close with the fillet\" (\"Add step\", under its rows, writes the next one)";
+        let next = "\"Add step\" writes the next one";
+        let not_closed = |row: usize, step: Step<f64>| {
+            let phrase = match (row, step.verb()) {
+                (0, Verb::At) => "start at",
+                (_, Verb::At) => "anchor side at",
+                (_, verb) => verb.phrase(),
+            };
+            let close = match step {
+                Step::Fillet { .. } => "make the last step \"close with the fillet\"",
+                _ => "end the last step at \"Start (close)\"",
+            };
+            format!(
+                "loop 0 is not closed yet: it stops after step {row}, {phrase:?}. \
+                 Recourse: {close}"
+            )
+        };
+        let no_rows = "loop 0 has no steps yet. Recourse: start with ";
         let nothing_yet = crate::pane::profile::NOTHING_DRAWN_YET;
         let side = |x: f64, y: f64, th: f64| [at(x, y), Step::Angle(th), fillet(0.006)];
         let mut rounded = [
@@ -2004,7 +2019,8 @@ mod drive_review_unclosed {
             let empty = said(&driver);
             eprintln!("{name}, no rows: {empty:?}");
             assert!(
-                empty.contains(&format!("{no_rows}; {nothing_yet}")),
+                empty.iter().any(|t| t.starts_with(no_rows))
+                    && empty.contains(&format!("{next}; {nothing_yet}")),
                 "{name}: {empty:?}"
             );
             for (row, &step) in steps.iter().enumerate() {
@@ -2022,18 +2038,15 @@ mod drive_review_unclosed {
                 let verdicts: Vec<&str> = (read.iter().map(String::as_str))
                     .filter(|t| !others.contains(t))
                     .collect();
-                let open = match step {
-                    Step::Fillet { .. } => filleted,
-                    _ => not_closed,
-                };
+                let open = not_closed(row, step);
                 let want = if rows == steps.len() {
-                    "1 loop(s), drawn in the viewport".to_owned()
+                    vec!["1 loop(s), drawn in the viewport".to_owned()]
                 } else if rows < draws_at {
-                    format!("{open}; {nothing_yet}")
+                    vec![open, format!("{next}; {nothing_yet}")]
                 } else {
-                    open.to_owned()
+                    vec![open, next.to_owned()]
                 };
-                assert_eq!(verdicts, [want], "{name}, after {rows} rows");
+                assert_eq!(verdicts, want, "{name}, after {rows} rows");
             }
         }
     }
@@ -2835,7 +2848,7 @@ mod axis_pick_review {
         driver.step(Vec::new());
         assert!(driver.session().busy(), "the premise: its run is held");
         assert!(driver.session().axis_lines(node, None).is_ok());
-        let slot = (driver.session().doc().node(node).expect("held").slots())[0];
+        let slot = driver.session().doc().slots(node)[0];
         driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
             node,
             slot,
@@ -3064,6 +3077,48 @@ mod axis_pick_review {
         undo(&mut driver);
         let run = driver.session().evaluation().expect("a run");
         assert!(run.value(ring).is_some(), "as it was made");
+    }
+
+    /// **An outline that is not closed says so**, to a pick for a new
+    /// revolve and to one that a revolve reads it for, in the words that its
+    /// own failure has; and closed again it is picked from.
+    #[test]
+    fn an_outline_that_is_not_closed_says_so_in_the_pick() {
+        for made in [false, true] {
+            let square = [[0.01, 0.0], [0.03, 0.0], [0.03, 0.02], [0.01, 0.02]];
+            let (mut driver, _) = started(&[polygon(&square)]);
+            let node = profile(&driver);
+            click(&mut driver, "Revolve…");
+            if made {
+                let side = on_screen(&driver, 0.01, 0.01);
+                press(&mut driver, side);
+                driver.settle().expect("settles");
+                click(&mut driver, "Re-pick…");
+            }
+            let mut open = polygon(&square);
+            open.pop();
+            let op = edited(&driver, node, &open, &[0, 1, 2, 3]);
+            driver.app.perform_batch(vec![op]);
+            driver.settle().expect("settles");
+            let says = |driver: &Driver, text: &str| {
+                (driver.screen().iter()).any(|run| run.text.contains(text))
+            };
+            assert!(
+                says(
+                    &driver,
+                    "Profile has no lines to pick yet — profile loop 0 is not closed yet: it stops \
+                     after step 3"
+                ),
+                "{made}: {}",
+                driver.dump()
+            );
+            assert!(!says(&driver, "until it evaluates"), "{}", driver.dump());
+            driver
+                .key(egui::Key::Z, egui::Modifiers::COMMAND)
+                .expect("undone");
+            driver.settle().expect("settles");
+            assert!(says(&driver, "click the line"), "{}", driver.dump());
+        }
     }
 
     /// **An axis turned half round is not said as the axis itself**, though

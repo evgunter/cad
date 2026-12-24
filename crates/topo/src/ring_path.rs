@@ -384,7 +384,7 @@ impl<T: Decide> Quadric<T> {
                 let (off_f, off_t) = ((from - kf).norm(), (to - kt).norm());
                 let slack = resolution(&[from, to, centre]);
                 for off in [off_f, off_t] {
-                    // question-mark: hand-rolled — work/onecopy/two-searches-return-a-band-refusal-ahead-of-a-later-answer
+                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
                     if decide(RingPathRead::OffCore, Margin::of(charge(off, slack)), band)
                         .map_err(Escalation::erased)?
                         != Sign::Positive
@@ -645,7 +645,7 @@ fn parallel<T: Decide>(
 ) -> Result<CircleArc<T>, PathRefusal> {
     let u = decided_direction(from - centre, RingPathRead::ParallelSeam, band)?.get();
     let radius = geom_core::Size::new(radius).map_err(|refusal| PathRefusal::Frame {
-        site: RingPathRead::ParallelSeam.key(),
+        site: RingPathRead::ParallelSeam.erased(),
         cause: match refusal {
             geom_core::SizeRefusal::Zero { .. } | geom_core::SizeRefusal::Negative { .. } => {
                 UnitVec3Error::Degenerate
@@ -745,7 +745,7 @@ pub(crate) enum PathRefusal {
     /// zero length, a non-finite one, or one that underflowed).
     Frame {
         /// The decision that read the direction.
-        site: &'static str,
+        site: geom_core::Predicate,
         /// Why it names none.
         cause: UnitVec3Error,
     },
@@ -3954,7 +3954,9 @@ mod tests {
         for (fault, want) in [
             (MeetFault::Unsettled(Unsettled::Exhausted), "unread"),
             (
-                MeetFault::Unsettled(Unsettled::Meter { row: "probe" }),
+                MeetFault::Unsettled(Unsettled::Meter {
+                    row: geom_core::test_support::StandIn::Reading.erased(),
+                }),
                 "unread",
             ),
             (MeetFault::Unsupported { pose: "probe" }, "unread"),
@@ -4117,11 +4119,11 @@ mod tests {
         let diag = || Indeterminate {
             margin: geom_core::MarginDiag::value(0.5 * band().escalate()),
             band: band(),
-            predicate: Some(RingPathRead::SplineAcross.key()),
+            predicate: Some(RingPathRead::SplineAcross.erased()),
             terminal_sliver: false,
         };
         assert!(
-            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == Some(RingPathRead::SplineAcross.key())),
+            matches!(meet_refused(MeetFault::Escalated(diag())), Err(d) if d.predicate == Some(RingPathRead::SplineAcross.erased())),
             "an escalation of the reader escalates"
         );
         for (fault, what) in [
@@ -4506,7 +4508,7 @@ mod frame_cause_rows {
         assert_eq!(
             on_axis,
             Some(PathRefusal::Frame {
-                site: RingPathRead::ParallelSeam.key(),
+                site: RingPathRead::ParallelSeam.erased(),
                 cause: UnitVec3Error::Degenerate,
             }),
             "a parallel from its centre"
@@ -4536,7 +4538,7 @@ mod frame_cause_rows {
         assert_eq!(
             got,
             Err(PathRefusal::Frame {
-                site: RingPathRead::CrestRadial.key(),
+                site: RingPathRead::CrestRadial.erased(),
                 cause: UnitVec3Error::Degenerate,
             }),
             "a meridian centred on the core line"

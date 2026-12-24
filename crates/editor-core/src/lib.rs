@@ -262,7 +262,7 @@ pub use step_handle::{
     pen_run, shape_of_recorded, step_kernel,
 };
 pub use take_over::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_over};
-pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault, pen_fault};
+pub use trace::{TraceMark, TraceMarks, TraceRefusal, TraceStepFault};
 pub use var::{
     FreshEntry, Index, IndexSeat, Pick, Select, SelectionCount, SelectionFault, Var, VarDecl,
     VarDef, VarId, VarKind, VarRef, WrittenDef,

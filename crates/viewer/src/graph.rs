@@ -524,15 +524,6 @@ impl Around {
     }
 }
 
-/// **Whether `node` is a `new_space()`**: the one space a person
-/// authors, and the one that is a box with no result. Not
-/// [`Node::is_space`], which holds of the world too; a construction's
-/// own space is no node of its own.
-#[must_use]
-pub fn is_new_space(node: &Node<ProfileProgram>) -> bool {
-    matches!(node, Node::Space)
-}
-
 /// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
 /// its bundled fonts hold (the rule beside `GLYPH_HANDLE`), and the
 /// pane's tests hold each of these to it.

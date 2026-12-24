@@ -462,7 +462,7 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
         } else {
             format!(
                 "not a slot: {word:?} — a slot is named by its own word (`distance`, \
-             `radius`, `count`, `origin_x`), the word `EditError.slot` answers in"
+             `radius`, `count`, `axis_slide_x`), the word `EditError.slot` answers in"
             )
         },
     ))
@@ -2903,7 +2903,7 @@ impl Node {
     /// Each expression slot of `node` checked against the slot it
     /// lands in, so a refusal names that slot.
     pub(crate) fn check_slots(py: Python<'_>, node: &d::AuthoredNode) -> PyResult<()> {
-        for slot in node.slots() {
+        for slot in node.own_slots() {
             if let Some(expr) = node.expr(slot) {
                 slot_expr(
                     py,
@@ -5353,7 +5353,11 @@ impl DocEdit {
     /// for a node holding no program, and then everything an insert
     /// refuses of a profile: `slot_unknown_var_name` and its siblings
     /// over every argument, `profile_program_refused` for a program
-    /// that does not close, replay or validate.
+    /// that is no path's on a path node, a block that is not one, a
+    /// `circle_split` of fewer than two arcs, and a trace the profile
+    /// does not hold. The order of a chain's steps is not the door's: a
+    /// program that does not follow, close, replay or validate is held,
+    /// and refuses at `evaluate`.
     #[staticmethod]
     fn set_program(
         py: Python<'_>,

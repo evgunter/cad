@@ -121,7 +121,7 @@ fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
             (Seat::Operand(OperandSlot::AxisLine), vec![line.to_owned()]),
         ]
     };
-    assert_eq!(said(&doc), rows("the profile's x axis"));
+    assert_eq!(said(&doc), rows("starts from the profile's x axis"));
     let arrows = |doc: &Doc<ProfileProgram>| {
         viewer::graph::RecipeGraph::of(doc, None, &viewer::parts::PartFiles::default())
             .arrows()
@@ -150,7 +150,7 @@ fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
         },
         tol,
     );
-    assert_eq!(said(&doc), rows(&named));
+    assert_eq!(said(&doc), rows(&format!("a side of {named}")));
     assert_eq!(arrows(&doc), 1, "the two seats read one profile, one arrow");
 
     let kept = ids[0]
@@ -477,6 +477,54 @@ fn changing_the_display_unit_leaves_the_value_bit_identical() {
         Some("rad"),
         "and the panel renders what the literal says, with nothing to infer"
     );
+}
+
+/// **Several slots re-noted by one operation are one undo step**, and
+/// none is where one refuses: a revolve's axis point, both coordinates in
+/// centimetres, then with its angle, which no length unit writes.
+#[test]
+fn one_unit_change_of_several_slots_is_one_step_or_none() {
+    use pncad::quantity::CM;
+    let tol = Tol::witness();
+    let mut session = DocSession::inline(Doc::empty_derived("panel-units", tol), tol);
+    let profile = common::session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![common::circle_at([0.02, 0.0], 0.005)],
+        },
+    );
+    let revolve = common::session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::Y,
+                [common::len(0.001), common::len(0.001)],
+                common::ang(0.0),
+            ),
+            angle: common::ang(core::f64::consts::TAU),
+        },
+    );
+    let point = [LineMove::SlideX, LineMove::SlideY].map(SlotId::AxisLine);
+    let units = |session: &DocSession| {
+        let rows = props::slot_rows(session.committed_doc(), revolve);
+        point.map(|slot| rows.iter().find(|row| row.slot == slot).map(|row| row.unit))
+    };
+    let (before, steps) = (units(&session), session.history().len());
+    let to_cm = |slots: Vec<SlotId>| SessionOp::SetSlotUnit {
+        node: revolve,
+        slots,
+        unit: CM.def(),
+    };
+    let refused = session.perform(to_cm(vec![point[0], SlotId::RevolveAngle]));
+    assert!(matches!(refused.refusal, Some(Refusal::SlotUnit(_))));
+    assert_eq!(units(&session), before, "a refusal writes neither");
+    let out = session.perform(to_cm(point.to_vec()));
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    assert_eq!(units(&session), [Some(Some(CM.def())); 2]);
+    assert_eq!(session.history().len(), steps + 1, "one step");
+    session.perform(SessionOp::Undo);
+    assert_eq!(units(&session), before, "which one undo takes back");
 }
 
 /// The two typed refusals a unit change can raise, each named rather

@@ -139,8 +139,7 @@ fn diag(tol: Tol) -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band: band(tol),
-        // UNDECIDED-NAME: the in-band cause diag() hands each class row to render
-        predicate: Some("side_of_plane"),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     }
 }
@@ -540,7 +539,7 @@ fn witness(class: C, tol: Tol) -> K {
             verb: "distance",
             a: "plane",
             b: "plane",
-            predicate: "measure_parallel",
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         },
         C::MeasureUnsupported => K::MeasureUnsupported(crate::eval::measure::MeasureUnsupported {
             verb: "distance",

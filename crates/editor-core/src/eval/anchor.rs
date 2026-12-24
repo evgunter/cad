@@ -193,25 +193,8 @@ impl ProfilePieces {
                     anchor.len
                 )
             }
-            let mut refs = Vec::with_capacity(pieces.len());
-            for p in pieces {
-                let written_step = at.written_step(p.step);
-                let Some(&step) = steps.get(written_step as usize) else {
-                    unreachable!(
-                        "kernel step {} of kernel loop {kernel} draws written step \
-                         {written_step} of loop {}, which has only {} minted step ids: there \
-                         is one id per written step",
-                        p.step,
-                        at.loop_(),
-                        steps.len()
-                    )
-                };
-                refs.push(ProfileEdgeRef::Piece {
-                    step,
-                    role: p.role,
-                    member: at.member_of_step(p.step).clone(),
-                });
-            }
+            let refs: Vec<ProfileEdgeRef> =
+                pieces.iter().map(|p| at.piece(steps, p).into()).collect();
             // `segment` and `vertex` answer below `anchor.len`, which is
             // `refs.len()`.
             let piece = |kernel_segment: u32| refs[kernel_segment as usize].clone();
@@ -590,12 +573,7 @@ impl<T: geom_core::Real> PieceLines<T> {
                     return None;
                 };
                 let steps = &ids[at.loop_() as usize];
-                let piece = crate::DrawnPiece {
-                    step: steps[at.written_step(piece.step) as usize],
-                    role: piece.role,
-                    member: at.member_of_step(piece.step).clone(),
-                };
-                Some((piece, (emission.start, ray)))
+                Some((at.piece(steps, piece), (emission.start, ray)))
             })
         });
         Self(lines.collect())

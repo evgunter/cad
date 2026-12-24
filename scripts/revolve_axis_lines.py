@@ -78,13 +78,22 @@ def main():
     if len(sys.argv) != 3:
         sys.exit("usage: revolve_axis_lines.py old.pncad new.pncad")
     old, new = sys.argv[1:]
-    with open(old, encoding="utf-8", newline="") as f:
-        text = f.read()
-    converted, count = convert(text)
+    try:
+        with open(old, encoding="utf-8", newline="") as f:
+            converted, count = convert(f.read())
+    except OSError as fault:
+        sys.exit(f"cannot read {old}: {fault.strerror}")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        sys.exit(f"{old} is not a .pncad file laid out as the app writes one, so nothing was written")
     if count == 0:
         sys.exit(f"{old} holds no revolve written the old way, so nothing was written")
-    with open(new, "w", encoding="utf-8", newline="") as f:
-        f.write(converted)
+    try:
+        with open(new, "x", encoding="utf-8", newline="") as f:
+            f.write(converted)
+    except FileExistsError:
+        sys.exit(f"{new} exists already, so nothing was written")
+    except OSError as fault:
+        sys.exit(f"cannot write {new}: {fault.strerror}")
     print(f"{new}: {count} revolve{'' if count == 1 else 's'} rewritten")
 
 

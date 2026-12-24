@@ -455,7 +455,7 @@ fn carry<E>(
     // Carried yields, each written once its node reads its binder.
     let mut yields: Vec<(VarId, VarId)> = Vec::new();
     let binders = source.binders();
-    let is_space = |id: &RecipeNodeId| matches!(source.node(*id), Some(Node::Space));
+    let is_space = |id: &RecipeNodeId| source.node(*id).is_some_and(Node::is_new_space);
     let olds: Vec<RecipeNodeId> = olds
         .iter()
         .copied()
@@ -2895,7 +2895,7 @@ fn node_var_reads(doc: &ProfileDoc, node: &Node<ProfileProgram>) -> BTreeSet<Var
     let is_pose = |var: VarId| pose_def(doc, var).is_some() || pose2_def(doc, var).is_some();
     // A reader of a defined variable reads what its definition reads.
     let mut through: BTreeSet<VarId> = BTreeSet::new();
-    let mut frontier: Vec<VarId> = node.exprs().into_iter().copied().collect();
+    let mut frontier: Vec<VarId> = node.own_exprs().into_iter().copied().collect();
     frontier.extend(
         node.operand_rows()
             .into_iter()
@@ -3081,7 +3081,7 @@ impl<'s> VarCarry<'s> {
         node: &Node<ProfileProgram>,
         selects: &BTreeMap<VarId, crate::Operand>,
     ) -> (AuthoredNode, Carried) {
-        let carried = self.table(node.exprs().into_iter().copied());
+        let carried = self.table(node.own_exprs().into_iter().copied());
         let authored = node.authored_with(
             self.source,
             &mut |var, dim| self.reader(&carried.anonymous, var, dim),
@@ -3347,7 +3347,7 @@ pub fn split(
     let mut space_readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
     for (&id, reads) in &node_spaces {
         for &(_, space) in reads {
-            if matches!(doc.node(space), Some(Node::Space)) {
+            if doc.node(space).is_some_and(Node::is_new_space) {
                 space_readers.entry(space).or_default().push(id);
             }
         }
@@ -5715,7 +5715,8 @@ pub fn flatten(
         Some(space)
             if doc
                 .operation_of(space)
-                .is_some_and(|at| matches!(doc.node(at), Some(Node::Space))) =>
+                .and_then(|at| doc.node(at))
+                .is_some_and(Node::is_new_space) =>
         {
             space
         }
