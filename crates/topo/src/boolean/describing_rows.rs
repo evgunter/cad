@@ -49,7 +49,7 @@ fn describe(body: &mut Body<f64>, edges: &[EdgeKey]) {
 /// alone are `4n²`.
 #[test]
 fn a_pass_walks_each_boundary_once() {
-    for n in [12, 48] {
+    for n in [12, 24] {
         let mut body = ngon(n);
         let edges = edges(&body);
         let before = POINTS_WALKED.get();

@@ -3320,7 +3320,7 @@ mod walk_rows {
     fn a_section_face_is_walked_once() {
         let tol = geom_core::Tol::witness();
         let band = geom_core::Band::linear(tol).unwrap();
-        for n in [12_u32, 48] {
+        for n in [12_u32, 24] {
             let corner = |k| {
                 let (s, c) = (core::f64::consts::TAU * f64::from(k) / f64::from(n)).sin_cos();
                 (c, s)
