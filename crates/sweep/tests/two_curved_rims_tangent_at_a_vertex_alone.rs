@@ -182,11 +182,7 @@ fn rod(side: f64, (lx, ly): Lean, rims: Rims) -> AtRestBody<f64> {
         Rims::Whole => rim(side * 0.3, 0.3, az),
         Rims::Halves => halves(side * 0.3, 0.3, az),
     };
-    turned(
-        "a rod",
-        rim,
-        &[(Vec3::unit_y(), about_y), (across, back)],
-    )
+    turned("a rod", rim, &[(Vec3::unit_y(), about_y), (across, back)])
 }
 
 /// How a rod's rim is stated: whole from its one vertex, at the origin, or
