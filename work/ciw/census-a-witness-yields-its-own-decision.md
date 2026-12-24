@@ -89,7 +89,7 @@ Every production site under `crates/topo/src/boolean` that raises a
 `BooleanError::Escalated` was read (about 110), before any was
 converted. Converted since: `zip.rs`, `insert.rs`,
 `ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
-`slit.rs` and `vtxfac.rs`. Until
+`slit.rs`, `vtxfac.rs` and `sectors.rs`. Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -135,8 +135,8 @@ the family with no such question is split off.
   `PlaneSide` has the caller's read in `factored_crossing.rs`, and none at
   the node's landing there and in `node.rs`. `InBisector`:
   `EdgeOnCurvedFace`.
-- `SectorPairRead::{LumpSenses, BoundSideOfLocus}`: `TangentSide`;
-  `{JunctionSite, JunctionBoundRidesRim}`: `Rim`.
+- `DeclaredSectorRead::{LumpSenses, BoundSideOfLocus}`: `TangentSide`;
+  `{JunctionSite, JunctionBoundRidesRim}`: `Rim`, each with the pair's read.
 - `FanRead::Nappe`: `Sectors`, with the caller's read or none.
 - `ReduceRead::VertexFaceSide`, each of its three.
 
@@ -152,19 +152,22 @@ and `MintedRefusal::InBand` erase it before its site.
 | `NodeRead::Side` (now `NodeUnraisedRead`) | `ClassificationInvariant` |
 | `VertexGlueRead::HeldCarrierDatum` (now `VertexGlueUnraisedRead`) | the two carriers are not one |
 | `VertexGlueRead::PierceApexPlane` (now `VertexGlueUnraisedRead`) | `ClassificationInvariant` |
-| `SectorPairRead::DividerSection` | no bound curve |
+| `SectorPairRead::DividerSection` (now `SectorUnaskedRead`) | no bound curve |
+| `SectorPairRead::EntersRise` (now `SectorUnaskedRead`) | quoted by the arm's gate, raised under the arm's question |
 | `GermJoinRead::PlaneNormal`, `ConeApexPlane` | a desync |
 | `GermJoinRead::SeamGermSide` | no side code |
 | `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
 | `FanRead::PlaneNormal` | `ClassificationInvariant` |
 
-Four of them become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
+Four of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
 `DividerSection` and `SeamGermSide`. `Ray`'s site argues it: in the bisector
 pose a node's four rays are two square pairs of opposite ones, so one at most
-is along the ray, and no one match refuses. `HeldCarrierDatum`'s argues it too: an
-undecided carrier is "not this one", which reads the face rather than passing
-it over. For the other two, the PR that moves one reads whether its
-site argues that this is sound, and files an issue where it does not.
+is along the ray, and no one match refuses. `HeldCarrierDatum`'s
+argues it too: an undecided carrier is "not this one", which reads the
+face rather than passing it over. `DividerSection`'s falls back: a divider
+with no section is read by the side reading charged for the face's bend.
+For `SeamGermSide`, the PR that moves it reads whether its site argues that
+this is sound, and files an issue where it does not.
 
 **3. The reading is a lower home's and arrives as a bare
 `Indeterminate`.** These errors are retyped first, each to carry the
