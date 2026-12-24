@@ -630,6 +630,37 @@ fn by_feet(
     }
 }
 
+/// Review probe: how often each reader ran since [`tally::start`] and for how
+/// long, under `PROBE_MUT=log`. One reader's time holds those it calls.
+pub(super) mod tally {
+    std::thread_local! {
+        static T: std::cell::RefCell<std::collections::BTreeMap<&'static str, (u32, f64)>> =
+            const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+    }
+    pub(crate) fn start() {
+        T.with(|t| t.borrow_mut().clear());
+    }
+    pub(crate) fn time<R>(name: &'static str, f: impl FnOnce() -> R) -> R {
+        if !crate::probe_mut("log") {
+            return f();
+        }
+        let clock = std::time::Instant::now();
+        let r = f();
+        T.with(|t| {
+            let mut t = t.borrow_mut();
+            let e = t.entry(name).or_default();
+            e.0 += 1;
+            e.1 += clock.elapsed().as_secs_f64();
+        });
+        r
+    }
+    pub(crate) fn said() -> String {
+        T.with(|t| {
+            t.borrow().iter().map(|(n, (k, s))| format!("{n} {k} x {s:.3}s; ")).collect()
+        })
+    }
+}
+
 /// Review probe: what [`by_feet`] did on one part, printed under
 /// `PROBE_MUT=log`.
 mod feet_log {
@@ -1989,6 +2020,7 @@ pub(super) fn within_band_from(
 ) -> Within {
     let mut feet = Feet::on(carrier, w.surface, head_level(band));
     let way = Way::along(span, from_end);
+    tally::start();
     let clock = std::time::Instant::now();
     let mut looks = 0u32;
     let guess = leave(feet.rate_at(way.from), way, Window::of(band), |t| {
@@ -1999,7 +2031,10 @@ pub(super) fn within_band_from(
     let head = head_to(guess, &mut feet, way, (w, boundary), region, band);
     if crate::probe_mut("log") {
         eprintln!(
-            "HEAD guess {guessed:.3}s in {looks} looks, certified {:.3}s, from {:e} way {way:?} guess {guess:?} {head:?}",
+            "HEAD {:.3}s edges {} | {}| guess {guessed:.3}s in {looks} looks, certified {:.3}s, from {:e} way {way:?} guess {guess:?} {head:?}",
+            clock.elapsed().as_secs_f64(),
+            boundary.edges.len(),
+            tally::said(),
             clock.elapsed().as_secs_f64() - guessed,
             way.from,
         );
@@ -2068,7 +2103,7 @@ fn head_to(
         };
         #[cfg(test)]
         probe::head_piece();
-        if piece_within(feet, piece, face.0, face.1, region) {
+        if tally::time("piece_within", || piece_within(feet, piece, face.0, face.1, region)) {
             reached = piece.to;
             continue;
         }
@@ -2300,7 +2335,9 @@ fn piece_within(
         return true;
     }
     let mut arcs = boundary.edges.values().filter_map(Part::over);
-    if arcs.any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within)) {
+    if tally::time("piece_within: its edges", || {
+        arcs.any(|(edge, span)| farthest_from_edge(edge, *span, &s, level).is_some_and(within))
+    }) {
         return true;
     }
     // No path is read of a window seen through a motion, whose carrier
@@ -2340,6 +2377,10 @@ fn off_vertices(boundary: &Keyed<Interval>, p: &Stretch) -> f64 {
 /// only as far as `reach` and as the nearest found, which a spline's search
 /// needs told: it finds every branch within what it is given.
 fn off_boundary(boundary: &Keyed<Interval>, p: &Stretch, reach: f64) -> f64 {
+    tally::time("off_boundary", || off_boundary_read(boundary, p, reach))
+}
+
+fn off_boundary_read(boundary: &Keyed<Interval>, p: &Stretch, reach: f64) -> f64 {
     let edges = boundary.edges.values().filter_map(Part::over);
     edges.fold(off_vertices(boundary, p), |near, (edge, span)| {
         farthest_from_edge(edge, *span, p, near.min(reach)).map_or(near, |off| near.min(off))
@@ -2440,6 +2481,10 @@ impl<'a> Feet<'a> {
     /// the last one so read, and not kept ([`Self`]). None on a window seen
     /// through a motion, as none is there for a path ([`piece_within`]).
     fn guessed(&mut self, w: &FaceRead<'_>, t: f64) -> Option<Foot> {
+        tally::time("foot", || self.guessed_read(w, t))
+    }
+
+    fn guessed_read(&mut self, w: &FaceRead<'_>, t: f64) -> Option<Foot> {
         if w.posed {
             return None;
         }

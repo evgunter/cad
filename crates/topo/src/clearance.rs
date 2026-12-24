@@ -486,7 +486,7 @@ impl Regions<'_> {
     /// Whether `path` lies in the face `of` ([`RegionMemo::path`]).
     fn path(&mut self, of: &FaceRead<'_>, path: crate::cell_region::FacePath) -> bool {
         matches!(
-            (self.read)(of, RegionAsk::Path(Box::new(path))),
+            part_distance::tally::time("path", || (self.read)(of, RegionAsk::Path(Box::new(path)))),
             RegionAnswer::Path(true)
         )
     }
@@ -507,7 +507,7 @@ impl Regions<'_> {
     /// Which side of the trim the face `of`'s station `uv` lies on, in a
     /// set [`Self::free`] holds it in ([`RegionMemo::side`]).
     fn side(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> CellRegion {
-        match (self.read)(of, RegionAsk::Side(uv)) {
+        match part_distance::tally::time("side", || (self.read)(of, RegionAsk::Side(uv))) {
             RegionAnswer::Cell(r) => r,
             _ => CellRegion::Undecided,
         }
