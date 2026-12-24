@@ -84,7 +84,7 @@ fn the_rod_carves_at_the_certified_scalar_and_brackets_the_prism_closed_form() {
     let log = bracket.finish().verdicts;
     let caps: Vec<_> = log
         .iter()
-        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.key())
+        .filter(|v| v.predicate == sweep::blend::BlendDecision::CapTransverse.erased())
         .collect();
     assert_eq!(
         caps.len(),
@@ -224,7 +224,7 @@ fn cap_transverse_trio_at_the_certified_scalar() {
         BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::CapTransverse.key())
+                Some(sweep::blend::BlendDecision::CapTransverse.erased())
             );
         }
         other => panic!("the in-band row must escalate, got {other:?}"),

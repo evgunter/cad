@@ -2,7 +2,8 @@
 id: a-stale-rim-fault-says-a-body-as-node-body-n
 kind: issue
 title: RimNameFault::Stale says a drawn body as '<node> body N', where the viewer says 'body N of <node>'
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-11-01
 priority: P4
 cost: E
@@ -30,3 +31,7 @@ say the node alone for body 0, matching the viewer, if a shared spelling
 there is wanted. `NodePickError::NoSuchBody` (same file, ~:650) says
 `{node}'s value has no output body at index {body}`. That is a
 different sentence about a body that does not exist, and it can stay.
+
+## Closed
+
+The fault says `body N of <node>`, as the viewer does.
