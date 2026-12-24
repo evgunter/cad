@@ -42,8 +42,16 @@
 //!
 //! It is a variant of [`CanonicalSurface`], a function beside the others
 //! here, and an arm of [`CanonicalSurface::along`] and of
-//! [`CanonicalSurface::gradient`]: every reader of
-//! `along` then has it.
+//! [`CanonicalSurface::gradient`]. It then reaches readers by two doors:
+//!
+//! - **a reader of `along`** has it with no change, and the compiler asks
+//!   for its pose and its gradient;
+//! - **a reader that calls a form's own function** ([`round`], [`cone`],
+//!   [`torus_by_centre`]) needs an arm of its own, on the squares as it
+//!   forms them. Where it chooses the function by a match on the kind, the
+//!   compiler asks for that arm too. Where each kind has a function of its
+//!   own there (a conic's forms, a line's quartic), nothing asks: to
+//!   find those, look for the callers of the three.
 
 use crate::interval::Interval;
 use crate::linalg::Vec3;
@@ -527,6 +535,40 @@ mod tests {
                 assert!(
                     a.lo() <= b.hi() && b.lo() <= a.hi(),
                     "{ring:?} s^{j}: {a:?} {b:?}"
+                );
+            }
+        }
+    }
+
+    /// **The gradient is the form's slope along each axis**, component by
+    /// component and in sign: the coefficient of `s` along `q + s·e_i`.
+    #[test]
+    fn a_gradients_components_are_the_forms_slopes() {
+        use crate::Vec3;
+        let q = [0.7, -0.4, 1.1];
+        let forms = [
+            CanonicalSurface::Plane,
+            CanonicalSurface::Cylinder { radius: 0.6 },
+            CanonicalSurface::Sphere { radius: 0.9 },
+            CanonicalSurface::Cone {
+                cos2: 0.75,
+                sin2: 0.25,
+            },
+            CanonicalSurface::Torus {
+                major: 1.3,
+                minor: 0.4,
+            },
+        ];
+        for form in forms {
+            let gradient = form.gradient(Vec3::new(q[0], q[1], q[2])).to_array();
+            for (i, got) in gradient.into_iter().enumerate() {
+                let [x, y, z] =
+                    [0, 1, 2].map(|k| Powers(vec![q[k], if k == i { 1.0 } else { 0.0 }]));
+                let along = form.along([&x, &y, &z], &Unweighted, TorusPose::Centre).0;
+                let slope: f64 = along.at(1);
+                assert!(
+                    (got - slope).abs() < 1e-13,
+                    "{form:?}, axis {i}: {got} against {slope}"
                 );
             }
         }

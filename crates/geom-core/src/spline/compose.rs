@@ -735,14 +735,11 @@ fn ch_sub(a: &BernsteinSpans, b: &BernsteinSpans) -> BernsteinSpans {
 }
 
 /// Span-wise Bernstein product (degrees add; span counts must match).
-/// A channel times itself is [`ch_square`], the same bits.
+/// A channel times itself is [`ch_square`].
 fn ch_mul(a: &BernsteinSpans, b: &BernsteinSpans) -> BernsteinSpans {
     let degree = a.degree + b.degree;
     if a.spans.len() != b.spans.len() {
         return refused_like(a, degree);
-    }
-    if core::ptr::eq(a, b) {
-        return ch_square(a);
     }
     BernsteinSpans {
         degree,
@@ -950,7 +947,7 @@ fn sum_of_squares(g: &[BernsteinSpans]) -> BernsteinSpans {
     };
     let mut acc = ch_zero_like(first, first.degree * 2);
     for gd in g {
-        acc = ch_add(&acc, &ch_mul(gd, gd));
+        acc = ch_add(&acc, &ch_square(gd));
     }
     acc
 }
@@ -1063,7 +1060,7 @@ pub fn coordinate_product(
     let aj = data.weighted_channel(j);
     Ok(CompositeForm {
         num: ch_mul(&ai, &aj),
-        den: ch_mul(&w, &w),
+        den: ch_square(&w),
     })
 }
 

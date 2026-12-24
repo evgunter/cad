@@ -445,7 +445,9 @@ fn the_canonical_forms_spellings_read_one_number() {
 /// **The end-root door's gradient is its composite's**: along a line the
 /// composite's first coefficient is the form's derivative in the line's
 /// direction, so over three orthogonal lines through one point the norm of
-/// the three is the gradient's.
+/// the three is the gradient's. The door answers the norm alone, which a
+/// component of the wrong sign leaves as it is: `geom_core::canonical_form`
+/// holds the components (`a_gradients_components_are_the_forms_slopes`).
 #[test]
 fn an_ends_gradient_is_its_composites_slopes() {
     let at = Point3::new(0.9, 0.2, -0.4);

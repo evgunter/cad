@@ -11884,66 +11884,43 @@ fn square3(w0: Vec3<Interval>, w1: Vec3<Interval>, w2: Vec3<Interval>) -> Harmon
         square(w0.y, w1.y, w2.y),
         square(w0.z, w1.z, w2.z),
     ];
-    Harmonics((0..5).map(|i| x[i] + y[i] + z[i]).collect())
+    Harmonics::of(core::array::from_fn(|i| x[i] + y[i] + z[i]))
 }
 
-/// **The product of two of [`trig`]'s polynomials**, as [`Harmonics::over`]'s
-/// coefficients, each formed before any `t` is read. Harmonics `m` and
-/// `n` give `m + n` and `|m − n|`, by `cos a·cos b = ½(cos(a − b) +
-/// cos(a + b))` and its three siblings.
-fn harmonic_product(p: [Interval; 5], q: [Interval; 5]) -> [Interval; 9] {
-    // Each polynomial's (cos, sin) coefficient pair at harmonics 0, 1, 2.
-    let terms = |k: [Interval; 5]| [(k[0], at(0.0)), (k[1], k[2]), (k[3], k[4])];
-    let (mut cos, mut sin) = ([at(0.0); 5], [at(0.0); 5]);
-    let half = at(0.5);
-    for (m, (pc, ps)) in terms(p).into_iter().enumerate() {
-        for (n, (qc, qs)) in terms(q).into_iter().enumerate() {
-            cos[m + n] = cos[m + n] + (pc * qc - ps * qs) * half;
-            sin[m + n] = sin[m + n] + (ps * qc + pc * qs) * half;
-            // sin(−d) = −sin d: the difference's sine term turns with its order.
-            let (d, turned) = (m.abs_diff(n), (ps * qc - pc * qs) * half);
-            cos[d] = cos[d] + (pc * qc + ps * qs) * half;
-            sin[d] = if m >= n {
-                sin[d] + turned
-            } else {
-                sin[d] - turned
-            };
-        }
-    }
-    // `sin[0]` multiplies `sin 0 = 0`.
-    [
-        cos[0], cos[1], sin[1], cos[2], sin[2], cos[3], sin[3], cos[4], sin[4],
-    ]
-}
-
-/// **A trigonometric polynomial along a [`Trig`]**, to the second or the
-/// fourth harmonic, `[k0, k1, k2, …]` for `k0 + k1·cos t + k2·sin t +
-/// k3·cos 2t + …`: what a carrier's
-/// form is written over there ([`geom_core::canonical_form`]), each
-/// coefficient formed before any `t` is read. A sum pads the shorter
-/// operand with zeros; a product takes operands of the second harmonic.
+/// **A trigonometric polynomial along a [`Trig`]**, by its harmonics'
+/// coefficients `(cos, sin)` from the constant up: what a carrier's form
+/// is written over there ([`geom_core::canonical_form`]), each coefficient
+/// formed before any `t` is read. A sum pads the shorter operand with
+/// zeros.
 #[derive(Clone, Debug)]
-struct Harmonics(Vec<Interval>);
+struct Harmonics(Vec<(Interval, Interval)>);
 
 impl Harmonics {
+    /// [`trig`]'s polynomial of these coefficients.
+    fn of([k0, c1, s1, c2, s2]: [Interval; 5]) -> Self {
+        Self(vec![(k0, at(0.0)), (c1, s1), (c2, s2)])
+    }
+
     /// Its value over `t`.
     fn over(&self, t: Interval) -> Interval {
-        let [k0, pairs @ ..] = self.0.as_slice() else {
-            return at(f64::NAN);
-        };
-        pairs
-            .chunks_exact(2)
-            .zip([1.0, 2.0, 3.0, 4.0])
-            .fold(*k0, |sum, (k, n)| {
-                let (s, c) = (t * at(n)).sin_cos();
-                sum + k[0] * c + k[1] * s
-            })
+        let (constant, turning) = self.0.split_at(self.0.len().min(1));
+        let k0 = constant.iter().fold(at(0.0), |sum, k| sum + k.0);
+        let turns = (1_u32..).map(|n| t * at(f64::from(n)));
+        turning.iter().zip(turns).fold(k0, |sum, (k, t)| {
+            let (s, c) = t.sin_cos();
+            sum + k.0 * c + k.1 * s
+        })
     }
 
     fn zip(&self, other: &Self, op: impl Fn(Interval, Interval) -> Interval) -> Self {
-        let k = |h: &Self, i: usize| h.0.get(i).copied().unwrap_or(at(0.0));
+        let k = |h: &Self, i: usize| h.0.get(i).copied().unwrap_or((at(0.0), at(0.0)));
         let n = self.0.len().max(other.0.len());
-        Self((0..n).map(|i| op(k(self, i), k(other, i))).collect())
+        Self(
+            (0..n)
+                .map(|i| (k(self, i), k(other, i)))
+                .map(|(x, y)| (op(x.0, y.0), op(x.1, y.1)))
+                .collect(),
+        )
     }
 }
 
@@ -11956,13 +11933,11 @@ impl FormTerm<Interval> for Harmonics {
         self.zip(other, |x, y| x - y)
     }
 
-    /// Refused past the second harmonic of either, which [`harmonic_product`]
-    /// does not take.
     fn times(&self, other: &Self) -> Self {
-        match (self.0.as_slice().try_into(), other.0.as_slice().try_into()) {
-            (Ok(p), Ok(q)) => Self(harmonic_product(p, q).to_vec()),
-            _ => Self(vec![at(f64::NAN)]),
-        }
+        let n = (self.0.len() + other.0.len()).saturating_sub(1);
+        let mut out = vec![(at(0.0), at(0.0)); n];
+        geom::curves::conic::trig_product(&self.0, &other.0, &mut out);
+        Self(out)
     }
 
     fn squared(&self) -> Self {
@@ -11970,13 +11945,13 @@ impl FormTerm<Interval> for Harmonics {
     }
 
     fn scaled(&self, c: Interval) -> Self {
-        Self(self.0.iter().map(|k| c * *k).collect())
+        Self(self.0.iter().map(|k| (c * k.0, c * k.1)).collect())
     }
 }
 
 impl Constants<Interval> for Harmonics {
     fn raised(&self, c: Interval) -> Self {
-        self.zip(&Self(vec![c]), |x, y| x + y)
+        self.zip(&Self(vec![(c, at(0.0))]), |x, y| x + y)
     }
 }
 
@@ -12088,7 +12063,7 @@ impl Trig {
                 let (w0, w1, w2) = radial(apex, axis.get());
                 let h = |w: Vec3<Interval>| w.dot(axis.get());
                 let (h0, h1, h2) = (h(self.c - apex), h(self.a), h(self.b));
-                let height = Harmonics(square(h0, h1, h2).to_vec());
+                let height = Harmonics::of(square(h0, h1, h2));
                 let q = cone((cos.powi(2), sin.powi(2)), &square3(w0, w1, w2), &height);
                 // Q = ρ²cos² − h²sin² = ψ·(ρ cos α + ν h sin α), and the
                 // second factor is at least ν h sin α where that is
@@ -80759,6 +80734,24 @@ mod torus_carrier_rows {
                 "at {q:?}: closed {closed}, Trig::psi {trig}, \
                  CanonicalSurface {canonical:?}"
             );
+        }
+    }
+
+    /// **Harmonics multiply as functions do, at every length**: the product
+    /// of a polynomial of the second harmonic by itself and by its square,
+    /// read to the sixth harmonic at an angle, is the values' product.
+    #[test]
+    fn harmonics_multiply_as_their_values_do() {
+        use geom_core::canonical_form::FormTerm as _;
+        let f = Harmonics::of([0.3, -0.7, 0.4, 0.9, -0.2].map(iv0));
+        let (square, cube) = (f.squared(), f.squared().times(&f));
+        assert_eq!((square.0.len(), cube.0.len()), (5, 7));
+        for t in [0.0, 0.7, 1.9, 3.3, 5.2] {
+            let v = f.over(iv0(t));
+            for (read, want) in [(square.over(iv0(t)), v * v), (cube.over(iv0(t)), v * v * v)] {
+                let miss = (read - want).abs().hi();
+                assert!(miss < 1e-12, "at {t}: {read:?} against {want:?}");
+            }
         }
     }
 

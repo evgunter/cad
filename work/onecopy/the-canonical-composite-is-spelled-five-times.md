@@ -90,11 +90,12 @@ with a reason:
 The four readers left are on the home, and so are the copies the review
 named, but for two:
 
-- `ImplicitForm::value` reads the forms over a box (`OverBox`), and so does
-  `ssi/enclose.rs`'s `Quartic::over`. `ImplicitForm::value_at`, which came
-  to main meanwhile, reads them at a point over `ErrorBounded`. `ssi::residual::Form` is gone:
-  `ImplicitForm` holds its `Meters`, which has the cone's sine and cosine
-  and answers the form (`Meters::form`).
+- `ImplicitForm::value` reads the forms over a box (`OverBox`), and so do
+  `ssi/enclose.rs`'s `Quartic::over` and `ConeParts::quadric`.
+  `ImplicitForm::value_at`, which came to main meanwhile, reads them at a
+  point over `ErrorBounded`. `ssi::residual::Form` is gone: `ImplicitForm`
+  holds its `Meters`, which has the cone's sine and cosine and answers the
+  form (`Meters::form`), at a type that holds no spindle (`WholeMeters`).
 - `implicit_composite` reads the wall's and the sphere's, and its cone and
   torus arms are deleted.
 - `ConicForm` and `ConicTorusForm` read them over `ConicPoly`, whose
@@ -119,7 +120,12 @@ Apart, each with its reason:
   the form's own and with a lemon's signed major radius. Its `Bern<T>` is
   not a `FormTerm`: its product can refuse, and its sums raise the lower
   degree.
-- `props/cone_shape.rs`'s `off` is the cone's form polarized, of two
-  vectors, which the home does not have.
+- `props/cone_shape.rs`'s `off` and `line_quadric.rs`'s `apex_root_spread`
+  are the cone's form polarized, of two vectors, which the home does not
+  have.
+- `pcurve_cache/projected.rs`'s `line_off_cone_form` writes the cone's form
+  as its two factors `(ρ cos α − z sin α)(ρ cos α + z sin α)`, which keep a
+  small value's relative accuracy near the cone where the difference of
+  squares cancels.
 - `work/onecopy/an-axis-quadric-is-coefficients-in-three-types.md` has the
   coefficients about an axis, which is another copy of another thing.
