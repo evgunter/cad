@@ -20,9 +20,11 @@ use geom_core::{
     Bounds, CertifiedBounds, Decide, Interval, KERNEL_DEFECT_ENDING, Point2, Point3, Tol, Vec3,
 };
 use sweep::test_support::{brick, prism};
-use topo::splitting::{SplitError, SplitPart, SplitResult, split};
+use topo::splitting::{SplitError, SplitFinishError, SplitPart, SplitResult, split};
 use topo::test_support::{VolumeOracle, finished, split_plane};
-use topo::{AtRestBody, AtRestPolicy, BooleanOp, CertifiedPolicy, SplitPlane};
+use topo::{
+    AtRestBody, AtRestPolicy, BooleanOp, CertifiedPolicy, LoopTurnWhy, SectionError, SplitPlane,
+};
 
 /// How steeply a roof falls away from the strip's edge.
 const FALL: f64 = 0.01;
@@ -304,22 +306,51 @@ fn a_thin_strip_refuses<T: Decide + AtRestPolicy>(strips: &[Strip]) {
     for &strip in strips {
         for by in [1.2, 1.5] {
             let (w, what) = strip.named(by, tol);
-            let said = match split(&strip.body::<T>(w, tol), &strip.plane(w, tol), tol) {
-                Err(e) => e.render(Reading::Build).to_string(),
-                Ok(_) => panic!("{what}: the turn was read"),
+            let (body, plane) = (strip.body::<T>(w, tol), strip.plane(w, tol));
+            let cut = split(&body, &plane, tol)
+                .map(|_| ())
+                .expect_err("the split read the turn");
+            let SplitError::Finish(SplitFinishError::SectionWindingUndecided {
+                unread: Some(by_split),
+                ..
+            }) = &cut
+            else {
+                panic!("{what}: {cut:?}")
             };
-            assert!(
-                said.starts_with("which way a loop of a face turns"),
-                "{what}: {said}"
-            );
-            assert!(said.contains("Recourse: "), "{what}: {said}");
-            assert!(!said.contains(KERNEL_DEFECT_ENDING), "{what}: {said}");
+            let query = topo::plane_section(&body, &plane, tol)
+                .map(|_| ())
+                .expect_err("the section query read the turn");
+            let SectionError::WindingUndecided {
+                unread: Some(by_query),
+                ..
+            } = &query
+            else {
+                panic!("{what}: {query:?}")
+            };
+            for unread in [by_split, by_query] {
+                let LoopTurnWhy::Together([a, b]) = unread.why else {
+                    panic!("{what}: {unread:?}")
+                };
+                assert_ne!(a, b, "{what}: two edges are named");
+            }
+            for said in [
+                cut.render(Reading::Build).to_string(),
+                query.render(Reading::Build).to_string(),
+            ] {
+                assert!(
+                    said.starts_with("which way a loop of a face turns"),
+                    "{what}: {said}"
+                );
+                assert!(said.contains("Recourse: "), "{what}: {said}");
+                assert!(!said.contains(KERNEL_DEFECT_ENDING), "{what}: {said}");
+            }
         }
     }
 }
 
-/// **A strip too thin to read refuses with the reader's reason and what
-/// helps**, and is no defect of the kernel.
+/// **A strip too thin to read is refused by the split and by the section
+/// query**, each naming the two edges that stand too near and what helps,
+/// and neither as a defect of the kernel.
 #[test]
 fn a_strip_too_thin_to_read_refuses_with_the_readers_reason() {
     a_thin_strip_refuses::<f64>(&[Strip::Corner, Strip::Edge]);

@@ -1136,7 +1136,8 @@ impl<T: Decide> Sweep<T> {
 /// ([`JoinError::RunEdgeCarrierUnsupported`]). The turn of such a loop
 /// reads, and what comes after the turn does not: the nesting decides no
 /// contact with such an edge (`section_loops::outlines_disjoint`), and a
-/// section query's polygon states none (`section::SectionEdge`).
+/// section query's polygon states none (`section::SectionEdge`):
+/// `work/splice/a-section-with-a-spiric-or-spline-edge-waits-on-its-nesting-and-its-polygon.md`.
 ///
 /// The join's body is mid-operation, and an edge's curve is a link there
 /// ([`crate::live::OPERATORS_KEEP_LINKS`]): a torn one panics, where a
