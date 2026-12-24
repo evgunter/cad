@@ -146,31 +146,49 @@ fn an_edge_that_turns_back_at_the_knot_is_refused() {
     }
 }
 
-/// **An edge that leaves an end within the band, passes a knot and crosses
-/// the plane past the band of the end** crosses it there: the crossing is
-/// its own and not the end's. The end is 0.9 ε under the plane and the
-/// edge climbs one in a hundred, so the crossing is 90 ε along.
+/// **A knot between an end and a crossing says nothing of either**: an edge
+/// that starts within ε of the plane, climbs one in a hundred and crosses
+/// it past a knot, up to 90 ε along, has the one meeting that it has with no
+/// knot there: the crossing, at its own place, joined to the end by a run
+/// that is on the plane throughout. An end past ε refuses with the knot and
+/// without it.
 #[test]
-fn a_crossing_far_along_the_run_is_its_own() {
+fn a_crossing_far_along_the_run_is_read_as_with_no_knot() {
     for zero in [1e-6, 1e-9] {
-        let (knot, root) = (40.0 * zero, 90.0 * zero);
-        let z = |x: f64| 0.01 * (x - root);
-        let carrier = spline(
-            1,
-            &[0.0, 0.0, knot, 1.0, 1.0],
-            &[(0.0, z(0.0)), (knot, z(knot)), (1.0, z(1.0))],
-        );
-        let got = cross(&Span::new(&carrier, (0.0, 1.0)), &ground(0.0), band(zero)).unwrap();
-        let inside: Vec<f64> = got
-            .meetings
-            .iter()
-            .filter(|m| m.on_span == OnSpan::Inside)
-            .map(|m| m.place.value())
-            .collect();
-        assert_eq!(inside.len(), 1, "ε {zero:e}: {got:?}");
-        assert!(
-            (inside[0] - root).abs() < 1e-3 * zero,
-            "ε {zero:e}: {got:?}"
-        );
+        for under in [0.3, 0.6, 0.9, 1.5] {
+            let root = 100.0 * under * zero;
+            let read = |knot: Option<f64>| {
+                // A straight edge, each control point at its own abscissa.
+                let (knots, xs) = match knot {
+                    Some(k) => (
+                        vec![0.0, 0.0, 0.0, k, 1.0, 1.0, 1.0],
+                        vec![0.0, 0.5 * k, 0.5 * (k + 1.0), 1.0],
+                    ),
+                    None => (vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], vec![0.0, 0.5, 1.0]),
+                };
+                let points: Vec<_> = xs.iter().map(|&x| (x, 0.01 * (x - root))).collect();
+                let carrier = spline(2, &knots, &points);
+                cross(&Span::new(&carrier, (0.0, 1.0)), &ground(0.0), band(zero))
+            };
+            for knot in [None, Some(0.4 * root), Some(0.99 * root)] {
+                let (got, told) = (read(knot), format!("ε {zero:e}, {under} ε, {knot:?}"));
+                if under > 1.0 {
+                    assert!(got.is_err(), "{told}: {got:?}");
+                    continue;
+                }
+                let got = got.unwrap_or_else(|refusal| panic!("{told}: {refusal:?}"));
+                let [meeting] = &got.meetings[..] else {
+                    panic!("{told}: {got:?}")
+                };
+                assert!(
+                    matches!(meeting.on_span, OnSpan::Joined { several: false, .. }),
+                    "{told}: {got:?}"
+                );
+                assert!(
+                    (meeting.place.value() - root).abs() < 1e-3 * zero,
+                    "{told}: {got:?}"
+                );
+            }
+        }
     }
 }
