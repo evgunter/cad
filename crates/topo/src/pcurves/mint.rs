@@ -7,7 +7,6 @@ use geom_brep::{
     CertifyingDoor, ChartImage, FittedLaneOf, Pcurve, PcurveCache, PcurveCertifyError, Period,
     probe_pick,
 };
-use geom_core::k_stats::decide;
 use geom_core::predicate::{Band, BandError};
 use geom_core::{Decide, Indeterminate, Margin, Point2, Real, Sign, SupSpeed};
 
@@ -699,11 +698,8 @@ pub(super) fn row_interval<T: Decide>(
     match [(r0, start), (r1, end)]
         .into_iter()
         .map(|(r, p)| {
-            decide(
-                "pcurve_row_interval",
-                Margin::of(carrier.gap_at(r, p)),
-                band,
-            )
+            geom_brep::read_end("pcurve_row_interval", (carrier, r), p, band)
+                .map(|(_, decided)| decided.sign)
         })
         .find(|v| !matches!(v, Ok(Sign::Zero)))
     {

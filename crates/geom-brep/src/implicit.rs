@@ -176,6 +176,27 @@ pub(crate) fn residual_along<T: geom_core::SpanLocate>(
     }
 }
 
+/// **[`implicit_residual`] of `p`, a point stated for `carrier`'s point at
+/// `t`** (a witness at the edge's middle). Beside a plane, a line's is the
+/// height the line has there ([`residual_along`]) and how far `p` stands
+/// above that point, which is the height of `p` itself and shows over a box
+/// what the line's own height does.
+pub(crate) fn residual_beside<T: geom_core::SpanLocate>(
+    s: &Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t: T,
+    p: Point3<T>,
+) -> T {
+    let of_point = || implicit_residual(s, p);
+    match (s, carrier) {
+        (Surface::Plane { frame }, geom::Curve3::Line(_)) => T::meet_readings(
+            residual_along(s, carrier, t) + frame.axis().dot(p - carrier.eval(t)),
+            of_point,
+        ),
+        _ => of_point(),
+    }
+}
+
 /// The linearized implicit residual of `p` against `s`, in meters (the
 /// module-doc table). Zero on the surface; agrees with the signed
 /// distance to first order near it. Total: poison in, poison out; a

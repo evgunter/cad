@@ -2817,7 +2817,14 @@ pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
             let (q, d) = (vec(*q - geom_core::Point3::origin()), vec(dir.get()));
             let (o, n) = (vec(origin - geom_core::Point3::origin()), vec(normal));
             let lever = n.norm();
-            Some([params.0, params.1].map(|t| ((q + d * lift(t) - o).dot(n), lever)))
+            // The height the line starts at and its rise, met with the
+            // point's own ([`crate::implicit::residual_along`]).
+            let height = |t: geom_core::Interval| {
+                <geom_core::Interval as Real>::meet_readings((q - o).dot(n) + d.dot(n) * t, || {
+                    (q + d * t - o).dot(n)
+                })
+            };
+            Some([params.0, params.1].map(|t| (height(lift(t)), lever)))
         }
         _ => None,
     }
