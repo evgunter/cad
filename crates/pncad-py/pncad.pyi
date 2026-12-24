@@ -17,7 +17,8 @@ ATTRIBUTES, never as prose to be parsed.
 Profile authoring is the PATHS lattice (`Open`, `PathOpen`,
 `PathPoint`, `PathDirectedPoint`, `PathAngle`, `PathDirected`,
 the arrival builders, `Start`, `circle`,
-`circle_split`, `rectangle`) plus the straight-segment shortcut `Node.polygon`;
+`circle_split`, `ellipse`, `rectangle`) plus the straight-segment shortcut
+`Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
 `Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
@@ -1512,7 +1513,8 @@ class ClosedLoop:
     @property
     def step(self) -> AuthoredStep:
         """The handle of the loop's last step — the closing verb's, or
-        the one step of a `circle`, `circle_split` or `rectangle`."""
+        the one step of a `circle`, `circle_split`, `ellipse` or
+        `rectangle`."""
 
 class OpenPath:
     """An ended path: the open chain and the program that produced it."""
@@ -1958,6 +1960,20 @@ def circle_split(
     """The circle as `n` arcs of equal sweep, the first vertex at
     `phase` from x. Its arguments are read as `circle`'s are; `n` is
     structural, a plain integer."""
+def ellipse(
+    centre: tuple[_LengthArg, _LengthArg],
+    along: tuple[_ScalarArg, _ScalarArg],
+    a: _LengthArg,
+    b: _LengthArg,
+) -> ClosedLoop:
+    """The whole ellipse as one step: its semi-axis `a` lies along
+    `along`, and `b` across it, either the longer. Only the ratio of
+    `along` is read, but its length is checked as a length in metres is:
+    one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
+    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
+    refuse, naming `circle`. Its arguments are read as `circle`'s are.
+    Not yet: a profile of an ellipse and another loop refuses, and so
+    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -2067,7 +2083,7 @@ class Role:
     @staticmethod
     def piece(k: int) -> Role:
         """Piece `k` of a complete-loop form (`circle`, `circle_split`,
-        `rectangle`)."""
+        `ellipse`, `rectangle`)."""
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
 
@@ -2526,6 +2542,44 @@ class Node:
         `DocEdit.set_param`; a designation that has come to denote the
         wrong face is repaired by `DocEdit.rebind`.
         """
+
+    @staticmethod
+    def draft(
+        target: _BodyArg,
+        walls: list[str],
+        neutral: _PoseRead,
+        pull: _PoseRead,
+        angle: _AngleArg,
+    ) -> Node:
+        """Tilt plane walls of `target` so that each makes `angle` with
+        the `pull`, turning about the line it meets the `neutral` plane
+        in.
+
+        `walls` is face names as TEXT, in any order; a repeat keeps its
+        first occurrence. `neutral` is a plane, or a frame's coordinate
+        plane read through its role; its normal may point either way.
+        `pull` is a direction or an axis, or a role that is one
+        (`RoleRead(plane, "normal")`). Both read `target`'s space alone,
+        as a split's tool does.
+
+        `angle` is the wall's OWN angle with the pull afterwards, not an
+        amount added to the lean it had. A positive angle turns the
+        wall's outward normal toward the pull, so an outside wall and a
+        pocket's wall drafted together both release along it; at zero the
+        wall is parallel to the pull.
+
+        The drafted body keeps `target`'s names for every face, edge and
+        vertex. A name of the wrong kind, or a plane or pull of the wrong
+        kind, refuses at the insert; an unresolvable name
+        (`select_resolve`), an empty selection, a curved wall or
+        neighbour, a plane that misses a wall, or walls that run into
+        each other (`draft`) refuse typed at `evaluate`, each naming its
+        walls as the document does. `angle` mints a literal in the node's
+        `draft_angle` slot, and the plane and the pull are its `neutral`
+        and `pull` slots, each a pose's `Var`, all moved by
+        `DocEdit.set_param`; a wall that
+        has come to denote the wrong face is repaired by
+        `DocEdit.rebind`."""
 
     @staticmethod
     def fillet(target: _BodyArg, radius: _LengthArg, selection: list[str]) -> Node:
@@ -4383,8 +4437,8 @@ class DocEdit:
         site no selection holds (a mate's heads, an appearance key).
 
         THE name repair, and the only one. A selection stores stable
-        names — a fillet's edges, a chamfer's, a shell's open faces —
-        and an upstream edit can leave one denoting something else or
+        names — a fillet's edges, a chamfer's, a shell's open faces, a
+        draft's walls — and an upstream edit can leave one denoting something else or
         nothing at all. This says what it now denotes, ONCE: no alias
         table persists and nothing follows automatically, so a second
         name needing the same repair is a second edit. Each rewritten
@@ -4697,7 +4751,7 @@ class Doc:
 
         The vocabulary, in full: `profile`, `path`, `extrude`, `revolve`,
         `tube`, `hollow_tube`, `loft`, `sweep`, `fillet`, `chamfer`,
-        `shell`, `split`, `mirror`, `union`, `intersect`, `assemble`,
+        `shell`, `draft`, `split`, `mirror`, `union`, `intersect`, `assemble`,
         `subtract`, `place`, `datum`, `world`, `space`,
         `instantiate_part`, `measure`, `assertion`.
 
