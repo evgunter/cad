@@ -2455,3 +2455,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:37Z **Spline wall against a ball or a cylinder:** main's `wall_row` is widened from planes to any carrier with an implicit form, rather than a new fact in tier 3 (about ten lines against a new certified bound; PR 10438's fact stays for analytic rows). JUNCTION lane; to hold: distances and not the implicit form's value, ε conceded once.
 
 2026-12-24 17:37Z **PR 10727 merged into main** (the nearest-point search drops only the points that stop its step).
+
+2026-12-24 17:38Z **The tangent pencil parts an oblique rod's walls** (0.5 to 0.8 s, budget before), on PR 10175's reader, except where a rod's seam ends at the node: `one_arc_node` wants exactly two edges a face there. That is a second PR stacked on the call, picking the corner by the loops' visits (`visits_of`).
