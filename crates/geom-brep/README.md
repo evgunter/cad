@@ -344,21 +344,17 @@ arcs meet.
   curve**, and not by the nearest witness. A foot that cannot be decided
   escalates.
 - **What the boolean's *interior-loop guard* asks is about the two
-  faces**: whether a closed loop of the section can lie inside both. A
-  graze or a tangency of the two surfaces that is not on both faces is
-  nothing to it. Today's means are a reading of the two faces
-  and one of the whole section, with its refusals, and either one clears
-  the pair. Their order is for cost alone: with a spline face the two
-  faces are asked first, and of two implicit faces the section is read
-  first, and the faces are asked before it is marched and where it
-  refuses.
-  *Not yet*
-  ([the row](../../work/sectarms/the-two-faces-reading-leaves-some-ends-of-a-face-unread.md)):
-  a graze off the faces can still refuse, where the faces' reading does
-  not see the end that it is past, where a face is held a whole turn and
-  the section crosses its seam, where a critical point off the loop is
-  not told from one inside it, where its work budget ends, and of two
-  implicit faces where one is a plane.
+  faces**: whether a closed loop of the section can lie inside both. So
+  a graze or a tangency of the two surfaces that is not on both faces is
+  no reason to refuse. Today's means are a reading of the two faces and
+  one of the whole section, with its refusals, and either one clears the
+  pair. Their order is for cost alone: with a spline face the two faces
+  are asked first, and of two implicit faces the section is read first,
+  and the faces are asked before it is marched and where it refuses.
+  *Not yet*: such a graze still refuses where the reading of the faces
+  does not see an end of a face, or cannot settle the pair
+  ([the ends](../../work/sectarms/the-two-faces-reading-leaves-some-ends-of-a-face-unread.md),
+  [two donuts](../../work/secttorus/two-donuts-in-general-pose-stop-at-the-interior-loop-guard.md)).
   - A component that reaches the edge of a spline's rectangle is not
     inside the face, where each side that it reaches is an edge of the
     face.

@@ -283,3 +283,128 @@ fn a_loop_at_a_pole_or_an_apex_is_not_cleared() {
         }
     }
 }
+
+/// The four ops on `a` and `b`, by name.
+fn ops(a: &Body<f64>, b: &Body<f64>) -> [(&'static str, Built); 4] {
+    let (a, b) = (
+        finished("A", a.clone(), tol()),
+        finished("B", b.clone(), tol()),
+    );
+    [
+        ("A ∪ B", topo::union(&a, &b, tol())),
+        ("A ∩ B", topo::intersect(&a, &b, tol())),
+        ("A ∖ B", topo::subtract(&a, &b, tol())),
+        ("B ∖ A", topo::subtract(&b, &a, tol())),
+    ]
+}
+
+type Built = Result<topo::BooleanResult<f64>, BooleanError>;
+
+/// A ring about `y`, whole.
+fn ring(major: f64, minor: f64) -> Body<f64> {
+    turned(&[(major, -minor, 1.0), (major, minor, 1.0)])
+}
+
+/// **A ring touched on its outer equator refuses every op by name, and
+/// parts once the two stand apart**: by a ball, at a gap in the band's zero;
+/// and by a thinner ring stood upright on it, up to three ε. At thirty ε
+/// each pair builds as two solids.
+#[test]
+fn a_ring_touched_outside_refuses_and_apart_builds() {
+    let eps = tol().eps();
+    let out = Vec3::new(1.0_f64.cos(), 0.0, 1.0_f64.sin());
+    let ball = turned(&[(0.0, -0.2, 1.0), (0.0, 0.2, 0.0)]);
+    // Its axis `(−sin 1, 0, cos 1)`, from `y`.
+    let across = Vec3::unit_y().cross(Vec3::new(-out.z, 0.0, out.x));
+    let upright = moved(&ring(0.3, 0.1), (across, 0.5 * PI), Vec3::zero());
+    for (what, other, at, touching) in [
+        ("a ball", ball, 1.5, [0.0, 0.3, 0.9]),
+        ("a ring", upright, 1.7, [0.0, 0.9, 3.0]),
+    ] {
+        let stood = |gap: f64| moved(&other, (Vec3::unit_y(), 0.0), out * (at + gap * eps));
+        for gap in touching {
+            for (op, r) in ops(&ring(1.0, 0.3), &stood(gap)) {
+                assert!(
+                    matches!(&r, Err(BooleanError::FallbackExtentUnsupported { .. })),
+                    "{what}, {gap} ε off, {op}: {r:?}"
+                );
+            }
+        }
+        let [(_, union), ..] = ops(&ring(1.0, 0.3), &stood(30.0));
+        let union = union.unwrap_or_else(|e| panic!("{what}, apart: {e:?}"));
+        let body = &union.body().expect("a body").body;
+        assert_eq!(body.solids().count(), 2, "{what}, apart");
+    }
+}
+
+/// The area two discs share, `d` between their centres.
+fn overlap(r: f64, s: f64, d: f64) -> f64 {
+    if d >= r + s {
+        return 0.0;
+    }
+    if d <= (r - s).abs() {
+        return PI * r.min(s).powi(2);
+    }
+    let part = |r: f64, s: f64| {
+        let x = (d * d + r * r - s * s) / (2.0 * d);
+        r * r * (x / r).acos() - x * (r * r - x * x).sqrt()
+    };
+    part(r, s) + part(s, r)
+}
+
+/// **A ball at a cone's apex**: over the tip, whose section winds the cone,
+/// every op builds, the four volumes adding up; beside the tip, whose section
+/// is a loop inside both faces a millimetre off the apex, every op refuses at
+/// the guard. The ball's face reaches both its poles and the cone's its apex, so each
+/// is held a whole turn.
+#[test]
+fn a_ball_at_a_cones_apex_builds_over_it_and_refuses_beside_it() {
+    let cone = turned(&[(0.0, -1.0, 0.0), (1.0, -1.0, 0.0), (0.0, 1.0, 0.0)]);
+    let ball = |at| {
+        let ball = turned(&[(0.0, -0.2, 1.0), (0.0, 0.2, 0.0)]);
+        moved(&ball, (Vec3::unit_y(), 0.0), at)
+    };
+    let volume = |what: &str, r: Built| {
+        let r = r.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let b = r.body().unwrap_or_else(|| panic!("{what}: empty"));
+        topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol()))
+            .expect("the volume integrates")
+            .enclosure
+            .volume
+    };
+    let [union, shared, less, rest] =
+        ops(&cone, &ball(Vec3::new(0.05, 1.02, -0.03))).map(|(op, r)| volume(op, r));
+    let (cone_is, ball_is) = (2.0 * PI / 3.0, 4.0 / 3.0 * PI * 0.2_f64.powi(3));
+    // Slice by slice across `y`: a disc of the cone and a disc of the ball.
+    let apart = 0.05_f64.hypot(0.03);
+    let steps = 20_000;
+    let (low, high) = (0.82, 1.0);
+    let wide = (high - low) / f64::from(steps);
+    let slices: f64 = (0..steps)
+        .map(|k| {
+            let y = low + wide * (f64::from(k) + 0.5);
+            let of_ball = (0.2_f64.powi(2) - (y - 1.02).powi(2)).max(0.0).sqrt();
+            overlap(0.5 * (1.0 - y), of_ball, apart)
+        })
+        .sum();
+    assert!((shared - slices * wide).abs() < 1e-8, "shared {shared}");
+    for (what, got, want) in [
+        ("∪", union, cone_is + ball_is - shared),
+        ("A ∖ B", less, cone_is - shared),
+        ("B ∖ A", rest, ball_is - shared),
+    ] {
+        assert!((got - want).abs() < 1e-6, "{what}: {got} against {want}");
+    }
+    for (op, r) in ops(&cone, &ball(Vec3::new(0.201, 1.0, 0.0))) {
+        // At a coarse ε the join refuses first, on the tip's own ring.
+        let at_the_guard = matches!(
+            &r,
+            Err(BooleanError::CurvedPairUnsupported {
+                site: topo::PairRefusalSite::InteriorLoopGuard,
+                ..
+            })
+        );
+        let at_the_join = tol().eps() > 1e-9 && matches!(&r, Err(BooleanError::Join(_)));
+        assert!(at_the_guard || at_the_join, "{op}: {r:?}");
+    }
+}

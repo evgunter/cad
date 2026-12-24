@@ -95,3 +95,11 @@ no side, would serve it without a change to `tangent_locus`'s contract.
 
 The table's five bodies and the Klein bottle's loop re-import, each with
 its volume and its faces' kinds unchanged.
+
+## The joined Klein bottle (2026-12-24, PR 10298)
+
+The tour now draws the bottle as one body, the union of its bulb and its
+loop. It exports, and `read_back` at ε 1e-9 refuses it: `NotYetSupported {
+entity: Edge, what: "a tangency of its cylinder and its torus with no
+closed-form locus" }`, the neck's cylinder where the loop's bend leaves it.
+The tour's run writes the file and does not read it back.

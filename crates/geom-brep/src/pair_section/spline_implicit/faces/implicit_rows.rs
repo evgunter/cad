@@ -248,6 +248,48 @@ fn a_touch_within_the_band_of_an_end_declines() {
         let (ball, _) = pressed((a, at), (&ball, (0.5, 0.5)), 0.0, 0.0);
         assert!(!cleared(a, &ball), "{kind}");
         assert!(!cleared(&ball, a), "{kind}, swapped");
+        // As far past it: the face's heights are its own, and the reading
+        // takes the band's room at each end. A torus's tube is read as it is
+        // handed ([`super::FaceChart`]).
+        if *kind != "torus" {
+            let at = (0.5, share(a, -0.5 * eps));
+            let [.., (_, ball), _] = bulges();
+            let (ball, _) = pressed((a, at), (&ball, (0.5, 0.5)), 0.0, 0.0);
+            assert!(!cleared(a, &ball), "{kind}, past the end");
+            assert!(!cleared(&ball, a), "{kind}, past the end, swapped");
+        }
+    }
+}
+
+/// **Every side a loop may cross has to bound the face**, and not one of
+/// them: a loop round a post a whole turn wide, close under its rim, where
+/// the live cells touch the rim, an edge, as well as the seam. The other
+/// face is a ball's, held whole, so that the loop crosses its seam or its
+/// pole too.
+#[test]
+fn a_loop_round_a_post_beside_its_rim_declines() {
+    let frame = |z: f64, axis, u| Frame::new(Point3::new(0.1, 0.0, z), axis, u);
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let post = face(
+        Surface::Cylinder {
+            frame: upright(),
+            radius: radius(0.5),
+        },
+        (0.0, TAU),
+        (0.0, 1.0),
+    );
+    for (what, axis, u) in [("coaxial", z, x), ("laid over", x, y)] {
+        // It meets the post at heights from 0.80 to 0.92, and again below 0.
+        let ball = face(
+            Surface::Sphere {
+                frame: frame(0.0, axis, u),
+                radius: radius(1.0),
+            },
+            (0.0, TAU),
+            (-1.0, 1.0),
+        );
+        assert!(!cleared(&post, &ball), "{what}");
+        assert!(!cleared(&ball, &post), "{what}, swapped");
     }
 }
 
@@ -401,8 +443,8 @@ fn two_walls_tangent_along_their_rim_decline() {
     assert!(cleared(&pipe(-0.01), &bend) && cleared(&bend, &pipe(-0.01)));
 }
 
-/// **A patch stands on its surface to within what it says, over the whole
-/// of the face and the band past its ends**, for each kind, on arcs up to a whole
+/// **A patch stands on its surface, over the whole of the face and the band
+/// past its ends**, for each kind, on arcs up to a whole
 /// turn.
 #[test]
 fn a_patch_holds_its_face_and_stands_on_the_surface() {
@@ -431,11 +473,10 @@ fn a_patch_holds_its_face_and_stands_on_the_surface() {
             (tilted.origin(), tilted.axis(), tilted.u_ref()),
         );
         let patch = Patch::of(&f.surface, &f.read().chart, band()).expect("it reads");
-        assert!(patch.off < 1e-13, "{name}: {}", patch.off);
         for i in 0..=40 {
             for j in 0..=40 {
                 let p = patch.wall.eval(f64::from(i) / 40.0, f64::from(j) / 40.0);
-                assert!(f.off(p).abs() <= patch.off + 1e-15, "{name}: {i} {j}");
+                assert!(f.off(p).abs() <= 1e-14, "{name}: {i} {j}");
             }
         }
         for (v, end) in [(0.0, f.along.0), (1.0, f.along.1)] {
@@ -531,55 +572,5 @@ fn a_face_held_a_rounding_short_of_a_pole_reaches_it() {
                 "{what}, {short:e} short"
             );
         }
-    }
-}
-
-/// **A patch whose rounding the band does not hold declines**: two faces
-/// metres apart, which clear, read again where a coordinate's rounding is
-/// past ε. They stand far from the origin on a turned frame, or on a
-/// cylinder of a large radius. The large radius is red without the charge
-/// against ε ([`super::ImplicitPatch::Off`]): there the patch stands off by little
-/// over ε, and no other check declines. Far off, the partner's ends are
-/// read as loosely and decline of themselves ([`super::FaceEndRead::Past`]).
-#[test]
-fn a_patch_the_band_does_not_hold_declines() {
-    let eps = band().zero_width().get();
-    let (n, u) = (
-        Vec3::new(2.0, 3.0, 6.0) / 7.0,
-        Vec3::new(6.0, 2.0, -3.0) / 7.0,
-    );
-    let [(_, small), ..] = bulges();
-    let far = |d: f64| {
-        let (at, m, x) = on(&small, (0.5, 0.5));
-        let put = |y: f64| {
-            let p = Point3::new(d, -d, 0.5 * d) + u * y;
-            moved(&small, (at, m, x), (p, n, u))
-        };
-        (put(0.0), put(4.0))
-    };
-    let large = |r: f64| {
-        let wall = |along| {
-            let surface = Surface::Cylinder {
-                frame: Frame::new(Point3::new(0.0, 0.0, 0.0), n, u),
-                radius: radius(r),
-            };
-            face(surface, (0.3, 0.3 + 1.0 / r), along)
-        };
-        (wall((0.0, 1.0)), wall((4.0, 5.0)))
-    };
-    // Where one step of a coordinate is `steps` of ε.
-    let at = |steps: f64| steps * eps / f64::EPSILON;
-    for (what, pair, steps) in [
-        ("far off", &far as &dyn Fn(f64) -> (Face, Face), 4.0),
-        ("a large radius", &large, 0.1),
-    ] {
-        let near = pair(at(1e-3));
-        let past = pair(at(steps));
-        assert!(cleared(&near.0, &near.1), "{what}, the band holds it");
-        for f in [&past.0, &past.1] {
-            let patch = Patch::of(&f.surface, &f.read().chart, band()).expect("it reads");
-            assert!(patch.off > eps, "{what}: {:e}", patch.off);
-        }
-        assert!(!cleared(&past.0, &past.1), "{what}, the band does not");
     }
 }

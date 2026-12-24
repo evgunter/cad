@@ -5,20 +5,10 @@
 //! A cylinder, cone, sphere and torus are each a line or a circle turned
 //! about an axis, so over a rectangle of its two parameters each is a
 //! rational patch exactly, `σ`: a product of rational arcs of degree two,
-//! or an arc and a line. The patch read is `σ` with its net rounded, and
-//! each point of it stands within [`Patch::off`] metres of `σ`'s at the same
-//! parameters.
-//!
-//! **What the rounding costs.** Let `γ` be a loop of the true section, `D`
-//! the disc it bounds in the rectangle, and `φ`, `φ̃` the partner's form over
-//! `σ` and over the patch, which differ by at most the pad `δ` in metres.
-//! `γ` meets no cell excluded or set aside, whose margin is past the band
-//! and `δ` within its zero. Where `φ` stands farther than `2δ` off zero
-//! somewhere in `D`, `φ̃` there is farther off zero than on `γ`, so it has a
-//! critical point inside `D`, and [`super`]'s argument holds of the patch as
-//! it stands. Where it does not, the two surfaces part by no more than
-//! `2δ` over all of `D`, a rounding, which is a touch at any band the pad is
-//! within.
+//! or an arc and a line. Its net is computed at `f64` and trusted. A body
+//! holds no face on which that is short of the band: a face's edges certify
+//! on its surface, and those of a cylinder so wide that its points round past
+//! ε do not.
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
@@ -26,7 +16,7 @@ use geom::{Frame, NurbsSurface, Surface};
 use geom_core::k_stats::decide;
 use geom_core::period::Period;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Interval, Margin, Point3, Real, Sign};
+use geom_core::{Band, Margin, Real, Sign};
 
 use super::ImplicitPatch;
 use super::ends::FaceChart;
@@ -37,11 +27,9 @@ use crate::ssi::{ChartAxis, ChartSide};
 /// middle weight is then a half at least.
 const ARC: f64 = PI / 1.5;
 
-/// A patch, and how far its net's rounding may put a point of it off the
-/// surface, in metres.
+/// An implicit surface's patch over a rectangle of its chart.
 pub(super) struct Patch {
     pub(super) wall: NurbsSurface<f64>,
-    pub(super) off: f64,
     /// Whether each side of its rectangle bounds the face, so that no loop
     /// inside the face reaches it: `[about the axis, along the meridian]`,
     /// each `[low, high]`. A pole or an apex is no such side. No loop's
@@ -58,7 +46,7 @@ pub(super) struct Patch {
 /// points with their weights, `degree` of them a piece and one more.
 struct Net {
     degree: usize,
-    points: Vec<([Interval; 2], Interval)>,
+    points: Vec<([f64; 2], f64)>,
 }
 
 impl Net {
@@ -73,12 +61,6 @@ impl Net {
     }
 }
 
-/// A number read as the enclosure of itself.
-fn exactly(x: f64) -> Interval {
-    // from_f64: concrete — the patch is of the `f64` numbers it is handed, each its own point
-    Interval::from_f64(x)
-}
-
 /// The rational arcs `(cos a, sin a)` for `a` over `(lo, hi)`.
 fn arcs((lo, hi): (f64, f64)) -> Net {
     let n = ((hi - lo) / ARC).ceil().max(1.0);
@@ -91,28 +73,25 @@ fn arcs((lo, hi): (f64, f64)) -> Net {
         }
     };
     let mut points = Vec::with_capacity(2 * count + 1);
-    let one = Interval::one();
-    let on = |a: Interval| {
-        let (s, c) = a.sin_cos();
+    let on = |a: f64| {
+        let (s, c) = Real::sin_cos(a);
         [c, s]
     };
-    points.push((on(exactly(at(0))), one));
+    points.push((on(at(0)), 1.0));
     for k in 0..count {
-        let (a, b) = (exactly(at(k)), exactly(at(k + 1)));
-        let half = exactly(0.5);
-        let (_, w) = ((b - a) * half).sin_cos();
-        points.push((on((a + b) * half).map(|x| x / w), w));
-        points.push((on(b), one));
+        let (a, b) = (at(k), at(k + 1));
+        let w = Real::cos(0.5 * (b - a));
+        points.push((on(geom::mid_param(a, b)).map(|x| x / w), w));
+        points.push((on(b), 1.0));
     }
     Net { degree: 2, points }
 }
 
 /// The segment from `a` to `b`.
-fn segment(a: [Interval; 2], b: [Interval; 2]) -> Net {
-    let one = Interval::one();
+fn segment(a: [f64; 2], b: [f64; 2]) -> Net {
     Net {
         degree: 1,
-        points: vec![(a, one), (b, one)],
+        points: vec![(a, 1.0), (b, 1.0)],
     }
 }
 
@@ -140,16 +119,15 @@ impl Patch {
             matches!(decide(ImplicitPatch::Gap, gap, band), Ok(Sign::Positive))
         };
         let (lo, hi) = (chart.along.0 - slack, chart.along.1 + slack);
-        let p = exactly;
         // The meridian as `(distance off the axis, height)`.
         let (frame, meridian, along): (Frame<f64>, Net, _) = match *surface {
             Surface::Cylinder { frame, radius } => {
-                let r = p(radius.get());
-                (frame, segment([r, p(lo)], [r, p(hi)]), [true; 2])
+                let r = radius.get();
+                (frame, segment([r, lo], [r, hi]), [true; 2])
             }
             Surface::Cone { frame, half_angle } => {
-                let (s, c) = p(half_angle.get()).sin_cos();
-                let at = |h: f64| [p(h) * s / c, p(h)];
+                let slope = Real::tan(half_angle.get());
+                let at = |h: f64| [h * slope, h];
                 // One nappe, ended at the apex where the face's heights
                 // reach it.
                 let (lo, hi, bounds) = if chart.along.0 > slack || chart.along.1 < -slack {
@@ -180,16 +158,16 @@ impl Patch {
                 }
                 let mut arc = arcs((from.0, to.0));
                 for (at, _) in &mut arc.points {
-                    *at = at.map(|x| x * p(r));
+                    *at = at.map(|x| x * r);
                 }
                 (frame, arc, [from.1, to.1])
             }
             Surface::Torus { frame, ring } => {
-                let (major, minor) = (p(ring.major_radius()), p(ring.minor_radius()));
+                let (major, minor) = (ring.major_radius(), ring.minor_radius());
                 let mut arc = arcs(chart.along);
                 for ([out, up], _) in &mut arc.points {
                     *out = major + *out * minor;
-                    *up = *up * minor;
+                    *up *= minor;
                 }
                 (frame, arc, [part(chart.along, ring.minor_radius()); 2])
             }
@@ -199,51 +177,20 @@ impl Patch {
         // The meridian's hull is no nearer the axis than the patch reaches.
         let mut widest = 0.0_f64;
         for ([out, _], _) in &meridian.points {
-            widest = widest.max(out.ends()?.mag());
+            widest = widest.max(out.abs());
         }
         let turns = part(chart.turn, widest);
-        let (o, x, y, z) = (
-            frame.origin().map(p),
-            frame.u_ref().map(p),
-            frame.v_ref().map(p),
-            frame.axis().map(p),
-        );
+        let (o, x, y, z) = (frame.origin(), frame.u_ref(), frame.v_ref(), frame.axis());
         let (mut control, mut weights) = (Vec::new(), Vec::new());
-        // How far a point of the net stands off its own, the widest a
-        // weight is read of itself, and the net's reach from its first.
-        let (mut off, mut loose, mut reach) = (0.0_f64, 0.0_f64, 0.0_f64);
-        // An enclosure's middle, how far it reaches off that, and its least;
-        // none of one that does not certify or is not finite.
-        let read = |i: Interval| {
-            let (lo, hi) = i.ends()?.pair();
-            let mid = geom::mid_param(lo, hi);
-            (lo.is_finite() && hi.is_finite()).then(|| (mid, (hi - mid).max(mid - lo), lo))
-        };
         for ([c, s], wu) in &turn.points {
             for ([out, up], wv) in &meridian.points {
-                let q = o + (x * *c + y * *s) * *out + z * *up;
-                let [(px, dx, _), (py, dy, _), (pz, dz, _)] = [read(q.x)?, read(q.y)?, read(q.z)?];
-                let (w, dw, least) = read(*wu * *wv)?;
-                if least <= 0.0 {
-                    return None;
-                }
-                let at = Point3::new(px, py, pz);
-                off = off.max(dx + dy + dz);
-                loose = loose.max(dw / least);
-                let first = *control.first().unwrap_or(&at);
-                reach = reach.max((at - first).norm());
-                control.push(at);
-                weights.push(w);
+                control.push(o + (x * *c + y * *s) * *out + z * *up);
+                weights.push(wu * wv);
             }
         }
-        // A point of the patch is a mean of the net's points by its weights.
-        // Each weight off by a share `loose` of itself moves the mean by no
-        // more than `2·loose/(1 − loose)` of the net's reach across.
-        let off = off + 8.0 * loose * reach;
         let wall = NurbsSurface::new(turn.knots()?, meridian.knots()?, control, weights).ok()?;
         Some(Self {
             wall,
-            off,
             bounds: [[turns; 2], along],
         })
     }

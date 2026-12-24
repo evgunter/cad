@@ -26,9 +26,9 @@
 //!
 //! The two bodies MEET on two annular faces, each of the loop's caps
 //! flat on the bulb's rim it meets (finding 11).
-//! They are drawn unjoined, the loop's descent passing THROUGH the bulb's
-//! cone wall with no hole cut in it, which is how the classic picture is
-//! drawn. Both the join and the cut build (finding 4), so that is a choice.
+//! The scene draws their union, ONE body. The loop's descent passes
+//! through the bulb's cone wall there, and the two walls are fused where
+//! they cross (finding 4).
 //!
 //! # Why the construction has this shape
 //!
@@ -255,12 +255,9 @@ pub const RLOOP: f64 = 1.20;
 const SWEEP_OVER: f64 = 1.5 * PI;
 /// The 90° arc, turning back onto the bottle's axis.
 const SWEEP_IN: f64 = 0.5 * PI;
-/// The stop's mesh tolerance.
-const DELTA: f64 = 1e-2;
-/// The loop's own, finer, so that it looks as smooth as it is: at the
-/// scene's, the facets that start on the neck's rim visibly lean off the
-/// neck, to which the wall is tangent.
-const LOOP_DELTA: f64 = 6e-4;
+/// The stop's mesh tolerance: fine enough that the bottle looks as smooth
+/// as it is, its loop's wall leaving the neck tangent to it.
+const DELTA: f64 = 2e-3;
 
 /// The meridian's derived geometry, in sketch coordinates
 /// `(radius, height)`. Structure selection is f64 (C6): these are the
@@ -807,18 +804,20 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  full revolve of ONE meridian band; the loop over the top is ONE exact \
                  sweep of the annulus along its two arcs. The two MEET on annular \
                  faces, each cap flat on the bulb's rim, \
-                 and they cannot be joined: union and subtract both stop at the guard \
-                 against a section loop no edge meets, on two torus walls that stand apart \
-                 but whose whole tori cross near a tangency. The neck passes through the flare uncut \
-                 for that reason";
+                 and their union is ONE body, the neck's wall fused with the flare's where \
+                 it passes through";
+    let joined = pncad::topo::union(&bulb, &top, tol)
+        .unwrap_or_else(|e| panic!("the bottle's union refuses, where it built: {e:?}"));
+    let joined = joined.body().expect("the union is a body").body.clone();
+    assert_eq!(joined.solids().count(), 1, "the bottle is one solid");
     vec![TourStop {
         name: "klein",
-        caption: "Klein bottle — two bodies the kernel cannot join".to_string(),
+        caption: "Klein bottle — one body, through itself".to_string(),
         montage: true,
         story,
         ops: "revolve(Full) of a filleted meridian band + path_sweep of an annulus \
-              (two circles) along two tangent turns, 270° and 90°; \
-              NO boolean, NO shell — see klein::wall_probes",
+              (two circles) along two tangent turns, 270° and 90°; union of the two; \
+              NO shell — see klein::wall_probes",
         delta: DELTA,
         note: Some(format!(
             "tube diameter {:.2} m, wall {:.2} m; the wide rim's hole comes out at the \
@@ -854,12 +853,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             // body wall and running down to the rim's hole. An opaque
             // render hides the half of the shape that makes it a
             // Klein bottle at any camera.
-            SceneBody::plain("klein_bulb", [0.38, 0.62, 0.72], bulb.into_body()).transparent(55),
-            // A colour of its own: the loop is the piece that runs
-            // INSIDE the bulb, and seeing where it enters is the point.
-            SceneBody::plain("klein_loop", [0.80, 0.34, 0.24], top.into_body())
-                .transparent(45)
-                .finer(LOOP_DELTA),
+            SceneBody::plain("klein_bottle", [0.38, 0.62, 0.72], joined.into_body())
+                .transparent(55),
         ],
     }]
 }

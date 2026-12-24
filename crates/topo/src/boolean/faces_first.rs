@@ -14,9 +14,10 @@ use super::ops::FaceRow;
 use crate::body::Body;
 
 /// **Whether no component of the pair's section lies inside both faces**,
-/// by the two faces' own reading: `false` where it says nothing, a pair
-/// that is neither a spline face against an implicit one nor two implicit
-/// ones but planes, a scalar with no march door, and any decline.
+/// by the two faces' own reading. `false` says nothing of the pair: it is
+/// any decline, a scalar with no march door, and every pair the stage does
+/// not read. It reads a spline face against an implicit one, and two
+/// implicit ones neither of which is a plane.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: the pair's own reading answers past a decline here, which is not a cause: its verdicts are kept"

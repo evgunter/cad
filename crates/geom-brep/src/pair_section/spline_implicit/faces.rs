@@ -126,10 +126,11 @@ use patch::Patch;
 /// **What the two faces say of a loop inside both** (module docs).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FacesRead {
-    /// No closed loop of the section lies inside both faces, but one that
-    /// crosses a side named here, where that side does not bound the
-    /// wall's face, and one that lies whole within the band of an edge of
-    /// the partner's face.
+    /// No closed loop of the section lies inside both faces, with two
+    /// exceptions left to the reader: one that crosses a side named here,
+    /// where that side does not bound the wall's face; and, of a spline
+    /// wall alone, one that lies whole within the band of an edge of the
+    /// partner's face. Read of two implicit faces it names no side.
     Clear(ChartReach),
     /// Nothing is proved.
     Declined(FacesDeclined),
@@ -154,8 +155,9 @@ pub enum FacesDeclined {
     Undecided,
     /// The work budget ([`WORK`]).
     Budget,
-    /// Read of two implicit faces, a loop may cross a side of the wall's
-    /// rectangle inside its face: a seam or a pole.
+    /// Two implicit faces' alone: the sweep finds no loop, but a live cell
+    /// touches a side of the wall's rectangle that does not bound its face
+    /// (a seam, a pole or an apex), and a loop could cross there.
     Crosses,
 }
 
@@ -193,8 +195,6 @@ geom_core::decisions! {
     /// What the patch that an implicit face is read by is decided on, in
     /// metres.
     pub enum ImplicitPatch {
-        /// How far the patch may stand off its surface.
-        Off,
         /// The gap an angle that holds the face leaves of a whole turn, past
         /// which the patch's sides there bound the face.
         Gap,
@@ -517,12 +517,6 @@ fn patched(
     band: Band,
 ) -> Result<FacesRead, FacesDeclined> {
     let patch = Patch::of(wall, chart, band).ok_or(FacesDeclined::Unread)?;
-    if !matches!(
-        decide(ImplicitPatch::Off, Margin::of(patch.off), band),
-        Ok(Sign::Zero)
-    ) {
-        return Err(FacesDeclined::Unread);
-    }
     let spline = Surface::Nurbs(Arc::new(patch.wall.clone()));
     let pose = SplineImplicitPose::of(partner, &spline).ok_or(FacesDeclined::Unread)?;
     match swept(&pose, ends, false, band)? {
