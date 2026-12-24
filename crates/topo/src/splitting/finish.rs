@@ -2755,17 +2755,22 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     | geom_brep::WedgeClass::End { .. }
                     | geom_brep::WedgeClass::Lamina => {}
                 }
-                // What the join stores is what its wedge demands, and
-                // a settled tangency demands a description: only a mixed
-                // or in-band class has none (`WedgeWalk::description`),
-                // and both returned above. Beside a spline face a seam or
-                // a wedge end does not reach here (no span carries its
-                // tangency, so it is in band at `WedgeRung::Span`), and a
-                // lamina there is stored by its bend, the conventional
-                // description outside the tangency certificate's lane
-                // (`Settled::tangency`).
-                let Ok(demanded) = demanded else {
-                    unreachable!("{edge:?}'s settled tangency demands a description")
+                // What the join stores is what its wedge demands. A settled
+                // tangency can still have no description, where its faces
+                // part within the band and their normals are not read
+                // parallel ([`geom_brep::WedgeWalk::description`]): a sliver,
+                // refused as one.
+                let demanded = match demanded {
+                    Ok(demanded) => demanded,
+                    Err(geom_brep::WedgeRefusal::InBand(escalation)) => {
+                        return Err(SplitFinishError::WedgeEscalated { edge, escalation });
+                    }
+                    Err(geom_brep::WedgeRefusal::Mixed(stations)) => {
+                        return Err(SplitFinishError::SmoothJoinRefuted {
+                            edge,
+                            mixed: Some(stations),
+                        });
+                    }
                 };
                 // A description of the demanded kind that names
                 // the edge's current faces stays verbatim (a stated
