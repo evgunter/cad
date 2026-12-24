@@ -311,7 +311,9 @@
 //! move nothing is answered before any meter runs. This is also what
 //! refuses a TANGENT profile: a wall meeting a sphere with no angle
 //! between them has no transversal corner to solve, and the meter says
-//! so in the geometry's own terms rather than by a special case.
+//! so in the geometry's own terms rather than by a special case. A plane
+//! parallel to the axis that touches a wall is no such refusal: its corner
+//! keeps its azimuth (step 2 above), and no meter reads it.
 
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
@@ -384,6 +386,8 @@ geom_core::decisions! {
         Branch,
         /// The azimuth chosen is on its plane.
         AzimuthResidual,
+        /// A touching plane still holds the corner's old azimuth.
+        AzimuthCarried,
         /// Two caps meet at an angle.
         CapPair,
         /// That angle's two readings disagree.
@@ -2210,24 +2214,30 @@ fn solve_corner<T: Decide>(
         [] => Ok(frame.place(rho, h, e_old)),
         [(m, c)] => {
             // The plane touches a wall here along the ruling the corner
-            // stands on, so the corner's azimuth is the plane normal's
-            // own, which no offset turns: it is carried, and the plane
-            // read there. Where the plane no longer stands on that
-            // ruling (the wall moved by another distance), the corner is
-            // the crossing solved below, if there is one. The plane's
-            // two azimuths are never metered at a touch: they part as
-            // the root of its distance from tangency, whose rounding
-            // stands far past the band.
+            // stands on, so the corner's azimuth is the plane normal's own,
+            // which no offset turns: it is carried, and the plane read
+            // there. A plane that has left that ruling (the wall moved by
+            // another distance) misses the corner's circle or cuts it twice,
+            // the same way off, and the solve below refuses either.
+            // The plane's two azimuths are never metered at a touch: they
+            // part as the root of its distance from tangency, whose rounding
+            // stands far past the band. Only a stated touch is carried: a
+            // plane that cuts the wall at a shallow angle may read on the old
+            // azimuth while its own ruling stands off it.
             if touches {
                 let p = frame.place(rho, h, e_old);
                 match decide(
-                    "offset_axial_azimuth_residual",
+                    OffsetAxialRead::AzimuthCarried,
                     Margin::of(m.dot(vec_of(p)) - c),
                     band,
                 ) {
                     Ok(Sign::Zero) => return Ok(p),
                     Ok(_) => {}
-                    Err(source) => return Err(ReplaceFaceError::Escalated { source }),
+                    Err(source) => {
+                        return Err(ReplaceFaceError::Escalated {
+                            source: source.erased(),
+                        });
+                    }
                 }
             }
             let w = frame.axis.dir.get().cross(e_old);
@@ -4710,6 +4720,63 @@ mod tests {
             matches!(&got, Err(ReplaceFaceError::TogetherCorner { .. })),
             "no triple resolves the corner at the arm from below: {got:?}"
         );
+    }
+
+    /// **Only a stated touch keeps its azimuth.** A plane that cuts a unit
+    /// cylinder at a shallow angle stands half an `ε` off the old corner,
+    /// so it reads zero at the old azimuth while its ruling on the wall
+    /// stands five `ε` round. The corner belongs on that ruling. Red where
+    /// the azimuth is carried wherever it reads zero.
+    #[test]
+    fn a_shallow_cut_is_not_carried_at_its_old_azimuth() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (angle, off): (f64, f64) = (0.1, 0.5e-9);
+        let here = Point3::new(1.0, 0.0, 0.0);
+        let m = Vec3::new(angle.cos(), angle.sin(), 0.0);
+        let chart = |surface: Surface<f64>, constraint| MovedChart {
+            old_key: SurfaceKey::default(),
+            old: surface.clone(),
+            new: surface,
+            distance: 0.0,
+            constraint,
+            rigid: None,
+        };
+        let plane = |n: Vec3<f64>, u: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(here, n, u),
+        };
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let charts = [
+            chart(wall, Constraint::Wall(1.0)),
+            chart(
+                plane(Vec3::unit_z(), Vec3::unit_x()),
+                Constraint::Station(0.0),
+            ),
+            chart(
+                plane(m, Vec3::unit_z()),
+                Constraint::AxisParallel {
+                    m,
+                    c: angle.cos() - off,
+                },
+            ),
+        ];
+        let at: Vec<&MovedChart<f64>> = charts.iter().collect();
+        let frame = Frame {
+            axis: geom::Line {
+                origin: Point3::origin(),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            region: ScopeRegion {
+                cover: geom::cover::Cover::segment(Point3::origin(), here),
+                vertices: vec![Point3::origin(), here],
+            },
+        };
+        let arms = [between(1.0, 1.0)];
+        let p = solve_corner(VertexKey::default(), here, &at, (&arms, &[]), &frame, band).unwrap();
+        // The plane falls `sin(angle)` per unit of azimuth there.
+        assert!((p.y + off / angle.sin()).abs() < 1e-14, "{:e}", p.y);
     }
 
     /// **The pair ladders' order** (the ladder's rule over the fan):
