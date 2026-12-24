@@ -92,8 +92,9 @@ to right, for right-to-left text too:
   advances add up to where the next glyph would stand without a shift.
 - **`start..end` is not empty** and falls between characters. Glyphs of
   one letter share a range, and a glyph that joins several letters has
-  the range of them all. In left-to-right text the ranges ascend, and in
-  right-to-left text they descend. Together they cover the text, unless
+  the range of them all. In text that runs one way the ranges ascend, if
+  it runs to the right, or descend, if to the left. Nothing is said of
+  their order in text that runs both ways. Together they cover the text, unless
   it holds only characters that may be ignored, which can give no glyph.
 - **A contour is closed**, and its last segment ends where it starts:
   where the font leaves the closing line unsaid, the reader says it. It
@@ -141,6 +142,10 @@ as a font for programs draws `->`.
   kernel refuses one that it does not know, and need not guess: it runs
   only the readers that it lists, so whoever lists a reader teaches the
   kernel its fields.
+- **A later reader may answer what an earlier one refused** (text that
+  runs both ways, a collection, a font that asks for more work). A refusal
+  says what this reader cannot do, and promises nothing of another. What
+  an answer means is what is fixed.
 - **A layout never changes.** A glyph that has to say more is a new tag
   beside 5.
 - **What no record can hold** is a new export, `outlines_2`, beside this
