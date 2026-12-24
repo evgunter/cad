@@ -932,7 +932,7 @@ mod tests {
         eprintln!("{excused} past the band refused on the ladder's own band");
         // Refused on the root's run to the end, or, where a point of that
         // run is decided off, on the end's own reading (`cross`'s end pass).
-        let on = |p: &str| at_a_gap_end.iter().filter(|&&r| r == p).count();
+        let on = |p: geom_core::Predicate| at_a_gap_end.iter().filter(|&&r| r == p).count();
         let (off, at) = (
             super::super::carrier_distance::EndRunRead::Off,
             super::super::carrier_distance::EndRunRead::At,
