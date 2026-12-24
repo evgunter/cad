@@ -54,3 +54,11 @@ or made (`LocusCertificate::of_spline_edge`). A chord stores the whole
 curve, and `cut_arc` is gone. With it the volume lane reads a side an ulp
 off a knot (`props/quad/trimmed.rs`, `knot_piece`), which such a chord's
 image leaves beside it.
+
+A loop's chord reads its component's certificate too, past the base turn
+as within it: the images span one turn, and each foot is read whole turns
+back (`edge_nurbs::Run`). At an enclosure an interval past the turn is
+still no piece of what was proved, so such a chord is proved again there.
+
+What is left of a whole net's cost an edge:
+`work/pcert/a-spline-walls-row-is-bounded-over-its-carriers-whole-net-for-each-edge.md`.
