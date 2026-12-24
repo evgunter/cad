@@ -2488,6 +2488,8 @@ failure-output = "immediate-final"
 # The strip form's rows (this box, debug, alone):
 #    0.28 s  topo spline_trim::area_rows::a_wound_band_thinner_than_the_band_reads_no_side
 #    0.52 s  topo::all a_seamless_spline_tube_reads_its_sense::at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused_at_check_6
+# A loft whose corners turn a quarter (local, debug, alone, on a shared box; about a quarter of it at the runner's opt 1):
+#    0.84 s  sweep::all a_quarter_turned_loft_builds::a_loft_whose_corners_turn_a_quarter_is_creased_along_every_edge
 # The aligned face-pair arm's unread readings over a box, at the symbolic
 # scalar (review of PR 9693; local, opt 1, alone, the faster of two):
 #    0.445 s topo census::same_side_undecided::an_aligned_pair_whose_strip_is_a_box_of_both_signs_is_named_at_sym (PR 9693's hosted slow set, run 50691030086)
@@ -2908,6 +2910,7 @@ not (
   (binary_id(sweep::all) & test(=a_parted_edge_keeps_its_tangent::a_parted_edges_crossing_moves_with_the_model)) |
   (binary_id(topo) & (test(=spline_trim::review_rows::a_reading_is_under_the_true_width_by_quadrature) | test(=spline_trim::review_rows::a_tiles_element_and_sups_bound_dense_samples_of_it) | test(=spline_trim::review_rows::a_window_past_the_cells_holds_back_what_no_tile_covers_at_interval) | test(=spline_trim::review_rows::a_rectangle_anywhere_on_a_closed_charts_cover_reads_under_its_true_width) | test(=spline_trim::review_rows::a_bodys_face_across_a_closed_charts_seam_reads_under_its_true_width))) |
   (binary_id(sweep::all) & test(=pinned_corners_build::a_hinge_in_its_first_middle_or_last_slab_builds)) |
+  (binary_id(sweep::all) & test(=a_quarter_turned_loft_builds::a_loft_whose_corners_turn_a_quarter_is_creased_along_every_edge)) |
   (binary_id(topo) & (test(=spline_trim::csl4_rows::a_dome_reads_its_side_over_the_reviewers_domains) | test(=spline_trim::csl4_rows::a_dome_reads_its_side_over_seeded_two_decimal_domains) | test(=spline_trim::review_rows::a_face_reads_its_side_on_seeded_two_decimal_domains_each_channel_its_own) | test(=spline_trim::review_rows::a_wound_band_beside_a_collapsed_side_reads_its_side_anywhere_on_the_period) | test(=spline_trim::csl4_rows::a_wound_band_reads_no_side_past_its_true_width) | test(=spline_trim::csl4_rows::a_band_dipping_to_the_apex_reads_its_side_on_any_period))) |
   (binary_id(editor-core::all) & (test(=a_faces_loop_reads_each_joint_off_the_body::a_pipes_end_cap_reads_each_joint_a_seam_by_identity_over_its_box_and_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_boxs_top_reads_eight_stored_tangents_at_f64_and_interval) | test(=a_faces_loop_reads_each_joint_off_the_body::a_filleted_box_refuses_over_its_box_at_a_blend_faces_volume) | test(=a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_over_its_box) | test(=a_faces_loop_reads_each_joint_off_the_body::a_stadiums_drawn_tangent_joints_read_stored_at_f64_interval_and_in_the_replay) | test(=a_faces_loop_reads_each_joint_off_the_body::a_lunes_drawn_cusp_refuses_as_a_cusp_at_f64_interval_and_in_the_replay))) |
   (binary_id(sweep::all) & test(=germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join)) |
