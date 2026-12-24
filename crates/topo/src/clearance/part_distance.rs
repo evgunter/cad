@@ -80,6 +80,7 @@
 //! zero shrunk by [`BELOW_ZERO_SHARE`], over [`STALL_CUTS`] cuts in a row)
 //! stops at the band ([`Read::AtBand`]).
 
+use crate::clearance::ClearanceRead;
 use geom::cover::{Cover, least_magnitude};
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
 use geom_brep::{NearRun, RunEdge, RunFrom, RunPart};
@@ -87,8 +88,8 @@ use geom_core::{CertifiedEnclosure as _, Real as _};
 
 use super::{
     Band, Cell, CellBudget, CellRegion, EngineRefusal, Extent, FaceContainment, FaceRead, Interval,
-    Margin, NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, SharedCell, Sign,
-    StrangerPart, Which, separation,
+    Margin, NearPart, PartGap, Point3, Regions, Shared, SharedCell, Sign, StrangerPart, Which,
+    separation,
 };
 use crate::cell_region::{FacePath, Near, NearPiece, Reach, centre, spline_domain};
 use crate::injective::near_run::{Keyed, Part, PartAt, RUN_CUTS};
@@ -318,7 +319,7 @@ fn past_the_band(d: f64, band: Band) -> bool {
     d == f64::INFINITY
         || matches!(
             crate::validate::decide(
-                SELF_INTERSECTION_GAP,
+                ClearanceRead::SelfGap,
                 // from_f64: concrete — a bound decided at f64, entered as the value it is
                 Margin::of(Interval::from_f64(d)),
                 band
@@ -3620,7 +3621,7 @@ pub(super) fn ask(
                 Whole::Found => continue,
                 Whole::WithinBand(length) => {
                     return Some(EngineRefusal::Sliver {
-                        predicate: SELF_INTERSECTION_GAP,
+                        predicate: ClearanceRead::SelfGap.key(),
                         a: x.face,
                         b: y.face,
                         near: Some(Box::new(NearPart {
@@ -3649,7 +3650,7 @@ pub(super) fn ask(
                 Read::Clear => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {
-                        predicate: SELF_INTERSECTION_GAP,
+                        predicate: ClearanceRead::SelfGap.key(),
                         a: x.face,
                         b: y.face,
                         near: Some(Box::new(NearPart {
@@ -3662,7 +3663,7 @@ pub(super) fn ask(
                 }
                 Read::Undecided(RunStop::Cuts, separation) => {
                     return Some(EngineRefusal::BracketBudget {
-                        predicate: SELF_INTERSECTION_GAP,
+                        predicate: ClearanceRead::SelfGap.key(),
                         a: x.face,
                         b: y.face,
                         max_bracket_pairs: RUN_CUTS as usize,
@@ -3684,7 +3685,7 @@ pub(super) fn ask(
                 }
                 Read::AtBand(separation) => {
                     return Some(EngineRefusal::BandGap {
-                        predicate: SELF_INTERSECTION_GAP,
+                        predicate: ClearanceRead::SelfGap.key(),
                         a: x.face,
                         b: y.face,
                         separation,

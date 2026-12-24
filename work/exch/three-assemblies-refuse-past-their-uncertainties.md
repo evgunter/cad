@@ -17,8 +17,10 @@ next at:
 - **Framework's hinge**, `#479`: a circle of radius 0.2 mm, in a part that
   itself declares 27.3 µm. Ten times that is past the radius, so the radius
   is not told from zero.
-- **Framework's expansion card**, `#1008`: two records 10 µm apart, in a
-  part that declares 3.95 µm.
+- **Framework's expansion card**, `#5179`: a snap relation 12.6 µm off, in a
+  part that declares 4.47 µm. Until PR 10209 it refused earlier, at `#1008`:
+  two records 10 µm apart, in a part that declares 3.95 µm. Their faces share
+  no edge, so they now stay two records.
 - **NIST's `vaccase_asm_solid.stp`**, `#5275`: two records 0.635 mm apart,
   in a part that declares 0.13 mm.
 
