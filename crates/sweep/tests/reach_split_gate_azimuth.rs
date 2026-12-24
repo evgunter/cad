@@ -706,6 +706,27 @@ fn every_cut_into_a_partial_turn_sphere_face_refuses_at_the_gate() {
     }
 }
 
+/// Whether every finding is a half-edge's image escalated at its curve's
+/// radius.
+fn radius_in_band(findings: topo::NotFinished) -> bool {
+    findings.into_findings().iter().all(|f| {
+        matches!(
+            f,
+            topo::ValidationError::Pcurve {
+                finding: topo::PcurveMintError::Certify {
+                    error: geom_brep::PcurveCertifyError::Escalated {
+                        check: geom_brep::PcurveCheck::EnvelopeTerm(
+                            geom_brep::EnvelopeTerm::Radius
+                        ),
+                        ..
+                    },
+                    ..
+                },
+            }
+        )
+    })
+}
+
 /// **Two flat faces on a line that ends at an arc of each are embedded**:
 /// the ball cut at both ends, turned through a radian, at the far scale, cut
 /// again by a plane that leaves a side cap and the lower end a shared edge
@@ -721,15 +742,21 @@ fn flat_faces_on_a_line_that_ends_at_two_arcs_are_embedded() {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
     };
-    let ball = build(&fixtures()[2], FAR);
-    let Ok(ball) = topo::finish(topo::Built::of(ball), tol) else {
-        assert!(
-            tol.eps() < 1e-11,
-            "the ball finishes at ε = {:e}",
-            tol.eps()
-        );
-        return;
+    let ball = match revolved(&fixtures()[2], FAR) {
+        Ok(ball) => ball.body.into_body(),
+        // The ball's radius rounds past ε there; nothing else is passed over.
+        Err(sweep::RevolveError::NotFinished { findings })
+            if tol.eps() < 1e-11 && radius_in_band(findings.clone()) =>
+        {
+            eprintln!(
+                "nothing asked at ε = {:e}: the revolve refuses the ball's radius",
+                tol.eps()
+            );
+            return;
+        }
+        Err(e) => panic!("the ball builds: {e:?}"),
     };
+    let ball = topo::finish(topo::Built::of(ball), tol).expect("the ball finishes");
     // Through (0, −116.506…, 0) and (189.093…, −175, z).
     let (sin, cos) = 0.3_f64.sin_cos();
     let cut = SplitPlane {
