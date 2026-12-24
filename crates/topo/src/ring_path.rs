@@ -607,7 +607,8 @@ impl<T: Real> Path<T> {
 /// `a × b`, whose sine the path decided positive, levered over the arc
 /// (`RingPathRead::Span`), and `a`, one end's direction from the
 /// centre: the frame they state about the axis held as the unit it was
-/// squared to ([`geom_core::UnitVec3::held`],
+/// squared to, kept as the held door keeps an axis, which reads one past
+/// the keep over its length ([`geom_core::UnitVec3::held`],
 /// [`geom_core::RigidMotion::squared_about_stated`]), its stated-point
 /// read at an enclosure scalar kept. The decision is the path's own, so
 /// nothing is decided again here.
@@ -661,7 +662,9 @@ fn parallel<T: Decide>(
     let normal = axis * phi.select_le_zero(-T::one(), T::one());
     Ok(CircleArc {
         circle: geom::Circle::new(
-            // The caller's unit axis, turned by an exact sign, held.
+            // The caller's unit axis, turned by an exact sign, held: kept
+            // as the held door keeps an axis (read over its length where
+            // the frame about it falls past the keep).
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 centre,
                 geom_core::UnitVec3::held(normal),
@@ -2639,7 +2642,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
         _ => Refused::Escalated(diag),
     };
     match why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => zero_or(diag),
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => zero_or(diag.reading()),
         CrossWhy::Pose(PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_)) => Refused::Unread,
         CrossWhy::Pose(PoseRefusal::Fault(what)) => {
             unreachable!("a ring path's plane crossing is a kernel fault: {what}")

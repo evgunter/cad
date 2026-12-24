@@ -120,8 +120,35 @@ geom_core::decisions! {
         TangentLineRun,
         /// A face's axis is along the contact's.
         TangentRunAxis,
+    }
+}
+geom_core::decisions! {
+    /// Whether two faces that touch hold any of the line they touch along.
+    pub enum TouchLocusRead {
         /// Two faces' extents overlap along a tangent line.
-        TangentLineOverlap,
+        LineOverlap,
+    }
+}
+impl refusal_routes::CoincidenceQuestion for crate::ContactVerifyRead {
+    fn coincidence(self) -> Coincide {
+        match self {
+            Self::Touch
+            | Self::SecondOrder
+            | Self::Opposed
+            | Self::Parallel
+            | Self::Overlap
+            | Self::Independent
+            | Self::OffFirst
+            | Self::OffSecond
+            | Self::Gap => Coincide::Contact,
+        }
+    }
+}
+impl refusal_routes::CoincidenceQuestion for TouchLocusRead {
+    fn coincidence(self) -> Coincide {
+        match self {
+            Self::LineOverlap => Coincide::TangentLocus,
+        }
     }
 }
 /// **A pierce's refusal as a rung of the pierce pass's ladder**, by its
@@ -207,6 +234,8 @@ pub(crate) mod section_cert;
 mod section_table;
 #[cfg(test)]
 mod section_unbuilt_rows;
+#[cfg(any(test, feature = "test-support"))]
+mod spline_join_fixtures;
 mod spline_known;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use ops::{ChartCache, section_report};
@@ -327,6 +356,7 @@ pub use zip::{SharedClass, swap_split_roles, take_shared_points};
 // verify door — descriptions, oriented sources and the verification
 // arm in one function, shared by verify-at-use and the detector's
 // candidate-generation mode BY CONSTRUCTION.
+use crate::contact::TangentInBand;
 pub use crate::side_reader::AimedPair;
 pub use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid, point_in_solid_faces,
@@ -419,6 +449,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     }
     if predicate == VertexGlueRead::NodeCapsParallel.erased() {
         return Some(Coincide::Sectors.subject());
+    }
+    if predicate == VertexGlueRead::HeldOnCurved.erased() {
+        return Some(Coincide::VertexOnFace.subject());
+    }
+    if predicate == TouchLocusRead::LineOverlap.erased() {
+        return Some(Coincide::TangentLocus.subject());
     }
     if predicate == geom_brep::CarrierEqRead::CylAxisParallel.erased() {
         return Some(refusal_routes::CYLINDER_AXES_PARALLEL);
@@ -600,7 +636,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::Run | R::Off | R::At | R::Nearest | R::OffAxis | R::Plane => {
                 CrossingDecision::OnEdge.subject()
             }
-            R::Budget => return None,
+            // A run refused by its budget, and the choice of a cone's reading,
+            // which refuses nothing.
+            R::Budget | R::Apex => return None,
         });
     }
     if <geom_brep::EdgePairPose as geom_core::decision::Decision>::of(predicate).is_some()
@@ -789,7 +827,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::join::GermJoinRead as R;
         return Some(match read {
-            R::ApexCoaxial => Coincide::Sectors.subject(),
+            R::ConesShareApex | R::ApexCoaxial => Coincide::Section.subject(),
             R::FootSpeed
             | R::Chord
             | R::FootTravel
@@ -845,13 +883,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::SharesInterior => "whether two faces on one carrier share interior",
             R::RestsOverArea => "whether two recorded faces rest on each other over an area",
-            R::SpanPrecision => {
-                "whether two edges on one line are short enough to read their ends uncharged at this \
-             tolerance"
-            }
-            R::SpanOrderCharged | R::EdgeEdgeOverlapCharged | R::SpanRounding => {
-                BooleanDecision::LineSpanPrecision.subject()
-            }
             // The census's other readings, which a finish's tier 3′ takes of
             // the whole body.
             R::VertexVertex => "whether two vertices of the body lie at one point",
@@ -896,17 +927,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::WallBack | R::WallBackOn => {
                 "whether a wall of a straight edge lying in a face of the body meets that face again"
             }
-            R::PierceLever | R::PierceLeverStraddle => {
+            R::PierceLever => {
                 "where the line of an edge of the body crosses the plane of a face of it"
-            }
-            R::PierceSpan
-            | R::PierceSpanStraddle
-            | R::PiercePlace
-            | R::PierceStraddle
-            | R::PierceHeight
-            | R::PierceHeightStraddle
-            | R::PierceCurveClear => {
-                "whether an edge of the body pierces a face of it inside the face"
             }
             R::ConfinedCarrier => {
                 "whether the point where two faces' boundary edges cross lies on the faces' shared \
@@ -1145,6 +1167,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::spline_region::SplineRegionRead as R;
         return Some(match read {
             R::Carrier => "how far a point lies off a spline face's carrier",
+            R::Ball => "how far a point lies from every point of a spline face",
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -3673,7 +3696,7 @@ pub enum EdgeCarrierSite {
     /// operand.
     CurvedCrossing,
     /// The join's section frame for a germ that runs along an edge of
-    /// either solid.
+    /// one solid alone. An edge of both has its two ends, on any carrier.
     GermFrame,
     /// The join's ring lane, winding the run of a face's loop that a new
     /// face is walled off along.
@@ -4514,12 +4537,13 @@ pub enum BooleanError {
     /// **Two edges along one germ whose identity no rule decides.**
     /// Where both operands' edges leave a vertex pair along the germ and
     /// the reduction paired their far ends, the join reads them as one
-    /// segment only for lines and circles, which meet a line or circle
-    /// tangent to them at the site nowhere else, and for two sections of
-    /// one plane and one cylinder or cone, the faces either side of each
-    /// edge on carriers the glue door verified one with the other's. Any
+    /// segment for lines and circles, which meet a line or circle tangent
+    /// to them at the site nowhere else, for two sections of one plane and
+    /// one cylinder or cone, the faces either side of each edge on
+    /// carriers the glue door verified one with the other's, and for two
+    /// curves that read as one from end to end (`sectors::one_run`). Any
     /// other conic or spline can meet such a partner again, so the paired
-    /// ends do not make the two edges one, and nothing here reads whether
+    /// ends do not make the two edges one, and nothing here says that
     /// they are (`closed` false). And a closed edge along the germ, whose
     /// far end is the site itself, where nothing reads whether its
     /// carrier lies on the partner's faces around the site
@@ -4531,8 +4555,7 @@ pub enum BooleanError {
     /// A limit: a rule for the identity not built (row 2).
     GermEdgeCarrierUnsupported {
         /// The operand whose edge is not read: for two edges, the first,
-        /// A before B, that is neither a line nor a circle, where the two
-        /// are not sections of one plane and one cylinder or cone; for a
+        /// A before B, that is neither a line nor a circle; for a
         /// closed edge, its own.
         operand: Operand,
         /// The edge: the operand's own, its split pieces' root.
@@ -6069,6 +6092,17 @@ impl BooleanError {
         )
     }
 
+    /// The raise of a margin a lower door left undecided, under the one
+    /// coincidence the Boolean asks of that door
+    /// ([`refusal_routes::MarginQuestion`]), with what the site read of the
+    /// declaration ahead of it.
+    pub(in crate::boolean) fn of_margin<M: refusal_routes::MarginQuestion>(
+        margin: M,
+        read: DeclarationRead,
+    ) -> Self {
+        Self::coincidence(margin.coincidence(), read, *margin)
+    }
+
     /// [`Self::with_read`], the read looked up by `read` under the
     /// reading's own coincidence, for a site that reads the declaration
     /// only to refuse on it: the site names no coincidence.
@@ -6877,9 +6911,9 @@ impl BooleanError {
             } => write!(
                 f,
                 "an edge of each solid runs between the same two points, and the Boolean \
-                 reads two such edges as one curve only when both are lines or circles, or \
-                 both lie where one plane meets one cylinder or cone; the {} operand's edge \
-                 is neither. Recourse: move the parts so those edges do not run together",
+                 cannot tell that the two are one curve: the {} operand's edge is neither a \
+                 line nor a circle, and it does not read as the other's from end to end. \
+                 Recourse: move the parts so those edges do not run together",
                 operand_word(*operand),
             ),
             Self::GermEdgeCarrierUnsupported {
@@ -9795,8 +9829,10 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     })?;
     let line = match line {
         Ok(line) => line,
-        Err(geom_brep::TangentLocusError::Escalated(diag)) => {
-            return Err(ContactRefusal::Escalated { diag });
+        Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+            return Err(ContactRefusal::Escalated {
+                diag: margin.reading(),
+            });
         }
         Err(geom_brep::TangentLocusError::NotTangent { apart, decided, .. }) => {
             return Ok(RestTangent::NotTangent(
@@ -9814,7 +9850,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     match tangent_extents_meet((t0, t1), band) {
         Ok(true) => {}
         Ok(false) => return Ok(RestTangent::Apart),
-        Err(diag) => return Err(ContactRefusal::Escalated { diag }),
+        Err(why) => return Err(ContactRefusal::Escalated { diag: why.erased() }),
     }
     Ok(RestTangent::Locus {
         reach: touch_reach_of(&faces, (&line.carrier, line.overlap), band).map_err(unmet)?,
@@ -10284,7 +10320,9 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
             })
         }
         Ok(None) => Ok(RestTangent::NoLocus { skew: false }),
-        Err(geom_brep::SectionError::Escalated(diag)) => Err(ContactRefusal::Escalated { diag }),
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(ContactRefusal::Escalated {
+            diag: margin.reading(),
+        }),
         Err(_) => Err(ContactRefusal::NotCertifiable {
             what: "a face-face record's coaxial pose did not read",
             reach: crate::contact::ContactReach::Unread,
@@ -10544,12 +10582,8 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             };
             (line.carrier, t0, t1, None, line.gap, Some(line.overlap))
         }
-        Err(geom_brep::TangentLocusError::Escalated(diag)) => {
-            return Err(Refused(BooleanError::coincidence(
-                Coincide::TangentLocus,
-                read,
-                diag,
-            )));
+        Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+            return Err(Refused(BooleanError::of_margin(margin, read)));
         }
         Err(geom_brep::TangentLocusError::NotTangent { .. }) => return Err(NotTangent),
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
@@ -10608,9 +10642,9 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     // the table's in-band one, whose escalation the outcome then no longer
     // rests on. Where it is not, the readings that asked are superseded.
     let unbuilt = match (&verdict, &rimmed) {
-        (TangentVerdict::InBand(diag), Some((rim, routing))) => {
+        (TangentVerdict::InBand(in_band), Some((rim, routing))) => {
             let (unbuilt, asked) = geom_core::k_stats::detached(|| {
-                contact_verify::bend_changes_sign(diag, &sa, &sb, &carrier, (t0, t1), band)
+                contact_verify::bend_changes_sign(in_band, &sa, &sb, &carrier, (t0, t1), band)
                     && nested_rim(a, fa, b, fb, *rim, routing, band)
             });
             if unbuilt {
@@ -10637,21 +10671,22 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
         // A witness of no length reads every pair's normals square: the
         // alignment's lever gate refused it, which is the line's length
         // and not the contact.
-        TangentVerdict::InBand(diag)
-            if diag.predicate == Some(geom_brep::WedgeRead::AlignmentLever.erased()) =>
-        {
+        TangentVerdict::InBand(in_band @ TangentInBand::NoLength(_)) => {
             return Err(Refused(BooleanError::of_lever_rung(
                 refusal_routes::LeverArm::TangentLocus,
                 read,
                 geom_brep::LeverRung::Arm,
-                diag,
+                in_band.diag(),
             )));
         }
-        TangentVerdict::InBand(diag) => {
+        TangentVerdict::InBand(TangentInBand::Read(why)) => {
+            return Err(Refused(BooleanError::with_read(why, Some(read))));
+        }
+        TangentVerdict::InBand(in_band @ TangentInBand::Lower(_)) => {
             return Err(Refused(BooleanError::coincidence(
                 Coincide::Contact,
                 read,
-                diag,
+                in_band.diag(),
             )));
         }
         // A pair in the lane whose bound between samples does not reach
@@ -10754,10 +10789,10 @@ fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
 ) -> Result<CoaxialCircle<T>, BooleanError> {
     match coaxial_circle(carriers, reach, band)? {
         Ok(circle) => Ok(circle),
-        Err(geom_brep::SectionError::Escalated(diag)) => Err(BooleanError::coincidence(
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(BooleanError::coincidence(
             Coincide::TangentLocus,
             read,
-            diag,
+            margin.reading(),
         )),
         Err(_) => Err(BooleanError::TangencyUnsupported),
     }
@@ -11142,14 +11177,12 @@ fn witness_span<T: geom_brep::ScalarLanes>(
 pub(crate) fn tangent_extents_meet<T: Decide>(
     overlap: (T, T),
     band: Band,
-) -> Result<bool, Indeterminate> {
+) -> Result<bool, Escalation<TouchLocusRead>> {
     Ok(crate::validate::decide(
-        BooleanSiteRead::TangentLineOverlap,
+        TouchLocusRead::LineOverlap,
         Margin::of(overlap.1 - overlap.0),
         band,
-    )
-    .map_err(Escalation::erased)?
-        == Sign::Positive)
+    )? == Sign::Positive)
 }
 
 /// Whether a verified tangent line runs through both faces' interiors
@@ -11171,7 +11204,9 @@ fn locus_through_both_faces<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let refused = |diag| BooleanError::coincidence(Coincide::TangentLocus, read, diag);
-    if !tangent_extents_meet(overlap, band).map_err(refused)? {
+    if !tangent_extents_meet(overlap, band)
+        .map_err(|why| BooleanError::with_read(why, Some(read)))?
+    {
         return Ok(false);
     }
     line_through_both_faces(
