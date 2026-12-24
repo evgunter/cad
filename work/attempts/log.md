@@ -249,3 +249,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10725 (glue) reviewed: APPROVE-WITH-FIXES**, no MAJOR; review rows on `attempts/review-glue` 1a5a4d4999. A ten-point fix pass is out. What outlives it: an n-ary union loses the fact that a parted pair lies on one carrier, so a peg in a bore with interleaved seams refuses beside any third body, on main too; the lane files it on `oneround`.
 - It changes no ratified decision: DESIGN's `[coincidence.booleans]` decides every *meeting* between the operands, and faces shown apart have none.
+
+2026-12-24, 20:40Z
+
+- **PR 10501**: its three `editor-core` reds are main's (same outcome and keys on 74bb62b0d1 with and without it); the `green` row holds all three. Head 5a9efd65c9, its log row last. It merges when the hosted kernel rows pass on that head, since PR 10731 came in under it.
