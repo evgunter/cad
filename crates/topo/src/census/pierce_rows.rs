@@ -705,7 +705,7 @@ fn a_span_standing_past_its_reach_off_the_plane_is_refused_by_its_height() {
             && !rows.is_empty()
             && rows
                 .iter()
-                .all(|r| r.starts_with(CensusRead::PierceHeight.erased())),
+                .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
         "a span reaching {reach}ε read {got:?}, refused by {rows:?}"
     );
     let (reach, got, _) = read(21.0);
@@ -752,7 +752,7 @@ fn a_spans_reach_counts_the_band_and_the_slope() {
                 && !rows.is_empty()
                 && rows
                     .iter()
-                    .all(|r| r.starts_with(CensusRead::PierceHeight.erased())),
+                    .all(|r| r.starts_with(CensusRead::PierceHeight.key())),
             "h = {height}ε, σ = {slope}: read {read:?}, refused by {rows:?}"
         );
     }

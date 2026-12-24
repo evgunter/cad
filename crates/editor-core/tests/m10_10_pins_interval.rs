@@ -160,7 +160,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
 
 /// The plate's per-predicate split at the nominal
 /// (`m10_8_harness::split_at_the_nominal`).
-fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<&'static str, [u64; 2]> {
+fn split_at_the_nominal(rules: SymRules, tol: Tol) -> BTreeMap<geom_core::Predicate, [u64; 2]> {
     let doc = crate::m10_7_plate::plate(5.0e-5, 1.0e-5, tol).0;
     crate::m10_8_harness::split_at_the_nominal(&doc, rules, tol)
 }
@@ -226,7 +226,7 @@ fn m10_10_all_four_discharge_at_the_nominal_and_the_chart_phase_is_the_doors() {
     let tol = Tol::witness();
     let off = split_at_the_nominal(SymRules::without_the_algebra(), tol);
     let on = split_at_the_nominal(SymRules::shipped(), tol);
-    let row = |t: &BTreeMap<&'static str, [u64; 2]>, p: &str| {
+    let row = |t: &BTreeMap<geom_core::Predicate, [u64; 2]>, p: geom_core::Predicate| {
         t.get(p)
             .copied()
             .unwrap_or_else(|| panic!("no {p} decisions"))

@@ -178,7 +178,7 @@ pub fn sliver<T: AtRestPolicy>(
                 interval
                     && p.pose.turns_the_axis()
                     && read.starts_with("Join(Escalated")
-                    && read.contains(crate::RingPathRead::Turn.erased()),
+                    && read.contains(crate::RingPathRead::Turn.key()),
                 "{}: splits: {read}",
                 p.what
             );

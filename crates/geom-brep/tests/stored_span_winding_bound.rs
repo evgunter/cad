@@ -51,9 +51,9 @@ const S1: f64 = 0.009;
 const V0: f64 = -0.2;
 const DV: f64 = 0.7;
 
-const RIM_WINDING: geom_core::Predicate = geom_brep::RimRead::SpanWinding.erased();
-const MERIDIAN_WINDING: geom_core::Predicate = geom_brep::MeridianRead::SpanWinding.erased();
-const MERIDIAN_FORWARD: geom_core::Predicate = geom_brep::MeridianRead::SpanForward.erased();
+const RIM_WINDING: &str = geom_brep::RimRead::SpanWinding.key();
+const MERIDIAN_WINDING: &str = geom_brep::MeridianRead::SpanWinding.key();
+const MERIDIAN_FORWARD: &str = geom_brep::MeridianRead::SpanForward.key();
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -218,7 +218,7 @@ fn rim_refusal<V: core::fmt::Debug>(
             Err(PropsError::SphereLoop { what })
                 if *what == arc.key()
         ),
-        _ => refuses_as(r, rim.erased()),
+        _ => refuses_as(r, rim.key()),
     }
 }
 

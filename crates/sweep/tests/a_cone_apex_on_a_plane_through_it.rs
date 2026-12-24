@@ -387,7 +387,7 @@ fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
     );
     match subtract(&w, &b, tol()) {
         Err(e @ BooleanError::ResultInvalid { .. }) => assert!(
-            format!("{e:?}").contains(geom_brep::ConeFaceRead::ApexVertices.erased()),
+            format!("{e:?}").contains(geom_brep::ConeFaceRead::ApexVertices.key()),
             "w ∖ b: {e:?}"
         ),
         other => panic!("w ∖ b: refuses two apex vertices, not {other:?}"),

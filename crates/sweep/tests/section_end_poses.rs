@@ -804,7 +804,7 @@ fn torus_read_square(torus: &AtRestBody<f64>, h: f64, tol: Tol, wrong: &mut Vec<
                 Err(BooleanError::Join(j))
                     if h == 0.0
                         && matches!(j.error(), JoinError::RingHoming(e)
-                            if format!("{e:?}").contains(topo::LoopRead::Plane.erased())) => {}
+                            if format!("{e:?}").contains(topo::LoopRead::Plane.key())) => {}
                 got => wrong.push(format!("{tag}: got {:?}", got.err())),
             }
         }

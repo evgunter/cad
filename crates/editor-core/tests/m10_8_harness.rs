@@ -209,7 +209,7 @@ pub(crate) fn split_at_the_nominal(
     doc: &ProfileDoc,
     rules: SymRules,
     tol: Tol,
-) -> BTreeMap<&'static str, [u64; 2]> {
+) -> BTreeMap<geom_core::Predicate, [u64; 2]> {
     split_at_the_nominal_retried(doc, rules, geom_core::SymRetry::none(), tol)
 }
 
@@ -220,7 +220,7 @@ pub(crate) fn split_at_the_nominal_retried(
     rules: SymRules,
     retry: geom_core::SymRetry,
     tol: Tol,
-) -> BTreeMap<&'static str, [u64; 2]> {
+) -> BTreeMap<geom_core::Predicate, [u64; 2]> {
     let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
     let (shapes, _, _) = crate::m10_8_arc_family_interval::replay_retried(
         doc,
@@ -240,7 +240,7 @@ pub(crate) fn split_at_the_nominal_retried(
 #[allow(clippy::panic)]
 pub(crate) fn assert_split(
     name: &str,
-    table: &BTreeMap<&'static str, [u64; 2]>,
+    table: &BTreeMap<geom_core::Predicate, [u64; 2]>,
     expected: &[(&str, [u64; 2])],
 ) {
     // EVERY row that moved, in one panic. A per-row `assert_eq!` stops

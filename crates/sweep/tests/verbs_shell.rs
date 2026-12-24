@@ -169,7 +169,7 @@ fn shell_runs_no_intersection_machinery() {
     let crossing: Vec<geom_core::Predicate> = verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| {
+        .filter(|&p| {
             crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(p)
         })
         .collect();
@@ -1335,7 +1335,7 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
     let crossing: Vec<geom_core::Predicate> = verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| {
+        .filter(|&p| {
             crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(p)
         })
         .collect();

@@ -33,7 +33,7 @@ fn before() -> SymRules {
 /// One measured document, by name and by the door that builds it.
 type Document = (&'static str, Box<dyn Fn() -> editor_core::ProfileDoc>);
 
-fn total(t: &BTreeMap<&'static str, [u64; 2]>) -> [u64; 2] {
+fn total(t: &BTreeMap<geom_core::Predicate, [u64; 2]>) -> [u64; 2] {
     t.values()
         .fold([0u64; 2], |a, s| [a[0] + s[0], a[1] + s[1]])
 }

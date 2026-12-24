@@ -492,7 +492,7 @@ where
                 .cloned()
                 .or_else(|| panic.downcast_ref::<&str>().map(|s| (*s).to_owned()))
                 .unwrap_or_default();
-            if text.contains(geom_brep::NewellRead::PlaneResidual.erased()) {
+            if text.contains(geom_brep::NewellRead::PlaneResidual.key()) {
                 return None;
             }
             std::panic::resume_unwind(panic);

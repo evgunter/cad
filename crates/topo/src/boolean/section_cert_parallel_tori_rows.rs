@@ -516,7 +516,7 @@ fn a_tilt_within_the_band_routes_parallel_and_the_gap_reads_the_operands() {
         );
         assert!(
             tangent(&classify(&f, &partner(3.0, t)))
-                .starts_with(geom_brep::TorusPairRead::ToriGap.erased()),
+                .starts_with(geom_brep::TorusPairRead::ToriGap.key()),
             "tilted by {t}: the gap in the band"
         );
     }

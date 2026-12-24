@@ -1386,7 +1386,7 @@ mod pre_filter_tests {
         log.verdicts
             .iter()
             .map(|v| v.predicate)
-            .filter(|p| {
+            .filter(|&p| {
                 <super::SideAtInfinityRead as geom_core::decision::Decision>::of(p)
                     .is_some_and(|read| read != super::SideAtInfinityRead::Side)
             })

@@ -1826,7 +1826,7 @@ fn a_predicate_flip_names_its_signs_as_words() {
     .to_string();
     assert!(
         unnamed.starts_with(&format!("the margin of {}", geom_core::UNNAMED_DECISION))
-            && !unnamed.contains(topo::AtRestRead::VolumeExact.erased()),
+            && !unnamed.contains(topo::AtRestRead::VolumeExact.key()),
         "{unnamed}"
     );
 }

@@ -96,7 +96,7 @@ fn a_gather_under_a_boxed_turn_finishes_at_interval_where_a_finish_from_values_r
         .expect_err("the same graft finished from values refuses at plain Interval");
     let text = format!("{derived:?}");
     assert!(
-        text.contains(geom_brep::CertifyRead::EndpointStart.erased()),
+        text.contains(geom_brep::CertifyRead::EndpointStart.key()),
         "the finish from values refuses on the moved endpoints: {text}"
     );
 }

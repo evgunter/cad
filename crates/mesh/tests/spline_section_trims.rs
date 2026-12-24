@@ -170,7 +170,7 @@ fn a_rod_a_millionth_short_of_a_balls_pole_meshes_at_a_coarse_delta() {
     let union = topo::union(&ball, &rod, tol());
     if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
         assert!(
-            matches!(&union, Err(e) if format!("{e:?}").contains(topo::ReduceRead::VertexFaceSide.erased())),
+            matches!(&union, Err(e) if format!("{e:?}").contains(topo::ReduceRead::VertexFaceSide.key())),
             "pinned to escalate inside the band at ε 1e-6: {:?}",
             union.map(|_| "a body")
         );

@@ -63,10 +63,10 @@ fn vectors(doc: &ProfileDoc) -> (VerdictVector, VerdictVector) {
 }
 
 /// The `props_*` kinds of a vector, with their counts.
-fn props(v: &VerdictVector) -> BTreeMap<&'static str, usize> {
+fn props(v: &VerdictVector) -> BTreeMap<geom_core::Predicate, usize> {
     counts(v)
         .into_iter()
-        .filter(|(name, _)| geom_brep::props::decided_by_props(name))
+        .filter(|&(name, _)| geom_brep::props::decided_by_props(name))
         .collect()
 }
 

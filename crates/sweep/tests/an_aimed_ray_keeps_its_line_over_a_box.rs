@@ -122,7 +122,7 @@ fn a_ray_whose_exit_moves_across_an_edge_over_the_box_is_set_aside() {
     let straddling = bottom_cap_ray(1.44, 1.50);
     assert!(
         straddling.starts_with("Ok(SetAside(Crossing(")
-            && straddling.contains(topo::SideAtInfinityRead::Edge.erased()),
+            && straddling.contains(topo::SideAtInfinityRead::Edge.key()),
         "depth in [1.44, 1.50], leaving through either: {straddling}"
     );
 }

@@ -215,7 +215,7 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
     assert!(
         nonconforming
             .iter()
-            .any(|n| n.starts_with(topo::SectorPairRead::DepartureSense.erased())),
+            .any(|n| n.starts_with(topo::SectorPairRead::DepartureSense.key())),
         "topo::SectorPairRead::DepartureSense scales with the model now: take it off \
          KNOWN_NONLINEAR and close its row"
     );

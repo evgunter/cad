@@ -462,7 +462,7 @@ fn the_roster_records_the_props_lanes_own_verdicts() {
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| geom_brep::props::decided_by_props(p))
+        .filter(|&p| geom_brep::props::decided_by_props(p))
         .collect();
     assert!(
         !props.is_empty(),
