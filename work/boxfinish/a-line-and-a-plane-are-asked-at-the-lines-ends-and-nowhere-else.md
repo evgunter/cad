@@ -29,10 +29,18 @@ says nothing about a line.
   parameter gave none in 229,579 questions (PR 10346). At `f64` it is not
   counted. At `Interval`, `measured_ends` certified 4 lines of 9,812 that
   stage 1 did not (PR 10346's review).
-- **Choose one order of operations for an end's height.** The two in use
-  round apart: `(o - p).n + (n.d)t` in `line_ends_lie`, and
-  `(o + d t - p).n` in `line_plane_end`, which rounds at the size of the
-  coordinates.
+- **Read an end's height by one formula in both arms**: `(q - o).n +
+  (d.n)t`, for the line `q + d t` and the plane through `o`, in
+  certification arithmetic. `line_ends_lie` reads an enclosure scalar so.
+  `line_plane_end`, a point scalar's arm, forms `q + d t` first and rounds at
+  the size of the coordinates (DESIGN `[simple.conditioned]`).
+  - Of 4,000 lines on their planes a case, inside the session box,
+    `Interval` read within and `f64` did not: 80 at eps 1e-12 with 1 km
+    lines at 1 km, 776 at 2e-13 with 1 m lines at 1 km, none at 1e-9. Never
+    the other way round, so it costs a refusal and never a false answer
+    (PR 10346's review).
+  - `a_line_across_the_box_between_planes_refuses_as_the_kernel_limit`
+    (`crates/geom-brep/tests/closed_form_limb2.rs`) may move.
 
 ## What it takes away
 
