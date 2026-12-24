@@ -109,7 +109,7 @@ pub fn image_off<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod rows {
     use super::OffBy;
     use geom_core::{Band, Interval};
