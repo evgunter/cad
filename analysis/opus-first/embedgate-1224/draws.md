@@ -18,6 +18,7 @@
 | 10518 | H | 123 | OF | 2026-12-24 15:17Z | 1a8bbd36424 | 5296bcd1ff |
 | 10600 | H | 173 | OF | 2026-12-24 16:05Z | 1a8bbd36424 | e27668ba94 |
 | 10663 | H | 230 | OO | 2026-12-24 16:33Z | 1a8bbd36424 | c18538663f |
+| 10640 | H | 254 | OO | 2026-12-24 17:26Z | 1a8bbd36424 | 9e08830618 |
 
 PR 10335 had a draw under the reviewer comparison too, but neither of its reviews had started when that concluded, so it was drawn again here.
 
