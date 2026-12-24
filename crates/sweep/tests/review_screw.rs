@@ -72,6 +72,11 @@ fn main() {
         "tall" => tall(),
         "skew" => skew(&a[1]),
         "programs" => programs(),
+        "cross" => cross(),
+        "clear" => clear(),
+        "grow" => grow(num(1)),
+        "tall1" => { let n = num(1); let c = 1e-3; let t = Instant::now(); let (b, g) = general_routes_of(|| beside(&[(1.0, 0.0, 0.), (1.001, 0.0, 0.), (1.001 + 0.004 * n, n * c, 0.), (1.0 + 0.004 * n, n * c, 0.)], c, 0.01)); println!("{n} climbs: {} [{:.1}s] {g:?}", b.is_ok(), t.elapsed().as_secs_f64()); let b = b.unwrap(); let t = Instant::now(); topo::validate_geometric(&b.body, tol()).unwrap(); println!("tier 3 {:.1}s", t.elapsed().as_secs_f64()); }
+        "wide" => wide(),
         _ => panic!("mode"),
     }
 }
@@ -397,4 +402,87 @@ fn programs() {
     let wire = ConstructedProfile::new(SketchPlane::zx(), vec![profile::circle(p2(5e-3, 0.0), 0.5e-3, tol()).unwrap().loop_]).validate(tol()).unwrap();
     let s = screw_sweep(ScrewSection::Beside { profile: &wire, axis: axis(0.0) }, 2.0 * P, 6.0, tol()).unwrap();
     println!("spring: volume {:?}, exact {:e}", vol(&s.body).unwrap(), std::f64::consts::PI * 0.25e-6 * std::f64::consts::TAU * 5e-3 * 6.0);
+}
+
+/// Two slanted sides that nearly meet a turn on, at a steep climb: the stored rims of
+/// the two walls, read at one radius, and which side of each other they stand.
+fn cross() {
+    let eps = tol().eps();
+    let mut g = Rng(12345);
+    let mut best: Option<(f64, Vec<(f64, f64, f64)>, f64)> = None;
+    for _ in 0..4000 {
+        let climb = g.lr(0.02, 2.0); let r = g.lr(2e-4, 5e-3); let w = g.r(0.1, 0.5) * r; let sl = g.r(0.05, 0.6) * climb;
+        let gap = 21.0 * eps; let k = sl / (2.0 * w); let long_ = g.r(1.2, 1.9);
+        // bottom, up the outside, back along the top, whose slope is the bottom's, and down the inside.
+        let at = vec![(r - w, 0.0, 0.), (r + w, sl, 0.), (r + (2.0 * long_ - 1.0) * w + 0.1 * w, 0.6 * climb + sl, 0.), (r + (2.0 * long_ - 1.0) * w, climb - gap + sl * long_, 0.), (r - w, climb - gap, 0.), (r - 1.2 * w, 0.5 * climb, 0.)];
+        let plane_pt = |p: (f64, f64, f64)| Point3::new(p.0, 0.0, p.1);
+        let frame = Frame::new(Point3::new(0., 0., 0.), Vec3::new(0., 0., 1.), Vec3::new(1., 0., 0.));
+        let rise = 0.05 * climb;
+        let side = |a: Point3<f64>, b: Point3<f64>| { let d = b - a; let sw = SweptByScrew { screw: Screw { frame, climb }, curve: Curve3::line(a, UnitVec3::squared(d)), span: (0.0, long(d)), rise }; let f = fit_section(&sw, tol()).ok()?; let n = turn_spans(&sw.screw, rise, f.reach(), tol()).ok()?; let w = wall(&sw, &f, n).ok()?; let c = certify_screw(&w.description, &w.fit, w.window, tol()).ok()?; Some((w.fit, c)) };
+        let (Some((lo, cl)), Some((hi, ch))) = (side(plane_pt(at[0]), plane_pt(at[1])), side(plane_pt(at[4]), plane_pt(at[3]))) else { continue };
+        let least = least_side(&lo, &hi, false);
+        if best.as_ref().is_none_or(|b| least < b.0) { println!("least {least:.2e} m for a true {:.2e}, r {r:.2e} climb {climb:.2e} w {w:.2e} slant {sl:.2e}; certified {:.1e} and {:.1e}", gap * std::f64::consts::TAU * (r - w) / climb, cl.hull_sup, ch.hull_sup); best = Some((least, at, climb)); }
+    }
+    let (_, at, climb) = best.unwrap();
+    println!("section {at:?}, climb {climb}");
+    let b = beside(&at, climb, 0.05);
+    println!("{}", describe(&b));
+    if let Ok(b) = &b {
+        let fit = |k: usize| { let f = b.walls[0][k][0]; (b.body.face_surface(f).unwrap().approx().unwrap().fit().clone()) };
+        println!("on the served body: least signed separation of walls 0 and 3: {:.2e} m near end, {:.2e} m far end (their sides: opposite signs cross)", least_side(&fit(0), &fit(3), false), least_side(&fit(0), &fit(3), true));
+        let (a, c) = signed(&fit(0), &fit(3), false); println!("signed separation runs from {a:.2e} to {c:.2e} m");
+    }
+}
+fn rim(f: &geom::NurbsSurface<f64>, far: bool) -> Vec<(f64, f64)> { let v = if far { f.knot_values_v().domain().1 } else { 0.0 }; (0..=4000).map(|i| { let p = f.eval(i as f64 / 4000.0, v); ((p.x * p.x + p.y * p.y).sqrt(), p.y.atan2(p.x)) }).collect() }
+/// The separation at a common radius, signed by the way round the axis: from least to most.
+fn signed(lo: &geom::NurbsSurface<f64>, hi: &geom::NurbsSurface<f64>, far: bool) -> (f64, f64) {
+    let v = if far { lo.knot_values_v().domain().1 } else { 0.0 };
+    let at = |f: &geom::NurbsSurface<f64>, u: f64| { let p = f.eval(u, v); ((p.x * p.x + p.y * p.y).sqrt(), p.y.atan2(p.x)) };
+    let up = at(hi, 1.0).0 > at(hi, 0.0).0;
+    let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
+    for i in 0..=600 {
+        let (r, t) = at(lo, i as f64 / 600.0);
+        let (mut l, mut h) = (0.0, 1.0);
+        if (at(hi, 0.0).0.min(at(hi, 1.0).0)) > r || (at(hi, 0.0).0.max(at(hi, 1.0).0)) < r { continue; }
+        for _ in 0..60 { let m = 0.5 * (l + h); if (at(hi, m).0 < r) == up { l = m } else { h = m } }
+        let mut d = at(hi, 0.5 * (l + h)).1 - t; let tau = std::f64::consts::TAU; d -= tau * (d / tau).round();
+        a = a.min(d * r); b = b.max(d * r);
+    }
+    (a, b)
+}
+fn least_side(lo: &geom::NurbsSurface<f64>, hi: &geom::NurbsSurface<f64>, far: bool) -> f64 {
+    let (a, b) = signed(lo, hi, far);
+    // Positive where they keep to one side of each other; negative by how far they cross.
+    if a > 0.0 || b < 0.0 { a.abs().min(b.abs()) } else { -(a.abs().min(b.abs())) }
+}
+
+/// A plane, and a slab, well clear of a body: of a screw's, and of a loft's.
+fn clear() {
+    let r = rod(1.4).unwrap(); let l = sweep::test_support::at_rest(&sweep::test_support::loft_prism(tol()), tol());
+    for (n, b) in [("rod", &r.body), ("loft", &l)] {
+        let top = b.vertex_points().map(|(_, p)| p.z).fold(0.0, f64::max);
+        for k in [1.01, 2.0, 10.0, 1000.0] { let pl = topo::test_support::split_plane(Point3::new(0., 0., k * top), Vec3::new(0., 0., 1.), tol()); run(&format!("{n}: split at {k} of its height"), || topo::splitting::split(b, &pl, tol()).map_err(|x| format!("{x}"))); }
+    }
+}
+/// The stages that the pull request does not time.
+fn grow(turns: f64) {
+    for (n, b) in [("rod", rod(turns).unwrap()), ("spring", spring(turns))] {
+        for d in [1e-4, 1e-5] { let t = Instant::now(); let m = mesh::tessellate(&b.body, d, tol()).unwrap(); println!("{n} {turns}: mesh at {d:e}, {} triangles, {:.2}s", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>(), t.elapsed().as_secs_f64()); }
+        run(&format!("{n} {turns}: census"), || topo::validate_pseudomanifold(&b.body, &topo::boolean::ContactRecords::default(), tol()).map_err(|x| format!("{:.200}", format!("{x:?}"))));
+        run(&format!("{n} {turns}: point in solid"), || topo::point_in_solid(&b.body, Point3::new(1e-5, 2e-5, 0.4e-3 * turns), Band::linear(tol()).unwrap(), tol()).map_err(|x| format!("{x}")));
+        let far = sweep::test_support::at_rest(&sweep::test_support::brick::<f64>((-0.02, 0.02), (-0.02, 0.02), (-0.02, 0.4), tol()), tol());
+        run(&format!("{n} {turns}: cavity"), || topo::boolean::subtract(&far, &b.body, tol()).map_err(|x| format!("{x}")));
+        if turns <= 4.0 { let f = step_export::step_string(&b.body, &step_export::StepOptions::default(), tol()).unwrap(); run(&format!("{n} {turns}: step in"), || step_import::import_step(&f, &step_import::ImportOptions::default(), tol()).map_err(|x| format!("{x}"))); }
+    }
+}
+/// A climb that is an interval with width: the volume must hold every member's.
+fn wide() {
+    for w in [0.0, 1e-14, 1e-12, 1e-11, 1e-10, 1e-8] {
+        let p = |x: f64, y: f64| Point2::new(Interval::from_bounds(x, x), Interval::from_bounds(y, y));
+        let path = Open.at(p(4.5e-3, -0.5e-3)).line_to(p(5.5e-3, -0.5e-3), tol()).unwrap().line_to(p(5.5e-3, 0.5e-3), tol()).unwrap().line_to(p(4.5e-3, 0.5e-3), tol()).unwrap();
+        let pr = ConstructedProfile::new(SketchPlane::zx(), vec![path.line_to(Start, tol()).unwrap().into()]).validate(tol()).unwrap();
+        let ax = RevolveAxis { origin: p(0., 0.), dir: Vec2::new(Interval::from_bounds(0., 0.), Interval::from_bounds(1., 1.)) };
+        let r = screw_sweep(ScrewSection::Beside { profile: &pr, axis: ax }, Interval::from_bounds(2e-3, 2e-3 + w), Interval::from_bounds(1., 1.), tol());
+        println!("climb 2 mm + [0, {w:e}]: {}", match r { Ok(_) => "built".to_string(), Err(e) => format!("{e:.300}") });
+    }
 }
