@@ -1359,8 +1359,9 @@ fn bound_or_identity<T: Decide>(
 /// **A sine's magnitude decided within the band at the touch's reach**:
 /// at its bound from below, and a Zero there again at its bound from above
 /// ([`crate::decide_at_reach`]), as a station's touch is; or its form's
-/// `identity`, levered at the bound from above, since a zero there is one at
-/// every reach.
+/// `identity`, levered at the bound from above. The arm is a real length at
+/// every member of the box, so the levered magnitude is zero where the form
+/// is, and there at every reach.
 fn touch<T: Decide>(
     magnitude: T,
     identity: Option<Identity<'_, T>>,
@@ -5043,6 +5044,31 @@ mod tests {
                 );
             });
         }
+    }
+
+    /// **A touch's identity is of the levered margin**: a form that is zero,
+    /// its bound wide with the box, touches at an arm of 2 whose bounds are
+    /// one or two. Red where the lever is applied to what the identity was
+    /// minted on, which is then read by its number alone.
+    #[test]
+    fn a_touch_at_an_arm_is_proved_on_the_levered_margin() {
+        over_box(0.0, 1e-2, |k| {
+            let arm = |x: f64| geom_core::test_support::fixture_lever(c::<Boxed>(x));
+            for reach in [
+                crate::ReachBounds::exact(arm(2.0)),
+                crate::ReachBounds::exact(arm(3.0)).folded(arm(2.0)),
+            ] {
+                let zero = |free: &dyn Fn(Boxed) -> Boxed| {
+                    let t = free(c(0.5));
+                    t * k - k * t
+                };
+                assert_eq!(
+                    touch(k.abs(), Some(&zero), reach, band()),
+                    Ok(Magnitude::Zero)
+                );
+                assert!(touch(k.abs(), None, reach, band()).is_err(), "the control");
+            }
+        });
     }
 
     /// **A pair tangent only to within rounding is no identity**: the torus
