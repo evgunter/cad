@@ -1109,3 +1109,4 @@ No P0/P1 row is dispatchable (the revolve carriers stay deferred), so
 the sitting ends here and the track is handed back `ready`.
 Probe branches `decide/declared-tangency-probe` and `-probe12` are
 deleted. `-probe-arc` is kept as the deferred row's instrument.
+- 2026-12-24: From EMBEDSMOOTH, a fix in this program's `sym.rs`. A value from `Decide::free_identity` is marked as one whose number is not its node's value (`Sym::apart`), as is every value computed from it, and past the number only a zero the identity test proves settles it. The read door used to meet that number with the node's enclosure, two readings of different reals, and could read a `Zero` where neither is 0: a line up to 1e-4 below its plane over a box read as lying on it (`work/embedsmooth/a-line-off-its-plane-over-a-box-is-read-within-it.md`).

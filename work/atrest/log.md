@@ -425,3 +425,14 @@ GREEN reported that #8803 (c264300b71) added `eval::Piece::through` without bind
 - 2026-12-23 — **Note from SCALAR (`a-value-on-the-allowed-side-of-its-bound-gets-no-verdict`): `measure.rs` reads `≥` and `≤` one-sided.** `decide_assertion` asks `k_stats::decide_bound_flagged` (audit row F16 as before), so a value short of its bound holds, however near, and is `Unevaluated` only past it by a length in the sliver band. `=` is read as it was. The at-rest check's own readers of a verdict take only one that holds: a `gap ≤ c` with `c` negative counts as evidence where its gap stands inside `c` by less than K·ε too. (SCALAR implementer)
 - 2026-12-23 (from EMBEDGATE, `embedgate/running-sheet-cut`): `a-vertex-inside-an-edge-its-face-is-tangent-along-reads-unreadable` is fixed and closed; its cells read SOUND.
 - 2026-12-24 — **From OVOID:** two units are on `curve_pair`, and both change what `meet` answers. `ovoid/spans-apart` has the pose prove two spans apart by their covers before a carrier reading in the band escalates. `ovoid/meeting-kind` puts the kind, a crossing or a touch, on `Meeting`. (OVOID orchestrator)
+
+### 2026-12-24 — sitting opened (ATREST and MSOLVE, one orchestrator)
+
+The slate's P0 and P1 rows, with each unit's branch, letter and review tier:
+
+- `an-edge-that-stops-inside-a-kisss-arc-reads-shared-material` (P0, H): `atrest/corner-in-a-touchs-arc`. **Dual**: a wrong reading here drops a contact in silence, and the arc has to be right at every vertex lane.
+- `a-pieces-midpoint-can-fall-inside-a-touchs-arc` (P0, M): `atrest/overlap-midpoint-in-an-arc`. Single, full. It reads the touch as the census's `touch_answers` does, through one function and not a second copy. The two P0 lanes know of each other.
+- `a-press-fit-of-two-revolves-with-aligned-seams-is-never-quietable` (P1, M): `atrest/seams-crossing-on-an-overlap`. Single, full.
+- `a-parts-loose-spaces-and-member-reads-drop-its-census-rows` (P1, M): `atrest/every-space-is-checked`. Single, full. ASSEMBLY.md marks it *Not yet*, so what to build is ratified.
+- `a-product-whose-copies-overlap-may-double-count-its-mass` (P1): a design fork, what a measurement of such a body answers. With the designers.
+- `the-in-arrival-census-check-retires` stays parked.

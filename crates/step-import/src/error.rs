@@ -614,6 +614,23 @@ pub enum StepImportError {
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
     },
+    /// **A cap of the kernel's was reached before a construction of the
+    /// build's was read**: the kernel constructs what `what` names, and
+    /// how much work it spends reading it decided that there is no
+    /// answer. Neither a lane not written ([`Self::NotYetSupported`]) nor
+    /// a reading in the band ([`Self::BuildEscalated`]).
+    BuildSpent {
+        /// Which kind of entity `id` is.
+        entity: BuiltEntity,
+        /// The `EDGE_CURVE` or `VERTEX_POINT` entity instance.
+        id: u64,
+        /// What was being read.
+        what: String,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
+        /// The file's ε_in, the import door the refusal is read at.
+        file: FileCoincidence,
+    },
     /// The adopted body failed the kernel's shared at-rest validation
     /// gate (M7-7, the #260 ruling (a)): `topo::validate_geometric` —
     /// tiers 1–3, the SAME function on the SAME body that a native
@@ -837,6 +854,23 @@ impl StepImportError {
                     "step import: {entity} #{id}: {}",
                     geom_brep::recourse::undecided_at(source, question.subject(), ending)
                 )
+            }
+            Self::BuildSpent {
+                entity,
+                id,
+                what,
+                out,
+                file,
+            } => {
+                write!(
+                    f,
+                    "step import: {entity} #{id}: {what} was not read whole: {out} with the \
+                     reading unfinished"
+                )?;
+                if door(file).is_some() {
+                    write!(f, ". {}", geom_core::KERNEL_LIMIT_RECOURSE)?;
+                }
+                Ok(())
             }
             Self::TierInvalid {
                 solid,

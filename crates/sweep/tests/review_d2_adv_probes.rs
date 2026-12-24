@@ -386,6 +386,7 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::FaceClearanceUncertified { .. } => "FaceClearanceUncertified",
         BlendError::FaceClearance { .. } => "FaceClearance",
         BlendError::KnifeEdge { .. } => "KnifeEdge",
+        BlendError::CapTurnUnread { .. } => "CapTurnUnread",
         BlendError::ContactUnbuilt { .. } => "ContactUnbuilt",
         BlendError::BallDoesNotFit { .. } => "BallDoesNotFit",
         BlendError::SpineIrregular { .. } => "SpineIrregular",

@@ -158,8 +158,10 @@ impl Allowed {
     }
 }
 
-/// **Cumulative work, spent round by round.** A round is admitted only
-/// if its cost fits in what is left, so the cap is never passed.
+/// **Cumulative work, spent round by round.** A loop that asks
+/// [`Self::admits`] before each round never passes the cap. One that
+/// charges work it does whatever is left, and asks only before the round
+/// it could decline, passes it by what it did between two asks.
 #[derive(Clone, Copy, Debug)]
 pub struct Counter {
     allowed: Allowed,
@@ -224,7 +226,8 @@ impl RanOut {
     /// How far the loop got before the round that did not fit, in the
     /// cap's unit: all rounds together for a cumulative budget
     /// ([`Counter::ran_out`]), and the last object built for a cap on one
-    /// round's object ([`Allowed::ran_out`]).
+    /// round's object ([`Allowed::ran_out`]). Past [`Self::allowed`]
+    /// where the loop charges work it cannot decline ([`Counter`]).
     #[must_use]
     pub const fn spent(self) -> usize {
         self.spent
@@ -234,6 +237,19 @@ impl RanOut {
     #[must_use]
     pub const fn factor(self) -> Option<NonZeroU32> {
         self.allowed.factor
+    }
+}
+
+/// The stop as a clause, for the refusal that carries it to finish: what
+/// was being read, and its ending, are that refusal's.
+impl core::fmt::Display for RanOut {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "the kernel's bound of {} {} ran out",
+            self.allowed(),
+            self.cap().unit()
+        )
     }
 }
 

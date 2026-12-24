@@ -999,7 +999,8 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
     use geom_brep::DihedralClass::{Smooth, Transverse};
     let mut class = Transverse;
     for (e, sides) in edges {
-        let at_w = Piece::of(body, e, w).map(|piece| piece.at_w);
+        let at_w = Piece::of(body, e, w).map(|piece| (piece.curve.carrier(), piece.at_w));
+        let tangent = at_w.map(|(carrier, t)| geom_brep::Station::on(carrier, t).tangent());
         let face = |side: crate::readback::EdgeSide| {
             let surface = body.proven_face(side.face).expect_described();
             crate::pcurves::seam_face_at(body, side.half_edge, surface, at_w, band)
@@ -1015,7 +1016,7 @@ fn class_beside_a_spline<T: crate::props::AtRestPolicy>(
                 }
             }
         }
-        match crate::pcurves::seam_reading(faces, p, reach, band) {
+        match crate::pcurves::seam_reading(faces, p, tangent, reach, band) {
             Ok(Transverse) => {}
             Ok(Smooth) => class = Smooth,
             Err(SeamUnread::Lever(e)) => return Err(JoinReading::Regularity(e.diag())),
@@ -1932,16 +1933,16 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
         // again over the joined span: what it stores is the rule's,
         // whichever of the two descriptions the pieces held.
         geom_brep::EdgeDescription::TangentIntersection { pair, .. }
-        | geom_brep::EdgeDescription::OnPair { pair } => body
-            .reask_on(
-                *pair,
-                crate::edge_faces(body, join.kept),
-                carrier,
-                (a, b),
-                declared,
-                band,
-            )
-            .map_err(refused)?,
+        | geom_brep::EdgeDescription::OnPair { pair } => Body::reask_on(
+            &crate::wedge_reach::FacePoints::of(body),
+            *pair,
+            crate::edge_faces(body, join.kept),
+            carrier,
+            (a, b),
+            declared,
+            band,
+        )
+        .map_err(refused)?,
         // An image is asked the same, between the joined edge's faces,
         // as every door that keeps one is. The join takes two images only
         // where both faces are on one surface key ([`joinable`]'s iso
@@ -1951,8 +1952,14 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
             let demanded = if c.wrap {
                 None
             } else {
-                body.reask_chart_on(join.kept, carrier, (a, b), band)
-                    .map_err(refused)?
+                Body::reask_chart_on(
+                    &crate::wedge_reach::FacePoints::of(body),
+                    join.kept,
+                    carrier,
+                    (a, b),
+                    band,
+                )
+                .map_err(refused)?
             };
             demanded.unwrap_or_else(|| geom_brep::EdgeDescriptionSpec::Chart {
                 surface: c.surface,
@@ -4661,6 +4668,29 @@ mod spline_face {
         assert!(seen.is_sorted(), "{seen:?}");
         for answer in 0..3 {
             assert!(seen.contains(&answer), "{answer} in {seen:?}");
+        }
+    }
+
+    /// **The class at the vertex is the angle about the edge** (C7): the top
+    /// is a plane that leans along the edge, off it by 0.9 of the band at
+    /// its ends, and the wall leaves the edge flat, tangent to the top about
+    /// it. So the vertex stays, as under a level top. Red (undecided) where
+    /// the plane's own normal is read, whose lean along the edge is no angle
+    /// between the faces.
+    #[test]
+    fn a_plane_that_leans_along_the_edge_turns_no_vertex() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let flat = || wall(PLAIN, &[Vec3::new(0.0, 1.0, 0.0); 3], &[1.0; 3]);
+        for lean in [0.0, 1.8 * band.zero()] {
+            let top = Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.5, 0.0, 1.0),
+                    Vec3::new(-lean, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, lean),
+                ),
+            };
+            let split = split_beside(flat(), Some(top));
+            assert_eq!(says(&split), Says::Stays, "{lean:e}");
         }
     }
 

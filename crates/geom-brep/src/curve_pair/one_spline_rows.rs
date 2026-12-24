@@ -75,9 +75,7 @@ fn is_a_run<T: StoresFoot>(met: &Met<T>, label: &str) {
     };
     assert_eq!(met.shared, Some(Sense::Same), "{label}: one curve");
     assert!(
-        met.points
-            .iter()
-            .any(|m| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))),
+        met.points.iter().any(|m| m.inside_both()),
         "{label}: a witness lies inside both spans: {:?}",
         met.points
     );
