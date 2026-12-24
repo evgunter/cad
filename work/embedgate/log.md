@@ -2503,3 +2503,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 18:33Z **PR 10603 accepted at fd565a6864** (a spline's distance from a plane is held under its control points, inside the knot domain only), merging on its hosted run. Main's red row at 1.37e-12 is mended in it. PR 10475 follows on top.
 
 2026-12-24 18:33Z **PR 10210 waits for its slow sets.** They have not run on any recent head, against what this log implied; its last regression showed only in two slow rows at the least ε. Merge when the hosted run is green and the set at 1.37e-12 has no red of its own.
+
+2026-12-24 18:38Z **PR 10759 pushed at 687b6c28f0**, ready, the same six files; merging on its hosted `test (app)`.
