@@ -982,7 +982,10 @@ comes from structure is one record already.
   body, and nothing can read it until the surgery is over. Then the edge
   must be gone, or it is described where it rests at the usual gate, and
   refuses there by name with both its faces. The body is asked, and no
-  step predicts which edges go. *Today's means* are a `Withheld` that the
+  step predicts which edges go. Which of two records is kept is by listing
+  order, so where an edge outlives the merge and the two nets run
+  differently, one order skips the run and the other refuses: never a
+  wrong body. *Today's means* are a `Withheld` that the
   merge settles, and a spline record: on any other the edge is certified
   as it moves. An act with no surgery after it, an n-ary operation's or a
   half turn's, certifies every edge.
