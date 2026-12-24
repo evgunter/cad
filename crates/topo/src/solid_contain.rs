@@ -314,6 +314,19 @@ pub enum SolidContainment {
     OnBoundary,
 }
 
+impl SolidContainment {
+    /// The answer as the sign the record holds it under
+    /// (`SolidPointRead::Read`): a side's as a ray records it
+    /// ([`Strict::sign`]), and zero on the boundary.
+    const fn sign(self) -> Sign {
+        match self {
+            Self::In => Strict::In.sign(),
+            Self::Out => Strict::Out.sign(),
+            Self::OnBoundary => Sign::Zero,
+        }
+    }
+}
+
 /// The note a refusal ends on where the kernel's own arithmetic, not
 /// the geometry, came apart ([`PointInSolidError::RootCountDisagrees`]):
 /// every door that renders it ends on this.
@@ -1634,6 +1647,8 @@ fn point_in_face_near<T: geom_brep::ScalarLanes>(
         {
             continue;
         }
+        #[cfg(any(test, feature = "test-support"))]
+        note_read();
         let read = point_in_loop_projected(lp, normal, p, band).map_err(|e| match e {
             PointInLoopError::Uncrossable(cause) => {
                 PointInSolidError::EdgeCarrierUnsupported { face, cause }
@@ -1885,6 +1900,26 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+std::thread_local! {
+    static READ: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// Counts one face resolved for a query, or one loop walked for a point.
+#[cfg(any(test, feature = "test-support"))]
+fn note_read() {
+    READ.with(|n| n.set(n.get() + 1));
+}
+
+/// **How many faces queries resolved, and loops of planar faces they
+/// walked, while `work` ran** on this thread.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn reads_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+    let before = READ.with(core::cell::Cell::get);
+    let out = work();
+    (READ.with(core::cell::Cell::get) - before, out)
+}
+
 /// **The faces one query reads**, each with its geometry, resolved when
 /// the query first reaches the face and once, so a face's region is read
 /// off its boundary once rather than at every ray.
@@ -1900,6 +1935,17 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
 /// - offers no crossing, no edge met and no vertex in band to the ray. An
 ///   edge between it and a face read is in both boxes, so the ray is
 ///   clear of that edge too ([`RayFaces::left_out`]).
+///
+/// **Every width is counted before the prune.** The point asked enters as
+/// the box of its brackets, and a ray as the brackets of its origin, of
+/// its direction and of its start ([`bvh::Beam`]): the run of a direction's
+/// width grows with the distance along the ray, and the beam's slab holds
+/// every member's at every distance. The pad is left whole for the band
+/// and for the rounding of a crossing read at `f64`, which the run's
+/// admission holds under it.
+///
+/// **A face no box holds is never left out**: one with no cover has a
+/// poison box, which every query meets, and [`Self::ball`] refuses on it.
 ///
 /// So what the query reads answers as reading every face does. What it
 /// does not meet is a far face's carrier: a ray that runs along one, or
@@ -1940,6 +1986,8 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
         Ok(match self.geos.entry(face) {
             Entry::Occupied(held) => held.into_mut(),
             Entry::Vacant(open) => {
+                #[cfg(any(test, feature = "test-support"))]
+                note_read();
                 open.insert(face_geo(self.sel.body, face, &self.sel.charts, self.band)?)
             }
         })
@@ -1959,7 +2007,8 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
                 .boxes()
                 .reach()
                 .map_err(|face| PointInSolidError::CorruptFace { face })?;
-            // cover-reader: two-sided — the box of every face's cover about the query point is the ray's window and levers the parallel-ray gate, as `selection_ball`'s does: a smaller one ends the window short of a crossing or skips a ray that crosses; a bigger one only lengthens the window, but reads a crossing for a ray the true reach holds along the carrier
+            // The window and the lever may be longer than the faces' own, as
+            // `selection_ball`'s covers may.
             let ball = geom_brep::ExtentBall::of_cover_from(Some(reach), q);
             return Ok(SelectionBall {
                 center: q,
@@ -2068,6 +2117,10 @@ impl<'g, T: geom_core::Real> RayFaces<'g, T> {
 ///
 /// [`point_in_solid`]'s, plus [`PointInSolidError::ZeroVolumeBody`] for
 /// an empty selection.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F65): which faces the boundary pass reads turns on the point's width, so its verdicts and marks would part the lanes' vectors; where it refuses its escalations are the node's cue, where it answers the answer is recorded, and where it passes every face it read was decided off"
+)]
 pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
     sel: &SolidFaces<'_, T>,
     q: Point3<T>,
@@ -2097,46 +2150,69 @@ pub fn point_in_solid_faces<T: Decide + crate::props::AtRestPolicy>(
     // its standing ([`PointInSolidError::refusal`]). Each face's
     // geometry is built as the pass reaches it, so a point on an earlier
     // face answers before a later face is resolved.
+    //
+    // Which faces a selection with boxes hands the pass turns on how wide
+    // `q` is, so there the pass keeps its readings off the record and the
+    // answer is recorded under the question's name, as a ray's side is
+    // (ledger row F65). A pass that passed decided every face it read off
+    // the point, so it leaves nothing.
     let mut query = QueryFaces::of(sel, band);
     // any-climb: pin — a_face_holding_the_point_answers_past_a_face_in_band
-    let climbed = climb(Answering::Any, query.holding(q).iter(), |&face| {
-        let geo = match query.geo(face) {
-            Ok(geo) => geo,
-            // **A point past the whole selection's reach**, read only
-            // where the ray test cannot cross a face of it (its kind, or
-            // a spline face whose trim does not read): definitely
-            // outside the hull of every face's certified reach, it
-            // leaves along a straight path that meets no face, and takes
-            // the side at infinity. Outside each face's own reach is not
-            // enough — the centre of a box solid lies outside every
-            // face's slab and inside the solid. Either way this face
-            // decides the whole query.
-            Err(
-                refusal @ (PointInSolidError::KindUnsupported { .. }
-                | PointInSolidError::PartialSplineFace { .. }),
-            ) => return Rung::Aborts(past_reach(refusal)),
-            Err(other) => return Rung::refused(other, PointInSolidError::refusal, Err),
-        };
-        // A closed group's representative holds `q` for all of it.
-        let (face, geo) = match *geo {
-            FaceGeo::Sphere { representative, .. } | FaceGeo::Torus { representative, .. }
-                if sel.reads_near() =>
-            {
-                match query.geo(representative) {
-                    Ok(geo) => (representative, geo),
-                    Err(other) => return Rung::refused(other, PointInSolidError::refusal, Err),
+    let mut pass = || {
+        climb(Answering::Any, query.holding(q).iter(), |&face| {
+            let geo = match query.geo(face) {
+                Ok(geo) => geo,
+                // **A point past the whole selection's reach**, read only
+                // where the ray test cannot cross a face of it (its kind, or
+                // a spline face whose trim does not read): definitely
+                // outside the hull of every face's certified reach, it
+                // leaves along a straight path that meets no face, and takes
+                // the side at infinity. Outside each face's own reach is not
+                // enough — the centre of a box solid lies outside every
+                // face's slab and inside the solid. Either way this face
+                // decides the whole query.
+                Err(
+                    refusal @ (PointInSolidError::KindUnsupported { .. }
+                    | PointInSolidError::PartialSplineFace { .. }),
+                ) => return Rung::Aborts(past_reach(refusal)),
+                Err(other) => return Rung::refused(other, PointInSolidError::refusal, Err),
+            };
+            // A closed group's representative holds `q` for all of it.
+            let (face, geo) = match *geo {
+                FaceGeo::Sphere { representative, .. } | FaceGeo::Torus { representative, .. }
+                    if sel.reads_near() =>
+                {
+                    match query.geo(representative) {
+                        Ok(geo) => (representative, geo),
+                        Err(other) => return Rung::refused(other, PointInSolidError::refusal, Err),
+                    }
                 }
-            }
-            _ => (face, geo),
-        };
-        Rung::holds(
-            face_holds(body, face, geo, q, sel.near.as_ref(), band),
-            SolidContainment::OnBoundary,
-            PointInSolidError::refusal,
-        )
-    });
+                _ => (face, geo),
+            };
+            Rung::holds(
+                face_holds(body, face, geo, q, sel.near.as_ref(), band),
+                SolidContainment::OnBoundary,
+                PointInSolidError::refusal,
+            )
+        })
+    };
+    let climbed = if sel.reads_near() {
+        geom_core::k_stats::unlogged_but_escalations("F65", pass, |climbed| {
+            !matches!(
+                climbed,
+                Climb::Passed | Climb::Answered { answer: Ok(_), .. }
+            )
+        })
+    } else {
+        pass()
+    };
     match climbed {
-        Climb::Answered { answer, .. } => return answer,
+        Climb::Answered { answer, .. } => {
+            if let (true, Ok(side)) = (sel.reads_near(), &answer) {
+                geom_core::k_stats::answered(SolidPointRead::Read, side.sign());
+            }
+            return answer;
+        }
         Climb::Undecided(e) => return Err(e),
         Climb::Passed => {}
     }

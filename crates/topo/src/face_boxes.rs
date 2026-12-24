@@ -78,6 +78,7 @@ impl RingBoxes {
                 boxes[i] = ring
                     .edges()
                     .into_iter()
+                    // cover-reader: prunes — a ring's box is its edges': a looser one only has the point walk a ring it is outside
                     .map(|e| crate::boxes::edge_box(body, e.half.edge, pad))
                     .reduce(|a, b| a.hull(&b))
                     .unwrap_or_else(Aabb::poison);

@@ -93,3 +93,94 @@ fn a_point_far_from_a_face_does_not_resolve_it() {
         .unwrap();
     assert_eq!(query.geos.len(), 1);
 }
+
+/// **A point and a box of points about it leave one record**, though the
+/// box reaches a face's box and the point does not: a drive compares the
+/// two (ledger row F65). The point stands above a brick's top past the
+/// pad, and the box's low end inside the pad and past the band.
+#[test]
+fn a_box_that_reaches_a_faces_box_records_as_its_point() {
+    use geom_core::Interval;
+    let at = 1.0 + band().escalate() + 3.0 * band().zero();
+    let half = 1.5 * band().zero();
+    let recorded = |work: &dyn Fn() -> Result<SolidContainment, PointInSolidError>| {
+        let bracket = Bracket::open();
+        let side = work();
+        (side, bracket.finish())
+    };
+    let point_body = brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0), tol());
+    let point = Indexed::fresh(&point_body, band());
+    let q = Point3::new(0.1, 0.2, at);
+    let box_body = brick::<Interval>((-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0), tol());
+    let boxed = Indexed::fresh(&box_body, band());
+    let wide = Point3::new(
+        Interval::from_bounds(0.1, 0.1),
+        Interval::from_bounds(0.2, 0.2),
+        Interval::from_bounds(at - half, at + half),
+    );
+    let (sel, wide_sel) = (point.faces().unwrap(), boxed.faces().unwrap());
+    assert_eq!(QueryFaces::of(sel, band()).holding(q).len(), 0);
+    assert_eq!(QueryFaces::of(wide_sel, band()).holding(wide).len(), 1);
+    let (side, narrow) = recorded(&|| point_in_solid_faces(sel, q, band(), tol()));
+    let (wide_side, wide) = recorded(&|| point_in_solid_faces(wide_sel, wide, band(), tol()));
+    assert_eq!(
+        (side, wide_side),
+        (Ok(SolidContainment::Out), Ok(SolidContainment::Out))
+    );
+    assert_eq!(narrow.verdicts, wide.verdicts);
+    assert_eq!(narrow.marks, wide.marks);
+    assert!(wide.escalations.is_empty());
+}
+
+/// **A face the ray test cannot read refuses only a query that comes near
+/// it**, and the side at infinity is read past it, whichever face is aimed
+/// at first: a spline chart with no trim on each face of a brick in turn.
+/// The answer is a ray's that misses that face's box.
+#[test]
+fn a_face_with_no_reading_refuses_only_near_it() {
+    let sound = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let mut answered = 0;
+    for (bad, _) in sound.faces() {
+        let mut body = sound.clone();
+        let key = body.get_face(bad).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() =
+            crate::SurfaceSlot::plain(geom::test_support::unit_patch()).unwrap();
+        let indexed = Indexed::fresh(&body, band());
+        let every = operand_faces(&body).unwrap();
+        for (q, want) in [
+            ([0.5, 0.5, 0.5], SolidContainment::In),
+            ([0.5, 0.5, 1.5], SolidContainment::Out),
+            ([-3.0, 0.4, 0.3], SolidContainment::Out),
+        ] {
+            let q = Point3::from_array(q);
+            let near = point_in_solid_faces(indexed.faces().unwrap(), q, band(), tol());
+            match near {
+                Ok(side) => {
+                    assert_eq!(side, want, "{bad:?} at {q:?}");
+                    answered += 1;
+                }
+                Err(_) => assert!(
+                    point_in_solid_faces(&every, q, band(), tol()).is_err(),
+                    "{bad:?} at {q:?}"
+                ),
+            }
+        }
+    }
+    assert!(answered >= 12, "answered {answered} of 18");
+}
+
+/// **A face with no cover refuses the query**, wherever it is asked: its
+/// reach is unknown, so no ray is shown to miss it.
+#[test]
+fn a_face_with_no_cover_refuses_every_query() {
+    let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let bad = body.faces().last().unwrap().0;
+    let key = body.get_face(bad).unwrap().surface;
+    *body.surfaces.get_mut(key).unwrap() =
+        crate::SurfaceSlot::plain(crate::fixtures::poisoned_net(|_| true)).unwrap();
+    let indexed = Indexed::fresh(&body, band());
+    for q in [[0.5, 0.5, 0.5], [9.0, 9.0, 9.0]].map(Point3::from_array) {
+        let near = point_in_solid_faces(indexed.faces().unwrap(), q, band(), tol());
+        assert!(near.is_err(), "{near:?} at {q:?}");
+    }
+}

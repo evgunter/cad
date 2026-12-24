@@ -23,14 +23,13 @@ test_utils::gated_to![
     "crates/sweep/tests/common/",
 ];
 
-use geom_core::k_stats::{Bracket, MarkItem};
 use geom_core::{Band, Bounds, Decide, Interval, Point2, Point3, Tol, Vec3};
 use profile::ProfileLoop;
 use profile::test_support::bulge_loop;
 use sweep::test_support::{at_rest, ball_poled_z_at, extruded, sketch_at};
 use test_utils::fuzz;
 use topo::SolidContainment as C;
-use topo::test_support::{point_in_solid_both_ways, point_in_solid_near};
+use topo::test_support::{point_in_solid_both_ways, point_in_solid_near, point_reads_during};
 use topo::{Body, BooleanResult, PointInSolidError, subtract};
 
 use crate::common::cert_corpus;
@@ -155,7 +154,7 @@ fn holds_to_the_full_read<T: Decide + Bounds + topo::AtRestPolicy>(
     tally: &mut Tally,
 ) {
     let read = point_in_solid_both_ways(body, points, band(), tol());
-    for (q, [every, near]) in points.iter().zip(read) {
+    for (q, (every, near)) in points.iter().zip(read) {
         match (&every, &near) {
             (Ok(a), Ok(b)) if a == b => match a {
                 C::In => tally.inside += 1,
@@ -214,7 +213,7 @@ fn the_near_read_answers_as_the_full_one_over_a_box() {
 #[test]
 fn each_kind_of_answer_at_a_known_point() {
     let ask = |body: &Body<f64>, p: [f64; 3]| {
-        let [every, near] = point_in_solid_both_ways(body, &[Point3::from_array(p)], band(), tol())
+        let (every, near) = point_in_solid_both_ways(body, &[Point3::from_array(p)], band(), tol())
             .pop()
             .unwrap();
         assert_eq!(every, near, "at {p:?}");
@@ -242,23 +241,6 @@ fn each_kind_of_answer_at_a_known_point() {
     ));
 }
 
-/// The faces and rings the point queries handed on while `work` ran, and
-/// how many decisions it recorded.
-fn read_by<R>(work: impl FnOnce() -> R) -> (usize, usize, R) {
-    let bracket = Bracket::open();
-    let out = work();
-    let log = bracket.finish();
-    let faces = log
-        .marks
-        .iter()
-        .filter(|m| {
-            m.site.name.starts_with("solid_faces_") || m.site.name.starts_with("face_rings_")
-        })
-        .filter(|m| matches!(m.item, MarkItem::Candidate(_)))
-        .count();
-    (faces, log.verdicts.len(), out)
-}
-
 /// **A cut's questions of the plate read the faces about the new hole**,
 /// however many holes stand far from it: as many faces in a plate of 5
 /// holes as in one of 40.
@@ -268,7 +250,7 @@ fn a_cut_reads_no_far_hole_to_place_its_sides() {
         let plate = at_rest(&plate_less::<f64>(nx, 1, Some((0, 0))), tol());
         let drill = extruded(sketch_at(-0.1), vec![disc(0.0, 0.0)], 0.5, tol());
         let drill = at_rest(&drill, tol());
-        let (faces, _, out) = read_by(|| subtract(&plate, &drill, tol()));
+        let (faces, out) = point_reads_during(|| subtract(&plate, &drill, tol()));
         let BooleanResult::Body(out) = out.expect("the hole cuts") else {
             panic!("the plate is left");
         };
@@ -281,27 +263,23 @@ fn a_cut_reads_no_far_hole_to_place_its_sides() {
 }
 
 /// **One question reads no far hole**, inside the plate, on its top beside
-/// a hole's rim, and outside it: the faces, the top's rings and the
-/// decisions are as many at 10 holes as at 40.
+/// a hole's rim, and outside it: as many faces and rings at 10 holes as
+/// at 40.
 #[test]
 fn a_question_reads_no_far_hole() {
     let asked = |nx: u32| {
         let plate = plate::<f64>(nx, 1);
         [[0.5, 0.4, 0.15], [0.25, 0.0, 0.3], [0.0, 0.0, 0.1]].map(|p| {
-            let p = Point3::from_array(p);
-            let (read, decided, side) = read_by(|| {
-                point_in_solid_near(&plate, &[p], band(), tol())
-                    .pop()
-                    .unwrap()
-            });
-            (read, decided, side)
+            let ask = || point_in_solid_near(&plate, &[Point3::from_array(p)], band(), tol());
+            let (read, mut side) = point_reads_during(ask);
+            (read, side.pop().unwrap())
         })
     };
     let (few, many) = (asked(10), asked(40));
     assert_eq!(
-        few.each_ref().map(|(.., side)| side.clone()),
+        few.each_ref().map(|(_, side)| side.clone()),
         [Ok(C::In), Ok(C::OnBoundary), Ok(C::Out)]
     );
-    assert!(few.iter().all(|&(read, ..)| read > 0), "each asks: {few:?}");
+    assert!(few.iter().all(|&(read, _)| read > 0), "each reads: {few:?}");
     assert_eq!(few, many, "at 10 holes and at 40");
 }

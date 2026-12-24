@@ -1658,17 +1658,20 @@ pub mod test_support {
     /// of a selection that reads every face, and of one that reads what is
     /// near ([`crate::face_boxes::Indexed::faces`]), in that order. The
     /// first is the second's reference.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
     #[allow(clippy::type_complexity)] // the two answers, side by side
     pub fn point_in_solid_both_ways<T>(
         body: &Body<T>,
         points: &[geom_core::Point3<T>],
         band: geom_core::Band,
         tol: geom_core::Tol,
-    ) -> Vec<[Result<crate::SolidContainment, crate::PointInSolidError>; 2]>
+    ) -> Vec<(
+        Result<crate::SolidContainment, crate::PointInSolidError>,
+        Result<crate::SolidContainment, crate::PointInSolidError>,
+    )>
     where
-        // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads
-        // and reads no bracket of its own
-        T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
     {
         let every = crate::solid_contain::operand_faces(body);
         let near = point_in_solid_near(body, points, band, tol);
@@ -1680,12 +1683,21 @@ pub mod test_support {
                     .as_ref()
                     .map_err(Clone::clone)
                     .and_then(|sel| crate::point_in_solid_faces(sel, q, band, tol));
-                [every, near]
+                (every, near)
             })
             .collect()
     }
 
+    /// How many faces point-in-solid queries resolved, and loops they
+    /// walked, while `work` ran on this thread
+    /// (`crate::solid_contain::reads_during`).
+    pub fn point_reads_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        crate::solid_contain::reads_during(work)
+    }
+
     /// [`point_in_solid_both_ways`]'s near read alone, over one selection.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads and
+    // reads no bracket of its own
     pub fn point_in_solid_near<T>(
         body: &Body<T>,
         points: &[geom_core::Point3<T>],
@@ -1693,9 +1705,7 @@ pub mod test_support {
         tol: geom_core::Tol,
     ) -> Vec<Result<crate::SolidContainment, crate::PointInSolidError>>
     where
-        // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: forwards to the box reads
-        // and reads no bracket of its own
-        T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
+        T: crate::props::AtRestPolicy + geom_core::Bounds,
     {
         let near = crate::face_boxes::Indexed::fresh(body, band);
         points
