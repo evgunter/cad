@@ -8672,7 +8672,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 poles.push((v, q));
                             } else if meridian
                                 .section_of(q, None, InteriorCutRead::Half, band)
-                                .map_err(|e| esc(e.diag()))?
+                                .map_err(|why| Asked::of_cut_in_half(&why).raise())?
                                 != Sign::Negative
                             {
                                 return Err(uncertified());
@@ -8685,7 +8685,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 InteriorCutRead::Half,
                                 band,
                             )
-                            .map_err(|e| esc(e.diag()))?
+                            .map_err(|why| Asked::of_cut_in_half(&why).raise())?
                             != Sign::Negative
                         {
                             return Err(uncertified());
@@ -8713,8 +8713,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         return Err(refusal
                             .windows
                             .iter()
-                            .find_map(|w| w.why.diag())
-                            .map_or_else(uncertified, esc));
+                            .find_map(|w| Asked::of_cut_in_crossing(&w.why))
+                            .map_or_else(uncertified, Asked::raise));
                     }
                     Err(
                         geom_brep::curve_pair::on_surface::AcrossRefusal::NoPlane
@@ -8769,7 +8769,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     if !at_pole
                         && meridian
                             .section_of(p, None, InteriorCutRead::Half, band)
-                            .map_err(|e| esc(e.diag()))?
+                            .map_err(|why| Asked::of_cut_in_half(&why).raise())?
                             != Sign::Positive
                     {
                         continue;
@@ -8946,11 +8946,16 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
-                |refusal| match refusal {
-                    geom_core::UnitVec3Error::Escalated(diag) => esc(diag),
-                    _ => refuse(
-                        "the cut's low end stands on its meridian's axis: its arc has no seam",
-                    ),
+                |refusal| {
+                    Asked::of_cut_in_arc(&refusal).map_or_else(
+                        || {
+                            refuse(
+                                "the cut's low end stands on its meridian's axis: its arc has \
+                                 no seam",
+                            )
+                        },
+                        Asked::raise,
+                    )
                 },
             )?,
             cut.radius,

@@ -3983,7 +3983,7 @@ fn on_span<T: geom::StoresFoot>(
         Ok(Some(Hit::End(_)) | None) => Err(outside),
         // A spline's walk that could not run leaves the point unplaced,
         // the refusal `outside` names.
-        Err(refusal) => Err(Asked::of_division_point(refusal).map_or(outside, Asked::raise)),
+        Err(refusal) => Err(Asked::of_division_point(&refusal).map_or(outside, Asked::raise)),
     }
 }
 

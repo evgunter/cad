@@ -37,6 +37,7 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Vec3};
 use super::super::refusal_routes::Asked;
 use super::super::section_cert::Refusal as SectionRefusal;
 use super::super::section_table::SectionTable;
+use super::super::{BooleanDecision, SphereQuestion};
 use super::{CutSection, PairVerdict, SphereCutIn};
 use crate::body::Body;
 use crate::entity::FaceKey;

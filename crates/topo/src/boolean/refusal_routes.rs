@@ -1470,7 +1470,8 @@ impl Asked {
             | geom::SurfaceKind::Sphere
             | geom::SurfaceKind::Torus
             | geom::SurfaceKind::Spindle
-            | geom::SurfaceKind::Nurbs => Coincide::EdgeOnCurvedFace,
+            | geom::SurfaceKind::Nurbs
+            | geom::SurfaceKind::Approx => Coincide::EdgeOnCurvedFace,
         };
         Self::new(
             BooleanDecision::Coincidence(which, DeclarationRead::Moot),
@@ -1571,8 +1572,8 @@ impl Asked {
 
     /// A point's place on an edge being divided, read in band: where the
     /// crossing lands on it. `None` where a spline's walk could not run.
-    pub(super) fn of_division_point(refusal: geom::CarrierRefusal) -> Option<Self> {
-        refusal.escalation().ok().map(Self::on_edge)
+    pub(super) fn of_division_point(refusal: &geom_brep::curve_pair::SpanRefusal) -> Option<Self> {
+        refusal.refused().escalation().ok().map(Self::on_edge)
     }
 
     /// An edge's meeting with a curved face's boundary read in band. An
@@ -2071,7 +2072,57 @@ impl Asked {
         use geom_brep::curve_pair::on_surface::FamilyRefusal;
         match why {
             FamilyRefusal::Escalated { diag, .. } => Some(Self::cut_in(*diag)),
-            FamilyRefusal::PointCircle { .. } => None,
+            FamilyRefusal::NoSuchFamily(_)
+            | FamilyRefusal::PointCircle { .. }
+            | FamilyRefusal::NoFrame { .. }
+            | FamilyRefusal::Size { .. } => None,
+        }
+    }
+
+    /// Which half of a cut-in's meridian a point is on, in band.
+    pub(super) fn of_cut_in_half(why: &geom_brep::curve_pair::on_surface::Unreached) -> Self {
+        Self::cut_in(why.diag())
+    }
+
+    /// A boundary arc's crossing of a cut-in's meridian plane, a window of
+    /// it in band. `None` for a window no margin reads.
+    pub(super) const fn of_cut_in_crossing(why: &geom_brep::curve_face::CrossWhy) -> Option<Self> {
+        use geom_brep::curve_face::{CrossWhy, PoseRefusal};
+        use geom_brep::curve_pair::MeetFault;
+        match why {
+            CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(Self::cut_in(diag.reading())),
+            CrossWhy::Method {
+                fault: MeetFault::Escalated(diag) | MeetFault::Touch(diag),
+                ..
+            } => Some(Self::cut_in(*diag)),
+            CrossWhy::Pose(
+                PoseRefusal::Meter { .. }
+                | PoseRefusal::Unbuilt(_)
+                | PoseRefusal::KernelLimit(_)
+                | PoseRefusal::Fault(_),
+            )
+            | CrossWhy::Method {
+                fault:
+                    MeetFault::Unsettled(_)
+                    | MeetFault::Unwalked(_)
+                    | MeetFault::Unsupported { .. }
+                    | MeetFault::SurfaceUnread { .. }
+                    | MeetFault::Contradiction { .. }
+                    | MeetFault::Desync,
+                ..
+            } => None,
+        }
+    }
+
+    /// The seam of a cut-in's arc, its direction in band. `None` for one
+    /// with no direction.
+    pub(super) const fn of_cut_in_arc(why: &geom_core::UnitVec3Error) -> Option<Self> {
+        use geom_core::UnitVec3Error;
+        match why {
+            UnitVec3Error::Escalated(diag) => Some(Self::cut_in(*diag)),
+            UnitVec3Error::Degenerate
+            | UnitVec3Error::NonFiniteLength
+            | UnitVec3Error::UnderflowedLength => None,
         }
     }
 
@@ -2737,7 +2788,8 @@ pub(in crate::boolean) mod tests {
             ..straddle.erased()
         };
         let said = |site, read, diag| {
-            BooleanError::coincidence(site, read, diag).render(geom_brep::recourse::Reading::Build)
+            BooleanError::escalated_on(BooleanDecision::Coincidence(site, read), diag)
+                .render(geom_brep::recourse::Reading::Build)
         };
         let tangent = DeclarationRead::Spent(GlueClass::Tangent);
         for site in [Coincide::Rim, Coincide::TangentLocus] {
