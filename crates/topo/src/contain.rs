@@ -1564,13 +1564,13 @@ mod tests {
     /// over a unit square, a point on its plane is inside, one definitely
     /// off the plane is off the carrier though its projection is inside,
     /// and one in band of the plane refuses. Beside the square each of
-    /// those offsets reads outside. Over an edge the region refuses the
-    /// projection: a point definitely off the plane is off the carrier, with
+    /// those offsets reads outside. Over an edge or a corner the region
+    /// refuses the projection: a point definitely off the plane is off the carrier, with
     /// nothing left undecided on the log, and one in band of the plane keeps
     /// the region's refusal.
     ///
     /// Red where the offset is not read (the second and the third are
-    /// inside, and the point over the edge refuses), or is read first (the
+    /// inside, and the points over the boundary refuse), or is read first (the
     /// last of the points beside refuses).
     #[test]
     fn a_planes_offset_is_read_only_of_a_point_its_region_holds() {
@@ -1610,9 +1610,21 @@ mod tests {
                 "{off}"
             );
         }
-        let bracket = geom_core::k_stats::Bracket::open();
-        assert_eq!(at(1.0, 0.5).unwrap(), CurvedPlacement::OffCarrier);
-        assert!(bracket.finish().escalations.is_empty());
+        // Its projection on an edge, and in band of a corner: the second
+        // leaves the region's ray undecided on the log.
+        let inside = 1.0 - in_band;
+        let logged = [(1.0, 0.5), (inside, inside)].map(|(x, y)| {
+            let q = Point3::new(x, y, 1.5);
+            let refused = geom_core::k_stats::Bracket::open();
+            assert!(placement_unheld(&body, top, q, band).is_err(), "{x} {y}");
+            let logged = !refused.finish().escalations.is_empty();
+            let answered = geom_core::k_stats::Bracket::open();
+            let at = placement_region_first(&body, top, q, band).unwrap();
+            assert_eq!(at, CurvedPlacement::OffCarrier, "{x} {y}");
+            assert!(answered.finish().escalations.is_empty(), "{x} {y}");
+            logged
+        });
+        assert_eq!(logged, [false, true]);
         let over = Point3::new(1.0, 0.5, 1.0 + 0.5 * band.escalate() + 0.5 * band.zero());
         let region = placement_unheld(&body, top, over, band).unwrap_err();
         let kept = placement_region_first(&body, top, over, band).unwrap_err();

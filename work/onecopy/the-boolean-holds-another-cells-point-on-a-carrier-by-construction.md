@@ -95,7 +95,9 @@ list was longer than eight, and one of the eight was already true.
   `face_reading::ball_off_face`, and `cell_region::place`'s station.
 
 Rows, each red by the held panic under its site's old premise:
-`a_block_an_epsilon_over_an_oblique_cut_refuses_the_union` (`vertex_on_face`),
+`a_block_an_epsilon_over_an_oblique_cut_refuses_the_union` and
+`a_spline_seams_end_in_band_of_the_face_it_lies_in_refuses_typed`
+(`vertex_on_face`, a conic and a spline),
 `a_pair_equal_to_within_the_band_escalates_on_the_partner_wall` (`landing`,
 the factored crossing's end, `lying_in_bisector`),
 `a_sector_with_its_corner_off_the_rim_refuses_a_half_ball_off_it_the_other_way`
