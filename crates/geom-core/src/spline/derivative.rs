@@ -185,8 +185,9 @@
 
 use core::ops::{Add, Mul, Sub};
 
+use crate::Ends;
 use crate::interval::Interval;
-use crate::real::Real;
+use crate::real::{Bounds as _, Real};
 
 use super::knot_values::Knots;
 use super::knots::Span;
@@ -624,6 +625,30 @@ impl<T: Real, const D: usize> Grid<T, D> {
         self.c.iter().map(|v| v.0).collect()
     }
 
+    /// **The grid over the distance `s ∈ [0, 1]` from `side`**, one degree
+    /// lower across it, for a polynomial that vanishes on the side. Its
+    /// coefficients there are zero, whatever their enclosures read, and
+    /// are not looked at: with `s·Bᵏₙ₋₁ = (k+1)/n·Bᵏ⁺¹ₙ` from the low end
+    /// (mirrored from the high one), the others are the quotient's, each
+    /// over that ratio. `None` across a degree-0 axis.
+    fn over_side(&self, side: CellSide) -> Option<Self> {
+        let across = |line: &[Vector<T, D>]| -> Option<Vec<Vector<T, D>>> {
+            let n = line.len().checked_sub(1).filter(|n| *n > 0)?;
+            #[allow(clippy::cast_precision_loss)]
+            let ratio = |v: Vector<T, D>, k: usize| v.times(n as f64).over(k as f64);
+            Some(if side.high {
+                (0..n).map(|k| ratio(line[k], n - k)).collect()
+            } else {
+                (1..=n).map(|k| ratio(line[k], k)).collect()
+            })
+        };
+        if side.across_u {
+            self.map_u(across)
+        } else {
+            self.map_v(across)
+        }
+    }
+
     /// The grid's derivative along `u` (`along_u`) or `v`, the grid
     /// stated over the parameter interval `ends` along it: a degree-`n`
     /// line's `(c_{k+1} − c_k)·`[`span_derivative_scale`]`(n, ends)`.
@@ -653,6 +678,15 @@ impl<T: Real, const D: usize> Grid<T, D> {
             c: self.c.iter().map(|v| Vector(f(v.0))).collect(),
         }
     }
+}
+
+/// One side of a cell block: the end of one axis.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CellSide {
+    /// Whether `u` is held along the side, and `v` where not.
+    pub across_u: bool,
+    /// Whether it is held at the axis's high end.
+    pub high: bool,
 }
 
 /// The largest power of two at most `splits`, never zero: how many
@@ -914,6 +948,29 @@ impl<'a, T: Real> Axis<'a, T> {
             })
             .collect::<Option<Vec<_>>>()
             .map(|v| v.into_iter().unzip())
+    }
+}
+
+impl Axis<'_, Interval> {
+    /// Whether the knots clamp the spline at the span's low or `high`
+    /// end: its value there is the span's own end control alone.
+    fn clamped(&self, high: bool) -> bool {
+        let Self::Span {
+            held,
+            p,
+            first,
+            ends,
+        } = *self;
+        let point = |k: Interval| k.ends().and_then(Ends::point);
+        let (from, at) = if high {
+            (first + p + 1, point(ends.1))
+        } else {
+            (first + 1, point(ends.0))
+        };
+        at.is_some()
+            && held
+                .get(from..from + p)
+                .is_some_and(|held| held.iter().all(|&k| point(k) == at))
     }
 }
 
@@ -1591,6 +1648,144 @@ pub fn cell_second_quotients<T: Real>(
         .map(|(first, second)| Some((first, second?)))
         .collect::<Option<_>>()?;
     Some((counts, pieces))
+}
+
+/// One piece of a ruled cell block whose rulings vanish at a side, in the
+/// tangent frame that does not vanish there ([`vanishing_ruling_pieces`]):
+/// `x` names the axis across the block from the side, `y` the axis along
+/// it.
+#[derive(Clone, Debug)]
+pub struct VanishingRulingPiece {
+    /// `S_x`.
+    pub across: QuotientPiece<Interval, 3>,
+    /// `Y = S_y/sᵏ`.
+    pub along: QuotientPiece<Interval, 3>,
+    /// `(S_u × S_v)/sᵏ`.
+    pub area: QuotientPiece<Interval, 3>,
+    /// `S_xx`.
+    pub across_twice: QuotientPiece<Interval, 3>,
+    /// `D̂_x/W`, which is `S_xy/sᵏ` up to a multiple of [`Self::along`].
+    pub mixed: QuotientPiece<Interval, 3>,
+}
+
+/// **The quotients of a cell block ruled along `side`, whose ruling there
+/// is one point, with the factor that vanishes there divided out**, on the
+/// pieces [`cell_second_quotients`] cuts, in its order.
+///
+/// Let `s ∈ [0, 1]` be the distance across the block from the side, `x`
+/// and `y` the axes across it and along it. The block is ruled along `y`
+/// where its degree is one and each pair of weights there is equal: then
+/// `W` does not move with `y`, and `S_y = D/W` with `D` the difference of
+/// the block's two homogeneous rows. Where the `k` pairs of points nearest
+/// the side are equal, `D` has `k` zero coefficients there (at a clamped
+/// end a Bernstein coefficient blends the controls up to its own index and
+/// no other), and holds the factor: `D = sᵏ·D̂`. So `S_y = sᵏ·Y`, with
+/// `Y = D̂/W`, vanishes at the side, and `S_u × S_v` with it, while
+/// `(S_x, Y)` spans the same tangent plane where `s > 0`. The second
+/// fundamental form in that frame is read off
+///
+/// ```text
+/// S_xx·n,   S_xy·n/sᵏ = (±(k/s)·Y + D̂_x/W − (W_x/W)·Y)·n = (D̂_x/W)·n,   S_yy ≡ 0
+/// ```
+///
+/// since `Y·n = 0`, so every entry is bounded up to the side, where the
+/// chart's own frame bounds no normal at all. A side that is one point on
+/// a block that is not ruled along it is a cone's apex, which bends
+/// without bound, and is not read here.
+///
+/// `None` as [`cell_second_quotients`], and where the block is not ruled
+/// along the side or its first pair there is not equal: each number an
+/// exact point, since two equal enclosures need not hold one point.
+#[must_use]
+pub fn vanishing_ruling_pieces(
+    axes: (CellAxis<'_, Interval>, CellAxis<'_, Interval>),
+    (points, weights): (&[[Interval; 3]], &[Interval]),
+    side: CellSide,
+    splits: (usize, usize),
+) -> Option<Vec<VanishingRulingPiece>> {
+    let (au, av) = (Axis::of(axes.0)?, Axis::of(axes.1)?);
+    let (across, along) = if side.across_u {
+        (&au, &av)
+    } else {
+        (&av, &au)
+    };
+    let p = across.p();
+    if along.p() != 1 || !across.clamped(side.high) {
+        return None;
+    }
+    // The pair `k` places from the side, as two indices into the block.
+    let pair = |k: usize| {
+        let k = if side.high { p - k } else { k };
+        if side.across_u {
+            [2 * k, 2 * k + 1]
+        } else {
+            [k, p + 1 + k]
+        }
+    };
+    let point = |c: &Interval| c.ends().and_then(Ends::point);
+    let ruled = (0..=p).all(|k| {
+        let [a, b] = pair(k).map(|i| weights.get(i).and_then(point));
+        a.is_some() && a == b
+    });
+    let one = |k: &usize| {
+        let [a, b] = pair(*k).map(|i| {
+            let [x, y, z] = points.get(i)?.each_ref().map(point);
+            Some([x?, y?, z?])
+        });
+        a.is_some() && a == b
+    };
+    let order = (0..=p).take_while(one).count();
+    if !ruled || order == 0 || order > p {
+        return None;
+    }
+    let whole = cell_whole(axes, CellBlock::points(points, weights), Second::All)?;
+    let divided = |mut g: Grid<Interval, 3>| -> Option<Grid<Interval, 3>> {
+        for _ in 0..order {
+            g = g.over_side(side)?;
+        }
+        Some(g)
+    };
+    let second = whole.second_raised()?;
+    let first = whole.first_raised(false)?;
+    let (rows, first, across_twice) = if side.across_u {
+        (&whole.av, first.u, second.uu)
+    } else {
+        (&whole.au, first.v, second.vv)
+    };
+    // `D` over `sᵏ`, raised back to the block's degree across, and each
+    // quotient over `W` stated over `S_x`'s `W²`.
+    let d = divided(rows.clone())?.raised_to(if side.across_u { (p, 0) } else { (0, p) })?;
+    let w2 = &first.denom;
+    let over_w = |x: &Grid<Interval, 3>| Raised::of(&product(x, &whole.w, by_weight)?, w2.clone());
+    let along = over_w(&d)?;
+    let mixed = over_w(&d.derived(side.across_u, across.ends())?)?;
+    let area = divided(whole.area_numerator(&product(&whole.au, &whole.av, cross)?)?)?;
+    let area = Raised::of(&area, across_twice.denom.clone())?;
+    let counts = halving_counts(splits);
+    let [across, along, mixed] =
+        shared_pieces([&first.numer, &along.numer, &mixed.numer], w2, counts)?;
+    let [area, across_twice] = shared_pieces(
+        [&area.numer, &across_twice.numer],
+        &across_twice.denom,
+        counts,
+    )?;
+    Some(
+        across
+            .into_iter()
+            .zip(along)
+            .zip(mixed)
+            .zip(area.into_iter().zip(across_twice))
+            .map(
+                |(((across, along), mixed), (area, across_twice))| VanishingRulingPiece {
+                    across,
+                    along,
+                    area,
+                    across_twice,
+                    mixed,
+                },
+            )
+            .collect(),
+    )
 }
 
 /// **The integral area's pieces** on one cell block: with unit

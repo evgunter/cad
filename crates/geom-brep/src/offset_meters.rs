@@ -25,9 +25,9 @@
 //! integral patch `W ≡ 1`. On each of the cell's exact pieces, both
 //! raised to one degree, `(S_u × S_v)·d ≥ min_k (m̃_k·d)/b_k` for any
 //! unit `d`, so its norm is at least that. The direction is the piece's
-//! own (`Σ_k m̃_k`, normalized): structure, and the bound is sound for
-//! whatever direction it picks. That reading is
-//! [`PatchCell::m_inf`]: the same statement, at the same pieces, that
+//! own, the better of its coefficients' mean and their hull's point
+//! nearest zero: structure, and the bound is sound for whatever direction
+//! it picks. That reading is [`PatchCell::m_inf`]: the same statement, at the same pieces, that
 //! [`PatchCell::m_sup`] reads from above, so the area has one recipe
 //! per side and no interval product of cell enclosures enters the
 //! floor.
@@ -43,8 +43,8 @@
 //! and a ratio that does not certify answers `0.0`. So the meter can
 //! **refuse a regular patch it failed to certify; it can never accept a
 //! degenerate one**. It collapses to zero — the loud answer — as soon
-//! as a piece is coarse enough that the normal turns through a right
-//! angle inside it, which is why the rational arm's piece count
+//! as a piece is coarse enough that its coefficients' hull holds zero,
+//! which is why the rational arm's piece count
 //! ([`crate::patch_bound::RATIONAL_CERT_SPLITS`]) matters here more
 //! than it does for a sup bound.
 //!
@@ -603,34 +603,36 @@ pub struct PatchCollapse {
     pub headroom: f64,
 }
 
-/// One cell's two fundamental forms as enclosures ([`cell_curvature`]'s
-/// reading), or `None` when its normal could not be bounded away from
-/// zero or a partial's ball is refused.
-fn cell_forms(cell: &PatchCell) -> Option<FundamentalForms<Interval>> {
-    let n = cell_normal(cell);
+/// Two fundamental forms as enclosures ([`cell_curvature`]'s reading) in
+/// a tangent frame, off the bounds `(sup, inf)` on its cross product's
+/// norm and the balls of its two vectors and of the three the second form
+/// is read from ([`PatchCell::balls`]' order), or `None` when its normal
+/// could not be bounded away from zero or a ball is refused.
+fn cell_forms((sup, floor): (f64, f64), balls: &[Ball; 5]) -> Option<FundamentalForms<Interval>> {
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
-    if !(n.floor > 0.0) || !cell.m_sup.is_finite() {
+    if !(floor > 0.0) || !sup.is_finite() {
         return None;
     }
     // Every form is read from the partials as BALLS about their
     // coefficient vectors (`PatchCell::balls`), never from per-coordinate
     // boxes folded into a dot product or a norm, so a rotation moves the
     // curvature range only by rounding (DESIGN `[tolerance.residuals]`).
-    let [b_u, b_v, b_uu, b_uv, b_vv] = cell.balls;
-    if !cell.balls.iter().all(Ball::is_certified) {
+    let [b_u, b_v, b_uu, b_uv, b_vv] = *balls;
+    if !balls.iter().all(Ball::is_certified) {
         return None;
     }
     // `L = (m·S_uu)/‖m‖` and its two siblings, `m = S_u × S_v`, with
     // `‖m‖ ∈ [floor, sup]` — meter 1's floor is exactly what makes this
     // division legal (interval arithmetic refuses a zero-touching
     // divisor).
-    let mag = Interval::from_bounds(n.floor, cell.m_sup);
+    let mag = Interval::from_bounds(floor, sup);
     let m_ball = b_u.cross(&b_v);
-    let (l, m, nn) = (
-        m_ball.dot(&b_uu) / mag,
-        m_ball.dot(&b_uv) / mag,
-        m_ball.dot(&b_vv) / mag,
-    );
+    // `m/‖m‖` is a unit vector, so no entry passes its own vector's norm.
+    let entry = |b: &Ball| {
+        let most = certified_hi(b.norm_sq().sqrt());
+        (m_ball.dot(b) / mag).clamped_to(-most, most)
+    };
+    let (l, m, nn) = (entry(&b_uu), entry(&b_uv), entry(&b_vv));
     Some(FundamentalForms {
         e: b_u.norm_sq(),
         f: b_u.dot(&b_v),
@@ -638,7 +640,7 @@ fn cell_forms(cell: &PatchCell) -> Option<FundamentalForms<Interval>> {
         l,
         m,
         n: nn,
-        a: Interval::from_bounds(n.floor, cell.m_sup).sqr(),
+        a: mag.sqr(),
     })
 }
 
@@ -748,8 +750,23 @@ pub(crate) fn exactly_coplanar(points: &[geom_core::Point3<f64>]) -> bool {
 /// than re-derived as `E·G − F·F`, because that difference does not
 /// cancel in interval arithmetic and the floor is the tighter — and
 /// already certified — fact.
+///
+/// A cell of a wall whose ruling vanishes at a side is read in its divided
+/// frame as well ([`crate::patch_bound::DividedCell`]), whose own readings
+/// bound the same surface's curvatures, so the tighter end of the two wins
+/// again.
 fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
-    let forms = cell_forms(cell)?;
+    let own = frame_curvature((cell.m_sup, cell.m_inf), &cell.balls);
+    let divided = cell.divided.and_then(|d| frame_curvature(d.area, &d.balls));
+    match (own, divided) {
+        (Some(a), Some(b)) => Some((max_bound(a.0, b.0), min_bound(a.1, b.1))),
+        (own, divided) => own.or(divided),
+    }
+}
+
+/// [`cell_curvature`] in one tangent frame ([`cell_forms`]).
+fn frame_curvature(area: (f64, f64), balls: &[Ball; 5]) -> Option<(f64, f64)> {
+    let forms = cell_forms(area, balls)?;
     // Assembly A — the closed form `κ± = H ± √(H² − K)`.
     let (h, k) = (forms.mean(), forms.gauss());
     // **The refusal is asked here, not left to the finiteness check at
@@ -917,9 +934,9 @@ impl ChartArmCells {
 
     /// The chart's cells at its knot spans alone
     /// ([`crate::patch_bound::patch_cells_across_creases`]), each bounding
-    /// its own span, so an arm read over them bounds [`Self::of`]'s from
-    /// below: what an edge's contact reads beside every edge of a chart,
-    /// bounded once per chart ([`chart_arm_cells`]).
+    /// its own span, and cut finer by a reading where one at its points
+    /// says little of it: what an edge's contact reads beside every edge of
+    /// a chart, bounded once per chart ([`chart_arm_cells`]).
     ///
     /// # Errors
     ///
@@ -1045,33 +1062,39 @@ impl ChartArmCells {
             if on(crease_u, cell.u) || on(crease_v, cell.v) {
                 return Err(ChartArmRefusal::CreaseWithinReach);
             }
-            if let Some(kappa) = cell_bend(cell) {
+            let bend = cell_bend(cell);
+            if let Some(kappa) = bend
+                && (d > 0.0 || !turns(cell, kappa))
+            {
                 near.push((d, kappa));
                 continue;
             }
-            // A cell bounding no curvature is asked whether its net lies
-            // flat, which reads it exactly, so only where it is needed.
+            // A cell read loosely or not at all is asked whether its net
+            // lies flat, which reads it exactly, so only where it is needed.
             if flat_cell(net, cell) {
                 near.push((d, 0.0));
                 continue;
             }
             // Clear of the points read, it stops the arm at its distance;
-            // at them it leaves none, so there it is cut finer, and a piece
+            // at them it stops the arm at its bend, so there it is cut
+            // finer, each piece's bend no more than the whole's, and one
             // that still bounds none at them ends the reading.
-            if d > 0.0 || !self.spans {
-                near.push((d, f64::INFINITY));
+            let whole = bend.unwrap_or(f64::INFINITY);
+            let pieces = if d <= 0.0 && self.spans {
+                finer
+                    .get_or_insert_with(|| FinerCells::of(net))
+                    .pieces(net, cell)
+            } else {
+                None
+            };
+            let Some(pieces) = pieces else {
+                near.push((d, whole));
                 continue;
-            }
-            let pieces = finer
-                .get_or_insert_with(|| FinerCells::of(net))
-                .pieces(net, cell)
-                .ok_or(ChartArmRefusal::Unbounded)?;
+            };
             for piece in pieces.iter() {
-                let (d, kappa) = (distance(piece), cell_bend(piece));
-                match kappa {
-                    None if d <= 0.0 => return Err(ChartArmRefusal::Unbounded),
-                    _ if d > reach => {}
-                    kappa => near.push((d, kappa.unwrap_or(f64::INFINITY))),
+                let d = distance(piece);
+                if d <= reach {
+                    near.push((d, cell_bend(piece).map_or(whole, |kappa| kappa.min(whole))));
                 }
             }
         }
@@ -1103,11 +1126,20 @@ fn cell_bend(cell: &PatchCell) -> Option<f64> {
     cell_curvature(cell).map(|(lo, hi)| (-lo).max(hi))
 }
 
+/// Whether a bend of at most `kappa` lets the chart's normal turn more
+/// than a radian across `cell`: a bound that says little of the cell, one
+/// the chart reaches somewhere on it or one read over too much of it at
+/// once, which its pieces tell apart.
+fn turns(cell: &PatchCell, kappa: f64) -> bool {
+    let across = cell.s_u_sup * (cell.u.1 - cell.u.0) + cell.s_v_sup * (cell.v.1 - cell.v.0);
+    kappa * across > 1.0
+}
+
 /// **An integral chart's span cells cut into [`CellResolution::Quarters`]**
 /// ([`span_cell_cells`]'s memo, which the turn bound reads too), so a span
-/// cell whose curvature its whole does not bound (one holding a collapsed
-/// side, or too coarse for a twisted wall) bounds it on the pieces clear
-/// of what stops it.
+/// cell whose curvature its whole bounds loosely or not at all (one
+/// holding a collapsed side, or too coarse for a twisted wall) bounds it
+/// on its pieces.
 struct FinerCells {
     chart: Vec<u64>,
     cells: Vec<crate::patch_bound::SpanCell>,
@@ -1518,6 +1550,7 @@ pub fn offset_curvature_headroom(coll: &PatchCollapse, band: Band) -> Result<(),
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    use geom::surfaces::NurbsSurface;
     use geom_core::MarginDiag;
     use geom_core::predicate::COINCIDENCE_RECOURSE;
     use geom_core::scalar_map::Included as _;
@@ -1952,6 +1985,136 @@ mod tests {
         }
     }
 
+    /// The four charts of a wall ruled between two arcs from one point, the
+    /// point on each side of the knot rectangle in turn, under `weights`
+    /// (one per station from the point, the same on both arcs). The arcs
+    /// leave the point along one tangent where `tangent`.
+    fn ruled_from_a_point(
+        weights: [f64; 3],
+        tangent: bool,
+    ) -> Vec<(&'static str, NurbsSurface<f64>)> {
+        let next = [1.1, 0.2, 0.3];
+        let arcs = [
+            [[0.1, 0.2, 0.3]; 2],
+            [next, if tangent { next } else { [0.7, 1.0, 0.3] }],
+            [[2.0, 0.3, 0.9], [1.2, 1.8, -0.4]],
+        ];
+        let kv = |p: usize| {
+            let ends = |x: f64| core::iter::repeat_n(x, p + 1);
+            geom_core::spline::KnotVector::clamped(ends(0.0).chain(ends(1.0)).collect(), p).unwrap()
+        };
+        let mut charts = Vec::new();
+        for (name, across_u, high) in [
+            ("low u", true, false),
+            ("high u", true, true),
+            ("low v", false, false),
+            ("high v", false, true),
+        ] {
+            let station = |k: usize| if high { 2 - k } else { k };
+            let (nu, nv) = if across_u { (3, 2) } else { (2, 3) };
+            let (mut control, mut held) = (Vec::new(), Vec::new());
+            for (i, j) in (0..nu).flat_map(|i| (0..nv).map(move |j| (i, j))) {
+                let (k, arc) = if across_u { (i, j) } else { (j, i) };
+                let [x, y, z] = arcs[station(k)][arc];
+                control.push(geom_core::Point3::new(x, y, z));
+                held.push(weights[station(k)]);
+            }
+            charts.push((
+                name,
+                NurbsSurface::new(kv(nu - 1), kv(nv - 1), control, held).unwrap(),
+            ));
+        }
+        charts
+    }
+
+    /// **A ruled wall's collapsed corner bounds its curvature.** Each
+    /// quarter of a wall ruled between two arcs from one point bounds its
+    /// bend, the pieces beside the point too, on whichever side of the
+    /// rectangle the point is, at uneven weights, and where the arcs leave
+    /// the point along one tangent, so that the ruling vanishes twice over.
+    /// The bound is no less than the bend at any point of the piece, down
+    /// to a thousandth of it from the side, and no more than a hundred times
+    /// the most there; and the divided frame holds the ruling, the area and
+    /// the mixed partial's part along the normal, each over the factor. Red
+    /// where the factor is not divided out (no bend is bounded), and where
+    /// it is divided at wrong ratios.
+    #[test]
+    fn a_ruled_walls_collapsed_corner_bounds_its_curvature() {
+        for (weights, tangent) in [
+            ([1.0; 3], false),
+            ([1.0, 0.6, 1.7], false),
+            ([1.0; 3], true),
+            ([1.0, 0.6, 1.7], true),
+        ] {
+            for (name, net) in ruled_from_a_point(weights, tangent) {
+                let lifted = net.included();
+                let (at, ..) = crate::patch_bound::quotient_span_cells(&lifted).unwrap()[0];
+                let cells = crate::patch_bound::span_cell_quotients_of(&lifted, 4, at).unwrap();
+                assert_eq!(cells.len(), 16);
+                for cell in &cells {
+                    let what = format!(
+                        "{name}, {weights:?}, tangent {tangent}, {:?} x {:?}",
+                        cell.u, cell.v
+                    );
+                    let bend = cell_bend(cell).unwrap_or_else(|| panic!("{what}: no bend"));
+                    let mut most = 0.0_f64;
+                    let along = |(lo, hi): (f64, f64), f: f64| lo + (hi - lo) * f;
+                    let shares = [0.001, 0.1, 0.5, 0.9, 0.999];
+                    let held = cell.divided.expect("a frame that does not vanish");
+                    for (f, g) in shares.iter().flat_map(|&f| shares.map(move |g| (f, g))) {
+                        let (u, v) = (along(cell.u, f), along(cell.v, g));
+                        let jet = net.ders(u, v);
+                        // The factor there, and what of the frame it divides.
+                        let s = match name {
+                            "low u" => u,
+                            "high u" => 1.0 - u,
+                            "low v" => v,
+                            _ => 1.0 - v,
+                        }
+                        .powi(if tangent { 2 } else { 1 });
+                        let (k, ruling) = if name.ends_with('u') {
+                            (1, jet.dv)
+                        } else {
+                            (0, jet.du)
+                        };
+                        let cross = jet.du.cross(jet.dv);
+                        let n = cross / cross.norm();
+                        let centre = |k: usize| {
+                            let [x, y, z] =
+                                held.balls[k].centre.map(geom_core::interval::middle_of);
+                            geom_core::Vec3::new(x, y, z)
+                        };
+                        // An evaluation at `f64`, over a small factor.
+                        let slack = 1e-9 + 1e-14 / s;
+                        let reach = |k: usize| held.balls[k].reach + slack;
+                        assert!(
+                            (ruling / s - centre(k)).norm() <= reach(k),
+                            "{what}: ruling"
+                        );
+                        // The normal's own error over the factor, times the
+                        // mixed partial's length, is the slack here.
+                        let mixed = jet.duv / s;
+                        let off = (mixed - centre(3)).dot(n).abs();
+                        assert!(
+                            off <= reach(3) + slack * mixed.norm(),
+                            "{what}: mixed, {off}"
+                        );
+                        let area = cross.norm() / s;
+                        assert!(
+                            held.area.1 <= area + slack && area <= held.area.0 + slack,
+                            "{what}: {area} outside {:?}",
+                            held.area
+                        );
+                        let k = crate::shape_operator::max_principal_curvature(&jet);
+                        assert!(k <= bend * (1.0 + 1e-6), "{what}: {k} past {bend}");
+                        most = most.max(k);
+                    }
+                    assert!(bend <= 100.0 * most, "{what}: {bend} over {most}");
+                }
+            }
+        }
+    }
+
     /// **A moving chart's turn holds every member's, and its arm is no
     /// longer than any member's.** The trough `z = a(u − ½)²` over the unit
     /// square, `a` anywhere in `[0.05, 0.1]`: over the box `u ∈ [0.1, 0.9]` a
@@ -2073,6 +2236,7 @@ mod tests {
             s_v_sup: 1.0,
             m_sup: 1.0,
             m_inf: 1.0,
+            divided: None,
             balls: [
                 p(1.0, 0.0, 0.0),
                 p(0.0, 1.0, 0.0),
@@ -2120,6 +2284,7 @@ mod tests {
             s_v_sup: 1.0,
             m_sup: 1.0,
             m_inf: 1.0,
+            divided: None,
             balls: [
                 p(1.0, 0.0, 0.0),
                 p(0.0, 1.0, 0.0),

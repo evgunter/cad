@@ -109,8 +109,8 @@ use geom_core::scalar_map::Included as _;
 use geom_core::spline::net::{TensorChannels, TensorCoeffs, TensorNet};
 use geom_core::spline::weight_scale::unit_scale_exact;
 use geom_core::spline::{
-    C1Break, CellAxis, CellBlock, Derived, KnotVector, QUOTIENT_MAX_DEGREE, QuotientPiece, Span,
-    cell_second_quotients, polynomial_area_pieces,
+    C1Break, CellAxis, CellBlock, CellSide, Derived, KnotVector, QUOTIENT_MAX_DEGREE,
+    QuotientPiece, Span, cell_second_quotients, polynomial_area_pieces, vanishing_ruling_pieces,
 };
 
 /// The fixed piece count of the RATIONAL arm: every nonempty span of
@@ -292,6 +292,32 @@ pub struct PatchCell {
     /// a vector-valued bound is formed from (DESIGN `[tolerance.residuals]`),
     /// where the signed boxes above are per coordinate and a rotation
     /// moves what they fold into a norm.
+    pub balls: [Ball; 5],
+    /// The cell's reading in the frame that does not vanish at a side the
+    /// chart's ruling shrinks to a point at, on a piece of a span cell with
+    /// one ([`DividedCell`]). `None` elsewhere, and where the pieces are not
+    /// the quotient statement's.
+    pub divided: Option<DividedCell>,
+}
+
+/// **A cell's readings with a vanishing ruling's factor divided out.**
+/// Where a wall is ruled along a side that is one point, the partial along
+/// the ruling vanishes there, and `S_u × S_v` with it, so a cell holding
+/// the side bounds no normal and no curvature however fine it is. Dividing
+/// that partial by its vanishing factor gives a frame of the same tangent
+/// plane that need not vanish, and a principal curvature belongs to the
+/// surface and not to the frame, so it is bounded off this frame's two
+/// forms as off the chart's own
+/// ([`geom_core::spline::vanishing_ruling_pieces`]).
+#[derive(Clone, Copy, Debug)]
+pub struct DividedCell {
+    /// Upper and lower bounds on the norm of the frame's cross product,
+    /// as [`PatchCell::m_sup`] and [`PatchCell::m_inf`] are on the
+    /// chart's.
+    pub area: (f64, f64),
+    /// The frame's two vectors, ordered so their cross product points as
+    /// `S_u × S_v` does, and the three its second form is read from, in
+    /// [`PatchCell::balls`]' order.
     pub balls: [Ball; 5],
 }
 
@@ -790,6 +816,7 @@ fn cell_from(
         m_sup,
         m_inf,
         balls,
+        divided: None,
     }
 }
 
@@ -1127,7 +1154,7 @@ fn quotient_cells_where(
                     kv_v.degree()
                 )
             });
-            let cells = pieces
+            let mut cells: Vec<PatchCell> = pieces
                 .iter()
                 .enumerate()
                 .map(|(k, (first, second))| {
@@ -1155,10 +1182,55 @@ fn quotient_cells_where(
                     )
                 })
                 .collect();
+            divide_vanishing_rulings(
+                &mut cells,
+                (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
+                (&points, &weights),
+                splits,
+            );
             out.push((at, cells));
         }
     }
     Ok(out)
+}
+
+/// Gives each of `cells`, the pieces of the span cell whose control window
+/// is `block` along `axes`, its [`DividedCell`] where the chart is ruled
+/// along a side of the window and its ruling there is one point
+/// ([`vanishing_ruling_pieces`]). Where two sides are such, a cell keeps
+/// the reading whose cross product is the farther from zero: each is sound
+/// on every piece, and only its own side's holds one from zero there.
+fn divide_vanishing_rulings(
+    cells: &mut [PatchCell],
+    axes: (CellAxis<'_, Interval>, CellAxis<'_, Interval>),
+    block: (&[[Interval; 3]], &[Interval]),
+    splits: usize,
+) {
+    for (across_u, high) in [(true, false), (true, true), (false, false), (false, true)] {
+        let side = CellSide { across_u, high };
+        let Some(pieces) = vanishing_ruling_pieces(axes, block, side, (splits, splits)) else {
+            continue;
+        };
+        for (cell, piece) in cells.iter_mut().zip(&pieces) {
+            let area = (certified_sup(&piece.area), certified_inf(&piece.area));
+            if cell.divided.is_none_or(|held| held.area.1 < area.1) {
+                let [across, along, twice, mixed] = [
+                    &piece.across,
+                    &piece.along,
+                    &piece.across_twice,
+                    &piece.mixed,
+                ]
+                .map(|q| Ball::of_vectors(&q.ratio_vectors()));
+                let none = Ball::zero();
+                let balls = if across_u {
+                    [across, along, twice, mixed, none]
+                } else {
+                    [along, across, none, mixed, twice]
+                };
+                cell.divided = Some(DividedCell { area, balls });
+            }
+        }
+    }
 }
 
 /// **The span cells of a chart the quotient statement reads**, in order,
@@ -1230,8 +1302,60 @@ pub(crate) fn certified_sup(q: &QuotientPiece<Interval, 3>) -> f64 {
 
 /// The quotient's norm inf over its piece, read from below; `0.0` when
 /// it does not certify or does not separate the piece from zero.
+///
+/// `‖Q‖ ≥ min_k (a_k·d)/b_k` for every unit `d`
+/// ([`QuotientPiece::floor_along`]), and over the hull of the ratios the
+/// greatest of those floors is the hull's own distance from zero, reached
+/// along the hull's nearest point ([`nearest_to_zero`]). The piece's mean
+/// direction ([`QuotientPiece::inf_norm`]) reads less wherever the ratios
+/// lie unevenly about that point: a normal that turns through most of a
+/// half turn over the piece reads none along its mean and its true least
+/// along the nearest point. Either direction is sound, and the greater
+/// floor is kept.
 pub(crate) fn certified_inf(q: &QuotientPiece<Interval, 3>) -> f64 {
-    q.inf_norm().ends().map_or(0.0, |s| s.lo().max(0.0))
+    let floor = |x: Interval| x.ends().map_or(0.0, |s| s.lo().max(0.0));
+    let nearest = nearest_to_zero(&q.ratio_vectors()).map_or(0.0, |d| {
+        let d = d.map(Interval::point);
+        let norm = (d[0].sqr() + d[1].sqr() + d[2].sqr()).sqrt();
+        floor(q.floor_along(d) / norm)
+    });
+    max_bound(floor(q.inf_norm()), nearest)
+}
+
+/// Near the point of the vectors' convex hull nearest zero, by the
+/// Frank–Wolfe step: from the shortest vector, toward the vector that lies
+/// farthest back along the point so far, as far as shortens it, until none
+/// lies back of it. A choice of direction and no bound: the reader's floor
+/// along it is certified whatever it is. `None` where a vector is refused
+/// or the hull is read to hold zero.
+fn nearest_to_zero(vectors: &[[Interval; 3]]) -> Option<[f64; 3]> {
+    /// Steps enough that the floor is within a few percent of the hull's
+    /// distance; a floor read after fewer is lower, and as sound.
+    const STEPS: usize = 32;
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let vectors: Vec<[f64; 3]> = vectors
+        .iter()
+        .map(|v| v.map(geom_core::interval::middle_of))
+        .collect();
+    let least = |along: &dyn Fn([f64; 3]) -> f64| {
+        vectors
+            .iter()
+            .copied()
+            .min_by(|a, b| along(*a).total_cmp(&along(*b)))
+    };
+    let mut x = least(&|v| dot(v, v))?;
+    for _ in 0..STEPS {
+        let back = least(&|v| dot(v, x))?;
+        let to: [f64; 3] = core::array::from_fn(|c| back[c] - x[c]);
+        let (gain, length) = (-dot(x, to), dot(to, to));
+        // Within a hundredth of the squared distance no vector lies back.
+        if !(gain > 0.01 * dot(x, x)) || !(length > 0.0) {
+            break;
+        }
+        let step = (gain / length).min(1.0);
+        x = core::array::from_fn(|c| x[c] + step * to[c]);
+    }
+    (dot(x, x) > 0.0).then_some(x)
 }
 
 /// The integral arm's [`PatchCell::m_inf`] on the span cell

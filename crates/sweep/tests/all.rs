@@ -232,6 +232,8 @@ mod a_profile_swept_along_a_chain_is_one_body;
 mod a_profile_touching_its_axis_twice_revolves;
 #[path = "a_pyramid_apex_touching_a_spline_wall.rs"]
 mod a_pyramid_apex_touching_a_spline_wall;
+#[path = "a_quarter_turned_loft_builds.rs"]
+mod a_quarter_turned_loft_builds;
 #[path = "a_questions_refinement_is_the_same_on_a_large_body.rs"]
 mod a_questions_refinement_is_the_same_on_a_large_body;
 #[path = "a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk.rs"]

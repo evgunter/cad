@@ -400,6 +400,59 @@ mod tests {
         assert!(arm > 0.01 && arm <= 0.5, "{arm}");
     }
 
+    /// The first wall of a square lofted through a trapezoid to the square
+    /// turned a quarter by its corners' order, ruled in `u` and quadratic
+    /// in `v`, its middle section interpolated at `v = m`.
+    fn quarter_turned(m: f64) -> geom::NurbsSurface<f64> {
+        let low = [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0]];
+        let middle = [[-1.375, -1.0, 1.0], [1.375, -1.0, 1.0]];
+        let top = [[1.0, -1.0, 2.0], [1.0, 1.0, 2.0]];
+        let mut net = Vec::new();
+        for c in 0..2 {
+            let through = |k: usize| {
+                (middle[c][k] - (1.0 - m).powi(2) * low[c][k] - m * m * top[c][k])
+                    / (2.0 * m * (1.0 - m))
+            };
+            net.extend([low[c], [0, 1, 2].map(through), top[c]]);
+        }
+        wall::<f64>(3, &net, |x| x)
+    }
+
+    /// **A wall that bends hard at its rim reads an arm there.** The top
+    /// rim's arm on [`quarter_turned`] is no longer than the wall's least
+    /// radius of curvature along the rim, and no shorter than a tenth of
+    /// it. At `m = 0.3078`, near the skin's chord-length station, the rows'
+    /// `v` partials reverse across the wall and nearly lie in its rim, so
+    /// it bends to a radius near a millimetre there, its normal nowhere
+    /// zero. At `m = 0.7` it bends so at its other rim, and the top's arm
+    /// is not that rim's. Red where a normal's floor is read along its mean
+    /// direction alone, which reads none over a piece it turns across, and
+    /// where a cell whose own bound says it turns past a radian is not cut.
+    #[test]
+    fn a_wall_that_bends_hard_at_its_rim_reads_an_arm_there() {
+        for m in [0.3078, 0.7] {
+            let chart = quarter_turned(m);
+            let arm = over(
+                crate::NurbsLane::certified(),
+                &chart,
+                [1.0, -1.0, 2.0],
+                [1.0, 1.0, 2.0],
+            )
+            .expect("the wall's normal vanishes nowhere")
+            .length();
+            let least = (0..=1000)
+                .map(|k| {
+                    let jet = chart.ders(f64::from(k) / 1000.0, 1.0);
+                    1.0 / crate::shape_operator::max_principal_curvature(&jet)
+                })
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                arm <= least && arm >= 0.1 * least,
+                "m = {m}: {arm} against the wall's least radius {least}"
+            );
+        }
+    }
+
     /// **At an enclosure the arm bounds every member's from below.** A bent
     /// sheet a tenth of a metre wide climbs away from an edge half a metre
     /// under its low corner, its control points boxes of half-width `h`:
