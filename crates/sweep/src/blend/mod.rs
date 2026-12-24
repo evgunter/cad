@@ -1823,10 +1823,29 @@ pub enum BlendError {
         /// clearance from a region enclosing it, as `bounded` says.
         margin: ClassifiedMargin,
         /// Whether `margin` is a BOUND: the face could be certified
-        /// neither clear, nor crossing, nor wholly inside, which says
-        /// only that. A measurement (`false`) is a crossing: one point
+        /// neither clear, nor crossing, nor wholly inside, and no more
+        /// work would certify it ([`BlendError::ReachSpent`] where it
+        /// may). A measurement (`false`) is a crossing: one point
         /// of the face's boundary inside the material, another outside.
         bounded: bool,
+    },
+    /// **Predicate 2's reach, out of work**: a face that is not a support
+    /// of the chain was certified neither clear of the band's material,
+    /// nor wholly inside it, nor crossing it, when a cap of the kernel's
+    /// ran out on a reading that may still have certified it. Where every
+    /// reading ended at its floor instead, so that no more work would
+    /// certify the face, it is [`BlendError::FaceClearance`], `bounded`.
+    ReachSpent {
+        /// The face, or the band's chain, as
+        /// [`BlendError::FaceClearance`]'s `at`.
+        at: EntityId,
+        /// The convexity of the chain whose band is read.
+        chain: Convexity,
+        /// The lower bound on the face's clearance that had been reached,
+        /// in meters. Where the work stopped, and no margin of the face's.
+        reached: MarginDiag,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
     },
     /// **A knife edge the fillet does not build**: the edge's wedge read
     /// whole is one end of the wedge range
@@ -2407,6 +2426,7 @@ impl BlendError {
                 cited
             }
             Self::FaceClearance { at, .. }
+            | Self::ReachSpent { at, .. }
             | Self::ComputedSize { at, .. }
             | Self::UnsupportedGeometry { at, .. }
             | Self::BodyNotIntact { at, .. }
@@ -2537,6 +2557,15 @@ impl ClearanceFit {
     #[must_use]
     pub fn landed_on(&self) -> Option<usize> {
         self.search.as_ref()?.landed()
+    }
+}
+
+/// What a band's reach met, in words: a face, or another chain's band,
+/// which has no face yet and is named by the chain's first edge.
+fn reached_words(at: EntityId) -> &'static str {
+    match at {
+        EntityId::Edge(_) => "the band of another chain of the request",
+        _ => "a face the blend does not round",
     }
 }
 
@@ -2900,16 +2929,26 @@ impl BlendError {
                 } else {
                     "lies in"
                 };
-                let whom = match at {
-                    EntityId::Edge(_) => "the band of another chain of the request",
-                    _ => "a face the blend does not round",
-                };
+                let whom = reached_words(*at);
                 write!(
                     f,
                     "{whom} {how} the material its band {what} ({margin}){}",
                     ended(
                         door.map(|door| BlendDecision::FaceClearance.recourse(margin.arm(), door))
                     )
+                )
+            }
+            Self::ReachSpent { at, chain, out, .. } => {
+                let what = match chain {
+                    Convexity::Convex => "removes",
+                    Convexity::Concave => "adds",
+                };
+                write!(
+                    f,
+                    "{} was not certified clear of the material its band {what}: {out} with \
+                     the reading unfinished{}",
+                    reached_words(*at),
+                    ended(door.map(|_| format!("Recourse: {FILLET3_CLEARANCE_RECOURSE}")))
                 )
             }
             Self::WedgeUnsettled {
@@ -3385,7 +3424,9 @@ mod recourse_tests {
                     .map(super::BlendLever::words)
                     .collect(),
             ),
-            BlendError::FaceClearance { .. } => Recourse::Each(clearance()),
+            BlendError::FaceClearance { .. } | BlendError::ReachSpent { .. } => {
+                Recourse::Each(clearance())
+            }
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..
@@ -3621,6 +3662,19 @@ mod recourse_tests {
                     Sign::Negative,
                 ),
                 bounded: true,
+            },
+            BlendError::ReachSpent {
+                at: EntityId::Face(FaceKey::default()),
+                chain: Convexity::Convex,
+                reached: MarginDiag::value(-1e-3),
+                out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                    &geom_core::work::Counted {
+                        name: "a_rows_cells",
+                        unit: "cells",
+                    },
+                    8,
+                ))
+                .ran_out(8),
             },
             BlendError::WedgeUnsettled {
                 edge: EdgeKey::default(),

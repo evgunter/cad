@@ -83,7 +83,10 @@
 //! the face's own surface distance or of one of the reach's bounds is
 //! positive. A cell neither clears is halved until it clears, its half
 //! diagonal falls within the band's `escalate`, or the face's
-//! [`CELL_BUDGET`] is spent. The face's margin is the least cell bound:
+//! [`CELL_BUDGET`] is spent. A walk that certifies nothing says which
+//! ([`Stop`]), and the refusal says it too: [`BlendError::FaceClearance`]
+//! at the floor, [`BlendError::ReachSpent`] where the work ran out. The
+//! face's margin is the least cell bound:
 //! a cell of the surface may lie outside the face's trim, so a clear
 //! face can be refused uncertified, never the reverse. The inside
 //! reading is the same walk from the other side ([`inside_bound`]), over
@@ -92,6 +95,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
+use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use std::collections::{BTreeMap, VecDeque};
 
 use geom::cover::{BoxAxes, Cover};
@@ -104,7 +108,7 @@ use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, Ver
 use super::arms::{EdgeBlend, chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
+    SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, measured, outward,
 };
 use super::build::corner_missed;
 use super::chain::{Chain, ContactLink, Link, LinkSite, Meet};
@@ -114,11 +118,98 @@ use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refus
 
 /// How many cells one face may be cut into against one reach before it
 /// is refused uncertified: the meter's cost ceiling per pair, which
-/// keeps the predicate near-linear in the body. Not a knob: a spent
-/// budget folds the reach's bound alone over cells that did not clear,
-/// which is below `escalate`, so no value of it can pass a face, only
-/// decide how far a clear one is chased before it is refused.
-const CELL_BUDGET: usize = 4096;
+/// keeps the predicate near-linear in the body. A spent budget folds the
+/// reach's bound alone over cells that did not clear, which is below
+/// `escalate`, so no value of it can pass a face, only decide how far a
+/// clear one is chased before it is refused ([`BlendError::ReachSpent`]).
+const CELL_BUDGET: Cap = Cap::new(
+    &Counted {
+        name: "blend_reach_cells",
+        unit: "cells of a face beside a band",
+    },
+    4096,
+);
+
+/// **How a walk that certified nothing ended**, the floor asked first.
+///
+/// A piece is at its floor when it is no longer than `escalate`, the
+/// shortest length the band tells from nothing, or when the `f64` grid
+/// cannot halve it. One such piece left uncertified settles the walk,
+/// whatever the others would read. A walk that runs out of work holding
+/// none looks for one below the pieces it has left ([`leads_to_floor`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stop {
+    /// More work would certify nothing.
+    Floor,
+    /// The allowed work ran out, and nothing above showed a floor.
+    Spent(RanOut),
+}
+
+impl Stop {
+    /// Where a walk out of `work` stands: at its floor where `floor`.
+    fn out_of(work: &Counter, floor: bool) -> Self {
+        if floor {
+            Self::Floor
+        } else {
+            Self::Spent(work.ran_out())
+        }
+    }
+
+    /// The cap, where that is what stopped it.
+    fn ran_out(self) -> Option<RanOut> {
+        match self {
+            Self::Floor => None,
+            Self::Spent(out) => Some(out),
+        }
+    }
+}
+
+/// How many pieces [`leads_to_floor`] reads. It decides only which of two
+/// words a refused walk ends on: a floor not found in so many is told as
+/// the cap that ran out, which it did.
+const FLOOR_READS: usize = 1024;
+
+/// What a piece of a walk reads as, for [`leads_to_floor`].
+enum Piece<P> {
+    Certified,
+    AtFloor,
+    Halves([P; 2]),
+}
+
+/// **Whether a floor lies below a piece `left` by a walk that ran out of
+/// work**: depth first, the piece whose middle reads lowest (`middle`)
+/// before its neighbours, by the walk's own reading of a piece, unmarked,
+/// since the walk is refused either way.
+///
+/// The walks go breadth first, so a cap meets them with every piece
+/// large. What crosses or touches the band's material has a floor under
+/// it that this finds in a few reads a halving, and no cap would change
+/// that walk's end; what stands off it by more than its floor has none.
+fn leads_to_floor<P>(
+    mut left: Vec<P>,
+    middle: &dyn Fn(&P) -> f64,
+    read: &dyn Fn(&P) -> Piece<P>,
+) -> bool {
+    // A poisoned reading is the lowest.
+    let key = |piece: &P| match middle(piece) {
+        x if x.is_nan() => f64::NEG_INFINITY,
+        x => x,
+    };
+    left.sort_by(|p, q| key(q).total_cmp(&key(p)));
+    for _ in 0..FLOOR_READS {
+        let Some(piece) = left.pop() else {
+            return false;
+        };
+        match read(&piece) {
+            Piece::Certified => {}
+            Piece::AtFloor => return true,
+            Piece::Halves([p, q]) => {
+                left.extend(if key(&p) < key(&q) { [q, p] } else { [p, q] });
+            }
+        }
+    }
+    false
+}
 
 /// How many places along an edge, ends included, a three-way reading
 /// reads for a witness: a point of a face's boundary inside the band's
@@ -153,7 +244,15 @@ pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 // back to a bound. A point it does not certify leaves the request refused as a bound, never built
 // and never read inside, and the margins it does report are classified at the funnel
 pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, certified_lo(x) >= band.escalate())
+    geom_core::k_stats::mark_outcome(site, certain(x, band))
+}
+
+/// [`sure`]'s reading, unmarked, for [`leads_to_floor`] alone: nothing
+/// that is decided next follows from it.
+// sole-bounds: selection — `sure`'s own threshold, read where a refused walk says which of its two
+// stops it met; it certifies nothing and moves no bound
+fn certain<T: Bounds>(x: T, band: Band) -> bool {
+    certified_lo(x) >= band.escalate()
 }
 
 /// **Whether a reading is certainly below `-escalate`**: [`sure`]'s other
@@ -174,7 +273,13 @@ fn sure_below<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
 /// at most the band's threshold. It stops a subdivision, so which
 /// readings follow, and is marked as [`sure`] is.
 fn fine(site: TestSite, width: f64, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, width <= band.escalate())
+    geom_core::k_stats::mark_outcome(site, at_floor(width, band))
+}
+
+/// [`fine`]'s reading, unmarked: for a walk that ends on it or on its cap
+/// either way, where it says only which.
+fn at_floor(width: f64, band: Band) -> bool {
+    width <= band.escalate()
 }
 
 /// Where [`sure`], [`sure_below`] and [`fine`] are asked in the reach,
@@ -2263,10 +2368,26 @@ fn farthest<T: Real>(o: Point3<T>, pts: &[Point3<T>]) -> T {
     pts.iter().fold(T::zero(), |m, x| m.max((*x - o).norm()))
 }
 
-/// A cell's verdict, and the face's least bound so far.
+/// The face's least bound so far, and how the walk stopped where a cell
+/// was left uncleared.
 struct Least<T: Real> {
     least: Option<T>,
-    spent: usize,
+    work: Counter,
+    /// A cell too fine to halve was left uncleared.
+    floor: bool,
+    /// A cell was left uncleared with the budget spent.
+    spent: bool,
+}
+
+/// What a walk does with a cell it has read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    /// Nothing: the cell is clear, or at its floor.
+    Done,
+    /// Halve it.
+    Halve,
+    /// Keep it, uncleared and with no work left to halve it.
+    Leave,
 }
 
 // sole-bounds: selection — the blend reach meter's cell driver. The read decides whether a cell is
@@ -2276,10 +2397,12 @@ struct Least<T: Real> {
 // clearance over the face points the cell can hold, so the selection moves tightness and cost,
 // never what the least bound encloses, and the funnel decides that least bound
 impl<T: Bounds> Least<T> {
-    fn new() -> Self {
+    fn new(cells: Allowed) -> Self {
         Self {
             least: None,
-            spent: 0,
+            work: Counter::new(cells),
+            floor: false,
+            spent: false,
         }
     }
 
@@ -2288,28 +2411,91 @@ impl<T: Bounds> Least<T> {
     }
 
     /// Read one cell: `inner` is the reach's bound over it, `off` the
-    /// face surface's; `small` says it cannot usefully be halved. True
-    /// when the cell is to be halved.
-    fn read(&mut self, inner: T, off: Option<T>, small: bool, band: Band) -> bool {
+    /// face surface's; `small` says it cannot usefully be halved.
+    fn read(&mut self, inner: T, off: Option<T>, small: bool, band: Band) -> Next {
         let m = off.map_or(inner, |off| inner.max(off));
         if sure(CELL_CLEAR, m, band) {
             self.fold(m);
-            return false;
+            return Next::Done;
         }
         // A cell neither bound clears may hold a point of the face, so
         // what it gives the face is the reach's bound alone.
-        self.spent += 1;
-        if small || self.spent >= CELL_BUDGET {
-            self.fold(inner);
-            return false;
+        if self.work.admits(1) {
+            self.work.spend(1);
         }
-        true
+        if !small && self.work.admits(1) {
+            return Next::Halve;
+        }
+        self.fold(inner);
+        if small {
+            self.floor = true;
+            Next::Done
+        } else {
+            self.spent = true;
+            Next::Leave
+        }
     }
 
-    fn done(self, band: Band) -> T {
-        self.least
-            .unwrap_or_else(|| band.escalate_width().at::<T>())
+    /// The least bound, left open by the cap where cells were left by it
+    /// and neither the walk nor `below` them, asked last, met a floor.
+    fn done(self, below: impl FnOnce() -> bool, band: Band) -> Cleared<T> {
+        let open = (self.spent && !self.floor)
+            .then(|| Stop::out_of(&self.work, below()).ran_out())
+            .flatten();
+        Cleared {
+            bound: self
+                .least
+                .unwrap_or_else(|| band.escalate_width().at::<T>()),
+            open,
+        }
     }
+}
+
+/// **A clearance as a walk leaves it**: a lower bound, and the cap that
+/// ran out where more cells may still have raised it.
+#[derive(Clone, Copy, Debug)]
+struct Cleared<T> {
+    bound: T,
+    open: Option<RanOut>,
+}
+
+/// What a piece of width `width` reads as to a refused walk: certified
+/// where `clear`, and at its floor where it is no longer than `escalate`,
+/// its reading is poisoned or the grid does not halve it (`halves`).
+// sole-bounds: selection — as `box_leads_to_floor`'s: which of two words a refused walk ends on
+fn piece_of<T: Bounds, P>(clear: T, width: f64, halves: Option<[P; 2]>, band: Band) -> Piece<P> {
+    if certain(clear, band) {
+        return Piece::Certified;
+    }
+    match halves {
+        Some(halves) if !at_floor(width, band) && !certified_lo(clear).is_nan() => {
+            Piece::Halves(halves)
+        }
+        _ => Piece::AtFloor,
+    }
+}
+
+/// [`leads_to_floor`] over boxes, `clear` what certifies one.
+// sole-bounds: selection — the order in which a refused walk's cells are read for a floor, and which
+// of two words it ends on; nothing is certified by it and no bound moves
+fn box_leads_to_floor<T: Bounds>(
+    left: Vec<([f64; 3], [f64; 3])>,
+    clear: &dyn Fn(&Cell<T>) -> T,
+    band: Band,
+) -> bool {
+    let middle = |&(lo, hi): &([f64; 3], [f64; 3])| {
+        let mid = core::array::from_fn(|k| geom::mid_param(lo[k], hi[k]));
+        certified_lo(clear(&Cell::new(mid, mid)))
+    };
+    leads_to_floor(left, &middle, &|&(lo, hi)| {
+        let cell = Cell::new(lo, hi);
+        piece_of(
+            clear(&cell),
+            certified_hi(cell.lever),
+            smaller(lo, hi),
+            band,
+        )
+    })
 }
 
 /// **The least cell bound of one face against one reach in space**
@@ -2322,29 +2508,42 @@ fn face_bound<T: Decide + Bounds>(
     (lo, hi): ([f64; 3], [f64; 3]),
     extra: &dyn Fn(&Cell<T>) -> Option<T>,
     band: Band,
-) -> T {
+) -> Cleared<T> {
+    let reach_low = |cell: &Cell<T>| {
+        reach
+            .bounds
+            .iter()
+            .map(|(_, b)| b.low(cell))
+            .reduce(|m, g| m.max(g))
+            .unwrap_or_else(T::zero)
+    };
+    let off_low = |cell: &Cell<T>| match (off_surface(surface, cell), extra(cell)) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    };
     // Breadth first, so that when the budget runs out every cell left is
     // as small as the ones already read.
     let mut queue = VecDeque::from([(lo, hi)]);
-    let mut least = Least::new();
+    let mut least = Least::new(Allowed::fixed(CELL_BUDGET));
+    let mut left = Vec::new();
     while let Some((lo, hi)) = queue.pop_front() {
         let cell = Cell::<T>::new(lo, hi);
-        let inner = reach
-            .bounds
-            .iter()
-            .map(|(_, b)| b.low(&cell))
-            .reduce(|m, g| m.max(g))
-            .unwrap_or_else(T::zero);
+        let inner = reach_low(&cell);
         let small = fine(FACE_CELL_FINE, certified_hi(cell.lever), band);
-        let off = match (off_surface(surface, &cell), extra(&cell)) {
-            (Some(a), Some(b)) => Some(a.max(b)),
-            (a, b) => a.or(b),
-        };
-        if least.read(inner, off, small, band) {
-            queue.extend(halves(lo, hi));
+        match least.read(inner, off_low(&cell), small, band) {
+            Next::Done => {}
+            Next::Halve => queue.extend(halves(lo, hi)),
+            Next::Leave => left.push((lo, hi)),
         }
     }
-    least.done(band)
+    let below = || {
+        let clear = |cell: &Cell<T>| {
+            let inner = reach_low(cell);
+            off_low(cell).map_or(inner, |off| inner.max(off))
+        };
+        box_leads_to_floor(left, &clear, band)
+    };
+    least.done(below, band)
 }
 
 /// A box's two halves across its longest side.
@@ -2359,13 +2558,23 @@ fn halves(lo: [f64; 3], hi: [f64; 3]) -> [([f64; 3], [f64; 3]); 2] {
     [(lo, h1), (l2, hi)]
 }
 
+/// [`halves`], where both are smaller: `None` where the `f64` grid has no
+/// number between the longest side's ends.
+fn smaller(lo: [f64; 3], hi: [f64; 3]) -> Option<[([f64; 3], [f64; 3]); 2]> {
+    Some(halves(lo, hi)).filter(|two| two.iter().all(|half| *half != (lo, hi)))
+}
+
 /// **How surely a whole face lies inside a band's own material**: the
 /// most of the core's strict upper bounds over the cells of the face's
-/// box that may hold a point of its surface, `Some` only when each of
+/// box that may hold a point of its surface, `Ok` only when each of
 /// those lies in the material by `escalate` — which puts every point of
-/// the face there, the box holding the face. `None` when a cell is
-/// neither off the surface nor inside before it can usefully be halved
-/// or the face's [`CELL_BUDGET`] is spent, or for a poison box.
+/// the face there, the box holding the face.
+///
+/// # Errors
+///
+/// [`Stop::Floor`] when a cell too fine to halve usefully is neither off
+/// the surface nor inside, and for a poison box; [`Stop::Spent`] when the
+/// face's `cells` run out first and no such cell is found.
 // sole-bounds: selection — the reach's inside reading of a face, a cell walk through `sure`. Each
 // read selects whether a cell is off the surface, inside the core or halved, and any cell not
 // certified ends the walk uncertified, so the face reads as a bound. Only a walk whose every cell
@@ -2374,14 +2583,15 @@ fn inside_bound<T: Bounds>(
     core: &[Bound<T>],
     surface: &Surface<T>,
     (lo, hi): ([f64; 3], [f64; 3]),
+    cells: Allowed,
     band: Band,
-) -> Option<T> {
+) -> Result<T, Stop> {
     if lo.iter().chain(&hi).any(|x| x.is_nan()) {
-        return None;
+        return Err(Stop::Floor);
     }
     let mut queue = VecDeque::from([(lo, hi)]);
     let mut most: Option<T> = None;
-    let mut spent = 0;
+    let mut work = Counter::new(cells);
     while let Some((lo, hi)) = queue.pop_front() {
         let cell = Cell::<T>::new(lo, hi);
         if off_surface(surface, &cell).is_some_and(|off| sure(CELL_OFF_SURFACE, off, band)) {
@@ -2390,18 +2600,32 @@ fn inside_bound<T: Bounds>(
         let inner = core
             .iter()
             .map(|b| b.high_strict(&cell))
-            .reduce(|m, g| m.max(g))?;
+            .reduce(|m, g| m.max(g))
+            .ok_or(Stop::Floor)?;
         if sure(CELL_INSIDE, T::zero() - inner, band) {
             most = Some(most.map_or(inner, |m| m.max(inner)));
             continue;
         }
-        spent += 1;
-        if spent >= CELL_BUDGET || fine(INSIDE_CELL_FINE, certified_hi(cell.lever), band) {
-            return None;
+        work.spend(1);
+        if !work.admits(1) {
+            let clear = |cell: &Cell<T>| {
+                let deep = core
+                    .iter()
+                    .map(|b| b.high_strict(cell))
+                    .reduce(|m, g| m.max(g))
+                    .map_or_else(T::zero, |inner| T::zero() - inner);
+                off_surface(surface, cell).map_or(deep, |off| deep.max(off))
+            };
+            let left = core::iter::once((lo, hi)).chain(queue).collect();
+            let floor = box_leads_to_floor(left, &clear, band);
+            return Err(Stop::out_of(&work, floor));
+        }
+        if fine(INSIDE_CELL_FINE, certified_hi(cell.lever), band) {
+            return Err(Stop::Floor);
         }
         queue.extend(halves(lo, hi));
     }
-    most
+    most.ok_or(Stop::Floor)
 }
 
 /// **The face's image in the sheet about `meridian`, its direction
@@ -2435,6 +2659,20 @@ fn misses<T: Decide + Bounds>([r0, r1, z0, z1]: Rect<T>, band: Band) -> bool {
     sure(RECT_MISSES_R, r0 - r1, band) || sure(RECT_MISSES_Z, z0 - z1, band)
 }
 
+/// A sheet rectangle's two halves across its longer side.
+// sole-bounds: selection — which side of a rectangle is cut: cost alone, since the halves cover it
+// either way
+fn rect_halves<T: Bounds>([r0, r1, z0, z1]: Rect<T>) -> [Rect<T>; 2] {
+    let two = T::from_f64(2.0);
+    if certified_hi(r1 - r0) >= certified_hi(z1 - z0) {
+        let m = (r0 + r1) / two;
+        [[r0, m, z0, z1], [m, r1, z0, z1]]
+    } else {
+        let m = (z0 + z1) / two;
+        [[r0, r1, z0, m], [r0, r1, m, z1]]
+    }
+}
+
 /// **The least cell bound of one face against a circular reach, in the
 /// reach's meridian sheet** (module docs): the face's surface read about
 /// the reach's axis with its slack, over the sheet rectangle of the
@@ -2451,7 +2689,7 @@ fn face_bound_in_sheet<T: geom_brep::ScalarLanes + Bounds>(
     (lo, hi): ([f64; 3], [f64; 3]),
     extra: &dyn Fn(Rect<T>) -> Option<T>,
     band: Band,
-) -> Option<T> {
+) -> Option<Cleared<T>> {
     let axis = reach.sheet?;
     let (f, slack) = sheet_fn(surface, axis, (reach.lo, reach.hi))?;
     let mut rect = sheet_box(axis, &Cell::<T>::new(lo, hi));
@@ -2466,36 +2704,55 @@ fn face_bound_in_sheet<T: geom_brep::ScalarLanes + Bounds>(
     }
     if misses(rect, band) {
         // The face's image misses the reach's box: nothing to meter.
-        return Some(band.escalate_width().at::<T>());
+        return Some(Cleared {
+            bound: band.escalate_width().at::<T>(),
+            open: None,
+        });
     }
-    let mut queue = VecDeque::from([rect]);
-    let mut least = Least::new();
-    while let Some(rect) = queue.pop_front() {
-        let [r0, r1, z0, z1] = rect;
+    // `None` where a bound of the reach is no sheet bound.
+    let reach_low = |rect: Rect<T>| {
         let mut inner: Option<T> = None;
         for (_, b) in &reach.bounds {
             let g = b.low_in_sheet(rect)?;
             inner = Some(inner.map_or(g, |m| m.max(g)));
         }
+        Some(inner.unwrap_or_else(T::zero))
+    };
+    let off_low = |rect: Rect<T>| {
         let (flo, fhi) = f.range(rect);
         let off = flo.max(-fhi) - slack;
-        let off = extra(rect).map_or(off, |e| off.max(e));
-        let diag = ((r1 - r0).powi(2) + (z1 - z0).powi(2)).sqrt();
-        let small = fine(RECT_FINE, certified_hi(diag), band);
-        if least.read(inner.unwrap_or_else(T::zero), Some(off), small, band) {
-            let two = T::from_f64(2.0);
-            if certified_hi(r1 - r0) >= certified_hi(z1 - z0) {
-                let m = (r0 + r1) / two;
-                queue.push_back([r0, m, z0, z1]);
-                queue.push_back([m, r1, z0, z1]);
-            } else {
-                let m = (z0 + z1) / two;
-                queue.push_back([r0, r1, z0, m]);
-                queue.push_back([r0, r1, m, z1]);
-            }
+        extra(rect).map_or(off, |e| off.max(e))
+    };
+    let diagonal =
+        |[r0, r1, z0, z1]: Rect<T>| certified_hi(((r1 - r0).powi(2) + (z1 - z0).powi(2)).sqrt());
+    let mut queue = VecDeque::from([rect]);
+    let mut least = Least::new(Allowed::fixed(CELL_BUDGET));
+    let mut left = Vec::new();
+    while let Some(rect) = queue.pop_front() {
+        let inner = reach_low(rect)?;
+        let off = off_low(rect);
+        let small = fine(RECT_FINE, diagonal(rect), band);
+        match least.read(inner, Some(off), small, band) {
+            Next::Done => {}
+            Next::Halve => queue.extend(rect_halves(rect)),
+            Next::Leave => left.push(rect),
         }
     }
-    Some(least.done(band))
+    let below = || {
+        let clear = |rect| reach_low(rect).map_or_else(|| off_low(rect), |g| g.max(off_low(rect)));
+        let middle = |&[r0, r1, z0, z1]: &Rect<T>| {
+            let two = T::from_f64(2.0);
+            let (r, z) = ((r0 + r1) / two, (z0 + z1) / two);
+            certified_lo(clear([r, r, z, z]))
+        };
+        leads_to_floor(left, &middle, &|&rect| {
+            let halves = rect_halves(rect);
+            let narrower = halves.iter().all(|half| diagonal(*half) < diagonal(rect));
+            let halves = narrower.then_some(halves);
+            piece_of(clear(rect), diagonal(rect), halves, band)
+        })
+    };
+    Some(least.done(below, band))
 }
 
 /// **A face's boundary read against a reach's core**, at
@@ -2566,12 +2823,27 @@ struct Prism<'a, T: Real> {
 }
 
 /// The depth of a curve over a parameter range inside a core.
-type CurveDepth<'a, T> = dyn Fn(&Curve3<T>, (T, T)) -> Option<T> + 'a;
+type CurveDepth<'a, T> = dyn Fn(&Curve3<T>, (T, T)) -> Result<Depth<T>, Stop> + 'a;
 
-/// How many pieces one edge may be cut into against a core before it is
-/// read uncertified ([`curve_in_core`]): a cost ceiling, as
-/// [`CELL_BUDGET`] is, which decides only how far an edge is chased.
-const EDGE_PIECES: usize = 1024;
+/// **A certified depth**: a lower bound, and the cap that ran out where
+/// more work may still have deepened it.
+#[derive(Clone, Copy, Debug)]
+struct Depth<T> {
+    deep: T,
+    open: Option<RanOut>,
+}
+
+/// How many pieces one edge may be cut into against a core
+/// ([`curve_in_core`]), to certify it and then to tighten its depth: a
+/// cost ceiling, as [`CELL_BUDGET`] is, which decides only how far an
+/// edge is chased.
+const EDGE_PIECES: Cap = Cap::new(
+    &Counted {
+        name: "blend_reach_edge_pieces",
+        unit: "pieces of an edge beside a band",
+    },
+    1024,
+);
 
 /// Certify `k` at `deep`, keeping the deepest of its certifications.
 fn certify<K: Ord, T: Real>(all: &mut BTreeMap<K, T>, k: K, deep: T) {
@@ -2583,7 +2855,7 @@ fn certify<K: Ord, T: Real>(all: &mut BTreeMap<K, T>, k: K, deep: T) {
 /// **How deep inside a straight band's exact core every point of the
 /// curve `eval` over `[t0, t1]` lies**: positive when certified, and
 /// then a lower bound on each point's distance from the core's
-/// complement; `None` for a curve not certified.
+/// complement.
 ///
 /// The curve is cut into pieces by parameter; a piece of parameter width
 /// `w` lies within `σ·w/2` of the point at its middle parameter, `σ` the
@@ -2591,11 +2863,19 @@ fn certify<K: Ord, T: Real>(all: &mut BTreeMap<K, T>, k: K, deep: T) {
 /// by that much,
 /// over which [`Bound::high_strict`] bounds each core bound from above.
 /// A piece that does not certify is halved until it does, its radius
-/// falls within the band's `escalate`, or [`EDGE_PIECES`] are spent.
+/// falls within the band's `escalate`, or its `allowed` pieces
+/// ([`EDGE_PIECES`]) are spent.
 /// What pieces remain then tighten the reading, the least of the
 /// pieces' depths: the shallowest piece is halved while its radius
 /// exceeds an eighth of its depth, each half reading the lesser of its
 /// own bound and its parent's, both of which hold over it.
+///
+/// # Errors
+///
+/// [`Stop::Floor`] for a piece at that radius, and for an empty core;
+/// [`Stop::Spent`] where the pieces run out first and no such piece is
+/// found. Out of pieces while tightening, the depth
+/// stands and says so ([`Depth::open`]).
 // sole-bounds: selection — the reach's inside reading of an edge, a walk over parameter pieces
 // through `sure`, as `inside_bound` walks a face's cells. Each read selects whether a piece is
 // inside the core or halved, and any piece not certified ends the walk uncertified, so the face the
@@ -2609,10 +2889,11 @@ fn curve_in_core<T: Bounds>(
     eval: &dyn Fn(T) -> Point3<T>,
     (t0, t1): (T, T),
     core: &[Bound<T>],
+    allowed: Allowed,
     band: Band,
-) -> Option<T> {
+) -> Result<Depth<T>, Stop> {
     if core.is_empty() {
-        return None;
+        return Err(Stop::Floor);
     }
     let half = T::from_f64(0.5);
     // A piece's greatest core bound over its box, and the box's radius.
@@ -2626,60 +2907,87 @@ fn curve_in_core<T: Bounds>(
         let inner = core
             .iter()
             .map(|g| g.high_strict(&cell))
-            .reduce(|m, g| m.max(g))?;
-        Some((inner, r))
+            .reduce(|m, g| m.max(g))
+            .ok_or(Stop::Floor)?;
+        Ok((inner, r))
     };
     let mut queue = VecDeque::from([(t0, t1)]);
     let mut pieces: Vec<(T, T, T, f64)> = Vec::new();
-    let mut spent = 0;
+    let mut work = Counter::new(allowed);
     while let Some((a, b)) = queue.pop_front() {
         let (inner, r) = read(a, b)?;
         if sure(EDGE_INSIDE, T::zero() - inner, band) {
             pieces.push((a, b, inner, r));
             continue;
         }
-        spent += 1;
-        if spent >= EDGE_PIECES || fine(EDGE_FINE, r, band) {
-            return None;
+        work.spend(1);
+        if !work.admits(1) {
+            let left = core::iter::once((a, b)).chain(queue).collect();
+            // A bound over a piece is its middle's to within the radius.
+            let middle =
+                |&(a, b): &_| read(a, b).map_or(f64::NAN, |(inner, r)| r - certified_hi(inner));
+            let floor = leads_to_floor(left, &middle, &|&(a, b)| {
+                let Ok((inner, r)) = read(a, b) else {
+                    return Piece::AtFloor;
+                };
+                let mid = (a + b) * half;
+                let width = |a: T, b: T| certified_hi((b - a).abs());
+                let narrower = width(a, mid).max(width(mid, b)) < width(a, b);
+                let halves = narrower.then_some([(a, mid), (mid, b)]);
+                piece_of(T::zero() - inner, r, halves, band)
+            });
+            return Err(Stop::out_of(&work, floor));
+        }
+        if fine(EDGE_FINE, r, band) {
+            return Err(Stop::Floor);
         }
         let mid = (a + b) * half;
         queue.extend([(a, mid), (mid, b)]);
     }
-    while spent < EDGE_PIECES {
+    let open = loop {
         let Some((i, &(a, b, inner, r))) = pieces
             .iter()
             .enumerate()
             .max_by(|x, y| certified_hi(x.1.2).total_cmp(&certified_hi(y.1.2)))
         else {
-            break;
+            break None;
         };
         // A piece settles once it is fine or its reading is well clear
         // of its size: either stops the refinement, so which readings
-        // follow, and both are marked.
-        if fine(EDGE_SETTLED_FINE, r, band)
-            || geom_core::k_stats::mark_outcome(SETTLED, 8.0 * r <= -certified_hi(inner))
-        {
-            break;
+        // follow, and both are marked. Out of pieces nothing follows,
+        // and the same two say only whether that is why.
+        let well_clear = 8.0 * r <= -certified_hi(inner);
+        if !work.admits(1) {
+            break Stop::out_of(&work, at_floor(r, band) || well_clear).ran_out();
         }
-        spent += 1;
+        if fine(EDGE_SETTLED_FINE, r, band) || geom_core::k_stats::mark_outcome(SETTLED, well_clear)
+        {
+            break None;
+        }
+        work.spend(1);
         pieces.swap_remove(i);
         let mid = (a + b) * half;
         for (p, q) in [(a, mid), (mid, b)] {
             let (own, r) = read(p, q)?;
             pieces.push((p, q, own.min(inner), r));
         }
-    }
+    };
     pieces
         .iter()
         .map(|p| p.2)
         .reduce(|m, g| m.max(g))
-        .map(|m| T::zero() - m)
+        .map(|m| Depth {
+            deep: T::zero() - m,
+            open,
+        })
+        .ok_or(Stop::Floor)
 }
 
 /// **How surely a face lies wholly inside the prism a straight band
 /// removes or fills**: positive when it certainly does, and then a
-/// lower bound on how far inside; `None` when the face is not of the
-/// shape the reading takes.
+/// lower bound on how far inside. A [`Stop`] when no depth is read: the
+/// floor for a face not of the shape the reading takes, and the cap for
+/// an edge whose reading ran out of pieces.
 ///
 /// The band's material `M` is the prism over its cross-section `S⊥`
 /// along the spine `τ`, between the two cap planes. A point is
@@ -2721,7 +3029,7 @@ fn prism_inside<T: Decide>(
     (flo, fhi): ([f64; 3], [f64; 3]),
     prism: &Prism<'_, T>,
     by_boundary: bool,
-) -> Result<Option<T>, BlendError> {
+) -> Result<Result<Depth<T>, Stop>, BlendError> {
     let Prism {
         tau,
         rings,
@@ -2730,7 +3038,7 @@ fn prism_inside<T: Decide>(
         ..
     } = *prism;
     if rings.is_empty() || flo.iter().chain(&fhi).any(|x| !x.is_finite()) {
-        return Ok(None);
+        return Ok(Err(Stop::Floor));
     }
     let nu = strip.and_then(|(_, nu)| nu);
     // How far a line or ruling strays per unit of its length, from its
@@ -2756,19 +3064,26 @@ fn prism_inside<T: Decide>(
                 charge(n.dot(tau).abs(), &|nu| n.dot(nu).abs())
             })
         }
-        _ => return Ok(None),
+        _ => return Ok(Err(Stop::Floor)),
     };
     let mut edges = BTreeMap::new();
     let mut vertices = BTreeMap::new();
     let mut least: Option<T> = None;
+    // The cap of an edge whose depth is bounded short of what more
+    // pieces may have read.
+    let open = core::cell::Cell::new(None);
+    let told = |depth: Depth<T>| {
+        open.set(open.get().or(depth.open));
+        depth.deep
+    };
     for r in rings {
         let Some(walk) = loop_walk(body, r.ring) else {
-            return Ok(None);
+            return Ok(Err(Stop::Floor));
         };
         match (r.on, strip) {
             (RingOn::Cap { .. }, None) => {
                 let Surface::Plane { frame, .. } = surface_of(body, r.face)? else {
-                    return Ok(None);
+                    return Ok(Err(Stop::Floor));
                 };
                 let normal = frame.axis();
                 let deep = (T::zero() - r.depth) * normal.normalize().dot(tau).abs();
@@ -2784,19 +3099,19 @@ fn prism_inside<T: Decide>(
                         .half_edge_end(he)
                         .ok_or_else(|| unresolved(EntityId::HalfEdge(he), "a ring edge's end"))?;
                     let carrier = carrier_of(body, edge)?;
-                    let Some(deep) = edge_in_core(body, &carrier, [u, w], beside, &mut vertices)?
-                    else {
-                        return Ok(None);
+                    let deep = match edge_in_core(body, &carrier, [u, w], beside, &mut vertices)? {
+                        Ok(depth) => told(depth),
+                        Err(stop) => return Ok(Err(stop)),
                     };
                     least = Some(least.map_or(deep, |l| l.min(deep)));
                     certify(&mut edges, edge, deep);
                 }
             }
-            _ => return Ok(None),
+            _ => return Ok(Err(Stop::Floor)),
         }
     }
     let Some(mut least) = least else {
-        return Ok(None);
+        return Ok(Err(Stop::Floor));
     };
     let f = body
         .face(face)
@@ -2805,7 +3120,7 @@ fn prism_inside<T: Decide>(
     let mut lines = Vec::new();
     for (lp, _, _) in f.loops() {
         let Some(walk) = loop_walk(body, lp) else {
-            return Ok(None);
+            return Ok(Err(Stop::Floor));
         };
         for (he, u, edge) in walk {
             if let Some(&deep) = edges.get(&edge) {
@@ -2820,9 +3135,9 @@ fn prism_inside<T: Decide>(
                 lines.push((carrier, u, w, dir));
                 continue;
             }
-            let Some(deep) = edge_in_core(body, &carrier, [u, w], prism.in_core, &mut vertices)?
-            else {
-                return Ok(None);
+            let deep = match edge_in_core(body, &carrier, [u, w], prism.in_core, &mut vertices)? {
+                Ok(depth) => told(depth),
+                Err(stop) => return Ok(Err(stop)),
             };
             least = least.min(deep);
         }
@@ -2834,29 +3149,32 @@ fn prism_inside<T: Decide>(
     let mut pending = Vec::new();
     for (carrier, u, w, dir) in lines {
         if certified(&vertices, u, w).is_some() {
-            pending.push((u, w, dir));
-        } else if let Some(deep) =
-            edge_in_core(body, &carrier, [u, w], prism.in_core, &mut vertices)?
-        {
-            least = least.min(deep);
-        } else {
-            pending.push((u, w, dir));
+            pending.push((u, w, dir, Stop::Floor));
+            continue;
+        }
+        match edge_in_core(body, &carrier, [u, w], prism.in_core, &mut vertices)? {
+            Ok(depth) => least = least.min(told(depth)),
+            Err(stop) => pending.push((u, w, dir, stop)),
         }
     }
     let mut slack = T::zero();
-    for (u, w, dir) in pending {
+    for (u, w, dir, stop) in pending {
         let Some((du, dw)) = certified(&vertices, u, w) else {
-            return Ok(None);
+            return Ok(Err(stop));
         };
         least = least.min(du).min(dw);
         let run = (point_of(body, w)? - point_of(body, u)?).norm();
         slack = slack.max(run * stray(dir.get()));
     }
+    let read = |deep: T| Depth {
+        deep,
+        open: open.get(),
+    };
     if convex {
-        return Ok(Some(least));
+        return Ok(Ok(read(least)));
     }
     let Some(tilt) = ruled else {
-        return Ok(Some(least - slack));
+        return Ok(Ok(read(least - slack)));
     };
     let corner = |v: [f64; 3]| {
         // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — prism_inside:
@@ -2865,30 +3183,32 @@ fn prism_inside<T: Decide>(
         Point3::new(x, y, z)
     };
     let diagonal = (corner(fhi) - corner(flo)).norm();
-    Ok(Some(least - slack - diagonal * tilt))
+    Ok(Ok(read(least - slack - diagonal * tilt)))
 }
 
 /// **An edge read inside a straight band's exact core**, or the core
 /// less a support's side: its depth (`in_core`), its ends `u` and `w`
 /// certified at that depth less each one's distance from the carrier's
 /// nearer end — every point of the curve lies at that depth, and depth
-/// is 1-Lipschitz — and `None` when the curve is not certified.
+/// is 1-Lipschitz — and how the reading stopped when the curve is not
+/// certified.
 fn edge_in_core<T: Decide>(
     body: &Body<T>,
     (c, t0, t1): &(Curve3<T>, T, T),
     ends: [VertexKey; 2],
     in_core: &CurveDepth<'_, T>,
     vertices: &mut BTreeMap<VertexKey, T>,
-) -> Result<Option<T>, BlendError> {
-    let Some(deep) = in_core(c, (*t0, *t1)) else {
-        return Ok(None);
+) -> Result<Result<Depth<T>, Stop>, BlendError> {
+    let depth = match in_core(c, (*t0, *t1)) {
+        Ok(depth) => depth,
+        Err(stop) => return Ok(Err(stop)),
     };
     let (a, b) = (c.eval(*t0), c.eval(*t1));
     for v in ends {
         let p = point_of(body, v)?;
-        certify(vertices, v, deep - (p - a).norm().min((p - b).norm()));
+        certify(vertices, v, depth.deep - (p - a).norm().min((p - b).norm()));
     }
-    Ok(Some(deep))
+    Ok(Ok(depth))
 }
 
 /// **The request's three-way verdict**, over every face and end-face
@@ -2900,6 +3220,9 @@ fn edge_in_core<T: Decide>(
 /// and of several inside readings the shallowest, which bounds the depth
 /// of every one; a tie on the margin's upper end names the least entity
 /// ([`entity_order`]), so the refusal is the same in every read order.
+/// A bound at its floor outranks one whose work ran out
+/// ([`BlendError::ReachSpent`]), whatever their margins: no more work
+/// would build the request.
 ///
 /// A request asked only whether it builds ([`Ask::Whether`]) is not
 /// metered past its first bound: that settles it as every bound does.
@@ -2994,7 +3317,9 @@ fn entity_order(a: EntityId, b: EntityId) -> core::cmp::Ordering {
 /// The entity a reach or end-face refusal names.
 fn named(e: &BlendError) -> Option<EntityId> {
     match *e {
-        BlendError::FaceClearance { at, .. } | BlendError::WhollyInside { at, .. } => Some(at),
+        BlendError::FaceClearance { at, .. }
+        | BlendError::ReachSpent { at, .. }
+        | BlendError::WhollyInside { at, .. } => Some(at),
         BlendError::RingClearance { face, .. } => Some(EntityId::Face(face)),
         _ => None,
     }
@@ -3057,12 +3382,17 @@ impl<T: Bounds> Unclear<T> {
     /// A reading certified neither clear, nor inside, nor crossing, its
     /// margin `margin`.
     pub(crate) fn bound(&mut self, margin: T, refusal: BlendError) {
-        if displaces(
-            self.bound.as_ref(),
-            margin,
-            &refusal,
-            core::cmp::Ordering::Less,
-        ) {
+        let spent = |e: &BlendError| matches!(e, BlendError::ReachSpent { .. });
+        let takes = match self.bound.as_ref().map(|(_, held)| spent(held)) {
+            Some(held) if held != spent(&refusal) => held,
+            _ => displaces(
+                self.bound.as_ref(),
+                margin,
+                &refusal,
+                core::cmp::Ordering::Less,
+            ),
+        };
+        if takes {
             self.bound = Some((margin, refusal));
         }
     }
@@ -3164,7 +3494,8 @@ fn section_vertices<T: Real, B>(
 /// # Errors
 ///
 /// [`BlendError::FaceClearance`] for a face crossing a reach, or not
-/// certified clear of one; [`BlendError::WhollyInside`] when every face
+/// certified clear of one; [`BlendError::ReachSpent`] where the reading
+/// that may have certified it ran out of work; [`BlendError::WhollyInside`] when every face
 /// and cycle read not clear lies wholly inside ([`Unclear`]);
 /// [`BlendError::Escalated`] for an in-band margin;
 /// [`BlendError::BodyNotIntact`] for a body the meter cannot read.
@@ -3364,7 +3695,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                     .reduce(|m, g| m.max(g))
             };
             let bounds = clipped(fbox);
-            let bound = metered(
+            let clear = metered(
                 body,
                 Some(face),
                 reach,
@@ -3374,10 +3705,14 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 &replaced_in_sheet,
                 band,
             );
-            let sign = classify_bound(bound)?;
+            let sign =
+                clearance_sign(clear, EntityId::Face(face), convexity_of(reach.chain), band)?;
             if sign == Sign::Positive {
                 continue;
             }
+            // The first reading a cap stopped of those that may each still
+            // certify the face.
+            let mut open = clear.open;
             // Not clear: read against each reach whose bounds are its band's
             // material exactly, unless the face is a chain's support (whose
             // boundary the request may itself be carving away) or one that
@@ -3412,7 +3747,14 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 }
             }
             let inside = exacts.iter().find_map(|exact| {
-                inside_bound(&exact.core, &surface, fbox, band).map(|deep| (exact, deep))
+                let cells = Allowed::fixed(CELL_BUDGET);
+                match inside_bound(&exact.core, &surface, fbox, cells, band) {
+                    Ok(deep) => Some((exact, deep)),
+                    Err(stop) => {
+                        open = open.or(stop.ran_out());
+                        None
+                    }
+                }
             });
             if let Some((exact, deep)) = inside {
                 let sign = classify_bound(deep)?;
@@ -3448,7 +3790,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
                 let depth_in = |core: &[Bound<T>], c: &Curve3<T>, span| {
                     let speed = geom::carrier_speed::speed_sup(c).get();
-                    curve_in_core(speed, &|t| c.eval(t), span, core, band)
+                    let pieces = Allowed::fixed(EDGE_PIECES);
+                    curve_in_core(speed, &|t| c.eval(t), span, core, pieces, band)
                 };
                 let in_core = |c: &Curve3<T>, span| depth_in(&reach.core, c, span);
                 let by_boundary = match &surface {
@@ -3514,8 +3857,17 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 }
                 let deepest = readings
                     .into_iter()
-                    .flatten()
-                    .filter(|x| sure(DEEPEST, *x, band))
+                    .filter_map(|reading| match reading {
+                        Ok(depth) if sure(DEEPEST, depth.deep, band) => Some(depth.deep),
+                        Ok(depth) => {
+                            open = open.or(depth.open);
+                            None
+                        }
+                        Err(stop) => {
+                            open = open.or(stop.ran_out());
+                            None
+                        }
+                    })
                     .reduce(|m, x| {
                         if certified_hi(x) > certified_hi(m) {
                             x
@@ -3539,14 +3891,10 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                     continue;
                 }
             }
+            let chain = convexity_of(reach.chain);
             unclear.bound(
-                bound,
-                BlendError::FaceClearance {
-                    at: EntityId::Face(face),
-                    chain: convexity_of(reach.chain),
-                    margin: classified(decision, bound, band, sign),
-                    bounded: true,
-                },
+                clear.bound,
+                uncertified(clear.bound, sign, open, (EntityId::Face(face), chain), band),
             );
         }
         // The bands of the request's other chains: each mints its blend
@@ -3602,7 +3950,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                     .into_iter()
                     .reduce(|m, g| m.max(g))
             };
-            let bound = metered(
+            let clear = metered(
                 body,
                 None,
                 reach,
@@ -3612,22 +3960,76 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 &off_patch_in_sheet,
                 band,
             );
-            let sign = classify_bound(bound)?;
+            // The other band has no face yet: name its chain.
+            let (at, chain) = (meet_of(other.chain).entity(), convexity_of(reach.chain));
+            let sign = clearance_sign(clear, at, chain, band)?;
             if sign != Sign::Positive {
-                // The other band has no face yet: name its chain.
                 unclear.bound(
-                    bound,
-                    BlendError::FaceClearance {
-                        at: meet_of(other.chain).entity(),
-                        chain: convexity_of(reach.chain),
-                        margin: classified(decision, bound, band, sign),
-                        bounded: true,
-                    },
+                    clear.bound,
+                    uncertified(clear.bound, sign, clear.open, (at, chain), band),
                 );
             }
         }
     }
     unclear.verdict()
+}
+
+/// **A clearance's sign**, its refusal in band told by how the walk
+/// ended: a bound that ran out of work is where the work stopped, and no
+/// margin of the face's, so it is no escalation of one.
+///
+/// # Errors
+///
+/// [`BlendError::Escalated`] in band, and [`BlendError::ReachSpent`]
+/// there where a cap left the clearance open.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn clearance_sign<T: Decide + Bounds>(
+    clear: Cleared<T>,
+    at: EntityId,
+    chain: Convexity,
+    band: Band,
+) -> Result<Sign, BlendError> {
+    let margin = Margin::of(clear.bound);
+    match (
+        classify(BlendSite::Chain, BlendDecision::FaceClearance, margin, band),
+        clear.open,
+    ) {
+        (Err(BlendError::Escalated { .. }), Some(out)) => Err(BlendError::ReachSpent {
+            at,
+            chain,
+            reached: measured(clear.bound),
+            out,
+        }),
+        (sign, _) => sign,
+    }
+}
+
+/// The refusal of a face or band certified nothing, its clearance bound
+/// read as `sign`: the floor's, or the cap's where one is still `open`.
+// sole-bounds: payload — carries a classified bound into the refusal that reports it, by `classified`
+// or `measured`; which of the two is chosen by the cap, and nothing is read off the bound
+fn uncertified<T: Bounds>(
+    bound: T,
+    sign: Sign,
+    open: Option<RanOut>,
+    (at, chain): (EntityId, Convexity),
+    band: Band,
+) -> BlendError {
+    match open {
+        Some(out) => BlendError::ReachSpent {
+            at,
+            chain,
+            reached: measured(bound),
+            out,
+        },
+        None => BlendError::FaceClearance {
+            at,
+            chain,
+            margin: classified(BlendDecision::FaceClearance, bound, band, sign),
+            bounded: true,
+        },
+    }
 }
 
 /// Whether two reaches are read in one and the same meridian sheet, so
@@ -3658,6 +4060,9 @@ fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
 /// The second path runs only where the first does not certify. `extra`
 /// and `extra_in_sheet` are further clearing reads (a lower bound that,
 /// positive, says the cell holds no point to meter).
+///
+/// Either path clears the face alone, so the clearance is left open by a
+/// cap where either was: one at its floor says nothing of the other.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 #[allow(clippy::too_many_arguments)]
@@ -3670,10 +4075,14 @@ fn metered<T: geom_brep::ScalarLanes + Bounds>(
     extra: &dyn Fn(&Cell<T>) -> Option<T>,
     extra_in_sheet: &dyn Fn(Rect<T>) -> Option<T>,
     band: Band,
-) -> T {
+) -> Cleared<T> {
     let sheet = || face_bound_in_sheet(body, face, reach, surface, bounds, extra_in_sheet, band);
     let space = || face_bound(reach, surface, bounds, extra, band);
-    let certified = |m: T| sure(METERED, m, band);
+    let certified = |m: Cleared<T>| sure(METERED, m.bound, band);
+    let either = |a: Cleared<T>, b: Cleared<T>| Cleared {
+        bound: a.bound.max(b.bound),
+        open: a.open.or(b.open),
+    };
     let coaxial = reach
         .sheet
         .and_then(|axis| sheet_fn(surface, axis, (reach.lo, reach.hi)))
@@ -3681,7 +4090,7 @@ fn metered<T: geom_brep::ScalarLanes + Bounds>(
     if coaxial {
         match sheet() {
             Some(m) if certified(m) => m,
-            Some(m) => m.max(space()),
+            Some(m) => either(m, space()),
             None => space(),
         }
     } else {
@@ -3689,7 +4098,7 @@ fn metered<T: geom_brep::ScalarLanes + Bounds>(
         if certified(m) {
             return m;
         }
-        sheet().map_or(m, |s| m.max(s))
+        sheet().map_or(m, |s| either(m, s))
     }
 }
 
@@ -3847,6 +4256,7 @@ mod tests {
 
     use geom_core::{Point3, Vec3};
 
+    use super::super::BlendError;
     use super::{Bound, Cell, SheetFn, Unclear};
 
     /// **A tie on the margin names the least entity, in every read
@@ -4818,23 +5228,269 @@ mod tests {
             }]
         };
         let tau = core::f64::consts::TAU;
+        let pieces = super::Allowed::fixed(super::EDGE_PIECES);
         assert_eq!(
             super::curve_in_core(
                 1.0,
                 &|t| circle.eval(t),
                 (0.0, tau),
                 &core(1.0 - 1e-3),
+                pieces,
                 band()
-            ),
-            None,
+            )
+            .err(),
+            Some(super::Stop::Floor),
             "a circle a hair out of the core at its seam is not certified"
         );
-        let deep = super::curve_in_core(1.0, &|t| circle.eval(t), (0.0, tau), &core(1.5), band())
-            .expect("a circle half a unit inside the core certifies");
+        let deep = super::curve_in_core(
+            1.0,
+            &|t| circle.eval(t),
+            (0.0, tau),
+            &core(1.5),
+            pieces,
+            band(),
+        )
+        .expect("a circle half a unit inside the core certifies")
+        .deep;
         assert!(
             (0.4..=0.5).contains(&deep),
             "the reading {deep} is a lower bound within a fifth of the true 0.5"
         );
+    }
+
+    fn allowed(size: usize) -> super::Allowed {
+        static ROWS: geom_core::work::Counted = geom_core::work::Counted {
+            name: "a_rows_pieces",
+            unit: "pieces",
+        };
+        super::Allowed::fixed(geom_core::work::Cap::new(&ROWS, size))
+    }
+
+    /// How many pieces the cap that stopped a walk allowed; `None` at the
+    /// floor.
+    fn cap_of(stop: super::Stop) -> Option<usize> {
+        stop.ran_out().map(geom_core::work::RanOut::allowed)
+    }
+
+    /// **A clearance walk says which of its two stops it met, the floor
+    /// first.** A cell too fine to halve and a cell out of budget each
+    /// leave the face unclear; both at once, or both in one walk in either
+    /// order, is the floor, and so is a floor found below the cells that
+    /// the budget left. A cleared cell stops nothing.
+    #[test]
+    fn a_clearance_walk_out_of_cells_is_told_apart_from_one_at_the_floor() {
+        let walk = |size: usize, cells: &[(f64, bool)], below: bool| {
+            let mut least = super::Least::<f64>::new(allowed(size));
+            for &(inner, small) in cells {
+                least.read(inner, None, small, band());
+            }
+            let done = least.done(|| below, band());
+            done.open.map(super::RanOut::allowed)
+        };
+        let (open, fine) = ((-1.0, false), (-1.0, true));
+        assert_eq!(walk(9, &[(1.0, false)], false), None, "a cleared face");
+        assert_eq!(walk(1, &[open], false), Some(1), "the cap");
+        assert_eq!(walk(9, &[fine], false), None, "the floor");
+        assert_eq!(walk(1, &[fine], false), None, "both in one cell");
+        assert_eq!(walk(1, &[open], true), None, "a floor below the cell");
+        assert_eq!(
+            walk(1, &[open, fine], false),
+            None,
+            "the cap, then the floor"
+        );
+        assert_eq!(
+            walk(2, &[fine, open], false),
+            None,
+            "the floor, then the cap"
+        );
+        assert_eq!(walk(1, &[open, open], false), Some(1), "one cap, met twice");
+    }
+
+    /// **A face's clearance walk finds the floor below the cells it is
+    /// left with**, and says the cap only where it finds none. Against the
+    /// inside of a tube, a plane that crosses it and one that touches it in
+    /// a line can never be cleared, however small the cells; one ten
+    /// `escalate` clear of it can, by cells that no budget reaches.
+    #[test]
+    fn a_face_that_touches_the_reach_is_at_its_floor_and_a_near_miss_is_not() {
+        let line = geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        };
+        let tube = Bound::Tube {
+            axis: line,
+            r: 1.0,
+            inside: true,
+        };
+        let plane = |x: f64| geom::Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(x, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+            ),
+        };
+        let reach = super::Stretch {
+            bounds: vec![(super::Role::Band, tube)],
+            core: Vec::new(),
+            lo: Point3::new(-1.0, -1.0, -1.0),
+            hi: Point3::new(1.0, 1.0, 1.0),
+            chain: 0,
+            sheet: None,
+            sides: Vec::new(),
+            surface: plane(0.0),
+            replaces: Vec::new(),
+            confine: None,
+            chains: vec![0],
+            skip: Vec::new(),
+            width: 1.0,
+            spine: None,
+            strips: Vec::new(),
+        };
+        let wall = |x: f64| {
+            let bounds = ([x, -0.5, -0.5], [x, 0.5, 0.5]);
+            let clear = super::face_bound(&reach, &plane(x), bounds, &|_| None, band());
+            (clear.bound > 0.0, clear.open.map(super::RanOut::allowed))
+        };
+        let e = band().escalate();
+        assert_eq!(wall(0.5), (false, None), "crosses");
+        assert_eq!(wall(1.0), (false, None), "touches");
+        assert_eq!(wall(1.0 + 10.0 * e), (false, Some(4096)), "a near miss");
+        assert_eq!(wall(1.5), (true, None), "clear");
+    }
+
+    /// **An edge's reading says which of its two stops it met.** A line
+    /// `4·escalate` inside a half space certifies in pieces a few
+    /// `escalate` long, and a metre of it runs out of pieces first. At
+    /// `1.5·escalate` a piece is too fine to halve before it certifies, so
+    /// a short line is at its floor, the cap reached or not. Outside the half space no piece is certified
+    /// at any width, so that is the floor too.
+    #[test]
+    fn an_edge_out_of_pieces_is_told_apart_from_one_at_the_floor() {
+        let e = band().escalate();
+        let core = [Bound::Affine {
+            n: Vec3::new(1.0, 0.0, 0.0),
+            d: 0.0,
+        }];
+        let read = |x: f64, length: f64, size: usize| {
+            super::curve_in_core(
+                1.0,
+                &|t| Point3::new(x, t, 0.0),
+                (0.0, length),
+                &core,
+                allowed(size),
+                band(),
+            )
+        };
+        let stop = |x, length, size| read(x, length, size).map_err(cap_of).map(|d| d.deep);
+        assert_eq!(stop(-4.0 * e, 1.0, 64), Err(Some(64)), "the cap");
+        assert_eq!(stop(-1.5 * e, 1.5 * e, 64), Err(None), "the floor");
+        assert_eq!(stop(-1.5 * e, 1.5 * e, 1), Err(None), "both");
+        assert_eq!(stop(0.1, 1.0, 64), Err(None), "outside the core");
+
+        // Tightening: a depth of 0.01 settles in pieces 0.0025 long.
+        let depth = |size| read(-0.01, 1.0, size).map(|d| d.open.map(super::RanOut::allowed));
+        assert_eq!(depth(4096), Ok(None), "tightened through");
+        assert_eq!(depth(130), Ok(Some(130)), "certified, and short of it");
+    }
+
+    /// **A face's inside reading says which of its two stops it met.** The
+    /// core is what lies outside a tube of radius 1, whose bound over a
+    /// cell is short of the truth by the cell's width; the face lies along
+    /// a plane tangent to a wider tube. A metre of it `10·escalate` off
+    /// runs out of cells with every point inside; one about `escalate`
+    /// across, `1.5·escalate` off, is at its floor, the cap reached or
+    /// not; and one that dips into the tube is at its floor.
+    #[test]
+    fn an_inside_reading_out_of_cells_is_told_apart_from_one_at_the_floor() {
+        let e = band().escalate();
+        let core = [Bound::Tube {
+            axis: geom::Line {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                dir: geom_core::UnitVec3::exact_z(),
+            },
+            r: 1.0,
+            inside: false,
+        }];
+        let stop = |x: f64, half: f64, size: usize| {
+            let face = geom::Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(x, 0.0, 0.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                    Vec3::new(0.0, 1.0, 0.0),
+                ),
+            };
+            let bounds = ([x, -half, -half], [x, half, half]);
+            super::inside_bound(&core, &face, bounds, allowed(size), band()).map_err(cap_of)
+        };
+        let off = 1.0 + 1.5 * e;
+        assert_eq!(stop(1.0 + 10.0 * e, 0.5, 256), Err(Some(256)), "the cap");
+        assert_eq!(stop(off, 0.7 * e, 256), Err(None), "the floor");
+        assert_eq!(stop(off, 0.7 * e, 1), Err(None), "both");
+        assert_eq!(stop(0.9, 0.5, 256), Err(None), "a point in the tube");
+        assert!(stop(1.5, 0.1, 256).is_ok(), "well inside the core");
+    }
+
+    /// **An in-band clearance is told by how its walk ended**, and so is
+    /// one refused past the band: the escalation and the bound at the
+    /// floor, the spent work at the cap. A clear one is clear either way.
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn a_clearance_left_open_by_a_cap_is_no_margin_of_the_faces() {
+        let at = topo::EntityId::Face(topo::FaceKey::default());
+        let chain = geom_brep::Convexity::Convex;
+        let out = allowed(8).ran_out(8);
+        let sign = |bound: f64, open| {
+            super::clearance_sign(super::Cleared { bound, open }, at, chain, band())
+        };
+        let mid = (band().zero() + band().escalate()) / 2.0;
+        assert!(matches!(sign(mid, None), Err(BlendError::Escalated { .. })));
+        assert!(matches!(
+            sign(mid, Some(out)),
+            Err(BlendError::ReachSpent { out: o, .. }) if o == out
+        ));
+        for open in [None, Some(out)] {
+            assert_eq!(sign(1.0, open).expect("clear"), geom_core::Sign::Positive);
+        }
+        let told =
+            |open| super::uncertified(-1.0, geom_core::Sign::Negative, open, (at, chain), band());
+        assert!(matches!(
+            told(None),
+            BlendError::FaceClearance { bounded: true, .. }
+        ));
+        assert!(matches!(
+            told(Some(out)),
+            BlendError::ReachSpent { out: o, .. } if o == out
+        ));
+    }
+
+    /// **A bound at its floor is told before one that ran out**, whichever
+    /// is read first and whatever their margins: no more work would build
+    /// the request.
+    #[test]
+    fn a_request_refused_at_the_floor_and_at_the_cap_says_the_floor() {
+        let at = topo::EntityId::Face(topo::FaceKey::default());
+        let chain = geom_brep::Convexity::Convex;
+        let told = |bound: f64, open| {
+            let sign = geom_core::Sign::Negative;
+            (
+                bound,
+                super::uncertified(bound, sign, open, (at, chain), band()),
+            )
+        };
+        for floor_first in [true, false] {
+            let mut both = [told(-1.0, None), told(-2.0, Some(allowed(8).ran_out(8)))];
+            if !floor_first {
+                both.reverse();
+            }
+            let mut unclear = Unclear::<f64>::new();
+            for (margin, refusal) in both {
+                unclear.bound(margin, refusal);
+            }
+            assert!(matches!(
+                unclear.verdict().err(),
+                Some(BlendError::FaceClearance { bounded: true, .. })
+            ));
+        }
     }
 
     /// **The reach's sections are the junctions on two support pairs.**

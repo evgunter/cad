@@ -265,13 +265,8 @@ fn a_concave_boss_foot_refuses_a_hovering_wall_in_its_reach() {
     }
 }
 
-/// **A ledge's convex and concave edges, requested together**: two
-/// chains apart, sharing the ledge as a support. The meter clears them
-/// while the two trimlines stay apart (`r < 0.5` on a ledge `1` wide)
-/// and refuses from `r = 0.5`, naming the other band by its edge, since
-/// that band has no face yet.
-#[test]
-fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
+/// A step with a ledge `1` wide, and the ledge's convex and concave edges.
+fn ledge() -> (Body<f64>, Vec<topo::EdgeKey>) {
     let p = |x: f64, y: f64| Point2::new(x, y);
     let body = crate::common::cavity::prism(
         &[
@@ -290,6 +285,17 @@ fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
         (q.y - 1.0).abs() < 1e-9 && (q.x - 1.0).abs() < 1e-9
     }));
     assert_eq!(both.len(), 2, "the ledge's two edges");
+    (body, both)
+}
+
+/// **A ledge's convex and concave edges, requested together**: two
+/// chains apart, sharing the ledge as a support. The meter clears them
+/// while the two trimlines stay apart (`r < 0.5` on a ledge `1` wide)
+/// and refuses from `r = 0.5`, naming the other band by its edge, since
+/// that band has no face yet.
+#[test]
+fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
+    let (body, both) = ledge();
     for (r, refuses) in [(0.3, false), (0.49, false), (0.5, true), (0.6, true)] {
         let req = BlendRequest {
             body: &body,
@@ -306,6 +312,32 @@ fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
             }
             (false, Ok(())) => {}
             (_, out) => panic!("r {r}: refuses {refuses}, got {out:?}"),
+        }
+    }
+}
+
+/// **Two bands a hair apart run out of cells, and two that meet are at
+/// their floor.** The ledge's two bands part by `1 − 2r`: at a
+/// micrometre the reading would clear them in cells about that small,
+/// which no budget reaches, so the refusal says the work ran out. At
+/// `r = 0.5` they touch and past it they cross, which no cell clears.
+#[test]
+fn a_ledge_s_two_bands_a_hair_apart_run_out_of_cells() {
+    let (body, both) = ledge();
+    for (r, cap) in [(0.499_999_5, true), (0.5, false), (0.6, false)] {
+        let req = BlendRequest {
+            body: &body,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(both.clone()),
+            size: geom_core::Size::fixture(r),
+        };
+        match (cap, band_reach(&req, band())) {
+            (true, Err(BlendError::ReachSpent { at, out, .. })) => {
+                assert!(matches!(at, EntityId::Edge(_)), "r {r}: {at:?}");
+                assert_eq!(out.allowed(), 4096, "r {r}: the cap it met");
+            }
+            (false, Err(BlendError::FaceClearance { bounded: true, .. })) => {}
+            (_, out) => panic!("r {r}: the cap {cap}, got {out:?}"),
         }
     }
 }
