@@ -354,7 +354,9 @@ mod tests {
                     sess.node.node_forms.retries.len(),
                     sess.nodes.len(),
                 ],
-                sess.deferred.as_ref().map(std::collections::HashMap::len),
+                sess.deferred
+                    .as_ref()
+                    .map(super::super::deferred::Deferred::len),
             )
         });
         (session_counts(), sizes.0, sizes.1)

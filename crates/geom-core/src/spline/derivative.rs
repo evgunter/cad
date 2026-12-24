@@ -1972,6 +1972,23 @@ impl CellPointNet<Interval> {
         Some(point)
     }
 
+    /// **The net of the block's polynomials over other ends**, each axis
+    /// given a cut `(span, ends)` carried to `ends` wherever they lie,
+    /// past the span too: the coefficients there of the same numerators
+    /// and weight power, which name the block's own rational map. Past the
+    /// span the weight power is no longer positive by construction, and
+    /// where its coefficients touch zero the ratios refuse.
+    #[must_use]
+    pub fn carried(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        Self {
+            point: self.point.carried(cuts),
+            first: self
+                .first
+                .as_ref()
+                .map(|[u, v]| [u.carried(cuts), v.carried(cuts)]),
+        }
+    }
+
     /// `S_u` and `S_v` over the cut, each as one piece, as
     /// [`Self::cut`] reads the point; `None` on a rational block, whose
     /// first partials this net does not hold
@@ -1987,6 +2004,16 @@ impl CellPointNet<Interval> {
 }
 
 impl CellSecondNet<Interval> {
+    /// The net over other ends, as [`CellPointNet::carried`].
+    #[must_use]
+    pub fn carried(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        let [uu, uv, vv] = &self.second;
+        Self {
+            second: [uu.carried(cuts), uv.carried(cuts), vv.carried(cuts)],
+            unit: self.unit,
+        }
+    }
+
     /// `S_uu`, `S_uv` and `S_vv` over the part of the block `cuts` keeps,
     /// each as one piece, as [`CellPointNet::cut`] reads the point.
     #[must_use]
@@ -2012,7 +2039,27 @@ impl CellThirdNet<Interval> {
     }
 }
 
+impl Raised<Interval, 3> {
+    /// The numerator and the weight power, each over other ends
+    /// ([`CellPointNet::carried`]).
+    fn carried(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        Self {
+            numer: self.numer.carried(cuts),
+            denom: self.denom.carried(cuts),
+        }
+    }
+}
+
 impl CellFirstQuotients<Interval> {
+    /// The quotients over other ends, as [`CellPointNet::carried`].
+    #[must_use]
+    pub fn carried(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        Self {
+            u: self.u.carried(cuts),
+            v: self.v.carried(cuts),
+        }
+    }
+
     /// `S_u` and `S_v` over the part of the block `cuts` keeps, each as
     /// one piece: [`Self::cut_pieces`] on one piece per axis, which
     /// [`CellPointNet::cut`]'s cuts of no width read as well.
@@ -2083,9 +2130,28 @@ impl<const D: usize> Grid<Interval, D> {
         }
     }
 
-    /// Every line along `u` (`along_u`) or `v` restricted to the cut,
-    /// channel by channel.
+    /// Every line along `u` (`along_u`) or `v` restricted to the cut.
     fn restricted_along(&self, along_u: bool, (span, ends): AxisCut) -> Self {
+        self.lines(along_u, |row| {
+            super::blossom::split_restrict(row, span, ends)
+        })
+    }
+
+    /// The grid of the same polynomial over `ends` along each axis given
+    /// a cut, wherever `ends` lies (`blossom::carry_segment`).
+    fn carried(&self, (u, v): (Option<AxisCut>, Option<AxisCut>)) -> Self {
+        let along = |g: Self, along_u: bool, cut: Option<AxisCut>| match cut {
+            Some((span, ends)) => g.lines(along_u, |row| {
+                super::blossom::carry_segment(row, span, ends)
+            }),
+            None => g,
+        };
+        along(along(self.clone(), true, u), false, v)
+    }
+
+    /// Every line along `u` (`along_u`) or `v` through `f`, channel by
+    /// channel.
+    fn lines(&self, along_u: bool, f: impl Fn(&[Interval]) -> Vec<Interval>) -> Self {
         let (nu, nv) = (self.nu(), self.nv);
         let (n, lines) = if along_u { (nu, nv) } else { (nv, nu) };
         let at = |line: usize, k: usize| {
@@ -2099,10 +2165,7 @@ impl<const D: usize> Grid<Interval, D> {
         for line in 0..lines {
             for d in 0..D {
                 let row: Vec<_> = (0..n).map(|k| self.c[at(line, k)].0[d]).collect();
-                for (k, x) in super::blossom::split_restrict(&row, span, ends)
-                    .into_iter()
-                    .enumerate()
-                {
+                for (k, x) in f(&row).into_iter().enumerate() {
                     c[at(line, k)].0[d] = x;
                 }
             }

@@ -277,6 +277,7 @@ impl Watches {
 /// watch is. With the feature off there is no watch and no branch.
 #[cfg(feature = "test-support")]
 pub mod door_watch {
+    use crate::decision::Predicate;
     use std::cell::RefCell;
     use std::sync::{Arc, Mutex};
 
@@ -284,8 +285,8 @@ pub mod door_watch {
     /// that answered it in the question's order.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     pub struct Answered {
-        /// The question's name.
-        pub name: crate::Predicate,
+        /// The question.
+        pub name: Predicate,
         /// The answering attempt's index.
         pub at: usize,
     }
@@ -322,7 +323,7 @@ pub mod door_watch {
         }
     }
 
-    pub(super) fn note(name: crate::Predicate, at: usize) {
+    pub(super) fn note(name: Predicate, at: usize) {
         WATCH.with(|w| {
             if let Some(shared) = w.borrow().as_ref()
                 && let Ok(mut seen) = shared.lock()
@@ -352,6 +353,7 @@ pub mod door_watch {
 #[cfg(feature = "test-support")]
 pub mod margin_watch {
     use crate::MarginDiag;
+    use crate::decision::Predicate;
     use std::cell::RefCell;
     use std::sync::{Arc, Mutex};
 
@@ -359,7 +361,7 @@ pub mod margin_watch {
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct Hit {
         /// The predicate that classified it.
-        pub predicate: crate::Predicate,
+        pub predicate: Predicate,
         /// The watched value it read.
         pub margin: f64,
     }
@@ -410,7 +412,7 @@ pub mod margin_watch {
     }
 
     /// The funnel's note of one classified margin.
-    pub(crate) fn note(name: crate::Predicate, margin: MarginDiag) {
+    pub(crate) fn note(name: Predicate, margin: MarginDiag) {
         let Some((lo, hi)) = margin.bounds() else {
             return;
         };
@@ -479,7 +481,7 @@ pub fn identity_pass_set(list: &str) {
 
 /// Whether the pass list names this predicate. Test-only.
 #[cfg(feature = "identity-pass-testing")]
-fn identity_pass(name: &str) -> bool {
+fn identity_pass(name: Predicate) -> bool {
     let list = IDENTITY_PASS
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -682,6 +684,13 @@ pub enum AttemptEnd {
 impl From<Indeterminate> for AttemptEnd {
     fn from(source: Indeterminate) -> Self {
         Self::Undecided(source)
+    }
+}
+
+/// An attempt's ending is where its escalation leaves the family.
+impl<D: crate::decision::Decision> From<crate::decision::Escalation<D>> for AttemptEnd {
+    fn from(escalation: crate::decision::Escalation<D>) -> Self {
+        Self::Undecided(escalation.erased())
     }
 }
 
@@ -1172,7 +1181,7 @@ pub fn decide<T: Decide, A: MarginTerms, N: Names>(
         .map_err(|e| name.escalation(e, Mint(())))
 }
 
-/// **[`decide`] for a decision on a size the user may intend that
+/// **[`decide_reported`] for a decision on a size the user may intend that
 /// passes only `passes`**: the same classification and record, with an
 /// undecided reading tagged with the pass set, so its sized ending
 /// offers a tighter tolerance only on the side a smaller tolerance
@@ -1187,9 +1196,8 @@ pub fn decide_passing<T: Decide, A: MarginTerms, N: Names>(
     margin: Margin<T, A>,
     band: Band,
     passes: SizedPass,
-) -> Result<Sign, N::Escalation> {
+) -> Result<Decided, N::Escalation> {
     classify(name.predicate(), margin, band)
-        .map(|d| d.sign)
         .map_err(|e| name.escalation(e.undecided_passing(passes), Mint(())))
 }
 
@@ -2357,6 +2365,14 @@ mod tests {
     use crate::scope::*;
     use crate::tolerance::Tol;
 
+    crate::decisions! {
+        /// What this file's rows decide.
+        enum StatsAsked {
+            LaneGate,
+            LaneStraddle,
+        }
+    }
+
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
@@ -2440,7 +2456,7 @@ mod tests {
             ),
         ] {
             let bracket = Bracket::open();
-            let got = straddle("lane_straddle", lower, upper, band);
+            let got = straddle(StatsAsked::LaneStraddle, lower, upper, band).erased();
             let recorded = bracket.finish();
             let label = format!("{lower:?}, {upper:?}");
             let (crate::ErrorTextReading::Value(lo), crate::ErrorTextReading::Value(hi)) = (
@@ -2454,7 +2470,7 @@ mod tests {
                 MarginDiag::enclosure(lo, hi),
                 "{label}: the enclosure"
             );
-            assert_eq!(got.predicate, Some("lane_straddle"));
+            assert_eq!(got.predicate, Some(StatsAsked::LaneStraddle.erased()));
             assert!(!got.terminal_sliver, "{label}: curable");
             assert!(recorded.verdicts.is_empty(), "the door classifies nothing");
             assert_eq!(
@@ -2472,7 +2488,7 @@ mod tests {
         let band = band();
         let (z, p) = (band.zero(), band.escalate());
         let got = straddle(
-            "lane_straddle",
+            StatsAsked::LaneStraddle,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::enclosure(-0.5 * z, 0.25 * z),
@@ -2482,7 +2498,8 @@ mod tests {
                 margin: MarginDiag::enclosure(2.0 * p, 3.0 * p),
             },
             band,
-        );
+        )
+        .erased();
         assert_eq!(got.margin, MarginDiag::enclosure(-0.5 * z, 3.0 * p));
     }
 
@@ -2510,7 +2527,8 @@ mod tests {
             ),
         ];
         for (lower, upper) in cases {
-            let got = std::panic::catch_unwind(|| straddle("lane_straddle", lower, upper, band));
+            let got =
+                std::panic::catch_unwind(|| straddle(StatsAsked::LaneStraddle, lower, upper, band));
             let Err(cause) = got else {
                 panic!("{lower:?}, {upper:?}: logged as a straddle");
             };
@@ -2528,17 +2546,18 @@ mod tests {
         let band = band();
         let gated = {
             let bracket = Bracket::open();
-            let got =
-                decide_positive("lane_gate", Margin::of(0.25 * band.zero()), band).unwrap_err();
-            (got, bracket.finish())
+            let got = decide_positive(StatsAsked::LaneGate, Margin::of(0.25 * band.zero()), band)
+                .unwrap_err();
+            (got.erased(), bracket.finish())
         };
         let bracket = Bracket::open();
         let got = gate_rejection(
-            "lane_gate",
+            StatsAsked::LaneGate,
             read(Sign::Zero, 0.25 * band.zero()),
             band,
             SizedPass::Positive,
-        );
+        )
+        .erased();
         let recorded = bracket.finish();
         assert_eq!(got, gated.0, "the gate door's own rejection");
         assert_eq!(got.margin.rejected_sign(), Some(Sign::Zero));
@@ -2572,8 +2591,9 @@ mod tests {
             ),
         ];
         for (decided, passes) in cases {
-            let got =
-                std::panic::catch_unwind(|| gate_rejection("lane_gate", decided, band, passes));
+            let got = std::panic::catch_unwind(|| {
+                gate_rejection(StatsAsked::LaneGate, decided, band, passes)
+            });
             let Err(cause) = got else {
                 panic!("{decided:?} under {passes:?}: logged as a rejection");
             };

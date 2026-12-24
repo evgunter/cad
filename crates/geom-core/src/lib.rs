@@ -75,7 +75,7 @@ pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt};
 pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Integer, Lit, Natural, Share};
-pub use decision::{Decision, Escalation, Names, Predicate};
+pub use decision::{Decision, Escalation, Handed, Names, Predicate};
 pub use dual::{
     CompiledSlotCount, Dual, Dual64, Dual64x4, DualInterval, SlotCount, Slots, Tangent, TangentSlot,
 };

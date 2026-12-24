@@ -1929,7 +1929,7 @@ fn carrier_walk<T: geom_brep::ScalarLanes>(
     for (i, edge) in edges.iter().enumerate() {
         let off = match boundary {
             Boundary::Decided(off) => off[i],
-            // question-mark: hand-rolled — work/onecopy/two-searches-return-a-band-refusal-ahead-of-a-later-answer
+            // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
             Boundary::Verdict => match edge
                 .contact((verts[i], verts[(i + 1) % n]), q, WALK_ROWS, band)
                 .map_err(on_boundary)?
