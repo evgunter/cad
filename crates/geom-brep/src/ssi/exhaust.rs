@@ -96,6 +96,17 @@ pub const SSI_SEED_FLOOR: f64 = 1.0 / 64.0;
 /// truncation of the search.
 pub const SSI_MAX_CELLS: usize = 200_000;
 
+/// The cells that the regularity sweep of a spline wall against an implicit
+/// surface reads of one piece ([`sweep_chart_regular`]), and the pieces it
+/// reads of one crease line.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a sweep that spends it hands the pair to the whole reading, which counts
+/// and marches every component where the sweep would have shown that each
+/// reaches a side. So it is a number of its own, and [`SSI_MAX_CELLS`],
+/// which refuses, can move without it.
+pub(crate) const REGULARITY_CELLS: usize = 200_000;
+
 /// **Which lane a receipt came from**, and the rate that lane's
 /// lengths were stated in.
 ///
@@ -755,6 +766,16 @@ enum Accounted {
 }
 
 impl<C: SweepCell> SweepDuty<'_, C> {
+    /// The cells the duty may read: the regularity sweep's are part of the
+    /// construction ([`REGULARITY_CELLS`]), and any other duty's a cap that
+    /// refuses ([`SSI_MAX_CELLS`]).
+    fn budget(self) -> usize {
+        match self {
+            Self::Regular { .. } => REGULARITY_CELLS,
+            Self::Seed | Self::Account { .. } => SSI_MAX_CELLS,
+        }
+    }
+
     /// Whether limb 3 or the boundary pass has already proved what is in
     /// this cell, and which. Seeding proves nothing about any cell, so
     /// the answer is `None` because of the duty — not because a tube
@@ -885,7 +906,7 @@ impl SweepTally {
 /// The kernel's bisection walk ([`geom_core::bisect::bisect_within`]):
 /// iterative, so recursion depth is not a stack-overflow path, and
 /// depth-first, earlier half first — same cells, same order, every run
-/// (D9) — within the cell budget ([`SSI_MAX_CELLS`]). `excluded` answers
+/// (D9) — within the duty's cell budget ([`SweepDuty::budget`]). `excluded` answers
 /// the lane's own question: does a certified enclosure over this cell
 /// exclude its locus, or is the enclosure unusable (a typed refusal)?
 ///
@@ -904,12 +925,12 @@ fn sweep<C: SweepCell>(
     duty: SweepDuty<'_, C>,
     excluded: impl Fn(C) -> Result<bool, SsiError>,
 ) -> Result<(SweepTally, Vec<C::Seed>), SsiError> {
-    let (lane, width) = (floor.lane, floor.width());
+    let (lane, width, budget) = (floor.lane, floor.width(), duty.budget());
     let mut stats = SweepTally::default();
     let mut out = Vec::new();
     let walked = bisect_within(
         [(floor.root, 0u32)],
-        &mut Budget::new(SSI_MAX_CELLS),
+        &mut Budget::new(budget),
         |(cell, depth)| -> Step<(C, u32), Result<(), SsiError>> {
             stats.examined += 1;
             stats.max_depth = stats.max_depth.max(depth);
@@ -968,9 +989,7 @@ fn sweep<C: SweepCell>(
         },
     );
     match walked {
-        Err(Exhausted) => Err(SsiError::CellBudget {
-            budget: SSI_MAX_CELLS,
-        }),
+        Err(Exhausted) => Err(SsiError::CellBudget { budget }),
         Ok(Some(Err(e))) => Err(e),
         Ok(Some(Ok(())) | None) => Ok((stats, out)),
     }

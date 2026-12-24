@@ -245,10 +245,12 @@ impl<T: DoorScalar> Blend<T> {
     /// **What builds in this blend's place**, on `refused`, the refusal
     /// [`Self::run`] gave it over `operand`: the op door's own search
     /// (`sweep::blend::build::what_builds`), its own question because it
-    /// builds blends to answer it. `stop` is read before each.
+    /// builds blends to answer it. A size stated is a short number of
+    /// `unit`. `stop` is read before each build.
     pub fn what_builds(
         &self,
         operand: &T::Finished,
+        unit: geom_core::quantity::LengthUnit,
         refused: BlendRefusal,
         tol: Tol,
         stop: impl Fn() -> bool,
@@ -261,7 +263,7 @@ impl<T: DoorScalar> Blend<T> {
             edges,
             distance: size,
         }) = self;
-        sweep::blend::build::what_builds(operand, edges, *size, refused, tol, stop)
+        sweep::blend::build::what_builds(operand, edges, (*size, unit), refused, tol, stop)
     }
 }
 
@@ -490,7 +492,8 @@ impl<T: DoorScalar> Shell<T> {
     /// Every check, every refusal and every minted entity is the
     /// door's — this dispatches and re-wraps, and adds no decision of
     /// its own; the tolerance witness travels down unaltered and no
-    /// number is derived from it here.
+    /// number is derived from it here. `allowance` is what the call lets
+    /// a wall's fit spend, and travels down the same way.
     ///
     /// # Errors
     ///
@@ -503,6 +506,7 @@ impl<T: DoorScalar> Shell<T> {
         &self,
         operand: &T::Finished,
         tol: Tol,
+        allowance: geom_core::WorkAllowance,
         door: T::ShellDoor,
     ) -> Result<VerbOut<T, ShellNaming>, VerbError<T>> {
         let Self { thickness, open } = self;
@@ -510,7 +514,7 @@ impl<T: DoorScalar> Shell<T> {
         // `Shelled` breaks this door at compile time instead of
         // silently vanishing in the move.
         let Shelled { body, naming } = door
-            .open(operand, *thickness, open, tol)
+            .open(operand, *thickness, open, tol, allowance)
             .map_err(|error| VerbError::Shell(Box::new(error)))?;
         Ok(VerbOut {
             body,
