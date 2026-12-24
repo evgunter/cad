@@ -281,19 +281,29 @@ impl<T: Decide> SweptCylinder<T> {
         }
     }
 
-    /// The patch over the ellipse's `span`. `None` where the arc has no
-    /// patch of one span.
+    /// The patch over the ellipse's `span`.
     pub(crate) fn surface(&self, (from, to): (T, T), band: Band) -> Option<Surface<T>> {
         let centre = self.cut.0;
         let turn = to - from;
         let first = self.outer.eval(from) - centre;
         // A quarter turn on, the way the edge runs.
         let second = self.outer.eval(from + T::pi() * T::from_f64(0.5)) - centre;
-        let row = unit_arc(turn, self.radius, band)
+        let arcs = unit_arc(turn, self.radius, band);
+        let spans = arcs.len();
+        let pieces = arcs.into_iter().map(|arc| {
+            let on = arc.map(|(x, y, w)| (w, [first * x + second * y; 2]));
+            on.to_vec()
+        });
+        let (row, degree) = run_together(pieces.collect())?;
+        let unit = (T::zero(), T::one());
+        let (along, across) = (joined(unit, spans, degree)?, joined(unit, 1, 1)?);
+        let (control, weights) = row
             .into_iter()
-            .map(|(x, y, w)| (centre + (first * x + second * y) / w, w));
-        let (along, across) = (bezier(row.len() - 1)?, bezier(1)?);
-        let (control, weights) = row.flat_map(|(p, w)| [(p, w), (self.inward(p), w)]).unzip();
+            .flat_map(|(w, [held, _])| {
+                let p = centre + held / w;
+                [(p, w), (self.inward(p), w)]
+            })
+            .unzip();
         let net = geom::NurbsSurface::new(along, across, control, weights).ok()?;
         Some(Surface::Nurbs(std::sync::Arc::new(net)))
     }
@@ -343,7 +353,8 @@ impl<T: Decide> SweptCylinder<T> {
                 (o + at / weight, weight)
             })
             .unzip();
-        let curve = geom::NurbsCurve3::new(bezier(4)?, control, weights).ok()?;
+        let curve =
+            geom::NurbsCurve3::new(joined((T::zero(), T::one()), 1, 4)?, control, weights).ok()?;
         Some(Curve3::Nurbs(std::sync::Arc::new(curve)))
     }
 }
@@ -377,11 +388,77 @@ pub(crate) fn steepest<T: Real>(
     Some(from + along * ((on - from).dot(up) / along.dot(up)))
 }
 
-/// The knots of one polynomial piece over the unit interval.
-fn bezier<T: Decide>(degree: usize) -> Option<geom_core::spline::Knots<T>> {
+/// The knots over `(from, to)` of `spans` equal pieces of one degree, each
+/// running into the next with a continuous derivative.
+fn joined<T: Decide>(
+    (from, to): (T, T),
+    spans: usize,
+    degree: usize,
+) -> Option<geom_core::spline::Knots<T>> {
     let all = core::num::NonZeroUsize::MIN.saturating_add(degree);
-    let ends = vec![(T::zero(), all), (T::one(), all)];
-    geom_core::spline::Knots::new(ends, degree).ok()
+    let count = |n: usize| Some(T::from_f64(f64::from(u32::try_from(n).ok()?)));
+    let mut knots = vec![(from, all)];
+    for k in 1..spans {
+        let part = count(k)? / count(spans)?;
+        let inside = core::num::NonZeroUsize::new(degree.checked_sub(1)?)?;
+        knots.push((from + (to - from) * part, inside));
+    }
+    knots.push((to, all));
+    geom_core::spline::Knots::new(knots, degree).ok()
+}
+
+/// A rational curve's control point times its weight, for two curves over
+/// one weight, and the weight.
+type Held<T> = (T, [Vec3<T>; 2]);
+
+/// **Rational pieces that run into each other at one speed, as one spline**
+/// on [`joined`]'s knots: its control points, and its degree.
+///
+/// Such pieces have a continuous derivative as curves and not as control
+/// nets, whose derivatives at a join differ by a multiple of the point there.
+/// A factor `1 + a·s` on each piece after the first takes that multiple out,
+/// and moves no point of the curve. The point at a join is then midway
+/// between its neighbours, so it is not a control point.
+fn run_together<T: Decide>(pieces: Vec<Vec<Held<T>>>) -> Option<(Vec<Held<T>>, usize)> {
+    let n = pieces.first()?.len() - 1;
+    if pieces.len() == 1 {
+        return Some((pieces.into_iter().next()?, n));
+    }
+    let f = |k: usize| Some(T::from_f64(f64::from(u32::try_from(k).ok()?)));
+    let (last, degree) = (pieces.len() - 1, n + 1);
+    let mut row = Vec::new();
+    // The weight and its derivative at the end of the piece before.
+    let mut before: Option<(T, T)> = None;
+    for (at, piece) in pieces.iter().enumerate() {
+        let start = f(n)? * (piece[1].0 - piece[0].0) / piece[0].0;
+        let (scale, a) = before.map_or((T::one(), T::zero()), |(weight, slope)| {
+            (weight / piece[0].0, slope / weight - start)
+        });
+        let (low, high) = (scale, scale * (T::one() + a));
+        let mut raised = Vec::new();
+        for i in 0..=degree {
+            let zero = Vec3::new(T::zero(), T::zero(), T::zero());
+            let (mut weight, mut held) = (T::zero(), [zero; 2]);
+            let part = f(i)? / f(degree)?;
+            let mut add = |(w, p): Held<T>, share: T| {
+                weight = weight + w * share;
+                held = [held[0] + p[0] * share, held[1] + p[1] * share];
+            };
+            if i <= n {
+                add(piece[i], low * (T::one() - part));
+            }
+            if i > 0 {
+                add(piece[i - 1], high * part);
+            }
+            raised.push((weight, held));
+        }
+        let end = raised[degree].0;
+        before = Some((end, f(degree)? * (end - raised[n].0)));
+        let from = usize::from(at > 0);
+        let to = degree - usize::from(at < last);
+        row.extend_from_slice(&raised[from..=to]);
+    }
+    Some((row, degree))
 }
 
 /// **The end along a slanted plane's cut of a cone**, closed or not.
@@ -389,9 +466,9 @@ fn bezier<T: Decide>(degree: usize) -> Option<geom_core::spline::Knots<T>> {
 /// At the azimuth whose level direction is `n`, the cone's ruling runs from
 /// the apex `a` along `d = w·cos β + n·sin β`, and its outward normal is
 /// `n·cos β − w·sin β`. The plane `m·(p − c) = 0` meets the ruling at
-/// `d·k / m·d` from the apex, `k = m·(c − a)`. With `n` rational of degree
-/// `q` along its arc, the edge and its image are both rational of degree
-/// `2q` over one weight, and the patch between them is exact.
+/// `d·k / m·d` from the apex, `k = m·(c − a)`. With `n` on its arc's rational
+/// quadratics, the edge and its image are both rational quartics over one
+/// weight, and the patch between them is exact.
 fn cone_patch<T: Decide>(
     ellipse: &geom::Ellipse<T>,
     (frame, (sin, cos)): (&Frame<T>, (T, T)),
@@ -443,51 +520,47 @@ fn cone_patch<T: Decide>(
         _ => return None,
     };
     let carry = sense.signed(thickness);
-    let rows: Vec<_> = unit_arc(turn, radius, band)
-        .into_iter()
-        .map(|(x, y, w)| {
+    let arcs = unit_arc(turn, radius, band);
+    let spans = arcs.len();
+    // The binomial shares of a quadratic's square.
+    let (two, four) = ([1.0, 2.0, 1.0], [1.0, 4.0, 6.0, 4.0, 1.0]);
+    let pieces = arcs.into_iter().map(|arc| {
+        let rows = arc.map(|(x, y, w)| {
             let n = first * x + second * y;
             let ruling = axis * (cos * w) + n * sin;
             let normal = n * cos - axis * (sin * w);
             (w, ruling, normal, square.dot(ruling))
-        })
-        .collect();
-    let q = rows.len() - 1;
-    // The binomial coefficients of each degree.
-    let choose = |n: usize| {
-        let mut row = vec![1.0_f64];
-        for _ in 0..n {
-            let inside = row.windows(2).map(|pair| pair[0] + pair[1]);
-            row = [1.0].into_iter().chain(inside).chain([1.0]).collect();
-        }
-        row
-    };
-    let (each, both) = (choose(q), choose(2 * q));
-    let (mut outer, mut inner, mut weights) = (Vec::new(), Vec::new(), Vec::new());
-    for at in 0..=2 * q {
-        let zero = Vec3::new(T::zero(), T::zero(), T::zero());
-        let (mut weight, mut out, mut back) = (T::zero(), zero, zero);
-        for i in at.saturating_sub(q)..=at.min(q) {
-            let j = at - i;
-            let share = T::from_f64(each[i] * each[j] / both[at]);
-            weight = weight + rows[i].0 * rows[j].3 * share;
-            out = out + rows[i].1 * (rows[j].0 * k * share);
-            back = back + rows[i].2 * (rows[j].3 * carry * share);
-        }
-        outer.push(apex + out / weight);
-        inner.push(apex + (out - back) / weight);
-        weights.push(weight);
-    }
+        });
+        let square = (0..5_usize).map(|at| {
+            let zero = Vec3::new(T::zero(), T::zero(), T::zero());
+            let (mut weight, mut out, mut back) = (T::zero(), zero, zero);
+            for i in at.saturating_sub(2)..=at.min(2) {
+                let j = at - i;
+                let share = T::from_f64(two[i] * two[j] / four[at]);
+                weight = weight + rows[i].0 * rows[j].3 * share;
+                out = out + rows[i].1 * (rows[j].0 * k * share);
+                back = back + rows[i].2 * (rows[j].3 * carry * share);
+            }
+            (weight, [out, out - back])
+        });
+        square.collect()
+    });
+    let (row, degree) = run_together(pieces.collect())?;
+    let weights: Vec<T> = row.iter().map(|&(w, _)| w).collect();
+    let [outer, inner] = [0, 1].map(|side: usize| {
+        let on = row.iter().map(|(w, held)| apex + held[side] / *w);
+        on.collect::<Vec<_>>()
+    });
     let control = outer
         .into_iter()
         .zip(&inner)
         .flat_map(|(p, &back)| [p, back])
         .collect();
     let twice = weights.iter().flat_map(|&w| [w, w]).collect();
-    let net = geom::NurbsSurface::new(bezier(2 * q)?, bezier(1)?, control, twice).ok()?;
-    let all = core::num::NonZeroUsize::MIN.saturating_add(2 * q);
-    let knots = geom_core::spline::Knots::new(vec![(from, all), (to, all)], 2 * q).ok()?;
-    let inner = geom::NurbsCurve3::new(knots, inner, weights).ok()?;
+    let unit = (T::zero(), T::one());
+    let (along, across) = (joined(unit, spans, degree)?, joined(unit, 1, 1)?);
+    let net = geom::NurbsSurface::new(along, across, control, twice).ok()?;
+    let inner = geom::NurbsCurve3::new(joined((from, to), spans, degree)?, inner, weights).ok()?;
     Some(SquareEnd {
         surface: Surface::Nurbs(std::sync::Arc::new(net)),
         sense: FaceSense::of_same_sense(!edge.along),
@@ -495,55 +568,37 @@ fn cone_patch<T: Decide>(
     })
 }
 
-/// **The unit circle's arc from `(1, 0)` through `turn`, as one rational
-/// piece**: its homogeneous control points `(x, y, w)`, every weight
-/// positive. A quadratic under a third of a turn, whose middle point is
-/// where the tangents at its ends meet, with a weight of at least a half;
-/// a quintic to a full turn. What reads a patch costs more with each
-/// degree. `radius` is the arc's size, which the third is decided at.
-fn unit_arc<T: Decide>(turn: T, radius: T, band: Band) -> Vec<(T, T, T)> {
+/// **The unit circle's arc from `(1, 0)` through `turn`, as equal rational
+/// quadratics**, each its three homogeneous control points `(x, y, w)`: the
+/// middle one is where the tangents at the ends meet. As few of them as leave
+/// each under a third of a turn, so the weights are at least a half; the
+/// certificate of an edge on a patch bounds its degree
+/// ([`geom_core::spline`]'s composites), and one piece of a longer arc has a
+/// higher one. Equal pieces run into each other at one speed.
+///
+/// `radius` is the arc's size, which the thirds are decided at.
+fn unit_arc<T: Decide>(turn: T, radius: T, band: Band) -> Vec<[(T, T, T); 3]> {
     let third = T::pi() * T::from_f64(2.0 / 3.0);
-    let short = decide(
-        SquareEndRead::ShortArc,
-        Margin::of((third - turn) * radius),
-        band,
-    );
-    if matches!(short, Ok(Sign::Positive)) {
-        let (sin, cos) = turn.sin_cos();
-        let (half_sin, half_cos) = (turn * T::from_f64(0.5)).sin_cos();
-        return vec![
-            (T::one(), T::zero(), T::one()),
-            (half_cos, half_sin, half_cos),
-            (cos, sin, T::one()),
-        ];
-    }
-    let f = T::from_f64;
-    let (sin, cos) = (turn * f(0.25)).sin_cos();
-    let q = (cos, sin);
-    let mul = |a: (T, T), b: (T, T)| (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0);
-    let q2 = mul(q, q);
-    let q4 = mul(q2, q2);
-    // `q²`, then `|q|²`, on the quartic's Bernstein basis.
-    let middle = (q2.0, q2.1);
-    let square = [(T::one(), T::zero()), q, middle, mul(q, q2), q4];
-    let w2 = (q2.0 + f(2.0)) / f(3.0);
-    let size = [T::one(), cos, w2, cos, T::one()];
-    (0..=5_u8)
-        .map(|i| {
-            let k = usize::from(i);
-            let up = f(f64::from(i)) / f(5.0);
-            let blend = |g: &dyn Fn(usize) -> T| {
-                let low = if k == 0 { T::zero() } else { g(k - 1) * up };
-                let high = if k == 5 {
-                    T::zero()
-                } else {
-                    g(k) * (T::one() - up)
-                };
-                low + high
-            };
-            let weight = blend(&|j| size[j]);
-            let (x, y) = (blend(&|j| square[j].0), blend(&|j| square[j].1));
-            (x, y, weight)
+    let short = |count: u8| {
+        let room = third * T::from_f64(f64::from(count)) - turn;
+        let read = decide(SquareEndRead::ShortArc, Margin::of(room * radius), band);
+        matches!(read, Ok(Sign::Positive))
+    };
+    let count = (1..4_u8).find(|&count| short(count)).unwrap_or(4);
+    let each = turn / T::from_f64(f64::from(count));
+    let middle = (each * T::from_f64(0.5)).cos();
+    let at = |halves: u8| {
+        let (sin, cos) = (each * T::from_f64(0.5 * f64::from(halves))).sin_cos();
+        (cos, sin)
+    };
+    (0..count)
+        .map(|k| {
+            let [a, b, c] = [2 * k, 2 * k + 1, 2 * k + 2].map(at);
+            [
+                (a.0, a.1, T::one()),
+                (b.0, b.1, middle),
+                (c.0, c.1, T::one()),
+            ]
         })
         .collect()
 }
