@@ -154,7 +154,7 @@ pub(super) struct Report {
 /// Why a fit could not be read at all.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Unread {
-    /// It has not the shape of a band ([`rows_of`]).
+    /// It has not the shape of a band ([`Net::of`]).
     Shape,
     /// No spine point was found from its two rows at `u`, whose middle is
     /// `at`, or no curve goes through those that were.
@@ -239,27 +239,6 @@ fn contraction(
     }
     let eta = point(up(miss / (sigma * (Interval::one() - q))));
     eta.is_certified().then_some(eta)
-}
-
-/// The shape a fitted band has: the degrees, the unit chart, the unit
-/// end weights, and the middle ones that its form has.
-fn rows_of<'a>(
-    band: &Band,
-    fit: &'a NurbsSurface<f64>,
-) -> Option<(&'a KnotVector, &'a KnotVector)> {
-    let (ku, kv) = (fit.knots_u_f64_interim(), fit.knots_v_f64_interim());
-    let across = match band.form {
-        BlendForm::Ball => 3,
-        BlendForm::Chamfer => 2,
-    };
-    let joined = ku.interior_knots().all(|(_, m)| m <= ku.degree());
-    let one_segment = kv.degree() + 1 == across && kv.control_count() == across;
-    let unit = ku.domain() == (0.0, 1.0) && kv.domain() == (0.0, 1.0);
-    let ends = fit
-        .weights()
-        .chunks(across)
-        .all(|w| w[0] == 1.0 && w[across - 1] == 1.0);
-    (ku.degree() == 3 && joined && one_segment && unit && ends).then_some((ku, kv))
 }
 
 /// The curve `c`, on the fit's own knots.
@@ -362,7 +341,8 @@ impl Spine {
 /// The derivation (module docs). The error is a refusal to read the fit
 /// at all; a limb not proved is the report's.
 pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Unread> {
-    let (ku, kv) = rows_of(band, fit).ok_or(Unread::Shape)?;
+    let net = Net::of(band, fit).ok_or(Unread::Shape)?;
+    let (ku, kv) = net.knots();
     let (count, across) = (ku.control_count(), kv.control_count());
     let weight = |j: usize| (0..count).map(move |i| fit.weights()[i * across + j]);
     let first = &fit.control()[..across];
@@ -370,9 +350,7 @@ pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Un
     let closes = first.iter().zip(last).all(|(a, b)| a.equals_exactly(*b))
         && (0..across).all(|j| weight(j).next() == weight(j).next_back());
 
-    // Every channel is read from one exact point near the band.
-    let from = first[0];
-    let net = Net { fit, ku, kv, from };
+    let from = net.from;
     let c = spine_again(band, fit, ku, closes)?;
     let centre = net.curve(c.control(), &vec![1.0; count]);
     let ends = [0, across - 1].map(|j| net.row(j));
@@ -479,22 +457,50 @@ struct BallSection {
     between: [PatchSpans; 3],
 }
 
-/// The fit in polynomials, each coordinate from the exact point `from`.
+/// The fit in polynomials, each coordinate from the exact point `from`,
+/// which is near the band.
 struct Net<'a> {
     fit: &'a NurbsSurface<f64>,
-    ku: &'a KnotVector,
-    kv: &'a KnotVector,
     from: Point3<f64>,
 }
 
-impl Net<'_> {
+impl<'a> Net<'a> {
+    /// `fit`, where it has the shape of a fitted band: the degrees, the
+    /// unit chart, the unit end weights, and the middle ones that its form
+    /// has.
+    fn of(band: &Band, fit: &'a NurbsSurface<f64>) -> Option<Self> {
+        let from = *fit.control().first()?;
+        let net = Self { fit, from };
+        let (ku, kv) = net.knots();
+        let across = match band.form {
+            BlendForm::Ball => 3,
+            BlendForm::Chamfer => 2,
+        };
+        let joined = ku.interior_knots().all(|(_, m)| m <= ku.degree());
+        let one_segment = kv.degree() + 1 == across && kv.control_count() == across;
+        let unit = ku.domain() == (0.0, 1.0) && kv.domain() == (0.0, 1.0);
+        let ends = fit
+            .weights()
+            .chunks(across)
+            .all(|w| w[0] == 1.0 && w[across - 1] == 1.0);
+        (ku.degree() == 3 && joined && one_segment && unit && ends).then_some(net)
+    }
+
+    /// The fit's knots along the band and across it.
+    fn knots(&self) -> (&'a KnotVector, &'a KnotVector) {
+        (
+            self.fit.knots_u_f64_interim(),
+            self.fit.knots_v_f64_interim(),
+        )
+    }
+
     /// `p`'s offset from [`Self::from`] in coordinate `c`.
     fn off(&self, p: Point3<f64>, c: usize) -> Interval {
         point(p.to_array()[c]) - point(self.from.to_array()[c])
     }
 
     fn along(&self, coeffs: &[Interval]) -> PatchSpans {
-        PatchSpans::along_u(self.ku, coeffs, &[], &[0.0, 1.0])
+        PatchSpans::along_u(self.knots().0, coeffs, &[], &[0.0, 1.0])
     }
 
     /// The homogeneous coordinates of a curve on the fit's `u` knots.
@@ -511,14 +517,14 @@ impl Net<'_> {
 
     /// The weights of the fit's row `j`.
     fn weights(&self, j: usize) -> Vec<f64> {
-        let across = self.kv.control_count();
+        let across = self.knots().1.control_count();
         let held = self.fit.weights().iter().skip(j).step_by(across);
         held.copied().collect()
     }
 
     /// The fit's row `j`.
     fn row(&self, j: usize) -> Channels {
-        let across = self.kv.control_count();
+        let across = self.knots().1.control_count();
         let held: Vec<_> = self
             .fit
             .control()
@@ -532,9 +538,10 @@ impl Net<'_> {
 
     /// A tensor channel, its coefficient given for each control point.
     fn tensor(&self, f: impl Fn(usize) -> Interval) -> PatchSpans {
-        let across = self.kv.control_count();
+        let (ku, kv) = self.knots();
+        let across = kv.control_count();
         PatchSpans::decompose(
-            &TensorCoeffs::from_fn(self.ku, self.kv, |i, j| f(i * across + j)),
+            &TensorCoeffs::from_fn(ku, kv, |i, j| f(i * across + j)),
             &[],
             &[],
         )

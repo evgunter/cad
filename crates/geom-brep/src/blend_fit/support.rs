@@ -35,26 +35,27 @@ pub(super) struct Support {
     shape: Shape,
 }
 
-impl Support {
-    /// The reading of support `index`.
-    pub(super) fn of(index: usize, surface: &Surface<f64>) -> Result<Self, BlendDescriptionError> {
+impl Shape {
+    /// The shape of `surface` and the point its distance is taken from, or
+    /// `None` for a kind that is not served.
+    fn of(surface: &Surface<f64>) -> Option<(Point3<f64>, Self)> {
         let (frame, shape) = match surface {
             Surface::Plane { frame } => (
                 frame,
-                Shape::Flat {
+                Self::Flat {
                     normal: frame.axis(),
                 },
             ),
             Surface::Cylinder { frame, radius } => (
                 frame,
-                Shape::Round {
+                Self::Round {
                     axis: Some(frame.axis()),
                     radius: radius.get(),
                 },
             ),
             Surface::Sphere { frame, radius } => (
                 frame,
-                Shape::Round {
+                Self::Round {
                     axis: None,
                     radius: radius.get(),
                 },
@@ -63,16 +64,22 @@ impl Support {
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
-            | Surface::Approx(_) => {
-                return Err(BlendDescriptionError::Support {
-                    support: index,
-                    kind: surface.kind(),
-                });
-            }
+            | Surface::Approx(_) => return None,
         };
+        Some((frame.origin(), shape))
+    }
+}
+
+impl Support {
+    /// The reading of support `index`.
+    pub(super) fn of(index: usize, surface: &Surface<f64>) -> Result<Self, BlendDescriptionError> {
+        let (origin, shape) = Shape::of(surface).ok_or(BlendDescriptionError::Support {
+            support: index,
+            kind: surface.kind(),
+        })?;
         Ok(Self {
             index,
-            origin: frame.origin(),
+            origin,
             shape,
         })
     }

@@ -200,7 +200,7 @@ impl Band {
         let sigma = (1.0 - cos.abs() - (k + l) * away).sqrt();
         let near = 2.0 * core::f64::consts::SQRT_2 * away / sigma;
         let [k, l] = curving(near);
-        near <= room && (k * k + l * l).sqrt() * near / sigma <= 0.5
+        near <= room && (k.powi(2) + l.powi(2)).sqrt() * near / sigma <= 0.5
     }
 
     /// The section at the spine point `x`.

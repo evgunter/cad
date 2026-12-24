@@ -46,7 +46,7 @@ crates/geom 200
 # from the net held and not from the knots (SCALAR).
 # geom-brep 219 -> 221: a fitted blend's certificate reads its fit's two
 # knot vectors once, for the tensor channels and the curves beside them
-# (blend_fit/certificate.rs's rows_of), as offset_fit's composite does.
+# (blend_fit/certificate.rs's Net::knots), as offset_fit's composite does.
 crates/geom-brep 221
 crates/geom-core 18
 crates/mesh 27

@@ -5328,28 +5328,33 @@ mod limb2_memo {
             Surface::Nurbs(n) => structures(k, n),
             Surface::Approx(approx) => {
                 structures(k, approx.fit());
-                match approx.description() {
-                    geom::SurfaceDescription::Offset { base, d: _ } => {
-                        k.word(0);
-                        structures(k, base);
-                    }
-                    geom::SurfaceDescription::Blend(blend) => {
-                        let geom::BlendDescription {
-                            form,
-                            supports,
-                            length: _,
-                            witness: _,
-                        } = &**blend;
-                        k.word(1);
-                        k.word(*form as u64);
-                        for geom::BlendSupport { surface, side } in supports {
-                            k.word(*side as u64);
-                            shape(k, surface);
-                        }
-                    }
-                }
+                described(k, approx.description());
                 let geom::ApproxWindow { u, v } = approx.window();
                 k.floats(&[u.0, u.1, v.0, v.1]);
+            }
+        }
+    }
+
+    /// [`shape`] of what a fitted surface stands for.
+    fn described<T: CertifiedBounds>(k: &mut Words, description: &geom::SurfaceDescription<T>) {
+        match description {
+            geom::SurfaceDescription::Offset { base, d: _ } => {
+                k.word(0);
+                structures(k, base);
+            }
+            geom::SurfaceDescription::Blend(blend) => {
+                let geom::BlendDescription {
+                    form,
+                    supports,
+                    length: _,
+                    witness: _,
+                } = &**blend;
+                k.word(1);
+                k.word(*form as u64);
+                for geom::BlendSupport { surface, side } in supports {
+                    k.word(*side as u64);
+                    shape(k, surface);
+                }
             }
         }
     }
