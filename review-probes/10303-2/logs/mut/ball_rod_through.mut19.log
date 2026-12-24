@@ -1,0 +1,13 @@
+
+running 1 test
+RESULT ball,rod-through union ab: locus r/d 52/0 row r/d 8/14 | Ok ArenaCounts { solids: 1, shells: 1, faces: 7, loops: 7, half_edges: 26, edges: 13, vertices: 8 } | vol 4.770170691 area 16.514117716 stop Met | tris 8726 meshvol 4.762399 check ok | step 255818b REIMPORT-ERR Topology { id: 512, what: "internal: a built carrier that does not reverse" } [9.7s]
+RESULT ball,rod-through union ba: locus r/d 48/0 row r/d 8/14 | Ok ArenaCounts { solids: 1, shells: 1, faces: 7, loops: 7, half_edges: 26, edges: 13, vertices: 8 } | vol 4.770170691 area 16.514117716 stop Met | tris 8726 meshvol 4.762399 check ok | step 255812b REIMPORT-ERR Topology { id: 538, what: "internal: a built carrier that does not reverse" } [10.8s]
+RESULT ball,rod-through subtract ab: locus r/d 40/0 row r/d 8/6 | Ok ArenaCounts { solids: 1, shells: 1, faces: 3, loops: 3, half_edges: 14, edges: 7, vertices: 4 } | vol 3.639197336 area 15.559723230 stop Met | tris 8570 meshvol 3.632954 check ok | step 252473b REIMPORT-ERR Topology { id: 512, what: "internal: a built carrier that does not reverse" } [10.1s]
+RESULT ball,rod-through subtract ba: locus r/d 48/0 row r/d 8/16 | Ok ArenaCounts { solids: 2, shells: 2, faces: 8, loops: 8, half_edges: 28, edges: 14, vertices: 10 } | vol 0.581380486 area 5.111956430 stop Met | tris 1280 meshvol 0.580124 check ok | step 256611b REIMPORT-ERR Topology { id: 538, what: "internal: a built carrier that does not reverse" } [9.9s]
+RESULT ball,rod-through intersect ab: locus r/d 40/0 row r/d 8/8 | Ok ArenaCounts { solids: 1, shells: 1, faces: 4, loops: 4, half_edges: 16, edges: 8, vertices: 6 } | vol 0.549592869 area 4.157561944 stop Met | tris 1124 meshvol 0.548418 check ok | step 251193b REIMPORT-ERR Topology { id: 512, what: "a built spline carrier whose end does not project onto it" } [14.6s]
+test booleans_both_orders has been running for over 60 seconds
+RESULT ball,rod-through intersect ba: locus r/d 40/0 row r/d 8/8 | Ok ArenaCounts { solids: 1, shells: 1, faces: 4, loops: 4, half_edges: 16, edges: 8, vertices: 6 } | vol 0.549592869 area 4.157561944 stop Met | tris 1124 meshvol 0.548418 check ok | step 251201b REIMPORT-ERR Topology { id: 512, what: "a built spline carrier whose end does not project onto it" } [12.4s]
+test booleans_both_orders ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 67.63s
+

@@ -1,0 +1,19 @@
+
+running 1 test
+RESULT lofted-cylinder,ball-on-axis union ab: locus r/d 0/0 row r/d 20/2 | Ok ArenaCounts { solids: 1, shells: 1, faces: 6, loops: 6, half_edges: 26, edges: 13, vertices: 9 } | vol 16.278774860 area 33.352058991 stop Met | tris 21126 meshvol 16.264538 check ok | step 174683b reimport vol 16.278774916 [8.6s]
+RESULT lofted-cylinder,ball-on-axis union ba: locus r/d 0/0 row r/d 20/2 | Ok ArenaCounts { solids: 1, shells: 1, faces: 6, loops: 6, half_edges: 26, edges: 13, vertices: 9 } | vol 16.278774860 area 33.352058991 stop Met | tris 21126 meshvol 16.264538 check ok | step 173364b reimport vol 16.278774916 [7.6s]
+RESULT lofted-cylinder,ball-on-axis subtract ab: locus r/d 0/0 row r/d 20/2 | Ok ArenaCounts { solids: 1, shells: 1, faces: 6, loops: 6, half_edges: 26, edges: 13, vertices: 9 } | vol 2.141607971 area 12.277614798 stop Met | tris 12086 meshvol 2.143145 check ok | step 174684b reimport vol 2.141607975 [8.8s]
+RESULT lofted-cylinder,ball-on-axis subtract ba: locus r/d 0/0 row r/d 20/2 | Ok ArenaCounts { solids: 1, shells: 1, faces: 6, loops: 6, half_edges: 26, edges: 13, vertices: 9 } | vol 9.995589612 area 34.833777281 stop Met | tris 17486 meshvol 9.981774 check ok | step 173364b reimport vol 9.995589609 [7.7s]
+RESULT lofted-cylinder,ball-on-axis intersect ab: locus r/d 0/0 row r/d 20/2 | Ok ArenaCounts { solids: 1, shells: 1, faces: 6, loops: 6, half_edges: 26, edges: 13, vertices: 9 } | vol 4.141577329 area 13.759333088 stop Met | tris 8446 meshvol 4.139618 check ok | step 173340b reimport vol 4.141577333 [7.7s]
+RESULT lofted-cylinder,ball-on-axis intersect ba: locus r/d 0/0 row r/d 20/2 | Ok ArenaCounts { solids: 1, shells: 1, faces: 6, loops: 6, half_edges: 26, edges: 13, vertices: 9 } | vol 4.141577329 area 13.759333088 stop Met | tris 8446 meshvol 4.139618 check ok | step 174367b reimport vol 4.141577333 [7.7s]
+test booleans_both_orders has been running for over 60 seconds
+RESULT lofted-cylinder,ball-off-axis union ab: locus r/d 0/0 row r/d 26/0 | Ok ArenaCounts { solids: 1, shells: 1, faces: 7, loops: 7, half_edges: 34, edges: 17, vertices: 12 } | vol 6.572386098 area 19.595962818 stop Met | tris 12002 meshvol 6.570949 check ok | step 165088b REIMPORT-ERR Topology { id: 688, what: "internal: a built carrier that does not reverse" } [12.6s]
+RESULT lofted-cylinder,ball-off-axis union ba: locus r/d 0/0 row r/d 26/0 | Ok ArenaCounts { solids: 1, shells: 1, faces: 7, loops: 7, half_edges: 34, edges: 17, vertices: 12 } | vol 6.572383107 area 19.595962818 stop Met | tris 12002 meshvol 6.570949 check ok | step 165034b REIMPORT-ERR Topology { id: 46, what: "internal: a built carrier that does not reverse" } [13.5s]
+RESULT lofted-cylinder,ball-off-axis subtract ab: locus r/d 0/0 row r/d 26/4 | Ok ArenaCounts { solids: 1, shells: 1, faces: 7, loops: 7, half_edges: 38, edges: 19, vertices: 14 } | vol 5.667607414 area 20.334143277 stop Met | tris 13914 meshvol 5.668585 check ok | step 166080b REIMPORT-ERR Topology { id: 688, what: "internal: a built carrier that does not reverse" } [13.9s]
+RESULT lofted-cylinder,ball-off-axis subtract ba: locus r/d 0/0 row r/d 10/0 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(5v5), source: QuadratureUnsupported { [8.9s]
+RESULT lofted-cylinder,ball-off-axis intersect ab: locus r/d 0/0 row r/d 10/4 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(6v1), source: QuadratureUnsupported { [8.1s]
+RESULT lofted-cylinder,ball-off-axis intersect ba: locus r/d 0/0 row r/d 10/4 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v3), source: QuadratureUnsupported { [8.2s]
+test booleans_both_orders ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 113.39s
+

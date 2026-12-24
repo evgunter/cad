@@ -1,0 +1,19 @@
+
+running 1 test
+RESULT lofted-cylinder,ball-on-axis union ab: locus r/d 0/0 row r/d 20/2 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { [9.3s]
+RESULT lofted-cylinder,ball-on-axis union ba: locus r/d 0/0 row r/d 20/2 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(2v3), source: QuadratureUnsupported { [6.9s]
+RESULT lofted-cylinder,ball-on-axis subtract ab: locus r/d 0/0 row r/d 20/2 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(4v1), source: QuadratureUnsupported { [8.5s]
+RESULT lofted-cylinder,ball-on-axis subtract ba: locus r/d 0/0 row r/d 20/2 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(5v1), source: QuadratureUnsupported { [8.4s]
+RESULT lofted-cylinder,ball-on-axis intersect ab: locus r/d 0/0 row r/d 20/2 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { [7.1s]
+RESULT lofted-cylinder,ball-on-axis intersect ba: locus r/d 0/0 row r/d 20/2 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(5v1), source: QuadratureUnsupported { [7.9s]
+test booleans_both_orders has been running for over 60 seconds
+RESULT lofted-cylinder,ball-off-axis union ab: locus r/d 0/0 row r/d 0/0 | ERR JoinUndecided(JoinUndecided { vertex: VertexKey(14v1), reading: Regularity(Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zer [33.8s]
+RESULT lofted-cylinder,ball-off-axis union ba: locus r/d 0/0 row r/d 0/0 | ERR JoinUndecided(JoinUndecided { vertex: VertexKey(5v1), reading: Regularity(Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero [33.4s]
+RESULT lofted-cylinder,ball-off-axis subtract ab: locus r/d 0/0 row r/d 26/4 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(7v3), source: QuadratureUnsupported { [31.6s]
+RESULT lofted-cylinder,ball-off-axis subtract ba: locus r/d 0/0 row r/d 0/0 | ERR JoinUndecided(JoinUndecided { vertex: VertexKey(5v1), reading: Regularity(Indeterminate { margin: MarginDiag(Invalid), terminal_sliver: false, band: Band { zero [26.5s]
+RESULT lofted-cylinder,ball-off-axis intersect ab: locus r/d 0/0 row r/d 10/4 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v1), source: QuadratureUnsupported { [31.2s]
+RESULT lofted-cylinder,ball-off-axis intersect ba: locus r/d 0/0 row r/d 10/4 | ERR ResultInvalid { findings: NotFinished { findings: [VolumeUncomputable { solid: SolidKey(1v1), source: Face { face: FaceKey(3v5), source: QuadratureUnsupported { [32.1s]
+test booleans_both_orders ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 237.04s
+
