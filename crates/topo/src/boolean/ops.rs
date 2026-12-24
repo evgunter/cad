@@ -110,7 +110,7 @@
 
 use crate::boolean::ops::interior_cuts::InteriorCutRead;
 use geom_core::decision::Escalation;
-use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign, Tol, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1154,9 +1154,9 @@ fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
 /// instead ([`BooleanDecision::LineSpanPrecision`]), which no move apart
 /// reaches.
 pub(super) fn collinear_escalated(
-    (_, diag): ([crate::entity::EdgeKey; 2], Indeterminate),
+    (_, margin): ([EdgeKey; 2], crate::census::CollinearMargin),
 ) -> BooleanError {
-    Asked::of_collinear(diag).raise()
+    Asked::of_collinear(&margin).raise()
 }
 
 /// **The result's coincident edges bound disjoint material**: on each

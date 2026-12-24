@@ -2623,42 +2623,15 @@ fn unglued_corner(
     (operand, face, other): (Operand, FaceKey, FaceKey),
     band: Band,
 ) -> BooleanError {
-    use crate::bound_side::{Hidden, TiedBy};
-    let diag = match on {
-        CornerOn::Refused(refusal) => return refusal,
-        CornerOn::Recorded => {
-            return BooleanError::RecordedEdgeUngluedFace {
-                operand,
-                face,
-                other,
-            };
-        }
-        CornerOn::Tie(sectors::OnReading {
-            by: TiedBy::Slack(Hidden::Moved(diag)),
-            ..
-        }) => diag,
-        CornerOn::Tie(sectors::OnReading {
-            by: TiedBy::Slack(Hidden::Across { lower, upper }),
-            ..
-        }) => geom_core::k_stats::straddle(
-            BooleanSiteRead::CornerSideSlackStraddle,
-            lower,
-            upper,
-            band,
-        )
-        .erased(),
-        CornerOn::Tie(sectors::OnReading {
-            predicate,
-            decided,
-            by: TiedBy::Band | TiedBy::Charge,
-        }) => geom_core::k_stats::gate_rejection(
-            geom_core::Handed(predicate),
-            decided,
-            band,
-            geom_core::SizedPass::NonZero,
-        ),
-    };
-    Asked::of_corner_tie(diag).raise()
+    match on {
+        CornerOn::Refused(refusal) => refusal,
+        CornerOn::Recorded => BooleanError::RecordedEdgeUngluedFace {
+            operand,
+            face,
+            other,
+        },
+        CornerOn::Tie(on) => Asked::of_corner_tie(on, band).raise(),
+    }
 }
 
 /// An undecided coincidence measure between `pair` as the Boolean

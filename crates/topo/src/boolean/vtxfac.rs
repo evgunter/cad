@@ -751,7 +751,7 @@ enum EntryTie {
     /// Its first-order tie.
     Tie(super::sectors::OnReading),
     /// A conic bound whose bend read no side: the bend's escalation.
-    Bend(geom_core::Indeterminate),
+    Bend(super::Asked),
 }
 
 impl EntryTie {
@@ -1128,12 +1128,12 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         };
         let (class, tie) = match side {
             Ok((code, on)) => (code, on.map(EntryTie::Tie)),
-            Err(e) => match e.escalated() {
-                Some((super::BooleanDecision::ConicBend, diag)) => {
-                    (SideCode::On, Some(EntryTie::Bend(diag)))
-                }
-                _ => return Err(e),
-            },
+            Err(BooleanError::Escalated(asked))
+                if matches!(asked.decision(), super::BooleanDecision::ConicBend) =>
+            {
+                (SideCode::On, Some(EntryTie::Bend(asked)))
+            }
+            Err(e) => return Err(e),
         };
         entries.push(Entry {
             he: s.he,
@@ -1345,15 +1345,15 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             entries[e].class = read[e];
         }
     }
-    if let Some(diag) = entries
+    if let Some(asked) = entries
         .iter()
         .filter(|e| !e.lumped)
         .find_map(|e| match e.tie {
-            Some(EntryTie::Bend(diag)) => Some(diag),
+            Some(EntryTie::Bend(asked)) => Some(asked),
             _ => None,
         })
     {
-        return Err(bend_refusal(diag));
+        return Err(asked.raise());
     }
 
     // On-edge resolution (module docs; the deliberate divergence).
@@ -4200,15 +4200,9 @@ fn unglued_flat_sector<T: Decide>(
             }
         }
         [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => tie,
-        [EntryTie::Bend(diag), EntryTie::Bend(_)] => return bend_refusal(diag),
+        [EntryTie::Bend(asked), EntryTie::Bend(_)] => return asked.raise(),
     };
     super::unglued_corner(super::CornerOn::Tie(tie), (piercing, s.face, pierced), band)
-}
-
-/// The refusal of a conic bound whose bend read no side
-/// ([`EntryTie::Bend`]), as the entry loop held it.
-const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
-    super::refusal_routes::Asked::of_conic_bend(diag).raise()
 }
 
 /// On-edge resolution (module docs; the deliberate divergence), after

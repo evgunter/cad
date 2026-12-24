@@ -3005,7 +3005,7 @@ pub(crate) struct CollinearOverlap<T: Real> {
 pub(crate) fn collinear_overlaps<T: Decide + Bounds>(
     body: &Body<T>,
     band: Band,
-) -> Result<Vec<CollinearOverlap<T>>, ([EdgeKey; 2], Indeterminate)> {
+) -> Result<Vec<CollinearOverlap<T>>, ([EdgeKey; 2], CollinearMargin)> {
     let edges = line_edges(body);
     let pad = sweep_pad(band);
     // cover-reader: prunes — line edges' boxes give the coincident-edge pass its candidates: a loose box hands the parallel screen more pairs, which it parts
@@ -3019,7 +3019,7 @@ pub(crate) fn collinear_overlaps<T: Decide + Bounds>(
             let eb = candidate(&edges, j);
             let mut errors = Vec::new();
             let Some(overlap) = parallel_overlap(ea, eb, band, &mut errors) else {
-                return Err(([ea.key, eb.key], escalation_pushed(errors)));
+                return Err(([ea.key, eb.key], CollinearMargin::pushed(errors)));
             };
             if let Some(((lo, hi), _)) = overlap {
                 found.push(CollinearOverlap {
@@ -3045,7 +3045,7 @@ pub(crate) fn line_holds_another_edge<T: Decide>(
     body: &Body<T>,
     pair: [EdgeKey; 2],
     band: Band,
-) -> Result<bool, ([EdgeKey; 2], Indeterminate)> {
+) -> Result<bool, ([EdgeKey; 2], CollinearMargin)> {
     let edges = line_edges(body);
     let Some(ea) = edges.iter().find(|e| e.key == pair[0]) else {
         return Ok(true);
@@ -3053,7 +3053,7 @@ pub(crate) fn line_holds_another_edge<T: Decide>(
     for eb in edges.iter().filter(|e| !pair.contains(&e.key)) {
         let mut errors = Vec::new();
         let Some(overlap) = parallel_overlap(ea, eb, band, &mut errors) else {
-            return Err(([ea.key, eb.key], escalation_pushed(errors)));
+            return Err(([ea.key, eb.key], CollinearMargin::pushed(errors)));
         };
         if overlap.is_some() {
             return Ok(true);
@@ -3064,6 +3064,27 @@ pub(crate) fn line_holds_another_edge<T: Decide>(
 
 /// The escalation a reading pushed where it returned escalated: the
 /// parallel screen and the overlap push only their escalations.
+/// **An overlap of two straight edges on one line left undecided**, by
+/// whichever of the pass's readings refused it. Only this module builds
+/// one, from the escalation the pass pushed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CollinearMargin {
+    diag: Indeterminate,
+}
+
+impl CollinearMargin {
+    fn pushed(errors: Vec<ValidationError>) -> Self {
+        Self {
+            diag: escalation_pushed(errors),
+        }
+    }
+
+    /// The reading.
+    pub(crate) const fn reading(&self) -> Indeterminate {
+        self.diag
+    }
+}
+
 fn escalation_pushed(errors: Vec<ValidationError>) -> Indeterminate {
     match errors.into_iter().next() {
         Some(ValidationError::CensusEscalated { cause }) => cause,

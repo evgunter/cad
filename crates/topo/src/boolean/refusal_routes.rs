@@ -35,7 +35,7 @@ use geom_brep::recourse::{
     LeverOnly, Reading, RefusedArm, RefusedSide, SizedDecision, SizedPass, Unsized,
 };
 use geom_brep::{LeverEscalation, LeverRung};
-use geom_core::Indeterminate;
+use geom_core::{Band, Indeterminate};
 
 use crate::Escalation;
 use crate::boolean::ContainDecision;
@@ -1625,15 +1625,29 @@ impl Asked {
 
     /// A boundary vertex's place on an edge read in band
     /// (`BoundaryRefusal::Escalated`): where the edge's crossing lands on
-    /// it.
-    pub(super) const fn of_boundary_vertex(diag: Indeterminate) -> Self {
-        Self::on_edge(diag)
+    /// it. `None` for a refused meeting, which
+    /// [`Self::of_boundary_meeting`] asks.
+    pub(super) const fn of_boundary_vertex(
+        why: &geom_brep::curve_face::BoundaryRefusal,
+    ) -> Option<Self> {
+        use geom_brep::curve_face::BoundaryRefusal;
+        match why {
+            BoundaryRefusal::Escalated(diag) => Some(Self::on_edge(*diag)),
+            BoundaryRefusal::Met(_) => None,
+        }
     }
 
     /// A root's place on its span read in band (`RootUnplaced::Band`):
-    /// where the crossing lands on its edge.
-    pub(super) const fn of_unplaced_root(diag: Indeterminate) -> Self {
-        Self::on_edge(diag)
+    /// where the crossing lands on its edge. `None` for a run that does not
+    /// read, which is the site's limit.
+    pub(super) const fn of_unplaced_root<T>(
+        why: &geom_brep::curve_pair::RootUnplaced<T>,
+    ) -> Option<Self> {
+        use geom_brep::curve_pair::RootUnplaced;
+        match why {
+            RootUnplaced::Band(diag) => Some(Self::on_edge(*diag)),
+            RootUnplaced::Run(..) => None,
+        }
     }
 
     /// A containment read refused in band, under the question the door
@@ -1766,8 +1780,9 @@ impl Asked {
     /// on it, or, for a span read past its charge
     /// ([`crate::census::is_span_precision`]), the precision limit that is.
     /// The census answers it under several of its readings and hands on the
-    /// one it ranks first, so the key is read here.
-    pub(super) fn of_collinear(diag: Indeterminate) -> Self {
+    /// first it pushed, so the key is read here.
+    pub(super) fn of_collinear(margin: &crate::census::CollinearMargin) -> Self {
+        let diag = margin.reading();
         Self::new(
             if crate::census::is_span_precision(diag.predicate) {
                 BooleanDecision::LineSpanPrecision
@@ -1830,9 +1845,33 @@ impl Asked {
         Self::of_lever(LeverArm::SectorCurving, read, escalation)
     }
 
-    /// Two faces' run beside a tangent locus in band: the side one curves
-    /// to there.
-    pub(super) const fn of_run(diag: Indeterminate, read: DeclarationRead) -> Self {
+    /// The kept run of a glued tangency in band: the side one face curves
+    /// to there. `None` for every run that is not.
+    pub(super) const fn of_glued_run<T: geom_core::Real>(
+        run: &super::GluedRun<T>,
+        read: DeclarationRead,
+    ) -> Option<Self> {
+        use super::GluedRun;
+        match run {
+            GluedRun::InBand(diag) => Some(Self::tangent_side(*diag, read)),
+            GluedRun::Sides(_) | GluedRun::NoLength | GluedRun::Unread => None,
+        }
+    }
+
+    /// One side's run beside a tangent locus in band: the side one face
+    /// curves to there. `None` for every arm that is not.
+    pub(super) const fn of_side_arm<T: geom_core::Real>(
+        arm: &super::sectors::SideArm<T>,
+        read: DeclarationRead,
+    ) -> Option<Self> {
+        use super::sectors::SideArm;
+        match arm {
+            SideArm::InBand(diag) => Some(Self::tangent_side(*diag, read)),
+            SideArm::Beside { .. } | SideArm::Zero | SideArm::Unread => None,
+        }
+    }
+
+    const fn tangent_side(diag: Indeterminate, read: DeclarationRead) -> Self {
         Self::new(
             BooleanDecision::Coincidence(Coincide::TangentSide, read),
             diag,
@@ -1999,15 +2038,32 @@ impl Asked {
         }
     }
 
-    /// A ring run's winding, or its corners' place on its chord, in band:
-    /// the kernel's own check.
-    pub(super) const fn of_ring_run(diag: Indeterminate) -> Self {
-        Self::new(BooleanDecision::SelfCheck(SelfCheck::RingWinding), diag)
+    /// A ring run's winding in band: the kernel's own check.
+    pub(super) const fn of_ring_run(margin: &crate::chord_join::WindingMargin) -> Self {
+        Self::new(
+            BooleanDecision::SelfCheck(SelfCheck::RingWinding),
+            margin.reading(),
+        )
     }
 
-    /// A conic bound whose bend read no side.
-    pub(super) const fn of_conic_bend(diag: Indeterminate) -> Self {
-        Self::new(BooleanDecision::ConicBend, diag)
+    /// A ring run's corner in band of the run's chord, where the run's
+    /// winding read nothing: the same check. `None` for the family's other
+    /// readings, which refuse as the join's desyncs.
+    pub(super) fn of_run_corner(
+        escalation: geom_core::Escalation<super::join::GermJoinUnraisedRead>,
+    ) -> Option<Self> {
+        use super::join::GermJoinUnraisedRead;
+        match escalation.decision() {
+            GermJoinUnraisedRead::RunCornerOnChord => Some(Self::new(
+                BooleanDecision::SelfCheck(SelfCheck::RingWinding),
+                escalation.erased(),
+            )),
+            GermJoinUnraisedRead::PlaneNormal
+            | GermJoinUnraisedRead::ConeApexPlane
+            | GermJoinUnraisedRead::SeamGermSide
+            | GermJoinUnraisedRead::SeamGermOnPlane
+            | GermJoinUnraisedRead::RingRunTurn => None,
+        }
     }
 
     /// A cut-in's section in band.
@@ -2062,9 +2118,28 @@ impl Asked {
         }
     }
 
-    /// A corner whose bounds lie on the other solid's plane face, unglued:
-    /// the bound's tie, whatever made it ([`super::CornerOn`]).
-    pub(super) const fn of_corner_tie(diag: Indeterminate) -> Self {
+    /// A corner whose bound ties with the plane of the other solid's face,
+    /// of a pair the glue door did not glue: whatever made the tie
+    /// ([`crate::bound_side::TiedBy`]) is refused as the reading that left
+    /// no side.
+    pub(super) fn of_corner_tie(on: super::sectors::OnReading, band: Band) -> Self {
+        use crate::bound_side::{Hidden, TiedBy};
+        let diag = match on.by {
+            TiedBy::Slack(Hidden::Moved(diag)) => diag,
+            TiedBy::Slack(Hidden::Across { lower, upper }) => geom_core::k_stats::straddle(
+                super::BooleanSiteRead::CornerSideSlackStraddle,
+                lower,
+                upper,
+                band,
+            )
+            .erased(),
+            TiedBy::Band | TiedBy::Charge => geom_core::k_stats::gate_rejection(
+                geom_core::Handed(on.predicate),
+                on.decided,
+                band,
+                SizedPass::NonZero,
+            ),
+        };
         Self::new(
             BooleanDecision::Coincidence(Coincide::CornerBound, DeclarationRead::Moot),
             diag,
@@ -2072,17 +2147,46 @@ impl Asked {
     }
 
     /// A bisector read On between two bounds on one side, refused as the
-    /// gate that asks for the sign it lacks.
-    pub(super) const fn of_bisector(diag: Indeterminate) -> Self {
-        Self::new(BooleanDecision::BisectorSide, diag)
+    /// gate that asks for the sign it lacks: the nonzero gate where the band
+    /// decided a zero, and the gate that admits only a zero where a slack
+    /// made the tie.
+    pub(super) fn of_bisector(on: super::sectors::OnReading, band: Band) -> Self {
+        let passes = match on.decided.sign {
+            geom_core::Sign::Zero => SizedPass::NonZero,
+            _ => SizedPass::Zero,
+        };
+        Self::new(
+            BooleanDecision::BisectorSide,
+            geom_core::k_stats::gate_rejection(
+                geom_core::Handed(on.predicate),
+                on.decided,
+                band,
+                passes,
+            ),
+        )
     }
 
-    /// A vertex's corner bound in band of the plane a section is cut in.
-    pub(super) const fn of_section_bound(diag: Indeterminate) -> Self {
-        Self::new(
-            BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot),
-            diag,
-        )
+    /// A vertex's corner bound in band of the plane a section is cut in
+    /// (`VertexRefusal::Side`). `None` for every other refusal, which the
+    /// site raises by its own.
+    pub(super) const fn of_section_bound<N: geom_core::Decision>(
+        why: &crate::vertex_section::VertexRefusal<N>,
+    ) -> Option<Self> {
+        use crate::vertex_section::VertexRefusal;
+        match why {
+            VertexRefusal::Side { diag, .. } => Some(Self::new(
+                BooleanDecision::Coincidence(Coincide::SectorSide, DeclarationRead::Moot),
+                *diag,
+            )),
+            VertexRefusal::Offset(_)
+            | VertexRefusal::Section(_)
+            | VertexRefusal::Tangent { .. }
+            | VertexRefusal::TangencyUndecided(_)
+            | VertexRefusal::Reach { .. }
+            | VertexRefusal::Walk(_)
+            | VertexRefusal::Star(_)
+            | VertexRefusal::Plane(_) => None,
+        }
     }
 
     /// The census's refusal of a finished result, under its own decision.
@@ -2096,10 +2200,11 @@ impl Asked {
     /// A line cone's reading in band: its representative on a flank's
     /// plane asks the two flanks' sense, plane or curved, with what the
     /// site read of their pair; its side of a sheet, that side; the parity
-    /// arc, how the corners overlap. `None` for a cone with no reference.
-    pub(super) const fn of_line_cone<V>(
+    /// arc, how the corners overlap. `None` for a cone with no reading in
+    /// band ([`crate::link::Unread::escalation_as`]).
+    pub(super) fn of_line_cone<V: geom_core::Decide>(
         cause: &crate::link::Unread<V>,
-        diag: Indeterminate,
+        band: Band,
         flanks: Option<(Flanks, DeclarationRead)>,
     ) -> Option<Self> {
         use crate::link::Unread;
@@ -2115,16 +2220,22 @@ impl Asked {
             }
             (Unread::NoReference | Unread::ReferenceInBand, _) => return None,
         };
-        Some(Self::new(decision, diag))
+        cause
+            .escalation_as(band)
+            .map(|diag| Self::new(decision, diag))
     }
 
     /// A line cone's reading of a sheet whose glued touch does not decide
-    /// it, in band: the side one face curves to there.
-    pub(super) const fn of_abstained(diag: Indeterminate, read: DeclarationRead) -> Self {
-        Self::new(
-            BooleanDecision::Coincidence(Coincide::TangentSide, read),
-            diag,
-        )
+    /// it, in band: the side one face curves to there. `None` as for
+    /// [`Self::of_line_cone`].
+    pub(super) fn of_abstained<V: geom_core::Decide>(
+        cause: &crate::link::Unread<V>,
+        band: Band,
+        read: DeclarationRead,
+    ) -> Option<Self> {
+        cause
+            .escalation_as(band)
+            .map(|diag| Self::tangent_side(diag, read))
     }
 
     /// A junction's end-root door read in band: which side of its rim the

@@ -715,17 +715,7 @@ impl SectorFaceError {
 /// only a zero refuses it, offering no tolerance, since the `On` is the
 /// slack's and not the band's.
 pub(super) fn bisector_zero_refusal(on: OnReading, band: Band) -> BooleanError {
-    let passes = match on.decided.sign {
-        geom_core::Sign::Zero => geom_core::SizedPass::NonZero,
-        _ => geom_core::SizedPass::Zero,
-    };
-    Asked::of_bisector(geom_core::k_stats::gate_rejection(
-        geom_core::Handed(on.predicate),
-        on.decided,
-        band,
-        passes,
-    ))
-    .raise()
+    Asked::of_bisector(on, band).raise()
 }
 
 /// **The charge lever of a reading that takes no curvature charge**: an
@@ -1547,9 +1537,7 @@ pub(super) fn tangent_relative_side<T: Decide>(
     let (near, far) = match run {
         SideArm::Beside { near, far } => (near, far),
         SideArm::Zero => return Ok(SideRead::Abstains),
-        SideArm::InBand(diag) => {
-            return Err(Asked::of_run(diag, read).raise());
-        }
+        SideArm::InBand(_) => return Err(Asked::held(Asked::of_side_arm(&run, read))),
         SideArm::Unread => return Err(BooleanError::TangencyUnsupported),
     };
     let at_near = side(near)?;
@@ -1664,7 +1652,7 @@ impl<T: geom_core::Real> SecondArm<T> {
                 runs: sides.runs.map(SideArm::of),
             }),
             None | Some(GluedRun::NoLength) => Ok(Self::OwnReach),
-            Some(GluedRun::InBand(diag)) => Err(Asked::of_run(diag, read).raise()),
+            Some(run @ GluedRun::InBand(_)) => Err(Asked::held(Asked::of_glued_run(&run, read))),
             Some(GluedRun::Unread) => Err(BooleanError::TangencyUnsupported),
         }
     }

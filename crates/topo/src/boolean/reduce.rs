@@ -995,7 +995,7 @@ fn vertex_refusal(
             kind,
         },
         VertexRefusal::Star(fault) => super::sectors::star_fault(fault, x_is, vertex, band),
-        VertexRefusal::Side { diag, .. } => Asked::of_section_bound(diag).raise(),
+        why @ VertexRefusal::Side { .. } => Asked::held(Asked::of_section_bound(&why)),
         VertexRefusal::Walk(_) => BooleanError::ClassificationInvariant {
             what: "the vertex section asked the split's record for a far vertex's side, which \
                    the Boolean's reading does not keep",
