@@ -12,15 +12,6 @@ use crate::ray_walk::RayFault;
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 use slotmap::KeyData;
 
-test_utils::gated_to![
-    "crates/geom-brep/src/curve_face/",
-    "crates/geom-brep/src/curve_pair/on_surface.rs",
-    "crates/topo/src/ray_walk.rs",
-    "crates/topo/src/region.rs",
-    "crates/topo/src/torus_region.rs",
-    "crates/topo/src/off_leg_rows.rs",
-];
-
 const ZERO: f64 = 1e-9;
 
 fn band() -> Band {
