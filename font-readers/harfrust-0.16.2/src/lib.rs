@@ -10,10 +10,10 @@ mod text;
 /// The answer to one request, as the bytes that the call gives.
 #[must_use]
 pub fn answer(request: &[u8]) -> Vec<u8> {
-    match request::parse(request).and_then(read::read) {
-        Ok(line) => answer::line(&line),
-        Err(refusal) => answer::refusal(refusal),
-    }
+    request::parse(request)
+        .and_then(read::read)
+        .and_then(|line| answer::line(&line))
+        .unwrap_or_else(answer::refusal)
 }
 
 #[cfg(target_family = "wasm")]

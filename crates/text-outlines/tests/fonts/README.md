@@ -1,8 +1,13 @@
 # Fonts for the tests
 
-Each is the file that its makers released, as Debian and Ubuntu package
-it, and none is changed. Each may be passed on under the SIL Open Font
-License 1.1, which is [below](#sil-open-font-license).
+`made/` holds fonts that this project made for its tests, each letter a
+case, under the project's own licence. `made/make.py` writes them and says
+what each letter is.
+
+The others may be passed on under the SIL Open Font License 1.1, which is
+[below](#sil-open-font-license). Each is the file that its makers
+released, as Debian and Ubuntu package it, and none is changed but the
+last, which is cut down.
 
 | File | Version | Copyright | For |
 |---|---|---|---|
@@ -10,9 +15,13 @@ License 1.1, which is [below](#sil-open-font-license).
 | `Cantarell-Regular.otf` | 0.303 | Copyright 2019 The Cantarell Project Authors (https://gitlab.gnome.org/GNOME/cantarell-fonts) | PostScript curves, `fi` in one glyph |
 | `NotoNaskhArabic-Regular.ttf` | 2.004 | Copyright 2019-2020 Google LLC. All Rights Reserved. | letters that join, right to left; it states no capital height |
 | `NotoSansDevanagari-Regular.ttf` | 2.001 | Copyright 2015 Google Inc. All Rights Reserved. | letters that change shape and place |
+| `JetBrainsMono-Regular-arrows.ttf` | 2.304, cut down | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) | `->` and `\|\|\|>` as one shape, drawn in the last cell |
+
+The last holds the characters `|`, `>` and `-` alone, by fontTools 4.69.1:
+`pyftsubset JetBrainsMono-Regular.ttf --text='|>-' --layout-features='*' --no-hinting --name-IDs='0,1,2,5,6,13,14'`.
 
 Caladea is a trademark of Carolina Giovagnoli & Andres Torresi. Noto is a
-trademark of Google LLC.
+trademark of Google LLC. JetBrains Mono is a trademark of JetBrains s.r.o.
 
 ## SIL Open Font License
 

@@ -7,7 +7,7 @@ use skrifa::{FontRef, MetadataProvider};
 
 use crate::answer::{Glyph, Line, Refusal};
 use crate::library::{self, Set, Shaper};
-use crate::outline::{self, Fault, number, sum};
+use crate::outline::{self, FINEST, Fault, Outlines, sum, units};
 use crate::request::Request;
 use crate::text;
 
@@ -22,41 +22,56 @@ pub(crate) fn read(Request { font: bytes, text }: Request<'_>) -> Result<Line, R
         return Err(Refusal::NotAFont);
     }
     let leftwards = text::runs_leftwards(text)?;
+    let own = Own {
+        outlines: Outlines::new(&font, units_per_em),
+        font,
+        text,
+    };
+
     let mut runs = library::scripts(text);
     if leftwards {
         runs.reverse();
     }
-    let (mut glyphs, mut pen) = (vec![], [0, 0]);
+    let mut sets = vec![];
     for run in runs {
-        let sets = shaper
-            .shape(text, run.clone(), leftwards)
-            .ok_or(Refusal::LibraryLimit)?;
-        set(&font, text, run.1, &sets, &mut pen, &mut glyphs)?;
+        // A run can give none, where the font's rules take its letters out.
+        let set = shaper.shape(text, run, leftwards);
+        sets.extend(set.ok_or(Refusal::LibraryLimit)?);
     }
+    let from = letters(text.len(), &sets);
+    let gone = sets.iter().zip(&from).filter(|(set, _)| set.glyph == 0);
+    if let Some((_, from)) = gone.min_by_key(|(_, from)| from.start) {
+        return Err(own.missing(from.clone()));
+    }
+    let glyphs = place(&own, &sets, from)?;
+    all_show(&own, &sets, &glyphs)?;
     Ok(Line {
         units_per_em: units_per_em.into(),
-        capital_height: capital_height(&font),
+        capital_height: capital_height(&own),
         glyphs,
     })
 }
 
-/// Sets one piece's glyphs from `pen` on.
-fn set(
-    font: &FontRef<'_>,
-    text: &str,
-    run: Range<usize>,
-    sets: &[Set],
-    pen: &mut [i64; 2],
-    glyphs: &mut Vec<Glyph>,
-) -> Result<(), Refusal> {
-    let outlines = font.outline_glyphs();
-    let first = glyphs.len();
-    for (set, from) in sets.iter().zip(letters(run.clone(), sets)) {
+/// The letters that each glyph came from: from where its own start to where
+/// the next letter that has a glyph does. So a letter with none is in the
+/// range of the one before it, and the ranges cover the text.
+fn letters(end: usize, sets: &[Set]) -> Vec<Range<usize>> {
+    let mut starts: Vec<usize> = sets.iter().map(|set| set.at).collect();
+    starts.sort_unstable();
+    starts.dedup();
+    let letters = |set: &Set| {
+        let after = starts.partition_point(|&start| start <= set.at);
+        let start = if after == 1 { 0 } else { set.at };
+        start..starts.get(after).copied().unwrap_or(end)
+    };
+    sets.iter().map(letters).collect()
+}
+
+fn place(own: &Own<'_>, sets: &[Set], from: Vec<Range<usize>>) -> Result<Vec<Glyph>, Refusal> {
+    let mut pen = [0, 0];
+    let place = |(set, from): (&Set, Range<usize>)| {
         let glyph = set.glyph;
-        if glyph == 0 {
-            return Err(missing(font, text, from));
-        }
-        let contours = outline::outline(&outlines, glyph).map_err(|fault| match fault {
+        let contours = own.outlines.outline(glyph).map_err(|fault| match fault {
             Fault::None => Refusal::NoOutline {
                 glyph,
                 from: from.clone(),
@@ -66,99 +81,60 @@ fn set(
                 from: from.clone(),
             },
         })?;
-        let unfit = || Refusal::NumberDoesNotFit {
-            glyph,
-            from: from.clone(),
-        };
         let add = |a: [i64; 2], b: [i32; 2]| {
-            let [x, y] = b.map(|units| number(units.into()));
+            let [x, y] = b.map(units);
             Some([sum(a[0], x?)?, sum(a[1], y?)?])
         };
-        let place = add(*pen, set.shift).ok_or_else(unfit)?;
-        *pen = add(*pen, set.advance).ok_or_else(unfit)?;
-        let advance = add([0, 0], set.advance).ok_or_else(unfit)?;
-        glyphs.push(Glyph {
+        let placed = add(pen, set.shift).zip(add(pen, set.advance));
+        let ((place, end), advance) =
+            placed
+                .zip(add([0, 0], set.advance))
+                .ok_or_else(|| Refusal::NumberDoesNotFit {
+                    glyph,
+                    from: from.clone(),
+                })?;
+        pen = end;
+        Ok(Glyph {
             glyph,
             from,
             place,
             advance,
             contours,
-        });
-    }
-    all_show(font, text, run, sets, &glyphs[first..])
-}
-
-/// The letters that each glyph came from: from where its own start to where
-/// the next letter of the piece does.
-fn letters(run: Range<usize>, sets: &[Set]) -> impl Iterator<Item = Range<usize>> {
-    let mut starts: Vec<usize> = sets.iter().map(|set| set.at).collect();
-    starts.sort_unstable();
-    starts.dedup();
-    sets.iter().map(move |set| {
-        let after = starts.partition_point(|&start| start <= set.at);
-        // What stands before the first glyph's letter went into it.
-        let start = if after <= 1 { run.start } else { set.at };
-        start..starts.get(after).copied().unwrap_or(run.end)
-    })
-}
-
-/// The character that the font does not have, where shaping `from` gave the
-/// glyph that stands for a missing one.
-fn missing(font: &FontRef<'_>, text: &str, from: Range<usize>) -> Refusal {
-    let mut letters = text[from.clone()].char_indices();
-    let has = |c: char| nominal(font, c).is_some();
-    let first = letters.clone().next();
-    match letters.find(|&(_, c)| text::shows(c) && !has(c)).or(first) {
-        Some((at, character)) => Refusal::NoCharacter {
-            character,
-            at: from.start + at,
-        },
-        None => Refusal::LeavesNothing { from },
-    }
-}
-
-fn nominal(font: &FontRef<'_>, c: char) -> Option<u32> {
-    let glyph = font.charmap().map(c)?.to_u32();
-    (glyph != 0).then_some(glyph)
-}
-
-/// Refuses where a letter that should show leaves nothing.
-///
-/// A blank glyph is not always that. A letter can be set in several glyphs,
-/// one of them blank. And a font for programs draws `->` as one arrow in the
-/// second glyph and blanks the first, so a blank may stand where a glyph that
-/// it is joined to has its ink. A letter's own glyph is neither.
-fn all_show(
-    font: &FontRef<'_>,
-    text: &str,
-    run: Range<usize>,
-    sets: &[Set],
-    glyphs: &[Glyph],
-) -> Result<(), Refusal> {
-    let shown = |from: &Range<usize>| text[from.clone()].chars().filter(|&c| text::shows(c));
-    if glyphs.is_empty() && shown(&run).next().is_some() {
-        return Err(Refusal::LeavesNothing { from: run });
-    }
-    // Each says it of the letters before it in the text, which stand to its
-    // right in text that runs leftwards.
-    let joined = |left: usize| {
-        let (a, b) = (&glyphs[left].from, &glyphs[left + 1].from);
-        a == b || sets[if a.start < b.start { left + 1 } else { left }].joined
+        })
     };
-    for (at, glyph) in glyphs.iter().enumerate() {
-        if !glyph.contours.is_empty() || shown(&glyph.from).next().is_none() {
-            continue;
-        }
-        let own = shown(&glyph.from).any(|c| nominal(font, c) == Some(glyph.glyph));
-        let first = (0..at).rev().take_while(|&left| joined(left)).last();
-        let last = (at..glyphs.len() - 1)
-            .take_while(|&left| joined(left))
-            .last();
-        let around = &glyphs[first.unwrap_or(at)..=last.map_or(at, |left| left + 1)];
-        let excused = |other: &Glyph| {
-            !other.contours.is_empty() && (other.from == glyph.from || inks(other, glyph))
-        };
-        if own || !around.iter().any(excused) {
+    sets.iter().zip(from).map(place).collect()
+}
+
+/// Refuses where the font has no shape to give for a letter that should show.
+///
+/// What a font's own rule leaves blank is what the font says, and stands: the
+/// first glyphs of an arrow that `->` makes, whose ink is all in the last. So
+/// a blank refuses where it is a letter's own glyph, where the letter's own
+/// glyph is blank as well, and where it stands for several letters at once
+/// with nothing beside it that could be drawn for them.
+fn all_show(own: &Own<'_>, sets: &[Set], glyphs: &[Glyph]) -> Result<(), Refusal> {
+    let shows: Vec<bool> = glyphs.iter().map(|g| outline::shows(&g.contours)).collect();
+    let one_letter = |left: usize| glyphs[left].from == glyphs[left + 1].from;
+    // Each glyph says it of the letters before it in the text, which stand to
+    // its right in text that runs leftwards.
+    let joined = |left: usize| {
+        let after = glyphs[left].from.start < glyphs[left + 1].from.start;
+        one_letter(left) || sets[left + usize::from(after)].joined
+    };
+    // Whether a glyph shows that is linked to the one `at`, by one or more.
+    let shown = |at: usize, linked: &dyn Fn(usize) -> bool| {
+        let left = (0..at).rev().take_while(|&left| linked(left));
+        let right = (at..glyphs.len() - 1).take_while(|&left| linked(left));
+        left.chain(right.map(|left| left + 1)).any(|at| shows[at])
+    };
+    for (at, glyph) in glyphs.iter().enumerate().filter(|&(at, _)| !shows[at]) {
+        let letters: Vec<char> = own.shown(&glyph.from).collect();
+        let itself = |&c: &char| own.glyph(c) == Some(glyph.glyph);
+        let no_shape = letters.iter().any(itself)
+            || (!letters.is_empty() && !shown(at, &one_letter))
+                && (letters.iter().any(|&c| own.is_blank(c))
+                    || letters.len() > 1 && !shown(at, &joined));
+        if no_shape {
             return Err(Refusal::LeavesNothing {
                 from: glyph.from.clone(),
             });
@@ -167,38 +143,62 @@ fn all_show(
     Ok(())
 }
 
-/// Whether `inked` reaches over a quarter of the width that `blank` takes. In
-/// a thin font an arrow reaches over less than half, and the stroke that joins
-/// one Arabic letter to the next reaches over less than a tenth.
-fn inks(inked: &Glyph, blank: &Glyph) -> bool {
-    let points = inked
-        .contours
-        .iter()
-        .flat_map(|contour| &contour.segments)
-        .flatten();
-    let across = points.map(|&[x, _]| inked.place[0].saturating_add(x));
-    let (low, high) = across.fold((i64::MAX, i64::MIN), |(low, high), x| {
-        (low.min(x), high.max(x))
-    });
-    let ends = [
-        blank.place[0],
-        blank.place[0].saturating_add(blank.advance[0]),
-    ];
-    let (left, right) = (ends[0].min(ends[1]), ends[0].max(ends[1]));
-    let over = high.min(right).saturating_sub(low.max(left));
-    over >= 0 && over >= (right - left) / 4
+/// What the font has for each character of the text by itself.
+struct Own<'a> {
+    font: FontRef<'a>,
+    outlines: Outlines<'a>,
+    text: &'a str,
+}
+
+impl Own<'_> {
+    /// The glyph that the font's character map gives.
+    fn glyph(&self, c: char) -> Option<u32> {
+        let glyph = self.font.charmap().map(c)?.to_u32();
+        (glyph != 0).then_some(glyph)
+    }
+
+    /// Whether the font has a glyph for the character, and no shape in it.
+    fn is_blank(&self, c: char) -> bool {
+        let outline = |glyph| self.outlines.outline(glyph);
+        self.glyph(c)
+            .is_some_and(|glyph| !outline(glyph).is_ok_and(|outline| outline::shows(&outline)))
+    }
+
+    /// The characters there that should show.
+    fn shown(&self, from: &Range<usize>) -> impl Iterator<Item = char> {
+        let letters = self.text[from.clone()].chars();
+        letters.filter(|&c| text::shows(c))
+    }
+
+    /// The character that the font does not have, where shaping `from` gave
+    /// the glyph that stands for a missing one.
+    fn missing(&self, from: Range<usize>) -> Refusal {
+        let mut letters = self.text[from.clone()].char_indices();
+        let first = letters.clone().next();
+        let lacks = |&(_, c): &(usize, char)| text::shows(c) && self.glyph(c).is_none();
+        match letters.find(lacks).or(first) {
+            Some((at, character)) => Refusal::NoCharacter {
+                character,
+                at: from.start + at,
+            },
+            None => Refusal::LeavesNothing { from },
+        }
+    }
 }
 
 /// What the font states, or the top of its `H` where it states nothing.
-fn capital_height(font: &FontRef<'_>) -> Option<i64> {
-    let stated = font.os2().ok().and_then(|os2| os2.s_cap_height());
+fn capital_height(own: &Own<'_>) -> Option<i64> {
+    let stated = own.font.os2().ok().and_then(|os2| os2.s_cap_height());
     if let Some(height) = stated.filter(|&height| height > 0) {
-        return number(height.into());
+        return units(height.into());
     }
-    let contours = outline::outline(&font.outline_glyphs(), nominal(font, 'H')?).ok()?;
+    let contours = own.outlines.outline(own.glyph('H')?).ok()?;
     let ends = contours
         .iter()
         .flat_map(|contour| &contour.segments)
         .filter_map(|s| s.last());
-    ends.map(|&[_, y]| y).max().filter(|&top| top > 0)
+    // Past 2^20 units it would not fit every fraction, and is no height.
+    ends.map(|&[_, y]| y)
+        .max()
+        .filter(|top| (1..1 << (FINEST + 20)).contains(top))
 }

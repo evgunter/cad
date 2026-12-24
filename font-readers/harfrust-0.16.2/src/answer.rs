@@ -2,12 +2,10 @@
 
 use std::ops::Range;
 
-use crate::outline::Contour;
+use crate::outline::{Contour, FINEST};
 
-/// Every number is a count of 2^-16 of a font unit. A font's outline program
-/// can write down no finer number.
-pub(crate) const FRACTION: u32 = 16;
-
+/// Its numbers, like every number outside [`line`], count 2^-32 of a font
+/// unit.
 pub(crate) struct Line {
     pub(crate) units_per_em: u32,
     pub(crate) capital_height: Option<i64>,
@@ -58,33 +56,66 @@ pub(crate) fn refusal(refusal: Refusal) -> Vec<u8> {
     out.0
 }
 
-pub(crate) fn line(line: &Line) -> Vec<u8> {
+/// The record of a line, in the coarsest fraction that says every number.
+///
+/// # Errors
+///
+/// [`Refusal::NumberDoesNotFit`], for the first glyph with a number that is
+/// too large in that fraction.
+pub(crate) fn line(line: &Line) -> Result<Vec<u8>, Refusal> {
+    let bits = line
+        .glyphs
+        .iter()
+        .flat_map(numbers)
+        .chain(line.capital_height)
+        .fold(0, |bits, number| bits | number);
+    let spare = bits.trailing_zeros().min(FINEST);
+    let unfit = |number: i64| (number >> spare).unsigned_abs() >= 1 << 53;
+    if let Some(glyph) = line.glyphs.iter().find(|glyph| numbers(glyph).any(unfit)) {
+        return Err(Refusal::NumberDoesNotFit {
+            glyph: glyph.glyph,
+            from: glyph.from.clone(),
+        });
+    }
     let mut out = Record::default();
+    let scaled = |numbers: &[i64]| -> Vec<i64> { numbers.iter().map(|n| n >> spare).collect() };
     out.field(2, |out| out.word(line.units_per_em));
     if let Some(height) = line.capital_height {
-        out.field(3, |out| out.numbers(&[height]));
+        out.field(3, |out| out.numbers(&scaled(&[height])));
     }
-    out.field(4, |out| out.word(FRACTION));
+    out.field(4, |out| out.word(FINEST - spare));
     out.field(5, |out| {
         out.word(line.glyphs.len() as u32);
         for glyph in &line.glyphs {
             out.word(glyph.glyph);
             out.word(glyph.from.start as u32);
             out.word(glyph.from.end as u32);
-            out.numbers(&glyph.place);
-            out.numbers(&glyph.advance);
+            out.numbers(&scaled(&glyph.place));
+            out.numbers(&scaled(&glyph.advance));
             out.word(glyph.contours.len() as u32);
             for contour in &glyph.contours {
-                out.numbers(&contour.start);
+                out.numbers(&scaled(&contour.start));
                 out.word(contour.segments.len() as u32);
                 for segment in &contour.segments {
                     out.word(segment.len() as u32);
-                    segment.iter().for_each(|point| out.numbers(point));
+                    out.numbers(&scaled(segment.as_flattened()));
                 }
             }
         }
     });
-    out.0
+    Ok(out.0)
+}
+
+fn numbers(glyph: &Glyph) -> impl Iterator<Item = i64> {
+    let points = glyph.contours.iter().flat_map(|contour| {
+        let ends = contour.segments.iter().flatten();
+        std::iter::once(&contour.start).chain(ends)
+    });
+    [&glyph.place, &glyph.advance]
+        .into_iter()
+        .chain(points)
+        .flatten()
+        .copied()
 }
 
 #[derive(Default)]

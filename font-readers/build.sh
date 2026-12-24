@@ -11,7 +11,8 @@ export LC_ALL=C
 [ $# -eq 2 ] || { sed -n '2,8p' "$0" >&2; exit 2; }
 out=$(realpath "$2")
 here=$(cd "$(dirname "$0")" && pwd -P)
-cd "$here/$1"
+source=$here/$1
+cd "$source"
 
 host=$(rustc -vV | sed -n 's/^host: //p')
 commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
@@ -23,9 +24,11 @@ commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
 target=$(mktemp -d)
 trap 'rm -rf "$target"' EXIT
 
-# No path of this machine may reach the file, and no setting of this machine
-# may change it. With the `rust-src` component, rustc writes the local paths
-# of std in place of /rustc/<commit>; the third flag puts those back. The
+# No path of this machine may reach the file, and no setting may change it: not
+# one of this machine's, and not one of the repository's. Cargo reads the
+# `.cargo/config.toml` of every directory above the one that it runs in, so it
+# runs in an empty one. With the `rust-src` component, rustc writes the local
+# paths of std in place of /rustc/<commit>; the third flag puts those back. The
 # last flag that matches a path wins.
 sysroot=$(rustc --print sysroot)
 flags=(
@@ -36,8 +39,12 @@ flags=(
 for name in $(env | sed -n 's/^\(CARGO_PROFILE_[A-Z_]*\|CARGO_BUILD_[A-Z_]*\|CARGO_TARGET_[A-Z0-9_]*\|RUSTFLAGS\|RUSTC_WRAPPER\|RUSTC_BOOTSTRAP\)=.*/\1/p'); do
   unset "$name"
 done
+# Named, since the file that pins it is not above that directory.
+RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+export RUSTUP_TOOLCHAIN
+cd "$target"
 CARGO_ENCODED_RUSTFLAGS=$(IFS=$'\x1f'; echo "${flags[*]}") \
-  cargo build --quiet --locked --release --lib \
+  cargo build --quiet --manifest-path "$source/Cargo.toml" --locked --release --lib \
   --target wasm32-unknown-unknown --target-dir "$target"
 cp "$target/wasm32-unknown-unknown/release/font_reader.wasm" "$out"
 sha256sum "$out" | cut -d' ' -f1

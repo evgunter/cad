@@ -1,5 +1,5 @@
-//! A reader's answer, read by the letter of `font-readers/CALL.md`. Whatever
-//! departs from it is [`Refusal::Broken`].
+//! A reader's answer, held to the form that `font-readers/CALL.md` gives it.
+//! What departs from that is [`Refusal::Broken`].
 
 use std::ops::Range;
 
@@ -18,45 +18,41 @@ pub(crate) fn read(answer: &[u8], text: &str) -> Result<Line, Refusal> {
 }
 
 fn line(answer: &[u8], text: &str) -> Option<Result<Line, Refusal>> {
-    let mut fields = Reader {
-        rest: answer,
-        text,
-        unit: 0.0,
-    };
-    let mut found: [Option<Reader<'_>>; 5] = [None; 5];
+    let read = |rest, unit| Reader { rest, text, unit };
+    let mut fields = read(answer, 1.0);
+    let mut found = [None; 5];
     let mut last = 0;
     while !fields.rest.is_empty() {
         let (tag, len) = (fields.word()?, fields.word()?);
         if tag <= last {
             return None;
         }
-        let rest = fields.bytes(len as usize)?;
-        *found.get_mut(tag as usize - 1)? = Some(Reader { rest, ..fields });
+        let field = fields.bytes(len as usize)?;
+        *found.get_mut(tag as usize - 1)? = Some(field);
         last = tag;
     }
-    let mut take = |tag: u32| found[tag as usize - 1].take();
-    if let Some(field) = take(REFUSAL) {
-        let alone = answer.len() == field.rest.len() + 8;
-        return alone.then_some(Err(field.all(Reader::refusal)?));
+    let field = |tag: u32| found[tag as usize - 1];
+    if let Some(refusal) = field(REFUSAL) {
+        let alone = answer.len() == refusal.len() + 8;
+        return alone.then_some(Err(read(refusal, 1.0).all(Reader::refusal)?));
     }
-    let units_per_em = take(UNITS_PER_EM)?.all(Reader::word)?;
-    let fraction = take(FRACTION)?.all(Reader::word)?;
-    if units_per_em == 0 || fraction > 16 {
+    let units_per_em = read(field(UNITS_PER_EM)?, 1.0).all(Reader::word)?;
+    let fraction = read(field(FRACTION)?, 1.0).all(Reader::word)?;
+    if units_per_em == 0 || fraction > 32 {
         return None;
     }
-    let unit = 1.0 / f64::from(1u32 << fraction);
-    let capital_height = match take(CAPITAL_HEIGHT) {
+    let unit = 1.0 / (1u64 << fraction) as f64;
+    let capital_height = match field(CAPITAL_HEIGHT) {
         None => None,
-        Some(field) => {
-            let height = Reader { unit, ..field }.all(Reader::number)?;
+        Some(height) => {
+            let height = read(height, unit).all(Reader::number)?;
             Some(height).filter(|&height| height > 0.0).map(Some)?
         }
     };
-    let glyphs = Reader {
-        unit,
-        ..take(GLYPHS)?
-    };
-    let glyphs = glyphs.all(|glyphs| glyphs.list(Reader::glyph))?;
+    let glyphs = read(field(GLYPHS)?, unit).all(|glyphs| glyphs.list(Reader::glyph))?;
+    if !cover(&glyphs, text) {
+        return None;
+    }
     Some(Ok(Line {
         units_per_em,
         capital_height,
@@ -64,7 +60,29 @@ fn line(answer: &[u8], text: &str) -> Option<Result<Line, Refusal>> {
     }))
 }
 
-#[derive(Clone, Copy)]
+/// The characters that the call names as line breaks.
+fn breaks_line(c: char) -> bool {
+    matches!(c, '\u{a}'..='\u{d}' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+/// Whether the glyphs' letters cover the text, each range the same as the one
+/// before it or next to it, one way all along the line. That holds of text
+/// that runs one way, and every reader that is listed refuses the rest. Where
+/// no letter gave a glyph there is nothing to cover.
+fn cover(glyphs: &[Glyph], text: &str) -> bool {
+    let mut from: Vec<_> = glyphs.iter().map(|glyph| &glyph.from).collect();
+    if from.first().is_some_and(|first| first.start != 0) {
+        from.reverse();
+    }
+    let mut last = &(0..0);
+    let follows = from.iter().all(|&next| {
+        let follows = next == last || next.start == last.end;
+        last = next;
+        follows
+    });
+    glyphs.is_empty() || follows && last.end == text.len()
+}
+
 struct Reader<'a> {
     rest: &'a [u8],
     text: &'a str,
@@ -180,7 +198,10 @@ impl<'a> Reader<'a> {
                 glyph: self.word()?,
                 from: self.letters()?,
             },
-            9 => Refusal::LineBreak { at: self.place()? },
+            9 => {
+                let at = self.place()?;
+                (self.text[at..].starts_with(breaks_line)).then_some(Refusal::LineBreak { at })?
+            }
             10 => Refusal::RunsBothWays { at: self.place()? },
             11 => Refusal::LibraryLimit,
             _ => return None,
