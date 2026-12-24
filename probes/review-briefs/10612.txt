@@ -1,4 +1,4 @@
-Review evgunter/cad PR 10612 (a Rust B-rep CAD kernel), frozen head cd0c724887868febf5e557aa2d7a246ffd07f5be (`git fetch origin refs/pull/10612/head`), base `main`: `git diff d2f0fc20d6b1cffb6f7676e33337e42b242c5ea5...cd0c724887868febf5e557aa2d7a246ffd07f5be`. Check out that exact commit. Don't read the commit log. You are its one reviewer.
+Review evgunter/cad PR 10612 (a Rust B-rep CAD kernel), frozen head f7725813c70256ce9f189d2731b938d8d4a661d6 (`git fetch origin refs/pull/10612/head`), base `main`: `git diff d2f0fc20d6b1cffb6f7676e33337e42b242c5ea5...f7725813c70256ce9f189d2731b938d8d4a661d6`. Check out that exact commit. Don't read the commit log. You are its one reviewer.
 
 Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10612 --jq .body`); then in `crates/topo/src` `cell_region.rs` `station_region`, `witness`, `place`; `spline_region.rs` `spline_chart_placement`; `spline_trim.rs` `ChartBands` and the trim's certified error; `contain.rs` `curved_face_placement`; and every caller of `station_region`.
 
