@@ -9603,7 +9603,7 @@ fn placement_check<T: Decide>((fu, fv): (T, T), band: Band, fallback: PcurveChec
     }
 }
 
-/// [`incidence`] on a cylinder of either kind, read of the carrier's
+/// [`incidence()`] on a cylinder of either kind, read of the carrier's
 /// harmonic form on the round `wall`, whose distances are at least the
 /// stored wall's ([`RoundWall`]).
 fn cylinder_incidence<T: Decide>(

@@ -1311,7 +1311,14 @@ fn the_roster_pin_reads_the_declaration_and_a_short_roster_reds_it() {
     assert_eq!(
         missing,
         [
-            "cylinder", "elliptic cylinder", "sphere", "spheroid", "torus", "spindle", "nurbs", "approx"
+            "cylinder",
+            "elliptic cylinder",
+            "sphere",
+            "spheroid",
+            "torus",
+            "spindle",
+            "nurbs",
+            "approx"
         ],
         "the containment separates a roster short a tag from a complete one"
     );

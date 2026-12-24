@@ -9,7 +9,7 @@
 //! frame's order, not by size, and neither the order nor the directions
 //! mean anything on a nearly round one: no reader divides by their
 //! difference, and whether two walls are one surface compares their
-//! sections as loci ([`Conic::pairing_gap`](crate::Conic::pairing_gap)),
+//! sections as loci ([`Conic::pairing_gap`]),
 //! never their axes.
 //!
 //! [`Surface::over_ellipse`] is the door, and

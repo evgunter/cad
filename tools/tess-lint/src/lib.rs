@@ -857,7 +857,16 @@ pub const EXPECTED_HEADER: &str = "scene,face,name,chart,delta,triangles,u0,u1,v
 /// declaration out of this file and asserts it admits every tag
 /// `SurfaceKind::name` emits, with its own falsification guard.
 pub const CHART_TAGS: [&str; 10] = [
-    "plane", "cylinder", "elliptic cylinder", "cone", "sphere", "spheroid", "torus", "spindle", "nurbs", "approx",
+    "plane",
+    "cylinder",
+    "elliptic cylinder",
+    "cone",
+    "sphere",
+    "spheroid",
+    "torus",
+    "spindle",
+    "nurbs",
+    "approx",
 ];
 
 /// The [`CHART_TAGS`] whose faces the Hessian-sized lane sizes, so
@@ -3358,7 +3367,15 @@ mod tests {
         assert_eq!(
             CHART_TAGS,
             [
-                "plane", "cylinder", "elliptic cylinder", "cone", "sphere", "spheroid", "torus", "spindle", "nurbs",
+                "plane",
+                "cylinder",
+                "elliptic cylinder",
+                "cone",
+                "sphere",
+                "spheroid",
+                "torus",
+                "spindle",
+                "nurbs",
                 "approx"
             ],
             "the tags `geom::SurfaceKind::name` emits"
