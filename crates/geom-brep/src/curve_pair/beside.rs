@@ -7,7 +7,12 @@
 //! about somewhere else must not be taken for one about the vertex. This
 //! reads where.
 //!
-//! **The reading.** Each span is read against the other. It is cut into
+//! **Away from every shared end** the two are read by their control nets
+//! ([`mod@super::apart`]): two spans that share no end, and what is left of
+//! two that a line parts beside the end they share ([`parted_by_lines`]). A
+//! span with no net, a spiric, is read by the walk below instead.
+//!
+//! **The walk.** Each span is read against the other. It is cut into
 //! pieces, and a piece is done where every point of it reads past the
 //! escalation from the other span ([`clear_of`]). Else it is cut at a
 //! point that reads clear by the escalation and a [`SPARE`] more, one of
@@ -41,11 +46,14 @@
 //! less than the escalation deep, and a return into the band on the side it
 //! left on, neither a crossing by the band.
 
+use core::convert::Infallible;
+
 use geom::{Curve3, CurveKind};
 use geom_core::bisect::{Exhausted, Step, bisect, reach};
 use geom_core::k_stats::{Ended, read_in_turn};
-use geom_core::{Band, Margin, Point3, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Margin, MarginTerms, Point3, Sign, SupSpeed, Vec3};
 
+use super::apart::{NotApart, least_way};
 use super::span::{Span, SpanEnd, halves};
 use crate::dihedral::decide_positive;
 use crate::half_angle::SPLITS;
@@ -59,6 +67,8 @@ geom_core::decisions! {
         Slab,
         /// Two pieces stand apart, whichever reading answers.
         Clear,
+        /// Two spans stand apart by their control nets.
+        Nets,
         /// Two pieces stand farther apart than a side is asked of them.
         Far,
         /// A span runs on past the line between it and the one it leaves
@@ -97,13 +107,35 @@ pub fn apart_past_ends<T: geom::StoresFoot>(
         [SpanEnd::Start, SpanEnd::Stop].map(|which| ends.iter().any(|pair| on(pair) == which))
     };
     match ends {
-        // The points of `a` past the band of `b` leave none of `b`'s in it.
-        [] => past_ends(a, b, [false; 2], normal, band),
+        [] => stand_apart(a, b, normal, band),
         ends if parted_by_lines(a, b, ends, normal, band) => true,
         _ => {
             past_ends(a, b, shared(|pair| pair.0), normal, band)
                 && past_ends(b, a, shared(|pair| pair.1), normal, band)
         }
+    }
+}
+
+/// **Whether `a` and `b` stand past the escalation all along**, no end of
+/// theirs shared: by their control nets ([`least_way`]), and by the walk
+/// ([`past_ends`]) where one has none, the spiric above all.
+fn stand_apart<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    normal: Vec3<T>,
+    band: Band,
+) -> bool {
+    match least_way(a, b, normal, band) {
+        Ok(least) => {
+            let nets = || attempt(BesideRead::Nets, Margin::<T>::bound(least), band);
+            matches!(
+                read_in_turn(BesideRead::Clear, [nets], |ask| Ok::<_, Infallible>(ask())),
+                Ok(Ok(_))
+            )
+        }
+        Err(NotApart::NotShown) => false,
+        // The points of `a` past the band of `b` leave none of `b`'s in it.
+        Err(NotApart::Unread) => past_ends(a, b, [false; 2], normal, band),
     }
 }
 
@@ -121,7 +153,7 @@ fn parted_by_lines<T: geom::StoresFoot>(
     band: Band,
 ) -> bool {
     let half = T::from_f64(0.5);
-    let apart = |a: &Span<'_, T>, b: &Span<'_, T>| past_ends(a, b, [false; 2], normal, band);
+    let apart = |a: &Span<'_, T>, b: &Span<'_, T>| stand_apart(a, b, normal, band);
     match *ends {
         [(x, y)] => {
             if leave_apart((a, x), (b, y), band) {
@@ -545,11 +577,22 @@ fn any_past<T: geom::StoresFoot, const N: usize>(
     band: Band,
 ) -> bool {
     let read = read_in_turn(name, gaps, |(name, gap)| {
-        let read = decide_positive(name, Margin::of(gap()), band);
-        Ok::<_, core::convert::Infallible>(read.map(|()| Sign::Positive).map_err(|cause| {
-            let ending = cause.erased().into();
-            Ended { ending, report: () }
-        }))
+        Ok::<_, Infallible>(attempt(name, Margin::of(gap()), band))
     });
     matches!(read, Ok(Ok(_)))
+}
+
+/// Whether `margin` reads past the band, as one attempt of a question read
+/// in turn.
+fn attempt<T: geom::StoresFoot, A: MarginTerms>(
+    name: BesideRead,
+    margin: Margin<T, A>,
+    band: Band,
+) -> Result<Sign, Ended<()>> {
+    decide_positive(name, margin, band)
+        .map(|()| Sign::Positive)
+        .map_err(|cause| Ended {
+            ending: cause.erased().into(),
+            report: (),
+        })
 }
