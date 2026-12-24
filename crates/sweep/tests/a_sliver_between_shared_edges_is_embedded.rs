@@ -158,3 +158,74 @@ fn what_a_cut_a_hair_off_a_drums_wall_takes_off_is_embedded() {
         }
     }
 }
+
+/// **What a tilted cut leaves of a drum's wall is signed off the cut, at the
+/// tip too**: the cut leans `ψ` off the wall through a point of the lower
+/// rim, where its two arcs meet, and the wall comes to that tip from both
+/// sides. The wall is asked alone with the cut and with
+/// each end. Red without the reading past
+/// one arc: the pair is refused at the tip, at most places round the rim.
+///
+/// The whole body also asks the drum's flat end against the cut at the tip,
+/// a pair of planes this reading is not for.
+#[test]
+fn what_a_tilted_cut_leaves_of_a_drums_wall_is_signed_off_the_cut() {
+    let drum = topo::finish(
+        topo::Built::of(sweep::test_support::prism(
+            vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)],
+            1.0,
+            tol(),
+        )),
+        tol(),
+    )
+    .expect("the drum");
+    for (psi, phi) in [
+        (1e-1_f64, 0.4_f64),
+        (1e-1, 0.86),
+        (1e-2, 0.86),
+        (1e-2, 2.2),
+        (1e-3, 2.2),
+    ] {
+        let (s, c) = phi.sin_cos();
+        let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+        let plane = topo::test_support::split_plane(Point3::new(c, s, 0.0), n, tol());
+        let what = format!("ψ {psi:e}, φ {phi}");
+        let cut = topo::splitting::split(&drum, &plane, tol())
+            .unwrap_or_else(|why| panic!("{what}: the cut is made, got {why:?}"));
+        let left = cut.below.body().unwrap_or_else(|| panic!("{what}: a drum"));
+        for (pose, body) in poses(left) {
+            let of = topo::geometric(&body, tol())
+                .unwrap_or_else(|e| panic!("{what}, {pose}: tier 3 passes it: {e:?}"));
+            let kind = |k| body.face_surface(k).unwrap().kind();
+            let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+            let mut asked = 0;
+            for &wall in faces
+                .iter()
+                .filter(|&&k| kind(k) == geom::SurfaceKind::Cylinder)
+            {
+                for &flat in faces
+                    .iter()
+                    .filter(|&&k| kind(k) == geom::SurfaceKind::Plane)
+                {
+                    let report = topo::clearance::embedded(
+                        &of,
+                        vec![wall, flat],
+                        Band::linear(tol()).unwrap(),
+                        Budgets {
+                            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                            max_cell_pairs: 4_096,
+                        },
+                    );
+                    asked += 1;
+                    assert!(
+                        matches!(report.verdict, Embedding::Embedded),
+                        "{what}, {pose}: {wall:?} and {flat:?}: {:?} {:?}",
+                        report.verdict,
+                        report.receipt
+                    );
+                }
+            }
+            assert!(asked >= 3, "{what}, {pose}: the wall and three flats");
+        }
+    }
+}
