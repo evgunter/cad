@@ -2,11 +2,12 @@
 id: an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge
 kind: issue
 title: An arc rim of two spline walls is read off the walls' own copies of it, which have to be one row number for number
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P2
 cost: M
 refs: [an-enclosure-carrier-holds-point-weights-and-knots]
+branch: boxfinish/an-arc-rim-is-read-on-its-edge
 ---
 
 C7 (`crates/geom-brep/README.md`) compares each face with the edge and never with the other face's copy of it. Along a line or a spline edge the whole-edge reader does (`net_cover` in `crates/geom-brep/src/contact.rs`). Along an arc rim it does not yet: `rim_cover` reads the row the two charts hold, and gives no class where their numbers differ (`Posed::same_row`). Against a plane (`rim_plane_cover`) no two copies are compared, but the row read is the wall's and not the edge's.

@@ -8042,7 +8042,7 @@ fn enclosure_reading<N: geom_core::Names, T: Decide>(
 /// The magnitude door under the row `name`, as a sign
 /// [`enclosure_reading`] reads: `Zero` at most ε, `Positive` past `Kε`.
 /// Its margins are nonnegative, the door's precondition.
-fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
+pub(crate) fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
     name: N,
     band: Band,
 ) -> impl Fn(T) -> Result<geom_core::Decided, N::Escalation> {

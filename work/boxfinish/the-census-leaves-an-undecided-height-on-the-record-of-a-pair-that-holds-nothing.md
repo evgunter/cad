@@ -2,11 +2,13 @@
 id: the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing
 kind: issue
 title: The census leaves an undecided height on the record where every reading of the pair finds nothing, so a clean leaf is refused as final
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [10719, a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record, a-leaf-is-refused-as-final-where-a-split-could-decide-it]
+branch: boxfinish/the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing
+closed: 2026-12-24
 ---
 
 Found by asking whether the census's edge against a face
