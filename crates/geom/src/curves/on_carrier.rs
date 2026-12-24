@@ -860,9 +860,11 @@ impl<T: Decide> Curve3<T> {
     }
 
     /// **`q`'s foot over the interval `(t0, t1)` of the carrier** (module
-    /// docs): on a line and a circle the whole carrier's nearest point,
-    /// in closed form, whose place against the interval says whether the
-    /// interval's nearest point is it or an end; on any other kind
+    /// docs). **On a line and a circle it is not held to the interval**: it
+    /// is the whole carrier's nearest point, in closed form, and its gap is
+    /// no distance from the interval, which is [`Self::distance_within`].
+    /// Its place against the interval says whether the interval's nearest
+    /// point is it or an end. On any other kind the foot is
     /// settled from `near` clamped into the interval, the search held to
     /// it. The foot is no farther from `q` than the interval's own ends:
     /// an end nearer than the settled foot is settled from in turn.

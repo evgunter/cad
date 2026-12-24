@@ -17,7 +17,7 @@ fn at(gate: Gate, margin: MarginDiag) -> Indeterminate {
     Indeterminate {
         margin,
         band: Band::new(1e-9, 1e-8).expect("the band forms"),
-        predicate: Some(gate.key()),
+        predicate: Some(gate.erased()),
         terminal_sliver: false,
     }
 }
