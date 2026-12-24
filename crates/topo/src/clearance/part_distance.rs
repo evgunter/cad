@@ -516,6 +516,7 @@ fn by_feet(
     signed_forms(w.surface, &stretch_of(at, whole_of(at))?.mid)?;
     [StopsBy::PartDistance, StopsBy::NearRuns]
         .into_iter()
+        .filter(|s| !(*s == StopsBy::PartDistance && crate::cell_region::meas::on("SKIP1")))
         .find_map(|stops| feet_by(stops, at, w, trim_low, region, band))
 }
 
@@ -1235,6 +1236,12 @@ pub(super) fn read_to_face<'a>(
     // the band from the face's window, which holds the face: an edge that
     // runs along the carrier beside the face can stand off it by that alone.
     // That is at the resolution of the face's extent ([module docs](self)).
+    if crate::cell_region::meas::on("NEARLOG") {
+        let at_q = |q: f64| match at { PartAt::Edge(e) => { let (a, b) = e.span(); let (a, b) = (place(a).0, place(b).1); let l = b - a;
+            let t = (a + l * q, a + l * (q + 1.0 / 1024.0)); Stretch::of(e.carrier(), t).and_then(|s| farthest_from_carrier(w.surface, &s)).unwrap_or(f64::NAN) }, _ => f64::NAN };
+        let ends = |q: f64| match at { PartAt::Edge(e) => { let (a, b) = e.span(); let (a, b) = (place(a).0, place(b).1); let l = b - a; Stretch::of(e.carrier(), (a + l * q, a + l * (q + 1.0 / 32.0))).and_then(|s| farthest_from_carrier(w.surface, &s)).unwrap_or(f64::NAN) }, _ => f64::NAN };
+        eprintln!("FIRST floor {:e} box {:e} | far of 1/1024 at start {:e} mid {:e}, of 1/32 at mid {:e}", first.floor, lo(separation(&first.stretch.enc, &w.root.enc)), at_q(0.0), at_q(0.5), ends(0.5));
+    }
     if past_the_band(first.floor, band)
         || past_the_band(lo(separation(&first.stretch.enc, &w.root.enc)), band)
     {
