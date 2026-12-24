@@ -477,3 +477,9 @@ Nothing dispatched.
   it meets, so long thin faces answer. I read that code in place of a third
   review: every doubt in it shortens the line, and a shorter line can only
   refuse.
+- 2026-12-24 — **The screw sweep is with its two reviewers** (PR 10374,
+  frozen at `58cbc227c8`, letter H; the draw is on
+  `analysis/opus-first/newverbs-1224`, the brief on `newverbs/screw-brief`).
+  The square cut and the document node are dispatched on top of it at once,
+  in cloud sessions, rather than after its merge: a review could change its
+  interface, and that is cheaper than a day's wait.

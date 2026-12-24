@@ -2,12 +2,12 @@
 id: a-document-and-python-sweep-along-a-screw
 kind: unit
 title: A document and Python sweep a section along a screw
-status: parked
+status: dispatched
 opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P0
 cost: M
-blocked_on: [a-section-sweeps-along-a-screw]
+branch: newverbs/screw-document
 ---
 
 The document's sweep gains the screw as a form of its motion
