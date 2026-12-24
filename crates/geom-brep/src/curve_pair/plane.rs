@@ -17,7 +17,32 @@
 //! arms, the ends and the stretch rule measure is measured in the plane.
 //! None of them has a second form for it. The chart stands at the first
 //! span's start, so it rounds at the pair's size and not at its distance
-//! from the origin. It keeps every parameter.
+//! from the origin.
+//!
+//! **What the chart moves.** A line's image is a line and a conic's is a
+//! conic of its own radii, on the edge's own parameter, so a place on the
+//! image is that place on the edge. Where the edge's plane leans, its true
+//! shadow is slightly shorter, so the image is placed to agree with the
+//! shadow, in point and in tangent, at the middle of the span. For an edge
+//! within the band's zero `δ` of its face they then part, over the span,
+//!
+//! - on an arc, by at most `4δ²/s`, `s` its rise over its chord: the
+//!   heights bound the lean `γ` of its bend by `sin γ ≤ 2δ/s`, and the
+//!   shadow loses `s(1 − cos γ) ≤ s·sin²γ`. It is also at most `s`, so
+//!   never more than `2δ`, and more than `δ` only for `s < 4δ`, an arc
+//!   that is a straight line to within the band;
+//! - along the edge, by about `δ²/ℓ`, `ℓ` its length.
+//!
+//! So no answer flips: the distance of two images is within `4δ` of their
+//! shadows', less than the band's gap is wide (`9δ` today), and at worst is
+//! read there and escalates. Placed at a conic's
+//! centre or a line's origin instead, the image of a short edge would
+//! stand off its own vertices, by the lean's effect that far away.
+//!
+//! **An edge off its face is not caught here**, since nothing here reads
+//! its height. It is a broken body, and its check at rest says so
+//! (`topo`'s `ValidationError::PlanarBoundaryResidual`, by
+//! [`crate::read_incidence`]).
 //!
 //! **An end is the point its holder has**, a vertex's position or a
 //! sketch's stored vertex, charted. It is read as a point against the
@@ -32,7 +57,7 @@
 use geom::{Curve3, CurveKind, Frame, StoresFoot, Surface};
 use geom_core::{
     Arc2, ArcSweep, Band, Decide, Point2, Point3, Real, RigidMotion, Size, SizeRefusal, UnitVec2,
-    UnitVec3, Vec2, Vec3,
+    Vec2, Vec3,
 };
 
 use super::on_surface::Charted;
@@ -311,27 +336,53 @@ impl<T: Decide> Chart<T> {
         Vec2::new(d.dot(self.0.u_ref()), d.dot(self.0.v_ref()))
     }
 
-    fn direction(&self, d: UnitVec3<T>) -> UnitVec2<T> {
-        UnitVec2::normalized(self.vector(d.get()))
-    }
-
-    /// A conic's placement: its seam charted, its axis the plane's normal
-    /// on the side the conic runs about.
-    fn frame(&self, at: &Frame<T>) -> Frame<T> {
-        let run = RigidMotion::world().spun_onto(self.direction(at.u_ref_unit()));
+    /// **The placement of a conic's image**, `own` the conic standing at
+    /// the world's frame: the plane's normal for its axis, on the side the
+    /// conic runs about, and so placed that at `mid` the image has the
+    /// conic's charted point and runs along its charted tangent.
+    fn placement(&self, at: &Frame<T>, own: &Curve3<T>, mid: T) -> Frame<T> {
         let side = at.axis().dot(self.0.axis());
+        let (p, d) = (own.eval(mid), own.deriv(mid));
+        let charted = |x: T, y: T| self.vector(at.u_ref() * x + at.v_ref() * y);
+        // The seam's direction is the tangent's, turned back by the angle
+        // the conic's own tangent stands at from its seam.
+        let back = T::select_le_zero(side, d.y, T::zero() - d.y);
+        let seam = UnitVec2::normalized(charted(d.x, d.y))
+            .turned_by(UnitVec2::normalized(Vec2::new(d.x, back)));
+        let run = RigidMotion::world().spun_onto(seam);
         let run = RigidMotion::select_le_zero(side, run.reversed_as_difference(), run);
-        Frame::of_motion(&run.with_origin(self.point(at.origin())))
+        // The stored origin is charted, and moved by what the image's
+        // offset from it to `mid` differs by from the charted one, so what
+        // rounds is of the conic's size.
+        let to = charted(p.x, p.y);
+        let moved = Vec3::new(to.x, to.y, T::zero()) - (run.u().get() * p.x + run.v().get() * p.y);
+        Frame::of_motion(&run.with_origin(self.point(at.origin()) + moved))
     }
 
+    /// The edge's image: a line for a line and a conic for a conic of its
+    /// own radii, on the edge's own parameter (module docs, "What the
+    /// chart moves").
     fn span<'a>(&self, edge: Span<'a, T>) -> Result<InPlane<'a, T>, PlanePairRefusal> {
+        let (t0, t1) = edge.params();
+        let mid = geom::mid_param(t0, t1);
+        let world = Frame::of_motion(&RigidMotion::world());
         let carrier = match edge.carrier() {
             Curve3::Line(line) => {
-                let along = RigidMotion::world().spun_onto(self.direction(line.dir)).u();
-                Curve3::line(self.point(line.origin), along)
+                let along = self.vector(line.dir.get());
+                let run = RigidMotion::world()
+                    .spun_onto(UnitVec2::normalized(along))
+                    .u();
+                let moved = Vec3::new(along.x, along.y, T::zero()) - run.get();
+                Curve3::line(self.point(line.origin) + moved * mid, run)
             }
-            Curve3::Circle(circle) => Curve3::Circle(circle.placed(|at| self.frame(at))),
-            Curve3::Ellipse(ellipse) => Curve3::Ellipse(ellipse.mapped(|at| self.frame(at))),
+            Curve3::Circle(circle) => {
+                let own = Curve3::Circle(circle.placed(|_| world));
+                Curve3::Circle(circle.placed(|at| self.placement(at, &own, mid)))
+            }
+            Curve3::Ellipse(ellipse) => {
+                let own = Curve3::Ellipse(ellipse.mapped(|_| world));
+                Curve3::Ellipse(ellipse.mapped(|at| self.placement(at, &own, mid)))
+            }
             other @ (Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_)) => {
                 return Err(PlanePairRefusal::NoArm { kind: other.kind() });
             }
@@ -345,3 +396,6 @@ impl<T: Decide> Chart<T> {
         })
     }
 }
+
+#[cfg(test)]
+mod chart_rows;

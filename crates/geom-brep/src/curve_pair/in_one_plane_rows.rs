@@ -48,6 +48,10 @@ enum Flat {
     Arc([f64; 2], f64, f64, f64),
     /// [`Self::Arc`] a whole turn, with no ends.
     Turn([f64; 2], f64),
+    /// Centre, radius, the seam's angle, and the parameters, run clockwise
+    /// from the seam: a circle whose axis is against the plane's normal.
+    /// An edge can start off its carrier's seam, and a sketch's arc cannot.
+    Back([f64; 2], f64, f64, (f64, f64)),
     /// Centre, semi-axes, the first one's angle, and the parameters.
     Ellipse([f64; 2], (f64, f64), f64, (f64, f64)),
 }
@@ -88,6 +92,7 @@ impl Flat {
             Self::Line(a, b) => [a, b],
             Self::Arc(c, r, from, sweep) => [from, from + sweep].map(|t| Self::on_circle(c, r, t)),
             Self::Turn(c, r) => [Self::on_circle(c, r, 0.0); 2],
+            Self::Back(c, r, seam, (t0, t1)) => [t0, t1].map(|t| Self::on_circle(c, r, seam - t)),
             Self::Ellipse([x, y], (p, q), tilt, (t0, t1)) => [t0, t1].map(|t: f64| {
                 let (u, v) = (p * t.cos(), q * t.sin());
                 let (sin, cos) = tilt.sin_cos();
@@ -96,7 +101,7 @@ impl Flat {
         }
     }
 
-    /// The span as a sketch holds it; `None` for an ellipse.
+    /// The span as a sketch holds it, where one can.
     fn sketched<T: StoresFoot>(self) -> Option<SketchSpan<T>> {
         let f = T::from_f64;
         let [a, b] = self.ends().map(|[x, y]| Point2::new(f(x), f(y)));
@@ -114,7 +119,7 @@ impl Flat {
             Self::Line(..) => span(SketchSegment::Line(SketchLine::through(a, b).unwrap())),
             Self::Arc(c, r, _, sweep) => span(arc(c, r, sweep)),
             Self::Turn(c, r) => span(arc(c, r, TAU)).endless(),
-            Self::Ellipse(..) => return None,
+            Self::Ellipse(..) | Self::Back(..) => return None,
         })
     }
 
@@ -134,6 +139,7 @@ impl Flat {
             }
             Self::Arc(c, r, from, sweep) => (circle(c, r, from, sweep), (0.0, sweep.abs())),
             Self::Turn(c, r) => (circle(c, r, 0.0, 1.0), (0.0, TAU)),
+            Self::Back(c, r, seam, span) => (circle(c, r, seam, -1.0), span),
             Self::Ellipse(c, (p, q), tilt, span) => {
                 let on = Frame::new(at(c), frame.axis(), toward(tilt));
                 let ellipse = geom::Ellipse::new(on, Size::fixture(p), Size::fixture(q));
@@ -202,10 +208,11 @@ fn boxed(place: Place, pair: [Flat; 2]) -> Edges<Interval> {
 /// refused on.
 type Said = Result<(bool, Vec<String>), &'static str>;
 
-/// An answer read: what it says, and its points, `a`'s span first.
+/// An answer read: what it says, and each meeting's point and place on
+/// each span, a parameter or an end, `a`'s first.
 struct Read {
     said: Said,
-    points: Vec<Point3<f64>>,
+    points: Vec<(Point3<f64>, [Result<f64, SpanEnd>; 2])>,
 }
 
 fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> Read {
@@ -239,7 +246,11 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
         };
         names.push(format!("{} {} {kind}", on(p.on_a), on(p.on_b)));
         let [x, y, z] = [p.point.x, p.point.y, p.point.z].map(|x| x.middle().unwrap());
-        points.push(Point3::new(x, y, z));
+        let place = |hit: Hit<T>| match hit {
+            Hit::On { t, .. } => Ok(t.middle().unwrap()),
+            Hit::End(which) => Err(which),
+        };
+        points.push((Point3::new(x, y, z), [place(p.on_a), place(p.on_b)]));
     }
     names.sort();
     Read {
@@ -248,22 +259,13 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
     }
 }
 
-/// The distance from `q` to `s` drawn on `frame`'s plane, over its span.
-fn off(s: Flat, frame: &Frame<f64>, q: Point3<f64>) -> f64 {
+/// The distance from `q` to `s`'s own point `at` its place, `s` drawn on
+/// `frame`'s plane; `None` where the parameter is off its span.
+fn off(s: Flat, frame: &Frame<f64>, q: Point3<f64>, at: Result<f64, SpanEnd>) -> Option<f64> {
     let (carrier, (t0, t1)) = s.placed(frame);
-    let far = |t: f64| (carrier.eval(t) - q).norm();
-    let n = 256;
-    let step = (t1 - t0) / f64::from(n);
-    let at = |i: i32| t0 + step * f64::from(i);
-    let near = (0..=n)
-        .min_by(|&i, &j| far(at(i)).total_cmp(&far(at(j))))
-        .unwrap();
-    let (mut lo, mut hi) = ((at(near) - step).max(t0), (at(near) + step).min(t1));
-    for _ in 0..100 {
-        let (p, q) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
-        if far(p) <= far(q) { hi = q } else { lo = p }
-    }
-    far(lo).min(far(hi))
+    let t = at.unwrap_or_else(|end| if end == SpanEnd::Start { t0 } else { t1 });
+    let on = (t0..=t1).contains(&t);
+    on.then(|| (carrier.eval(t) - q).norm())
 }
 
 /// `pair` read by the instance every way there is.
@@ -292,16 +294,17 @@ fn every_way(label: &str, pair: [Flat; 2]) -> Vec<(String, Place, Read)> {
     out
 }
 
-/// The instance reads `want` every way, each point it gives on both spans
-/// as drawn.
+/// The instance reads `want` every way, each meeting's parameter on each
+/// span naming the meeting's point on that span as it is held.
 fn all_read(label: &str, pair: [Flat; 2], want: &Said) -> Vec<(String, Place, Read)> {
     let reads = every_way(label, pair);
     for (how, place, got) in &reads {
         assert_eq!(&got.said, want, "{how}");
-        for &q in &got.points {
-            for s in pair {
-                let off = off(s, &place.frame(), q);
-                assert!(off <= 2.0 * Z, "{how}: a meeting {off:e} off {s:?}");
+        for &(q, hits) in &got.points {
+            for (s, hit) in pair.into_iter().zip(hits) {
+                let off = off(s, &place.frame(), q, hit);
+                let near = off.is_some_and(|off| off <= 2.0 * Z);
+                assert!(near, "{how}: a meeting {off:?} off {s:?} at {hit:?}");
             }
         }
     }
@@ -341,8 +344,8 @@ fn crosses(label: &str, pair: [Flat; 2], want: &Said, lift: &[Said; 2]) {
         let walked = read(walk::meet(&e.span(0), &e.span(1), band()), false);
         assert_eq!(&walked.said, want, "{label}: the walk, {place:?}");
         for (how, _, got) in reads.iter().filter(|(_, at, _)| *at == place) {
-            for q in &walked.points {
-                let near = got.points.iter().map(|p| (*p - *q).norm());
+            for (q, _) in &walked.points {
+                let near = got.points.iter().map(|(p, _)| (*p - *q).norm());
                 let near = near.fold(f64::INFINITY, f64::min);
                 assert!(near <= 1e-11, "{how}: {near:e} from the walk's point");
             }
@@ -356,7 +359,7 @@ fn crosses(label: &str, pair: [Flat; 2], want: &Said, lift: &[Said; 2]) {
 fn touches(label: &str, pair: [Flat; 2], at: [f64; 2], lift: &[Said; 2]) {
     for (how, place, got) in all_read(label, pair, &meets(false, &["on on touch"])) {
         let q = place.frame().at_local((at[0], at[1], 0.0));
-        let away = (got.points[0] - q).norm();
+        let away = (got.points[0].0 - q).norm();
         // A double root is placed to the square root of its rounding.
         assert!(away <= 2.0 * Z.sqrt(), "{how}: {away:e} from the touch");
     }
@@ -485,6 +488,22 @@ fn a_line_or_circle_crosses_where_the_walk_has_it() {
             [
                 Flat::Arc(O, 1.0, 0.0, 2.0),
                 Flat::Arc([1.0, 0.0], 1.0, PI, -2.0),
+            ],
+            &once,
+        ),
+        (
+            "a line and an arc run back from off its seam",
+            [
+                Flat::Line(O, [2.0, 0.5]),
+                Flat::Back(O, 1.0, 2.0, (1.0, 2.5)),
+            ],
+            &once,
+        ),
+        (
+            "two arcs, one run back from off its seam",
+            [
+                Flat::Back(O, 1.0, 2.0, (0.25, 1.75)),
+                Flat::Arc([1.0, 0.0], 1.0, 1.5, 1.6),
             ],
             &once,
         ),
@@ -648,6 +667,14 @@ fn spans_of_one_curve_share_a_run() {
         (
             "two arcs run opposite ways",
             [Flat::Arc(O, 1.0, 0.0, 1.0), Flat::Arc(O, 1.0, 1.5, -1.0)],
+            &meets(true, &["on on along", "on stop end", "stop on end"]),
+        ),
+        (
+            "two arcs, one run back from off its seam",
+            [
+                Flat::Arc(O, 1.0, 0.0, 1.0),
+                Flat::Back(O, 1.0, 2.0, (0.5, 1.5)),
+            ],
             &meets(true, &["on on along", "on stop end", "stop on end"]),
         ),
     ];
