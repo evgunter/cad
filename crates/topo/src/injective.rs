@@ -11874,6 +11874,101 @@ impl Trig {
     }
 }
 
+/// **A side straight in space**: `q + s·d` over `s ∈ t`, `q` at the side's
+/// middle ([`Self::of`]).
+struct Straight {
+    q: Point3<Interval>,
+    d: Vec3<Interval>,
+    t: Interval,
+}
+
+impl Straight {
+    /// **The side `x × y` of `p`, where its image is a line**: any side on a
+    /// plane, in the chart or in an affine frame of it, and a ruling of a
+    /// cylinder or a cone in the chart. `None` for any other side, and for a
+    /// rectangle that is no side. The image moves along such a side at one
+    /// velocity, the one read at its middle.
+    fn of(p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option<Self> {
+        let (held, t) = match (x.0 == x.1, y.0 == y.1) {
+            (true, false) => (Axis::U, y),
+            (false, true) => (Axis::V, x),
+            _ => return None,
+        };
+        let line = match p.surface {
+            Surface::Plane { .. } => true,
+            Surface::Cylinder { .. } | Surface::Cone { .. } => {
+                matches!(p.map, Map::Chart) && held == Axis::U
+            }
+            _ => false,
+        };
+        if !line {
+            return None;
+        }
+        let middle = |(lo, hi): (f64, f64)| geom::mid_param(lo, hi);
+        let (xm, ym) = ((middle(x), middle(x)), (middle(y), middle(y)));
+        let (along_x, along_y, _) = p.jet_on(xm, ym);
+        Some(Self {
+            q: p.image(xm, ym),
+            d: match held {
+                Axis::U => along_y,
+                Axis::V => along_x,
+            },
+            t: iv(t) - at(middle(t)),
+        })
+    }
+
+    /// **`ψ` along the line under a cylinder or a cone**, bounded, as
+    /// [`Trig::psi`] bounds it along a circle: `ψ` times a factor it carries
+    /// is a quadratic in `s`, whose coefficients are formed before any `s` is
+    /// read, and which is divided by a lower bound of that factor. So a ruling
+    /// of either reads rounding at any length. The rounding is the
+    /// coefficients' own, and grows with the figure's size; under a cone the
+    /// far end's is divided by the near end's factor, so it grows with how many
+    /// times farther from the apex the far end is, too.
+    ///
+    /// The centred form reads such a side by the rate over its box: under a
+    /// cone the error grows with the length squared, and under a cylinder
+    /// whose axis leans off the world's the box of a ruling longer than the
+    /// radius or so meets the axis, where the rate has no bound.
+    ///
+    /// `None` under any other separator, where no side needs it: a sphere and
+    /// a ring torus hold no line, and a linear `ψ`'s rate is one value.
+    fn psi(&self, psi: &Psi) -> Option<Interval> {
+        // `|a + s·b|²`'s coefficients.
+        let square =
+            |a: Vec3<Interval>, b: Vec3<Interval>| [a.dot(a), a.dot(b) * at(2.0), b.dot(b)];
+        let off = |o: Point3<Interval>, n| square(off_axis(self.q - o, n), off_axis(self.d, n));
+        let t = self.t;
+        let along = |[k0, k1, k2]: [Interval; 3]| k0 + k1 * t + k2 * t.powi(2);
+        match *psi {
+            Psi::Carrier(Implicit::Cylinder { o, axis, r }) => {
+                let [k0, k1, k2] = off(o, axis.get());
+                // As along a circle: Q = ρ² − r² = ψ·(ρ + r), and ρ + r ≥ r.
+                over(along([k0 - r.powi(2), k1, k2]), r)
+            }
+            Psi::Carrier(Implicit::Cone {
+                apex,
+                axis,
+                cos,
+                sin,
+                nappe,
+            }) => {
+                let n = axis.get();
+                let (rho, h0, h1) = (off(apex, n), (self.q - apex).dot(n), self.d.dot(n));
+                let height = [h0.powi(2), h0 * h1 * at(2.0), h1.powi(2)];
+                let (cc, ss) = (cos.powi(2), sin.powi(2));
+                // As along a circle: Q = ψ·(ρ cos α + ν h sin α), the factor
+                // at least ν h sin α where that is positive.
+                over(
+                    along(core::array::from_fn(|i| rho[i] * cc - height[i] * ss)),
+                    (h0 + h1 * t) * nappe * sin,
+                )
+            }
+            _ => None,
+        }
+    }
+}
+
 /// **A presentation's curved side**: the face's chart curve over the
 /// parameters `t` its columns hold, its image there, and the edge it is
 /// read along (the shared edge, or at a vertex the pair shares alone the
@@ -22526,7 +22621,11 @@ pub(crate) mod rates_on_rows {
 /// set reads rounding at any width. The centred form reads a linear
 /// `ψ`'s rate in the carrier's frame and may read such a side zero too
 /// (a meridian in a plane through the axis); under a curved `ψ` its
-/// error grows with the side's length squared. A linear `ψ` on a spline chart
+/// error grows with the side's length squared. So a side that is a line is
+/// read under a cylinder or a cone by its own closed form too
+/// ([`Straight::psi`]), met with the centred form: a ruling the two walls share
+/// reads rounding at any length, and no side reads wider than the centred form
+/// does. A linear `ψ` on a spline chart
 /// is the hull of its values at the side's restricted control points
 /// ([`geom::NurbsSurface::rect_net`]): `ψ` is affine and the side's
 /// points are convex combinations of those, so the hull encloses it,
@@ -22554,7 +22653,11 @@ fn on_side(psi: &Psi, p: &Presented<'_>, x: (f64, f64), y: (f64, f64)) -> Option
             let values = points.into_iter().map(|q| psi.value(q));
             values.collect::<Option<Vec<_>>>()?.into_iter().reduce(hull)
         }
-        None => centred(psi, p, x, y),
+        None => {
+            let read = centred(psi, p, x, y)?;
+            let line = Straight::of(p, x, y).and_then(|line| line.psi(psi));
+            Some(line.map_or(read, |line| meet(line, read)))
+        }
     }
 }
 
@@ -66572,6 +66675,10 @@ mod presentation_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod crossing_search_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod straight_side_rows;
 
 /// **`Psi::rate` against a finite difference of `Psi::value`**, member by
 /// member, and the carrier arm's negative. The points are a fixed sample
