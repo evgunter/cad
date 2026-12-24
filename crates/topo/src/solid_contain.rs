@@ -5446,6 +5446,8 @@ use edge_gap::{Gap, Reach};
 
 #[cfg(test)]
 mod r1_generic_poses;
+#[cfg(test)]
+mod side_read_review_rows;
 
 #[cfg(test)]
 #[path = "torus_predicate_rows.rs"]
