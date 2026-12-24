@@ -9,7 +9,8 @@ priority: P1
 
 ## What
 
-At a band of 1e-12, `curve_pair::InOnePlane::on_record`
+At a band of 1e-12 (a run takes none under 1.37e-12, `.config/least-eps`),
+`curve_pair::InOnePlane::on_record`
 (`crates/geom-brep/src/curve_pair/plane.rs`) refuses some plain meetings
 that `curve_pair::meet` decides: crossings, an end on the other's inside,
 and the joint of two neighbours at their vertex.
