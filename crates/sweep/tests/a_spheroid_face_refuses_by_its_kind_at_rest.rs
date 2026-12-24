@@ -227,8 +227,8 @@ fn every_finding_on_a_sound_spheroid_body_is_of_its_kind() {
             );
         }
         assert!(edges > 0 && images > 0, "{name}: {edges}, {images}");
-        // The rim's two vertices.
-        assert_eq!(joins, if name == "two arcs" { 2 } else { 0 }, "{name}");
+        // The rim's split vertex: its other one ends the seam meridian too.
+        assert_eq!(joins, usize::from(name == "two arcs"), "{name}");
     }
 }
 
