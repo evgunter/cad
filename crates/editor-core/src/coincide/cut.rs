@@ -150,6 +150,18 @@ fn items(doc: &ProfileDoc) -> impl Iterator<Item = Item> + '_ {
 /// profile that draws the piece, which no variable it reads names.
 ///
 /// A debug build holds every cut to what this is for ([`alike`]).
+///
+/// Two things more the evaluator and the walk find by a search of the
+/// document, and a cut does not bring what they find:
+/// - the copies of a body (`crate::mate::copies_of`), which a mate's side
+///   is read in. A mate states the pose of a copy outside the cut there
+///   too, which nothing in the cut reads; and what a mate outside the cut
+///   states is asked of the whole document ([`super::whole`]).
+/// - whether an id was minted here ([`crate::Doc::has_minted`]), which a
+///   name's refusal is worded by, and whose the name is. No answer holds
+///   those words: a replay that refuses leaves a row with that alone. It
+///   refuses otherwise than the document does only at a node that the
+///   document's own evaluation refused, and such a node decides no row.
 fn brings(doc: &ProfileDoc, at: Item) -> BTreeSet<Item> {
     match at {
         Item::Node(at) => {

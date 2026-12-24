@@ -35,7 +35,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-use super::stated::{self, Stated};
+use super::stated::{self, Completed, Stated};
 use super::whole::Asking;
 use super::{
     Axes, Canceled, Component, Construction, Decided, Heading, Map, MateEdit, MatePose, NamedCell,
@@ -126,11 +126,9 @@ struct Side<'a> {
 /// **An edited document and what the check reads of it**: its mates'
 /// statements, and its replay as far as a row has asked for one.
 ///
-/// It is a cut edited, and holds the mates of every copy it reads. A mate
-/// elsewhere joins no two poses of it: each side it places is read in a
-/// copy of its own, and an admitted bundle states no pose twice
-/// ([`Stated`]). Nor is what it places a pose a mate here could be read
-/// off, which stands in its own space and not in the row's.
+/// It is a cut edited, and a mate outside the cut can state something of
+/// two poses in it, so its statements are read completed
+/// ([`stated::Completed`]).
 struct Edited {
     doc: ProfileDoc,
     stated: Stated,
@@ -311,7 +309,7 @@ impl<'a> Edits<'a> {
                     let Some(tried) = tried(&self.doc, &edit, self.tol) else {
                         continue;
                     };
-                    if !establishes(&tried, row, kind, self.tol) {
+                    if !establishes((&tried, whole), row, kind, self.tol) {
                         continue;
                     }
                     let proven = whole.resting(edit.placement);
@@ -517,13 +515,13 @@ impl<'a> Edits<'a> {
             let (node, row, _) = at;
             let proven = match &mut edited {
                 Some(edited) => {
-                    let cells: BTreeSet<RecipeNodeId> = edited.cells(row, tol).collect();
+                    let cells = edited.cells(row, whole, tol);
                     let (session, resolver) = (self.session, self.resolver.as_ref());
-                    if edited.first_rung(row, tol) {
+                    if edited.first_rung(row, whole, tol) {
                         true
                     } else {
                         edited.replay(session, cells, resolver)?;
-                        match edited.by_its_cells(session, at, tol) {
+                        match edited.by_its_cells(session, at, whole, tol) {
                             Some(Ok(_)) => true,
                             Some(Err(left)) if row.site != topo::DecisionSite::CensusAtRest => {
                                 let deciding = replay::reads_of(&edited.doc, node, row);
@@ -559,22 +557,36 @@ impl Edited {
         }
     }
 
+    /// What its mates state, and those outside its cut.
+    fn mates<'e>(&'e self, whole: &'e Asking<'e>) -> Completed<'e> {
+        Completed {
+            doc: &self.doc,
+            stated: &self.stated,
+            whole,
+        }
+    }
+
     /// Whether the door's first rung proves `row` here.
-    fn first_rung(&self, row: &Decided, tol: geom_core::Tol) -> bool {
-        let walked = constructions(&self.doc, row, tol);
-        let traced = super::traced(&self.doc, &self.stated, row, &walked, tol);
-        super::first_rung(&self.doc, &self.stated, row, &walked, traced, tol)
+    fn first_rung(&self, row: &Decided, whole: &Asking<'_>, tol: geom_core::Tol) -> bool {
+        let (walked, stated) = (constructions(&self.doc, row, tol), self.mates(whole));
+        let traced = super::traced(&self.doc, &stated, row, &walked, tol);
+        super::first_rung(&self.doc, &stated, row, &walked, traced, tol)
     }
 
     /// What the replay reads `row` with: whether its two axes are one by
     /// the mates, and the traced sweep's heading left unread.
-    fn read(&self, row: &Decided, tol: geom_core::Tol) -> (bool, Option<Heading>) {
-        let walked = constructions(&self.doc, row, tol);
+    fn read(
+        &self,
+        row: &Decided,
+        whole: &Asking<'_>,
+        tol: geom_core::Tol,
+    ) -> (bool, Option<Heading>) {
+        let (walked, stated) = (constructions(&self.doc, row, tol), self.mates(whole));
         let one = matches!(
             walked.as_slice(),
-            [Ok(a), Ok(b)] if one_axis(&self.doc, &self.stated, a, b)
+            [Ok(a), Ok(b)] if one_axis(&self.doc, &stated, a, b)
         );
-        let heading = match super::traced(&self.doc, &self.stated, row, &walked, tol) {
+        let heading = match super::traced(&self.doc, &stated, row, &walked, tol) {
             Traced::HeadingUnread(heading) => Some(heading),
             Traced::No | Traced::Stated => None,
         };
@@ -583,11 +595,17 @@ impl Edited {
 
     /// The nodes `row`'s cells are read in, and the profile its heading
     /// is read off.
-    fn cells(&self, row: &Decided, tol: geom_core::Tol) -> impl Iterator<Item = RecipeNodeId> {
-        let heading = self.read(row, tol).1;
+    fn cells(
+        &self,
+        row: &Decided,
+        whole: &Asking<'_>,
+        tol: geom_core::Tol,
+    ) -> BTreeSet<RecipeNodeId> {
+        let heading = self.read(row, whole, tol).1;
         replay::cells_of(&self.doc, row)
             .into_iter()
             .chain(heading.map(|h| h.profile))
+            .collect()
     }
 
     /// Whether its replay proves the row off its cells, and what they
@@ -596,10 +614,11 @@ impl Edited {
         &self,
         session: &replay::Session<'_>,
         (node, row, _): Row<'_>,
+        whole: &Asking<'_>,
         tol: geom_core::Tol,
     ) -> Option<Result<Rung, replay::FromCells>> {
         let (_, replay) = self.replayed.as_ref()?;
-        session.proves_by_its_cells((&self.doc, replay), (node, row), self.read(row, tol))
+        session.proves_by_its_cells((&self.doc, replay), (node, row), self.read(row, whole, tol))
     }
 
     /// Whether its replay proves the row, which its cells leave with
@@ -692,9 +711,18 @@ fn tried(doc: &ProfileDoc, edit: &MateEdit, tol: geom_core::Tol) -> Option<Profi
 /// row's two planes, or its two axes, one construction. No statement
 /// reads an orientation, so the one the gesture seats the copy at says
 /// the same.
-fn establishes(edited: &ProfileDoc, row: &Decided, kind: VarKind, tol: geom_core::Tol) -> bool {
+fn establishes(
+    (edited, whole): (&ProfileDoc, &Asking<'_>),
+    row: &Decided,
+    kind: VarKind,
+    tol: geom_core::Tol,
+) -> bool {
     let walked: Walked = constructions(edited, row, tol);
-    let stated = Stated::of(edited, tol);
+    let stated = Completed {
+        doc: edited,
+        stated: &Stated::of(edited, tol),
+        whole,
+    };
     match (kind, walked.as_slice()) {
         (VarKind::Axis, [Ok(a), Ok(b)]) => one_axis(edited, &stated, a, b),
         _ => stated_by_the_mates(edited, &stated, row, &walked, tol),
@@ -840,6 +868,104 @@ mod tests {
                 members: crate::Bodies::spelled(vec![housing.into(), shaft.into()]),
             },
         )
+    }
+
+    /// **A mate outside a cut says of its poses what the whole document
+    /// says once the edit is made**: one onto a disc's top states the top
+    /// of its two identity copies one, until an edit moves a copy.
+    #[test]
+    fn a_mate_outside_a_cut_says_what_it_says_of_the_edited_document() {
+        let tol = Tol::witness();
+        let doc = ProfileDoc::empty_derived("completed", tol);
+        let circle = crate::LoopProgram::Circle {
+            centre: crate::test_support::len2([0.0, 0.0]),
+            radius: len(0.5),
+        };
+        let profile = Node::Profile(crate::ProfileProgram {
+            loops: vec![circle],
+            ids: Vec::new(),
+            on: None,
+        });
+        let (doc, profile) = inserted(doc, profile);
+        let raised = || Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        };
+        let ((doc, base), other) = (inserted(doc, raised()), raised());
+        let (doc, other) = inserted(doc, other);
+        let cap = |node, end| {
+            let path = vec![crate::RoleSeg::Cap(end)];
+            crate::StableName {
+                kind: crate::names::EntityKind::Face,
+                node,
+                path,
+            }
+        };
+        let (foot, top) = (crate::CapEnd::Start, crate::CapEnd::End);
+        let space = crate::Operand::Var(doc.node_space(base).unwrap());
+        let source = |doc: &ProfileDoc, of| crate::BodyRead::plain(body_of(doc, of));
+        let stood = |doc: ProfileDoc| {
+            let bundle = crate::stand().bundle();
+            let copy = Node::place(source(&doc, base), space.clone(), bundle);
+            inserted(doc, copy)
+        };
+        let (doc, one) = stood(doc);
+        let (doc, two) = stood(doc);
+        let (doc, elsewhere) = {
+            let bundle = crate::stand().bundle();
+            let copy = Node::place(source(&doc, other), space.clone(), bundle);
+            inserted(doc, copy)
+        };
+        let out = |node| doc.output(node, 0).unwrap();
+        let onto = |placement, mated, end, to| MateEdit {
+            placement,
+            copy: out(placement),
+            kind: VarKind::Plane,
+            on: MatePose::Face {
+                body: out(mated),
+                face: Box::new(cap(mated, end)),
+            },
+            to: MatePose::Face {
+                body: out(base),
+                face: Box::new(cap(base, to)),
+            },
+            sense: MateSense::Same,
+            reader: None,
+            drops: Vec::new(),
+        };
+        let doc = tried(&doc, &onto(elsewhere, other, foot, top), tol).expect("mated");
+        let cut = only(&doc, &[profile, base, one, two].into());
+        let moved = onto(two, base, foot, foot);
+        for (moved, one_yet) in [(None, true), (Some(moved), false)] {
+            let edited = |doc: &ProfileDoc| match &moved {
+                Some(mate) => tried(doc, mate, tol).expect("mated"),
+                None => doc.clone(),
+            };
+            let (here, there) = (edited(&cut), edited(&doc));
+            let top_of = |copy| {
+                let name = cap(base, top);
+                let at = crate::coincide::construction(&here, out(copy), &name, tol);
+                stated::Key::plane(&at.expect("walked"))
+            };
+            let (a, b) = (top_of(one), top_of(two));
+            let rows = Vec::new();
+            let whole = crate::coincide::whole::Whole::of(&doc, &rows, tol);
+            use stated::Mates;
+            let (completed, asked) = whole.recorded(|whole| {
+                let stated = Stated::of(&here, tol);
+                assert_eq!(stated.sense(&a, &b), None, "the premise: not by the cut");
+                let mates = Completed {
+                    doc: &here,
+                    stated: &stated,
+                    whole,
+                };
+                mates.sense(&a, &b)
+            });
+            let said = Stated::of(&there, tol).sense(&a, &b);
+            assert_eq!(said, one_yet.then_some(false), "the premise");
+            assert_eq!(completed, said);
+            assert!(!asked.is_empty(), "what it was told is written down");
+        }
     }
 
     /// **An edit on a cut mints no id again**: the mint it is handed holds

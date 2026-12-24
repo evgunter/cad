@@ -4187,38 +4187,136 @@ fn map_constraints<S: Slot, S2: Slot, E>(
 
 #[cfg(test)]
 mod bits {
-    use super::Node;
     use crate::test_support::len;
-    use crate::{AuthoredNode, Coord, Operand, Placed, ProfileDoc, VarId};
+    use crate::{
+        BodyRead, Coord, LoopProgram, Node, Operand, Placed, ProfileDoc, ProfileProgram,
+        RecipeNodeId, TargetAxis,
+    };
+    use geom_core::Tol;
 
-    /// **Every number a node writes is compared by its bits**, wherever it
-    /// stands: a slot, what an assertion states and a placement's value.
+    /// **Every expression of a node's own, turned to the other zero alone,
+    /// makes another node of it**, for kinds of node that hold one each
+    /// way, and no two of a node's have one address.
     #[test]
-    fn a_zeros_sign_is_another_node() {
-        let doc = ProfileDoc::empty_derived("node-bits", geom_core::Tol::witness());
-        let slot = |zero| Node::Extrude {
-            profile: Operand::Var(VarId::WORLD),
-            distance: len(zero),
+    fn each_number_of_each_kind_of_node_is_compared_by_its_bits() {
+        use crate::{
+            AssertionRelation, AuthoredNode, Axis3, Claim, LoftSection, ProgramStep, ProgramTarget,
+            StationMove, TubeWindow, VarId,
         };
-        let claim = |zero| {
-            Node::Assertion(crate::Claim::Value {
-                value: len(zero),
-                bound: len(1.0),
-                relation: crate::AssertionRelation::AtMost,
+        let zero = || len(0.0);
+        let read = || Operand::Var(VarId::WORLD);
+        let section = |station| LoftSection {
+            profile: read(),
+            station,
+            id: None,
+        };
+        let slide = || StationMove::Slide {
+            along: Axis3::Z,
+            by: zero(),
+        };
+        let program = || ProfileProgram {
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::Line(zero()),
+                    ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
+                    ProgramStep::Turn(zero()),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ]),
+                LoopProgram::Circle {
+                    centre: [zero(), zero()],
+                    radius: zero(),
+                },
+            ],
+            ids: Vec::new(),
+            on: None,
+        };
+        let doc = ProfileDoc::empty_derived("r-delta-bits", Tol::witness());
+        let values = || {
+            let by = vec![
+                (Coord::slide(TargetAxis::X), zero()),
+                (Coord::slide(TargetAxis::Y), zero()),
+                (Coord::SPIN, zero()),
+            ];
+            Placed::of(&doc, Vec::new(), by).bundle()
+        };
+        let clearance = |bounds| {
+            Node::Assertion(Claim::Clearance {
+                a: read(),
+                b: read(),
+                bounds,
             })
         };
-        let value = |zero| {
-            let by = vec![(Coord::slide(crate::TargetAxis::X), len(zero))];
-            let bundle = Placed::of(&doc, Vec::new(), by).bundle();
-            Node::datum(Operand::Var(VarId::WORLD), bundle)
+        let value = |value: f64| {
+            Node::Assertion(Claim::Value {
+                value: len(value),
+                bound: zero(),
+                relation: AssertionRelation::AtMost,
+            })
         };
-        let nodes: [&dyn Fn(f64) -> AuthoredNode; 3] = [&slot, &claim, &value];
-        for (at, node) in nodes.into_iter().enumerate() {
-            let (plus, minus) = (node(0.0), node(-0.0));
-            assert_eq!(plus, minus, "{at}: the premise, by value");
-            assert!(plus.bit_eq(&node(0.0)), "{at}");
-            assert!(!plus.bit_eq(&minus), "{at}");
+        let nodes: Vec<(&str, usize, AuthoredNode)> = vec![
+            ("profile", 9, Node::Profile(program())),
+            ("path", 9, Node::Path(program())),
+            (
+                "tube",
+                5,
+                Node::HollowTube {
+                    major_radius: zero(),
+                    minor_radius: zero(),
+                    window: TubeWindow::Arc {
+                        t0: zero(),
+                        t1: zero(),
+                    },
+                    wall: zero(),
+                },
+            ),
+            (
+                "loft",
+                4,
+                Node::Loft {
+                    first: read(),
+                    first_id: None,
+                    then: vec![section(vec![slide(), slide()]), section(vec![slide()])],
+                    v_degree: zero(),
+                },
+            ),
+            (
+                "indexed place",
+                // Its two indices, then a value for each of six freedoms.
+                8,
+                Node::place(
+                    BodyRead::indexed(RecipeNodeId::WORLD, vec![zero(), zero()]),
+                    read(),
+                    values(),
+                ),
+            ),
+            ("datum", 6, Node::datum(read(), values())),
+            ("value", 1, value(0.0)),
+            (
+                "band",
+                2,
+                clearance(crate::ClearanceBounds::Within {
+                    lo: zero(),
+                    hi: zero(),
+                }),
+            ),
+        ];
+        for (kind, count, node) in &nodes {
+            let slots = node.own_slots();
+            let unlike: std::collections::BTreeSet<_> =
+                slots.iter().map(|slot| format!("{slot:?}")).collect();
+            assert_eq!((slots.len(), unlike.len()), (*count, *count), "{kind}");
+            assert!(node.bit_eq(&node.clone()), "{kind}");
+            for slot in slots {
+                let mut other = node.clone();
+                *other.expr_mut(slot).expect("its own slot") = len(-0.0);
+                assert!(!node.bit_eq(&other), "{kind}: {slot:?}");
+                assert!(!other.bit_eq(node), "{kind}: {slot:?}, turned about");
+            }
         }
+        // What is claimed about has no slot.
+        assert_eq!(value(0.0), value(-0.0), "the premise, by value");
+        assert!(!value(0.0).bit_eq(&value(-0.0)));
     }
 }
 

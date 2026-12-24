@@ -251,14 +251,6 @@ const SCENES: [Scene; 10] = [
     ("collar mated onto", || chained(true)),
 ];
 
-fn say(proofs: &[Vec<Proof>]) -> String {
-    proofs
-        .iter()
-        .flatten()
-        .map(|p| format!("{p:?}\n"))
-        .collect()
-}
-
 /// **A proof on a cut says what one on the whole document says**, over
 /// the scene `name`.
 fn cut_is_whole(name: &str) {

@@ -14,7 +14,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::stated::{Key, Mates, Stated};
+use super::stated::{Key, Mates, Stated, Statement};
 use super::{Construction, Decided, replay};
 use crate::node::RecipeNodeId;
 use crate::{ProfileDoc, SlotId, VarId};
@@ -29,6 +29,9 @@ pub(super) enum Ask {
     Class(Key),
     /// The pose variable this one's mates reach ([`Stated::reached`]).
     Reached(Key),
+    /// Every statement a mate makes of this one's class
+    /// ([`Stated::stating`]).
+    Stating(Key),
     /// Whether a node stands on a part ([`replay::stands_on_a_part`]).
     OnAPart(RecipeNodeId),
     /// The one slot reading a variable
@@ -45,6 +48,7 @@ pub(super) enum Told {
     Sense(Option<bool>),
     Class(Vec<(Construction, bool)>),
     Reached(Option<VarId>),
+    Stating(Vec<Statement>),
     OnAPart(bool),
     SlotReading(Option<(RecipeNodeId, SlotId)>),
     /// `None` where a row that reads the copy is not settled yet, which
@@ -54,10 +58,12 @@ pub(super) enum Told {
 
 impl Told {
     /// How many constructions it holds: a class's are as many as the poses
-    /// that the mates make one, and no other answer holds a list.
+    /// that the mates make one, a statement's are two, and no other answer
+    /// holds a list.
     pub(super) fn size(&self) -> usize {
         match self {
             Self::Class(class) => class.len(),
+            Self::Stating(statements) => 2 * statements.len(),
             Self::Sense(_)
             | Self::Reached(_)
             | Self::OnAPart(_)
@@ -142,6 +148,7 @@ impl<'d> Whole<'d> {
             Ask::Sense(a, b) => Told::Sense(self.stated.sense(a, b)),
             Ask::Class(key) => Told::Class(self.stated.class(key)),
             Ask::Reached(key) => Told::Reached(self.stated.reached(key)),
+            Ask::Stating(key) => Told::Stating(self.stated.stating(key)),
             Ask::OnAPart(node) => Told::OnAPart(
                 *(self.on_a_part.borrow_mut().entry(*node))
                     .or_insert_with(|| replay::stands_on_a_part(self.doc, *node)),
@@ -198,6 +205,14 @@ impl Asking<'_> {
         let told = self.whole.answer(&ask);
         self.asked.borrow_mut().push((ask, told.clone()));
         told
+    }
+
+    /// [`Ask::Stating`].
+    pub(super) fn stating(&self, key: &Key) -> Vec<Statement> {
+        match self.ask(Ask::Stating(key.clone())) {
+            Told::Stating(statements) => statements,
+            _ => Vec::new(),
+        }
     }
 
     /// [`Ask::OnAPart`].

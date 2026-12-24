@@ -919,42 +919,21 @@ fn an_index_elsewhere_in_the_binder_asks_again_the_rows_of_its_yield() {
     assert_eq!(asked_after(&after, &last), last.all(), "its count");
 }
 
-/// **A mate elsewhere changes no edit a row is offered**: a ring mated
-/// onto the wall of a row's cylinder joins the wall's axis, which the
-/// residual says, and the row reads neither the ring nor its mate.
-#[test]
-fn a_ring_elsewhere_on_a_rows_axis_leaves_the_edit_it_is_offered() {
-    use crate::corpus::{Recorder, placed_in, revolved};
-    use editor_core::{ProgramStep, ProgramTarget, pose::PoseDef};
-    let mut r = Recorder::new();
-    let disc = |r: &mut Recorder| {
-        let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::Circle {
-                centre: fixture::len2([0.0, 0.0]),
-                radius: len(0.5),
-            }],
-            ids: Vec::new(),
-            on: None,
-        }));
-        let raised = r.insert(Node::Extrude {
-            profile: profile.into(),
-            distance: len(1.0),
-        });
-        (profile, raised)
-    };
-    let ((profile, base), (_, upper)) = (disc(&mut r), disc(&mut r));
-    let two = |[x, y]: [f64; 2]| [len(x), len(y)];
-    let to = |at| ProgramStep::LineTo(ProgramTarget::Point(two(at)));
-    let ring = revolved(
-        &mut r,
-        vec![
-            ProgramStep::At(two([2.0, 0.0])),
-            to([3.0, 0.0]),
-            to([3.0, 1.0]),
-            to([2.0, 1.0]),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ],
-    );
+/// A disc of radius a half and one deep in `r`: its profile, the body and
+/// its wall.
+fn disc(r: &mut crate::corpus::Recorder) -> (RecipeNodeId, editor_core::StableName) {
+    let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
+        loops: vec![editor_core::LoopProgram::Circle {
+            centre: fixture::len2([0.0, 0.0]),
+            radius: len(0.5),
+        }],
+        ids: Vec::new(),
+        on: None,
+    }));
+    let raised = r.insert(Node::Extrude {
+        profile: profile.into(),
+        distance: len(1.0),
+    });
     let step = match r.doc.node(profile) {
         Some(Node::Profile(program)) => program.ids[0][0],
         other => panic!("a profile, not {other:?}"),
@@ -964,34 +943,109 @@ fn a_ring_elsewhere_on_a_rows_axis_leaves_the_edit_it_is_offered() {
         role: editor_core::PieceRole::Piece(0),
         member: Vec::new(),
     };
-    let base_wall = fname(base, RoleSeg::Lateral(piece.into()));
-    let axis = Operand::Pose(Box::new(PoseDef::Axis {
-        of: Operand::select(base, vec![base_wall]),
-    }));
-    let placed = editor_core::Placed {
-        mates: vec![fixture::same(ring.axis(), axis)],
+    (raised, fname(raised, RoleSeg::Lateral(piece.into())))
+}
+
+/// A ring turned about its own axis, from `inner` out to `outer` and one
+/// deep.
+fn ring(r: &mut crate::corpus::Recorder, inner: f64, outer: f64) -> crate::corpus::Revolved {
+    use editor_core::{ProgramStep, ProgramTarget};
+    let two = |[x, y]: [f64; 2]| [len(x), len(y)];
+    let to = |at| ProgramStep::LineTo(ProgramTarget::Point(two(at)));
+    let steps = vec![
+        ProgramStep::At(two([inner, 0.0])),
+        to([outer, 0.0]),
+        to([outer, 1.0]),
+        to([inner, 1.0]),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    crate::corpus::revolved(r, steps)
+}
+
+/// The axis of the wall `wall`, read in `body`.
+fn axis_in(body: RecipeNodeId, wall: &editor_core::StableName) -> Operand {
+    Operand::Pose(Box::new(editor_core::pose::PoseDef::Axis {
+        of: Operand::select(body, vec![wall.clone()]),
+    }))
+}
+
+/// `on` stated the axis `onto`, its copy slid along it by `up`.
+fn on_the_axis(on: Operand, onto: Operand, up: f64) -> editor_core::Placed {
+    editor_core::Placed {
+        mates: vec![fixture::same(on, onto)],
         values: vec![
-            (Coord::slide(TargetAxis::Z), len(4.0)),
+            (Coord::slide(TargetAxis::Z), len(up)),
             (Coord::SPIN, Formula::zero(Dimension::Angle)),
         ],
-    };
+    }
+}
+
+/// The proofs of `doc`'s rows, on the whole document and alike on cuts,
+/// and whether one is offered a mate where `reached` is what its axis's
+/// mates reach.
+fn offered_a_mate(doc: &ProfileDoc, reached: editor_core::VarId) -> bool {
+    let asked = Asked::of(doc);
+    assert!(!asked.all().is_empty(), "the premise");
+    let whole = asked.proved(&KeptProofs::uncut());
+    let reaches = |axes: coincide::Axes| axes.reached.iter().flatten().any(|&at| at == reached);
+    let offered = whole.iter().flatten().any(|proof| {
+        matches!(proof, Proof::Unproven { residual, recourse: Recourse::Mate(_) }
+            if residual.axes.is_some_and(reaches))
+    });
+    assert_eq!(asked.proved(&KeptProofs::default()), whole);
+    offered
+}
+
+/// **A mate elsewhere changes no edit a row is offered**: a ring mated
+/// onto the wall of a row's cylinder joins the wall's axis, which the
+/// residual says, and the row reads neither the ring nor its mate.
+#[test]
+fn a_ring_elsewhere_on_a_rows_axis_leaves_the_edit_it_is_offered() {
+    use crate::corpus::{Recorder, placed_in};
+    let mut r = Recorder::new();
+    let ((base, wall), (upper, _)) = (disc(&mut r), disc(&mut r));
+    let ring = ring(&mut r, 2.0, 3.0);
+    let placed = on_the_axis(ring.axis(), axis_in(base, &wall), 4.0);
     placed_in(&mut r, &Operand::output(base, 0), ring.body(), placed);
     let of_ring = r.doc.output(ring.revolve, 1).expect("an axis");
     let (doc, upper) = by_values(r.doc, upper, base, [len(0.0), len(0.0), len(1.0)]);
     let (doc, _) = united(doc, &[base, upper]);
-    let asked = Asked::of(&doc);
-    assert!(!asked.all().is_empty(), "the premise");
-    let whole = asked.proved(&KeptProofs::uncut());
-    let reached = |axes: coincide::Axes| axes.reached.iter().flatten().any(|&at| at == of_ring);
-    let onto = whole.iter().flatten().filter(|proof| {
-        matches!(proof, Proof::Unproven { residual, recourse: Recourse::Mate(_) }
-            if residual.axes.is_some_and(reached))
-    });
-    assert!(
-        onto.count() > 0,
-        "the premise: a mate, where the ring's axis is reached: {whole:#?}"
-    );
-    assert_eq!(asked.proved(&KeptProofs::default()), whole);
+    assert!(offered_a_mate(&doc, of_ring), "the premise");
+}
+
+/// **Nor does one that states an axis of two identity copies**, which the
+/// row reads: a post stands on a ring's axis, and a disc on that of its
+/// identity copy, with a washer on the disc by its values. A mate elsewhere, onto the post, makes the two one, and
+/// so the disc's axis reaches the ring's.
+#[test]
+fn a_mate_elsewhere_onto_identity_copies_leaves_the_edit_a_row_is_offered() {
+    use crate::corpus::{Recorder, placed_in};
+    for elsewhere in [false, true] {
+        let mut r = Recorder::new();
+        let (upper, ring) = (ring(&mut r, 0.25, 0.5), ring(&mut r, 2.0, 3.0));
+        let ((post, post_wall), (lower, wall)) = (disc(&mut r), disc(&mut r));
+        let (other, other_wall) = disc(&mut r);
+        let beside = ring.body();
+        let on_ring = on_the_axis(axis_in(post, &post_wall), ring.axis(), 2.0);
+        let stood = placed_in(&mut r, &beside, Operand::output(post, 0), on_ring);
+        let (doc, copy) = fixture::stood_in(r.doc.clone(), stood, ring.revolve);
+        r.doc = doc;
+        let on_copy = on_the_axis(axis_in(lower, &wall), axis_in(copy, &post_wall), 4.0);
+        let lower = placed_in(&mut r, &beside, Operand::output(lower, 0), on_copy);
+        if elsewhere {
+            let on_post = on_the_axis(
+                axis_in(other, &other_wall),
+                axis_in(stood, &post_wall),
+                20.0,
+            );
+            placed_in(&mut r, &beside, Operand::output(other, 0), on_post);
+        }
+        let of_ring = r.doc.output(ring.revolve, 1).expect("an axis");
+        let above = [len(0.0), len(5.0), len(0.0)];
+        let (doc, upper) = by_values(r.doc, upper.revolve, ring.revolve, above);
+        let (doc, _) = united(doc, &[lower, upper]);
+        assert_eq!(offered_a_mate(&doc, of_ring), elsewhere, "the premise");
+    }
 }
 
 /// **A line along a piece of another profile is cut with that profile**,

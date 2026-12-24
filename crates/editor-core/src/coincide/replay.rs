@@ -1268,6 +1268,91 @@ mod tests {
     use super::*;
     use topo::test_support::{CylFrame, cyl_wall_sheet};
 
+    fn inserted(
+        doc: crate::ProfileDoc,
+        node: crate::AuthoredNode,
+    ) -> (crate::ProfileDoc, RecipeNodeId) {
+        let edit = crate::DocEdit::InsertNode {
+            node: Box::new(node),
+            fresh: Vec::new(),
+        };
+        let applied = crate::apply(&doc, &edit, Tol::witness()).expect("inserts");
+        (applied.doc, applied.record.minted.expect("mints a node"))
+    }
+
+    /// **What a name's refusal says reaches no answer.** A cut holds none
+    /// of the ids that the document minted and deleted, so a fillet of an
+    /// edge of a deleted node is refused in other words there. What the
+    /// replay leaves a row with is the same ([`why_no_value`]).
+    #[test]
+    fn a_refusals_words_reach_no_answer() {
+        use crate::coincide::cut::{Cut, Seeds};
+        let tol = Tol::witness();
+        let doc = crate::ProfileDoc::empty_derived("refused-words", tol);
+        let square = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+        let mut steps: Vec<_> = (square[1..].iter())
+            .map(|&at| crate::ProgramTarget::Point(crate::test_support::len2(at)))
+            .chain([crate::ProgramTarget::Start])
+            .map(crate::ProgramStep::LineTo)
+            .collect();
+        steps.insert(
+            0,
+            crate::ProgramStep::At(crate::test_support::len2(square[0])),
+        );
+        let profile = crate::Node::Profile(crate::ProfileProgram {
+            loops: vec![crate::LoopProgram::Chain(steps)],
+            ids: Vec::new(),
+            on: None,
+        });
+        let (doc, profile) = inserted(doc, profile);
+        let raised = |deep| crate::Node::Extrude {
+            profile: profile.into(),
+            distance: crate::test_support::len(deep),
+        };
+        let (doc, block) = inserted(doc, raised(1.0));
+        let (doc, spare) = inserted(doc, raised(2.0));
+        let Some(crate::Node::Profile(program)) = doc.node(profile) else {
+            panic!("a profile")
+        };
+        let side = crate::ProfileEdgeRef::Piece {
+            step: program.ids[0][1],
+            role: crate::PieceRole::Leg,
+            member: Vec::new(),
+        };
+        let edge = crate::StableName {
+            kind: crate::names::EntityKind::Edge,
+            node: spare,
+            path: vec![crate::RoleSeg::RimEdge(crate::CapEnd::End, side.into())],
+        };
+        let body = crate::test_support::body_of(&doc, block);
+        let round = crate::Node::fillet(body, crate::test_support::len(0.125), vec![edge]);
+        let (doc, round) = inserted(doc, round);
+        let gone = crate::DocEdit::DeleteNode { id: spare };
+        let doc = crate::apply(&doc, &gone, tol).expect("deletes").doc;
+        let seeds = Seeds {
+            nodes: [round].into(),
+            ..Seeds::default()
+        };
+        let cut = Cut::of(&doc, &seeds);
+        let stop = crate::Stop::default();
+        let refused = |doc: &crate::ProfileDoc| {
+            in_session(doc, core::iter::empty(), tol, &stop, |session| {
+                let replay = session.edited(doc, &[round], None, None).unwrap();
+                let said = |ev: &ReadEvaluation<Lane>| {
+                    let error = ev.node_error(round).expect("the fillet is refused");
+                    (format!("{:?}", error.kind), why_no_value(ev, round))
+                };
+                replay.over(&[round], said).expect("within the budget")
+            })
+        };
+        let ((here, left), (there, leaves)) = (refused(cut.doc()), refused(&doc));
+        assert!(
+            there.contains("NodeDeleted") && here.contains("ForeignNode"),
+            "the premise: {here} on the cut, {there} whole"
+        );
+        assert_eq!((left, leaves), (Unreplayed::Refused, Unreplayed::Refused));
+    }
+
     /// **The axis offset is one distance, as the kernel reads it, not
     /// three projections of it.** Two 2 cm walls of a 1 cm cylinder on
     /// parallel axes, the second slid `1.2·zero` along the diagonal of
