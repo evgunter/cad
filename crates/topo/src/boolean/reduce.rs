@@ -2922,13 +2922,13 @@ fn covering_parents<'a, T: crate::props::AtRestPolicy>(
 }
 
 /// **The window past the `end` of `edge`, at `p`, that lies on a
-/// junction's rim**:
-/// where a parent face `P` of `edge` and `face` were glued a junction on a
-/// rim (both end on it, leaving it on opposite sides), and the end at `p`
-/// is decided on that rim inside the stretch the junction was glued over,
-/// the end's root on `face`'s carrier is the junction's, and
-/// [`junction_end_window`] reads the window past it. `None` where no such
-/// junction holds the end, or the carrier lies on the surface.
+/// junction's rim**: where a parent face `P` of `edge` and `face` were
+/// glued a junction on a rim (both end on it, leaving it on opposite
+/// sides), and the end is decided on that rim inside the stretch the
+/// junction was glued over, the end's root on `face`'s carrier is the
+/// junction's, and [`junction_end_window`] reads the window past it.
+/// `None` where no such junction holds the end, or the carrier lies on the
+/// surface.
 ///
 /// Which end `p` is at is the caller's to say, from the vertex it read `p`
 /// at: the carrier's parameter runs from the edge's first vertex to its

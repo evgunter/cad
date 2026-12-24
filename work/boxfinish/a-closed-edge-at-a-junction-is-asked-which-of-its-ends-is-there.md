@@ -30,4 +30,4 @@ end. It says so, and nothing is measured. A closed edge is read past each of its
 The reading and the `Closed` arm are gone.
 
 **Closed by** the rows `reduce::junction_end_rows::a_closed_rim_lies_on_the_other_face_at_each_of_its_ends`
-and `a_rod_unions_with_what_ends_on_its_rim::a_rod_unions_with_a_half_ball_on_its_cap_off_the_origin`.
+and `a_body_on_a_rods_cap_glues_as_its_rim_reads::a_flared_body_unions_with_the_rod_off_the_origin`.

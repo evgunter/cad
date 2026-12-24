@@ -3831,7 +3831,7 @@ mod tests {
             let boxed_sum = boxed.plus(Spread::of_reach(reach_between(b.0, b.1)));
             let boxed_far = boxed_sum.far_side(Interval::from_f64(norm));
             for t in [0.0, 0.25, 0.5, r.unit(), 1.0] {
-                let w = lo + (hi - lo) * t;
+                let w = (lo + (hi - lo) * t).clamp(lo, hi);
                 let one = Spread::<f64>::of_reach(reach_between(a.0, a.1)).weighted(w);
                 let sum = one.plus(Spread::of_reach(reach_between(b.0, b.1)));
                 assert!(

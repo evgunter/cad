@@ -33,4 +33,4 @@ a sum that can vanish.
 
 **Closed by** `extent::tests::a_boxed_weights_sum_holds_every_members`,
 `extent::tests::a_weight_of_zero_reads_alike_as_a_value_and_as_an_enclosure` and
-`link::dir::dir_rows::a_direction_drawn_at_a_weight_about_zero_has_an_extent_in_both_lanes`.
+`link::dir_rows::a_direction_drawn_at_a_weight_about_zero_has_an_extent_in_both_lanes`.
