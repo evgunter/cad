@@ -1599,7 +1599,11 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     };
     let w_lo = ends[0].2.min(ends[1].2);
     let w_hi = ends[0].3.max(ends[1].3);
-    let core_window = window(ends[0].0.min(ends[1].0), ends[0].1.max(ends[1].1));
+    let core_window = if rv(9) {
+        window(ends[0].0, ends[1].1)
+    } else {
+        window(ends[0].0.min(ends[1].0), ends[0].1.max(ends[1].1))
+    };
     core.extend(core_window.iter().map(|(_, b)| b.clone()));
     // The core opens with the cross-section's bounds, in `cross`'s order.
     let mut strips = Vec::new();

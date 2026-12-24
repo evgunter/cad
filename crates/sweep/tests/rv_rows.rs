@@ -584,7 +584,7 @@ fn planted(name: &str, fault: u32, seconds: u64, row: fn()) {
     let start = std::time::Instant::now();
     let (mut runs, mut red) = (0, 0);
     let mut first = String::new();
-    while runs < 60 && start.elapsed().as_secs() < seconds {
+    while runs < 450 && start.elapsed().as_secs() < seconds {
         SALT.store(runs + 1, Relaxed);
         runs += 1;
         if let Err(e) = std::panic::catch_unwind(row) {
@@ -758,5 +758,17 @@ fn show_rim_4() {
 #[test]
 fn show_rim_8() {
     planted("a_rim_about_an_axis", 8, 300, a_rim_about_an_axis);
+    panic!("shown");
+}
+
+#[test]
+fn show_mixes_9() {
+    planted("a_corner_that_mixes", 9, 700, a_corner_that_mixes);
+    panic!("shown");
+}
+
+#[test]
+fn show_corner_9() {
+    planted("a_corner_of_three_planes", 9, 700, a_corner_of_three_planes);
     panic!("shown");
 }
