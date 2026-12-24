@@ -151,6 +151,52 @@ pub fn cone_sin_cos<U, S: Real>(half_angle: U, cross: impl FnOnce(U) -> S) -> (S
     cross(half_angle).sin_cos()
 }
 
+/// **[`implicit_residual`] of `carrier`'s point at `t`**, the point named by
+/// its parameter.
+///
+/// A line against a plane is read as the height it starts at and its rise,
+/// `(o − p)·n + (n·d)·t`, which is the same length for any `d`. Over a box a
+/// line that runs along the plane has a rise of zero, and this form shows it
+/// before the parameter's own width is multiplied in: that form's expression
+/// is the one kept. The point's own height is read beside it for its width,
+/// since it counts a wide normal once, where the start and the rise count it
+/// twice.
+pub(crate) fn residual_along<T: geom_core::SpanLocate>(
+    s: &Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t: T,
+) -> T {
+    let at_point = || implicit_residual(s, carrier.eval(t));
+    match (s, carrier) {
+        (Surface::Plane { frame }, geom::Curve3::Line(line)) if !geom::rev(16) => T::meet_readings(
+            implicit_residual(s, line.origin) + frame.axis().dot(line.dir.get()) * t,
+            at_point,
+        ),
+        _ => at_point(),
+    }
+}
+
+/// **[`implicit_residual`] of `p`, a point stated for `carrier`'s point at
+/// `t`** (a witness at the edge's middle). Beside a plane, a line's is the
+/// height the line has there ([`residual_along`]) and how far `p` stands
+/// above that point, which is the height of `p` itself and shows over a box
+/// what the line's own height does.
+pub(crate) fn residual_beside<T: geom_core::SpanLocate>(
+    s: &Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t: T,
+    p: Point3<T>,
+) -> T {
+    let of_point = || implicit_residual(s, p);
+    match (s, carrier) {
+        (Surface::Plane { frame }, geom::Curve3::Line(_)) if !geom::rev(8) => T::meet_readings(
+            residual_along(s, carrier, t) + frame.axis().dot(p - carrier.eval(t)),
+            of_point,
+        ),
+        _ => of_point(),
+    }
+}
+
 /// The linearized implicit residual of `p` against `s`, in meters (the
 /// module-doc table). Zero on the surface; agrees with the signed
 /// distance to first order near it. Total: poison in, poison out; a

@@ -2650,15 +2650,17 @@ fn free_residual<T: Decide>(
     operands: &[&Surface<T>],
     free: &dyn Fn(T) -> T,
 ) -> T {
+    if std::env::var("SAY").is_ok() { if let Curve3::Line(line) = carrier { let band = Band::linear(geom_core::Tol::witness()).unwrap(); let q = |n: &str, x: T| { let r = geom_core::k_stats::detached(|| crate::dihedral::decide_reported("ssi_hull_sup", geom_core::Margin::of(x), band)).0; print!(" {n}={}", match r { Ok(d) => format!("{:?}", d.sign), Err(e) => format!("{:?}", e.margin).chars().skip(12).take(58).collect() }); };
+        for s in operands { if let Surface::Plane { frame } = s { print!("LIMB"); q("o", crate::implicit::implicit_residual(s, line.origin)); q("nd", frame.axis().dot(line.dir.get())); let nd = frame.axis().dot(line.dir.get()); q("e0", nd * params.0); q("e1", nd * params.1); println!(); } } } }
     let twins: Vec<Surface<T>> = operands
         .iter()
         .map(|s| crate::pcurve_cache::orthonormal_chart(s))
         .collect();
     let at = |t: T| {
-        let p = carrier.eval(free(t));
+        let t = free(t);
         twins
             .iter()
-            .map(|twin| crate::implicit::implicit_residual(twin, p))
+            .map(|twin| crate::implicit::residual_along(twin, carrier, t))
             .collect::<Vec<T>>()
     };
     let residuals: Vec<T> = match carrier {
@@ -2816,7 +2818,15 @@ pub(crate) fn line_plane_ends<T: geom_core::CertifiedBounds>(
             let (q, d) = (vec(*q - geom_core::Point3::origin()), vec(dir.get()));
             let (o, n) = (vec(origin - geom_core::Point3::origin()), vec(normal));
             let lever = n.norm();
-            Some([params.0, params.1].map(|t| ((q + d * lift(t) - o).dot(n), lever)))
+            // The height the line starts at and its rise, met with the
+            // point's own ([`crate::implicit::residual_along`]).
+            let height = |t: geom_core::Interval| {
+                if geom::rev(8) { return (q + d * t - o).dot(n); }
+                <geom_core::Interval as Real>::meet_readings((q - o).dot(n) + d.dot(n) * t, || {
+                    (q + d * t - o).dot(n)
+                })
+            };
+            Some([params.0, params.1].map(|t| (height(lift(t)), lever)))
         }
         _ => None,
     }

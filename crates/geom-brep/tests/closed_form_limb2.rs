@@ -435,7 +435,7 @@ fn unit(v: Vec3<f64>) -> Vec3<f64> {
 
 /// **A line between planes across the session box, at the least
 /// admitted `ε`, is the kernel's limit**: two skew planes cross on a line
-/// through `(0.3, −0.2, 0.1)`, and the edge runs 1200 m either way along
+/// through `(0.3, −0.2, 0.1)`, and the edge runs 1024 m either way along
 /// it, every coordinate inside the box. Its distance from each plane is
 /// affine along it, so the sup is at an end, and each end's distance is
 /// measured in certification arithmetic, the data lifted through its
@@ -461,7 +461,7 @@ fn a_line_across_the_box_between_planes_refuses_as_the_kernel_limit() {
         &plane(n1),
         &plane(n2),
         &line,
-        (-1200.0, 1200.0),
+        (-1024.0, 1024.0),
         least_band(),
     );
     let stop = kernel_limit(&got).map(|(_, _, stop, _)| stop);
@@ -470,7 +470,7 @@ fn a_line_across_the_box_between_planes_refuses_as_the_kernel_limit() {
 
 /// **An edge across the box stops on the stall, and its story names
 /// that stop and claims no lever**: a ruling of a skew cylinder, where
-/// a plane through its axis cuts it, 1200 m either way from
+/// a plane through its axis cuts it, 1024 m either way from
 /// `(0.3, −0.2, 0.1)` at the least admitted `ε`. Limb 2's bound cannot
 /// clear the band against the plane, which the limbs read first; the
 /// rounds stall, and the refusal is the kernel's approximation limit,
@@ -491,7 +491,7 @@ fn an_edge_across_the_box_refuses_as_the_kernel_limit_on_the_stall() {
         frame: geom::Frame::new(at, unit(axis.cross(across)), axis),
     };
     let line = Curve3::line(at + across, geom::stated_direction(axis));
-    let got = certify(&cylinder, &plane, &line, (-1200.0, 1200.0), least_band());
+    let got = certify(&cylinder, &plane, &line, (-1024.0, 1024.0), least_band());
     let Some((operand, bound, stop, extent)) = kernel_limit(&got) else {
         panic!("the kernel's limit: {got:?}");
     };
@@ -501,7 +501,7 @@ fn an_edge_across_the_box_refuses_as_the_kernel_limit_on_the_stall() {
         bound > least_band().zero(),
         "the bound does not clear the band: {bound:e}"
     );
-    assert!((2399.0..2401.0).contains(&extent), "the extent: {extent}");
+    assert!((2047.0..2049.0).contains(&extent), "the extent: {extent}");
     let ending = got
         .unwrap_err()
         .ending(geom_brep::recourse::Reading::Build)
@@ -512,7 +512,7 @@ fn an_edge_across_the_box_refuses_as_the_kernel_limit_on_the_stall() {
             && !ending.contains("shorter"),
         "{ending}"
     );
-    let half = certify(&cylinder, &plane, &line, (600.0, 1200.0), least_band());
+    let half = certify(&cylinder, &plane, &line, (512.0, 1024.0), least_band());
     let Some((_, half_bound, ..)) = kernel_limit(&half) else {
         panic!("the far half is the kernel's limit too: {half:?}");
     };

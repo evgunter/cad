@@ -1344,7 +1344,7 @@ impl<T: Decide> Body<T> {
             geom_brep::DraftedIntersection::Kept(description) => {
                 self.restate_edge(site, edge, description, tol)
             }
-            geom_brep::DraftedIntersection::Chord(spec) => self.set_edge_curve(edge, spec, tol),
+            geom_brep::DraftedIntersection::Line(spec) => self.set_edge_curve(edge, spec, tol),
         }
     }
 

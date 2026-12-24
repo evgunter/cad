@@ -1386,7 +1386,7 @@ pub enum SplitFinishError {
         /// Its diagnostic (`"split_edge_side"`).
         diag: geom_core::Indeterminate,
     },
-    /// A section-boundary edge's line chord, between vertices the split
+    /// A section-boundary edge's line, between vertices the split
     /// read on the plane or the operand placed on its faces, reads within
     /// the band of a surface it lies on, and not clearly on it, where the
     /// edge is described or restated in a section chart
@@ -2618,7 +2618,7 @@ pub(crate) fn section_plane_restatements<T: Decide>(
 
 /// D6 (M3 PR 6a): describes every boundary edge of one just-promoted
 /// section face as the transverse `Intersection` of its two faces'
-/// surfaces (read through [`geom_brep::IntersectionDraft`]: witness ON
+/// surfaces (read through [`geom_brep::EdgeDraft`]: witness ON
 /// the edge, at its carrier's mid-parameter), through the certified
 /// [`crate::Body::describe_intersection`] lane. A smooth neighbor stores
 /// what its whole wedge, the fold tier 3 reads, demands
@@ -2684,7 +2684,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             body.proven_face(other_face).expect_described(),
         );
         let existing = body.proven_edge(edge).certified().cloned();
-        let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
+        let draft = geom_brep::EdgeDraft::of(existing.as_ref(), (p0, p1));
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(body, [face, other_face], carrier, interval, band);
         let reach = reach_read.bounds();
@@ -2697,6 +2697,9 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
         let faces = [seam_face(he, surf_self)?, seam_face(mate, surf_other)?];
         match crate::pcurves::seam_reading(faces, witness, reach, band) {
             Ok(geom_brep::DihedralClass::Transverse) => {
+                let draft = draft
+                    .crossing([surf_self, surf_other], band)
+                    .map_err(|diag| SplitFinishError::EdgeOnFacesEscalated { edge, diag })?;
                 let carrier = draft.span().0.kind();
                 let drafted = crate::pcurves::seam_intersection(
                     body,
@@ -3748,7 +3751,7 @@ mod edge_on_faces_rows {
     use crate::euler::EulerOpError;
     use crate::geometry::SurfaceKey;
 
-    /// **A section-boundary line chord's residual read in band is the
+    /// **A section-boundary line's residual read in band is the
     /// input's, and nothing else is.** A line's residual against a
     /// surface it lies on, or its image's against the section chart, read
     /// in band where the edge is described or re-charted, refuses as the

@@ -923,6 +923,20 @@ impl<T: Real> Line<T> {
         self.height_and_distance(p).1
     }
 
+    /// **How far the line's point at `t` stands from `p`, by its two parts**:
+    /// `|(w × d) + d·(t − w·d)|` with `w = p − origin`, across the line and
+    /// along it, square to each other. Where `t` is `p`'s own projection the
+    /// part along the line cancels whatever width `d` has over a box, which
+    /// `|at(t) − p|` shows only where the box is narrow.
+    ///
+    /// The two are one length for a unit `d`, and `d` is unit to rounding
+    /// only.
+    #[must_use]
+    pub fn gap_by_parts(&self, t: T, p: Point3<T>) -> T {
+        let (w, d) = (p - self.origin, self.dir.get());
+        (w.cross(d) + d * (t - w.dot(d))).norm()
+    }
+
     /// **`p`'s height along the line**: `(p − origin)·dir / |dir|`,
     /// metres from `origin`, correct for any nonzero `dir`. Where `dir`
     /// is unit it is [`Self::param`]; it divides by `|dir|` where `param`

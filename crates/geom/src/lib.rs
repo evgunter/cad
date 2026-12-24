@@ -212,3 +212,12 @@ pub use surfaces::{
     SurfaceProjection, SurfaceProjectionRun, SurfaceSpec, SurfaceWindow, meridian_side, sheet_apex,
     sheet_distance,
 };
+
+#[allow(missing_docs)]
+pub static REV: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+#[allow(missing_docs)]
+pub fn rev(bit: u8) -> bool {
+    static E: std::sync::OnceLock<Option<u8>> = std::sync::OnceLock::new();
+    let env = *E.get_or_init(|| std::env::var("ZZ_REV").ok().and_then(|v| v.parse().ok()));
+    env.unwrap_or_else(|| REV.load(core::sync::atomic::Ordering::Relaxed)) & bit != 0
+}

@@ -3151,13 +3151,19 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         .ok()
         .zip(crate::readback::vertex_point(body, end).ok())
         .ok_or_else(desync)?;
-    // The second edge lies on the first's locus: a line's chord between
-    // the ends, which the draft draws, or an arc's own carrier and
-    // interval, which it keeps.
-    let spec = match geom_brep::IntersectionDraft::of(curve.as_ref(), pa, pb)
+    let on = |key| body.get_surface(key).map_err(|_| desync());
+    // The second edge lies on the first's locus: an arc's own carrier and
+    // interval, which the draft keeps, or the first's line as the draft
+    // gives it ([`geom_brep::edge_line`]).
+    let spec = match geom_brep::EdgeDraft::of(curve.as_ref(), (pa, pb))
+        .crossing([on(floor_surface)?, on(wall_surface)?], band)
+        .map_err(|diag| BooleanError::Escalated {
+            decision: super::BooleanDecision::EdgeOnFaces,
+            diag,
+        })?
         .into_intersection(geom_brep::SurfacePair::new(floor_surface, wall_surface))
     {
-        geom_brep::DraftedIntersection::Chord(spec) => spec,
+        geom_brep::DraftedIntersection::Line(spec) => spec,
         geom_brep::DraftedIntersection::Kept(description) => geom_brep::EdgeCurveSpec {
             description,
             ..curve.as_ref().ok_or_else(desync)?.restated_spec()
