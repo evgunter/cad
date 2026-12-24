@@ -48,7 +48,7 @@ DATA;
 #41 = FACE_OUTER_BOUND('', #40, .T.);
 #42 = ADVANCED_FACE('', (#41), #5, .T.);
 #43 = CARTESIAN_POINT('', (0.0, 0.0, 0.0));
-#44 = DIRECTION('', (-0.0, -0.0, -1.0));
+#44 = DIRECTION('', (0.0, 0.0, -1.0));
 #45 = DIRECTION('', (1.0, 0.0, 0.0));
 #46 = AXIS2_PLACEMENT_3D('', #43, #44, #45);
 #47 = PLANE('', #46);

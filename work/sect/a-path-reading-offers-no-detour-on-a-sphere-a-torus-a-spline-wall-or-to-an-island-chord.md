@@ -68,3 +68,15 @@ reference of a re-homing on a pip ball lies on one great circle, and
 the reading is `Undecided`. Its cause is upstream (ORBIT's
 `a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`);
 a sphere detour alone moves that row on to `SectionLoopMixed`.
+
+## The island's winding is reached too, on a cone and a rod (2026-12-23, SECTARMS)
+
+The rod and cone of `sectarms/a-boolean-of-a-thin-rod-30-eps-off-a-cone-panics-in-a-debug-build`
+(θ 0.6, r 0.05, 30 ε inside the cone's side) at ε **1e-6**: union,
+intersection and difference all refuse `Join(BooleanJoin(SectionInvariant
+{ what: "no outer-loop point ... reads which side of a ring-lane island it
+is on (every path to the closing chord meets the island's boundary in the
+zero band)" }))`. Typed, no body. Run by 10120's reviewer with geom-brep's
+debug assertions off. That the missing detour is the cause is read off
+the message, not traced: two arcs stand within a few ε of each other
+there, so a detour may meet the band as well.

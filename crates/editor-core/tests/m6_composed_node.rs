@@ -39,8 +39,9 @@ use crate::corpus;
 use std::collections::BTreeSet;
 
 use corpus::die_composed;
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, DocEdit, EntityKind, EvalOptions, Node, RoleSeg, StableName, apply, evaluate,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Node, RoleSeg, StableName, apply,
 };
 use geom_core::Tol;
 
