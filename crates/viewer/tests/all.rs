@@ -361,6 +361,8 @@ mod web_files_review;
 mod whole_rim_pick;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "review_10254.rs"]
+mod review_10254;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]

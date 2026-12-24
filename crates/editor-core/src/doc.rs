@@ -1703,9 +1703,19 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
+        self.count_readers(|_| {})
+    }
+
+    /// [`Self::reader_counts`], each read site handed to `seen` as it is
+    /// counted.
+    fn count_readers(&self, mut seen: impl FnMut(&ReadSite)) -> BTreeMap<VarId, usize>
+    where
+        P: crate::program::ProfilePayload,
+    {
         let mut readers: BTreeMap<VarId, usize> = BTreeMap::new();
         for site in self.read_sites() {
             *readers.entry(site.read()).or_default() += 1;
+            seen(&site);
         }
         readers
     }
@@ -1970,40 +1980,41 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        let counts = self.reader_counts();
-        let edges = self.definition_edges();
-        let unheld = |at: usize| {
-            let id = edges.ids[at];
-            !self.var_names.contains_key(&id)
+        // One census gives the counts and what each definition holds, so
+        // a definition that goes releases exactly the reads it counted.
+        let mut held: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
+        let mut readers = self.count_readers(|site| {
+            if let ReadSite::Definition { var, read } = *site {
+                held.entry(var).or_default().push(read);
+            }
+        });
+        let unheld = |id: &VarId| {
+            !self.var_names.contains_key(id)
                 && self
                     .vars
-                    .get(&id)
+                    .get(id)
                     .is_some_and(|var| var.def().output().is_none())
         };
-        // Each variable's readers still standing: a round removes its
-        // variables' definitions, and a variable whose count falls to
-        // none joins the next round.
-        let mut readers: Vec<usize> = edges
-            .ids
-            .iter()
-            .map(|id| counts.get(id).copied().unwrap_or(0))
-            .collect();
-        let mut round: Vec<usize> = (0..edges.ids.len())
-            .filter(|&at| readers[at] == 0 && unheld(at))
+        let ids = self.var_ids();
+        let position: BTreeMap<VarId, usize> =
+            ids.iter().enumerate().map(|(at, &id)| (id, at)).collect();
+        let mut round: Vec<VarId> = ids
+            .into_iter()
+            .filter(|id| !readers.contains_key(id) && unheld(id))
             .collect();
         let mut removed = Vec::new();
         while !round.is_empty() {
             let mut next = Vec::new();
-            for &at in &round {
-                for &read in &edges.reads[at] {
-                    readers[read] -= 1;
-                    if readers[read] == 0 && unheld(read) {
+            for &read in round.iter().filter_map(|id| held.get(id)).flatten() {
+                if let Some(count) = readers.get_mut(&read) {
+                    *count -= 1;
+                    if *count == 0 && unheld(&read) {
                         next.push(read);
                     }
                 }
             }
-            next.sort_unstable();
-            removed.extend(round.iter().map(|&at| edges.ids[at]));
+            next.sort_unstable_by_key(|id| position.get(id).copied());
+            removed.append(&mut round);
             round = next;
         }
         removed

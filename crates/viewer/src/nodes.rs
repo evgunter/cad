@@ -1530,6 +1530,7 @@ impl DrawnBody {
     /// whether the node draws only one, or says what it wants.
     pub fn of_selection(selection: &Selection) -> Option<Self> {
         match selection {
+            Selection::Body(body) => Some(*body),
             Selection::Edge(EdgeSelection { node, body, .. })
             | Selection::Face(FaceSelection { node, body, .. })
             | Selection::Vertex(crate::session::VertexSelection { node, body, .. }) => {
