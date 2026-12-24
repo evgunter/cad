@@ -1376,6 +1376,57 @@ fn a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band() {
     }
 }
 
+/// **An image refined where its path lands on a side breaks there, however
+/// few rounds would have cleared it without** (`[failure]`: a cap decides
+/// whether there is an answer, never which). The lines of
+/// [`a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band`]
+/// at overruns from a thousandth of the band's zero up to it: an image
+/// either keeps its chain, its corner rounded within the share, or holds a
+/// knot at its degree on the landing.
+///
+/// Red against: the break taken only by a second build, once the first has
+/// spent its rounds, where the overruns that clear within them are imaged
+/// on smooth spans crowded at the landing.
+#[test]
+fn an_image_refined_at_a_landing_breaks_there_in_the_round_that_misses() {
+    use crate::carrier_image::carrier_image;
+    let wall = flat_wall();
+    let (mut kept, mut broken) = (0, 0);
+    for (along, from) in [
+        (Vec3::new(1.0, 0.0, 0.0), Point3::new(0.2, 0.0, 0.5)),
+        (Vec3::new(1.0, 0.0, 0.5), Point3::new(0.2, 0.0, 0.3)),
+    ] {
+        let line = Curve3::line(from, geom::stated_direction(along * (1.0 / along.norm())));
+        let (reach, across) = (0.8 * along.norm(), 1.0 / along.norm());
+        for step in 0..=20 {
+            let over = 10.0_f64.powf(-3.0 + 0.15 * f64::from(step)) * band().zero();
+            let span = (0.0, reach + over / across);
+            let image = carrier_image(&line, span, &wall, band())
+                .unwrap_or_else(|e| panic!("{over:e} m past the side: {e:?}"));
+            let knots = image.knot_values();
+            if image.control().len() <= CLOSED_FORM_CHAIN {
+                kept += 1;
+                continue;
+            }
+            broken += 1;
+            let whole = knots
+                .runs()
+                .filter(|&(k, m)| k > span.0 && k < span.1 && m == image.degree())
+                .any(|(k, _)| (k - reach).abs() <= 1e-9 * reach);
+            assert!(
+                whole,
+                "{over:e} m past the side: refined to {} control points with no break at \
+                 the landing, {reach}: {knots:?}",
+                image.control().len()
+            );
+        }
+    }
+    assert!(
+        kept > 0 && broken > 0,
+        "the ladder crosses the share: {kept} kept, {broken} broken"
+    );
+}
+
 /// **A line along a seam is one image, on the side it runs on** (C2).
 /// A ruling of [`closed_wall`] at an azimuth on the seam, and off it to
 /// either side by lengths from far inside the band's zero to five of

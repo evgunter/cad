@@ -2102,13 +2102,15 @@ built from what a capped search had reached, and nothing is built
 differently because it was capped. So raising a cap can turn a refusal
 into an answer or narrow an enclosure, and can do nothing else. A bound
 whose spending picks a value, a route or a construction is part of the
-construction, and is no cap. For the same reason a question may be
-refused for what others spent before it, so questions may draw on one
-shared cap. Today's means: each cap is a constant of its own question,
-times one work factor, which the call states and the document does not
-record.
-*Not yet:* the code has neither the refusal nor the factor, and in a few
-places a spent bound starts another construction
+construction, and is no cap: its docs say so, and no work factor scales
+it. For the same reason a question may be refused for what others spent
+before it, so questions may draw on one shared cap. Today's means: each
+cap is a constant of its own question, times one work factor, which the
+call states and the document does not record.
+*Not yet:* the code has neither the refusal nor the factor, and other
+bounds than the ones whose docs say so can still pick what is built or
+decided once spent. No input is known at which one does, and unit 6 gives
+each its class
 (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 
 **Every public mutation path preserves tier 1, checked at every

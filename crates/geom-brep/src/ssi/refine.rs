@@ -11,7 +11,9 @@
 //! with one gap on each side of them, and the carrier is refitted and
 //! certified again. A new sample is the gap's midpoint settled onto the
 //! locus, kept only inside the domain, so it is a candidate like any
-//! marched state, and the certificate decides it.
+//! marched state, and the certificate decides it. So what limb 2 may spend
+//! before it refuses ([`super::certify::SSI_HULL_WORK`]) is part of the
+//! construction: a limb given more would certify an earlier fit.
 //!
 //! The neighbours are halved with the refused gap because the
 //! interpolating cubic's value over a gap moves with the samples beside

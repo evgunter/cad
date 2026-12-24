@@ -1173,6 +1173,12 @@ impl Halved {
 /// on 2026-10-11, with a temporary probe in `net_offset_sup` over the
 /// same four ci profiles: 94 calls, all deciding on their first hull (89
 /// cleared, 5 on a break's value), the largest costing 4080 parts.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a limb refused on a bound that spent it is refitted on more samples
+/// ([`super::refine`]), and an open branch's cubic is marched in its place
+/// ([`super::ends`]). So the bound picks which carrier is certified, and a
+/// certificate at rest is asked under the same one.
 pub const SSI_HULL_WORK: usize = 4096;
 
 /// The most breaks limb 2's rounds add to its composite in all. A
@@ -1184,6 +1190,9 @@ pub const SSI_HULL_WORK: usize = 4096;
 /// (342), 986 (1494) and 4058 (6102) at ε 1e-6 (the same probe as
 /// [`SSI_HULL_WORK`]'s figures): this cap clears every m = 64 row and
 /// spends itself on m = 1024, and on the steepest m = 256 rows at 1e-6.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// as [`SSI_HULL_WORK`] is.
 pub const SSI_HULL_CUTS: usize = 1024;
 
 /// Where a hull limb's subdivision stopped.
@@ -1853,10 +1862,17 @@ impl SpanRows {
 /// graph is halved `1 + 2 + 4 + 8 = 15` times before its parts are a
 /// sixteenth of it, so sixteen a box lets every box of a chain be cut
 /// that far, and the bound grows with the chain.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a rung whose cover spends it is not proved, and the climb goes on to a
+/// narrower tube, so it picks the tube that a certificate records.
 const COVER_PER_BOX: usize = 16;
 
 /// The least the cover's work bound is, in boxes halved: a short chain
 /// follows one near-tangent box down as far as a long one does.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// as [`COVER_PER_BOX`] is.
 const COVER_FLOOR: usize = 1 << 11;
 
 /// **Why limb 3 stopped halving a rung's cover short of a graph**
@@ -1878,7 +1894,8 @@ pub enum CoverStop {
     /// loop's end does not rest on that argument.
     Stall,
     /// The next round would pass the work bound: sixteen halvings a box
-    /// of the carrier's first cover, 2048 at least.
+    /// of the carrier's first cover, 2048 at least. The climb goes on to
+    /// a narrower rung, so the bound is part of the construction.
     Work,
 }
 

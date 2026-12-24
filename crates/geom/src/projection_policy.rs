@@ -202,6 +202,11 @@ pub fn mutant(site: &str) -> bool {
 }
 
 /// Fixed Newton iteration cap (D9 — never data-dependent).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a projection that spends them answers with the best iterate it held,
+/// stopped as [`ProjectionStop::Budget`], and that iterate is the foot its
+/// callers read against the band.
 pub const PROJECT_MAX_ITERS: usize = 32;
 
 /// Fixed seed count per span **per parameter direction** (each half's

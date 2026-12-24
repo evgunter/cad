@@ -33,6 +33,10 @@ use super::residual::{ImplicitForm, Turns};
 
 /// The most times a box `K` does not fit is cut to `K ∩ X` and read
 /// again (D9, a fixed rule).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the box that the last round leaves is the one whose centre places a
+/// touch or a node, and the carriers that end there with it.
 pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;
 
 /// The wall's chart as the node reading reads it: its jet over a closed
