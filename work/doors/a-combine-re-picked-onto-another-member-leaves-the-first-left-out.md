@@ -15,3 +15,5 @@ A pattern of three is in the product. Combine member 0 with another body: the pr
 Seen in the app. The at-rest check does say it: "interference: 1 loud".
 
 **Whole bodies do the same**, read off the code: an edit of a feature's operand does not touch the lists that its creation rewrote (`lists::Plan` runs only for a new operation), so the body it used to read stays out of the product and the one that it reads now stays in. An answer should cover both. For a member, the key could follow the index: the entry's left-out key and the operand's index are two slots with one value.
+
+**An index that is a variable does the same with no re-pick** (review of PR 10573, N1). A union of `xs[which]` writes the value that `which` had then into the list: it leaves out member 0. Change `which` to 1, and the union reads member 1 while the list still leaves out member 0. A key that is the index itself, as the last sentence above has it, would answer this too.
