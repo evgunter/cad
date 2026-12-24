@@ -249,6 +249,9 @@ enum Order {
 /// **The most parts a request is split into for a try**
 /// ([`one_after_another`]): each is a run of the whole door over the
 /// body, and a request of many is not built that way to answer a refusal.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a refusal names the split as a way that builds only within it.
 const MOST_PARTS: usize = 4;
 
 /// **Whether the request builds as blends made one after another**: its

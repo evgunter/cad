@@ -935,7 +935,7 @@ pub(crate) fn place_implicit_root(
         return t;
     };
     let mut t = t;
-    for _ in 0..SECTION_SETTLE_ITERS {
+    for _ in 0..PLACE_ITERS {
         let next = t - f / rate(t);
         if !(next >= bracket.0 && next <= bracket.1) {
             return t;
@@ -993,8 +993,16 @@ fn settle_by(
     (phi(t).abs() <= tol).then_some(t)
 }
 
+/// The most steps [`place_implicit_root`] takes. It ends by itself where a
+/// step leaves no smaller `|φ|`.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the root it had come to is the end that is stored.
+const PLACE_ITERS: usize = 128;
+
 /// The fixed iteration count of [`settle_by`] (D9): enough bisections
-/// to cut any `f64` bracket to adjacent floats.
+/// to cut any `f64` bracket to adjacent floats. A cap: a root that spends
+/// it off the tolerance refuses.
 const SECTION_SETTLE_ITERS: usize = 128;
 
 #[cfg(test)]
