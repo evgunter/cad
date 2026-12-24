@@ -212,8 +212,18 @@ accounting of the whole domain shows that none was missed.
 - **What is searched is always bounded**, and never by a face's outline.
   A spline's own rectangle bounds it. Two analytic surfaces are searched
   in a ball that holds their whole section where the pose gives one, cut
-  by one region for the whole operation. So two faces on one carrier get
-  one answer. *Not yet*: the box a caller hands to the search in space
+  by the region that the pair's faces can share in the operation: every
+  point where a face on one carrier can meet a face on the other, taken
+  over all of those faces together. So two faces on one carrier get one
+  answer, and a point that none of the pair's faces reaches, such as the
+  apex of a frustum's cone, is not read. *Today's means*: the region is
+  the hull of where the covers of each of the pair's face pairs meet,
+  padded by the band, and it is held as a cover. A cone reads it as a
+  window along its axis from its apex, and a pose levered over a ball
+  reads the cover's ball. *Not yet*: every pair is read over one ball
+  for the whole operation
+  (`work/sectcone/the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face.md`).
+  *Not yet*: the box a caller hands to the search in space
   can still cut a branch
   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
 - **A branch is closed, or ends on that boundary, or ends at a node**
