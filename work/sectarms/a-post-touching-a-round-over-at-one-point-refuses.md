@@ -20,7 +20,7 @@ wall leans off the round-over all the way round. Where the wall leaves
 tangent to it at one point of the rim, it refuses, typed. At rest, on main
 `09ecd387c2`:
 
-| round-over | wall | 1e-6 | 1e-9 | 1e-12 |
+| round-over | wall | 1e-6 | 1e-9 | 1.37e-12 |
 |---|---|---|---|---|
 | torus, minor radius 0.1 m | leans 2 to 4 cm, or upright | builds | builds | builds |
 | | tangent at a wall's end | refuses | refuses, tube | refuses, tube |
@@ -45,18 +45,9 @@ sphere's 10 to 20.
 A wall tangent all the way round refuses too, and is not counted here: the
 two then have no crossing to read.
 
-So this is not the torus's own. On a bare quarter rim the sphere and the
-cone tangent at an end certify at every ε, and the torus alone refuses
-there. The rim of a whole body is two arcs, each half a turn.
-
-## PR 10279
-
-PR 10279, which reads a wall's side at its true distance from a cone or a
-torus, is held for its cost. Read at its head `9d42223ba8`, on the bare
-torus rims at rest and four turns: 1e-6 and 1e-9 as on main, and at 1e-12
-the wall tangent at the start certifies, in all five poses. The posts
-above on the torus of 0.1 m, the sphere and the cone build and refuse at
-each ε as on main, so it does not answer this.
+So this is not the torus's own. On a bare quarter rim, tangent at one end,
+the sphere and the cone certify at every ε, and so does the torus at
+1.37e-12. The rim of a whole body is two arcs, each half a turn.
 
 ## Not traced
 

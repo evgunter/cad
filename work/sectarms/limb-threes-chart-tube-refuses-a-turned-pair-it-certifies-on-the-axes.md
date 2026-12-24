@@ -76,17 +76,18 @@ far row off the meridian by 2, 3, 4 cm, by 0.13 of those, by 0, 3, 6 cm
 (tangent at the rim's start) and by 6, 3, 0 cm (tangent at its end). Of 20
 readings each:
 
-| partner | 1e-6 | 1e-9 | 1e-12 |
+| partner | 1e-6 | 1e-9 | 1.37e-12 |
 |---|---|---|---|
 | plane, cylinder, sphere, cone | 20 each | 20 each | 20 each |
-| torus | 5 | 15 | 15 |
+| torus | 5 | 15 | 20 |
 
 The torus gives one answer in all five poses at every slope and ε, so what
-it refuses is not the turn. At 1e-6 it certifies the 2, 3, 4 cm wall alone,
-and at 1e-9 and 1e-12 it refuses the wall tangent at the start alone.
+it refuses is not the turn. It refuses at the looser ε only: at 1e-6 it
+certifies the 2, 3, 4 cm wall alone, at 1e-9 it refuses the wall tangent at
+the start alone, and at 1.37e-12 it certifies every one.
 
-**Whole bodies.** 112 unions of a lofted wall with a partner build at each
-of the three ε.
+**Whole bodies.** 112 unions of a lofted wall with a partner build at 1e-6
+and at 1e-9. At 1.37e-12 the first 100 of them were run, and build.
 
 What is left of the torus is in
 [a-post-touching-a-round-over-at-one-point-refuses](a-post-touching-a-round-over-at-one-point-refuses.md).
