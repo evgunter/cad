@@ -7,10 +7,11 @@ Item: `work/oneround/a-rigid-motion-is-made-by-a-construction-and-a-product-step
 - **A product, a turn or a reflection takes one polar step** at a point scalar, `M − ½·M·(MᵀM − I)`. What is stored is off a rotation by the step's own rounding, however many products made it. Where a factor only permutes and signs the axes, the product is exact and stored as computed.
 - **A frame squared about an axis divides every column by its length**, the axis too, however it was held.
 - **Nothing measures a frame's defect.** The keep/square/poison choice on a product goes, with `exact_gram_within`, `KEPT_GRAM_DEFECT`, `Repair`, `measured_frame`, `quarter_turned_renormalized` and `renormalized`.
-- **Every way to store axes is a door of `held::Axes`**, `inverse`, `select_le_zero`, `point_value` and the scalar walk included.
+- **Every way to store axes is a door of `held::Axes`**, `inverse`, `select_le_zero`, `point_value` and the scalar walk included. Its doc has the one list. The door for an image forms the product itself, so no caller names a factor.
 - **The correction moves the number and not the expression.** `Real` gains two posed readings, `nearest_rotation` and `nearest_unit`. Over the reals each is the identity, so a dual's derivative and a `Sym`'s form stay the plain columns', and an enclosure answers its argument. Without this the coincidence tier stopped proving a mate's frame orthonormal.
 - **`spun_about` is the image under `rotation_by`.** Its vector form missed the exact case and gave other bits than `carried_by` of the same turn.
 - `Reflection` moves to geom-core. topo re-exports it, which avoids an import edit in about forty files.
+- **A mate's least turn is not normalized again** (`mate/value.rs`), and the refusal that came with it (`degenerate()` at that place) is gone. The least turn is stepped, so its axes are unit to rounding and there is nothing to decide. No caller could meet that refusal: it asked whether the axis of a turn has a length.
 - step-import's two decided frame helpers squared the axis and then called a door that squares it again; they call `from_axis_and_reference`, so their bits are `Frame::new`'s.
 
 ## Not in this PR
@@ -28,7 +29,18 @@ Item: `work/oneround/a-rigid-motion-is-made-by-a-construction-and-a-product-step
 | One turn applied 100 times to a point 1 km out | 5.7e-11 m | 8e-12 m over 400 draws, 1.26e-11 m over 8,000, 1.4e-11 m over 200,000 |
 | A 600 m brick's edge ends off their vertices after 160 moves | | 1.07e-12 m at most over 15 chains |
 
-**Meshes.** Four digest rows are re-pinned (rounded prism, washer, ball less slab and oblique washer in `route_rows.rs`; the hemisphere in `the_one_face_ball.rs`). On eleven bodies dumped from both trees no vertex moves, to the bit; on five of them 4 to 11 triangles take the other diagonal of the same faces. Counts, volumes and the recorded decisions are the same.
+**STEP placements**, each built the way the importer builds it, on both trees. Nothing newly refuses.
+
+| What was read | Refused, before and after | Differ in bits | Largest change of an entry |
+|---|---|---|---|
+| The corpus: 131 files, 1,992 placements | 0, 0 | 131 | 7.1 u |
+| 40,000 square pairs, printed to 17 or 15 digits | 0, 0 | 39,255 | 15 u |
+| 20,000 pairs printed to 7 digits | 0, 0 | 0 | |
+| 30,000 references 1e-2 to 1e-15 off the axis | 0, 0 | 0 | |
+| 5,000 references 1e-16 off the axis | 165, 165 | 0 | |
+| 5,000 references along the axis | 1,550, 1,550 | 0 | |
+
+**Meshes.** Five digests in three rows are re-pinned (rounded prism, washer, ball less slab and oblique washer in `route_rows.rs`; the hemisphere in `the_one_face_ball.rs`). On eleven bodies dumped from both trees no vertex moves, to the bit; on five of them 4 to 11 triangles take the other diagonal of the same faces. Counts, volumes and the recorded decisions are the same.
 
 **Rows restated.** A moved cylinder's axis against its cap's normal is asked at the band and not by bits. A few rows that asserted a kept bit pattern now assert the nearest rotation.
 
@@ -40,27 +52,43 @@ Item: `work/oneround/a-rigid-motion-is-made-by-a-construction-and-a-product-step
 - a turned frame's derivative against the turn's closed form
 - a slit body still pairs its slits after a general turn
 - an offset keeps the same rows on a turned body
+- a chain of turns about the world's own axes, whose entries hold a 0 and a 1 but permute nothing
+- a squared frame's `v` has the length of a divided vector, which a raw cross product need not
 
-**Mutants.** Fifteen planted, all caught: the step dropped, doubled, or taken at an enclosure; its cross terms dropped; the exact case dropped; a held axis or a raw `v` stored; a reflection stored raw; the reading numbered by the wrong entry, or opaque to the form; a dual keeping the plain value (this one survived at first, and has a row now); a dual's derivative dropped at the step; a spin that skips the exact case; the quarter turn formed as a product; slits never paired. Not planted: the raw axis squared twice in step-import, whose row holds the bits of `Frame::new`.
+`composed_frames_hold_their_reading_within_the_floor_at_the_diagonal` (PR 9580) now draws its two frames as a mint stores them. It drew them at the largest defect that the old door admitted, which no stored frame holds.
+
+`route_rows::a_body_that_meshes_records_its_pinned_k_stream_and_bytes` moves to the slow set (0.64 s alone, as before).
+
+**A limit.** Which products are stepped is chosen at the value a symbolic form is built at, and the form does not record it. A form built where a turn's parameter is 0 and read at a second value is the product as computed, so a chain of those can drift. Only the test instrument `sym::revalue` reads a form at a second value.
+
+**Mutants.** Eighteen planted, all caught. Two rows of the table were not caught at first, and each has a new row now.
+
+| Mutant | Caught by |
+|---|---|
+| the step dropped, doubled, or taken at an enclosure; its cross terms dropped; the third column left unstepped | the mint row, the chains |
+| the exact case dropped, or skipped by a spin | `an_exact_factor_keeps_the_other_ones_bits` |
+| the exact case taken where any entry is 0 or ±1 | the new chain about the world axes alone; geom's and topo's fast sets pass |
+| a held axis, a raw `v` or a reflection stored as given | the mint row; the new row on a divided `v` |
+| the reading numbered by the wrong entry, opaque to the form, or its plain value kept by a dual | the reading's own rows (the last survived at first) |
+| a dual's derivative dropped at the step | the turned frame's derivative |
+| the quarter turn formed as a product; slits never paired | their own rows |
+| a cylinder's axis against its rim's normal read by bits | `a_moved_cylinders_axis_is_decided_along_its_caps_normal` |
+
+Not planted: the raw axis squared twice in step-import, whose row holds the bits of `Frame::new`.
 
 ## Checked
 
-On this head, `1e9eded12`: the pins, the mutants of the last two rows and `work.py lint`. The whole workspace at the default ε ran on the same code, before edits to comments, the README and the tracker: 21,893 of 21,893 (seed random, slow set excluded). The gates ran on the same tree as the head: green but for the three below.
+On the merged head, `8abca20355`:
 
-On `2f09bac7c`, or the tree just before it, which differs in `spun_about`, two rows and docs:
+| Run | Result |
+|---|---|
+| Fast set, whole workspace, ε 1e-9 | 22,234 of 22,237 |
+| The rows on motions, turns, placements and charts at ε 1.37e-12 and at 1e-6 | 1,899 of 1,900 at each |
+| Clippy, the doc gate, clippy on the tour and on wild | clean |
+| Gates | one red, `sole-bounds`: two stale markers in `admission_family_rows.rs`, a file this PR does not change |
 
-| ε | This branch, whole workspace | Base |
-|---|---|---|
-| 1.37e-12 (`.config/least-eps`) | 11 fail: 3 mesh pins since re-pinned, a brick row since restated, and 7 below | topo and sweep: the same 4; profile: the same 3 |
-| 1e-6 | 4 fail: the 3 pins, and `near_tangent_pierce_poses::the_edge_and_twin_witnesses_build` | sweep: the same one |
+**One red is this PR's.** `probe_the_dimple_lune_through_revolve_across_the_slit_window`, at every ε: a 5 m dimple revolved by exactly a quarter turn, or a half turn, is refused at a cone's ruling that ends on the apex. The turned direction is one unit in the last place shorter than before, and limb 2 then reads the last 1.8e-15 m beside the apex as 23 m. Over 1,084 lunes, 2 refuse on this head and none before. The certificate refuses the same ruling without this PR (`work/pcert/a-nappe-parts-bound-beside-its-apex-is-its-form-over-its-least-lever.md`).
 
-The seven at the least ε: in sweep `a_turned_sliver_validates_and_measures_its_own_volume`, `a_teardrops_rim_fillets_whole_at_interval`, `a_section_ends_own_rounding_is_a_kernel_limitation` and `a_lemon_is_in_the_box_where_its_points_are`; in profile the three `a_thin_loop_is_read_by_its_gaps` rows.
+The other two reds fail alike on the merged-in floor, `6c485fdc64`: `the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened` and `a_round_piece_near_the_middle_is_asked_its_carriers_extent`.
 
-Still running on this head: rustdoc, clippy, tour and wild, both ε rows again, and the slow set (sweep on `probe.yml`, run 51479117521).
-
-## For the reviewer
-
-- Red on the base too, and not touched here: the gates `bracket-mid-by-hand`, `cover-kind-match` and `reader-door-catches`.
-- An ellipse and its quarter turn in a generic frame are still two curves, because a conic derives the second direction its frame stores. Filed as `a-conic-derives-the-second-direction-its-frame-stores`.
-- `spun_about` by matrix encloses about as tightly as the vector form did: 0.76 to 1.06 of its width on average, 1.42 at worst with a boxed angle.
-- Two new rows join the slow set, for their cost: `an_offset_keeps_the_same_rows_on_a_turned_body` and `a_brick_moved_many_times_keeps_its_lines_unit_and_on_their_vertices`.
+Not run yet: the slow sets.
