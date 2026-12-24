@@ -1,13 +1,14 @@
 //! **The section circle two tube walls share** where one leg of a pipe
 //! runs into the next: a cylinder against a ring torus, or two ring tori,
-//! joined along a meridian circle of each.
+//! joined along a meridian circle of each. A bend that meets a ball of its
+//! own radius joins it in the same way.
 //!
 //! A cylinder and a ring torus are each a tube of one radius about a
 //! *spine*, the cylinder's axis or the circle of the torus's tube
 //! centres. Two such tubes of one radius whose spines touch hold one
 //! circle, centred where the spines touch and square to them, and are
 //! tangent all along it, whatever planes the spines lie in and whichever
-//! way each bends.
+//! way each bends. A sphere is such a tube about a point.
 //!
 //! **The circle says nothing of sides.** Past it the walls part at second
 //! order by the difference of their spines' curvatures, to opposite sides
@@ -33,7 +34,8 @@ geom_core::decisions! {
         /// its spine is.
         AxisSquare,
         /// Two tori's centres and axes span one plane, which the circle's
-        /// is where they share one.
+        /// is where they share one; as a sphere's centre and a torus's
+        /// axis do.
         SectionPlane,
         /// The two walls' own section circles are one.
         Circles,
@@ -77,7 +79,7 @@ impl<T: Real> Bend<T> {
 }
 
 /// `a` where `d` is at most zero, else `b`.
-fn pick<T: Real>(d: T, a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
+pub(crate) fn pick<T: Real>(d: T, a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
     Vec3::new(
         d.select_le_zero(a.x, b.x),
         d.select_le_zero(a.y, b.y),
@@ -85,11 +87,11 @@ fn pick<T: Real>(d: T, a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
     )
 }
 
-/// **The section circle `a` and `b` share** (module docs), a cylinder and
-/// a ring torus in either order or two ring tori; `Ok(None)` for a pair
-/// that shares none, and for any other two kinds. Two spines touch at
-/// most once unless they are one, so there is at most one circle, built
-/// from the surfaces alone.
+/// **The section circle `a` and `b` share** (module docs), a ring torus and
+/// a cylinder, a sphere or another ring torus, in either order; `Ok(None)`
+/// for a pair that shares none, and for any other two kinds. Two spines
+/// touch at most once unless they are one, so there is at most one circle,
+/// built from the surfaces alone.
 ///
 /// The circle is decided as one reading (`SectionCircleRead::Circles`): the
 /// distance between the two walls' section circles' centres, their radii's
@@ -160,6 +162,22 @@ pub fn shared_section_circle<T: Decide>(
             .flat_map(|p| ends.map(|q| (p, q)))
             .collect();
         (along, lean, sites, next.tube.get())
+    } else if let Surface::Sphere { frame, radius } = *other {
+        let ball = frame.origin();
+        let along = bend.axis.cross(ball - bend.center);
+        match decide(
+            SectionCircleRead::SectionPlane,
+            Margin::of(along.norm()),
+            band,
+        )
+        .map_err(|e| e.erased())?
+        {
+            Sign::Positive => {}
+            Sign::Zero | Sign::Negative => return Ok(None),
+        }
+        let along = UnitVec3::squared(along);
+        let sites = bend.ends(along.get()).map(|p| (p, ball));
+        (along, T::zero(), sites.to_vec(), radius.get())
     } else {
         return Ok(None);
     };

@@ -32,7 +32,8 @@
 //!   under-determined smooth join's lane;
 //! - `SharedRow` as the row of both charts that it is
 //!   ([`geom_brep::analytic_shared_row`]), as a path sweep states its
-//!   joints;
+//!   joints, and as `Tangent` where one chart holds it as no row (a
+//!   plane's axes askew to it, a sphere's poles off it);
 //! - `Wrap` where one face of a periodic surface bounds both uses;
 //! - `Chart` as the image in one surface's chart, declared by its mapped
 //!   self-description (an arc rim beside a cap plane, or a curve in one
@@ -341,7 +342,26 @@ fn adopt_edges(
         let pair = SurfacePair::new(fs_plus, fs_minus);
         let interval = (edge.t0, edge.t1);
         let witness = edge.carrier.mid_point(edge.t0, edge.t1);
+        let surface = |k| {
+            body.get_surface(k).unwrap_or_else(|miss| {
+                unreachable!("{k:?} names a face's surface `attach_surfaces` attached: {miss}")
+            })
+        };
+        let row = match &edge.description {
+            Description::SharedRow => geom_brep::analytic_shared_row(
+                pair,
+                [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))],
+                &edge.carrier,
+                interval,
+                band,
+            ),
+            _ => None,
+        };
         let (candidate, mut description) = match &edge.description {
+            Description::SharedRow if let Some(selector) = row => (
+                AdoptionCandidate::Intersection,
+                EdgeDescriptionSpec::Intersection { pair, selector },
+            ),
             Description::Intersection => (
                 AdoptionCandidate::Intersection,
                 EdgeDescriptionSpec::Intersection {
@@ -349,14 +369,8 @@ fn adopt_edges(
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
             ),
-            Description::Tangent => {
-                let surface = |k| {
-                    body.get_surface(k).unwrap_or_else(|miss| {
-                        unreachable!(
-                            "{k:?} names a face's surface `attach_surfaces` attached: {miss}"
-                        )
-                    })
-                };
+            // A plane's or a sphere's chart may hold the locus as no row.
+            Description::Tangent | Description::SharedRow => {
                 let reach_read = topo::wedge_reach(
                     body,
                     [sides.plus.face, sides.minus.face],
@@ -404,31 +418,6 @@ fn adopt_edges(
                 (
                     AdoptionCandidate::TangentIntersection,
                     EdgeDescriptionSpec::TangentIntersection { pair, witness },
-                )
-            }
-            Description::SharedRow => {
-                let wall = |k| {
-                    body.get_surface(k).unwrap_or_else(|miss| {
-                        unreachable!(
-                            "{k:?} names a face's surface `attach_surfaces` attached: {miss}"
-                        )
-                    })
-                };
-                let selector = geom_brep::analytic_shared_row(
-                    pair,
-                    [(fs_plus, wall(fs_plus)), (fs_minus, wall(fs_minus))],
-                    &edge.carrier,
-                    interval,
-                    band,
-                )
-                .ok_or(StepImportError::Topology {
-                    id: edge_id,
-                    what: "a section circle two walls share that does not read as one row of \
-                           both their charts",
-                })?;
-                (
-                    AdoptionCandidate::Intersection,
-                    EdgeDescriptionSpec::Intersection { pair, selector },
                 )
             }
             Description::Iso { wall, image } => (
