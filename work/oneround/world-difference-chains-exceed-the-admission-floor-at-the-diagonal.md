@@ -1,14 +1,14 @@
 ---
 id: world-difference-chains-exceed-the-admission-floor-at-the-diagonal
-kind: issue
-title: Ten decision sites' f64 chains start from a world-coordinate difference and exceed the admission floor at the box diagonal: is the floor's count re-weighed, or is each re-posed?
-status: open
+kind: unit
+title: Ten decision sites whose chains start from a world-coordinate difference lose their rounding charges, now that the admission floor stands at the box's diagonal
+status: dispatched
 opened: 2026-12-12
 priority: P1
-cost: H
+cost: M
 parent: site-rounding-charges-owed-a-re-posing
 refs: [8299, 9010]
-design: true
+branch: oneround/world-differences
 ---
 
 
@@ -83,7 +83,7 @@ ceilings, a closure slack).
 
 **Demonstrated** (the review of PR 9010, `zz_review_pads.rs.txt` on
 `oneround/briefs`, lifted into the tree as
-`torus_gap::sphere_gap_reads_no_wrong_side_at_the_least_eps`): a torus of
+`torus_gap::sphere_gap_reads_no_wrong_side_at_a_band_below_the_least_eps`): a torus of
 radii `0x3fd376f400537a34` and `0x3faaeaed3e837ab7` centred near one
 corner (`0x408c7cdc3ba1ce47, 0x408e9196ddc2ddf1, 0x408ced85e7a6613b`),
 against a sphere centred at the opposite corner, at
@@ -118,3 +118,19 @@ projection and a norm is past that at every one of these sites. So:
 
 This row states the question. It answers none of it, and the ten
 charges stay as main has them until it is answered.
+
+## Answered, 2026-12-24 (orchestrator)
+
+PR 9580 (approved by Ev, on main) took the first option. The floor is a
+distance budget at the box's diagonal, `ADMISSION_FLOOR = 32·u·D`, and the
+least ε is 1.37e-12 with it. The README says of it: "A reading outside the
+rule is re-posed. This is the one statement about rounding, and no site
+charges it."
+
+The row's worst case is `13uD + uR`, inside `32uD`. So each of the ten
+charges goes once its family's interval test shows its chain to fit, as
+the README asks. The bound for the two in `solid_contain` was only a
+lower one ("≥ several"), so either may prove to be outside the rule. One
+that is gets a re-posing and its own row, and keeps its charge until then.
+The eleventh site (`Window::along_b`) is read the same way.
+The coaxial tube's second obligation stands.

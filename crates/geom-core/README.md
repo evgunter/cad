@@ -24,6 +24,7 @@ topology.
 |---|---|
 | Scalars: `f64`, `Dual`, `Interval`, `Sym`, and the `Probe` recorder | `real.rs`, `dual.rs`, `interval.rs`, `sym.rs`, `k_stats.rs` |
 | Decisions and tolerance | `predicate.rs`, `tolerance.rs`, `bit_identity.rs` |
+| Allowed work | `work.rs`, the cap, its counter and the call's factor; `descent.rs`, the stop rule of a loop that refines, and what a reached cap claims: the claim is no literal, and that it came of the loop's own rounds is a rule that no type holds |
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
 | Linear algebra | `linalg.rs`, `linalg/` |
@@ -81,7 +82,9 @@ In the expression graph a number that the code chose is a node carrying
 that number (`Real::from_place`). A read over the box that chose it
 takes the number, since it is the same at every member. A graph valued
 at any other inputs has no value there. The identity test takes it as an
-unknown, since a build at other values would choose another. A *solved*
+unknown, since a build at other values would choose another. A margin's
+bound is formed at its decision (`Real::from_bound`) as the same kind of
+node, one number for the box. A *solved*
 value that is only evaluated at, as an iterate of a search, is a place
 too, but it stands for each member's own root, so an expression takes it
 as an unknown throughout.
@@ -249,13 +252,32 @@ and drops the second
 **EX2 — a `Sym`'s number is its node evaluated.** A run at `Sym<T>`
 takes the plain run's branches, because each operation computes `T`'s
 number and makes a node beside it. A number comes from outside only at a
-leaf: a literal, π, a parameter, an opaque value, a place, the free
-variable. Every other is made by one function from the operation and its
+leaf: a literal, π, a parameter, an opaque value, a place, a margin's
+bound, the free variable. Every other is made by one function from the operation and its
 operands' numbers, and re-valuing a node calls the same function.
 `Sym`'s fields are private to that module, so the few numbers its node
 does not compute are named exceptions there, each with its reason. The
 node table holds no numbers, since one node is read at several scalars
 and over several boxes.
+
+**EX3 — a `Sym` carries the Zeros its form was taken on.** A
+construction that takes a closed form because a margin read Zero holds
+the form only while that margin is zero, and the form's expression does
+not say so. A proof that reads the form answers for the Zero (DESIGN
+`[coincidence.structural]`). Today the construction marks the form's
+numbers with it (`Decide::resting_on`), only in a deferring session:
+
+- The mark (`sym::resting::Rests`) is held beside the node and is no
+  part of the expression, so it moves no node, no normal form and no
+  verdict, and outlives a term that cancels.
+- Every number computed from a marked one carries its mark, and a number
+  that leaves the lane and enters again carries none.
+- A Zero is marked where the margin's other answers give another form. A
+  gate whose other answers refuse marks nothing: at those values there is
+  no body. Nor does a Zero the construction records as a coincidence,
+  which the lint reads.
+- `sym::deferred::rests_or_why` discharges a value's marks, or names one
+  that is no identity.
 
 ## Choosing among spellings of one quantity (W1)
 
@@ -282,19 +304,50 @@ there can be, and no site charges any.
 
 ### The run's admission rule
 
-A run is admitted at one door (`Tolerance`). Two lengths meet there:
+The run is admitted or refused at one door (`Tolerance`). A *posed
+reading* is a straight run of sums, differences, products and square
+roots of lengths and of pure numbers no larger than one, dividing by
+nothing that can vanish. Its `f64` value is held to stand within the
+run's *rounding budget* of its exact value: a distance in proportion to
+the reading's longest length, today 32 unit roundoffs of it. The
+*admission floor* (`ADMISSION_FLOOR`, today `32 · u · D`) is that budget
+at the session box's diagonal `D` (`2√3` times the box), the farthest
+two in-box points stand apart. The *headroom* is `(K − 1)·ε`, the room
+between "the same point" (within ε) and "definitely apart" (beyond Kε).
+A run is admitted only where ε is at least ε_min(K), the larger of the
+admission floor over K's headroom, `ADMISSION_FLOOR / (K − 1)`, and a
+coordinate's spacing at the box edge, `u · box`. The check is a
+comparison against a constant, so the least admissible ε follows from
+K, and a smaller K costs a larger one. K must exceed 2 (DESIGN
+`[verdicts]`). The rule holds a
+reading against the numbers it reads: no posed reading is decided on
+the wrong side of the band. It does not hold that a coincidence is
+decided: where ε is under a reading's rounding at the geometry's own
+size, a coincidence can read in the band, and is refused. A reading is
+inside the rule by its form, and its family's test shows it, today by
+reading the same generic formula at `Interval` on inputs a diagonal
+apart and holding the `f64` value within the floor of both ends of the
+enclosure. A reading outside the rule is re-posed. This is the one
+statement about rounding, and no site charges it.
 
-- the **admission floor** (`ADMISSION_FLOOR`), the rounding of a short
-  chain of operations without division on coordinates in the box: a
-  fixed count of unit roundoffs times the box;
-- the **headroom** `(K − 1)·ε`, the room between "the same point" and
-  "definitely apart".
+### Stored lengths
 
-The floor has to fit the headroom, and ε has to be at least the spacing
-of coordinates at the box's edge. So the least ε follows from K, and a
-smaller K costs a larger one. K must exceed 2 (DESIGN `[verdicts]`).
-*Not yet:* the door admits any K above 1
-(`work/onecopy/ks-admitted-floor-rises-above-2.md`).
+A reading takes the difference of what two carriers store and adds
+their radii, so a carrier is admitted only where every reading it can
+enter with another admitted one fits the headroom. The run's *rounding
+reach*, `R = D · (K − 1)·ε / ADMISSION_FLOOR`, is the admission rule
+read as a length: the longest length whose posed readings' rounding fits
+the headroom, so a run is admitted exactly where `R` is at least `D`.
+Today's means: where the session box is asked of a piece, its carrier's
+*stored extent*, each point it stores out to its radii along each axis,
+is asked to lie in the session box scaled by `R/D`, the box whose
+diagonal is the reach. At the least admitted ε that is the session box
+itself. A carrier held about a point of the piece it serves is asked
+that point alone. A carrier past the scaled box is refused as a limit of
+the kernel, by the recourse of one (DESIGN `[tolerance.recourse]`). A
+cone's apex is not asked: it stands far off wherever a wall is nearly
+parallel to its axis, so a reading from a far apex is outside what this
+section promises.
 
 ### Re-posing, never charging
 
@@ -302,10 +355,8 @@ smaller K costs a larger one. K must exceed 2 (DESIGN `[verdicts]`).
 pose decided first, and the formula divides only on the arm where it is
 definite. Some questions are singular at the pose however they are put,
 as the least turn is at its pole. There the pose's band also reaches as
-far as the quotient's lever passes the **rounding reach**, `R = box · (K
-− 1)·ε / ADMISSION_FLOOR`. That is the admission rule read as a length,
-the longest lever over which a short chain's rounding still fits the
-headroom. (So a pose that is merely near-singular is taken as singular
+far as the quotient's lever passes the rounding reach `R` (Stored
+lengths, above). (So a pose that is merely near-singular is taken as singular
 wherever its quotient would be multiplied by more than `R`.) It is read
 from `Tolerance`, never from a site's constant.
 
@@ -426,7 +477,8 @@ Each of these is read from below and from above.
 ## The session box
 
 **One predicate asks whether the region that geometry occupies is in the
-box**, never whether a carrier's stored terms are. The box bounds each
+box**. Beside it, the same doors ask the piece's carrier its stored
+extent (Stored lengths, above), after the region. The box bounds each
 coordinate, so it is a cube. A region is in it only where a bound that
 holds it is: its cover, and toward a wall that cover passes, its own
 support that way. One with a point known to be outside is refused as past
@@ -526,6 +578,18 @@ onto its own decision. The text `<crate>::<Enum>::<Variant>` is derived
 from the type, is written only where a decision leaves the process, and
 routes nothing.
 
+**A decide door takes a decision and never text**, so a name no module
+declares does not compile. Where the question is the caller's own, or is
+read back from an earlier verdict, the door is handed the erased token as
+`geom_core::Handed` and returns the bare `Indeterminate`.
+
+**The key is held by the escalation, not by what is built from it.**
+`Indeterminate` has public fields, so one can be written by hand under a
+decision no door took. `topo::BooleanError::Escalated` also has public
+fields: a Boolean site can state an escalation under a question other than
+the one its reading was decided under, and nothing refuses it
+(`work/ciw/census-a-witness-yields-its-own-decision.md`).
+
 `Indeterminate` carries data and no recourse. The site that knows the
 decision adds the one ending.
 
@@ -562,7 +626,9 @@ since a bad file can reach every defect ending there. A sound file that
 reaches one is a kernel bug to fix, not a reason to hedge the words. The
 note on an unreadable margin follows the same choice. Endings that are
 constants at their own site name the culprit their door gives, and one
-that the import door renders takes that door's.
+that the import door renders takes that door's. So do the findings of the
+import's at-rest gate: the validator is the same function at the same
+tiers, its finding is typed data, and the import ends it as the file's.
 
 At a build the last two reach these words only from a refusal made by
 hand, since the kernel's own ends as a kernel bug, or is its input's
@@ -576,8 +642,7 @@ itself holds, moved or split at the run's own band, the caller says so
 panics.
 
 *Not yet:* a body at rest ends in words where DESIGN's clause (iv) calls
-for a panic, and the import gate's own verdicts still name the kernel or
-the file. Both wait until adoption checks all that the validator does
+for a panic
 (`work/encl/at-rest-stored-contradictions-and-unminted-sides-panic-once-import-validates-everything.md`).
 
 ## A number told to a person

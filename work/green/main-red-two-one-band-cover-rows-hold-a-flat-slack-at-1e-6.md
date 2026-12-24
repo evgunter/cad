@@ -2,9 +2,10 @@
 id: main-red-two-one-band-cover-rows-hold-a-flat-slack-at-1e-6
 kind: issue
 title: main red at 1e-6: two one-band cover rows allow less slack than the band the cover widens by
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
+closed: 2026-12-24
 ---
 
 
@@ -26,3 +27,15 @@ band's allowance in latitude. That is the shape of
 closed by reading the row's allowance from the tolerance. The change that
 widened the sphere's cover was not traced, nor whether the widening is meant
 there as it is for the torus. All five rows of the file pass at the default ε.
+
+## Closed (2026-12-24): re-blessed, the allowance read from the tolerance
+
+Closed by GREEN's lane A (PR 10312). PR 10081 (merge `f6c8ec80dd`) widened
+the sphere's cover. It gave a sphere
+face the one periodic chart window the torus reads, and its body says the
+new cover is looser by "about `π·ε`" away from a pole. It re-pinned four
+tests that held a cover to 1e-9 or 1e-6, but not these two, which pass at
+the default ε. So the widening is meant, as it was for the torus. The cap's
+and zone's rim checks now read the torus row's allowance, `π·ε` plus 1e-12,
+from one helper the three rows share (`window_allowance`). That is tighter
+than before at the default ε, and holds at every ε.

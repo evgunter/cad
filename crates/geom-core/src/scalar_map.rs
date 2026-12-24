@@ -128,7 +128,9 @@
 //! cross by type (each certifying crate pins its own).
 //!
 //! **An `Arc` maps to a new `Arc`**: two holders of one payload hold
-//! two images. A holder whose readers name a payload by its address
+//! two images, but where the payload holds its own brackets and the walk
+//! reads them ([`crate::lift::HoldsBrackets`]: a carrier's spline), which
+//! is one image for every holder. A holder whose readers name a payload by its address
 //! (one spline surface under two surface slots,
 //! `geom::Surface::shares_content_by`) keeps that sharing in its own map
 //! (`topo::copy_out`'s surface slots).
@@ -549,6 +551,16 @@ pub fn numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<T> {
     let seen = core::cell::RefCell::new(Vec::new());
     let _ = x.walked(&crate::lift::Listing(&seen));
     seen.into_inner()
+}
+
+/// **`x` as the data of a form chosen on `zero`**: every number it holds
+/// marked with that Zero ([`crate::Decide::resting_on`]), and none moved.
+#[must_use]
+pub fn resting_on<T: crate::Decide, X: MapScalar<T, At<T> = X>>(
+    x: &X,
+    zero: crate::MarginDiag,
+) -> X {
+    x.walked(&crate::lift::Resting(zero))
 }
 
 /// **Every scalar `x` holds, in its map's order, each as its `Debug`**

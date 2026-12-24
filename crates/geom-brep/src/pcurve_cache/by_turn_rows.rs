@@ -754,8 +754,8 @@ fn trail(
     band: Band,
 ) -> (
     bool,
-    Vec<(&'static str, geom_core::predicate::Sign)>,
-    Vec<&'static str>,
+    Vec<(geom_core::Predicate, geom_core::predicate::Sign)>,
+    Vec<geom_core::Predicate>,
 ) {
     let at = geom_core::Interval::from_f64;
     let (c, s) = (
@@ -810,7 +810,7 @@ fn check_4s_trail_holds_the_deciding_readings_verdicts_alone() {
         passed
             .1
             .iter()
-            .filter(|v| v.0 == EnvelopeRead::Envelope.key())
+            .filter(|v| v.0 == EnvelopeRead::Envelope.erased())
             .count(),
         1,
         "the passing first reading's verdict is on the trail: {:?}",
@@ -834,7 +834,7 @@ fn sym_decisions(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
     band: Band,
-) -> (bool, Vec<&'static str>) {
+) -> (bool, Vec<geom_core::Predicate>) {
     use geom_core::sym::revalue::record;
     use geom_core::sym::with_session;
     use geom_core::{Sym, SymBudget};
@@ -889,7 +889,7 @@ fn a_dropped_first_reading_leaves_no_decision_at_sym() {
     assert_eq!(
         decisions
             .iter()
-            .filter(|p| **p == EnvelopeRead::Envelope.key())
+            .filter(|p| **p == EnvelopeRead::Envelope.erased())
             .count(),
         1,
         "one envelope decision, the eight parts': {decisions:?}"
@@ -910,7 +910,7 @@ fn a_passing_first_reading_keeps_its_decisions_at_sym() {
     assert_eq!(
         decisions
             .iter()
-            .filter(|p| **p == EnvelopeRead::Envelope.key())
+            .filter(|p| **p == EnvelopeRead::Envelope.erased())
             .count(),
         1,
         "the passing first reading's envelope decision: {decisions:?}"

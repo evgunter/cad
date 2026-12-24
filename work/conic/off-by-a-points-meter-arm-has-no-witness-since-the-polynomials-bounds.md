@@ -4,6 +4,8 @@ kind: issue
 title: slit's off_by_a_point has no row whose pose refuses by its noise meter since the polynomial's bounds
 status: open
 opened: 2026-12-13
+priority: P3
+cost: E
 ---
 
 
@@ -26,3 +28,5 @@ that noise is (the extremes read in running arithmetic, the remainder
 folded exactly), so whatever the arm held before is not what it holds
 now. Whoever gives the arm a witness owes it a bound on the residual it
 actually reads, or retires the arm.
+
+Banded 2026-12-24 (tracker clean-up): P3, an arm no row reaches.

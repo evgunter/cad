@@ -857,7 +857,7 @@ fn an_ellipse_edge_within_the_band_of_a_sphere_certifies() {
     assert!(
         matches!(
             edge.description(),
-            geom_brep::EdgeDescription::Chart(c) if matches!(c.pcurve, Pcurve::Projected(_))
+            geom_brep::EdgeDescription::Chart(c) if matches!(*c.pcurve, Pcurve::Projected(_))
         ),
         "{edge:?}"
     );
@@ -1425,20 +1425,22 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
     // rounds off unit), about an ulp wide at each entry where the stated
     // f64 frame read as points had none, so the enclosure of the distance
     // widens with the distance slid times that width (measured under the
-    // polar lift summed exactly: 19 and 22 at 1e-9, 9 and 12 at 1e-12, 29
+    // polar lift summed exactly: 19 and 22 at 1e-9, 9 and 12 at 1e-12 (9
+    // and 13 at the least ε, measured 2026-12-19), 29
     // and none at 1e-6; summed in interval arithmetic 18, 21, 8, 11, 28
     // and none; the point frame read 20, 24, 10, 14, 30 and 31). So it
     // reads the placement on below the `k`
     // where that width passes the zero band, in band from there, never
     // off: the row pins the measured `k` at each ε row CI runs, and that
     // one transition at any other.
-    let boundary = |shape: usize| match (shape, e) {
-        (0, 1e-9) => Some(19),
-        (0, 1e-12) => Some(9),
-        (0, 1e-6) => Some(29),
-        (1, 1e-9) => Some(22),
-        (1, 1e-12) => Some(12),
-        (1, 1e-6) => Some(31),
+    let row = test_utils::eps_row(e);
+    let boundary = |shape: usize| match (shape, row.as_str()) {
+        (0, "1e-9") => Some(19),
+        (0, "least") => Some(9),
+        (0, "1e-6") => Some(29),
+        (1, "1e-9") => Some(22),
+        (1, "least") => Some(13),
+        (1, "1e-6") => Some(31),
         _ => None,
     };
     for shape in [0, 1] {
@@ -1749,10 +1751,10 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
             ),
         ]
     };
-    let k0 = match e {
-        1e-9 => Some(22),
-        1e-12 => Some(12),
-        1e-6 => Some(31),
+    let k0 = match test_utils::eps_row(e).as_str() {
+        "1e-9" => Some(22),
+        "least" => Some(13),
+        "1e-6" => Some(31),
         _ => None,
     };
     let mut first_in_band = [None; 2];

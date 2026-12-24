@@ -200,7 +200,7 @@ fn the_boolean_route_to_the_exact_containment_backstop_is_blocked() {
     };
     assert_eq!(
         margin.predicate,
-        sweep::blend::BlendDecision::FaceClearance.key()
+        sweep::blend::BlendDecision::FaceClearance.erased()
     );
     assert_eq!(margin.sign, Sign::Negative);
     let read = margin

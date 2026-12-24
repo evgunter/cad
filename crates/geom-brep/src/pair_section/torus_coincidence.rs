@@ -64,8 +64,6 @@ geom_core::decisions! {
     pub enum TorusCoincidenceRead {
         /// The displacement's upper bound is within the band.
         Coincident,
-        /// The displacement's lower bound is past the band.
-        Floor,
         /// The two bounds straddle the band.
         Straddle,
     }
@@ -172,9 +170,8 @@ pub fn tori_coincide<T: Decide>(a: TorusData<T>, b: TorusData<T>, band: Band) ->
         },
         // A bound never short of the datum decided apart fails to decide
         // only where another datum reads no number.
-        (IdentityLadder::Undecided(diag), _) | (IdentityLadder::Apart { .. }, Err(diag)) => {
-            TorusCoincidence::Undecided(diag)
-        }
+        (IdentityLadder::Undecided(why), _) => TorusCoincidence::Undecided(why.erased()),
+        (IdentityLadder::Apart { .. }, Err(diag)) => TorusCoincidence::Undecided(diag),
         (IdentityLadder::Zero(data), upper) => {
             let data = data.unwrap_or_else(|| unreachable!("two tori are read on four data"));
             TorusCoincidence::Undecided(data_beneath_sum(

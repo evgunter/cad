@@ -41,7 +41,7 @@ impl Pose {
                 o,
                 Vec3::new(0.7, 0.3, -0.2),
                 Vec3::new(-0.1, 0.8, 0.55),
-                "full_turn_wall",
+                geom_core::test_support::StandIn::Reading,
                 band(),
             )
             .unwrap()

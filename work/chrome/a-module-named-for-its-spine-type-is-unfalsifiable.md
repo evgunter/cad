@@ -2,8 +2,9 @@
 id: a-module-named-for-its-spine-type-is-unfalsifiable
 kind: issue
 title: the naming rule the split ratified cannot fail for a large enough type, and closes the original finding by re-description
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 refs: [2083]
 priority: P4
 cost: E
@@ -84,3 +85,7 @@ exhaustive or correctly typed stands; only its count moved.
 re-description. `sure` on the enumeration errors.
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+No change is asked for: the row argues that the reason given for one module's name proves too little, and proposes no other name. `pickcache.rs` and `pickindex.rs` have kept theirs, and the header of `pickcache.rs` already states the objection.

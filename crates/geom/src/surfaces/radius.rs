@@ -347,7 +347,7 @@ mod tests {
             b.zero() + 0.9 * (b.escalate() - b.zero()),
         ] {
             let undecided = read(in_band).expect_err("a radius in the band is undecided");
-            assert_eq!(undecided.predicate, Some(row.key()), "{in_band:e}");
+            assert_eq!(undecided.predicate, Some(row.erased()), "{in_band:e}");
             assert!(!undecided.margin.is_invalid(), "{in_band:e}: {undecided:?}");
         }
         let poisoned = read(f64::NAN).expect_err("NaN is undecided");
@@ -419,8 +419,9 @@ mod tests {
             let recorded = log.finish();
             assert!(minted.is_ok(), "{site:?}");
             assert_eq!(not_positive(refused, site), Ok(Sign::Negative), "{site:?}");
-            let rows: Vec<&str> = recorded.verdicts.iter().map(|v| v.predicate).collect();
-            assert_eq!(rows, [site.key(), site.key()], "{site:?}");
+            let rows: Vec<geom_core::Predicate> =
+                recorded.verdicts.iter().map(|v| v.predicate).collect();
+            assert_eq!(rows, [site.erased(), site.erased()], "{site:?}");
         }
         let size = geom_core::Size::new(0.25_f64).unwrap();
         let log = Bracket::open();
@@ -448,6 +449,12 @@ mod tests {
     /// arms' radius guards gave, at the mint that replaced them.)
     #[test]
     fn a_refused_mint_tells_its_radius_its_lever_and_its_tolerance() {
+        // At the least ε only the offered tolerance (its words and value)
+        // stands down; the subject, the lever and the shape still run.
+        let offers = !test_utils::the_offer_stands_down(
+            geom_core::Tol::witness().eps(),
+            "a_refused_mint_tells_its_radius_its_lever_and_its_tolerance",
+        );
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let refusal = Radius::given(mid, b)
@@ -460,18 +467,25 @@ mod tests {
                 && test_utils::refusal::stage_prefixes(&text, &[]).is_empty(),
             "{text}"
         );
-        let k = b.k();
         assert!(
             text.starts_with("whether a cylinder has a positive radius is undecided: ")
-                && text.contains(
-                    "Recourse: make the radius clearly larger than the tolerance, or, if this \
-                     size is intended, tighten the tolerance below "
-                )
-                && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
-                    geom_core::test_support::is_told_offer_of(offered, mid / k)
-                }),
+                && text.contains("Recourse: make the radius clearly larger than the tolerance"),
             "{text}"
         );
+        let k = b.k();
+        if offers {
+            assert!(
+                text.contains(
+                    "Recourse: make the radius clearly larger than the tolerance, or, if this \
+                     size is intended, tighten the tolerance below "
+                ) && geom_core::test_support::offered_tolerance(&text).is_some_and(|offered| {
+                    geom_core::test_support::is_told_offer_of(offered, mid / k)
+                }),
+                "{text}"
+            );
+        } else {
+            assert!(!text.contains("tighten the tolerance"), "{text}");
+        }
     }
 
     /// **A radius renders as its number**: a cylinder's `Debug` holds

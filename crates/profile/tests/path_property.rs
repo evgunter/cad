@@ -1335,7 +1335,10 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     let Err(PathError::Escalated { source, .. }) = refused else {
         panic!("in-band carrier separation must escalate, got {refused:?}");
     };
-    assert_eq!(source.predicate, Some(profile::Gate::PathCarrierMeet.key()));
+    assert_eq!(
+        source.predicate,
+        Some(profile::Gate::PathCarrierMeet.erased())
+    );
 
     // path_corner_reach_arc: the ray y = 0 meets the circle about
     // (2, −2) through the origin at (0,0) and (4,0). Put the ARRIVAL
@@ -1364,7 +1367,7 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     };
     assert_eq!(
         source.predicate,
-        Some(profile::Gate::PathCornerReachArc.key())
+        Some(profile::Gate::PathCornerReachArc.erased())
     );
 }
 
@@ -1378,22 +1381,31 @@ fn the_new_arc_carrier_gates_decide_outside_the_band() {
     // Well ahead of the corner: decided, and the fillet resolves.
     let theta = std::f64::consts::FRAC_PI_4 + 0.9;
     let anchor = Point2::new(centre.x + r * theta.cos(), centre.y + r * theta.sin());
-    assert!(
-        Open.at(Point2::new(0.0, 0.0))
-            .toward(1.0, 0.0, Tol::witness())
-            .unwrap()
-            .fillet_arc(
-                0.3,
-                Center {
-                    c: centre,
-                    winding: profile::ArcSweep::Ccw,
-                    p: anchor,
-                },
-                Tol::witness(),
-            )
-            .is_ok(),
-        "a decided angular reach must resolve"
-    );
+    let ahead = Open
+        .at(Point2::new(0.0, 0.0))
+        .toward(1.0, 0.0, Tol::witness())
+        .unwrap()
+        .fillet_arc(
+            0.3,
+            Center {
+                c: centre,
+                winding: profile::ArcSweep::Ccw,
+                p: anchor,
+            },
+            Tol::witness(),
+        );
+    if test_utils::eps_row(Tol::witness().eps()) == "least" {
+        // At the least ε this corner's fillet turns past what the run's
+        // rounding reach places (`profile::Gate::FilletHalfTurn`, read against the
+        // admission floor's reach, half main's): typed, not an escalation.
+        let refused = format!("{ahead:?}");
+        assert!(
+            refused.contains("NearHalfTurn"),
+            "at the least ε the corner refuses near a half turn: {refused}"
+        );
+    } else {
+        assert!(ahead.is_ok(), "a decided angular reach must resolve");
+    }
     // Well BEHIND the corner: decided the other way, typed refusal.
     let theta = std::f64::consts::FRAC_PI_4 - 0.4;
     let anchor = Point2::new(centre.x + r * theta.cos(), centre.y + r * theta.sin());
@@ -1483,7 +1495,7 @@ fn the_angular_advance_gate_escalates_in_band() {
     };
     assert_eq!(
         source.predicate,
-        Some(profile::Gate::PathCornerAdvanceArc.key()),
+        Some(profile::Gate::PathCornerAdvanceArc.erased()),
         "the escalation must come from the angular advance gate"
     );
 }

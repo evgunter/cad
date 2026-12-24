@@ -49,7 +49,7 @@ fn rims_at(body: &topo::Body<f64>, z: f64) -> (Vec<topo::EdgeKey>, usize) {
         match c.description() {
             geom_brep::EdgeDescription::Chart(chart)
                 if matches!(body.get_surface(chart.surface), Ok(geom::Surface::Nurbs(_)))
-                    && matches!(chart.pcurve, geom_brep::Pcurve::IsoLine { .. }) =>
+                    && matches!(*chart.pcurve, geom_brep::Pcurve::IsoLine { .. }) =>
             {
                 isos.push(k);
             }
@@ -79,7 +79,8 @@ fn a_moved_cap_beside_a_tapered_wall_is_the_walls_iso() {
                 if (frame.origin().z - 2.0).abs() < 1e-9)
         })
         .expect("the loft has its top cap");
-    topo::replace_face_offset(&mut body, cap, -0.25, tol()).expect("the top cap moves inward");
+    topo::replace_face_offset(&mut body, cap, -0.25, tol(), geom_core::WorkAllowance::ONE)
+        .expect("the top cap moves inward");
     let (isos, sections) = rims_at(&body, 1.75);
     assert_eq!(
         (isos.len(), sections),

@@ -62,10 +62,11 @@ use editor_core::drive::{
     BudgetKind, DEFAULT_MAX_DEPTH, Deciding, DriveConfig, DriveRefusal, FlipEvidence, ReasonClass,
     RefusalReason, SymbolicDials, Turn, VerdictVector, drive,
 };
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, evaluate,
-    expr::ParamValue, resolve::RunStatus,
+    LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, VarName, expr::ParamValue,
+    resolve::RunStatus,
 };
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, Sym, Tol};
@@ -1149,7 +1150,7 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
     assert!(
         named
             .iter()
-            .any(|(p, w, l)| *p == profile::Gate::PathJunctionTurn.key()
+            .any(|(p, w, l)| *p == profile::Gate::PathJunctionTurn.erased()
                 && *w == geom_core::Sign::Positive
                 && *l == geom_core::Sign::Negative),
         "the flip was not named: {named:?}"
@@ -1328,7 +1329,7 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
         assert_eq!(
             turns,
             [(
-                profile::Gate::PathJunctionTurn.key(),
+                profile::Gate::PathJunctionTurn.erased(),
                 geom_core::Sign::Positive,
                 geom_core::Sign::Negative
             )],
@@ -1459,7 +1460,7 @@ fn a_terminal_sliver_refuses_naming_its_predicate_and_is_not_refined() {
         .collect();
     assert_eq!(
         slivers.first(),
-        Some(&topo::PoseQueryRead::UnitNorm.key()),
+        Some(&topo::PoseQueryRead::UnitNorm.erased()),
         "classes were {:?}",
         v.refused()
             .iter()
@@ -1515,7 +1516,7 @@ fn a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget() 
     .expect("the nominal builds");
     assert!(v.receipt().holds());
     let classes: Vec<_> = v.refused().iter().map(|l| l.reason.class()).collect();
-    let slivers: Vec<&'static str> = v
+    let slivers: Vec<geom_core::Predicate> = v
         .refused()
         .iter()
         .filter_map(|l| match &l.reason {
@@ -1526,7 +1527,7 @@ fn a_sliver_wrapped_in_the_ops_own_error_is_priced_sliver_terminal_not_budget() 
     assert!(
         slivers
             .iter()
-            .all(|p| *p == sweep::ExtrusionRead::NormalComponent.key()),
+            .all(|p| *p == sweep::ExtrusionRead::NormalComponent.erased()),
         "every sliver here is the extrude's normal component: {slivers:?}"
     );
     let sliver_mass = v

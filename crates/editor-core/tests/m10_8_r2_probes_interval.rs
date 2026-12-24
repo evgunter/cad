@@ -181,7 +181,7 @@ fn pad_built(
     // The bore joins the body's space where it is drawn.
     let bore = r.against(body, bore, &editor_core::Frame::IDENTITY);
     let refs = {
-        let ev: editor_core::Evaluation<f64> = editor_core::evaluate(
+        let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
             None,
             &editor_core::CancelToken::new(),
@@ -249,7 +249,7 @@ fn r2_the_shape_report_attributes_each_decision_to_its_own_door() {
         let mut n = 0usize;
         let mut unnamed = 0usize;
         for s in &shapes {
-            if s.predicate == editor_core::AssertionRead::Bound.key() {
+            if s.predicate == editor_core::AssertionRead::Bound.erased() {
                 n += 1;
             }
             if s.predicate == geom_core::UNNAMED_PREDICATE {

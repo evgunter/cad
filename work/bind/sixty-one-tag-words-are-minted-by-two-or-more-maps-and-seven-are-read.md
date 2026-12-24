@@ -1,11 +1,11 @@
 ---
 id: sixty-one-tag-words-are-minted-by-two-or-more-maps-and-seven-are-read
 kind: issue
-title: Most of the tags.rs words minted by two or more maps have never been read against the scoping rule
+title: The tags.rs words that two or more maps mint have not been read against the scoping rule: some owe a pin, and part_unresolved names two facts
 status: open
 opened: 2026-09-15
 priority: P3
-cost: E
+cost: M
 ---
 
 
@@ -133,7 +133,7 @@ SUBJECT:
   `ring_contact_tag` and `stale_declaration_tag` — three maps over
   contact granularities, which
   `ring-contact-and-census-contact-share-two-words-by-prose-alone`
-  carries.
+  (merged below) carries.
 - the evaluation door's words (`unknown_node`, `node_failed`,
   `poisoned`, `empty_boolean`, `wrong_kind`, `node_not_evaluated`)
   shared with `export_error_tag`, `interrogate_error_tag` and
@@ -178,3 +178,11 @@ Read-count 12 → 16. The roster's doc stopped carrying that count
 count of this population the same doc says goes stale.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## Merged from `ring-contact-and-census-contact-share-two-words-by-prose-alone` (2026-12-24)
+
+`ring_contact_tag` and `census_contact_tag` share `vertex_vertex` and `vertex_on_edge` on purpose, one word for one coincidence, and only a doc sentence says so. By the rule in the header of `tags.rs`, a pair that must agree owes a pin, as `entity_kind_tag` with `entity_id_tag` has in `crates/pncad-py/src/tests.rs`. `ring_pair_contact_tag` and `stale_declaration_tag` speak the same words: read them in the same pass.
+
+## Merged from `part-unresolved-names-two-facts` (2026-12-24)
+
+`part_unresolved` is two facts. From `resolve_fault_tag` it says that the resolver found no document at the pin. From `reach_refusal_tag` it says that an instance's part did not evaluate, for any of the `Part*` causes. A caller who learned it at one door misreads the other. Either project the carried fault's own word at the reach door, or give that door a word of its own. Either moves a published word.

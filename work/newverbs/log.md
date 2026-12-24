@@ -205,3 +205,290 @@ Nothing dispatched.
   needs a spline segment and its extruded wall. I split those two out of
   SPLINEWALL's rows at P0, without the drawing verbs and the ellipse, so
   that they wait on PLANAR's pair reader alone.
+- 2026-12-24 — **The font reader's two checks pass**, by its lane's
+  report. x86-64 and ARM gave the same answer on 341 fonts, and so did
+  `wasmi` in a Chromium page on 159, for both reader versions. A rebuild
+  gave the same hash under another directory and home, once the build
+  script maps the machine's paths out. **The build's host is part of the
+  pin**: the same toolchain on ARM Linux makes another file, so a reader
+  is rebuilt on x86-64 Linux, as CI is. I accept that. Not tried: Firefox,
+  Safari, a phone.
+- 2026-12-24 — **The call to a font reader is defined**
+  (`font-readers/CALL.md` on `newverbs/font-reader`). I read it and agree:
+  a field that the receiver does not know refuses, numbers are counts of a
+  power of two of a font unit, and a letter that would vanish refuses. I
+  asked for one rule more: a later reader may answer what an earlier one
+  refused. Text that runs both ways refuses, digits inside Hebrew or
+  Arabic included; several scripts that run one way are served.
+- 2026-12-24 — **The draft kernel goes back for fixes** (PR 10205). Its
+  reviewer's random drafts, checked by a winding number, found wrong
+  bodies returned as good: a wall that passes a post's corner makes a face
+  whose own loop crosses itself, and a solid may move whole into another.
+  Both show that a finished body is not checked for crossing itself, so
+  the verb's own reading has to be complete. The fuzz joins the suite.
+  `shell` uses the same reading of plane pairs, and the lane tries it for
+  the same blind spot. The angle's meaning goes on the design page as what
+  the verb does.
+- 2026-12-24 — **The screw prototype, first timings** (its lane's interim
+  report; one start angle, `f64`, M6 × 1). Twenty turns tapped through a
+  plate: the cut 1.19 s, and one turn 0.20 s, where today's kernel took
+  50 s for one turn and over an hour for ten. A rod open at both ends
+  builds in 0.68 s; plain bars joined on its two ends take 2.5 s and
+  1.9 s. Volumes are within 1e-5 mm³. **What a real build has to have:**
+  the split wall keeps its screw only because each place that re-derives
+  one was told of it, and a missed place is slow and still right, so
+  something has to notice a fall back to searching. Still to come: start
+  angles, 40 turns, many holes, a die. PR 10203's question waits for them.
+- 2026-12-24 — **The scale measurement, part 1** (its lane's interim
+  report; to 300 copies, release build, a lofted spring standing in for a
+  bolt, and so with today's spline walls). Each stage that dominates grows
+  in step with the number of copies, and what costs is work repeated for
+  identical copies of one part:
+
+  | stage | for each copy |
+  |---|---|
+  | whether each part is one piece (`editor-core`'s `checks/pieces.rs`), which the viewer asks after each evaluation | 8.0 s |
+  | the assemble node, nearly all of it the census; repeated whole when one copy moves | 0.24 s |
+  | the picture at 300: tolerance fit, mesh and index | about 0.09 s |
+
+  A plain bolt at 300 takes 0.1 s to evaluate and 7 ms for the first
+  check. To hold a million triangles the viewer coarsens its tolerance to
+  10.4 mm at 300 springs, more than the wire. The lane infers that the 8 s
+  is the volume integral over spline walls, which a screw has in closed
+  form. **What this says:** besides knowing a screw, the checks want to be
+  asked once for each part and carried to its copies. Rows are filed from
+  the final report.
+- 2026-12-24 — **The lean selector goes back for fixes** (PR 10206). Its
+  review found no wrong answer over 36 everyday bodies, and two faults: the
+  "bound from below" can exceed what it bounds, enough to be wrong on a
+  face a few µm tall, and a cone that holds its apex answers or refuses by
+  the scalar. **Taken by me:** the selector takes a *set* of leans, so
+  that "any undercut" (`Against` or `Both`) is one question and does not
+  refuse over what cannot change it; `Both` stays an answer of its own; a
+  pull for a body with no flat face, and a selection by draft angle, are
+  filed and not built.
+- 2026-12-24 — **The font reader is built and in review** (PR 10295, two
+  reviewers at once). By its lane's measurements it differs from the font
+  library nowhere in 417 fonts by 32 texts, and on ARM and in Chromium
+  nowhere either; 120,000 damaged fonts gave no panic. **Owed by the fix
+  pass**, from my reading of `CALL.md`: the page has to say that a later
+  reader may answer what an earlier one refused, and that the ranges' order
+  holds for text that runs one way.
+- 2026-12-24 — **The font reader goes back for fixes** (PR 10295; both
+  reviews and my decisions are on `newverbs/font-reader-fix-brief`). The
+  shaping agreed with HarfBuzz for both reviewers, and a host written from
+  the page alone agreed with ours. **Taken by me:** what a font's own rules
+  leave blank is served, since a string means what its font says; a letter
+  whose own glyph encloses nothing is refused; the guess about a quarter
+  of a width goes. The host checks what the page promises. A reader's
+  coordinates are rounded by the library today, up to half a unit, and
+  the lane looks for a way to be exact.
+- 2026-12-24 — **A draft in a document and in Python is built and in
+  review** (PR 10322, stacked on 10205, one full review). It merges after
+  the kernel's fix pass, which it follows. V1 of the verbs README gains one
+  sentence that decides nothing: a draft's birth record is the lineage,
+  since it makes nothing.
+- 2026-12-24 — **Correction to the scale measurement, part 1**, from its
+  lane: counting bytes slowed the spline stages. The part's evaluation and
+  the volume integral, which is the kind of work that the one-piece check
+  does, read 1.45 times too high, so about 5.5 s a copy and not 8.0 s. The
+  first evaluation of the assemble node read 1.15 times too high, about
+  0.21 s a copy, and evaluating again after one copy moved 1.63 times. The
+  viewer's stages and STEP moved by a tenth at most. The final report has
+  the times taken again. **New:** peak memory while an assembly is
+  evaluated and gathered grows as about n^1.9, for a plain bolt too:
+  0.7 GB at 1,000 and 5.9 GB at 3,000.
+- 2026-12-24 — **The screw prototype has reported** (`newverbs/screw-prototype`
+  at 56d907ee9, `prototypes/screw/results/`; it never merges). **One
+  thread is fast enough**: at 20 turns a tapped hole takes 0.89 s to cut
+  and 0.36 s to finish, a die 1.18 s and 0.74 s, a rod built whole 0.45 s,
+  and from 1 to 40 turns the tap's cut goes from 0.23 to 1.21 s. It built
+  at 24 of 24 start angles for each case. **Many holes in one part are
+  not**: 50 tapped holes take 250 s one at a time and 95 s as one gathered
+  tool, where 50 plain ones take 8.0 s and 4.2 s. The time is the finish
+  and the gate reading the whole plate again.
+  **What I checked in the tracker:** a fitted wall in a boolean needs no
+  ruling, since `crates/geom-brep/README.md` C5 already has an operand read
+  as its fit (`boolean-arm-exists-cites-a-retired-approx-composition-rule`).
+  Reading untouched faces again is
+  `a-unions-fold-gates-the-whole-accumulation-at-every-step` (P2) and
+  EMBEDGATE's carry. That program's gate will ask every finished body
+  whether it crosses itself, so a screw needs its answer to that (its flat
+  section's) before threads ship, or the gate undoes the gain. The cone
+  fuzz red that the lane met is already filed on GREEN.
+  **For the build:** a guard that fails when a screw takes the general
+  route comes first, since a missed place is slow and right. Not shown:
+  the certificate, other scalars, a chamfered or countersunk thread.
+- 2026-12-24 — **From OVOID:** `ovoid/ellipse-segment` adds an ellipse arm to the profile's `Segment` and `SegmentKind`, so it touches the files of PR 10225 (`validate.rs`, the sweeps, `emit_sweep.rs`). It leaves the nesting rule alone and merges 10225 in when that lands. If ours lands first, a loop that holds an ellipse refuses typed where containment is read. (OVOID orchestrator)
+- 2026-12-24 — **The scale measurement has reported**, and its numbers
+  replace both of its earlier entries here (`probes/thread-scale` on
+  `newverbs/thread-scale-probe`). With today's spline walls a copy costs 8
+  to 9 s in the connectedness check, so the correction above was wrong on
+  that one, and 0.25 s in the census; both follow the number of copies. A
+  part's own verdicts are never carried to its copies. Filed: that row and
+  the memory's square growth on PERF at P1, the drawing of copies on UX at
+  P2, and COINCIDE's connectedness row raised to P1. Many holes in one
+  plate is `a-chain-of-cuts-re-checks-the-whole-body-at-every-cut`, P0
+  already. **For the threads' own units:** two coaxial springs give 25
+  findings that the kernel cannot decide, at 0.5 mm and at 0.05 mm, so a
+  bolt in its nut needs an answer of its own; the self-crossing question
+  takes 39 to 46 s on six turns today; and the mesh of a helix is 25,000
+  triangles a turn, because no direction of its lattice runs along the
+  flank. PR 10203 asks question 2 now, and I recommend yes.
+- 2026-12-24 — **Question 2 is with Ev** on PR 10203, with the timings.
+- 2026-12-24 — **The review rules changed on main** (Ev, `1a8bbd36424`).
+  Units whose reviews are out (10205, 10206, 10295, 10322) finish them as
+  drawn and record no row, so 10295's pair needs no blind coding. From now
+  a single review runs on Opus with no draw, and a dual unit draws its
+  second reviewer by `docs/OPUS-FIRST-PROTOCOL.md`: regions (10225, H) is
+  the first.
+- 2026-12-24 — **Ev answered question 2** (PR 10203): go ahead, without
+  committing to always modelling threads, since the numbers for many are
+  bad. The page now says that a thread is built as geometry and that a form
+  without it is open, with its own row and the comparison with plain
+  cylinders that Ev asked about. Nine units are cut;
+  `a-section-sweeps-along-a-screw` goes first, dual, letter H, because all
+  the others stand on what its wall stores.
+- 2026-12-24 — PR 10203 merged. `a-section-sweeps-along-a-screw` is
+  dispatched to a cloud session of its own (`newverbs/screw-sweep`). It
+  reports early, once its wall's description and certificate are settled,
+  so that the boolean and document units can stack on it. The square-wire
+  spring's row came over from CARVEREST.
+- 2026-12-24 — **The font reader's fix pass is in** (PR 10295 at
+  `1941048cc2`), and one of its two reviewers re-reads it. The rule for lost
+  letters held on 42 programming fonts and 434 fonts in all; two real fonts
+  refuse, and rightly. I took the lane's reading that a letter which the
+  font's own rules delete is served, since the host cannot tell a deletion
+  from a joined glyph.
+- 2026-12-24 — **The screw wall's form is settled** (PR 10374, draft; its
+  lane's interim report). An `Approx` described by its screw and the curve
+  that it moves, in a chart whose rows are the flat section turned, so a cut
+  square to the axis is one row. The certificate adds three bounds: the
+  section's fit, one span of the turn, and every stored pole against the one
+  that those two give. The boolean unit is dispatched once the door builds a
+  rod.
+- 2026-12-24 — **The font reader's re-read: one more small round** (PR
+  10295). A real font (EBGaramond08-Italic) still loses a letter: "Ё" is
+  split into its parts by Unicode's rules, and the blank part is served. The
+  condition judged each letter's range. **It now judges each glyph of the
+  answer**: a blank glyph refuses if the font's character map gives it to a
+  typed character or to a part of one, and any other blank is a rule of the
+  font's and is served. What that cannot see, a blank shaped form in a
+  damaged font, goes on the page. The rest of the fix pass held.
+- 2026-12-24 — **The rule for lost letters, corrected by its lane** (PR
+  10295). The shaper also joins characters by Unicode's rules, so my rule
+  served "Έ" typed as two characters as a blank. Now a blank glyph refuses
+  if the font's character map gives it to any character that ought to show.
+  Both rules ran over 434 fonts and 2,692 strings and differ on 259, all of
+  them letters typed as their parts, and right in the five looked at.
+- 2026-12-24 — **The font reader is ready to merge** (PR 10295 at
+  `fd9cca2917`), once its gate is green. I read the new rule: a blank glyph
+  refuses if the font's character map gives it to a character that should
+  show. Of 434 fonts one answers differently for it, EBGaramond08-Italic,
+  which now refuses 14 characters that it drew wrongly.
+- 2026-12-24 — **The draft's document node is reviewed** (PR 10322):
+  NOT-MERGEABLE-AS-IS, one MAJOR, four MINOR; its fix pass is dispatched.
+  A drafted wall of a family's member was proved to be the source's own,
+  because the coincidence walk took a name that it did not find for a proof.
+  **The class:** a failed comparison of names is no evidence that a face was
+  left alone. The fix gives the carrying edge the body that it reads, so
+  that no caller has to unwrap a selection.
+- 2026-12-24 — **The draft kernel's fix pass is in** (PR 10205 at
+  `54fd216b35`) and its reviewer has it again. Each changed face is now read
+  against itself before it is read against others, and shells are asked both
+  ways. `shell` was tried for the same blind spot and **has it**: a leaning
+  wall beside a turned post shells into a cavity that crosses itself, with
+  `Ok`. Filed on SHELL at P0.
+- 2026-12-24 — **The class, for any door that checks moved faces in
+  pairs:** the pair reading is right only for faces whose own boundary does
+  not cross itself, so that has to be asked first.
+- 2026-12-24 — **The font reader is on main** (PR 10295, `bc260e512a`).
+  Its gate was red for two breaks that main has already and for four of its
+  own tests over the fast set's limit, which are in the slow set now. No row
+  in an experiment (the reviewer comparison is over). Next on text:
+  `a-sketch-holds-text-in-a-font-that-the-document-carries`, which waits for
+  regions (PR 10225) alone.
+- 2026-12-24 — **The draft's document node has its fix pass** (PR 10322 at
+  `4c2d5b8707`), and its reviewer reads it again. The walk now takes a face
+  for the source's own only where every selected wall is spelled in the
+  drafted body and is another face. The same change makes the walk ask about
+  a pick at every step, for every verb, and the re-read weighs that most.
+  The delete gesture was found to refuse a chamfer under a draft whose pull
+  is a plane's normal, as the guide writes it: a row on DOCTAIL, P1.
+- 2026-12-24 — **The draft kernel is approved with small fixes** (PR 10205
+  at `54fd216b35`). 50,853 served drafts of flat parts and about 3,270 of
+  curved ones held no wrong body, against an oracle and the kernel's own
+  census. One sound pose refuses for a reason that is not true (the wall
+  turns past its neighbour's plane and the edge goes from convex to
+  concave): the words are fixed in the PR, and serving it is a row. The
+  `shell` fault is reproduced and stays P0.
+- 2026-12-24 — **The draft's document node is approved with one fix** (PR
+  10322 at `4c2d5b8707`). The walk now reads 17,991 corpus cells as it did
+  before. The fix is for a false proof that main has already: a pick
+  through nested copies records one placement and not each one between, so
+  two walls that line up only at a variable's value are proven to be one.
+  It is fixed in this PR if it is small, since the PR carries it to a draft
+  and a split; if it is not, it is a P0 row on COINCIDE.
+- 2026-12-24 — **The lean selector's fix pass is in** (PR 10206 at
+  `f30902e58f`), and its reviewer reads it again. The run is one length
+  now, how far one steepest line moves sideways while it leans that way,
+  and both bounds are of it. The atom takes a *set* of leans, since a mould
+  seldom asks for one. The rules on SELECT-DESIGN go no further than DR3,
+  which gives that page's text to the unit that builds the selector, so
+  they are not a question for Ev.
+- 2026-12-24 — **The false proof through nested copies is fixed** in PR
+  10322 (`4834821e21`). A pick records every placement from the copy down,
+  so it is one construction with the same piece read in the whole copy, and
+  not with its twin. No corpus row changed (316 lines, 23 documents). Asked
+  for before it merges: the walk refuses a node on the pick's path that is
+  no assembly and no copy, in place of taking it for one.
+- 2026-12-24 — **The draft kernel is at its last gate** (PR 10205 at
+  `ba7776cfb9`). The last pass changed words and tests: `SweptPast` no
+  longer says that an edge has no length where it only turned the other
+  way.
+- 2026-12-24 — **The lean selector's hosted gate is red for cost and one
+  stale name alone** (PR 10206 at `f30902e58f`): every test that ran
+  passed. The renamed blend tests in the slow set are put right on main
+  since (`042107436a`, `f89a6e4580`). `movefac_on_a_few_torn_bodies` and
+  `selection_is_pinned_over_a_fixed_stream_set` were held to the bar for a
+  test that the diff edits, and the PR's diff names neither. It merges when
+  its re-review is in.
+- 2026-12-24 — **The lean selector is approved with small fixes** (PR 10206
+  at `f30902e58f`): no wrong answer, and neither bound on the wrong side of
+  the run. Its last pass adds the row for a mutant that is unsound and that
+  every row survived, and says (or serves) the thin planar faces that refuse
+  with a run far past the band.
+- 2026-12-24 — **A gate that a draft ran is no gate.** A draft's hosted run
+  skips the tests and still says `gate ok`, so a wait has to ask that
+  `test (kernel)` ran on the head. PR 10205 was nearly merged on one, with
+  tests that did not compile on the main of that hour.
+- 2026-12-24 — **The draft's document node is ready for its gate** (PR 10322
+  at `de322b0e0f`), and merges after the kernel half. The walk of a pick
+  answers unproven at any node on its path that is no copy and no assembly
+  that holds the step. A pick read through a named source is not followed:
+  a row on COINCIDE, P2.
+- 2026-12-24 — **Draft is in the kernel** (PR 10205, `153c2cb7a4`):
+  `topo::draft_faces`, plane walls among plane neighbours. No row in an
+  experiment (dispatched under the protocol that closed). PR 10322 is on
+  main as its base now and is taking main in for its gate. Next after it:
+  `the-viewer-has-a-draft-tool`.
+- 2026-12-24 — **The lean selector is at its last gate** (PR 10206 at
+  `27a0fdda80`). A plane's steepest line is followed to the first edge that
+  it meets, so long thin faces answer. I read that code in place of a third
+  review: every doubt in it shortens the line, and a shorter line can only
+  refuse.
+- 2026-12-24 — **The screw sweep is with its two reviewers** (PR 10374,
+  frozen at `58cbc227c8`, letter H; the draw is on
+  `analysis/opus-first/newverbs-1224`, the brief on `newverbs/screw-brief`).
+  The square cut and the document node are dispatched on top of it at once,
+  in cloud sessions, rather than after its merge: a review could change its
+  interface, and that is cheaper than a day's wait.
+- 2026-12-24 — **From LOFTMATCH:** CARVEREST merged into LOFTMATCH, and its square-wire spring row is now parked on your `a-document-and-python-sweep-along-a-screw`, since PR 10203's helix states how the section stands to the axis. The turning square of PR 9154 is on that row too. (LOFTMATCH orchestrator)
+- 2026-12-24 — **A document and Python can draft a part's walls** (PR 10322,
+  `f2320302f3`). Its five red tests were each main's own. The viewer's tool
+  is dispatched (`newverbs/draft-tool`), and the lean selector (PR 10206)
+  merges next, once it is checked on a main that has the draft.
+- 2026-12-24 — The square-wire spring's row stays LOFTMATCH's, with the
+  settlement that it already records: what is left on it after our document
+  form is its comparison cell. I had moved it here at the same time, and
+  that move is dropped.

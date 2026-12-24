@@ -1,7 +1,7 @@
 ---
 id: four-sweep-slow-rows-are-red-at-f80a820d87-with-no-row
 kind: issue
-title: Main red (slow set): four sweep rows fail at f80a820d87 in a cloud container and no open row holds them
+title: Two sweep slow rows are red at f80a820d87: the sliver family, and the pinched face's tessellation
 status: open
 opened: 2026-12-23
 priority: P2
@@ -42,3 +42,18 @@ whether each is red there.
 cargo nextest run --profile ci -p sweep --ignore-default-filter \
   -E 'test(a_rim_near_a_node_answers_alike_in_either_operand_order) | test(p10_the_sliver_family) | test(a_face_through_two_vertices_on_one_point_tessellates) | test(a_plane_through_the_pole_cuts_each_hemisphere_at_its_cap)'
 ```
+
+2026-12-24 (tracker clean-up): two rows are left, `p10_the_sliver_family` and `a_face_through_two_vertices_on_one_point_tessellates`. The rim near a node is ONEROUND's `main-red-a-rim-near-a-node-answers-differently-by-operand-order-since-pr-9446`, and the hemisphere is `main-red-the-hemisphere-cut-through-its-pole-refuses-on-the-turn-where-the-row-pins-the-cusp`.
+
+## 2026-12-24: the sliver family is re-aimed
+
+On main `e9cd8c59b6`, at ε 1e-6, 1e-9, 1e-12 and 1.37e-12, every cell of
+`p10_the_sliver_family` that extrudes builds at the right volume and tier 3
+clean, `A ∖ B` at tier 3′, but for `h = 1e-5` at ε 1e-6, which is `Kε` and
+refuses `Escalated` in all six. The admission floor's branch reads the same
+at 1.37e-12, in all 42 cells. So the sagitta window (`h = 1e-4` at 1e-9,
+`3e-6` at 1e-12) and the list of `h` with unrecorded seams were stale, and
+both pins are out of the row. The rows they cited have the readings:
+`work/germ/a-glued-tangencys-bisector-reads-its-curving-at-its-sectors-short-arm.md`
+and `work/heldrecords/a-sliver-disc-less-a-tangent-bore-leaves-its-two-seam-lines-unrecorded.md`.
+One test is left here, `a_face_through_two_vertices_on_one_point_tessellates`.

@@ -5,6 +5,7 @@ title: replace_faces_offset drops the rows at every vertex in its move set, incl
 status: open
 opened: 2026-10-06
 priority: P3
+cost: E
 refs: [7497]
 ---
 

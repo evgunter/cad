@@ -301,7 +301,7 @@ pub(super) fn plane_cone<T: Decide>(
 /// The tangency `SectionPoseRead::PlaneConeApexSection` decided `Zero`.
 fn tangency(margin: MarginDiag) -> ZeroVerdict {
     ZeroVerdict {
-        decision: SectionDecision::Tangency(SectionPoseRead::PlaneConeApexSection.key()),
+        decision: SectionDecision::Tangency(SectionPoseRead::PlaneConeApexSection.erased()),
         margin,
     }
 }
@@ -391,19 +391,21 @@ fn apex_node<T: Decide>(
                 },
             )
         };
-        // The generator's line runs from the apex at parameter zero.
-        if positive(hi, band) {
+        // The rays part at the apex's own parameter: the generator's line
+        // is held at the region.
+        let at = l.param(apex);
+        if positive(hi - at, band) {
             rays.push(ray(
-                (T::zero(), hi),
+                (at, hi),
                 NodeEnds {
                     start: Some(end(true)),
                     end: None,
                 },
             ));
         }
-        if positive(T::zero() - lo, band) {
+        if positive(at - lo, band) {
             rays.push(ray(
-                (lo, T::zero()),
+                (lo, at),
                 NodeEnds {
                     start: None,
                     end: Some(end(false)),

@@ -1,0 +1,33 @@
+---
+id: rational-lens-walls-crossings-are-unread-at-interval
+kind: issue
+title: A rational lens wall's crossings are unread at Interval, so the lens body held at Interval stands with its edges unmarked
+status: open
+opened: 2026-12-20
+priority: P1
+cost: M
+---
+
+
+**What happens.**
+`lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars`
+(`crates/sweep/tests/self_intersection_proves_injectivity.rs`)
+holds the `f64` lens body's carriers at `Interval` and asks tier 3 first;
+with an unread edge refused at rest, the body's six edges refuse
+(`SliverDihedral { check: Span }`, `contact_crossing`, margin `Invalid`):
+the rational lens walls against their caps (circle carriers), and the
+walls against each other at the lens corners (spline carriers).
+
+**Probe.** Hosted probe run 50681253063 (branch
+`embedsmooth/unread-refusal-dbg2`): the pieces away from the edge's end
+are decided (least sine 0.92–0.997 at depth 9), but the end piece at
+depth 8 reads its sine's lower bound over the norms as low as −17553 and a norm bound
+reaching `inf`, so neither its crossing nor its order-down read
+(`end_read`, which concedes the lower orders only at a touch decided at
+the reach, the product with an unbounded norm bound `NaN`) decides. At
+`f64` the same body reads every edge. What widens the end piece at
+`Interval` was not found: the arc rim's sub-arc map
+(`ParamMap::SubArc`, `crates/geom-brep/src/contact.rs`) and the
+rational row's weight at the rim's end are the first places to look.
+
+**Done when** the lens body at `Interval` reads its edges as at `f64`.

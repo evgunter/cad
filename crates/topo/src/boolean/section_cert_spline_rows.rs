@@ -231,7 +231,7 @@ fn a_loop_beside_an_open_branch_is_not_cleared_by_an_event() {
 /// A tube about the `z` axis, `z ∈ [0, 1]`: its `u` row a quadratic
 /// closed on itself at the corner `(1, −1)` where `closed`, or stopping
 /// short of it, linear in `v` along the axis.
-fn tube(closed: bool) -> Surface<f64> {
+pub(in crate::boolean) fn tube(closed: bool) -> Surface<f64> {
     let ku =
         KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 1.0, 1.0], 2).unwrap();
     let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
@@ -361,7 +361,7 @@ fn a_graze_is_refused_by_name() {
     let trough = net(&|i, j| g[i] - 0.25 * f64::from(u8::try_from(j).unwrap()));
     let s = read(&level(0.0), &trough);
     assert!(
-        matches!(s, Section::Tangent(read) if read == geom_brep::BoundaryRead::Crossing.key()),
+        matches!(s, Section::Tangent(read) if read == geom_brep::BoundaryRead::Crossing.erased()),
         "the graze is a tangency: {s:?}"
     );
 }
@@ -378,7 +378,7 @@ fn a_wall_within_the_band_everywhere_is_refused_named() {
     let tilted = net(&|i, _| t * (f64::from(u8::try_from(i).unwrap()) - 1.0));
     let s = read(&level(0.0), &tilted);
     assert!(
-        matches!(s, Section::Tangent(read) if read == SectionCertRead::PairCoincident.key()),
+        matches!(s, Section::Tangent(read) if read == SectionCertRead::PairCoincident.erased()),
         "the wall on the plane: {s:?}"
     );
 }
@@ -603,7 +603,7 @@ fn a_spline_wall_touching_a_sphere_is_read_as_a_touch() {
         panic!("a touch: {s:?}");
     };
     assert!(
-        t.name == geom_brep::NurbsSectionRead::CriticalValue.key()
+        t.name == geom_brep::NurbsSectionRead::CriticalValue.erased()
             && (t.at - p(0.5, 0.5, 0.0)).norm() <= 1e-6,
         "the touch at the dome's top: {t:?}"
     );

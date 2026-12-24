@@ -17,6 +17,13 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::{DriveMemo, with_session_memo};
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, SymCounts, SymRules, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        SymDriveMemo,
+    }
+}
+
 fn budget() -> SymBudget {
     SymBudget {
         max_terms: 4096,
@@ -33,7 +40,7 @@ fn lit(v: f64) -> Sym<f64> {
 }
 
 fn zero(m: Sym<f64>) -> bool {
-    decide("sym_drive_memo", Margin::of(m), band()) == Ok(Sign::Zero)
+    decide(Asked::SymDriveMemo, Margin::of(m), band()) == Ok(Sign::Zero)
 }
 
 fn memo() -> Arc<DriveMemo> {

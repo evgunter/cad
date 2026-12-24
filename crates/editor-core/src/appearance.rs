@@ -335,10 +335,9 @@ pub(crate) struct Reads {
     pub(crate) ports: BTreeMap<crate::VarId, (RecipeNodeId, u8)>,
     /// Each read and the output reads of the operations that read it.
     pub(crate) feeds: BTreeMap<crate::VarId, Vec<crate::VarId>>,
-    /// The body reads that reach an instance, whose tables may carry
-    /// its part's names, spelled in the part's ids
-    /// ([`crate::Doc::reaches_instance`]).
-    pub(crate) parted: std::collections::BTreeSet<crate::VarId>,
+    /// The keys whose name is a part's where it is read, spelled in the
+    /// part's ids ([`crate::doc::ReadIn`]).
+    pub(crate) parted: std::collections::BTreeSet<AppearanceKey>,
 }
 
 impl Reads {
@@ -417,13 +416,13 @@ pub(crate) fn resolve(
         };
         // A part's name is no node of this document: its node is the
         // part's, and the body read is the one rung it has.
-        let target = match states.get(&name.node) {
-            Some(target) => target,
-            None if reads.parted.contains(&body) => at,
-            None => {
-                resolution.losses.push(loss(AppearanceLossCause::NodeGone));
-                continue;
-            }
+        let target = if reads.parted.contains(key) {
+            at
+        } else if let Some(target) = states.get(&name.node) {
+            target
+        } else {
+            resolution.losses.push(loss(AppearanceLossCause::NodeGone));
+            continue;
         };
         if let Err(standing) = target.as_ref().and(at.as_ref()) {
             resolution

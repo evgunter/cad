@@ -165,13 +165,13 @@ impl Support {
             && sizes.into_iter().zip(of).all(|(a, b)| one_enclosure(a, b))
     }
 
-    /// `s` with the ball on `side`, read beside `near`, a point of it,
+    /// `s` with the ball on `side`, read at `beside`, a point by it,
     /// which says the nappe of a cone. `None` for a kind that has no
     /// distance in closed form here (a spindle sheet, a spline, a fit).
     pub(super) fn of<T: CertifiedBounds>(
         s: &Surface<T>,
         side: SurfaceSide,
-        near: V3,
+        beside: V3,
     ) -> Option<Self> {
         let shape = match *s {
             Surface::Plane { frame, .. } => Shape::Plane {
@@ -197,7 +197,7 @@ impl Support {
                 // The nappe is a choice, and every reading of the cone is
                 // of the one chosen: a point beside the apex picks one
                 // whose distance the edge is then not at, and refuses.
-                let opens = geom_core::interval::middle_of((near - apex).dot(axis)) >= 0.0;
+                let opens = geom_core::interval::middle_of((beside - apex).dot(axis)) >= 0.0;
                 Shape::Cone {
                     apex,
                     axis: if opens { axis } else { -axis },
@@ -346,9 +346,11 @@ impl Support {
     pub(super) fn bore(&self) -> Option<Interval> {
         let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
         match self.shape {
-            Shape::Sphere { radius, .. } | Shape::Cylinder { radius, .. } if inside => Some(radius),
-            Shape::Torus { minor, .. } if inside => Some(minor),
-            _ => None,
+            Shape::Sphere { radius, .. } | Shape::Cylinder { radius, .. } => {
+                inside.then_some(radius)
+            }
+            Shape::Torus { minor, .. } => inside.then_some(minor),
+            Shape::Plane { .. } | Shape::Cone { .. } => None,
         }
     }
 
@@ -367,7 +369,10 @@ impl Support {
                     .ends()
                     .is_some_and(|l| l.lo() > 0.0)
             }
-            _ => true,
+            Shape::Plane { .. }
+            | Shape::Sphere { .. }
+            | Shape::Cylinder { .. }
+            | Shape::Torus { .. } => true,
         }
     }
 
@@ -377,9 +382,9 @@ impl Support {
     pub(super) fn axis(&self) -> Option<(V3, V3)> {
         let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
         match self.shape {
-            Shape::Cone { apex, axis, .. } if inside => Some((apex, axis)),
-            Shape::Torus { center, axis, .. } if !inside => Some((center, axis)),
-            _ => None,
+            Shape::Cone { apex, axis, .. } => inside.then_some((apex, axis)),
+            Shape::Torus { center, axis, .. } => (!inside).then_some((center, axis)),
+            Shape::Plane { .. } | Shape::Sphere { .. } | Shape::Cylinder { .. } => None,
         }
     }
 }

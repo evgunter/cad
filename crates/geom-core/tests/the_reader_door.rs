@@ -11,6 +11,22 @@ use geom_core::k_stats::{
 };
 use geom_core::{Band, Interval, Margin, Sign, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        DoorRowA,
+        DoorRowAt,
+        DoorRowB,
+        DoorRowC,
+        DoorRowChoice,
+        DoorRowLast,
+        DoorRowLogged,
+        DoorRowQuestion,
+        DoorRowStep,
+        DoorRowUnlogged,
+    }
+}
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -20,11 +36,11 @@ fn in_band(b: Band) -> f64 {
     f64::midpoint(b.zero(), b.escalate())
 }
 
-fn names(r: &Recorded) -> Vec<&'static str> {
+fn names(r: &Recorded) -> Vec<geom_core::Predicate> {
     r.verdicts.iter().map(|v| v.predicate).collect()
 }
 
-fn escalated(r: &Recorded) -> Vec<&'static str> {
+fn escalated(r: &Recorded) -> Vec<geom_core::Predicate> {
     r.escalations.iter().map(|e| e.predicate()).collect()
 }
 
@@ -33,11 +49,11 @@ type Read = Result<Result<Sign, Ended<()>>, ()>;
 
 /// One attempt: decide `steps` definite readings, then `last` (answer
 /// with its sign where it decides, end on it where it does not).
-fn attempt(b: Band, steps: &[&'static str], last: f64) -> Read {
+fn attempt(b: Band, steps: &[Asked], last: f64) -> Read {
     for &step in steps {
         decide(step, Margin::of(1.0f64), b).unwrap();
     }
-    claims(decide("door_row_last", Margin::of(last), b).map_err(AttemptEnd::from))
+    claims(decide(Asked::DoorRowLast, Margin::of(last), b).map_err(AttemptEnd::from))
 }
 
 /// An attempt that claims `read` and decides nothing.
@@ -55,13 +71,17 @@ fn claims(read: Result<Sign, AttemptEnd>) -> Read {
 fn an_attempt_leaves_no_step_and_no_escalation_on_the_record() {
     let b = band();
     let scope = Bracket::open();
-    let read = read_in_turn("door_row_question", [0, 1], |i| match i {
-        0 => attempt(b, &["door_row_a", "door_row_b"], in_band(b)),
-        _ => attempt(b, &["door_row_c"], -1.0),
+    let read = read_in_turn(Asked::DoorRowQuestion, [0, 1], |i| match i {
+        0 => attempt(b, &[Asked::DoorRowA, Asked::DoorRowB], in_band(b)),
+        _ => attempt(b, &[Asked::DoorRowC], -1.0),
     });
     let log = scope.finish();
     assert_eq!(read, Ok(Ok(Sign::Negative)), "the second attempt answers");
-    assert_eq!(names(&log), ["door_row_question"], "the answer, once");
+    assert_eq!(
+        names(&log),
+        [Asked::DoorRowQuestion.erased()],
+        "the answer, once"
+    );
     assert_eq!(log.verdicts[0].sign, Sign::Negative, "the answer as read");
     assert!(
         log.escalations.is_empty(),
@@ -78,7 +98,7 @@ fn the_door_returns_the_sign_it_records() {
     let b = band();
     for margin in [-1.0f64, 0.0, 1.0] {
         let scope = Bracket::open();
-        let read = read_in_turn("door_row_question", [()], |()| attempt(b, &[], margin));
+        let read = read_in_turn(Asked::DoorRowQuestion, [()], |()| attempt(b, &[], margin));
         let log = scope.finish();
         let Ok(Ok(sign)) = read else {
             panic!("a decided attempt answers at {margin}: {read:?}")
@@ -99,8 +119,8 @@ fn an_unanswered_question_records_one_escalation_named_for_it() {
     let b = band();
     let (near, far) = (b.zero() * 2.0, in_band(b));
     let scope = Bracket::open();
-    let read = read_in_turn("door_row_question", [near, far], |m| {
-        attempt(b, &["door_row_a"], m)
+    let read = read_in_turn(Asked::DoorRowQuestion, [near, far], |m| {
+        attempt(b, &[Asked::DoorRowA], m)
     });
     let log = scope.finish();
     let Ok(Err(Unanswered::Escalated {
@@ -113,7 +133,7 @@ fn an_unanswered_question_records_one_escalation_named_for_it() {
     assert_eq!(attempts.len(), 2, "every attempt was read");
     assert_eq!(
         escalated(&log),
-        ["door_row_question"],
+        [Asked::DoorRowQuestion.erased()],
         "one, the question's"
     );
     assert!(log.verdicts.is_empty(), "no attempt's verdict: {log:?}");
@@ -121,7 +141,9 @@ fn an_unanswered_question_records_one_escalation_named_for_it() {
         log.escalations[0].source, escalation,
         "returned as recorded"
     );
-    let first = decide("door_row_last", Margin::of(near), b).unwrap_err();
+    let first = decide(Asked::DoorRowLast, Margin::of(near), b)
+        .unwrap_err()
+        .erased();
     assert_eq!(escalation.margin, first.margin, "the first ending's margin");
 }
 
@@ -136,8 +158,8 @@ fn the_questions_escalation_is_terminal_only_where_every_ending_is() {
     let wholly = Interval::from_bounds(inside * 0.9, inside * 1.1);
     let straddling = Interval::from_bounds(-1.0, 1.0);
     let read = |second: Interval| {
-        read_in_turn("door_row_question", [wholly, second], |m| {
-            claims(decide("door_row_last", Margin::of(m), b).map_err(AttemptEnd::from))
+        read_in_turn(Asked::DoorRowQuestion, [wholly, second], |m| {
+            claims(decide(Asked::DoorRowLast, Margin::of(m), b).map_err(AttemptEnd::from))
         })
     };
     let Ok(Err(Unanswered::Escalated { escalation, .. })) = read(wholly) else {
@@ -167,15 +189,18 @@ fn the_questions_escalation_is_terminal_only_where_every_ending_is() {
 #[test]
 fn an_answer_past_an_undecided_reading_keeps_that_reading_on_the_record() {
     let b = band();
-    for (logged, caught_as) in [(false, "door_row_unlogged"), (true, "door_row_logged")] {
+    for (logged, caught_as) in [
+        (false, Asked::DoorRowUnlogged.erased()),
+        (true, Asked::DoorRowLogged.erased()),
+    ] {
         let scope = Bracket::open();
-        let read = read_in_turn("door_row_question", [0, 1], |i| {
+        let read = read_in_turn(Asked::DoorRowQuestion, [0, 1], |i| {
             if i == 0 {
-                decide("door_row_step", Margin::of(1.0f64), b).unwrap();
+                decide(Asked::DoorRowStep, Margin::of(1.0f64), b).unwrap();
                 let caught = if logged {
-                    decide("door_row_logged", Margin::of(in_band(b)), b).is_err()
+                    decide(Asked::DoorRowLogged, Margin::of(in_band(b)), b).is_err()
                 } else {
-                    check_unlogged("door_row_unlogged", in_band(b), b, "F23").is_err()
+                    check_unlogged(Asked::DoorRowUnlogged, in_band(b), b, "F23").is_err()
                 };
                 claims(Ok(if caught { Sign::Positive } else { Sign::Zero }))
             } else {
@@ -188,7 +213,11 @@ fn an_answer_past_an_undecided_reading_keeps_that_reading_on_the_record() {
             Ok(Ok(Sign::Positive)),
             "the first attempt answers (logged {logged})"
         );
-        assert_eq!(names(&log), ["door_row_question"], "no step of it: {log:?}");
+        assert_eq!(
+            names(&log),
+            [Asked::DoorRowQuestion.erased()],
+            "no step of it: {log:?}"
+        );
         assert_eq!(
             escalated(&log),
             [caught_as],
@@ -203,8 +232,8 @@ fn an_answer_past_an_undecided_reading_keeps_that_reading_on_the_record() {
 fn an_unlogged_undecided_reading_is_the_attempts_ending() {
     let b = band();
     let scope = Bracket::open();
-    let read = read_in_turn("door_row_question", [()], |()| {
-        let _ = check_unlogged("door_row_unlogged", in_band(b), b, "F23");
+    let read = read_in_turn(Asked::DoorRowQuestion, [()], |()| {
+        let _ = check_unlogged(Asked::DoorRowUnlogged, in_band(b), b, "F23");
         claims(Err(AttemptEnd::Unread))
     });
     let log = scope.finish();
@@ -212,7 +241,7 @@ fn an_unlogged_undecided_reading_is_the_attempts_ending() {
         matches!(read, Ok(Err(Unanswered::Escalated { .. }))),
         "the unlogged reading is the question's escalation: {read:?}"
     );
-    assert_eq!(escalated(&log), ["door_row_question"]);
+    assert_eq!(escalated(&log), [Asked::DoorRowQuestion.erased()]);
 }
 
 /// **Outside an attempt `check_unlogged` leaves nothing**, as its ledger
@@ -221,7 +250,7 @@ fn an_unlogged_undecided_reading_is_the_attempts_ending() {
 fn outside_an_attempt_the_unlogged_door_leaves_nothing() {
     let b = band();
     let scope = Bracket::open();
-    let _ = check_unlogged("door_row_unlogged", in_band(b), b, "F23");
+    let _ = check_unlogged(Asked::DoorRowUnlogged, in_band(b), b, "F23");
     assert_eq!(scope.finish(), Recorded::default());
 }
 
@@ -230,7 +259,7 @@ fn outside_an_attempt_the_unlogged_door_leaves_nothing() {
 #[test]
 fn a_question_no_attempt_reads_records_nothing() {
     let scope = Bracket::open();
-    let read = read_in_turn("door_row_question", [(), ()], |()| {
+    let read = read_in_turn(Asked::DoorRowQuestion, [(), ()], |()| {
         claims(Err(AttemptEnd::Unread))
     });
     assert!(matches!(read, Ok(Err(Unanswered::Unrecorded { .. }))));
@@ -249,14 +278,14 @@ fn a_caught_logged_undecided_reading_stays_on_the_frame() {
     let b = band();
     let scope = Bracket::open();
     let positive = decide(
-        "door_row_logged",
+        Asked::DoorRowLogged,
         Margin::of(Interval::from_bounds(-1.0, 1.0)),
         b,
     )
     .is_ok_and(|s| s == Sign::Positive);
     let log = scope.finish();
     assert!(!positive, "a straddling box is not definitely positive");
-    assert_eq!(escalated(&log), ["door_row_logged"], "{log:?}");
+    assert_eq!(escalated(&log), [Asked::DoorRowLogged.erased()], "{log:?}");
 }
 
 /// **A choice inside an attempt hands nothing on**: a heuristic's pick
@@ -268,9 +297,9 @@ fn a_caught_logged_undecided_reading_stays_on_the_frame() {
 #[test]
 fn a_choice_inside_an_attempt_puts_nothing_beside_its_answer() {
     let scope = Bracket::open();
-    let read = read_in_turn("door_row_question", [()], |()| {
+    let read = read_in_turn(Asked::DoorRowQuestion, [()], |()| {
         let pick = choose(
-            "door_row_choice",
+            Asked::DoorRowChoice,
             Margin::of(Interval::from_bounds(-1.0, 1.0)),
             "F32",
         );
@@ -282,7 +311,7 @@ fn a_choice_inside_an_attempt_puts_nothing_beside_its_answer() {
     });
     let log = scope.finish();
     assert_eq!(read, Ok(Ok(Sign::Positive)), "the tie was read: {read:?}");
-    assert_eq!(names(&log), ["door_row_question"]);
+    assert_eq!(names(&log), [Asked::DoorRowQuestion.erased()]);
     assert!(
         log.escalations.is_empty(),
         "a choice is no reading: {log:?}"
@@ -302,8 +331,11 @@ impl Answer for Spot {
     fn says(self) -> Says {
         let (sign, at) = match self {
             Self::Off => (Sign::Positive, None),
-            Self::Start => (Sign::Zero, Some(("door_row_at", Sign::Negative))),
-            Self::Inside => (Sign::Zero, Some(("door_row_at", Sign::Zero))),
+            Self::Start => (
+                Sign::Zero,
+                Some((Asked::DoorRowAt.erased(), Sign::Negative)),
+            ),
+            Self::Inside => (Sign::Zero, Some((Asked::DoorRowAt.erased(), Sign::Zero))),
         };
         Says {
             sign,
@@ -320,8 +352,8 @@ impl Answer for Spot {
 fn spot(answered: Answered<Spot, f64>) -> (Answered<Spot, f64>, Recorded) {
     let b = band();
     let scope = Bracket::open();
-    let read = read_in_turn_with("door_row_question", [()], |(), _| {
-        decide("door_row_a", Margin::of(1.0f64), b).unwrap();
+    let read = read_in_turn_with(Asked::DoorRowQuestion, [()], |(), _| {
+        decide(Asked::DoorRowA, Margin::of(1.0f64), b).unwrap();
         Ok::<_, ()>(Ok::<_, Ended<()>>(answered))
     });
     let log = scope.finish();
@@ -338,20 +370,20 @@ fn an_answer_that_is_more_than_a_sign_is_recorded_whole() {
     for (answered, says) in [
         (
             Answered::bare(Spot::Off),
-            vec![("door_row_question", Sign::Positive)],
+            vec![(Asked::DoorRowQuestion.erased(), Sign::Positive)],
         ),
         (
             Answered::bare(Spot::Start),
             vec![
-                ("door_row_question", Sign::Zero),
-                ("door_row_at", Sign::Negative),
+                (Asked::DoorRowQuestion.erased(), Sign::Zero),
+                (Asked::DoorRowAt.erased(), Sign::Negative),
             ],
         ),
         (
             Answered::with(Spot::Inside, 0.25),
             vec![
-                ("door_row_question", Sign::Zero),
-                ("door_row_at", Sign::Zero),
+                (Asked::DoorRowQuestion.erased(), Sign::Zero),
+                (Asked::DoorRowAt.erased(), Sign::Zero),
             ],
         ),
     ] {

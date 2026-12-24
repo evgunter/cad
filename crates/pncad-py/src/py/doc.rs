@@ -462,7 +462,7 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
         } else {
             format!(
                 "not a slot: {word:?} — a slot is named by its own word (`distance`, \
-             `radius`, `count`, `origin_x`), the word `EditError.slot` answers in"
+             `radius`, `count`, `axis_slide_x`), the word `EditError.slot` answers in"
             )
         },
     ))
@@ -482,12 +482,14 @@ pub(crate) fn seam(
 pub(crate) struct NodeId(pub(crate) d::RecipeNodeId);
 
 /// **What `DocEdit.set_param` writes**: a node, read through its
-/// output, or anything a slot argument is — a variable, a formula, a
-/// value.
+/// output, a revolve's line, or anything a slot argument is — a
+/// variable, a formula, a value.
 #[derive(FromPyObject)]
 pub(crate) enum SlotValueArg {
     /// A node, read through its one output.
     Node(NodeId),
+    /// The line a revolve turns about (`axis_line`).
+    Line(super::pose::Pose2Def),
     /// A variable, a formula or a value.
     Slot(super::expr::SlotArg),
 }
@@ -847,6 +849,7 @@ impl Doc {
                     d::VarDef::Output { .. }
                     | d::VarDef::Select(_)
                     | d::VarDef::Pose(_)
+                    | d::VarDef::Pose2(_)
                     | d::VarDef::Pick(_)
                     | d::VarDef::Source(_) => held.kind().dimension(),
                 });
@@ -2315,6 +2318,16 @@ impl Doc {
             .map(|id| Var::of(&self.inner, id)))
     }
 
+    /// **The line a revolve turns its profile about**, as it was written
+    /// (`Doc::axis_line`), or `None` for a node that turns about none.
+    fn axis_line(&self, node: &NodeId) -> Option<super::pose::Pose2Def> {
+        let (line, _) = self.inner.axis_line(self.inner.node(node.0)?)?;
+        match self.inner.written_operand(line) {
+            d::Operand::Pose2(inner) => Some(super::pose::Pose2Def { inner: *inner }),
+            _ => None,
+        }
+    }
+
     /// The name this document holds for `var`, or `None` — for an
     /// anonymous variable, or one the document no longer holds.
     fn var_name(&self, var: &Var) -> Option<VarName> {
@@ -2890,7 +2903,7 @@ impl Node {
     /// Each expression slot of `node` checked against the slot it
     /// lands in, so a refusal names that slot.
     pub(crate) fn check_slots(py: Python<'_>, node: &d::AuthoredNode) -> PyResult<()> {
-        for slot in node.slots() {
+        for slot in node.own_slots() {
             if let Some(expr) = node.expr(slot) {
                 slot_expr(
                     py,
@@ -2999,8 +3012,8 @@ impl Node {
     }
 
     /// The path an ended PATHS chain authors, drawn on its own xy: one
-    /// open chain of line and arc legs whose numbers are read only
-    /// against each other.
+    /// open chain of line, arc and ellipse arc legs whose numbers are
+    /// read only against each other.
     ///
     /// The node is built from the chain's RECORDED program, as
     /// `Node.profile` builds a profile from a closed loop's. A path
@@ -3074,15 +3087,16 @@ impl Node {
         })
     }
 
-    /// Revolve an upstream profile about an axis line in its own plane.
+    /// Revolve an upstream profile about `axis`, a line in the profile's
+    /// own coordinates (`Pose2Def`): along one of its straight pieces, or
+    /// its x or y axis moved.
     ///
-    /// `axis_through` and `axis_heading` are the line in the profile's
-    /// own 2-D coordinates: a point on it, two lengths, and its heading
-    /// from the profile's x axis, an angle (`0` along x, `turn/4` along
-    /// y). Two lengths and an angle in the plane cannot leave it, so no
-    /// residual is checked. The revolve's second output
-    /// (`Doc.output(revolve, 1)`) is the line lifted to 3-D, an axis
-    /// other nodes read.
+    /// A half disc turned about its own straight side is
+    /// `Node.revolve(half, Pose2Def.along(side), turn)`. The line may be
+    /// of another profile drawn on the same frame. A line in other
+    /// coordinates refuses `axis_line` at the edit. The revolve's second
+    /// output (`Doc.output(revolve, 1)`) is the line lifted to 3-D, an
+    /// axis other nodes read.
     ///
     /// `angle` is the node's `revolve_angle` slot —
     /// `DocEdit.set_param` is what drives it afterwards, as it is for
@@ -3091,19 +3105,14 @@ impl Node {
     fn revolve(
         py: Python<'_>,
         profile: OperandArg,
-        axis_through: (super::expr::SlotArg, super::expr::SlotArg),
-        axis_heading: super::expr::SlotArg,
+        axis: super::pose::Pose2Def,
         angle: super::expr::SlotArg,
     ) -> PyResult<Self> {
         let angle = slot_expr(py, d::SlotId::RevolveAngle, &angle)?;
         Ok(Self {
             inner: d::Node::Revolve {
                 profile: profile.read(),
-                axis_through: [
-                    slot_expr(py, d::SlotId::Origin(d::Axis3::X), &axis_through.0)?,
-                    slot_expr(py, d::SlotId::Origin(d::Axis3::Y), &axis_through.1)?,
-                ],
-                axis_heading: slot_expr(py, d::SlotId::AxisHeading, &axis_heading)?,
+                axis: axis.inner.into(),
                 angle,
             },
         })
@@ -3397,6 +3406,56 @@ impl Node {
             .collect::<PyResult<Vec<_>>>()?;
         Ok(Self {
             inner: d::Node::shell(target.read(), thickness, open),
+        })
+    }
+
+    /// Tilt plane walls of `target` so that each makes `angle` with the
+    /// `pull`, turning about the line it meets the `neutral` plane in.
+    ///
+    /// `walls` is face names as TEXT, as `Node.shell`'s `open` is, in
+    /// any order; a repeated name keeps its first occurrence. `neutral`
+    /// is a plane, or a frame's coordinate plane read through its role;
+    /// its normal may point either way. `pull` is a direction or an
+    /// axis, or a role that is one: a plane's normal
+    /// (`RoleRead(plane, "normal")`), a frame's axis. Both read
+    /// `target`'s space alone, as a split's tool does.
+    ///
+    /// `angle` is the wall's OWN angle with the pull afterwards, and
+    /// not an amount added to the lean it had. A positive angle turns
+    /// the wall's outward normal toward the pull, so an outside wall and
+    /// a pocket's wall drafted together both release along it; at zero
+    /// the wall is parallel to the pull. It is less than a right angle.
+    ///
+    /// The drafted body keeps `target`'s names: every face, edge and
+    /// vertex is named as `target` names it.
+    ///
+    /// A name of the wrong kind, and a plane or pull of the wrong kind,
+    /// refuse at the insert. A name that resolves to nothing
+    /// (`select_resolve`), an empty selection, a wall or a neighbour
+    /// that is curved, a plane that misses a wall, walls that run into
+    /// each other (`draft`) are typed refusals at `evaluate`, and each
+    /// names its walls as the document does.
+    ///
+    /// `angle` is the node's `draft_angle` slot, and the plane and the
+    /// pull its `neutral` and `pull` slots, each a pose's `Var`, moved
+    /// afterwards by `DocEdit.set_param`; a wall that has come to denote the wrong
+    /// face is repaired by `DocEdit.rebind`.
+    #[staticmethod]
+    fn draft(
+        py: Python<'_>,
+        target: BodyArg,
+        walls: Vec<String>,
+        neutral: super::pose::PoseArg,
+        pull: super::pose::PoseArg,
+        angle: super::expr::SlotArg,
+    ) -> PyResult<Self> {
+        let angle = slot_expr(py, d::SlotId::DraftAngle, &angle)?;
+        let walls = walls
+            .iter()
+            .map(|text| name_from_text(text))
+            .collect::<PyResult<Vec<_>>>()?;
+        Ok(Self {
+            inner: d::Node::draft(target.read(), walls, neutral.read(), pull.read(), angle),
         })
     }
 
@@ -4878,6 +4937,7 @@ impl DocEdit {
         let slot = slot_from_text(slot)?;
         let value = match (value, slot.dimension()) {
             (SlotValueArg::Node(node), _) => d::SlotValue::Read(d::Operand::Node(node.0)),
+            (SlotValueArg::Line(line), _) => d::SlotValue::Read(line.inner.into()),
             (SlotValueArg::Slot(super::expr::SlotArg::Var(var)), None) => {
                 d::SlotValue::Read(d::Operand::Var(var.0))
             }
@@ -5257,7 +5317,7 @@ impl DocEdit {
     ///
     /// THE name repair, and the only one. A selection is stored as a
     /// stable name — a fillet's edges, a chamfer's, a shell's open
-    /// faces — and a recipe edit upstream can
+    /// faces, a draft's walls — and a recipe edit upstream can
     /// leave one denoting something else or nothing at all. This edit
     /// says what it now denotes, once: no alias table persists and
     /// nothing follows automatically afterwards, so a second name
@@ -5343,7 +5403,11 @@ impl DocEdit {
     /// for a node holding no program, and then everything an insert
     /// refuses of a profile: `slot_unknown_var_name` and its siblings
     /// over every argument, `profile_program_refused` for a program
-    /// that does not close, replay or validate.
+    /// that is no path's on a path node, a block that is not one, a
+    /// `circle_split` of fewer than two arcs, and a trace the profile
+    /// does not hold. The order of a chain's steps is not the door's: a
+    /// program that does not follow, close, replay or validate is held,
+    /// and refuses at `evaluate`.
     #[staticmethod]
     fn set_program(
         py: Python<'_>,

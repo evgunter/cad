@@ -2,8 +2,9 @@
 id: the-placement-editors-held-draft-goes-unsaid-with-a-replaced-document
 kind: issue
 title: The placement editor's held draft is let go of unsaid when a document replaces the one it edits
-status: open
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -35,3 +36,7 @@ performed the replacement), so the said text has to be taken before
 the op is performed or carried by the editor.
 
 `Drafts::mate_value_edits` (the placement editor's typed text) goes silently too: `Drafts::document_replaced` drops it with nothing said.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`Tools::document_replaced` (`crates/viewer/src/tools.rs`) lets the open tool go through `Tools::put` with `DropWhy::DocumentMoved`. `put` records what the tool lost, a placement editor's changes included, in `left`, which is kept across the replacement and said.

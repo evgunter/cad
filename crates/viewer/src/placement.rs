@@ -188,6 +188,7 @@ partial_mirror! {
         Bodies => "a value, never a pose",
         Profile => "a value, never a pose",
         Path => "a value, never a pose",
+        Axis2 => "a line of a profile, never a 3-D pose",
         Face => "a pick, which the pose is read off",
         Edge => "a pick, which the pose is read off",
         Vertex => "a pick, which the pose is read off",
@@ -1772,7 +1773,9 @@ impl SeatReads {
                 pose::PoseDef::Flip { pose } => built(Built::Turned, pose, None),
                 _ => Self::Unsaid,
             },
-            Operand::Name(_) | Operand::Pick { .. } | Operand::Source(_) => Self::Unsaid,
+            Operand::Name(_) | Operand::Pick { .. } | Operand::Source(_) | Operand::Pose2(_) => {
+                Self::Unsaid
+            }
         }
     }
 
@@ -4698,7 +4701,7 @@ impl PlacementEditor {
     }
 
     /// **Strike everything in the draft that reads `space`**, as one
-    /// change (`strike the N that read <space>`): each mate row struck
+    /// change (`remove the N that read <space>`): each mate row struck
     /// out, and each loaded value read off `space` struck so its freedom
     /// is measured afresh; the freed values are measured where the copy
     /// stands, as `remove` measures them.

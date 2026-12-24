@@ -487,14 +487,14 @@ fn unit_disc() -> AtRestBody<f64> {
 /// Whether `got` is the result gate's refusal on the census's own
 /// confirm of a rim's edge–face record against the wall, which
 /// root-finds the rim's double root there and escalates
-/// (`work/censusread/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`).
+/// (`work/reachhold/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`).
 fn the_confirm_graze(got: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
     matches!(
-        got,
-        Err(topo::BooleanError::Escalated {
-            decision: topo::BooleanDecision::Census(topo::CensusDecision::Touch),
+        got.as_ref().err().and_then(topo::BooleanError::escalated),
+        Some((
+            topo::BooleanDecision::Census(topo::CensusDecision::Touch),
             diag,
-        }) if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.key())
+        )) if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
     )
 }
 

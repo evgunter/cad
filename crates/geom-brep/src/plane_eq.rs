@@ -929,7 +929,7 @@ mod tests {
             panic!("a NaN offset decides nothing: {err:?}");
         };
         assert!(diag.margin.is_invalid(), "poisoned: {diag:?}");
-        assert_eq!(diag.predicate, Some(PlaneEqRead::Offset.key()));
+        assert_eq!(diag.predicate, Some(PlaneEqRead::Offset.erased()));
     }
 
     /// A near-miss in the sliver band escalates typed.
@@ -977,7 +977,7 @@ mod tests {
             else {
                 panic!("{what}: the orientation reads zero: {got:?}");
             };
-            assert_eq!(diag.predicate, Some(PlaneEqRead::Orient.key()), "{what}");
+            assert_eq!(diag.predicate, Some(PlaneEqRead::Orient.erased()), "{what}");
             assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero), "{what}");
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),
@@ -1015,7 +1015,7 @@ mod tests {
             else {
                 panic!("the norm's own rung: {got:?}");
             };
-            assert_eq!(diag.predicate, Some(PlaneEqRead::Parallel.key()));
+            assert_eq!(diag.predicate, Some(PlaneEqRead::Parallel.erased()));
             assert_eq!(diag.margin.rejected_sign(), Some(Sign::Negative));
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),

@@ -1,0 +1,51 @@
+---
+id: two-faces-on-one-spline-surface-are-not-read-as-one
+kind: issue
+title: Two faces on one spline surface are not read as one, so a loft cut in two can't be united and tier 3 passes an unmerged pair
+status: open
+opened: 2026-12-24
+priority: P0
+cost: H
+---
+
+
+Before PR 10428 the face-pair door had no description of a spline, so a pair
+of spline faces read `PairUnread::OutsideInventory` and no two were ever
+glued.
+
+## Built (PR 10428)
+
+- The door reads two splines (`geom-brep/src/one_net.rs`,
+  `boolean/carrier_pair/verdict.rs`, `spline_pair`): one, no one record, or
+  undecided. The boolean's glue takes the first, so two lofts built apart
+  that share a wall subtract and intersect.
+- The class reading bounds a cell against a spline record by the nets' gap
+  and the cell's certificate (`one_record.rs`, `spline_cells_hold`).
+
+## Owed
+
+1. **Tier 3 and the merge refuse an undecided pair.** They pass it today
+   (`merge_faces::pair_continues`), so a finished body can hold two adjacent
+   faces of one spline surface with nothing said.
+2. **Nets that the reading does not compare yet**: a knot must be inserted,
+   or a degree raised, or the weights differ by one common factor.
+3. **An edge between two faces of one spline record**, restated on that
+   record.
+
+## What else stops a cut loft from uniting
+
+- An edge that bounds a glued face, which the crossing stage searches for
+  crossings with the partner's surface (`SplineCrossingUnsettled`), and the
+  shared wall's own spline edges, which run together in both solids
+  (`GermEdgeCarrierUnsupported`). Both are in
+  `work/splice/a-loft-cut-in-two-does-not-unite-again.md`, under 1 and 6. They
+  stop two lofts built apart that share a wall too: the first where an edge
+  of one runs inside the other's wall, and the second at their union.
+- The interior-loop guard, on one half's wall against the other half's
+  neighbouring wall, a pair on two surfaces. It stops the halves' difference
+  and intersection (seen at `x = 0.1` on the square barrel of half widths 1,
+  1.25 and 1, with PRs 10300 and 10351 merged in). PRs 10060 and 10298
+  change that guard.
+- Two walls of a degree-1 loft that lie in one plane, where neither net
+  reaches over the other
+  (`work/sectarms/a-lofts-flat-wall-is-stored-as-a-spline.md`).

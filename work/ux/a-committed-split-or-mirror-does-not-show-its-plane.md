@@ -1,7 +1,7 @@
 ---
 id: a-committed-split-or-mirror-does-not-show-its-plane
 kind: issue
-title: a committed split or mirror does not show the plane it cut or reflected along when it is selected, where a revolve shows its axis
+title: a committed split or mirror does not show its plane, when it is selected or while its plane is re-picked, where a revolve shows its axis
 status: open
 opened: 2026-12-23
 priority: P3
@@ -32,3 +32,14 @@ that it turns about, by the same reading.
 plane and the body of the *landed* node: the plane bound from the node's
 own `tool` read (`editor_core::eval::bound_pose`), and the reach of what the
 split took, which the picture no longer draws once its halves are placed.
+
+## Merged from `a-re-picked-plane-is-not-drawn` (2026-12-24)
+
+Nor is it drawn while it is being changed. On a committed split, `Reads (…)`
+> `Re-pick tool…` on its `tool:` marks the face that it holds and draws no
+plane, for the face held or for one hovered, because `frame_marks` asks
+`Tools::plane_seats`, which answers for the split and the mirror tools only.
+That re-pick holds a `PlaneSeat` (`Repicking::Plane`,
+`crates/viewer/src/combine.rs`) with no body beside it, so the body is read
+off the node; `DocSession::plane_taken` and `marks::plane_across` then draw
+it. A re-pick of a frame or an axis draws as a mate's does (`marks::given`).

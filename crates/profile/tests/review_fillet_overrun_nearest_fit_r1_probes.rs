@@ -97,7 +97,7 @@ fn following_the_reported_deficit_can_leave_the_same_corner_refusing() {
         Err(e) => assert!(
             past_the_corner(&e).is_some()
                 || matches!(&e, profile::PathError::Escalated { source, .. }
-                    if source.predicate == Some(profile::Gate::FilletLegFit.key())),
+                    if source.predicate == Some(profile::Gate::FilletLegFit.erased())),
             "a reduction of 0.0482 satisfies the anchor fit, got {e:?}"
         ),
     }
@@ -160,7 +160,7 @@ fn the_grid_a_recourse_census_says_which_way_the_reported_deficit_errs() {
     if let Some(pin) = past_the_corner_pin() {
         assert_eq!(past.len(), pin, "past the corner: {past:?}");
     }
-    // At 1e-12 the half-turn class takes some entries before the census
+    // At the least ε the half-turn class takes some entries before the census
     // reads them (`grid_a_half_turn`), and some followed radii turn within
     // it; the census there is pinned whole.
     let census = (
@@ -179,7 +179,7 @@ fn the_grid_a_recourse_census_says_which_way_the_reported_deficit_errs() {
     } else {
         assert_eq!(
             census,
-            (434, 2_108, 575, 0, 10),
+            (348, 2_103, 545, 0, 27),
             "the recourse census over grid A at the half-turn row"
         );
     }

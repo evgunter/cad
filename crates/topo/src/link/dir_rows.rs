@@ -42,8 +42,8 @@ fn a_directions_extent_is_its_sum_over_its_spread_at_each_bound() {
             );
         }
     };
-    let a = Dir::on_face(unit(1.0, 0.0, 0.0), between(1.0, 2.0));
-    let b = Dir::on_face(unit(0.0, 1.0, 0.0), between(3.0, 5.0));
+    let a = Dir::at(unit(1.0, 0.0, 0.0), between(1.0, 2.0));
+    let b = Dir::at(unit(0.0, 1.0, 0.0), between(3.0, 5.0));
     let c = Dir::at(unit(0.0, 0.0, 1.0), LeverBounds::Exact(fixture_lever(0.5)));
     agree(a, "a ray between two bounds");
     agree(c, "a ray at an exact reach");
@@ -73,7 +73,7 @@ fn a_directions_side_is_agreed_at_both_bounds_of_its_arm() {
     let rd = Reading::plain(band());
     let side = |t: f64| {
         Dir::at(unit(1.0, 0.0, t), between(1.0, 2.0)).side(
-            (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
+            (LinkRead::Plane, LinkRead::PlaneStraddle),
             n,
             rd,
         )
@@ -111,23 +111,13 @@ fn a_turn_is_levered_at_the_lesser_of_its_two_arms() {
         LeverBounds::Exact(fixture_lever(1.0)),
     );
     assert_eq!(
-        long.turn(
-            (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
-            m,
-            short,
-            rd
-        )
-        .ok(),
+        long.turn((LinkRead::Plane, LinkRead::PlaneStraddle), m, short, rd)
+            .ok(),
         Some(Sign::Zero)
     );
     assert_eq!(
         short
-            .turn(
-                (LinkRead::Plane.key(), LinkRead::PlaneStraddle.key()),
-                m,
-                long,
-                rd
-            )
+            .turn((LinkRead::Plane, LinkRead::PlaneStraddle), m, long, rd)
             .ok(),
         Some(Sign::Zero)
     );

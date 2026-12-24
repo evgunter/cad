@@ -54,6 +54,6 @@ Two standings moved on the ladder's path, which reaches `SectionError` only thro
 A probe at default ε and at `1e-12` found no ladder reading a section refusal in-suite, so no reached outcome moved. Both standings are pinned through the apex section.
 
 Three residues remain, each with its own row:
-- `Pinched`: `work/onecopy/section-pinched-mixes-decided-tangencies-with-undecided-ones.md`.
-- `DegenerateOperand`'s radius, poison and unread partner: `work/onecopy/section-degenerate-operand-mixes-a-radius-at-the-band-with-invalid-operands.md`.
-- `Unaccounted`, whose cause is rendered text, which a consumer can match only by its words (the note above): `work/onecopy/section-unaccounted-carries-its-cause-as-text.md`.
+- `Pinched`: `work/standing/section-pinched-mixes-decided-tangencies-with-undecided-ones.md`.
+- `DegenerateOperand`'s radius, poison and unread partner: `work/standing/section-degenerate-operand-mixes-a-radius-at-the-band-with-invalid-operands.md`.
+- `Unaccounted`, whose cause is rendered text, which a consumer can match only by its words (the note above): `work/standing/section-unaccounted-carries-its-cause-as-text.md`.

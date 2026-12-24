@@ -31,7 +31,7 @@ fn validated(c: &ClosedLoop<f64>, what: &str) -> ValidatedProfile<f64> {
 
 /// The predicate an in-band escalation names, or a panic naming what
 /// came instead.
-fn escalated_on(r: Result<ClosedLoop<f64>, PathError<f64>>, what: &str) -> &'static str {
+fn escalated_on(r: Result<ClosedLoop<f64>, PathError<f64>>, what: &str) -> geom_core::Predicate {
     match r.map_err(|e| e.refusal().clone()) {
         Err(PathError::Escalated { source, .. }) => source
             .predicate
@@ -112,7 +112,7 @@ fn a_run_in_the_band_escalates_at_the_fit_and_one_past_it_is_built() {
                     straight(before, 2.0, 0.5, 2.5 + d),
                     &format!("{before:?} d = {d:e}")
                 ),
-                profile::Gate::FilletLegFit.key()
+                profile::Gate::FilletLegFit.erased()
             );
         }
         for kd in [k() + 1.0, 2.0 * k(), 100.0] {
@@ -249,7 +249,7 @@ fn an_arc_extension_run_below_the_band_is_a_zero_fit() {
                 arc_extension_at_the_tip(a, 1.0 - 2.0 * eps()),
                 &format!("a = {a}, rf = 1 − 2ε")
             ),
-            profile::Gate::FilletLegFit.key()
+            profile::Gate::FilletLegFit.erased()
         );
     }
 }
@@ -282,7 +282,7 @@ fn a_run_out_below_the_band_is_a_zero_fit() {
     validated(&c, "a run out a tenth of ε long");
     assert_eq!(
         escalated_on(side(2.0 * eps()), "a run out 2ε long"),
-        profile::Gate::FilletLegFit.key()
+        profile::Gate::FilletLegFit.erased()
     );
 }
 
@@ -300,7 +300,8 @@ fn k() -> f64 {
 /// across that short run, escalates — bare and after `.tangent()`, at
 /// every ε row. The arc-tip extension's window moves with the row: at
 /// `rf = 1 − 14ε` it stops on `profile::Gate::LineSpan` at 1e-6 and on
-/// `profile::Gate::CarrierLineCircle` at 1e-12, and validates at 1e-9, where the
+/// `profile::Gate::CarrierLineCircle` at 1e-12 (on main), and validates at 1e-9 and
+/// at the least ε (1.37e-12), where the
 /// fillet's straight leg runs along its authored direction.
 #[test]
 fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
@@ -308,7 +309,7 @@ fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
         let what = format!("{before:?} d = 1.05Kε");
         test_utils::pinned_red::row(
             eps(),
-            &test_utils::pinned_red::EVERY_ROW,
+            &test_utils::pinned_red::every_row(),
             &what,
             &[
                 &format!("{what}: the loop validates, got Escalated"),
@@ -323,7 +324,7 @@ fn a_run_just_past_the_band_builds_and_then_escalates_a_span() {
     let what = "the arc-tip extension at rf = 1 − 14ε";
     test_utils::pinned_red::row(
         eps(),
-        &[1e-6, 1e-12],
+        &[1e-6],
         what,
         &[
             &format!("{what}: the loop validates, got Escalated"),

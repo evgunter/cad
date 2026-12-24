@@ -275,7 +275,7 @@ fn point_value_refuses_a_plane_wider_than_a_point() {
             Interval::from_f64(1.0),
             Interval::from_f64(0.0),
         ),
-        "sketch_plane_test_axis",
+        geom_core::test_support::StandIn::Reading,
         band,
     )
     .expect("a wide pair that spans a plane");

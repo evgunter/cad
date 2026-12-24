@@ -40,7 +40,8 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS, SymbolicDials};
-use editor_core::{CancelToken, EvalOptions, ProfileDoc, evaluate};
+use editor_core::test_support::evaluate;
+use editor_core::{CancelToken, EvalOptions, ProfileDoc};
 use geom_core::sym::report::{
     DecisionShape, ShapeOutcome, name_param, start_shape_report, take_shape_report,
 };
@@ -180,8 +181,8 @@ impl Split {
     }
 }
 
-fn split_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<&'static str, Split> {
-    let mut out: BTreeMap<&'static str, Split> = BTreeMap::new();
+fn split_by_predicate(shapes: &[DecisionShape]) -> BTreeMap<geom_core::Predicate, Split> {
+    let mut out: BTreeMap<geom_core::Predicate, Split> = BTreeMap::new();
     for s in shapes {
         out.entry(s.predicate).or_default().add(s.outcome);
     }
@@ -205,7 +206,7 @@ fn m10_8_table_per_predicate_under_each_rule_set() {
             "== {name}: POINT replay at the nominal, per rule set \
              (symbolic/numeric)"
         );
-        let mut table: BTreeMap<&'static str, Vec<Split>> = BTreeMap::new();
+        let mut table: BTreeMap<geom_core::Predicate, Vec<Split>> = BTreeMap::new();
         for (_, rules) in rule_sets() {
             let (shapes, refusal, _) = replay(&doc, &nominal, rules, tol);
             assert!(
@@ -260,7 +261,7 @@ fn m10_8_table_per_predicate_under_each_rule_set() {
             );
         }
         println!("   BLOCKING RESIDUALS (numeric, not definite), first two shapes per predicate:");
-        let mut seen: BTreeMap<&'static str, usize> = BTreeMap::new();
+        let mut seen: BTreeMap<geom_core::Predicate, usize> = BTreeMap::new();
         for s in &shapes {
             if matches!(s.outcome, ShapeOutcome::Definite(_)) || s.outcome == ShapeOutcome::Symbolic
             {
@@ -412,7 +413,7 @@ fn m10_8_what_bounds_each_document_at_its_ceiling() {
             "{}",
             crate::m10_8_harness::render_over_band(&crate::m10_8_harness::over_band_set(&shapes))
         );
-        let mut shown: std::collections::BTreeSet<&'static str> = Default::default();
+        let mut shown: std::collections::BTreeSet<geom_core::Predicate> = Default::default();
         for s in shapes.iter().filter(|s| {
             matches!(
                 s.outcome,

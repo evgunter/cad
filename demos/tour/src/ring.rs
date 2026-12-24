@@ -162,7 +162,8 @@ fn through_the_document(tol: Tol) -> Body<f64> {
         &CancelToken::new(),
         &EvalOptions::default(),
         tol,
-    );
+    )
+    .expect("nothing stops the run");
     let payload = &ev.value(revolved).expect("the revolve evaluated").payload;
     match payload.one_body() {
         Some(Some(b)) => pncad::topo::Body::clone(&crate::world::in_its_space(b, tol)),
@@ -223,11 +224,15 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
             // (0, 0), a quarter turn from its x. Two lengths and an
             // angle in the sketch's coordinates, with no way to write
             // one that leaves its plane.
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             // A full turn, written as one: the half-turn row is a
             // NOTATION carried as a unit, so the recipe says `2 pi rad`
             // where it would otherwise say `6.283185307179586 rad`.

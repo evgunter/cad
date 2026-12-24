@@ -4,6 +4,8 @@ kind: issue
 title: Main red at 817f348: the cut_cylinder sidecar's KERNEL_VOLUME_PAD_MM3 reads 1405.83 where it pins 1022.37
 status: open
 opened: 2026-12-15
+priority: P2
+cost: E
 ---
 
 
@@ -26,3 +28,12 @@ reads, which is how it stayed out of sight.
 
 Found by ONEROUND (lane `frame-rotation`, PR 9006); the branch reads the
 same 1405.8347308498753.
+
+**2026-12-24, main `0c4668fa6`** (ONECOPY's `onecopy/moved-bodies`, on main's own sources). The row now names six fields, and two of them are volumes:
+
+    cut_cylinder: want KERNEL_VOLUME_PAD_MM3=1405.834728925489, sidecar has ["1022.370482199146"]
+    boss_union: want KERNEL_VOLUME_MM3=16471238898.038467, sidecar has ["16471238898.038471"]
+    loft_prism: want KERNEL_VOLUME_PAD_MM3=1.0880185641326534E-5, sidecar has ["1.021405182655144E-5"]
+    nonuniform_loft: want KERNEL_VOLUME_PAD_MM3=2.3832787595286703E-5, sidecar has ["2.4128847068520073E-5"]
+    swept_elbow: want KERNEL_VOLUME_MM3=1178109327.1662161, sidecar has ["1178109327.1662164"]
+    swept_elbow: want KERNEL_VOLUME_PAD_MM3=1.55431223447522E-5, sidecar has ["1.7046561015447784E-5"]

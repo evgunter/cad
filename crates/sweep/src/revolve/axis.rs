@@ -10,14 +10,15 @@
 //! point of least radius — a vertex check alone cannot see an arc
 //! bulging across the axis).
 
+use geom_core::scalar_map::resting_on;
 use geom_core::{
-    Affine3, Arc2, ArcSweep, Band, Decide, InfSpeed, Margin, Point2, Point3, Real, RigidMotion,
-    Sign, UnitVec3, UnitVec3Error, Vec2, Vec3,
+    Affine3, Arc2, ArcSweep, Band, Decide, Decided, InfSpeed, Margin, MarginDiag, Point2, Point3,
+    Real, RigidMotion, Sign, UnitVec3, UnitVec3Error, Vec2, Vec3,
 };
 use profile::{SketchPlane, ValidatedProfile};
 
 use super::{ClearanceDecision, RevolveAxis, RevolveError, RevolveRead, SweptSeg};
-use crate::swept::{Placing, decide};
+use crate::swept::{Placing, SweptKind, decide, decide_reported};
 use profile::SegmentKind;
 
 /// The classified axis in both coordinate systems: the sketch-plane
@@ -350,33 +351,51 @@ pub(super) struct RadialReach<T> {
 
 impl<T: geom_core::SpanLocate> RadialReach<T> {
     /// The fold over `profile`, against `frame`.
-    pub(super) fn of(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// [`RevolveError::EllipseUnbuilt`], of an ellipse arc: the first
+    /// reading of a revolve's segments, so an ellipse arc is refused
+    /// before the axis classifies anything.
+    pub(super) fn of(
+        profile: &ValidatedProfile<T>,
+        frame: &AxisFrame<T>,
+    ) -> Result<Self, RevolveError> {
         let e_r = frame.e_r();
         let mut reach: Option<Self> = None;
-        for lp in profile.loops() {
-            for s in lp.segments() {
+        for (loop_index, lp) in profile.loops().iter().enumerate() {
+            for (segment_index, s) in lp.segments().iter().enumerate() {
                 let at = frame.r(s.start);
                 let Self { mut hi, mut lo } = reach.map_or(Self { hi: at, lo: at }, |r| Self {
                     hi: r.hi.max(at),
                     lo: r.lo.min(at),
                 });
-                if let SegmentKind::Arc { arc, turn, .. } = s.kind {
-                    let toward = |toward: Vec2<T>| {
-                        let p = arc.centre + toward * arc.radius;
-                        let held = T::zero() - turn_past(s.start, arc, turn, toward);
-                        // copysign-mint: asked — the radial extent takes the held side's sign
-                        (frame.r(p) - at).abs().copysign(held)
-                    };
-                    hi = hi.max(at + toward(e_r));
-                    lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
+                match s.kind {
+                    SegmentKind::Line { .. } => {}
+                    SegmentKind::Ellipse { .. } => {
+                        return Err(RevolveError::EllipseUnbuilt {
+                            loop_index,
+                            segment_index,
+                        });
+                    }
+                    SegmentKind::Arc { arc, turn, .. } => {
+                        let toward = |toward: Vec2<T>| {
+                            let p = arc.centre + toward * arc.radius;
+                            let held = T::zero() - turn_past(s.start, arc, turn, toward);
+                            // copysign-mint: asked — the radial extent takes the held side's sign
+                            (frame.r(p) - at).abs().copysign(held)
+                        };
+                        hi = hi.max(at + toward(e_r));
+                        lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
+                    }
                 }
                 reach = Some(Self { hi, lo });
             }
         }
-        reach.unwrap_or(Self {
+        Ok(reach.unwrap_or(Self {
             hi: T::zero(),
             lo: T::zero(),
-        })
+        }))
     }
 
     /// The profile's maximum radial extent (meters), `max(hi, −lo)`:
@@ -419,7 +438,7 @@ pub(super) struct VertexClass<T: Real> {
     /// The radial coordinate as a cylinder wall's radius: the witness
     /// its classification minted where it decided `r` positive, or the
     /// verdict that pinned the vertex.
-    pub(super) radius: Result<geom::Radius<T>, geom_core::Decided>,
+    pub(super) radius: Result<geom::Radius<T>, Decided>,
 }
 
 impl<T: Real> VertexClass<T> {
@@ -459,6 +478,46 @@ pub(super) enum WallClass<T: Real> {
     },
 }
 
+impl<T: Decide> WallClass<T> {
+    /// **This class, of a wall that is one surface only where `zero`
+    /// holds** ([`Decide::resting_on`]): every number of its surface but
+    /// the axis, which is the revolve's whatever the wall is.
+    pub(super) fn resting_on(self, zero: MarginDiag) -> Self {
+        let Self::Wall { kind, sense } = self else {
+            return self;
+        };
+        let kind = match kind {
+            WallKind::Plane { level, outward } => WallKind::Plane {
+                level: level.jointly(zero),
+                outward,
+            },
+            WallKind::Cylinder { radius } => WallKind::Cylinder {
+                radius: resting_on(&radius, zero),
+            },
+            WallKind::Cone {
+                apex_axial,
+                half_angle,
+            } => WallKind::Cone {
+                apex_axial: apex_axial.resting_on(zero),
+                half_angle: resting_on(&half_angle, zero),
+            },
+            WallKind::Sphere { center_sk, radius } => WallKind::Sphere {
+                center_sk: resting_on(&center_sk, zero),
+                radius: resting_on(&radius, zero),
+            },
+            WallKind::Torus { center_sk, ring } => WallKind::Torus {
+                center_sk: resting_on(&center_sk, zero),
+                ring: resting_on(&ring, zero),
+            },
+            WallKind::Spindle { center_sk, sheet } => WallKind::Spindle {
+                center_sk: resting_on(&center_sk, zero),
+                sheet: resting_on(&sheet, zero),
+            },
+        };
+        Self::Wall { kind, sense }
+    }
+}
+
 impl<T: Real> WallClass<T> {
     /// The wall kind, if the segment sweeps one.
     pub(super) fn kind(&self) -> Option<&WallKind<T>> {
@@ -479,6 +538,9 @@ impl<T: Real> WallClass<T> {
 pub(super) enum WallKind<T: Real> {
     /// Line ⊥ axis: a plane annulus/disc.
     Plane {
+        /// The axial delta decided zero, which the surface's normal rests
+        /// on ([`Decide::resting_on`]).
+        level: MarginDiag,
         /// The swept chord runs away from the axis (its radial delta
         /// decided positive), so its start is the wall's inner circle.
         outward: bool,
@@ -486,7 +548,9 @@ pub(super) enum WallKind<T: Real> {
     /// Line ∥ axis: a cylinder.
     Cylinder {
         /// Radius = the start vertex's radial coordinate, decided
-        /// positive where the vertex was classified.
+        /// positive where the vertex was classified, resting on the
+        /// radial delta decided zero ([`Decide::resting_on`]): the end
+        /// vertex's own is no part of it.
         radius: geom::Radius<T>,
     },
     /// Oblique line: a cone.
@@ -499,7 +563,8 @@ pub(super) enum WallKind<T: Real> {
         half_angle: geom::HalfAngle<T>,
     },
     /// Arc centered on the axis: a sphere (endpoints on the axis are
-    /// poles).
+    /// poles), its centre and radius resting on the centre's radial
+    /// coordinate decided zero ([`Decide::resting_on`]).
     Sphere {
         /// The carrier center (on the axis), sketch coordinates.
         center_sk: Point2<T>,
@@ -521,7 +586,8 @@ pub(super) enum WallKind<T: Real> {
         /// The carrier center, sketch coordinates.
         center_sk: Point2<T>,
         /// Signed major radius `R`, the center's radial coordinate or the
-        /// horn's `r`, over `r` = the carrier radius, decided a sheet
+        /// horn's `r`, which rests on the reach decided zero
+        /// ([`Decide::resting_on`]), over `r` = the carrier radius, decided a sheet
         /// where the wall was classified.
         sheet: geom::SpindleSheet<T>,
     },
@@ -651,6 +717,12 @@ pub(super) fn classify_loop<T: Decide>(
 ///   one body, shared with extrude's cylinder walls, which carries the
 ///   derivation and the `Zero` totality posture.
 ///
+/// **What a closed form rests on**: a class taken on a Zero states a
+/// surface the drawn segment sweeps only while that margin is zero, so
+/// the numbers that are the surface's for that reason alone carry the
+/// Zero ([`Decide::resting_on`]). A cylinder's axis is the revolve's
+/// whatever the wall is, so only its radius does.
+///
 /// Unreachable `Zero` signs on the LINE arms (a degenerate segment
 /// survives to here only as a kernel bug) keep the convex/outward arm,
 /// `sense: true` — the `turn_axis` totality posture.
@@ -665,7 +737,7 @@ pub(super) fn classify_segment<T: Decide>(
     band: Band,
 ) -> Result<WallClass<T>, RevolveError> {
     let classify = |decision: ClearanceDecision, margin: Margin<T>| {
-        decide(decision, margin, band).map_err(|e| RevolveError::SliverAxisClearance {
+        decide_reported(decision, margin, band).map_err(|e| RevolveError::SliverAxisClearance {
             loop_index,
             segment_index: s.canonical_segment,
             decision: e.decision(),
@@ -676,7 +748,7 @@ pub(super) fn classify_segment<T: Decide>(
     // chord deltas and flipped turns, so `reverse` undoes it exactly.
     let canonical = |sign: Sign| if reverse { sign.flip() } else { sign };
     match s.kind.get() {
-        SegmentKind::Line { .. } => {
+        SweptKind::Line { .. } => {
             if va.pinned && vb.pinned {
                 return Ok(WallClass::OnAxis);
             }
@@ -692,10 +764,11 @@ pub(super) fn classify_segment<T: Decide>(
             // Line walls' sense (doc above): cylinder and cone read
             // the canonical axial direction, the plane annulus the
             // canonical radial one.
-            if matches!(sr, Sign::Zero) {
+            if matches!(sr.sign, Sign::Zero) {
                 // A pinned start whose line runs parallel to the axis
                 // (a band whose escalation edge lies within twice its
-                // zero) has a radius the band read zero.
+                // zero, which no run admits) has a radius the band read
+                // zero.
                 let radius = va.radius.map_err(|decided| RevolveError::WallRadius {
                     loop_index,
                     segment_index: s.canonical_segment,
@@ -709,24 +782,29 @@ pub(super) fn classify_segment<T: Decide>(
                         .erased(),
                     ),
                 })?;
+                // The axis is the revolve's whatever the wall is; its one
+                // radius is the Zero's.
                 return Ok(WallClass::Wall {
-                    kind: WallKind::Cylinder { radius },
+                    kind: WallKind::Cylinder {
+                        radius: resting_on(&radius, sr.margin),
+                    },
                     sense: geom_brep::FaceSense::of_same_sense(!matches!(
-                        canonical(sz),
+                        canonical(sz.sign),
                         Sign::Negative
                     )),
                 });
             }
-            if matches!(sz, Sign::Zero) {
+            if matches!(sz.sign, Sign::Zero) {
                 return Ok(WallClass::Wall {
                     kind: WallKind::Plane {
-                        outward: matches!(sr, Sign::Positive),
+                        level: sz.margin,
+                        outward: matches!(sr.sign, Sign::Positive),
                     },
                     // The chart's normal is the AUTHORED axis
                     // ([`AxisFrame::chart`]), against this frame's
                     // where it is reflected.
                     sense: geom_brep::FaceSense::of_same_sense(
-                        !matches!(canonical(sr), Sign::Positive) != frame.reflected,
+                        !matches!(canonical(sr.sign), Sign::Positive) != frame.reflected,
                     ),
                 });
             }
@@ -751,12 +829,12 @@ pub(super) fn classify_segment<T: Decide>(
                     half_angle,
                 },
                 sense: geom_brep::FaceSense::of_same_sense(!matches!(
-                    canonical(sz),
+                    canonical(sz.sign),
                     Sign::Negative
                 )),
             })
         }
-        SegmentKind::Arc { arc, turn, .. } => {
+        SweptKind::Arc { arc, turn, .. } => {
             let Arc2 { centre, radius, .. } = arc;
             // Arc walls' sense (doc above), through the shared rule —
             // the same body extrude's cylinder walls read.
@@ -775,16 +853,14 @@ pub(super) fn classify_segment<T: Decide>(
                     turn_past(s.a, arc, turn, Vec2::zero() - frame.e_r()),
                     InfSpeed::new(radius),
                 );
-                classify(ClearanceDecision::ArcInterior, margin)
+                classify(ClearanceDecision::ArcInterior, margin).map(|d| d.sign)
             };
             let crosses = || RevolveError::ArcCrossesAxis {
                 loop_index,
                 segment_index: s.canonical_segment,
             };
-            if matches!(
-                classify(ClearanceDecision::ArcCenter, Margin::of(rc))?,
-                Sign::Zero
-            ) {
+            let on_axis = classify(ClearanceDecision::ArcCenter, Margin::of(rc))?;
+            if matches!(on_axis.sign, Sign::Zero) {
                 // A sphere's `m` is at r = −radius, never an end.
                 if !matches!(interior()?, Sign::Positive) {
                     return Err(crosses());
@@ -797,7 +873,8 @@ pub(super) fn classify_segment<T: Decide>(
                     })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Sphere {
-                        center_sk: centre,
+                        // The radius is the arc's whatever the wall is.
+                        center_sk: resting_on(&centre, on_axis.margin),
                         radius,
                     },
                     sense,
@@ -808,7 +885,7 @@ pub(super) fn classify_segment<T: Decide>(
             // reaches it (a horn at zero) one sheet of a spindle torus,
             // the side of the axis the arc lies on, with `R = rc`.
             let reach = classify(ClearanceDecision::ArcReach, Margin::of(rc - radius))?;
-            if matches!(reach, Sign::Positive) {
+            if matches!(reach.sign, Sign::Positive) {
                 let ring = geom::RingTorus::new(rc, radius, band).map_err(|_| {
                     RevolveError::WallInvariant {
                         loop_index,
@@ -890,6 +967,10 @@ pub(super) fn classify_segment<T: Decide>(
 /// - an end neither holds lies on the stretch where a circle near
 ///   tangency runs within the band of the axis: `ApexEndOffSheet`.
 ///
+/// The horn rests on the reach's Zero alone: `axis_arc_apex_end` chooses
+/// between the two readings, which are one where the reach is an
+/// identity, and refuses where it holds neither.
+///
 /// With no end on the axis the drawn circle stands. The horn moves the
 /// circle by `|rc − r|` everywhere, inside the band the reach was
 /// decided zero in, so its volume and area move by at most that times
@@ -899,11 +980,11 @@ fn sheet_major<T: Decide>(
     (va, vb): (&VertexClass<T>, &VertexClass<T>),
     frame: &AxisFrame<T>,
     (rc, radius): (T, T),
-    reach: Sign,
+    reach: Decided,
     loop_index: usize,
-    classify: &impl Fn(ClearanceDecision, Margin<T>) -> Result<Sign, RevolveError>,
+    classify: &impl Fn(ClearanceDecision, Margin<T>) -> Result<Decided, RevolveError>,
 ) -> Result<T, RevolveError> {
-    let SegmentKind::Arc { arc, .. } = s.kind.get() else {
+    let SweptKind::Arc { arc, .. } = s.kind.get() else {
         unreachable!("sheet_major: only an arc sweeps a sheet")
     };
     let foot = frame.axial(arc.centre);
@@ -923,10 +1004,10 @@ fn sheet_major<T: Decide>(
             .fold(T::zero(), |m, d| m.max(d))
     };
     let holds = |major: T| {
-        classify(ClearanceDecision::ApexEnd, Margin::of(off(major))).map(|s| s == Sign::Zero)
+        classify(ClearanceDecision::ApexEnd, Margin::of(off(major))).map(|d| d.sign == Sign::Zero)
     };
-    if reach == Sign::Zero && holds(radius)? {
-        return Ok(radius);
+    if reach.sign == Sign::Zero && holds(radius)? {
+        return Ok(radius.resting_on(reach.margin));
     }
     if holds(rc)? {
         return Ok(rc);
@@ -1038,7 +1119,9 @@ mod tests {
     #[test]
     fn radial_extent_sees_arc_interior_maximum() {
         let vp = segment_profile(-90f64.to_radians(), 130f64.to_radians());
-        let ext = RadialReach::of(&vp, &frame_y(&vp)).extent();
+        let ext = RadialReach::of(&vp, &frame_y(&vp))
+            .expect("no ellipse arc")
+            .extent();
         assert!((ext - 3.0).abs() < 1e-9, "extent {ext}, want 3.0");
     }
 
@@ -1048,7 +1131,9 @@ mod tests {
     #[test]
     fn radial_extent_gates_off_arc_extremum() {
         let vp = segment_profile(30f64.to_radians(), 150f64.to_radians());
-        let ext = RadialReach::of(&vp, &frame_y(&vp)).extent();
+        let ext = RadialReach::of(&vp, &frame_y(&vp))
+            .expect("no ellipse arc")
+            .extent();
         let want = 2.0 + 30f64.to_radians().cos();
         assert!((ext - want).abs() < 1e-9, "extent {ext}, want {want}");
     }

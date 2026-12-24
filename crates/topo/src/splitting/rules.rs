@@ -323,8 +323,8 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                                 // A cylinder or cone has one zero principal
                                 // curvature, so this margin is half the
                                 // osculation margin just decided ≥ Kε: it
-                                // reads flat only when K ≤ 2, which
-                                // `CAD_AMBIGUITY_K` admits (any K > 1).
+                                // reads flat only at a band of K ≤ 2,
+                                // which no run's is.
                                 WallBend::Flat => {
                                     return Err(SplitReduceError::TangencyUnsupported {
                                         face,
@@ -1125,7 +1125,7 @@ mod tests {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::EntersRead::Enters.key()),
+            Some(geom_brep::EntersRead::Enters.erased()),
             "{label}"
         );
         assert_eq!(

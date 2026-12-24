@@ -29,10 +29,13 @@
 //!   ball whose centre is there is held like any other.
 //! - *Behind the edge.* A piece follows from the ball's centre and its two
 //!   contacts, and nothing asks on which side of the edge they are.
-//! - *At an open edge's ends.* The first cell holds the start at every
-//!   radius of its layer, and the last the end, so the pieces run past
-//!   both. What they do not hold is a band that goes on past those two
-//!   sections, in a face that leans out ([`Region::pieces`]).
+//! - *At an open edge's ends.* The pieces hold the start and the end at
+//!   every radius, and go past them by no more than each is enclosed to.
+//!   What they do not hold is a band that goes on past those two sections,
+//!   in a face that leans out ([`Region::pieces`]).
+//!
+//! **It is of the size asked for.** The growth itself goes on past that, to
+//! find a stop that is near, and the pieces end where the size does.
 
 use geom::Surface;
 use geom_core::interval::certification::Certification;
@@ -41,19 +44,46 @@ use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
 
 use super::ask::Stretch;
 use super::support::{Support, length, one_box, position, vector};
-use super::tube::{Cell, Pair, jets};
+use super::tube::{Cell, Layer, Pair, jets};
 use super::{V3, boxed, greatest, least};
 use crate::SurfaceSide;
 
-/// The cells of every layer up to the final radius, with the supports they
-/// were proved of.
+/// The edge's own stretch of every layer up to the final radius, with the
+/// supports the cells were proved of.
 #[derive(Clone, Debug)]
 pub struct Region {
     pub(super) pair: Pair,
-    pub(super) cells: Vec<Cell>,
+    pub(super) parts: Vec<Part>,
     pub(super) size: Interval,
     pub(super) along: Along,
     pub(super) slender: f64,
+}
+
+/// What of the edge's stretch one cell holds, at the radii of its layer.
+#[derive(Clone, Debug)]
+pub(super) struct Part {
+    cell: Cell,
+    stations: Interval,
+    /// As offsets from the cell's own radius.
+    radii: Interval,
+}
+
+/// The parts of a layer, up to the radius `size`: none of one above it.
+pub(super) fn parts(layer: &Layer, size: f64) -> impl Iterator<Item = Part> + '_ {
+    let (from, to) = (least(layer.radii), greatest(layer.radii).min(size));
+    layer
+        .cells
+        .iter()
+        .zip(&layer.spans)
+        .filter(move |_| from < size)
+        .filter_map(move |(cell, span)| {
+            let (a, b) = span.outer()?;
+            Some(Part {
+                cell: cell.clone(),
+                stations: Interval::from_bounds(a, b),
+                radii: cell.offsets(Interval::from_bounds(from, to)),
+            })
+        })
 }
 
 /// The stretch the growth was asked to go along, as it was asked.
@@ -126,8 +156,9 @@ impl Region {
 
     /// Pieces that cover the region. An open edge's goes from the section at
     /// its start to the section at its end, each in the plane square to the
-    /// edge, and the pieces run on past both by part of a cell. A band that
-    /// ends in a face which leans out may go farther than they do.
+    /// edge, and the pieces go past both by no more than the width the ends
+    /// are enclosed to. A band that ends in a face which leans out may go
+    /// farther than they do.
     #[must_use]
     pub fn pieces(&self) -> Vec<Piece> {
         self.over(Interval::from_bounds(0.0, 1.0))
@@ -141,10 +172,10 @@ impl Region {
     }
 
     fn over(&self, arc: Interval) -> Vec<Piece> {
-        self.cells
+        self.parts
             .iter()
             .enumerate()
-            .map(|(cell, c)| self.piece(cell, (c.stations(), c.radii()), arc))
+            .map(|(cell, part)| self.piece(cell, (part.stations, part.radii), arc))
             .collect()
     }
 
@@ -155,7 +186,7 @@ impl Region {
     /// meeting that box with images that keep every centre the box holds,
     /// so it encloses the same one and proves nothing afresh.
     fn piece(&self, cell: usize, (station, radius): (Interval, Interval), arc: Interval) -> Piece {
-        let center = self.cells[cell].over(&self.pair, station, radius);
+        let center = self.parts[cell].cell.over(&self.pair, station, radius);
         Piece {
             cell,
             station,
@@ -166,10 +197,10 @@ impl Region {
         }
     }
 
-    /// The radii of a piece. A cell's are padded past its layer by
-    /// rounding, and no ball's radius is below zero.
+    /// The radii of a piece. They are rounded outward, and no ball's radius
+    /// is below nought.
     fn radii(&self, p: &Piece) -> Interval {
-        (Interval::point(self.cells[p.cell].rho) + p.radius).clamped_to(0.0, f64::MAX)
+        (Interval::point(self.parts[p.cell].cell.rho) + p.radius).clamped_to(0.0, f64::MAX)
     }
 
     /// A box about every point of the region in the piece.

@@ -38,11 +38,9 @@
 //! verdict is reachable on those edges exactly while the margin lies
 //! in `(K·ε/2, K·ε)` — a blend a few `K·ε` in radius — and the
 //! under-determined verdict (margin under ε) needs a headroom under
-//! `2ε`, which `sweep::blend::BlendDecision::RadiusHeadroom` refuses first WHEN `K ≥ 2`:
-//! the octave is one because the band's own width is; at any run with
-//! `K < 2` the same rod reaches the under-determined verdict through
-//! the door (`CAD_AMBIGUITY_K`, any finite `K > 1` is legal). And the
-//! corner ball's arcs take the same path with a DIFFERENT arm: on a
+//! `2ε`, which `sweep::blend::BlendDecision::RadiusHeadroom` refuses
+//! first at every admitted `K` ([`geom_core::tolerance::K_FLOOR`]). And
+//! the corner ball's arcs take the same path with a DIFFERENT arm: on a
 //! slim wedge the arc's extent `r·θ` is shorter than `r_band`, the
 //! margin is `≈ θ²·r/2`, and both non-determinate verdicts are reached
 //! at an ordinary radius with no scaling — measured in
@@ -405,8 +403,14 @@ fn radius_for_margin(ratio: f64, frac: f64) -> f64 {
     2.0 * frac * band().escalate() / (1.0 - 1.0 / ratio)
 }
 
-/// The typed in-band refusal, or a panic naming what came instead.
-fn in_band_refusal(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> BlendError {
+/// The typed in-band refusal, or a panic naming what came instead; it
+/// offers the tolerance that decides the separation exactly when
+/// `offers` (none at the least ε, where the offer is under ε_min).
+fn in_band_refusal(
+    result: Result<Filleted<f64>, BlendRefusal>,
+    what: &str,
+    offers: bool,
+) -> BlendError {
     match result {
         Ok(out) => panic!(
             "{what}: built, storing {} intrinsic tangencies, where the rule reads in band",
@@ -426,7 +430,7 @@ fn in_band_refusal(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> B
             };
             assert_eq!(
                 source.predicate,
-                Some(geom_brep::WedgeRead::SecondOrder.key()),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "{what}: the escalation names the metered predicate"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {
@@ -444,10 +448,11 @@ fn in_band_refusal(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> B
                 shown.contains(FILLET3_CONTACT_RECOURSE),
                 "{what}: the refusal names the radius as the lever.\n  got: {shown}"
             );
-            assert!(
+            assert_eq!(
                 shown.contains("if this separation is intended, tighten the tolerance below "),
+                offers,
                 "{what}: either definite sign of the separation builds, so the tolerance \
-                 that decides it is offered.\n  got: {shown}"
+                 that decides it is offered where one is admitted.\n  got: {shown}"
             );
             error
         }
@@ -604,6 +609,11 @@ fn the_near_osculating_family_is_screened_by_the_battery_before_the_rule() {
 /// at either end of the octave the headroom gate leaves open).
 #[test]
 fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever() {
+    // At the least ε only the offered tolerance stands down.
+    let offers = !test_utils::the_offer_stands_down(
+        geom_core::Tol::witness().eps(),
+        "a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever",
+    );
     let b = band();
     let die = cube::<f64>(1.0, tol());
     let r = 1.5 * b.escalate();
@@ -615,6 +625,7 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
             tol(),
         ),
         "the die at r = 1.5·Kε",
+        offers,
     );
     for ratio in [2.0, 1.5] {
         for frac in [0.55, 0.95] {
@@ -622,9 +633,41 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
             in_band_refusal(
                 rod_family(ratio, r),
                 &format!("the rod at R/r = {ratio}, margin {frac}·Kε"),
+                offers,
             );
         }
     }
+}
+
+/// **A flat a metre across is told apart from a ball `3·Kε` in radius at
+/// the vertex they share alone**: every face of the die with each edge
+/// rounded at that radius, asked whether it is `Embedded`. A cell that
+/// parts a flat from its corner's octant is a few radii wide, far under the
+/// share of the flat the walk's depth floor stops at. The pair needs about
+/// 240 splits past the floor at an ε of 1e-9 and 720 at 1e-12, the most any
+/// body measured has. Red where the question may take fewer
+/// (`topo::clearance`'s `FINE_SPLITS`).
+#[test]
+fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor() {
+    let die = sweep::test_support::finished("die", cube::<f64>(1.0, tol()), tol());
+    let out = fillet_edges(
+        &die,
+        &query::all_edges(&die),
+        3.0 * band().escalate(),
+        tol(),
+    )
+    .expect("the die at r = 3·Kε builds");
+    let of = out.body.geometric();
+    let faces = of.body().faces().map(|(k, _)| k).collect();
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let verdict = topo::clearance::embedded(&of, faces, band(), budgets).verdict;
+    assert!(
+        matches!(verdict, topo::clearance::Embedding::Embedded),
+        "{verdict:?}"
+    );
 }
 
 /// **The contact recourse is followable at each site kind it names.**
@@ -642,11 +685,17 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
 /// (`work/hone/the-arms-the-faces-lever-left-without-a-row.md`).
 #[test]
 fn the_contact_recourse_is_followable_at_each_site_kind() {
+    // The offered tolerance stands down at the least ε; the rest stands.
+    let offers = !test_utils::the_offer_stands_down(
+        Tol::witness().eps(),
+        "the_contact_recourse_is_followable_at_each_site_kind",
+    );
     let b = band();
     let die = sweep::test_support::finished("die", cube::<f64>(1.0, tol()), tol());
     in_band_refusal(
         fillet_edges(&die, &query::all_edges(&die), 1.5 * b.escalate(), tol()),
         "the die at r = 1.5·Kε",
+        offers,
     );
     let out = fillet_edges(&die, &query::all_edges(&die), 3.0 * b.escalate(), tol())
         .unwrap_or_else(|e| {
@@ -665,7 +714,11 @@ fn the_contact_recourse_is_followable_at_each_site_kind() {
     );
 
     let r = radius_for_margin(2.0, 0.75);
-    in_band_refusal(rod_family(2.0, r), "the rod at R/r = 2, margin 0.75·Kε");
+    in_band_refusal(
+        rod_family(2.0, r),
+        "the rod at R/r = 2, margin 0.75·Kε",
+        offers,
+    );
     let out = rod_family(2.0, 2.0 * r).unwrap_or_else(|e| {
         panic!(
             "the rod at twice the scale builds: {e_at}",
@@ -769,7 +822,7 @@ fn each_contact_edge_spends_the_rules_stations_once_beside_the_certificates() {
     });
     let spent = k_stats::take_samples()
         .iter()
-        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.key())
+        .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
         .count();
     let contact = intrinsic_edges(&out.body);
     assert_eq!(
@@ -778,7 +831,7 @@ fn each_contact_edge_spends_the_rules_stations_once_beside_the_certificates() {
     );
     let finish = crate::contact_edge_must_carry::finish_spend(
         &out.body,
-        geom_brep::WedgeRead::SecondOrder.key(),
+        geom_brep::WedgeRead::SecondOrder.erased(),
         tol(),
     );
     assert_eq!(
@@ -867,7 +920,7 @@ fn the_rule_reads_every_corpus_contact_the_same_in_both_orders_at_interval() {
 #[cfg(feature = "probe")]
 pub(crate) fn finish_spend(
     body: &Body<geom_core::Probe>,
-    predicate: &str,
+    predicate: geom_core::Predicate,
     tol: geom_core::Tol,
 ) -> usize {
     geom_core::k_stats::start_recording();

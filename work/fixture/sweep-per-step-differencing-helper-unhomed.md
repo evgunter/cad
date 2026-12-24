@@ -2,8 +2,9 @@
 id: sweep-per-step-differencing-helper-unhomed
 kind: issue
 title: turning_orientation's spine_chords is private to one suite while orient.rs routes stack readers to the end-to-end spelling
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -54,3 +55,7 @@ population is evidence that the looser reading is the one in force.
 Related: `work/fixture/sweep-boolean-suite-brick-and-prism-copies.md`.
 
 Moved from HELPER to FIXTURE on 2026-11-20, by `git mv`, when HELPER merged into FIXTURE: HELPER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one FIXTURE carries.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+`spine_chords` still has one consumer, and the row itself says it belongs in that suite until a second one wants it. The risk is a prediction that has not come true.

@@ -544,14 +544,14 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
             Err(Unadmitted::Off {
                 row,
                 ..
-            }) if row == CompositeRead::RootOn.key()),
+            }) if row == CompositeRead::RootOn.erased()),
         "a candidate whose point reads definitely off the plane refuses by the door's row: {off:?}"
     );
     // Between the band's zero and its escalation: a door deciding
     // against a looser band would admit this family.
     let spread = settled(&rising_family(3.0 * ZERO), 0.5);
     assert!(
-        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(CompositeRead::RootOn.key())),
+        matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some(CompositeRead::RootOn.erased())),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
     let wide = settled(&rising_family(1e-6), 0.5);

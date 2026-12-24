@@ -872,7 +872,7 @@ fn a_lofted_one_segment_wall_measures_as_the_two_arc_wall() {
             // read 3.6651914291769425 ± 4.415e-9). The form that
             // measures is still held to the closed form. `None` is only
             // ever a resolution unmet: `measure` panics on a refusal.
-            (None, Some(two)) if tol().eps() == 1e-12 => {
+            (None, Some(two)) if tol().eps() == test_utils::least_eps() => {
                 if let Some(want) = want {
                     close(two, want, &format!("{what}, two arcs"));
                 }
@@ -1241,7 +1241,7 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
     )
     .expect("a closed flat ring");
     // The wrap column run top to bottom, on `[−1, 0]`.
-    let column = geom_brep::reversed_column(&geom_brep::boundary_iso_u(&tube, false).unwrap());
+    let column = geom_brep::boundary_iso_u(&tube, false).unwrap().reversed();
     // Lifts RechartStrandsDescriptions: the strut is re-described onto
     // the new chart next, and only the strut is planned.
     let wall_key = body
@@ -1267,29 +1267,31 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
     )
     .expect("the strut is the tube's wrap column");
     let d = 0.05;
-    let spec = topo::offset_edge_specs_for_tests(&body, wall, d, tol())
-        .into_iter()
-        .find(|(edge, _)| *edge == strut)
-        .map(|(_, spec)| spec)
-        .expect("the wrap edge is on the wall's boundary")
-        .unwrap_or_else(|e| {
-            panic!(
-                "the wrap edge plans: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+    let spec =
+        topo::offset_edge_specs_for_tests(&body, wall, d, tol(), geom_core::WorkAllowance::ONE)
+            .into_iter()
+            .find(|(edge, _)| *edge == strut)
+            .map(|(_, spec)| spec)
+            .expect("the wrap edge is on the wall's boundary")
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the wrap edge plans: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
     assert!(
         matches!(
             spec.description,
             geom_brep::EdgeDescriptionSpec::Chart {
                 surface,
-                image: Some(geom_brep::Pcurve::IsoLine { line, rate, .. }),
+                image: Some(ref image),
                 wrap: true,
                 ..
             } if surface == wall_key
-                && line.axis == geom_brep::ChartAxis::U
-                && line.value == 0.0
-                && rate == -1.0
+                && matches!(**image, geom_brep::Pcurve::IsoLine { line, rate, .. }
+                    if line.axis == geom_brep::ChartAxis::U
+                        && line.value == 0.0
+                        && rate == -1.0)
         ),
         "the wrap edge is the u = 0 wrap row of the wall's chart, run back \
          (`pl = (0, −1)`), got {:?}",

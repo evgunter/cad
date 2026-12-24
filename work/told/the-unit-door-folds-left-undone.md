@@ -4,7 +4,7 @@ kind: issue
 title: The unit door keeps four rounding vocabularies, three decades and three division routines that may be one each
 status: open
 opened: 2026-11-22
-priority: P2
+priority: P4
 cost: M
 ---
 
@@ -16,3 +16,5 @@ Found by PR 7291's reviews; not built there (the owner's direction to skip polis
 - Three division routines in `crates/quantity/src/exact.rs`: `Nat::div_small` (Machin's small divisors), `Nat::div_rem` (a quotient below `2^64`, with a `u128` path) and `scaled_quotient`'s bit-serial `u128` loop (the rounding's quotient without allocating shifted naturals). The limb fold written twice (`to_u128`, `top_u128`) was folded in PR 7291.
 - `UnitDef` holds its factor twice (`factor: f64` and the exact `Factor`), kept equal by `quantity::tests::the_unit_table_is_the_whole_closed_set_and_reads_as_data`.
 - `UnitDef::quotient` and `number_of` are one function and its `Option` wrapper; the wrapper's one reader is `viewer::props::written`, the field's "no reading" arm that the editable-field unit retires.
+
+**2026-12-24 (tracker clean-up): re-banded P2 to P4.** Tidying inside `quantity`: near-duplicate private routines that agree.

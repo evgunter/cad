@@ -542,8 +542,11 @@ fn a_profile_on_a_side_face_and_its_revolve_axis_are_drawn_on_the_face() {
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [len(0.0), len(0.0)],
-            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [len(0.0), len(0.0)],
+                pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(-std::f64::consts::FRAC_PI_2),
         },
     );
@@ -638,7 +641,7 @@ fn chart_of(
     profile: RecipeNodeId,
     tol: Tol,
 ) -> Result<pncad::geom_core::RigidMotion<f64>, Box<editor_core::NodeErrorKind>> {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),

@@ -170,9 +170,9 @@ fn cylinder(v: V3, m: V3, psi: f64) -> AtRestBody<f64> {
 /// the escalation is the geometry's. Each pose is pinned at its margin,
 /// valid and in band, to three figures, and its band
 /// ([`crate::common::escalation::in_band_on`]).
-const REFUSES_AT_1E6: &[(&str, &str, &str)] = &[(
+const REFUSES_AT_1E6: &[(&str, geom_core::Predicate, &str)] = &[(
     "Lbot cyl fib4 psi=0.9 seam cp S",
-    topo::BoundSideRead::SectorSideCurved.key(),
+    topo::BoundSideRead::SectorSideCurved.erased(),
     "4.203e-6 in Band { zero: 1e-6, escalate: 9.999999999999999e-6 }",
 )];
 

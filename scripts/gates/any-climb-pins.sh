@@ -5,7 +5,7 @@
 # home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE RULE (work/onecopy/door-searches-left-on-the-hand-rolled-ladder.md,
-# closed into work/onecopy/t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer.md).
+# closed into work/standing/t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer.md).
 # An `Any` ladder answers past a reading it kept in band, and records that
 # run superseded. That path is the port's whole reason, and a first-refusal
 # loop put back in its place passes every test that never keeps a reading

@@ -23,6 +23,19 @@ use geom_core::spline::{KnotVector, Knots, SpanLocate};
 use geom_core::{Point3, UnitVec3, Vec3};
 use std::sync::Arc;
 
+#[cfg(feature = "test-support")]
+pub use crate::curves::nurbs::speed_cuts::{SpanCuts, SpeedCuts};
+
+/// The knot spans that `f` cut into their speed pieces on this thread, how
+/// many of them it had cut before, and its answer. A speed bound's first
+/// read cuts each span it is over; a span its curve holds already is not
+/// cut.
+/// **On this thread alone**: a cut `f` hands to a worker is not counted.
+#[cfg(feature = "test-support")]
+pub fn speed_cuts_by<R>(f: impl FnOnce() -> R) -> (SpeedCuts, R) {
+    crate::curves::nurbs::speed_cuts::told_apart_by(f)
+}
+
 /// One analytic kind: a builder over a flat scalar list, and how many
 /// of the list's leading scalars it reads.
 #[derive(Clone, Copy, Debug)]

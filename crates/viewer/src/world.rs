@@ -6,8 +6,8 @@
 //! that has a value reads it as a body** ([`Picture::of`]), at a
 //! material seat (`crate::seatclass`): as an operator's operand
 //! (`∪ − ∩ ⊔`), as a one-input operation's input (through the
-//! selection a fillet, a chamfer or a shell reads, or the body a split
-//! or a mirror reads), or as a placement's source, wherever the copy
+//! selection a fillet, a chamfer, a shell or a draft reads, or the body
+//! a split or a mirror reads), or as a placement's source, wherever the copy
 //! lands. A read of one member of a family, or of one half of a split,
 //! takes over that body alone. A mate, a selection, a measure and an
 //! assertion read no body as a body, so none of them hides one. A `⊔`
@@ -38,6 +38,7 @@ use pncad::document::{
 };
 
 use crate::seatclass::{self, SeatClass};
+use crate::spaces::Stands;
 
 /// **Which of a node's bodies a read takes, or a drawing covers**, by
 /// the body index the node's value holds them at (a family's members in
@@ -1446,9 +1447,11 @@ pub fn read_output(
         Operand::Output { node, port } => Some((*node, Some(*port))),
         Operand::Var(var) => defined(*var),
         Operand::Name(name) => defined(doc.var_named(name.as_str())?),
-        Operand::Select { .. } | Operand::Pose(_) | Operand::Pick { .. } | Operand::Source(_) => {
-            None
-        }
+        Operand::Select { .. }
+        | Operand::Pose(_)
+        | Operand::Pose2(_)
+        | Operand::Pick { .. }
+        | Operand::Source(_) => None,
     }
 }
 
@@ -1469,9 +1472,11 @@ pub fn read_var(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<VarId> {
         Operand::Output { node, port } => doc.output(*node, *port),
         Operand::Var(var) => Some(*var),
         Operand::Name(name) => doc.var_named(name.as_str()),
-        Operand::Select { .. } | Operand::Pose(_) | Operand::Pick { .. } | Operand::Source(_) => {
-            None
-        }
+        Operand::Select { .. }
+        | Operand::Pose(_)
+        | Operand::Pose2(_)
+        | Operand::Pick { .. }
+        | Operand::Source(_) => None,
     }
 }
 
@@ -1794,7 +1799,7 @@ pub fn drawn_space(
             spaces: spaces
                 .iter()
                 .flatten()
-                .map(|&space| doc.spoken_space(space))
+                .map(|&space| Stands::at(doc, space))
                 .collect(),
         })),
     }
@@ -1819,7 +1824,7 @@ pub struct InSpaces {
     pub node: crate::nodes::Named,
     /// The spaces it is drawn in, in id order, as the document held
     /// them.
-    pub spaces: Vec<pncad::document::SpokenSpace>,
+    pub spaces: Vec<Stands>,
 }
 
 impl InSpaces {
@@ -1832,7 +1837,7 @@ impl InSpaces {
             spaces: self
                 .spaces
                 .iter()
-                .map(|space| doc.spoken_space(space.id()))
+                .map(|space| Stands::at(doc, space.id()))
                 .collect(),
         }
     }
@@ -1840,17 +1845,7 @@ impl InSpaces {
 
 impl core::fmt::Display for InSpaces {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let said: Vec<String> = self
-            .spaces
-            .iter()
-            .map(|space| {
-                crate::nodes::said(
-                    // docless-speaker: admitted — `InSpaces`' `Display`, its spaces already spoken
-                    // by the document that raised it
-                    &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
-                )
-            })
-            .collect();
+        let said: Vec<String> = self.spaces.iter().map(ToString::to_string).collect();
         let spaces = crate::nodes::listed(&said);
         write!(
             f,
@@ -1879,7 +1874,7 @@ pub fn datum_space(
         Ok(space) => Ok(space),
         Err(DrawnSpaceFault::NoSpace) => Ok(doc
             .node(node)
-            .filter(|held| crate::graph::is_new_space(held))
+            .filter(|held| held.is_new_space())
             .and_then(|_| doc.outputs(node).first().copied())
             .unwrap_or(VarId::WORLD)),
         Err(DrawnSpaceFault::InSpaces(in_spaces)) => Err(in_spaces),

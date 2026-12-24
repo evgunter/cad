@@ -2,8 +2,9 @@
 id: wedge-check-is-a-rung-under-sliver-dihedral
 kind: issue
 title: pncad: topo::WedgeCheck, SliverDihedral's decision, is a payload rung on no curated list and has no Python word
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -34,3 +35,7 @@ As `RingContact` is carried (`crates/pncad/src/prelude.rs` group 5): add
 the non-carriage paragraph on `WedgeCheck` and its `DISPOSITIONS` row.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged; banded P4 and priced E in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): merged into `payload-rungs-behind-struct-payloads`
+
+The finding is carried in `payload-rungs-behind-struct-payloads` under "Merged from"; one lane would do both.

@@ -128,7 +128,7 @@ fn every_closed_pose_lists_the_closed_forms_curves() {
             assert_eq!(
                 row,
                 (listed == Listed::Tangent)
-                    .then_some(geom_brep::SectionPoseRead::PlaneTorusCap.key()),
+                    .then_some(geom_brep::SectionPoseRead::PlaneTorusCap.erased()),
                 "{what}, plane first {plane_first}: the decided tangency"
             );
         }
@@ -180,10 +180,10 @@ fn a_closed_pose_carries_with_no_lane_and_seats_at_a_site() {
                 "{what}: two components carried"
             );
             for (k, component) in carried.components().iter().enumerate() {
-                let (lo, hi) = component.span;
+                let (lo, hi) = component.span();
                 for at in [0.05, 0.3, 0.7] {
                     let t = lo + at * (hi - lo);
-                    let p = component.carrier.eval(t);
+                    let p = component.carrier().eval(t);
                     let foot = match carried.site(p, b) {
                         Ok(SiteReading::OnArc(foot)) => foot,
                         other => panic!(
@@ -203,11 +203,11 @@ fn a_closed_pose_carries_with_no_lane_and_seats_at_a_site() {
                         .seat(component, foot.t)
                         .unwrap_or_else(|e| panic!("{what}, component {k}: seated, got {e:?}"));
                     assert!(
-                        (seated.span.0 - foot.t).abs() < 1e-12
-                            && ((seated.span.1 - seated.span.0) - (hi - lo)).abs() < 1e-12,
+                        (seated.span().0 - foot.t).abs() < 1e-12
+                            && ((seated.span().1 - seated.span().0) - (hi - lo)).abs() < 1e-12,
                         "{what}, component {k}: seated a whole turn from the foot at {at}, \
                          got {:?}",
-                        seated.span
+                        seated.span()
                     );
                 }
             }

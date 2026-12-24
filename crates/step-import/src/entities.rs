@@ -419,22 +419,21 @@ impl<'a> Resolver<'a> {
         let instance = self.instance(from, id)?;
         match instance.records.as_slice() {
             [(kw, args)] if kw == expected => Ok(args),
-            [(kw, _)] => Err(StepImportError::WrongEntityType {
-                id,
-                expected,
-                found: kw.clone(),
-            }),
             records => Err(StepImportError::WrongEntityType {
                 id,
                 expected,
-                found: complex_name(records),
+                found: instance_name(records),
             }),
         }
     }
 }
 
-/// A complex instance's display name: the component keywords joined.
-fn complex_name(records: &[Record]) -> String {
+/// An instance's display name: a simple one's keyword, and a complex
+/// one's component keywords joined.
+fn instance_name(records: &[Record]) -> String {
+    if let [(kw, _)] = records {
+        return kw.clone();
+    }
     let mut out = String::from("complex(");
     for (i, (kw, _)) in records.iter().enumerate() {
         if i > 0 {
@@ -456,20 +455,40 @@ fn as_ref(id: u64, value: &Value, expected: &'static str) -> Result<u64, StepImp
     }
 }
 
-/// `value` as a real (`str::parse::<f64>` — bit-exact against the
-/// writer's printer), with **negative zero normalized to `+0.0`**
+/// `value` as a real (`str::parse::<f64>`, which reads the writer's
+/// printer back exactly), with **negative zero normalized to `+0.0`**
 /// through [`crate::signed_zero`], which carries the argument. This is
-/// the only normalization the numeric path performs.
+/// the only normalization the numeric path performs. A real too large
+/// for an f64 parses to infinity, and refuses here as the record's
+/// ([`in_kernel_units`]).
 fn as_real(id: u64, value: &Value, expected: &'static str) -> Result<f64, StepImportError> {
     match value {
-        Value::Number(raw) => raw
-            .parse::<f64>()
-            .map(signed_zero::fold_signed_zero)
-            .map_err(|_| StepImportError::MalformedReal {
-                id,
-                token: raw.clone(),
-            }),
+        Value::Number(raw) => {
+            let real = raw
+                .parse::<f64>()
+                .map_err(|_| StepImportError::MalformedReal {
+                    id,
+                    token: raw.clone(),
+                })?;
+            in_kernel_units(id, value, signed_zero::fold_signed_zero(real))
+        }
         _ => Err(StepImportError::MalformedRecord { id, expected }),
+    }
+}
+
+/// `read`, what the kernel holds of the number `value` states, where it
+/// is finite: every real of the file passes here as parsed, and a length
+/// or an angle again once its unit has scaled it, so no number read from
+/// the file is an infinity. What is computed from two finite numbers can
+/// still overflow, and is read where it is computed
+/// ([`crate::interpret::Refusal`]).
+fn in_kernel_units(id: u64, value: &Value, read: f64) -> Result<f64, StepImportError> {
+    match value {
+        Value::Number(raw) if !read.is_finite() => Err(StepImportError::MalformedReal {
+            id,
+            token: raw.clone(),
+        }),
+        _ => Ok(read),
     }
 }
 
@@ -517,7 +536,7 @@ impl<'a> Resolver<'a> {
         // The number's decimal times the exact factor, rounded once; the
         // unprefixed case moves no bits at all (the own-corpus identity
         // is untouched).
-        Ok(self.length_scale.apply(raw))
+        in_kernel_units(id, value, self.length_scale.apply(raw))
     }
 
     /// One stated angle into kernel radians. A radian context
@@ -530,7 +549,8 @@ impl<'a> Resolver<'a> {
         value: &Value,
         expected: &'static str,
     ) -> Result<f64, StepImportError> {
-        Ok(self.angle_scale.apply(as_real(id, value, expected)?))
+        let raw = as_real(id, value, expected)?;
+        in_kernel_units(id, value, self.angle_scale.apply(raw))
     }
 
     /// A fresh entity id for minted topology (module docs).
@@ -736,7 +756,7 @@ impl<'a> Resolver<'a> {
         let [(kw, args)] = instance.records.as_slice() else {
             return Err(StepImportError::UnsupportedEntity {
                 id,
-                keyword: complex_name(&instance.records),
+                keyword: instance_name(&instance.records),
             });
         };
         match kw.as_str() {
@@ -1578,10 +1598,9 @@ impl<'a> Resolver<'a> {
             })
             .collect();
         // **A ring on a curved face (M7-4).** The kernel's mass
-        // properties measure one on a cone wall and on a cylinder or
-        // torus wall bounded by rims and rulings, and name the rest
-        // (`RingOnCurvedFace`), which makes tier-3 validity refuse
-        // with it. This crate adopts a ring on no curved chart yet,
+        // properties measure one on every chart but a spindle's
+        // (`RingOnCurvedFace`), or name why they do not, which makes
+        // tier-3 validity refuse with it. This crate adopts a ring on no curved chart yet,
         // and promises a body that is tier-valid at rest, so it stops
         // here, naming the face.
         //
@@ -1932,7 +1951,7 @@ impl<'a> Resolver<'a> {
             return Err(StepImportError::WrongEntityType {
                 id,
                 expected: "FACE_OUTER_BOUND or FACE_BOUND",
-                found: complex_name(&instance.records),
+                found: instance_name(&instance.records),
             });
         };
         let outer = match kw.as_str() {
@@ -2487,7 +2506,7 @@ impl Resolver<'_> {
         args: &[Value],
         depth: u32,
     ) -> Result<UnitKind, StepImportError> {
-        let found = || complex_name(records);
+        let found = || instance_name(records);
         if depth >= CONVERSION_DEPTH_LIMIT {
             return Err(StepImportError::UnsupportedUnit {
                 id,
@@ -2593,7 +2612,7 @@ fn check_unit(
             return r.conversion_unit(id, records, args, depth);
         }
         if kw == "SI_UNIT" {
-            let found = || complex_name(records);
+            let found = || instance_name(records);
             let [prefix, name] = args.as_slice() else {
                 return Err(StepImportError::UnsupportedUnit { id, found: found() });
             };
@@ -2610,7 +2629,7 @@ fn check_unit(
     }
     Err(StepImportError::UnsupportedUnit {
         id,
-        found: complex_name(records),
+        found: instance_name(records),
     })
 }
 
@@ -2631,7 +2650,7 @@ fn length_factor(
         // not a unit the subset merely lacks.
         _ => Err(StepImportError::UnsupportedUnit {
             id,
-            found: complex_name(records),
+            found: instance_name(records),
         }),
     }
 }
@@ -2688,7 +2707,7 @@ fn content_roots(r: &Resolver<'_>, file: &StepFile) -> Result<ContentRoots, Step
                     id: cid,
                     expected: "a GEOMETRIC_REPRESENTATION_CONTEXT (the context a solid's \
                                coordinates are stated in)",
-                    found: complex_name(&context.records),
+                    found: instance_name(&context.records),
                 });
             }
             out.reps.insert(id, cid);
@@ -3057,7 +3076,7 @@ impl<'a> Resolver<'a> {
         let Some(factor) = length_factor(self, uid, &unit_instance.records)? else {
             return Err(StepImportError::UnsupportedUnit {
                 id: uid,
-                found: complex_name(&unit_instance.records),
+                found: instance_name(&unit_instance.records),
             });
         };
         Ok((as_real(id, value, expected)?, factor, uid))
@@ -3501,7 +3520,7 @@ fn resolve_shape(
                         records => {
                             return Err(StepImportError::UnsupportedEntity {
                                 id: item_id,
-                                keyword: complex_name(records),
+                                keyword: instance_name(records),
                             });
                         }
                     }
@@ -3534,7 +3553,7 @@ fn resolve_shape(
                         records => {
                             return Err(StepImportError::UnsupportedEntity {
                                 id: item_id,
-                                keyword: complex_name(records),
+                                keyword: instance_name(records),
                             });
                         }
                     }
@@ -3815,7 +3834,7 @@ mod part_bands {
     #[test]
     fn a_shared_entity_is_read_again_at_the_next_parts_band() {
         let tol = geom_core::Tol::witness();
-        let file = crate::parse::parse_file(include_str!(
+        let file = crate::parse::parse_file(include_bytes!(
             "../tests/fixtures/freecad/twobody_importexport.step"
         ))
         .unwrap();
