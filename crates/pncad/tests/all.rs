@@ -3246,7 +3246,7 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
     let (doc, copy) = place(doc, body);
     let doc = product_is(doc, &[copy]);
     let text = pncad::document::save(&doc, Tol::witness()).expect("the document saves");
-    let region = editor_core::test_support::swept_region(&doc, body, pncad::select::CapEnd::End);
+    let region = pncad::select::swept_region(&doc, body, pncad::select::CapEnd::End);
     (doc, text, PartBody { body, region })
 }
 
@@ -8491,11 +8491,7 @@ mod the_hollowed_box_through_the_facade {
         let top = StableName {
             kind: EntityKind::Face,
             node: blank,
-            path: vec![editor_core::test_support::cap_role(
-                &doc,
-                blank,
-                CapEnd::End,
-            )],
+            path: vec![pncad::select::cap_role(&doc, blank, CapEnd::End)],
         };
         let (doc, cup) = super::insert(doc, Node::shell(blank, super::len(0.125), vec![top]));
         (doc, cup)
@@ -8853,7 +8849,7 @@ fn moving_the_only_world_placement_moves_no_body_bit_and_moves_the_step_bytes() 
     let cap = |end| pncad::prelude::StableName {
         kind: pncad::select::EntityKind::Face,
         node: body,
-        path: vec![editor_core::test_support::cap_role(&drawn, body, end)],
+        path: vec![pncad::select::cap_role(&drawn, body, end)],
     };
     let (doc, measure) = insert(
         doc,
@@ -9038,14 +9034,14 @@ mod pattern_presets_are_recognised_as_themselves {
     }
 
     /// An axis read off the box's end cap.
-    fn cap_axis(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> Operand {
+    fn cap_axis(doc: &pncad::document::ProfileDoc, body: RecipeNodeId) -> Operand {
         Operand::Pose(Box::new(pncad::document::pose::PoseDef::Axis {
             of: Operand::Select {
                 body: Box::new(Operand::Node(body).into()),
                 names: vec![pncad::prelude::StableName {
                     kind: pncad::select::EntityKind::Face,
                     node: body,
-                    path: vec![editor_core::test_support::cap_role(
+                    path: vec![pncad::select::cap_role(
                         doc,
                         body,
                         pncad::select::CapEnd::End,
