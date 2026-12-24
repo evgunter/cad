@@ -3564,7 +3564,8 @@ mod tests {
     /// faces cross with. Two unit cylinders at right angles, along their
     /// ellipse from `5e-9` short of a node: the sine at that end is in band.
     /// Swapping the faces turns the crossing's sign and nothing else, and
-    /// either way the cause offers a tolerance. Red where the cause quotes the first
+    /// either way the cause offers a tolerance, but at the least ε, which
+    /// has none finer to offer. Red where the cause quotes the first
     /// attempt whatever it ended on: with the crossing negative that is the
     /// positive sign's rejection, about -1.7e-4, which offers none.
     #[test]
@@ -3586,10 +3587,12 @@ mod tests {
             let cause = got.expect_err("the end's sine is in band");
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]));
             assert_eq!(cause.margin.rejected_sign(), None, "{cause:?}");
-            assert!(
+            let finer = geom_core::Tol::witness().eps() > test_utils::least_eps();
+            assert_eq!(
                 cause
                     .ending("shorten the edge")
                     .contains("tighten the tolerance"),
+                finer,
                 "{cause:?}"
             );
         }
