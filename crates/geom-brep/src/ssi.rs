@@ -615,8 +615,8 @@ pub enum SsiError {
     TubeNotOneArc {
         /// How many rungs were read whole, as graphs over their chain, and
         /// not proved one arc: a measure of the work, not of the ladder. A
-        /// rung passed by, for a window over a stretch one of them refused,
-        /// is not counted.
+        /// rung is read no further than the first thing that refuses it, and
+        /// one so passed by is not counted unless it is the one reported.
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
