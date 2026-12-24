@@ -384,6 +384,51 @@ fn rereview_a_thin_wall_within_the_band_is_never_cleared() {
     }
 }
 
+/// **A side in band the wall both leaves and crosses beside is not passed
+/// over.** The wall `z = c(y) + x·s(y)` over the unit square: its side
+/// `x = 0` stands 3 to 6 ε off the plane, and the slope across it, −½ over
+/// one end and ½ over the other, has no one sign, so no strip beside the
+/// side answers for it. The plane cuts the wall along an arc from beside
+/// the corner to `x = 1`, and the side has no root: beyond the arc it stands
+/// in band with the wall leaving. Red where the pass names only the sides
+/// whose strip is clear: the whole reading then spends its cell budget
+/// beside the side.
+#[test]
+fn a_side_in_band_beside_an_arc_that_leaves_it_refuses() {
+    let b = band();
+    let knots = [0.0, 0.0, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.0, 1.0];
+    let along = [0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 1.0];
+    let slope = [-0.5, -0.5, -0.5, 0.0, 0.5, 0.5, 0.5];
+    let control = [0.0, 1.0]
+        .into_iter()
+        .flat_map(|x| {
+            along
+                .into_iter()
+                .zip(slope)
+                .map(move |(y, s)| Point3::new(x, y, 3.0 * (1.0 + y) * b.zero() + x * s))
+        })
+        .collect();
+    let wall = Surface::Nurbs(std::sync::Arc::new(
+        NurbsSurface::new(
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            KnotVector::clamped(knots.to_vec(), 2).unwrap(),
+            control,
+            vec![1.0; 14],
+        )
+        .unwrap(),
+    ));
+    let lane = Some(crate::pair_section::SsiLane::marched());
+    let got = crate::pair_section::pair_section(&level(0.0), &wall, None, lane, b);
+    assert!(
+        matches!(&got, Err(crate::intersect::SectionError::Escalated(_))),
+        "{:?}",
+        got.map(|r| match r {
+            crate::pair_section::SectionRead::Built(s) => format!("{:?}", s.components()),
+            other => format!("{other:?}"),
+        })
+    );
+}
+
 /// **Nor is one whose light control points stand elsewhere in the net**:
 /// a unit wall tilted by 0.4 ε, one row of its net 12 ε off the plane at
 /// weight 1e-3, on either side of the plane, along either direction of

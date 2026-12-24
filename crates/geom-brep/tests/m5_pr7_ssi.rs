@@ -3514,7 +3514,8 @@ fn a_plane_flush_with_a_walls_edge_reports_a_side_region() {
 /// strip outside. Three ε and `0.8Kε` are not Zero: inside, the answer
 /// is the branch, the clip's `d·√2` between its crossings, the edge
 /// plane's 1 m along the side; outside, the plane misses the domain, and
-/// the exact empty answer stands. Every ε. Red under a distance within ε
+/// the exact empty answer stands, the side the edge plane lies beside
+/// named undecided. Every ε. Red under a distance within ε
 /// read by its sign.
 #[test]
 fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
@@ -3559,6 +3560,9 @@ fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
                     "{what}: the empty answer, got {out:?}"
                 );
                 assert_eq!(out.exhaustiveness.contact, 0, "{what}");
+                // The side beside the edge plane is in band, and named.
+                let beside = usize::from(what.contains("edge plane"));
+                assert_eq!(out.undecided.len(), beside, "{what}: {out:?}");
             }
         }
     }

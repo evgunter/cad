@@ -82,6 +82,20 @@ pub enum BoundarySection {
     },
 }
 
+impl BoundarySection {
+    /// Whether the curve was searched and has no root.
+    pub(crate) fn is_rootless(&self) -> bool {
+        matches!(
+            self,
+            Self::Roots {
+                interior,
+                at_start: None,
+                at_end: None,
+            } if interior.is_empty()
+        )
+    }
+}
+
 /// One isolated root of the plane distance along a boundary curve.
 #[derive(Clone, Copy, Debug)]
 pub struct SectionRoot {
@@ -187,14 +201,21 @@ impl Scale {
         (h, w): (&[Interval], &[Interval]),
         gauge: Option<&[Interval]>,
     ) -> (f64, Option<f64>) {
-        let g = gauge.unwrap_or(w);
-        if !one_signed(hull(g)) {
-            return (0.0, None);
-        }
-        let quotient = |n: &[Interval], d: &[Interval]| {
-            hull(&n.iter().zip(d).map(|(n, d)| *n / *d).collect::<Vec<_>>()).abs()
+        let g = match gauge {
+            Some(g) => g,
+            // A form that has a gauge is not read without it.
+            None if self.form.is_gauged() => return (0.0, None),
+            None => w,
         };
-        self.form.foot_metres(quotient(h, g), quotient(g, w))
+        let Some(positive) = sign(hull(g)) else {
+            return (0.0, None);
+        };
+        let quotient = |n: &[Interval], d: &[Interval]| {
+            hull(&n.iter().zip(d).map(|(n, d)| *n / *d).collect::<Vec<_>>())
+        };
+        let ratio = quotient(h, g);
+        let ratio = if positive { ratio } else { -ratio };
+        self.form.foot_metres(ratio, quotient(g, w).abs())
     }
 }
 
@@ -209,6 +230,10 @@ fn overlap((k0, k1): (f64, f64), (a, b): (f64, f64)) -> Option<(f64, f64)> {
 /// row's hull closes on its values fourfold a halving, so what is left
 /// after these is a distance on the band's own edge.
 const DISTANCE_HALVINGS: u32 = 8;
+
+/// The relative width at which [`Pieces::distance_metres`] stops: what is
+/// left between the bounds is their rounding, which no halving narrows.
+const DISTANCE_ROUNDING: f64 = 1e-9;
 
 impl Pieces {
     /// The curve's pieces: every interior knot raised to multiplicity
@@ -365,43 +390,48 @@ impl Pieces {
     }
 
     /// **The curve's greatest distance from the partner in metres,
-    /// enclosed as far as `band` needs**: each piece cut in equal
-    /// stretches, bounded above over each ([`Self::metres_over`]) and below
-    /// at their ends ([`Self::metres_at`]). An upper bound alone never shows
-    /// a curve past the band; a point of it does. The stretches are halved,
-    /// [`DISTANCE_HALVINGS`] times at most, until the enclosure lies on one
-    /// side of the band's outer edge. The inner edge is not cut for: a side
-    /// not shown within ε is reported as near, which is no silence.
+    /// enclosed as far as `band` needs**: its stretches, a piece each to
+    /// begin with, bounded above ([`Self::metres_over`]), and their ends
+    /// bounded below ([`Self::metres_at`]). An upper bound alone never shows
+    /// a curve past the band; a point of it does. The stretches that read
+    /// past the band's outer edge are halved, [`DISTANCE_HALVINGS`] times at
+    /// most, until the enclosure lies on one side of that edge or has only
+    /// rounding left in it, a curve level with the edge. The inner edge is
+    /// not cut for: a side not shown within ε is reported as near, which is
+    /// no silence.
     fn distance_metres(&self, band: Band) -> Interval {
-        let read = |halvings: u32| {
-            let count = 1_u32 << halvings;
-            let (mut lower, mut upper) = (0.0_f64, 0.0_f64);
-            for ((a, b), _, _) in &self.pieces {
-                let at = |k: u32| {
-                    if k == count {
-                        *b
-                    } else {
-                        a + (b - a) * f64::from(k) / f64::from(count)
-                    }
-                };
-                lower = lower.max(self.metres_at(*a));
-                for k in 0..count {
-                    lower = lower.max(self.metres_at(at(k + 1)));
-                    upper = max_bound(upper, self.metres_over(at(k), at(k + 1)));
+        let past = band.escalate();
+        let mut stretches: Vec<_> = self.pieces.iter().map(|&(k, _, _)| k).collect();
+        let mut lower = stretches.iter().fold(0.0_f64, |m, &(a, b)| {
+            m.max(self.metres_at(a)).max(self.metres_at(b))
+        });
+        // The greatest bound of the stretches that lie short of the edge.
+        let mut settled = 0.0_f64;
+        let mut upper = 0.0_f64;
+        for halvings in 0..=DISTANCE_HALVINGS {
+            let mut far = Vec::new();
+            upper = settled;
+            for (a, b) in stretches {
+                let bound = self.metres_over(a, b);
+                upper = max_bound(upper, bound);
+                if bound < past {
+                    settled = settled.max(bound);
+                } else {
+                    far.push((a, b));
                 }
             }
-            (lower.min(upper), upper)
-        };
-        let settled =
-            |(lower, upper): (f64, f64)| upper < band.escalate() || lower >= band.escalate();
-        let mut found = read(0);
-        for halvings in 1..=DISTANCE_HALVINGS {
-            if settled(found) {
+            let rounding = upper - lower <= upper * DISTANCE_ROUNDING;
+            if far.is_empty() || lower >= past || rounding || halvings == DISTANCE_HALVINGS {
                 break;
             }
-            found = read(halvings);
+            stretches = Vec::with_capacity(2 * far.len());
+            for (a, b) in far {
+                let m = geom::mid_param(a, b);
+                lower = lower.max(self.metres_at(m));
+                stretches.extend([(a, m), (m, b)]);
+            }
         }
-        Interval::from_bounds(found.0, found.1)
+        Interval::from_bounds(lower.min(upper), upper)
     }
 
     /// An upper bound on `‖∇f‖` over the curve, which a slope of a
@@ -1237,6 +1267,71 @@ mod tests {
             "[{lo:e}, {hi:e}]"
         );
         assert!(hi - lo < 1e-4 * band.escalate(), "[{lo:e}, {hi:e}]");
+    }
+
+    /// **A side just off the band's outer edge is answered on both sides of
+    /// a sharply curved partner**: quarter circles about a cylinder of
+    /// radius 1 mm at ε 1e-6, 9.9 and 10.1 ε outside it and inside it, where
+    /// the two roots of its form part by a hundredth of ε times the
+    /// distance. Red where the sign of the form is not read, which leaves
+    /// the edge between the bounds however far the side is halved.
+    #[test]
+    fn a_side_off_the_bands_edge_is_answered_outside_and_inside_a_thin_cylinder() {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let radius = 1e-3;
+        let frame = geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        let cylinder = geom::Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        let form = super::ImplicitForm::of(&cylinder).unwrap();
+        for side in [1.0, -1.0] {
+            let read = |k: f64| {
+                let r = radius + side * k * band.zero();
+                let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+                let p = |x: f64, y: f64| Point3::new(r * x, r * y, 0.0);
+                let weights = vec![1.0, core::f64::consts::FRAC_1_SQRT_2, 1.0];
+                let net = vec![p(1.0, 0.0), p(1.0, 1.0), p(0.0, 1.0)];
+                let circle = NurbsCurve3::new(knots, net, weights).unwrap();
+                super::implicit_section(&circle, &form, SupSpeed::new(4.0 * r), 1e-6, 1.0, band)
+            };
+            let near = read(9.9);
+            assert!(
+                matches!(near, Ok(BoundarySection::On { zero: false, .. })),
+                "{side}: {near:?}"
+            );
+            let past = read(10.1);
+            assert!(
+                matches!(&past, Ok(roots) if roots.is_rootless()),
+                "{side}: {past:?}"
+            );
+        }
+    }
+
+    /// **A gauged form is not read without its gauge**: the cone's and the
+    /// torus's distance has no bound from the rows of `φ` alone.
+    #[test]
+    fn a_gauged_form_reads_no_foot_without_its_gauge() {
+        let frame = || geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        let cone = geom::Surface::Cone {
+            frame: frame(),
+            half_angle: geom::HalfAngle::fixture(0.5),
+        };
+        let sphere = geom::Surface::Sphere {
+            frame: frame(),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let foot = |surface: &geom::Surface<f64>| {
+            let one = [Interval::point(1.0)];
+            let scale = super::Scale {
+                form: super::ImplicitForm::of(surface).unwrap(),
+                hull: Vec3::new(one[0], one[0], one[0]),
+                gauge: None,
+            };
+            scale.foot((&one, &one), None)
+        };
+        assert_eq!(foot(&cone), (0.0, None));
+        assert!(foot(&sphere).1.is_some());
     }
 
     /// **A refused slope is no graze.** A root whose slope hull was

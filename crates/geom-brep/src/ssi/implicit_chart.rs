@@ -555,6 +555,7 @@ impl<'a> ImplicitSection<'a> {
         Ok(SsiOutcome {
             branches: self.banked.branches,
             boundary: pass.contacts.clone(),
+            undecided: pass.undecided.clone(),
             exhaustiveness,
             seeds: seed_count,
         })

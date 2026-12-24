@@ -797,6 +797,7 @@ impl Section<'_> {
         let exhaustiveness = lane.account(&self.banked.tubes, &pass.cells)?;
         Ok(PairReading {
             outcome: SsiOutcome {
+                undecided: Vec::new(),
                 branches: self.banked.branches,
                 boundary: Vec::new(),
                 exhaustiveness,

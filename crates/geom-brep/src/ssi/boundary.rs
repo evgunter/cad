@@ -242,10 +242,10 @@ pub(crate) struct BoundaryPass<S = [f64; 4]> {
     /// Cells beside a side or a corner within the band of the plane that
     /// the plane is certified to miss, which the accounting excludes.
     pub clear: Vec<UvRect>,
-    /// The sides whose whole length lies in the band of the partner, not
-    /// decided Zero, and that it is certified to miss: the pass reports
-    /// nothing there, and whether the wall meets the partner along one is
-    /// not decided.
+    /// The sides whose whole length lies in the band of the partner and of
+    /// which the pass reports nothing: neither a region along the side, nor
+    /// a root on it, nor an arc beside it. Whether the wall meets the partner
+    /// along one is not decided.
     pub undecided: Vec<ChartSide>,
     /// Whether every side's whole length lies in the band of the partner,
     /// so that nothing on the wall's edge shows it leaves the band.
@@ -603,8 +603,10 @@ enum SideClass {
     /// of the side: no region, and an arc there ends on the domain's
     /// sides. On a wall narrower than the widest rung the strip is the
     /// whole domain, which holds any cover, so a side in the band whose
-    /// slope across it clears the band is apart there by default.
-    Apart,
+    /// slope across it clears the band is apart there by default. Where
+    /// the wall `leaves` the plane inward all along the side there is no
+    /// such arc.
+    Apart { leaves: bool },
 }
 
 /// What a corner within the band of the plane is.
@@ -769,6 +771,7 @@ impl<P: Partner> Pass<'_, P> {
             super::certify::tube_ladder(self.extent, self.band).map(|r| (r, self.speeds.pad(r)));
         let mut classified = false;
         let mut clear = None;
+        let mut leaves = false;
         let mut covered = false;
         let mut apart = f64::INFINITY;
         for (radius, pad) in rungs {
@@ -784,7 +787,8 @@ impl<P: Partner> Pass<'_, P> {
             let inf = super::enclose::zero_free_lower_bound(across);
             if !classified {
                 classified = true;
-                if clears(side, side_of_plane, across) {
+                leaves = clears(side, side_of_plane, across);
+                if leaves {
                     if !zero {
                         return Ok(Some(SideClass::Clear { strip }));
                     }
@@ -852,7 +856,7 @@ impl<P: Partner> Pass<'_, P> {
                 return Err(SsiError::SideCoincidence { side, verdict });
             }
         }
-        Ok((classified && covered).then_some(SideClass::Apart))
+        Ok((classified && covered).then_some(SideClass::Apart { leaves }))
     }
 
     /// **A corner within the band of the plane**, classified by the
@@ -1065,8 +1069,17 @@ impl<P: Partner> Pass<'_, P> {
                         // one's interior roots, each decided along it, or
                         // on another side. A root at a corner is the other
                         // side's through it, unless that side is apart too
-                        // (below).
-                        Some(SideClass::Apart) => {
+                        // (below). Where the wall leaves the plane all
+                        // along the side there is no arc.
+                        Some(SideClass::Apart { leaves }) => {
+                            if leaves {
+                                // No pose reaches this: a cover past the
+                                // band inside a strip narrower than it
+                                // takes a wall itself narrower, whose
+                                // widest rung reads that same strip and
+                                // answers above.
+                                undecided.push(side);
+                            }
                             apart.push(SideSection {
                                 side,
                                 section: call(true)?,
@@ -1080,8 +1093,15 @@ impl<P: Partner> Pass<'_, P> {
                         // the case met), or none holds its cover inside
                         // the strip. The side's own roots decide it; a
                         // plane tangent to the wall along it refuses as
-                        // their graze.
-                        None => call(true)?,
+                        // their graze, and a side with no root is in the
+                        // band with nothing said of it.
+                        None => {
+                            let roots = call(true)?;
+                            if roots.is_rootless() {
+                                undecided.push(side);
+                            }
+                            roots
+                        }
                     }
                 }
                 roots => roots,

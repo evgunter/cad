@@ -2292,6 +2292,13 @@ pub struct SsiOutcome {
     /// of a corner or side (at a corner, at most one arc), and decides
     /// no contact.
     pub boundary: Vec<SsiBoundaryContact>,
+    /// The wall's sides whose whole length lies in the band of the partner
+    /// and of which nothing else here speaks: neither a region, nor a
+    /// branch that ends on one or runs beside it. Whether the surfaces
+    /// meet along one is not decided. A pair's classification refuses on
+    /// any (`pair_section`); this reading lists them. Empty on the lanes
+    /// that read no wall's sides against one partner.
+    pub undecided: Vec<ChartSide>,
     /// The subdivision's accounting — the never-silence receipt.
     pub exhaustiveness: Exhaustiveness,
     /// How many seeds the subdivision produced.
@@ -4283,6 +4290,7 @@ fn implicit_pair_r3(
     // proved. ----
     let exhaustiveness = exhaust::account_r3(a, b, &tubes, account_floor)?;
     Ok(SsiOutcome {
+        undecided: Vec::new(),
         branches,
         boundary: Vec::new(),
         exhaustiveness,

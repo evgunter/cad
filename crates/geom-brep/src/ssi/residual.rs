@@ -545,63 +545,86 @@ impl ImplicitForm {
             .map_or(f64::INFINITY, |d| d.max(0.0))
     }
 
+    /// Whether the form's gauge ([`geom_core::spline::compose::canonical_gauge`])
+    /// is other than 1: the cone's and the torus's.
+    pub(crate) fn is_gauged(&self) -> bool {
+        matches!(self.form, Form::Cone { .. } | Form::Torus { .. })
+    }
+
     /// **The distance at the foot, enclosed**: bounds in metres, below and
-    /// above, on the distance from the surface of a point where `|f/g|` is
+    /// above, on the distance from the surface of a point where `f/|g|` is
     /// `ratio` and `|g|` is `gauge`, `g` the form's gauge
     /// ([`geom_core::spline::compose::canonical_gauge`]), or 1 where it has
-    /// none. The two part by a relative `O(d)`, so within the band each is
-    /// the distance to its rounding.
+    /// none.
     ///
-    /// Every curved form factors as `|f| = x(2y ± x)`, so with `t = |f|/y`
-    /// the distance `x` lies between `t/(1 + √(1 + t/y))` and
-    /// `t/(1 + √(1 − t/y))`:
+    /// Every curved form is `f = x(2y + x)` outside the surface and
+    /// `−x(2y − x)` inside it, so with `t = |f|/y` the distance `x` is
+    /// `t/(1 + √(1 + t/y))` outside and `t/(1 + √(1 − t/y))` inside, and the
+    /// sign of `f` says which:
     ///
     /// - the cylinder's and the sphere's `y` is the radius and `x` the
     ///   distance `d`;
     /// - the cone's `y` is `|z| sin α` and `x` the distance;
-    /// - the torus's `y` is `S` and `x = |D² − r²|`, which is `d(2r ± d)`,
-    ///   so `d` is read from `x` once more, by the tube's radius `r`.
+    /// - the torus's `y` is `S` and `x = |D² − r²|`, the two roots the other
+    ///   way about, and `x` is `d(2r + d)` outside and `d(2r − d)` inside, so
+    ///   `d` is read from `x` once more, by the tube's radius `r`.
+    ///
+    /// Both roots grow with `t`; the outer grows with `y` and the inner falls
+    /// with it, so each bound is read at the end of `gauge` that makes it
+    /// one. Where `ratio` holds zero the bound below is zero and the one
+    /// above the greater of the two sides'.
     ///
     /// The bound above is `None` where its root does not certify: a point
     /// as far off as the surface is from its own axis, centre, apex or core.
     pub(crate) fn foot_metres(&self, ratio: Interval, gauge: Interval) -> (f64, Option<f64>) {
-        let one = Interval::point(1.0);
-        let below = |t: Interval, y: Interval| t / (one + (one + t / y).sqrt());
-        let above = |t: Interval, y: Interval| {
-            let under = one - t / y;
-            under
-                .ends()
-                .is_some_and(|x| x.lo() >= 0.0)
-                .then(|| t / (one + under.sqrt()))
-        };
         let (Some(ratio), Some(gauge)) = (ratio.ends(), gauge.ends()) else {
             return (0.0, None);
         };
         if gauge.lo() <= 0.0 {
             return (0.0, None);
         }
-        let end = |c: f64| Interval::point(c.max(0.0));
-        let least = Interval::point(gauge.lo());
-        // Both bounds grow with `t`; the one below grows with `y`, and the
-        // one above falls with it, so each is read at the least `y`.
-        let read = |f: &dyn Fn(Interval, Interval) -> Option<Interval>, ratio: Interval| {
-            Some(match self.form {
-                Form::Plane => ratio,
-                Form::Cylinder { radius } | Form::Sphere { radius } => {
-                    f(ratio / radius, radius * least)?
-                }
-                Form::Cone { sin, .. } => f(ratio / sin, least * sin)?,
-                Form::Torus { minor, .. } => f(f(ratio, least)? / minor, minor)?,
-            })
+        let one = Interval::point(1.0);
+        let root = |t: Interval, y: Interval, grows: bool| {
+            let under = if grows { one + t / y } else { one - t / y };
+            under
+                .ends()
+                .is_some_and(|x| x.lo() >= 0.0)
+                .then(|| t / (one + under.sqrt()))
         };
-        let lower = read(&|t, y| Some(below(t, y)), end(ratio.lo()))
-            .and_then(Interval::ends)
-            .map_or(0.0, |d| d.lo().max(0.0));
-        let upper = read(&above, end(ratio.hi()))
-            .and_then(Interval::ends)
-            .filter(|d| d.hi().is_finite())
-            .map(|d| d.hi().max(0.0));
-        (lower, upper)
+        // The distance where `|f/g|` is `mag`, on the side `outside` says,
+        // at the end of the gauge that makes it the greater or the lesser.
+        let read = |mag: f64, outside: bool, greater: bool| {
+            let t = Interval::point(mag);
+            let y = |grows: bool| {
+                Interval::point(if grows == greater {
+                    gauge.hi()
+                } else {
+                    gauge.lo()
+                })
+            };
+            let d = match self.form {
+                Form::Plane => t,
+                Form::Cylinder { radius } | Form::Sphere { radius } => {
+                    root(t / radius, radius * y(outside), outside)?
+                }
+                Form::Cone { sin, .. } => root(t / sin, y(outside) * sin, outside)?,
+                Form::Torus { minor, .. } => {
+                    root(root(t, y(!outside), !outside)? / minor, minor, outside)?
+                }
+            };
+            d.ends().filter(|d| d.hi().is_finite())
+        };
+        let (out, within) = (ratio.hi().max(0.0), (-ratio.lo()).max(0.0));
+        let below = |mag, outside| read(mag, outside, false).map_or(0.0, |d| d.lo().max(0.0));
+        let above = |mag, outside| read(mag, outside, true).map(|d| d.hi().max(0.0));
+        if ratio.lo() > 0.0 {
+            (below(ratio.lo(), true), above(out, true))
+        } else if ratio.hi() < 0.0 {
+            (below(-ratio.hi(), false), above(within, false))
+        } else {
+            let sides = above(out, true).zip(above(within, false));
+            (0.0, sides.map(|(a, b)| a.max(b)))
+        }
     }
 
     /// The partner's residual at `p` in metres
