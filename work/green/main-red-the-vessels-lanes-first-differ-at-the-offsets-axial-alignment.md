@@ -54,4 +54,5 @@ or the lanes agree there.
 The listed read was inside the shell's lift, which moved an opened face's
 counterpart back out after the cavity was built. An opened face now stays
 where it is (PR 10439) and the lift is gone. The lanes first differ at the
-glue's `RingVertexGap`, as the cup's do, and the row lists it.
+glue's `RingVertexGap`, as the cup's do, and the row lists it. The merge that turned the
+row red was not named: the read it changed is no longer made.
