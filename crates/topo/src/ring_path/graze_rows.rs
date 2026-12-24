@@ -180,7 +180,7 @@ fn a_graze_within_the_gaps_band_escalates_and_the_next_path_decides() {
     let (graze, arcs) = case(q, o, r, phi, beta, -gap, 0.3, (Vec3::unit_x(), 0.0));
     let got = path_parity(&graze, &arcs, None, band);
     assert!(
-        matches!(&got, Err(PathRefusal::Band(diag)) if diag.predicate == Some("curve_face_pose_belly_graze")),
+        matches!(&got, Err(PathRefusal::Band(diag)) if diag.predicate == Some(geom_brep::EdgeFacePose::BellyGraze.key())),
         "the graze escalates on the gap: {got:?}"
     );
     let Piece::Arc(piece) = graze.pieces[0] else {
@@ -599,7 +599,7 @@ fn a_crossing_decided_out_of_span_is_passed_over_though_another_reading_escalate
 /// **A pair at which the path says nothing answers past a pair read in
 /// band** ([`path_parity`] climbs every piece against every arc): a
 /// parallel against two rulings, the first crossing its plane at a
-/// cosine a mid-band width off square (`split_ring_path_line_across` in
+/// cosine a mid-band width off square (`RingPathRead::LineAcross` in
 /// band), the second exactly square to its axis (decided `Zero`: the
 /// path says nothing). The path says nothing, whatever the first ruling
 /// read. The first-refusal loop refused with the first ruling's

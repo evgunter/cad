@@ -26,11 +26,65 @@ use geom_brep::SectionReading;
 use geom_brep::ssi::{
     BoundarySection, ChartAxis, ChartEnd, SsiBoundaryContact, SsiDomain, SsiError,
 };
+use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 
 use crate::SurfaceKey;
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SupSpeed, Vec3};
+
+geom_core::decisions! {
+    /// Whether a face's chart holds a move, and where a re-derived corner
+    /// lands.
+    pub enum OffsetDeriveRead {
+        /// A plane's normal is along the move.
+        PlanePlane,
+        /// A plane's normal is square to a cylinder's axis.
+        PlaneCylinder,
+        /// A cylinder's axis does not move across itself.
+        CylinderAcross,
+        /// A cylinder's axis moves along itself.
+        CylinderAlong,
+        /// A cylinder's axis keeps its direction.
+        CylinderAxis,
+        /// A sphere's centre stays.
+        SphereCentre,
+        /// A cone's apex moves along its axis.
+        ConeAlong,
+        /// A cone's axis keeps its direction.
+        ConeAxis,
+        /// A torus's centre stays.
+        TorusCentre,
+        /// A torus's centre moves along its axis.
+        TorusAlong,
+        /// A torus's centre does not move across its axis.
+        TorusAcross,
+        /// A spline wall's first row is in the plane.
+        RowAtStart,
+        /// A spline wall's last row is in the plane.
+        RowAtEnd,
+        /// A row's step has a length.
+        RowStep,
+        /// A row's step is along the plane's normal.
+        RowDirection,
+        /// Which way a row steps along the normal.
+        RowSense,
+        /// A wall's step is off the move by nothing.
+        WallStep,
+        /// A wall's step is along the move.
+        WallDirection,
+        /// A section runs the way its edge ran.
+        SectionSense,
+        /// Which of two branches is the nearer.
+        SectionBranch,
+        /// An edge crosses the third face at the corner.
+        CornerGraze,
+        /// A corner found is on its surfaces.
+        CornerOnSurface,
+        /// A row is level with the plane.
+        SectionLevelRow,
+    }
+}
 
 /// Why an edge between a moved surface and its neighbour has no section
 /// this door can state.
@@ -47,7 +101,7 @@ pub enum SectionVerdict {
     /// longer meets the neighbour there.
     NoBranch,
     /// Two branches of the section are decided equally near the edge: a
-    /// precision limit (row 1), whose lever is `offset_section_branch`'s
+    /// precision limit (row 1), whose lever is `OffsetDeriveRead::SectionBranch`'s
     /// distance between them.
     BranchesTied,
     /// The section near the edge is a tangency, which is classification
@@ -522,7 +576,11 @@ impl<T: Real> SectionLaneOf<T> for geom_core::NoLane {
 }
 
 /// `value` metres decided zero at `band`.
-fn zero_as<T: Decide>(name: &'static str, value: T, band: Band) -> Result<bool, Indeterminate> {
+fn zero_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    value: T,
+    band: Band,
+) -> Result<bool, N::Escalation> {
     Ok(matches!(decide(name, Margin::of(value), band)?, Sign::Zero))
 }
 
@@ -576,7 +634,7 @@ pub(crate) fn holds_the_move<T: Decide>(
         ) => {
             let normal = plane_frame_2.axis();
             let m = plane_frame.axis();
-            zero_as("offset_holds_plane_plane", normal.dot(m) * reach)
+            zero_as(OffsetDeriveRead::PlanePlane, normal.dot(m) * reach)
         }
         (
             Surface::Plane {
@@ -589,7 +647,7 @@ pub(crate) fn holds_the_move<T: Decide>(
         ) => {
             let normal = plane_frame.axis();
             let axis = cylinder_frame.axis();
-            zero_as("offset_holds_plane_cylinder", across(normal, axis))
+            zero_as(OffsetDeriveRead::PlaneCylinder, across(normal, axis))
         }
         (
             Surface::Plane {
@@ -611,9 +669,9 @@ pub(crate) fn holds_the_move<T: Decide>(
         ) => {
             let (origin, axis) = (cylinder_frame.origin(), cylinder_frame.axis());
             let (q, m) = (plane_frame.origin(), plane_frame.axis());
-            zero_as("offset_holds_cylinder_across", across(m, axis))
-                || (zero_as("offset_holds_cylinder_along", m.dot(axis) * reach)
-                    && zero_as("offset_holds_cylinder_axis", through(q, m, origin)))
+            zero_as(OffsetDeriveRead::CylinderAcross, across(m, axis))
+                || (zero_as(OffsetDeriveRead::CylinderAlong, m.dot(axis) * reach)
+                    && zero_as(OffsetDeriveRead::CylinderAxis, through(q, m, origin)))
         }
         (
             Surface::Sphere {
@@ -626,7 +684,7 @@ pub(crate) fn holds_the_move<T: Decide>(
         ) => {
             let center = sphere_frame.origin();
             let (q, m) = (plane_frame.origin(), plane_frame.axis());
-            zero_as("offset_holds_sphere_centre", through(q, m, center))
+            zero_as(OffsetDeriveRead::SphereCentre, through(q, m, center))
         }
         (
             Surface::Cone {
@@ -638,8 +696,8 @@ pub(crate) fn holds_the_move<T: Decide>(
         ) => {
             let (apex, axis) = (cone_frame.origin(), cone_frame.axis());
             let (q, m) = (plane_frame.origin(), plane_frame.axis());
-            zero_as("offset_holds_cone_along", m.dot(axis) * reach)
-                && zero_as("offset_holds_cone_axis", through(q, m, apex))
+            zero_as(OffsetDeriveRead::ConeAlong, m.dot(axis) * reach)
+                && zero_as(OffsetDeriveRead::ConeAxis, through(q, m, apex))
         }
         (
             Surface::Torus {
@@ -651,9 +709,9 @@ pub(crate) fn holds_the_move<T: Decide>(
         ) => {
             let (center, axis) = (torus_frame.origin(), torus_frame.axis());
             let (q, m) = (plane_frame.origin(), plane_frame.axis());
-            zero_as("offset_holds_torus_centre", through(q, m, center))
-                && (zero_as("offset_holds_torus_along", m.dot(axis) * reach)
-                    || zero_as("offset_holds_torus_across", across(m, axis)))
+            zero_as(OffsetDeriveRead::TorusCentre, through(q, m, center))
+                && (zero_as(OffsetDeriveRead::TorusAlong, m.dot(axis) * reach)
+                    || zero_as(OffsetDeriveRead::TorusAcross, across(m, axis)))
         }
         (
             Surface::Nurbs(_) | Surface::Approx(_),
@@ -712,9 +770,9 @@ fn normal_in_plane_along<T: Decide>(
     }
     let (a0, a1) = net.knot_values_u().domain();
     // The boundary row and the one next in from it.
-    let (first, second) = if zero_as("offset_holds_row_at_start", at - a0) {
+    let (first, second) = if zero_as(OffsetDeriveRead::RowAtStart, at - a0) {
         (0, 1)
-    } else if zero_as("offset_holds_row_at_end", at - a1) {
+    } else if zero_as(OffsetDeriveRead::RowAtEnd, at - a1) {
         (nu - 1, nu - 2)
     } else {
         return false;
@@ -730,15 +788,15 @@ fn normal_in_plane_along<T: Decide>(
             let step = *p1 - *p0;
             let length = step.norm();
             if w0 != w1
-                || zero_as("offset_holds_row_step", length)
+                || zero_as(OffsetDeriveRead::RowStep, length)
                 || !zero_as(
-                    "offset_holds_row_direction",
+                    OffsetDeriveRead::RowDirection,
                     step.cross(m).norm() * reach / length,
                 )
             {
                 return false;
             }
-            match decide("offset_holds_row_sense", Margin::of(step.dot(m)), band) {
+            match decide(OffsetDeriveRead::RowSense, Margin::of(step.dot(m)), band) {
                 Ok(s @ (Sign::Positive | Sign::Negative)) => *sense.get_or_insert(s) == s,
                 _ => false,
             }
@@ -766,8 +824,8 @@ fn translates_along<T: Decide>(wall: &NurbsSurface<T>, n: Vec3<T>, reach: T, ban
                 let first = ctl[at(0, j)] - ctl[at(0, 0)];
                 // The step's direction off `n`, levered by the move.
                 let off = step.cross(n).norm() * reach / step.norm();
-                if !zero_as("offset_holds_wall_step", (step - first).norm())
-                    || !zero_as("offset_holds_wall_direction", off)
+                if !zero_as(OffsetDeriveRead::WallStep, (step - first).norm())
+                    || !zero_as(OffsetDeriveRead::WallDirection, off)
                 {
                     return false;
                 }
@@ -781,7 +839,7 @@ fn translates_along<T: Decide>(wall: &NurbsSurface<T>, n: Vec3<T>, reach: T, ban
 /// `value` metres decided zero at `band`, for a hold: anything short
 /// of a decided zero, an undecided margin included, does not hold
 /// ([`holds_the_move`]).
-fn held_zero_as<T: Decide>(name: &'static str, value: T, band: Band) -> bool {
+fn held_zero_as<N: geom_core::decision::Names, T: Decide>(name: N, value: T, band: Band) -> bool {
     matches!(decide(name, Margin::of(value), band), Ok(Sign::Zero))
 }
 
@@ -803,7 +861,9 @@ fn running_with<T: Decide>(
     let along = candidate.deriv(at);
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     Ok(
-        match decide("offset_section_sense", Margin::of(cosine), band)? {
+        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
+            .map_err(Escalation::erased)?
+        {
             Sign::Positive => Ok(candidate),
             Sign::Negative => Ok(candidate.reversed().unwrap_or_else(|| {
                 unreachable!("every closed-form section carrier is analytic and reverses")
@@ -854,7 +914,8 @@ fn nearest<T: geom::StoresFoot>(
         reached.push((branch.0, r));
     }
     let cmp = |a: &(Curve3<T>, T), b: &(Curve3<T>, T)| {
-        decide("offset_section_branch", Margin::of(a.1 - b.1), band).map_err(Undecided::of)
+        decide(OffsetDeriveRead::SectionBranch, Margin::of(a.1 - b.1), band)
+            .map_err(|e| Undecided::of(e.erased()))
     };
     match argmin_decided(reached, cmp, FreeOf::Nothing) {
         Ok(best) => Ok(best.map(|(c, _)| c).ok_or(SectionVerdict::NoBranch)),
@@ -1254,7 +1315,11 @@ pub(crate) fn analytic_root<T: Decide>(
         // cover-reader: two-sided — the edge's reach from the Newton's point, from below, levers the corner graze, whose Positive takes the point as transversal: a looser cover reaches the samples only, so it does not reach the verdict on an inexact kind, and on a line or circle arc the cover is exact
         let arm = crate::cover::piece_reach_bounds(edge, span, ends, at).below();
         (
-            decide("offset_corner_graze", Margin::levered(sine, arm), band),
+            decide(
+                OffsetDeriveRead::CornerGraze,
+                Margin::levered(sine, arm),
+                band,
+            ),
             geom_core::is_finite_length(arm.length()),
         )
     };
@@ -1264,7 +1329,7 @@ pub(crate) fn analytic_root<T: Decide>(
     let transversal = |sine: T, at: Point3<T>| -> Result<bool, Indeterminate> {
         match read(sine, at) {
             (Ok(sign), _) => Ok(sign == Sign::Positive),
-            (Err(diag), false) => Err(diag),
+            (Err(diag), false) => Err(diag.erased()),
             (Err(_), true) => Ok(false),
         }
     };
@@ -1285,7 +1350,7 @@ pub(crate) fn analytic_root<T: Decide>(
         } else {
             seed
         });
-        if read(sine.abs(), at).0? == Sign::Zero {
+        if read(sine.abs(), at).0.map_err(Escalation::erased)? == Sign::Zero {
             return Ok(Err(CornerVerdict::Graze { sine }));
         }
         return Ok(Ok(t));
@@ -1329,7 +1394,7 @@ pub(crate) fn analytic_root<T: Decide>(
     let p = carrier.eval(t);
     let g = geom_brep::implicit_gradient(surface, p);
     let gap = geom_brep::implicit_residual(surface, p).abs() / g.norm();
-    if !zero_as("offset_corner_on_surface", gap, band)? {
+    if !zero_as(OffsetDeriveRead::CornerOnSurface, gap, band).map_err(Escalation::erased)? {
         return Ok(Err(CornerVerdict::NoRoot));
     }
     Ok(Ok(t))
@@ -1543,7 +1608,9 @@ fn running_as(
     let along = carrier.deriv(at);
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     Ok(
-        match decide("offset_section_sense", Margin::of(cosine), band)? {
+        match decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
+            .map_err(Escalation::erased)?
+        {
             Sign::Positive => Ok((carrier, false)),
             Sign::Negative => Ok((geom_brep::reversed_column(&carrier), true)),
             Sign::Zero => Err(SectionVerdict::Unsupported {
@@ -1682,10 +1749,12 @@ fn level_row(
             let h0 = (ctl[j] - origin).dot(normal);
             for i in 1..nu {
                 if !zero_as(
-                    "offset_section_level_row",
+                    OffsetDeriveRead::SectionLevelRow,
                     (ctl[i * nv + j] - origin).dot(normal) - h0,
                     band,
-                )? {
+                )
+                .map_err(Escalation::erased)?
+                {
                     level = false;
                     break;
                 }
@@ -2247,7 +2316,7 @@ mod regions {
         let lever = || geom_core::test_support::fixture_lever(1.0);
         let plane = plane_wall_section(&tilted, wall(&corrupt), &old, span, lever(), band());
         assert!(
-            matches!(plane, Err(ref e) if e.predicate == Some("offset_section_level_row")),
+            matches!(plane, Err(ref e) if e.predicate == Some(crate::offset_derive::OffsetDeriveRead::SectionLevelRow.key())),
             "the plane's level-row reading refuses the net first: {plane:?}"
         );
         let pair = pair_section(wall(&finite), wall(&corrupt), &old, span, lever(), band());
