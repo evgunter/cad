@@ -1012,7 +1012,7 @@ mod tests {
     }
 
     /// **A near-coaxial carrier whose in-band offset and tilt carry its
-    /// residual across zero is never a miss**, at any admissible `K`.
+    /// residual across zero is never a miss**, at any `K`.
     /// The circle is coaxial to within `0.99·zero` of offset and of tilt,
     /// at a tube distance `δ = −8.2e-10` inside, and `θ = 0` is turned to
     /// where its residual is lowest, past the escalation threshold at

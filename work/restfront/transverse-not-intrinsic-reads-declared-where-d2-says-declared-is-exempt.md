@@ -2,8 +2,9 @@
 id: transverse-not-intrinsic-reads-declared-where-d2-says-declared-is-exempt
 kind: issue
 title: TransverseNotIntrinsic fires only on a DECLARED locus, while D2's text says a declared conventional description is exempt: a derived chart on a transverse edge passes tier 3
-status: open
+status: closed
 opened: 2026-09-26
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -105,3 +106,7 @@ ratified exemptions ("Seam by kind" and the rest).
   of the gap.
 
 Moved from RESTDATUM to RESTFRONT on 2026-11-20, by `git mv`, when RESTDATUM merged into RESTFRONT: RESTDATUM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one RESTFRONT carries.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`validate::wedge_reading` raises `TransverseNotIntrinsic` on any crease with a conventional description and reads no authority, so a derived chart is refused like a declared one. `geom-brep`'s `description.rs` and README say the rules key on the description's form.

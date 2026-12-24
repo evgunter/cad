@@ -2,8 +2,9 @@
 id: replace-face-reads-an-approx-iso-as-u-fixed
 kind: issue
 title: replace_face's Approx iso arm assumes every IsoLine description fixes u, but EdgeDescriptionSpec::chart_image mints u-moving ones
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [no-approx-faced-body-is-both-movable-and-valid]
@@ -27,3 +28,10 @@ now-closed `no-approx-faced-body-is-both-movable-and-valid`), filed
 on its own by SHELL's 2026-10-06 triage. Signed (SHELL orchestrator).
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`plan_edge` (`crates/topo/src/replace_face.rs`) reads the row through
+`iso_image_row`, which answers the axis that the stored image holds
+fixed, and extracts `iso_boundary_row(approx.fit(), axis, at, band)` on
+that axis. Nothing assumes `u` any more.

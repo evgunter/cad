@@ -75,11 +75,14 @@ fn world_torus(doc: Doc<ProfileProgram>, tol: Tol) -> (Doc<ProfileProgram>, Reci
         &mut session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(core::f64::consts::TAU),
         },
     );
