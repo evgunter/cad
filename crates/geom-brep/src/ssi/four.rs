@@ -984,7 +984,18 @@ pub(crate) fn row_crossing<T: CertifiedBounds>(
     span: (f64, f64),
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
 ) -> Result<RowCrossing, RowUnreadable> {
-    row_cover(walls, span, [0.0; 4], false, read).map(|(crossing, _)| crossing)
+    row_cover(walls, span, [0.0; 4], false, read, |_| false).map(|(crossing, _)| crossing)
+}
+
+/// What one piece of a row's cover read ([`row_cover`]).
+#[derive(Clone, Copy, PartialEq)]
+enum PieceRead {
+    /// A zero-free crossing margin, and whether it is positive.
+    Signed(bool),
+    /// No sign, and the caller's own reading of the piece holds.
+    Apart,
+    /// Neither, at depth.
+    Unread,
 }
 
 /// **[`row_crossing`] at a width**, with the boxes it read: each piece's
@@ -998,6 +1009,10 @@ pub(crate) fn row_crossing<T: CertifiedBounds>(
 /// zero-free margin across `e` makes the solutions in it a graph over
 /// `e`, one at most in each slice square to `e`.
 ///
+/// `apart` is the caller's own reading of a piece the margin reads no
+/// sign of, given the Jacobian over its box ([`super::apart`]): where it holds the piece is read, and a change of
+/// sign across such a piece is no turn. [`row_crossing`] has none.
+///
 /// With `give_up` the pieces are read depth first and the first piece
 /// that reads no sign at [`ROW_DEPTH`] ends the reading, [`RowCrossing::Unread`]
 /// with no turn looked for: a caller trying a narrower width next asks
@@ -1008,6 +1023,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
     width: [f64; 4],
     give_up: bool,
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
+    apart: impl Fn([[Interval; 4]; 3]) -> bool,
 ) -> Result<(RowCrossing, Vec<Box4>), RowUnreadable> {
     let ca = super::ChartedNurbs::mint(a).map_err(|e| unreadable(0, e))?;
     let cb = super::ChartedNurbs::mint(b).map_err(|e| unreadable(1, e))?;
@@ -1021,9 +1037,8 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
             (at(k), at(k + 1), 0)
         })
         .collect();
-    // Each read piece: its start, its box, and its margin's sign where it
-    // is zero-free (`None` for a piece read at depth with no sign).
-    let mut pieces: Vec<(f64, Box4, Option<bool>)> = Vec::new();
+    // Each read piece: its start, its box, and what it read.
+    let mut pieces: Vec<(f64, Box4, PieceRead)> = Vec::new();
     let mut least = f64::INFINITY;
     let mut reads = Budget::implied_by_depth(ROW_PIECES, ROW_DEPTH);
     let walked = bisect_within(roots, &mut reads, |(lo, hi, depth)| {
@@ -1043,8 +1058,9 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
                 (l, h)
             }
         }));
+        let jacobian = pair.jacobian_closed(x);
         let margin = scaled_unit(chord, pair.speeds)
-            .map(|e| margin_of(&pair, pair.jacobian_closed(x), e))
+            .map(|e| margin_of(&pair, jacobian, e))
             .and_then(|i| {
                 let m = super::enclose::tube_margin(i)?.clear()?;
                 Some((m, i.lo() > 0.0))
@@ -1052,7 +1068,11 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
         match margin {
             Some((m, positive)) => {
                 least = least.min(m);
-                pieces.push((lo, x, Some(positive)));
+                pieces.push((lo, x, PieceRead::Signed(positive)));
+                Step::Settled
+            }
+            None if apart(jacobian) => {
+                pieces.push((lo, x, PieceRead::Apart));
                 Step::Settled
             }
             None if depth < ROW_DEPTH => {
@@ -1061,7 +1081,7 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
             }
             None if give_up => Step::Stop(()),
             None => {
-                pieces.push((lo, x, None));
+                pieces.push((lo, x, PieceRead::Unread));
                 Step::Settled
             }
         }
@@ -1073,18 +1093,20 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
     }
     pieces.sort_by(|p, q| p.0.total_cmp(&q.0));
     let signed: Vec<usize> = (0..pieces.len())
-        .filter(|&k| pieces[k].2.is_some())
+        .filter(|&k| matches!(pieces[k].2, PieceRead::Signed(_)))
         .collect();
     let turns = signed.windows(2).any(|w| {
         let (i, j) = (w[0], w[1]);
+        let between = &pieces[i + 1..j];
         pieces[i].2 != pieces[j].2
+            && (between.is_empty() || between.iter().any(|p| p.2 == PieceRead::Unread))
             && pair.first_order_continuous_in(
                 pieces[i..=j].iter().fold(pieces[i].1, |h, p| h.hull(p.1)),
             )
     });
     let crossing = if turns {
         RowCrossing::Turns
-    } else if pieces.iter().any(|p| p.2.is_none()) {
+    } else if pieces.iter().any(|p| p.2 == PieceRead::Unread) {
         RowCrossing::Unread
     } else {
         RowCrossing::Clear(least)

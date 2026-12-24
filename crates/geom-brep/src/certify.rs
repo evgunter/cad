@@ -5062,7 +5062,7 @@ pub fn is_side_row<T: Real>(wall: &Surface<T>, image: &Pcurve<T>) -> bool {
     crate::description::wall_row(wall, image) == Ok(crate::description::WallRow::Spline)
 }
 
-/// **A picked side row's check**: `image` certifies on `wall` as the
+/// **A picked side row's check**: `image` certified on `wall` as the
 /// image of `carrier` over `span` ([`crate::PcurveCache::certify`]).
 ///
 /// A [`ChartImage::Certified`](crate::ChartImage::Certified) image whose
@@ -5082,9 +5082,11 @@ pub fn certify_side_row<T: Decide>(
     image: &crate::ChartImage<T>,
     (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
     band: Band,
-) -> Result<(), crate::PcurveCertifyError> {
+) -> Result<crate::PcurveCache<T>, crate::PcurveCertifyError> {
     match image {
-        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => Ok(()),
+        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => {
+            Ok(cache.clone())
+        }
         other => crate::pcurve_cache::PcurveCache::certify(
             other.pcurve().clone(),
             t0,
@@ -5092,8 +5094,7 @@ pub fn certify_side_row<T: Decide>(
             carrier,
             wall,
             band,
-        )
-        .map(drop),
+        ),
     }
 }
 

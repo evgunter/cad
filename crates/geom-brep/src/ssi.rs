@@ -103,6 +103,7 @@ macro_rules! implicit_partners {
 }
 pub(crate) use implicit_partners;
 
+mod apart;
 pub mod boundary;
 pub mod certify;
 mod compensated;
@@ -309,11 +310,11 @@ pub enum PairBoundaryCause {
     Unresolved,
     /// The walk passed its piece budget.
     Budget,
-    /// A handed-in row's cover read no sign over some piece at every
-    /// width.
+    /// Over some piece of a handed-in row the walls read neither crossing
+    /// nor apart at any width.
     CoverUnread,
-    /// A handed-in corner's direction was not one-signed over its cell at
-    /// any width.
+    /// Over a handed-in corner's cell the walls read neither crossing in a
+    /// one-signed direction nor apart at any width.
     CornerUnsigned,
 }
 
@@ -1388,13 +1389,13 @@ impl core::fmt::Display for SsiError {
                 ),
                 PairBoundaryCause::CoverUnread => write!(
                     f,
-                    "ssi: the cover of a row the two charts share read no sign over some piece at \
-                     every width"
+                    "ssi: over some piece of a row the two charts share, the walls read neither \
+                     crossing nor apart at any width"
                 ),
                 PairBoundaryCause::CornerUnsigned => write!(
                     f,
-                    "ssi: at a corner the two charts share, the section's direction was not \
-                     one-signed over the corner's cell at any width"
+                    "ssi: at a corner the two charts share, the walls read neither crossing one \
+                     way nor apart over the corner's cell at any width"
                 ),
             },
             Self::PairRowTangent => write!(
