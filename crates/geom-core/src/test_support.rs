@@ -74,6 +74,18 @@ pub fn at_the_frame_cost_band(tol: Tol) -> bool {
     tol.eps() <= 1e-12
 }
 
+crate::decisions! {
+    /// **A fixture's stand-in decision**: what a row hands a door, or
+    /// writes in a hand-built cause, where which decision it is does not
+    /// matter. No production site decides under it.
+    pub enum StandIn {
+        /// A reading.
+        Reading,
+        /// A second reading, told from the first.
+        Another,
+    }
+}
+
 /// **Whether `cause` escalated `predicate` with its margin's upper end in
 /// `(lo, hi]`**: the window a frame-cost row
 /// ([`at_the_frame_cost_band`]) pins its refusal to.
