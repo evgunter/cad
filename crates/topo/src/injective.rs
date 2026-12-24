@@ -12260,7 +12260,30 @@ impl Trig {
     /// curve lying on the separator's zero set reads rounding, at any
     /// width of `t`. `None` for the graph separator, which vanishes on
     /// its edge's own carrier, not on a face's image of it.
+    ///
+    /// **Two enclosures of that one value over that one `t`, met**
+    /// ([`meet`]). The rounding of the first ([`Self::psi_formed`]) is its
+    /// coefficients': a square's, over the factor, so under a cone it grows
+    /// with the figure's size and with how near the apex it runs, and a
+    /// narrower `t` does not narrow it. The second is the mean value form,
+    /// `ψ` at the middle of `t`, read there as an interval, and `ψ`'s rate
+    /// along the curve ([`Psi::rate`]) enclosed over the whole of `t`: its
+    /// rounding is a point's, and the rest falls with the square of `t`'s
+    /// width along a curve on the zero set. Where the first reads nothing
+    /// so does this, and where the second does not certify (`t`'s box meets
+    /// an axis, where a rate has no bound) the first stands alone.
     fn psi(&self, psi: &Psi, t: Interval) -> Option<Interval> {
+        let formed = self.psi_formed(psi, t)?;
+        let middle = at(geom::mid_param(certified_lo(t), certified_hi(t)));
+        let (velocity, _) = self.jets(t);
+        let rate = psi.rate(self.point(t), velocity);
+        let about = psi.value(self.point(middle))? + rate * (t - middle);
+        Some(meet(formed, about))
+    }
+
+    /// [`Self::psi`]'s first enclosure, `ψ` or a multiple of it formed as a
+    /// polynomial in `cos t` and `sin t` before `t` is read.
+    fn psi_formed(&self, psi: &Psi, t: Interval) -> Option<Interval> {
         let zero = at(0.0);
         let linear = |n: Vec3<Interval>, q: Point3<Interval>| {
             trig(
@@ -12276,7 +12299,7 @@ impl Trig {
             (perp(self.c - o), perp(self.a), perp(self.b))
         };
         match *psi {
-            Psi::Anchored(a) => self.psi(&a.bare(), t),
+            Psi::Anchored(a) => self.psi_formed(&a.bare(), t),
             Psi::Linear { n, q } => Some(linear(n, q)),
             Psi::Carrier(Implicit::Plane { o, n }) => Some(linear(n, o)),
             Psi::Carrier(Implicit::Cylinder { o, axis, r }) => {
@@ -14775,8 +14798,9 @@ impl CapImage {
 ///
 /// `trig` with the axial part `v·cos α` whole and the radial part
 /// `c·sin α·(cos E − e, sense·√(1 − e²)·sin E)` on the frame turned to
-/// `u0`. The radial is a unit vector, so `off = sin α·(|a + c·e| + |b|)`
-/// holds the second term at every `t`. Nothing here asks that the row be a
+/// `u0`. So `off = sin α·(|a + c·e| + |b|)`, times the radial's length,
+/// holds the second term at every `t`, whichever ways the two relations
+/// miss: `cos E` and `sin E` are each read at one. Nothing here asks that the row be a
 /// section, or that `v` keep a sign: a row that is none has an `off` as
 /// large as it misses by.
 ///
@@ -14822,7 +14846,12 @@ impl FocalTrig {
         let across = frame.tangential(f.u0) * (sin * f.sense);
         let on_cos = axis * (cos * a) + along * c;
         let on_sin = axis * (cos * b) + across * (c * short);
-        let off = ((a + c * e).abs() + b.abs()) * sin;
+        // |cos u·U + sin u·V|² ≤ max(|U|², |V|²) + |U·V|: one, to the
+        // rounding the frame's two directions are held at.
+        let (across_u, across_v) = (frame.u_ref(), frame.v_ref());
+        let radial =
+            across_u.norm_squared().max(across_v.norm_squared()) + across_u.dot(across_v).abs();
+        let off = ((a + c * e).abs() + b.abs()) * sin * radial.sqrt();
         Some(Self {
             trig: Trig {
                 c: frame.origin() + axis * (cos * c) - along * (c * e),
@@ -22878,7 +22907,7 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 /// value share it, so disjoint ones are a defect in one of them: that
 /// meet asserts in a debug build and reads not-a-number, which certifies
 /// nothing. The one meet of [`Psi::gradient_norm`]'s
-/// graph arm, of [`moved`] and of [`over_segment`].
+/// graph arm, of [`Trig::psi`], of [`moved`] and of [`over_segment`].
 fn meet(a: Interval, b: Interval) -> Interval {
     let both = shared_part(a, b);
     debug_assert!(
@@ -72780,6 +72809,8 @@ mod focal_rows {
     use super::*;
     use geom_brep::{FocalImage, Pcurve};
     use geom_core::test_support::RawEnds as _;
+
+    mod section_ellipse_rows;
 
     fn iv0(x: f64) -> Interval {
         Interval::from_bounds(x, x)

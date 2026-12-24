@@ -1,0 +1,735 @@
+//! Rows of a section ellipse's image on its cone ([`FocalTrig`]) and of
+//! [`Trig::psi`]'s two enclosures: against the cone's own points and rates,
+//! at random cones and planes; how far a row that misses its section is let
+//! off; and what the carrier arm must not part by it.
+
+use super::*;
+use test_utils::fuzz::{Rng, replay, scaled, start};
+
+/// A cone and a plane that cuts it in an ellipse, in f64: the section's row,
+/// the cone it is on, and the plane's unit normal and a point of it.
+struct Cut {
+    cone: Surface<Interval>,
+    image: FocalImage<f64>,
+    n: Vec3<f64>,
+    q: Point3<f64>,
+    size: f64,
+}
+
+fn lift(v: Vec3<f64>) -> Vec3<Interval> {
+    v.map(iv0)
+}
+
+fn lift_point(p: Point3<f64>) -> Point3<Interval> {
+    Point3::new(iv0(p.x), iv0(p.y), iv0(p.z))
+}
+
+/// The section of the cone of half-angle `alpha` about `axis` by the plane
+/// whose normal is `axis` tilted `tilt` toward the azimuth `u0`, `size` along
+/// the axis from the apex, the row's parameter begun at `t0`. An ellipse
+/// where `tan alpha · tan tilt < 1`.
+fn cut(
+    (apex, axis, u_ref): (Point3<f64>, Vec3<f64>, Vec3<f64>),
+    (alpha, tilt, size): (f64, f64, f64),
+    (u0, t0, sense): (f64, f64, f64),
+) -> Cut {
+    let e = alpha.tan() * tilt.tan();
+    // `n·p = size·cos tilt` on the ruling at `u`: `v·(cos α·cos tilt + sin
+    // α·sin tilt·cos(u − u0)) = size·cos tilt`.
+    let c = size / (alpha.cos() * (1.0 - e * e));
+    let (s0, c0) = t0.sin_cos();
+    let v_ref = axis.cross(u_ref);
+    let toward = u_ref * u0.cos() + v_ref * u0.sin();
+    Cut {
+        cone: Surface::Cone {
+            frame: geom::Frame::new(lift_point(apex), lift(axis), lift(u_ref)),
+            half_angle: geom::HalfAngle::fixture(iv0(alpha)),
+        },
+        image: FocalImage {
+            u0,
+            t0,
+            second: geom_brep::Channel::Free {
+                c,
+                a: -e * c * c0,
+                b: -e * c * s0,
+                l: 0.0,
+            },
+            beta: e / (1.0 + (1.0 - e * e).sqrt()),
+            sense,
+        },
+        n: axis * tilt.cos() + toward * tilt.sin(),
+        q: apex + axis * size,
+        size,
+    }
+}
+
+/// [`cut`] in a random frame, of eccentricity to `0.98`, from a thousandth to
+/// a thousand in size.
+fn random_cut(rng: &mut Rng) -> Cut {
+    let mut unit = || {
+        Vec3::new(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(0.1, 1.0),
+        )
+    };
+    let axis = unit().normalize();
+    let across = unit();
+    let u_ref = (across - axis * across.dot(axis)).normalize();
+    let alpha = rng.range(0.05, 1.5);
+    let e = rng.range(0.0, 0.98);
+    let size = rng.log_uniform(1e-3, 1e3);
+    let apex = Point3::new(
+        rng.range(-1.0, 1.0),
+        rng.range(-1.0, 1.0),
+        rng.range(-1.0, 1.0),
+    );
+    let sense = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+    cut(
+        (apex, axis, u_ref),
+        (alpha, (e / alpha.tan()).atan(), size),
+        (rng.range(-7.0, 7.0), rng.range(-7.0, 7.0), sense),
+    )
+}
+
+/// The cut's slant, its constant and its cosine and sine terms about the
+/// vertex, moved by `by`.
+fn missing(image: &FocalImage<f64>, by: [f64; 3]) -> FocalImage<f64> {
+    let [c, a, b, l] = image.second.coefficients();
+    let (s0, c0) = image.t0.sin_cos();
+    FocalImage {
+        second: geom_brep::Channel::Free {
+            c: c + by[0],
+            a: a + by[1] * c0 - by[2] * s0,
+            b: b + by[1] * s0 + by[2] * c0,
+            l,
+        },
+        ..*image
+    }
+}
+
+fn image_of(cut: &Cut, image: &FocalImage<f64>) -> FocalTrig {
+    FocalTrig::of(&cut.cone, &focal(image)).expect("a section's row on its cone")
+}
+
+/// The face's own point on `image` at `t`: the cone at the stored row's chart
+/// point.
+fn on_face(cut: &Cut, image: &FocalImage<f64>, t: f64) -> Point3<Interval> {
+    let q = Pcurve::FocalSection(point(image)).eval(iv0(t));
+    cut.cone.eval(q.x, q.y)
+}
+
+fn plane_psi(cut: &Cut) -> Psi {
+    Psi::Linear {
+        n: lift(cut.n),
+        q: lift_point(cut.q),
+    }
+}
+
+fn overlap(a: Interval, b: Interval) -> bool {
+    a.lo() <= b.hi() && b.lo() <= a.hi()
+}
+
+/// **The ellipse is the face's own image of its row, points and rates**, at
+/// random cones, planes and places on the section: the cone's point at the
+/// stored row's chart point is on the ellipse at the same parameter to within
+/// `off` and the two readings' widths, `off` is rounding, and the chart rate
+/// mapped by the cone's own derivatives is the ellipse's velocity. The cone's
+/// points and derivatives are its evaluator's, and none of the closed form's.
+/// Red if the eccentricity, the foci's side, the sense, the row's own start
+/// or either axis is wrong.
+#[test]
+fn a_section_rows_ellipse_is_the_faces_image_points_and_rates() {
+    let mut rng = start("section_ellipse_points");
+    let (mut far, mut cases) = (Vec::new(), 0);
+    for case in 0..scaled(400) {
+        let cut = random_cut(&mut rng);
+        let image = image_of(&cut, &cut.image);
+        let scale = cut.image.second.coefficients()[0].abs() + 1.0;
+        let chart = focal(&cut.image);
+        for _ in 0..8 {
+            cases += 1;
+            let t = rng.range(-10.0, 10.0);
+            let gap = (on_face(&cut, &cut.image, t) - image.trig.point(iv0(t))).norm();
+            let [u, v] = chart.at(iv0(t));
+            let (along_u, along_v) = (cut.cone.deriv_u(u, v), cut.cone.deriv_v(u, v));
+            let mapped =
+                along_u * chart.rate(Axis::U, iv0(t)) + along_v * chart.rate(Axis::V, iv0(t));
+            let drift = (mapped - image.trig.jets(iv0(t)).0).norm();
+            if gap.lo() > image.off.hi()
+                || gap.hi() > 1e-12 * scale
+                || image.off.hi() > 1e-14 * scale
+                || drift.hi() > 1e-10 * scale
+            {
+                far.push((case, t, scale, gap, image.off, drift));
+            }
+        }
+    }
+    assert!(
+        far.is_empty() && cases > 0,
+        "{} of {cases}, first {:?} ({})",
+        far.len(),
+        far.first(),
+        replay()
+    );
+}
+
+/// **A row that misses its section is off the ellipse by no more than `off`,
+/// whichever ways its two relations miss**: its cosine and sine terms moved
+/// each way, together and apart, the face's point is within `off` of the
+/// ellipse all round it, and somewhere comes within a part in fifty of the
+/// longer of the two misses, so `off` is no slack bound. Red if either
+/// relation's miss is left out, or the two are let cancel.
+#[test]
+fn a_row_that_misses_its_section_is_off_the_ellipse_by_no_more_than_its_bound() {
+    let mut rng = start("section_ellipse_misses");
+    for case in 0..scaled(60) {
+        let cut = random_cut(&mut rng);
+        let Surface::Cone { half_angle, .. } = &cut.cone else {
+            unreachable!()
+        };
+        let sin = half_angle.sin_cos().0.hi();
+        let by = cut.size * rng.log_uniform(1e-9, 1e-2);
+        for (a, b) in [(1, 0), (0, 1), (1, 1), (1, -1), (-1, 1), (-1, -1), (2, -1)] {
+            let (a, b) = (f64::from(a) * by, f64::from(b) * by);
+            let row = missing(&cut.image, [0.0, a, b]);
+            let image = image_of(&cut, &row);
+            let off = image.off.hi();
+            let mut most = 0.0_f64;
+            for k in 0..64 {
+                let t = row.t0 + TURN * f64::from(k) / 64.0;
+                let gap = (on_face(&cut, &row, t) - image.trig.point(iv0(t))).norm();
+                assert!(
+                    gap.lo() <= off,
+                    "case {case}, moved {a:e} {b:e}, at {t}: {gap:?} past {off:e} ({})",
+                    replay()
+                );
+                most = most.max(gap.hi());
+            }
+            assert!(
+                most >= 0.98 * sin * a.abs().max(b.abs())
+                    && off <= 1.001 * sin * (a.abs() + b.abs()) + 1e-12 * (1.0 + cut.size),
+                "case {case}, moved {a:e} {b:e}: at most {most:e} of {off:e} ({})",
+                replay()
+            );
+        }
+    }
+}
+
+/// **`ψ` along the ellipse holds `ψ` of the cone's own points**, over spans
+/// from a rounding to a whole turn, for a row on its section and one a
+/// thousandth off it, under every separator it is read by: the cutting plane,
+/// the row's own cone, and a plane, a cylinder, a sphere, a cone and a ring
+/// torus standing anywhere. Under its own cone and plane a row on its section
+/// reads rounding over the whole turn. Red if the slack for the row's miss is
+/// left off, if it is not scaled by a linear separator's gradient, or if
+/// either of [`Trig::psi`]'s two enclosures misses the value.
+#[test]
+fn a_separators_value_along_the_ellipse_holds_its_value_on_the_face() {
+    let mut rng = start("section_ellipse_psi");
+    let (mut missed, mut read) = (Vec::new(), [0_u32; 7]);
+    for case in 0..scaled(300) {
+        let cut = random_cut(&mut rng);
+        let off = [0.0, 1e-3 * cut.size][case % 2];
+        let row = missing(&cut.image, [0.0, off, -off]);
+        let form = Form::of(&cut.cone, focal(&row)).expect("a form");
+        assert!(matches!(form, Form::Focal { .. }), "read by the ellipse");
+        let Surface::Cone { frame, half_angle } = &cut.cone else {
+            unreachable!()
+        };
+        let (sin, cos) = half_angle.sin_cos();
+        let r = |rng: &mut Rng| rng.range(-1.0, 1.0);
+        let axis = lift(Vec3::new(r(&mut rng), r(&mut rng), 1.2).normalize());
+        let near = on_face(&cut, &cut.image, r(&mut rng) * 3.0);
+        let place = near + lift(Vec3::new(r(&mut rng), r(&mut rng), r(&mut rng)) * cut.size);
+        let along = geom_core::UnitVec3::checked(axis);
+        let radius = iv0(cut.size * rng.range(0.1, 1.0));
+        let carriers = [
+            Psi::Linear {
+                n: lift(cut.n * 3.0),
+                q: lift_point(cut.q),
+            },
+            Psi::Carrier(Implicit::Cone {
+                apex: frame.origin(),
+                axis: frame.axis_unit(),
+                cos,
+                sin,
+                nappe: iv0(1.0),
+            }),
+            Psi::Linear {
+                n: axis * iv0(2.5),
+                q: place,
+            },
+            Psi::Carrier(Implicit::Cylinder {
+                o: place,
+                axis: along,
+                r: radius,
+            }),
+            Psi::Carrier(Implicit::Sphere {
+                c: place,
+                r: radius,
+            }),
+            Psi::Carrier(Implicit::Cone {
+                apex: place,
+                axis: along,
+                cos: iv0(0.8),
+                sin: iv0(0.6),
+                nappe: iv0(1.0),
+            }),
+            Psi::Carrier(Implicit::Torus {
+                c: place,
+                axis: along,
+                major: radius * iv0(3.0),
+                minor: radius,
+            }),
+        ];
+        let start = rng.range(-7.0, 7.0);
+        for width in [0.0, 1e-9, 1e-3, 0.3, TURN] {
+            let t = Interval::from_bounds(start, start + width);
+            for (k, psi) in carriers.iter().enumerate() {
+                let Some(value) = form.psi(psi, t).filter(|v| v.is_certified()) else {
+                    continue;
+                };
+                read[k] += 1;
+                if k < 2 && off == 0.0 {
+                    let most = value.lo().abs().max(value.hi().abs());
+                    let scale = cut.image.second.coefficients()[0].abs() + 1.0;
+                    assert!(most <= 1e-10 * scale, "rounding: {value:?} at {scale}");
+                }
+                for i in 0..=8 {
+                    let s = (start + width * f64::from(i) / 8.0).min(start + width);
+                    let own = psi.value(on_face(&cut, &row, s)).expect("a closed form");
+                    if !overlap(own, value) {
+                        missed.push((case, k, width, s, own, value));
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        missed.is_empty() && read.iter().all(|&n| n > 0),
+        "read {read:?}, {} missed, first {:?} ({})",
+        missed.len(),
+        missed.first(),
+        replay()
+    );
+}
+
+/// **A row's miss is spent out of the one ε its value is compared with**: the
+/// cutting plane moved off its section and the row moved off it, each small
+/// enough to pass alone, pass where the three terms they come to (the plane's
+/// move, the ellipse's, and the bound on the row's miss of its ellipse) are
+/// within ε together, and not where they are past it. No row that passes has
+/// its face past ε, sampled on the cone. Red if the bound is held to ε beside
+/// the value and not in it.
+#[test]
+fn a_rows_miss_and_a_planes_share_one_epsilon() {
+    let eps = band().zero();
+    let world = (
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    // The arc near the section's far vertex, where a miss of the cosine term
+    // moves the face most squarely off the plane.
+    let cut = cut(world, (0.6, 0.4, 1.0), (0.3, 0.0, 1.0));
+    let t = Interval::from_bounds(-0.01, 0.01);
+    let unit = missing(&cut.image, [0.0, 1.0, 0.0]);
+    let (whole, moved) = (image_of(&cut, &cut.image), image_of(&cut, &unit));
+    let off_plane = |v: Vec3<Interval>| v.dot(lift(cut.n)).hi();
+    // A miss of one moves the ellipse this far off the plane, and the face.
+    let ellipse = off_plane(moved.trig.point(iv0(0.0)) - whole.trig.point(iv0(0.0)));
+    let face = off_plane(on_face(&cut, &unit, 0.0) - on_face(&cut, &cut.image, 0.0));
+    let bound = moved.off.hi();
+    for (row_off, plane_off) in [
+        (0.0, 0.0),
+        (0.0, 0.9),
+        (0.4, 0.0),
+        (0.4, 0.4),
+        (0.3, 0.2),
+        (-0.4, 0.4),
+        (0.7, 0.7),
+        (3.0, 0.0),
+        (3.0, -3.0 * ellipse / bound),
+    ] {
+        let miss = row_off * eps / bound;
+        let row = missing(&cut.image, [0.0, miss, 0.0]);
+        let form = Form::of(&cut.cone, focal(&row)).expect("a form");
+        let psi = Psi::Linear {
+            n: lift(cut.n),
+            q: lift_point(cut.q - cut.n * (plane_off * eps)),
+        };
+        let value = form.psi(&psi, t).expect("read");
+        let sum = (plane_off + row_off * ellipse / bound).abs() + row_off.abs();
+        assert!((sum - 1.0).abs() > 0.05, "clear of the band's edge: {sum}");
+        assert_eq!(
+            is_zero(value, band()),
+            sum < 1.0,
+            "row {row_off} ε, plane {plane_off} ε, {sum} ε in all: {value:?}"
+        );
+        let own = psi.value(on_face(&cut, &row, 0.0)).expect("read");
+        let stands = plane_off * eps + miss * face;
+        assert!(
+            (own.lo() - stands).abs() < 1e-14 && (sum > 1.0 || stands.abs() < eps),
+            "the face stands {stands:e} off the plane: {own:?}"
+        );
+    }
+}
+
+/// **Nothing is read under a cone whose apex the ellipse runs level with or
+/// past, or along a section through its own apex**: the factor `ψ` is divided
+/// out by is then not positive, so no value is read and the carrier arm signs
+/// nothing. A parabola's `β` builds no image at all
+/// (`a_focal_image_builds_only_with_its_kepler_parameter_strictly_inside_one`).
+#[test]
+fn nothing_is_read_past_a_cones_apex() {
+    let world = (
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let cut = cut(world, (0.5, 0.6, 1.0), (0.0, 0.0, 1.0));
+    let form = Form::of(&cut.cone, focal(&cut.image)).expect("a form");
+    let height = |t: f64| on_face(&cut, &cut.image, t).z.lo();
+    let (low, high) = (height(0.0), height(core::f64::consts::PI));
+    let cone_at = |z: f64, nappe: f64| {
+        let (sin, cos) = 0.5f64.sin_cos();
+        Psi::Carrier(Implicit::Cone {
+            apex: Point3::new(iv0(0.0), iv0(0.0), iv0(z)),
+            axis: geom_core::UnitVec3::exact_z(),
+            cos: iv0(cos),
+            sin: iv0(sin),
+            nappe: iv0(nappe),
+        })
+    };
+    let turn = Interval::from_bounds(0.0, TURN);
+    assert!(low < high && low > 0.0, "a tilted section above the apex");
+    assert!(form.psi(&cone_at(0.0, 1.0), turn).is_some(), "the control");
+    for (z, nappe) in [
+        (low, 1.0),
+        (0.5 * (low + high), 1.0),
+        (high + 0.1, 1.0),
+        (0.0, -1.0),
+    ] {
+        assert!(
+            form.psi(&cone_at(z, nappe), turn).is_none(),
+            "an apex at {z}, nappe {nappe}"
+        );
+    }
+    let through = missing(&cut.image, {
+        let [c, a, _, _] = cut.image.second.coefficients();
+        [-c, -a, 0.0]
+    });
+    let form = Form::of(&cut.cone, focal(&through)).expect("a form");
+    assert!(
+        form.psi(&cone_at(0.0, 1.0), turn).is_none(),
+        "every ruling at the apex"
+    );
+}
+
+/// **A value whose rounding passes ε at the size of the figure is read to a
+/// point's rounding in a small cell** ([`Trig::psi`]): the cutting plane's
+/// ellipse a hundred in size and near the apex, under the cone, the polynomial
+/// reads wider than the least ε at every width of `t`, and the two met read
+/// within it once `t` is a hundred-millionth wide. Red if the mean value form is
+/// not read, or is read at a rate over less than the cell.
+#[test]
+fn a_small_cells_value_is_read_to_a_points_rounding_at_any_size() {
+    let world = (
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let cut = cut(world, (0.5, 1.0, 100.0), (0.0, 0.0, 1.0));
+    let image = image_of(&cut, &cut.image);
+    let (sin, cos) = 0.5f64.sin_cos();
+    let own = Psi::Carrier(Implicit::Cone {
+        apex: Point3::origin().map(iv0),
+        axis: geom_core::UnitVec3::exact_z(),
+        cos: iv0(cos),
+        sin: iv0(sin),
+        nappe: iv0(1.0),
+    });
+    let most = |v: Interval| v.lo().abs().max(v.hi().abs());
+    for width in [1e-8, 1e-10, 1e-12] {
+        let t = Interval::from_bounds(0.0, width);
+        let formed = most(image.trig.psi_formed(&own, t).expect("read"));
+        let met = most(image.trig.psi(&own, t).expect("read"));
+        assert!(formed > 1e-12, "the polynomial at {width:e}: {formed:e}");
+        assert!(met < 5e-13, "the two met at {width:e}: {met:e}");
+    }
+}
+
+/// **A plane that cuts the cone's face just past the edge they are said to
+/// share is not parted from it by the edge's own ellipse, and one through the
+/// edge is.** The cone's face is a reflex corner of a ruling and the section
+/// arc, which no reading presents where the arc is shared and the ruling is
+/// not, so the one arm left is the cone's carrier signing the plane's face,
+/// or the plane's signing the cone's in a cell along the arc alone. The plane's
+/// face is inside the ellipse. It stands off the section by 1.5, 5 and 100 ε
+/// either way along its normal, far from the apex and near it, the cone's
+/// face on either side of the arc, in either order.
+///
+/// What makes each a crossing is read off the two surfaces and no row: along
+/// rulings of the cell, the cone's points on the face's side of the arc stand
+/// on both sides of the moved plane where it is moved into the face, and
+/// clear of it where it is moved off. Red if a row's miss is conceded past ε,
+/// or if the plane's own image is read by its edge and not where it is.
+#[test]
+fn a_plane_past_the_shared_ellipse_is_not_parted_along_it() {
+    let eps = band().zero();
+    let world = (
+        Point3::origin(),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+    );
+    let s = cone();
+    let none = FacePoses::default();
+    let poses = Poses::none(&none);
+    let (mut crossed, mut clear) = (0, 0);
+    // (tilt, the arc's azimuths off its vertex): the second stands the arc a
+    // twentieth of its semi-axis from the apex.
+    for (tilt, nus) in [(0.3, (0.4, 1.0)), (1.05, (0.1, 0.5))] {
+        let cut = cut(world, (ALPHA, tilt, 1.0), (0.4, 0.0, 1.0));
+        let image = cut.image;
+        let (from, to) = (anomaly_of(&image, nus.0), anomaly_of(&image, nus.1));
+        let (corner, far) = (stored(&image, to), stored(&image, from));
+        let h = 0.02 * corner.1;
+        for up in [true, false] {
+            let top = (corner.0, corner.1 + if up { 0.5 } else { -0.5 } * corner.1);
+            let mut arc = section_rim(11, [3, 1], &image, (from, to));
+            arc.uses[0].plus = !up;
+            let ruling = if up {
+                line_rim(10, [2, 1], Axis::U, top, corner)
+            } else {
+                line_rim(10, [1, 2], Axis::U, corner, top)
+            };
+            let wall = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges: vec![ruling, arc],
+                vertices: BTreeMap::from([
+                    (vertex(1), on_cone(corner.0, corner.1)),
+                    (vertex(2), on_cone(top.0, top.1)),
+                    (vertex(3), on_cone(far.0, far.1)),
+                ]),
+                extent: Some([
+                    (corner.0 - 1.5, corner.0 + 1.5),
+                    (0.4 * corner.1, 1.6 * corner.1),
+                ]),
+                facts: Some(facts()),
+                ..Boundary::default()
+            };
+            for off in [0.0, 1.5, -1.5, 5.0, -5.0, 100.0, -100.0] {
+                let by = off * eps;
+                let (plane, cutting) = plane_side(&image, (from, to), by);
+                // The oracle: the cone's own points on the face's side of the
+                // arc, within the cell, against the plane that stands `by` off.
+                let Surface::Plane { frame } = &plane else {
+                    unreachable!()
+                };
+                let mut sides = [0_u32; 2];
+                for i in 0..=8 {
+                    let t = to + (from - to) * 0.05 * f64::from(i) / 8.0;
+                    let (u, v) = stored(&image, t);
+                    for j in 1..=64 {
+                        let past = h * 2.0_f64.powi(j - 64 + 1);
+                        let v = if up { v - past } else { v + past };
+                        let z = (on_cone(u, v) - frame.origin()).dot(frame.axis());
+                        sides[0] += u32::from(z.lo() > 0.0);
+                        sides[1] += u32::from(z.hi() < 0.0);
+                    }
+                }
+                let crosses = sides[0] > 0 && sides[1] > 0;
+                if off.abs() > 1.0 {
+                    crossed += u32::from(crosses);
+                    clear += u32::from(!crosses);
+                }
+                let (corner_near, arc_near) = (
+                    Local {
+                        edges: vec![0, 1],
+                        vertices: vec![vertex(1)],
+                    },
+                    Local {
+                        edges: vec![0],
+                        vertices: Vec::new(),
+                    },
+                );
+                let x = Piece {
+                    toward: None,
+                    face: slotmap::KeyData::from_ffi((1u64 << 32) | 1).into(),
+                    surface: &s,
+                    whole: false,
+                    boundary: &wall,
+                    u: (corner.0 - 0.02, corner.0 + 0.02),
+                    v: (corner.1 - h, corner.1 + h),
+                    local: &corner_near,
+                    ball: Ball::holding(origin(), origin()),
+                };
+                // The plane's cell, about a point of the arc inside it.
+                let at_mid = plane_chart(&image, 0.5 * (from + to));
+                let y = Piece {
+                    face: slotmap::KeyData::from_ffi((1u64 << 32) | 2).into(),
+                    surface: &plane,
+                    boundary: &cutting,
+                    u: (at_mid.0 - h, at_mid.0 + h),
+                    v: (at_mid.1 - h, at_mid.1 + h),
+                    local: &arc_near,
+                    ..x
+                };
+                let unread = present(&x, &[1], &[], band(), &poses);
+                eprintln!("DBG tilt {tilt} up {up} off {off} unread {:?} zero {:?}", unread.as_ref().err(), unread.as_ref().ok().map(|p| p.pieces().iter().map(|q| format!("{:?}", q.zero).chars().take(300).collect::<String>()).collect::<Vec<_>>()));
+                assert!(
+                    matches!(
+                        present(&y, &[0], &[], band(), &poses),
+                        Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Curve(..))
+                    ),
+                    "the plane's face is read by the ellipse"
+                );
+                for (p, q, shared) in [(&x, &y, (1, 0)), (&y, &x, (0, 1))] {
+                    let near = Near {
+                        edges: vec![shared],
+                        vertices: Vec::new(),
+                    };
+                    let got = departure(p, q, &near, band(), true, (&none, &none));
+                    eprintln!("DBG got {got:?} crosses {crosses}");
+                }
+            }
+        }
+    }
+    assert!(crossed >= 12 && clear > 0, "{crossed} cross, {clear} clear");
+}
+
+/// What tier 3 leaves of the shared arc in these fixtures: how far it runs,
+/// and no surface it is on.
+fn facts() -> Facts {
+    Facts {
+        edge_runs: BTreeMap::from([(edge(11), geom_core::predicate::fixture_lever(iv0(1.0)))]),
+        ..Facts::default()
+    }
+}
+
+/// The section ellipse of `image` on [`cone`]: its centre, its semi-axes, and
+/// the plane's normal.
+fn ellipse_of(image: &FocalImage<f64>) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>, Vec3<f64>) {
+    let on = |t: f64| {
+        let p = on_cone_at(image, t);
+        Vec3::new(p.x, p.y, p.z)
+    };
+    let (near, far) = (on(0.0), on(core::f64::consts::PI));
+    let centre = (near + far) * 0.5;
+    let (major, minor) = (near - centre, on(core::f64::consts::FRAC_PI_2) - centre);
+    let out = major.cross(minor) * (1.0 / (major.norm() * minor.norm()));
+    (centre, major, minor, out)
+}
+
+fn on_cone_at(image: &FocalImage<f64>, t: f64) -> Point3<f64> {
+    let ((u, v), (s, c)) = (stored(image, t), ALPHA.sin_cos());
+    Point3::new(v * s * u.cos(), v * s * u.sin(), v * c)
+}
+
+/// The ellipse's point at `t` in the chart [`plane_side`] gives its plane.
+fn plane_chart(image: &FocalImage<f64>, t: f64) -> (f64, f64) {
+    let (_, major, minor, _) = ellipse_of(image);
+    (major.norm() * t.cos(), minor.norm() * t.sin())
+}
+
+/// **The plane of `image`'s section stood `by` off it along its normal, and
+/// its face inside the ellipse there**, bounded by the arc over `span` (key
+/// 11), its image the ellipse in the plane's own chart.
+fn plane_side(image: &FocalImage<f64>, span: (f64, f64), by: f64) -> (Surface<Interval>, Boundary) {
+    let (centre, major, minor, out) = ellipse_of(image);
+    let origin = Point3::origin() + centre + out * by;
+    let (p, q) = (major.norm(), minor.norm());
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            lift_point(origin),
+            lift(out).normalize(),
+            lift(major).normalize(),
+        ),
+    };
+    let carrier = Curve3::ellipse(
+        lift_point(origin),
+        lift(out),
+        geom_core::Size::fixture(iv0(p)),
+        geom_core::Size::fixture(iv0(q)),
+        lift(major),
+    )
+    .expect("the section's ellipse");
+    let mut rim = section_rim(11, [3, 1], image, span);
+    rim.uses[0].curve = Some(ChartCurve::harmonic_for_tests(Harmonic {
+        p0: [iv0(0.0); 2],
+        pa: [iv0(p), iv0(0.0)],
+        pb: [iv0(0.0), iv0(q)],
+        pl: [iv0(0.0); 2],
+    }));
+    rim.arc = Some(RunEdge::new(carrier, (iv0(span.0), iv0(span.1))));
+    let ends = [(3, span.0), (1, span.1)].map(|(n, t)| {
+        let at = on_cone_at(image, t) + out * by;
+        (vertex(n), lift_point(at))
+    });
+    let boundary = Boundary {
+        sense: geom_brep::FaceSense::ALONG,
+        edges: vec![rim],
+        vertices: ends.into_iter().collect(),
+        facts: Some(facts()),
+        ..Boundary::default()
+    };
+    (plane, boundary)
+}
+
+/// **A run past the shared arc's end is on the separator only where the next
+/// edge is too** ([`Curved::run_zero`]): the cone's face about the vertex where
+/// two shared arcs of one section meet is presented by the first run on along
+/// the second, and the section's plane is zero along both. Under a plane
+/// through the first arc's own ellipse that a second arc leaves, the curve is
+/// zero and the run is not. Red if the run is read zero by its first arc alone.
+#[test]
+fn a_run_past_the_arcs_end_is_zero_only_where_the_next_arc_is() {
+    let s = cone();
+    let local = at_the_corner();
+    let whole = seam_section(true, None);
+    let mut left = seam_section(true, None);
+    // The second arc from the same vertex along the same tangent, on a section
+    // a hundredth longer: off the first's plane everywhere else.
+    let Some(curve) = left.edges[1].uses[0].curve.clone() else {
+        unreachable!()
+    };
+    let Pcurve::FocalSection(second) = curve.row().clone() else {
+        unreachable!()
+    };
+    let [c, a, b, l] = second.second.coefficients();
+    left.edges[1].uses[0].curve = ChartCurve::focal_for_tests(FocalImage {
+        second: geom_brep::Channel::Free {
+            c: c + iv0(0.01),
+            a,
+            b: b + iv0(0.01),
+            l,
+        },
+        ..second
+    });
+    let (centre, _, _, out) = ellipse_of(&section(0.0, true));
+    let psi = Psi::Linear {
+        n: lift(out),
+        q: lift_point(Point3::origin() + centre),
+    };
+    for (what, b, zero) in [
+        ("one section", &whole, true),
+        ("the second leaves", &left, false),
+    ] {
+        let (u, v) = near(ABOUT);
+        let piece = about_the_seam(&s, b, &local, 1, (u, v));
+        let read = present_chart(&piece, &[0, 1], &[vertex(1)], band());
+        let Ok(Presentation::Of(p)) = &read else {
+            panic!("{what}: presented: {:?}", read.err());
+        };
+        let Zero::Curve(_, c) = &p.zero else {
+            panic!("{what}: by a curve");
+        };
+        assert!(c.run.is_some() && c.next.is_some(), "{what}: run on: {c:?}");
+        assert!(
+            c.psi(&psi).is_some_and(|v| is_zero(v, band())),
+            "{what}: the first arc is on the plane"
+        );
+        assert_eq!(c.run_zero(&psi, band()), zero, "{what}");
+    }
+}
