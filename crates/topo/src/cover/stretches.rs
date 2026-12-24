@@ -1,13 +1,20 @@
 //! **A face's loops as the chart window reads them**: each step's image cut
 //! into stretches, read by their ends and their rates, off which a loop's
 //! side ([`area_sense`]) and the window its images span
-//! ([`StepRead::spanned`]) are both enclosed, for every image kind.
+//! ([`StepRead::spanned`]) are both enclosed.
+//!
+//! **Which images are read by rate** ([`is_rated`]): the closed forms, a
+//! circle's exact image on any chart among them. An image that ends on a
+//! pole states no rate. A net's image states one, and a face's cover is
+//! read too often for it: every pass over the image restricts the net to
+//! each of its knot spans. Those two kinds are read by their boxes
+//! ([`Pcurve::chart_box`]), which place them and decide no side.
 
-use geom_brep::{ChartWindow, FaceSense, Pcurve, Period};
+use geom_brep::{ChartWindow, FaceSense, FramedCarrier, Pcurve, Period};
 use geom_core::spline::SpanLocate;
 use geom_core::{Decide, Point2, Real};
 
-use super::{WindowLoop, piece_cut};
+use super::{PIECES, WindowLoop, piece_cut};
 
 /// **A stretch of an image**: the image over a span, read by its two ends
 /// and by its rate.
@@ -15,7 +22,7 @@ struct Stretch<T: Real> {
     span: (T, T),
     ends: (Point2<T>, Point2<T>),
     /// The image's rate over the span ([`Pcurve::rate_box`]), `None` where
-    /// it states no bounded one: by a pole, or on an image that ends on one.
+    /// it states no bounded one, as over a long stretch beside a pole.
     rate: Option<ChartWindow<T>>,
 }
 
@@ -124,7 +131,23 @@ pub(super) struct StepRead<'a, T: Real> {
     span: (T, T),
     forward: bool,
     ends: (Point2<T>, Point2<T>),
+    /// None for an image not read by rate ([`is_rated`]).
     stretches: Vec<Stretch<T>>,
+}
+
+/// Whether an image is read by its rate (module docs).
+fn is_rated<T: Real>(image: &Pcurve<T>) -> bool {
+    match image {
+        Pcurve::General(_) | Pcurve::Fitted(_) => false,
+        Pcurve::Projected(image) => {
+            image.pole().is_none() && !matches!(image.carrier(), FramedCarrier::Net(_))
+        }
+        Pcurve::Harmonic { .. }
+        | Pcurve::IsoLine { .. }
+        | Pcurve::IsoArc { .. }
+        | Pcurve::Spiric { .. }
+        | Pcurve::FocalSection(_) => true,
+    }
 }
 
 impl<'a, T: SpanLocate> StepRead<'a, T> {
@@ -135,7 +158,10 @@ impl<'a, T: SpanLocate> StepRead<'a, T> {
             span,
             forward,
             ends,
-            stretches: vec![Stretch::of(image, span, ends)],
+            stretches: is_rated(image)
+                .then(|| Stretch::of(image, span, ends))
+                .into_iter()
+                .collect(),
         }
     }
 
@@ -161,8 +187,9 @@ impl<'a, T: SpanLocate> StepRead<'a, T> {
     }
 
     /// **The chart window the image spans**, from outside. A harmonic
-    /// image's box ([`Pcurve::chart_box`]) is exact, and is read. Any
-    /// other's is the hull of its stretches' windows
+    /// image's box ([`Pcurve::chart_box`]) is exact, and is read; an image
+    /// not read by rate ([`is_rated`]) is boxed in [`PIECES`] equal pieces.
+    /// Any other's is the hull of its stretches' windows
     /// ([`Stretch::window`]), those that reach more than [`TURN_ROOM`] past
     /// every stretch's ends halved first, at most [`TURN_HALVINGS`] times
     /// over.
@@ -179,6 +206,12 @@ impl<'a, T: SpanLocate> StepRead<'a, T> {
             v_min: first.y,
             v_max: first.y,
         };
+        if self.stretches.is_empty() {
+            let at = |k| piece_cut(self.span, k, PIECES);
+            return (0..PIECES)
+                .map(|k| image.chart_box(at(k), at(k + 1)))
+                .fold(held, ChartWindow::hull);
+        }
         let mut read = Vec::new();
         let mut fresh = self.stretches;
         for halvings in 0..=TURN_HALVINGS {
@@ -256,7 +289,8 @@ impl<'a, T: SpanLocate> LoopRead<'a, T> {
 /// **Which way loops run round their area in their chart**: `ALONG` where
 /// `−∮ v du`, summed over `loops`, is positive, so the area they bound lies
 /// to their left; `AGAINST` where it is negative; `None` where the sign is
-/// not decided, and for a loop with no lift. Each loop is followed from its
+/// not decided, for a loop with an image not read by rate ([`is_rated`]),
+/// and for one with no lift. Each loop is followed from its
 /// first corner round to that corner again, moved by the turns it winds.
 ///
 /// Each stretch is read by its chord, and the area between the two is
@@ -275,14 +309,17 @@ impl<'a, T: SpanLocate> LoopRead<'a, T> {
 /// which says how many the area read so far asks for. Beside a pole an
 /// image's azimuth turns fast, and its slack falls only once its stretches
 /// are as short as its distance from the pole, which cutting reaches in as
-/// many rounds as that distance has digits. An image that ends on a pole
-/// states no rate at all, and decides nothing.
+/// many rounds as that distance has digits.
 ///
 /// `v` is read about the loops' first corner: over loops whose turns sum
 /// to none, the one kind read here, the integral is the same about any
 /// `v`, and its terms then scale with the loops, not with their distance
 /// from the chart's origin.
 pub(super) fn area_sense<T: Decide>(loops: &mut [LoopRead<'_, T>]) -> Option<FaceSense> {
+    let mut steps = loops.iter().flat_map(|lp| &lp.steps);
+    if steps.any(|step| step.stretches.is_empty()) {
+        return None;
+    }
     let mut gaps = Vec::new();
     let mut about = None;
     for lp in &*loops {
