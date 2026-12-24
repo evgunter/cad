@@ -11,3 +11,7 @@ An orchestrator holds the track. Six units go out at once, since none needs anot
 - **The pair walk is cut out as its own unit.** It is the one that refuses real documents today (the tilted cut, `boss_union`, `die_pips`), and its mechanism, a candidate list, is not the reader door's. It stacks on BOXFINISH's PR 10267, whose rule it extends.
 - **Not split, though the load is over 30**: the rows are one question, what an answering reader may leave on a record, and all of them are dispatched or wait on one that is. The alternative was a track for the ladders alone; taken again if that unit's second part grows.
 - Two rows named doors to be built that have landed since (`proved`, `step`, `read_in_turn_with`) and a counts file that is gone. Noted on the rows.
+
+- 2026-12-24 08:53Z: **The six lanes are out**, each a cloud session: band-reading session_01FZy7wpGYFFw7EMeNn41uDz, one-sided session_01FZy7wn8AAmXN6ok2iE5xy9, pair-walk session_01FZy7wmWkgSnfj29fwU2ZVU, pose-router session_01FZy7wnKxa7G34ekBWkZevT, foot-seeds session_01FZy7wqFiBRZxB92kTZkhmM, ladders session_01FZy7wn8K6KyEZaLSHgnhdg. They report to the orchestrator's session (session_01FZy7woUdFNEPbCGU8NYQGi) by message. The entry above is headed 09:00 and was written about ten minutes before that.
+- BOXFINISH's row on the boolean's own searches (14 drawn models) is claimed on main and goes with the pair walk; BOXFINISH is told on PR 10267.
+- Next, once `attempts/one-sided` pushes its door: vertices read on demand, stacked on it.
