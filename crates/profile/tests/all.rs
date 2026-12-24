@@ -271,5 +271,7 @@ mod a_recorded_radial_points_at_its_own_vertex;
 mod circle_disc_containment_review;
 #[path = "review_d5.rs"]
 mod review_d5;
+#[path = "review_d5_second.rs"]
+mod review_d5_second;
 #[path = "review_d5_whole.rs"]
 mod review_d5_whole;

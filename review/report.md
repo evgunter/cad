@@ -1,5 +1,7 @@
 # Review of PR 10480: `ellipse_to`
 
+A [second read](#second-read), at `eb1a1345e5`, is at the end, and its verdict is the one that stands.
+
 Frozen head `8355b69054`. The diff read is `05516d44d..8355b69054`, all of it.
 
 **Verdict: APPROVE-WITH-FIXES.** 0 MAJOR, 7 MINOR, 6 NOTE.
@@ -172,3 +174,101 @@ Run on the frozen head, all passing:
 - 20 mutants, and my probes: `crates/profile/tests/review_d5.rs`, `crates/editor-core/tests/review_d5_ellipse.rs`, `d5_an_ellipse_row_after_an_oblique_direction` in `crates/viewer/src/sketch.rs`, and `review/probe_ellipse.py`. The probes mostly print, so they are a record and not tests to keep.
 
 Not run: the rest of the `editor-core`, `viewer` and Python suites, the slow set, doctests, clippy, the gates and the wasm build. I did not open the viewer's window.
+
+---
+
+# Second read
+
+Head `eb1a1345e50b0ae822ae2d5aaa59f69a6dd70f46`. Read: the PR body, all of the lines in `crates/profile` that changed since `8355b69054` other than by the merge of `3851567ec5`, and the docs and rows that changed with them. No one has commented on the PR.
+
+**Verdict: NOT-MERGEABLE-AS-IS**, for one sentence of a ratified page. 1 MAJOR, 1 MINOR, 5 NOTE new. The code is sound: M1 to M5 and M7 are fixed, and M6 is fixed with a hole.
+
+## Findings
+
+### MAJOR
+
+**R1. The fix writes into a ratified page the rule that the page says is to go.** BY-INSPECTION. `docs/PATHS-DESIGN.md:106-114` at the head.
+The PR replaces "levered by the arc's own arm" with "**A joint has one reading, over the lesser of its two legs' arms**". Ev merged PR 8631 after being asked to sign the page off, and it decides the opposite in three places:
+- §4 item 1 (`:455-459` at the head, and the PR leaves it as it is): "The margin is `sin φ · arm`, with the arm of the first piece that the step draws".
+- The page's own *Not yet* table, first row (`:14` on main): "A joint's arm is the lesser of its two legs" is there as **what the code does today**, against the rule "the arms of §4".
+- The body of PR 8631, "Levers": "No earlier leg's arm is stored and no check is deferred." The row that builds it (`work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md:28,41`) deletes `Incoming::arm`, which `departs()` now reads.
+
+So the page would say both, and the new sentence is the bold one. The PR body calls it a re-wording resting on two precedents, `crates/profile/README.md` and `seam_arrival_check`. Both describe today's code, which is what the table says is to change. It mentions neither §4 nor the table.
+CLAUDE.md makes a change to what a ratified clause decides wait for Ev, and this is one. The code needs no such wait: it does what every other joint in the walk does today, and what validation does.
+There is a real question under it. Validation reads the lesser arm (`crates/profile/README.md`, "Profile tangency"), so a walk that reads the leaving leg's arm alone brings M1 back at every joint, and not only at this verb's.
+
+### MINOR
+
+**R2. Two ellipses that differ pass as one in the lift, where the arc's ends are close together.** DEMONSTRATED. `crates/profile/src/lift.rs`, `ellipse_values`; probe `d5s_differing_ellipses_that_lift_equal`.
+The doc says that the ratio, the way round and the end fix the size: "one ellipse of that shape passes through that point". The end compared is `landing(from)`, which is `from` plus the arc's displacement. It is not a point of the stored ellipse. So an error in the size shows only in proportion to the chord.
+- Input at ε 1e-9: a table with semi-axes 0.01 × 1 m, its start 0.9ε off the axis end, going round to 1e-5 of the size short of a whole turn. It passes validation up to the unbuilt pair.
+- The lift draws an ellipse whose long semi-axis is 90ε longer, and answers `ValueEqual`.
+- The same table with a gap of 0.1 is a `Mismatch`.
+- 0.1 × 1 m does the same, at 9ε, from a gap of 1e-3 down to 1e-7.
+
+`worst_abs` does carry the 9e-8 m, so a reader of that number sees it. The unit test `an_ellipse_arc_compares_by_its_size_and_its_sweep` tries the size on a quarter only, where it shows.
+
+### NOTE
+
+**R3. On an ellipse sharper than ε, good ends are now refused.** DEMONSTRATED. `d5s_ends`. The foot is one step, and past a radius of curvature b²/a of about ε it lands beside the true foot. Of the ends that stand within 0.9ε:
+
+| ε | semi-axes | refused or escalated | the nearest of them |
+|---|---|---|---|
+| 1e-6 | 0.1 × 1e-4 | 169 of 1465 | 0.33ε |
+| 1e-6 | 1 × 1e-4 | 503 of 1414 | 0.08ε |
+| 1e-9 | 1 × 1e-5 | 209 of 1466 | 0.34ε |
+| 1e-9 | 0.01 × 1e-7 | 986 of 1398 | 0.02ε |
+
+An end 0.5ε off the last is told that "it stands 4.642e-8 m from a point of it", which is true and is 90 times its distance. This is the safe side, and it is `Ellipse2::off_carrier`'s, whose doc says so. The PR body does not. An end computed from the ellipse draws in all of them.
+
+**R4. A stored cusp does not lift.** DEMONSTRATED, and not from this PR. The lift writes every joint of no turn as `.tangent()`, a reversed one too. Onto an ellipse arc the replay refuses `JunctionCusp`. Onto a circle's arc, whose lift this PR does not change, it is worse: `Mismatch`, a loop that differs. I found no row for it.
+
+**R5. After `.tangent()`, the near-circle refusal still takes three steps to follow.** DEMONSTRATED (N1 before). "Write `arc_to`"; `.tangent()` takes no `arc_to`; without it `arc_to(Center)` refuses and names `.tangent().tangent_arc_to(p)`, which draws. The unit after this one removes the refusal.
+
+**R6. One slow test that the PR body does not list fails here.** `perf2_name_keying_differential::every_corpus_documents_names_read_back_and_its_persisted_text_is_pinned`, for the eight documents that my report on PR 10553 names, with the same digests. Nothing in this unit touches those documents or how they are written, so I take it to come from below. I did not run it at `3851567ec5`.
+
+**R7. The unit's row says the same as R1's sentence.** BY-INSPECTION. `work/ovoid/ellipse-to-draws-the-stretched-circle-from-a-point-tip.md:90`. It has to follow whatever is decided.
+
+## The six questions
+
+1. **M1: fixed.** `d5s_joints`: 1,500 random joints at each of 11 turns (0 to 10⁴ε over the lesser arm), smooth and reversed, after a line, an arc and an ellipse arc, arms 1e-3 to 10 m, at all three ε. At 0.95ε and under the declared one draws. At 10.5ε and over the bare one does. Neither draws only between, in the band. None draws both ways. Of the loops then closed, all pass validation as far as the unbuilt pair, but for one shape at ε 1e-6, whose first leg is too flat a millimetre ellipse to be told from its chord, and which has nothing to do with the joint. At a smooth joint after a long leg the bare one can say "undecided" and not "zero", since the walk reads the arriving arm first. It names `.tangent()`, and that draws. The reading of a corner bound just past the band is filed.
+2. **M2: fixed at all three bands**, 1e-6 included. My first table: the farthest end accepted is now 1.000ε at every slenderness, and the arc lands within 1.000ε of it. `d5s_ends`, 4,000 random ends on each of up to 24 ellipses from 2:1 to 100000:1 and 0.01 to 100 m: accepted up to 1.000ε, and to 1.009ε at 100 m and ε 1e-12, where the coordinates' own rounding is 1.4e-14 m. R3 is the other side of it.
+3. **M3 to M5: fixed.** What `StretchEndOffEllipse` says is never under the distance (up to rounding). A factor of 1e-10 is no longer "not positive", and an ellipse draws from each of its points. Each departure's way out draws: my joints show it for `.tangent()`, `.cusp()` and leaving either out, after all three kinds of leg, and the PR's test shows it for a written direction. By inspection: if the leg leaves along the leg before it and the author wrote another direction, leaving that out refuses once more, and names `.tangent()`. N2 and N3 are fixed. R5 stands.
+4. **M6: fixed for what it was, with a hole (R2).** `d5_reversed_far_lift`: no mismatch among about 9,000 to 12,000 loops at each ε, where there were up to 499 of 915.
+5. **M7: fixed.** Every mutant that lived before is dead, but for one that no longer applies (the read-back's level, which is gone) and the equivalent one. 16 of 16 new ones die.
+6. **`chain_shape_random`: the mend is in the test, and is right.** The search drew an ellipse arc on some seeds, and the test's own reader of carriers (`Carrier::of`) panicked on that kind. Nothing under `src` was at fault or changed for it. The reader now holds two ellipse arcs to the same centre, axes and size. It would call one ellipse named along its other axis a different one, but it only ever compares a leg with itself before and after a corner is filleted, which keeps the name. It passed at 60 times the usual depth, and at 8 times on three more seeds.
+
+## Mutants on this head
+
+`review/mutants_second.py`, over `profile`'s `--lib` and `--test all` at ε 1e-9:
+
+| mutant | tests that fail |
+|---|---|
+| departure read over the leg's own arm / over the arriving arm alone | 1 / 2 |
+| a reversed departure taken | 3 |
+| the end's lever read at the start | 1 |
+| the lever at a leg's start read at its far end, in the walk | 2 |
+| validation's lever is the chord | 2 |
+| a cusp off an ellipse refused | 1 |
+| the read-back never runs | 1 |
+| the sweep runs to the end's ray and not its foot | 2 |
+| the factor read as a length again / the semi-axis along not gated | 2 / 2 |
+| the lift leaves out the ratio / the end / the way round | 1 / 1 / 1 |
+| the lift compares the size again | 1 |
+| the reversed way out swapped for the other | 1 |
+
+## Rubric, now
+
+Idiom and structure 5: `Curve` took the place of the near-copies, and one reading of a joint serves both doors. Test quality 5: each finding has a row that goes red. Honesty of docs and comments 4: the body tells what moved and what fails, but not that R1's sentence contradicts its own page.
+
+## Style
+
+S1 to S5, S7, S8 and S10 are gone. S6's test follows the recourse now from a bare point, and still not from the tangent tip (R5). S9 stands. One new:
+
+**S11. A comparison's doc proves more than its code does.** `lift.rs`, `ellipse_values`. "With its centre and direction these fix it" is argued for a point of the ellipse, and the code compares another point (R2). Confidence: sure.
+
+## What I executed, and what I did not
+
+On this head: `profile`'s integration suite at ε 1e-6, 1e-9 and 1e-12 (842 passed and 1 ignored at each, my probes aside), its lib tests (100) at 1e-9, the mutants above, and my probes `crates/profile/tests/review_d5_second.rs` (new) and `review_d5.rs` (again). 139 `editor-core` tests, one of which failed (R6): the refusal texts, the wire, persistence, step edits, the path node and the value channel. 97 Python tests, `test_ty` among them, and `review/probe_ellipse.py` again, whose texts are Rust's.
+
+Not run: the viewer's suite, the rest of `editor-core`'s, Python's and the slow set, clippy, the gates and hosted CI.
