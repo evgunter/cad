@@ -148,11 +148,8 @@ fn a_disjoining_edit_names_no_flip_read_off_other_pairs() {
     // a "flip" between decisions about two different pairs.
     let union = ev1.value(s.union).expect("the overlapping union builds");
     assert!(
-        union
-            .marks
-            .iter()
-            .any(|m| matches!(m.item, geom_core::k_stats::MarkItem::Candidate(_))),
-        "the union's box queries hand on candidates: {:?}",
+        union.marks.iter().any(|m| m.candidate().is_some()),
+        "the union's searches name candidates: {:?}",
         union.marks.len()
     );
     let flips = diff_verdicts(&ev1, &ev2);

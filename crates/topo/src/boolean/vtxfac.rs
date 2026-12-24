@@ -3933,7 +3933,12 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
         .filter_map(|(at, face)| {
             read_candidate(HELD_PIERCES, [nth, at], || {
                 let read = read_face(face).transpose();
-                (CandidateRead::of(read.is_some()), read)
+                let named = match &read {
+                    None => CandidateRead::Clear,
+                    Some(Ok(_)) => CandidateRead::Stands,
+                    Some(Err(_)) => CandidateRead::Unread,
+                };
+                (named, read)
             })
         })
         .collect())

@@ -273,9 +273,9 @@ fn placed<T: geom_brep::ScalarLanes>(
 /// near band's reach.
 ///
 /// Beside the touch, whether the pair stands: it is clear where a reading
-/// decided against a touch, or the pair is off the lanes, and it stands
-/// where one did not decide, or where the carriers do touch and the point
-/// is not placed.
+/// decided against a touch, or the pair is off the lanes, and unread where
+/// one did not decide. It stands where the carriers do touch, wherever
+/// the point lies.
 ///
 /// # Errors
 ///
@@ -326,7 +326,7 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
         let read = if asked.recorded().escalations.is_empty() {
             CandidateRead::Clear
         } else {
-            CandidateRead::Stands
+            CandidateRead::Unread
         };
         geom_core::k_stats::splice_superseded(asked);
         return Ok((read, None));

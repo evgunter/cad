@@ -110,7 +110,9 @@
 
 use crate::boolean::ops::interior_cuts::InteriorCutRead;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
+use geom_core::k_stats::{
+    CandidateRead, SearchSite, mark_search, read_candidate, screen_candidate,
+};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -2745,7 +2747,7 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
         let ek = edge.key();
         // cover-reader: refuses — a plane face's boundary edge boxes against the section circle's box: a bigger box sends the pair to FallbackExtentUnsupported unless the narrow phase parts it
         if boxes::edge_box(body, ek, pad).overlaps(region) {
-            let meets = read_candidate(CIRCLE_BOUNDARY, [0, at], || {
+            let meets = screen_candidate(CIRCLE_BOUNDARY, [0, at], || {
                 let meets = !crate::separating::apart(
                     (body, crate::separating::Item::Edge(ek)),
                     (body, circle),
@@ -2753,7 +2755,7 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
                     pad,
                     band,
                 );
-                (CandidateRead::of(meets), meets)
+                (!meets, meets)
             });
             if meets {
                 return true;
@@ -2837,10 +2839,11 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                     evented(fa.face, fb.face),
                     charts,
                 );
-                let read = if matches!(verdict, Ok(Ok(_))) {
-                    CandidateRead::Clear
-                } else {
-                    CandidateRead::Stands
+                let read = match &verdict {
+                    Ok(Ok(_)) => CandidateRead::Clear,
+                    Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
+                    // The certificate stopped short of an answer.
+                    Ok(Err(_)) | Err(_) => CandidateRead::Unread,
                 };
                 (read, verdict.map(Some))
             })?;
@@ -8022,7 +8025,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // relevant here than it is at the operand
                         // gate. Only a face the ball may actually
                         // reach costs the operation its answer.
-                        let reached = read_candidate(SPHERE_REACHES, [spheres, at], || {
+                        let reached = screen_candidate(SPHERE_REACHES, [spheres, at], || {
                             let reached = ball_may_reach(
                                 (y, yf, &y_row.bbox),
                                 (center, radius.get(), &ball_box),
@@ -8030,7 +8033,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 pad,
                                 band,
                             );
-                            (CandidateRead::of(reached), reached)
+                            (!reached, reached)
                         });
                         if !reached {
                             continue;

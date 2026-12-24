@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
+use geom_core::k_stats::Bracket;
 use geom_core::{Point3, Tol, Vec3};
 use sweep::test_support::{
     ball_poled_z, brick, corners, extruded, finished, prism_on, sketch_from_axes,
@@ -60,31 +60,23 @@ fn rod(along_x: bool) -> AtRestBody<f64> {
     finished("a rod", extruded(plane, vec![circle], 3.0, tol()), tol())
 }
 
-/// The candidates that `run` leaves standing, by search, in the order
-/// read.
-fn standing(run: impl FnOnce()) -> BTreeMap<&'static str, Vec<[u32; 2]>> {
+/// Candidates by search, each search's in the order read.
+type Named = BTreeMap<&'static str, Vec<[u32; 2]>>;
+
+/// The candidates that `run` leaves standing, and the ones it leaves
+/// unread or undecided.
+fn named(run: impl FnOnce()) -> [Named; 2] {
     let bracket = Bracket::open();
     run();
-    let mut out: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let mut out = [Named::new(), Named::new()];
     for mark in bracket.finish().marks {
-        if let MarkItem::Named(CandidateRead::Stands, pair) = mark.item {
-            out.entry(mark.site.name).or_default().push(pair);
+        if let Some((read, pair)) = mark.candidate() {
+            let list = &mut out[usize::from(!read.answered())];
+            list.entry(mark.site.name).or_default().push(pair);
         }
     }
     out
 }
-
-/// The searches read here, of the many a union asks: the ones that steer
-/// what it builds.
-const SEARCHES: [&str; 7] = [
-    "bool_glue_pairs",
-    "bool_node_pairs",
-    "bool_point_touch_pairs",
-    "bool_reduce_edge_faces",
-    "bool_reduce_lying_in",
-    "bool_section_pairs",
-    "bool_settle_in_face",
-];
 
 /// **What stands in a union's searches**: a face resting on another, a
 /// ball touching a face, a block crossing one, a ridge resting in a face
@@ -124,7 +116,7 @@ fn a_unions_searches_name_the_candidates_that_stand() {
             ball(0.5, (0.5, 0.5, 1.5)),
             &[
                 ("bool_point_touch_pairs", &[[0, 0]]),
-                ("bool_reduce_edge_faces", &[[0, 0], [0, 3]]),
+                ("bool_reduce_edge_faces", &[[0, 0]]),
             ],
         ),
         (
@@ -227,6 +219,11 @@ fn a_unions_searches_name_the_candidates_that_stand() {
         names.retain(|site, _| SEARCHES.contains(site));
         let stand: BTreeMap<_, _> = stand.iter().map(|(s, p)| (*s, p.to_vec())).collect();
         assert_eq!(names, stand, "{label}");
+        // The ball's meridian touches the face at its end, which its own
+        // pair defers.
+        let open: &[[u32; 2]] = if *label == "touching" { &[[0, 3]] } else { &[] };
+        let open = (!open.is_empty()).then(|| ("bool_reduce_edge_faces", open.to_vec()));
+        assert_eq!(unread, open.into_iter().collect(), "{label}: unread");
     }
 }
 
@@ -246,7 +243,7 @@ fn a_fold_names_the_members_that_meet() {
         .map(|body| topo::NaryMember { body, rank: 0 })
         .collect();
     let mut judged = 0;
-    let names = standing(|| {
+    let [names, _] = named(|| {
         let run = topo::nary_boolean(
             topo::NaryOp::Union,
             &members,

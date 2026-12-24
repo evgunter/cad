@@ -531,7 +531,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             // sweep-only door's table holds none and mints no node.
             let held = match sections.held((a_operand, fa), (b_operand, fb)) {
                 Some(Ok(held)) => held,
-                Some(Err(_)) => return Ok(read),
+                Some(Err(_)) => return Ok(CandidateRead::Unread),
                 None if sections.read_elsewhere((a_operand, fa), (b_operand, fb)) => {
                     return Ok(read);
                 }
@@ -600,7 +600,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
         };
         read_candidate(super::NODE_PAIRS, place, || match examine() {
             Ok(read) => (read, Ok(())),
-            Err(refused) => (CandidateRead::Stands, Err(refused)),
+            Err(refused) => (CandidateRead::Unread, Err(refused)),
         })?;
     }
     Ok(out)

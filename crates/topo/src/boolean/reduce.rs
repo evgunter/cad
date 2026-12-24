@@ -65,7 +65,9 @@
 //! the public doors take finished operands).
 
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
+use geom_core::k_stats::{
+    CandidateRead, SearchSite, mark_search, read_candidate, screen_candidate,
+};
 use geom_core::{Band, Bounds, Decide, Margin, MarginDiag, Point3, Sign, Vec3};
 
 use super::{BooleanDecision, Coincide, CrossingDecision, DeclarationRead};
@@ -750,7 +752,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                 if !boxed.overlaps(other_box) || covered(operand, face, other_face) {
                     continue;
                 }
-                let may_meet = read_candidate(UNSUPPORTED_PAIRS, [offender, at], || {
+                let may_meet = screen_candidate(UNSUPPORTED_PAIRS, [offender, at], || {
                     let may_meet = !crate::census::faces_apart(
                         (body, face),
                         (other, other_face),
@@ -758,7 +760,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                         pad,
                         band,
                     );
-                    (CandidateRead::of(may_meet), may_meet)
+                    (!may_meet, may_meet)
                 });
                 if may_meet {
                     return Ok(Some(UnsupportedPair {
@@ -1105,6 +1107,9 @@ enum Examined {
     Clear,
     /// Something, and the edge is read on against the next face.
     Stands,
+    /// A touch the pair's own reading leaves open, deferred until both
+    /// directions have split the edge ([`settle_deferred`]).
+    Deferred,
     /// The edge was split and its pieces queued.
     Split,
 }
@@ -1113,6 +1118,15 @@ impl Examined {
     /// An edge read by its ends: whether either was recorded.
     const fn of(hit: bool) -> Self {
         if hit { Self::Stands } else { Self::Clear }
+    }
+
+    /// What the search makes of it.
+    const fn read(&self) -> CandidateRead {
+        match self {
+            Self::Clear => CandidateRead::Clear,
+            Self::Stands | Self::Split => CandidateRead::Stands,
+            Self::Deferred => CandidateRead::Unread,
+        }
     }
 }
 
@@ -1301,7 +1315,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                         trim: None,
                                     },
                                 });
-                                return Ok(Examined::Stands);
+                                return Ok(Examined::Deferred);
                             }
                             CurvedEvent::None | CurvedEvent::Recorded => return Ok(read_on),
                             // An edge the arm read lying on the face, ends only:
@@ -1930,8 +1944,8 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     }
                 };
                 match examine() {
-                    Ok(examined @ Examined::Clear) => (CandidateRead::Clear, Ok(examined)),
-                    examined => (CandidateRead::Stands, examined),
+                    Ok(examined) => (examined.read(), Ok(examined)),
+                    Err(refused) => (CandidateRead::Unread, Err(refused)),
                 }
             })?;
             if matches!(examined, Examined::Split) {
@@ -2184,7 +2198,8 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
             read_candidate(SETTLE_IN_FACE, lie.place, || {
                 match settle_pieces([a, b], lie, contacts, band) {
                     Ok(false) => (CandidateRead::Clear, Ok(())),
-                    settled => (CandidateRead::Stands, settled.map(drop)),
+                    Ok(true) => (CandidateRead::Stands, Ok(())),
+                    Err(refused) => (CandidateRead::Unread, Err(refused)),
                 }
             })?;
         }
@@ -8477,7 +8492,8 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
         };
         read_candidate(REDUCE_LYING_IN, place, || match examine() {
             Ok(false) => (CandidateRead::Clear, Ok(())),
-            examined => (CandidateRead::Stands, examined.map(drop)),
+            Ok(true) => (CandidateRead::Stands, Ok(())),
+            Err(refused) => (CandidateRead::Unread, Err(refused)),
         })?;
     }
     Ok(())

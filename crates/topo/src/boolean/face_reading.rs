@@ -51,7 +51,7 @@ use geom_brep::curve_face::{
 };
 use geom_brep::curve_pair::Span;
 use geom_core::interval::certified_hi;
-use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
+use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
@@ -904,14 +904,14 @@ const BALL_BOUNDARY: SearchSite = SearchSite::new(
 /// **Whether the `at`-th boundary member is clear of the ball**, as
 /// `clear` reads it. An edge whose box misses the ball's is clear unread,
 /// and one read clear on its floor is the same answer, so neither leaves
-/// anything on the record ([`read_candidate`]).
+/// anything on the record ([`screen_candidate`]).
 fn read_member(
     at: usize,
     clear: impl FnOnce() -> Result<bool, BooleanError>,
 ) -> Result<bool, BooleanError> {
-    read_candidate(BALL_BOUNDARY, [0, at], || {
+    screen_candidate(BALL_BOUNDARY, [0, at], || {
         let clear = clear();
-        (CandidateRead::of(!matches!(clear, Ok(true))), clear)
+        (matches!(clear, Ok(true)), clear)
     })
 }
 

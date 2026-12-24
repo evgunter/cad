@@ -812,7 +812,8 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                 );
                 let read = match &judgement {
                     Ok(BooleanResult::Body(body)) => judged_read(pair_op, body),
-                    Ok(BooleanResult::Empty) | Err(_) => CandidateRead::Stands,
+                    Ok(BooleanResult::Empty) => CandidateRead::Stands,
+                    Err(_) => CandidateRead::Unread,
                 };
                 (read, judgement)
             })
@@ -1306,12 +1307,15 @@ fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> 
         BooleanOp::Subtract => body.kind == Kind::OperandA,
         BooleanOp::Intersect => false,
     };
-    CandidateRead::of(
-        !(side_by_side
-            && body.verdicts.is_empty()
-            && body.coincidences.is_empty()
-            && body.naming.edge_classes.is_empty()),
-    )
+    let apart = side_by_side
+        && body.verdicts.is_empty()
+        && body.coincidences.is_empty()
+        && body.naming.edge_classes.is_empty();
+    if apart {
+        CandidateRead::Clear
+    } else {
+        CandidateRead::Stands
+    }
 }
 
 /// **The member pairs judged, as (operand A, operand B), in the order

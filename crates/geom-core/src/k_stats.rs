@@ -1109,14 +1109,6 @@ impl CandidateRead {
     }
 }
 
-impl CandidateRead {
-    /// The answer of a search that asks one yes or no of its candidates,
-    /// where `stands` is its yes and every no was decided.
-    pub const fn of(stands: bool) -> Self {
-        if stands { Self::Stands } else { Self::Clear }
-    }
-}
-
 /// **Opens one query of a search** ([`Mark`], [`MarkItem::Searched`]),
 /// before its candidates are read ([`read_candidate`]). It says that the
 /// search ran and nothing of what its boxes handed on: which candidates a
@@ -1234,6 +1226,38 @@ pub fn read_candidate<R>(
         });
     }
     out
+}
+
+/// **What a screen that answers clear or not makes of a candidate**:
+/// `work` says whether it is clear, beside its value. One that is not was
+/// found so where every margin the screen read decided, and is unread where
+/// one of them left an escalation on the record: "not certainly apart"
+/// holds of both, and only the first is an answer.
+///
+/// A screen that also stops short on something no margin says (a reading
+/// not built, a refusal without one) says so itself, and not through here.
+pub fn screened<R>(work: impl FnOnce() -> (bool, R)) -> (CandidateRead, R) {
+    let escalations =
+        || FRAMES.with(|f| f.borrow().last().map(|top| top.recorded.escalations.len()));
+    let before = escalations();
+    let (clear, out) = work();
+    let read = if clear {
+        CandidateRead::Clear
+    } else if escalations() == before {
+        CandidateRead::Stands
+    } else {
+        CandidateRead::Unread
+    };
+    (read, out)
+}
+
+/// [`read_candidate`] by a screen that answers clear or not ([`screened`]).
+pub fn screen_candidate<R>(
+    site: SearchSite,
+    pair: [usize; 2],
+    work: impl FnOnce() -> (bool, R),
+) -> R {
+    read_candidate(site, pair, || screened(work))
 }
 
 /// An index as a mark holds it.

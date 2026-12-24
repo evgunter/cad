@@ -839,8 +839,12 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
                 ShellRole::Outer => Strict::Out,
                 ShellRole::Void => Strict::In,
             };
-            let clear = matches!(&probed, Ok(Witness::Side(side)) if *side == outside);
-            (CandidateRead::of(!clear), probed)
+            let read = match &probed {
+                Ok(Witness::Side(side)) if *side == outside => CandidateRead::Clear,
+                Ok(Witness::Side(_) | Witness::On) => CandidateRead::Stands,
+                Ok(Witness::Blocked(_) | Witness::InBand(_)) | Err(_) => CandidateRead::Unread,
+            };
+            (read, probed)
         });
         match probed {
             Ok(Witness::Side(side)) => {

@@ -8233,7 +8233,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 let touch = geom_core::k_stats::read_candidate(point_touch::PAIRS, place, || {
                     match point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band) {
                         Ok((read, touch)) => (read, Ok(touch)),
-                        Err(refused) => (geom_core::k_stats::CandidateRead::Stands, Err(refused)),
+                        Err(refused) => (geom_core::k_stats::CandidateRead::Unread, Err(refused)),
                     }
                 })?;
                 if let Some(touch) = touch {

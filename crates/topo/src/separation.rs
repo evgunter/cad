@@ -147,7 +147,7 @@
 
 use bvh::{Aabb, Bvh};
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
-use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, read_candidate};
+use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
 use geom_core::{Band, Bounds, Decide, Interval, Point3, RigidMotion, Tol};
 
 use crate::body::Body;
@@ -347,9 +347,9 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
             .filter(|&(i, j)| {
                 // Clear where the two are certified apart, on their hulls or
                 // past them.
-                read_candidate(PLACED_COPIES, [j, i], || {
+                screen_candidate(PLACED_COPIES, [j, i], || {
                     let may_meet = self.may_meet(&hulls, maps, i, j);
-                    (CandidateRead::of(may_meet), !may_meet)
+                    (!may_meet, !may_meet)
                 })
             })
             .collect()
@@ -388,14 +388,14 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
             .any(|(j, (b, fj))| {
                 let hits = self.tree.searched(PLACED_FACES, &image(b, &rel));
                 hits.into_iter().any(|k| {
-                    read_candidate(PLACED_FACES, [j, k], || {
+                    screen_candidate(PLACED_FACES, [j, k], || {
                         let moved =
                             moved.get(|| crate::transform::transform_rigid(self.proto, &rel).ok());
                         let apart = moved.as_ref().is_some_and(|moved| {
                             let (x, y) = ((self.proto, self.faces[k]), (moved, *fj));
                             faces_apart(x, y, &[], sweep_pad(self.band), self.band)
                         });
-                        (CandidateRead::of(!apart), !apart)
+                        (apart, !apart)
                     })
                 })
             });
@@ -701,12 +701,9 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
             return Err(pair);
         }
         mark_search(SOLID_PAIR);
-        read_candidate(SOLID_PAIR, [lo, hi], || {
+        screen_candidate(SOLID_PAIR, [lo, hi], || {
             let certified = self.certified(lo, hi);
-            (
-                CandidateRead::of(!certified),
-                if certified { Ok(()) } else { Err(pair) },
-            )
+            (certified, if certified { Ok(()) } else { Err(pair) })
         })
     }
 
@@ -736,10 +733,10 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
             .any(|(i, (b, fx))| {
                 y.tree.searched(SOLID_FACES, b).into_iter().any(|k| {
                     // Clear where the two read apart, as a pair whose boxes miss.
-                    read_candidate(SOLID_FACES, [i, k], || {
+                    screen_candidate(SOLID_FACES, [i, k], || {
                         let (x, y) = ((body, *fx), (body, y.faces[k]));
                         let apart = faces_apart(x, y, &[], sweep_pad(self.band), self.band);
-                        (CandidateRead::of(!apart), !apart)
+                        (apart, !apart)
                     })
                 })
             });

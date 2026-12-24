@@ -13,7 +13,7 @@
 
 use editor_core::resolve::{Path, RunStatus, VerdictRow, compare};
 use editor_core::{MintId, RecipeNodeId};
-use geom_core::k_stats::{Bracket, Mark, Recorded};
+use geom_core::k_stats::{Bracket, Recorded};
 use geom_core::{Decide, Interval, ParamSymbol, Point3, Sym, SymRetry, SymRules, Tol};
 use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
 use topo::{AtRestPolicy, Body};
@@ -122,7 +122,12 @@ fn row(record: &Recorded) -> VerdictRow {
         node: RecipeNodeId(MintId::new(1, 1)),
         outcome: RunStatus::Ok,
         verdicts: record.verdicts.clone(),
-        standing: record.marks.iter().copied().filter(Mark::stands).collect(),
+        named: record
+            .marks
+            .iter()
+            .filter(|m| m.candidate().is_some())
+            .copied()
+            .collect(),
     }
 }
 

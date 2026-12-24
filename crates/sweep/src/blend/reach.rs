@@ -3561,7 +3561,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             };
             read_candidate(STRIP_FACES, [at_reach, at_face], || match examine() {
                 Ok(read) => (read, Ok(())),
-                Err(refused) => (CandidateRead::Stands, Err(refused)),
+                Err(refused) => (CandidateRead::Unread, Err(refused)),
             })?;
         }
         // The bands of the request's other chains: each mints its blend
@@ -3648,7 +3648,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             };
             read_candidate(STRIP_BANDS, [at_reach, at_other], || match examine() {
                 Ok(read) => (read, Ok(())),
-                Err(refused) => (CandidateRead::Stands, Err(refused)),
+                Err(refused) => (CandidateRead::Unread, Err(refused)),
             })?;
         }
     }
