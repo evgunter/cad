@@ -3033,6 +3033,7 @@ fn sense_partners<'a>(sense: &'a Sense, partners: Partners, f: &mut Vec<(&'a Sta
 
 /// [`walk_names`] with partners included — the localization walk (N7:
 /// a flip at a partner node re-qualifies the name).
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn for_each_inner<'a>(name: &'a StableName, f: &mut impl FnMut(&'a StableName)) {
     walk_names(name, Partners::Include, f);
 }

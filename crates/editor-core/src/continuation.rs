@@ -984,11 +984,6 @@ fn rebinds<P: crate::program::ProfilePayload>(
         let on_a_carrier = bodies.contains(&select.body.read);
         let read = doc.read_in(select.body.read);
         for name in &select.names {
-            // A part's name is its source's still, which reads none of
-            // these.
-            if read.parts(name) {
-                continue;
-            }
             if !on_a_carrier
                 && !read
                     .spells(name)

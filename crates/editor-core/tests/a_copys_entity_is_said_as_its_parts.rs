@@ -716,6 +716,53 @@ fn a_re_point_away_from_the_hosts_feature_strands_no_name_of_a_copys() {
     );
 }
 
+/// **A read moved from the host's block to a copy older than it loses the
+/// block's names**: no part's name has an id this document minted after
+/// the copy, so the notice leaves nothing open. Red if it says that the
+/// part may have the edge.
+#[test]
+fn a_name_minted_after_the_copy_is_the_hosts_wherever_it_is_read() {
+    let mut store = PartStore::new();
+    let part = store.insert(block("older-pin", "the pin").0, Tol::witness());
+    let host = ProfileDoc::empty(DocumentId::derive("older-host"), Tol::witness());
+    let (host, copy) = with_copy(host, part, "pin 1");
+    let (host, profile) = on_frame(
+        host,
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![square(0.0, 0.0, 0.5)],
+    );
+    let (host, plate) = insert(
+        host,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(1.0),
+        },
+    );
+    let (host, stood) = insert(host, fixture::stood(plate));
+    let opts = with_resolver(store);
+    let edge = upright(&host, &opts, stood);
+    let (host, _) = rounded(host, stood, vec![edge]);
+    let away = DocEdit::SetParam {
+        node: stood,
+        slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Source),
+        value: Operand::source(editor_core::BodyRead::plain(Operand::output(copy, 0))).into(),
+        fresh: Vec::new(),
+    };
+    let (_, said) = edited(host, [away]);
+    assert!(
+        matches!(
+            said.as_slice(),
+            [Maintenance::StrandedSelection {
+                took: Took::Reach,
+                ..
+            }]
+        ),
+        "{said:?}"
+    );
+}
+
 /// **A split takes a copy's names with the copy, or leaves them with it**,
 /// though the host's block that stays, or goes, has their ids. Red if the
 /// cut is refused for a name that reaches the kept block, or if the fillet
@@ -773,8 +820,8 @@ fn a_split_asks_no_node_of_the_hosts_for_a_copys_name() {
 
 /// **A takeover rebinds no name of a copy's**, though the part reads a
 /// copy of its own block under the ids the host reads the one taken over
-/// by: the paint on the face is no reader of the host's copy. Red if the
-/// door evaluates for it, or moves it.
+/// by: a fillet on the part's edge is no reader of the host's copy. Red if
+/// the door evaluates for it, or moves it.
 #[test]
 fn a_takeover_rebinds_no_name_of_a_copys() {
     let with_inner = |id: &str| {
@@ -795,17 +842,17 @@ fn a_takeover_rebinds_no_name_of_a_copys() {
     let (host, copy) = with_copy(host, part, "copy");
     let opts = with_resolver(store);
     let read = host.output(inner, 0).unwrap();
-    let cap = fixture::run(&host, &opts)
+    let carried = fixture::run(&host, &opts)
         .table_at(copy)
         .unwrap()
         .iter()
         .map(|(name, _)| name.clone())
         .find(|name| {
             matches!(name.path.as_slice(), [RoleSeg::From { read: at, of }]
-                if *at == read && **of == end_cap(body))
+                if *at == read && matches!(of.path.as_slice(), [RoleSeg::LateralEdge(_)]))
         })
-        .expect("the part's cap, carried by its fillet");
-    let (host, _) = edited(host.clone(), [paint(&host, copy, &cap)]);
+        .expect("an edge the part's fillet carried from its copy");
+    let (host, on_copy) = rounded(host, copy, vec![carried.clone()]);
     let (host, result) = rounded(host, body, vec![edge]);
     let mut run = editor_core::Recording::start(&host, Tol::witness());
     let taken = run
@@ -820,8 +867,10 @@ fn a_takeover_rebinds_no_name_of_a_copys() {
         .unwrap();
     assert!(taken.evaluation.is_none(), "nothing reads the host's copy");
     let done = run.finish().unwrap();
-    let run = fixture::run(&done.doc, &opts);
-    assert!(run.appearance.losses.is_empty(), "the paint is found");
+    let Some(Node::Fillet { selection, .. }) = done.doc.node(on_copy) else {
+        panic!("the fillet stays")
+    };
+    assert_eq!(done.doc.selection(*selection).unwrap().names, [carried]);
 }
 
 /// A part of two pins, and a host whose first edits are its: the host,
@@ -931,16 +980,16 @@ fn a_name_handed_over_stops_at_the_part() {
         let (doc, body) = block(id, "the block");
         let (doc, profile) = on_frame(
             doc,
-            [0.0, 0.0, -1.0],
+            [0.0, 0.0, 0.0],
             [1.0, 0.0, 0.0],
             [0.0, 1.0, 0.0],
-            vec![square(4.0, 0.0, 0.25)],
+            vec![square(0.5, 0.5, 0.25)],
         );
         let (doc, tool) = insert(
             doc,
             Node::Extrude {
                 profile: profile.into(),
-                distance: len(3.0),
+                distance: len(0.5),
             },
         );
         let (doc, stood) = fixture::stood_in(doc, tool, body);
@@ -959,7 +1008,8 @@ fn a_name_handed_over_stops_at_the_part() {
     let part = store.insert(delivering(part, whole), Tol::witness());
     let (host, tool, its_cut) = cut("handed-host");
     let (host, copy) = with_copy(host, part, "pin 1");
-    let (host, stood) = insert(host, fixture::stood(tool));
+    let aside = editor_core::Frame::translation([4.0, 0.0, 0.0]);
+    let (host, stood) = fixture::in_world(host, tool, &aside);
     let (host, union) = fixture::union_over(host, &[stood, copy]);
     let opts = with_resolver(store);
     let of_the_copy = host.output(copy, 0).unwrap();
@@ -1023,10 +1073,38 @@ fn a_feature_deleted_in_place_leaves_what_a_copys_name_carries() {
                     if *read == placed && of.node == fillet)
         })
         .expect("the premise: the part's placement has the host's id");
-    let (doc, on_copy) = rounded(host, copy, vec![carried]);
+    let (doc, on_copy) = rounded(host.clone(), copy, vec![carried]);
     assert_eq!(failure(&doc, &opts, on_copy), None, "the premise");
     let done = spliced(&doc, fillet);
     assert_eq!(failure(&done, &opts, on_copy), None);
+    // Where a wall of the copy crosses one of the host's placed block.
+    let above = editor_core::Frame::translation([0.4, 0.4, 0.4]);
+    let (host, raised) = fixture::in_world(host, copy, &above);
+    let (host, union) = fixture::union_over(host, &[stood, raised]);
+    let of_the_copy = host.output(raised, 0).unwrap();
+    let names = |doc: &ProfileDoc| -> Vec<StableName> {
+        let run = fixture::run(doc, &opts);
+        let table = run.table_at(union).expect("the union builds");
+        table.iter().map(|(name, _)| name.clone()).collect()
+    };
+    let read_in = |face: &StableName, at| {
+        matches!(face.path.as_slice(), [RoleSeg::From { read, of }]
+            if *read == at && matches!(of.path.as_slice(), [RoleSeg::From { .. }]))
+    };
+    let seam = names(&host)
+        .into_iter()
+        .find(|name| {
+            matches!(name.path.as_slice(), [RoleSeg::Seam { a, b }]
+                if read_in(a, placed) && read_in(b, of_the_copy))
+        })
+        .expect("the two cross");
+    let (doc, on_both) = rounded(host, union, vec![seam]);
+    let done = spliced(&doc, fillet);
+    let Some(Node::Fillet { selection, .. }) = done.node(on_both) else {
+        panic!("the fillet stays")
+    };
+    let held = &done.selection(*selection).unwrap().names;
+    assert!(names(&done).contains(&held[0]), "{held:?}");
 }
 
 /// **An inline keeps what is on a pick of the copy**: a fillet on its

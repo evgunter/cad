@@ -101,20 +101,19 @@ impl<M: core::borrow::Borrow<BTreeMap<StableName, StableName>>> Carries for BTre
 /// reads carried on**: each `From { read, of }` segment, at any depth,
 /// whose `read` is a key of `moved` and whose `of` that read's map
 /// holds, carries the mapped name instead. `None` where nothing it
-/// carries moved. A level `part` marks is another document's, whose
-/// reads are none of `moved`'s: it is kept.
+/// carries moved.
 pub(crate) fn recarried<M: core::borrow::Borrow<BTreeMap<StableName, StableName>>>(
     name: &StableName,
     moved: &BTreeMap<VarId, M>,
-    part: &dyn Fn(super::Level<'_>) -> bool,
 ) -> Option<StableName> {
-    recarried_by(name, moved, part)
+    recarried_by(name, moved, &|_| false)
 }
 
 /// **`name` with every entity it carries in carried as `carries`
 /// says**: each `From { read, of }` segment, at any depth, `carries`
 /// answers for carries its answer instead. `None` where nothing moved.
-/// `part` as [`recarried`]'s.
+/// A level `part` marks is another document's, whose reads `carries` does
+/// not answer for: it is kept.
 pub(crate) fn recarried_by<C: Carries + ?Sized>(
     name: &StableName,
     carries: &C,
@@ -349,12 +348,12 @@ mod a_successor_is_one_whole_unique_row {
         let moved = BTreeMap::from([(READ, BTreeMap::from([(own(0), to.clone())]))]);
         let deep = from(OTHER, from(READ, own(0)));
         assert_eq!(
-            recarried(&deep, &moved, &|_| false),
+            recarried(&deep, &moved),
             Some(from(OTHER, from(READ, to))),
             "two levels down"
         );
         assert_eq!(
-            recarried(&from(OTHER, own(0)), &moved, &|_| false),
+            recarried(&from(OTHER, own(0)), &moved),
             None,
             "another read's"
         );
@@ -386,7 +385,7 @@ mod a_successor_is_one_whole_unique_row {
             )
         };
         assert_eq!(
-            recarried(&piece(own(0)), &moved, &|_| false),
+            recarried(&piece(own(0)), &moved),
             Some(piece(to)),
             "the carry moves; the wall it borders, read in no `From`, does not"
         );

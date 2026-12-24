@@ -1779,6 +1779,7 @@ pub fn carried(node: RecipeNodeId, read: VarId, inner: StableName) -> StableName
 /// future variant carrying an id must be classified here or the
 /// compile breaks, rather than defaulting to "carries none" and
 /// crossing a re-map with an id from another document's space.
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
     match seg {
         RoleSeg::From { read, .. } => Some(*read),

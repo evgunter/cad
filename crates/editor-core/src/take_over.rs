@@ -379,17 +379,10 @@ fn rebinds_of(
         let body = site?;
         let (candidate, to) = match carried.get(&body) {
             Some(all) => (all.get(name).cloned(), in_body[&body].get(name).cloned()),
-            None => {
-                let read = doc.read_in(body);
-                if read.parts(name) {
-                    return None;
-                }
-                let part = |level: crate::names::Level<'_>| read.parts_level(level);
-                (
-                    crate::names::recarried(name, &carried, &part),
-                    crate::names::recarried(name, &in_body, &part).filter(|to| one(body, to)),
-                )
-            }
+            None => (
+                crate::names::recarried(name, &carried),
+                crate::names::recarried(name, &in_body).filter(|to| one(body, to)),
+            ),
         };
         unchecked |= candidate.is_some() && ev.table(body).is_none();
         to
