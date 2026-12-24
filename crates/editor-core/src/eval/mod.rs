@@ -3145,7 +3145,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 f,
                 format_args!(
                     "the expression at slot {} failed to evaluate: ",
-                    slot.label()
+                    by.slot_here(*slot)
                 ),
                 Said(source, by)
             ),
