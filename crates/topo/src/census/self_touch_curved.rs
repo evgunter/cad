@@ -1455,6 +1455,19 @@ fn a_face_held_by_more_than_two_passes_refuses() {
 /// thorn's solid. Returns the body, the corner, and the tie that holds
 /// it at the tip.
 fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, VertexKey, Ties) {
+    let mut body = thorn(c);
+    let near = |v: &VertexKey| (body.points[body.vertices[*v].point] - c).norm() < 1e-9;
+    let tip = body.vertices.keys().find(near).unwrap();
+    let corner = corner_at(&mut body, c, edges);
+    let ties = Ties {
+        vv: vec![(corner, tip), (tip, corner)],
+        ..Ties::default()
+    };
+    (body, corner, ties)
+}
+
+/// [`thorn_and_corner`]'s thorn alone.
+fn thorn(c: Point3<f64>) -> Body<f64> {
     use crate::euler::{MefSite, MevSite};
     let tol = Tol::witness();
     let (tip, [base, side_y, side_z]) = (c, thorn_base(c, 1.0));
@@ -1518,17 +1531,7 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
     )
     .unwrap();
     on_thorn_carriers(&mut body, c, &[1.0]);
-    let thorn_tip = body
-        .vertices
-        .keys()
-        .find(|&v| (body.points[body.vertices[v].point] - tip).norm() < 1e-9)
-        .unwrap();
-    let corner = corner_at(&mut body, tip, edges);
-    let ties = Ties {
-        vv: vec![(corner, thorn_tip), (thorn_tip, corner)],
-        ..Ties::default()
-    };
-    (body, corner, ties)
+    body
 }
 
 /// **A thorn of the solid's own, its three faces horns at its tip,
@@ -1809,6 +1812,90 @@ fn cusp_cavity_with_a_thorn(c: Point3<f64>) -> Body<f64> {
     body
 }
 
+/// The corners of `body` that stand at `c`, tied to each other and put on one
+/// point: how many, what the self-touch there reads ([`read`]), and what the
+/// whole census finds ([`swept`]).
+fn met_at(mut body: Body<f64>, c: Point3<f64>) -> (usize, TouchVerdict, Vec<ValidationError>) {
+    let near = |v: &VertexKey| (body.points[body.vertices[*v].point] - c).norm() < 1e-9;
+    let at: Vec<VertexKey> = body.vertices.keys().filter(near).collect();
+    let vv = at
+        .iter()
+        .flat_map(|&a| at.iter().map(move |&b| (a, b)))
+        .filter(|(a, b)| a != b)
+        .collect();
+    let ties = Ties {
+        vv,
+        ..Ties::default()
+    };
+    let verdict = read(&body, at[0], &ties).1;
+    for &v in &at[2..] {
+        let old = body.vertices[v].point;
+        body.vertices[v].point = body.vertices[at[0]].point;
+        body.points.remove(old);
+    }
+    (at.len(), verdict, swept(body, at[1], at[0]))
+}
+
+/// **A thorn standing between two posts is no crossing**: two half-disc
+/// posts ([`crate::tier3_tests::half_disc`]) on either side of the plane
+/// `x = c.x`, each tangent to it at a corner at `c`, the second turned so
+/// that each wall runs on past the other's edge there, over 0 to 60 degrees
+/// from `+y` toward `+z`. They rest, and so they do with a [`thorn`] of tip
+/// `c` that points away from the gap. With one that stands in it, touching
+/// neither, the touch is refused, and the whole census finds nothing else.
+/// Red where the thorn is read against the posts without their gap.
+#[test]
+fn a_thorn_between_two_posts_is_no_crossing() {
+    let tol = Tol::witness();
+    let c = Point3::new(0.3, 0.2, 0.1);
+    let turned = |body: &Body<f64>, axis: Vec3<f64>, by: f64| {
+        let map = geom_core::Affine3::rotation_about_axis(c, axis.normalize(), by);
+        crate::transform_rigid(body, &geom_core::test_support::rigid(&map, tol)).unwrap()
+    };
+    let x = Vec3::unit_x();
+    for radii in [[R, R], [0.6, 0.9]] {
+        let of = |thorn_at: Option<f64>| {
+            let [mut body, other] =
+                radii.map(|r| crate::tier3_tests::half_disc(r, H, (c.x - r, c.y, c.z), false, tol));
+            let (s, co) = 30f64.to_radians().sin_cos();
+            // A half turn about the ray at 30 degrees: `x` to `−x`, and the
+            // direction at `t` to the one at `60 − t`.
+            graft_in(
+                &mut body,
+                &turned(&other, Vec3::new(0.0, co, s), core::f64::consts::PI),
+            );
+            if let Some(deg) = thorn_at {
+                // Its ray to `+y`, bent to `+x`, and then round to `deg`.
+                let up = turned(&thorn(c), Vec3::new(1.0, 1.0, 0.0), core::f64::consts::PI);
+                graft_in(&mut body, &turned(&up, x, deg.to_radians()));
+            }
+            met_at(body, c)
+        };
+        for (thorn_at, corners) in [(None, 2), (Some(200.0), 3)] {
+            let (n, verdict, found) = of(thorn_at);
+            assert!(
+                n == corners && matches!(verdict, TouchVerdict::Rest(_)) && found.is_empty(),
+                "{radii:?}, {thorn_at:?}: {n}, {verdict:?}, {found:?}"
+            );
+        }
+        for deg in [20.0, 30.0] {
+            let (n, verdict, found) = of(Some(deg));
+            assert_eq!(
+                (n, verdict),
+                (3, TouchVerdict::Unread(TouchUnread::InBand)),
+                "{radii:?}, {deg}"
+            );
+            assert!(
+                matches!(
+                    found.as_slice(),
+                    [ValidationError::BoundaryCrossesItselfUndecided { .. }]
+                ),
+                "{radii:?}, {deg}: {found:?}"
+            );
+        }
+    }
+}
+
 /// **A thorn standing in a cavity's gap is no crossing**: a block cornered
 /// at `c` round a cavity ([`cusp_cavity`]) rests, and round a thorn
 /// ([`thorn_and_corner`]) crosses it. With both, the thorn stands in the
@@ -1826,8 +1913,8 @@ fn a_thorn_standing_in_a_cavitys_gap_is_no_crossing() {
         Vec3::new(r, l * co, l * s) * 7.0
     });
     let c = Point3::new(0.3, 0.2, 0.0);
-    let of = |thorn: bool, cavity: Option<fn(Point3<f64>) -> Body<f64>>| {
-        let mut body = if thorn {
+    let of = |with_thorn: bool, cavity: Option<fn(Point3<f64>) -> Body<f64>>| {
+        let mut body = if with_thorn {
             thorn_and_corner(c, round).0
         } else {
             let [a, b, e] = round;
@@ -1836,24 +1923,7 @@ fn a_thorn_standing_in_a_cavitys_gap_is_no_crossing() {
         if let Some(cavity) = cavity {
             graft_in(&mut body, &cavity(c));
         }
-        let near = |v: &VertexKey| (body.points[body.vertices[*v].point] - c).norm() < 1e-9;
-        let at: Vec<VertexKey> = body.vertices.keys().filter(near).collect();
-        let vv = at
-            .iter()
-            .flat_map(|&a| at.iter().map(move |&b| (a, b)))
-            .filter(|(a, b)| a != b)
-            .collect();
-        let ties = Ties {
-            vv,
-            ..Ties::default()
-        };
-        let verdict = read(&body, at[0], &ties).1;
-        for &v in &at[2..] {
-            let old = body.vertices[v].point;
-            body.vertices[v].point = body.vertices[at[0]].point;
-            body.points.remove(old);
-        }
-        (at.len(), verdict, swept(body, at[1], at[0]))
+        met_at(body, c)
     };
     let (n, verdict, found) = of(false, Some(cusp_cavity));
     assert!(matches!(verdict, TouchVerdict::Rest(_)), "{verdict:?}");

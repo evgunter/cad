@@ -204,14 +204,13 @@ fn a_run_reads_the_dip_between_its_ends_and_no_other() {
 /// nearest point: `0.9ε` off it is on, `5ε` off it neither, `20ε` off it
 /// off, whatever the run's length.
 ///
-/// At `Interval` a direction enclosed to a milliradian either way of the
-/// axis may be the axis's or cross it, dipping a tenth of a micron into
-/// the wall over a metre between two ends on it. So such a run is neither
-/// on nor off, though its end is read exactly on.
+/// At `Interval` a direction enclosed to a tenth of a radian either way of
+/// the axis may be the axis's or cross it, dipping a millimetre into the
+/// wall over a metre between two ends on it. So such a run is neither on
+/// nor off, though its end is read exactly on. A direction one rounding
+/// step off the axis reads as the axis does.
 ///
-/// A direction one rounding step off the axis reads as the axis does.
-///
-/// Mutant: the drift across the axis not read, red at the last.
+/// Mutant: the tangent's fall not read, red at the last.
 #[test]
 fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     let eps = band().zero();
@@ -238,13 +237,48 @@ fn a_run_parallel_to_the_axis_reads_its_one_distance() {
     let point = |x: f64| Interval::from_bounds(x, x);
     let lifted = straight.fixture_at(geom_core::lift::Stated(&point));
     let (none, one) = (point(0.0), point(1.0));
-    let dir = Vec3::new(none, Interval::from_bounds(-1e-3, 1e-3), one);
+    let wide = |by: f64| Interval::from_bounds(-by, by);
+    let dir = Vec3::new(wide(0.01), wide(0.1), one);
     let c = Curve3::line(Point3::new(one, none, none), UnitVec3::squared(dir));
     let got = between(&lifted, &c, (one, none), band());
     assert!(
         matches!(got, Between::Undecided(Some(_))),
         "a direction not told from the axis's: {got:?}"
     );
+}
+
+/// **A line not told from parallel to a wall's axis is read by its falls,
+/// not its rises**, at `Interval`: over a metre from a point `h` aside of
+/// where it would be nearest, a direction enclosed from the axis's to one
+/// that crosses to `h` on the other side falls away from the root and
+/// climbs into the end, or the same turned about. Every line enclosed dips
+/// `0.9ε` at most, but neither tangent shows it: they fall `3.6ε`. So the
+/// run is neither on nor off.
+///
+/// Mutant: the distance's rate read with its sign turned, red (on).
+#[test]
+fn a_line_not_told_from_the_axis_is_read_by_its_falls() {
+    let eps = band().zero();
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let straight = Surface::Cylinder {
+        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(1.0, Tol::witness()),
+    }
+    .fixture_at(geom_core::lift::Stated(&point));
+    let h = (2.0 * 0.9 * eps).sqrt();
+    let from = Point3::new(point((1.0 - h * h).sqrt()), point(h), point(0.0));
+    for (dir, run) in [
+        (Interval::from_bounds(-2.0 * h, 0.0), (0.0, 1.0)),
+        (Interval::from_bounds(0.0, 2.0 * h), (0.0, -1.0)),
+    ] {
+        let dir = UnitVec3::squared(Vec3::new(point(0.0), dir, point(1.0)));
+        let c = Curve3::line(from, dir);
+        let got = between(&straight, &c, (point(run.0), point(run.1)), band());
+        assert!(
+            matches!(got, Between::Undecided(Some(_))),
+            "{run:?}: {got:?}"
+        );
+    }
 }
 
 /// **A root enclosed over a long stretch loses no run that the exact root

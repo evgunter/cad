@@ -29,11 +29,12 @@
   `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing`,
   a wrong verdict on main: a cone less a rod tangent to its side touches
   itself, and tier 3′ calls it a crossing.
-- 2026-12-24 (from EMBEDGATE, `embedgate/a-mouth-on-each-sheet`): filed the P2
+- 2026-12-24 (from EMBEDGATE, `embedgate/a-mouth-on-each-sheet`): filed the P1
   `a-thorn-inside-a-voids-gap-is-called-a-crossing`, a wrong verdict on main,
   on links built by hand; no body is known to reach it.
 - 2026-12-24 (from EMBEDGATE, `embedgate/a-thorn-on-a-lens-wedge`):
-  `a-thorn-inside-a-voids-gap-is-called-a-crossing` (P2) is fixed and closed;
-  a body put together by hand reaches it. `rest::lensed` reads the remainder
+  `a-thorn-inside-a-voids-gap-is-called-a-crossing` (P1) is fixed and closed;
+  bodies put together by hand reach it. `rest::lensed` reads the remainder
   without a ring of horns that lies on a pair's wedge.
   `census/self_touch_curved.rs` gains the bodies.
+  which a body put together by hand reaches.

@@ -5,14 +5,13 @@ title: A thorn of material that fits inside a void lune's gap reads as a crossin
 status: closed
 opened: 2026-12-24
 closed: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 
 Found by EMBEDGATE's steep-foot lane, while pinning the direction of a
-pair's wedge. Priority P2: a wrong name on a body put together by hand ("A
-body" below), which no operation tried reaches. Nothing bad passes: a good
-touch is called a crossing.
+pair's wedge. Priority P1: a valid body, put together by hand (two kinds
+below), is told that it crosses itself. Nothing bad passes.
 
 ## What
 
@@ -40,6 +39,18 @@ but the apex. The same thorn poking through a sheet (−0.25) is also a
 
 The same holds of a void with a mouth on each sheet (`two_corners`).
 
+## A body whose gap has a mouth on each sheet
+
+Found by the review of PR 10683. Two half-disc posts
+(`tier3_tests::half_disc`, radius 0.8), the upper turned by 60°, with
+`thorn_and_corner`'s thorn at 30° in the gap between them, are grafted into
+one solid with their tips on one point. They share no other point. The whole
+census reports `BoundaryCrossesItself` there. It does so at 20° too, with
+radii 0.6 and 0.9, and off the origin; with no thorn, or with the thorn
+behind the posts at 200°, it reports nothing. The gap has a mouth on each
+sheet, so `second_order::overlap` is what reads it: before that, the touch
+was refused as undecided. No boolean tried makes the body.
+
 ## The fix
 
 Ask `reaches` before the remainder is read, and refuse `InBand` where a
@@ -47,7 +58,7 @@ horn's ray lies on a pair's closed wedge. That changes what a crossing
 rests on: the true crossings among these are then refused too, unless the
 thorn is read against the two sheets one order down.
 
-## A body
+## A body whose gap main read already
 
 A block cornered at a point `c`, round a cavity whose two cylinder walls
 kiss along a line that ends at `c`, with a thorn of material standing in the
@@ -85,6 +96,7 @@ stands in the gap and may rest; one decidedly past a sheet, it is a crossing.
 That is unbuilt, and wants a row of its own once a body needs it.
 
 Rows:
-`a_thorn_standing_in_a_cavitys_gap_is_no_crossing` (the bodies),
+`a_thorn_standing_in_a_cavitys_gap_is_no_crossing` and
+`a_thorn_between_two_posts_is_no_crossing` (the bodies),
 `a_ring_of_horns_on_a_lunes_wedge_is_no_crossing` and
 `a_ring_between_a_mouth_on_each_sheet_refuses`.

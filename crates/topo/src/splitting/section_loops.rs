@@ -93,7 +93,8 @@ pub(super) fn chord_u_ref<T: Decide>(
 /// **The section plane's frame**, standing at the world origin: `w` the
 /// normal `n` as the split holds it, and `u` [`chord_u_ref`]'s
 /// direction, the chord's part square to `n` normalized
-/// ([`RigidMotion::squared_about_stated`], `n` kept bit for bit, its
+/// ([`RigidMotion::squared_about_stated`], `n` kept as that door keeps
+/// a held axis, its
 /// stated-point read at an enclosure scalar kept). The split
 /// plane is a point and a decided normal, with no frame of its own to
 /// turn, so the section's frame is derived from its normal and its
