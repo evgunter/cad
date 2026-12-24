@@ -2164,9 +2164,10 @@ call states and the document does not record.
 *Not yet:* the offset surface's fit is the one question whose caps read
 the factor and whose refusal says that a cap was reached. The other caps
 are constants, each with a refusal of its own. A few can still move an
-answer once spent: the foot stored for a point on a spline face, the area
-and tiling a spline face's side is read by, the symbolic tier's own caps,
-and the box drive's under a stackup's worst case
+answer once spent: the reading of an edge's contact, which a body at rest
+may leave undecided, the foot stored for a point on a spline face, the
+area and tiling a spline face's side is read by, the symbolic tier's own
+caps, and the box drive's under a stackup's worst case
 (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 
 **Every public mutation path preserves tier 1, checked at every

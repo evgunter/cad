@@ -406,9 +406,6 @@ Construction:
 
 Caps:
 
-- `contact.rs` `DEPTH` and `READS`: the contact refuses, or the turn bound stands
-  in and `closes` is left out. What the cover decides cannot part from the bound.
-  No code outside tests reads `closes`.
 - `ssi/pair::WITNESS_HALVINGS`: no witness, which `section_cert` refuses.
 - `END_READINGS`: a wider interval, which can only withhold a crossing.
 - the clearance walk's depth and pairs: refuse. A violation verified elsewhere
@@ -416,6 +413,18 @@ Caps:
 
 Not settled:
 
+- **`contact.rs` `DEPTH` and `READS`: a larger one turns an answer into a
+  refusal.** An undecided contact is `WedgeRung::Span`, and check 4
+  (`topo/src/validate.rs`, `wedge_reading`) leaves that edge unmarked and raises
+  nothing, so the body stands. With `DEPTH` at 5 the loft of
+  `a_tilted_d_with_a_crease_hidden_between_stations_refuses_that_edge_mixed`
+  refuses `MixedDihedral`, as at 10; at 2 it builds. No input is known that parts
+  so past 10. The mark is stored too: unmarked where more work reads a crease.
+  `SPAN_HALVINGS` and `SPAN_STATIONS` (`edge_wedge.rs`) come to the same arm, by
+  reading alone: a crease they leave unread is not refused as
+  `TransverseNotIntrinsic` where the edge's description is conventional. To
+  refuse the spent reading would refuse bodies that stand today, where a piece
+  is still undecided at `DEPTH`. That is a decision of check 4's.
 - **`PIECE_VISITS`, `PIECE_DEPTH`, `HALVINGS` and `COPIES` through
   `spline_region::carrier_walk`.** In and out are decided truths. The foot that
   comes with in is the first cell centre placed in, so a spent bound can give
@@ -454,6 +463,22 @@ Not settled:
   `exact.rs` `TERMS`, `step-import/src/entities.rs` `PER_EDGE`, `lean.rs` `PIECES`.
 - Cannot be spent: `loop_winding/turn.rs` `MOST_PIECES`, for want of more bits.
   Its other bounds search for a point, and every point found gives one turn.
+
+**What was run, and what was only read.** On the switch's branch, over the fast
+sets of `geom-brep`, `topo`, `mesh` and `sweep` (13115 tests), against its own
+run at the stated values. The slow tests and `editor-core` were not run.
+
+- At an eighth, `contact.rs`'s two, `WITNESS_HALVINGS`, `RUN_BUDGET` and
+  `END_READINGS`: no recorded door answered otherwise. 11 tests failed, and one,
+  the loft above, answered where it had refused.
+- At an eighth, the four of `carrier_walk`: no recorded door answered otherwise,
+  and 32 tests failed.
+- At a quarter, the construction above that the switch names: no recorded door
+  answered otherwise, eight refusals of a blend were worded otherwise, and 14 tests
+  failed.
+- No run spent `COVER_CUTS` (1 of 256), `EXIT_PIECES` (128 of 4096) or
+  `MAX_TURNS` (1 of 64). Those, and the bounds that the switch does not name, are
+  classed by reading.
 
 ### The list
 

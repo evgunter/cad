@@ -118,11 +118,15 @@ const CONTACT_TOUCH_ROWS: crate::ReachRows<ContactRead, crate::EverySign> = crat
     acts: crate::EverySign,
 };
 
-/// How many times the cover halves a piece it cannot decide. A cap, as
-/// [`READS`] is: a piece that spends it is undecided, so the contact
-/// refuses or the turn bound stands in for it ([`contact_over`]), and what
-/// the cover decides is true of the faces at any count. Where the turn
-/// bound stands in, the crease's record does not say where it closes.
+/// How many times the cover halves a piece it cannot decide. A piece that
+/// spends it, or [`READS`], is undecided, so the contact is not read or the
+/// turn bound stands in for it ([`contact_over`]). What the cover decides
+/// is true of the faces at any count.
+///
+/// *Not yet* a cap (`docs/DESIGN.md` `[failure]`): the check at rest leaves
+/// an edge whose class is not read unmarked and raises nothing, so a body
+/// can stand that a deeper reading refuses as mixed
+/// (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 const DEPTH: u8 = 10;
 
 /// How many pieces the cover reads in all before it stops halving.
