@@ -773,8 +773,8 @@ impl<T: Real> ShellError<T> {
             | Self::Escalated { .. }
             | Self::RimSeamMixed { .. }
             | Self::Join { .. }
-            | Self::Carry { .. }
-            | Self::NotValid { .. } => None,
+            | Self::Carry { .. } => None,
+            Self::NotValid { findings } => findings.capped(),
         }
     }
 

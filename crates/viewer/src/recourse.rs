@@ -710,14 +710,16 @@ fn stood_act(stood: StoodBy) -> NodeAct {
     }
 }
 
-/// **The act `kind`'s recourse names.**
+/// **The act `kind`'s recourse names**: the refusal's own, where `kind`
+/// quotes one ([`NodeErrorKind::raised`]), so a pattern's member the box
+/// refused offers the pattern's placement.
 fn node_act(kind: &NodeErrorKind) -> NodeAct {
     use NodeErrorKind as K;
+    let kind = kind.raised();
     match kind {
         K::PastSessionBox { stood, .. } => stood_act(*stood),
-        // A member's refusal offers what its own refusal offers: a
-        // pattern's member the box refused, the pattern's placement.
-        K::MemberRefused { source, .. } => node_act(source),
+        // Never raised: each quotes the refusal read here.
+        K::MemberRefused { .. } | K::FoldStep { .. } => NodeAct::None,
         // The accept is offered off the reference's standing
         // ([`standing_offers`]), which a pin that no longer holds is
         // behind in.
@@ -826,7 +828,6 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::CountOutOfRange { .. }
         | K::UnschedulableCycle
         | K::Naming { .. }
-        | K::FoldStep { .. }
         | K::Shell { .. }
         | K::ShellLaneUnsupported { .. }
         | K::WitnessBifurcation { .. }

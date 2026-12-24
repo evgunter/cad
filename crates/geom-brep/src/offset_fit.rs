@@ -48,17 +48,9 @@
 //! bound is reached.
 //! What the two share is the thing that matters: a bound decides every
 //! step, and exhaustion is a **typed refusal naming what ran out** —
-//! a cap ([`OffsetFitError::WallReached`], or
-//! [`OffsetFitError::IdleAtWall`] where the last round had not lowered
-//! the bound) or the refinement itself
-//! ([`OffsetFitError::RefinementStalled`]),
-//! each carrying the bound its last grid achieved and the smallest any
-//! round reached. Where the last grid has a cell with no finite bound,
-//! the refusal says how many: [`OffsetFitError::OpenAtWall`] where the
-//! open part of the chart was still shrinking, and
-//! [`OffsetFitError::BoundNotFinite`] where it was not, with the smallest
-//! finite bound if a coarser grid had one (a bound decides, expiry is
-//! typed and carries what was reached). Never an uncertified return.
+//! a cap or the refinement itself, and carrying what was reached
+//! ([`OffsetFitError`]'s doc lists the endings). Never an uncertified
+//! return.
 //!
 //! The compression half of A9.10 (knot removal under Eqs. 9.86–9.89,
 //! shrinking the fitted structure once the tolerance is met) is NOT
@@ -282,12 +274,10 @@ pub const OFFSET_FIT_SEED_PER_SPAN: usize = 3;
 /// against the `OFFSET_FIT_DEGREE + 1` samples an interpolation needs,
 /// since a seed with fewer refuses at round 0's interpolation.
 ///
-/// Times the call's factor ([`WorkAllowance::of`]) it is what
-/// [`OffsetFitError::SeedOverCap`] names, raised before round 0 when the
-/// seed alone exceeds it, and [`OffsetFitError::WallReached`], raised
-/// when the NEXT round's schedule would; a wall stop with a non-finite
-/// bound on the grid it stopped on is [`OffsetFitError::BoundNotFinite`]
-/// instead. Never an uncertified return.
+/// It is multiplied by the call's factor ([`WorkAllowance::of`]) and
+/// asked of the seed and of each next round's schedule. What a fit it
+/// stops refuses with is [`OffsetFitError`]'s to say. Never an
+/// uncertified return.
 pub const OFFSET_FIT_SAMPLE_CAP: Cap = Cap::new(
     &Counted {
         name: "offset_fit_sample_cap",
@@ -311,8 +301,8 @@ pub const OFFSET_FIT_SAMPLE_CAP: Cap = Cap::new(
 /// pinned rounds and grid (`a_bound_found_then_lost_carries_the_bound_it_lost`)
 /// are the guard.
 ///
-/// Times the call's factor it is the other cap
-/// [`OffsetFitError::WallReached`] names.
+/// It is multiplied by the call's factor as the sample cap is, and stops
+/// the loop with the same refusals ([`OffsetFitError`]).
 pub const OFFSET_FIT_WORK: Cap = Cap::new(
     &Counted {
         name: "offset_fit_work",
@@ -413,46 +403,32 @@ pub struct BestBound {
 /// # How the refinement loop ends without a certificate
 ///
 /// The certify-and-insert loop of [`fit_offset_at`] (and so of every
-/// production door over it) leaves without a certificate in eight ways.
-/// Two are propagations from a round's own work and say nothing about
-/// the loop: the interpolation's refusals ([`Self::Fit`],
-/// [`Self::Structure`], [`Self::NonFiniteSample`]) and the certificate
-/// assembly's ([`Self::PatchBound`]). The other six are the loop's
-/// own terminations, each a face whose doc below names the kernel
-/// lever that would have changed it. They are the kernel's stop rule
-/// ([`geom_core::descent`]), with a stall speaking over a wall on the
-/// round both fire.
+/// production door over it) may leave with a refusal of a round's own
+/// work, which says nothing about the loop: the interpolation's
+/// ([`Self::Fit`], [`Self::Structure`], [`Self::NonFiniteSample`]) or the
+/// certificate assembly's ([`Self::PatchBound`]). Or it ends itself, by
+/// the kernel's stop rule ([`geom_core::descent`], which also says what a
+/// reached cap claims), with one of these:
 ///
-/// 0. **The seed grid is already over the sample cap** —
-///    [`Self::SeedOverCap`], before any round. A cap reached: no round
-///    ran, so nothing had stopped narrowing, and the allowed work is all
-///    that kept the fit from starting.
-/// 1. **A cap stopped the next round while the bound still fell** —
-///    [`Self::WallReached`], its payload naming which: the sample cap on
-///    the next grid ([`OFFSET_FIT_SAMPLE_CAP`]) or the cumulative budget
-///    over all the rounds ([`OFFSET_FIT_WORK`]). A stall on the same
-///    round speaks instead, so this face never speaks for a round the
-///    stall rule refused.
-/// 2. **A cap stopped the next round after a round that had not lowered
-///    the bound** — [`Self::IdleAtWall`]. One idle round is neither a
-///    stall nor a bound still falling, so it claims no reached cap
-///    (DESIGN `[failure]`: a search that cannot tell the two apart says
-///    that refining had stopped narrowing).
-/// 3. **Two rounds in a row did not lower the lowest bound, or the
-///    both-directions step could not grow the schedule at all** —
-///    [`Self::RefinementStalled`]; no lever, more rounds cannot help.
-/// 4. **A cap stopped the next round with cells still open, and the last
-///    round had closed some** — [`Self::OpenAtWall`]. An open cell is one
-///    with no finite bound, so the fit has none either, and what a round
-///    narrows is the share of the chart's area that is open
-///    ([`geom_core::descent::Reach`]).
-/// 5. **The loop ended with cells open, and the last round had closed
-///    none** — [`Self::BoundNotFinite`]: on a cap, or on a schedule that
-///    could not grow with no finite round behind it. It carries the
-///    smallest finite bound any round reached, if one did, and its lever
-///    is the tolerance then and the offset distance otherwise.
+/// - **The seed grid is already over the sample cap** —
+///   [`Self::SeedOverCap`], before any round.
+/// - **A cap stopped the next round while the bound still fell** —
+///   [`Self::WallReached`].
+/// - **A cap stopped the next round after a round that had not lowered
+///   the bound** — [`Self::IdleAtWall`].
+/// - **Two rounds in a row did not lower the lowest bound, or the
+///   both-directions step could not grow the schedule at all** —
+///   [`Self::RefinementStalled`].
+/// - **A cap stopped the next round with cells still open, and the last
+///   round had closed some** — [`Self::OpenAtWall`]. An open cell is one
+///   with no finite bound, so the fit has none either, and what a round
+///   narrows is the share of the chart's area that is open
+///   ([`geom_core::descent::Reach`]).
+/// - **The loop ended with cells open, and the last round had closed
+///   none** — [`Self::BoundNotFinite`]: on a cap, or on a schedule that
+///   could not grow with no finite round behind it.
 ///
-/// **0, 1 and 4 are a cap reached** ([`Self::capped`]), and their
+/// **Which of them are a cap reached** is [`Self::capped`]'s to say. Their
 /// recourse is allowing more work ([`WorkAllowance`], which multiplies
 /// both constants), beside a face split into pieces that need less
 /// refinement, or, with cells open, an offset distance of larger
@@ -464,8 +440,8 @@ pub struct BestBound {
 /// a kernel approximation limit leaves, with the note that the refusal
 /// may be a kernel bug ([`geom_core::KERNEL_LIMIT_LAST_RESORT`]).
 ///
-/// **D2 classification: row 6 for the three caps reached, row 1 for the
-/// rest**, stated here once for the six faces
+/// **D2 classification: row 6 for a cap reached, row 1 for the
+/// rest**, stated here once for every ending of the loop
 /// (their own docs point back here rather than restating it). Every
 /// input that any face refuses is refused — the admission set of the
 /// door is unchanged by which face speaks — and the split exists so
@@ -571,9 +547,11 @@ pub enum OffsetFitError {
     /// [`Self::WallReached`], but the last round had not lowered the
     /// lowest bound any round reached. The stall rule lets one such round
     /// pass and answers it with the both-directions step, which is the
-    /// round the cap did not admit. So nothing shows that refining was
-    /// still narrowing the bound, and the refusal claims no reached cap.
-    /// Classification: the enum's, above.
+    /// round the cap did not admit. So the refusal claims no reached cap
+    /// ([`geom_core::descent`]). **More work can answer it all the same,
+    /// and the loop cannot tell:** a ruled patch that twists by 0.2, a
+    /// megametre from the origin, stops here at `d = -0.05` and `1.07e-9`
+    /// at a factor of 1 and certifies at 2. Classification: the enum's, above.
     IdleAtWall {
         /// Which cap stopped the next round. A payload, not a recourse.
         out: RanOut,
@@ -594,9 +572,8 @@ pub enum OffsetFitError {
     /// ([`OFFSET_FIT_SAMPLE_CAP`]): the base has so many knot spans that
     /// seeding [`OFFSET_FIT_SEED_PER_SPAN`] pieces in each exceeds the
     /// cap before any fit is made. Refused before round 0, so there is
-    /// no bound to carry. **A cap reached**, for all that no round
-    /// narrowed anything: the rule asks whether refining had stopped
-    /// narrowing the question, and a fit that never started has not. The
+    /// no bound to carry. A cap reached
+    /// ([`geom_core::descent::Capped::not_begun`]). The
     /// seed is the same grid at every factor, so a larger one runs the
     /// same first round. Classification: the enum's, above.
     SeedOverCap {
@@ -1225,13 +1202,9 @@ pub fn fit_offset(
 ///
 /// [`OffsetFitError`] — the two door meters and their escalations,
 /// the patch-bound refusals, the interpolation stack's refusals,
-/// non-finite samples, and the refinement loop's five terminations —
-/// [`OffsetFitError::SeedOverCap`] before any round,
-/// [`OffsetFitError::WallReached`], [`OffsetFitError::IdleAtWall`] and
-/// [`OffsetFitError::RefinementStalled`] each carrying the last grid's
-/// bound and the smallest any round reached, and
-/// [`OffsetFitError::BoundNotFinite`] carrying that smallest finite
-/// bound, or none; and [`OffsetFitError::MintLimb`] at
+/// non-finite samples, and the refinement loop's own endings
+/// ([`OffsetFitError`]'s doc lists them); and
+/// [`OffsetFitError::MintLimb`] at
 /// [`OffsetLimb::OnLocus`] when a round's sampled residual is NaN.
 #[doc(hidden)]
 pub fn fit_offset_at(
@@ -1341,7 +1314,7 @@ fn refine_rounds_at<S>(
         let reach = if report.open == 0 {
             Reach::from(achieved)
         } else {
-            Reach::Open(report.open_share)
+            Reach::open(report.open_share)
         };
         let rounds = Descent::after(descent.take(), reach, grid);
         nan_residual_at(report.on_locus_max, tolerance)?;

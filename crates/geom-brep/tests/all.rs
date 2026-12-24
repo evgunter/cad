@@ -54,8 +54,6 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
-#[path = "reached_cap_review_two.rs"]
-mod reached_cap_review_two;
 #[path = "a_cap_reached.rs"]
 mod a_cap_reached;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]

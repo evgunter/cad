@@ -41,6 +41,8 @@ pub(crate) mod slots;
 pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
+#[cfg(test)]
+mod wrapped_rows;
 pub(crate) use wire::Arrivals;
 pub(crate) use wire::DECISION_WORDS;
 pub use wire::EvalRead;
@@ -3084,14 +3086,13 @@ impl NodeErrorKind {
     }
 
     /// **Where this refusal stands**, in its operands' names
-    /// ([`SiteEntry`]): a boolean's and a blend's own site, a fold
-    /// step's refusal's. Empty for every other arm, and for a refusal
+    /// ([`SiteEntry`]): a boolean's and a blend's own site, read through
+    /// a refusal that quotes one ([`Self::raised`]). Empty for every other arm, and for a refusal
     /// that cites no entity.
     #[must_use]
     pub fn site(&self) -> &[SiteEntry] {
-        match self {
+        match self.raised() {
             Self::Blend { site, .. } | Self::Boolean { site, .. } => &site.entries,
-            Self::FoldStep { refusal, .. } => refusal.site(),
             _ => &[],
         }
     }
@@ -3761,18 +3762,41 @@ impl core::fmt::Display for NodeErrorKind {
 }
 
 impl NodeErrorKind {
-    /// **The cap this refusal reached** (DESIGN `[failure]`), or `None`
-    /// where more work is not what it lacks: what a caller reads to run
-    /// again at a larger [`EvalOptions::allowance`]. A refusal that
-    /// carries another node's ([`Self::carried_chain`]) answers for it,
-    /// since a part is evaluated under its instancing run's allowance.
+    /// **What this refusal holds of another**: the one list of the arms
+    /// that wrap a refusal. [`Self::capped`], [`Self::raised`],
+    /// [`Self::carried`] and the chain read it, so none of them lists the
+    /// arms again.
     ///
-    /// The shell is the one operation whose questions read an allowance
-    /// ([`topo::ShellError::capped`]).
-    #[must_use]
-    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
-        let own = |kind: &Self| match kind {
-            Self::Shell(refusal) => refusal.capped(),
+    /// Exhaustive, and a row reads each arm that is declared with a
+    /// refusal in it against what is answered here
+    /// (`wrapped_rows::every_arm_that_wraps_a_refusal_says_so`).
+    fn holds(&self) -> Holds<'_> {
+        match self {
+            Self::MemberRefused { source, .. } => Holds::Quoted(source),
+            Self::FoldStep { refusal, .. } => Holds::Quoted(refusal),
+            Self::Part { doc_ref, fault } => {
+                fault
+                    .carried_held()
+                    .map_or(Holds::Own(None), |(node, refusal, held)| {
+                        Holds::Carried(CarriedLevel {
+                            document: CarriedIn::Part { doc_ref, held },
+                            node,
+                            refusal,
+                        })
+                    })
+            }
+            Self::Mate(fault) => fault.carried().map_or(Holds::Own(None), |(node, refusal)| {
+                Holds::Carried(CarriedLevel {
+                    document: CarriedIn::ThisDocument,
+                    node,
+                    refusal,
+                })
+            }),
+            // The one operation whose questions read an allowance.
+            Self::Shell(refusal) => Holds::Own(refusal.capped()),
+            Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
+                Holds::Own(findings.capped())
+            }
             Self::Expr { .. }
             | Self::Profile(_)
             | Self::RepeatedProfile { .. }
@@ -3802,11 +3826,8 @@ impl NodeErrorKind {
             | Self::RecordMispaired(_)
             | Self::WrongOperand { .. }
             | Self::EmptyOperand { .. }
-            | Self::NotFinished { .. }
             | Self::PastSessionBox { .. }
-            | Self::UnfinishedLeaf { .. }
             | Self::MemberOutOfRange { .. }
-            | Self::MemberRefused { .. }
             | Self::TwoBinders { .. }
             | Self::YieldsNothing { .. }
             | Self::IndexCount { .. }
@@ -3828,11 +3849,8 @@ impl NodeErrorKind {
             | Self::CountOutOfRange { .. }
             | Self::UnschedulableCycle
             | Self::Naming(_)
-            | Self::FoldStep { .. }
             | Self::ShellLaneUnsupported { .. }
             | Self::WitnessBifurcation(_)
-            | Self::Part { .. }
-            | Self::Mate(_)
             | Self::SpaceMismatch { .. }
             | Self::CrossingUnverified { .. }
             | Self::MeasureRefUnreadable { .. }
@@ -3840,12 +3858,39 @@ impl NodeErrorKind {
             | Self::MeasureNotParallel { .. }
             | Self::MeasureUnsupported(_)
             | Self::PayloadExpr { .. }
-            | Self::AssertionDimension { .. } => None,
-        };
-        own(self).or_else(|| {
-            self.carried_chain()
-                .find_map(|level| own(level.refusal.kind()))
-        })
+            | Self::AssertionDimension { .. } => Holds::Own(None),
+        }
+    }
+
+    /// **The refusal itself, where this one quotes it**: a family's at
+    /// one member and a fold's at one step are the same node's refusal
+    /// with the place added, so what repairs them, or answers them, is
+    /// read off the refusal inside. Any other kind is its own.
+    #[must_use]
+    pub fn raised(&self) -> &Self {
+        let mut kind = self;
+        while let Holds::Quoted(inner) = kind.holds() {
+            kind = inner;
+        }
+        kind
+    }
+
+    /// **The cap this refusal reached** (DESIGN `[failure]`), or `None`
+    /// where more work is not what it lacks: what a caller reads to run
+    /// again at a larger [`EvalOptions::allowance`]. A refusal that holds
+    /// another answers for it, whether it quotes it ([`Self::raised`]) or
+    /// carries another node's ([`Self::carried_chain`]), since a part is
+    /// evaluated under its instancing run's allowance.
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        let mut kind = self;
+        loop {
+            kind = match kind.holds() {
+                Holds::Own(capped) => return capped,
+                Holds::Quoted(inner) => inner,
+                Holds::Carried(level) => level.refusal.kind(),
+            };
+        }
     }
 
     /// **The refusal this one carries, when it carries one**: the node
@@ -3856,17 +3901,21 @@ impl NodeErrorKind {
     /// node's refusal, and one whose product was poisoned carries the refusal of
     /// the node that poisoned it, in the REFERENCED document's id space; a mate whose
     /// placer's own row cannot state its refusal carries the placer's,
-    /// in the mate's document. One step only: a surface reads the whole
+    /// in the mate's document. A refusal that quotes one of the two
+    /// ([`Self::raised`], a family of instances at one member) carries
+    /// what it carries. One step only: a surface reads the whole
     /// chain through [`NodeErrorKind::carried_chain`].
-    ///
-    /// Every other arm holds no [`NodeRefusal`]; the two that forward a
-    /// fault enum ask that enum, whose own reading is exhaustive.
     #[must_use]
     pub fn carried(&self) -> Option<(RecipeNodeId, &NodeRefusal)> {
-        match self {
-            Self::Part { fault, .. } => fault.carried(),
-            Self::Mate(fault) => fault.carried(),
-            _ => None,
+        self.carries().map(|level| (level.node, level.refusal))
+    }
+
+    /// The level this refusal carries. A mate's is in the document this
+    /// refusal was raised in, said as [`CarriedIn::ThisDocument`].
+    fn carries(&self) -> Option<CarriedLevel<'_>> {
+        match self.raised().holds() {
+            Holds::Carried(level) => Some(level),
+            Holds::Own(_) | Holds::Quoted(_) => None,
         }
     }
 
@@ -3907,6 +3956,18 @@ impl NodeErrorKind {
             next: CarriedChain::step(self, CarriedIn::ThisDocument),
         }
     }
+}
+
+/// **What a refusal holds of another** ([`NodeErrorKind::holds`]).
+enum Holds<'a> {
+    /// None: the refusal is its own, with the cap it reached, if it
+    /// reached one.
+    Own(Option<geom_core::descent::Capped>),
+    /// The same node's, at one part of its work, which its sentence
+    /// quotes.
+    Quoted(&'a NodeErrorKind),
+    /// Another node's, which its sentence points at.
+    Carried(CarriedLevel<'a>),
 }
 
 /// **Which document a carried refusal's node is in.** A node number
@@ -4003,20 +4064,13 @@ impl<'a> CarriedChain<'a> {
     /// in the part; a mate's is in `outer`, the document `kind` itself
     /// was raised in.
     fn step(kind: &'a NodeErrorKind, outer: CarriedIn<'a>) -> Option<CarriedLevel<'a>> {
-        let (node, refusal, document) = match kind {
-            NodeErrorKind::Part { doc_ref, fault } => {
-                let (node, refusal, held) = fault.carried_held()?;
-                (node, refusal, CarriedIn::Part { doc_ref, held })
-            }
-            _ => {
-                let (node, refusal) = kind.carried()?;
-                (node, refusal, outer)
-            }
-        };
-        Some(CarriedLevel {
-            document,
-            node,
-            refusal,
+        let level = kind.carries()?;
+        Some(match level.document {
+            CarriedIn::ThisDocument => CarriedLevel {
+                document: outer,
+                ..level
+            },
+            CarriedIn::Part { .. } => level,
         })
     }
 }
@@ -5311,6 +5365,13 @@ pub enum RecordMispairing {
     Resolver,
 }
 
+impl RecordMispairing {
+    /// Which options [`Self::Options`] is about, as every sentence that
+    /// says it does.
+    pub(crate) const WHICH_OPTIONS: &str = "(a parameter box, symbols, a seed, a computing \
+        frame, or another work factor, larger or smaller, where the record refused anything)";
+}
+
 impl core::fmt::Display for RecordMispairing {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
@@ -5328,10 +5389,10 @@ impl core::fmt::Display for RecordMispairing {
                  another document under the part's pin",
             ),
             Self::Tolerance => f.write_str("the build of record decided at another tolerance"),
-            Self::Options => f.write_str(
-                "the build of record was built over other options (a parameter box, symbols, \
-                 a seed, a computing frame, or another work factor, which its refusals do not \
-                 cross)",
+            Self::Options => write!(
+                f,
+                "the build of record was built over other options {}",
+                Self::WHICH_OPTIONS
             ),
             Self::Resolver => f.write_str(
                 "the build of record crossed the document seam over no resolver where this \
@@ -5382,8 +5443,10 @@ pub enum PriorRefusal {
 /// refusal, of whatever kind, serves none at another: which refusal a
 /// node ends in can move with the work it was allowed, and a refusal's
 /// reader is told the factor it was made at. The one spelling for a store that
-/// serves refusals ([`PriorRefusal::of`]) and for a build of record,
-/// whose refused nodes its runs refuse unasked ([`RecordBinding::of`]).
+/// serves refusals ([`PriorRefusal::of`]), for a build of record, whose
+/// refused nodes its runs refuse unasked ([`RecordBinding::of`]), and for
+/// a prior's part, whose row holds what the part refused
+/// ([`parts::PartStore::enter`]).
 fn refusals_hold_at(made_at: geom_core::WorkAllowance, run: geom_core::WorkAllowance) -> bool {
     made_at == run
 }

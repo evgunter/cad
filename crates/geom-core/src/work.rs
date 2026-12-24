@@ -10,9 +10,8 @@
 //! - [`Allowed`] is a cap as one question holds it, and [`Counter`] the
 //!   same spent round by round.
 //! - [`RanOut`] is the token left when it runs dry. It is a payload and
-//!   no standing: that more work might have answered is
-//!   [`crate::descent::Capped`], which adds that refining still narrowed
-//!   the question.
+//!   no standing: when a loop may say that more work might have answered
+//!   is [`crate::descent`]'s ("A cap reached").
 //!
 //! Not every bound on work is here yet: `geom-brep`'s and `topo`'s
 //! searches with a budget and no stall rule keep counters of their own
@@ -28,8 +27,10 @@ use core::num::NonZeroU32;
 /// question states it ([`WorkAllowance::ONE`], the default).
 ///
 /// Opaque on purpose: a question asks it for its cap
-/// ([`WorkAllowance::of`]) and reads no number, so what the allowance
-/// holds can change without a signature moving.
+/// ([`WorkAllowance::of`]), and nothing hands out the factor, so what the
+/// allowance holds can change without a signature moving. A refusal says
+/// the factor it was made at ([`crate::descent::Capped::factor`]), for
+/// its reader.
 ///
 /// It is an argument, never ambient and never part of a tolerance: a
 /// refusal that depends on it is part of what a function returns. It
@@ -50,12 +51,6 @@ impl WorkAllowance {
     #[must_use]
     pub const fn times(factor: NonZeroU32) -> Self {
         Self { factor }
-    }
-
-    /// The factor the caller stated.
-    #[must_use]
-    pub const fn factor(self) -> NonZeroU32 {
-        self.factor
     }
 
     /// **`cap` under this allowance** ([`Allowed::limit`]).

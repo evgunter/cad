@@ -200,8 +200,8 @@ fn bound(
     own_failure(&ev, shell).map(|e| e.kind.clone())
 }
 
-/// The loft with another shell, whose thickness is read from an index of one value:
-/// a family of one member.
+/// The loft with another shell, whose thickness is read from an index of
+/// one value: a family of one member.
 fn shelled_per_member() -> (ProfileDoc, RecipeNodeId) {
     let (doc, _) = shelled_loft();
     let loft = doc
@@ -278,7 +278,7 @@ fn a_parts_refused_node_is_asked_again_at_a_larger_factor() {
         resolver: resolved.resolver.clone(),
         ..times(factor)
     };
-    let doc = ProfileDoc::empty_derived("review-r2-host", tol);
+    let doc = ProfileDoc::empty_derived("capped-part-host", tol);
     let (doc, instance) = crate::fixture::insert(doc, crate::fixture::mated_instance(doc_ref));
     let doc = crate::fixture::assemble_world_copies(doc);
     let bound = |record: &Evaluation<f64>, factor| {

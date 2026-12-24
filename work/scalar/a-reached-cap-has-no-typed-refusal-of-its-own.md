@@ -131,7 +131,10 @@ Decided on the way, for the units after it:
 - **A cap met on an idle round is not a reached cap.** The stall rule lets
   one idle round pass, so a cap there is neither finding: nothing shows
   that refining still narrowed the bound. The fit refuses it as
-  `IdleAtWall`, the kernel's limit, with the cap as a payload.
+  `IdleAtWall`, the kernel's limit, with the cap as a payload. More work
+  can answer such a fit all the same: a ruled patch that twists by 0.2, a
+  megametre from the origin, is `IdleAtWall` at 1 and fits at 2
+  (`d = -0.05`, a tolerance of 1.07e-9).
 - **A fit with no finite bound yet can still be narrowing.** A round's
   progress (`geom_core::descent::Reach`) is the share of the question with
   no bound yet, and then the bound. So the fit has two refusals for a cap
@@ -154,9 +157,12 @@ Decided on the way, for the units after it:
   `Descent` of one round made on the spot would claim one too. A loop with
   no stall rule gets one first (unit 5).
 - **A refusal crosses no factor, and an answer crosses any.** A prior
-  serves no refusal, a drive's store is of the factor that it was filled
-  at, and a build of record that refused anything, a cap reached or not,
+  serves no refusal, nor a part's row that holds one, a drive's store is of
+  the factor that it was filled at, and a build of record that refused anything, a cap reached or not,
   is the record of runs at its own factor alone.
+- **A refusal that holds another answers for its cap.** Which refusals of a
+  node hold one is one list, `NodeErrorKind::holds`, which `capped`, the
+  chain of carried refusals and the viewer read.
 - **A fitted face is measured at rest, not fitted again**, so its check
   takes no factor. That is the fit alone: the injectivity question and the
   clearance walk are asked at rest too, each with a pair budget of its own
@@ -187,6 +193,8 @@ question that is capped, since no ladder asks it:
   `Ranked`, and `link.rs` in the second of its two. With a limit:
   `chord_join.rs`, and `link.rs` in the first. With an unsettled question:
   `ray_walk.rs` (twice), `stands.rs` and `boolean/stretch_reading.rs`.
+- **`topo`'s `clearance.rs` has a cap of its own**, `NEAREST_STEPS`, added
+  after unit 1 was built and not on the counter.
 - **That list is from a search for `Ranked::Capped` and `Refusal::Capped`**,
   so a `_` arm or a `matches!` that names neither is not on it.
 - **A ladder can keep a reached cap and answer at a later rung.** Its answer

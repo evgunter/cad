@@ -35,13 +35,18 @@ def square(half, turn=0.0):
     return path.line_to(Start)
 
 
-def shelled(half, turn, thickness):
-    """The loft of a square to itself turned, `half` high, shelled."""
+def lofted(half, turn):
+    """The loft of a square to itself turned, `half` high."""
     doc = Doc()
     first = doc.insert(Node.profile(square(half)))
     second = doc.insert(Node.profile(square(half, turn)))
     up = [StationMove.slide("z", Formula.length_in(half, m))]
-    loft = doc.insert(Node.loft(first, [(second, up)], Formula.count(1)))
+    return doc, doc.insert(Node.loft(first, [(second, up)], Formula.count(1)))
+
+
+def shelled(half, turn, thickness):
+    """That loft, shelled."""
+    doc, loft = lofted(half, turn)
     return doc, doc.insert(Node.shell(loft, Formula.length_in(thickness, m), []))
 
 
@@ -82,6 +87,24 @@ class TestWorkFactor(unittest.TestCase):
         self.assertIn(
             "Recourse: allow more work, with a work factor above 1",
             str(met[0]),
+        )
+
+    def test_a_family_says_that_its_members_cap_was_reached(self):
+        # Broken by a `capped` that reads the family's own refusal alone:
+        # the script gives up at 1.
+        doc, loft = lofted(0.5, 0.8)
+        shell = doc.each(
+            1,
+            lambda k: doc.insert(
+                Node.shell(loft, doc.parse_formula("scalar(k + 1) * 0.025 m"), [])
+            ),
+        )
+        met = ask(doc, shell, most=2)
+        self.assertEqual([refused.kind for refused in met], ["member_refused"] * 2)
+        self.assertEqual([refused.capped.work_factor for refused in met], [1, 2])
+        self.assertIn(
+            "Recourse: allow more work, with a work factor above 2",
+            str(met[1]),
         )
 
     def test_a_refusal_that_more_work_cannot_answer_is_not_asked_again(self):

@@ -9,7 +9,7 @@ use geom_core::spline::KnotVector;
 use geom_core::test_support::work_factor as times;
 use geom_core::{Point3, WorkAllowance};
 
-use crate::shared::fixture::quarter_cylinder;
+use crate::shared::fixture::{kv1, quarter_cylinder};
 use crate::shared::tol::band;
 
 /// **A script that retries on the reached cap alone gets a fit that had
@@ -99,4 +99,28 @@ fn a_real_seed_over_the_cap_starts_at_twice_it() {
     );
     let at_2 = fit_offset_at(&base, 0.05, 1e-2, band(), times(2));
     assert!(at_2.is_ok(), "{:?}", at_2.err());
+}
+
+/// **A refusal that claims no reached cap can still be answered by more
+/// work.** A ruled patch that twists by 0.2 over its unit height, at `x`
+/// near 1e6, where one round's rounding lifts the bound: its last
+/// admitted round at a factor of 1 is idle, so it refuses as the kernel's
+/// limit, and the round that a factor of 2 admits goes below every
+/// earlier one. A script's retry does not read it.
+#[test]
+fn a_fit_idle_at_its_cap_can_answer_at_a_larger_factor() {
+    let control = [
+        (1.0, -1.0, 0.0),
+        (1.2, -1.0, 1.0),
+        (1.0, 1.0, 0.0),
+        (0.8, 1.0, 1.0),
+    ]
+    .map(|(x, y, z)| Point3::new(1e6 + x, y, z));
+    let base = NurbsSurface::new(kv1(), kv1(), control.to_vec(), vec![1.0; 4]).unwrap();
+    let ask = |factor| fit_offset_at(&base, -0.05, 1.07e-9, band(), times(factor));
+    match ask(1) {
+        Err(ref e @ OffsetFitError::IdleAtWall { rounds: 8, .. }) => assert_eq!(e.capped(), None),
+        other => panic!("an idle round at the cap: {:?}", other.map(|_| ())),
+    }
+    ask(2).unwrap();
 }

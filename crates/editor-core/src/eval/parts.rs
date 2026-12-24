@@ -160,6 +160,9 @@ pub(crate) struct Refusals {
     /// with by content as well as by its row's key: a resolver may answer
     /// one pin with other content (A4's premise, which the key trusts).
     pub doc: Arc<ProfileDoc>,
+    /// What its evaluation was allowed to spend, and every part's below
+    /// it: a tree is of one run.
+    pub allowance: geom_core::WorkAllowance,
     /// The part's nodes its evaluation refused.
     pub nodes: BTreeSet<RecipeNodeId>,
     /// Each part it instantiates, by its row's key.
@@ -174,9 +177,16 @@ pub(crate) type PartRecords = BTreeMap<(DocRef, u64), Result<Arc<Refusals>, Part
 /// holds a fault.
 pub(crate) fn refused_any(parts: &PartRecords) -> bool {
     parts.values().any(|part| match part {
-        Ok(tree) => !tree.nodes.is_empty() || refused_any(&tree.parts),
+        Ok(tree) => tree.refused_any(),
         Err(_) => true,
     })
+}
+
+impl Refusals {
+    /// Whether it refused a node, or a part below it did or is a fault.
+    fn refused_any(&self) -> bool {
+        !self.nodes.is_empty() || refused_any(&self.parts)
+    }
 }
 
 impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
@@ -987,9 +997,16 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 super::content_pairing(&tree.doc, &value.refused.doc, tol).is_ok()
             })
         };
+        // A row holds the nodes the part refused beside its product, which
+        // may read none of them, so it crosses no allowance that they do
+        // not.
+        let holds = |value: &PartValue<T>| {
+            !value.refused.refused_any()
+                || super::refusals_hold_at(value.refused.allowance, self.allowance)
+        };
         if let Some(value) = prior
             .and_then(|p| p.rows.get(&key))
-            .filter(|value| paired(value))
+            .filter(|value| paired(value) && holds(value))
         {
             self.carried.insert(key, value.clone());
             self.rows.insert(key, Ok(value.clone()));
@@ -1215,6 +1232,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         );
         let refused = Arc::new(Refusals {
             doc: Arc::clone(doc),
+            allowance: self.allowance,
             nodes: evaluation
                 .nodes
                 .iter()
@@ -1493,6 +1511,7 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
         nodes.insert(node);
         row.refused = Arc::new(Refusals {
             doc: Arc::clone(&row.refused.doc),
+            allowance: row.refused.allowance,
             nodes,
             parts: Arc::clone(&row.refused.parts),
         });

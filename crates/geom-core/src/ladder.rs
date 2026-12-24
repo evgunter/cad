@@ -91,8 +91,7 @@ pub enum Rung<A, E> {
     /// other kept reading, so a margin in band, which says how far the
     /// question is from deciding, is the refusal ahead of it.
     Unsettled(E),
-    /// The reading's allowed work ran out while refining still narrowed
-    /// it ([`Refusal::Capped`]): kept, and ranked ahead of every other
+    /// The reading reached a cap ([`Refusal::Capped`]): kept, and ranked ahead of every other
     /// kept reading ([`Evidence`]).
     Capped(E),
 }
@@ -173,10 +172,9 @@ pub enum Refusal {
     Limit,
     /// Band-dependent with no margin ([`Rung::Unsettled`]).
     Unsettled,
-    /// **A cap was reached**: the allowed work ran out while refining
-    /// still narrowed the question ([`Capped`], whose doc says who makes
-    /// one). The one standing a caller may answer by raising
-    /// its [`crate::WorkAllowance`] and asking again.
+    /// **A cap was reached** ([`crate::descent`], "A cap reached"): the
+    /// one standing a caller may answer by raising its
+    /// [`crate::WorkAllowance`] and asking again.
     Capped(Capped),
 }
 

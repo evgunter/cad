@@ -48,14 +48,21 @@
 //!   where a round refuses a split for it; a round that would not fit
 //!   the budget at all is not started, by the walk the bracket shares
 //!   with `topo::clearance`'s `min_separation`, and stops it as a wall.
-//! - **Whether more work might have answered** ([`Descent::ended`]) is
-//!   said only where the last round still narrowed the question. A
-//!   round's progress is a [`Reach`]: the share of the question that has
-//!   no bound yet, and then the bound. A wall after a round that got no
-//!   further is neither finding: the loop has not stalled, and nothing
-//!   shows that it was still being paid. DESIGN `[failure]` reads that as
-//!   the kernel's limit, and so the loop's refusal carries the token
-//!   alone. The stall reads finite bounds and never the share.
+//! - **A cap reached** ([`Descent::ended`], [`Capped`]) is a wall after
+//!   a round that still narrowed the question: more work might have
+//!   answered it (DESIGN `[failure]`). A round's progress is a [`Reach`]:
+//!   the share of the question that has no bound yet, and then the
+//!   bound. After a round that got no further than one before it, a wall
+//!   shows neither that refining still paid nor, short of the stall, that
+//!   it had stopped. DESIGN reads that as the kernel's limit, so the
+//!   loop's refusal carries the token ([`RanOut`]) and claims no cap.
+//!   **What that costs:** some of those questions a larger allowance
+//!   does answer, and their refusal does not say so. The stall reads
+//!   finite bounds and never the share.
+//!
+//! This is the one telling of what a reached cap claims. The ladder's
+//! standing ([`crate::ladder::Refusal::Capped`]) and each loop's refusals
+//! link here.
 
 #[cfg(doc)]
 use crate::work::Counter;
@@ -85,10 +92,29 @@ pub const PATIENCE: usize = 2;
 /// and so does the little that a share moves where a round cuts its parts
 /// along other lines with nothing newly bounded. That can call a stopped
 /// loop capped one round too often, at the cost of one retry.
+///
+/// It is made by [`Reach::open`] and from a bound (`From<f64>`), and
+/// holds a number that compares either way: anything else is
+/// [`Reach::NOTHING`].
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Reach {
-    /// Part of the question has no bound: that part's share of the whole,
-    /// in `(0, 1]`, and exactly 1 where no part has a bound.
+pub struct Reach(Got);
+
+/// What a [`Reach`] holds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Got {
+    /// The share of the question that has no bound, in `(0, 1]`.
+    Open(f64),
+    /// The certified bound of the whole, finite.
+    Bounded(f64),
+}
+
+impl Reach {
+    /// Nothing of the question has a bound.
+    pub const NOTHING: Self = Self(Got::Open(1.0));
+
+    /// Part of the question has no bound: that part's `share` of the
+    /// whole, below 1 where some part has one. A share outside `(0, 1)`,
+    /// a NaN among them, is [`Self::NOTHING`].
     ///
     /// **A rule for whoever writes a loop:** the share is of the question
     /// itself, by a measure that cutting it finer leaves unmoved, such as
@@ -96,35 +122,40 @@ pub enum Reach {
     /// column and another a row, a cell on both is cut in four and the
     /// cells that asked for the marks in two: two open cells of four
     /// become four of nine, with nothing newly bounded.
-    Open(f64),
-    /// Every part has a bound, and this is the certified bound of the
-    /// whole.
-    Bounded(f64),
-}
+    #[must_use]
+    pub fn open(share: f64) -> Self {
+        if share > 0.0 && share < 1.0 {
+            Self(Got::Open(share))
+        } else {
+            Self::NOTHING
+        }
+    }
 
-impl Reach {
-    /// Nothing of the question has a bound.
-    pub const NOTHING: Self = Self::Open(1.0);
-
-    /// Whether this is further than `other`. A NaN is further than
-    /// nothing.
+    /// Whether this is further than `other`.
     fn past(self, other: Self) -> bool {
-        match (self, other) {
-            (Self::Bounded(_), Self::Open(_)) => true,
-            (Self::Open(_), Self::Bounded(_)) => false,
-            (Self::Bounded(new), Self::Bounded(old)) | (Self::Open(new), Self::Open(old)) => {
-                new < old
-            }
+        match (self.0, other.0) {
+            (Got::Bounded(_), Got::Open(_)) => true,
+            (Got::Open(_), Got::Bounded(_)) => false,
+            (Got::Bounded(new), Got::Bounded(old)) | (Got::Open(new), Got::Open(old)) => new < old,
+        }
+    }
+
+    /// The bound, where every part has one.
+    fn bound(self) -> Option<f64> {
+        match self.0 {
+            Got::Bounded(bound) => Some(bound),
+            Got::Open(_) => None,
         }
     }
 }
 
-/// A loop whose measure is finite from its first round hands the bound
-/// alone. One that is not finite bounds nothing.
+/// Every part has a bound, and this is the certified bound of the whole:
+/// what a loop whose measure is finite from its first round hands. One
+/// that is not finite bounds nothing ([`Reach::NOTHING`]).
 impl From<f64> for Reach {
     fn from(bound: f64) -> Self {
         if bound.is_finite() {
-            Self::Bounded(bound)
+            Self(Got::Bounded(bound))
         } else {
             Self::NOTHING
         }
@@ -165,11 +196,11 @@ impl<T> Descent<T> {
             };
         };
         d.narrowed = reach.past(d.furthest);
-        let had_a_bound = matches!(d.furthest, Reach::Bounded(_));
+        let had_a_bound = d.furthest.bound().is_some();
         if d.narrowed {
             d.furthest = reach;
             d.idle = 0;
-            if matches!(reach, Reach::Bounded(_)) {
+            if reach.bound().is_some() {
                 d.at = at;
             }
         } else if had_a_bound {
@@ -198,12 +229,11 @@ impl<T> Descent<T> {
     }
 
     /// **How a loop whose walls are allowed work ended on its last round**,
-    /// if it did: [`Self::stop`], with the wall read for its standing. A
-    /// stall is asked first. `out`, the allowed work the next round would
-    /// pass, is a cap reached where the last round narrowed the question,
-    /// going further than any round before it ([`Reach`]). Where it did
-    /// not, or where no factor reaches the cap, it is work spent and no
-    /// more, since nothing says that a larger allowance would answer.
+    /// if it did: [`Self::stop`], with the wall read for its standing (the
+    /// module docs, "A cap reached"). `out` is the allowed work the next
+    /// round would pass. It is work spent and no more where the last round
+    /// went no further than the furthest before it, or where no factor
+    /// reaches the cap.
     #[must_use]
     pub fn ended(&self, exhausted: bool, out: Option<RanOut>) -> Option<Ended> {
         Some(match self.stop(exhausted, out)? {
@@ -218,11 +248,7 @@ impl<T> Descent<T> {
     /// The lowest bound reached and what it was first reached on: `+∞`
     /// and the first round's where no round's bound was finite.
     pub fn lowest(&self) -> (f64, &T) {
-        let bound = match self.furthest {
-            Reach::Bounded(bound) => bound,
-            Reach::Open(_) => f64::INFINITY,
-        };
-        (bound, &self.at)
+        (self.furthest.bound().unwrap_or(f64::INFINITY), &self.at)
     }
 
     /// [`Self::lowest`], by value.
@@ -231,9 +257,8 @@ impl<T> Descent<T> {
     }
 }
 
-/// **A cap reached** (DESIGN `[failure]`): the allowed work ran out
-/// while refining still narrowed the question, so a larger allowance may
-/// answer it. The payload of [`crate::ladder::Refusal::Capped`].
+/// **A cap reached** (the module docs say what that claims): the payload
+/// of [`crate::ladder::Refusal::Capped`].
 ///
 /// **What the types hold:** a loop gets one out of its [`Descent`], which
 /// asks for the stall first ([`Descent::ended`]), or before its first
@@ -250,7 +275,7 @@ impl<T> Descent<T> {
 /// use geom_core::work::{Cap, Counted, WorkAllowance};
 /// let allowed = WorkAllowance::ONE;
 /// let out = allowed.of(Cap::new(&Counted { name: "walk", unit: "pieces" }, 8)).ran_out(8);
-/// let claimed = geom_core::descent::Capped { cap: out.cap(), factor: allowed.factor(), spent: 8 };
+/// let claimed = geom_core::descent::Capped { cap: out.cap(), factor: core::num::NonZeroU32::MIN, spent: 8 };
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Capped {
@@ -423,7 +448,7 @@ mod tests {
             }
             other => panic!("{other:?}"),
         };
-        let (open, to) = (Reach::Open, Reach::Bounded);
+        let (open, to) = (Reach::open, |bound: f64| Reach::from(bound));
         assert!(claims(&[to(1.0)]) && claims(&[to(1.0), to(0.5)]));
         assert!(!claims(&[to(1.0), to(1.0)]), "an idle round");
         assert!(!claims(&[f64::INFINITY.into()]), "nothing has a bound");
@@ -463,6 +488,25 @@ mod tests {
         );
     }
 
+    /// **A first round that measured nothing stands in no later one's
+    /// way**: a NaN, of a bound or of a share, and an infinite bound are a
+    /// round that bounded nothing, so the round after one still narrows.
+    #[test]
+    fn no_reach_holds_a_number_that_does_not_compare() {
+        for nothing in [
+            Reach::from(f64::NAN),
+            Reach::from(f64::INFINITY),
+            Reach::from(f64::NEG_INFINITY),
+            Reach::open(f64::NAN),
+            Reach::open(0.0),
+            Reach::open(1.5),
+        ] {
+            assert_eq!(nothing, Reach::NOTHING);
+            let d = Descent::after(Some(Descent::after(None, nothing, 0)), 1e-3, 1);
+            assert_eq!((d.idle(), d.narrowed, d.lowest()), (0, true, (1e-3, &1)));
+        }
+    }
+
     /// **The share decides no stall**: a loop with no finite bound yet is
     /// never idle, however long its share stands still, and a share after
     /// a finite bound is an idle round.
@@ -470,13 +514,13 @@ mod tests {
     fn a_share_that_stands_still_is_no_idle_round() {
         let mut d = Descent::after(None, Reach::NOTHING, 0);
         for i in 1..6 {
-            d = Descent::after(Some(d), Reach::Open(0.5), i);
+            d = Descent::after(Some(d), Reach::open(0.5), i);
             assert_eq!(d.idle(), 0);
             assert_eq!(d.stop::<()>(false, None), None);
         }
         assert_eq!(d.lowest(), (f64::INFINITY, &0));
         d = Descent::after(Some(d), 1e-3, 6);
-        d = Descent::after(Some(d), Reach::Open(0.1), 7);
+        d = Descent::after(Some(d), Reach::open(0.1), 7);
         assert_eq!((d.idle(), d.lowest()), (1, (1e-3, &6)));
     }
 }

@@ -2073,6 +2073,16 @@ impl NotFinished {
             })
             .map_or(Refusal::InBand, |(binding, _)| Refusal::Margin(binding)))
     }
+
+    /// **The cap the findings reached**, or `None` where more work is not
+    /// what they lack ([`Self::refusal`]).
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self.refusal() {
+            Ok(geom_core::ladder::Refusal::Capped(capped)) => Some(capped),
+            _ => None,
+        }
+    }
 }
 
 /// **What a census reading in band was deciding**, as a door's
