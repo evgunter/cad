@@ -1241,7 +1241,7 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
     )
     .expect("a closed flat ring");
     // The wrap column run top to bottom, on `[−1, 0]`.
-    let column = geom_brep::reversed_column(&geom_brep::boundary_iso_u(&tube, false).unwrap());
+    let column = geom_brep::boundary_iso_u(&tube, false).unwrap().reversed();
     // Lifts RechartStrandsDescriptions: the strut is re-described onto
     // the new chart next, and only the strut is planned.
     let wall_key = body

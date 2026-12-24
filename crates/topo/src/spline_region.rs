@@ -121,7 +121,7 @@ pub(super) fn spline_face_placement<T: Decide>(
         Reading::Unsettled(Some(diag)) => {
             // The carrier rows are the carrier decision's; the trim's and
             // the arm's have no decision of the door's to name.
-            let decision = (diag.predicate == Some(SplineRegionRead::Carrier.key()))
+            let decision = (diag.predicate == Some(SplineRegionRead::Carrier.erased()))
                 .then_some(ContainDecision::Carrier);
             return Err(ContainError::Escalated {
                 decision,
