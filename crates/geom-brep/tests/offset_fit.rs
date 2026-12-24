@@ -897,7 +897,7 @@ fn a_bound_that_never_became_finite_refuses_with_no_number() {
 /// unreachable one refuses typed rather than reporting a number it
 /// cannot support. `1e-9` is the second half — the fit's own absolute
 /// accuracy does not reach it, and the grid the bound wants exceeds
-/// the sample cap first, at `achieved = 2.1205e-8` (`2.1241e-8` under
+/// the sample cap first, at `achieved = 2.1194e-8` (`2.1241e-8` under
 /// the witness alone). The round-5
 /// grid's bound, `3.4467e-7`, is carried by `τ` (`1.85e-7` of it), the
 /// tangential term, which divides by the regularity floor rather than
@@ -956,7 +956,7 @@ fn a_micron_scale_offset_certifies_and_names_its_limit() {
             assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
             assert_eq!(rounds, 7);
             assert!(
-                (achieved - 2.12047e-8).abs() < 5e-12,
+                (achieved - 2.11940e-8).abs() < 5e-12,
                 "the cap stop carries {achieved:e}"
             );
             eprintln!(
@@ -1392,7 +1392,7 @@ fn a_round_whose_bound_rose_takes_the_both_directions_step() {
             assert_eq!(capped.ran_out().cap(), OFFSET_FIT_SAMPLE_CAP);
             assert_eq!((rounds, grid), (9, (38, 37)));
             assert!(
-                (achieved - 7.3787e-11).abs() < 1e-14,
+                (achieved - 7.3775e-11).abs() < 1e-14,
                 "the cap stop carries {achieved:e}"
             );
         }

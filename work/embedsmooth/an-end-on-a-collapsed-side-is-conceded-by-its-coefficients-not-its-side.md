@@ -40,6 +40,10 @@ default ε:
   0.67 m and more and two rims are still unread; that the end reading is
   what stops them is inferred from that, and was not printed.
 
+`a_pinned_square_turned_6_0_is_embedded` (the first file), which main gained
+later, is refused on two rims too. It is the same wall turned further, so it
+is likely this; what stops it was not printed.
+
 **Done when** an end on a collapsed side is conceded by the side and not
 by its coefficients' exactness, and the rows above build. It waits on the
 row that rewrites the end reading.
