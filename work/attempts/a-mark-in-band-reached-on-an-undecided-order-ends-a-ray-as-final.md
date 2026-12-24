@@ -2,10 +2,13 @@
 id: a-mark-in-band-reached-on-an-undecided-order-ends-a-ray-as-final
 kind: issue
 title: a mark in band reached on an undecided order ends a ray as final
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P2
 cost: M
+pr: 10525
+branch: attempts/on-demand
 ---
 
 
@@ -30,6 +33,11 @@ found it. No document has been seen to meet it.
 ## The row
 
 `topo`'s `ray_walk::tests::a_sliver_mark_reached_on_an_undecided_order_keeps_the_question_open`
-is ignored and red. PR 10501 changes how the door takes an ending, so that
-an unsettled reading is never final. Run the row once that is on main: if it
-is green, take its `#[ignore]` off and close this.
+holds it, for a mark read at once and for one that waits. It was red until
+PR 10501.
+
+## Closed (2026-12-24, PR 10525)
+
+PR 10501 changed how the door takes an ending: an unsettled reading is never
+final. The row went green when main carrying it was merged into PR 10525,
+with no change of its own.

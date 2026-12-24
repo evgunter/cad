@@ -2103,7 +2103,6 @@ mod tests {
     /// it definitely before answers, and the walk's escalation is not final.
     /// The mark is read at once and on demand.
     #[test]
-    #[ignore = "red: the ending is the mark's own margin, whatever orders the frame holds (work/attempts/a-mark-in-band-reached-on-an-undecided-order-ends-a-ray-as-final.md)"]
     fn a_sliver_mark_reached_on_an_undecided_order_keeps_the_question_open() {
         use geom_core::Interval;
         struct Aside(geom_core::Indeterminate);
