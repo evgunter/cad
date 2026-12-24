@@ -14,4 +14,4 @@ PR 10340: new frozen head ea3e6f9efd, sent to both reviewers at 2026-12-24 07:44
 
 PR 10332: reviewer w9 reported at 2026-12-24 07:51Z, started 07:03Z (48 min). Report 6fa95d7efe on `ovoid/review-meeting-kind-w9`. Served claude-opus-5-6; output 83,533 tokens, cache read 13,072,662, cache write 440,024, cost $7.81. Its findings are held until r4 has reported.
 
-PR 10462: the pair (h3, t8) was created at 2026-12-24 07:49Z with identical briefs, and the account's session limit refused both starts. Asked again, with the same words, at 07:51Z. The review's time counts from the start that succeeds.
+PR 10462: the pair (h3, t8) was created at 2026-12-24 07:49Z with identical briefs, and the account's session limit refused both starts. Asked again, with the same words, at 07:51Z. Both started then, within a second of each other, at 07:51Z, and the time counts from there.
