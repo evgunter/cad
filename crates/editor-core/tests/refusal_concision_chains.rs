@@ -816,7 +816,7 @@ mod kernel {
         /// `BlendError`'s arms, for the `Blend/` rows.
         pub(super) const BLEND_ERROR: BlendError = [
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
-            FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
+            FaceClearance, KnifeEdge, BallDoesNotFit, Ungrown, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, ContactUnbuilt, Size,
         ComputedSize, UnsupportedChain,
@@ -4188,6 +4188,36 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 ),
                 radius: 0.6,
             },
+        ),
+        (
+            "Ungrown/Stops",
+            E::Ungrown(Box::new(sweep::blend::Ungrown {
+                meet: sweep::blend::Meet::Edge(edge),
+                kind: sweep::blend::BlendKind::Fillet,
+                size: 0.004,
+                at: geom_core::Point3::new(0.0, 0.0065, 0.0),
+                why: sweep::blend::UngrownWhy::Stops {
+                    stop: sweep::blend::GrowthEnd::BallDoesNotFit,
+                    by: geom_core::Told::computed(&0.0035, geom_core::Dimension::Length),
+                    margin: decided(
+                        sweep::blend::BlendDecision::BallRoom.key(),
+                        -5e-4,
+                        Sign::Negative,
+                    ),
+                },
+            })),
+        ),
+        (
+            "Ungrown/Undecided",
+            E::Ungrown(Box::new(sweep::blend::Ungrown {
+                meet: sweep::blend::Meet::Edge(edge),
+                kind: sweep::blend::BlendKind::Fillet,
+                size: 0.0021,
+                at: geom_core::Point3::new(0.0, 0.01, 0.001),
+                why: sweep::blend::UngrownWhy::Undecided {
+                    proved: geom_core::Told::computed(&0.00199, geom_core::Dimension::Length),
+                },
+            })),
         ),
         (
             "SpineIrregular",

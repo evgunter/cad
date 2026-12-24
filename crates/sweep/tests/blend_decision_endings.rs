@@ -65,6 +65,18 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_BALL_ROOM_RECOURSE,
     ),
     (
+        BlendDecision::ContactsApart,
+        sweep::blend::GROWTH_CONTACTS_RECOURSE,
+    ),
+    (
+        BlendDecision::SetbackRoom,
+        sweep::blend::GROWTH_SETBACK_RECOURSE,
+    ),
+    (
+        BlendDecision::SetbackFold,
+        sweep::blend::GROWTH_SETBACK_RECOURSE,
+    ),
+    (
         BlendDecision::RingClearance,
         sweep::blend::FILLET3_RING_RECOURSE,
     ),
