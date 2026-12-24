@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-03
 priority: P0
 cost: C
-blocked_on: [a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description]
+blocked_on: [a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12]
 ---
 
 
@@ -38,7 +38,7 @@ the same change.
 
 | join | pin | stops today at | then, as far as is known |
 |---|---|---|---|
-| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | past the join, describing the result: `EdgeUndescribed { edge: 59v3, Escalated { TransversalityTube, ssi_tube_transversality_straddle } }`, a quarter of the neck's rim whose spline wall is tangent to the neck's cylinder at one end, at ε 1e-6, 1e-9 and 1e-12 (measured 2026-12-22 on `sectarms/nurbs-cone-arm`, PR 9817), `sectarms/a-rim-its-spline-wall-is-tangent-to-at-one-end-refuses-its-description`. Its stop before, `GermFrameUnsupported { a_face: 6v1 Cone, b_face: 3v3 Nurbs }`, is taken by that PR's cone partner | not known |
+| **klein wall 3**: the swept loop ∪ the revolved bulb | `demos/tour/src/klein.rs` `wall3_pinned` | at ε 1e-6 and 1e-9 past the join and the descriptions, at the interior-loop guard: `CurvedPairUnsupported { site: InteriorLoopGuard, face: 4v1 Cylinder, other_face: 3v3 Nurbs }`, the whole section of the neck's cylinder and a spline wall whose side touches it past the neck's end, `sectarms/a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section`; at 1e-12 describing a quarter of the neck's inner rim, `EdgeUndescribed { edge: 59v3, TubeNotOneArc }`, `sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12` (measured 2026-12-23 on `sectarms/nurbs-cone-arm-3`). Its stop before, that edge's straddling transversality tube at every ε, is taken by that branch's node end on a chart's corner | not known |
 
 Not joins, so not on this row: the tour's other walls are other verbs
 (lily 3 and 4, an oblique extrude and a non-uniform scale), meshes

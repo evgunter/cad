@@ -115,8 +115,8 @@ mod verbs_gate_r1_probes {
     //! twenty-minute answer to a one-second question, and the walls
     //! are exactly what an operand-gate change moves.
     //!
-    //! Same pin as wall 3's own, `wall3_pinned`, and the same measure where
-    //! wall 4 builds, `wall4_measures`, so the two cannot drift.
+    //! The walls' own pin and measures, `wall3_pinned`, `wall3_measures`
+    //! and `wall4_measures`, so the two cannot drift.
 
     use demo_tour::klein::*;
     use pncad::geom_core::Tol;
@@ -130,13 +130,17 @@ mod verbs_gate_r1_probes {
             ..
         } = bottle::<f64>(tol);
 
-        let joined = pncad::topo::union(&bulb_body, &top, tol)
-            .expect_err("the bottle's pieces still cannot be joined");
-        println!("klein wall 3: {joined:?}");
-        assert!(
-            wall3_pinned(&joined),
-            "wall 3 must refuse to describe the neck's rim against the loop's wall: {joined:?}"
-        );
+        if tol.eps() > 1e-12 {
+            wall3_measures(&bulb_body, &top, tol);
+        } else {
+            let joined = pncad::topo::union(&bulb_body, &top, tol)
+                .expect_err("the bottle's pieces still cannot be joined at 1e-12");
+            println!("klein wall 3: {joined:?}");
+            assert!(
+                wall3_pinned(&joined),
+                "wall 3 must refuse at its pinned stop: {joined:?}"
+            );
+        }
 
         wall4_measures(&bulb_body, &top, tol);
     }

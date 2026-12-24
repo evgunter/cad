@@ -1290,7 +1290,7 @@ fn iso_of(
     let geom_brep::EdgeDescription::Chart(chart) = c.description() else {
         return None;
     };
-    let geom_brep::Pcurve::IsoLine { line, .. } = chart.pcurve else {
+    let geom_brep::Pcurve::IsoLine { line, .. } = *chart.pcurve else {
         return None;
     };
     matches!(
@@ -1335,11 +1335,14 @@ fn a_moved_spline_caps_edges_are_each_images_own_row() {
         });
         let EdgeDescriptionSpec::Chart {
             surface,
-            image: Some(Pcurve::IsoLine { line, .. }),
+            image: Some(ref image),
             ..
         } = spec.description
         else {
             panic!("{edge:?}: a row of the new fit, got {:?}", spec.description);
+        };
+        let Pcurve::IsoLine { line, .. } = **image else {
+            panic!("{edge:?}: a row of the new fit, got {image:?}");
         };
         assert_eq!(surface, cap_key, "{edge:?}: on the cap's own chart key");
         let old = certified_curve(&body, edge);
@@ -1466,9 +1469,10 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
                 spec.description,
                 EdgeDescriptionSpec::Chart {
                     surface,
-                    image: Some(geom_brep::Pcurve::IsoLine { .. }),
+                    image: Some(ref image),
                     ..
                 } if surface == cap_key
+                    && matches!(**image, geom_brep::Pcurve::IsoLine { .. })
             ),
             "the tilted side's edge is its section with the fit, the fit's iso, got {:?}",
             spec.description

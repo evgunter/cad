@@ -108,14 +108,15 @@
 //!    the partial revolve the open rim's ends meet the cut faces, where
 //!    an open chain's curved link has no built end (`UnsupportedChain`
 //!    on the rim arc, wall 2).
-//! 4. **One join cannot finish, and the cut can** (walls 3, 4). Both get
-//!    through the join, the bulb's cone sectioned by the loop's spline
-//!    walls. The `union` stops describing a quarter of the neck's rim,
-//!    whose spline wall is tangent to the neck's cylinder at one end of
-//!    it (`wall3_pinned`), so the bottle cannot be one body. The
-//!    `subtract` trims the self-intersection, the neck piercing the bulb,
-//!    the one place a Klein bottle MUST cross itself in 3-space
-//!    ([`wall4_measures`]). The scene still draws the two bodies as they
+//! 4. **The two joins build** (walls 3, 4). The loop's spline walls leave
+//!    the bulb's rims at a tangent and touch the neck's cylinder past its
+//!    end, so what the pairs share is asked of the faces and not of their
+//!    surfaces. The `union` makes the bottle one body, except at ε 1e-12,
+//!    where it stops describing a quarter of the neck's inner rim
+//!    (`wall3_pinned`); the `subtract` trims the self-intersection, the
+//!    neck piercing the bulb, the one place a Klein bottle MUST cross
+//!    itself in 3-space. Both are measured ([`wall3_measures`],
+//!    [`wall4_measures`]). The scene still draws the two bodies as they
 //!    are authored.
 //! 5. **The loop is ONE swept body** (walls 5 and 8, both retired).
 //!    The sweep carries the annulus, two `circle`s, around the U-turn —
@@ -228,7 +229,7 @@ use pncad::profile::SketchPlane;
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{LoftError, Revolution, RevolveAxis, revolve, sweep_body};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{AtRestBody, Body, BooleanError, EdgeKey};
+use pncad::topo::{AtRestBody, Body, BooleanError, BooleanResult, EdgeKey};
 
 use crate::booleans::finished;
 use crate::scalar::{Scalar, frame_across};
@@ -596,14 +597,12 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
     }
 }
 
-/// Wall 3's pinned refusal: the union is joined and one of its edges
-/// cannot be described. The edge is a quarter of the neck's rim, between
-/// the neck's cylinder and a spline wall of the loop that crosses it
-/// along the quarter and is tangent to it at one end, so the certificate's
-/// transversality tube holds zero there. Shared with
-/// `verbs_gate_r1_probes`, so the two cannot drift.
+/// Wall 3's pinned refusal, at ε 1e-12: one edge is not described, a
+/// quarter of the neck's inner rim, whose certificate cannot decide one arc
+/// beside the tangent end, where `f64`'s rounding over the sine there is
+/// wider than ε. At 1e-6 and 1e-9 the union builds ([`wall3_measures`]).
 pub fn wall3_pinned(e: &BooleanError) -> bool {
-    use pncad::geom_brep::{CertCheck, CertifyError};
+    use pncad::geom_brep::{CertifyError, PlaneNurbsRefusal};
     use pncad::topo::EulerOpError;
     let BooleanError::EdgeUndescribed {
         edge,
@@ -618,10 +617,7 @@ pub fn wall3_pinned(e: &BooleanError) -> bool {
         && matches!(
             **cause,
             EulerOpError::DescriptionUncertified {
-                error: CertifyError::Escalated {
-                    check: CertCheck::TransversalityTube,
-                    ..
-                },
+                error: CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc { .. }),
                 ..
             }
         )
@@ -629,61 +625,95 @@ pub fn wall3_pinned(e: &BooleanError) -> bool {
 
 /// What the bulb and the loop share, as certified at ε 1e-9 (centre, pad),
 /// m³: `intersect` of the two, measured once on 2026-12-23.
-const WALL4_SHARED: (f64, f64) = (0.004_039_279_9, 5.9e-8);
+const SHARED: (f64, f64) = (0.004_039_279_9, 5.9e-8);
 
-/// **Wall 4, retired**: the cut builds, and the bulb less the loop is two
-/// solids, since the bulb is a thin wall and the loop a hollow
-/// tube, so the cut takes a ring out of the wall and leaves the disc inside
-/// the tube's bore loose. Its volume is read against the bulb's own, less
-/// what the two share ([`WALL4_SHARED`]), and its mesh is closed and wound
-/// and holds the volume at δ.
+/// **Wall 3 where its union builds**, at ε 1e-6 and 1e-9: the bottle is one
+/// solid, which holds the bulb and the loop less what they share
+/// ([`SHARED`]).
 ///
 /// # Panics
 ///
-/// Where the difference refuses, comes back empty or as other than two
-/// solids, does not mesh closed and wound, or misses either volume.
+/// As [`joined_measures`] does.
+pub fn wall3_measures(bulb: &AtRestBody<f64>, top: &AtRestBody<f64>, tol: Tol) {
+    let joined = pncad::topo::union(bulb, top, tol);
+    let of = "the bulb and the loop, joined";
+    joined_measures((3, of), joined, 1, &[bulb, top], tol);
+}
+
+/// **Wall 4**: the bulb less the loop is two solids, since the bulb is a
+/// thin wall and the loop a hollow tube, so the cut takes a ring out of the
+/// wall and leaves the disc inside the tube's bore loose. It holds the bulb
+/// less what the two share ([`SHARED`]).
+///
+/// # Panics
+///
+/// As [`joined_measures`] does.
 pub fn wall4_measures(bulb: &AtRestBody<f64>, top: &AtRestBody<f64>, tol: Tol) {
+    let cut = pncad::topo::subtract(bulb, top, tol);
+    let of = "the flare, cut where the neck passes through it";
+    joined_measures((4, of), cut, 2, &[bulb], tol);
+}
+
+/// Holds a join of the bulb and the loop to `solids` solids, to the volume
+/// of the operands `of` less [`SHARED`], and to its own mesh at δ, which is
+/// closed and wound.
+///
+/// # Panics
+///
+/// Where the join refuses, comes back empty or as another count of solids,
+/// does not mesh closed and wound, or misses either volume.
+fn joined_measures(
+    (wall, what): (u32, &str),
+    built: Result<BooleanResult<f64>, BooleanError>,
+    solids: usize,
+    of: &[&AtRestBody<f64>],
+    tol: Tol,
+) {
     const DELTA: f64 = 1e-3;
-    let cut = pncad::topo::subtract(bulb, top, tol).unwrap_or_else(|e| {
+    let built = built.unwrap_or_else(|e| {
         panic!(
-            "wall 4 built at ε {:e} when last measured, and refuses again ({e:?})",
+            "wall {wall} ({what}) built at ε {:e} when last measured, and refuses again ({e:?})",
             tol.eps()
         )
     });
-    let cut = &cut.body().expect("the bulb less the loop is a body").body;
+    let built = built
+        .body()
+        .unwrap_or_else(|| panic!("wall {wall} ({what}) came back EMPTY"));
+    let built = &built.body;
     assert_eq!(
-        cut.solids().count(),
-        2,
-        "wall 4 leaves the bulb and the disc in the tube's bore"
+        built.solids().count(),
+        solids,
+        "wall {wall} ({what}): its solids"
     );
-    let measured = |what: &str, body: &AtRestBody<f64>| {
+    let measured = |body: &AtRestBody<f64>| {
         pncad::topo::mass_properties(body, tol, crate::printed())
-            .unwrap_or_else(|e| panic!("wall 4: {what}'s volume refuses {e:?}"))
+            .unwrap_or_else(|e| panic!("wall {wall} ({what}): a volume refuses {e:?}"))
             .enclosure
     };
-    let (whole, left) = (measured("the bulb", bulb), measured("the cut bulb", cut));
-    let (shared, held) = WALL4_SHARED;
+    let (shared, held) = SHARED;
+    let (volume, pad) = of.iter().fold((-shared, held), |(volume, pad), body| {
+        let own = measured(body);
+        (volume + own.volume, pad + own.volume_pad)
+    });
+    let left = measured(built);
     assert!(
-        (whole.volume - shared - left.volume).abs() <= whole.volume_pad + held + left.volume_pad,
-        "wall 4: the bulb's {} ± {:.1e} m³ less the shared {shared} ± {held:.1e} misses the cut \
-         bulb's {} ± {:.1e}",
-        whole.volume,
-        whole.volume_pad,
+        (volume - left.volume).abs() <= pad + left.volume_pad,
+        "wall {wall} ({what}): {} ± {:.1e} m³ misses its operands' {volume} ± {pad:.1e}",
         left.volume,
         left.volume_pad
     );
-    let mesh = pncad::mesh::tessellate(cut, DELTA, tol)
-        .unwrap_or_else(|e| panic!("wall 4: the cut bulb does not mesh at δ {DELTA:e}: {e:?}"));
+    let mesh = pncad::mesh::tessellate(built, DELTA, tol)
+        .unwrap_or_else(|e| panic!("wall {wall} ({what}) does not mesh at δ {DELTA:e}: {e:?}"));
     pncad::mesh::validate::check_mesh(&mesh)
-        .unwrap_or_else(|e| panic!("wall 4: the cut bulb's mesh is not closed: {e:?}"));
+        .unwrap_or_else(|e| panic!("wall {wall} ({what}): its mesh is not closed: {e:?}"));
     pncad::mesh::validate::check_winding(&mesh).unwrap_or_else(|e| {
-        panic!("wall 4: the cut bulb's mesh has an unresolved triangle: {e:?}")
+        panic!("wall {wall} ({what}): its mesh has an unresolved triangle: {e:?}")
     });
     pncad::mesh::validate::check_volume(&mesh, left.volume, left.surface_area, DELTA)
-        .unwrap_or_else(|e| panic!("wall 4: the cut bulb's volume misses its mesh's: {e:?}"));
+        .unwrap_or_else(|e| panic!("wall {wall} ({what}): its volume misses its mesh's: {e:?}"));
     println!(
-        "   wall 4 RETIRED at ε {:e} — the flare is cut where the neck passes through it: two \
-         solids, volume {:.7} ± {:.1e} m³, their mesh at δ {DELTA:e} {:.7}",
+        "   wall {wall} RETIRED at ε {:e} — {what}: {solids} solid(s), volume {:.7} ± {:.1e} m³, \
+         their mesh at δ {DELTA:e} {:.7}",
         tol.eps(),
         left.volume,
         left.volume_pad,
@@ -1025,9 +1055,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     println!("\n-- the Klein bottle's walls: what a non-orientable surface asks for --");
     let m = meridian();
     let Bottle {
-        bulb: bulb_body,
-        top,
-        ..
+        bulb: bulb_body, ..
     } = bottle::<S>(tol);
 
     // ONE question asked of two bodies, and the pair is the finding:
@@ -1131,26 +1159,30 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         "roll the partial revolve's corners as the full revolve's are rolled",
     );
 
-    // Wall 3: the bottle is ONE surface. Its two bodies meet on
-    // annular faces — the REST mate — and the union refuses past the
-    // join, describing the neck's rim against a wall tangent to it at
-    // one end of the edge.
-    crate::walls::join_wall(
-        "bottle",
-        3,
-        "join the loop to the bulb (annular mate)",
-        pncad::topo::union(&bulb_body, &top, tol),
-        wall3_pinned,
-        "make the bottle a single body",
-    );
-
-    // Wall 4: the self-intersection. A Klein bottle immersed in
-    // 3-space MUST cross itself once; the honest picture cuts the
-    // flare where the neck goes through.
-    // RETIRED, kept live: it is cut, and measured.
+    // Walls 3 and 4 are read at the tour's own scalar.
     if <S as pncad::geom_core::Real>::NAME == <f64 as pncad::geom_core::Real>::NAME {
         let Bottle { bulb, top, .. } = bottle::<f64>(tol);
+        // Wall 3: the bottle is ONE surface. Its two bodies meet on
+        // annular faces — the REST mate — and the union builds but at
+        // ε 1e-12.
+        if tol.eps() > 1e-12 {
+            wall3_measures(&bulb, &top, tol);
+        } else {
+            crate::walls::join_wall(
+                "bottle",
+                3,
+                "join the loop to the bulb (annular mate)",
+                pncad::topo::union(&bulb, &top, tol),
+                wall3_pinned,
+                "make the bottle a single body",
+            );
+        }
+        // Wall 4: the self-intersection. A Klein bottle immersed in
+        // 3-space MUST cross itself once; the honest picture cuts the
+        // flare where the neck goes through. RETIRED, kept live.
         wall4_measures(&bulb, &top, tol);
+    } else {
+        println!("   walls 3 and 4 are read at f64 alone");
     }
 
     // Wall 5 — RETIRED. The scene's loop is swept with `circle`
