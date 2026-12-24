@@ -536,24 +536,14 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     };
     for out in [out_before, out_after] {
         let ahead = out.dot(leaves) * site.thickness;
-        if matches!(
-            decide(ShellRead::WallRises, Margin::of(ahead), site.band),
-            Ok(Sign::Positive)
-        ) {
+        if sign(ShellRead::WallRises, ahead, site)? == Sign::Positive {
             return Err(Barred::WallRises.at(site.named));
         }
     }
     // A corner that both walls' ends reach at one point needs no root: the
     // point is on both inner walls, so on the edge between them.
-    let agree = matches!(
-        decide(
-            ShellRead::EndsMeet,
-            Margin::of((starts - reached).norm()),
-            site.band
-        ),
-        Ok(Sign::Zero)
-    );
-    let (p, q) = if agree {
+    let apart = (starts - reached).norm();
+    let (p, q) = if sign(ShellRead::EndsMeet, apart, site)? == Sign::Zero {
         (reached, starts)
     } else {
         (root(&before.end)?, root(&after.end)?)
@@ -592,6 +582,28 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
     })
 }
 
+/// The sign of `length`, or the refusal where it is in the band.
+fn sign<T: Decide>(read: ShellRead, length: T, site: &Site<'_, T>) -> Result<Sign, ShellError<T>> {
+    decide(read, Margin::of(length), site.band).map_err(|source| ShellError::Escalated {
+        source: source.erased(),
+    })
+}
+
+/// The region the carried edge of `rim` is in.
+fn cover_of<T: Decide>(rim: &Rim<T>) -> Option<geom::cover::Cover<T>> {
+    let over = geom::cover::ParamWindow::new(rim.span.0, rim.span.1);
+    rim.carried.cover_over(over).ok()
+}
+
+/// A ball that holds the carried edges of `rims`.
+fn ball_of<'a, T: Decide>(rims: impl IntoIterator<Item = &'a Rim<T>>) -> geom_brep::ExtentBall<T> {
+    let held: Vec<_> = rims
+        .into_iter()
+        .map(|r| geom_brep::ExtentBall::of_covered(cover_of(r).as_ref()))
+        .collect();
+    geom_brep::ExtentBall::enclosing(&held).unwrap_or_else(|| unreachable!("a rim has an edge"))
+}
+
 /// Whether two walls' ends at one corner lie on one surface.
 fn one_surface<T: Decide>(
     a: &Rim<T>,
@@ -608,17 +620,7 @@ fn one_surface<T: Decide>(
         crate::face_normal::carrier_desc_facing(end.sense, &end.surface)
             .unwrap_or_else(|| unreachable!("a square end is a plane, a cylinder or a cone"))
     };
-    let reach: Vec<_> = [a, b]
-        .into_iter()
-        .flat_map(|r| {
-            let own = r.span;
-            let mid = geom_core::mid_param(own.0, own.1);
-            [own.0, mid, own.1].map(|t| r.carried.eval(t))
-        })
-        .map(geom_brep::ExtentBall::point)
-        .collect();
-    let ball = geom_brep::ExtentBall::enclosing(&reach)
-        .unwrap_or_else(|| unreachable!("two rim edges have points"));
+    let ball = ball_of([a, b]);
     geom_brep::carrier_eq(
         &desc(&a.end),
         &desc(&b.end),
@@ -640,7 +642,7 @@ fn next_of<T: Real>(body: &Body<T>, he: HeKey) -> HeKey {
 }
 
 /// Where a wall's rim edge and the cavity's corners go.
-struct Component<T: Real> {
+struct RimRun<T: Real> {
     /// The operand's rim half-edges, in the rim's order, and each one's
     /// wall.
     hes: Vec<HeKey>,
@@ -655,7 +657,7 @@ fn components<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     opened: FaceKey,
     site: &Site<'_, T>,
-) -> Result<Vec<Component<T>>, ShellError<T>> {
+) -> Result<Vec<RimRun<T>>, ShellError<T>> {
     let rims = rims(body, opened, site)?;
     loops_of(body, opened)
         .into_iter()
@@ -669,7 +671,7 @@ fn components<T: Decide + crate::props::AtRestPolicy>(
                     corner(body, (hes[j], hes[i]), (&rims[j], &rims[i]), site)
                 })
                 .collect::<Result<_, _>>()?;
-            Ok(Component { hes, rims, corners })
+            Ok(RimRun { hes, rims, corners })
         })
         .collect()
 }
@@ -683,7 +685,7 @@ type Places = Vec<(VertexKey, VertexKey)>;
 /// docs, step 2).
 fn place<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
-    components: &mut [Component<T>],
+    components: &mut [RimRun<T>],
     site: &Site<'_, T>,
     cut: &mut RimNaming,
 ) -> Result<Vec<Places>, ShellError<T>> {
@@ -770,13 +772,7 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
             };
             let (from, to) = (at(a, r.span.0), at(b, r.span.1));
             let length = (to - from) * r.carried.deriv(from).norm();
-            let sign =
-                decide(ShellRead::RimRuns, Margin::of(length), site.band).map_err(|source| {
-                    ShellError::Escalated {
-                        source: source.erased(),
-                    }
-                })?;
-            if sign != Sign::Positive {
+            if sign(ShellRead::RimRuns, length, site)? != Sign::Positive {
                 return Err(Barred::EndsMeet.at(site.named));
             }
             let spec = EdgeCurveSpec {
@@ -790,13 +786,10 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
             // its edge, to where the inner walls meet.
             if let Some(Swept::Cylinder(swept)) = &r.end.swept {
                 let past = |over: T| {
-                    let over = Margin::of(over * r.carried.deriv(from).norm());
-                    matches!(
-                        decide(ShellRead::RimRuns, over, site.band),
-                        Ok(Sign::Positive)
-                    )
+                    let over = over * r.carried.deriv(from).norm();
+                    sign(ShellRead::RimRuns, over, site).map(|s| s == Sign::Positive)
                 };
-                let (before, after) = (past(r.span.0 - from), past(to - r.span.1));
+                let (before, after) = (past(r.span.0 - from)?, past(to - r.span.1)?);
                 if before || after {
                     let span = (
                         if before { from } else { r.span.0 },
@@ -844,7 +837,7 @@ fn place<T: Decide + crate::props::AtRestPolicy>(
 fn band<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (opened, inner): (FaceKey, FaceKey),
-    components: &[Component<T>],
+    components: &[RimRun<T>],
     placed: &[Places],
     site: &Site<'_, T>,
     cut: &mut RimNaming,
@@ -887,10 +880,13 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
                 .collect()
         };
         let whole = splits.is_empty().then(|| component.rims[0].end.clone());
-        let flat = matches!(&whole, Some(end) if matches!(end.surface, Surface::Plane { .. }));
+        let facing = whole.as_ref().and_then(|end| match &end.surface {
+            Surface::Plane { frame } => Some(end.sense.signed(frame.axis())),
+            _ => None,
+        });
         // On a plane the ring is the loop the other holds.
-        let (host, guest) = match &whole {
-            Some(end) if flat && !encloses(body, component, end, site)? => (under, outer),
+        let (host, guest) = match facing {
+            Some(outward) if !encloses(body, component, outward, site)? => (under, outer),
             _ => (outer, under),
         };
         let fused = body.kfmrh(host, guest).map_err(&rim)?;
@@ -899,7 +895,7 @@ fn band<T: Decide + crate::props::AtRestPolicy>(
             .extend([opened, inner].into_iter().filter(|&f| f == guest));
         dead.surfaces.extend(fused.killed_surface);
         dead.shells.extend(fused.killed_shell);
-        if flat {
+        if facing.is_some() {
             let end = component.rims[0].end.clone();
             cut.ends.push(RimEnd {
                 face: host,
@@ -1030,33 +1026,27 @@ fn step<T: Decide>(body: &Body<T>, face: FaceKey) -> SquareEnd<T> {
 }
 
 /// Whether the opened side of a rim whose end is one plane holds the
-/// cavity's side in it: the end's loop there turns with its outward normal.
+/// cavity's side in it: the end's loop there turns with `outward`, its normal.
 fn encloses<T: Decide>(
     body: &Body<T>,
-    component: &Component<T>,
-    end: &SquareEnd<T>,
+    component: &RimRun<T>,
+    outward: Vec3<T>,
     site: &Site<'_, T>,
 ) -> Result<bool, ShellError<T>> {
-    let Surface::Plane { frame } = &end.surface else {
-        unreachable!("asked of a plane")
-    };
     let about = point(body, start(body, component.hes[0]));
+    // How far the loop goes from there: its edges' covers' own bound.
+    let far = component
+        .rims
+        .iter()
+        .filter_map(cover_of)
+        .fold(site.thickness, |far, held| {
+            far.max(held.farthest_from(&geom::cover::Site::Point(about)))
+        });
     let area = crate::props::run_edges(body, &component.hes)
         .ok()
         .and_then(|edges| geom_brep::props::loop_vector_area(&edges, about).ok())
         .unwrap_or_else(|| unreachable!("a rim of lines and circles has an area"));
-    let reach = component.rims.iter().fold(site.thickness, |r, rim| {
-        let far = rim
-            .carried
-            .eval(geom_core::mid_param(rim.span.0, rim.span.1));
-        r.max((far - about).norm())
-    });
-    let turns = end.sense.signed(frame.axis()).dot(area) / reach;
-    decide(ShellRead::RimNesting, Margin::of(turns), site.band)
-        .map(|sign| sign == Sign::Positive)
-        .map_err(|source| ShellError::Escalated {
-            source: source.erased(),
-        })
+    sign(ShellRead::RimNesting, outward.dot(area) / far, site).map(|s| s == Sign::Positive)
 }
 
 /// **The curve two faces of the rim share**, between the source corner and
@@ -1086,12 +1076,9 @@ fn across<T: Decide + crate::props::AtRestPolicy>(
         // It is a ruling where either place is the other's, carried in.
         let rules = |outer: Point3<T>, inner: Point3<T>| {
             let off = (swept.inward(outer) - inner).norm();
-            matches!(
-                decide(ShellRead::ChordOnEnd, Margin::of(off), site.band),
-                Ok(Sign::Zero)
-            )
+            sign(ShellRead::ChordOnEnd, off, site).map(|s| s == Sign::Zero)
         };
-        if rules(places.0, places.1) || rules(places.1, places.0) {
+        if rules(places.0, places.1)? || rules(places.1, places.0)? {
             return Ok(straight);
         }
         return swept
@@ -1103,14 +1090,13 @@ fn across<T: Decide + crate::props::AtRestPolicy>(
         // A chord of a surface of these kinds stands farthest off it about
         // its middle.
         let middle = chord.eval(geom_core::mid_param(zero, length));
-        let holds = faces.iter().all(|face| {
+        for face in faces {
             let off = geom_brep::implicit_residual(face, middle);
-            matches!(
-                decide(ShellRead::ChordOnEnd, Margin::of(off), site.band),
-                Ok(Sign::Zero)
-            )
-        });
-        if holds { Ok(straight) } else { Err(refusal) }
+            if sign(ShellRead::ChordOnEnd, off, site)? != Sign::Zero {
+                return Err(refusal);
+            }
+        }
+        Ok(straight)
     })
 }
 
@@ -1130,6 +1116,8 @@ fn section_arc<T: Decide + crate::props::AtRestPolicy>(
         )
     };
     let span = (T::zero(), length);
+    // cover-reader: refuses — the reach the section is read over: a bigger one asks more of the
+    // surfaces' verdict, which refuses
     let region = crate::cover::arc_cover(chord, span).map_err(|_| no_arc())?;
     let region = geom_brep::Reach::Region(region);
     let section = crate::offset_derive::section_closed(
@@ -1166,6 +1154,7 @@ fn section_arc<T: Decide + crate::props::AtRestPolicy>(
                 unreachable!("an open conic's arc is a spline")
             };
             let (t0, t1) = spline.domain();
+            // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — a knot
             return Ok((arc.clone(), T::from_f64(t0), T::from_f64(t1)));
         }
         Err(_) => return Err(no_arc()),
@@ -1179,7 +1168,7 @@ fn section_arc<T: Decide + crate::props::AtRestPolicy>(
 /// described by the two surfaces it is between.
 fn finish<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
-    components: &[Component<T>],
+    components: &[RimRun<T>],
     faces: Vec<(FaceKey, SquareEnd<T>)>,
     site: &Site<'_, T>,
 ) -> Result<(), ShellError<T>> {

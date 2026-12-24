@@ -950,7 +950,6 @@ which is what actually moves the number.
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_beside_joint | the length of one piece of an overlap as a joint (a moved common edge or a widened shared vertex) is taken out of it, metres. Negative drops the piece; anything else keeps it for `shell_moved_walls_overlap` to decide | m | OK (new in SHELL tilted-read-gaps) |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_order | the difference of two crossing positions along `L`'s unit direction, metres: orders a face's crossings before they pair into intervals (a selection, so a tie never breaks an ordering invariant). Only Positive reorders; Zero and an escalation are a tie that keeps walk order, moving an interval end by less than the escalation width, which the overlap row then decides with the same band | m | OK |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_arc_split | a conic edge's parameter gap (radians) between a side extreme and an end of the edge, levered at the larger semi-axis — an arc length in metres at least. Positive makes the extreme an interior split of the edge; anything else leaves it out, so a split within the band of an end is that end | m | OK |
-| shell.rs (`opening_depths`) | shell_steepest_inside | the parameter from an edge's end to the place on it where the round beside it leans farthest, levered at the carrier's speed there: an arc length in metres | m | OK. Only Positive adds the place to those read; the edge's ends and middle are always read |
 | shell/rim.rs (`corner`) | shell_wall_rises | the unit direction out of a wall across its edge on the unit direction in which its joint leaves the opening, levered at the thickness: how far the joint runs past the wall's end over the wall's own thickness | m | OK |
 | shell/rim.rs (`corner`) | shell_ends_meet | the distance between the places where two walls' ends meet the joint | m | OK |
 | shell/rim.rs (`corner`) | shell_deeper_end | that distance along the joint's unit direction into the body, signed | m | OK |
@@ -960,7 +959,7 @@ which is what actually moves the number.
 | square_end.rs (`square_end`) | square_end_leans_off_plane / square_end_leans_off_axis | a component of the wall's unit normal levered at the thickness: how far the end departs from a cylinder or a plane over its whole length | m | OK |
 | square_end.rs (`square_end`) | square_end_torus_parallel / square_end_torus_meridian | the sine, or the cosine, between a torus's axis and a circle's, levered at the circle's radius | m | OK |
 | square_end.rs (`square_end`) | square_end_outward_side | the end's normal on the direction out of the wall, levered at the thickness | m | OK |
-| square_end.rs (`unit_arc`) | square_end_short_arc | some parts of a full turn less an arc's angle, levered at the radius: an arc length in metres | m | OK. Chooses how many exact pieces the arc is drawn in |
+| square_end.rs (`unit_arc`) | square_end_short_arc | some parts of a full turn less an arc's angle, levered at the radius: an arc length in metres | m | OK. A choice of how many exact pieces the arc is drawn in, flag F71 |
 | square_end.rs (`cone_patch`) | square_end_nappe | a point's height over a cone's apex along its axis, or the apex's distance from the cutting plane | m | OK |
 | square_end.rs (`cone_patch`) | square_end_ways_round | the edge's derivative on the direction round the axis: a speed in metres per radian of the ellipse | m | OK as a sign |
 | square_end.rs (`cone_patch`) | square_end_closes | the distance between an edge's two ends | m | OK |
@@ -3011,6 +3010,20 @@ Flagged, NOT fixed here (dispositions):
   `a_run_through_the_apex_is_read_on_both_nappes`,
   `a_run_beside_the_apex_is_read_by_how_far_it_stands_off` and
   `a_run_on_a_cone_answers_at_interval`.
+
+- **F71** (added by SHELL's square ends) `SquareEndRead::ShortArc` —
+  `topo/src/square_end.rs` `unit_arc`: some equal parts of a turn less an
+  arc's angle, levered at the arc's radius, in metres. It chooses how many
+  exact rational pieces the arc is drawn in.
+  - What keeps it off the logged doors is that **any count draws the same
+    arc**: the pieces are exact, so the count moves the patch's knots and
+    degree and no point of it. No reader rests on the count.
+  - A tie, a margin in the band included, takes one more piece.
+  - Logged, an undecided margin would refuse a wall whose edge turns by a
+    whole number of parts to within the band.
+
+  **Carried as `k_stats::choose_at(.., "F71", band)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

@@ -315,8 +315,6 @@ geom_core::decisions! {
         RimRuns,
         /// Two walls' ends meet the cavity's edge between them at one place.
         EndsMeet,
-        /// A round's steepest place is inside its edge with an opened face.
-        SteepestInside,
         /// Which of two walls' ends stands deeper in the body.
         DeeperEnd,
         /// Two walls' footprints are apart.
@@ -564,33 +562,21 @@ pub enum ShellError<T: Real> {
         /// The door's typed refusal, verbatim.
         error: VoidInsertError,
     },
-    /// **The rim the designation asks for is not expressible.** The
-    /// surgery builds three output shapes: on a chart that does not
-    /// wrap its period, one rim face bounded by the designated face's
-    /// boundary with the counterpart's as a disjoint ring (and one more
-    /// per hole); on a chart that wraps through a pole, a seamed band
-    /// keeping the chart's branches and seams; on a chart that wraps
-    /// between two boundaries, two seamed bands, one at each. The rim of
-    /// this designated face is none of them: the chart could not be
-    /// reduced to the face the glue needs (its faces do not merge into
-    /// one region, or a slit is neither a hole's nor a band's seam); the
-    /// cavity counterpart's boundary meets the designated face's own
-    /// boundary rather than sitting strictly inside it; the two
-    /// boundaries' holes do not correspond; or a wrapping chart is not
-    /// the band its surgery cuts (neither one face whose seam ends at a
-    /// pole nor two branches whose seams meet at one, not one face
-    /// walking one seam, or the counterpart's corners not
-    /// projecting onto the seam strictly inside it, in order). `what`
-    /// names which.
+    /// **The rim that the opening asks for is not one the shell builds.** The
+    /// walls beside an opening each end square, and where two end at
+    /// different heights a flat step closes the difference. This refuses
+    /// where an end is no surface kind that the kernel states exactly, where
+    /// a step would not be flat, where the ends beside one opening meet
+    /// across it, or where the opened faces do not join into one region.
+    /// `what` names which.
     ///
-    /// Refused rather than answered wrongly — a body whose face
-    /// carries a ring standing on its own outer loop passes every
-    /// structural tier and then refuses to tessellate, which is the
-    /// class this refusal closes at the door.
+    /// It is refused at the door, since a body whose face carries a loop
+    /// that touches or crosses another passes the structural tiers and then
+    /// does not tessellate.
     OpenFaceRimNotExpressible {
         /// The designated face.
         face: FaceKey,
-        /// Which of the shapes above it is.
+        /// Which of these it is.
         what: &'static str,
         /// What to change to open it, where something short of another
         /// face does.
@@ -1680,6 +1666,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // read from is an enclosure.
     let mut depths = opening_depths(body, &solid_charts, open_faces, thickness, band);
     for (_, depth) in &mut depths {
+        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound: the most an
+        // enclosed depth can be
         *depth = depth.map(|d| d.ends().map_or(d, |ends| T::from_f64(ends.hi())));
     }
     let opening_of = |face: FaceKey| depths.iter().find(|(faces, _)| faces.contains(&face));
@@ -2045,6 +2033,8 @@ const RIM_MAX_CELL_PAIRS: usize = 1_024;
 /// part of the body that rises beside the opening. A crossing the question
 /// shows is refused. A pair it cannot answer is let through: the body is
 /// finished, which is all that is asked of any other face.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: asks the clearance verdict door of
+// the finished body; the bound is the door's own and reads no bracket
 fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     of: &crate::Geometric<'_, T>,
     naming: &ShellNaming,
@@ -2055,6 +2045,8 @@ fn rims_clear<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     let pad = crate::boxes::sweep_pad(band);
     let boxes: Vec<(FaceKey, _)> = body
         .faces()
+        // cover-reader: prunes — two faces whose boxes are apart are not asked whether they cross; a
+        // bigger box costs a question
         .map(|(face, _)| (face, crate::boxes::face_box(body, face, pad, band)))
         .collect();
     let budgets = Budgets {
@@ -3857,19 +3849,8 @@ fn opening_depths<T: Decide>(
                             crate::square_end::steepest(wall, curve.carrier().eval(mid), up)
                         })
                         .and_then(|at| curve.carrier().param_near(at, mid))
-                        .filter(|&t| {
-                            let speed = curve.carrier().deriv(t).norm();
-                            [t - t0, t1 - t].into_iter().all(|past| {
-                                matches!(
-                                    decide(
-                                        ShellRead::SteepestInside,
-                                        Margin::of(past * speed),
-                                        band
-                                    ),
-                                    Ok(Sign::Positive)
-                                )
-                            })
-                        });
+                        // Past an end, the edge's nearest place is the end.
+                        .map(|t| t.max(t0).min(t1));
                     for at in [Some(t0), Some(mid), Some(t1), steepest]
                         .into_iter()
                         .flatten()
