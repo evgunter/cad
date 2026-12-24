@@ -4671,6 +4671,64 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
             crate::probe_hash(&(carrier, params)),
         );
     }
+    if !crate::probe_on(3) {
+        return certify_branch_of(carrier, params, lane, extent, band, limbs, at);
+    }
+    // PROBE: the whole question written out, compared whole. A chart
+    // operand is its surface, its speeds and whether it is on a grid.
+    std::thread_local! {
+        static MEMO: core::cell::RefCell<std::collections::HashMap<String, SsiCertificate>> =
+            core::cell::RefCell::new(std::collections::HashMap::new());
+    }
+    let chart = |n: &super::ChartedNurbs<'_, T>| {
+        format!("{:?}|{:?}|{}", n.surface, n.speeds, n.on_grid.is_some())
+    };
+    let op = |o: &SsiOperand<'_, T>| match o {
+        SsiOperand::Analytic(s) => format!("A{s:?}"),
+        SsiOperand::Nurbs(n) => format!("N{}", chart(n)),
+    };
+    let asked = match &lane {
+        Lane::AtRest {
+            a,
+            b,
+            pcurve_a,
+            pcurve_b,
+        } => format!("rest|{}|{}|{pcurve_a:?}|{pcurve_b:?}", op(a), op(b)),
+        Lane::Chart {
+            partner,
+            wall,
+            pcurve,
+        } => format!("chart|{partner:?}|{}|{pcurve:?}", chart(wall)),
+        Lane::Pair {
+            a,
+            b,
+            pcurve_a,
+            pcurve_b,
+        } => format!("pair|{}|{}|{pcurve_a:?}|{pcurve_b:?}", chart(a), chart(b)),
+        Lane::Spatial { pair, slab } => format!("space|{pair:?}|{slab:?}"),
+    };
+    let key = format!(
+        "{}|{carrier:?}|{params:?}|{extent:?}|{band:?}|{limbs:?}|{asked}",
+        core::any::type_name::<T>()
+    );
+    crate::probe_count("certify_branch, whole question", crate::probe_hash(&key));
+    if let Some(hit) = MEMO.with(|m| m.borrow().get(&key).copied()) {
+        return Ok(hit);
+    }
+    let got = certify_branch_of(carrier, params, lane, extent, band, limbs, at)?;
+    MEMO.with(|m| m.borrow_mut().insert(key, got));
+    Ok(got)
+}
+
+fn certify_branch_of<T: Decide + Bounds + CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    lane: Lane<'_, T>,
+    extent: T,
+    band: Band,
+    limbs: Limbs,
+    at: &mut Refused,
+) -> Result<SsiCertificate, SsiError> {
     // Limb 3 reads its theorem over the region the search is cut to: an
     // ℝ³ search's slab; the wall's knot rectangle, which every chart
     // enclosure is clipped to.
