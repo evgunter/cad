@@ -272,7 +272,7 @@ fn a_pose_rung_in_its_zero_band_is_the_zero_posture() {
     let rung = |diag| {
         CrossWhy::Pose(PoseRefusal::InBand {
             rung: PoseRung::Extreme,
-            diag,
+            diag: geom_brep::curve_face::PoseMargin::fixture(diag),
         })
     };
     assert!(matches!(
@@ -561,7 +561,7 @@ fn a_refused_window_is_read_alike_by_both_maps() {
     };
     let apex_in_zero_band = CrossWhy::Pose(PoseRefusal::InBand {
         rung: PoseRung::Apex,
-        diag: zero,
+        diag: geom_brep::curve_face::PoseMargin::fixture(zero),
     });
     let unsupported = method(MeetFault::Unsupported {
         pose: "a row's pose",
