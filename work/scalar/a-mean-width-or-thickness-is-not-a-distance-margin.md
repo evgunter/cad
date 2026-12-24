@@ -436,4 +436,9 @@ the edges and not with their square.
 
 **Unread today, and passed by check 6:** 13 faces whose rows do not lift, 4
 with no outline, and 4 whose windings do not sum to zero, each at both ε.
-The refusal follows PR 10693.
+Check 6's refusal of them is what stands of this unit.
+
+After the count, one thing changed in the reading: a segment that closes a
+joint was measured on a stretch of the chart widened by a charge for `f64`
+rounding, which `[simple.conditioned]` forbids, and is now measured on its
+own. The count was not run again.
