@@ -40,3 +40,11 @@ argument.
 ## Slate triage
 
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). PARTING holds the parting's reading of edges lying in faces and the cuts on spline faces; id and body unchanged. (CLEAVE orchestrator)
+
+## A witness, once a spline edge in a face has a normal (SECTARMS, 2026-12-24)
+
+A square loft of half-widths 1.4, 1, 1.4 at z = 0, 1, 2 (v-degree 1), whose
+ring edges at z = 1 are splines, cut by a box whose face `x = 1` holds one
+of them. On main it refuses earlier, at the reading of that edge's normal.
+On a prototype that reads the normal it refuses here, `PcurveMint` with
+`SplineChart`. The prototype was on main at 1a12c31d22d and is not a branch.
