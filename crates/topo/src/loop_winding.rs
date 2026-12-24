@@ -5,8 +5,10 @@
 //! roles by it; tier 3's check 6 planar arm (`validate`), which
 //! FALSIFIES a stored role and sense by it; the splitter's
 //! `splitting::section_loops::loop_sense`, which reads a section loop's
-//! role; and the chord joiner's `loop_holds_outer`, which reads
-//! which side of a one-site loop holds a face's outer. Of an OPEN run
+//! role; the split joiner's `certify_enclosed_area`, which reads a
+//! section polygon with a spline edge off zero either way round; and the
+//! chord joiner's `loop_holds_outer`, which reads which side of a
+//! one-site loop holds a face's outer. Of an OPEN run
 //! closed by the chord the join will mint: the boolean join's ring lane
 //! (`boolean::join::ring_run_ccw`), to pick an island's new outer
 //! boundary, and the fate cut's (`boolean::fate`), to pick the outer
