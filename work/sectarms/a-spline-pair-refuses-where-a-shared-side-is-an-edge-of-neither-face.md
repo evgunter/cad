@@ -10,7 +10,7 @@ priority: P1
 Two spline walls that share a side of their charts read clear where the
 edges of the two faces cover that side between them
 (`crates/topo/src/boolean/spline_known.rs`, `shared`). Where they cover
-only part of it, the pair refuses `ssi_pair_boundary`: the pair's reading
+only part of it, the pair refuses `PairTangency::Boundary`: the pair's reading
 is over the two whole charts, and the rest of the side is part of the
 section there, though neither face reaches it.
 
@@ -20,7 +20,7 @@ A straight barrel loft (`crates/sweep/tests/walls_that_share_a_side.rs`,
 `barrel(0.0)`) cut at `z = 0.3` and `z = 0.6`: the lower two of the three
 pieces, walls of one against the neighbouring walls of the other, with the
 cut walls taken as one carrier. The seam above `z = 0.6` is an edge of
-neither, and all 8 neighbouring pairs refuse `Tangent("ssi_pair_boundary")`,
+neither, and all 8 neighbouring pairs refuse `Tangent(PairTangency::Boundary)`,
 at ε 1e-9. The guard stops the union of any two pieces of a loft that was
 cut into three.
 

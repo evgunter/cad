@@ -4,7 +4,7 @@ kind: issue
 title: "The two-chart tube's one-arc walk is undecided where a cut box holds a solution that is no isolated root of one face: a rim along a chart's boundary row, or a carrier ending on the domain sides of both charts (the sheath grafted on its blade hits both)"
 status: open
 opened: 2026-10-28
-priority: P3
+priority: P0
 cost: H
 refs: [a-plane-section-along-a-fits-window-edge-proves-no-one-arc, a-rim-between-two-spline-walls-is-certified-against-a-fitted-image-not-its-exact-one, a-pair-walk-end-at-a-domain-corner-refuses-undecided]
 ---
@@ -186,7 +186,8 @@ From `splice/rim-sector-clearance` (PR 6157), via its review's sweep. `ssi/four.
 
 An ordinary union reaches shape 1. Two lofts of square sections, one
 standing on the other with the same square at the rim, refuse at the first
-of the rim's straight edges, at ε 1e-9:
+of the rim's straight edges, at ε 1e-6, 1e-9 and 1e-12, in either order.
+That makes this row P0:
 
 - below, squares of half-width 1, 1.3, 1 at `z = 0, 0.5, 1`; above, 1, 1.2,
   1 at `z = 1, 1.5, 2` (a crease at the rim);
@@ -196,8 +197,23 @@ of the rim's straight edges, at ε 1e-9:
 error: PlaneNurbs(TubeNotOneArc { rungs: 20, cause: AlongSide { chart: 0 }
 }) }, fitted: false }`
 
+(`rungs` is 15 at 1e-6.) The rule that a wall's row within ε of its partner
+is the edge (`one_arc.rs`, `side_piece`) reads the one-chart tube, and does
+not reach this one: measured on main at `b3444ddeb2`, which has it.
+
+**Why the tube is asked at all.** The rim is a row on a domain side of both
+walls, and such a rim is certified as a shared row with no tube
+(`crates/topo/src/pcurves/mint.rs`, `seam_intersection`). Both images here
+are read as those rows (`Pcurve::IsoLine`, `v = 1` and `v = 0`). But
+`IntersectionDraft::of` (`crates/geom-brep/src/certify.rs`) keeps an edge's
+own carrier only where it is curved, and draws a straight edge again as a
+chord over `[0, length]`; `IntersectionDraft::shared_row` states no row over
+a chord. So a straight rim goes to the tube and a round one does not. A fix
+has to state the row over the interval that its two images were read on: the
+low-first edge's own is `[−2, 0]`, against the chord's `[0, 2]`.
+
 A boss whose rim lies on part of a side of the wall below, or on the end
-of one, refuses the same way (`rungs` 18 and 17). The same lofts with rounded corners have no
-straight edge at the rim, and unite
+of one, refuses the same way at 1e-9 (`rungs` 18 and 17). The same lofts with rounded
+corners have no straight edge at the rim, and unite
 (`crates/sweep/tests/walls_that_share_a_side.rs`,
 `a_round_loft_stacked_on_another_unites`).

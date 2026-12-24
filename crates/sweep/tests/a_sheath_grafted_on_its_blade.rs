@@ -243,10 +243,10 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim_row() {
 /// tips, corners of both charts handed in as corners
 /// (`boolean::spline_known::corners`, read from the loops' lifts), and
 /// clear; so do the plane caps. Red against no corner handed in (the two
-/// pairs that meet at the tips refuse `ssi_pair_boundary`), against no row handed in
-/// (rim 2 refuses `ssi_pair_boundary`), against the cover's width
+/// pairs that meet at the tips refuse `PairTangency::Boundary`), against no row handed in
+/// (rim 2 refuses `PairTangency::Boundary`), against the cover's width
 /// dropped (likewise), against the walls never read apart (rim 1 refuses
-/// `ssi_pair_row`), and against a `Side` region read as a loop (rim 2
+/// `PairTangency::Row`), and against a `Side` region read as a loop (rim 2
 /// is placed nowhere: R-undec).
 #[test]
 fn the_guard_reads_the_walls_with_their_shared_rims_handed_in() {
