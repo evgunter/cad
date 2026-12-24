@@ -1,0 +1,23 @@
+Review evgunter/cad PR 10402 (a Rust B-rep CAD kernel), frozen head 617155aebef213bb9ae5f355c69d2895a56e9878 (`git fetch origin refs/pull/10402/head`), base branch `embedgate/gate`: `git diff f93dd9f94a292833e4ea6563874a6d237c510cdc...617155aebef213bb9ae5f355c69d2895a56e9878`. Check out that exact commit. Don't read the commit log. You are its one reviewer.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10402 --jq .body`); `crates/topo/README.md` ("The embedding question"); then in `crates/topo/src/injective.rs` `rim_read_on` (new), `present_curved_as` with every `As`, `graph_read`, `leaving` and `Leaves`, `tangent_at`, `held_to_facts`, `past_read`, and the carrier arm of `first_order` with the closure `bends_to_side`.
+
+Background. The question asks whether two faces of a solid meet anywhere but on what they share. Here they share one vertex. One is a flat cap whose corner there is a straight edge and a rim tangent to the other face's wall, bending away from it. The ordinary reading (a quadrant whose axis leans past the rim's tangent) comes out of the wall at every cell size, so the pair was refused. Now the rim is read on past the corner along its own form, the straight edge lying on the face's side of it, and the larger part so presented is parted from the wall at second order. Certifying two faces that cross or touch elsewhere is the worst fault; refusing valid ones is the second.
+
+Falsify:
+1. **What is presented holds all of the face's part of the cell.** The argument walks a point of the face on the wrong side down its column to the graph. Attack it: a hole or a second loop in the cell, the straight edge coming back over the continuation, the rim's far end or its own copy a turn on inside the cell, the graph not defined over the whole rectangle, a rim that is more than half its circle, a corner over 180 degrees.
+2. **The side.** `held_to_facts` is asked for the rim's own edge; the continuation is no edge and has no fact. Is there a pose where the bend is read on the continuation's half and the fact speaks of the other, or where the wall lies differently on the two sides of the vertex (the wall's own face ending there)?
+3. **Order two is certified past the band** on both sides of the vertex, over the extent of the cell, and what is conceded is within ε once: the vertex's own error, the rim's row, and the wall's error are they summed or taken once each?
+4. **Ellipses.** The rows' rims are circles; real rims cut on a slant are ellipses. Pose them, near and far from the axes' ends.
+5. **It is asked only where the ordinary presentation was not parted**, for the whole face and not for one piece of it. Can the order of the two faces, or a face cut in pieces, make it answer for less than the whole?
+6. **The change to `tangent_at`'s caller**: with the closure factored out, does every pair read before get the same answer? And the `|| read_on` in the filter on `through`, and `As::Past` beside `past_read`'s doc.
+7. **The rows**: the body's mutant table, and mutants of your own; do the must-refuse rows refuse for the reason they give?
+8. Cost where the reading doesn't certify; docs and body say what is true (no real body turns green on this alone: is each claim on real bodies stated as measured?).
+
+A known set of tests is red on the base too (topo's fast set 10, 7 and 11 at 1e-9, 1e-6, 1e-12; sweep's 18 at 1e-9).
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the base before you count it: main has many known ones (`work/green/`).
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10402-*`. Put all scratch tests in one build and switch mutants at run time. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,300 words, headed "Review report, PR 10402". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
