@@ -62,7 +62,6 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::FaceNormalRead::OnChart.erased(),
     topo::FaceNormalRead::OnCone.erased(),
     topo::FaceNormalRead::OnSpline.erased(),
-    topo::LoopWindingRead::RingRun.erased(),
     topo::BoundSideRead::ChordSide.erased(),
     topo::BoundSideRead::SectorSideCurved.erased(),
     topo::ReduceUnraisedRead::InPlaneCornerSide.erased(),
