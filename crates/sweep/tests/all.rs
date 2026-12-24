@@ -204,6 +204,12 @@ mod a_plane_holding_a_conic_tangent_at_a_vertex;
 mod a_plane_moved_to_a_cone_apex;
 #[path = "a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size.rs"]
 mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
+#[path = "a_lean_along_a_short_bore_leaves_no_wall_on_the_plane.rs"]
+mod a_lean_along_a_short_bore_leaves_no_wall_on_the_plane;
+#[path = "a_wall_ending_in_band_past_the_vertex_is_known_there.rs"]
+mod a_wall_ending_in_band_past_the_vertex_is_known_there;
+#[path = "a_wall_with_a_short_and_a_long_ruling.rs"]
+mod a_wall_with_a_short_and_a_long_ruling;
 #[path = "a_plane_off_a_long_bores_far_end_leaves_no_edge.rs"]
 mod a_plane_off_a_long_bores_far_end_leaves_no_edge;
 #[path = "a_plane_through_a_cones_apex.rs"]
