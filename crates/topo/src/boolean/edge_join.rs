@@ -762,6 +762,11 @@ fn joinable<T: geom_brep::ScalarLanes>(
             sf != sg && *pair == geom_brep::SurfacePair::new(sf, sg)
         };
         match d.certified()?.description() {
+            // Its band states how the faces meet along a blend's row, so
+            // two pieces are one row where they are one carrier.
+            d if d.band_row().is_some() => {
+                d.pair().is_some_and(|p| on(&p)).then_some(Locus::Carrier)
+            }
             geom_brep::EdgeDescription::Intersection { pair, .. } if on(pair) => {
                 Some(Locus::Transverse)
             }

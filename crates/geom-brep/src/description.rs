@@ -199,6 +199,14 @@ impl<T: Real> CurveSelector<T> {
                     images: Box::new(images),
                 }))
             }
+            CurveSelector::Structural(Structural::BandRow(row)) => {
+                let band = match row.band {
+                    k if k == lo => new_lo,
+                    k if k == hi => new_hi,
+                    other => other,
+                };
+                CurveSelector::Structural(Structural::BandRow(BandRow { band, ..*row }))
+            }
         };
         Ok((new, selector))
     }
@@ -228,7 +236,86 @@ impl<T: geom_core::SpanLocate> CurveSelector<T> {
 pub enum Structural<T: Real> {
     /// A row of each surface's chart.
     SharedRow(SharedRow<T>),
+    /// The row along which a blend's band meets a support.
+    BandRow(BandRow),
 }
+
+/// **Which support of a blend's band an edge runs along**: an index into
+/// the band's description ([`geom::BlendDescription::supports`]). The
+/// chart's convention makes it the edge's row on the band as well, the
+/// foot on support `i` lying at `v = i`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BlendFoot {
+    /// The foot on the first support, the row `v = 0`.
+    First,
+    /// The foot on the second, the row `v = 1`.
+    Second,
+}
+
+impl BlendFoot {
+    /// The support's place in the description.
+    #[must_use]
+    pub fn index(self) -> usize {
+        match self {
+            Self::First => 0,
+            Self::Second => 1,
+        }
+    }
+
+    /// The foot's row on the band's chart, on the band's own `u`: the
+    /// image of a carrier that is the fit's boundary row.
+    #[must_use]
+    pub fn image<T: Real>(self) -> Pcurve<T> {
+        Pcurve::IsoLine {
+            line: crate::ChartLine::row(match self {
+                Self::First => T::zero(),
+                Self::Second => T::one(),
+            }),
+            at0: T::zero(),
+            rate: T::one(),
+        }
+    }
+}
+
+/// **The row along which a blend's band meets a support** (C7): the band,
+/// and which of its description's supports the edge runs along. The edge's
+/// carrier is the fit's boundary row there, on the chart's own `u`.
+///
+/// It holds neither the support nor how the faces meet along it: both are
+/// the description's, read where they are asked
+/// ([`crate::DescribedContact`]), so nothing here can be out of date when
+/// the face across comes to wear another surface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BandRow {
+    band: SurfaceKey,
+    foot: BlendFoot,
+}
+
+impl BandRow {
+    /// The row of `band` along its support `foot`. `None` where `band` is
+    /// not one of two distinct surfaces of `pair`.
+    #[must_use]
+    pub fn new(pair: SurfacePair, band: SurfaceKey, foot: BlendFoot) -> Option<Self> {
+        pair.other(band)
+            .is_some_and(|other| other != band)
+            .then_some(Self { band, foot })
+    }
+
+    /// The band.
+    #[must_use]
+    pub fn band(&self) -> SurfaceKey {
+        self.band
+    }
+
+    /// Which support the edge runs along.
+    #[must_use]
+    pub fn foot(&self) -> BlendFoot {
+        self.foot
+    }
+}
+
+/// A key and an index: no number to walk.
+impl geom_core::scalar_map::HoldsNoScalar for BandRow {}
 
 /// **A row of each surface's chart that is the edge on both** — a rim
 /// where two swept or skinned walls meet at a shared section, or a
@@ -634,7 +721,8 @@ impl<T: Real> EdgeDescription<T> {
             }
             EdgeDescription::Chart(c) => [Some((c.surface, &c.pcurve)), None],
             EdgeDescription::Intersection {
-                selector: CurveSelector::Witness(_),
+                selector:
+                    CurveSelector::Witness(_) | CurveSelector::Structural(Structural::BandRow(_)),
                 ..
             }
             | EdgeDescription::TangentIntersection { .. }
@@ -676,13 +764,30 @@ impl<T: Real> EdgeDescription<T> {
                 wrap: c.wrap,
             }),
             EdgeDescription::Intersection {
-                selector: CurveSelector::Witness(_),
+                selector:
+                    CurveSelector::Witness(_) | CurveSelector::Structural(Structural::BandRow(_)),
                 ..
             }
             | EdgeDescription::TangentIntersection { .. }
             | EdgeDescription::OnPair { .. }
             | EdgeDescription::Scaffold(_) => self.clone(),
         })
+    }
+
+    /// The band row this description picks, where it does ([`BandRow`]).
+    #[must_use]
+    pub fn band_row(&self) -> Option<BandRow> {
+        match self {
+            EdgeDescription::Intersection {
+                selector: CurveSelector::Structural(Structural::BandRow(row)),
+                ..
+            } => Some(*row),
+            EdgeDescription::Intersection { .. }
+            | EdgeDescription::TangentIntersection { .. }
+            | EdgeDescription::OnPair { .. }
+            | EdgeDescription::Chart(_)
+            | EdgeDescription::Scaffold(_) => None,
+        }
     }
 
     /// The surface pair, when the description names two surfaces: an

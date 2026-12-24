@@ -3957,10 +3957,17 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
         | CertifyError::WrapOnNonPeriodic
         | CertifyError::FitStated
         | CertifyError::Row {
-            refusal: geom_brep::RowRefusal::Image(_),
+            refusal: geom_brep::RowRefusal::Image(_) | geom_brep::RowRefusal::NoBand,
             ..
         }
         | CertifyError::PlaneNurbs(P::PcurveFit) => MISMATCH,
+        CertifyError::Row {
+            refusal: geom_brep::RowRefusal::NotTheSupport,
+            ..
+        } => {
+            "a face beside it is not on the surface its blend was made against, and the check \
+             cannot read how the two meet"
+        }
         // The image stored for an arc rim was refused by its own
         // certificate: the edge's stated image is not its image.
         CertifyError::PlaneNurbs(P::StatedImage { .. }) => {
@@ -4165,9 +4172,16 @@ pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, 
             CertifyError::PendingSurface { .. } => {
                 (crate::pcurves::PENDING_SURFACE_RECOURSE.into(), Err(Aborts))
             }
+            CertifyError::Row {
+                refusal: geom_brep::RowRefusal::NoBand,
+                ..
+            } => (DEFECT.into(), Err(Aborts)),
             CertifyError::Unimplemented
             | CertifyError::Row {
-                refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
+                refusal:
+                    geom_brep::RowRefusal::OffSide
+                    | geom_brep::RowRefusal::Singular
+                    | geom_brep::RowRefusal::NotTheSupport,
                 ..
             }
             | CertifyError::TangentCertificateUnsupported

@@ -947,11 +947,19 @@ pub enum RowRefusal {
     /// its normal is no first harmonic along the row
     /// ([`crate::row_contact`]).
     Singular,
+    /// The surface named as a blend's band is none: a band row states its
+    /// contact by the band's description ([`crate::BandRow`]).
+    NoBand,
+    /// The surface is not the support the band's description names, so the
+    /// description says nothing of how the faces meet, and they are not
+    /// read to cross along the row.
+    NotTheSupport,
 }
 
 impl RowRefusal {
     /// The decision this refusal is a refused arm of, `None` for the
-    /// structural [`RowRefusal::OffSide`] and [`RowRefusal::Singular`]. The row image's certificate (an
+    /// structural [`RowRefusal::OffSide`], [`RowRefusal::Singular`],
+    /// [`RowRefusal::NoBand`] and [`RowRefusal::NotTheSupport`]. The row image's certificate (an
     /// `IsoArc`'s or an `IsoLine`'s on a spline chart, a closed form's on
     /// an analytic one) reads as an arc rim's does ([`arc_rim_check`]):
     /// definite on the incidence limb it names (the hull bound for one
@@ -968,7 +976,7 @@ impl RowRefusal {
                 (arc_rim_check(*check), RefusedArm::Undecided(cause))
             }
             Self::ChartSpeed(r) => (r.check(), RefusedArm::SignCertain(None)),
-            Self::OffSide | Self::Singular => return None,
+            Self::OffSide | Self::Singular | Self::NoBand | Self::NotTheSupport => return None,
         })
     }
 }
@@ -1278,6 +1286,21 @@ impl core::fmt::Display for CertifyError {
                 f,
                 "the shared row on surface {surface} reaches a singular point of its chart \
                  (a cone's apex, or the axis of a torus that is no ring torus)"
+            ),
+            Self::Row {
+                surface,
+                refusal: RowRefusal::NoBand,
+            } => write!(
+                f,
+                "surface {surface} is named as a blend's band and approximates no blend"
+            ),
+            Self::Row {
+                surface,
+                refusal: RowRefusal::NotTheSupport,
+            } => write!(
+                f,
+                "surface {surface} is not the support that the band's description names, and \
+                 the band is not read to cross it along the edge"
             ),
             Self::Row {
                 surface,
@@ -5554,6 +5577,33 @@ fn resolve_spec<T: Decide>(
         }
         EdgeDescriptionSpec::Intersection {
             pair,
+            selector: CurveSelector::Structural(Structural::BandRow(row)),
+        } => {
+            let [k1, k2] = pair.keys();
+            if k1 == k2 {
+                return Err(CertifyError::IntersectionSameSurface { key: k1 });
+            }
+            let band_key = row.band();
+            let no_band = CertifyError::Row {
+                surface: band_key,
+                refusal: RowRefusal::NoBand,
+            };
+            let Some(across_key) = pair.other(band_key) else {
+                return Err(no_band);
+            };
+            let (band, across) = (resolve_iso(band_key)?, resolve_iso(across_key)?);
+            if crate::described_contact::blend_of(&band).is_none() {
+                return Err(no_band);
+            }
+            Resolved::BandRow {
+                row,
+                band,
+                across_key,
+                across,
+            }
+        }
+        EdgeDescriptionSpec::Intersection {
+            pair,
             selector: CurveSelector::Witness(witness),
         } => {
             let [k1, k2] = pair.keys();
@@ -5846,7 +5896,7 @@ fn canonical_of<T: Decide>(
                 selector: CurveSelector::Witness(*witness),
             }
         }
-        Resolved::SharedRow { .. } => {
+        Resolved::SharedRow { .. } | Resolved::BandRow { .. } => {
             let EdgeDescriptionSpec::Intersection { pair, ref selector } = spec.description else {
                 return Err(CertifyError::Unimplemented);
             };
@@ -6782,7 +6832,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             Resolved::ResidualNurbs { .. } | Resolved::PairNurbs { .. } => {}
             // Each wall's row certificate owns its own schedule, read
             // once after the loop.
-            Resolved::SharedRow { .. } => {}
+            Resolved::SharedRow { .. } | Resolved::BandRow { .. } => {}
         }
     }
 
@@ -7015,6 +7065,88 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             // Both analytic: every analytic chart's row is a line or a
             // conic, which the reader reaches.
             (None, ..) => return Err(CertifyError::Unimplemented),
+        }
+    }
+
+    // ---- Intersection under a band's row (C7). On the band it is the
+    // fit's own boundary row. On the support the description names, that
+    // row is the foot, which the fit's certificate holds within ε of the
+    // support, and the description says how the faces meet: nothing here is
+    // measured but a sampled read that can refute. Beside any other surface
+    // the description says neither, and both are read as they are
+    // anywhere. ----
+    if let Resolved::BandRow {
+        row,
+        band: fitted,
+        across_key,
+        across,
+    } = &resolved
+    {
+        let image = row.foot().image::<T>();
+        let cache = crate::pcurve_cache::PcurveCache::certify(
+            image.clone(),
+            t0,
+            t1,
+            &spec.carrier,
+            fitted,
+            band,
+        )
+        .map_err(|e| row_image_refusal(row.band(), e))?;
+        let (on_locus, hull) = cache.certificate().limbs();
+        max_residual = max_residual.max(on_locus.abs());
+        record_limb(certified_ends(hull).1);
+        let faces = [(row.band(), fitted), (*across_key, across)];
+        let analytic = crate::edge_nurbs::is_analytic(across);
+        if crate::DescribedContact::read(*row, faces).is_some() {
+            if analytic {
+                stated_analytic_read(spec, across, band)?;
+            }
+        } else {
+            // A spline surface that is not the named support has no lane
+            // that bounds the row's distance from it.
+            if !analytic {
+                return Err(CertifyError::Row {
+                    surface: *across_key,
+                    refusal: RowRefusal::NotTheSupport,
+                });
+            }
+            stated_analytic_bound(spec, across, band, |c, w, s, b| {
+                crate::pcurve_cache::limb2_offset_sup(
+                    c,
+                    w,
+                    s,
+                    crate::pcurve_cache::Limb2Locus::Face,
+                    b,
+                )
+            })?;
+            let face = |surface| crate::SideFace {
+                surface,
+                sense: crate::FaceSense::ALONG,
+            };
+            let walk =
+                crate::WedgeWalk::along_edge(face(fitted), face(across), &spec.carrier, t0, t1)
+                    .on_charts(Some(crate::SideImage::of_edge(image)), None)
+                    .bounded_by(Some(lane));
+            let side = geom_core::k_stats::Role::Check;
+            match crate::edge_wedge_over_as(&walk, reach, band, side) {
+                crate::WedgeVerdict::Crease { .. } => {}
+                crate::WedgeVerdict::InBand(e) => {
+                    return Err(CertifyError::Escalated {
+                        check: CertCheck::Transversality,
+                        sample: e.station().unwrap_or(NOT_A_SAMPLE),
+                        cause: e.diag(),
+                    });
+                }
+                crate::WedgeVerdict::Seam { .. }
+                | crate::WedgeVerdict::End { .. }
+                | crate::WedgeVerdict::Lamina
+                | crate::WedgeVerdict::Mixed(_) => {
+                    return Err(CertifyError::Row {
+                        surface: *across_key,
+                        refusal: RowRefusal::NotTheSupport,
+                    });
+                }
+            }
         }
     }
 
@@ -7265,6 +7397,14 @@ enum Resolved<T: Real> {
     /// row image, in key order.
     SharedRow {
         walls: [(SurfaceKey, Surface<T>, Pcurve<T>); 2],
+    },
+    /// `Intersection` under a band's row: the band, and the surface across
+    /// from it with its key.
+    BandRow {
+        row: crate::BandRow,
+        band: Surface<T>,
+        across_key: SurfaceKey,
+        across: Surface<T>,
     },
     /// `Intersection` of two spline charts, each described or
     /// fitted: the same lane's NURBS × NURBS limbs.

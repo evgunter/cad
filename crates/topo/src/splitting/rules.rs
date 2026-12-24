@@ -504,7 +504,7 @@ fn straight<T: Decide>(body: &Body<T>, edge: EdgeKey) -> bool {
 /// (module docs). Checks the no-consecutive-ONs invariant loudly first
 /// (the book assumes it; we refuse if it fails). `readings` is rule
 /// (a)'s per-entry report of what it read of each face.
-pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
+pub(super) fn apply_rule_b<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     star: &Star<T>,
     (classes, unresolved): (&mut [PlaneSide], &[bool]),
@@ -573,7 +573,7 @@ pub(super) fn apply_rule_b<T: geom_brep::ScalarLanes>(
 /// its outward normal, decided at the same extent's reach
 /// ([`geom_brep::enters_material_at_reach`]). Where either face is a cone at its apex, both are read along
 /// the edge's ray ([`StarFace::normal_along`]).
-fn edge_wedge<T: geom_brep::ScalarLanes>(
+fn edge_wedge<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     star: &Star<T>,
     k: usize,
@@ -593,6 +593,22 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
     let along = star.bounds[k].dir.get();
     let he = star.bounds[k].he;
     let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+    // Where a blend's band says how the two faces meet, the edge's wedge
+    // reads it there: a point's dihedral would measure the fit.
+    if crate::edge_wedge::is_described(body, edge) {
+        use geom_brep::{Convexity, WedgeVerdict as V};
+        let Some(verdict) = crate::edge_wedge::edge_wedge(body, edge, band) else {
+            unreachable!("{edge:?}'s contact was read off its curve and faces")
+        };
+        match verdict {
+            V::Crease { convexity, .. } => return Ok(Some(convexity == Convexity::Convex)),
+            V::Seam { .. } | V::End { .. } => return Ok(None),
+            V::InBand(escalation) => return Err(sliver(escalation.diag())),
+            // The stations refute the description, so it answers nothing
+            // here and the point is read.
+            V::Lamina | V::Mixed(_) => {}
+        }
+    }
     let Some(extent_read) = crate::edge_wedge_reach(body, edge, band) else {
         unreachable!("the star read {edge:?}'s departure off its certified carrier")
     };

@@ -219,7 +219,7 @@ pub struct BoundClass {
 /// far vertex `sides` holds no verdict for, a null edge at `vertex`
 /// ([`SplitReduceError::NoCarrierAtVertex`]), or a vertex near a cone's
 /// axis ([`SplitReduceError::VertexNearConeAxis`]).
-pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
+pub fn classify_neighborhood<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,
@@ -242,7 +242,7 @@ pub fn classify_neighborhood<T: geom_brep::ScalarLanes>(
 
 /// [`classify_neighborhood`], keeping the star, `tips` the body's slit
 /// tips.
-pub(super) fn classify<T: geom_brep::ScalarLanes>(
+pub(super) fn classify<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     sides: &SecondaryMap<VertexKey, PlaneSide>,

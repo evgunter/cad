@@ -80,12 +80,54 @@ fn walk_of<T: crate::props::AtRestPolicy>(
     };
     let images = (image(plus, sides.plus), image(minus, sides.minus));
     let (t0, t1) = curve.params();
+    let described = contact_described(
+        curve,
+        [
+            (sides.plus.surface, plus.surface),
+            (sides.minus.surface, minus.surface),
+        ],
+    );
     Some(EdgeRead {
         walk: geom_brep::WedgeWalk::along_edge(plus, minus, curve.carrier(), t0, t1)
             .on_charts(images.0, images.1)
-            .bounded_by(T::nurbs_lane()),
+            .bounded_by(T::nurbs_lane())
+            .described_by(described),
         sides,
     })
+}
+
+/// **What a blend's band says of `curve`'s contact between `faces`**, its
+/// two faces' surfaces, plus's first ([`geom_brep::DescribedContact`]):
+/// `None` where the curve is no band's row, where it is described over
+/// another pair than the one its faces wear, and where the face across no
+/// longer lies on the support the band's description names.
+fn contact_described<T: geom_core::Real>(
+    curve: &geom_brep::EdgeCurve<T>,
+    faces: [(crate::SurfaceKey, &geom::Surface<T>); 2],
+) -> Option<geom_brep::DescribedContact<T>> {
+    let row = curve.description().band_row()?;
+    let pair = geom_brep::SurfacePair::new(faces[0].0, faces[1].0);
+    (curve.description().pair() == Some(pair))
+        .then(|| geom_brep::DescribedContact::read(row, faces))
+        .flatten()
+}
+
+/// **Whether a blend's band says how `edge`'s faces meet**: the question a
+/// reader asks before it measures an edge at a point of its own, whose
+/// answer it then takes from the edge's wedge ([`edge_wedge`]).
+pub(crate) fn is_described<T: geom_core::Real>(body: &Body<T>, edge: EdgeKey) -> bool {
+    let read = || {
+        let curve = body.edge(edge)?.certified()?;
+        let (plus, minus) = crate::readback::edge_sides(body, edge).ok()?.surfaces();
+        contact_described(
+            curve,
+            [
+                (plus, body.get_surface(plus).ok()?),
+                (minus, body.get_surface(minus).ok()?),
+            ],
+        )
+    };
+    read().is_some()
 }
 
 /// **A seam read by identity**: an edge whose two sides lie on ONE

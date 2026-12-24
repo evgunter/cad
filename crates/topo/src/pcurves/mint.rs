@@ -1346,6 +1346,21 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             };
             iso_schedule(PcurveMintRead::SharedRow.key(), stated)
         }
+        // **A band's row** (C7): on the band its image is the row of the
+        // foot it names, on the chart's own `u`, which leads the schedule.
+        // A spline support states nothing of the edge, and takes the
+        // boundary schedule an intersection seam does.
+        geom_brep::EdgeDescription::Intersection {
+            selector: geom_brep::CurveSelector::Structural(geom_brep::Structural::BandRow(row)),
+            ..
+        } => {
+            let stated = if row.band() == own {
+                vec![row.foot().image()]
+            } else {
+                Vec::new()
+            };
+            iso_schedule(PcurveMintRead::SharedRow.key(), stated)
+        }
         // **The boundary-iso arms: an INTERSECTION seam, and any other
         // carrier but a circle in every form but a tangency — a LINE rim,
         // a spline, an ellipse — as a chart image, a scaffold or an

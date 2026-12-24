@@ -749,6 +749,28 @@ impl<T: Real> Reading<T> {
     }
 }
 
+/// **Which way two faces that touch at `p` face each other**, read
+/// without their class: their outward normals aligned or opposed
+/// ([`smooth_pairing`]), for an edge whose touch is known and not measured
+/// ([`crate::DescribedContact`]).
+///
+/// # Errors
+///
+/// As [`Tangency::pairing`].
+pub(crate) fn faces_pairing<T: Decide>(
+    [f1, f2]: [FaceJet<'_, T>; 2],
+    senses: [crate::FaceSense; 2],
+    p: Point3<T>,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<MaterialPairing, WedgeEscalation> {
+    Tangency(Reading {
+        gradients: [f1.normal(p), f2.normal(p)],
+        arm: reach.folded(f1.arm(p)).folded(f2.arm(p)).below(),
+    })
+    .pairing(senses, band)
+}
+
 /// **A station on an edge**: a point of its carrier and the carrier's
 /// derivative there, which is the direction the edge's `he_plus` walks
 /// it. Minted only by a carrier at a parameter ([`Station::on`]), so a

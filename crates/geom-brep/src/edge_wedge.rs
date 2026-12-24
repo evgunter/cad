@@ -245,6 +245,9 @@ pub struct WedgeWalk<'a, T: Real> {
     /// and minus's the other way, as an edge's walk does; a rim's faces
     /// ride it on their own edges, whose ways the walk does not know.
     walked: bool,
+    /// The contact a blend's band states of the edge
+    /// ([`Self::described_by`]); `None` on an edge that is read.
+    described: Option<crate::DescribedContact<T>>,
     first: (u32, Station<T>),
     rest: Vec<(u32, Station<T>)>,
 }
@@ -279,6 +282,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             reader: None,
             arm_reader: None,
             walked: true,
+            described: None,
             first,
             rest,
         }
@@ -314,6 +318,37 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             arm_reader: lane.map(crate::NurbsLaneOf::arm_reader),
             ..self
         }
+    }
+
+    /// **The walk of an edge whose contact its band's description states**
+    /// ([`crate::DescribedContact`], read of this walk's two faces, plus's
+    /// first): the class is the description's, over the whole edge, and
+    /// what it demands stored is the band's row. The stations of a chamfer
+    /// still read its turn and refute a crossing they do not see; those of
+    /// a fillet read only which way the faces stand.
+    #[must_use]
+    pub fn described_by(self, described: Option<crate::DescribedContact<T>>) -> Self {
+        Self { described, ..self }
+    }
+
+    /// The walk's faces, plus's first.
+    pub(crate) fn sides(&self) -> [crate::SideFace<'a, T>; 2] {
+        [self.plus, self.minus]
+    }
+
+    /// The least of `read` over the walk's spans, each read from both its
+    /// ends, at the end's point with the carrier's length over the span,
+    /// the greater of the two standing for it.
+    pub(crate) fn least_over_spans(&self, read: impl Fn(geom_core::Point3<T>, T) -> T) -> T {
+        self.spans()
+            .iter()
+            .map(|span| {
+                let [a, b] = span.ends;
+                let length = geom::carrier_speed::length_hi(self.carrier, a.param(), b.param());
+                read(a.point(), length).max(read(b.point(), length))
+            })
+            .reduce(T::min)
+            .unwrap_or_else(|| unreachable!("a walk has a station, so a span"))
     }
 
     /// The box of `image` over the whole walk, the chain its spans' boxes
@@ -425,6 +460,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             reader: None,
             arm_reader: None,
             walked: false,
+            described: None,
             first: (0, phase(0)),
             rest: (1..n.get()).map(|i| (i, phase(i))).collect(),
         }
@@ -546,6 +582,18 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             WedgeClass::Mixed(stations) => return Err(WedgeRefusal::Mixed(stations)),
             WedgeClass::InBand(escalation) => return Err(WedgeRefusal::InBand(escalation)),
         };
+        // A settled class the band's description states is stored as the
+        // band's row, whatever the class.
+        if let Some(described) = &self.described {
+            return Ok(crate::MustCarryDescription::Intrinsic(
+                crate::EdgeDescriptionSpec::Intersection {
+                    pair,
+                    selector: crate::CurveSelector::Structural(crate::Structural::BandRow(
+                        described.row(),
+                    )),
+                },
+            ));
+        }
         let settled = bend.map_or(Settled::Corner, |bend| {
             Settled::tangency(bend, self.carrier, self.plus.surface, self.minus.surface)
         });
@@ -768,6 +816,11 @@ fn fold<T: Decide>(
         Ok(stations) => stations,
         Err(escalation) => return WedgeVerdict::InBand(escalation),
     };
+    if let Some(described) = &walk.described
+        && !described.crosses()
+    {
+        return described.touch(walk, &stations, reach, band);
+    }
     let verdict = station_fold(walk, &stations, reach, band, side, in_band);
     walk.spanned(verdict, &stations, reach, band)
 }
@@ -816,6 +869,16 @@ impl<T: Decide> WedgeWalk<'_, T> {
             WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } => true,
             verdict => return verdict,
         };
+        // A crossing the band's description states needs no proof over the
+        // spans: the stations of one sign give its turn, and stations that
+        // read a tangency refute it.
+        if self.described.is_some() {
+            return if tangency {
+                WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true })
+            } else {
+                verdict
+            };
+        }
         match self
             .contact_class(tangency, stations, reach, band)
             .map_err(ContactRefusal::wedge)

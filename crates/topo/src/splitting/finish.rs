@@ -2685,6 +2685,32 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             [face_edge.ends[1], face_edge.ends[0]]
         };
         let s_other = proven(&body.faces, other_face, EntityId::Face).surface;
+        // An edge whose contact its blend's band states is described
+        // already; a wedge end is still the knife edge nothing declared.
+        if crate::edge_wedge::is_described(body, edge) {
+            let Some((class, _)) = crate::edge_wedge::edge_wedge_read(body, edge, band) else {
+                unreachable!("{edge:?}'s contact was read off its curve and faces")
+            };
+            match class {
+                geom_brep::WedgeClass::InBand(escalation) => {
+                    return Err(SplitFinishError::WedgeEscalated { edge, escalation });
+                }
+                geom_brep::WedgeClass::Mixed(stations) => {
+                    return Err(SplitFinishError::SmoothJoinRefuted {
+                        edge,
+                        mixed: Some(stations),
+                    });
+                }
+                geom_brep::WedgeClass::End { .. } | geom_brep::WedgeClass::Lamina => {
+                    return Err(SplitFinishError::KnifeEdge(KnifeEdge {
+                        wall: other_face,
+                        at: KnifeEdgeSite::Edge(edge),
+                    }));
+                }
+                geom_brep::WedgeClass::Crease | geom_brep::WedgeClass::Seam { .. } => {}
+            }
+            continue;
+        }
         let p0 = body.resolve_vertex_point(start, crate::live::Proven);
         let p1 = body.resolve_vertex_point(end, crate::live::Proven);
         let (surf_self, surf_other) = (
