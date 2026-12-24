@@ -412,3 +412,53 @@ fn a_spline_edge_in_a_faces_plane_is_read_by_its_ends() {
     at.sort_by(f64::total_cmp);
     assert_eq!(at, [0.0, 2.0], "its two ends, on the top");
 }
+
+/// **An edge of a face glued to a plane lies in it by the record**: the
+/// sheet of the Bézier arc, its chord a line, against a brick whose top
+/// stands five zero bands under it, in band. Declared one carrier with the
+/// top, the sheet's two edges are read on it by their ends alone and neither
+/// is split; undeclared, the sweep measures them and refuses.
+#[test]
+fn the_edges_of_a_sheet_glued_to_a_plane_in_band_of_it_are_read_by_their_ends() {
+    use crate::boolean::{Glue, GluedPair, GluedPairs};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let (a, _) = bezier_arc_sheet(1.0, 0.5, tol);
+    let under = -5.0 * band.zero();
+    let b: Body<f64> = brick((-1.0, 3.0), (-1.0, 3.0), (-1.0, under), tol);
+    let top = b
+        .faces()
+        .map(|(k, _)| k)
+        .find(|&f| {
+            crate::face_normal::face_plane(&b, f)
+                .is_some_and(|p| p.normal.dot(Vec3::unit_z()) > 0.5)
+        })
+        .expect("the brick has a top");
+    let sheet = a.faces().next().expect("the sheet has a face").0;
+    let decls = Glue {
+        pairs: vec![GluedPair::read(
+            (&a, sheet),
+            (&b, top),
+            crate::contact::GlueClass::Rest,
+            band,
+        )],
+        ..Glue::none()
+    };
+    let declared = GluedPairs::of_one_carrier(&decls, [(sheet, top)].into_iter().collect());
+    let edges = a.edges().count();
+    let got = sweep_declared(&a, &b, &declared);
+    assert!(
+        got.as_ref().is_ok_and(|(x, _)| x.edges().count() == edges),
+        "no edge is split: {:?}",
+        got.as_ref().map(|(x, _)| x.edges().count())
+    );
+    let mut at: Vec<f64> = on_face(got, top).iter().map(|p| p.x).collect();
+    at.sort_by(f64::total_cmp);
+    assert_eq!(at, [0.0, 2.0], "the ends, on the top");
+    let undeclared = sweep_a(&a, &b);
+    assert!(
+        matches!(undeclared, Err(BooleanError::Escalated { .. })),
+        "{:?}",
+        undeclared.map(|(x, _)| x.edges().count())
+    );
+}

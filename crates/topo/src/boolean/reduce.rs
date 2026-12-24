@@ -1440,6 +1440,10 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     .map(|_| ()),
                 }
             };
+            // An edge bounding a face glued one carrier with this one lies in
+            // its plane by the glue's record (C4), whatever carries it: no
+            // crossing is searched for.
+            let rides = on_declared_shared_carrier(x, x_is, &edge, face, declared);
             if let geom::Curve3::Line(_) = carrier {
                 // **A line**: `cross`'s answer read through the face's trim,
                 // as a conic's is, and checked against its ends' offsets
@@ -1460,22 +1464,26 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 };
                 let ((s1, on1), (s2, on2)) = (side((u, pu))?, side((v, pv))?);
                 let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-                let answer = geom_brep::curve_face::cross(&span, &surface, band);
-                agree(&span, &answer)?;
                 // A line's offset is affine: both ends decided past the band
                 // on opposite sides put a crossing strictly inside the span.
                 let straddle = matches!(
                     (s1, s2),
                     (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive)
                 );
-                let verdict = span_verdict(
-                    (y, x_is.other(), face),
-                    &surface,
-                    &span,
-                    answer,
-                    band,
-                    (&door_escalates, &refused, &unstored, &beside),
-                )?;
+                let verdict = if rides {
+                    SpanVerdict::LiesOn
+                } else {
+                    let answer = geom_brep::curve_face::cross(&span, &surface, band);
+                    agree(&span, &answer)?;
+                    span_verdict(
+                        (y, x_is.other(), face),
+                        &surface,
+                        &span,
+                        answer,
+                        band,
+                        (&door_escalates, &refused, &unstored, &beside),
+                    )?
+                };
                 match verdict {
                     SpanVerdict::Pierce { t, p, at, on } if straddle => {
                         if let Some(tr) = trace.as_deref_mut() {
@@ -1544,10 +1552,10 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         let (za, zb) = (s1, s2);
                         if (za, zb) == (Sign::Zero, Sign::Zero) {
                             lying_in.push(LyingIn::Plane(face));
-                            // An edge bounding a face glued one carrier with
-                            // this one lies in it as part of the two faces'
-                            // overlap, which the glue records.
-                            if !on_declared_shared_carrier(x, x_is, &edge, face, declared) {
+                            // An edge that rides the face lies in it as part
+                            // of the two faces' overlap, which the glue
+                            // records.
+                            if !rides {
                                 contacts.in_face.push(InFace {
                                     x_is,
                                     fragment: edge_key,
@@ -1652,6 +1660,10 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 }
                 Ok::<(), BooleanError>(())
             };
+            if rides {
+                in_plane(y, contacts)?;
+                continue;
+            }
             let verdict = if carrier.conic().is_some() {
                 use geom_brep::curve_face::{Crossings, Pose};
                 let answer = geom_brep::curve_face::cross(&span, &surface, band);
@@ -1685,14 +1697,6 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // touch at an end the found crossings are the cover's to
                 // contradict and are not placed; a window the face may
                 // hold still refuses.
-                //
-                // An edge bounding a face glued one carrier with this one
-                // lies in the plane by the glue's record (C4): no crossing
-                // is searched for.
-                if on_declared_shared_carrier(x, x_is, &edge, face, declared) {
-                    in_plane(y, contacts)?;
-                    continue;
-                }
                 let answer = spline_cross(
                     (x, x_is, edge_key),
                     (face, &surface),
@@ -10288,6 +10292,60 @@ mod spline_face_rows {
             band(),
             Tol::witness(),
         )
+    }
+
+    /// **A vertex minted on an edge that rides a wall is on it by the
+    /// record** ([`MintedRule::Rides`]): a cut of a rim standing five zero
+    /// bands off the wall, in band, is placed inside the wall's trim and no
+    /// side is asked of it. The rule of an edge the arm measured refuses the
+    /// same vertex.
+    #[test]
+    fn a_vertex_minted_on_a_riding_edge_is_placed_with_no_side_asked() {
+        use super::{MintedRule, OnCurved};
+        let tol = Tol::witness();
+        let sheet = |r: f64, u, v| {
+            let mut body = Body::<f64>::new();
+            let face = cyl_wall_sheet(&mut body, CylFrame::canonical(r), u, v, tol);
+            (body, face)
+        };
+        let read = |rule| {
+            let (mut y, face) = sheet(1.0, (0.2, 1.4), (0.0, 1.0));
+            let (mut x, _) = sheet(1.0 + 5.0 * band().zero(), (0.4, 0.8), (0.5, 0.75));
+            let ek = rim(&x, 0.5);
+            let edge = x.get_edge(ek).unwrap().clone();
+            let w = x.split_edge(ek, 0.5, tol).unwrap().vertex;
+            let on = OnCurved {
+                rule,
+                side: crate::boolean::Coincide::VertexOnCurvedFace,
+            };
+            let mut acc = ContactAcc::default();
+            read_lying_in(
+                (
+                    &x,
+                    &crate::sector_shape::SlitTips::of(&x),
+                    Operand::A,
+                    ek,
+                    &edge,
+                ),
+                &mut y,
+                w,
+                &[LyingIn::Curved(face, on)],
+                &GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default()),
+                &mut acc,
+                band(),
+                tol,
+            )
+            .map(|()| acc.records.vf().count())
+        };
+        let rides = read(MintedRule::Rides);
+        assert!(matches!(rides, Ok(1)), "recorded in the face: {rides:?}");
+        let measured = read(MintedRule::Declared {
+            interior_clear: true,
+        });
+        assert!(
+            matches!(measured, Err(BooleanError::Escalated { .. })),
+            "{measured:?}"
+        );
     }
 
     /// **A rim along part of a spline face's rim lies along it**: its

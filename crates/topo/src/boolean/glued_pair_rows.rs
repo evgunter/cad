@@ -121,18 +121,47 @@ fn a_glued_sector_with_an_in_band_tilt_at_its_arm_lumps_as_glued() {
         .iter()
         .map(|&(x, y)| (c[0] + 1.05 * (x - c[0]), c[1] + 1.05 * (y - c[1])))
         .collect();
-    let lower = finished(
-        "the lower prism",
-        prism_z::<f64>(&scaled, -1.0, 0.0, tol()).body,
-        tol(),
-    );
     // Square to the bisector at the first corner, in the plane.
     let axis = [-0.5, h, 0.0];
+    unites_as_glued_though_tilted_in_band(&scaled, &tri, (c, axis));
+}
+
+/// **A glued sector's divider, its tilt at its arm in band.** The corner
+/// of the row above, reflex: a chevron whose notch, a three-quarter-turn
+/// corner between two unit sides, stands inside the lower prism's top. The
+/// corner is wider than a half turn, so it is divided, and the divider
+/// leaves along the steepest line of the tilt: `1.1·ε` off the top at the
+/// unit arm, in band, where each side reads Zero (`cos 45°` of it). Inside
+/// a sector of the glued face the divider lies in the top by the record;
+/// a pierce that measured it would refuse.
+#[test]
+fn a_glued_sectors_divider_in_band_at_its_arm_lies_in_the_partner() {
+    let s = core::f64::consts::FRAC_1_SQRT_2;
+    let chevron = [(0.0, 0.0), (-s, -s), (0.2, 0.0), (-s, s)];
+    let around = [(-0.75, -0.8), (0.3, -0.05), (0.3, 0.05), (-0.75, 0.8)];
+    // The centre of the least ball about the chevron, 0.73 in radius.
+    let c = [-0.529, 0.0, 0.0];
+    unites_as_glued_though_tilted_in_band(&around, &chevron, (c, [0.0, 1.0, 0.0]));
+}
+
+/// A unit-high prism on `upper` rests on one on `lower`, turned about the
+/// line `about` in its base by `1.1·ε`: the door glues the two, `Rest`,
+/// the tilt at a unit arm is in band, and the two unite in either order.
+fn unites_as_glued_though_tilted_in_band(
+    lower: &[(f64, f64)],
+    upper: &[(f64, f64)],
+    (c, axis): ([f64; 3], [f64; 3]),
+) {
+    let lower = finished(
+        "the lower prism",
+        prism_z::<f64>(lower, -1.0, 0.0, tol()).body,
+        tol(),
+    );
     let theta = 1.1 * band().zero();
     let mut body = crate::body::Body::<f64>::new();
     prism_ops(
         &mut body,
-        &tri,
+        upper,
         (0.0, 1.0),
         |x, y, z| turned([x, y, z], c, axis, theta),
         FaceGeometry::Certified,
