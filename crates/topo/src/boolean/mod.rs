@@ -7817,7 +7817,7 @@ pub fn sweep_records(
         b.vertices().count(),
         b.edges().count(),
     ];
-    Ok((acc.finish().0, sizes))
+    Ok((acc.finish()?.0, sizes))
 }
 
 /// **The boolean pipeline through its join**, undeclared and realized:
@@ -8059,7 +8059,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         planes.clear();
     }
     let charts = acc.take_charts();
-    let (mut contacts, mut pending) = acc.finish();
+    let (mut contacts, mut pending) = acc.finish()?;
     let mut glued = Vec::with_capacity(declared.verified.touches.len());
     for touch in &declared.verified.touches {
         let k = reduce::pend(

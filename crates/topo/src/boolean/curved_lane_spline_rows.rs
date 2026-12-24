@@ -838,7 +838,7 @@ fn dual_on_face(
         &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )?;
-    let contacts = acc.finish().0;
+    let contacts = acc.finish().unwrap().0;
     Ok(contacts
         .on(Operand::A)
         .filter(|c| c.record.face == face)
@@ -1025,7 +1025,7 @@ fn split_with_the_boundary<T: geom_core::Bounds + crate::props::AtRestPolicy>(
     let Ok(super::CurvedEvent::Pierce {
         t,
         p,
-        at: crate::contain::FaceContainment::OnEdge(on),
+        at: super::Stands::OnEdge(on, _),
         on_edge,
         ..
     }) = event

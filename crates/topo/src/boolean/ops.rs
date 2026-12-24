@@ -6935,6 +6935,7 @@ fn met_at_the_door(
                 cells,
                 relation: crate::Relation::Meet,
                 margin: Some(margin),
+                minted: None,
                 site,
             });
             pending.len() - 1

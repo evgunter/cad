@@ -48,7 +48,7 @@ fn swept(a: &Body<f64>, b: &Body<f64>) -> Result<Vec<Landing>, BooleanError> {
         &crate::separating::OperandAxes::new(),
         Tol::witness(),
     )?;
-    let (_, rows) = acc.finish();
+    let (_, rows) = acc.finish()?;
     let landed = rows
         .iter()
         .map(|row| {

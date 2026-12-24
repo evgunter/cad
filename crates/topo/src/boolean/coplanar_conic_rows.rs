@@ -113,7 +113,7 @@ pub(in crate::boolean) fn sweep(
         [None, None],
         Tol::witness(),
     )?;
-    Ok(acc.finish().0)
+    acc.finish().map(|(records, _)| records)
 }
 
 /// **The rim in the face's plane records its valence-2 vertex.** No
