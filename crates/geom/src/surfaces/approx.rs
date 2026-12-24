@@ -21,7 +21,7 @@
 //! concrete obstructions rule it out here:
 //!
 //! - **Layering.** `SurfaceKey` is `geom_brep`'s, one crate above the
-//!   [`Surface`](crate::Surface) enum this description is stored
+//!   [`Surface`] enum this description is stored
 //!   inside. A key-carrying description inverts the dependency.
 //! - **Self-containment.** An edge description is only ever read with
 //!   its body in hand (certification is a body-level pass). A surface
@@ -55,7 +55,7 @@
 //! ruled face between the two feet of each point of their edge
 //! (`crates/sweep/README.md`, "What a blend means"). The supports stand
 //! in it by value, for the two reasons the base does, and are
-//! [`Surface`](crate::Surface)s of any kind, since a blend is defined by
+//! [`Surface`]s of any kind, since a blend is defined by
 //! nothing about their kinds. Which kinds a certifier serves is the
 //! certifier's to say (`geom_brep::blend_fit`).
 
@@ -400,7 +400,7 @@ pub struct SurfaceSpec<T: Real> {
 }
 
 /// An approximating surface: description, fit and window. Geometry,
-/// as every other [`Surface`](crate::Surface) variant is; the
+/// as every other [`Surface`] variant is; the
 /// certificate binding fit to description sits on the slot that holds
 /// the surface (module docs).
 #[derive(Clone, Debug)]
