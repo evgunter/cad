@@ -848,7 +848,7 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
         // pyramids standing and hanging at three bearings. A pyramid
         // hanging at 10° refuses `CrossingInsertion` in every op, as on
         // main, so it is left out. The fin's fold is 8e-4° wide, and the
-        // dented crown below is dented 3e-7, both in band at ε = 1e-6,
+        // dented crown below parts its faces by 1.3e-8, both in band at ε = 1e-6,
         // where neither crown builds; each is read where it builds.
         let fin_builds = Band::linear(t()).unwrap().zero() < 1e-8;
         if !fin_builds && pose.label == poses()[0].label {
@@ -899,20 +899,26 @@ fn every_edge_a_vertex_read_again_reads_is_classed_against_the_germ() {
         // under or over the face beyond the dent (PR 4289's second
         // review): the dented face's reference lies within the band of
         // the flat faces' plane, and the arc to it crosses one of them
-        // far from it.
+        // far from it. The dent slopes 2.5e-4 and the flat faces 3e-5, so
+        // that over the run the 1 mm edge leaves them, 6e-5 and 4.3e-4,
+        // each still parts from its neighbour by 1.3e-8, a crease at ε
+        // `1e-9`. The reference stands half as high as the 1 mm edge's
+        // end off the dent, 7.5e-9.
         let dir = |a: f64, z: f64, l: f64| [l * a.cos(), l * a.sin(), l * z];
+        const DENT: f64 = 2.5e-4;
+        const FLAT: f64 = 3e-5;
         let dented = vec![
-            dir(-0.01, 1.5e-5 * 0.06f64.sin(), 0.4),
+            dir(-0.01, DENT * 0.06f64.sin(), 0.4),
             dir(0.05, 0.0, 1e-3),
             dir(0.5, 0.0, 0.4),
-            dir(2.0, 3e-7, 0.4),
-            dir(3.5, -3e-7, 0.4),
-            dir(5.0, 3e-7, 0.4),
+            dir(2.0, -FLAT, 0.4),
+            dir(3.5, FLAT, 0.4),
+            dir(5.0, -FLAT, 0.4),
         ];
         // The height over z = 0, per unit, of the face from bearing 0.5
         // to 2.0 along bearing `a`.
         let beyond = |a: f64| {
-            let (b, c) = (dir(0.5, 0.0, 1.0), dir(2.0, 3e-7, 1.0));
+            let (b, c) = (dir(0.5, 0.0, 1.0), dir(2.0, -FLAT, 1.0));
             let n = [
                 b[1] * c[2] - b[2] * c[1],
                 b[2] * c[0] - b[0] * c[2],
