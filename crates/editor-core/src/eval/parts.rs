@@ -152,8 +152,8 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
 /// fault its row holds. A dual descent binds each nested run to the
 /// tree its record's row holds ([`super::RecordBinding::of_part`]), as
 /// the top binds its own run to the record ([`super::evaluate_recorded`]).
-/// Read only off a row that is carried, so off a run that completed:
-/// a canceled run's row is not carried ([`PartStore::enter`]).
+/// Read only off a row, so off a run that completed: a canceled run has
+/// no row ([`PartStore::row`]).
 #[derive(Debug)]
 pub(crate) struct Refusals {
     /// The document its evaluation read, which a run bound to it pairs
@@ -829,23 +829,28 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
     /// `record` is the build of record's evaluation of the same part, a
     /// dual's run is bound to ([`Refusals`]); `None` at a scalar that is
     /// its own record.
+    ///
+    /// # Errors
+    ///
+    /// [`super::Canceled`] where `cancel` fired before the part was
+    /// built: it has no row then.
     pub(crate) fn row(
         &mut self,
         doc_ref: &DocRef,
         tol: Tol,
         cancel: &super::CancelToken,
         record: Option<Arc<Refusals>>,
-    ) -> Result<PartValue<T>, PartFault> {
+    ) -> Result<Result<PartValue<T>, PartFault>, super::Canceled> {
         let key = (*doc_ref, self.eps_bits);
         if let Some(hit) = self.rows.get(&key) {
-            return hit.clone();
+            return Ok(hit.clone());
         }
         let value = {
             let _shield = geom_core::k_stats::Bracket::open();
             self.resolve_and_evaluate(doc_ref, tol, cancel, record)
-        };
+        }?;
         self.rows.insert(key, value.clone());
-        value
+        Ok(value)
     }
 
     /// **What an instance of `doc_ref` at the top charges**, against
@@ -963,9 +968,9 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
     /// ([`Self::row`]). The top enters each instance its admission
     /// admitted, in the schedule's order, once the whole charge fits
     /// ([`super::evaluate`]), so building a part decides nothing about
-    /// the budget. A row evaluated while `cancel` fired is not carried,
-    /// nor is a faulted one; once `cancel` fires nothing more is
-    /// evaluated, and the evaluation, canceled, runs no node to ask.
+    /// the budget. A faulted row is not carried; once `cancel` fires
+    /// nothing more is evaluated, a part canceled part-way has no row,
+    /// and the evaluation, canceled, runs no node to ask.
     pub(crate) fn enter(
         &mut self,
         doc_ref: DocRef,
@@ -1015,9 +1020,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         if cancel.is_canceled() {
             return;
         }
-        if let Ok(value) = self.row(&doc_ref, tol, cancel, record)
-            && !cancel.is_canceled()
-        {
+        if let Ok(Ok(value)) = self.row(&doc_ref, tol, cancel, record) {
             self.carried.insert(key, value);
         }
     }
@@ -1063,10 +1066,15 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         tol: Tol,
         cancel: &super::CancelToken,
         record: Option<Arc<Refusals>>,
-    ) -> Result<PartValue<T>, PartFault> {
-        let resolver = self.resolver.ok_or(PartFault::NoResolver)?;
+    ) -> Result<Result<PartValue<T>, PartFault>, super::Canceled> {
+        let Some(resolver) = self.resolver else {
+            return Ok(Err(PartFault::NoResolver));
+        };
         let mut path = Vec::new();
-        let mut current = Entered::enter(resolver, &path, doc_ref, tol)?;
+        let mut current = match Entered::enter(resolver, &path, doc_ref, tol) {
+            Ok(entered) => entered,
+            Err(fault) => return Ok(Err(fault)),
+        };
         let mut current_record = record;
         path.push(*doc_ref);
         let mut waiting: Vec<(Entered<T>, Option<Arc<Refusals>>)> = Vec::new();
@@ -1125,13 +1133,13 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             });
             let record = Arc::new(record);
             self.built.push((current.doc_ref, Arc::clone(&record)));
-            let value = value.map(|mut value| {
+            let value = value?.map(|mut value| {
                 value.sym = record;
                 value
             });
             path.pop();
             let Some((parent, parent_record)) = waiting.pop() else {
-                return value;
+                return Ok(value);
             };
             let done = core::mem::replace(&mut current, parent);
             current_record = parent_record;
@@ -1158,7 +1166,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         cancel: &super::CancelToken,
         tol: Tol,
         record: Option<&Refusals>,
-    ) -> Result<PartValue<T>, PartFault> {
+    ) -> Result<Result<PartValue<T>, PartFault>, super::Canceled> {
         self.evaluations += 1;
         let charged = self
             .costs
@@ -1234,25 +1242,29 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             &doc_ref.pin,
             tol,
         );
+        let evaluation = match evaluation {
+            Ok(evaluation) => evaluation,
+            Err(stopped) => match stopped.halted() {
+                Some(super::Halted::Exhausted { at, held, budget }) => unreachable!(
+                    "a part's build ran out of the {budget} listing steps admission charged it, \
+                     at {at:?} with {held} held: admission charged this build its own families' \
+                     steps and its parts', and it lists only its own, so only a charge that \
+                     walked the descent apart from the build can run out"
+                ),
+                Some(super::Halted::Canceled) | None => return Err(super::Canceled),
+            },
+        };
         let refused = Arc::new(Refusals {
             doc: Arc::clone(doc),
             allowance: self.allowance,
             nodes: evaluation
                 .nodes
                 .iter()
-                .filter(|(_, r)| matches!(r, super::NodeResult::Failed(_)))
+                .filter(|(_, r)| matches!(***r, super::NodeResult::Failed(_)))
                 .map(|(&id, _)| id)
                 .collect(),
             parts: Arc::new(part_records),
         });
-        if let super::EvalOutcome::Exhausted { at, held, budget } = evaluation.outcome {
-            unreachable!(
-                "a part's build ran out of the {budget} listing steps admission charged it, at \
-                 {at:?} with {held} held: admission charged this build its own families' steps \
-                 and its parts', and it lists only its own, so only a charge that walked the \
-                 descent apart from the build can run out"
-            );
-        }
         // A2's uniformity: what a document MEANS is its product, one
         // rule everywhere. A failed node inside the part surfaces
         // through the product door's own typed refusal — and its
@@ -1265,7 +1277,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         // truth about what instantiating a document means.
         let product = match crate::product::product_recorded(doc, &evaluation, tol) {
             Ok(product) => product,
-            Err(e) => return Err(product_fault(e, evaluation, doc)),
+            Err(e) => return Ok(Err(product_fault(e, evaluation, doc))),
         };
         // The whole product crosses the seam, not a slice of it: what
         // a document MEANS is its product, and its mates' identity and
@@ -1321,7 +1333,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             carried_interference,
             carried_at_rest,
         } = crate::checks::at_rest::whole_reading(doc, &product, tol);
-        Ok(PartValue {
+        Ok(Ok(PartValue {
             sym: Arc::default(),
             interference: Arc::new(
                 seam.interference
@@ -1390,7 +1402,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 censused: true,
                 ..super::Carry::default()
             },
-        })
+        }))
     }
 }
 
@@ -1465,6 +1477,15 @@ pub(crate) type OwnSteps<'o> =
 /// A part's charge by its row's key: the listing steps of building it,
 /// its own families' and every build below it ([`PartStore::charge`]).
 type Costs = BTreeMap<(DocRef, u64), u64>;
+
+impl<T: topo::AtRestPolicy + Decide> Clone for Carried<T> {
+    fn clone(&self) -> Self {
+        Self {
+            rows: self.rows.clone(),
+            costs: self.costs.clone(),
+        }
+    }
+}
 
 impl<T: topo::AtRestPolicy + Decide> Carried<T> {
     /// No row carried: a nested evaluation, or one that entered none.
@@ -1709,8 +1730,12 @@ fn product_fault<T: topo::AtRestPolicy + Decide>(
         Box::new(move |held| PartFault::PartProductFailureUnrecorded { node, held })
     };
     let mut refusal_at = |failed: RecipeNodeId| match evaluation.nodes.remove(&failed) {
-        Some(super::NodeResult::Failed(failure)) => Ok(super::NodeRefusal::from(failure.kind)),
-        _ => Err(failed),
+        // Taken out of the evaluation, which nothing else holds.
+        Some(result) => match Arc::unwrap_or_clone(result) {
+            super::NodeResult::Failed(failure) => Ok(super::NodeRefusal::from(failure.kind)),
+            _ => Err(failed),
+        },
+        None => Err(failed),
     };
     let arm: Arm = match error {
         crate::product::ProductError::Read(NodeStanding::Failed { node }) => {
@@ -1926,7 +1951,7 @@ mod tests {
             assert!(
                 matches!(
                     store.row(&asked, Tol::witness(), &cancel, None),
-                    Err(PartFault::Unresolved { .. })
+                    Ok(Err(PartFault::Unresolved { .. }))
                 ),
                 "ask {ask}: this resolver refuses the reference"
             );
