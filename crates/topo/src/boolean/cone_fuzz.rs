@@ -687,6 +687,9 @@ fn probe_sector(far: [f64; 3]) -> BoolSector<f64> {
 /// instead of one row).
 struct Read {
     cone: Option<Material>,
+    /// The cone's reading by each parity reference after the first that
+    /// reads ([`Cone::by_later_references`]).
+    later: Vec<Material>,
     published: Result<Option<SideCode>, String>,
 }
 
@@ -726,11 +729,9 @@ fn read_edge(
         })
         .into_iter()
         .collect();
-    let cone = gathered.reads_tied(
-        crate::link::Dir::of_bound(probe.end, probe.end_reach).expect("an edge has an extent"),
-        &given,
-        band,
-    );
+    let at = crate::link::Dir::of_bound(probe.end, probe.end_reach).expect("an edge has an extent");
+    let cone = gathered.material_tied(at, &given, band);
+    let later = gathered.by_later_references(at, &given, band);
     let key = |n: u64| VertexKey::from(slotmap::KeyData::from_ffi((1 << 32) | n));
     let partners: Vec<Partner<f64>> = partners
         .iter()
@@ -770,6 +771,7 @@ fn read_edge(
     };
     Read {
         cone: cone.ok(),
+        later,
         published,
     }
 }
@@ -785,7 +787,16 @@ fn defect(got: SideCode, truth: SideCode, in_band: bool, on_band: bool) -> Optio
     }
 }
 
-/// `read`'s two readings against the exact class `truth`, each counted
+/// A cone's reading as the side of the material it is.
+fn class_of(got: Material) -> SideCode {
+    match got {
+        Material::In => SideCode::In,
+        Material::Out => SideCode::Out,
+        Material::On(_) | Material::Boundary => SideCode::On,
+    }
+}
+
+/// `read`'s readings against the exact class `truth`, each counted
 /// in its own [`Counts`], the wrong ones described: the cone's, `On(k)`
 /// wrong also where face `k` of `faces` (the cone's faces, in its
 /// sectors' order, each its pieces) holds the far point neither exactly
@@ -817,12 +828,7 @@ fn judge_read(
     match read.cone {
         None => counts[0].unread += 1,
         Some(got) => {
-            let class = match got {
-                Material::In => SideCode::In,
-                Material::Out => SideCode::Out,
-                Material::On(_) | Material::Boundary => SideCode::On,
-            };
-            if let Some(d) = defect(class, truth, in_band, on_band) {
+            if let Some(d) = defect(class_of(got), truth, in_band, on_band) {
                 say("the cone", &got, d);
             }
             if let Material::On(k) = got {
@@ -836,6 +842,14 @@ fn judge_read(
                     say("the cone", &got, "On a sector that does not hold it");
                 }
             }
+        }
+    }
+    // A leaf may answer by a reference after the one its witness answered
+    // by, so each reads the exact class.
+    counts[0].later += read.later.len();
+    for (i, got) in read.later.iter().enumerate() {
+        if let Some(d) = defect(class_of(*got), truth, in_band, on_band) {
+            say(&format!("the cone past {} references", i + 1), got, d);
         }
     }
     counts[1].read += 1;
@@ -1185,14 +1199,16 @@ struct Counts {
     read: usize,
     unread: usize,
     refused: usize,
+    /// Readings by a parity reference after the first that reads.
+    later: usize,
 }
 
 impl std::fmt::Display for Counts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "read {}, {} read nothing, {} refused",
-            self.read, self.unread, self.refused
+            "read {}, {} read nothing, {} refused, {} by a later reference",
+            self.read, self.unread, self.refused, self.later
         )
     }
 }
@@ -1281,6 +1297,10 @@ fn a_gathered_cone_never_contradicts_the_exact_oracle() {
             "[fuzz] link_cone_fuzz at ε {eps:e}: {} wrong; the cone {cone}; the published \
              rows {published}",
             wrong.len() - before - short_wrong,
+        );
+        assert!(
+            cone.later > 0,
+            "ε {eps:e}: no probe was read by two references"
         );
         let [cone, published] = &short_counts;
         println!(
@@ -2499,7 +2519,7 @@ fn check_touched(what: &str, band: Band, rng: &mut Rng, family: &mut Family) -> 
         )
         .expect("a cone of faces");
         let disc = cone.inside(0).expect("the touched disc");
-        match cone.reads_tied(
+        match cone.material_tied(
             crate::link::point_ray(o, Point3::from_array(far)),
             &[(disc, against)],
             band,
@@ -3070,7 +3090,7 @@ fn a_line_cone_never_contradicts_the_exact_oracle() {
                     .into_iter()
                     .collect();
                 counts.read += 1;
-                let got = match cone.reads_tied(
+                let got = match cone.material_tied(
                     crate::link::point_ray(o, Point3::from_array(far)),
                     &given,
                     band,
@@ -3291,11 +3311,11 @@ fn a_given_side_never_contradicts_the_exact_oracle() {
             let on_band = in_band || flip <= band.zero() + slack;
             let q = crate::link::point_ray(o, Point3::from_array(far));
             read += 1;
-            if cone.reads_tied(q, &[], band).is_err() {
+            if cone.material_tied(q, &[], band).is_err() {
                 unread_bare += 1;
             }
             let what = format!("{what}, sector {k}, δ {delta:.3e}, tie {tie_len:.3e}, at {far:?}");
-            let got = match cone.reads_tied(q, &[(k, given)], band) {
+            let got = match cone.material_tied(q, &[(k, given)], band) {
                 Ok(got) => got,
                 Err(why) => {
                     if why.contradicted() {
@@ -3537,7 +3557,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
             let leaving = [0, 1, 2].map(|i| qa[i] + side * off * n[i]);
             let truth = oracle.class(leaving, &mut rng);
             let what = format!("{what}, sector {k}, κ {kappa:.3e}, tie {tie_len:.3e}, at {qa:?}");
-            let got = match cone.reads_tied(
+            let got = match cone.material_tied(
                 crate::link::Dir::of_bound(dir, reach).expect("an edge has an extent"),
                 &sides,
                 band,
@@ -3637,7 +3657,7 @@ fn a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle() {
             let what = format!(
                 "ε {eps:e}, one plane {c} ({k} sectors), tie {tie_len:.3e}, at {far:?}, given {side:?}"
             );
-            match cone.reads_tied(
+            match cone.material_tied(
                 crate::link::point_ray(o, Point3::from_array(far)),
                 &given,
                 band,

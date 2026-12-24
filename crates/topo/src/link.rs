@@ -89,6 +89,7 @@
 //! [`rest::by_round`] refuse it).
 
 use geom_core::UnitVec3;
+use geom_core::k_stats::{self, Answer, Answered, Says};
 use geom_core::ladder::{
     Aborts, Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
 };
@@ -144,6 +145,13 @@ pub(crate) mod metric {
         /// zero.
         pub(crate) fn apart(p: Point3<T>, q: Point3<T>) -> Self {
             Self((p - q).norm())
+        }
+
+        /// **How far an arc passes through a plane's offsets between two
+        /// of its points**, `|a − b|` of the two's signed distances from
+        /// the plane.
+        pub(crate) fn between_offsets(a: T, b: T) -> Self {
+            Self((a - b).abs())
         }
 
         /// The distance itself, for rows that pin a constructor's value.
@@ -736,6 +744,25 @@ pub(crate) mod metric {
         )
     }
 
+    /// **A crossing somewhere between an arc's two ends, and no nearer
+    /// known**: its offset from the one end lies between none and the whole
+    /// `span` between them, a straddle of the two (`k_stats::straddle`)
+    /// where the span is decided positive, and the span's own reading where
+    /// it is not. It is left on the record, and nothing is read off it.
+    pub(crate) fn between_ends<N: geom_core::decision::Names, T: Decide>(
+        (name, straddle): (N, N),
+        span: Distance<T>,
+        band: Band,
+    ) {
+        let none = decided_as(name, T::zero(), band);
+        let whole = decided_as(name, span.0, band);
+        if let (Ok(none), Ok(whole)) = (none, whole)
+            && none.sign < whole.sign
+        {
+            let _ = geom_core::k_stats::straddle(straddle, none, whole, band);
+        }
+    }
+
     /// The nonzero gate's rejection of a distance the band decides zero
     /// where only a side would do, as the K row `name`, with its margin
     /// ([`crate::validate::decide_nonzero`]): minted, and logged, only
@@ -871,6 +898,33 @@ geom_core::decisions! {
         NappeStraddle,
         /// Two coplanar sectors face one way.
         Normal,
+        /// Where a direction lies against a cone's material.
+        ///
+        /// A question of the reader door ([`Cone::reads_tied`]):
+        /// negative inside, positive outside, zero on its boundary. No
+        /// margin is its own: the sectors' planes and rays and the parity
+        /// arc are the attempt's.
+        Material,
+        /// On the material's boundary, along an edge of it.
+        ///
+        /// Beside [`LinkRead::Material`]'s zero: positive along a bound of
+        /// a sector or on two sectors at once, zero on one sheet alone.
+        Along,
+        /// On the material's boundary, this sheet is the one.
+        ///
+        /// After [`LinkRead::Along`]'s zero, one verdict for each sector
+        /// up to the one that holds the direction: zero for each before
+        /// it, positive for it.
+        Sheet,
+        /// How far along a parity arc its crossing of a plane stands.
+        ///
+        /// The offset off the plane that the arc has passed through at the
+        /// crossing, in metres, from none at its one end to the whole
+        /// between the two: asked only where an enclosure places it
+        /// nowhere between them.
+        Meet,
+        /// That offset's two readings disagree.
+        MeetStraddle,
     }
 }
 
@@ -1349,6 +1403,35 @@ pub enum Material {
     Boundary,
 }
 
+impl Material {
+    /// The side of the material it is: negative inside, positive outside,
+    /// zero on the boundary.
+    const fn side(self) -> Sign {
+        match self {
+            Self::In => Sign::Negative,
+            Self::Out => Sign::Positive,
+            Self::On(_) | Self::Boundary => Sign::Zero,
+        }
+    }
+}
+
+/// The side, and beside its zero whether the direction runs along an edge.
+/// Which sheet an [`Material::On`] names is as many verdicts as the cone has
+/// sectors before it, so its asker records it ([`Cone::reads_tied`]).
+impl Answer for Material {
+    fn says(self) -> Says {
+        let along = match self {
+            Self::In | Self::Out => None,
+            Self::On(_) => Some(Sign::Zero),
+            Self::Boundary => Some(Sign::Positive),
+        };
+        Says {
+            sign: self.side(),
+            beside: [along.map(|sign| (LinkRead::Along.erased(), sign)), None],
+        }
+    }
+}
+
 /// **Why one reading of a cone read nothing.**
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Unsettled<T> {
@@ -1371,6 +1454,13 @@ pub(crate) enum Unsettled<T> {
     /// miss the sector ([`Cone::crossing`]). In band (row 1(b)): each
     /// arm is a band decision ([`Unsettled::refusal`]).
     Unplaced,
+    /// The arc meets the sector's plane between its ends, and an enclosure
+    /// of where places it nowhere on it: its ends' offsets, each of one
+    /// decided sign, enclose zero too, so their quotient has no bound
+    /// ([`Cone::crossing`]). The distance between the two offsets. In band
+    /// for a caller's words, as [`Unsettled::Unplaced`]: a narrower box
+    /// places it, and a point scalar always does.
+    Unmet(Distance<T>),
     /// `q`'s side of the sector's plane was given, and the cone's own
     /// reading decided another ([`Cone::reads_given`]). An abort: two
     /// readings of one fact disagree (row 4).
@@ -1397,7 +1487,7 @@ impl<T> Unsettled<T> {
     pub(crate) const fn refusal(&self) -> Result<Refusal, Aborts> {
         match self {
             Self::InBand(diag) => Ok(Refusal::Margin(*diag)),
-            Self::Zero(..) | Self::Slack | Self::Unplaced => Ok(Refusal::InBand),
+            Self::Zero(..) | Self::Slack | Self::Unplaced | Self::Unmet(_) => Ok(Refusal::InBand),
             Self::Contradicted => Err(Aborts),
         }
     }
@@ -1480,7 +1570,10 @@ impl<T: Decide> Unread<T> {
         match self.why()? {
             Unsettled::InBand(why) => why.predicate,
             Unsettled::Zero(name, _) => Some(name.erased()),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
+            Unsettled::Slack
+            | Unsettled::Unplaced
+            | Unsettled::Unmet(_)
+            | Unsettled::Contradicted => None,
         }
     }
 
@@ -1493,7 +1586,10 @@ impl<T: Decide> Unread<T> {
         match *self.why()? {
             Unsettled::InBand(why) => Some(why),
             Unsettled::Zero(name, d) => metric::zero_refused(name, d, band),
-            Unsettled::Slack | Unsettled::Unplaced | Unsettled::Contradicted => None,
+            Unsettled::Slack
+            | Unsettled::Unplaced
+            | Unsettled::Unmet(_)
+            | Unsettled::Contradicted => None,
         }
     }
 }
@@ -2427,32 +2523,128 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// reading of it in band (two bounds of one orbit a hair apart) would
     /// refuse a cone the parity reads. A debug build checks it: a cone
     /// [`Cone::closes`] decides open panics there.
+    ///
+    /// **One question of the reader door** (`LinkRead::Material`), its
+    /// answer recorded whole ([`Material`]), the sector it names included.
+    /// None of its readings is on the record: not a sector's plane or rays,
+    /// nor which reference the parity was taken by.
+    ///
+    /// **Which reference answers changes no answer.** The bounds of a
+    /// gathered cone's sectors pair up, so the sectors part the directions
+    /// into two kinds that alternate across each of them, and along an arc
+    /// between two directions the crossings tell whether their kinds are
+    /// one. A reference stands on its own sector's plane, just behind it on
+    /// the material's side, and every sector has the material behind it
+    /// where the corners gathered hold no material in common: those of one
+    /// embedded solid do not. So a direction reads one class by every
+    /// reference that reads, and a leaf that passes over the reference its
+    /// witness answered by rests on what the witness does.
+    /// `boolean::cone_fuzz` holds each reference against an exact reading.
+    ///
+    /// **Where none reads.** A refusal on a margin is the question's
+    /// escalation. One on readings decided over the box is every member's,
+    /// and leaves nothing. One that an enclosure alone gives
+    /// ([`Unsettled::Unmet`]) is no member's: it escalates on where along
+    /// the arc the crossing stands, which a narrower box places.
+    ///
+    /// The sides of the sectors `departed` are given by their bounds'
+    /// departures ([`Cone::reads_given`]), and the sectors `unreferenced`
+    /// are no parity arc's reference sector.
     pub(crate) fn reads_tied(
-        &self,
-        q: Dir<T>,
-        given: &[(usize, Sign)],
-        band: Band,
-    ) -> Result<Material, Unread<T>> {
-        self.reads_tied_departed(q, given, (&[], &[]), band)
-    }
-
-    /// [`Cone::reads_tied`], the sides of the sectors `departed` given
-    /// by their bounds' departures ([`Cone::reads_given`]), and the
-    /// sectors `unreferenced` no parity arc's reference sector.
-    pub(crate) fn reads_tied_departed(
         &self,
         q: Dir<T>,
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
         band: Band,
     ) -> Result<Material, Unread<T>> {
+        let material = self.asked_tied(q, given, (departed, unreferenced), band, |m| m)?;
+        if let Material::On(k) = material {
+            for j in 0..=k {
+                let here = if j == k { Sign::Positive } else { Sign::Zero };
+                k_stats::answered(LinkRead::Sheet, here);
+            }
+        }
+        Ok(material)
+    }
+
+    /// [`Cone::reads_tied`] with no departure and every sector a reference.
+    #[cfg(test)]
+    pub(crate) fn material_tied(
+        &self,
+        q: Dir<T>,
+        given: &[(usize, Sign)],
+        band: Band,
+    ) -> Result<Material, Unread<T>> {
+        self.reads_tied(q, given, (&[], &[]), band)
+    }
+
+    /// **What each reference reads of `q`**, from the second one that
+    /// reads: nothing where the class is read off no reference.
+    #[cfg(test)]
+    pub(crate) fn by_later_references(
+        &self,
+        q: Dir<T>,
+        given: &[(usize, Sign)],
+        band: Band,
+    ) -> Vec<Material> {
+        let past = |skip| {
+            let rd = ConeReading::ByApexes(band);
+            self.reads_given_past(skip, q, given, (&[], &[]), rd).ok()
+        };
+        if past(usize::MAX).is_some() {
+            return Vec::new();
+        }
+        (1..).map_while(past).collect()
+    }
+
+    /// [`Cone::reads_tied`] for a caller that asks no more than `q`'s side
+    /// of the material: negative inside it, positive outside, zero on its
+    /// boundary, and the record holds that alone.
+    pub(crate) fn side_tied(
+        &self,
+        q: Dir<T>,
+        given: &[(usize, Sign)],
+        band: Band,
+    ) -> Result<Sign, Unread<T>> {
+        self.asked_tied(q, given, (&[], &[]), band, Material::side)
+    }
+
+    /// The question of [`Cone::reads_tied`], its answer as `tell` tells it.
+    fn asked_tied<A: Answer>(
+        &self,
+        q: Dir<T>,
+        given: &[(usize, Sign)],
+        (departed, unreferenced): (&[usize], &[usize]),
+        band: Band,
+        tell: impl Fn(Material) -> A,
+    ) -> Result<A, Unread<T>> {
         let rd = ConeReading::ByApexes(band);
-        debug_assert_ne!(
-            self.closes(rd),
-            Some(false),
-            "a gathered cone closes by construction"
+        let read = k_stats::ask(
+            LinkRead::Material,
+            || {
+                debug_assert_ne!(
+                    k_stats::step(
+                        "a debug build's check that the cone closes, which no answer rests on",
+                        || self.closes(rd),
+                        |_| true
+                    ),
+                    Some(false),
+                    "a gathered cone closes by construction"
+                );
+                let read = self.reads_given_departed(q, given, (departed, unreferenced), rd);
+                if let Err(Unread::Arc {
+                    why: Unsettled::Unmet(span),
+                    ..
+                }) = &read
+                {
+                    metric::between_ends((LinkRead::Meet, LinkRead::MeetStraddle), *span, band);
+                }
+                read.map(|material| Answered::<A, ()>::bare(tell(material)))
+            },
+            |why| crate::ray_walk::ending_of(why.refusal()),
         );
-        self.reads_given_departed(q, given, (departed, unreferenced), rd)
+        read.map(|answered| answered.answer)
+            .map_err(|refused| refused.refusal)
     }
 }
 
@@ -2701,6 +2893,20 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         (departed, unreferenced): (&[usize], &[usize]),
         rd: R::On,
     ) -> Result<Material, Unread<T>> {
+        self.reads_given_past(0, q, given, (departed, unreferenced), rd)
+    }
+
+    /// [`Cone::reads_given_departed`], its first `skip` references passed
+    /// over unread: the rows that hold every reference to one class read
+    /// each alone so.
+    pub(crate) fn reads_given_past(
+        &self,
+        skip: usize,
+        q: R,
+        given: &[(usize, Sign)],
+        (departed, unreferenced): (&[usize], &[usize]),
+        rd: R::On,
+    ) -> Result<Material, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
         // does not depend on the sectors' order; each with whether the
@@ -2820,18 +3026,27 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                         .flatten()
                         .map(move |w| (arc, t, base, w))
                 })
-            });
+            })
+            .skip(skip);
         // Whether a tighter band may give a reference where none read: a
         // plane `q` reads in band of, a side the cone's own reading did not
         // decide, or a reference refused out at its reach.
         let mut in_band =
             (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
+        // A crossing an enclosure placed nowhere: what the refusal names
+        // where no reference reads and no margin refused.
+        let mut unmet = None;
         let climbed = climb(Answering::First, references, |(arc, t, base, w)| {
-            let mut refused = |why: Unread<T>| match arc {
-                ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
-                ArcReach::Out => {
-                    in_band = true;
-                    Rung::Passes
+            let mut refused = |why: Unread<T>| {
+                if matches!(why.why(), Some(Unsettled::Unmet(_))) {
+                    unmet = unmet.or(Some(why));
+                }
+                match arc {
+                    ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
+                    ArcReach::Out => {
+                        in_band = true;
+                        Rung::Passes
+                    }
                 }
             };
             if let Err(why) = q.clears(p, w, arc, rd) {
@@ -2854,12 +3069,16 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             }
             Rung::Answers(Ok(if held { Material::In } else { Material::Out }))
         });
-        match climbed {
-            Climb::Answered { answer, .. } => answer,
-            Climb::Undecided(why) => Err(why),
-            Climb::Passed if in_band => Err(Unread::ReferenceInBand),
-            Climb::Passed => Err(Unread::NoReference),
-        }
+        let refusal = match climbed {
+            Climb::Answered { answer, .. } => return answer,
+            Climb::Undecided(why) => why,
+            Climb::Passed if in_band => Unread::ReferenceInBand,
+            Climb::Passed => Unread::NoReference,
+        };
+        Err(match unmet {
+            Some(unmet) if !matches!(refusal.why(), Some(Unsettled::InBand(_))) => unmet,
+            _ => refusal,
+        })
     }
 
     /// **The arc from `w` to `q` against sector `s`**, as the winding it
@@ -2898,25 +3117,26 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
             let rd = end.against_plane(p, s, rd);
             rd.band.zero_width().at::<T>() + rd.slack()
         };
-        let at = |t: T| q.between(w, t).ok_or(Unsettled::Unplaced);
+        let unmet = |from: T, to: T| Unsettled::Unmet(Distance::between_offsets(from, to));
+        let at = |t: T, from: T, to: T| q.between(w, t).ok_or_else(|| unmet(from, to));
         let missed = |hit: bool| if hit { Ok(0) } else { Err(Unsettled::Unplaced) };
         match (sq, at_w) {
             (None, Sign::Zero) => Err(Unsettled::Unplaced),
             (None, sw) => {
                 let ow = if sw == Sign::Positive { ow } else { -ow };
                 let zero = reach.unwrap_or_else(|| zero(q));
-                missed(s.misses(p, (q, at(zero / (zero + ow))?), rd))
+                missed(s.misses(p, (q, at(zero / (zero + ow), -zero, ow)?), rd))
             }
             (Some(sq), Sign::Zero) => {
                 let zero = zero(w);
                 let z = if sq == Sign::Positive { zero } else { -zero };
-                missed(s.misses(p, (at(oq / (oq + z))?, w), rd))
+                missed(s.misses(p, (at(oq / (oq + z), oq, -z)?, w), rd))
             }
             (Some(at_q), at_w) if at_q == at_w => Ok(0),
             (Some(at_q), _) => {
                 let x = q
                     .meet(w, (oq, at_q), (ow, at_w))
-                    .ok_or(Unsettled::Unplaced)?;
+                    .ok_or_else(|| unmet(oq, ow))?;
                 match s.place(p, x, rd)? {
                     Place::Inside if at_q == Sign::Negative => Ok(1),
                     Place::Inside => Ok(-1),
@@ -6586,7 +6806,7 @@ mod tests {
         )
         .expect("a cone");
         assert_eq!(
-            cone.reads_tied(point_ray(p, Point3::new(1.0, 0.5, 0.5)), &[], band())
+            cone.material_tied(point_ray(p, Point3::new(1.0, 0.5, 0.5)), &[], band())
                 .ok(),
             Some(Material::Out),
             "the edge along the wall's line behind the vertex"
@@ -6623,20 +6843,20 @@ mod tests {
         .expect("a cone");
         let t = 1.2 * k_eps;
         assert_eq!(
-            cone.reads_tied(point_ray(O, p(0.0, 0.0, t)), &[], band)
+            cone.material_tied(point_ray(O, p(0.0, 0.0, t)), &[], band)
                 .ok(),
             Some(Material::Out),
             "in front of the face at 1.2·Kε"
         );
         assert_eq!(
-            cone.reads_tied(point_ray(O, p(0.0, 0.0, -t)), &[], band)
+            cone.material_tied(point_ray(O, p(0.0, 0.0, -t)), &[], band)
                 .ok(),
             Some(Material::In),
             "behind the face at 1.2·Kε"
         );
         assert!(
             matches!(
-                cone.reads_tied(point_ray(O, p(0.0, 0.0, 0.5 * k_eps)), &[], band),
+                cone.material_tied(point_ray(O, p(0.0, 0.0, 0.5 * k_eps)), &[], band),
                 Err(Unread::Side { .. })
             ),
             "in band of the face at 0.5·Kε"
@@ -6720,7 +6940,7 @@ mod tests {
         .expect("a cone");
         for t in [3.0, 10.0, 100.0] {
             assert_eq!(
-                cone.reads_tied(point_ray(O, p(0.0, 0.0, -t * k_eps)), &[], band)
+                cone.material_tied(point_ray(O, p(0.0, 0.0, -t * k_eps)), &[], band)
                     .ok(),
                 Some(Material::In),
                 "behind both halves at {t}·Kε"
@@ -7228,7 +7448,7 @@ mod tests {
         )
         .expect("a cone");
         let unread = cone
-            .reads_tied(point_ray(p, Point3::new(0.5, 0.5, -1.6 * zero)), &[], band)
+            .material_tied(point_ray(p, Point3::new(0.5, 0.5, -1.6 * zero)), &[], band)
             .expect_err("in band of the corner's own floor");
         assert!(
             matches!(
@@ -7245,7 +7465,7 @@ mod tests {
             "a slack escalates nothing"
         );
         assert_eq!(
-            cone.reads_tied(point_ray(p, Point3::new(0.5, 0.5, -2.6 * zero)), &[], band)
+            cone.material_tied(point_ray(p, Point3::new(0.5, 0.5, -2.6 * zero)), &[], band)
                 .ok(),
             Some(Material::Out),
             "clear of it"
@@ -7614,6 +7834,7 @@ mod tests {
         let of = body("\n        pub(crate) fn of(");
         let clearance = body("\n        pub(crate) fn clearance(");
         let apart = body("\n        pub(crate) fn apart(");
+        let between_offsets = body("\n        pub(crate) fn between_offsets(");
         let departure = body("\n        pub(crate) fn departure(");
         let apart_at = body("\n        pub(crate) fn apart_at(");
         let of_dir = body("\n        pub(crate) fn of_dir(");
@@ -7628,6 +7849,7 @@ mod tests {
             &of,
             &clearance,
             &apart,
+            &between_offsets,
             &departure,
             &apart_at,
             &of_dir,
@@ -8097,6 +8319,8 @@ mod turn_unread_rows {
 mod apart_rows;
 #[cfg(test)]
 mod dir_rows;
+#[cfg(test)]
+mod on_record_rows;
 
 #[cfg(test)]
 mod probe_rows;

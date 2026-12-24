@@ -1,0 +1,101 @@
+
+running 1 test
+DOC 1 0 certified 1 parted 0 other 0
+PART 1 1 op0 bodies 0/5 | topo::LinkRead::Wedge:Positive:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+PART 1 1 op0 bodies 0/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 1 1 certified 0 parted 2 other 4
+test review_10503_members::link_where_each_leaf_parts has been running for over 60 seconds
+DOC 1 2 certified 1 parted 0 other 0
+DOC 1 3 certified 1 parted 0 other 0
+DOC 1 4 certified 4 parted 0 other 2
+DOC 1 5 certified 1 parted 0 other 0
+DOC 1 6 certified 1 parted 0 other 0
+DOC 1 7 certified 1 parted 0 other 0
+DOC 1 8 certified 1 parted 0 other 0
+DOC 1 9 certified 0 parted 0 other 6
+DOC 1 10 certified 1 parted 0 other 0
+DOC 1 11 certified 1 parted 0 other 0
+DOC 1 12 certified 1 parted 0 other 0
+DOC 1 13 certified 0 parted 0 other 6
+DOC 1 14 certified 1 parted 0 other 0
+DOC 1 15 certified 0 parted 0 other 6
+DOC 1 16 certified 1 parted 0 other 0
+DOC 1 17 certified 1 parted 0 other 0
+DOC 1 18 certified 4 parted 0 other 2
+DOC 1 19 certified 0 parted 0 other 6
+DOC 1 20 certified 1 parted 0 other 0
+DOC 1 21 certified 1 parted 0 other 0
+DOC 1 22 certified 1 parted 0 other 0
+DOC 1 23 certified 4 parted 0 other 2
+DOC 1 24 certified 0 parted 0 other 6
+DOC 1 25 certified 0 parted 0 other 6
+DOC 1 26 certified 0 parted 0 other 6
+DOC 1 27 certified 2 parted 0 other 0
+DOC 1 28 certified 1 parted 0 other 0
+DOC 1 29 REFUSED
+DOC 1 30 certified 0 parted 0 other 6
+DOC 1 31 certified 1 parted 0 other 0
+DOC 1 32 certified 3 parted 0 other 3
+DOC 1 33 certified 0 parted 0 other 6
+DOC 1 34 certified 1 parted 0 other 0
+DOC 1 35 certified 0 parted 0 other 6
+DOC 1 36 certified 1 parted 0 other 0
+DOC 1 37 certified 0 parted 0 other 6
+DOC 1 38 certified 0 parted 0 other 6
+DOC 1 39 certified 1 parted 0 other 0
+DOC 1 40 certified 4 parted 0 other 2
+DOC 1 41 certified 1 parted 0 other 0
+DOC 1 42 certified 1 parted 0 other 0
+DOC 1 43 certified 0 parted 0 other 6
+DOC 1 44 certified 0 parted 0 other 6
+DOC 1 45 certified 1 parted 0 other 0
+DOC 1 46 certified 2 parted 0 other 4
+DOC 1 47 certified 4 parted 0 other 0
+DOC 1 48 certified 0 parted 0 other 6
+DOC 1 49 certified 5 parted 0 other 1
+DOC 1 50 certified 5 parted 0 other 1
+DOC 1 51 certified 0 parted 0 other 6
+DOC 1 52 certified 1 parted 0 other 5
+DOC 1 53 certified 3 parted 0 other 3
+PART 1 54 op0 bodies 0/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+PART 1 54 op0 bodies 0/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+PART 1 54 op0 bodies 0/5 | topo::LinkRead::Wedge:Positive:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+PART 1 54 op0 bodies 0/5 | topo::LinkRead::Wedge:Positive:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 1 54 certified 0 parted 4 other 2
+DOC 1 55 certified 4 parted 0 other 2
+DOC 1 56 certified 1 parted 0 other 0
+DOC 1 57 certified 1 parted 0 other 0
+DOC 1 58 certified 1 parted 0 other 0
+DOC 1 59 certified 1 parted 0 other 0
+DOC 1 60 certified 0 parted 0 other 6
+DOC 1 61 certified 1 parted 0 other 0
+DOC 1 62 certified 1 parted 0 other 0
+DOC 1 63 certified 1 parted 0 other 0
+DOC 1 64 certified 1 parted 0 other 0
+DOC 1 65 certified 1 parted 0 other 0
+DOC 1 66 certified 0 parted 0 other 6
+DOC 1 67 certified 1 parted 0 other 5
+DOC 1 68 certified 1 parted 0 other 0
+DOC 1 69 certified 4 parted 0 other 2
+DOC 1 70 certified 1 parted 0 other 0
+DOC 1 71 certified 0 parted 0 other 6
+DOC 1 72 certified 5 parted 0 other 1
+DOC 1 73 certified 1 parted 0 other 0
+DOC 1 74 certified 0 parted 0 other 6
+PART 1 75 op1 bodies 0/10 | geom_brep::SessionBoxRead::Reach:Positive:Choice | topo::EdgeJoinRead::FarShortOfATurn:Negative:Choice | after geom_brep::EnvelopeRead::Envelope:Zero:Choice ; geom_brep::WedgeRead::Arm:Positive:Choice ; geom_brep::WedgeRead::Wedge:Positive:Choice
+DOC 1 75 certified 0 parted 1 other 0
+DOC 1 76 certified 2 parted 0 other 0
+DOC 1 77 certified 4 parted 0 other 2
+DOC 1 78 certified 1 parted 0 other 0
+DOC 1 79 certified 1 parted 0 other 0
+DOC 1 80 REFUSED
+DOC 1 81 certified 0 parted 0 other 6
+DOC 1 82 certified 1 parted 0 other 0
+DOC 1 83 certified 0 parted 0 other 6
+DOC 1 84 certified 1 parted 0 other 0
+DOC 1 85 certified 0 parted 0 other 6
+PART 1 86 op2 bodies 0/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+PART 1 86 op2 bodies 0/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 1 86 certified 3 parted 2 other 1
+DOC 1 87 certified 0 parted 0 other 6
+DOC 1 88 certified 1 parted 0 other 0

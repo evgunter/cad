@@ -1,0 +1,181 @@
+//! **What a reading of a gathered cone leaves on the record**
+//! ([`Cone::reads_tied`]): its answer, whichever parity reference gave it
+//! and however many were passed over, and an escalation where only an
+//! enclosure kept every reference from reading.
+
+#![allow(clippy::expect_used, clippy::panic)]
+
+use super::{Cone, ConeReading, Dir, Fan, LinkRead, Material};
+use geom_core::k_stats::{Bracket, Recorded};
+use geom_core::{
+    Band, Decide, Interval, ParamSymbol, Point3, Predicate, Sign, Sym, SymBudget, Tol, Vec3,
+};
+
+type Said = Vec<(Predicate, Sign)>;
+
+/// A corner of three faces about `p`, bounded in turn by the rays from it to
+/// `far`, its material on the side of `far`'s mean; and the direction from it
+/// to `at`.
+fn corner<T: Decide>(
+    p: Point3<T>,
+    far: [Point3<T>; 3],
+    at: Point3<T>,
+) -> (Cone<T, Dir<T>>, Dir<T>) {
+    let ray = |q: Point3<T>| super::point_ray(p, q);
+    let face = |a: Point3<T>, b: Point3<T>| Fan {
+        outward: (b - p).cross(a - p).normalize(),
+        apex: p,
+        rays: vec![ray(b), ray(a)],
+    };
+    let [a, b, c] = far;
+    let fans = vec![face(b, c), face(c, a), face(a, b)];
+    let cone = Cone::gathered(p, fans, Vec::new()).expect("a cone of three faces");
+    (cone, ray(at))
+}
+
+/// `[x, y, z]` at the scalar a row reads at.
+fn point<T: Decide>([x, y, z]: [f64; 3]) -> Point3<T> {
+    let c = geom_core::test_support::fixture::<T>;
+    Point3::new(c(x), c(y), c(z))
+}
+
+/// `read` at the parameter over `±half`.
+fn over<R>(symbol: &str, half: f64, read: impl FnOnce(Sym<Interval>) -> R) -> R {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let symbol = ParamSymbol::new(test_utils::symbol_id(symbol));
+    let (read, _) = geom_core::sym::with_session(budget, || {
+        let boxed = Interval::from_bounds(-half, half);
+        read(Sym::param_over(symbol, boxed, -half, half))
+    });
+    read
+}
+
+fn band() -> Band {
+    Band::linear(Tol::witness()).expect("the witness band")
+}
+
+fn logged<R>(read: impl FnOnce() -> R) -> (R, Recorded) {
+    let bracket = Bracket::open();
+    let read = read();
+    (read, bracket.finish())
+}
+
+fn said(log: &Recorded) -> Said {
+    log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
+}
+
+/// **A leaf answers by another reference than its member, and records what
+/// it does.** A corner whose vertex moves along `x`: over the box the
+/// crossing of an arc is placed nowhere on it, where the member's is placed,
+/// so the leaf reads more arcs than the member. Each leaves the one answer.
+/// Red where an arc's clearance, a side or a wedge stays on the record.
+#[test]
+fn a_direction_is_recorded_once_whichever_reference_answers() {
+    fn read<T: Decide>(
+        t: T,
+        (far, at): ([[f64; 3]; 3], [f64; 3]),
+    ) -> (Option<Material>, usize, Said) {
+        let p = Point3::new(t, T::zero(), T::zero());
+        let (cone, at) = corner(p, far.map(point), point(at));
+        let rd = ConeReading::ByApexes(band());
+        let (_, steps) = logged(|| cone.reads_given(at, &[], rd));
+        let arc = |p| p == LinkRead::Arc.erased() || p == LinkRead::ArcReach.erased();
+        let arcs = steps.verdicts.iter().filter(|v| arc(v.predicate)).count();
+        let (got, log) = logged(|| cone.material_tied(at, &[], band()));
+        assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+        (got.ok(), arcs, said(&log))
+    }
+    let outside = (
+        [[2.0, 0.0, 1.0], [-1.0, 1.75, 2.0], [-0.25, -0.5, 2.0]],
+        [2.0, 0.5, -0.5],
+    );
+    let inside = (
+        [[0.5, 0.0, -1.0], [-0.5, 0.75, -0.5], [-0.25, -0.5, 1.0]],
+        [2.0, 0.0, 2.0],
+    );
+    for (pose, half, material, sign) in [
+        (outside, 0.1, Material::Out, Sign::Positive),
+        (inside, 0.02, Material::In, Sign::Negative),
+    ] {
+        let (got, near, member) = read(0.0_f64, pose);
+        let (boxed, passed, leaf) = over("on_record_corner", half, |t| read(t, pose));
+        assert_eq!((got, boxed), (Some(material), Some(material)));
+        assert!(near < passed, "the premise: {near} arcs, and {passed}");
+        assert_eq!(member, vec![(LinkRead::Material.erased(), sign)]);
+        assert_eq!(leaf, member, "{material:?}");
+    }
+}
+
+/// **The record names the sheet a direction lies on**, and tells it from an
+/// edge of the material. The octant's three faces and its three edges, read
+/// whole and for the side alone, which says no more than that they are on
+/// the boundary. Red where two sheets leave one record, or where the side's
+/// reader is told a sheet.
+#[test]
+fn a_direction_on_the_boundary_says_which_sheet() {
+    let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let (material, along, sheet) = (
+        LinkRead::Material.erased(),
+        LinkRead::Along.erased(),
+        LinkRead::Sheet.erased(),
+    );
+    let read = |at: [f64; 3]| {
+        let (cone, at) = corner::<f64>(Point3::origin(), axes.map(point), point(at));
+        let (whole, log) = logged(|| cone.material_tied(at, &[], band()));
+        let (side, alone) = logged(|| cone.side_tied(at, &[], band()));
+        assert_eq!(side.ok(), Some(Sign::Zero));
+        assert_eq!(said(&alone), vec![(material, Sign::Zero)]);
+        (whole.expect("on the boundary"), said(&log))
+    };
+    // The faces in the cone's order: opposite the first ray, the second and
+    // the third.
+    for (k, at) in [[0.0, 1.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 0.0]]
+        .into_iter()
+        .enumerate()
+    {
+        let mut names = vec![(material, Sign::Zero), (along, Sign::Zero)];
+        names.extend((0..k).map(|_| (sheet, Sign::Zero)));
+        names.push((sheet, Sign::Positive));
+        assert_eq!(read(at), (Material::On(k), names));
+    }
+    for at in axes {
+        let names = vec![(material, Sign::Zero), (along, Sign::Positive)];
+        assert_eq!(read(at), (Material::Boundary, names));
+    }
+}
+
+/// **A box no reference reads over is split, and does not part.** An octant
+/// one of whose edges leans with the box: over it every arc's crossing is
+/// placed nowhere, on no margin, where every member reads the direction
+/// outside. The question leaves one escalation, which a narrower box may
+/// decide, and one does. Red where it leaves nothing: the leaf then differs
+/// from its witness for good.
+#[test]
+fn a_box_no_reference_reads_over_escalates_and_a_narrower_one_reads() {
+    fn read<T: Decide>(t: T) -> (Option<Sign>, Recorded) {
+        let c = geom_core::test_support::fixture::<T>;
+        let leaning = Point3::new(c(0.5) - t, c(1.0), c(0.0));
+        let far = [point([1.0, 0.0, 0.0]), leaning, point([0.0, 0.0, 1.0])];
+        let (cone, at) = corner(Point3::origin(), far, point([-0.5, -1.0, -0.5]));
+        let (side, log) = logged(|| cone.side_tied(at, &[], band()));
+        (side.ok(), log)
+    }
+    let outside = vec![(LinkRead::Material.erased(), Sign::Positive)];
+    for t in [-0.05, 0.0, 0.05] {
+        let (side, log) = read(t);
+        assert_eq!((side, said(&log)), (Some(Sign::Positive), outside.clone()));
+    }
+    let (side, log) = over("on_record_lean", 0.05, read);
+    assert_eq!((side, said(&log)), (None, Vec::new()));
+    let [left] = &log.escalations[..] else {
+        panic!("one escalation: {:?}", log.escalations);
+    };
+    assert_eq!(left.predicate(), LinkRead::Material.erased());
+    assert!(!left.source.terminal_sliver, "a split may decide it");
+    let (side, log) = over("on_record_lean", 0.005, read);
+    assert_eq!((side, said(&log)), (Some(Sign::Positive), outside));
+    assert!(log.escalations.is_empty(), "{:?}", log.escalations);
+}

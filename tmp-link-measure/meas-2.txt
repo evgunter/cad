@@ -1,0 +1,163 @@
+
+running 1 test
+DOC 2 0 certified 5 parted 0 other 0
+DOC 2 1 certified 1 parted 0 other 0
+DOC 2 2 certified 1 parted 0 other 0
+DOC 2 3 certified 1 parted 0 other 0
+test review_10503_members::link_where_each_leaf_parts has been running for over 60 seconds
+DOC 2 4 certified 0 parted 0 other 6
+DOC 2 5 certified 1 parted 0 other 0
+DOC 2 6 certified 1 parted 0 other 0
+DOC 2 7 certified 4 parted 0 other 2
+DOC 2 8 certified 0 parted 0 other 6
+DOC 2 9 certified 1 parted 0 other 0
+DOC 2 10 certified 1 parted 0 other 0
+DOC 2 11 certified 1 parted 0 other 0
+DOC 2 12 certified 0 parted 0 other 6
+DOC 2 13 certified 1 parted 0 other 0
+DOC 2 14 certified 1 parted 0 other 0
+DOC 2 15 certified 5 parted 0 other 1
+PART 2 16 op0 bodies 5/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 2 16 certified 1 parted 1 other 4
+DOC 2 17 certified 0 parted 0 other 6
+DOC 2 18 certified 1 parted 0 other 0
+DOC 2 19 certified 1 parted 0 other 0
+DOC 2 20 certified 0 parted 0 other 6
+DOC 2 21 certified 0 parted 0 other 6
+DOC 2 22 certified 0 parted 0 other 6
+DOC 2 23 certified 1 parted 0 other 0
+DOC 2 24 REFUSED
+DOC 2 25 certified 0 parted 0 other 6
+DOC 2 26 certified 1 parted 0 other 0
+DOC 2 27 certified 1 parted 0 other 0
+DOC 2 28 certified 3 parted 0 other 3
+DOC 2 29 certified 0 parted 0 other 6
+DOC 2 30 certified 1 parted 0 other 0
+DOC 2 31 certified 1 parted 0 other 0
+DOC 2 32 certified 1 parted 0 other 0
+DOC 2 33 certified 1 parted 0 other 0
+DOC 2 34 certified 1 parted 0 other 5
+DOC 2 35 certified 5 parted 0 other 1
+DOC 2 36 certified 0 parted 0 other 6
+DOC 2 37 certified 1 parted 0 other 5
+DOC 2 38 REFUSED
+DOC 2 39 certified 1 parted 0 other 0
+DOC 2 40 certified 2 parted 0 other 4
+DOC 2 41 certified 0 parted 0 other 6
+DOC 2 42 certified 1 parted 0 other 0
+DOC 2 43 certified 1 parted 0 other 0
+DOC 2 44 certified 1 parted 0 other 0
+DOC 2 45 KILLED
+
+running 1 test
+PART 2 46 op2 bodies 0/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 2 46 certified 0 parted 1 other 5
+PART 2 47 op2 bodies 0/8 | topo::LinkRead::Wedge:Zero:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 2 47 certified 1 parted 1 other 0
+
+thread 'review_10503_members::link_where_each_leaf_parts' (13548) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+DOC 2 48 KILLED
+
+running 1 test
+DOC 2 49 certified 0 parted 0 other 6
+test review_10503_members::link_where_each_leaf_parts has been running for over 60 seconds
+PART 2 50 op1 bodies 0/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 2 50 certified 0 parted 1 other 5
+DOC 2 51 certified 2 parted 0 other 4
+DOC 2 52 certified 0 parted 0 other 6
+DOC 2 53 certified 1 parted 0 other 0
+DOC 2 54 certified 0 parted 0 other 6
+DOC 2 55 certified 4 parted 0 other 2
+DOC 2 56 certified 1 parted 0 other 0
+DOC 2 57 certified 1 parted 0 other 0
+DOC 2 58 certified 1 parted 0 other 5
+DOC 2 59 certified 1 parted 0 other 0
+DOC 2 60 certified 1 parted 0 other 0
+DOC 2 61 certified 0 parted 0 other 6
+DOC 2 62 certified 4 parted 0 other 2
+DOC 2 63 certified 0 parted 0 other 6
+PART 2 64 op2 bodies 0/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+PART 2 64 op2 bodies 0/5 | topo::LinkRead::Wedge:Negative:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 2 64 certified 0 parted 2 other 4
+PART 2 65 op2 bodies 0/5 | topo::LinkRead::Wedge:Positive:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 2 65 certified 0 parted 1 other 5
+DOC 2 66 certified 1 parted 0 other 0
+DOC 2 67 certified 2 parted 0 other 0
+DOC 2 68 certified 1 parted 0 other 0
+DOC 2 69 certified 1 parted 0 other 0
+DOC 2 70 certified 0 parted 0 other 6
+DOC 2 71 certified 1 parted 0 other 0
+DOC 2 72 certified 1 parted 0 other 0
+DOC 2 73 certified 4 parted 0 other 2
+PART 2 74 op2 bodies 0/5 | topo::LinkRead::Wedge:Zero:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+PART 2 74 op2 bodies 0/5 | topo::LinkRead::Wedge:Zero:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 2 74 certified 2 parted 2 other 2
+DOC 2 75 certified 1 parted 0 other 0
+DOC 2 76 certified 0 parted 0 other 6
+DOC 2 77 certified 0 parted 0 other 6
+DOC 2 78 certified 1 parted 0 other 0
+DOC 2 79 certified 1 parted 0 other 0
+DOC 2 80 certified 1 parted 0 other 0
+DOC 2 81 certified 1 parted 0 other 0
+DOC 2 82 certified 4 parted 0 other 2
+DOC 2 83 certified 1 parted 0 other 0
+DOC 2 84 certified 2 parted 0 other 4
+DOC 2 85 certified 0 parted 0 other 6
+DOC 2 86 certified 4 parted 0 other 2
+DOC 2 87 certified 1 parted 0 other 0
+DOC 2 88 certified 0 parted 0 other 6
+DOC 2 89 certified 1 parted 0 other 0
+DOC 2 90 certified 1 parted 0 other 0
+DOC 2 91 certified 0 parted 0 other 6
+DOC 2 92 certified 1 parted 0 other 0
+DOC 2 93 certified 1 parted 0 other 0
+DOC 2 94 certified 1 parted 0 other 0
+DOC 2 95 certified 1 parted 0 other 0
+
+thread 'review_10503_members::link_where_each_leaf_parts' (13744) has overflowed its stack
+fatal runtime error: stack overflow, aborting
+DOC 2 96 KILLED
+
+running 1 test
+test review_10503_members::link_where_each_leaf_parts has been running for over 60 seconds
+DOC 2 97 certified 0 parted 0 other 6
+DOC 2 98 certified 1 parted 0 other 0
+DOC 2 99 certified 4 parted 0 other 2
+DOC 2 100 certified 1 parted 0 other 0
+DOC 2 101 certified 0 parted 0 other 6
+DOC 2 102 certified 0 parted 0 other 1
+DOC 2 103 certified 1 parted 0 other 0
+DOC 2 104 certified 1 parted 0 other 0
+memory allocation of 679477264 bytes failed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+DOC 2 105 KILLED
+
+running 1 test
+DOC 2 106 certified 1 parted 0 other 0
+test review_10503_members::link_where_each_leaf_parts has been running for over 60 seconds
+DOC 2 107 certified 0 parted 0 other 6
+DOC 2 108 certified 1 parted 0 other 0
+DOC 2 109 certified 2 parted 0 other 0
+DOC 2 110 certified 1 parted 0 other 0
+DOC 2 111 certified 1 parted 0 other 0
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+DOC 2 112 certified 0 parted 5 other 1
+DOC 2 113 certified 0 parted 0 other 6
+PART 2 114 op2 bodies 0/5 | topo::LinkRead::Wedge:Positive:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 2 114 certified 0 parted 1 other 5
+DOC 2 115 certified 4 parted 0 other 2
+DOC 2 116 certified 1 parted 0 other 0
+DOC 2 117 certified 1 parted 0 other 0
+PART 2 118 op1 bodies 0/5 | topo::LinkRead::Wedge:Zero:Choice | topo::LinkRead::Arc:Positive:Choice | after topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice ; topo::LinkRead::Plane:Negative:Choice
+DOC 2 118 certified 0 parted 1 other 5
+DOC 2 119 certified 0 parted 0 other 6
+test review_10503_members::link_where_each_leaf_parts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4141 filtered out; finished in 697.12s
+
+finished

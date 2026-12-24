@@ -199,7 +199,7 @@ fn read(d: &Drawn) -> (String, Vec<String>) {
     let (doc, node) = document(d, d.at);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let mut config = DriveConfig {
-        max_leaves: 6,
+        max_leaves: std::env::var("REVIEW_LEAVES").map_or(6, |v| v.parse().unwrap()),
         ..DriveConfig::default()
     };
     config.symbolic.rules.read_door = true;
@@ -462,7 +462,7 @@ fn what_certifies_where_two_boxes_part() {
         let (doc, node) = document(&d, d.at);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let mut config = DriveConfig {
-            max_leaves: 6,
+            max_leaves: std::env::var("REVIEW_LEAVES").map_or(6, |v| v.parse().unwrap()),
             ..DriveConfig::default()
         };
         config.symbolic.rules.read_door = true;
@@ -532,4 +532,164 @@ fn no_leaf_certifies_past_the_slide_at_which_the_boxes_part() {
         }
     }
     assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// An instrument: one line for each parted leaf of the drawn documents.
+#[test]
+#[ignore = "an instrument: names what each parted leaf parts at"]
+fn link_where_each_leaf_parts() {
+    let env = |k: &str, or: u64| std::env::var(k).map_or(or, |v| v.parse().unwrap());
+    let (seed, draws, from) = (
+        env("REVIEW_SEED", 1),
+        env("REVIEW_DRAWS", 6),
+        env("REVIEW_FROM", 0),
+    );
+    let only: Option<Vec<(u64, u64)>> = std::env::var("REVIEW_ONLY").ok().map(|v| {
+        v.split(',')
+            .map(|p| p.split_once(':').unwrap())
+            .map(|(s, i)| (s.parse().unwrap(), i.parse().unwrap()))
+            .collect()
+    });
+    let picks = only.unwrap_or_else(|| (from..from + draws).map(|i| (seed, i)).collect());
+    for (seed, i) in picks {
+        let mut r = Draws((seed * 1_000_003 + i).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        for _ in 0..8 {
+            let _ = r.n(2);
+        }
+        let d = drawn(&mut r);
+        let ran = std::panic::catch_unwind(|| link_line(seed, i, &d));
+        if ran.is_err() {
+            println!("DOC {seed} {i} PANIC");
+        }
+    }
+}
+
+fn link_line(seed: u64, i: u64, d: &Drawn) {
+    let (doc, id) = document(d, d.at);
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let mut config = DriveConfig {
+        max_leaves: std::env::var("REVIEW_LEAVES").map_or(6, |v| v.parse().unwrap()),
+        ..DriveConfig::default()
+    };
+    config.symbolic.rules.read_door = true;
+    let stop = editor_core::Stop::default();
+    let Ok(v) = drive(&doc, &analyzed, &config, &stop, Tol::witness()) else {
+        println!("DOC {seed} {i} REFUSED");
+        return;
+    };
+    let ev = crate::blocks::run(&doc);
+    let witness = built(&ev, id);
+    let (mut parted, mut other) = (0, 0);
+    for l in v.certified() {
+        println!(
+            "CERT {seed} {i} {:?}",
+            l.box_.varying().map(|(_, lo, hi)| (lo, hi)).next()
+        );
+    }
+    for l in v.refused() {
+        let RefusalReason::Parted { node, .. } = &l.reason else {
+            other += 1;
+            continue;
+        };
+        parted += 1;
+        let (lo, hi) = l.box_.varying().map(|(_, lo, hi)| (lo, hi)).next().unwrap();
+        let mut members: Vec<f64> = [0.0, 1.0, 0.5, 0.31, 0.77]
+            .iter()
+            .map(|f| lo + f * (hi - lo))
+            .collect();
+        for to in [0.0, 1e-10, -1e-10, 1e-6, -1e-6] {
+            if (lo..=hi).contains(&(to - d.at)) {
+                members.push(to - d.at);
+            }
+        }
+        let turned = members
+            .iter()
+            .filter(|&&by| {
+                let (doc, id) = document(d, d.at + by);
+                built(&crate::blocks::run(&doc), id) != witness
+            })
+            .count();
+        let (a, b, before) = first_difference(&doc, &l.box_, &ev, *node);
+        println!(
+            "PART {seed} {i} op{} bodies {turned}/{} | {a} | {b} | after {before}",
+            d.op,
+            members.len()
+        );
+    }
+    println!(
+        "DOC {seed} {i} certified {} parted {parted} other {other}",
+        v.certified().len()
+    );
+}
+
+/// The first standing decision in which the witness and the leaf differ, and
+/// the three before it.
+fn first_difference(
+    doc: &ProfileDoc,
+    leaf: &editor_core::analysis::ParamBox,
+    witness: &Evaluation<f64>,
+    node: RecipeNodeId,
+) -> (String, String, String) {
+    use geom_core::k_stats::{Mark, Verdict};
+    let walk = |verdicts: &[Verdict], marks: &[Mark]| -> Vec<String> {
+        let mut out = Vec::new();
+        let mut marks = marks.iter().filter(|m| m.stands()).peekable();
+        for (k, v) in verdicts.iter().enumerate() {
+            while let Some(m) = marks.next_if(|m| m.before <= k) {
+                out.push(format!("mark {}", m.site.name));
+            }
+            out.push(format!("{}:{:?}:{:?}", v.predicate, v.sign, v.role));
+        }
+        out.extend(marks.map(|m| format!("mark {}", m.site.name)));
+        out
+    };
+    let opts = editor_core::EvalOptions {
+        param_box: Some(std::sync::Arc::new(leaf.clone())),
+        ..editor_core::EvalOptions::default()
+    };
+    let mut dials = editor_core::drive::SymbolicDials::default();
+    dials.rules.read_door = true;
+    let over = geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
+        let ev: Evaluation<geom_core::Sym<geom_core::Interval>> = editor_core::evaluate(
+            doc,
+            None,
+            &editor_core::CancelToken::new(),
+            &opts,
+            Tol::witness(),
+        );
+        if std::env::var_os("LINK_SAY").is_some()
+            && let Ok(stand) = ev.stand(node)
+        {
+            println!("SEQ escalations {:?}", stand.escalations());
+        }
+        ev.stand(node)
+            .ok()
+            .map(|stand| walk(stand.verdicts(), stand.marks()))
+            .unwrap_or_default()
+    })
+    .0;
+    let point = witness
+        .stand(node)
+        .ok()
+        .map(|stand| walk(stand.verdicts(), stand.marks()))
+        .unwrap_or_default();
+    let n = point.iter().zip(&over).take_while(|(a, b)| a == b).count();
+    if std::env::var_os("LINK_SAY").is_some() {
+        for (who, w) in [("WITNESS", &point), ("LEAF", &over)] {
+            println!("SEQ {who} of {} from {n}", w.len());
+            for v in &w[n.saturating_sub(16)..(n + 14).min(w.len())] {
+                println!("SEQ    {v}");
+            }
+        }
+        println!(
+            "SEQ box {:?}",
+            leaf.varying().map(|(_, lo, hi)| (lo, hi)).next()
+        );
+    }
+    let at = |w: &[String]| w.get(n).cloned().unwrap_or_else(|| "END".into());
+    (
+        at(&point),
+        at(&over),
+        point[n.saturating_sub(3)..n].join(" ; "),
+    )
 }

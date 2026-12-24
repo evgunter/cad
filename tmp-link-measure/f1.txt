@@ -1,0 +1,39 @@
+
+running 1 test
+DOC 1 1 certified 3 parted 0 other 3
+DOC 1 54 certified 3 parted 0 other 3
+PART 1 75 op1 bodies 0/10 | geom_brep::SessionBoxRead::Reach:Positive:Choice | topo::EdgeJoinRead::FarShortOfATurn:Negative:Choice | after geom_brep::EnvelopeRead::Envelope:Zero:Choice ; geom_brep::WedgeRead::Arm:Positive:Choice ; geom_brep::WedgeRead::Wedge:Positive:Choice
+DOC 1 75 certified 0 parted 1 other 0
+DOC 1 86 certified 4 parted 0 other 2
+test review_10503_members::link_where_each_leaf_parts has been running for over 60 seconds
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+PART 2 112 op2 bodies 0/5 | geom_brep::SessionBoxRead::Reach:Positive:Check | geom_brep::ChartIncidence::Cylinder:Zero:Choice | after geom_brep::CertifyRead::WitnessOnSurface1:Zero:Choice ; geom_brep::CertifyRead::WitnessOnSurface2:Zero:Choice ; geom_brep::CertifyRead::WitnessAtMid:Zero:Choice
+DOC 2 112 certified 0 parted 5 other 1
+DOC 2 114 certified 1 parted 0 other 5
+DOC 2 118 certified 1 parted 0 other 5
+DOC 2 16 certified 0 parted 0 other 6
+DOC 2 46 certified 1 parted 0 other 5
+DOC 2 47 certified 2 parted 0 other 0
+DOC 2 50 certified 0 parted 0 other 6
+DOC 2 64 certified 0 parted 0 other 6
+DOC 2 65 certified 1 parted 0 other 5
+DOC 2 74 certified 4 parted 0 other 2
+PART 3 101 op0 bodies 0/5 | topo::LoopRead::PolygonBoundary:Positive:Choice | topo::LoopRead::PolygonSegment:Positive:Choice | after topo::LoopRead::PolygonSegment:Positive:Choice ; topo::LoopRead::PolygonBoundary:Positive:Choice ; topo::LoopRead::PolygonSegment:Positive:Choice
+DOC 3 101 certified 1 parted 1 other 4
+DOC 3 113 certified 4 parted 0 other 2
+DOC 3 17 certified 0 parted 0 other 6
+DOC 3 45 certified 1 parted 0 other 5
+DOC 3 48 certified 2 parted 0 other 0
+DOC 3 61 certified 5 parted 0 other 1
+PART 3 78 op0 bodies 0/5 | topo::SolidPointRead::OnPlane:Negative:Choice | topo::LoopRead::PolygonSegment:Positive:Choice | after topo::LoopRead::PolygonRead:Positive:Choice ; topo::SolidPointRead::OnPlane:Positive:Choice ; topo::SolidPointRead::OnPlane:Negative:Choice
+DOC 3 78 certified 0 parted 1 other 0
+PART 3 90 op1 bodies 0/10 | topo::LoopRead::PolygonBoundary:Positive:Choice | topo::LoopRead::PolygonSegment:Positive:Choice | after topo::LoopRead::PolygonSegment:Positive:Choice ; topo::LoopRead::PolygonBoundary:Positive:Choice ; topo::LoopRead::PolygonSegment:Positive:Choice
+DOC 3 90 certified 0 parted 1 other 0
+DOC 3 92 certified 4 parted 0 other 2
+test review_10503_members::link_where_each_leaf_parts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 47 filtered out; finished in 123.31s
+
