@@ -57,7 +57,8 @@ fn offsets(zero: f64) -> Vec<f64> {
 }
 
 /// **The plane meets the rail twice**, once on each half, on the plane
-/// within ε (`x = TOP − (TOP − 1)(1 − 2t)²`), wherever it stands between the rail's ends and its top.
+/// within ε (`x = TOP − (TOP − 1)(1 − 2t)²`),
+/// wherever it stands between the rail's ends and its top.
 ///
 /// Red against: a piece refused for a slope that rounding leaves no sign at
 /// the knot alone.
@@ -122,22 +123,39 @@ fn a_plane_touching_the_rail_at_its_knot_is_not_missed() {
     }
 }
 
-/// **Where the plane's own numbers pass the session box, no half of the
-/// rail is read by its parts**: the window holds the half whole, the root
-/// with it, since a part read clear there is read on its rounding.
+/// **Which sign rounding gives the slope at the knot decides nothing**: the
+/// rail flat there exactly, and flat there to a unit of rounding either
+/// way, are answered alike, crossing by crossing and window by window,
+/// however far off the plane's own numbers stand.
 ///
-/// Red against: a halving that does not ask how far off the numbers stand.
+/// Red against: a halving with one condition where the row keeps a sign,
+/// and another where it does not.
 #[test]
-fn a_rail_read_past_the_box_is_refused_whole() {
-    let band = Band::new(1e-12, 1e-11).unwrap();
-    let carrier = rail(f64::EPSILON);
-    let span = Span::new(&carrier, (0.0, 1.0));
-    let refusal = cross(&span, &upright(1.2, 3000.0), band).expect_err("past the box");
-    assert!(
-        refusal
-            .windows
-            .iter()
-            .any(|w| w.window.0 == 0.0 && w.window.1 >= 0.5),
-        "{refusal:?}"
-    );
+fn a_rail_is_read_alike_whatever_sign_rounding_gives_its_flat_end() {
+    let alike = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    for zero in [1e-6, 1e-9, 1e-12] {
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        for reach in [WIDE, 3000.0] {
+            let [level, up, down] = [0.0, f64::EPSILON, -f64::EPSILON].map(|off| {
+                let carrier = rail(off);
+                let span = Span::new(&carrier, (0.0, 1.0));
+                match cross(&span, &upright(1.2, reach), band) {
+                    Ok(f) => (f.meetings, Vec::new()),
+                    Err(e) => (e.found, e.windows),
+                }
+            });
+            for other in [up, down] {
+                let what = format!("ε {zero:e}, reach {reach}: {level:?} and {other:?}");
+                assert_eq!(level.0.len(), other.0.len(), "{what}");
+                assert_eq!(level.1.len(), other.1.len(), "{what}");
+                for (a, b) in level.0.iter().zip(&other.0) {
+                    assert!(alike(a.place.value(), b.place.value()), "{what}");
+                }
+                for (a, b) in level.1.iter().zip(&other.1) {
+                    let same = alike(a.window.0, b.window.0) && alike(a.window.1, b.window.1);
+                    assert!(same, "{what}");
+                }
+            }
+        }
+    }
 }

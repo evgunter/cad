@@ -36,9 +36,9 @@
 //! place are read as real numbers (DESIGN `[simple.conditioned]`) only
 //! where their lever is within the session box, at a rounded scalar
 //! (`f64`, a dual's value channel; an enclosure's proved sign holds its
-//! own rounding). Where the slope's verdict is past its lever
-//! ([`slope_levers`]) at one end of the piece the piece is cut, and where
-//! it is past it all along the piece is a window
+//! own rounding). A piece whose slope is not one-signed, or not posed at its
+//! least coefficient, is cut while its greatest coefficient is posed
+//! ([`slope_levers`]), and is a window where that one is not either
 //! (`CompositeRead::Posed`); so is every crossing where the
 //! numbers the residual is formed from pass the box themselves
 //! ([`lever_length`]). A crossing whose place's lever (`L` over a lower
@@ -319,20 +319,20 @@ fn read<T: crate::ScalarLanes>(
             if clear(&piece, &read) {
                 return Ok(Step::Settled);
             }
-            let Some(slope) =
-                slope_row(&piece.num, &piece.den).filter(|row| one_signed(row).is_some())
-            else {
+            let Some(slope) = slope_row(&piece.num, &piece.den) else {
                 return cut(piece, floor, &read).map(Step::Halve);
             };
-            // The monotone verdict is read only where its own pose holds. A
-            // carrier flat at one end of the piece fails it there alone: the
-            // piece is cut while some coefficient's sign is posed, as one
-            // whose slope changes sign is. Where none is, no part of the
-            // piece has a sign to read.
+            // The slope is trusted where it is one-signed and posed at its
+            // least coefficient. Otherwise the piece is cut while one
+            // coefficient is posed; where none is, no part of the piece has
+            // a sign to read, and it refuses, by the cut's own name where it
+            // lies within the band. Which sign rounding gives a coefficient
+            // it swamps decides nothing.
             let [least, most] = slope_levers(&piece, &slope);
-            if !posed(least) {
-                if posed(far) && posed(most) {
-                    return cut(piece, floor, &read).map(Step::Halve);
+            if one_signed(&slope).is_none() || !posed(least) {
+                let parts = cut(piece, floor, &read)?;
+                if posed(most) {
+                    return Ok(Step::Halve(parts));
                 }
                 return Err(Unsettled::Meter {
                     row: CompositeRead::Posed.erased(),

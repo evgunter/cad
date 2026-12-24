@@ -1099,22 +1099,28 @@ fn the_composites_remaining_refusals_hold_what_they_refuse() {
             segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
         )
     };
+    // Nowhere on this segment is the slope posed. At 1e-9 every share of it
+    // stands within the band, and the refusal says so.
     for zero in [1e-9, 1e-12] {
         let (surface, net) = ring(100.0, 0.1, 1e-5);
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
         let span = Span::new(&carrier, (0.0, 1.0));
         let answer =
             crate::curve_face::cross(&span, &surface, Band::new(zero, 10.0 * zero).unwrap());
+        let named = |why: &CrossWhy| match why {
+            CrossWhy::Method {
+                fault: MeetFault::Touch(_),
+                ..
+            } => zero == 1e-9,
+            CrossWhy::Method {
+                fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
+                ..
+            } => zero == 1e-12 && *row == CompositeRead::Posed.erased(),
+            _ => false,
+        };
         assert!(
-            matches!(&answer, Err(refusal) if refusal.windows.iter().all(|w| matches!(
-                w.why,
-                CrossWhy::Method {
-                    fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter {
-                        row
-                    }),
-                    ..
-                } if row == CompositeRead::Posed.erased()))),
-            "zero {zero:e}: the slope's pose refuses: {answer:?}"
+            matches!(&answer, Err(refusal) if refusal.windows.iter().all(|w| named(&w.why))),
+            "zero {zero:e}: the band's gap or the slope's pose refuses: {answer:?}"
         );
     }
 }
