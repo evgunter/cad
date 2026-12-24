@@ -482,10 +482,10 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
     }
 
     /// **Where points inside the face are sought for the lean along `e`**:
-    /// halfway across the face between points round its boundary, at the
-    /// crest of a sphere, a cylinder or a cone, and in from each corner and
-    /// off each edge halfway to where the sine has bent to zero, since what
-    /// leans may be a sliver at the corner or a strip along the edge.
+    /// halfway across the face between points round its boundary, at a
+    /// sphere's crest, and in from each corner and off each edge halfway to
+    /// where the sine has bent to zero, since what leans may be a sliver at
+    /// the corner or a strip along the edge.
     fn sought(&self, e: Vec3<T>) -> impl Iterator<Item = Point3<T>> {
         let half = T::from_f64(0.5);
         let count = self.rim.len();
@@ -497,14 +497,7 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
         });
         let crest = match self.shape {
             Shape::Sphere { centre, radius } => Some(*centre + e * *radius),
-            // On the ruling where the sine is greatest, at the face's middle.
-            Shape::Ruled(ruled) => {
-                let height = (self.middle - ruled.base).dot(ruled.axis);
-                let (_, off) = ruled.off_between((height, height));
-                direction(off_axis(ruled.axis, e))
-                    .map(|out| ruled.base + ruled.axis * height + out * off)
-            }
-            Shape::Flat { .. } | Shape::Ring { .. } => None,
+            Shape::Flat { .. } | Shape::Ruled(_) | Shape::Ring { .. } => None,
         };
         let leaning = move |spot: &Spot<T>| {
             let sine = spot.normal.dot(e);
@@ -518,14 +511,20 @@ impl<'a, T: geom_brep::ScalarLanes> Below<'a, T> {
         });
         let off_edges = self.rim.iter().flat_map(move |rim| {
             // No strip along the edge leans here where the edge does not.
-            let strip = leaning(&rim.spot).and_then(|sine| {
-                let room = self.room(rim);
-                quotient(room * sine, sine + (room + room) * rim.spot.bends)
-            });
-            strip
-                .into_iter()
-                .flat_map(|off| [off, -off])
-                .map(|off| rim.spot.at + rim.inward * off)
+            let strip = leaning(&rim.spot).map(|sine| (sine, self.room(rim)));
+            strip.into_iter().flat_map(move |(sine, room)| {
+                [T::one(), -T::one()].into_iter().filter_map(move |side| {
+                    // Turned by `x` this way, the sine is
+                    // `sine + slope·x − x²/2` to second order, whose zero
+                    // this is. An edge along the crest has no slope, and
+                    // the strip beside it is as wide as the root of its
+                    // sine.
+                    let slope = rim.inward.dot(e) * side;
+                    let turn = slope + (slope.powi(2) + sine + sine).sqrt();
+                    let off = quotient(room * turn, turn + (room + room) * rim.spot.bends)?;
+                    Some(rim.spot.at + rim.inward * (off * side))
+                })
+            })
         });
         across.chain(crest).chain(off_corners).chain(off_edges)
     }
