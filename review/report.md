@@ -515,3 +515,106 @@ the type that tells the two apart, which was the need. The one I would press is
   in this build, and not a checkout of main.
 - Not covered: a face that fills the outside of its arc (the PR's own rows hold
   it at one size), a seam beyond its row, and touches of edges on curved faces.
+
+# Last read
+
+Head `65de560705`, narrow by request: `line_clear_of`, the merged parts of
+`pose.rs`, and the listing row with C5. Every `file:line` is at that head. The
+probes are on this branch.
+
+## Verdict: APPROVE-WITH-FIXES
+
+**The line is mended, and the merge is right.** One MINOR is new (t1): s1 is
+still there with a circle in the line's place. The tracker row that covers it
+says that no wrong answer was found, and there is one.
+
+## 1. `line_clear_of`: held
+
+- **The argument is sound.** `b` times the unit disc lies in the conic, so the
+  conic scaled by `1 + clear/b` holds every point within `clear` of it.
+- **s1's probe**, `w9_a_chords_midpoint_by_a_small_ellipse`: 0 of 1,062 pairs
+  that touch and are apart read `Ok(true)`, where 72 did. The same at ε 1e-9,
+  1e-6 and 1e-4, both orders.
+- **The 252 of 7,506**: now 0, the same poses.
+- **New**, `w9_third_a` and `_b`: about 6,850 readings of an ellipse and a line
+  that touch, and 3,350 of a circle and a line, flat, lifted and tilted inside
+  the band, both orders, three ε. Distances are taken in space, apart from the
+  kernel. The line's ends always held the touch, none stood in the band, and
+  none of the places sampled outside the arc was within ε.
+
+## 2. The merge: right
+
+- **Against the PR's parent**: at no offset (`along = 0`) the new `excess` over
+  the swing is the old `(x - rim)(x + rim)` over it. **Against main**: at level
+  zero `rim` is `rb`, and `excess`, `metres` and the range are main's. The
+  touch's arm in `line_conic` takes main's guard and the PR's body.
+- **The offset belongs in the harmonic.** `|C₁(θ) − c₂|` is a length in space
+  and holds the offset, so a point `level` past `rb` by it is at least `level`
+  from the second circle.
+- **Run**: `w9_third`, about 15,000 readings of two circles that touch, a third
+  of the poses flat, a third lifted and a third tilted. No side was wrong. The
+  ends on the curve asked first always held the touch and stood 20ε off, or as
+  far as the circle gets. Lifted and tilted circles did no worse than flat ones.
+
+### t1 (MINOR). A circle by a slanted ellipse has the ellipse's feet for its ends, and a kiss reads as shared material. DEMONSTRATED
+
+`crates/geom-brep/src/curve_pair/pose.rs:1166` (`Arm::CircleEllipse`) and
+`contact` (`:2788`); the row is
+`work/ovoid/a-tiny-circles-far-side-gives-its-neighbour-a-short-arc.md`.
+
+Of two conics, the second's ends are the feet of the first's. For two circles
+the census never reads those, because it asks with the midpoint's own edge
+first. For a circle and an ellipse the pose always solves on the **ellipse** and
+swaps the answer, so the circle's ends are feet whichever is asked first.
+
+**Input** (`w9_an_arcs_midpoint_by_a_small_ellipse`): a unit arc whose middle is
+0.05ε to 0.9ε off a small ellipse that kisses it from outside.
+
+| a | b | touch at | middle off the touch |
+|---|---|---|---|
+| 3036.6ε | 101.9ε | 0.0312 | 2.888ε |
+| 558.0ε | 26.4ε | 2.8055 | -17.476ε |
+| 199.6ε | 18.6ε | 0.4078 | 11.719ε |
+
+**What happened**: of 1,164 pairs that are apart, 12 give
+`face_interiors_meet = Ok(true)` in both orders at ε 1e-9, and 10 at 1e-4. The
+census says `SameSideInterference` for each that I asked it of. In
+`w9_fourth_a_circle_by_a_slanted_ellipse` the circle's arc leaves out places that
+are within ε of the ellipse: 27 of 584 touches.
+
+The answer is loud, and by the old reading main gives it too. So it is no
+regression, and I would not hold the PR for the code. What has to change before
+merging, unless the circle gets its own ends:
+
+- **The row.** "No wrong answer was found" is false. Its title and its cause
+  name a radius near the escalation, and an ellipse of 3037ε by 102ε does it.
+  Its priority should be weighed again: its two neighbours with this effect
+  are P0.
+- **`kind.rs:112-117`** says the same of the radius.
+- **The body**: "A chord beside a small slanted ellipse was the case left, and
+  is fixed since" leaves this case out.
+
+The row's *Done when* is right as it is. For two circles, the second's ends stood
+inside the band beside a circle of up to 41ε, and places within ε of the first
+were left out up to 11.6ε. The row says "a little short" just above `e`.
+
+## 3. The listing row, and C5
+
+- `crossings_are_listed_before_touches` **holds its claim**: with the touches
+  listed first in `subdivided` it goes red. That is the only place that I know of
+  that lists both.
+- **C5 reads well**, and the body now says what changed and why no choice in it
+  is new. I agree with that reading. Whether Ev has to see it is still the
+  orchestrator's to judge.
+- **t2 (NOTE).** C5 says "The curves stand clear at the arc's ends". That is not
+  so yet for the second of two conics, and the page does not mark it. CLAUDE.md
+  asks for a *Not yet* beside the rule, with a link to the row. (BY-INSPECTION)
+
+## What I ran, and what I did not reach
+
+- geom-brep `curve_pair` and `half_angle`: 451 passed, 2 ignored. topo
+  `census::`: 401 passed, 3 ignored.
+- **Not reached**: `ring_path` on this head, the other parts of the merge, a
+  build of either parent (I compared them by reading), `Interval` on tilted
+  circles, tilted pairs with an ellipse and a circle, the slow sets, clippy and
+  the gates.
