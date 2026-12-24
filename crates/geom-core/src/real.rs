@@ -87,8 +87,8 @@ use crate::tolerance::Tol;
 /// The seven arms are exactly the reachable combinations, so the
 /// impossible ones cannot be written down, and a call site reads one
 /// answer. The cost, stated: "was this refused?" is a two-arm match
-/// rather than a field read, and every registrant pays it by hand
-/// (`work/sym/sym-registration-flattens-two-axes`).
+/// rather than a field read, and [`SymRegistration::handle`] is the one
+/// place it is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SymRegistration {
     /// Recorded: from here on the two nodes denote one function of the
@@ -775,7 +775,7 @@ pub trait Real:
     /// A plain enclosure answers (`Interval`, by the squaring's centered
     /// form), and a dual over one answers its base's enclosure on the
     /// value channel with the plain squaring's derivative on the tangent
-    /// (DUAL-DESIGN DL1). `None`, the default, is every other scalar's
+    /// (DUAL-DESIGN's opening). `None`, the default, is every other scalar's
     /// answer, and each squares by the plain formula: a point scalar
     /// (`f64`, a dual or form over it) has no box to enclose, and a form
     /// over an enclosure carries an expression the centered form does
@@ -955,7 +955,9 @@ pub trait Real:
     /// - `Sym<T>`: the value is `T`'s meet of the two values and the
     ///   expression is `first`'s, so the symbolic run's value channel is
     ///   the plain run's; `second` is built only where `T` meets.
-    /// - `Dual<T>`: the default, `first` alone.
+    /// - `Dual<T>`: the value is `T`'s meet of the two values, so the
+    ///   dual's value channel is the plain run's, and the tangent is
+    ///   `first`'s, poisoned where the met value is.
     ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
@@ -965,8 +967,8 @@ pub trait Real:
     /// assertion and answers poison.
     ///
     /// **An uncertified reading poisons the meet**: at `Interval` (and so
-    /// at `Sym<Interval>`), if either reading is not certified the answer
-    /// is NaI, even where the other reading alone is a sound enclosure.
+    /// at `Sym<Interval>` and `Dual<Interval>`), if either reading is not
+    /// certified the answer is NaI, even where the other reading alone is a sound enclosure.
     /// A caller whose first reading can be uncertified where the second
     /// is not loses both (`work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`).
     ///
@@ -3078,8 +3080,8 @@ impl<T: crate::predicate::Decide<Value = T> + certifies_seal::Sealed> Certifies 
 /// `n == 0` yields one **unconditionally** — the generic default takes the
 /// shortcut without inspecting the base (it cannot: [`Real`] deliberately
 /// exposes no poison test), so poison-aware implementations guard `n == 0`
-/// before delegating (f64's NaN guard; the interval scalar overrides the
-/// whole method). Total for every input; the multiplication order is fixed
+/// before delegating (f64's NaN guard, beside its own answer for a square;
+/// the interval scalar overrides the whole method). Total for every input; the multiplication order is fixed
 /// (deterministic per D9).
 pub(crate) fn powi_by_squaring<T: Real>(base: T, n: i32) -> T {
     let mut result = T::one();
@@ -3394,7 +3396,15 @@ impl Real for f64 {
     /// representation into an exact 1 (the trait's poison-propagation
     /// clause). `(±∞)⁰` stays 1: ±∞ is not f64 poison — infinite margins
     /// are maximally definite (PR 3) — so only NaN takes the guard.
+    ///
+    /// `n == 2` is answered here with the loop's own bits: the loop
+    /// computes `1 · (x · x)`, and `× 1` is exact. Inlined, a constant
+    /// exponent folds the tests, so a square costs one multiplication.
+    #[inline]
     fn powi(self, n: i32) -> Self {
+        if n == 2 {
+            return self * self;
+        }
         if n == 0 && self.is_nan() {
             return f64::NAN;
         }
@@ -3802,6 +3812,44 @@ mod tests {
         assert_eq!(<f64 as Real>::powi(-3.0, 3), -27.0);
         assert_eq!(<f64 as Real>::powi(0.0, -1), f64::INFINITY);
         assert!(<f64 as Real>::powi(f64::NAN, 1).is_nan());
+    }
+
+    /// The bits of `x`, every NaN read as one: Rust leaves a computed
+    /// NaN's sign and payload open.
+    fn bits_or_nan(x: f64) -> Option<u64> {
+        (!x.is_nan()).then(|| x.to_bits())
+    }
+
+    /// The square is answered outside the loop, with the loop's bits:
+    /// here where the product is zero, underflows, is subnormal, rounds,
+    /// overflows, is infinite or is NaN.
+    #[test]
+    fn powi_square_is_the_loops_at_the_edges() {
+        let edges = [
+            0.0,
+            f64::from_bits(1), // the least subnormal
+            f64::MIN_POSITIVE / 4.0,
+            f64::MIN_POSITIVE,
+            1.6e-162,                              // squares to the least subnormal
+            1.1e-160,                              // squares to a rounded subnormal
+            1.5e-154,                              // squares to just above the subnormals
+            f64::from_bits(0x3FEF_FFFF_FFFF_FFFF), // 1's neighbours
+            1.0,
+            1.0 + f64::EPSILON,
+            0.1,
+            1.3407807929942596e154, // the last square that is finite
+            1.3407807929942597e154, // the first that overflows
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ];
+        for x in edges.into_iter().flat_map(|x| [x, -x]) {
+            assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {x:e}"
+            );
+        }
     }
 
     #[test]
@@ -4328,6 +4376,18 @@ mod tests {
             prop_assert_eq!(
                 <f64 as Real>::powi(x, n).to_bits(),
                 naive_powi(x, n).to_bits()
+            );
+        }
+
+        /// `powi_square_is_the_loops_at_the_edges`, at bit patterns
+        /// drawn from all of them.
+        #[test]
+        fn powi_square_is_the_loops(bits in any::<u64>()) {
+            let x = f64::from_bits(bits);
+            prop_assert_eq!(
+                bits_or_nan(<f64 as Real>::powi(x, 2)),
+                bits_or_nan(powi_by_squaring(x, 2)),
+                "x = {:e}", x
             );
         }
 

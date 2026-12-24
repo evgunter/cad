@@ -2,8 +2,9 @@
 id: refined-sign-and-limb-two-subdivide-halve-by-two-loops
 kind: issue
 title: refined_sign and limb 2's subdivide halve by two loops; one loop waits on a span-restricted composite
-status: open
+status: closed
 opened: 2026-10-11
+closed: 2026-12-24
 cost: M
 ---
 
@@ -50,3 +51,7 @@ Revisit if limb 2's composite gains a span-restricted door, so a
 round can recompute only the spans it halves: then both drivers have
 a piece that owns its row, and one depth- or breadth-first loop with
 the stop rule as a parameter is worth weighing.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+By this row's own measurement one shared loop would leave the midpoint and the frontier in common, a few lines each, while the two bodies differ. The stop rule worth sharing was a row of its own, closed by PR 4800 (`certify-and-refine-loops-spell-one-stop-rule-two-ways`).
