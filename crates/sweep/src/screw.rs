@@ -1,0 +1,1111 @@
+//! **A section swept along a screw** (`crates/sweep/README.md`,
+//! `[sweep.screw]`): a finished body between two planes square to an
+//! axis, whose walls each know the screw and the curve that it moves.
+//!
+//! # What the author writes
+//!
+//! A screw is an axis, the climb for each turn, whose sign is the hand
+//! (positive is right-handed), and a number of turns. How the section
+//! stands to the axis is one datum with it, [`ScrewSection`], because each
+//! stance places the axis where its own section can be read:
+//!
+//! - [`ScrewSection::Beside`]: a closed profile drawn in a plane that
+//!   holds the axis, clear of it. A spring's wire.
+//! - [`ScrewSection::Around`]: an open outline in such a plane, one climb
+//!   long, whose end is its start moved along the axis by one climb. The
+//!   screw closes it about the axis, and the body is what it encloses. A
+//!   threaded rod.
+//! - [`ScrewSection::Across`]: a closed profile drawn in the plane square
+//!   to the axis, which crosses it at a point. A twisted bar.
+//!
+//! The body starts at the plane through the axis' origin (the sketch's own
+//! plane, for a profile across the axis) and rises along the axis by the
+//! climb's size for each turn, whichever the hand. So sliding the section
+//! along the axis turns the body about it, and nothing else states a start
+//! angle.
+//!
+//! # How it is built
+//!
+//! Every plane square to the axis cuts the sweep in one shape turned, the
+//! *flat section* (`geom::SweptByScrew`). Each segment of the section is
+//! one wall, or two where its loop has no other, fitted and certified in
+//! `geom_brep::screw_fit`. Two walls that meet hold the end of their flat
+//! sections as one point and the turn in one count of spans, so their
+//! shared strut is one column of both nets, stated as the row of both
+//! charts that it is (`loft`'s junction rule). A rim is its wall's first
+//! or last row, and is stated in the wall's chart.
+//!
+//! The loops are walked so that the flat section lies to their left as
+//! the axis is looked down. The hand and the side of the axis that the
+//! section stands on decide which way that is, so every wall's chart
+//! normal points out of the material.
+//!
+//! # Two turns meet only where the section says so
+//!
+//! The flat section of a profile in a plane with the axis winds it round
+//! the axis, a whole turn for each climb. It meets itself exactly where
+//! the profile meets itself moved along the axis by a whole number of
+//! climbs. That is asked of the profile, before anything is built
+//! ([`ScrewSweepError::TurnsMeet`]), and no two walls are searched for a
+//! meeting. A profile across the axis is its own flat section, which its
+//! validation proved simple.
+
+use core::fmt;
+use std::sync::Arc;
+
+use geom::{Curve3, NurbsCurve3, NurbsSurface, Screw, SweptByScrew};
+use geom_brep::curve_pair::{self, Hit, MeetKind, Span, SpanEnd};
+use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, FlatFit, Pcurve, ScrewFitError};
+use geom_core::spline::SplineError;
+use geom_core::{
+    ArcSweep, Band, BandError, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion,
+    Sign, Size, Tol,
+};
+use profile::{ConstructedSegment, PlanarChain, SegmentKind, SketchPlane, ValidatedProfile};
+use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
+use topo::{Body, EdgeKey, EulerOpError, FaceKey, HalfEdgeKey, ShellKey, SolidKey, SurfaceSlot};
+
+use crate::loft::{LoopSegment, one_row, state_junction, strut_row};
+use crate::revolve::axis::{AxisFrame, RadialReach};
+use crate::revolve::{RevolveAxis, RevolveError};
+use crate::swept::{
+    CapEnd, SweptSeg, cap_plane, decide, face_surface_key, placed_segment_spec, plant_hole_ring,
+    transient_disc,
+};
+
+/// **A section, and how it stands to the screw's axis** (module docs).
+#[derive(Clone, Copy, Debug)]
+pub enum ScrewSection<'a, T: Real> {
+    /// A closed profile in a plane that holds the axis, clear of it.
+    Beside {
+        /// The profile, on its plane.
+        profile: &'a ValidatedProfile<T>,
+        /// The axis, in the profile's sketch.
+        axis: RevolveAxis<T>,
+    },
+    /// An open outline in a plane that holds the axis, clear of it, whose
+    /// end is its start moved along the axis by one climb.
+    Around {
+        /// The outline.
+        outline: &'a PlanarChain<T>,
+        /// Its plane.
+        plane: SketchPlane<T>,
+        /// The axis, in the outline's sketch.
+        axis: RevolveAxis<T>,
+    },
+    /// A closed profile in the plane square to the axis. The axis is the
+    /// plane's normal.
+    Across {
+        /// The profile, on its plane.
+        profile: &'a ValidatedProfile<T>,
+        /// Where the axis crosses the sketch.
+        at: Point2<T>,
+    },
+}
+
+/// What [`screw_sweep`] built, keyed.
+#[derive(Debug)]
+pub struct ScrewSwept<T: topo::AtRestPolicy> {
+    /// The body, the door's leaf ([`topo::AtRestPolicy::leaf`]).
+    pub body: T::Leaf,
+    /// The solid.
+    pub solid: SolidKey,
+    /// Its outer shell.
+    pub shell: ShellKey,
+    /// The flat end at the far plane, facing along the axis.
+    pub top: FaceKey,
+    /// The flat end at the near plane, facing against the axis.
+    pub bottom: FaceKey,
+    /// The walls, `[loop][segment][part]`: the section's own loops and
+    /// segments, in its own order. A segment has one part, or two where it
+    /// is all of its loop.
+    pub walls: Vec<Vec<Vec<FaceKey>>>,
+    /// The edge that each corner of the section draws, `[loop][corner]`,
+    /// corner `j` where segment `j` starts. An outline's last end is its
+    /// first corner one turn on, and is not listed.
+    pub seams: Vec<Vec<EdgeKey>>,
+    /// The edge between the two parts of a segment, `[loop][segment]`.
+    pub joints: Vec<Vec<Option<EdgeKey>>>,
+}
+
+geom_core::decisions! {
+    /// What a screw sweep decides of its screw and its section.
+    pub enum ScrewRead {
+        /// The climb's sign, which is the hand.
+        Climb,
+        /// The rise over every turn is a height.
+        Rise,
+        /// The section's least distance from the axis.
+        AxisClearance,
+        /// An outline's end stands off its start by one climb.
+        OutlineCloses,
+        /// Which way an outline runs along the axis.
+        OutlineRuns,
+        /// Which way an outline's arc turns.
+        ArcSense,
+    }
+}
+
+/// Why a section was not swept along a screw.
+#[derive(Clone, Debug)]
+pub enum ScrewSweepError {
+    /// The run's tolerance could not form a classification band.
+    Band(BandError),
+    /// The profile has no loops.
+    EmptyProfile,
+    /// The scalar certifies nothing, and a screw's wall is a certified fit.
+    NotCertifying,
+    /// The axis has no direction.
+    Axis {
+        /// The axis' refusal.
+        source: Box<RevolveError>,
+    },
+    /// The climb is zero at tolerance: a sweep about the axis alone.
+    NoClimb,
+    /// The turns are not a positive number, or rise by nothing at
+    /// tolerance.
+    NoRise,
+    /// The section touches or crosses the axis.
+    MeetsAxis,
+    /// The outline's end is not its start moved along the axis by one
+    /// climb.
+    OutlineOpen,
+    /// An outline's arc has no radius, or no sweep, at tolerance.
+    DegenerateArc {
+        /// The leg.
+        segment: usize,
+    },
+    /// A decision about the screw or its section fell in the band.
+    Undecided {
+        /// What was asked.
+        read: ScrewRead,
+        /// The escalation.
+        source: Indeterminate,
+    },
+    /// The section meets itself moved along the axis by `turns` climbs: two
+    /// turns of the sweep would share points.
+    TurnsMeet {
+        /// How many climbs apart, 0 where an outline meets itself.
+        turns: usize,
+        /// The two segments.
+        segments: [LoopSegment; 2],
+    },
+    /// Whether two turns meet was not decided.
+    TurnsUndecided {
+        /// How many climbs apart.
+        turns: usize,
+        /// The two segments.
+        segments: [LoopSegment; 2],
+        /// The escalation, where a margin fell in the band.
+        source: Option<Indeterminate>,
+    },
+    /// The kernel's readings of where two turns stand contradict each
+    /// other.
+    TurnsFault {
+        /// The two segments.
+        segments: [LoopSegment; 2],
+        /// The readings.
+        readings: &'static str,
+    },
+    /// A wall was not fitted, or its fit not certified.
+    Wall {
+        /// The segment whose wall it is.
+        segment: LoopSegment,
+        /// The refusal.
+        source: ScrewFitError,
+    },
+    /// The count of spans that the turn needs was refused.
+    Turn(ScrewFitError),
+    /// A wall's boundary row did not stand as a curve.
+    SeamStructure {
+        /// The extraction's refusal.
+        source: geom_core::spline::Built<SplineError>,
+    },
+    /// The body is not a finished body.
+    NotFinished {
+        /// The finish's findings.
+        findings: topo::NotFinished,
+    },
+    /// An Euler operator or a certified attach refused.
+    Op {
+        /// The refusal.
+        source: EulerOpError,
+    },
+}
+
+/// The question a [`ScrewRead`] asks, as a refusal's subject.
+fn question(read: ScrewRead) -> &'static str {
+    match read {
+        ScrewRead::Climb => "whether the screw climbs along its axis",
+        ScrewRead::Rise => "whether the screw's turns rise by any height",
+        ScrewRead::AxisClearance => "whether the section stands clear of the screw's axis",
+        ScrewRead::OutlineCloses => "whether the outline's end is its start one climb on",
+        ScrewRead::OutlineRuns => "which way the outline runs along the screw's axis",
+        ScrewRead::ArcSense => "which way an arc of the outline turns",
+    }
+}
+
+impl ScrewSweepError {
+    fn write(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+        at: Option<geom_brep::recourse::ReadAt>,
+    ) -> fmt::Result {
+        let apart = |turns: usize| match turns {
+            0 => "itself".to_owned(),
+            1 => "itself one climb on".to_owned(),
+            k => format!("itself {k} climbs on"),
+        };
+        match self {
+            Self::Band(e) => write!(f, "{e}"),
+            Self::EmptyProfile => f.write_str(crate::EMPTY_PROFILE),
+            Self::NotCertifying => write!(
+                f,
+                "a screw's wall is a certified fit, and a derivative carries no certificate. {}",
+                geom_core::NOT_YET_ENDING
+            ),
+            Self::Axis { source } => {
+                write!(
+                    f,
+                    "the screw's axis: {}",
+                    geom_brep::recourse::read_at(source.as_ref(), at)
+                )
+            }
+            Self::NoClimb => write!(
+                f,
+                "the screw's climb is zero at tolerance, so it does not leave its own turn. \
+                 Recourse: give a climb, or revolve the section"
+            ),
+            Self::NoRise => write!(
+                f,
+                "the screw's turns are not a positive number that rises by a height at \
+                 tolerance. Recourse: give a positive number of turns; the climb's sign is the \
+                 hand"
+            ),
+            Self::MeetsAxis => write!(
+                f,
+                "the section touches or crosses the screw's axis. Recourse: move it clear of \
+                 the axis"
+            ),
+            Self::OutlineOpen => write!(
+                f,
+                "the outline's end is not its start moved along the axis by one climb, so a \
+                 turn does not close onto the next. Recourse: end the outline one climb from \
+                 its start, at the same distance from the axis"
+            ),
+            Self::DegenerateArc { segment } => write!(
+                f,
+                "the arc of leg {segment} of the outline has no radius or no sweep at \
+                 tolerance. {}",
+                geom_core::MOVE_RECOURSE
+            ),
+            Self::Undecided { read, source } => write!(
+                f,
+                "{}",
+                source.undecided(
+                    question(*read),
+                    source.ending(geom_core::COINCIDENCE_RECOURSE)
+                )
+            ),
+            Self::TurnsMeet { turns, segments } => write!(
+                f,
+                "two turns of the sweep would meet: the section's {} meets {} of {}. Recourse: \
+                 give a longer climb, or a section that is shorter along the axis",
+                segments[0],
+                segments[1],
+                apart(*turns)
+            ),
+            Self::TurnsUndecided {
+                turns,
+                segments,
+                source: Some(source),
+            } => write!(
+                f,
+                "{}",
+                source.undecided(
+                    format_args!(
+                        "whether the section's {} is clear of {} of {}",
+                        segments[0],
+                        segments[1],
+                        apart(*turns)
+                    ),
+                    source.ending(geom_core::COINCIDENCE_RECOURSE)
+                )
+            ),
+            Self::TurnsUndecided {
+                turns,
+                segments,
+                source: None,
+            } => write!(
+                f,
+                "whether the section's {} is clear of {} of {} has no answer here. {}",
+                segments[0],
+                segments[1],
+                apart(*turns),
+                geom_core::NOT_YET_ENDING
+            ),
+            Self::TurnsFault { segments, readings } => write!(
+                f,
+                "the kernel's readings of where the section's {} and {} meet a turn on \
+                 contradict each other ({readings}). {}",
+                segments[0],
+                segments[1],
+                geom_core::KERNEL_DEFECT_ENDING
+            ),
+            Self::Wall { segment, source } => {
+                write!(f, "the wall of the section's {segment}: {source}")
+            }
+            Self::Turn(source) => write!(f, "the screw's turn: {source}"),
+            Self::SeamStructure { source } => write!(
+                f,
+                "a wall's boundary row did not stand as a curve: {source}. {}",
+                geom_core::KERNEL_DEFECT_ENDING
+            ),
+            Self::NotFinished { findings } => {
+                write!(f, "the swept body is not a finished body: {findings}")
+            }
+            Self::Op { source } => write!(
+                f,
+                "an Euler operation of the screw sweep refused: {}",
+                geom_brep::recourse::read_at(source, at)
+            ),
+        }
+    }
+}
+
+geom_brep::ended_by_write!(ScrewSweepError);
+
+impl std::error::Error for ScrewSweepError {}
+
+impl From<EulerOpError> for ScrewSweepError {
+    fn from(source: EulerOpError) -> Self {
+        Self::Op {
+            source: source.from_driver(),
+        }
+    }
+}
+
+/// A decision, its escalation as this door's refusal.
+fn ask<T: Decide>(read: ScrewRead, margin: Margin<T>, band: Band) -> Result<Sign, ScrewSweepError> {
+    decide(read, margin, band).map_err(|escalation| ScrewSweepError::Undecided {
+        read,
+        source: escalation.erased(),
+    })
+}
+
+/// One segment of the section, or one of the two halves that a loop of one
+/// segment is cut into, as it stands in space.
+#[derive(Clone)]
+struct Piece<T: Real> {
+    at: LoopSegment,
+    part: usize,
+    /// The section's corner that the piece starts at, as its loop is
+    /// walked. `None` at a cut.
+    corner: Option<usize>,
+    curve: Curve3<T>,
+    span: (T, T),
+}
+
+/// The section's loops in the plane, in its own order, and which corner of
+/// the loop each segment ends at.
+struct Flat<T: Real> {
+    loops: Vec<Vec<SweptSeg<T>>>,
+    motion: RigidMotion<T>,
+}
+
+impl<T: Decide> Flat<T> {
+    fn of_profile(profile: &ValidatedProfile<T>) -> Self {
+        Self {
+            loops: profile
+                .loops()
+                .iter()
+                .map(|lp| {
+                    (0..lp.segments().len())
+                        .map(|j| SweptSeg::forward(lp, j))
+                        .collect()
+                })
+                .collect(),
+            motion: profile.plane().frame(),
+        }
+    }
+
+    /// The outline's legs, each arc's radius read as a size and its sense
+    /// decided: an open path's doors decide neither.
+    fn of_outline(
+        outline: &PlanarChain<T>,
+        plane: SketchPlane<T>,
+        band: Band,
+    ) -> Result<Self, ScrewSweepError> {
+        let legs = outline
+            .legs()
+            .enumerate()
+            .map(|(j, leg)| {
+                let turn = match leg.segment {
+                    ConstructedSegment::Line { .. } => ArcSweep::Ccw,
+                    ConstructedSegment::Arc { arc, .. } => {
+                        let none = ScrewSweepError::DegenerateArc { segment: j };
+                        if Size::new(arc.radius).is_err() {
+                            return Err(none);
+                        }
+                        match ask(
+                            ScrewRead::ArcSense,
+                            Margin::of(arc.sweep * arc.radius),
+                            band,
+                        )? {
+                            Sign::Positive => ArcSweep::Ccw,
+                            Sign::Negative => ArcSweep::Cw,
+                            Sign::Zero => return Err(none),
+                        }
+                    }
+                };
+                Ok(SweptSeg::of_leg(&leg, j, turn))
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            loops: vec![legs],
+            motion: plane.frame(),
+        })
+    }
+
+    /// Loop `l`'s segments placed, the whole section moved by `along` in
+    /// space.
+    fn placed(&self, l: usize, along: geom_core::Vec3<T>, tol: Tol) -> Vec<Piece<T>> {
+        let motion = self.motion.with_origin(self.motion.origin() + along);
+        self.loops[l]
+            .iter()
+            .enumerate()
+            .map(|(j, seg)| {
+                let from = motion.transform_point(Point3::new(seg.a.x, seg.a.y, T::zero()));
+                let spec = placed_segment_spec(seg, motion, from, tol);
+                Piece {
+                    at: LoopSegment {
+                        loop_index: l,
+                        segment: j,
+                    },
+                    part: 0,
+                    corner: Some(j),
+                    curve: spec.carrier,
+                    span: (spec.param_start, spec.param_end),
+                }
+            })
+            .collect()
+    }
+
+    /// Loop `l` as the sweep walks it: backwards where `back`, and a lone
+    /// segment in two halves, since a wall runs between two struts.
+    fn walked(&self, l: usize, back: bool, tol: Tol) -> Vec<Piece<T>> {
+        let zero = geom_core::Vec3::new(T::zero(), T::zero(), T::zero());
+        let mut pieces = self.placed(l, zero, tol);
+        if let [whole] = &pieces[..] {
+            let (a, b) = whole.span;
+            let mid = a + (b - a) * T::from_f64(0.5);
+            let half = |part, corner, span| Piece {
+                part,
+                corner,
+                span,
+                ..whole.clone()
+            };
+            pieces = vec![half(0, Some(0), (a, mid)), half(1, None, (mid, b))];
+        }
+        if !back {
+            return pieces;
+        }
+        // A piece walked backwards starts where the next one started.
+        let starts: Vec<Option<usize>> = pieces.iter().map(|p| p.corner).collect();
+        let n = pieces.len();
+        for (j, p) in pieces.iter_mut().enumerate() {
+            p.corner = starts[(j + 1) % n];
+            p.span = (p.span.1, p.span.0);
+        }
+        pieces.reverse();
+        pieces
+    }
+
+    /// The section's least signed distance from `frame`'s axis, over the
+    /// segments and `end`, an open outline's last point.
+    fn reach(&self, frame: &AxisFrame<T>) -> RadialReach<T> {
+        let starts = self.loops.iter().flatten().map(|s| (s.a, s.kind.get()));
+        RadialReach::over(starts, frame)
+    }
+
+    /// The most that the section spans along the axis, as a point value: at
+    /// most by a whole circle for each arc.
+    fn heights(&self, frame: &AxisFrame<T>) -> Option<f64> {
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        let mut take = |h: T, by: T| -> Option<()> {
+            let (l, h) = ((h - by).structure_ends()?, (h + by).structure_ends()?);
+            lo = lo.min(l.lo());
+            hi = hi.max(h.hi());
+            Some(())
+        };
+        for s in self.loops.iter().flatten() {
+            take(frame.axial(s.a), T::zero())?;
+            take(frame.axial(s.b), T::zero())?;
+            if let SegmentKind::Arc { arc, .. } = s.kind.get() {
+                take(frame.axial(arc.centre), arc.radius)?;
+            }
+        }
+        Some(hi - lo)
+    }
+}
+
+/// **Whether two turns meet** (module docs): the section's outer loop, or
+/// its outline, against itself moved by every whole number of climbs that
+/// its height spans. A hole cannot reach another turn before the loop
+/// round it does.
+///
+/// `step` is one climb along the axis in space. An outline is one curve
+/// through all its turns (`runs_on`): the end of each copy is the start
+/// of the next, and it is read against itself too.
+fn turns_apart<T: geom::StoresFoot>(
+    flat: &Flat<T>,
+    step: geom_core::Vec3<T>,
+    copies: usize,
+    runs_on: bool,
+    band: Band,
+    tol: Tol,
+) -> Result<(), ScrewSweepError> {
+    let zero = geom_core::Vec3::new(T::zero(), T::zero(), T::zero());
+    let base = flat.placed(0, zero, tol);
+    let n = base.len();
+    for turns in usize::from(!runs_on)..=copies {
+        // The copy's distance is a count of climbs.
+        let moved = flat.placed(0, step * T::integer(turns), tol);
+        for (i, x) in base.iter().enumerate() {
+            for (j, y) in moved.iter().enumerate() {
+                if turns == 0 && j <= i {
+                    continue;
+                }
+                // The point both hold, as the end of each that it is.
+                let far = turns * n + j;
+                let joined = |on_x: SpanEnd, on_y: SpanEnd| {
+                    let end = |at: usize, e: SpanEnd| at + usize::from(e == SpanEnd::Stop);
+                    runs_on && end(i, on_x) == end(far, on_y)
+                };
+                let beside = runs_on && far == i + 1;
+                pair_apart((x, y), beside, joined, turns, band)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// One pair of [`turns_apart`]: `joined` answers whether two ends are the
+/// one point that both segments hold, and `beside` whether they hold one.
+fn pair_apart<T: geom::StoresFoot>(
+    (x, y): (&Piece<T>, &Piece<T>),
+    beside: bool,
+    joined: impl Fn(SpanEnd, SpanEnd) -> bool,
+    turns: usize,
+    band: Band,
+) -> Result<(), ScrewSweepError> {
+    let segments = [x.at, y.at];
+    let undecided = |source| ScrewSweepError::TurnsUndecided {
+        turns,
+        segments,
+        source,
+    };
+    let ends = |p: &Piece<T>| (p.curve.eval(p.span.0), p.curve.eval(p.span.1));
+    let meets = if x.curve.as_line().is_some() && y.curve.as_line().is_some() {
+        if beside {
+            topo::line_segments_overlap(ends(x), ends(y), band)
+        } else {
+            topo::line_segments_meet(ends(x), ends(y), band)
+        }
+        .map_err(|source| undecided(Some(source)))?
+    } else {
+        let off_joint = |m: &curve_pair::Meeting<T>| match (m.on_a, m.on_b) {
+            (Hit::End(a), Hit::End(b)) => !joined(a, b),
+            _ => true,
+        };
+        let (a, b) = (Span::new(&x.curve, x.span), Span::new(&y.curve, y.span));
+        match curve_pair::meet(&a, &b, band) {
+            Ok(met) => met.points.iter().any(off_joint),
+            Err(refusal) if refusal.found.iter().any(off_joint) => true,
+            Err(refusal) => {
+                return Err(match refusal.fault.kind() {
+                    MeetKind::Fault { what } => ScrewSweepError::TurnsFault {
+                        segments,
+                        readings: what,
+                    },
+                    MeetKind::Escalated(source) | MeetKind::Touch(source) => {
+                        undecided(Some(source))
+                    }
+                    MeetKind::Unread(_) => undecided(None),
+                });
+            }
+        }
+    };
+    if meets {
+        return Err(ScrewSweepError::TurnsMeet { turns, segments });
+    }
+    Ok(())
+}
+
+/// One wall as it is built: its net, for the rows that its edges run
+/// along, and its slot, which the face takes.
+struct Wall<T: Real> {
+    net: NurbsSurface<T>,
+    slot: Option<SurfaceSlot<T>>,
+}
+
+/// **A section swept along a screw** (module docs): `climb` is the height
+/// gained for each turn, whose sign is the hand, and `turns` how many, any
+/// positive number.
+///
+/// # Errors
+///
+/// [`ScrewSweepError`]: a screw with no climb or no rise, a section that
+/// touches the axis it is drawn beside, two turns that meet, a wall whose
+/// fit is not certified within ε of its screw, a scalar that certifies
+/// nothing, and the operators' own refusals.
+///
+/// # Panics
+///
+/// On a kernel bug: an edge the operation stored whose own span or winding
+/// reads certainly refused where it is re-described.
+pub fn screw_sweep<T: Decide + topo::AtRestPolicy>(
+    section: ScrewSection<'_, T>,
+    climb: T,
+    turns: T,
+    tol: Tol,
+) -> Result<ScrewSwept<T>, ScrewSweepError> {
+    let band = Band::linear(tol).map_err(ScrewSweepError::Band)?;
+    let Some(lane) = T::screw_lane() else {
+        return Err(ScrewSweepError::NotCertifying);
+    };
+    let right_handed = match ask(ScrewRead::Climb, Margin::of(climb), band)? {
+        Sign::Positive => true,
+        Sign::Negative => false,
+        Sign::Zero => return Err(ScrewSweepError::NoClimb),
+    };
+    let pitch = if right_handed {
+        climb
+    } else {
+        T::zero() - climb
+    };
+    let rise = pitch * turns;
+    if ask(ScrewRead::Rise, Margin::of(rise), band)? != Sign::Positive {
+        return Err(ScrewSweepError::NoRise);
+    }
+
+    let (flat, frame, back) = stand(&section, pitch, right_handed, band, tol)?;
+    let screw = Screw { frame, climb };
+
+    // ---- The walls: the flat sections fitted, their ends made one point
+    // where they meet, and the turn in one count of spans for all. ----
+    let loops: Vec<Vec<Piece<T>>> = (0..flat.loops.len())
+        .map(|l| flat.walked(l, back, tol))
+        .collect();
+    let described = |p: &Piece<T>| SweptByScrew {
+        screw,
+        curve: p.curve.clone(),
+        span: p.span,
+        rise,
+    };
+    let refused = |p: &Piece<T>| {
+        let segment = p.at;
+        move |source| ScrewSweepError::Wall { segment, source }
+    };
+    let mut fits: Vec<Vec<FlatFit<T>>> = Vec::with_capacity(loops.len());
+    for pieces in &loops {
+        let raw = pieces
+            .iter()
+            .map(|p| lane.section(&described(p), tol).map_err(refused(p)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let starts: Vec<(T, T)> = raw.iter().map(|f| f.ends()[0]).collect();
+        let n = starts.len();
+        fits.push(
+            raw.into_iter()
+                .enumerate()
+                .map(|(j, f)| f.between([starts[j], starts[(j + 1) % n]]))
+                .collect(),
+        );
+    }
+    let far = fits
+        .iter()
+        .flatten()
+        .map(FlatFit::reach)
+        .fold(0.0, f64::max);
+    let spans =
+        geom_brep::screw_fit::turn_spans(&screw, rise, far, tol).map_err(ScrewSweepError::Turn)?;
+    let walls = loops
+        .iter()
+        .zip(&fits)
+        .map(|(pieces, fits)| {
+            pieces
+                .iter()
+                .zip(fits)
+                .map(|(p, fit)| {
+                    let spec = geom_brep::screw_fit::wall(&described(p), fit, spans)
+                        .map_err(refused(p))?;
+                    let net = spec.fit.clone();
+                    let slot = SurfaceSlot::certify_screw(spec, lane, tol).map_err(refused(p))?;
+                    Ok(Wall {
+                        net,
+                        slot: Some(slot),
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .collect::<Result<Vec<_>, ScrewSweepError>>()?;
+    assemble(&screw, rise, &loops, walls, tol)
+}
+
+/// The section in its plane, the screw's frame and whether the loops are
+/// walked backwards, with everything that is asked of the section first.
+fn stand<T: geom::StoresFoot>(
+    section: &ScrewSection<'_, T>,
+    pitch: T,
+    right_handed: bool,
+    band: Band,
+    tol: Tol,
+) -> Result<(Flat<T>, geom::Frame<T>, bool), ScrewSweepError> {
+    let (flat, axis, plane, runs_on) = match *section {
+        ScrewSection::Across { profile, at } => {
+            if profile.loops().is_empty() {
+                return Err(ScrewSweepError::EmptyProfile);
+            }
+            let flat = Flat::of_profile(profile);
+            let motion = flat.motion;
+            let on_axis = motion.transform_point(Point3::new(at.x, at.y, T::zero()));
+            let frame = geom::Frame::of_motion(&motion.with_origin(on_axis));
+            return Ok((flat, frame, false));
+        }
+        ScrewSection::Beside { profile, axis } => {
+            if profile.loops().is_empty() {
+                return Err(ScrewSweepError::EmptyProfile);
+            }
+            (Flat::of_profile(profile), axis, *profile.plane(), None)
+        }
+        ScrewSection::Around {
+            outline,
+            plane,
+            axis,
+        } => (
+            Flat::of_outline(outline, plane, band)?,
+            axis,
+            plane,
+            Some((outline.start(), outline.end())),
+        ),
+    };
+    let authored =
+        AxisFrame::build(plane, &axis, band).map_err(|source| ScrewSweepError::Axis {
+            source: Box::new(source),
+        })?;
+    let left = flat.reach(&authored).lies_left(band);
+    let about = if left { authored.reflected() } else { authored };
+    if ask(
+        ScrewRead::AxisClearance,
+        Margin::of(flat.reach(&about).lo),
+        band,
+    )? != Sign::Positive
+    {
+        return Err(ScrewSweepError::MeetsAxis);
+    }
+    let up = authored.axis.get() * pitch;
+    let (step, back) = match runs_on {
+        // The sketch's own frame carries the section's side to its left,
+        // and laying it flat runs it against the hand. A section on the
+        // axis' other side is that reflected.
+        None => (up, right_handed != left),
+        // The flat outline goes round the axis counterclockwise where it
+        // runs against the climb.
+        Some((start, end)) => {
+            let along = authored.axial(end) - authored.axial(start);
+            let rises = match ask(ScrewRead::OutlineRuns, Margin::of(along), band)? {
+                Sign::Positive => true,
+                Sign::Negative => false,
+                Sign::Zero => return Err(ScrewSweepError::OutlineOpen),
+            };
+            let one = if rises { pitch } else { T::zero() - pitch };
+            let off = (end - start) - authored.dir_sk * one;
+            if ask(ScrewRead::OutlineCloses, Margin::norm2(off), band)? != Sign::Zero {
+                return Err(ScrewSweepError::OutlineOpen);
+            }
+            (authored.axis.get() * one, rises == right_handed)
+        }
+    };
+    let copies = match (flat.heights(&about), pitch.structure_ends()) {
+        (Some(tall), Some(pitch)) if (tall / pitch.lo()).is_finite() => tall / pitch.lo(),
+        _ => {
+            return Err(ScrewSweepError::Turn(ScrewFitError::NotFinite));
+        }
+    };
+    if copies > MOST_COPIES {
+        return Err(ScrewSweepError::Turn(ScrewFitError::TooManySpans {
+            target: tol.eps(),
+        }));
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    // finite, not negative, at most MOST_COPIES
+    let copies = copies.ceil().max(1.0) as usize;
+    turns_apart(&flat, step, copies, runs_on.is_some(), band, tol)?;
+    Ok((flat, about.chart(), back))
+}
+
+/// The most climbs that a section may span along its axis: its flat
+/// section winds that often, and the fit has no more spans for it.
+const MOST_COPIES: f64 = 512.0;
+
+/// The body: the near end's loops, a strut from every corner, the walls
+/// between them, and then every edge stated where it rests.
+fn assemble<T: Decide + topo::AtRestPolicy>(
+    screw: &Screw<T>,
+    rise: T,
+    loops: &[Vec<Piece<T>>],
+    mut walls: Vec<Vec<Wall<T>>>,
+    tol: Tol,
+) -> Result<ScrewSwept<T>, ScrewSweepError> {
+    let corners = |top: bool| -> Vec<Vec<Point3<T>>> {
+        walls
+            .iter()
+            .map(|lp| {
+                lp.iter()
+                    .map(|w| {
+                        let nv = w.net.control_counts().1;
+                        w.net.control()[if top { nv - 1 } else { 0 }]
+                    })
+                    .collect()
+            })
+            .collect()
+    };
+    let (near, far) = (corners(false), corners(true));
+    let station = screw.frame.motion();
+    let cap = |end: CapEnd, at: T| FaceSurface::New {
+        surface: cap_plane(
+            station.with_origin(screw.frame.at_local((T::zero(), T::zero(), at))),
+            false,
+            end,
+        ),
+        sense: FaceSense::ALONG,
+    };
+
+    let mut built = Body::<T>::new();
+    let mut body = built.begin_surgery();
+    // ---- The near end: each loop's chain, straight until its walls
+    // exist to state its rims in. ----
+    let seed = body.mvfs(near[0][0], FaceSense::ALONG)?;
+    let (mut bases, mut rims) = (Vec::new(), Vec::new());
+    let mut bottom: Option<FaceKey> = None;
+    for (l, at) in near.iter().enumerate() {
+        let (ring, surface) = match bottom {
+            None => (seed.r#loop, cap(CapEnd::Start, T::zero())),
+            Some(cap_face) => {
+                let anchor: HalfEdgeKey = {
+                    let outer: &Vec<HalfEdgeKey> = &bases[0];
+                    outer[0]
+                };
+                let (ring, _) = plant_hole_ring(&mut body, anchor, at[0], tol)?;
+                (ring, transient_disc(face_surface_key(&body, cap_face)))
+            }
+        };
+        let (hes, edges, face) = straight_chain(&mut body, ring, at, surface, tol)?;
+        match bottom {
+            None => bottom = Some(face),
+            Some(cap_face) => {
+                body.kfmrh(cap_face, face)?;
+            }
+        }
+        debug_assert_eq!(hes.len(), loops[l].len());
+        bases.push(hes);
+        rims.push(edges);
+    }
+    let Some(bottom) = bottom else {
+        return Err(ScrewSweepError::EmptyProfile);
+    };
+
+    // ---- The struts and the walls. ----
+    let mut struts: Vec<Vec<EdgeKey>> = Vec::with_capacity(loops.len());
+    let mut faces: Vec<Vec<FaceKey>> = Vec::with_capacity(loops.len());
+    let mut tops: Vec<Vec<EdgeKey>> = Vec::with_capacity(loops.len());
+    for (l, base) in bases.iter().enumerate() {
+        let n = base.len();
+        let (mut edges, mut heads) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        for (&he, &to) in base.iter().zip(&far[l]) {
+            let m = body.mev_line(MevSite::Fan { he1: he, he2: he }, to, tol)?;
+            edges.push(m.edge);
+            heads.push(m.he_minus);
+        }
+        let (mut f_l, mut t_l) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        for j in 0..n {
+            let Some(slot) = walls[l][j].slot.take() else {
+                unreachable!("each wall's slot is taken once, by its own face")
+            };
+            let next = (j + 1) % n;
+            let m = body.mef(
+                MefSite::Chords {
+                    he1: heads[j],
+                    he2: heads[next],
+                },
+                EdgeCurveSpec::line_between(far[l][j], far[l][next]),
+                FaceSurface::Slot {
+                    slot,
+                    sense: FaceSense::ALONG,
+                },
+                tol,
+            )?;
+            heads[j] = m.he_plus;
+            f_l.push(m.face);
+            t_l.push(m.edge);
+        }
+        struts.push(edges);
+        faces.push(f_l);
+        tops.push(t_l);
+    }
+    body.set_face_surface(seed.face, cap(CapEnd::End, rise))?;
+
+    // ---- Every edge where it rests. ----
+    for (l, lp) in walls.iter().enumerate() {
+        let n = lp.len();
+        for (j, wall) in lp.iter().enumerate() {
+            let key = face_surface_key(&body, faces[l][j]);
+            let zero = T::zero();
+            let right = wall.net.knot_values_u().domain().1;
+            let top = wall.net.knot_values_v().domain().1;
+            for (end, edge, v) in [(false, rims[l][j], zero), (true, tops[l][j], top)] {
+                let row = geom_brep::boundary_iso_v(&wall.net, end)
+                    .map_err(|source| ScrewSweepError::SeamStructure { source })?;
+                let image = Pcurve::iso_row(v, (zero, right), (zero, right));
+                let description = EdgeDescriptionSpec::chart_image(key, image);
+                body.set_edge_curve(edge, along(row, right, description), tol)?;
+            }
+            let prev = (j + n - 1) % n;
+            let before = &lp[prev].net;
+            let column = |net: &NurbsSurface<T>, end: bool| -> Result<NurbsCurve3<T>, _> {
+                geom_brep::boundary_iso_u(net, end)
+                    .map_err(|source| ScrewSweepError::SeamStructure { source })
+            };
+            let (own, ending) = (column(&wall.net, false)?, column(before, true)?);
+            let shared = one_row(
+                (&wall.net, &own),
+                (before, &ending),
+                geom_brep::ChartAxis::V,
+            )
+            .map(|()| {
+                let kb = face_surface_key(&body, faces[l][prev]);
+                strut_row(key, (kb, before), top)
+            });
+            let alone = EdgeDescriptionSpec::chart_image(
+                key,
+                Pcurve::iso_column(zero, (zero, top), (zero, top)),
+            );
+            let strut = struts[l][j];
+            state_junction(shared, alone, |description| {
+                body.set_edge_curve(strut, along(own.clone(), top, description), tol)
+                    .map(drop)
+            })?;
+        }
+    }
+    body.close_already_checked();
+    let keys = by_segment(loops, &faces, &struts);
+    Ok(ScrewSwept {
+        body: T::leaf(topo::Built::of(built), tol)
+            .map_err(|findings| ScrewSweepError::NotFinished { findings })?,
+        solid: seed.solid,
+        shell: seed.shell,
+        top: seed.face,
+        bottom,
+        walls: keys.0,
+        seams: keys.1,
+        joints: keys.2,
+    })
+}
+
+/// An edge along a wall's boundary row, on the row's own parameter.
+fn along<T: Real>(
+    row: NurbsCurve3<T>,
+    end: T,
+    description: EdgeDescriptionSpec<T>,
+) -> EdgeCurveSpec<T> {
+    EdgeCurveSpec {
+        description,
+        carrier: Curve3::Nurbs(Arc::new(row)),
+        param_start: T::zero(),
+        param_end: end,
+    }
+}
+
+/// A closed chain of straight edges through `at`, grown in `ring` from its
+/// one vertex and closed by a face on `surface`: its half-edges and edges
+/// in order, and the face.
+fn straight_chain<T: Decide + topo::AtRestPolicy>(
+    body: &mut Body<T>,
+    ring: topo::LoopKey,
+    at: &[Point3<T>],
+    surface: FaceSurface<T>,
+    tol: Tol,
+) -> Result<(Vec<HalfEdgeKey>, Vec<EdgeKey>, FaceKey), EulerOpError> {
+    let n = at.len();
+    let first = body.mev_line(MevSite::Lone { r#loop: ring }, at[1], tol)?;
+    let (mut hes, mut edges) = (vec![first.he_plus], vec![first.edge]);
+    let mut prev = first.he_minus;
+    for &p in &at[2..] {
+        let m = body.mev_line(
+            MevSite::Fan {
+                he1: prev,
+                he2: prev,
+            },
+            p,
+            tol,
+        )?;
+        hes.push(m.he_plus);
+        edges.push(m.edge);
+        prev = m.he_minus;
+    }
+    let close = body.mef(
+        MefSite::Chords {
+            he1: prev,
+            he2: hes[0],
+        },
+        EdgeCurveSpec::line_between(at[n - 1], at[0]),
+        surface,
+        tol,
+    )?;
+    hes.push(close.he_plus);
+    edges.push(close.edge);
+    Ok((hes, edges, close.face))
+}
+
+/// The keys as [`ScrewSwept`] lists them.
+type Keys = (
+    Vec<Vec<Vec<FaceKey>>>,
+    Vec<Vec<EdgeKey>>,
+    Vec<Vec<Option<EdgeKey>>>,
+);
+
+/// The walls and struts regrouped under the section's own segments and
+/// corners, whichever way its loops were walked.
+fn by_segment<T: Real>(
+    loops: &[Vec<Piece<T>>],
+    faces: &[Vec<FaceKey>],
+    struts: &[Vec<EdgeKey>],
+) -> Keys {
+    let mut keys: Keys = (Vec::new(), Vec::new(), Vec::new());
+    for ((pieces, faces), struts) in loops.iter().zip(faces).zip(struts) {
+        let segments = 1 + pieces.iter().map(|p| p.at.segment).max().unwrap_or(0);
+        let mut order: Vec<(usize, usize, FaceKey)> = pieces
+            .iter()
+            .zip(faces)
+            .map(|(p, &f)| (p.at.segment, p.part, f))
+            .collect();
+        order.sort_by_key(|&(segment, part, _)| (segment, part));
+        let mut of = vec![Vec::new(); segments];
+        for (segment, _, face) in order {
+            of[segment].push(face);
+        }
+        let mut seams: Vec<(usize, EdgeKey)> = Vec::new();
+        let mut joints = vec![None; segments];
+        for (p, &strut) in pieces.iter().zip(struts) {
+            match p.corner {
+                Some(corner) => seams.push((corner, strut)),
+                None => joints[p.at.segment] = Some(strut),
+            }
+        }
+        seams.sort_by_key(|&(corner, _)| corner);
+        keys.0.push(of);
+        keys.1.push(seams.into_iter().map(|(_, e)| e).collect());
+        keys.2.push(joints);
+    }
+    keys
+}

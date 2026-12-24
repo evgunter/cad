@@ -1415,7 +1415,7 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
 /// decides on it (`geom_brep`'s net identity), so a dual or symbolic
 /// build takes the same branch as its base. Any other refusal is the
 /// setter's finding.
-fn state_junction<T: Real>(
+pub(crate) fn state_junction<T: Real>(
     shared: Result<EdgeDescriptionSpec<T>, OneWall>,
     alone: EdgeDescriptionSpec<T>,
     mut write: impl FnMut(EdgeDescriptionSpec<T>) -> Result<(), EulerOpError>,
@@ -1463,14 +1463,15 @@ fn shared_row<T: Real>(
 /// **A strut, stated as the column it is of both walls it parts**: the
 /// column `u = 0` of the wall on `ka` that starts at its corner and the
 /// last column of the wall `before`, on `kb`, that ends there, the
-/// strut's carrier (`geom_brep::boundary_iso_u`) on `v ∈ [0, 1]`
-/// ([`shared_row`]).
-fn strut_row<T: Real>(
+/// strut's carrier (`geom_brep::boundary_iso_u`) on `v ∈ [0, top]`, the
+/// walls' whole chart ([`shared_row`]).
+pub(crate) fn strut_row<T: Real>(
     ka: topo::SurfaceKey,
     (kb, before): (topo::SurfaceKey, &NurbsSurface<T>),
+    top: T,
 ) -> EdgeDescriptionSpec<T> {
-    let (zero, one) = (T::zero(), T::one());
-    let column = |u: T| geom_brep::Pcurve::iso_column(u, (zero, one), (zero, one));
+    let zero = T::zero();
+    let column = |u: T| geom_brep::Pcurve::iso_column(u, (zero, top), (zero, top));
     shared_row(
         (ka, column(zero)),
         (kb, column(before.knot_values_u().domain().1)),
@@ -1486,7 +1487,7 @@ fn strut_row<T: Real>(
 /// the value channel (`SpanLocate::same_structure`), as the reader reads
 /// the row (`geom_brep`'s net identity), so the answer is one at a value
 /// scalar and at every wrapper over it (module docs, "Scalar posture").
-fn one_row<T: geom_core::spline::SpanLocate>(
+pub(crate) fn one_row<T: geom_core::spline::SpanLocate>(
     (a, row_a): (&NurbsSurface<T>, &geom::NurbsCurve3<T>),
     (b, row_b): (&NurbsSurface<T>, &geom::NurbsCurve3<T>),
     across: geom_brep::ChartAxis,
@@ -1847,6 +1848,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                     strut_row(
                         wall_key,
                         (face_surface_key(&body, before), &walls[li][prev][s]),
+                        T::one(),
                     )
                 });
                 let alone = EdgeDescriptionSpec::iso(

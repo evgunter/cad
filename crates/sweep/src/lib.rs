@@ -132,6 +132,7 @@ pub mod extrude;
 pub mod loft;
 pub mod path_sweep;
 pub mod revolve;
+pub mod screw;
 pub mod skin;
 // The lowering the sweep verbs share (its own docs say what is in it
 // and what deliberately is not); crate-internal, so not `pub`.
@@ -170,6 +171,7 @@ pub use revolve::{
     RevolveAxis, RevolveError, RevolveRead, Revolved, RevolvedKind, WedgeCapsError, WedgeFrames,
     revolve, revolved_caps,
 };
+pub use screw::{ScrewRead, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 // `SketchSegment` is re-exported for `segment_curve`, the retained
 // 2-D-segment → 3-D-curve door (step-export builds exact arc path
 // legs through it — the LIB-U4 exact-path territory): a caller must
@@ -220,14 +222,16 @@ mod restatement_census {
 
     /// Each call of a door in [`DOORS`], by file and door: a loft strut,
     /// as the column of both walls it parts or its one wall's boundary
-    /// iso (`loft.rs`), a blend's contact edge on
+    /// iso (`loft.rs`), a screw's rims and struts on the rows of the walls
+    /// they bound (`screw.rs`), a blend's contact edge on
     /// the carrier its surgery builds (`blend/surgery.rs`), and that
     /// file's junction-verdict row moving a face onto a record of its own
     /// that it copies from the face (`blend/surgery.rs`).
-    const COMPUTED: [(&str, &str, usize); 3] = [
+    const COMPUTED: [(&str, &str, usize); 4] = [
         ("blend/surgery.rs", "set_edge_curve", 1),
         ("blend/surgery.rs", "set_face_surfaces_describing", 1),
         ("loft.rs", "set_edge_curve", 1),
+        ("screw.rs", "set_edge_curve", 2),
     ];
 
     #[test]

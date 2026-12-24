@@ -363,9 +363,10 @@ pub(crate) fn sliver_text(
 /// A type of its own, not the canonical kind: a validated segment's
 /// kind is oriented by the profile's canonical winding, and a body that
 /// reads a traversal's orientation must not be handed that one. The
-/// mints are the two traversals below and [`Traversed::half_turn`],
-/// which takes no kind, so a canonical kind reaches a traversal's
-/// reader through [`swept_segments`] or not at all.
+/// mints are the two traversals below, [`Traversed::half_turn`] and
+/// [`SweptSeg::of_leg`], which take no validated kind, so a canonical
+/// kind reaches a traversal's reader through [`swept_segments`] or not at
+/// all.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Traversed<T: Real>(SegmentKind<T>);
 
@@ -665,6 +666,33 @@ impl<T: Real> SweptSeg<T> {
             a: s.start,
             b: s.end,
             kind: Traversed::forward(s.kind),
+            canonical_vertex: j,
+            canonical_segment: j,
+        }
+    }
+}
+
+impl<T: Real> SweptSeg<T> {
+    /// Leg `j` of an open chain, forward: no loop, so no canonical winding
+    /// and no canonical form, and its vertices are numbered as the chain
+    /// has them. `turn` is the sense the caller decided its arc's sweep
+    /// has; a line's is not read. Where the chain recorded no radials they
+    /// are the ends' offsets from the centre, made unit.
+    pub(crate) fn of_leg(leg: &profile::Leg<T>, j: usize, turn: ArcSweep) -> Self {
+        let kind = match leg.segment {
+            profile::ConstructedSegment::Line { stride } => SegmentKind::Line { stride },
+            profile::ConstructedSegment::Arc { arc, radials } => SegmentKind::Arc {
+                arc,
+                turn,
+                radials: radials.unwrap_or_else(|| {
+                    [leg.from, leg.to].map(|p| UnitVec2::normalized(p - arc.centre))
+                }),
+            },
+        };
+        Self {
+            a: leg.from,
+            b: leg.to,
+            kind: Traversed(kind),
             canonical_vertex: j,
             canonical_segment: j,
         }

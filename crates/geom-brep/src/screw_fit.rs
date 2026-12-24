@@ -898,7 +898,10 @@ type Certify<T> = fn(
     Tol,
 ) -> Result<ScrewCertificate, ScrewFitError>;
 
-/// **The door that certifies a screw's wall**, as a pass that runs at
+/// The body of [`ScrewLane::section`].
+type Section<T> = fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>;
+
+/// **The door that fits and certifies a screw's wall**, as a pass that runs at
 /// every scalar holds it. Its one constructor asks for certification
 /// arithmetic, so a value of it says that the scalar certifies; at a dual
 /// the type has no value.
@@ -909,6 +912,7 @@ type Certify<T> = fn(
 #[derive(Clone, Copy, Debug)]
 pub struct ScrewLane<T: Real> {
     certify: Certify<T>,
+    section: Section<T>,
 }
 
 // bounds: screw-fit — the lane's one constructor: the certification right its value stands for
@@ -918,11 +922,21 @@ impl<T: CertifiedBounds> ScrewLane<T> {
     pub const fn certified() -> Self {
         Self {
             certify: certify_screw::<T>,
+            section: fit_section::<T>,
         }
     }
 }
 
 impl<T: Real> ScrewLane<T> {
+    /// [`fit_section`].
+    ///
+    /// # Errors
+    ///
+    /// The fit's own.
+    pub fn section(self, s: &SweptByScrew<T>, tol: Tol) -> Result<FlatFit<T>, ScrewFitError> {
+        (self.section)(s, tol)
+    }
+
     /// [`certify_screw`].
     ///
     /// # Errors
