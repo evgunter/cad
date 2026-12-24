@@ -1363,8 +1363,9 @@ mod tests {
 
     /// **A length no parameter step is known to cover reads the whole
     /// carrier's curvature**, which nothing bounds: a hairpin with no least
-    /// speed, and a polyline that turns back, read on a straight run of it
-    /// clear of the corner. A run of any width there would bound it.
+    /// speed, and a line that runs evenly to a corner and then turns back,
+    /// read on the even run clear of the corner. Red where such a length is
+    /// read as no width, which reads no turning there over no speed.
     #[test]
     fn a_curvature_with_no_least_speed_is_unbounded() {
         use geom::NurbsCurve3;
@@ -1381,9 +1382,15 @@ mod tests {
             &[[-0.27, 0.0, 0.09], [0.63, 5e-4, -0.21], [-1.47, 1e-3, 0.49]],
         );
         let turning = spline(
-            vec![0.0, 0.0, 0.5, 1.0, 1.0],
-            1,
-            &[[0.0; 3], [1.0, 0.0, 0.0], [0.0; 3]],
+            vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+            2,
+            &[
+                [0.0; 3],
+                [0.5, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0; 3],
+                [1.0, 0.0, 0.0],
+            ],
         );
         for (label, c) in [("hairpin", hairpin), ("turning", turning)] {
             let floor = geom::carrier_speed::speed_range(&c).0.get();

@@ -55,6 +55,9 @@ failure-output = "immediate-final"
 #   25.0 s  geom-brep pair_section::spline_implicit::node_rows::a_node_pair_carries_however_it_is_turned
 #   45 to 145 s  geom-brep pair_section::spline_implicit::rest_rows::a_leaning_rims_answer_does_not_turn (alone; beside others)
 #    0.9 s  geom-brep pair_section::spline_implicit::rest_rows::a_rim_leaning_least_at_an_end_certifies_however_it_is_held
+# Three-body unions whose tile shows only in a corner (this box, alone):
+#    2.8 s  sweep::all a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held
+#    0.35 s  topo boolean::holdings_rows::a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge
 # A cylinder's notch, asked of 2,268 pairs with a closed-form answer, and of a tee's walls (this box, the gate's build, beside another run):
 #   21 s    topo injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room
 #    1.1 s  sweep::all a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes
@@ -3371,6 +3374,7 @@ not (
   (binary_id(topo) & test(=boolean::cone_fuzz::a_curved_bound_tied_with_a_sheet_reads_its_bend_against_the_exact_oracle)) |
   (binary_id(topo) & test(=boolean::holdings_rows::a_unions_holdings_read_alike_in_every_member_order)) |
   (binary_id(topo) & test(=boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane)) |
+  (binary_id(topo) & test(=boolean::holdings_rows::a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge)) |
   (binary_id(geom) & (test(=curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples) | test(=curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound))) |
   (binary_id(geom) & test(=curves::on_carrier::rows::a_closed_splines_point_reads_on_from_any_seed)) |
   (binary_id(geom-brep) & test(=curve_pair::order_rows::conics_tangent_at_a_shared_end_read_one_answer_in_either_order)) |
@@ -3703,6 +3707,7 @@ not (
   (binary_id(topo) & test(=injective::presentation_rows::every_cell_the_rim_passes_beside_is_read_on_the_faces_side)) |
   (binary_id(topo) & test(=injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room)) |
   (binary_id(sweep::all) & test(=a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes)) |
+  (binary_id(sweep::all) & test(=a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held)) |
   (binary_id(topo) & test(=ruled_region::ruled_region_rows::a_cones_circle_legs_read_no_chart_frame_at_the_escalation)) |
   (binary_id(topo) & test(=injective::presentation_rows::a_corner_at_a_vertex_mid_circle_never_certifies_where_it_crosses_the_wall)) |
   (binary_id(topo) & (test(=boolean::face_reading::face_reading_rows::an_interval_crossing_is_read_against_the_trim_or_refused_as_unread) | test(=boolean::face_reading::face_reading_rows::the_face_reading_never_sets_aside_a_window_a_face_point_stands_in_on_a_cap_or_a_wall) | test(=boolean::face_reading::face_reading_rows::the_tiled_reading_never_sets_aside_a_window_a_face_point_stands_in))) |

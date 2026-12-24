@@ -126,6 +126,9 @@ fn a_corner_between_ellipse_arcs_is_held() {
     let want = volume(&bodies[0]).0 + volume(&bodies[2]).0;
     for order in [[0, 1, 2], [0, 2, 1]] {
         let (body, held, _) = union_in(&bodies, &order, tol);
+        let (v, pad) = volume(&body);
+        println!("order {order:?}: V = {v} ± {pad:e}, want {want}");
+        topo::test_support::assert_volume_near("the union", v, pad, want, 1e-9 * want);
         let holders: BTreeSet<Vec<usize>> = held
             .values()
             .map(|faces| faces.iter().map(|&(member, _)| member).collect())
@@ -136,8 +139,5 @@ fn a_corner_between_ellipse_arcs_is_held() {
             BTreeSet::from([vec![0, 1]]),
             "order {order:?}: the block's top round the bar holds the tile's: {held:?}"
         );
-        let (v, pad) = volume(&body);
-        println!("order {order:?}: V = {v} ± {pad:e}, want {want}");
-        topo::test_support::assert_volume_near("the union", v, pad, want, 1e-9 * want);
     }
 }
