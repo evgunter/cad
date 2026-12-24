@@ -134,22 +134,13 @@ fn certify_as<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 /// the axis by the factor `1 + h`: on the plane `z = 0` throughout, on the
 /// cylinder at every knot, and about `h/2` off it between.
 fn bulged_outward(n: usize, h: f64) -> NurbsCurve3<f64> {
-    let flat = bulged(n, 0.0);
-    let control = flat
-        .control()
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let k = if i % 2 == 1 { 1.0 + h } else { 1.0 };
-            Point3::new(p.x * k, p.y * k, p.z)
-        })
-        .collect();
-    NurbsCurve3::new(
-        flat.knots_f64_interim().clone(),
-        control,
-        flat.weights().to_vec(),
-    )
-    .unwrap()
+    // A sub-arc's ends are on the unit circle and its middle control is
+    // outside it.
+    bulged(n, 0.0).map_points(|p| {
+        let middle = p.x.hypot(p.y) > 1.0 + 1e-6;
+        let k = if middle { 1.0 + h } else { 1.0 };
+        Point3::new(p.x * k, p.y * k, p.z)
+    })
 }
 
 /// **A spline carrier on two analytic surfaces certifies as their pair
