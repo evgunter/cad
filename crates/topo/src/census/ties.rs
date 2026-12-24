@@ -143,6 +143,9 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let mut links: Vec<Link> = Vec::new();
     let mut spans = Vec::new();
     let mut slits = Vec::new();
+    // What the readings of slits find: a slit's sides, and what a refused
+    // reading could not decide.
+    let mut slit_sides = Vec::new();
     // The snapshot a slit's cells and sides are read on, taken at the
     // first edge-face record.
     let geo = std::cell::OnceCell::new();
@@ -228,9 +231,10 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::EdgeFace(e, f) => {
                     let read = slit_ends(body, (e, f), &pairs, &resting, &on_faces_of, &crossing)
-                        .and_then(|ends| {
+                        .map_err(SlitUnread::Kind)
+                        .and_then(|named| {
                             let geo = geo.get_or_init(|| super::snapshot(body));
-                            Ok((ends, one_overlap(body, geo, (e, f), ends, band)?))
+                            one_overlap(body, geo, (e, f), (&named, &pairs), band)
                         });
                     match read {
                         Ok((ends, sides)) => {
@@ -246,7 +250,11 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                             ));
                             None
                         }
-                        Err(kind) => unread(kind),
+                        Err(SlitUnread::Kind(kind)) => unread(kind),
+                        Err(SlitUnread::Undecided(findings)) => {
+                            slit_sides.extend(findings);
+                            None
+                        }
                     }
                 }
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
@@ -280,7 +288,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     // A slit is read on an edge no other tie reads as pieces of a class:
     // one tie reading per piece.
     let spanned = |e: EdgeKey| out.ties.spans.iter().any(|s| s.edges.contains(&e));
-    let mut slit_sides = Vec::new();
     for (solid, cells, slit, sides) in slits {
         if whole(slit.edge) || spanned(slit.edge) {
             out.unread
@@ -436,60 +443,92 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
 /// again (across a notch of its rim, say) lies in it over two cells, and
 /// two named ends do not say which of the rim's crossings bound which.
 ///
-/// **The one cell runs between `ends`**, the two its records name
-/// ([`slit_ends`]): each of its bounds is where one of them lies along the
-/// edge. An end named on the face's rim need not be where the edge enters
-/// the face: the edge may leave the face there and enter it further on, at
-/// a point no record names. Where a named end lies names nothing here. It
-/// is only held to the overlap it is said to end.
+/// **Each bound of the one cell is named by the one of `named` that lies
+/// there** ([`slit_ends`]), and the two are the slit's ends. The names are
+/// candidates: an edge can touch the face's rim where it does not enter the
+/// face, and the vertex there is no end of this slit and keeps its own tie.
+/// Where a vertex lies names nothing: it only says which of the points that
+/// records name ends the cell. Two that lie at one bound and that no record
+/// or key joins (`pairs`, [`one_point`]) refuse, and no choice is made
+/// between them.
 ///
 /// # Errors
 ///
+/// [`SlitUnread::Undecided`] where a cut between the cells does not read,
+/// or where whether a name lies at a bound is in band and would change the
+/// pick. [`SlitUnread::Kind`] with:
+///
 /// - [`UnreadTie::EdgeFaceOffPlanes`] where the snapshot holds `e` as no
 ///   line or `f` as no plane;
-/// - [`UnreadTie::EdgeFace`] where the cells are not exactly one, or a
-///   cut between them does not read;
-/// - [`UnreadTie::EdgeFaceAcrossRim`] where neither end is shown to lie at
-///   a bound of the cell where the edge crosses the face's rim, and
+/// - [`UnreadTie::EdgeFace`] where the cells are not exactly one, or two
+///   names that are not one point lie at a bound;
+/// - [`UnreadTie::EdgeFaceAcrossRim`] where no name lies at a bound of the
+///   cell where the edge crosses the face's rim, and
 ///   [`UnreadTie::EdgeFaceEndUnrecorded`] at a bound that is a vertex.
 fn one_overlap<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &super::Geo<T>,
     (e, f): (EdgeKey, crate::FaceKey),
-    ends: [VertexKey; 2],
+    (named, pairs): (&[VertexKey], &[[VertexKey; 2]]),
     band: Band,
-) -> Result<Vec<ValidationError>, UnreadTie> {
+) -> Result<([VertexKey; 2], Vec<ValidationError>), SlitUnread> {
     let (Some(line), Some(plane)) = (super::line_edge(geo, e), super::planar_face(geo, f)) else {
-        return Err(UnreadTie::EdgeFaceOffPlanes);
+        return Err(SlitUnread::Kind(UnreadTie::EdgeFaceOffPlanes));
     };
     let mut undecided = Vec::new();
     let cells = super::ef_overlap_cells(body, line, plane, geo, band, &mut undecided);
-    let [cell] = &cells[..] else {
-        return Err(UnreadTie::EdgeFace);
-    };
     if !undecided.is_empty() {
-        return Err(UnreadTie::EdgeFace);
+        return Err(SlitUnread::Undecided(undecided));
     }
-    for bound in [cell.lo, cell.hi] {
-        let named = ends.iter().any(|v| {
-            geo.vmap.get(v).is_some_and(|&p| {
-                let gap = Margin::of((p - line.p0).dot(line.dir.get()) - bound.s);
-                super::signed_is_zero_as("pm_census_span_gap", gap, band, &mut undecided)
-                    == Some(true)
-            })
-        });
-        if !named {
-            return Err(match bound.at {
-                super::CutAt::Vertex => UnreadTie::EdgeFaceEndUnrecorded,
-                super::CutAt::Crossing(_) | super::CutAt::CurvedCrossing(_) => {
-                    UnreadTie::EdgeFaceAcrossRim
-                }
-            });
+    let [cell] = &cells[..] else {
+        return Err(SlitUnread::Kind(UnreadTie::EdgeFace));
+    };
+    let end_at = |bound: &super::Cut<T>| {
+        // The names at the bound, and those not decided to be there or not.
+        let (mut here, mut open) = (Vec::new(), Vec::new());
+        for &v in named {
+            let Some(&p) = geo.vmap.get(&v) else {
+                continue;
+            };
+            let gap = Margin::of((p - line.p0).dot(line.dir.get()) - bound.s);
+            let mut cause = Vec::new();
+            match super::signed_is_zero_as("pm_census_span_gap", gap, band, &mut cause) {
+                Some(true) => here.push(v),
+                Some(false) => {}
+                None => open.push((v, cause)),
+            }
         }
-    }
-    Ok(super::edge_in_own_face(body, geo, line, f, cell.mid, band)
-        .into_iter()
-        .collect())
+        let one = |v: VertexKey, w: VertexKey| one_point(body, pairs, v, w);
+        let end = here
+            .iter()
+            .copied()
+            .find(|&v| here.iter().all(|&w| one(v, w)));
+        // A name in band changes the pick unless it is the end's own point.
+        let changes = |&(w, _): &(VertexKey, _)| !end.is_some_and(|v| one(v, w));
+        if let Some((_, cause)) = open.into_iter().find(changes) {
+            return Err(SlitUnread::Undecided(cause));
+        }
+        end.ok_or(SlitUnread::Kind(match bound.at {
+            _ if !here.is_empty() => UnreadTie::EdgeFace,
+            super::CutAt::Vertex => UnreadTie::EdgeFaceEndUnrecorded,
+            super::CutAt::Crossing(_) | super::CutAt::CurvedCrossing(_) => {
+                UnreadTie::EdgeFaceAcrossRim
+            }
+        }))
+    };
+    let ends = [end_at(&cell.lo)?, end_at(&cell.hi)?];
+    let sides = super::edge_in_own_face(body, geo, line, f, cell.mid, band);
+    Ok((ends, sides.into_iter().collect()))
+}
+
+/// Why an edge–face record reads as no slit ([`one_overlap`]).
+#[derive(Debug)]
+enum SlitUnread {
+    /// The gate has no reading for it.
+    Kind(UnreadTie),
+    /// A decision that the reading rests on was not made: its findings, as
+    /// a census pass reports them.
+    Undecided(Vec<ValidationError>),
 }
 
 /// **The sides at every tied point of `body`** (`[topology.tiers]`: tier
@@ -658,35 +697,34 @@ fn span_ends<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **The two vertices that end the part of line edge `e` lying in planar
+/// **The vertices that can end the part of line edge `e` lying in planar
 /// face `f`'s interior**, each named by a record or a key, never by where
-/// it lies: an end of `e` that a confirmed vertex–face record ties inside
-/// `f` (`on_faces`) or inside an edge of `f`'s boundary (`resting`), an end
-/// of `e` that is one point with a vertex of `f`'s boundary (`one_point`),
-/// or a vertex of `f`'s boundary that a confirmed vertex–edge record ties
-/// inside `e` (`resting`). The edge–face record states that `e` meets `f`'s
-/// interior; it names neither end.
+/// it lies: an end of `e` that a confirmed vertex–face record ties to `f`'s
+/// interior (`on_faces`), an end of `e` that a confirmed vertex–edge record
+/// ties inside an edge of `f`'s boundary (`resting`), an end of `e` that is
+/// one point with a vertex of `f`'s boundary (`one_point`), or a vertex of
+/// `f`'s boundary that a confirmed vertex–edge record ties inside `e`
+/// (`resting`). The edge–face record states that `e` meets `f`'s interior;
+/// it names neither end.
 ///
-/// An end inside an edge that does not bound `f` is no end on `f`. One
-/// inside an edge that does is read here by its record alone, and held to
-/// the overlap by [`one_overlap`]. The question cuts that edge there for
-/// the vertex's own tie, which is the vertex of `f`'s lifted boundary the
-/// slit ends at (`clearance::boundary_of`).
+/// These are candidates. The edge can touch the rim where it does not enter
+/// the face, so there can be more than two, and [`one_overlap`] picks the
+/// two that lie at the overlap's bounds.
 ///
-/// One overlap reads: records naming more than two ends refuse here, and
-/// an edge lying in the face over more than one cell refuses where its
-/// cells are counted ([`one_overlap`]).
+/// An end inside an edge that does not bound `f` is no end on `f`. The
+/// question cuts an edge that does for the vertex's own tie, which is the
+/// vertex of `f`'s lifted boundary the slit ends at
+/// (`clearance::boundary_of`).
 ///
 /// # Errors
 ///
 /// - [`UnreadTie::EdgeFaceOffPlanes`] where `e` is no line between planar
 ///   faces or `f` is not planar;
-/// - [`UnreadTie::EdgeFaceAcrossRim`] where fewer than two ends are named
-///   and a record ties `e` to an edge of `f`'s boundary: the overlap ends
-///   where `e` crosses that edge, a point inside both no cell names;
-/// - [`UnreadTie::EdgeFaceEndUnrecorded`] where fewer than two ends are
-///   named otherwise;
-/// - [`UnreadTie::EdgeFace`] where more than two are.
+/// - [`UnreadTie::EdgeFaceAcrossRim`] where fewer than two are named and a
+///   record ties `e` to an edge of `f`'s boundary: the overlap ends where
+///   `e` crosses that edge, a point inside both no cell names;
+/// - [`UnreadTie::EdgeFaceEndUnrecorded`] where fewer than two are named
+///   otherwise.
 fn slit_ends<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (e, f): (EdgeKey, crate::FaceKey),
@@ -694,7 +732,7 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
     resting: &[(VertexKey, EdgeKey)],
     on_faces: &[(VertexKey, crate::FaceKey)],
     crossing: &[[EdgeKey; 2]],
-) -> Result<[VertexKey; 2], UnreadTie> {
+) -> Result<Vec<VertexKey>, UnreadTie> {
     if !line_between_planes(body, e) || !planar(body, f) {
         return Err(UnreadTie::EdgeFaceOffPlanes);
     }
@@ -718,8 +756,7 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
         }
     }
     match named[..] {
-        [x, y] => Ok([x, y]),
-        [_, _, _, ..] => Err(UnreadTie::EdgeFace),
+        [_, _, ..] => Ok(named),
         _ if crossing.iter().any(|&[a, b]| {
             (a == e && bounds_face(body, b, f)) || (b == e && bounds_face(body, a, f))
         }) =>
@@ -896,7 +933,7 @@ mod kind_rows {
     /// slit `EdgeFaceOffPlanes`; two arcs of one circle overlapping
     /// along it refuse `EdgeCurve`; an edge on a face with no end named
     /// refuses `EdgeFaceEndUnrecorded`, one crossing its rim
-    /// `EdgeFaceAcrossRim`, and one with three ends named `EdgeFace`; and
+    /// `EdgeFaceAcrossRim`, and one with three points named names all three; and
     /// where the
     /// census held a record on its citation, every record refuses
     /// `Held`. The records are not confirmed here: this reads only what
@@ -1109,8 +1146,7 @@ mod kind_rows {
         );
         // The cube's edge `ox` against the face `far` off `o`: its end `x`
         // is a corner of `far` or not, so one end is named at most; a
-        // record of `ox` crossing an edge of `far` ends the overlap there,
-        // and records naming a third end contradict each other.
+        // record of `ox` crossing an edge of `far` ends the overlap there.
         let rim: Vec<_> = body
             .edges()
             .map(|(e, _)| e)
@@ -1139,8 +1175,8 @@ mod kind_rows {
                 &[(o, far), (x, far)],
                 &[]
             ),
-            Err(UnreadTie::EdgeFace),
-            "three ends named"
+            Ok(vec![o, x, other]),
+            "three names, for the overlap to pick from"
         );
         // A circle bounding a plane and a cylinder, on which it is a
         // coordinate line, is cut: the vertex record ties, and its sides
@@ -1280,5 +1316,103 @@ mod kind_rows {
                     .all(|&(_, _, kind)| kind == UnreadTie::Held),
             "a held record is no tie: {held:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod overlap_rows {
+    #![allow(clippy::expect_used)]
+
+    use super::{SlitUnread, UnreadTie, ValidationError, one_overlap};
+    use geom_core::{Band, Tol};
+
+    /// **A bound of an overlap is named by the one name that lies there.**
+    /// The unit cube and a part below its floor whose edge runs in the floor
+    /// from inside it to the corner `(1, 1, 0)`, or to 3ε short of it.
+    /// The names at that bound are the cube's corner and the part's:
+    ///
+    /// - at one place, and joined by a record: one name, in either order;
+    /// - at one place, and not joined: `EdgeFace`, neither chosen;
+    /// - the cube's corner in band of the part's: joined, the end is the
+    ///   part's; not joined, the decision's own finding;
+    /// - the cube's corner alone, in band: the finding;
+    /// - a name elsewhere, first or last: left alone;
+    /// - no name there: `EdgeFaceEndUnrecorded`.
+    #[test]
+    fn a_bound_is_named_by_the_one_name_that_lies_there() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let kind = |k: UnreadTie| Err(Some(k));
+        for off in [0.0, -3.0 * tol.eps()] {
+            let run = 0.6 + off;
+            let (body, corners, _) = crate::record_ties::cube_and_parts(&[(
+                [0.4, 0.4, 0.0],
+                [run, run, 0.0],
+                [0.2, -0.2, -0.1],
+                [0.0, 0.0, -0.3],
+            )]);
+            let floor = crate::record_ties::cube_floor(&body, &corners);
+            let start = corners[0];
+            let geo = super::super::snapshot(&body);
+            let (e, end) = body
+                .edges()
+                .find_map(|(e, _)| {
+                    let (s, t) = crate::query::edge_ends(&body, e);
+                    let far = if s == start { t } else { s };
+                    let p = geo.vmap[&far];
+                    ((s == start || t == start) && p.z == 0.0 && p.x == p.y).then_some((e, far))
+                })
+                .expect("the part's edge in the floor");
+            let of_cube = |x: f64, y: f64| {
+                let mut all = body.vertex_points();
+                all.find(|&(v, p)| v != end && p.x == x && p.y == y && p.z == 0.0)
+                    .map(|(v, _)| v)
+                    .expect("a corner of the floor")
+            };
+            let (corner, elsewhere) = (of_cube(1.0, 1.0), of_cube(1.0, 0.0));
+            let read = |named: &[_], pairs: &[_]| match one_overlap(
+                &body,
+                &geo,
+                (e, floor),
+                (named, pairs),
+                band,
+            ) {
+                Ok((mut ends, _)) => {
+                    ends.sort();
+                    Ok(ends)
+                }
+                Err(SlitUnread::Kind(kind)) => Err(Some(kind)),
+                Err(SlitUnread::Undecided(found)) => {
+                    assert!(
+                        matches!(found[..], [ValidationError::CensusEscalated { .. }]),
+                        "{found:?}"
+                    );
+                    Err(None)
+                }
+            };
+            let ends = |v| {
+                let mut ends = [start, v];
+                ends.sort();
+                Ok(ends)
+            };
+            let joined = [[corner, end]];
+            assert_eq!(read(&[start, end], &[]), ends(end), "off {off}");
+            assert_eq!(read(&[elsewhere, start, end], &[]), ends(end), "off {off}");
+            assert_eq!(read(&[start, end, elsewhere], &[]), ends(end), "off {off}");
+            assert_eq!(
+                read(&[start, elsewhere], &[]),
+                kind(UnreadTie::EdgeFaceEndUnrecorded),
+                "off {off}"
+            );
+            assert_eq!(read(&[start, end, corner], &joined), ends(end), "off {off}");
+            if off == 0.0 {
+                assert_eq!(read(&[start, corner, end], &joined), ends(corner));
+                assert_eq!(read(&[start, end, corner], &[]), kind(UnreadTie::EdgeFace));
+            } else {
+                assert_eq!(read(&[start, corner, end], &joined), ends(end));
+                assert_eq!(read(&[start, end, corner], &[]), Err(None), "in band");
+                assert_eq!(read(&[start, corner], &[]), Err(None), "in band, alone");
+            }
+        }
     }
 }

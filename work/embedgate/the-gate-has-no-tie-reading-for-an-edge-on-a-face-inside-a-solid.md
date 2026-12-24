@@ -53,7 +53,7 @@ Branch `embedgate/edge-face-ties`, stacked on `embedgate/edge-span-ties` (PR 875
 - **an end of `e` inside an edge of `f`'s rim**: a confirmed vertex–edge record of that end on that edge (`a-face-parted-after-a-substitution-does-not-union-on-the-gate`, 2026-12-23).
 - **`e` crossing an edge of `f`'s rim at a point inside both**: this needs an edge–edge crossing record, a kind that refuses `EdgeCrossing`. It refuses `EdgeFaceAcrossRim`.
 
-Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. More than two refuse `EdgeFace` (contradictory records; kept fail-loud, with a comment on its producer).
+Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. The names are candidates: the overlap's two bounds each take the one that lies there, and a name at neither is no end (PR 10236). Two names at one bound that no record or key joins refuse `EdgeFace`.
 
 **Cases.**
 - **Partly over the face**: one end inside `f` (a vertex–face end) and one on its rim (a vertex–edge or common end). `e` is pieced at both; only the piece between them is the slit.
@@ -71,7 +71,7 @@ Fewer than two named ends refuse `EdgeFaceEndUnrecorded`. More than two refuse `
 - `EdgeFaceEndUnrecorded`;
 - `EdgeFaceAcrossRim`;
 - `EdgeFaceOnTiedEdge`;
-- `EdgeFace` for more than two ends.
+- `EdgeFace` for two names at one end that are not one point, and for more or fewer than one overlap.
 
 **Pins.**
 - At the gate, Boolean-built where a Boolean builds the shape:
