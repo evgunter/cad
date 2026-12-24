@@ -26,6 +26,7 @@ pub mod canonical_form;
 pub mod certify_half;
 pub mod constant;
 pub mod decision;
+pub mod descent;
 pub mod dual;
 mod ends;
 pub mod exact;
@@ -54,6 +55,7 @@ pub mod test_support;
 pub mod told;
 pub mod tolerance;
 pub mod value_view;
+pub mod work;
 
 /// **The golden angle**, `2π·(1 − 1/φ)` radians: as far from every
 /// low-order rational multiple of a turn as an angle gets, so a direction
@@ -72,7 +74,7 @@ pub const GOLDEN_ANGLE: f64 = 2.399_963_229_728_653;
 /// it.
 pub const GOLDEN_SECTION: f64 = 0.618_033_988_749_895;
 
-pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt};
+pub use arc::{Arc2, ArcSweep, Circles, Circles2, CirclesAt, Ellipse2};
 pub use certify_half::CertifyHalf;
 pub use constant::{Constant, Integer, Lit, Natural, Share};
 pub use decision::{Decision, Escalation, Handed, Names, Predicate};
@@ -106,10 +108,11 @@ pub use predicate::{
 pub use quantity::{self, Notation};
 pub use readable::Readable;
 pub use real::{
-    Admission, AxisFoot, Bounds, CertifiedBounds, CertifiedEnclosure, Certifies, Expression,
-    NoExpression, NoLane, ProvedZero, Real, StoredHarmonic, TangentTransport, Unadmitted,
-    Uncertified, Witness, fold_signed_zero, is_exact_zero, is_finite_length, is_underflowed_length,
-    is_zero_length, plain_axis_foot, poison, pow2, radius_gap, width,
+    Admission, AxisFoot, Bounds, CertifiedBounds, CertifiedEnclosure, Certifies, ConeFoot,
+    Expression, NoExpression, NoLane, ProvedZero, Real, StoredHarmonic, TangentTransport,
+    Unadmitted, Uncertified, Witness, fold_signed_zero, is_exact_zero, is_finite_length,
+    is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, plain_tube_stand,
+    poison, pow2, radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
 pub use scalar_map_derive::MapScalar;
@@ -125,3 +128,4 @@ pub use tolerance::{
     ToleranceReport,
 };
 pub use value_view::{OverScalar, ValueView};
+pub use work::WorkAllowance;

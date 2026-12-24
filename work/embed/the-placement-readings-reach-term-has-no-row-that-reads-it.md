@@ -5,7 +5,7 @@ title: the part reading's placement takes a quarter of the carrier's reach into 
 status: closed
 priority: P3
 opened: 2026-12-07
-closed: 2026-12-24
+closed: 2026-12-23
 ---
 
 **2026-12-23, `embed/rest-feet-run`:** `by_placement` is gone. The same
@@ -51,6 +51,8 @@ two pieces, one on the face and one off it, read red under the mutant;
 or the argument, written at `by_placement`, that the reach term can be
 dropped for the plane, sphere and cylinder.
 
-## Closed (2026-12-24, tracker clean-up): merged into `the-reach-check-on-a-set-about-a-piece-guards-no-carrier-it-reads`
-
-This row asked for a torus fixture that reads the reach term, or the argument that none exists. That row gives the argument, for a plane, a cylinder, a sphere and a ring torus, and asks for the term to go.
+**Closed 2026-12-23, `embed/rest-ask-wired`:** the term is gone on the four
+carriers it was read on, and with it the mutant. It survived because no
+fixture can kill it: a ball of any radius cuts a plane, a cylinder, a sphere
+and a ring torus in one piece
+(`the-reach-check-on-a-set-about-a-piece-guards-no-carrier-it-reads`).
