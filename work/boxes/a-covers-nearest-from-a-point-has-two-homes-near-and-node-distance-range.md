@@ -59,7 +59,8 @@ pin.
 
 `Node::distance_range` and `Piece::distance_range` are gone: a cover's
 nearest is `nearest_from`, of its own walk (`Node`, `Piece`), and its
-farthest is `farthest_from`. The chords of an arc held through its points
-are read by one function, `chords_near`, from `HeldArc::nearest_from` and
-from `Near::Chords`. Still written twice: a net's box, and the meet's and
-the hull's folds.
+farthest is `farthest_from`. An arc held through its points is read from a
+point by one function, `held_arc_nearest` (its chords, and its ellipse's
+gauge joined to them), from `HeldArc::nearest_from` and from
+`Near::Chords`. A net is still matched to its box in both homes, and the
+meet's and the hull's folds are still written twice.

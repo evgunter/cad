@@ -1874,7 +1874,7 @@ fn a_carriers_surface_reads_its_level_about_its_own_site() {
         let hull = shell.clone().hull(inside);
         assert!(hull.about().is_empty(), "the {name}'s hull proposes none");
         assert!(
-            hull.range_about(&site).0 < level,
+            hull.nearest_about(&site) < level,
             "the {name}'s hull reads below it"
         );
         let convex = shell.clone().convex();
@@ -1883,20 +1883,20 @@ fn a_carriers_surface_reads_its_level_about_its_own_site() {
             "the {name}'s convex hull proposes none"
         );
         assert!(
-            convex.range_about(&site).0 < level,
+            convex.nearest_about(&site) < level,
             "the {name}'s convex hull reads below it"
         );
     }
     let solid = Cover::tube(&frame, 2.0, 0.5).unwrap();
     assert_eq!(
-        solid.range_about(&solid.about()[0]).0,
+        solid.nearest_about(&solid.about()[0]),
         0.0,
         "a solid tube lies at no level about its core"
     );
     let spindle = Cover::torus(&frame, 0.4, 0.5).unwrap();
     let site = spindle.about()[0];
     assert_eq!(
-        spindle.range_about(&site).0,
+        spindle.nearest_about(&site),
         0.0,
         "a spindle comes nearer its core"
     );
@@ -2002,7 +2002,7 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     assert!(patch.about().is_empty(), "a patch proposes none");
     let core = core_about(frame.origin(), frame.axis(), 2.0);
     assert!(
-        patch.range_about(&core).0 < 0.5,
+        patch.nearest_about(&core) < 0.5,
         "a patch is no shell of its own"
     );
     let met = cone.clone().meet(wall.clone());
@@ -2018,16 +2018,23 @@ fn a_cover_proposes_the_sites_it_is_measured_about() {
     assert!(arc.about().is_empty(), "an arc none");
 }
 
-/// **A frustum's farthest is its box's where that is the nearer**: a
-/// cone of half-angle 45° from its apex to height 1, its axis on the
-/// diagonal of `x` and `y`, from a site at height 2 and 1 off the axis.
-/// The slab about it reaches `√8` and its box `√6`.
-#[test]
-fn a_frustums_farthest_is_its_boxs_where_that_is_the_nearer() {
+/// A cone of half-angle 45° from its apex, the origin, to height 1, its
+/// axis on the diagonal of `x` and `y`: the cone, its axis, and the unit
+/// direction across it in that plane.
+fn diagonal_cone() -> (Cover<f64>, Vec3<f64>, Vec3<f64>) {
     let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
     let across = Vec3::new(1.0, -1.0, 0.0).normalize();
     let window = ParamWindow::new(0.0, 1.0);
     let cone = Cover::frustum(Point3::origin(), unit_at(axis), 1.0, window).unwrap();
+    (cone, axis, across)
+}
+
+/// **A frustum's farthest is its box's where that is the tighter**: the
+/// [`diagonal_cone`] from a site at height 2 and 1 off the axis. The slab
+/// about it reaches `√8` and its box `√6`.
+#[test]
+fn a_frustums_farthest_is_its_boxs_where_that_is_the_tighter() {
+    let (cone, axis, across) = diagonal_cone();
     let site = Site::Point(Point3::origin() + axis * 2.0 + across);
     let far = cone.farthest_from(&site);
     assert!((far - 6f64.sqrt()).abs() < 1e-14, "the box's: {far}");
@@ -2059,37 +2066,64 @@ fn each_end_about_a_site_is_read_by_its_name() {
 /// **A region's distance is its box's where the box is the tighter**:
 /// inside a solid of revolution's slab, tube or ball and outside the box.
 ///
-/// - The cone of [`a_frustums_farthest_is_its_boxs_where_that_is_the_nearer`]
-///   from a point in its slab beside the apex, `0.6/√2` below its box.
+/// - The [`diagonal_cone`] from a point in its slab beside the apex,
+///   `0.6/√2` below its box.
 /// - A ring torus's piece about its azimuth zero, from the core's far side,
 ///   which the whole tube holds, and from the core at the piece, which the
 ///   whole tube's other side is `2.25` from.
 /// - A segment's convex hull, from a point its ball holds.
 #[test]
 fn a_distance_is_the_boxs_where_the_box_is_the_tighter() {
-    let close = |read: f64, want: f64| {
-        assert!((read - want).abs() < 1e-14, "read {read}, not {want}");
+    let close = |what: &str, read: f64, want: f64| {
+        assert!(
+            (read - want).abs() < 1e-14,
+            "{what}: read {read}, not {want}"
+        );
     };
     let site = |x, y, z| Site::Point(Point3::new(x, y, z));
 
-    let axis = Vec3::new(1.0, 1.0, 0.0).normalize();
-    let across = Vec3::new(1.0, -1.0, 0.0).normalize();
-    let window = ParamWindow::new(0.0, 1.0);
-    let cone = Cover::frustum(Point3::origin(), unit_at(axis), 1.0, window).unwrap();
+    let (cone, axis, across) = diagonal_cone();
     let beside = Site::Point(Point3::origin() + axis * 0.2 - across * 0.8);
-    close(cone.nearest_from(&beside), 0.6 / 2f64.sqrt());
+    close(
+        "a frustum's nearest",
+        cone.nearest_from(&beside),
+        0.6 / 2f64.sqrt(),
+    );
 
     let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
     let turn = ParamWindow::new(-0.1, 0.1);
     let ring = Cover::patch(&frame, (1.0, 0.25), turn, CoverSpan::Whole).unwrap();
     let low = 0.75 * 0.1f64.cos();
-    close(ring.nearest_from(&site(-1.0, 0.0, 0.0)), 1.0 + low);
+    close(
+        "a patch's nearest",
+        ring.nearest_from(&site(-1.0, 0.0, 0.0)),
+        1.0 + low,
+    );
     let corner = Vec3::new(1.0 - low, 1.25 * 0.1f64.sin(), 0.25);
-    close(ring.farthest_from(&site(1.0, 0.0, 0.0)), corner.norm());
+    close(
+        "a patch's farthest",
+        ring.farthest_from(&site(1.0, 0.0, 0.0)),
+        corner.norm(),
+    );
 
     let ends = (Point3::new(-1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     let hull = Cover::segment(ends.0, ends.1).unwrap().convex();
-    close(hull.nearest_from(&site(0.0, 0.5, 0.0)), 0.5);
+    close(
+        "a convex hull's nearest",
+        hull.nearest_from(&site(0.0, 0.5, 0.0)),
+        0.5,
+    );
+}
+
+/// **A convex hull's nearest is its ball's where the ball is the
+/// tighter**: a unit sphere's hull from `(2, 2, 2)`, which stands `√12 − 1`
+/// from the ball and `√3` from the box.
+#[test]
+fn a_convex_hulls_nearest_is_its_balls_where_the_ball_is_the_tighter() {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let hull = Cover::sphere(&frame, 1.0).unwrap().convex();
+    let near = hull.nearest_from(&Site::Point(Point3::new(2.0, 2.0, 2.0)));
+    assert!((near - (12f64.sqrt() - 1.0)).abs() < 1e-14, "read {near}");
 }
 
 /// **A cone's frustum holds its surface over the window, on any

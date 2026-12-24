@@ -725,8 +725,8 @@ mod tests {
         .unwrap();
         assert_eq!(tube.range_about(&core(2.0)), (0.0, 0.45), "the tube");
         let disc = rim_about(p(0.0, 0.0, 0.0), 2.0).convex();
-        assert!(disc.range_about(&core(2.0)).1 >= 2.0, "the disc's centre");
-        assert_eq!(disc.range_about(&z_axis()).1, 2.0, "an axis reads the rim");
+        assert!(disc.farthest_about(&core(2.0)) >= 2.0, "the disc's centre");
+        assert_eq!(disc.farthest_about(&z_axis()), 2.0, "an axis reads the rim");
     }
 
     /// **A carrier's cover reads its level about its own site**: a ring
@@ -910,7 +910,10 @@ mod tests {
         let centre = Around::Point(p(0.5, 0.5, 1.0));
         let (body, top) = coned_top(p(0.5, 0.5, 6.0), v(0.0, 0.0, -1.0));
         let read = face_read(&body, top, band()).expect("a cone face is read");
-        assert!(read.cover.range_about(&centre).1 >= 5.0, "the apex is held");
+        assert!(
+            read.cover.farthest_about(&centre) >= 5.0,
+            "the apex is held"
+        );
     }
 
     /// **A bound that is not a number is no bound**, though `max` and
@@ -946,7 +949,7 @@ mod tests {
         assert!((hi - 1.09f64.sqrt()).abs() < 1e-15, "its ends: {hi}");
         let centre = Around::Point(p(0.0, 0.0, 2.5));
         assert!(
-            (chord.range_about(&centre).0 - 0.3).abs() < 1e-15,
+            (chord.nearest_about(&centre) - 0.3).abs() < 1e-15,
             "a centre"
         );
     }
@@ -1120,7 +1123,7 @@ mod tests {
                     let up = v(0.0, 0.0, 1.0);
                     let s1 = Cover::segment(p1 - up, p1 + up).unwrap();
                     let s2 = Cover::segment(p2 - up, p2 + up).unwrap();
-                    let (hi, lo) = (s1.range_about(&axis).1, s2.range_about(&axis).0);
+                    let (hi, lo) = (s1.farthest_about(&axis), s2.nearest_about(&axis));
                     if clears(gap(hi, lo, band), band) {
                         cleared += 1;
                         if margin <= band.zero() {

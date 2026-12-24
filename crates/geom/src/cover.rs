@@ -15,13 +15,15 @@
 //!
 //! Every bound is a method on the cover and matches on no kind:
 //! [`Cover::support`] along a direction, [`Cover::box_in`] a [`BoxAxes`],
-//! [`Cover::range_about`] from a line, a point or a circle ([`Around`],
-//! and [`Cover::distance_range`] from a [`Site`], its line and point),
-//! [`Cover::ball`], and at a bracketed scalar [`Cover::aabb`], the one
-//! place the bracket is taken. The cover also says what it is measured
+//! how near and how far it stands, each asked by its name, from a line or
+//! a point ([`Site`]: [`Cover::nearest_from`], [`Cover::farthest_from`],
+//! and [`Cover::distance_range`] for a reader of both) or from a circle
+//! too ([`Around`]: [`Cover::nearest_about`], [`Cover::farthest_about`]
+//! and [`Cover::range_about`]), [`Cover::ball`], and at a bracketed scalar
+//! [`Cover::aabb`], the one place the bracket is taken. The cover also says what it is measured
 //! about: [`Cover::about`], the axes, centres and cores of its pieces of
 //! revolution. A carrier's surface that lies at a level about its own
-//! site (a wall, a shell) is read there by [`Cover::range_about`].
+//! site (a wall, a shell) is read there by the same readings.
 //! An ellipse held on its arc is covered through its own points
 //! ([`Cover::arc_of`]), so its cover stands where its stored numbers
 //! put the arc and not where a derived centre would.
@@ -216,15 +218,6 @@ impl<T: Real> Around<T> {
                 axis: line(axis),
                 radius,
             }),
-        }
-    }
-}
-
-impl<T: Real> From<Site<T>> for Around<T> {
-    fn from(site: Site<T>) -> Self {
-        match site {
-            Site::Point(p) => Around::Point(p),
-            Site::Line(line) => Around::Line(line),
         }
     }
 }
@@ -722,24 +715,36 @@ fn box_ball<T: Real>((lo, hi): (Point3<T>, Point3<T>)) -> Ball<T> {
     (c, r)
 }
 
-/// The nearest and farthest a point of the world box `[lo, hi]` stands
-/// from `q`.
-fn box_range<T: Real>((lo, hi): (Point3<T>, Point3<T>), q: Point3<T>) -> (T, T) {
-    let axis = |l: T, h: T, x: T| {
-        let near = (l - x).max(x - h).max(T::zero());
-        let far = (x - l).abs().max((h - x).abs());
-        (near, far)
-    };
-    let (nx, fx) = axis(lo.x, hi.x, q.x);
-    let (ny, fy) = axis(lo.y, hi.y, q.y);
-    let (nz, fz) = axis(lo.z, hi.z, q.z);
-    (Vec3::new(nx, ny, nz).norm(), Vec3::new(fx, fy, fz).norm())
+/// The nearest a point of the world box `[lo, hi]` stands from `q`.
+fn box_nearest<T: Real>((lo, hi): (Point3<T>, Point3<T>), q: Point3<T>) -> T {
+    let axis = |l: T, h: T, x: T| (l - x).max(x - h).max(T::zero());
+    Vec3::new(
+        axis(lo.x, hi.x, q.x),
+        axis(lo.y, hi.y, q.y),
+        axis(lo.z, hi.z, q.z),
+    )
+    .norm()
 }
 
-/// A ball's distance range from a site.
-fn ball_range<T: Real>((c, r): Ball<T>, site: &Site<T>) -> (T, T) {
-    let delta = site.distance(c);
-    ((delta - r).max(T::zero()), delta + r)
+/// The farthest a point of the world box `[lo, hi]` stands from `q`.
+fn box_farthest<T: Real>((lo, hi): (Point3<T>, Point3<T>), q: Point3<T>) -> T {
+    let axis = |l: T, h: T, x: T| (x - l).abs().max((h - x).abs());
+    Vec3::new(
+        axis(lo.x, hi.x, q.x),
+        axis(lo.y, hi.y, q.y),
+        axis(lo.z, hi.z, q.z),
+    )
+    .norm()
+}
+
+/// The nearest a ball stands from a site.
+fn ball_nearest<T: Real>((c, r): Ball<T>, site: &Site<T>) -> T {
+    (site.distance(c) - r).max(T::zero())
+}
+
+/// The farthest a ball stands from a site.
+fn ball_farthest<T: Real>((c, r): Ball<T>, site: &Site<T>) -> T {
+    site.distance(c) + r
 }
 
 impl<T: Real> Site<T> {
@@ -1173,9 +1178,13 @@ impl<T: Real> Cover<T> {
     }
 
     /// **The nearest the region stands from `around`**:
-    /// [`Cover::nearest_from`] from a line or a point, and the first of
-    /// [`Cover::range_about`]'s two from a circle, whose two ends one walk
-    /// reads.
+    /// [`Cover::nearest_from`] from a line or a point.
+    ///
+    /// From a circle it is the first of [`Cover::range_about`]'s two, and
+    /// the farthest is computed and dropped. Each end from a circle reads
+    /// both ends of the region's range from the circle's axis line and its
+    /// support both ways along it ([`Core::through`]), so an end read
+    /// alone would save the last step and no more.
     pub fn nearest_about(&self, around: &Around<T>) -> T {
         match around {
             Around::Line(line) => self.nearest_from(&Site::Line(*line)),
@@ -1184,8 +1193,10 @@ impl<T: Real> Cover<T> {
         }
     }
 
-    /// **The farthest the region stands from `around`**, as
-    /// [`Cover::nearest_about`] reads the nearest.
+    /// **The farthest the region stands from `around`**:
+    /// [`Cover::farthest_from`] from a line or a point. From a circle it is
+    /// the second of [`Cover::range_about`]'s two, the nearest computed and
+    /// dropped, for the reason [`Cover::nearest_about`] gives.
     pub fn farthest_about(&self, around: &Around<T>) -> T {
         match around {
             Around::Line(line) => self.farthest_from(&Site::Line(*line)),
@@ -1213,10 +1224,17 @@ impl<T: Real> Cover<T> {
 }
 
 impl<T: Real> Core<T> {
-    /// The circle's distance range over a region read through its range
-    /// from the axis line (`line`) and its support (`support`).
-    fn through(&self, line: impl Fn(&Site<T>) -> (T, T), support: impl Fn(Vec3<T>) -> T) -> (T, T) {
-        let (near, far) = line(&Site::Line(self.axis));
+    /// The circle's distance range over a region read through its nearest
+    /// and its farthest from the axis line and its support. Each end reads
+    /// both of the two distances: the circle's radius may lie between them.
+    fn through(
+        &self,
+        nearest: impl Fn(&Site<T>) -> T,
+        farthest: impl Fn(&Site<T>) -> T,
+        support: impl Fn(Vec3<T>) -> T,
+    ) -> (T, T) {
+        let line = Site::Line(self.axis);
+        let (near, far) = (nearest(&line), farthest(&line));
         let a = self.axis.dir.get().normalize();
         let base = vec_of(self.axis.origin).dot(a);
         let (below, above) = (T::zero() - support(-a) - base, support(a) - base);
@@ -1326,10 +1344,8 @@ impl<T: Real> Near<T> {
                 .fold(operands[0].from(q), |near, n| join(near, n.from(q)))
         };
         match self {
-            Self::Net(world) => box_range(*world, q).0,
-            Self::Chords(chords, gauge) => {
-                chords_near(chords, &Site::Point(q)).max(gauge.distance_below(q))
-            }
+            Self::Net(world) => box_nearest(*world, q),
+            Self::Chords(chords, gauge) => held_arc_nearest(chords, gauge, q),
             Self::Meet(operands) => folded(operands, T::max),
             Self::Hull(operands) => folded(operands, T::min),
             Self::Node(node) => node.nearest_from(&Site::Point(q)),
@@ -1538,9 +1554,9 @@ impl<T: Real> Node<T> {
             Node::Hull(chain) => fold(chain, |n| n.nearest_from(site), T::min),
             // The hull's least is its box's or its ball's.
             Node::Convex(inner) => {
-                let ball = ball_range(inner.ball(), site).0;
+                let ball = ball_nearest(inner.ball(), site);
                 match site {
-                    Site::Point(q) => box_range(self.world_box(), *q).0.max(ball),
+                    Site::Point(q) => box_nearest(self.world_box(), *q).max(ball),
                     Site::Line(_) => ball,
                 }
             }
@@ -1619,7 +1635,8 @@ impl<T: Real> Node<T> {
             // A circle's distance is not convex, so the hull is read
             // whole.
             Node::Convex(_) => core.through(
-                |site| (self.nearest_from(site), self.farthest_from(site)),
+                |line| self.nearest_from(line),
+                |line| self.farthest_from(line),
                 |e| self.support(e),
             ),
         }
@@ -1743,7 +1760,8 @@ impl<T: Real> Tube<T> {
     fn circle_range(&self, core: &Core<T>) -> (T, T) {
         let spine = self.spine();
         let (near, far) = core.through(
-            |site| (spine.nearest_from(site), spine.farthest_from(site)),
+            |line| spine.nearest_from(line),
+            |line| spine.farthest_from(line),
             |e| spine.support(e),
         );
         let tube = self.offset();
@@ -1798,7 +1816,7 @@ impl<T: Real> Tube<T> {
         }
     }
 
-    /// The spine circle's farthest ([`Arc::farthest_from`]) and the
+    /// The spine circle's farthest ([`Arc::farthest_from`]) plus the
     /// longest tube offset.
     fn farthest_from(&self, site: &Site<T>) -> T {
         self.spine().farthest_from(site) + self.offset()
@@ -1862,40 +1880,41 @@ impl<T: Real> Slab<T> {
         (fh.powi(2) + (rho + self.radius).powi(2)).sqrt()
     }
 
-    /// **How far the axis reaches from a line `L`** of unit direction `d`,
-    /// `D` below, by which the slab's own level about its axis bounds it
-    /// from `L`. A point `f + w` of it, `f` on the axis
-    /// between the window's ends and `w` normal to the axis, has an
-    /// offset off `L` within `D` of `w`'s, `D` the farther axis end's
-    /// distance from `L` (a distance from a line is convex along the
-    /// axis); and `w`'s offset is at least `|w|·|â·d|` long, since `w`'s
-    /// part along `d` is at most `|w|·|â × d|`. So the slab stands
-    /// between `inner·|â·d| − D` and `radius + D` from `L`: its own
-    /// level about its own axis.
+    /// **The greatest distance from a line of a point of the axis between
+    /// the window's ends**: the farther end's, a distance from a line being
+    /// convex along the axis.
     fn axis_reach(&self, line: &Line<T>) -> T {
         let (lo, hi) = self.window.ordered();
         let end = |h: T| line.distance(self.axis.origin + self.axis.dir.get() * h);
         end(lo).max(end(hi))
     }
 
+    /// The nearest from a site. From a line `L` of unit direction `d` it is
+    /// the greater of the ball's and `inner·|â·d| − D`, `D` the axis's
+    /// reach from `L` ([`Self::axis_reach`]). A point `f + w` of the slab,
+    /// `f` on the axis and `w` normal to it, has an offset off `L` within
+    /// `D` of `w`'s, and `w`'s is at least `|w|·|â·d|` long, since `w`'s
+    /// part along `d` is at most `|w|·|â × d|`.
     fn nearest_from(&self, site: &Site<T>) -> T {
         match site {
             Site::Point(q) => self.nearest_from_point(*q),
-            // The level's bound ([`Self::axis_reach`]) met with the ball's.
             Site::Line(line) => {
                 let along = self.axis.dir.get().dot(line.dir.get().normalize()).abs();
                 let level = self.inner() * along - self.axis_reach(line);
-                ball_range(self.ball(), site).0.max(level.max(T::zero()))
+                ball_nearest(self.ball(), site).max(level.max(T::zero()))
             }
         }
     }
 
+    /// The farthest from a site. From a line it is the lesser of the
+    /// ball's and `radius + D`: a point `f + w` ([`Self::nearest_from`])
+    /// stands within `|w| ≤ radius` of `f`, and `f` within `D` of the line.
     fn farthest_from(&self, site: &Site<T>) -> T {
         match site {
             Site::Point(q) => self.farthest_from_point(*q),
             Site::Line(line) => {
                 let level = self.radius + self.axis_reach(line);
-                ball_range(self.ball(), site).1.min(level)
+                ball_farthest(self.ball(), site).min(level)
             }
         }
     }
@@ -2159,18 +2178,18 @@ impl<T: Real> HeldArc<T> {
     /// length of its chord, and the site is no nearer than the chord's
     /// nearest point less that length.
     ///
-    /// From a point the near end is also the ellipse's gauge, read from
-    /// the window's middle ([`Ellipse::gauge_at`]), which a long piece's
+    /// From a point the nearest is also the ellipse's gauge
+    /// ([`held_arc_nearest`]), read from the window's middle ([`Ellipse::gauge_at`]), which a long piece's
     /// bulge cannot reach below: the greater of the two. Any point of the
     /// ellipse is a sound base, the gauge bounding the whole ellipse; the
     /// reading's rounding is ulps of the site's offset from the base, and
     /// the window's middle keeps that within the window's own reach for
     /// every site beside the arc, wherever the anchor and the centre lie.
     fn nearest_from(&self, site: &Site<T>) -> T {
-        let near = chords_near(&self.chord_reaches(), site);
+        let chords = self.chord_reaches();
         match site {
-            Site::Point(q) => near.max(self.gauge().distance_below(*q)),
-            Site::Line(_) => near,
+            Site::Point(q) => held_arc_nearest(&chords, &self.gauge(), *q),
+            Site::Line(_) => chords_near(&chords, site),
         }
     }
 
@@ -2252,7 +2271,7 @@ impl<T: Real> Piece<T> {
     }
 
     fn nearest_from(&self, site: &Site<T>) -> T {
-        let in_box = |q: &Point3<T>| box_range(self.world_box(), *q).0;
+        let in_box = |q: &Point3<T>| box_nearest(self.world_box(), *q);
         match self {
             Piece::Points(points) => points_nearest(points, site),
             Piece::Segment([a, b]) => segment_nearest(*a, *b, site),
@@ -2261,7 +2280,7 @@ impl<T: Real> Piece<T> {
             Piece::Slab(slab) => slab.nearest_from(site),
             Piece::Frustum(f) => match site {
                 Site::Point(q) => f.slab().nearest_from(site).max(in_box(q)),
-                Site::Line(_) => ball_range(self.ball(), site).0,
+                Site::Line(_) => ball_nearest(self.ball(), site),
             },
             Piece::Patch(patch) => match site {
                 Site::Point(q) => patch.tube.nearest_from(site).max(in_box(q)),
@@ -2270,13 +2289,13 @@ impl<T: Real> Piece<T> {
             Piece::Tube(tube) => tube.nearest_from(site),
             Piece::Net(_) => match site {
                 Site::Point(q) => in_box(q),
-                Site::Line(_) => ball_range(self.ball(), site).0,
+                Site::Line(_) => ball_nearest(self.ball(), site),
             },
         }
     }
 
     fn farthest_from(&self, site: &Site<T>) -> T {
-        let in_box = |q: &Point3<T>| box_range(self.world_box(), *q).1;
+        let in_box = |q: &Point3<T>| box_farthest(self.world_box(), *q);
         match self {
             Piece::Points(points) | Piece::Net(points) => points_farthest(points, site),
             Piece::Segment([a, b]) => segment_farthest(*a, *b, site),
@@ -2285,7 +2304,7 @@ impl<T: Real> Piece<T> {
             Piece::Slab(slab) => slab.farthest_from(site),
             Piece::Frustum(f) => match site {
                 Site::Point(q) => f.slab().farthest_from(site).min(in_box(q)),
-                Site::Line(_) => ball_range(self.ball(), site).1,
+                Site::Line(_) => ball_farthest(self.ball(), site),
             },
             Piece::Patch(patch) => match site {
                 Site::Point(q) => patch.tube.farthest_from(site).min(in_box(q)),
@@ -2298,7 +2317,8 @@ impl<T: Real> Piece<T> {
     fn circle_range(&self, core: &Core<T>) -> (T, T) {
         let whole = || {
             core.through(
-                |site| (self.nearest_from(site), self.farthest_from(site)),
+                |line| self.nearest_from(line),
+                |line| self.farthest_from(line),
                 |e| self.support(e),
             )
         };
@@ -2396,6 +2416,16 @@ fn chords_near<T: Real>(chords: &[(Point3<T>, Point3<T>, T); 4], site: &Site<T>)
         .fold(near(chords[0]), |least, &chord| least.min(near(chord)))
 }
 
+/// A held arc's nearest from a point: the greater of its chords' and its
+/// ellipse's gauge's ([`HeldArc::nearest_from`]).
+fn held_arc_nearest<T: Real>(
+    chords: &[(Point3<T>, Point3<T>, T); 4],
+    gauge: &EllipseGauge<T>,
+    q: Point3<T>,
+) -> T {
+    chords_near(chords, &Site::Point(q)).max(gauge.distance_below(q))
+}
+
 /// The segment's nearest point's distance: the clamped foot of the site on
 /// it as the site reads it.
 fn segment_nearest<T: Real>(a: Point3<T>, b: Point3<T>, site: &Site<T>) -> T {
@@ -2412,7 +2442,11 @@ fn segment_nearest<T: Real>(a: Point3<T>, b: Point3<T>, site: &Site<T>) -> T {
 }
 
 /// The segment's farthest, at an end: a distance from a point or a line is
-/// convex.
+/// convex. From a line it is the length of the end's offset, which
+/// [`segment_nearest`] reads too, so the segment's nearest and farthest are
+/// one spelling's. [`points_farthest`] reads the line's own distance
+/// ([`Line::distance`]), as [`points_nearest`] does; the two spellings
+/// differ in their last places.
 fn segment_farthest<T: Real>(a: Point3<T>, b: Point3<T>, site: &Site<T>) -> T {
     let norm = |p| site.relative(vec_of(p)).norm();
     norm(a).max(norm(b))

@@ -12,9 +12,9 @@
 //! evidence of, never its parameter or its kind's choice of arm. Each arm
 //! is a whole-trim inequality, no sampling:
 //!
-//! - **any printed carrier on a built line**: the far end of the
-//!   distance range from the line of the printed carrier's cover over its
-//!   trim ([`geom::Curve3::cover_over`] at the certification scalar: a
+//! - **any printed carrier on a built line**: the farthest from the
+//!   line of the printed carrier's cover over its trim
+//!   ([`geom::Curve3::cover_over`] at the certification scalar: a
 //!   spline's pieces' nets over the window, a line's segment, a conic's
 //!   arc), which holds every point of the trim. The distance from a line
 //!   is convex, so a net's farthest vertex bounds its hull;
@@ -174,7 +174,7 @@ fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<
 }
 
 /// **The printed carrier's farthest from a built line over its trim**:
-/// the far end of its trim cover's distance range from the line
+/// its trim cover's farthest from the line
 /// ([`geom::cover::Cover::farthest_from`]), read outward. Every printed
 /// point lies in the cover, so none stands farther. `NaN` where no cover
 /// is read.

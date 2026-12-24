@@ -2653,7 +2653,7 @@ pub(crate) fn run_edge_cover<T: SpanLocate>(edge: &geom_brep::RunEdge<T>) -> Opt
 }
 
 /// **How near the edge comes to `q`, from below, for a reader that asks it
-/// of many points**: the near end of its cover's distance range, off the
+/// of many points**: its cover's nearest from the point, off the
 /// cover the edge keeps ([`run_edge_cover`]), or, on a spline, off the one
 /// its carrier keeps where it keeps what it reads
 /// ([`geom::Curve3::with_span_memo`]), in the form whose nearest reads the
