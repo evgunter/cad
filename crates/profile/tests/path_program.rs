@@ -18,9 +18,9 @@
 //!   verb, mid-chain `Radius` arc extension, the arc-arrival close —
 //!   records the ONE fused vocabulary, and its steps keep authored data
 //!   only;
-//! - the driver's own refusal surface: the Transition class (corrupt
-//!   file — no authoring surface can produce it) against the Path class
-//!   (legal at rest, geometry refuses under this binding).
+//! - the driver's own refusal surface: the Transition class (a step
+//!   that does not follow, which the typed surface cannot write)
+//!   against the Path class (geometry refuses under this binding).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
@@ -854,9 +854,8 @@ fn assert_transition(program: &[Step<f64>], step: usize, state: TipState, verb: 
     }
 }
 
-/// **The Transition class**: programs no authoring surface can produce.
-/// Each row is one of the lattice violations PROFILES-V2 §V1 names —
-/// reachable only from a hand-edited or corrupt wire form.
+/// **The Transition class**: programs whose steps do not follow one
+/// another, which the typed surface cannot write.
 #[test]
 fn lattice_violations_refuse_as_the_transition_class() {
     let a = Point2::new(0.0, 0.0);
@@ -1051,10 +1050,9 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
         .expect_err("a leading fillet binds nothing, so it is off the lattice");
     assert_eq!(
         unwalkable.to_string(),
-        "step 0: the Fillet verb is not a legal continuation of tip state Entry \
-         (lattice violation — no authoring surface can produce this program). Recourse: \
-         continue with At, Angle, Toward, ArcFillet, ArcFilletArc, Circle, CircleSplit or \
-         Rectangle"
+        "step 0: the Fillet verb is not a legal continuation of tip state Entry. \
+         Recourse: continue with At, Angle, Toward, ArcFillet, ArcFilletArc, Circle, CircleSplit \
+         or Rectangle"
     );
 
     let unclosed = replay(
@@ -1067,9 +1065,8 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
     .expect_err("a chain that never returns to Start does not close");
     assert_eq!(
         unclosed.to_string(),
-        "step 2: the program ends at tip state DirectedPoint without closing the loop \
-         (lattice violation — a chain must end at Start). Recourse: continue with Angle, \
-         Toward, Tangent, Cusp, Turn, Line, LineTo, ContinueTo, ArcTo, ArcOnto, Fillet, \
+        "step 2: the program ends at tip state DirectedPoint without closing the loop. \
+         Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, Line, LineTo, ContinueTo, ArcTo, ArcOnto, Fillet, \
          FilletArc, ArcFillet or ArcFilletArc"
     );
 }

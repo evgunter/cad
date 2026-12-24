@@ -1432,6 +1432,23 @@ impl<T: topo::AtRestPolicy + Decide> Carried<T> {
         }
     }
 
+    /// **These rows and those `prior` holds beside them**, each with its
+    /// charges: `None` where the two hold different builds of one part.
+    pub(crate) fn beside(&self, prior: &Self) -> Option<Self> {
+        let one = |(key, ours): (&(DocRef, u64), &PartValue<T>)| {
+            prior
+                .rows
+                .get(key)
+                .is_none_or(|theirs| Arc::ptr_eq(&ours.refused, &theirs.refused))
+        };
+        self.rows.iter().all(one).then(|| {
+            let (mut rows, mut costs) = (prior.rows.clone(), prior.costs.clone());
+            rows.extend(self.rows.iter().map(|(&key, row)| (key, row.clone())));
+            costs.extend(&self.costs);
+            Self { rows, costs }
+        })
+    }
+
     /// The carried rows' keys, in order.
     pub(crate) fn keys(&self) -> impl Iterator<Item = (DocRef, u64)> + '_ {
         self.rows.keys().copied()

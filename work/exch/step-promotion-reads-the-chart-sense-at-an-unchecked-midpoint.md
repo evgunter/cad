@@ -38,3 +38,7 @@ The readings to reuse are `geom_brep::regular_jet` and
 is known regular at, and refuse the promotion where none is found.
 
 - 2026-11-20 — **Widened (EXCH, whole-patch promotion):** the hazard is every promoted kind's, not the plane's and cylinder's alone. Cone, sphere and torus carriers are composed into `same_sense` through the same `chart_flipped` midpoint read, and the curved estimators sample the chart's jet at fixed fractions (`curvature_at`, `seam_reference`), which an irregular or C⁰ sample misreads the same way; there the certificate refutes a wrong carrier, but a wrong SENSE has no certificate behind it. (EXCH lane A)
+
+## Merged from `step-import-reads-area-signs-raw-outside-decide` (2026-12-24)
+
+`try_plane` aligns the net's Newell sum to that same midpoint chart normal by a raw sign (`align != 0.0`, then `align < 0.0` flips it). On a planar net the two are parallel, so the reading has headroom, and nothing states it. Once the sense is read where the chart is known regular, decide this sign there or state the headroom.

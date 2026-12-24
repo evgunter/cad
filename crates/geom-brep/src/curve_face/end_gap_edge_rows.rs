@@ -426,7 +426,7 @@ fn reads_arc(k: usize) -> bool {
         found.iter().any(|m| m.on_span.end() == Some(*end)),
         "arc {k}: the end's meeting, got {found:?}"
     );
-    super::conic_oracle::settled_meetings(&found, &exact, params, eps)
+    super::conic_oracle::settled_meetings(&found, &exact, &carrier, params, band)
         .unwrap_or_else(|why| panic!("arc {k}: {why}"));
     read.abs() > eps
 }

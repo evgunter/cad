@@ -147,10 +147,10 @@ fn a_sealed_shelled_box_is_an_outer_and_a_void() {
 /// boolean's machinery did not run", and the marching stack is reached
 /// only through that machinery, so the coverage of SSI is by
 /// composition rather than by the filter — stated rather than implied.
-const VALIDATOR_SHARED: &[&str] = &[
-    topo::LoopWindingRead::RingRun.key(),
-    topo::SolidPointRead::OnPlane.key(),
-    topo::SolidPointRead::Read.key(),
+const VALIDATOR_SHARED: &[geom_core::Predicate] = &[
+    topo::LoopWindingRead::RingRun.erased(),
+    topo::SolidPointRead::OnPlane.erased(),
+    topo::SolidPointRead::Read.erased(),
 ];
 
 #[test]
@@ -166,11 +166,11 @@ fn shell_runs_no_intersection_machinery() {
     .body;
     let verdicts = bracket.finish().verdicts;
     assert!(!verdicts.is_empty(), "the verb decided something");
-    let crossing: Vec<&'static str> = verdicts
+    let crossing: Vec<geom_core::Predicate> = verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| {
-            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(p)
+        .filter(|&p| {
+            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(&p)
         })
         .collect();
     assert!(
@@ -1332,11 +1332,11 @@ fn shell_of_a_hollow_runs_no_intersection_machinery() {
     .body;
     let verdicts = bracket.finish().verdicts;
     assert!(!verdicts.is_empty(), "the verb decided something");
-    let crossing: Vec<&'static str> = verdicts
+    let crossing: Vec<geom_core::Predicate> = verdicts
         .iter()
         .map(|v| v.predicate)
-        .filter(|p| {
-            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(p)
+        .filter(|&p| {
+            crate::common::crossing::decided_by_crossing(p) && !VALIDATOR_SHARED.contains(&p)
         })
         .collect();
     assert!(

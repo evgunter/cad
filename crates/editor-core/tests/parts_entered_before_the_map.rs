@@ -25,7 +25,7 @@ use fixture::{insert, len, on_frame, on_pool, square};
 use geom_core::Tol;
 use geom_core::k_stats::{self, MarginSample, Probe};
 
-type Sample = (&'static str, u64, u64, u64, String);
+type Sample = (geom_core::Predicate, u64, u64, u64, String);
 
 /// One sample, with every float read by its bits.
 fn bits(s: &MarginSample) -> Sample {

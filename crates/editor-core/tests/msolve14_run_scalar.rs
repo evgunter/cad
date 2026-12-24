@@ -1986,7 +1986,7 @@ fn fault_class(e: &editor_core::NodeError) -> String {
 /// all (the spec's §5 (b),
 /// `work/msolve/an-identically-zero-margin-escalates-at-a-fine-eps.md`).
 /// Over this corpus, measured at ε = 1e-9, 1e-6 and 1e-12: none.
-const INTERVAL_ESCALATIONS: [(f64, &str, &str); 0] = [];
+const INTERVAL_ESCALATIONS: [(f64, &str, geom_core::Predicate); 0] = [];
 
 /// The escalation `id` fails with in `ev`, if its fault is one: the
 /// first escalation its own log carries (certifying the placed copy's
@@ -2015,7 +2015,7 @@ fn assert_interval_structure(
 ) {
     use geom_core::MarginKind;
     let eps = Tol::witness().eps();
-    let allowed: Vec<&str> = INTERVAL_ESCALATIONS
+    let allowed: Vec<geom_core::Predicate> = INTERVAL_ESCALATIONS
         .iter()
         .filter(|(e, l, _)| e.to_bits() == eps.to_bits() && *l == label)
         .map(|(_, _, predicate)| *predicate)
@@ -2462,7 +2462,7 @@ fn a_gathers_finish_logs_alike_over_a_box() {
     assert!(
         witness
             .iter()
-            .any(|v| v.predicate == topo::ChartRegionRead::CarrierTilt.key()),
+            .any(|v| v.predicate == topo::ChartRegionRead::CarrierTilt.erased()),
         "the census reads a declared pair"
     );
     let boxed = boxed(&b.doc, &b.opts, spacing(), -1e-9, 1e-9);

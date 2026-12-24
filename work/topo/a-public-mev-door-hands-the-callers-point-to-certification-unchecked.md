@@ -4,6 +4,8 @@ kind: issue
 title: topo's public mev doors hand the caller's point to certification unchecked, so a non-finite point ends as a kernel defect
 status: open
 opened: 2026-11-30
+priority: P3
+cost: E
 ---
 
 
@@ -18,3 +20,5 @@ PR 7272 argues at `geom-brep/src/certify.rs` `own_ending` (the comment beginning
 ## Owed
 
 Decide whether topo's public construction doors check the points they are handed (a finite-point precondition with its own typed refusal, as `mev`'s other preconditions are), so that a caller's NaN is the caller's refusal and the kernel-defect ending is left to points the kernel made. Every public door that takes a point (`mev`, `mev_line`, and any other `Construct` door with a `Point3` argument) is in scope. Nothing in PR 7272 depends on it.
+
+**2026-12-24, tracker clean-up:** banded P3, E: library usability.

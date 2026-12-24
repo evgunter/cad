@@ -2,8 +2,9 @@
 id: a-thin-torus-less-a-corner-brick-refuses-folded-at-a-coarse-delta
 kind: issue
 title: a torus of tube 0.5 less a corner brick refuses FoldedTriangle at δ 30 and 3, cause open
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -36,3 +37,7 @@ Why the lattice lays inverted triangles on this face at a δ six times the tube 
 ## Not reproduced on main (2026-12-08, the pieces-a-turn traces)
 
 This body, built with this row's construction (`crates/sweep/tests/a_thin_tube_cut_by_a_brick_meshes.rs`'s `torus(10, 0.5)` less the brick above, both `finished`), meshes on main `c8db2d2be` at δ 30, 3 and 1. It was traced with every `FoldedTriangle` site instrumented, and neither torus face takes a fold round. Whether a merge since `tesslane/fold-read` cured it, or the measurement there differed, is not read. `a-thin-torus-less-a-box-folds-past-its-rim-chord` is a thin-torus refusal that does reproduce on main; whether this row was that class cannot be read while its refusal does not reproduce.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Built by this row's own construction on main on 2026-12-08, the body meshes at δ 30, 3 and 1 with no fold round (the section above). The thin-torus refusal that does reproduce is `a-thin-torus-less-a-box-folds-past-its-rim-chord`.

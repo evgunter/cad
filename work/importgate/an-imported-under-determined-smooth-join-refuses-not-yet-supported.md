@@ -5,6 +5,7 @@ title: An imported smooth join the must-carry rule answers with the pair refuses
 status: open
 opened: 2026-11-18
 priority: P3
+cost: M
 ---
 
 

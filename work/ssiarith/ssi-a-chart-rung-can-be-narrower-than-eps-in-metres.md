@@ -5,6 +5,7 @@ title: ssi: a chart tube rung's metre width is the rung times local over sup spe
 status: open
 opened: 2026-10-06
 priority: P3
+cost: M
 ---
 
 

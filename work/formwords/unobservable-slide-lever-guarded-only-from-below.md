@@ -4,6 +4,8 @@ kind: issue
 title: The unobservable report's pose-slide lever is guarded only from below, and its box bounds assume the pose stays in the box
 status: open
 opened: 2026-12-04
+priority: P3
+cost: M
 ---
 
 

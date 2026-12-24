@@ -5,7 +5,7 @@ title: The transcription sweep's hit list certifies a sweep whose subject has mo
 status: open
 opened: 2026-09-16
 priority: P3
-cost: D
+cost: E
 ---
 
 

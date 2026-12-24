@@ -5,6 +5,7 @@ title: Past the fit's reach a wide loft refuses LsqDegenerate { pivot: NaN }: mi
 status: open
 opened: 2026-10-19
 priority: P2
+cost: M
 ---
 
 

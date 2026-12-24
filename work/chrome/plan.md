@@ -1,6 +1,6 @@
 # CHROME — viewer chrome and coverage (plan)
 
-**STATUS: OPEN; slate re-cut 2026-09-15, cut again 2026-09-22 and 2026-11-01** (see *The slate after the 2026-11-01 cut*). The opening slate of nine
+**STATUS: OPEN; slate re-cut 2026-09-15, cut again 2026-09-22 and 2026-11-01**. The opening slate of nine
 units all landed on 2026-09-04 and the program then went dormant for
 eleven days. What it holds now is the residue those units filed, five
 hand-offs from DOCM, and rows other programs filed onto this slate
@@ -216,37 +216,7 @@ one wave, one of which reached a merged artifact.
 **Wave 3 LANDED 2026-09-22** — PRs 3088, 3089 and 3090, eight rows
 closed; `work/chrome/log.md` has the record.
 
-## The slate after the 2026-09-22 cut
-
-The cut (`work/chrome/log.md`, same date) left **28 points** against
-the 30-point ceiling, in two families and the class behind the second.
-
-- **The text the viewer lays out** — Ev's P0 overflow report and its
-  residue. The concision half (`error-and-check-text-overflows-its-region`),
-  the fifty unconverted sentences
-  (`messages-in-the-creation-and-properties-panes-still-draw-past-their-row`)
-  and the toolbar's own canceled line are P0. Before them sits a fork
-  nobody has answered: `messages-wrapped-at-a-region-and-numbers-bounded-by-characters-are-two-answers`
-  and `wrapping-at-a-region-with-no-floor-produces-a-four-character-ribbon`
-  ask what a too-narrow region owes a sentence, and the fifty-site
-  conversion waits on that answer so it is done once.
-  `an-auto-sized-window-makes-available-width-last-frames-content`,
-  `feature-tree-row-labels-draw-an-unbounded-pose-in-an-extend-row` and
-  `message-resolves-its-text-style-differently-from-ui-label` ride with
-  whichever unit next edits `widgets::message` or its callers.
-- **The badges it draws** — `at-rest-badge-reports-an-empty-document-as-a-refusal`,
-  `band-refusal-still-badges-every-row`,
-  `blamed-mates-sends-the-eye-past-the-node-the-fault-says-to-fix`,
-  `viewer-panels-disagree-on-a-poisoned-node`,
-  `two-is-this-broken-readings-argue-opposite-on-poisoned`,
-  `six-viewer-sites-restate-the-empty-document-rule-and-its-badge-policy`,
-  `downstream-wording-spells-node-where-node-number-forbids-it` and
-  `chrome-weight-is-outside-the-palette`.
-- **The subset-policy class** Wave 2's exhaustive guard exposed:
-  `a-wildcard-match-decides-viewer-policy-in-five-places`,
-  `matches-subset-policy-survives-in-four-viewer-modules` and
-  `the-exhaustive-on-purpose-argument-is-restated-twenty-times` — one
-  class, one unit.
+## The waves since the 2026-09-22 cut
 
 **Wave 4 LANDED 2026-09-23** — PRs 3100, 3101 and 3108;
 `work/chrome/log.md` has the record.
@@ -260,33 +230,13 @@ record.
 **The slate after the 2026-11-01 cut.** Ev's GUI walks of 2026-10-31
 (the bracket, then revolve, pattern, mirror, assembly and save) filed
 most of what is open now; the cut sent the landing and placement rows
-to SPACES and PLACING (`work/chrome/log.md`, 2026-11-01). What is left
-at P0 and P1:
+to SPACES and PLACING (`work/chrome/log.md`, 2026-11-01).
 
-- `a-failed-feature-hides-every-later-edit` (P0, design): after one
-  feature fails, later edits commit and read Ok and nothing is drawn.
-  Whether a failure should hold up the picture of everything else, or
-  the chrome should stop presenting later edits as taking effect, is
-  the question; it goes to designers first.
-- `the-chrome-shows-every-form-at-once` (P1): every form and tool is
-  drawn at rest; the extrude form's shape (drawn only where its op
-  would accept the selection) is the shape the row names for the rest.
-- `committing-a-mate-floods-the-banner` (P1): a label the form cannot
-  use, and four raw-id dropped-value lines that say one thing.
-- `the-tree-nests-rows-under-unrelated-placements` (P1): indentation
-  is a distance, not the document's structure.
-- `a-findings-face-reference-reads-as-stale` (P1): a held face
-  selection does not survive an edit upstream of it.
-- `the-per-frame-badge-reads-are-three-hand-copied-fields` (P1).
-
-The P2 and below rows stay on the slate and are not dispatched this
-sitting.
-
-**Wave 10 LANDED 2026-11-01**: PRs 6205 (the P0: a failed feature is absent from the picture, ruled by Ev on #6197), 6199, 6203, 6218 and 6223, plus 6227 (main's red from #6200, on this prefix). `a-findings-face-reference-reads-as-stale` is parked on DOORS' takeover P0, and `work/chrome/log.md` has the record.
+**Wave 10 LANDED 2026-11-01**: PRs 6205 (the P0: a failed feature is absent from the picture, ruled by Ev on #6197), 6199, 6203, 6218 and 6223, plus 6227 (main's red from #6200, on this prefix). `work/chrome/log.md` has the record.
 
 **Wave 11 LANDED 2026-11-01**: PRs 6239, 6242 and 6240, the third walk's three P1s. The duplicate-pick row's premise was false; what landed is a miss that says so.
 
-**Handed back 2026-11-01.** No P0 or P1 is dispatchable. `a-findings-face-reference-reads-as-stale` (P1) is parked on DOORS' takeover P0 `a-mate-on-a-taken-over-copys-face-goes-stale`, whose design is decided and which nothing staffs. The P2s are where a successor starts. Two of them carry design: `the-tree-view-nests-a-nodes-inputs-under-its-consumer`, for the tree view Ev plans, and `an-unproven-coincidence-is-hard-to-resolve-by-a-variable` (H). The rest are execution.
+**Handed back 2026-11-01.** No P0 or P1 row is open. The P2s are where a successor starts. One of them carries design: `an-unproven-coincidence-is-hard-to-resolve-by-a-variable` (H). The rest are execution.
 
 **What this program takes on, from 2026-10-01** (Ev, in chat): rows
 that change WHAT the chrome shows. A row whose information is already
@@ -311,10 +261,10 @@ convention applies when it does; residue re-homes per
 
 ## From VDOC (merged 2026-11-20)
 
-**STATUS: OPEN (2026-09-17), AND NOT DISPATCHING.** Opened in VIEW's
-re-scope, on twenty-two rows that arrived by `git mv` with their bodies
-unchanged. The opening condition for the first unit is in §Order and is
-a condition, not a note. Live state is `docs/doc-ledger/polish-spaces-and-vdoc-merge-into-chrome.md`'s tail and the
+Opened 2026-09-17 in VIEW's re-scope, on twenty-two rows that arrived by
+`git mv` with their bodies unchanged. Three of the rows named in its plan
+are left (§Order). Live state is
+`docs/doc-ledger/polish-spaces-and-vdoc-merge-into-chrome.md`'s tail and the
 item files beside this plan, never this file.
 
 Branch prefix (the #396 convention): **`vdoc/`** — unit branches
@@ -327,41 +277,11 @@ Away-channel tag `(VDOC orchestrator)`. A/B ordinal band
 **No row here changes what the viewer does.** Every one is a defect in
 a claim the tree makes about itself, and every fix is a re-derivation
 against the tree or the assertion that would have caught the
-difference. Four shapes, read off the rows:
-
-- **A citation points at code that moved.**
-  `stale-file-citations-after-the-split` (24 open files citing
-  `app.rs:NNNN` or `session.rs:NNNN` for code the split moved, five
-  wrong about the file), `tree-rs-header-growth-moved-five-cited-subjects`,
-  `renamed-module-leaves-citations-in-two-other-programs`,
-  `edge-cost-claims-name-a-search-that-is-gone`,
-  `viewer-prose-calls-the-frame-entry-point-update` (naming a function
-  that has never existed).
-- **A count does not re-derive under its own rule.**
-  `census-table-in-the-viewer-readme-is-not-its-own-population`,
-  `viewer-readme-multi-field-write-sweep-count-does-not-reproduce`,
-  `the-citation-receipts-summary-numbers-are-not-re-derivable`.
-- **A sentence certifies a population, or a rule, that it cannot.**
-  `a-module-named-for-its-spine-type-is-unfalsifiable` (a naming rule
-  that cannot fail for a large enough type, closing its own original
-  finding by re-description),
-  `every-crate-root-reexport-is-a-second-path-not-the-only-one`,
-  `readme-and-type-docs-restate-one-argument-for-landing-and-landedrun`,
-  `viewer-lib-marker-claims-the-log-carries-its-sentence`,
-  `the-readme-splits-camera-rs-across-two-decision-rows`,
-  `cfg-test-bare-spans-have-no-stated-disposition`,
-  `four-debug-walks-are-spelled-and-placed-two-ways` (two spellings
-  written against one rule in one diff, with nothing deciding between
-  them), `session-shims-and-test-imports` (two spellings of every moved
-  path), `sweep-blind-spots-the-precheck-sweep-could-not-see` (what a
-  sweep could not see, kept as a file so it survives the deletion of
-  the directory that ran it).
-- **A behaviour is asserted nowhere, so a claim about it cannot fail.**
-  `datum-view-ok-path-is-asserted-nowhere`,
-  `hover-route-for-an-absent-chooser-has-no-test`,
-  `the-guard-that-decides-whether-a-preference-is-kept-has-no-test`,
-  `viewer-suites-hold-hand-written-complete-variant-lists`,
-  `a-doc-comment-names-a-test-row-and-nothing-checks-it-exists`.
+difference. The rows left have one shape: **a behaviour is asserted
+nowhere, so a claim about it cannot fail**
+(`the-guard-that-decides-whether-a-preference-is-kept-has-no-test`,
+`viewer-suites-hold-hand-written-complete-variant-lists`,
+`a-doc-comment-names-a-test-row-and-nothing-checks-it-exists`).
 
 **The test that separates this program from its three siblings, and it
 is a sharp one.** Take any row here, apply its fix, and run the viewer:
@@ -371,77 +291,20 @@ fixes change the numbers and the picture), and false of VSEAM (whose
 fixes change what the session holds and when).
 
 Applying it the other way: **a row whose fix a user could notice is not
-this program's, however much prose it also touches.** The two rows
-nearest that line are `session-shims-and-test-imports` and
-`four-debug-walks-…`; both are behaviour-preserving by construction —
-a re-pointed import and a moved `Debug` impl — and both are here
-because their subject is what the tree SAYS about where a thing lives.
+this program's, however much prose it also touches.**
 
 ### Order
 
-**This program's opening condition.** Its spine is
-`stale-file-citations-after-the-split`, and every unit VNEWS, VGEOM and
-VSEAM land invalidates more of it: a diff that shifts a file moves the
-citations that point into it, and a repoint taken before those diffs
-land is a repoint that has to be taken again. The VIEW register states
-the mechanism twice over — *an out-of-fence citation table is a
-statement about ONE diff against ONE base, and it expires the moment
-another diff touches the same file*, and *a table is never applied as
-written: placing it means re-deriving at placing time, by subject*.
-
-**So: the spine dispatches when the last of VNEWS, VGEOM and VSEAM has
-closed its slate or stood down, and not before.** Until then this
-program files, holds and routes; it does not cut units against the
-crate's moving files. Two exceptions, both because their subject does
-not move with the code:
-
-1. `renamed-module-leaves-citations-in-two-other-programs` — a report
-   to two other programs about their own rows. It is a routing act, it
-   edits no citation across the fence, and it is worth less the longer
-   it waits. Dispatchable now.
-2. `a-doc-comment-names-a-test-row-and-nothing-checks-it-exists` — the
+1. `a-doc-comment-names-a-test-row-and-nothing-checks-it-exists` — the
    GATE half is a gate, not a repoint, and a gate written now reds for
    every sibling unit that breaks a name while it is being written,
-   which is the whole point of it. Dispatchable now; the population it
-   asserts is re-derived at merge, not at filing.
-
-After the condition lifts, in order:
-
-3. **The spine**, `stale-file-citations-after-the-split`, re-derived
-   from scratch. The register's instrument is #2083's and is not
-   optional: enumerate every `file:line` in every row a branch touches,
-   `sed -n Np` each, and read whether the subject is there. The
-   cheapest check that catches the largest class is `wc -l` — fifteen
-   of the thirty-one out-of-fence citations measured in VIEW cited past
-   the end of the file.
-4. **The three counts** —
-   `census-table-in-the-viewer-readme-is-not-its-own-population`,
-   `viewer-readme-multi-field-write-sweep-count-does-not-reproduce`,
-   `the-citation-receipts-summary-numbers-are-not-re-derivable`. One
-   unit, because the register's rule is that a citation fix is
-   class-wide over the file or it makes the file worse.
-5. **The unfalsifiable sentences** —
-   `a-module-named-for-its-spine-type-is-unfalsifiable`,
-   `every-crate-root-reexport-is-a-second-path-not-the-only-one`,
-   `readme-and-type-docs-restate-one-argument-for-landing-and-landedrun`,
-   `viewer-lib-marker-claims-the-log-carries-its-sentence`,
-   `the-readme-splits-camera-rs-across-two-decision-rows`,
-   `cfg-test-bare-spans-have-no-stated-disposition`. Each rewrite owes
-   the sweep rule that produces its population, written at the
-   sentence — the register's rule, earned on this crate's README.
-6. **The four test gaps** — `datum-view-ok-path-is-asserted-nowhere`,
-   `hover-route-for-an-absent-chooser-has-no-test`,
+   which is the whole point of it. The population it asserts is
+   re-derived at merge, not at filing.
+2. **The two test gaps** —
    `the-guard-that-decides-whether-a-preference-is-kept-has-no-test`,
    `viewer-suites-hold-hand-written-complete-variant-lists`. Each is
    verified by MUTATION, not by reading: asserted-somewhere is not
    asserted-here, and only a perturbation tells them apart.
-7. **The two re-spellings** — `session-shims-and-test-imports` (32 test
-   files, and two of the thirteen names are not at the crate root at
-   all, so for those a re-point is not a substitution) and
-   `four-debug-walks-are-spelled-and-placed-two-ways`.
-8. **`sweep-blind-spots-the-precheck-sweep-could-not-see`** — its three
-   blind spots are in `session.rs`, which is VSEAM's. Filed there as a
-   hand-off rather than taken here.
 
 **A standing duty, not a unit.** The register's rule that *a diff that
 shifts a file owns the citations that shift broke* binds the three

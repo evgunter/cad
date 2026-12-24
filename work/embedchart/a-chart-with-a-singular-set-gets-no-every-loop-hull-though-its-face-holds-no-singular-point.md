@@ -1,7 +1,7 @@
 ---
 id: a-chart-with-a-singular-set-gets-no-every-loop-hull-though-its-face-holds-no-singular-point
 kind: issue
-title: "The every-loop hull is gated chart-wide: a seamless cone frustum or sphere zone holding no apex or pole, and a posed sphere band, never get it (a seamed one is bounded by its closed outer hull)"
+title: "A face whose loops bound it on the axis with no period does not always get that bound: a seamless frustum, sphere zone or posed band, and a face whose wide outer row leaves its extent Unknown"
 status: open
 opened: 2026-12-06
 priority: P3
@@ -48,3 +48,20 @@ dome's refusal. What this row names is untouched: a face whose loops
 WIND (a seamless frustum or zone, a seamless cap) still gets no `v`
 bound, and the pose still sets `loops: None` and `closes: false`. The
 decided "holds no singular point" reading is still what it needs.
+
+## Merged from `a-wrapping-face-whose-outer-hull-is-dropped-leaves-its-axis-with-no-period-free` (2026-12-24)
+
+`face_extent`'s `Extent::Unknown` arm (`crates/topo/src/injective.rs`) is the
+other place that drops a known hull. `clearance::extent_of` answers `None`
+where a wide row makes the unmet hull span a whole turn: a cylinder face
+bounded by a slanted plane's ellipse is one. `sheets` then leaves `v` free,
+though `Boundary::loops` holds the face there as it does for `Wraps`. On a
+chart with a singular set (a seamed sphere or cone face with a tilted
+circle), the hull to read is the outer loop's met hull where
+`Boundary::closes` holds, taken before `wide` drops it, under the `Wraps`
+arm's checks.
+
+Fix: read the hull on the axis with no period in the `Unknown` arm too, with
+`lines_within`'s check, and a row where a cell past such a rim on `v` reads
+`Missed`. It costs pruning and not soundness, and no body is known to refuse
+on it.

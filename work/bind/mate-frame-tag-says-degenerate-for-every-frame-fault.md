@@ -2,8 +2,9 @@
 id: mate-frame-tag-says-degenerate-for-every-frame-fault
 kind: issue
 title: MateFault::Frame tags mate_frame_degenerate for every FrameError, a non-finite or underflowed frame included
-status: open
+status: closed
 opened: 2026-09-29
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -39,3 +40,7 @@ word (`mate_frame`) with the fact on `inner_variant`, or a split of
 and a re-baseline of `node_error_tags_are_the_published_words`.
 
 - 2026-11-03 — moved from LIB to BIND by `git mv` when LIB closed, id and body unchanged; banded P3 and priced E in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+`MateFault::Frame` and the word `mate_frame_degenerate` no longer exist (`crates/editor-core/src/mate.rs`, `crates/pncad-py/src/tags.rs`).

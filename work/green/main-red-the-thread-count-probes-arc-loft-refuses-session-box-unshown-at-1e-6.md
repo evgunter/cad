@@ -4,6 +4,8 @@ kind: issue
 title: Main red at 1e-6: thread_count_probe_populations' arc loft refuses SessionBoxUnshown
 status: open
 opened: 2026-12-18
+priority: P2
+cost: E
 ---
 
 

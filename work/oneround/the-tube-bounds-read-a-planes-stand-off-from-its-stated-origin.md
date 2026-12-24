@@ -2,8 +2,9 @@
 id: the-tube-bounds-read-a-planes-stand-off-from-its-stated-origin
 kind: issue
 title: The section's tube bounds enclose a plane's stand-off from its stated origin, widened by a far statement
-status: open
+status: closed
 opened: 2026-12-11
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -30,3 +31,7 @@ Not measured: whether any certified tube is lost to it today. Settles
 with a row stating a plane far along itself against a near-stated one
 at a pose whose bound is close to its floor, and the stand-offs read
 through `geom::plane_offset`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-ruled-pivot-lever-reads-a-planes-stand-off-from-its-stated-origin`
+
+It is the same fix in the same crate: read the stand-off through `geom::plane_offset`. The enclosure's sites are carried there.

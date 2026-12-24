@@ -2,8 +2,9 @@
 id: sym-item-docs-carry-unit-archaeology
 kind: issue
 title: the sym tier's item docs carry unit archaeology: the §4 sweep the SYM-2 header pass was fenced out of
-status: open
+status: closed
 opened: 2026-09-14
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -66,3 +67,7 @@ Not a defect hunt: none of these is wrong, and a reader who knows the
 history loses nothing by them. What they cost is the thing the parent
 item was filed about — prose that reads as history stops being read as a
 contract.
+
+## Closed (2026-12-24, tracker clean-up): merged into `sym-rs-is-one-file-with-a-347-line-header`
+
+Its sentences were checked against today's code; those that still stand are listed in the survivor, which moves the same prose. The ones about `discharge` and `Poly::mul` are already gone.

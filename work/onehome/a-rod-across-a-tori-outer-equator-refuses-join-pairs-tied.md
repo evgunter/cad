@@ -4,6 +4,8 @@ kind: issue
 title: torus_doors_join's rod across the outer equator refuses JoinPairsTied in the slow set
 status: open
 opened: 2026-11-18
+priority: P2
+cost: E
 ---
 
 
@@ -23,3 +25,5 @@ row.
 
 Closing it means reproducing it on main. Where it is red there, bisect it
 and decide whether the tie the join refuses is a real tie at this pose.
+
+- 2026-12-24 (tracker clean-up): P2, banded: it is unverified on a clean main. If the row is red there, an ordinary subtract refuses, and the band rises.

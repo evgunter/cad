@@ -1,7 +1,7 @@
 ---
 id: limb-two-has-three-break-grid-spellings
 kind: issue
-title: limb 2's round breaks are spelled three ways: cert_grid, analytic_limbs' range grid, chart_grid's closed-form arm
+title: limb 2's round breaks are spelled two ways: cert_grid and chart_grid's closed-form arm
 status: open
 opened: 2026-10-14
 priority: P4
@@ -29,3 +29,7 @@ breaks of its own: its `cert_grid` and `range_grid_points` arms are
 gone, and the reader's (`closed_form_grid`, a spline's own knots) are
 the analytic side's. `cert_grid` remains for `refined_net`, and
 `chart_grid` for the chart arm.
+
+## Clean-up (2026-12-24)
+
+Retitled: `cert_grid` and `chart_grid` are what is left.

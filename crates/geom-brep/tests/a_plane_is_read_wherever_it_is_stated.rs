@@ -196,7 +196,7 @@ fn a_far_stated_plane_off_the_apex_by_a_start_in_band_escalates() {
     assert!(
         matches!(
             got,
-            Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.key())
+            Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.erased())
         ),
         "a start {start:e} in band: {got:?}"
     );
@@ -260,7 +260,7 @@ fn a_grazing_plane_stated_a_kilometre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.key())),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexTangent.erased())),
         "{got:?}"
     );
 }
@@ -297,7 +297,7 @@ fn a_clearing_plane_stated_a_metre_out_refuses_in_band_at_1e_12() {
         band,
     );
     assert!(
-        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPoint.key())),
+        matches!(got, Err(SectionError::ApexStandOff(ref d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneConeApexPoint.erased())),
         "{got:?}"
     );
 }

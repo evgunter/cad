@@ -59,3 +59,7 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Merged from `profiles-validation-refusals-print-two-margins-exactly` (2026-12-24, tracker clean-up)
+
+`ProfileError::ArcBelowSceneResolution` (`crates/profile/src/validate.rs`) writes `{margin}` and `{headroom}` through `MarginDiag`'s own `Display`: every digit of the float, and no unit word, which is why the census's patterns above miss it. Establish what dimension the two are before telling them.

@@ -27,49 +27,28 @@ wrong extent), **TWICE** (one question read twice; reach measures read
 past their span) and **TANGTAIL** (the P3 contact-line and ring corners,
 the banked torus rest lane). TANG keeps the pinch machinery, the
 declared-tangency arms (parked on INTENT stage 4 at the cut) and the
-contact corners nearest them: **28 budget points**, 20 live rows.
+contact corners nearest them. The table is what is live of the cut's
+rows; the board has those filed since, the P1 rows among them.
 
 | pri | item | cost | status | title |
 |---|---|---|---|---|
-| P1 | `a-declared-seam-subtract-and-intersect-stop-at-the-fallback-extent` | M | parked | The sphere-capped tube declared a Seam builds its union, and its subtract and intersect stop at the fallback extent |
-| P1 | `a-torus-seam-graze-needs-the-rim-root-deflated` | M | parked | A G1 torus chain declared a Seam stops at the graze of an edge leaving the rim: a torus×torus seam certifies no side |
-| P1 | `a-turned-lens-keeps-the-door` | M | closed | The turned lens builds only with its discs declared Rest, which D10 retires |
-| P1 | `declared-cusps-second-order-wedge-arm` | H | parked | Implementation - declared cusps, the second-order wedge arm (#131 ruling) |
-| P1 | `dev1-cylinder-sphere-circle-locus-arm` | H | parked | The circle loci in general form: TangentLocus as a curve carrier with tangent_at, the certified side as data, wedge routing run on the locus, banked with the kissing arm |
-| P1 | `pinch-carrying-machinery-valence-4` | H | open | design - pinch-carrying machinery to support the intersecting equal-radius boolean family (valence-4 section vertices) |
-| P1 | `the-faces-reach-lever-moves-the-chain-demos-first-refusal` | E | open | The faces'-reach lever (#5204) moved the chain demo's first refusal at three links from dihedral_arm to dihedral_wedge, and demos/tour's certified cell is red on main |
-| P1 | `the-strut-cover-on-cylinder-pairs` | M | parked | The strut source of the one-sided cover admits plane x cylinder only; the cylinder x cylinder row has a measured witness and waits on INTENT stage 4, and sphere x cylinder stops at later doors |
 | P2 | `a-corner-read-as-a-pair-and-a-pierce-is-unbuilt` | H | open | A corner read as a pair and as a pierce at one point refuses VertexReadTwice: classifying it against both is unbuilt |
-| P2 | `a-lone-unread-partner-has-no-class-rule` | — | open | A vertex whose lone partner reads nothing has no class rule, so naming refuses a crossing there |
 | P2 | `a-ring-on-a-cone-or-torus-face-has-no-island-winding` | M | parked | A ring on a torus face has no island winding: the plane×torus germ pair refuses before the ring lane |
 | P2 | `a-sqrt-band-refused-ring-around-every-pinch-node` | H | open | A √band refused ring around every pinch node: the pierce vertex reads a family pierce through the pierced wall's tangent plane |
-| P1 | `a-torus-meridian-rims-span-bound-is-wider-than-the-band` | M | open | The jet schedule's span bound on a circle carrier off a torus's axis (the G1 tube chain's meridian rim) is ~1.2 m, so its declared Seam cannot verify |
 | P2 | `a-vertex-minted-on-an-edge-lying-on-a-curved-face-is-unread` | M | open | A vertex a split mints on a conic lying in a plane is not read against that face |
-| P2 | `two-wedges-sharing-a-tangent-plane-face-on-a-ruling-refuse-unpaired-loose-ends` | M | open | Two wedges sharing a wall's tangent-plane face, apex edges on its ruling, refuse Join(UnpairedLooseEnds) in every op and order: an untyped join refusal with no recourse (D4) |
-| P3 | `a-covered-line-ending-just-off-the-face-keeps-the-door` | M | parked | A Seam-covered line whose end touches the partner's carrier just outside the face keeps the door |
+| P3 | `a-covered-line-ending-just-off-the-face-keeps-the-door` | M | open | A Seam-covered line whose end touches the partner's carrier just outside the face keeps the door |
 | P3 | `a-line-held-by-a-curved-touched-face-refuses-at-the-edge-edge-event` | E | open | A common line held by a curved face a vertex touches refuses at the edge-edge event instead of reading the face's tangent half-plane |
-| P3 | `tangent-escalations-end-with-the-lever-alone` | E | parked | chord_join's and split_edge's tangent escalations end through diag.ending, offering a tolerance arm for an angle decision |
-| P3 | `the-tangent-offer-drops-for-a-face-with-null-scaffolding-mid-op` | E | open | vtxfac's admission probe drops the Tangent offer for an undeclared pair whose face has a null-scaffold edge mid-op |
+| P3 | `tangent-escalations-end-with-the-lever-alone` | E | open | chord_join's and split_edge's tangent escalations end through diag.ending, offering a tolerance arm for an angle decision |
 | P3 | `vtxfac-tangent-sector-should-descend-per-bound` | E | parked | vtxfac's declared-Tangent sector should descend per bound once the band-edge arc split is fixed |
 
 ## Order
 
-1. `pinch-carrying-machinery-valence-4`: U2a, U-lever and U2p are built
-   (PRs 5192, 5204, 5203). U2b (the sweep's node split and tag, the node
-   pass's claim and mint) is next, then U2c (rims). Its `a-sqrt-band-…`
-   companion closes on its pcert row.
-2. `the-faces-reach-lever-moves-the-chain-demos-first-refusal` (E): the
-   chain demo's first refusal moved under U-lever; re-pin it.
-3. The contact corners: `a-corner-read-as-a-pair-and-a-pierce-is-unbuilt`
-   (design open), `two-wedges-sharing-a-tangent-plane-face-…`,
-   `a-vertex-minted-on-an-edge-lying-on-a-curved-face-is-unread`,
-   `a-lone-unread-partner-has-no-class-rule`, and the two E rows.
-4. The declared-tangency arms no longer wait on the D10 hold:
-   `intent-stage4-is-built` closed on 2026-10-24 and INTENT on
-   2026-10-30 (#6103). Each is re-read against the built code before
-   a lane builds it. `a-torus-meridian-rims-span-bound-…` is still the
-   open blocker of `a-torus-seam-graze-…`, and
-   `declared-cusps-second-order-wedge-arm` of `dev1-…`.
+1. The contact corners: `a-corner-read-as-a-pair-and-a-pierce-is-unbuilt`
+   (design open), `a-vertex-minted-on-an-edge-lying-on-a-curved-face-is-unread`,
+   and the E row `a-line-held-by-a-curved-touched-face-refuses-at-the-edge-edge-event`.
+2. `a-sqrt-band-…`, the pinch's companion, closes on its pcert row.
+3. What the cut left of the declared-tangency arms is re-read against
+   the built code before a lane builds it.
 
 ## Review posture
 
@@ -95,7 +74,7 @@ Nothing dispatched.
 
 ### The slate
 
-**22.5 budget points** of dispatchable work against a ceiling of 30, in 8 rows, plus one deferred row (2026-10-26).
+Five open rows, plus one deferred.
 
 | pri | item | cost | status | title |
 |---|---|---|---|---|
@@ -104,8 +83,6 @@ Nothing dispatched.
 | P3 | `an-approx-walls-edge-residual-is-recorded-against-its-fit` | M | open | An edge on an Approx wall records its residual against the fit, and nothing adds the fit's own distance from the description |
 | P3 | `an-edge-crossing-two-wedges-about-a-contact-line-is-unbuilt` | H | open | An edge crossing two wedges about a contact line is unbuilt: two sections along one edge at one vertex pair do not zip |
 | P3 | `an-offset-faces-dihedral-could-be-read-from-its-description` | — | open | Weigh reading an Approx (offset) face's dihedral from its intensional description, so tier 3 can judge its edges instead of leaving them unjudged |
-| P3 | `chord-join-serves-lines-where-the-whole-turn-reach-refuses` | — | open | the agreement-gate fuzz finds chord_join serving parallel lines where the whole-turn reach refuses (eps 1e-12, seed 0x80e3604cc0517565) |
-| P3 | `the-rim-routings-sense-guard-has-no-finished-fixture` | M | open | The rim routing's second-sense guard has no finished fixture: its row reversed a torus's walls, which the at-rest gate refuses |
 | P3 | `torus-declared-rest-lane-banked` | H | deferred | Banked - the torus declared-Rest lane (lily wall 1's retirement path), deferred by ruling on #966 |
 
 ### Order

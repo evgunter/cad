@@ -2,7 +2,8 @@
 id: a-range-refusal-of-a-structural-slot-states-no-recourse
 kind: issue
 title: RangeRefusal::CountSlot states no recourse, and no rendered-row gate reaches it
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-11-02
 priority: P4
 cost: E
@@ -26,3 +27,8 @@ A `sentence::Recourse` clause (certify a continuous slot's variable,
 or none: a count's domain is enumerated, not certified), and the
 variant brought under a rendered-row gate so the next unmarked
 `RangeRefusal` arm shows.
+
+## Closed
+
+`RangeRefusal::CountSlot` ends with the recourse its siblings state, and
+the rendered-row test reads it.

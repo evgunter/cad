@@ -96,8 +96,8 @@ pub type ArcShape = profile::ArcForm<TargetShape>;
 /// tags it carries (targets, arc modes, sides, senses, a split's
 /// count). It is the kernel's one value-free form
 /// ([`profile::StepForm`]) over the editor's targets and its traced
-/// heading, so the address a step is bound by and the walk the door
-/// asks ([`step_kernel`]) read the same thing.
+/// heading, so the address a step is bound by and the walk of a
+/// program's shape ([`step_kernel`]) read the same thing.
 pub type StepShape = profile::StepForm<TargetShape, PenStep>;
 
 /// A recorded step, values erased.
@@ -136,8 +136,8 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
 
 /// **How a step found from the pen lowers** ([`pen_run`]): the one map
 /// from a pen step's shape to what `crate::trace` lowers it to, read by
-/// that lowering, by the door's lattice ([`ProfileProgram::lattice`])
-/// and by an editor holding steps back ([`crate::trace::pen_order`]).
+/// that lowering and by the walk of a program's shape
+/// ([`ProfileProgram::structure`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PenRun {
     /// `along_trace`: a `toward` along the trace the step before ran
