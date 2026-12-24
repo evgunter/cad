@@ -639,7 +639,8 @@ fn a_variable_two_slots_read_is_not_the_one_to_leave() {
 /// The corpus documents a finding names a particular edit in: how many
 /// findings name a variable edit, and how many a mate. A document not
 /// here is offered none.
-const NAMED: [(&str, [usize; 2]); 4] = [
+const NAMED: [(&str, [usize; 2]); 5] = [
+    ("axis_projection", [2, 0]),
     ("kitchen_sink", [0, 2]),
     ("blocks_on_one_floor", [1, 0]),
     ("revolves_on_one_axis", [0, 1]),
@@ -1045,5 +1046,35 @@ fn driven_scenes() -> [(&'static str, ProfileDoc, [usize; 2]); 2] {
 fn every_edit_a_driven_scene_is_offered_settles_its_finding() {
     for (name, doc, want) in driven_scenes() {
         the_edits_settle(name, &doc, want);
+    }
+}
+
+/// **An edit is offered where it closes the Zero a wall was read on.**
+/// The housing's bore is one cylinder only while its two ends are one
+/// number, and the shaft reads the variable of one of them. The bore's
+/// row is offered the other end reading that variable too, whichever end
+/// it is, and the edited document proves the row.
+///
+/// Red if the row asked again answers for the Zero of the document
+/// before the edit, where it is open still.
+#[test]
+fn a_wall_read_on_its_two_ends_is_offered_the_edit_that_makes_them_one() {
+    use crate::corpus::shaft_and_bearing::{BORE, BORE2, split_bore};
+    for bore2_at_top in [true, false] {
+        let doc = split_bore(bore2_at_top).doc;
+        let var = |name| doc.var_named(name).expect("declared");
+        let want = Recourse::OneVariable {
+            from: var(BORE2),
+            to: var(BORE),
+            to_named: true,
+        };
+        let findings = unproven(&doc);
+        let offered: Vec<_> = findings.iter().filter(|f| *found(f).1 == want).collect();
+        assert_eq!(
+            offered.len(),
+            1,
+            "bore2 at top {bore2_at_top}: {findings:?}"
+        );
+        assert_eq!(settled(&doc, offered[0]), Some(true));
     }
 }
