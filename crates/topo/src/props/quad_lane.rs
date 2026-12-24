@@ -2569,11 +2569,10 @@ mod tests {
         }
 
         /// **An edge's certified length bound cuts each span of its spline
-        /// once**,
-        /// however many faces and readings ask: a loop edge and its copy
-        /// in a second loop, each read at `Interval` twice, on a clamped
-        /// spline and on a closed one. Red where a read builds a certified
-        /// curve of its own, and where the bound reads the speed's floor.
+        /// once**, however many faces and readings ask: a loop edge and its
+        /// copy in a second loop, each read at `Interval` twice, on a
+        /// clamped spline and on a closed one. Red where a read builds a
+        /// certified curve of its own.
         #[test]
         fn the_faces_of_an_edge_read_one_certified_curve() {
             let points = |n: u32| -> Vec<Point3<f64>> {

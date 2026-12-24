@@ -1,0 +1,49 @@
+---
+id: a-projected-mint-picks-a-sector-on-every-span-of-its-net
+kind: issue
+title: Minting a projected image picks a sector on every knot span of the net, however short the edge
+status: open
+opened: 2026-12-24
+priority: P2
+cost: M
+---
+
+
+Found by the sweep of `a-nets-speed-table-is-rebuilt-on-every-ask`
+(2026-12-24): readers whose work, and not only whose answer, grows with
+the stored net where the edge is a short span of it.
+
+## What
+
+`pcurve_cache::projected::project_ending` walks every knot span of the
+carrier's net (`tops`), and `refine` runs `choose_quarters` on each, up to
+four `frame_box` readings of the span's restricted controls, before it
+asks `outside` whether the edge meets the span at all. A span the edge does
+not meet needs no sector; its quarter only links the partition
+(`unwrap_quarters`). Nothing holds the image between two asks, so each
+mint and each derivation of a row walks the net again.
+
+## Measured
+
+Callgrind, `--release`, `f64`, one `chart_pcurve_over` on a cylinder of an
+edge over four spans of an unweighted cubic arc: 0.73 × 10⁶ instructions
+on a net of 32 spans, and 9.06 × 10⁶ on one of 512.
+
+On the unit cone ∪ a rod whose section leaves through the cone's base,
+`choose_quarters` is 9.3 × 10⁹ of 67.7 × 10⁹ instructions, and
+`project_ending` with it 12.0 × 10⁹: the largest reader of this shape in
+that operation.
+
+## What a fix has to weigh
+
+The quarters of the spans outside the edge are stored in the image
+(`ProjectedImage::azimuth`, one a piece), and `unwrap_quarters` carries the
+branch through them to the edge's own pieces. Taking an outside span's
+quarter from its neighbour can leave the edge's pieces on another branch,
+which `u_off` then undoes in rounded arithmetic. So the image's bits can
+move, and a stored row is compared with a derived one. The alternative is an
+image that holds only the pieces its edge meets, which changes the
+partition its readers walk.
+
+The `Interval` side of the same image (`certify_projected`'s hulls, one a
+piece) was read and not measured.

@@ -60,7 +60,7 @@ fn counted(op: impl FnOnce()) -> ((u64, u64), (u64, u64)) {
 /// curve the edge holds, so this thread cuts each knot span of the four
 /// for a certified speed bound at most once: the gate's side readings fill
 /// what the volume then reads. Red where a face reads a certified curve of
-/// its own, and where a length bound reads the speed's floor beside it.
+/// its own.
 /// Its components are loops: an open one's chord is held by
 /// `chord_join::wall_ring_rows`.
 #[test]
