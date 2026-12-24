@@ -1,0 +1,514 @@
+running 9 tests
+test probe_origin_names::a_the_corpus ... CORPUS 35 documents; 
+CORPUS none: rows 18038, ties 4, shared 1494, rows with a From today 12813, still with one 0, merged-with-itself 12
+CORPUS asm: rows 18038, ties 4, shared 1480, rows with a From today 12813, still with one 879, merged-with-itself 8
+CORPUS copies: rows 18038, ties 4, shared 0, rows with a From today 12813, still with one 0, merged-with-itself 4
+CORPUS copies+asm: rows 18038, ties 4, shared 0, rows with a From today 12813, still with one 879, merged-with-itself 4
+CORPUS copies+asm+draft: rows 18038, ties 4, shared 0, rows with a From today 12813, still with one 879, merged-with-itself 4
+CORPUS [("die", [1302, 1302, 0, 0, 0]), ("kitchen_sink", [9, 0, 0, 0, 0]), ("cut_cylinder", [5, 0, 0, 0, 0]), ("die_tool", [8, 8, 0, 0, 0]), ("symmetric_plate", [42, 42, 0, 0, 0]), ("die_composed_tour", [112, 112, 0, 0, 0]), ("axis_projection", [16, 16, 0, 0, 0])]
+CORPUS names whose maker is off the walk, over every pass: {
+    "read at Place of Place: Member": 10520,
+}
+CORPUS RESOLVES, 1 indexed reads skipped
+CORPUS    ("assemble", "held today", "one row") 607
+CORPUS    ("cut", "held today", "one row") 4429
+CORPUS    ("cut", "not today", "no row") 221
+CORPUS    ("cut", "not today", "only inside a Merged") 2
+CORPUS    ("intersect", "held today", "one row") 22
+CORPUS    ("intersect", "not today", "no row") 135
+CORPUS    ("union", "held today", "one row") 863
+CORPUS    ("union", "not today", "no row") 247
+CORPUS    ("union", "not today", "one row") 8
+CORPUS    ("union", "not today", "only inside a Merged") 76
+ok
+test probe_origin_names::b_bodies_that_share_an_origin ... two pockets, union: copies false keep-asm false drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+two pockets, union: copies false keep-asm true drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+two pockets, union: copies true keep-asm false drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+two pockets, union: copies true keep-asm true drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+two pockets, union: copies true keep-asm true drafts true: rows 264, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 44, ("cut", "not today", "no row"): 28, ("union", "not today", "no row"): 32, ("union", "not today", "one row"): 36}, 0)
+two pockets, intersect: copies false keep-asm false drafts false: rows 312, ties today 0, shared 0, merged-with-itself 0
+two pockets, intersect: copies false keep-asm true drafts false: rows 312, ties today 0, shared 0, merged-with-itself 0
+two pockets, intersect: copies true keep-asm false drafts false: rows 312, ties today 0, shared 0, merged-with-itself 0
+two pockets, intersect: copies true keep-asm true drafts false: rows 312, ties today 0, shared 0, merged-with-itself 0
+two pockets, intersect: copies true keep-asm true drafts true: rows 312, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 44, ("cut", "not today", "no row"): 28, ("intersect", "held today", "one row"): 32, ("intersect", "not today", "one row"): 36}, 0)
+two pockets, assemble: copies false keep-asm false drafts false: rows 338, ties today 0, shared 26, merged-with-itself 0
+two pockets, assemble: copies false keep-asm true drafts false: rows 338, ties today 0, shared 0, merged-with-itself 0
+two pockets, assemble: copies true keep-asm false drafts false: rows 338, ties today 0, shared 26, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+two pockets, assemble: copies true keep-asm true drafts false: rows 338, ties today 0, shared 0, merged-with-itself 0
+two pockets, assemble: copies true keep-asm true drafts true: rows 338, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 68, ("cut", "held today", "one row"): 44, ("cut", "not today", "no row"): 28}, 0)
+two slots across, union: copies false keep-asm false drafts false: rows 268, ties today 0, shared 0, merged-with-itself 8
+two slots across, union: copies false keep-asm true drafts false: rows 268, ties today 0, shared 0, merged-with-itself 8
+two slots across, union: copies true keep-asm false drafts false: rows 268, ties today 0, shared 0, merged-with-itself 8
+two slots across, union: copies true keep-asm true drafts false: rows 268, ties today 0, shared 0, merged-with-itself 8
+two slots across, union: copies true keep-asm true drafts true: rows 268, ties today 0, shared 0, merged-with-itself 8
+    RESOLVES ({("cut", "held today", "one row"): 24, ("cut", "not today", "no row"): 48, ("union", "not today", "no row"): 20, ("union", "not today", "one row"): 20, ("union", "not today", "only inside a Merged"): 32}, 0)
+two slots across, intersect: copies false keep-asm false drafts false: rows 320, ties today 0, shared 0, merged-with-itself 24
+two slots across, intersect: copies false keep-asm true drafts false: rows 320, ties today 0, shared 0, merged-with-itself 24
+two slots across, intersect: copies true keep-asm false drafts false: rows 320, ties today 0, shared 0, merged-with-itself 24
+two slots across, intersect: copies true keep-asm true drafts false: rows 320, ties today 0, shared 0, merged-with-itself 24
+two slots across, intersect: copies true keep-asm true drafts true: rows 320, ties today 0, shared 0, merged-with-itself 24
+    RESOLVES ({("cut", "held today", "one row"): 24, ("cut", "not today", "no row"): 48, ("intersect", "held today", "one row"): 20, ("intersect", "not today", "one row"): 20, ("intersect", "not today", "only inside a Merged"): 32}, 0)
+two slots across, assemble: copies false keep-asm false drafts false: rows 346, ties today 0, shared 18, merged-with-itself 0
+two slots across, assemble: copies false keep-asm true drafts false: rows 346, ties today 0, shared 0, merged-with-itself 0
+two slots across, assemble: copies true keep-asm false drafts false: rows 346, ties today 0, shared 18, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS differ
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+two slots across, assemble: copies true keep-asm true drafts false: rows 346, ties today 0, shared 0, merged-with-itself 0
+two slots across, assemble: copies true keep-asm true drafts true: rows 346, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 72, ("cut", "held today", "one row"): 24, ("cut", "not today", "no row"): 48}, 0)
+slots that overlap, union: copies false keep-asm false drafts false: rows 294, ties today 0, shared 0, merged-with-itself 8
+slots that overlap, union: copies false keep-asm true drafts false: rows 294, ties today 0, shared 0, merged-with-itself 8
+slots that overlap, union: copies true keep-asm false drafts false: rows 294, ties today 0, shared 0, merged-with-itself 8
+slots that overlap, union: copies true keep-asm true drafts false: rows 294, ties today 0, shared 0, merged-with-itself 8
+slots that overlap, union: copies true keep-asm true drafts true: rows 294, ties today 0, shared 0, merged-with-itself 8
+    RESOLVES ({("cut", "held today", "one row"): 24, ("cut", "not today", "no row"): 48, ("union", "held today", "one row"): 18, ("union", "not today", "no row"): 18, ("union", "not today", "one row"): 20, ("union", "not today", "only inside a Merged"): 16}, 0)
+slots that overlap, intersect: copies false keep-asm false drafts false: rows 294, ties today 0, shared 0, merged-with-itself 16
+slots that overlap, intersect: copies false keep-asm true drafts false: rows 294, ties today 0, shared 0, merged-with-itself 16
+slots that overlap, intersect: copies true keep-asm false drafts false: rows 294, ties today 0, shared 0, merged-with-itself 16
+slots that overlap, intersect: copies true keep-asm true drafts false: rows 294, ties today 0, shared 0, merged-with-itself 16
+slots that overlap, intersect: copies true keep-asm true drafts true: rows 294, ties today 0, shared 0, merged-with-itself 16
+    RESOLVES ({("cut", "held today", "one row"): 24, ("cut", "not today", "no row"): 48, ("intersect", "held today", "one row"): 10, ("intersect", "not today", "no row"): 10, ("intersect", "not today", "one row"): 20, ("intersect", "not today", "only inside a Merged"): 32}, 0)
+slots that overlap, assemble: copies false keep-asm false drafts false: rows 346, ties today 0, shared 18, merged-with-itself 0
+slots that overlap, assemble: copies false keep-asm true drafts false: rows 346, ties today 0, shared 0, merged-with-itself 0
+slots that overlap, assemble: copies true keep-asm false drafts false: rows 346, ties today 0, shared 18, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS differ
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+slots that overlap, assemble: copies true keep-asm true drafts false: rows 346, ties today 0, shared 0, merged-with-itself 0
+slots that overlap, assemble: copies true keep-asm true drafts true: rows 346, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 72, ("cut", "held today", "one row"): 24, ("cut", "not today", "no row"): 48}, 0)
+left and right, apart, union: copies false keep-asm false drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+left and right, apart, union: copies false keep-asm true drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+left and right, apart, union: copies true keep-asm false drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+left and right, apart, union: copies true keep-asm true drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+left and right, apart, union: copies true keep-asm true drafts true: rows 242, ties today 0, shared 4, merged-with-itself 0
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+    RESOLVES ({("cut", "held today", "one row"): 20, ("cut", "not today", "no row"): 52, ("union", "held today", "SEVERAL ROWS"): 8, ("union", "held today", "one row"): 28}, 0)
+left and right, apart, intersect: copies false keep-asm false drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+left and right, apart, intersect: copies false keep-asm true drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+left and right, apart, intersect: copies true keep-asm false drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+left and right, apart, intersect: copies true keep-asm true drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+left and right, apart, intersect: copies true keep-asm true drafts true: rows 189, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 20, ("cut", "not today", "no row"): 52, ("intersect", "not today", "no row"): 36}, 0)
+left and right, apart, assemble: copies false keep-asm false drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+left and right, apart, assemble: copies false keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+left and right, apart, assemble: copies true keep-asm false drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+left and right, apart, assemble: copies true keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+left and right, apart, assemble: copies true keep-asm true drafts true: rows 242, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 36, ("cut", "held today", "one row"): 20, ("cut", "not today", "no row"): 52}, 0)
+left and right, touching, union: copies false keep-asm false drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, touching, union: copies false keep-asm true drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, touching, union: copies true keep-asm false drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, touching, union: copies true keep-asm true drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, touching, union: copies true keep-asm true drafts true: rows 216, ties today 0, shared 0, merged-with-itself 4
+    RESOLVES ({("cut", "held today", "one row"): 20, ("cut", "not today", "no row"): 52, ("union", "held today", "one row"): 10, ("union", "not today", "no row"): 10, ("union", "not today", "one row"): 8, ("union", "not today", "only inside a Merged"): 8}, 0)
+left and right, touching, intersect: copies false keep-asm false drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+left and right, touching, intersect: copies false keep-asm true drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+left and right, touching, intersect: copies true keep-asm false drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+left and right, touching, intersect: copies true keep-asm true drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+left and right, touching, intersect: copies true keep-asm true drafts true: rows 189, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 20, ("cut", "not today", "no row"): 52, ("intersect", "not today", "no row"): 36}, 0)
+left and right, touching, assemble: copies false keep-asm false drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+left and right, touching, assemble: copies false keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+left and right, touching, assemble: copies true keep-asm false drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+left and right, touching, assemble: copies true keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+left and right, touching, assemble: copies true keep-asm true drafts true: rows 242, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 36, ("cut", "held today", "one row"): 20, ("cut", "not today", "no row"): 52}, 0)
+left and right, overlapping, union: copies false keep-asm false drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, overlapping, union: copies false keep-asm true drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, overlapping, union: copies true keep-asm false drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, overlapping, union: copies true keep-asm true drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, overlapping, union: copies true keep-asm true drafts true: rows 216, ties today 0, shared 0, merged-with-itself 4
+    RESOLVES ({("cut", "held today", "one row"): 20, ("cut", "not today", "no row"): 52, ("union", "held today", "one row"): 10, ("union", "not today", "no row"): 10, ("union", "not today", "one row"): 8, ("union", "not today", "only inside a Merged"): 8}, 0)
+left and right, overlapping, intersect: copies false keep-asm false drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, overlapping, intersect: copies false keep-asm true drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, overlapping, intersect: copies true keep-asm false drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, overlapping, intersect: copies true keep-asm true drafts false: rows 216, ties today 0, shared 0, merged-with-itself 4
+left and right, overlapping, intersect: copies true keep-asm true drafts true: rows 216, ties today 0, shared 0, merged-with-itself 4
+    RESOLVES ({("cut", "held today", "one row"): 20, ("cut", "not today", "no row"): 52, ("intersect", "held today", "one row"): 10, ("intersect", "not today", "no row"): 10, ("intersect", "not today", "one row"): 8, ("intersect", "not today", "only inside a Merged"): 8}, 0)
+left and right, overlapping, assemble: copies false keep-asm false drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+left and right, overlapping, assemble: copies false keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+left and right, overlapping, assemble: copies true keep-asm false drafts false: rows 242, ties today 0, shared 4, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+left and right, overlapping, assemble: copies true keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+left and right, overlapping, assemble: copies true keep-asm true drafts true: rows 242, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 36, ("cut", "held today", "one row"): 20, ("cut", "not today", "no row"): 52}, 0)
+a plate less a slid copy of itself: copies false keep-asm false drafts false: rows 99, ties today 0, shared 4, merged-with-itself 0
+a plate less a slid copy of itself: copies false keep-asm true drafts false: rows 99, ties today 0, shared 4, merged-with-itself 0
+a plate less a slid copy of itself: copies true keep-asm false drafts false: rows 99, ties today 0, shared 0, merged-with-itself 0
+a plate less a slid copy of itself: copies true keep-asm true drafts false: rows 99, ties today 0, shared 0, merged-with-itself 0
+a plate less a slid copy of itself: copies true keep-asm true drafts true: rows 99, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 18, ("cut", "not today", "no row"): 18}, 0)
+a plate with a slid copy of itself: copies false keep-asm false drafts false: rows 117, ties today 0, shared 18, merged-with-itself 0
+a plate with a slid copy of itself: copies false keep-asm true drafts false: rows 117, ties today 0, shared 18, merged-with-itself 0
+a plate with a slid copy of itself: copies true keep-asm false drafts false: rows 117, ties today 0, shared 0, merged-with-itself 0
+a plate with a slid copy of itself: copies true keep-asm true drafts false: rows 117, ties today 0, shared 0, merged-with-itself 0
+a plate with a slid copy of itself: copies true keep-asm true drafts true: rows 117, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("union", "held today", "one row"): 30, ("union", "not today", "no row"): 6}, 0)
+one tool twice, half filled between: copies false keep-asm false drafts false: rows 288, ties today 0, shared 0, merged-with-itself 0
+one tool twice, half filled between: copies false keep-asm true drafts false: rows 288, ties today 0, shared 0, merged-with-itself 0
+one tool twice, half filled between: copies true keep-asm false drafts false: rows 288, ties today 0, shared 0, merged-with-itself 0
+one tool twice, half filled between: copies true keep-asm true drafts false: rows 288, ties today 0, shared 0, merged-with-itself 0
+one tool twice, half filled between: copies true keep-asm true drafts true: rows 288, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 45, ("cut", "not today", "no row"): 37, ("cut", "not today", "one row"): 6, ("union", "held today", "one row"): 26, ("union", "not today", "no row"): 22, ("union", "not today", "only inside a Merged"): 4}, 0)
+one tool twice, all filled between: copies false keep-asm false drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+one tool twice, all filled between: copies false keep-asm true drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+one tool twice, all filled between: copies true keep-asm false drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+one tool twice, all filled between: copies true keep-asm true drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+one tool twice, all filled between: copies true keep-asm true drafts true: rows 264, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 44, ("cut", "not today", "no row"): 28, ("union", "held today", "one row"): 16, ("union", "not today", "no row"): 32, ("union", "not today", "only inside a Merged"): 4}, 0)
+ok
+test probe_origin_names::c_insertions_about_a_union ... a cut before the union: faces and edges 67, name holds by origin 67, of those the same shape 65; name holds today 13
+a union after the union: faces and edges 67, name holds by origin 67, of those the same shape 66; name holds today 4
+ok
+test probe_origin_names::d_a_draft_beside_its_undrafted_self ... draft from 0, union: copies false keep-asm false drafts false: rows 81, ties today 0, shared 0, merged-with-itself 0
+draft from 0, union: copies false keep-asm true drafts false: rows 81, ties today 0, shared 0, merged-with-itself 0
+draft from 0, union: copies true keep-asm false drafts false: rows 81, ties today 0, shared 0, merged-with-itself 0
+draft from 0, union: copies true keep-asm true drafts false: rows 81, ties today 0, shared 0, merged-with-itself 0
+draft from 0, union: copies true keep-asm true drafts true: rows 81, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("union", "held today", "one row"): 16, ("union", "not today", "one row"): 20}, 0)
+draft from 0, intersect: copies false keep-asm false drafts false: rows 81, ties today 0, shared 0, merged-with-itself 0
+draft from 0, intersect: copies false keep-asm true drafts false: rows 81, ties today 0, shared 0, merged-with-itself 0
+draft from 0, intersect: copies true keep-asm false drafts false: rows 81, ties today 0, shared 0, merged-with-itself 0
+draft from 0, intersect: copies true keep-asm true drafts false: rows 81, ties today 0, shared 0, merged-with-itself 0
+draft from 0, intersect: copies true keep-asm true drafts true: rows 81, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("intersect", "held today", "one row"): 16, ("intersect", "not today", "one row"): 20}, 0)
+draft from 0, assemble: copies false keep-asm false drafts false: rows 107, ties today 0, shared 26, merged-with-itself 0
+draft from 0, assemble: copies false keep-asm true drafts false: rows 107, ties today 0, shared 0, merged-with-itself 0
+draft from 0, assemble: copies true keep-asm false drafts false: rows 107, ties today 0, shared 26, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+draft from 0, assemble: copies true keep-asm true drafts false: rows 107, ties today 0, shared 0, merged-with-itself 0
+draft from 0, assemble: copies true keep-asm true drafts true: rows 107, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 36}, 0)
+draft from 0, less: copies false keep-asm false drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+draft from 0, less: copies false keep-asm true drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+draft from 0, less: copies true keep-asm false drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+draft from 0, less: copies true keep-asm true drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+draft from 0, less: copies true keep-asm true drafts true: rows 96, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "SEVERAL ROWS"): 16, ("cut", "held today", "one row"): 5, ("cut", "not today", "no row"): 10, ("cut", "not today", "one row"): 5}, 0)
+draft from 0, less from: copies false keep-asm false drafts false: rows 54, ties today 0, shared 0, merged-with-itself 0
+draft from 0, less from: copies false keep-asm true drafts false: rows 54, ties today 0, shared 0, merged-with-itself 0
+draft from 0, less from: copies true keep-asm false drafts false: rows 54, ties today 0, shared 0, merged-with-itself 0
+draft from 0, less from: copies true keep-asm true drafts false: rows 54, ties today 0, shared 0, merged-with-itself 0
+draft from 0, less from: copies true keep-asm true drafts true: rows 54, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "not today", "no row"): 36}, 0)
+draft from 0.5, union: copies false keep-asm false drafts false: rows 97, ties today 0, shared 4, merged-with-itself 0
+draft from 0.5, union: copies false keep-asm true drafts false: rows 97, ties today 0, shared 4, merged-with-itself 0
+draft from 0.5, union: copies true keep-asm false drafts false: rows 97, ties today 0, shared 4, merged-with-itself 0
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS differ
+draft from 0.5, union: copies true keep-asm true drafts false: rows 97, ties today 0, shared 4, merged-with-itself 0
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS differ
+draft from 0.5, union: copies true keep-asm true drafts true: rows 97, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("union", "held today", "SEVERAL ROWS"): 8, ("union", "held today", "one row"): 8, ("union", "not today", "no row"): 8, ("union", "not today", "one row"): 12}, 0)
+draft from 0.5, intersect: copies false keep-asm false drafts false: rows 97, ties today 0, shared 4, merged-with-itself 0
+draft from 0.5, intersect: copies false keep-asm true drafts false: rows 97, ties today 0, shared 4, merged-with-itself 0
+draft from 0.5, intersect: copies true keep-asm false drafts false: rows 97, ties today 0, shared 4, merged-with-itself 0
+    Intersect x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Intersect x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS differ
+    Intersect x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+    Intersect x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS differ
+draft from 0.5, intersect: copies true keep-asm true drafts false: rows 97, ties today 0, shared 4, merged-with-itself 0
+    Intersect x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS differ
+    Intersect x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS differ
+    Intersect x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS differ
+    Intersect x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS differ
+draft from 0.5, intersect: copies true keep-asm true drafts true: rows 97, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("intersect", "held today", "SEVERAL ROWS"): 8, ("intersect", "held today", "one row"): 8, ("intersect", "not today", "no row"): 8, ("intersect", "not today", "one row"): 12}, 0)
+draft from 0.5, assemble: copies false keep-asm false drafts false: rows 107, ties today 0, shared 26, merged-with-itself 0
+draft from 0.5, assemble: copies false keep-asm true drafts false: rows 107, ties today 0, shared 0, merged-with-itself 0
+draft from 0.5, assemble: copies true keep-asm false drafts false: rows 107, ties today 0, shared 26, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS ALIKE
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}
+    Assemble x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]}
+draft from 0.5, assemble: copies true keep-asm true drafts false: rows 107, ties today 0, shared 0, merged-with-itself 0
+draft from 0.5, assemble: copies true keep-asm true drafts true: rows 107, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 36}, 0)
+draft from 0.5, less: copies false keep-asm false drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+draft from 0.5, less: copies false keep-asm true drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+draft from 0.5, less: copies true keep-asm false drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}},{"Fragment":{"Ends":[{"kind":"Vertex","node":"17:2069150dbc82e050","path":[{"CapVertex":["End",{"Piece":{"ro
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}},{"Fragment":{"Ends":[{"kind":"Vertex","node":"17:2069150dbc82e050","path":[{"CapVertex":["End",{"Piece":{"ro
+draft from 0.5, less: copies true keep-asm true drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}},{"Fragment":{"Ends":[{"kind":"Vertex","node":"17:2069150dbc82e050","path":[{"CapVertex":["End",{"Piece":{"ro
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}},{"Fragment":{"Ends":[{"kind":"Vertex","node":"17:2069150dbc82e050","path":[{"CapVertex":["End",{"Piece":{"ro
+draft from 0.5, less: copies true keep-asm true drafts true: rows 96, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "SEVERAL ROWS"): 8, ("cut", "held today", "one row"): 5, ("cut", "not today", "no row"): 18, ("cut", "not today", "one row"): 5}, 0)
+draft from 0.5, less from: copies false keep-asm false drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+draft from 0.5, less from: copies false keep-asm true drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+draft from 0.5, less from: copies true keep-asm false drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}},{"Fragment":{"Ends":[{"kind":"Vertex","node":"17:2069150dbc82e050","path":[{"CapVertex":["Start",{"Piece":{"
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}},{"Fragment":{"Ends":[{"kind":"Vertex","node":"17:2069150dbc82e050","path":[{"CapVertex":["Start",{"Piece":{"
+draft from 0.5, less from: copies true keep-asm true drafts false: rows 96, ties today 0, shared 12, merged-with-itself 0
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"14:b30929c8192f28dd"}}}]} RIMS ALIKE
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}},{"Fragment":{"Ends":[{"kind":"Vertex","node":"17:2069150dbc82e050","path":[{"CapVertex":["Start",{"Piece":{"
+    Subtract x2 {"kind":"Edge","node":"17:2069150dbc82e050","path":[{"LateralEdge":{"Piece":{"role":"Leg","step":"12:7a5087c2539c49c3"}}},{"Fragment":{"Ends":[{"kind":"Vertex","node":"17:2069150dbc82e050","path":[{"CapVertex":["Start",{"Piece":{"
+draft from 0.5, less from: copies true keep-asm true drafts true: rows 96, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "SEVERAL ROWS"): 8, ("cut", "held today", "one row"): 5, ("cut", "not today", "no row"): 18, ("cut", "not today", "one row"): 5}, 0)
+draft slid, union: copies false keep-asm false drafts false: rows 144, ties today 0, shared 18, merged-with-itself 0
+draft slid, union: copies false keep-asm true drafts false: rows 144, ties today 0, shared 18, merged-with-itself 0
+draft slid, union: copies true keep-asm false drafts false: rows 144, ties today 0, shared 0, merged-with-itself 0
+draft slid, union: copies true keep-asm true drafts false: rows 144, ties today 0, shared 0, merged-with-itself 0
+draft slid, union: copies true keep-asm true drafts true: rows 144, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("union", "held today", "one row"): 30, ("union", "not today", "no row"): 6}, 0)
+ok
+test probe_origin_names::e_a_part_whose_ids_are_its_hosts ... part, union: copies false keep-asm false drafts false: rows 264, ties today 0, shared 51, merged-with-itself 0
+part, union: copies false keep-asm true drafts false: rows 264, ties today 0, shared 25, merged-with-itself 0
+part, union: copies true keep-asm false drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+part, union: copies true keep-asm true drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+part, union: copies true keep-asm true drafts true: rows 264, ties today 0, shared 0, merged-with-itself 0
+part, assemble: copies false keep-asm false drafts false: rows 240, ties today 0, shared 26, merged-with-itself 0
+part, assemble: copies false keep-asm true drafts false: rows 240, ties today 0, shared 0, merged-with-itself 0
+part, assemble: copies true keep-asm false drafts false: rows 240, ties today 0, shared 0, merged-with-itself 0
+part, assemble: copies true keep-asm true drafts false: rows 240, ties today 0, shared 0, merged-with-itself 0
+part, assemble: copies true keep-asm true drafts true: rows 240, ties today 0, shared 0, merged-with-itself 0
+part, less: copies false keep-asm false drafts false: rows 262, ties today 0, shared 50, merged-with-itself 0
+part, less: copies false keep-asm true drafts false: rows 262, ties today 0, shared 24, merged-with-itself 0
+part, less: copies true keep-asm false drafts false: rows 262, ties today 0, shared 0, merged-with-itself 0
+part, less: copies true keep-asm true drafts false: rows 262, ties today 0, shared 0, merged-with-itself 0
+part, less: copies true keep-asm true drafts true: rows 262, ties today 0, shared 0, merged-with-itself 0
+part, cut twice: copies false keep-asm false drafts false: rows 313, ties today 0, shared 34, merged-with-itself 0
+part, cut twice: copies false keep-asm true drafts false: rows 313, ties today 0, shared 8, merged-with-itself 0
+part, cut twice: copies true keep-asm false drafts false: rows 313, ties today 0, shared 0, merged-with-itself 0
+part, cut twice: copies true keep-asm true drafts false: rows 313, ties today 0, shared 0, merged-with-itself 0
+part, cut twice: copies true keep-asm true drafts true: rows 313, ties today 0, shared 0, merged-with-itself 0
+part, two, then cut: copies false keep-asm false drafts false: rows 241, ties today 0, shared 26, merged-with-itself 0
+part, two, then cut: copies false keep-asm true drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+part, two, then cut: copies true keep-asm false drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+part, two, then cut: copies true keep-asm true drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+part, two, then cut: copies true keep-asm true drafts true: rows 241, ties today 0, shared 0, merged-with-itself 0
+part names on main after two cuts of an instance: RecipeNodeId(MintId { ordinal: 93, digest: 17768082644441335972 })
+    {"kind":"Face","node":"93:f694e90699b588a4","path":[{"From":{"read":"28:d4210306b7b5e365","of":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}}}]}
+    {"kind":"Face","node":"93:f694e90699b588a4","path":[{"From":{"read":"92:1dc37ed74b42a6f7","of":{"kind":"Face","node":"91:6305816fd6f72ca1","path":[{"From":{"read":"42:39868fee7bc088d4","of":{"kind":"Face","node":"17:5d3986435f44ddb6","path":[{"Cap":"End"}]}}}]}}}]}
+    {"kind":"Face","node":"93:f694e90699b588a4","path":[{"From":{"read":"92:1dc37ed74b42a6f7","of":{"kind":"Face","node":"91:6305816fd6f72ca1","path":[{"From":{"read":"42:39868fee7bc088d4","of":{"kind":"Face","node":"17:5d3986435f44ddb6","path":[{"Lateral":{"Piece":{"step":"11:e1615f1e8605824d","role":"Leg"}}}]}}}]}}}]}
+ok
+test probe_origin_names::f_a_family_less_a_member ... row that overlaps, (∪ row) − row[1]: copies false keep-asm false drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (∪ row) − row[1]: copies false keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (∪ row) − row[1]: copies true keep-asm false drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (∪ row) − row[1]: copies true keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (∪ row) − row[1]: copies true keep-asm true drafts true: rows 242, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 10, ("cut", "not today", "no row"): 8, ("union", "held today", "one row"): 10, ("union", "not today", "no row"): 20, ("union", "not today", "only inside a Merged"): 24}, 1)
+member names on main: RecipeNodeId(MintId { ordinal: 72, digest: 3156046305085802114 })
+    {"kind":"Face","node":"72:2bcc87649d52c682","path":[{"From":{"read":"63:efdd7e26fc469cf4","of":{"kind":"Face","node":"62:b8bf8d72ac5b93a7","path":[{"Member":{"at":[["53:6a52d5d213fbe5cd",0]],"of":{"kind":"Face","node":"36:201ad20e8691a26d","path":[{"Cap":"End"}]}}}]}}}]}
+    {"kind":"Face","node":"72:2bcc87649d52c682","path":[{"From":{"read":"63:efdd7e26fc469cf4","of":{"kind":"Face","node":"62:b8bf8d72ac5b93a7","path":[{"Member":{"at":[["53:6a52d5d213fbe5cd",0]],"of":{"kind":"Face","node":"36:201ad20e8691a26d","path":[{"Cap":"Start"}]}}}]}}}]}
+    {"kind":"Face","node":"72:2bcc87649d52c682","path":[{"From":{"read":"63:efdd7e26fc469cf4","of":{"kind":"Face","node":"62:b8bf8d72ac5b93a7","path":[{"Member":{"at":[["53:6a52d5d213fbe5cd",0]],"of":{"kind":"Face","node":"36:201ad20e8691a26d","path":[{"Lateral":{"Piece":{"step":"30:1da753c286ca8662","role":"Leg"}}}]}}}]}}}]}
+row that overlaps, row[0] − row[1]: copies false keep-asm false drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, row[0] − row[1]: copies false keep-asm true drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, row[0] − row[1]: copies true keep-asm false drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, row[0] − row[1]: copies true keep-asm true drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, row[0] − row[1]: copies true keep-asm true drafts true: rows 189, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({}, 2)
+row that overlaps, (plate − row[0]) − row[1]: copies false keep-asm false drafts false: rows 240, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (plate − row[0]) − row[1]: copies false keep-asm true drafts false: rows 240, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (plate − row[0]) − row[1]: copies true keep-asm false drafts false: rows 240, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (plate − row[0]) − row[1]: copies true keep-asm true drafts false: rows 240, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (plate − row[0]) − row[1]: copies true keep-asm true drafts true: rows 240, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 29, ("cut", "not today", "no row"): 14, ("cut", "not today", "only inside a Merged"): 1}, 2)
+row that overlaps, ∪ of row[0], row[2]: copies false keep-asm false drafts false: rows 215, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, ∪ of row[0], row[2]: copies false keep-asm true drafts false: rows 215, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, ∪ of row[0], row[2]: copies true keep-asm false drafts false: rows 215, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, ∪ of row[0], row[2]: copies true keep-asm true drafts false: rows 215, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, ∪ of row[0], row[2]: copies true keep-asm true drafts true: rows 215, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({}, 2)
+row that overlaps, (row[0] − row[1]) ∪ row[1]: copies false keep-asm false drafts false: rows 216, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (row[0] − row[1]) ∪ row[1]: copies false keep-asm true drafts false: rows 216, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (row[0] − row[1]) ∪ row[1]: copies true keep-asm false drafts false: rows 216, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (row[0] − row[1]) ∪ row[1]: copies true keep-asm true drafts false: rows 216, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, (row[0] − row[1]) ∪ row[1]: copies true keep-asm true drafts true: rows 216, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("union", "held today", "one row"): 5, ("union", "not today", "no row"): 5, ("union", "not today", "only inside a Merged"): 8}, 3)
+row that overlaps, ⊔ row: copies false keep-asm false drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, ⊔ row: copies false keep-asm true drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, ⊔ row: copies true keep-asm false drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, ⊔ row: copies true keep-asm true drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+row that overlaps, ⊔ row: copies true keep-asm true drafts true: rows 241, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 54}, 0)
+row apart, (∪ row) − row[1]: copies false keep-asm false drafts false: rows 294, ties today 0, shared 0, merged-with-itself 0
+row apart, (∪ row) − row[1]: copies false keep-asm true drafts false: rows 294, ties today 0, shared 0, merged-with-itself 0
+row apart, (∪ row) − row[1]: copies true keep-asm false drafts false: rows 294, ties today 0, shared 0, merged-with-itself 0
+row apart, (∪ row) − row[1]: copies true keep-asm true drafts false: rows 294, ties today 0, shared 0, merged-with-itself 0
+row apart, (∪ row) − row[1]: copies true keep-asm true drafts true: rows 294, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 36, ("cut", "not today", "no row"): 18, ("union", "held today", "one row"): 54}, 1)
+member names on main: RecipeNodeId(MintId { ordinal: 72, digest: 15781411489084624357 })
+    {"kind":"Face","node":"72:db02d622c5284de5","path":[{"From":{"read":"63:fef3ce6d24f7d76c","of":{"kind":"Face","node":"62:a0d44ed4f6f06753","path":[{"Member":{"at":[["53:6a52d5d213fbe5cd",0]],"of":{"kind":"Face","node":"36:201ad20e8691a26d","path":[{"Cap":"End"}]}}}]}}}]}
+    {"kind":"Face","node":"72:db02d622c5284de5","path":[{"From":{"read":"63:fef3ce6d24f7d76c","of":{"kind":"Face","node":"62:a0d44ed4f6f06753","path":[{"Member":{"at":[["53:6a52d5d213fbe5cd",0]],"of":{"kind":"Face","node":"36:201ad20e8691a26d","path":[{"Cap":"Start"}]}}}]}}}]}
+    {"kind":"Face","node":"72:db02d622c5284de5","path":[{"From":{"read":"63:fef3ce6d24f7d76c","of":{"kind":"Face","node":"62:a0d44ed4f6f06753","path":[{"Member":{"at":[["53:6a52d5d213fbe5cd",0]],"of":{"kind":"Face","node":"36:201ad20e8691a26d","path":[{"Lateral":{"Piece":{"step":"30:1da753c286ca8662","role":"Leg"}}}]}}}]}}}]}
+row apart, row[0] − row[1]: copies false keep-asm false drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+row apart, row[0] − row[1]: copies false keep-asm true drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+row apart, row[0] − row[1]: copies true keep-asm false drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+row apart, row[0] − row[1]: copies true keep-asm true drafts false: rows 189, ties today 0, shared 0, merged-with-itself 0
+row apart, row[0] − row[1]: copies true keep-asm true drafts true: rows 189, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({}, 2)
+row apart, (plate − row[0]) − row[1]: copies false keep-asm false drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+row apart, (plate − row[0]) − row[1]: copies false keep-asm true drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+row apart, (plate − row[0]) − row[1]: copies true keep-asm false drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+row apart, (plate − row[0]) − row[1]: copies true keep-asm true drafts false: rows 264, ties today 0, shared 0, merged-with-itself 0
+row apart, (plate − row[0]) − row[1]: copies true keep-asm true drafts true: rows 264, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("cut", "held today", "one row"): 36, ("cut", "not today", "no row"): 8}, 2)
+row apart, ∪ of row[0], row[2]: copies false keep-asm false drafts false: rows 215, ties today 0, shared 0, merged-with-itself 0
+row apart, ∪ of row[0], row[2]: copies false keep-asm true drafts false: rows 215, ties today 0, shared 0, merged-with-itself 0
+row apart, ∪ of row[0], row[2]: copies true keep-asm false drafts false: rows 215, ties today 0, shared 0, merged-with-itself 0
+row apart, ∪ of row[0], row[2]: copies true keep-asm true drafts false: rows 215, ties today 0, shared 0, merged-with-itself 0
+row apart, ∪ of row[0], row[2]: copies true keep-asm true drafts true: rows 215, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({}, 2)
+row apart, (row[0] − row[1]) ∪ row[1]: copies false keep-asm false drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+row apart, (row[0] − row[1]) ∪ row[1]: copies false keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+row apart, (row[0] − row[1]) ∪ row[1]: copies true keep-asm false drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+row apart, (row[0] − row[1]) ∪ row[1]: copies true keep-asm true drafts false: rows 242, ties today 0, shared 0, merged-with-itself 0
+row apart, (row[0] − row[1]) ∪ row[1]: copies true keep-asm true drafts true: rows 242, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("union", "held today", "one row"): 18}, 3)
+row apart, ⊔ row: copies false keep-asm false drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+row apart, ⊔ row: copies false keep-asm true drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+row apart, ⊔ row: copies true keep-asm false drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+row apart, ⊔ row: copies true keep-asm true drafts false: rows 241, ties today 0, shared 0, merged-with-itself 0
+row apart, ⊔ row: copies true keep-asm true drafts true: rows 241, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 54}, 0)
+ok
+test probe_origin_names::g_the_halves_of_a_split ... halves, union: copies false keep-asm false drafts false: rows 108, ties today 0, shared 0, merged-with-itself 4
+halves, union: copies false keep-asm true drafts false: rows 108, ties today 0, shared 0, merged-with-itself 4
+halves, union: copies true keep-asm false drafts false: rows 108, ties today 0, shared 0, merged-with-itself 4
+halves, union: copies true keep-asm true drafts false: rows 108, ties today 0, shared 0, merged-with-itself 4
+halves, union: copies true keep-asm true drafts true: rows 108, ties today 0, shared 0, merged-with-itself 4
+    RESOLVES ({("union", "held today", "one row"): 10, ("union", "not today", "no row"): 10, ("union", "not today", "one row"): 8, ("union", "not today", "only inside a Merged"): 8}, 0)
+halves, assemble: copies false keep-asm false drafts false: rows 134, ties today 0, shared 9, merged-with-itself 0
+halves, assemble: copies false keep-asm true drafts false: rows 134, ties today 0, shared 0, merged-with-itself 0
+halves, assemble: copies true keep-asm false drafts false: rows 134, ties today 0, shared 9, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":["SectionFace"]} RIMS ALIKE
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]}}}]} RIMS differ
+    Assemble x2 {"kind":"Edge","node":"26:ed9e80c380701da8","path":[{"SectionEdge":{"face":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}}}]}
+    Assemble x2 {"kind":"Edge","node":"26:ed9e80c380701da8","path":[{"SectionEdge":{"face":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}}}]}
+halves, assemble: copies true keep-asm true drafts false: rows 134, ties today 0, shared 0, merged-with-itself 0
+halves, assemble: copies true keep-asm true drafts true: rows 134, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 36}, 0)
+ok
+test probe_origin_names::h_a_chamfered_half ... the section's rim: 4 edges
+chamfered half, union: copies false keep-asm false drafts false: rows 192, ties today 0, shared 4, merged-with-itself 0
+chamfered half, union: copies false keep-asm true drafts false: rows 192, ties today 0, shared 4, merged-with-itself 0
+chamfered half, union: copies true keep-asm false drafts false: rows 192, ties today 0, shared 4, merged-with-itself 0
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]}}}]} RIMS differ
+chamfered half, union: copies true keep-asm true drafts false: rows 192, ties today 0, shared 4, merged-with-itself 0
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]}}}]} RIMS differ
+chamfered half, union: copies true keep-asm true drafts true: rows 192, ties today 0, shared 4, merged-with-itself 0
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}}}]} RIMS differ
+    Union x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]}}}]} RIMS differ
+    RESOLVES ({("union", "held today", "SEVERAL ROWS"): 8, ("union", "held today", "one row"): 35, ("union", "not today", "no row"): 4, ("union", "not today", "one row"): 1}, 0)
+the section's rim: 4 edges
+chamfered half, assemble: copies false keep-asm false drafts false: rows 193, ties today 0, shared 5, merged-with-itself 0
+chamfered half, assemble: copies false keep-asm true drafts false: rows 193, ties today 0, shared 0, merged-with-itself 0
+chamfered half, assemble: copies true keep-asm false drafts false: rows 193, ties today 0, shared 5, merged-with-itself 0
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":["SectionFace"]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"End"}]}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Cap":"Start"}]}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"11:b7420d63ed123ce2"}}}]}}}]} RIMS differ
+    Assemble x2 {"kind":"Face","node":"26:ed9e80c380701da8","path":[{"SplitFragment":{"parent":{"kind":"Face","node":"17:2069150dbc82e050","path":[{"Lateral":{"Piece":{"role":"Leg","step":"13:46d9e6532bb461cf"}}}]}}}]} RIMS differ
+chamfered half, assemble: copies true keep-asm true drafts false: rows 193, ties today 0, shared 0, merged-with-itself 0
+chamfered half, assemble: copies true keep-asm true drafts true: rows 193, ties today 0, shared 0, merged-with-itself 0
+    RESOLVES ({("assemble", "held today", "one row"): 48}, 0)
+ok
+test probe_origin_names::i_a_cut_after_a_members_read ... the row: RecipeNodeId(MintId { ordinal: 29, digest: 9064130403930343849 })
+    {"kind":"Face","node":"29:7dca42941c1609a9","path":[{"Member":{"at":[["20:be866b633437f26f",0]],"of":{"kind":"Face","node":"17:4a08cd5c982f47a4","path":[{"Cap":"End"}]}}}]}
+    {"kind":"Face","node":"29:7dca42941c1609a9","path":[{"Member":{"at":[["20:be866b633437f26f",0]],"of":{"kind":"Face","node":"17:4a08cd5c982f47a4","path":[{"Cap":"Start"}]}}}]}
+    {"kind":"Face","node":"29:7dca42941c1609a9","path":[{"Member":{"at":[["20:be866b633437f26f",0]],"of":{"kind":"Face","node":"17:4a08cd5c982f47a4","path":[{"Lateral":{"Piece":{"step":"11:1727f41743e500c9","role":"Leg"}}}]}}}]}
+a cut of row[0]: RecipeNodeId(MintId { ordinal: 75, digest: 5363806307802965101 })
+    {"kind":"Face","node":"75:4a70116b1498646d","path":[{"From":{"read":"30:bcee5be110dfb51f","of":{"kind":"Face","node":"29:7dca42941c1609a9","path":[{"Member":{"at":[["20:be866b633437f26f",0]],"of":{"kind":"Face","node":"17:4a08cd5c982f47a4","path":[{"Cap":"End"}]}}}]}}}]}
+    {"kind":"Face","node":"75:4a70116b1498646d","path":[{"From":{"read":"30:bcee5be110dfb51f","of":{"kind":"Face","node":"29:7dca42941c1609a9","path":[{"Member":{"at":[["20:be866b633437f26f",0]],"of":{"kind":"Face","node":"17:4a08cd5c982f47a4","path":[{"Cap":"Start"}]}}}]}}}]}
+    {"kind":"Face","node":"75:4a70116b1498646d","path":[{"From":{"read":"30:bcee5be110dfb51f","of":{"kind":"Face","node":"29:7dca42941c1609a9","path":[{"Member":{"at":[["20:be866b633437f26f",0]],"of":{"kind":"Face","node":"17:4a08cd5c982f47a4","path":[{"Lateral":{"Piece":{"step":"11:1727f41743e500c9","role":"Leg"}}}]}}}]}}}]}
+{k: row[k] - hole}: RecipeNodeId(MintId { ordinal: 77, digest: 4371589344478390714 })
+    {"kind":"Face","node":"77:3cab0158dd8469ba","path":[{"Member":{"at":[["20:be866b633437f26f",0]],"of":{"kind":"Face","node":"77:3cab0158dd8469ba","path":[{"From":{"read":"30:bcee5be110dfb51f","of":{"kind":"Face","node":"17:4a08cd5c982f47a4","path":[{"Cap":"End"}]}}}]}}}]}
+    {"kind":"Face","node":"77:3cab0158dd8469ba","path":[{"Member":{"at":[["20:be866b633437f26f",0]],"of":{"kind":"Face","node":"77:3cab0158dd8469ba","path":[{"From":{"read":"30:bcee5be110dfb51f","of":{"kind":"Face","node":"17:4a08cd5c982f47a4","path":[{"Cap":"Start"}]}}}]}}}]}
+    {"kind":"Face","node":"77:3cab0158dd8469ba","path":[{"Member":{"at":[["20:be866b633437f26f",0]],"of":{"kind":"Face","node":"77:3cab0158dd8469ba","path":[{"From":{"read":"30:bcee5be110dfb51f","of":{"kind":"Face","node":"17:4a08cd5c982f47a4","path":[{"Lateral":{"Piece":{"step":"11:1727f41743e500c9","role":"Leg"}}}]}}}]}}}]}
+the edge by its source's name, filleted on row[0]: None
+the edge by its source's name, filleted on the cut of row[0]: Some("SelectResolve { slot: Selection, var: VarId(MintId { ordinal: 79, digest: 8505656480815203248 }), reference: 0, error: V")
+ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 79.44s
