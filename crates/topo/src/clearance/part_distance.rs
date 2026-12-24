@@ -558,6 +558,7 @@ fn by_feet(
         if let Some(t) = next {
             read += 1;
             spent += 1;
+            feet_log::piece(t, read, spent, "the budget, or its estimate");
             if spent > FEET_BUDGET
                 || (read >= FIRST_LOOK
                     && read.is_power_of_two()
@@ -568,9 +569,12 @@ fn by_feet(
             // question-mark: not-a-search — `None` hands the part to the cell reading, which
             // reads it whole: a fallback, never a refusal ahead of a later reading that
             // could answer
+            feet_log::why("no enclosure");
             match read_piece(at, t, w, trim_low, region, band)? {
                 FeetPiece::StandsOff => {}
                 FeetPiece::Clear(uv, by) => {
+                    feet_log::cleared(at, t, w, by);
+                    feet_log::why("on_the_face undecided");
                     spent += price(by) - 1;
                     if run.is_empty() {
                         side = uv.and_then(|uv| placed(w, uv, region));
@@ -586,7 +590,10 @@ fn by_feet(
                     continue;
                 }
                 FeetPiece::Unread => {
+                    feet_log::unread(at, t, w, band);
+                    feet_log::why("not halved");
                     let halves = halves(t?)?;
+                    feet_log::why("its middle does not clear alone");
                     // Every set read of a piece holds the one read of a point
                     // of it, so where its middle does not clear alone no
                     // piece about it ever does.
@@ -604,6 +611,7 @@ fn by_feet(
             }
         }
         // The run ends here, at a piece past the band or the part's end.
+        feet_log::why("the run's side, or a piece on the face undecided");
         if !run.is_empty() && side.is_none() && side_of_run(&run, w, region)? == CellRegion::Inside
         {
             for piece in &run {
@@ -619,6 +627,93 @@ fn by_feet(
         if next.is_none() {
             return Some(Read::Clear);
         }
+    }
+}
+
+/// Review probe: what [`by_feet`] did on one part, printed under
+/// `PROBE_MUT=log`.
+mod feet_log {
+    use super::*;
+    #[derive(Default)]
+    struct Log {
+        t: Option<(f64, f64)>,
+        read: u32,
+        spent: u32,
+        why: &'static str,
+        held: u32,
+        stops: u32,
+        two_sided: u32,
+        feet_unread: u32,
+        shortest: f64,
+        worst: Option<(f64, f64, (f64, f64))>,
+    }
+    std::thread_local! {
+        static LOG: std::cell::RefCell<Log> = std::cell::RefCell::default();
+    }
+    fn on() -> bool {
+        crate::probe_mut("log")
+    }
+    fn with(f: impl FnOnce(&mut Log)) {
+        if on() {
+            LOG.with(|l| f(&mut l.borrow_mut()));
+        }
+    }
+    pub(super) fn start() {
+        with(|l| *l = Log { shortest: f64::INFINITY, ..Log::default() });
+    }
+    pub(super) fn why(w: &'static str) {
+        with(|l| l.why = w);
+    }
+    pub(super) fn piece(t: Option<(f64, f64)>, read: u32, spent: u32, w: &'static str) {
+        with(|l| (l.t, l.read, l.spent, l.why) = (t, read, spent, w));
+    }
+    /// The farthest off the carrier the piece reads, and the farthest of nine
+    /// points of it.
+    fn off(at: &PartAt<'_, Interval>, t: Option<(f64, f64)>, w: &FaceRead<'_>) -> Option<(f64, f64)> {
+        let far = piece_farthest_from_carrier(w.surface, &near_piece(&stretch_of(at, t)?))?;
+        let (a, b) = t?;
+        let of = |k: u32| {
+            let u = a + (b - a) * f64::from(k) / 8.0;
+            let p = stretch_of(at, Some((u, u)))?.mid;
+            piece_farthest_from_carrier(w.surface, &NearPiece::Point(p))
+        };
+        Some((far, (0..=8).filter_map(of).fold(0.0, f64::max)))
+    }
+    pub(super) fn cleared(at: &PartAt<'_, Interval>, t: Option<(f64, f64)>, w: &FaceRead<'_>, by: ClearedBy) {
+        with(|l| {
+            match by {
+                ClearedBy::Held => l.held += 1,
+                ClearedBy::Stops => l.stops += 1,
+            }
+            if let Some((a, b)) = t {
+                l.shortest = l.shortest.min(b - a);
+                if let Some((far, truth)) = off(at, t, w)
+                    && l.worst.is_none_or(|(f, _, _)| far > f)
+                {
+                    l.worst = Some((far, truth, (a, b)));
+                }
+            }
+        });
+    }
+    pub(super) fn unread(at: &PartAt<'_, Interval>, t: Option<(f64, f64)>, w: &FaceRead<'_>, band: Band) {
+        with(|l| {
+            let Some(s) = stretch_of(at, t) else { return };
+            if one_side_at_the_band(&s, w.surface, band) {
+                l.feet_unread += 1;
+            } else {
+                l.two_sided += 1;
+            }
+        });
+    }
+    pub(super) fn done(read: Option<&Read>, trim_low: f64, trim_s: f64, feet_s: f64) {
+        with(|l| {
+            eprintln!(
+                "FEET {} trim_low {trim_low:e} pieces {} spent {} cleared held {} stops {} cut two-sided {} feet {} shortest {:e} worst off (read, sampled, piece) {:?} trim {trim_s:.3} feet {feet_s:.3}{}",
+                if read.is_some() { "answered" } else { "HANDED ON" },
+                l.read, l.spent, l.held, l.stops, l.two_sided, l.feet_unread, l.shortest, l.worst,
+                if read.is_some() { String::new() } else { format!(" at {:?}: {}", l.t, l.why) },
+            );
+        });
     }
 }
 
@@ -1281,11 +1376,17 @@ pub(super) fn read_to_face<'a>(
         // **Beside a trim it is clear of, by its feet** ([`by_feet`]): the low
         // end of the part's distance to the trim, which is the whole boundary's where the
         // face has no seam.
+        let clock = std::time::Instant::now();
         let trim_low = distance_to_trim(from, boundary, run, band);
-        if let Some(trim_low) = trim_low
-            && let Some(read) = by_feet(at, w, trim_low, region, band)
-        {
-            return read;
+        if let Some(trim_low) = trim_low {
+            let trimmed = clock.elapsed().as_secs_f64();
+            let clock = std::time::Instant::now();
+            feet_log::start();
+            let read = by_feet(at, w, trim_low, region, band);
+            feet_log::done(read.as_ref(), trim_low, trimmed, clock.elapsed().as_secs_f64());
+            if let Some(read) = read {
+                return read;
+            }
         }
     }
     let root = w.root;
@@ -3869,13 +3970,14 @@ fn ask_rest(
         (Interval::from_f64(a), Interval::from_f64(b)),
     );
     let at = PartAt::Edge(&left);
+    let clock = std::time::Instant::now();
     let read = ask_times::timed(ask_times::Kind::Rest, || {
         distance_to_face(&at, face, theirs, region, band)
     });
     if crate::probe_mut("log") {
         eprintln!(
-            "PROBE rest {:?} on {:?} span {:?} {} against {:?} of {} cut {:?} read {:?}",
-            rest.key, rest.on, span,
+            "PROBE {:.3}s rest {:?} on {:?} span {:?} {} against {:?} of {} cut {:?} read {:?}",
+            clock.elapsed().as_secs_f64(), rest.key, rest.on, span,
             match carrier {
                 geom::Curve3::Nurbs(n) => { let _ = n; "spline".to_owned() },
                 _ if carrier.as_line().is_some() => "line".into(),
