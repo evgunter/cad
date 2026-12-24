@@ -3045,7 +3045,7 @@ fn iso_row_span<T: Decide>(
 /// the moved chart, the carrier transported, the endpoints read off the
 /// transported carrier — or, between two distinct moved charts,
 /// [`plan_between_moved`].
-fn plan_edge<'s, T: geom_brep::ScalarLanes>(
+fn plan_edge<'s, T: crate::props::AtRestPolicy>(
     body: &'s Body<T>,
     edge: EdgeKey,
     (charts, slots): (&'s [MovedChart<'_, T>], &ChartSlots),

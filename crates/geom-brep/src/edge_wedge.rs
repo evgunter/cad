@@ -2049,7 +2049,7 @@ mod tests {
                     Vec3::unit_x(),
                     Vec3::unit_y(),
                 ),
-                radius: geom::Radius::fixture(r),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             }
         };
         for (a, b) in [(0.5, 2.0), (2.0, 0.5)] {
