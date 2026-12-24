@@ -145,6 +145,12 @@ mod lane_seal {
     pub struct BaseRoles(
         pub(crate) Vec<Result<crate::props::ShellRole, crate::props::RoleWalkRefusal>>,
     );
+
+    /// The claim [`crate::AtRestPolicy::claim_at_base`] is asked.
+    pub struct BaseClaimed<T: geom_core::Real>(pub(crate) crate::props::settle::Claim<T>);
+
+    /// What [`crate::AtRestPolicy::claim_at_base`] answers.
+    pub struct BaseClaim(pub(crate) Result<crate::props::Stop, crate::props::MassPropsError>);
     impl Sealed for geom_core::NoLane {}
     impl<T: geom_core::Certifies> Sealed for crate::QuadLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::RegionLane<T> {}
@@ -1730,12 +1736,12 @@ pub use boolean::{
     PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
     ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError,
     Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
-    SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFuseRefusal,
-    TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment, VoidEvidence,
-    VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with, boolean_placed,
-    boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids, intersect,
-    is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge, nary_boolean,
-    nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
+    SlitLineGap, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy, TangentFaces,
+    ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VoidContainment,
+    VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung, boolean_op_with,
+    boolean_placed, boolean_reduce, decision_words, flush_pair_relation, insert_void, insert_voids,
+    intersect, is_conventional_vertex, join_covers, joinable_vertices, joined_cell, joined_edge,
+    nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -1874,11 +1880,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, MassMeasurement, MassProperties, MassPropsError,
-    QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification, ShellClassifyError,
-    ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate, SignLimit, Stop,
-    Unmet, VolumeEnclosure, classify_shells, classify_shells_of, classify_shells_structural,
-    mass_properties, mass_properties_structural,
+    AtRestPolicy, Budget, CertifiedPolicy, HoldsAt, MassMeasurement, MassProperties,
+    MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification,
+    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
+    SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
+    classify_shells_structural, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;

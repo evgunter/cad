@@ -2828,19 +2828,14 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
 
 /// **A step order wrong at every value states where it fails**, as
 /// the edit and load doors both carry it (`ProgramRefusal`, which
-/// `PersistError::ProfileProgram` carries unchanged): the lattice's
-/// coordinate, an order the replay refuses at every value, and a pen
+/// `PersistError::ProfileProgram` carries unchanged): an order the
+/// lattice has no row for, one the replay refuses at every value, and a pen
 /// step that is no run. A step argument's KIND is not here: a program
 /// slot is a slot like any other, refused by the document-wide slot
 /// read walk ([`SnapshotError::SlotVarKind`]).
 ///
-/// **What it deliberately does not ban.** The `Transition` arm renders
-/// its tip state and verb through `Debug`: the pair is the transition
-/// table's own coordinate, which `profile`'s `ReplayError` and this
-/// arm's comment both say, and `Verb`'s `Display` — the authoring
-/// spelling — is a different sentence from the coordinate. Banning
-/// those identifiers here would be this suite deciding a question
-/// settled the other way beside the code.
+/// None of them says the transition table's own names, a tip state's or a
+/// verb's: `profile`'s `ReplayError` does, for its own reader.
 #[test]
 fn a_program_fault_states_where_its_step_order_fails() {
     let order = profile::OrderFault::FarEndAnchorWithoutFillet;
@@ -2852,11 +2847,7 @@ fn a_program_fault_states_where_its_step_order_fails() {
                 state: profile::TipState::Entry,
                 verb: None,
             },
-            vec![
-                "at loop 0 step 2",
-                "tip state Entry",
-                "without closing the loop",
-            ],
+            vec!["loop 0", "it stops after step 1"],
         ),
         (
             ProgramRefusal::Order {
@@ -2878,7 +2869,7 @@ fn a_program_fault_states_where_its_step_order_fails() {
         ),
     ];
     for (refusal, words) in &cases {
-        assert_f6(refusal, words, &[]);
+        assert_f6(refusal, words, &["Entry", "tip state"]);
     }
 }
 
