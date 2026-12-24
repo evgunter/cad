@@ -2,7 +2,7 @@
 id: the-fused-verbs-take-end-and-radius-at-every-directed-tip
 kind: unit
 title: arc_fillet and arc_fillet_arc take End and Radius at every Directed tip, authored or inherited
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: M
