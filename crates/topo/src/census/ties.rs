@@ -55,8 +55,15 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   one that does not decide is not kept, and refuses nothing here.
 /// - **Two line edges** a record ties, whose ends are one vertex, one
 ///   point key or two vertices a record ties, at both ends, are one
-///   shared edge: the segment. Their wedges' sides are read where the
-///   gate confirmed the record (`confirm_edge_edge`, `Reading::Sides`).
+///   shared edge: the segment. So are two edges along one curve that run
+///   between the same ends the same way round ([`arcs_end_to_end`]).
+///   Their wedges' sides are read where the gate confirmed the record
+///   (`confirm_edge_edge`, `Reading::Sides`): a line's at one point, a
+///   curve's at three (`census::curved_overlap_sides`). The order of the
+///   four sheets round the edge between those points is the question's:
+///   it is asked of every two of their faces, those of one edge against
+///   those of the other too, and faces it shows to meet only along the
+///   edge keep one order the whole way.
 ///   Edges tied pairwise are named by one class, and every pair of a
 ///   class must be a record of its own: a pair no record states is no
 ///   tie ([`UnreadTie::EdgeUnrecordedPair`]).
@@ -492,20 +499,9 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
     params: [T; 2],
     band: Band,
 ) -> Option<bool> {
-    let read = |e: EdgeKey, t: T| {
-        let curve = body.edge(e)?.certified()?;
-        let line = curve.carrier().as_line().is_some();
-        let (dir, _) = curve.carrier().deriv(t).checked_direction().ok()?;
-        let (t0, t1) = curve.params();
-        Some((
-            line,
-            dir,
-            geom_brep::edge_extent_inf(curve.carrier(), t0, t1),
-        ))
-    };
-    let (la, da, xa) = read(edges[0], params[0])?;
-    let (lb, db, xb) = read(edges[1], params[1])?;
-    if la && lb {
+    let (da, xa) = tangent_at(body, edges[0], params[0])?;
+    let (db, xb) = tangent_at(body, edges[1], params[1])?;
+    if edges.into_iter().all(|e| edge_is_line(body, e)) {
         return Some(true);
     }
     let mut escalated = Vec::new();
@@ -516,6 +512,18 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
         &mut escalated,
     )
     .map(|zero| !zero)
+}
+
+/// Edge `e`'s unit tangent at parameter `t` of its carrier, and its extent.
+fn tangent_at<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    e: EdgeKey,
+    t: T,
+) -> Option<(geom_core::Vec3<T>, geom_core::Lever<T>)> {
+    let curve = body.edge(e)?.certified()?;
+    let (dir, _) = curve.carrier().deriv(t).checked_direction().ok()?;
+    let (t0, t1) = curve.params();
+    Some((dir, geom_brep::edge_extent_inf(curve.carrier(), t0, t1)))
 }
 
 /// **The one cell of line edge `e` in planar face `f`'s interior, and the
@@ -1102,8 +1110,8 @@ fn one_point<T: geom_core::Real>(
         || pairs.contains(&[w, v])
 }
 
-/// Two line edges a record ties end to end, whether the second runs the
-/// other way, and the record's solid.
+/// Two edges a record ties end to end, whether the second runs the other
+/// way, and the record's solid.
 struct Link {
     edges: [EdgeKey; 2],
     reversed: bool,
@@ -1113,23 +1121,24 @@ struct Link {
 /// How two edges a record ties lie where they meet ([`end_to_end`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Lie {
-    /// End to end on one segment, `true` where the second runs from the
-    /// first's end to its start.
+    /// End to end on one segment or one arc, `true` where the second runs
+    /// from the first's end to its start.
     EndToEnd(bool),
     /// At a point inside both: lines crossing, or a curved pair crossing
     /// or touching there.
     AtAPoint,
 }
 
-/// **Whether two edges lie end to end on one segment**: both are line
-/// edges, and each end of one is an end of the other, one vertex, one
-/// point key, or two vertices a record ties (`pairs`); or meet at a
-/// point inside both ([`Lie`]).
+/// **Whether two edges lie end to end on one segment or arc**: two line
+/// edges, each end of one an end of the other, one vertex, one point key,
+/// or two vertices a record ties (`pairs`), or two that overlap along one
+/// curve between the same ends ([`arcs_end_to_end`]); or meet at a point
+/// inside both ([`Lie`]).
 ///
 /// # Errors
 ///
 /// - [`UnreadTie::EdgeCurve`] where either edge is curved and the two run
-///   along one carrier;
+///   along one carrier but not end to end;
 /// - [`UnreadTie::EdgeSpan`] for two lines along part of one segment;
 /// - [`UnreadTie::EdgeMeetingUnread`] where the census reads no meeting,
 ///   or cannot decide one.
@@ -1146,7 +1155,11 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
         // touch), or not read.
         let mut errors = Vec::new();
         return match super::curved::interiors_meeting(body, a, b, band, &mut errors) {
-            Some(Some(super::curved::Interior { overlap: true, .. })) => Err(UnreadTie::EdgeCurve),
+            Some(Some(super::curved::Interior {
+                overlap: true,
+                params,
+                ..
+            })) => arcs_end_to_end(body, (a, b), params, pairs, band),
             Some(Some(_)) => Ok(Lie::AtAPoint),
             Some(None) | None => Err(UnreadTie::EdgeMeetingUnread),
         };
@@ -1166,7 +1179,55 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **The edges the links tie into one segment**, each class with its
+/// **Whether two edges that overlap along one curve lie end to end on
+/// it**: `ta` and `tb` their parameters at one point inside both, where the
+/// census read them on one carrier ([`super::curved::interiors_meeting`]).
+/// Which way the second runs is read off their tangents there, and each
+/// end of the first is then the end of the second it runs to
+/// ([`one_point`]).
+///
+/// Shared ends alone do not say so, as they do for two lines: the two arcs
+/// a pair of points cuts a circle into share both and lie apart, and two
+/// rings on one vertex match either way round. Arcs that run between the
+/// same two points one way round are one arc; the point inside both is
+/// what puts two rings, whose ends are one point, on one run.
+///
+/// # Errors
+///
+/// [`UnreadTie::EdgeCurve`] where an end of one is no end of the other in
+/// that order (a part of a run, or two rings on two vertices), or a
+/// tangent or its sense does not read.
+fn arcs_end_to_end<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    (ta, tb): (T, T),
+    pairs: &[[VertexKey; 2]],
+    band: Band,
+) -> Result<Lie, UnreadTie> {
+    let (Some((da, ea)), Some((db, eb))) = (tangent_at(body, a, ta), tangent_at(body, b, tb))
+    else {
+        return Err(UnreadTie::EdgeCurve);
+    };
+    let reversed = match crate::validate::decide(
+        super::CensusRead::TiedArcsSense,
+        geom_core::Margin::levered(da.dot(db), ea.min(eb)),
+        band,
+    ) {
+        Ok(geom_core::Sign::Positive) => false,
+        Ok(geom_core::Sign::Negative) => true,
+        Ok(geom_core::Sign::Zero) | Err(_) => return Err(UnreadTie::EdgeCurve),
+    };
+    let ends = |e| <[VertexKey; 2]>::from(crate::query::edge_ends(body, e));
+    let ([a0, a1], [b0, b1]) = (ends(a), ends(b));
+    let (b0, b1) = if reversed { (b1, b0) } else { (b0, b1) };
+    if one_point(body, pairs, a0, b0) && one_point(body, pairs, a1, b1) {
+        Ok(Lie::EndToEnd(reversed))
+    } else {
+        Err(UnreadTie::EdgeCurve)
+    }
+}
+
+/// **The edges the links tie into one run**, each class with its
 /// solid and each edge's sense against its least edge (`true` where it
 /// runs the other way), the least first. The one spelling of an edge
 /// class: [`RecordTies::edges`] holds these, and the question's naming
@@ -1627,6 +1688,337 @@ mod kind_rows {
                     .iter()
                     .all(|&(_, _, kind)| kind == UnreadTie::Held),
             "a held record is no tie: {held:?}"
+        );
+    }
+
+    /// The body's two edges on the unit circle at height 0, the lesser key
+    /// first, and, where `tied`, every two of its vertices at one point.
+    fn twice_on_the_circle(
+        body: &Body<f64>,
+        tied: bool,
+    ) -> ([crate::EdgeKey; 2], Vec<[crate::VertexKey; 2]>) {
+        let at: Vec<_> = body.vertex_points().collect();
+        let point = |v| at.iter().find(|p| p.0 == v).expect("a vertex").1;
+        let mut low: Vec<_> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                !super::edge_is_line(body, e)
+                    && <[_; 2]>::from(crate::query::edge_ends(body, e))
+                        .iter()
+                        .all(|&v| point(v).z.abs() < 1e-12)
+            })
+            .collect();
+        low.sort_unstable();
+        let [a, b] = low[..] else {
+            panic!("two edges on the circle: {low:?}");
+        };
+        let mut pairs = Vec::new();
+        for (i, &(v, p)) in at.iter().enumerate() {
+            for &(w, q) in &at[i + 1..] {
+                if tied && p.distance(q) < 1e-12 {
+                    pairs.push([v, w]);
+                }
+            }
+        }
+        ([a, b], pairs)
+    }
+
+    /// **A face on the other edge of a tie is read on the first's carrier:
+    /// its image turned to run as that edge does, and its chart row carried
+    /// only where the two edges are over one parameter**
+    /// (`clearance::boundary_of`, `clearance::one_parameter`). Two sheets over
+    /// one arc of the unit cylinder, run alike and opposite ways: on each face
+    /// the image starts at the rim's first end. A drum and its copy, tied on
+    /// one circle: each cap carries its row where the copy states the circle
+    /// alike, and the other's cap carries none where the copy is turned over,
+    /// its circle run back. Red if a tie's sense is flipped or dropped (the
+    /// image of the sheets run opposite ways starts at the wrong end), or if
+    /// two carriers stated otherwise are read as one parameter.
+    #[test]
+    fn a_tied_arcs_other_face_is_read_the_way_the_first_edge_runs() {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, seamless_drum};
+        use core::f64::consts::PI;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness tolerance has a band");
+        // Each face on the circle: whether it is the lesser edge's, its
+        // image's start and the rim's first end, and whether it has a row.
+        let faces = |body: &Body<f64>| {
+            let ([a, b], pairs) = twice_on_the_circle(body, true);
+            let Ok(super::Lie::EndToEnd(reversed)) = super::end_to_end(body, (a, b), &pairs, band)
+            else {
+                panic!("the two are one edge");
+            };
+            let ties = crate::clearance::PointTies::of_tied(
+                body,
+                &crate::rest_facts::RecordTies {
+                    vertices: pairs,
+                    edges: vec![vec![(a, false), (b, reversed)]],
+                    ..Default::default()
+                },
+            );
+            let mut read = Vec::new();
+            for (f, _) in body.faces() {
+                let own = [a, b].map(|e| crate::census::bounds_face(body, e, f));
+                if own == [false; 2] {
+                    continue;
+                }
+                let (_, boundary, _) =
+                    crate::clearance::boundary_of(body, f, &ties).expect("the face lifts");
+                let rim = boundary
+                    .edges
+                    .iter()
+                    .find(|r| r.key == a)
+                    .expect("both edges are read as the lesser");
+                let [used] = &rim.uses[..] else {
+                    panic!("one use: {:?}", rim.uses);
+                };
+                // A sheet's back has no chart image.
+                let Some([start, _]) = used.image else {
+                    continue;
+                };
+                let mid = |x: geom_core::Interval| {
+                    let ends = geom_core::Bounds::ends(x).expect("certified");
+                    0.5 * (ends.lo() + ends.hi())
+                };
+                let surface = body
+                    .face(f)
+                    .expect("a face")
+                    .surface()
+                    .expect("its surface");
+                let on = surface.eval(mid(start.x), mid(start.y));
+                let first = boundary.vertices[&rim.ends[0]].map(mid);
+                read.push((own[0], on.distance(first), used.curve.is_some()));
+            }
+            (reversed, read)
+        };
+        let mut turned = Vec::new();
+        for other in [(0.0, 1.0), (-1.0, 0.0)] {
+            let mut body = Body::<f64>::new();
+            for v in [(0.0, 1.0), other] {
+                cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), (0.2, 1.4), v, tol);
+            }
+            let (reversed, read) = faces(&body);
+            assert!(
+                [true, false].map(|own| read.iter().any(|r| r.0 == own)) == [true; 2],
+                "a sheet's face on each edge: {read:?}"
+            );
+            for (first, off, _) in read {
+                assert!(
+                    off < 1e-9,
+                    "reversed {reversed}, its own edge {first}: {off}"
+                );
+            }
+            turned.push(reversed);
+        }
+        assert_eq!(turned, [false, true], "alike, then opposite ways");
+        let drum: Body<f64> = seamless_drum(1.0, 1.0, tol);
+        for (angle, alike) in [(0.0, true), (PI, false)] {
+            let x = geom_core::Affine3::rotation_about_axis(
+                Point3::origin(),
+                geom_core::Vec3::unit_x(),
+                angle,
+            );
+            let copy = crate::transform_rigid(&drum, &geom_core::test_support::rigid(&x, tol))
+                .expect("the drum turns");
+            let solid = drum.solids().next().expect("the drum's solid").0;
+            let body = crate::test_support::grafted_unrefused(
+                &drum,
+                solid,
+                &copy,
+                crate::test_support::Grafted::AsItStands,
+            );
+            let (_, read) = faces(&body);
+            let rows = |own: bool| -> Vec<bool> {
+                read.iter().filter(|r| r.0 == own).map(|r| r.2).collect()
+            };
+            assert!(rows(true).contains(&true), "the first edge's cap has a row");
+            assert_eq!(rows(false).contains(&true), alike, "the other's: {read:?}");
+        }
+    }
+
+    /// **A line and a spline that runs straight along it are not one edge.**
+    /// The unit cube twice, one copy's edge restated as a spline of degree
+    /// one. As lines the two are one edge. Restated, the census reads a
+    /// meeting at a point and no shared run, and a spline is no edge the
+    /// question cuts at one ([`super::cuttable`]), so the record refuses
+    /// (`EdgePointOffPlanes`). Red if the two are read as one edge.
+    #[test]
+    fn a_line_and_a_straight_spline_along_it_are_not_one_edge() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness tolerance has a band");
+        let cube =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let solid = cube.solids().next().expect("the cube's solid").0;
+        let mut body = crate::test_support::grafted_unrefused(
+            &cube,
+            solid,
+            &cube,
+            crate::test_support::Grafted::AsItStands,
+        );
+        let at: Vec<_> = body.vertex_points().collect();
+        let point = |v| at.iter().find(|p| p.0 == v).expect("a vertex").1;
+        let on_x: Vec<_> = body
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                <[_; 2]>::from(crate::query::edge_ends(&body, e))
+                    .iter()
+                    .all(|&v| point(v).y == 0.0 && point(v).z == 0.0)
+            })
+            .collect();
+        let [a, b] = on_x[..] else {
+            panic!("the cube's edge twice: {on_x:?}");
+        };
+        let mut pairs = Vec::new();
+        for (i, &(v, p)) in at.iter().enumerate() {
+            pairs.extend(
+                at[i + 1..]
+                    .iter()
+                    .filter(|(_, q)| p.distance(*q) < 1e-12)
+                    .map(|&(w, _)| [v, w]),
+            );
+        }
+        let read = |body: &Body<f64>| super::end_to_end(body, (a, b), &pairs, band);
+        assert!(
+            matches!(read(&body), Ok(super::Lie::EndToEnd(_))),
+            "two lines"
+        );
+        let curve = body
+            .edge(b)
+            .and_then(|e| e.certified())
+            .expect("its curve")
+            .clone();
+        let (t0, t1) = curve.params();
+        let mut spec = curve.restated_spec();
+        spec.carrier = geom::Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"),
+                vec![curve.carrier().eval(t0), curve.carrier().eval(t1)],
+                vec![1.0; 2],
+            )
+            .expect("a straight spline"),
+        ));
+        (spec.param_start, spec.param_end) = (0.0, 1.0);
+        body.set_edge_curve(b, spec, tol)
+            .expect("the spline is on both walls");
+        assert_eq!(read(&body), Ok(super::Lie::AtAPoint), "a line and a spline");
+        assert!(super::cuttable(&body, a), "a line between planes is cut");
+        assert!(!super::cuttable(&body, b), "and a spline is not");
+    }
+
+    /// **Two edges along one curve are one edge only between the same ends
+    /// one way round.** Arcs on sheets of the unit cylinder, the vertices at
+    /// one point tied: over one span they are one edge, run alike or (a
+    /// sheet above the circle, one below) opposite ways. The two arcs a
+    /// pair of points cuts the circle into share both ends, meet at no
+    /// point inside, and refuse; so do two that share one end, two that
+    /// share none, and two over one span whose ends no record ties. Two
+    /// rings on one vertex are one edge whichever way each runs, told apart
+    /// by the tangent alone, since their ends match both ways; two rings on
+    /// two vertices refuse, and so does an arc along part of a ring that
+    /// starts at its vertex. Red if the ends are matched without the way
+    /// round (the rings read one sense for both), or without a point inside
+    /// both (the two halves tie).
+    #[test]
+    fn two_arcs_are_one_edge_only_between_the_same_ends_one_way_round() {
+        use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, seamless_drum};
+        use core::f64::consts::{FRAC_PI_2, PI, TAU};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness tolerance has a band");
+        let read = |body: &Body<f64>, tied: bool| {
+            let ([a, b], pairs) = twice_on_the_circle(body, tied);
+            super::end_to_end(body, (a, b), &pairs, band)
+        };
+        let sheets = |spans: [((f64, f64), (f64, f64)); 2]| {
+            let mut body = Body::<f64>::new();
+            for (u, v) in spans {
+                cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), u, v, tol);
+            }
+            body
+        };
+        let (above, below) = ((0.0, 1.0), (-1.0, 0.0));
+        let end_to_end = |reversed| Ok(super::Lie::EndToEnd(reversed));
+        let span = (0.2, 1.4);
+        for (what, spans, tied, want) in [
+            (
+                "one span, alike",
+                [(span, above); 2],
+                true,
+                end_to_end(false),
+            ),
+            (
+                "one span, opposite ways",
+                [(span, above), (span, below)],
+                true,
+                end_to_end(true),
+            ),
+            (
+                "one span, its ends untied",
+                [(span, above); 2],
+                false,
+                Err(UnreadTie::EdgeCurve),
+            ),
+            (
+                "the circle's two halves",
+                [((0.0, PI), above), ((PI, TAU), above)],
+                true,
+                Err(UnreadTie::EdgeMeetingUnread),
+            ),
+            (
+                "one shared end",
+                [(span, above), ((0.2, 1.0), above)],
+                true,
+                Err(UnreadTie::EdgeCurve),
+            ),
+            (
+                "no shared end",
+                [(span, above), ((0.8, 2.0), above)],
+                true,
+                Err(UnreadTie::EdgeCurve),
+            ),
+        ] {
+            assert_eq!(read(&sheets(spans), tied), want, "{what}");
+        }
+        let drum: Body<f64> = seamless_drum(1.0, 1.0, tol);
+        let turned = |axis: geom_core::Vec3<f64>, angle| {
+            let map = geom_core::Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+            crate::transform_rigid(&drum, &geom_core::test_support::rigid(&map, tol))
+                .expect("the drum turns")
+        };
+        let with = |other: &Body<f64>| {
+            let solid = drum.solids().next().expect("the drum's solid").0;
+            crate::test_support::grafted_unrefused(
+                &drum,
+                solid,
+                other,
+                crate::test_support::Grafted::Reverted,
+            )
+        };
+        let (x, z) = (geom_core::Vec3::unit_x(), geom_core::Vec3::unit_z());
+        let senses = [read(&with(&drum), true), read(&with(&turned(x, PI)), true)];
+        assert!(
+            senses == [end_to_end(false), end_to_end(true)]
+                || senses == [end_to_end(true), end_to_end(false)],
+            "two rings on one vertex, each way round: {senses:?}"
+        );
+        assert_eq!(
+            read(&with(&turned(z, FRAC_PI_2)), true),
+            Err(UnreadTie::EdgeCurve),
+            "two rings on two vertices"
+        );
+        let mut on_ring = drum.clone();
+        cyl_wall_sheet(
+            &mut on_ring,
+            CylFrame::canonical(1.0),
+            (0.0, 2.0),
+            below,
+            tol,
+        );
+        assert_eq!(
+            read(&on_ring, true),
+            Err(UnreadTie::EdgeCurve),
+            "an arc along part of a ring, from its vertex"
         );
     }
 }
