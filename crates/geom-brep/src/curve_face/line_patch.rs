@@ -148,7 +148,7 @@
 use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, prove};
+use geom_core::k_stats::{AttemptEnd, Ended, decide, prove, read_in_turn};
 use geom_core::spline::pieces::binomial;
 use geom_core::{Band, Decide, Indeterminate, Interval, Margin, Point3, Real, Sign, Vec3};
 
@@ -159,7 +159,10 @@ use crate::roots::Unsettled;
 geom_core::decisions! {
     /// What a line's crossings of a spline patch read, region by region.
     pub enum LinePatchRead {
-        /// A region is one-to-one onto the residuals' plane.
+        /// A region is one-to-one onto the residuals' plane, by either of
+        /// the two below.
+        OneToOne,
+        /// The gradients of a region lie in cones apart.
         Cone,
         /// The partials of a region turn together.
         Turning,
@@ -374,6 +377,14 @@ fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: 
         }
     }
     side
+}
+
+/// **The step from a chosen direction to the scalar**: which way a region
+/// is read along ([`Walk::own_across`]) or turned to be read
+/// ([`Walk::turn_together`]). What is read there is as sound along any
+/// other, so the number is a place ([`Real::from_place`]).
+fn chosen_step<T: Real>(x: f64) -> T {
+    T::from_place(x)
 }
 
 /// The least and greatest of `values`.
@@ -669,10 +680,10 @@ impl<T: Decide> Walk<T> {
         // `(x, y)`, and half an angle's direction is the sum of its own
         // and the axis', taken off the axis that it is nearer.
         let (x, y) = (spread(0, 0) - spread(1, 1), 2.0 * spread(0, 1));
-        let r = (x * x + y * y).sqrt();
+        let r = (x.powi(2) + y.powi(2)).sqrt();
         let (c, s) = if x >= 0.0 { (r + x, y) } else { (y, r - x) };
         let own = (r > 0.0 && r.is_finite()).then(|| {
-            let (c, s) = (T::from_place(c), T::from_place(s));
+            let (c, s) = (chosen_step::<T>(c), chosen_step::<T>(s));
             let size = (c.powi(2) + s.powi(2)).sqrt();
             let (c, s) = (c / size, s / size);
             [n2 * c - n1 * s, n1 * c + n2 * s]
@@ -707,7 +718,13 @@ impl<T: Decide> Walk<T> {
             .iter()
             .map(|part| self.gradients(part, [n1, n2]))
             .collect();
-        Self::cones_apart(&parts).or_else(|| Self::turn_together(&parts))
+        let tests: [fn(&[[Form<T>; 4]]) -> Result<Sign, AttemptEnd>; 2] =
+            [Self::cones_apart, Self::turn_together];
+        let read = read_in_turn(LinePatchRead::OneToOne, tests, |test| {
+            let read = test(&parts);
+            Ok::<_, core::convert::Infallible>(read.map_err(|ending| Ended { ending, report: () }))
+        });
+        read.ok().and_then(Result::ok)
     }
 
     /// The boxes of four numbers read off every part's forms.
@@ -728,32 +745,33 @@ impl<T: Decide> Walk<T> {
     /// **The cone test** (module docs): the sign of the corner
     /// determinants of the gradient boxes met over every part, where every
     /// one is proved that sign.
-    fn cones_apart(parts: &[[Form<T>; 4]]) -> Option<Sign> {
-        let [a_u, a_v, b_u, b_v] = Self::boxes(parts, |f| f.each_ref().map(|f| f.c.clone()))?;
+    fn cones_apart(parts: &[[Form<T>; 4]]) -> Result<Sign, AttemptEnd> {
+        let [a_u, a_v, b_u, b_v] =
+            Self::boxes(parts, |f| f.each_ref().map(|f| f.c.clone())).ok_or(AttemptEnd::Unread)?;
         let mut sign = None;
         for au in [a_u.0, a_u.1] {
             for av in [a_v.0, a_v.1] {
                 for bu in [b_u.0, b_u.1] {
                     for bv in [b_v.0, b_v.1] {
                         let det = au * bv - av * bu;
-                        match prove(LinePatchRead::Cone, Margin::sign_of(det)) {
-                            Ok(s @ (Sign::Positive | Sign::Negative))
+                        match prove(LinePatchRead::Cone, Margin::sign_of(det))? {
+                            s @ (Sign::Positive | Sign::Negative)
                                 if sign.is_none_or(|k| k == s) =>
                             {
                                 sign = Some(s);
                             }
-                            _ => return None,
+                            _ => return Err(AttemptEnd::Unread),
                         }
                     }
                 }
             }
         }
-        sign
+        sign.ok_or(AttemptEnd::Unread)
     }
 
     /// **The turning test** (module docs): the sign of `det B`, where `J·B`
     /// is shown definite over every part.
-    fn turn_together(parts: &[[Form<T>; 4]]) -> Option<Sign> {
+    fn turn_together(parts: &[[Form<T>; 4]]) -> Result<Sign, AttemptEnd> {
         let middle = |k: usize| {
             let all = parts.iter().flat_map(|f| &f[k].c);
             let (n, sum) = all.fold((0.0, 0.0), |(n, sum), x| {
@@ -768,11 +786,14 @@ impl<T: Decide> Walk<T> {
         let size = (a * d - b * c).abs();
         let back = [d / size, -b / size, -c / size, a / size];
         if !back.iter().all(|x| x.is_finite()) {
-            return None;
+            return Err(AttemptEnd::Unread);
         }
-        let [p, q, r, s] = back.map(T::from_place);
-        let proved = |x: T| prove(LinePatchRead::Turning, Margin::sign_of(x)).ok();
-        let sign = proved(p * s - q * r).filter(|s| *s != Sign::Zero)?;
+        let [p, q, r, s] = back.map(chosen_step::<T>);
+        let proved = |x: T| prove(LinePatchRead::Turning, Margin::sign_of(x));
+        let sign = proved(p * s - q * r)?;
+        if sign == Sign::Zero {
+            return Err(AttemptEnd::Unread);
+        }
         // The symmetric part of `J·B`, twice its last entry, on
         // coefficients of one degree: read entry by entry, what the two
         // partials turn by alike cancels in the last.
@@ -785,15 +806,22 @@ impl<T: Decide> Walk<T> {
                 each(&|k| c[k] * q + d[k] * s),
                 each(&|k| a[k] * q + b[k] * s + c[k] * p + d[k] * r),
             ]
-        })?;
-        let least = match (proved(xx.0), proved(yy.0), proved(xx.1), proved(yy.1)) {
-            (Some(Sign::Positive), Some(Sign::Positive), ..) => xx.0 * yy.0,
-            (.., Some(Sign::Negative), Some(Sign::Negative)) => xx.1 * yy.1,
-            _ => return None,
+        })
+        .ok_or(AttemptEnd::Unread)?;
+        // Definite where the first two entries are of one sign and the
+        // square of the last is less than the product of what they are at
+        // least.
+        let (one, least) = match proved(xx.0)? {
+            Sign::Positive => (Sign::Positive, (xx.0, yy.0)),
+            Sign::Negative | Sign::Zero => (Sign::Negative, (xx.1, yy.1)),
         };
-        let four = T::integer(4);
-        let definite = |x: T| proved(four * least - x.powi(2)) == Some(Sign::Positive);
-        (definite(xy.0) && definite(xy.1)).then_some(sign)
+        let within = |x: T| -> Result<bool, AttemptEnd> {
+            let room = T::integer(4) * (least.0 * least.1) - x.powi(2);
+            Ok(proved(room)? == Sign::Positive)
+        };
+        let definite =
+            proved(least.0)? == one && proved(least.1)? == one && within(xy.0)? && within(xy.1)?;
+        definite.then_some(sign).ok_or(AttemptEnd::Unread)
     }
 
     /// One cell's quotient-rule numerators, `w²·∂rᵢ` along `u` and `v`,

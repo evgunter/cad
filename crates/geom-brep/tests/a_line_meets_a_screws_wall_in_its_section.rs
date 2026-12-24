@@ -26,7 +26,7 @@ test_utils::gated_to![
 ];
 
 use geom_brep::curve_face::line_patch::{
-    Measure, PatchCrossing, PatchRefusal, read_measured, read_on_measured,
+    Measure, PatchCrossing, PatchRefusal, Unread, read_measured, read_on_measured,
 };
 
 /// A unit vector, evenly over the sphere.
@@ -241,6 +241,17 @@ fn meets_what_newton_does(
     Ok(solved.len())
 }
 
+/// Whether each of `a` lies along the line beside one of `b`. How many
+/// regions a graze is cut into turns on the last bit of a cell's points,
+/// which the two cuts round apart.
+fn alongside(a: &[Unread<f64>], b: &[Unread<f64>], band: Band) -> bool {
+    let gap = band.escalate();
+    a.iter().all(|a| {
+        b.iter()
+            .any(|b| a.window.0 - gap <= b.window.1 && b.window.0 - gap <= a.window.1)
+    })
+}
+
 /// *Red where* the section drops a part that the line crosses or runs
 /// beside, a part's own cell is not the chart's, or a region is taken for
 /// one-to-one that is not.
@@ -270,7 +281,7 @@ fn the_section_reads_what_the_walk_of_every_turn_does() {
                 (
                     Err(PatchRefusal::Stretches { unread: a, .. }),
                     Err(PatchRefusal::Stretches { unread: b, .. }),
-                ) => assert_eq!(a.len(), b.len(), "{}", what()),
+                ) => assert!(alongside(a, b, band) && alongside(b, a, band), "{}", what()),
                 (Err(PatchRefusal::Whole(_)), _) => continue,
                 _ => panic!("{}", what()),
             }
