@@ -4574,6 +4574,31 @@ impl crate::star::Member for Entry {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    /// **A partner's answer that changes turns a verdict**, whichever two
+    /// it changes between: no name comes or goes.
+    #[test]
+    fn a_partners_answer_that_changes_is_a_turn() {
+        use super::{AlongFace, PartnerRead, PartnerSaid, Sign};
+        let mut all = vec![PartnerSaid {
+            read: PartnerRead::Across,
+            side: Sign::Zero,
+        }];
+        for side in [Sign::Positive, Sign::Negative] {
+            all.extend([false, true].map(|along| PartnerSaid {
+                read: PartnerRead::Side { along },
+                side,
+            }));
+        }
+        for side in [Sign::Positive, Sign::Negative, Sign::Zero] {
+            let hows = [AlongFace::Curved, AlongFace::FaceOnFace, AlongFace::Flush];
+            all.extend(hows.map(|how| PartnerSaid {
+                read: PartnerRead::Along(how),
+                side,
+            }));
+        }
+        assert_eq!(geom_core::test_support::first_parting(&all), None);
+    }
+
     use super::*;
     use crate::bound_side::BoundSideRead;
     use crate::link::LinkRead;

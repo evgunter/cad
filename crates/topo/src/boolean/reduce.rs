@@ -2179,12 +2179,7 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
             // zero band away): such a piece reads where it leaves a
             // corner.
             let at_corners = || {
-                // Shown in the band, not merely undecided: a box whose
-                // distance runs past it has members that part the two, and
-                // they are read at the midpoint.
-                let beside_its_end = plane.is_some()
-                    && matches!(super::one_vertex_at(mid, p0, band), Err(gap) if gap.in_band());
-                if !beside_its_end {
+                if plane.is_none() || !beside_its_end(mid, p0, band) {
                     return Ok(None);
                 }
                 let (Some(c0), Some(c1)) = (corner(w0), corner(w1)) else {
@@ -2234,6 +2229,14 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
         }
     }
     Ok(())
+}
+
+/// **Whether a piece's midpoint is shown in the band of its end**, which is
+/// when a corner speaks for the piece ([`settle_in_face`]). Shown, not
+/// merely undecided: a box whose distance runs past the band has members
+/// that part the two points, and those are read at the midpoint.
+fn beside_its_end<T: Decide>(mid: Point3<T>, end: Point3<T>, band: Band) -> bool {
+    matches!(super::one_vertex_at(mid, end, band), Err(gap) if gap.in_band())
 }
 
 /// **Whether a face holds a piece lying in it** ([`settle_in_face`]), one
@@ -12936,3 +12939,7 @@ mod spline_blame_rows;
 #[cfg(test)]
 #[path = "crossing_review_a.rs"]
 mod crossing_review_a;
+
+#[cfg(test)]
+#[path = "piece_held_rows.rs"]
+mod piece_held_rows;

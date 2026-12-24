@@ -2657,3 +2657,48 @@ fn a_foot_a_hair_before_the_start_refuses_on_the_starts_chord() {
         );
     }
 }
+
+/// **A point's place on a span that changes turns a verdict.**
+#[test]
+fn a_place_that_changes_is_a_turn() {
+    use super::{Place, SpanEnd};
+    let all = [
+        Place::Past,
+        Place::Inside,
+        Place::End(SpanEnd::Start),
+        Place::End(SpanEnd::Stop),
+    ];
+    assert_eq!(geom_core::test_support::first_parting(&all), None);
+}
+
+/// **A span's question is final only where every reading it left undecided
+/// is**: refused on a sliver beside a reading that straddles, a split may
+/// still settle it.
+#[test]
+fn a_spans_question_beside_a_straddle_is_not_final() {
+    use geom_core::{Interval, Margin};
+    let b = band();
+    let sliver = (b.zero() * 2.0, b.zero() * 3.0);
+    let read = |ends: (f64, f64)| {
+        let margin = Margin::of(Interval::from_bounds(ends.0, ends.1));
+        geom_core::k_stats::decide(SpanRead::Near, margin, b).map_err(geom_core::Escalation::erased)
+    };
+    let last = |beside: Option<(f64, f64)>| {
+        let bracket = geom_core::k_stats::Bracket::open();
+        let got = Span::<Interval>::asked::<bool, (), _>(
+            SpanRead::On,
+            || {
+                let _ = beside.map(read);
+                read(sliver).map(|_| geom_core::k_stats::Answered::bare(true))
+            },
+            |diag| (*diag).into(),
+        );
+        assert!(got.is_err());
+        let left = bracket.finish().escalations;
+        left.iter()
+            .map(|e| e.source.terminal_sliver)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(last(None), [true]);
+    assert_eq!(last(Some((-1.0, 1.0))), [false]);
+}

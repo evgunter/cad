@@ -891,3 +891,26 @@ impl Placed {
         crate::Point3::origin() + self.vec(p - crate::Point3::origin()) + self.by
     }
 }
+
+/// **Whether a change between any two of `answers` turns a verdict**
+/// ([`crate::k_stats::Answer`]'s second duty): the first verdict two of
+/// them state differently is one name with two signs. The first pair whose
+/// records part instead, and so also any two that state the same.
+#[must_use]
+pub fn first_parting<A: crate::k_stats::Answer>(answers: &[A]) -> Option<(A, A)> {
+    let said = |a: A| {
+        let says = a.says();
+        core::iter::once((None, says.sign))
+            .chain(says.beside.into_iter().flatten().map(|(p, s)| (Some(p), s)))
+            .collect::<Vec<_>>()
+    };
+    let turns = |a: A, b: A| {
+        let (a, b) = (said(a), said(b));
+        let first = a.iter().zip(&b).find(|(x, y)| x != y);
+        first.is_some_and(|(x, y)| x.0 == y.0)
+    };
+    answers.iter().enumerate().find_map(|(i, &a)| {
+        let later = answers[i + 1..].iter();
+        later.copied().find(|&b| !turns(a, b)).map(|b| (a, b))
+    })
+}

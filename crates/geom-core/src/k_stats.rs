@@ -4969,3 +4969,50 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod ending_rows {
+    use super::*;
+    use crate::Interval;
+    use crate::test_support::StandIn;
+
+    /// What one attempt that caught `caught` and ended undecided on `own`
+    /// leaves: whether the question's escalation is final.
+    fn last(caught: Option<f64>, wide: bool, own: Interval) -> Vec<bool> {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let bracket = Bracket::open();
+        let _ = read_in_turn(StandIn::Reading, [()], |()| {
+            if let Some(x) = caught {
+                let m = if wide {
+                    Interval::from_bounds(-x, x)
+                } else {
+                    Interval::from_f64(f64::NAN)
+                };
+                let _ = decide(StandIn::Reading, Margin::of(m), band);
+            }
+            Ok::<_, core::convert::Infallible>(
+                decide(StandIn::Reading, Margin::of(own), band).map_err(|e| Ended {
+                    ending: e.erased().into(),
+                    report: (),
+                }),
+            )
+        });
+        bracket
+            .finish()
+            .escalations
+            .iter()
+            .map(|e| e.source.terminal_sliver)
+            .collect()
+    }
+
+    /// **A reading caught beside a sliver reopens the question**, one a
+    /// split may decide and one no split does (a poisoned one) alike.
+    #[test]
+    fn a_reading_caught_beside_a_sliver_reopens_it() {
+        let sliver = Interval::from_bounds(2e-9, 5e-9);
+        assert_eq!(last(None, false, sliver), [true]);
+        assert_eq!(last(Some(1.0), true, sliver), [false]);
+        assert_eq!(last(Some(1.0), false, sliver), [false]);
+    }
+}

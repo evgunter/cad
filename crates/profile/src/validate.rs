@@ -153,6 +153,7 @@
 //! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis, less their rounding (`geom_core::one_line`) | direct |
 //! | `Gate::CollinearOverlap` | overlap length along the host's axis, less and plus its rounding (`geom_core::one_line`) | direct |
 //! | `Gate::ContactAtSharedVertex` | contact-to-vertex distance | direct |
+//! | `Gate::PointInLoop` | none: the rays' question, a yes inside | — |
 //! | `Gate::RaySide` | ⟂ distance to ray line | direct |
 //! | `Gate::RayAdvance` | ray parameter | direct |
 //! | `Gate::LoopOrientation` | twice the signed area, read for its sign alone | none: no length is claimed ([`geom_core::Band::enclosure_sign`]) |
@@ -3319,5 +3320,142 @@ mod ellipse_containment_tests {
                 against_loop: 7
             })
         );
+    }
+}
+
+/// **A box that places a point in a loop leaves every member's answer and
+/// record** ([`point_in_loop`]): star
+/// polygons with some corners about the first rays' lines, some sides bowed
+/// to arcs, the point moving with one parameter; and any two rays that
+/// answer at a member read one side.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod point_in_loop_rows {
+    use super::*;
+    use geom_core::Interval;
+    use geom_core::k_stats::Bracket;
+
+    #[derive(Clone, Copy, Debug)]
+    struct Corner {
+        at: (f64, f64),
+        bulge: f64,
+    }
+
+    fn segs<T: Decide>(corners: &[Corner], band: Band) -> Option<Vec<Seg<T>>> {
+        let pt = |(x, y): (f64, f64)| Point2::new(T::from_f64(x), T::from_f64(y));
+        (0..corners.len())
+            .map(|i| {
+                let (a, b) = (corners[i], corners[(i + 1) % corners.len()]);
+                let kind = if a.bulge == 0.0 {
+                    Segment::Line
+                } else {
+                    let c = centre(a.at, b.at, a.bulge);
+                    Segment::Arc(Arc2 {
+                        centre: pt(c),
+                        radius: T::from_f64((a.at.0 - c.0).hypot(a.at.1 - c.1)),
+                        sweep: T::from_f64(a.bulge),
+                    })
+                };
+                seg::build_seg(pt(a.at), pt(b.at), kind, seg::Consistency::Decide, band).ok()
+            })
+            .collect()
+    }
+
+    /// The centre of the arc from `a` to `b` turning by `sweep`.
+    fn centre(a: (f64, f64), b: (f64, f64), sweep: f64) -> (f64, f64) {
+        let k = 0.5 / (sweep / 2.0).tan();
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        ((a.0 + b.0) / 2.0 - dy * k, (a.1 + b.1) / 2.0 + dx * k)
+    }
+
+    #[test]
+    fn point_in_loop_records_what_every_member_records() {
+        let mut state = 0x1050_1006_u64;
+        let mut unit = || {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            (z ^ (z >> 31)) as f64 / u64::MAX as f64
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let eps = band.zero();
+        let rays = ray_directions();
+        let (mut answered, mut inside, mut parted, mut wrong, mut split) = (0, 0, 0, 0, 0);
+        let mut shown = Vec::new();
+        for _ in 0..4000 {
+            let n = 3 + (unit() * 5.0) as usize;
+            let shift = if unit() < 0.4 { 1.6 } else { 0.0 };
+            let mut corners: Vec<Corner> = (0..n)
+                .map(|i| {
+                    let a = core::f64::consts::TAU * (i as f64 + 0.8 * unit()) / n as f64;
+                    let r = 0.6 + unit();
+                    let bulge = if unit() < 0.3 {
+                        0.8 * unit() + 0.1
+                    } else {
+                        0.0
+                    };
+                    Corner {
+                        at: (r * a.cos() + shift, r * a.sin()),
+                        bulge,
+                    }
+                })
+                .collect();
+            // Some corners stand about one of the first rays' lines.
+            for corner in &mut corners {
+                if unit() < 0.5 {
+                    let (c, s) = rays[(unit() * 3.0) as usize];
+                    let along = corner.at.0 * c + corner.at.1 * s;
+                    let off =
+                        [0.0, 0.3 * eps, 5.0 * eps, 40.0 * eps, 3e-5][(unit() * 5.0) as usize];
+                    corner.at = (along * c - off * s, along * s + off * c);
+                }
+            }
+            let half = [1e-9, 1e-7, 1e-4][(unit() * 3.0) as usize];
+            let (Some(over), Some(own)) = (
+                segs::<Interval>(&corners, band),
+                segs::<f64>(&corners, band),
+            ) else {
+                continue;
+            };
+            let bracket = Bracket::open();
+            let origin = Point2::new(Interval::zero(), Interval::from_bounds(-half, half));
+            let got = point_in_loop(origin, &over, band, 0, 1);
+            let log = bracket.finish();
+            let (Ok(got), true) = (got, log.escalations.is_empty()) else {
+                continue;
+            };
+            answered += 1;
+            inside += usize::from(got);
+            let (mut apart, mut other) = (false, false);
+            for k in -4..=4 {
+                let p = Point2::new(0.0, half * f64::from(k) / 4.0);
+                let bracket = Bracket::open();
+                let one = point_in_loop(p, &own, band, 0, 1).ok();
+                let said = bracket.finish();
+                other |= one != Some(got);
+                apart |= said.verdicts != log.verdicts;
+                for (c, s) in rays {
+                    let count: Result<usize, seg::RayRefusal> = own
+                        .iter()
+                        .map(|s_| seg::ray_crossings(p, Vec2::new(c, s), s_, band))
+                        .sum();
+                    if count.is_ok_and(|n| (n % 2 == 1) != got) {
+                        split += 1;
+                        if shown.len() < 2 {
+                            shown.push(format!("{corners:?} at {p:?}: ray ({c}, {s})"));
+                        }
+                    }
+                }
+            }
+            parted += usize::from(apart);
+            wrong += usize::from(other);
+        }
+        eprintln!(
+            "point_in_loop: answered {answered}, inside {inside}, parted {parted}, wrong {wrong}, \
+             rays that disagree {split}"
+        );
+        assert!(answered > 500, "{answered}");
+        assert_eq!((wrong, parted, split), (0, 0, 0), "{shown:?}");
     }
 }
