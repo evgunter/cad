@@ -375,3 +375,9 @@ Nothing dispatched.
   typed character or to a part of one, and any other blank is a rule of the
   font's and is served. What that cannot see, a blank shaped form in a
   damaged font, goes on the page. The rest of the fix pass held.
+- 2026-12-24 — **The rule for lost letters, corrected by its lane** (PR
+  10295). The shaper also joins characters by Unicode's rules, so my rule
+  served "Έ" typed as two characters as a blank. Now a blank glyph refuses
+  if the font's character map gives it to any character that ought to show.
+  Both rules ran over 434 fonts and 2,692 strings and differ on 259, all of
+  them letters typed as their parts, and right in the five looked at.
