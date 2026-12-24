@@ -143,7 +143,7 @@ did not run them.
 - `a_spiric_torus_wall_measures_as_the_body_alone`: red on a wrong centre.
 
 Green at 1e-6 (2 s) and 1e-9 (11 s, box loaded), in my own harness and not in the sweep binary. At
-1e-12 they passed my 45 s limit unfinished, so the first needs a cheaper body or a skip there. Not
+1e-12 they ran past my 45 s limit and were stopped, so the first needs a cheaper body or a skip there. Not
 linted.
 
 ## Style
