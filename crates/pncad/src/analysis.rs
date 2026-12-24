@@ -237,19 +237,20 @@ pub fn clearances_at_nominal(
     let run = editor_core::eval::evaluate_reads(
         doc,
         &assertions,
-        memo.run.as_ref(),
+        memo.run.as_ref().map(|run| run as _),
         &stop.cancel,
         &opts,
         tol,
     );
+    let refused = match &run {
+        Ok(run) => run.prior_refused(),
+        Err(run) => run.prior_refused(),
+    };
     // A run of another document is no memo for this one, finished or not.
-    if run.prior_refused().is_some() {
+    if refused.is_some() {
         memo.run = None;
     }
-    if let Some(stopped) = crate::document::Stopped::of(run.outcome()) {
-        return Err(stopped);
-    }
-    let ev = memo.run.insert(run);
+    let ev = memo.run.insert(run?);
     Ok(assertions
         .into_iter()
         .map(|assertion| {

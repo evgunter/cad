@@ -4936,6 +4936,15 @@ impl<T: Real> EdgeCurve<T> {
         }
     }
 
+    /// This edge under `description`, its carrier and interval verbatim.
+    #[must_use]
+    pub fn restated_as(&self, description: EdgeDescriptionSpec<T>) -> EdgeCurveSpec<T> {
+        EdgeCurveSpec {
+            description,
+            ..self.restated_spec()
+        }
+    }
+
     /// This edge re-homed in `surface`'s chart: an image the door
     /// derives from the carrier, carrier and interval verbatim, and the
     /// authority record as it was. A declared locus stays declared; a
@@ -4945,13 +4954,10 @@ impl<T: Real> EdgeCurve<T> {
     #[must_use]
     pub fn restated_in_chart(&self, surface: SurfaceKey) -> EdgeCurveSpec<T> {
         let chart = EdgeDescriptionSpec::chart(surface);
-        EdgeCurveSpec {
-            description: match self.authority.declared() {
-                Some(mc) => chart.declared_by(mc),
-                None => chart,
-            },
-            ..self.restated_spec()
-        }
+        self.restated_as(match self.authority.declared() {
+            Some(mc) => chart.declared_by(mc),
+            None => chart,
+        })
     }
 
     /// This edge re-stated where `rest` says it rests
@@ -4972,13 +4978,10 @@ impl<T: Real> EdgeCurve<T> {
     /// names them.
     #[must_use]
     pub fn restated_on_pair(&self, pair: crate::SurfacePair) -> EdgeCurveSpec<T> {
-        EdgeCurveSpec {
-            description: EdgeDescriptionSpec::OnPair {
-                pair,
-                declared: self.authority.declared(),
-            },
-            ..self.restated_spec()
-        }
+        self.restated_as(EdgeDescriptionSpec::OnPair {
+            pair,
+            declared: self.authority.declared(),
+        })
     }
 
     /// This edge's certified description stated back the way a
@@ -5200,7 +5203,9 @@ pub fn schedule_param<T: Real>(t0: T, t1: T, i: u32, samples: u32) -> T {
 /// interval — only the description changes — and is read at its
 /// [`EdgeCurve::mid_point`]. Anything else (a line, or no certified
 /// carrier yet) becomes the chord `p0 → p1`
-/// ([`EdgeCurveSpec::line_between`]), whose midpoint is on it.
+/// ([`EdgeCurveSpec::line_between`]), whose midpoint is on it. A row of
+/// both walls is stated over the edge's own certified interval, straight
+/// or curved ([`IntersectionDraft::shared_row`]).
 #[derive(Clone, Debug)]
 pub struct IntersectionDraft<T: Real> {
     /// The point the dihedral classifies at and the description pins.
@@ -5209,12 +5214,15 @@ pub struct IntersectionDraft<T: Real> {
     param_start: T,
     param_end: T,
     kept: bool,
+    /// The interval of the edge's certified curve, where it has one.
+    own: Option<(T, T)>,
 }
 
 impl<T: SpanLocate> IntersectionDraft<T> {
     /// Reads the edge from its certified curve, if it has one, and the
     /// points of `start(he_plus)` and `end(he_plus)`.
     pub fn of(existing: Option<&EdgeCurve<T>>, p0: Point3<T>, p1: Point3<T>) -> Self {
+        let own = existing.map(EdgeCurve::params);
         match existing.filter(|c| c.carrier().is_curved()) {
             Some(c) => {
                 let (t0, t1) = c.params();
@@ -5224,6 +5232,7 @@ impl<T: SpanLocate> IntersectionDraft<T> {
                     param_start: t0,
                     param_end: t1,
                     kept: true,
+                    own,
                 }
             }
             None => {
@@ -5234,6 +5243,7 @@ impl<T: SpanLocate> IntersectionDraft<T> {
                     param_start: chord.param_start,
                     param_end: chord.param_end,
                     kept: false,
+                    own,
                 }
             }
         }
@@ -5251,18 +5261,10 @@ impl<T: Real> IntersectionDraft<T> {
     /// description alone where the draft kept the edge's own carrier and
     /// interval, the whole chord spec where it drew one.
     pub fn into_intersection(self, pair: SurfacePair) -> DraftedIntersection<T> {
-        let witness = CurveSelector::Witness(self.witness);
-        self.into_selected(pair, witness)
-    }
-
-    /// The `Intersection` of `pair` that `selector` picks, over this
-    /// draft's carrier.
-    pub fn into_selected(
-        self,
-        pair: SurfacePair,
-        selector: CurveSelector<T>,
-    ) -> DraftedIntersection<T> {
-        let description = EdgeDescriptionSpec::Intersection { pair, selector };
+        let description = EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Witness(self.witness),
+        };
         if self.kept {
             DraftedIntersection::Kept(description)
         } else {
@@ -5283,14 +5285,16 @@ impl<T: Decide> IntersectionDraft<T> {
     /// spline or both analytic, and each image a row of its wall's chart
     /// ([`pair_rows`]): on a spline wall an iso row along a domain side of
     /// its chart, on an analytic wall any row of its chart. `None`
-    /// otherwise, and for a draft that drew a chord: no row is stated over
-    /// one.
+    /// otherwise, and for an edge with no certified curve.
     ///
-    /// Asked of the geometry alone: the images are what the walls' charts
-    /// state for this carrier, whoever built the edge. The answer is a
-    /// pick (DL5.3): the shared row's own certificate, which certifies each
-    /// wall's image over the draft's carrier and interval, checks it where
-    /// the description is written, and its refusal is that edge's finding.
+    /// Asked of the geometry alone, and never of the carrier's shape: the
+    /// images are what the walls' charts state for the edge's own certified
+    /// carrier over its own interval, whoever built the edge, so the row is
+    /// stated over those ([`DraftedIntersection::Kept`]) and not over a
+    /// chord the draft drew. The answer is a pick (DL5.3): the shared row's
+    /// own certificate, which certifies each wall's image over that carrier
+    /// and interval, checks it where the description is written, and its
+    /// refusal is that edge's finding.
     ///
     /// A spline wall's row is read on a domain side only, which a rim
     /// between two walls grafted at a shared section needs. D2's
@@ -5303,11 +5307,8 @@ impl<T: Decide> IntersectionDraft<T> {
         walls: [(SurfaceKey, &Surface<T>, crate::ChartImage<T>); 2],
         band: Band,
     ) -> Option<CurveSelector<T>> {
-        if !self.kept {
-            return None;
-        }
+        let span = self.own?;
         let [(ka, wa, ia), (kb, wb, ib)] = walls;
-        let span = (self.param_start, self.param_end);
         pair_rows([(wa, ia.pcurve()), (wb, ib.pcurve())], span, band)?;
         let row = crate::description::SharedRow::new(
             pair,

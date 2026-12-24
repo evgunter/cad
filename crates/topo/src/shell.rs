@@ -5310,13 +5310,12 @@ fn edge_box_in<T: Decide>(
     }
 }
 
-/// The `(u, v)` box of `frame` holding `cover`: its box in the frame's
-/// rows, about the frame's origin.
+/// The `(u, v)` box of `frame` holding `cover`: its range along each
+/// in-plane row, from the frame's origin.
 fn cover_box_in<T: Decide>(cover: &geom::cover::Cover<T>, frame: &InPlane<T>) -> [(T, T); 2] {
-    let (lo, hi) = cover.box_in(&geom::cover::BoxAxes::Rows([frame.u, frame.v, frame.n]));
-    let o = frame.origin - geom_core::Point3::origin();
-    let (ou, ov) = (o.dot(frame.u), o.dot(frame.v));
-    [(lo.x - ou, lo.y - ov), (hi.x - ou, hi.y - ov)]
+    let (ulo, uhi) = cover.range_along(frame.origin, frame.u);
+    let (vlo, vhi) = cover.range_along(frame.origin, frame.v);
+    [(ulo, vlo), (uhi, vhi)]
 }
 
 /// Do the two footprints overlap when both are projected into `a`'s
