@@ -15,13 +15,25 @@ Row (P1): `work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`, units 
 ## At each site
 
 1. **Say why it is as it is, first.** `git log -S` on the name, and the tracker. A stop that was made one on purpose, with a reason that still holds, stays one: write the reason beside it.
-2. **Ask the floor first.** A search that ends at both says the floor. A search with a cap and no floor gets one only where there is a width below which no answer can change what is decided: say what that is and why. Where there is none, leave it a cap, and say so.
+2. **Say the floor where it refuses.** A search that ends at both says the floor where what stands at its floor refuses whatever the rest would say, else the cap. The test is what more work could change. A search with a cap and no floor gets one only where there is a width below which no answer can change what is decided: say what that is and why. Where there is none, leave it a cap, and say so.
 3. **Two stops by type**, as unit 4 made them: the floor keeps the margin that it read; the cap holds the token (`geom_core::work`, `Allowed::fixed`, `RanOut`). No factor reaches these, so a spent cap stands as the kernel's limit and never as `Refusal::Capped`.
 4. **An answer does not change.** Whatever is answered today is answered so after your change. A refusal may change its class and its words, and only from the wrong one to the right one. **An input that builds today and refuses afterwards, or the other way round, is a stop: tell me first.** The row says that mending the clearance's bracket or the injectivity pair can move a verdict: if it does, leave it, and write on the row what moves.
 5. **Every consumer.** A new variant falls into each `Err(e) =>`, `_ =>` and `matches!` below it. Follow it to the word that a person reads, those that swallow it included. PR 10672 missed such ones four times; its review found them.
 6. A stop that hands back an *enclosure* at either end needs nothing, unless a refusal made from it later says which: then the enclosure says whether it ran out.
 
-A bound that turns out to pick a value, a route or a construction is no cap: its docs say so in the one phrase ("**Part of the construction, and no cap**"). PR 10765 is doing that for about thirty others and is in review: it touches `contact.rs`, `ssi.rs`, `ssi/`, `pcurve_cache/speed.rs`, `carrier_image.rs`, `clearance.rs` (`NEAREST_STEPS`, `COINCIDENCE_STEPS`) and `sweep/blend/build.rs`. Leave its sites to it. `pcurve_cache.rs`'s touch rounds stay out of this unit too.
+A bound that turns out to pick a value, a route or a construction is no cap: its docs say so in the one phrase ("**Part of the construction, and no cap**"), as PR 10765 (merged) did for about thirty others. `pcurve_cache.rs`'s touch rounds stay out of this unit too.
+
+## What the other two parts met (PRs 10833 and 10835, both reviewed)
+
+Read their reviews before you write: `briefs/reports/review-pr-10833.md`, `review-pr-10835.md`.
+
+- **A search made only to pick the word costs.** Part S looks for a floor below a walk that ran out, and its first form made a refusal eight times dearer, in a sort that read as it compared. If your site needs such a look, count what it reads, and time the refusal beside main.
+- **Such a look may miss a floor.** Then the cap's word means "the kernel's count ran out, and nothing showed that more would be in vain", and the public docs say that. The floor's word is the one that is proved.
+- The walk and whatever reads a piece again read it through one closure.
+- A refusal that leaves early with the first thing it met may say a cap where a later piece stands at its floor: follow who asks after you.
+- Look at every `?` between your site and the reader: a stop that leaves by it skips the ones that sum up.
+
+**Other lanes in `topo`.** PR 10675 (`loop_winding`, `chord_join`, `boolean/join.rs`) is about to merge, and PR 10817 (`spline_trim`, `clear_point`, `loop_winding`, `validate.rs`'s check 6) is in its fix pass. Leave their files to them. `gh api "repos/evgunter/cad/pulls?state=open&per_page=100"` lists the rest; some touch `spline_region.rs` and the clearance. Look at theirs before you move a type that they use, and keep the change at each site small.
 
 ## Checks
 
