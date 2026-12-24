@@ -517,6 +517,47 @@ fn reads_at<T: Decide>(of: impl Fn(f64) -> T + Copy) {
     );
 }
 
+/// **No choice reads a tie's rounding for a sign.** A flat patch, askew in
+/// space, seen from points where candidates tie by construction: over its
+/// middle, and on it at a quarter's middle. At `Sym` the algebra proves such a margin zero, and
+/// no choice of the clearance's may have read a sign there. Red where a
+/// choice asks which of two is less with no gain to clear, or a threshold is
+/// a share that halving a net meets exactly.
+#[test]
+fn no_choice_reads_a_tie_by_its_rounding() {
+    use geom_core::sym::{contradiction, revalue::record, with_session};
+    use geom_core::{Real, Sym, SymBudget};
+    type S = Sym<f64>;
+    let c = S::from_f64;
+    let at = |s: f64, t: f64, lift: f64| {
+        let (o, x) = ([0.3, -0.7, 0.2], [0.6, 0.0, 0.8]);
+        let (y, n) = ([0.0, 1.0, 0.0], [-0.8, 0.0, 0.6]);
+        let k = |k: usize| c(o[k]) + c(x[k]) * c(s) + c(y[k]) * c(t) + c(n[k]) * c(lift);
+        Point3::new(k(0), k(1), k(2))
+    };
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    with_session(budget, || {
+        let ((), decisions) = record(|| {
+            let ends = |k: usize| core::num::NonZeroUsize::new(k).unwrap();
+            let knots = || Knots::new(vec![(c(0.0), ends(3)), (c(1.0), ends(3))], 2).unwrap();
+            let net = (0..9)
+                .map(|k| (f64::from(k / 3), f64::from(k % 3)))
+                .map(|(i, j)| at(1.1 * i, 0.9 * j, 0.0))
+                .collect();
+            let patch = NurbsSurface::new(knots(), knots(), net, vec![c(1.0); 9]).unwrap();
+            for (s, t, lift) in [(1.1, 0.9, 1.3), (0.55, 0.45, 0.0)] {
+                let _ = hull_clearance(&patch, at(s, t, lift));
+            }
+        });
+        let report = contradiction::check(&decisions).unwrap();
+        assert!(report.checked > 0, "{report:?}");
+        assert!(report.contradictions.is_empty(), "{report:?}");
+    });
+}
+
 /// The nets read alike at every scalar.
 #[test]
 fn the_nets_read_alike_at_every_scalar() {
