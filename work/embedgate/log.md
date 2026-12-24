@@ -2463,3 +2463,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:43Z **PRs 10399 and 10464 hold main with 8634 locally.** 10399 is needed as before (the length was not what refused its pair). 10464 keeps one ask, each end within ε of the partner's plane; seven thin slanted walls no longer need it, and what it still buys is fewer splits and the notched plate. The gate's table waits for merge 6.
 
 2026-12-24 17:47Z **PR 10333 merged into main** (a pair is cut where the smaller cell helps both faces). The thin-fillet change builds on it.
+
+2026-12-24 17:48Z **Main at 1.37e-12:** the row that landed with PR 10466 is red there (a rest refused `RunFloor` instead of the two kinds pinned; since about PR 10569); mended in PR 10603's push, and one EMBED row holds it with a second body. PR 10475 is still needed: eight asks of a wavy loft and a block, refused on main at three ε, hold with it.
