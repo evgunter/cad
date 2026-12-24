@@ -4887,7 +4887,8 @@ fn a_tangent_tie_moves_with_its_body() {
 }
 
 /// A drum of radius `r` standing on the plane of the unit-high drum of radius
-/// `low`'s top, beside it: their two rims in `z = 1` are tangent at the angle
+/// `low`'s top, beside it where `beside`, and else over it: their two rims in
+/// `z = 1` are tangent at the angle
 /// `phi` round the lower one, whose vertex is at the angle 0, and the upper
 /// one's vertex is a quarter turn from the touch. One solid, the two rims,
 /// and a decided record of them as tier 3′ reads it.
@@ -4895,6 +4896,7 @@ fn two_rims_of_one_plane(
     low: f64,
     r: f64,
     phi: f64,
+    beside: bool,
 ) -> (Body<f64>, [crate::EdgeKey; 2], crate::census::SelfTies<f64>) {
     let drum = |r| crate::test_support_fixtures::seamless_drum::<f64>(r, 1.0, tol());
     let mut body = drum(low);
@@ -4908,7 +4910,8 @@ fn two_rims_of_one_plane(
     let turn =
         geom_core::RigidMotion::rotation_about_axis(Point3::origin(), up, quarter).expect("a turn");
     let (s, c) = phi.sin_cos();
-    let centre = geom_core::Vec3::new((low + r) * c, (low + r) * s, 1.0);
+    let off = if beside { low + r } else { low - r };
+    let centre = geom_core::Vec3::new(off * c, off * s, 1.0);
     let shift = geom_core::RigidMotion::translation(centre).expect("a shift");
     let beside = crate::transform_rigid(&drum(r), &turn)
         .and_then(|b| crate::transform_rigid(&b, &shift))
@@ -4938,7 +4941,7 @@ fn two_rims_of_one_plane(
 fn a_tangent_meeting_undecided_one_way_refuses_by_its_name() {
     // The rims' curvatures add to 2, so over an arc `h` they part by `h²`.
     let phi = (9.2 * band().zero()).sqrt();
-    let (_, _, read) = two_rims_of_one_plane(1.0, 1.0, phi);
+    let (_, _, read) = two_rims_of_one_plane(1.0, 1.0, phi, true);
     assert!(
         read.ties.meetings.is_empty()
             && matches!(
@@ -4949,23 +4952,27 @@ fn a_tangent_meeting_undecided_one_way_refuses_by_its_name() {
     );
 }
 
-/// **Two tangent rims of one plane tie, and the question refuses the valid
-/// body**, at radii 1 and 1 and at 0.3 and 3: the drums' two faces in
-/// `z = 1` touch at a point and bend apart there, and no separator the
-/// question tries parts two faces of one plane
-/// (`work/embedgate/two-faces-tangent-to-a-plane-through-their-vertex-have-no-separator.md`).
-/// Red if the tie is lost, or the body is told to cross. Retire the refusal
-/// with that row.
+/// **Two tangent rims of one plane tie, and the faces they bound are embedded
+/// where they lie beside each other and not where one lies over the other**,
+/// at radii 1 and 1, 0.3 and 3, and 1 and 0.5. The drums' two faces in
+/// `z = 1` touch at a point inside both rims. Beside each other they bend
+/// apart there, and the cylinder one rim sweeps parts them
+/// (`injective::rim_cylinder_read`), held to the meeting's two ties. Over each
+/// other the rims part as decidedly, and the faces overlap. Red if the tie is
+/// lost, or the two faces' sides of the cylinder are not asked to be opposite.
 #[test]
-fn two_tangent_rims_of_one_plane_tie_and_are_refused_by_the_question() {
-    for (low, r) in [(1.0, 1.0), (0.3, 3.0), (3.0, 0.3)] {
-        let (body, _, read) = two_rims_of_one_plane(low, r, 2.0);
-        assert!(
-            read.unread.is_empty() && read.sides.is_empty(),
-            "{low}, {r}: {read:?}"
-        );
+fn two_tangent_rims_of_one_plane_tie_and_part_the_faces_beside_each_other() {
+    for (low, r, beside) in [
+        (1.0, 1.0, true),
+        (0.3, 3.0, true),
+        (3.0, 0.3, true),
+        (1.0, 0.5, false),
+        (0.5, 1.0, false),
+    ] {
+        let (body, _, read) = two_rims_of_one_plane(low, r, 2.0, beside);
         let (_, ties) = the_tangency(&read);
-        let kappa = 1.0 / low + 1.0 / r;
+        let of_r = if beside { 1.0 / r } else { -1.0 / r };
+        let kappa = (1.0 / low + of_r).abs();
         for tie in ties {
             let parting = tie.parting().norm();
             assert!(
@@ -4973,15 +4980,16 @@ fn two_tangent_rims_of_one_plane_tie_and_are_refused_by_the_question() {
                 "{low}, {r}: bending apart: {tie:?}"
             );
         }
+        if beside {
+            assert!(
+                read.unread.is_empty() && read.sides.is_empty(),
+                "{low}, {r}: {read:?}"
+            );
+        }
         let got = verdict_tied(&body, read.ties);
-        assert!(
-            matches!(
-                got,
-                Embedding::Refused(crate::clearance::EngineRefusal::Uncertified {
-                    arm: crate::clearance::CertificateArm::Departure,
-                    ..
-                })
-            ),
+        assert_eq!(
+            matches!(got, Embedding::Embedded),
+            beside,
             "{low}, {r}: {got:?}"
         );
     }
