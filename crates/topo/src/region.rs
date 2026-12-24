@@ -1835,7 +1835,8 @@ impl<T: Decide> Course<T> for Round<T> {
         else {
             unreachable!("both are circles")
         };
-        decided_apart(circles_apart(&leg, &edge), row, band)
+        let off = <T::Value as geom_core::Real>::from_f64(band.escalate());
+        decided_apart(circles_apart(&leg, &edge) - off, row, band)
     }
 }
 
@@ -1859,7 +1860,7 @@ fn circles_apart<V: Decide>(a: &geom::Circle<V>, b: &geom::Circle<V>) -> V {
     let aside = (between - axis * height).norm();
     let tilt = axis.cross(b.axis()).norm();
     let wider = b.radius() - a.radius();
-    (wider.powi(2) + height.powi(2)).sqrt() - aside - V::lit(geom_core::lit!(2.0)) * b.radius() * tilt
+    (wider.powi(2) + height.powi(2)).sqrt() - aside - V::lit(geom_core::lit!(1.5)) * b.radius() * tilt
 }
 
 /// **Whether a distance read from below is decided past the band.** What is
