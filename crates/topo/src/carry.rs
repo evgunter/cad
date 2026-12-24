@@ -770,7 +770,7 @@ mod tests {
 
     /// Asserts that the leaf door's refusal of `body`, which crosses
     /// itself, logs the gate's one logged reading of the crossing
-    /// ([`crate::clearance::SELF_INTERSECTION_GAP`]) as a check: the log a
+    /// ([`crate::clearance::ClearanceRead::SelfGap`]) as a check: the log a
     /// refused node keeps, which a verdict diff walks. Red where the
     /// question runs outside `scope::checking`, whose log would name a
     /// turn that built something.
@@ -781,7 +781,7 @@ mod tests {
         assert!(leaf.is_err(), "a body that crosses itself is no leaf");
         let log = bracket.finish();
         let roles: Vec<_> = (log.verdicts.iter())
-            .filter(|v| v.predicate == crate::clearance::SELF_INTERSECTION_GAP)
+            .filter(|v| v.predicate == crate::clearance::ClearanceRead::SelfGap.key())
             .map(|v| v.role)
             .collect();
         assert!(!roles.is_empty(), "the crossing is read again, logged");

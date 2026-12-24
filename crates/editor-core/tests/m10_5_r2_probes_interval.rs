@@ -47,8 +47,7 @@ use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::clearance::{
     Budgets, CellReceipt, ClearanceBound, ClearanceConfig, ClearanceQuery, ClearanceRefusal,
     ClearanceReport, ClearanceVerdict, EngineRefusal, FaceScope, MonotoneOracle, NoTangents,
-    Pruning, SELF_INTERSECTION_GAP, Selection, Which, clearance_at_dials, clearance_over_at_dials,
-    self_intersection,
+    Pruning, Selection, Which, clearance_at_dials, clearance_over_at_dials, self_intersection,
 };
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
@@ -504,7 +503,7 @@ fn the_combs_violation_witness_re_verifies_from_its_own_points() {
 /// its pin.**
 ///
 /// The engine used to have two thresholds for "strictly positive", not
-/// one. The funnel's is the band: `SELF_INTERSECTION_GAP` classifies a
+/// one. The funnel's is the band: `ClearanceRead::SelfGap` classifies a
 /// separation `d` with `|d| ≤ ε` as `Sign::Zero`, and the site's own
 /// doc says a definite `Zero` *is the violation the check exists to
 /// find*. The BVH's was a raw `separation_lo(query) > pad` with
@@ -525,11 +524,11 @@ fn a_sub_epsilon_gap_reaches_the_funnel_that_calls_it_a_violation() {
     let band = Band::linear(Tol::witness()).expect("a linear band");
     // What the engine's OWN funnel says about a separation of ε/2 at
     // the strictly-positive site: it is a violation.
-    assert_eq!(
-        decide(SELF_INTERSECTION_GAP, Margin::of(eps / 2.0), band),
-        Ok(Sign::Zero),
+    assert!(
+        decide(topo::ClearanceRead::SelfGap, Margin::of(eps / 2.0), band)
+            .is_ok_and(|sign| sign == Sign::Zero),
         "the funnel classifies a sub-ε separation as a coincidence, and \
-         SELF_INTERSECTION_GAP reads a definite Zero as the violation"
+         ClearanceRead::SelfGap reads a definite Zero as the violation"
     );
 
     // Gap 0: the boxes touch, `separation_lo` is 0, and the pair
@@ -584,7 +583,7 @@ fn a_sub_epsilon_gap_reaches_the_funnel_that_calls_it_a_violation() {
 /// **R2's second falsification, FIXED — this row is now its pin.**
 ///
 /// The strictly-positive VIOLATION arm used to have no reachable path.
-/// The margin at `SELF_INTERSECTION_GAP` is `d − 0`, and `d` is an
+/// The margin at `ClearanceRead::SelfGap` is `d − 0`, and `d` is an
 /// interval NORM, so its enclosure is never negative: `Sign::Negative`
 /// — the arm every other bound reaches a violation through — cannot
 /// occur. The only remaining route was `Sign::Zero`, which at

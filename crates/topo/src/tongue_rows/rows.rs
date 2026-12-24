@@ -333,7 +333,7 @@ const NEEDLE_POSES: [(&str, Pose, bool); 5] = [
 /// builder builds. The body as built builds at every scalar and every ε,
 /// and the row asks that it does. A posed body whose rounded corners
 /// leave a face's Newell plane undecided at the run's band is refused by
-/// the builder at that plane (`newell_plane_residual` at `Interval`,
+/// the builder at that plane (`geom_brep::NewellRead::PlaneResidual` at `Interval`,
 /// `NotPlanar` at `f64`), and the row holds such a pose to that refusal
 /// and reads no verdict of it. Which poses build moves with ε and the
 /// scalar: at the default ε and at 1e-6 all five build at both scalars,
@@ -350,7 +350,8 @@ pub(crate) fn the_control_tongues_needle_is_refused_at_its_tip_in_each_pose_that
             built = Some(the_tongue_in(5.0 * band(), 1e-2, 0.2, 1.5, pose, mirrored));
         })) {
             assert!(
-                message.contains("newell_plane_residual") || message.contains("NotPlanar"),
+                message.contains(geom_brep::NewellRead::PlaneResidual.key())
+                    || message.contains("NotPlanar"),
                 "the tongue {name} at {SCALAR} builds or fails at the Newell plane: {message}"
             );
             unbuilt.push(name);
@@ -519,14 +520,14 @@ fn the_dipped_tongue(t: f64, y0: f64, d: f64, g: f64, pose: Pose) -> Built {
 /// rows name. Any other failure fails the row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Unbuilt {
-    /// A wedge of the outline in the band (`dihedral_wedge`): a slope or
+    /// A wedge of the outline in the band (`geom_brep::WedgeRead::Wedge`): a slope or
     /// a dip under the band at a coarse ε.
     DihedralWedge,
     /// Tier 3 finds an edge left a scaffold: the fixture did not describe
     /// it as its faces' intersection.
     ScaffoldAtRest,
     /// A turned face's corners not decided on one plane
-    /// (`newell_plane_residual`), at `Interval` at a fine ε.
+    /// (`geom_brep::NewellRead::PlaneResidual`), at `Interval` at a fine ε.
     NewellPlaneResidual,
     /// An edge's description not certified on its surface
     /// (`DescriptionUncertified { SurfaceResidual }`), the same.
@@ -604,8 +605,11 @@ fn the_pair_read_but(
         crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| built = Some(build())))
     {
         let named = [
-            ("dihedral_wedge", Unbuilt::DihedralWedge),
-            ("newell_plane_residual", Unbuilt::NewellPlaneResidual),
+            (geom_brep::WedgeRead::Wedge.key(), Unbuilt::DihedralWedge),
+            (
+                geom_brep::NewellRead::PlaneResidual.key(),
+                Unbuilt::NewellPlaneResidual,
+            ),
             ("SurfaceResidual", Unbuilt::SurfaceResidual),
         ];
         return match named.iter().find(|(name, _)| message.contains(name)) {
@@ -976,8 +980,12 @@ fn the_hinge(phi: f64, len: f64, c: [[f64; 2]; 3]) -> Built {
 }
 
 /// Where a hinge's pose is measured not to build: at `(scalar, ε)`, each
-/// pose's name with the substring its builder's panic is named by.
-type HingeUnbuilt = (&'static str, f64, &'static [(&'static str, &'static str)]);
+/// pose's name with the substrings its builder's panic is named by one of.
+type HingeUnbuilt = (
+    &'static str,
+    f64,
+    &'static [(&'static str, &'static [&'static str])],
+);
 
 /// [`the_hinge`]'s pair `A`, `B` alone and, with `every_face`, every
 /// face, as built and with its corners mirrored across the hinge's
@@ -1004,7 +1012,7 @@ fn the_hinge_is_embedded(
     let eps = tol().eps();
     let at = |e: f64| (e / eps - 1.0).abs() < 1e-9;
     let measured = MEASURED_EPS.iter().any(|&e| at(e));
-    let pinned: &[(&str, &str)] = unbuilt
+    let pinned: &[(&str, &[&str])] = unbuilt
         .iter()
         .find(|&&(scalar, e, _)| scalar == SCALAR && at(e))
         .map_or(&[], |&(_, _, poses)| poses);
@@ -1021,12 +1029,17 @@ fn the_hinge_is_embedded(
         })) {
             assert!(
                 match pin {
-                    Some(&(_, why)) => message.contains(why),
+                    Some(&(_, why)) => why.iter().any(|why| message.contains(why)),
                     None => {
                         !measured
                             && SCALAR == "Interval"
-                            && (message.contains("newell_plane_residual")
-                                || message.contains("carrier_on_surface"))
+                            && (message.contains(geom_brep::NewellRead::PlaneResidual.key())
+                                || [
+                                    geom_brep::CertifyRead::OnSurface1,
+                                    geom_brep::CertifyRead::OnSurface2,
+                                ]
+                                .iter()
+                                .any(|read| message.contains(read.key())))
                     }
                 },
                 "{what}, {name} at {SCALAR}, ε {eps:e}: builds, or fails as pinned \

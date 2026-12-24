@@ -167,7 +167,7 @@ use core::cell::{Cell, RefCell};
 use core::marker::PhantomData;
 use core::mem::ManuallyDrop;
 
-use crate::decision::Names;
+use crate::decision::{Names, Predicate};
 #[cfg(feature = "test-support")]
 use crate::k_stats::Watches;
 #[cfg(feature = "probe")]
@@ -227,7 +227,7 @@ enum Keep {
 /// The role is the caller's use of the outcome, not the predicate's:
 /// one predicate is a choice where a reader builds from its sign and a
 /// check where a validator reads it off a body already built
-/// (`geom_brep::DIHEDRAL_SIGN` is both).
+/// (`geom_brep::WedgeRead::Sign` is both).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Role {
     /// Another sign can change what the node builds or names. The
@@ -371,7 +371,7 @@ where
 /// decided sign would read as two choices.
 pub fn answered(name: impl Names, sign: Sign) {
     record_verdict(Verdict {
-        predicate: name.predicate().name(),
+        predicate: name.predicate(),
         sign,
         role: current_role(),
     });
@@ -659,7 +659,7 @@ pub fn unlogged_but_escalations<R>(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Verdict {
     /// The predicate that decided (the funnel's static name).
-    pub predicate: &'static str,
+    pub predicate: Predicate,
     /// The definite sign it returned.
     pub sign: Sign,
     /// Whether its sign could change what the node builds or only
@@ -691,7 +691,7 @@ impl Escalation {
     /// before recording, so the fallback is unreachable through the
     /// funnel and exists only because the field is an `Option`.
     #[must_use]
-    pub fn predicate(&self) -> &'static str {
+    pub fn predicate(&self) -> Predicate {
         self.source.predicate.unwrap_or(crate::UNNAMED_PREDICATE)
     }
 }
@@ -1318,7 +1318,7 @@ mod tests {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    fn names(r: &Recorded) -> Vec<&'static str> {
+    fn names(r: &Recorded) -> Vec<Predicate> {
         r.verdicts.iter().map(|v| v.predicate).collect()
     }
 

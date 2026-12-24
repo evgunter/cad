@@ -81,6 +81,37 @@ use crate::rest_facts::{Coincidences, EdgeAlongFace, EdgeOnFace, Tier3Facts};
 use crate::tied_vertex::{Leaving, leaving};
 use crate::validate::{InCorner, TieReads};
 
+geom_core::decisions! {
+    /// Whether an edge leaves a vertex along a face inside the face's
+    /// corner there, and which way it bends off the face.
+    pub enum EdgeAlongFaceRead {
+        /// The edge leaves along the face.
+        Ray,
+        /// Which way it bends off the face.
+        Bend,
+        /// That bend read at its reach's two bounds disagrees.
+        BendStraddle,
+        /// A point of the edge is no farther from the vertex than the arm.
+        OnArm,
+        /// Which side of the face that point is on.
+        Clear,
+        /// The edge leaves the corner's first side inward.
+        InCornerAfterLeaving,
+        /// The edge is short of the corner's second side.
+        InCornerBeforeArriving,
+        /// The corner turns under or over a half turn.
+        InCornerTurn,
+        /// A corner of no turn is straight, or a cusp.
+        InCornerStraight,
+        /// A side read at its arm's two bounds disagrees.
+        InCornerStraddle,
+        /// An edge along a side of the corner leaves it to one side.
+        InCornerBend,
+        /// That side read at its arm's two bounds disagrees.
+        InCornerBendStraddle,
+    }
+}
+
 /// Why the side an edge along a face goes to was not decided, and why
 /// tier 3 refused it ([`crate::ValidationError::EdgeAlongFaceUnread`]).
 ///
@@ -254,7 +285,7 @@ fn at_vertex<T: geom_brep::ScalarLanes>(
     }
     let normal = crate::validate::corner_normal(body, face, vertex, band).ok()??;
     let off = crate::validate::decide(
-        "edge_along_face_ray",
+        EdgeAlongFaceRead::Ray,
         Margin::levered(side.dir.dot(normal), side.extent),
         band,
     );
@@ -331,7 +362,7 @@ fn bends<T: Decide>(
         return Err(AlongRefused::Unread);
     }
     let decided = geom_brep::decide_at_lever(
-        ("edge_along_face_bend", "edge_along_face_bend_straddle"),
+        (EdgeAlongFaceRead::Bend, EdgeAlongFaceRead::BendStraddle),
         geom_brep::LeverBounds::Between {
             below: arm,
             above: reach,
@@ -402,12 +433,12 @@ fn clears<T: geom_brep::ScalarLanes>(
     points.into_iter().any(|(k, n)| {
         let p = curve.carrier().eval(T::station(vertex, end, k, n));
         let past = crate::validate::decide(
-            "edge_along_face_on_arm",
+            EdgeAlongFaceRead::OnArm,
             Margin::of(arm.length() - (p - at).norm()),
             band,
         );
         let height = crate::validate::decide(
-            "edge_along_face_clear",
+            EdgeAlongFaceRead::Clear,
             Margin::of(sense.signed(geom_brep::implicit_residual(surface, p))),
             band,
         );

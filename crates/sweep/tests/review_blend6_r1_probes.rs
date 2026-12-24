@@ -93,7 +93,7 @@ fn seeds() -> Vec<BlendError> {
         },
         BlendError::ConvexitySignFlip {
             edge: EdgeKey::default(),
-            margin: decided("dihedral_sign", -1e-3, Sign::Negative),
+            margin: decided(geom_brep::WedgeRead::Sign.key(), -1e-3, Sign::Negative),
             chain: Convexity::Convex,
         },
         BlendError::UnbuiltEnd(UnbuiltEnd::Valence {

@@ -50,6 +50,18 @@ use crate::census::point::{Outside, Surface, Toward, plane_foot};
 use crate::entity::{FaceKey, VertexKey};
 use crate::validate::{decide, decide_reported};
 
+geom_core::decisions! {
+    /// Whether two carriers touch at one point.
+    pub enum PairTouchRead {
+        /// The two carriers meet where they come nearest.
+        Gap,
+        /// The two part at second order.
+        Kappa,
+        /// Which side of the plane the sphere's centre is on.
+        Side,
+    }
+}
+
 /// A point touch the door decided: its faces, the margin that decided
 /// the gap `Zero`, and where the point lies.
 #[derive(Clone, Copy, Debug)]
@@ -69,14 +81,6 @@ pub(in crate::boolean) enum Where {
     /// the other face, a plane's: the vertex's own record.
     AtVertex(Operand, VertexKey),
 }
-
-/// The gap between the two carriers where they come nearest.
-const GAP: &str = "bool_point_touch_gap";
-/// The relative curvature across the touch, levered by the curved
-/// carrier's radius.
-const KAPPA: &str = "bool_point_touch_kappa";
-/// The sphere's centre over the plane's outward side.
-const SIDE: &str = "bool_point_touch_side";
 
 pub(super) const PAIRS: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "bool_point_touch_pairs",
@@ -289,18 +293,25 @@ pub(super) fn touch_of<T: geom_brep::ScalarLanes>(
     // that meets it, so what it asked is not the outcome's.
     let (margin, asked) = geom_core::scope::detached(|| {
         if let Form::OnPlane { height, .. } = &read.form
-            && !matches!(decide(SIDE, Margin::of(*height), band), Ok(Sign::Positive))
+            && !matches!(
+                decide(PairTouchRead::Side, Margin::of(*height), band),
+                Ok(Sign::Positive)
+            )
         {
             return None;
         }
-        let Ok(gap) = decide_reported(GAP, Margin::of(read.form.gap()), band) else {
+        let Ok(gap) = decide_reported(PairTouchRead::Gap, Margin::of(read.form.gap()), band) else {
             return None;
         };
         if gap.sign != Sign::Zero {
             return None;
         }
         matches!(
-            decide(KAPPA, Margin::sagitta(read.form.kappa(), read.arm), band),
+            decide(
+                PairTouchRead::Kappa,
+                Margin::sagitta(read.form.kappa(), read.arm),
+                band
+            ),
             Ok(Sign::Positive)
         )
         .then_some(gap.margin)

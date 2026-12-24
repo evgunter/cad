@@ -674,7 +674,7 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 /// face from a station on the inner equator: its leg's frame
 /// (`on_surface_circle_frame`), its reach past a profile meridian's plane
 /// (`curve_face_pose_belly_graze`), its nearer extreme's distance from an
-/// edge's plane (`on_surface_leg_clear_of_plane`) and its swing across the
+/// edge's plane (`OnSurfaceRead::LegClear`) and its swing across the
 /// brick side's oval plane (`curve_face_pose_plane_parallel`). Each count is
 /// pinned exactly ([`READINGS`]), so a new reading of the value, or one
 /// moved to another row, is red. The station itself is off the axis by
@@ -687,10 +687,10 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 /// (`injective`, `slit`, `reduce`, `row_contact`, `chart_region`). The tube
 /// `r` is not watched: it is the radius of the torus's own meridian
 /// circles, which every reading of those circles' geometry classifies
-/// (`pcurve_torus_chart_axial`). A decision of
+/// (`geom_brep::ChartClass::TorusAxial`). A decision of
 /// the tube alone is caught only where it keeps the tube's row
 /// (`geom::RadiusMint::TorusTube`, the name check); under any other name it
-/// escapes this row, a gap no row here closes. `dihedral_arm` reads the
+/// escapes this row, a gap no row here closes. `geom_brep::WedgeRead::Arm` reads the
 /// tube's value as the lever arm it is handed (a torus face's reach
 /// `min(r, R − r)`), kind-blind, and is named in
 /// `work/germ/torus-arms-a-held-ring-leaves-unreached.md`.
@@ -782,7 +782,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         );
         // The readings that classify the ring half's value as a parallel's,
         // not the ring's. Any other is a reader of the ring, the region's
-        // axis guard (`bool_torus_frame_radius`) and its chart's read-back
+        // axis guard (`topo::TorusRegionRead::FrameRadius`) and its chart's read-back
         // (`geom::ChartPointRead::OnAxis`) among them: a station of the torus's own
         // chart is off its axis by the ring's decision and read at its own
         // coordinates (`TorusFaceRegion::contains_at_chart`).
@@ -790,13 +790,13 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // Tier 3 reads one, where the brick cuts the tube: the inner
         // equator's belly past a section plane through its centre, which is
         // its radius, read as the circle's own
-        // (`curve_face_pose_belly_graze`, a plane–circle pose).
+        // (`geom_brep::EdgeFacePose::BellyGraze`, a plane–circle pose).
         let count = |hits: &[margin_watch::Hit], predicate: &str| {
             hits.iter().filter(|h| h.predicate == predicate).count()
         };
         let tier3_others: Vec<_> = tier3_values
             .iter()
-            .filter(|h| !(crossing && h.predicate == "curve_face_pose_belly_graze"))
+            .filter(|h| !(crossing && h.predicate == geom_brep::EdgeFacePose::BellyGraze.key()))
             .collect();
         assert!(
             tier3_others.is_empty(),
@@ -808,15 +808,15 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // Its legs from there run round the inner equator's parallel, and
         // three readings of that leg against an edge's plane are its radius
         // `R − r` exactly:
-        // - `curve_face_pose_belly_graze`: the leg's reach past the plane
+        // - `geom_brep::EdgeFacePose::BellyGraze`: the leg's reach past the plane
         //   of a profile meridian (`R − r − |d₀|`, the plane holding the
         //   axis, so `d₀` rounds away next to the radius);
-        // - `curve_face_pose_plane_parallel`: the leg's swing across the
+        // - `geom_brep::EdgeFacePose::PlaneParallel`: the leg's swing across the
         //   brick side's spiric's plane (`(R − r)·|sin θ|`, the plane
         //   parallel to the axis, so the sine is one);
-        // - `on_surface_leg_clear_of_plane`: how far the leg's nearer
+        // - `geom_brep::OnSurfaceRead::LegClear`: how far the leg's nearer
         //   extreme stands from the plane of an edge that holds the axis;
-        // and a fourth is its frame's (`on_surface_circle_frame`): the seam
+        // and a fourth is its frame's (`geom_brep::OnSurfaceRead::CircleFrame`): the seam
         // length of the parallel, a circle of radius `R − r`, minted where
         // its point door walks (`root_held`). Each of the three
         // reads the leg against an edge's plane: in band it sets that path
@@ -825,10 +825,10 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // so a new reading, or a reading moved to another row or another
         // station, is red.
         let walked = [
-            "on_surface_circle_frame",
-            "curve_face_pose_belly_graze",
-            "curve_face_pose_plane_parallel",
-            "on_surface_leg_clear_of_plane",
+            geom_brep::OnSurfaceRead::CircleFrame.key(),
+            geom_brep::EdgeFacePose::BellyGraze.key(),
+            geom_brep::EdgeFacePose::PlaneParallel.key(),
+            geom_brep::OnSurfaceRead::LegClear.key(),
         ];
         let others: Vec<_> = during_values
             .iter()
@@ -858,10 +858,10 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// The readings of the inner equator's parallel in
 /// [`a_boolean_on_a_torus_decides_no_ring`], (the boolean, tier 3), per
 /// brick (clear of the donut, then through its tube), in the order
-/// `on_surface_circle_frame`, `curve_face_pose_belly_graze`,
-/// `curve_face_pose_plane_parallel`, `on_surface_leg_clear_of_plane`: what
-/// the boolean reads beyond tier 3 is its at-rest walk's. Re-pinned on each merge of main into the gate
-/// that moves the walk's readings: `(53, 0), (41, 1), (4, 0)` until main
+/// `OnSurfaceRead::CircleFrame`, `EdgeFacePose::BellyGraze`,
+/// `EdgeFacePose::PlaneParallel`, `OnSurfaceRead::LegClear`: what the
+/// boolean reads beyond tier 3 is its at-rest walk's. Re-pinned on each
+/// merge of main into the gate that moves the walk's readings: `(53, 0), (41, 1), (4, 0)` until main
 /// `2c4601fa37`, whose merge reads four more legs of each of the first two
 /// at every ε and leaves tier 3's alone; `(57, 0), (45, 1), (4, 0)` until
 /// main `1f6c5958fc`, whose merge (PR 9689) reads two fewer frames and ten

@@ -1986,3 +1986,26 @@ CI's slow-set job on PR 9689 at `0144d487a7` (job 156425260544) found 28 reds. P
   - `topo revolved_notch_bodies::at_interval::rows::a_proved_crossing_outranks_a_refusal_the_asks_hold`, the same as at f64.
   - `sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses`. On the merge it is refused `Uncertified { 5v1, 8v7, Vertex(10v1), Departure }` at tilts (0, 0.3). On main, local at dev, it was still running after 21 minutes, against `.config/nextest.toml`'s note of 320 s (hosted), and was stopped. So whether it passes on main is not decided here. Its time on main is main's to explain.
   - `topo clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier` (added 2026-12-21, from PR 9689's kernel job rather than the slow set; it moved into the slow set there). It passes on main, but main's finish asks no embedding question, so main's 0.02 s is the row's own pair asks alone. On the merge its fixture's finish is refused by the whole-body ask. At the default ε that is `Uncertified { 3v1, 6v1, Vertex(9v1), Departure }`: the front lateral face against the slot's end face (a needle), whose corner at the apex `sign_on` never read zero through the needle's chart and back, so the walk reached the depth floor. At 1e-12 it walked past 9,960 s. The walk's trace is in `a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it`; why the whole-body ask cannot certify the pyramid is `the-gates-whole-body-ask-cannot-certify-the-slotted-pyramid-at-the-default-eps` (P1). Now that that row's fix (PR 9747) has landed, the gate certifies the pyramid at every ε but 1e-12. That leg's row, `the-slotted-pyramid-floors-at-eps-1e-12` (P2), is fixed by `newell_plane` reading the needle's normal tight. The gate then certifies the pyramid at every ε, and the row asserts so; the entry's blocker is gone.
+
+## 2026-12-23 (from SECTARMS): walls that cross off every cap
+
+**A verb alone finishes a solid whose walls cross**: `loft_body` over two
+sections, degree 1, whose two holes change sides (square to square, and
+square to diamond), at ε 1e-6, 1e-9 and 1e-12 (main at `f173a0cc21`).
+Every ring is nested on both caps, so no check of a face can find it, and
+tier 3′ passes both, since its census reads no crossing of two spline
+walls inside one solid. `clearance::embedded` reads `Crosses` on each and
+`Embedded` on its honest twin, in 10 ms to 1 s at opt 1. The
+square-to-diamond body also comes back from a STEP file as a finished
+solid (run by hand, no row).
+
+On `embedgate/gate` at `4fc26d2e47` both refuse at the loft
+(`LoftError::SelfIntersecting`) and both twins finish. The rows
+(`crates/sweep/tests/walls_of_one_solid_that_cross.rs`,
+`the_embedding_question_names_lofted_holes_that_swap_sides`) take either
+answer, so the gate's merge leaves them green.
+
+Where the crossing reaches a planar cap along lines, circles and
+ellipses, check 9 refuses it; along a spline it still finishes, until
+`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`
+(`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).

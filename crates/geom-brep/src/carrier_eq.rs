@@ -12,11 +12,11 @@
 //!
 //! | kind | defining data | margins, each at its named lever arm |
 //! |------|---------------|--------------------------------------|
-//! | plane | origin, outward normal | `plane_eq_parallel` (·arm), `plane_eq_offset` |
-//! | sphere | centre, radius | `carrier_sphere_center`, `carrier_sphere_radius` |
-//! | cylinder | axis line, radius | `carrier_cyl_axis_parallel` (·arm), `carrier_cyl_axis_offset`, `carrier_cyl_radius` |
-//! | torus | centre, axis line, both radii | the pair's own coincidence ([`crate::tori_coincide`]): `carrier_torus_axis_parallel` (·the larger major radius), `carrier_torus_center`, `carrier_torus_major_radius`, `carrier_torus_minor_radius`, `tt_coincident` |
-//! | cone | apex, axis line, half-angle | `carrier_cone_apex`, `carrier_cone_axis_parallel` (·arm), `carrier_cone_half_angle` (·arm) |
+//! | plane | origin, outward normal | `PlaneEqRead::Parallel` (·arm), `PlaneEqRead::Offset` |
+//! | sphere | centre, radius | `CarrierEqRead::SphereCenter`, `CarrierEqRead::SphereRadius` |
+//! | cylinder | axis line, radius | `CarrierEqRead::CylAxisParallel` (·arm), `CarrierEqRead::CylAxisOffset`, `CarrierEqRead::CylRadius` |
+//! | torus | centre, axis line, both radii | the pair's own coincidence ([`crate::tori_coincide`]): `TorusDatum::AxisTilt` (·the larger major radius), `TorusDatum::Centre`, `TorusDatum::MajorRadius`, `TorusDatum::MinorRadius`, `TorusCoincidenceRead::Coincident` |
+//! | cone | apex, axis line, half-angle | `CarrierEqRead::ConeApex`, `CarrierEqRead::ConeAxisParallel` (·arm), `CarrierEqRead::ConeHalfAngle` (·arm) |
 //!
 //! The lever arms: an ANGULAR margin (two normalized directions
 //! crossed) is dimensionless, so it is metered at the extent over which
@@ -61,6 +61,7 @@
 //! document's coincidence door's question, never the kernel's. A datum
 //! in band is a sliver and refuses ([`CarrierEqError::Undecided`]).
 
+use geom_core::decision::Escalation;
 use geom_core::ladder::{IdentityLadder, Kept};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Sign, UnitVec3, Vec3,
@@ -70,6 +71,47 @@ use geom_core::k_stats::decide_reported;
 
 use crate::plane_eq::{PlaneDesc, PlaneRung, plane_ladder};
 use crate::plane_gap::{FacesReach, PlaneGap};
+
+geom_core::decisions! {
+    /// Whether two surfaces share one carrier, datum by datum, and how
+    /// far apart two that do not are.
+    pub enum CarrierEqRead {
+        /// Two spheres share a centre.
+        SphereCenter,
+        /// Two spheres share a radius.
+        SphereRadius,
+        /// Two cylinders' axes are parallel.
+        CylAxisParallel,
+        /// Two cylinders' axes are one line.
+        CylAxisOffset,
+        /// Two cylinders share a radius.
+        CylRadius,
+        /// Two cones share an apex.
+        ConeApex,
+        /// Two cones' axes are parallel.
+        ConeAxisParallel,
+        /// Two cones share a half-angle.
+        ConeHalfAngle,
+        /// Two cones' axes make an acute angle.
+        ConeAxesAcute,
+        /// Two planes stand apart over their reach.
+        PlaneReach,
+        /// Two planes' reach decides both ways.
+        PlaneReachStraddle,
+        /// Two spheres stand apart over their reach.
+        SphereReach,
+        /// Two spheres' reach decides both ways.
+        SphereReachStraddle,
+        /// Two cylinders stand apart over their reach.
+        CylReach,
+        /// Two cylinders' reach decides both ways.
+        CylReachStraddle,
+        /// Two cones stand apart over their reach.
+        ConeReach,
+        /// Two cones' reach decides both ways.
+        ConeReachStraddle,
+    }
+}
 
 /// The relation between two oriented carriers: the three outcomes
 /// every kind's ladder produces.
@@ -212,8 +254,8 @@ impl CoincidenceMeasure {
     /// locus than a NaN one.
     ///
     /// [`ladder::decided`]: geom_core::ladder::decided
-    pub fn decide<T: Decide>(
-        name: &'static str,
+    pub fn decide<N: geom_core::decision::Names, T: Decide>(
+        name: N,
         margin: Margin<T>,
         band: Band,
     ) -> Result<Decided, Self> {
@@ -649,25 +691,11 @@ pub fn pair_door_reading_over<T: Decide>(
 /// A margin the ladder reads, by its predicate's name.
 type Datum<T> = (&'static str, Margin<T>);
 
-/// The names the sphere's, cylinder's and cone's data are decided under.
-const CARRIER_SPHERE_CENTER: &str = "carrier_sphere_center";
-const CARRIER_SPHERE_RADIUS: &str = "carrier_sphere_radius";
-/// The cylinder axes' parallelism, the name a caller routes its
-/// escalation by.
-pub const CARRIER_CYL_AXIS_PARALLEL: &str = "carrier_cyl_axis_parallel";
-/// The second cylinder axis's offset from the first, the name a caller
-/// reads the ladder's escalation by.
-pub const CARRIER_CYL_AXIS_OFFSET: &str = "carrier_cyl_axis_offset";
-const CARRIER_CYL_RADIUS: &str = "carrier_cyl_radius";
-const CARRIER_CONE_APEX: &str = "carrier_cone_apex";
-const CARRIER_CONE_AXIS_PARALLEL: &str = "carrier_cone_axis_parallel";
-const CARRIER_CONE_HALF_ANGLE: &str = "carrier_cone_half_angle";
-
 /// The sphere's data: centre separation, radius difference.
 fn sphere_data<T: Decide>(p1: Point3<T>, r1: T, p2: Point3<T>, r2: T) -> Vec<Datum<T>> {
     vec![
-        (CARRIER_SPHERE_CENTER, Margin::norm3(p1 - p2)),
-        (CARRIER_SPHERE_RADIUS, Margin::of(r1 - r2)),
+        (CarrierEqRead::SphereCenter.key(), Margin::norm3(p1 - p2)),
+        (CarrierEqRead::SphereRadius.key(), Margin::of(r1 - r2)),
     ]
 }
 
@@ -687,9 +715,9 @@ fn cylinder_data<T: Decide>(
         radius,
     } = cylinder_datum((p1, a1, r1), (p2, a2, r2), arm);
     vec![
-        (CARRIER_CYL_AXIS_PARALLEL, tilt),
-        (CARRIER_CYL_AXIS_OFFSET, offset),
-        (CARRIER_CYL_RADIUS, radius),
+        (CarrierEqRead::CylAxisParallel.key(), tilt),
+        (CarrierEqRead::CylAxisOffset.key(), offset),
+        (CarrierEqRead::CylRadius.key(), radius),
     ]
 }
 
@@ -771,12 +799,15 @@ fn cone_data<T: Decide>(
     arm: geom_core::Lever<T>,
 ) -> Vec<Datum<T>> {
     vec![
-        (CARRIER_CONE_APEX, Margin::norm3(p1 - p2)),
+        (CarrierEqRead::ConeApex.key(), Margin::norm3(p1 - p2)),
         (
-            CARRIER_CONE_AXIS_PARALLEL,
+            CarrierEqRead::ConeAxisParallel.key(),
             Margin::levered(a1.cross(a2).norm(), arm),
         ),
-        (CARRIER_CONE_HALF_ANGLE, Margin::levered(t1 - t2, arm)),
+        (
+            CarrierEqRead::ConeHalfAngle.key(),
+            Margin::levered(t1 - t2, arm),
+        ),
     ]
 }
 
@@ -915,16 +946,25 @@ fn coincident_over_extent<T: Decide>(
             margin,
         }) => Ok(data.jointly(margin)),
         upper => Err(geom_core::ladder::data_beneath_sum(
-            straddle, data, upper, band,
+            straddle,
+            data,
+            upper.map_err(Escalation::erased),
+            band,
         )),
     }
 }
 
 /// [`reading`]'s rows: each kind's predicate and its straddle row.
-const PLANE_REACH: (&str, &str) = ("carrier_plane_reach", "carrier_plane_reach_straddle");
-const SPHERE_REACH: (&str, &str) = ("carrier_sphere_reach", "carrier_sphere_reach_straddle");
-const CYL_REACH: (&str, &str) = ("carrier_cyl_reach", "carrier_cyl_reach_straddle");
-const CONE_REACH: (&str, &str) = ("carrier_cone_reach", "carrier_cone_reach_straddle");
+const PLANE_REACH: (CarrierEqRead, CarrierEqRead) =
+    (CarrierEqRead::PlaneReach, CarrierEqRead::PlaneReachStraddle);
+const SPHERE_REACH: (CarrierEqRead, CarrierEqRead) = (
+    CarrierEqRead::SphereReach,
+    CarrierEqRead::SphereReachStraddle,
+);
+const CYL_REACH: (CarrierEqRead, CarrierEqRead) =
+    (CarrierEqRead::CylReach, CarrierEqRead::CylReachStraddle);
+const CONE_REACH: (CarrierEqRead, CarrierEqRead) =
+    (CarrierEqRead::ConeReach, CarrierEqRead::ConeReachStraddle);
 
 /// The displacement's upper bound between a same-kind, non-torus pair
 /// over `reach`, with its predicate's name and its straddle row's
@@ -951,7 +991,7 @@ fn reading<T: Decide>(
     c1: &CarrierDesc<T>,
     c2: &CarrierDesc<T>,
     reach: crate::ExtentBall<T>,
-) -> Option<((&'static str, &'static str), T)> {
+) -> Option<((CarrierEqRead, CarrierEqRead), T)> {
     Some(match (*c1, *c2) {
         (
             CarrierDesc::Plane(PlaneDesc {
@@ -1051,7 +1091,7 @@ fn reading<T: Decide>(
 /// their axes tilted or not. `None` for two kinds.
 ///
 /// **Two cones are bounded only where their axes stand within a right
-/// angle** (`class_cone_axes_acute`, decided at the rounding band on the
+/// angle** (`CarrierEqRead::ConeAxesAcute`, decided at the rounding band on the
 /// axes' cosine). [`reading`]'s cone arm turns the axes by their LINE
 /// tilt, the nearer of `|a₁ − a₂|` and `|a₁ + a₂|`, which bounds the
 /// move of a double cone; a face lies on one nappe, and the nappe its
@@ -1088,7 +1128,7 @@ pub fn displacement_over<T: Decide>(
         ) => Some(crate::TorusDisplacement::of(torus((p1, a1, r1)), torus((p2, a2, r2))).upper),
         (CarrierDesc::Cone { axis: a1, .. }, CarrierDesc::Cone { axis: a2, .. }) => {
             let acute = decide_reported(
-                "class_cone_axes_acute",
+                CarrierEqRead::ConeAxesAcute,
                 Margin::of(a1.get().dot(a2.get())),
                 Band::rounding(),
             );
@@ -1415,7 +1455,7 @@ mod tests {
                 ..
             }) => {
                 assert!(
-                    !diag.margin.is_invalid() && diag.predicate == Some(SPHERE_REACH.0),
+                    !diag.margin.is_invalid() && diag.predicate == Some(SPHERE_REACH.0.key()),
                     "the sum in band: {diag:?}"
                 );
             }
@@ -1466,7 +1506,7 @@ mod tests {
             Err(CarrierEqError::Undecided {
                 coincidence: CoincidenceMeasure::Undecided(diag),
                 ..
-            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0), "{diag:?}"),
+            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0.key()), "{diag:?}"),
             other => panic!("read over the ball: {other:?}"),
         }
         let s1 = sphere([0.0, 0.0, 0.0], 2.0, true);
@@ -1533,7 +1573,11 @@ mod tests {
                     ..
                 }) => {
                     assert!(diag.margin.is_invalid(), "{radius}: {diag:?}");
-                    assert_eq!(diag.predicate, Some(CARRIER_SPHERE_RADIUS), "{radius}");
+                    assert_eq!(
+                        diag.predicate,
+                        Some(CarrierEqRead::SphereRadius.key()),
+                        "{radius}"
+                    );
                 }
                 other => panic!("a radius of {radius} is unreadable: {other:?}"),
             }

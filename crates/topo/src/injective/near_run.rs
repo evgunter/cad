@@ -6,8 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom::Curve3;
-use geom_brep::RunPart;
+use geom_brep::{RunEdge, RunPart};
 use geom_core::spline::SpanLocate;
 use geom_core::{Interval, Point3};
 
@@ -52,7 +51,7 @@ pub(crate) const RUN_CUTS: u32 = 4096;
 #[derive(Clone, Debug)]
 pub(crate) struct Part<T: geom_core::Real> {
     pub(crate) ends: [VertexKey; 2],
-    pub(crate) arc: Option<(Curve3<T>, (T, T))>,
+    pub(crate) arc: Option<RunEdge<T>>,
     /// A seam of the face (the face holds it twice, once each side): it
     /// bounds nothing on the surface, so it is no part of the trim.
     pub(crate) seam: bool,
@@ -66,6 +65,13 @@ pub(crate) struct Part<T: geom_core::Real> {
 pub(crate) struct Keyed<T: geom_core::Real> {
     pub(crate) edges: BTreeMap<EdgeKey, Part<T>>,
     pub(crate) vertices: BTreeMap<VertexKey, Point3<T>>,
+}
+
+impl<T: geom_core::Real> Part<T> {
+    /// The edge's carrier and its span ([`Self::arc`]).
+    pub(crate) fn over(&self) -> Option<(&geom::Curve3<T>, &(T, T))> {
+        self.arc.as_ref().map(RunEdge::parts)
+    }
 }
 
 impl Keyed<Interval> {
@@ -94,12 +100,12 @@ impl Keyed<Interval> {
 /// its vertex).
 #[derive(Clone, Debug)]
 pub(crate) enum PartAt<'k, T: geom_core::Real> {
-    Edge(&'k Curve3<T>, (T, T)),
+    Edge(&'k RunEdge<T>),
     Point(Point3<T>),
 }
 
 /// **An unshared edge that meets what two faces share**
-/// ([`Keyed::rests_beside`]): its key, its curve over its span, and
+/// ([`Keyed::rests_beside`]): its key, the edge over its span, and
 /// whether its start and its end lie on what they share.
 #[cfg_attr(
     not(test),
@@ -111,8 +117,7 @@ pub(crate) enum PartAt<'k, T: geom_core::Real> {
 #[derive(Clone, Debug)]
 pub(crate) struct Rest<'k, T: geom_core::Real> {
     pub(crate) key: EdgeKey,
-    pub(crate) carrier: &'k Curve3<T>,
-    pub(crate) span: (T, T),
+    pub(crate) edge: &'k RunEdge<T>,
     pub(crate) on: [bool; 2],
 }
 
@@ -135,7 +140,7 @@ impl<T: SpanLocate> Keyed<T> {
                 continue;
             }
             let at = match &part.arc {
-                Some((carrier, span)) => PartAt::Edge(carrier, *span),
+                Some(edge) => PartAt::Edge(edge),
                 None => match self.vertices.get(&part.ends[0]) {
                     Some(&p) => PartAt::Point(p),
                     None => return Err(key),
@@ -179,13 +184,8 @@ impl<T: SpanLocate> Keyed<T> {
             .filter(|(key, _)| !other.edges.contains_key(key))
             .filter_map(|(&key, part)| {
                 let on = part.ends.map(|v| met.contains(&v));
-                let (carrier, span) = part.arc.as_ref()?;
-                (on[0] || on[1]).then_some(Rest {
-                    key,
-                    carrier,
-                    span: *span,
-                    on,
-                })
+                let edge = part.arc.as_ref()?;
+                (on[0] || on[1]).then_some(Rest { key, edge, on })
             })
             .collect()
     }
@@ -229,17 +229,14 @@ impl<T: SpanLocate> Keyed<T> {
 
     /// An edge as a target ([`Self::all_parts`]).
     fn run_part(part: &Part<T>) -> RunPart<'_, T> {
-        part.arc
-            .as_ref()
-            .map_or(RunPart::Unread, |(carrier, span)| {
-                RunPart::Edge(carrier, *span)
-            })
+        part.arc.as_ref().map_or(RunPart::Unread, RunPart::Edge)
     }
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
+    use geom::Curve3;
     use geom_core::Vec3;
 
     use super::*;
@@ -271,7 +268,7 @@ mod rows {
         let span = (h * k as f64, h * (k + 1) as f64);
         let part = Part {
             ends: [vertex(k + 1), vertex((k + 1) % 4 + 1)],
-            arc: Some((circle, span)),
+            arc: Some(RunEdge::new(circle, span)),
             seam: false,
         };
         (edge(k + 1), part)
@@ -423,13 +420,13 @@ mod rows {
             "a second edge between the shared arc's ends"
         );
         // A closed edge through a shared vertex: both its ends there.
-        let circle = quarter(0).1.arc.map(|(c, _)| c).unwrap();
+        let circle = quarter(0).1.arc.unwrap().carrier().clone();
         let ring = Keyed {
             edges: BTreeMap::from([(
                 edge(7),
                 Part {
                     ends: [vertex(1), vertex(1)],
-                    arc: Some((circle.clone(), (0.0, core::f64::consts::TAU))),
+                    arc: Some(RunEdge::new(circle.clone(), (0.0, core::f64::consts::TAU))),
                     seam: false,
                 },
             )]),
@@ -447,7 +444,7 @@ mod rows {
             edge(8),
             Part {
                 ends: [vertex(1), vertex(9)],
-                arc: Some((circle, (0.0, 0.1))),
+                arc: Some(RunEdge::new(circle, (0.0, 0.1))),
                 seam: true,
             },
         );

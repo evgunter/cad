@@ -201,9 +201,9 @@ fn flush_declared_reflex_unions_never_ship_the_overlap_twice() {
 /// 3′.** Turned 0.003°, sqQ1's and dRight's corner edges run 5.2e-5 off
 /// `a`'s, so `b`'s side faces sit 5.2e-5 off a schedule axis. The
 /// census's in-plane walks on them read a far vertex's side
-/// (`point_in_loop_side`, the sx = 0 rows) or, on the 1e-4 face where
+/// (`topo::LoopRead::PolygonSide`, the sx = 0 rows) or, on the 1e-4 face where
 /// the first row's `b` corner pokes 2.6e-5 through `a`'s floor, the
-/// first member's arm (`point_in_loop_arm`), in band. Each is a reading
+/// first member's arm (`topo::LoopRead::PolygonArm`), in band. Each is a reading
 /// about one ray, and the walk takes the next.
 ///
 /// At a coarse ε (1e-6) the hair itself is within ten bands, and the

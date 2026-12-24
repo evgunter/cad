@@ -151,7 +151,8 @@ the ties between them ([topology.tiers]). *Not yet*: the gate asks it of
 each solid alone (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 Between two solids, the census asks of each pair of faces in reach:
 
-- whether a direction or a depth separates them (`separating.rs`,
+- unless a touch it found already says that they meet, whether a
+  direction or a depth separates them (`separating.rs`,
   `census::depth_gap`), or, for two planar faces, a reading in the plane
   of one of them (`census::in_plane`);
 - and where they do meet, which side of the meeting each solid is on.
@@ -436,8 +437,9 @@ what they rest on and how they are met today.
   A ring of one vertex is a point on its face's boundary, and bounds
   nothing. An outer loop of one vertex is a face with no outline yet,
   and every question about that face's region refuses.
-- **Solids only.** Sheets and wires would need an edge with more than
-  two faces, and are added only if something demands them.
+- **Solids only.** A sheet would need an edge with one face, and sheets
+  joined three to an edge an edge with more than two. A set of a solid's
+  own faces is named as that, and needs neither (DESIGN `[topology]`).
 - **Only the Euler operators build a body.** Each keeps the
   Euler–Poincaré count true, so a body is well-formed by construction.
   In debug builds this is checked: what an operator says it added, at
@@ -554,7 +556,12 @@ promises. Here is how each is checked.
   whether a vertex is there
   (`geom_brep::chart_singularity::vertex_at_singular_point`), and STEP
   import goes through it too.
-- **A face is one region** (`one_region.rs`).
+- **A face is one region** (`one_region.rs`), and its cycles do not
+  meet. *Not yet*: two cycles that meet where neither has a vertex pass
+  on a spiric, spline or periodic edge
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
+  and on any edge off the plane
+  (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read

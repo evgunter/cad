@@ -710,7 +710,7 @@ fn p4_chain_g1_refuses_at_a_cornered_junction() {
 }
 
 // ---------------------------------------------------------------------
-// Predicate 5 — the edge's wedge, read whole (`dihedral_sign`).
+// Predicate 5 — the edge's wedge, read whole (`geom_brep::WedgeRead::Sign`).
 // ---------------------------------------------------------------------
 
 /// The notched prism's reflex edge is CONCAVE while its other vertical

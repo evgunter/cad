@@ -40,8 +40,8 @@ use crate::validate::decide;
 ///   function stands for over the piece (a chart's speed along it): a lower
 ///   one would concede a depth the body does not have. A speed that is not
 ///   positive reads no depth, so a degenerate chart concedes nothing.
-pub(crate) fn depth_within(
-    site: &'static str,
+pub(crate) fn depth_within<N: geom_core::decision::Names>(
+    site: N,
     first: Interval,
     least_second: f64,
     metres_per_unit: f64,
@@ -71,8 +71,8 @@ pub(crate) fn depth_within(
 /// caller asks first whether it holds zero. One decided to the positive side
 /// is conceded its depth here too, which it does not need: a caller that
 /// signs it at order one asks this only where that fails.
-pub(crate) fn bends_past(
-    sites: (&'static str, &'static str),
+pub(crate) fn bends_past<N: geom_core::decision::Names>(
+    sites: (N, N),
     first: Interval,
     bend: Interval,
     metres_per_unit: f64,

@@ -9,6 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use crate::curve_pair::pose::EdgePairPose;
 use geom::Curve3;
 use geom_core::k_stats::margin_watch;
 use geom_core::scope::Bracket;
@@ -18,9 +19,6 @@ use geom_core::{Dual, Interval, Point3, Real, Sign, Size, Sym, SymBudget, UnitVe
 use super::meet_rows::{ZERO, band, u_for};
 use super::pose::{Pose, pose};
 use super::span::Span;
-
-const PARALLEL: &str = "curve_pair_pose_parallel";
-const CLEAR: &str = "curve_pair_pose_clear";
 
 /// A carrier, built at each scalar from its stated data (a direction
 /// is not carried into a box lane, only built there).
@@ -113,8 +111,8 @@ fn read_at<T: geom::StoresFoot>((a, sa): &Side, (b, sb): &Side) -> Read {
     Read {
         pose: got.as_ref().map(kind).map_err(|f| format!("{f:?}")),
         windows,
-        parallel: signs(PARALLEL),
-        clear: signs(CLEAR),
+        parallel: signs(EdgePairPose::Parallel.key()),
+        clear: signs(EdgePairPose::Clear.key()),
         escalated: log.escalations.iter().map(|e| e.predicate()).collect(),
     }
 }
@@ -221,7 +219,7 @@ fn a_line_square_to_a_conics_plane_reads_its_parallel_margin_alike() {
             "at {lane}"
         );
         assert!(
-            !read.escalated.contains(&PARALLEL),
+            !read.escalated.contains(&EdgePairPose::Parallel.key()),
             "at {lane}: {:?}",
             read.escalated
         );
@@ -248,7 +246,7 @@ fn the_clear_screen_reads_a_zero_gap_alike_at_every_scalar() {
             read.clear
         );
         assert!(
-            !read.escalated.contains(&CLEAR),
+            !read.escalated.contains(&EdgePairPose::Clear.key()),
             "at {lane}: the clear screen escalated: {:?}",
             read.escalated
         );
@@ -401,7 +399,7 @@ fn an_obtuse_corner_past_thirty_degrees_reads_past_the_band() {
                 "{degrees}° at {lane}"
             );
             assert!(
-                !read.escalated.contains(&PARALLEL),
+                !read.escalated.contains(&EdgePairPose::Parallel.key()),
                 "{degrees}° at {lane}: {:?}",
                 read.escalated
             );

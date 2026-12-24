@@ -383,7 +383,7 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
 /// **Whether two edges meeting at a point cross there at first order**
 /// ([`meeting_of`]): the sine of their tangents' angle at their
 /// parameters, levered by the shorter edge's extent, is decided against
-/// the band (`pm_census_ee_meeting_transversal`). `Some(true)` where it
+/// the band (`CensusRead::EdgesMeetingTransversal`). `Some(true)` where it
 /// clears the band, `Some(false)` where it is zero (tangent), `None`
 /// where it escalates or a tangent does not read.
 ///
@@ -416,7 +416,7 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
     }
     let mut escalated = Vec::new();
     super::gap_is_zero_as(
-        "pm_census_ee_meeting_transversal",
+        super::CensusRead::EdgesMeetingTransversal,
         geom_core::Margin::levered(da.cross(db).norm(), xa.min(xb)),
         band,
         &mut escalated,

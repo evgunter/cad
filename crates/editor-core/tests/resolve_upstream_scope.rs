@@ -147,7 +147,7 @@ fn diagnosis(
 }
 
 /// `ev` with `node`'s log replaced by one choice of
-/// `bool_point_in_solid_plane` decided `sign`, and no candidate marks:
+/// `topo::SolidPointRead::OnPlane` decided `sign`, and no candidate marks:
 /// a turn set by hand on a real run, where the real edit's runs part at
 /// their candidates and record none.
 fn with_turn(mut ev: Evaluation<f64>, node: RecipeNodeId, sign: Sign) -> Evaluation<f64> {
@@ -155,7 +155,7 @@ fn with_turn(mut ev: Evaluation<f64>, node: RecipeNodeId, sign: Sign) -> Evaluat
         panic!("{node:?} built");
     };
     value.verdicts = std::sync::Arc::new(vec![Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     }]);
@@ -296,7 +296,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
         );
     }
     let verdict = |sign| Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     };
@@ -309,7 +309,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
         Diagnosis::Upstream {
             node: cut,
             cause: UpstreamCause::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 at: cutter,
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -416,7 +416,7 @@ fn an_ancestor_is_one_in_either_run_walked_within_that_run() {
     // flipping: a name that mentions no partner, so only the scope
     // rule decides which flip answers it.
     let verdict = |sign| Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     };
@@ -474,7 +474,7 @@ fn a_node_that_feeds_the_name_only_now_is_upstream_too() {
     assert!(!ancestors_in(&doc, n).contains(&w) && ancestors_in(&doc2, n).contains(&w));
     let (before, after, name) = collapsing_group(&doc, n);
     let verdict = |sign| Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     };
@@ -485,7 +485,7 @@ fn a_node_that_feeds_the_name_only_now_is_upstream_too() {
         Diagnosis::Upstream {
             node: n,
             cause: UpstreamCause::PredicateFlip {
-                predicate: "bool_point_in_solid_plane",
+                predicate: topo::SolidPointRead::OnPlane.key(),
                 at: w,
                 from: Sign::Negative,
                 to: Sign::Positive,
@@ -638,7 +638,7 @@ fn the_border_delta_outranks_an_upstream_flip() {
         t
     };
     let verdict = |sign| Verdict {
-        predicate: "bool_point_in_solid_plane",
+        predicate: topo::SolidPointRead::OnPlane.key(),
         sign,
         role: Role::Choice,
     };
