@@ -326,6 +326,9 @@ pub(crate) fn sliver_text(
         WedgeRung::Arm | WedgeRung::Wedge if lever.is_some() => {
             format!("whether {what} is a corner or smooth{at}")
         }
+        WedgeRung::Span if lever.is_some() => {
+            format!("whether {what} is a corner or smooth along all of it")
+        }
         WedgeRung::Arm | WedgeRung::Wedge => {
             return write!(
                 f,
