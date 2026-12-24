@@ -6017,13 +6017,13 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
                 member: 2,
                 read: editor_core::VarId::new(0, tagged(2)),
                 refusal: Box::new(NodeErrorKind::Boolean {
-                    error: Box::new(topo::BooleanError::Escalated {
-                        decision: topo::BooleanDecision::Coincidence(
+                    error: Box::new(topo::test_support::escalated(
+                        topo::BooleanDecision::Coincidence(
                             topo::Coincide::CornerCrossing,
                             topo::DeclarationRead::Moot,
                         ),
-                        diag: diag(),
-                    }),
+                        diag(),
+                    )),
                     site: Box::default(),
                 }),
             },
