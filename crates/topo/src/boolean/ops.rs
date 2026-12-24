@@ -108,6 +108,8 @@
 //!   shells that lie on each other by their `On` verdict, or that read
 //!   sides ([`OnDeferred::answered`] states the rule).
 
+use crate::boolean::ops::interior_cuts::InteriorCutRead;
+use geom_core::decision::Escalation;
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -127,7 +129,7 @@ use super::shell_witness::{
 use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
 
-mod interior_cuts;
+pub(super) mod interior_cuts;
 use super::{BooleanDecision, LineWedgeFault};
 use super::{
     BooleanError, BooleanInputs, BooleanOp, BooleanReduction, Cell, Contact, ContactRecords, Glue,
@@ -147,6 +149,34 @@ use crate::solid_contain::SolidContainment;
 use crate::validate::decide;
 use geom_brep::recourse::Refused;
 use geom_core::NonzeroSign;
+
+geom_core::decisions! {
+    /// What the operation reads of whole faces and records.
+    pub enum BooleanOpsRead {
+        /// A ball stands off a plane.
+        SphereExtentGap,
+        /// Two records' points are one.
+        SharedRecordPoints,
+        /// Which side of a crossing the pole is on.
+        SphereCutHitPole,
+        /// A crossing is at a vertex.
+        SphereCutVertex,
+        /// Two spheres are apart.
+        SphereSphereGap,
+        /// One sphere is inside the other.
+        SphereSphereNested,
+        /// The cut's low end has a direction from the centre.
+        SphereCutArcSeam,
+        /// Which of two crossings is above the other.
+        SphereCutOrder,
+        /// A point is at the pole.
+        SphereCutPole,
+        /// Which of two places on an arc is first.
+        SphereCutSpan,
+        /// Two minted vertices are at one point.
+        CarriedMintedMeeting,
+    }
+}
 
 /// How a boolean result body came to be (module docs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2827,7 +2857,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
         evented,
         |s| path.names(s),
         stop,
-        &crate::separating::OperandAxes::new(boxes::axis_key),
+        &crate::separating::OperandAxes::new(),
     )
 }
 
@@ -3305,7 +3335,7 @@ pub(crate) fn no_crossings_certificates(
 }
 
 /// **A ball against a plane's CARRIER: the one home of that gap.**
-/// Decides `r − |s|` under `bool_sphere_extent_gap`, where `s` is the
+/// Decides `r − |s|` under `BooleanOpsRead::SphereExtentGap`, where `s` is the
 /// centre's signed distance to the plane along its stored normal, which
 /// the plane convention makes unit (and which is read as stored rather
 /// than re-normalised, because at the interval scalar a division by the
@@ -3325,10 +3355,11 @@ fn ball_against_plane<T: Decide>(
 ) -> Result<(NonzeroSign, T), geom_core::Indeterminate> {
     let s = geom::plane_offset(origin, normal, center);
     let sign = crate::validate::decide_nonzero(
-        "bool_sphere_extent_gap",
+        BooleanOpsRead::SphereExtentGap,
         Margin::of(radius - s.abs()),
         band,
-    )?;
+    )
+    .map_err(Escalation::erased)?;
     Ok((sign, s))
 }
 
@@ -4327,10 +4358,6 @@ pub(super) struct Descendants {
     /// The vertex fusions, in mint order, result keys: the zips'
     /// ([`Self::absorb_fusions`]).
     vertices: Fusions,
-    /// Every vertex a row of `vertices` names (dead OR kept): on a seam,
-    /// which consumed its rest on a face the seam bounds
-    /// ([`seam_takes_the_rest`]).
-    fused: std::collections::BTreeSet<VertexKey>,
     /// Each operand's null-edge copies, in its clone keys: the vertices
     /// one null edge joins, on one point by construction.
     copies: [Vec<(VertexKey, VertexKey)>; 2],
@@ -4377,7 +4404,6 @@ impl Default for Descendants {
     fn default() -> Self {
         Self {
             vertices: Fusions::new(crate::lineage::LineageRows::Fusions),
-            fused: Default::default(),
             copies: Default::default(),
             along: Default::default(),
             fragments: [(); 2].map(|()| {
@@ -4516,10 +4542,6 @@ impl Descendants {
     /// fusions before it killed ([`Fusions::extend`]).
     fn absorb_fusions(&mut self, merges: &Fusions) -> Result<(), BooleanError> {
         self.vertices.extend(merges)?;
-        for &(dead, kept) in merges {
-            self.fused.insert(dead);
-            self.fused.insert(kept);
-        }
         Ok(())
     }
 
@@ -5074,10 +5096,10 @@ fn tagged(d: &ReductionContacts) -> Vec<Tagged<'_>> {
 /// vertices that coincided: the edges cross or overlap there), and one
 /// landing on an edge and a face an edge-face record.
 ///
-/// **A vertex a zip fused** sits on the seam. Where the seam bounds the
-/// face a vertex-on-face record named, the substituted pair is an
-/// incidence and collapses as one; elsewhere the vertex rests on the face
-/// still, and the record lands ([`seam_takes_the_rest`]).
+/// **A vertex a zip fused** is read as any other. Where the seam cut the
+/// face a vertex-on-face record named, the vertex bounds a piece of it
+/// now, and the record is structure ([`place_found`]); elsewhere it rests
+/// on the face still, and the record lands.
 ///
 /// **Every record cites the decisions that back it** (D1 (ii)). A
 /// record one input record became cites what that record cited; a pair
@@ -5738,7 +5760,7 @@ fn record_classes<T: Decide>(
             continue;
         };
         let (ka, kb) = (key(a)?, key(b)?);
-        if ka != kb && !vertices_meet(body, [a, b], "bool_shared_record_points", band)?.0 {
+        if ka != kb && !vertices_meet(body, [a, b], BooleanOpsRead::SharedRecordPoints, band)?.0 {
             let carried = row.cites.iter().find_map(|b| match b {
                 Backing::Carried { input, record } => Some((input, record)),
                 Backing::Decided(_) => None,
@@ -6571,29 +6593,6 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
     // Vertex-on-face records: the vertex's own key, the face chased.
     let mut confirms = super::records::Confirms::new(1);
     for (([(vs, vc), (fs, fc)], cites), found) in vf_rows {
-        let Cell::Vertex(v) = vc else {
-            unreachable!("a vertex-on-face row's first end is its vertex")
-        };
-        if view(vs).vertex(v).is_some_and(|k| desc.fused.contains(&k)) {
-            // The face as the result holds it: the pieces the join left of
-            // a row the reduction found, the one piece a carried row was
-            // placed on.
-            let pieces = match (fc, found) {
-                (Cell::Face(f), Some(_)) => {
-                    face_pieces(desc, &incidence[fs.index()], (fs, Keys::Recut), f).0
-                }
-                _ => vec![fc],
-            };
-            let at = desc.live(body, vs, view(vs), vc)?;
-            if seam_takes_the_rest(
-                body,
-                at,
-                |piece| desc.live(body, fs, view(fs), piece),
-                pieces,
-            )? {
-                continue;
-            }
-        }
         for (x, y) in place_found(
             body,
             (desc, incidence, discarded),
@@ -6625,40 +6624,6 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
     Ok(out)
 }
 
-/// **Whether a vertex a zip fused rests on a face no more**, because the
-/// seam it was fused on bounds it: the result's cell `at` holds the
-/// vertex, and `pieces` are what the cut left of the face, each read in
-/// the result by `live`.
-///
-/// A zip fuses vertices along the seam of two faces, and the face a
-/// vertex rested on need be neither: two cuts' tips fused under a third
-/// face still rest on it. So the seam takes the rest only where `at`
-/// bounds a piece, and one piece answers for all: the pieces of one face
-/// are parts of one surface with no interior in common, so a point on
-/// one's boundary is inside no other. A vertex the output stage's merge
-/// swallowed into a face is that face's, whose meeting with another is
-/// no point's rest.
-///
-/// # Errors
-///
-/// As `live`.
-fn seam_takes_the_rest<T: Real>(
-    body: &Body<T>,
-    at: Option<Cell>,
-    live: impl Fn(Cell) -> Result<Option<Cell>, BooleanError>,
-    pieces: Vec<Cell>,
-) -> Result<bool, BooleanError> {
-    let Some(at @ (Cell::Vertex(_) | Cell::Edge(_))) = at else {
-        return Ok(true);
-    };
-    for piece in pieces {
-        if live(piece)?.is_some_and(|f| super::records::incident(body, [at, f])) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
 /// A face of a row the reduction found, divided after the row was
 /// written ([`place_found`]): the record cell's index in the row, its
 /// live pieces and chords, its removed clone cells, and every clone
@@ -6681,7 +6646,8 @@ struct FoundDivision {
 /// op stated ([`stated_removed`]) a removed member read in the face's
 /// operand clone (`clones`) against the other cell where that operand
 /// holds it, and lands on every pair of images the census's record
-/// confirm reads as meeting. A row whose every pair is structure
+/// confirm reads as meeting; but a vertex that bounds one of the pieces is
+/// structure, and its row is consumed. A row whose every pair is structure
 /// is consumed, as structural sharing needs no record (D1,
 /// [`crate::Lineage::glued`]). None where the other cell left the
 /// result: a row of the reduction's own leaves with its cell.
@@ -6773,6 +6739,15 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let Some(other) = live(1 - i)? else {
                 return Ok(Vec::new());
             };
+            // A vertex that bounds a piece of the face now rests on none of
+            // it: the pieces are parts of one surface with no interior in
+            // common, so its point is inside no other. What else of the
+            // face is there is a pinch's other cone, which the point key
+            // ties.
+            let bounds = |&p: &Cell| super::records::incident(body, [other, p]);
+            if matches!(other, Cell::Vertex(_)) && pieces.iter().any(bounds) {
+                return Ok(Vec::new());
+            }
             // The row's cells as the lineage and the removed members key
             // them, by bare cell: one cell per operand, so where the two
             // keys are equal the divided face is keyed by the null face
@@ -6874,7 +6849,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
 fn vertices_meet<T: Decide>(
     body: &Body<T>,
     [a, b]: [VertexKey; 2],
-    predicate: &'static str,
+    predicate: BooleanOpsRead,
     band: Band,
 ) -> Result<(bool, geom_core::MarginDiag), BooleanError> {
     let gap = match (vertex_point(body, a), vertex_point(body, b)) {
@@ -6888,7 +6863,7 @@ fn vertices_meet<T: Decide>(
     let (magnitude, margin) = geom_core::k_stats::decide_magnitude_reported(predicate, gap, band)
         .map_err(|diag| BooleanError::Escalated {
         decision: BooleanDecision::VertexOnVertex,
-        diag,
+        diag: diag.erased(),
     })?;
     Ok((magnitude == geom_core::k_stats::Magnitude::Zero, margin))
 }
@@ -6990,7 +6965,7 @@ fn minted_meeting<T: geom::StoresFoot>(
     let desync = |what| BooleanError::JoinDesync { what };
     match at {
         [Cell::Vertex(u), Cell::Vertex(w)] => {
-            match vertices_meet(body, [u, w], "bool_carried_minted_meeting", band)? {
+            match vertices_meet(body, [u, w], BooleanOpsRead::CarriedMintedMeeting, band)? {
                 (true, margin) => Ok(margin),
                 (false, _) => Err(desync(
                     "the census confirms two minted vertices meeting that the door reads apart",
@@ -7700,7 +7675,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
         }
     }
     let pad = boxes::sweep_pad(band);
-    let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+    let axes = crate::separating::OperandAxes::new();
     let mut section_charts = ChartCache::default();
     let rows = [face_rows(a, band)?, face_rows(b, band)?];
     let mut cut_ins: Vec<SphereCutIn<T>> = Vec::new();
@@ -7886,14 +7861,14 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // as the question's in-band arm does, with its
                         // decided margin.
                         let gap = match crate::validate::decide_nonzero(
-                            "bool_sphere_sphere_gap",
+                            BooleanOpsRead::SphereSphereGap,
                             Margin::of(d - (radius.get() + r2.get())),
                             band,
                         ) {
                             Ok(gap) => gap,
                             Err(diag) => {
                                 if !faces()?.is_empty() {
-                                    return Err(esc(SphereQuestion::Apart)(diag));
+                                    return Err(esc(SphereQuestion::Apart)(diag.erased()));
                                 }
                                 continue;
                             }
@@ -7932,11 +7907,11 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                 // reduction settled the pair one carrier
                                 // ([`OnDeferred::hold`]).
                                 let nested = crate::validate::decide_reported(
-                                    "bool_sphere_sphere_nested",
+                                    BooleanOpsRead::SphereSphereNested,
                                     Margin::of(big - (d + small)),
                                     band,
                                 )
-                                .map_err(esc(SphereQuestion::Nested))?;
+                                .map_err(|e| esc(SphereQuestion::Nested)(e.erased()))?;
                                 match Refused::of(nested, band) {
                                     None => {}
                                     Some(verdict @ Refused::Zero(_)) => {
@@ -7983,10 +7958,16 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             }
                         }
                     }
-                    // `Approx` joins the no-wired-arm refusal, not the
-                    // section pass: the pair-scoped operand gate refuses
-                    // it by kind before this scan runs.
-                    geom::Surface::Approx(_) => {
+                    // The section pass's: never an escape face, so the one
+                    // question is disjointness. [`section_pass_takes`] names
+                    // every kind, so a new one is placed there or does not
+                    // compile.
+                    other if section_pass_takes(other) => {}
+                    // Neither the scan nor the section pass has a section
+                    // for the rest: an approximated face (the pair-scoped
+                    // operand gate refuses it by kind before this scan
+                    // runs) and a spindle.
+                    _ => {
                         // REACH FIRST, kind second. This arm asks
                         // whether the ball can escape past THIS face;
                         // a face whose box cannot meet the ball's
@@ -8009,17 +7990,6 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             face: yf,
                             kind: y_row.surface.kind(),
                         });
-                    }
-                    // Every other kind's pairs with a sphere are the
-                    // section pass's ([`section_pass_takes`]): never an
-                    // escape face, so the one question is disjointness.
-                    other => {
-                        if !section_pass_takes(other) {
-                            return Err(BooleanError::ClassificationInvariant {
-                                what: "extent scan: a surface kind neither the scan nor the \
-                                       section pass takes",
-                            });
-                        }
                     }
                 }
             }
@@ -8151,14 +8121,14 @@ fn sphere_pair_cut<T: Decide>(
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
 fn ball_may_reach<T: geom_brep::ScalarLanes>(
-    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
+    // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
     pad: f64,
     band: Band,
 ) -> bool {
-    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
+    // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     face_box.overlaps(ball_box)
         && !crate::separating::apart(
             (y, crate::separating::Item::Face(yf)),
@@ -8235,7 +8205,7 @@ fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// **The cut's meridian arc's frame**: about `w`, the meridian plane's
 /// decided normal reversed and held as decided, its seam the low end's
 /// offset `from` the centre. The offset's raw part square to `w` is
-/// decided a direction (`bool_sphere_cut_arc_seam`), and the frame is
+/// decided a direction (`BooleanOpsRead::SphereCutArcSeam`), and the frame is
 /// the one `w` and the seam state
 /// ([`geom_core::RigidMotion::from_aim_and_reference`]), its stated-point
 /// read at an enclosure scalar kept.
@@ -8254,7 +8224,7 @@ fn meridian_arc<T: Decide>(
         center,
         w,
         from,
-        "bool_sphere_cut_arc_seam",
+        BooleanOpsRead::SphereCutArcSeam,
         band,
     )
     .map(|motion| geom::Frame::of_motion(&motion))
@@ -8262,7 +8232,7 @@ fn meridian_arc<T: Decide>(
 }
 
 /// **The sphere cut's meridian plane** on its normal `k`, which the
-/// cut decided a direction (`bool_sphere_cut_meridian`) and holds, and
+/// cut decided a direction (`InteriorCutRead::Meridian`) and holds, and
 /// `h` square to it: the frame they state about the held normal
 /// ([`geom_core::RigidMotion::squared_about_stated`]), whose stated-point
 /// read at an enclosure scalar a mint at the scalar would widen. The
@@ -8335,7 +8305,11 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             diag,
         };
         let r = cut.radius.get();
-        let sign_as = |name, m: Margin<T>| decide(name, m, band).map_err(esc);
+        let sign_as = |name: BooleanOpsRead, m: Margin<T>| {
+            decide(name, m, band)
+                .map_err(Escalation::erased)
+                .map_err(esc)
+        };
         let face = body.proven_face(cut.face);
         let sphere = face.record().surface;
         let &geom::Surface::Sphere { frame, .. } = face.expect_described() else {
@@ -8345,7 +8319,9 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         let record =
             geom_brep::curve_pair::on_surface::Charted::record(sphere, face.expect_described());
         let axis = axis.normalize();
-        let read = |name, m: T| decide(name, Margin::of(m), band);
+        let read = |name: InteriorCutRead, m: T| {
+            decide(name, Margin::of(m), band).map_err(Escalation::erased)
+        };
         // A loop's tube along a direction from the centre.
         let tube_along = |tube: &[_], along: Vec3<T>| {
             interior_cuts::tube_along(tube, (cut.center, along))
@@ -8372,7 +8348,11 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 })?,
             (None, CutSection::Loop { toward: d, .. }) => {
                 let k = axis.cross(*d);
-                if sign_as("bool_sphere_cut_meridian", Margin::of(k.norm()))? == Sign::Zero {
+                // question-mark: not-a-search — every cut needs its own meridian.
+                if decide(InteriorCutRead::Meridian, Margin::of(k.norm()), band)
+                    .map_err(|e| esc(e.erased()))?
+                    == Sign::Zero
+                {
                     return Err(refuse_at(
                         cut.face,
                         "the section loop has no meridian of the face's chart",
@@ -8568,7 +8548,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // angle between them is short of π).
         let above = |x: (T, T), y: (T, T)| {
             sign_as(
-                "bool_sphere_cut_order",
+                BooleanOpsRead::SphereCutOrder,
                 Margin::of((x.1 * y.0 - x.0 * y.1) / r),
             )
         };
@@ -8606,7 +8586,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 }),
                 Against::Tube(heights) => {
                     // A hit at a pole (read so where it is made,
-                    // `bool_sphere_cut_pole`) is an end of the
+                    // `BooleanOpsRead::SphereCutPole`) is an end of the
                     // half-meridian. The tube lies decidedly in the open
                     // half-plane `h` (`interior_cuts::read_loop_tube`'s
                     // half, read above), so the loop meets the meridian
@@ -8615,7 +8595,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     // not read for it, since a piece's box near the pole
                     // can reach past the sphere's own height.
                     if pole {
-                        sign_as("bool_sphere_cut_hit_pole", Margin::of(s.1))
+                        sign_as(BooleanOpsRead::SphereCutHitPole, Margin::of(s.1))
                     } else {
                         interior_cuts::height_against_tube(heights, s.1, band).map_err(esc)
                     }
@@ -8626,7 +8606,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         struct Hit<T> {
             s: (T, T),
             /// Whether the hit is at a pole of the chart
-            /// (`bool_sphere_cut_pole`).
+            /// (`BooleanOpsRead::SphereCutPole`).
             pole: bool,
             vertex: Option<VertexKey>,
             /// The arc, the root's parameter, whether the parameter
@@ -8690,13 +8670,13 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         for v in [hd.start, end] {
                             let q = body.resolve_vertex_point(v, crate::live::Proven);
                             if sign_as(
-                                "bool_sphere_cut_pole",
+                                BooleanOpsRead::SphereCutPole,
                                 Margin::of(axis.cross(q - cut.center).norm()),
                             )? == Sign::Zero
                             {
                                 poles.push((v, q));
                             } else if meridian
-                                .section_of(q, None, "bool_sphere_cut_half", band)
+                                .section_of(q, None, InteriorCutRead::Half, band)
                                 .map_err(|e| esc(e.diag()))?
                                 != Sign::Negative
                             {
@@ -8707,7 +8687,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             .section_of(
                                 carrier.mid_point(t0, t1),
                                 None,
-                                "bool_sphere_cut_half",
+                                InteriorCutRead::Half.key(),
                                 band,
                             )
                             .map_err(|e| esc(e.diag()))?
@@ -8760,7 +8740,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     ),
                 };
                 let rising = sign_as(
-                    "bool_sphere_cut_span",
+                    BooleanOpsRead::SphereCutSpan,
                     Margin::metered(t1 - t0, geom_core::InfSpeed::new(cr)),
                 )? == Sign::Positive;
                 for meeting in roots {
@@ -8788,12 +8768,12 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         | geom_brep::curve_face::OnSpan::Joined { .. } => (t0, true),
                     };
                     let at_pole = sign_as(
-                        "bool_sphere_cut_pole",
+                        BooleanOpsRead::SphereCutPole,
                         Margin::of(axis.cross(p - cut.center).norm()),
                     )? == Sign::Zero;
                     if !at_pole
                         && meridian
-                            .section_of(p, None, "bool_sphere_cut_half", band)
+                            .section_of(p, None, InteriorCutRead::Half, band)
                             .map_err(|e| esc(e.diag()))?
                             != Sign::Positive
                     {
@@ -8804,7 +8784,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         let end = proven(&body.half_edges, hd.next, EntityId::HalfEdge).start;
                         let at = |v| {
                             let q = body.resolve_vertex_point(v, crate::live::Proven);
-                            sign_as("bool_sphere_cut_vertex", Margin::of((q - p).norm()))
+                            sign_as(BooleanOpsRead::SphereCutVertex, Margin::of((q - p).norm()))
                         };
                         match (at(start)?, at(end)?) {
                             (Sign::Zero, _) => Some(start),
@@ -8852,11 +8832,13 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // way, and neither is chosen in their order.
         let order = |x: &Hit<T>, y: &Hit<T>| {
             decide(
-                "bool_sphere_cut_order",
+                BooleanOpsRead::SphereCutOrder,
                 Margin::of((x.s.1 * y.s.0 - x.s.0 * y.s.1) / r),
                 band,
             )
-            .map_err(|diag| geom_core::ladder::Undecided::of(diag).map(|diag| Box::new(esc(diag))))
+            .map_err(|diag| {
+                geom_core::ladder::Undecided::of(diag.erased()).map(|diag| Box::new(esc(diag)))
+            })
         };
         let next_hit = |set: Vec<usize>, below: bool| {
             let cmp = |&a: &usize, &b: &usize| {
@@ -8915,7 +8897,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             (Some((e1, lo, rising, arm)), Some((e2, hi, _, _))) if e1 == e2 => {
                 let along = if rising { lo - hi } else { hi - lo };
                 sign_as(
-                    "bool_sphere_cut_span",
+                    BooleanOpsRead::SphereCutSpan,
                     Margin::metered(along, geom_core::InfSpeed::new(arm)),
                 )? == Sign::Positive
             }
@@ -9868,7 +9850,7 @@ mod tests {
                 geom_core::Indeterminate {
                     margin,
                     band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some("pcurve_cone_chart_incident"),
+                    predicate: Some(geom_brep::ChartIncidence::Cone.key()),
                     terminal_sliver: false,
                 },
             ))
@@ -10658,8 +10640,8 @@ mod tests {
     /// - A vertex the pruning deletes is a junction of the seam the
     ///   zip laid in the merged plane — a vertex interior to the other
     ///   operand's coplanar face, where its cut turns. A vertex-on-face
-    ///   rest there is one the zip fused into seam structure, so it
-    ///   has already dropped as fused before the merge runs.
+    ///   rest there names a vertex that bounds a piece of the cut face,
+    ///   so it is structure before the merge runs.
     /// - A vertex-vertex record there names the other operand's vertex
     ///   at the same point, which the zip fuses into it too, so the
     ///   pair is one vertex and consumed.
@@ -10816,7 +10798,6 @@ mod tests {
             );
         }
         desc.vertices.push((fused_in, bend)).unwrap();
-        desc.fused.insert(bend);
         let lands = |v| desc.live(&body, Operand::A, &KeyView::Direct, Cell::Vertex(v));
         assert_eq!(
             lands(bend).unwrap(),
@@ -10851,23 +10832,19 @@ mod tests {
             Some(Cell::Face(kept)),
             "the chase through the fusion lands too"
         );
-        // The fused vertex's own rest is the zip's incidence and drops;
-        // the key fused into it, chased onto the kept face, leaves the
-        // two faces meeting at its point.
-        assert_eq!(
-            remap(&records(bend)),
-            [ContactKind::VertexFace(survivor, kept)],
-            "{bend:?}: the partner rests on the face that swallowed it"
-        );
-        assert_eq!(
-            remap(&records(fused_in)),
-            [
-                ContactKind::VertexFace(survivor, kept),
-                ContactKind::FaceFace(kept.min(face), kept.max(face)),
-            ],
-            "{fused_in:?}: the partner rests on the face that swallowed it, and the \
-             chased rest is the two faces meeting there"
-        );
+        // The pruned vertex and the key fused into it are read alike: the
+        // partner rests on the face that swallowed the vertex, and the
+        // chased rest is the two faces meeting at its point.
+        for v in [bend, fused_in] {
+            assert_eq!(
+                remap(&records(v)),
+                [
+                    ContactKind::VertexFace(survivor, kept),
+                    ContactKind::FaceFace(kept.min(face), kept.max(face)),
+                ],
+                "{v:?}"
+            );
+        }
         // The control: the same records on a live vertex carry.
         let other = body
             .vertices()
@@ -11131,7 +11108,7 @@ mod tests {
                     diag,
                 })) => assert_eq!(
                     diag.predicate,
-                    Some("tangent_second_order"),
+                    Some(geom_brep::WedgeRead::SecondOrder.key()),
                     "order {order}: the escalation is the station's sagitta"
                 ),
                 other => panic!("order {order}: an in-band bend must refuse typed, got {other:?}"),
@@ -11423,7 +11400,7 @@ mod tests {
         );
         for spelling in [
             "tangent_jet",
-            "tangent_second_order",
+            geom_brep::WedgeRead::SecondOrder.key(),
             "must_carry_over_edge",
             "Margin::sagitta",
             "lever_arm(",
@@ -11510,7 +11487,7 @@ mod tests {
         let diag = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value((band.zero() * band.escalate()).sqrt()),
             band,
-            predicate: Some("dihedral_arm"),
+            predicate: Some(geom_brep::WedgeRead::Arm.key()),
             terminal_sliver: false,
         };
         let text = BooleanError::from(crate::merge_faces::MergeCoplanarError::of_kept_boundary(
@@ -11609,7 +11586,7 @@ mod tests {
         let in_band = geom_core::Indeterminate {
             margin: MarginDiag::value(band.zero() * (1.0 + 5e-8)),
             band,
-            predicate: Some("carrier_on_surface_2"),
+            predicate: Some(geom_brep::CertifyRead::OnSurface2.key()),
             terminal_sliver: false,
         };
         let certification = |error| EulerOpError::DescriptionUncertified {
@@ -11823,7 +11800,7 @@ mod tests {
         ] {
             let other = brick::<f64>(x, y, z, tol);
             // Each brick its own cell: the axes are read off this pair.
-            let axes = crate::separating::OperandAxes::new(boxes::axis_key);
+            let axes = crate::separating::OperandAxes::new();
             for (yf, _) in other.faces() {
                 let face_box = boxes::face_box(&other, yf, pad, band);
                 assert!(face_box.overlaps(&ball_box), "{what}: the boxes overlap");
@@ -12555,7 +12532,7 @@ mod spline_seam_rows {
             band(),
         );
         assert!(
-            matches!(analytic, Err(e) if e.diag().predicate == Some("dihedral_arm")),
+            matches!(analytic, Err(e) if e.diag().predicate == Some(geom_brep::WedgeRead::Arm.key())),
             "the carriers' implicit forms: {analytic:?}"
         );
     }
@@ -13090,7 +13067,7 @@ mod witness_rows {
 }
 
 /// **The sphere cut's arc decides its seam off the raw offset**
-/// ([`meridian_arc`], `bool_sphere_cut_arc_seam`): a low end square to the
+/// ([`meridian_arc`], `BooleanOpsRead::SphereCutArcSeam`): a low end square to the
 /// meridian's axis states the frame `w` and `from / r` give, bit for bit;
 /// one on the axis refuses as degenerate; and one whose offset stands off
 /// the axis by less than the band does not decide, on a sphere small

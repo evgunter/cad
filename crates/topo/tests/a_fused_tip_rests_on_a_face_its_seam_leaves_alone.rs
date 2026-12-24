@@ -6,17 +6,20 @@
 //! touch as a record (`docs/DESIGN.md` `[topology.records]`: "Touching is
 //! always recorded"), and tier 3′ refuses the body without it.
 //!
-//! Where the seam does bound the face, the vertex is a corner of it and
-//! there is no touch to record.
+//! Where the cut runs through the face at the vertex, the vertex is one of
+//! the face's own and there is no touch to record, though the cut leaves
+//! two cones there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
 
-use common::meeting::{MEET, PLATE, Pose, apex_pyramid, at, corners, posed_box, posed_pyramid};
+use common::meeting::{
+    MEET, PLATE, Pose, apex_pyramid, at, corners, posed_box, poses, single_arch, zigzag,
+};
 use geom_core::{Band, Tol};
 use topo::{
-    AtRestBody, BooleanError, BooleanResult, Cell, CensusContact, ContactRecords, FinishedBody,
-    ValidationError, readback, subtract, union, validate_pseudomanifold,
+    AtRestBody, Backing, BooleanError, BooleanResult, Cell, CensusContact, ContactRecords,
+    FinishedBody, ValidationError, intersect, readback, subtract, union, validate_pseudomanifold,
 };
 
 fn t() -> Tol {
@@ -103,30 +106,45 @@ fn rests(what: &str, body: &AtRestBody<f64>, pose: &Pose, want: &[[&'static str;
 }
 
 /// The plate less one pyramid less the other, in either order: the tip
-/// rests on the top, once.
+/// rests on the top, once. The record cites the one the pit held, and
+/// where the second cut decided its own tip on the top, that too: red
+/// where either is dropped.
 #[test]
 fn two_pits_fused_at_their_tips_rest_on_the_top() {
-    let pose = &Pose::rest();
-    let [p, q] = hanging(pose);
-    for (what, first, second) in [("p then q", &p, &q), ("q then p", &q, &p)] {
-        let pit = built(what, subtract(&plate(pose), first, t()));
-        let body = built(what, subtract(&pit, second, t()));
-        rests(what, &body, pose, &[["tip", "top"]]);
+    let mut decided = 0;
+    for pose in &poses() {
+        let [p, q] = hanging(pose);
+        for (order, first, second) in [("p then q", &p, &q), ("q then p", &q, &p)] {
+            let what = format!("{}: {order}", pose.label);
+            let pit = built(&what, subtract(&plate(pose), first, t()));
+            let body = built(&what, subtract(&pit, second, t()));
+            rests(&what, &body, pose, &[["tip", "top"]]);
+            let cites: Vec<_> = FinishedBody::records(&body).cites().cloned().collect();
+            assert!(
+                cites[0]
+                    .iter()
+                    .any(|b| matches!(b, Backing::Carried { .. })),
+                "{what}: cites the pit's own record: {cites:?}"
+            );
+            decided += usize::from(cites[0].iter().any(|b| matches!(b, Backing::Decided(_))));
+        }
     }
+    assert!(decided > 0, "some cut decided its own tip on the top");
 }
 
 /// The second cut also divides the top: the record lands on the piece
 /// that holds the tip.
 #[test]
 fn the_rest_lands_on_the_piece_of_a_divided_top_that_holds_the_tip() {
-    let pose = &Pose::rest();
-    let [p, q] = hanging(pose);
-    let pit = built("the pit", subtract(&plate(pose), &p, t()));
-    for x in [(0.3, 0.6), (2.2, 2.5)] {
-        let what = format!("a bar over x {x:?}");
-        let tool = built(&what, union(&q, &bar(x, pose), t()));
-        let body = built(&what, subtract(&pit, &tool, t()));
-        rests(&what, &body, pose, &[["tip", "top"]]);
+    for pose in &poses() {
+        let [p, q] = hanging(pose);
+        let pit = built("the pit", subtract(&plate(pose), &p, t()));
+        for x in [(0.3, 0.6), (2.2, 2.5)] {
+            let what = format!("a bar over x {x:?}");
+            let tool = built(&what, union(&q, &bar(x, pose), t()));
+            let body = built(&what, subtract(&pit, &tool, t()));
+            rests(&what, &body, pose, &[["tip", "top"]]);
+        }
     }
 }
 
@@ -136,89 +154,61 @@ fn the_rest_lands_on_the_piece_of_a_divided_top_that_holds_the_tip() {
 /// the other.
 #[test]
 fn a_union_fusing_a_pits_tip_keeps_its_rest_beside_an_arch() {
-    let pose = &Pose::rest();
-    let tet = |b: [[f64; 3]; 3]| apex_pyramid(&b, pose, t());
-    let one = built(
-        "the arch",
-        union(&plate(pose), &tet(corners(60.0, 0.5, 0.4)), t()),
-    );
-    let both = built(
-        "the pit",
-        subtract(&one, &tet(corners(120.0, -0.5, 0.4)), t()),
-    );
-    let two = built(
-        "two hanging",
-        union(
-            &tet(corners(200.0, -0.6, 0.5)),
-            &tet(corners(110.0, -0.6, 0.5)),
-            t(),
-        ),
-    );
-    let body = built("the union", union(&two, &both, t()));
-    rests(
-        "the union",
-        &body,
-        pose,
-        &[["tip", "tip"], ["tip", "top"], ["tip", "top"]],
-    );
-}
-
-/// **A fused vertex the seam puts on the face's boundary records
-/// nothing**: a pyramid with its apex at `MEET` on the top opens the top
-/// out to the plate's side, so the apex is a corner of what is left of
-/// it. Alone, and with a bar that divides the rest of the top.
-#[test]
-fn a_fused_corner_of_the_face_records_no_rest() {
-    let pose = &Pose::rest();
-    let open = posed_pyramid(
-        &[
-            [-1.0, 4.0, 0.8],
-            [-1.0, 4.0, 1.2],
-            [-1.0, -2.0, 1.2],
-            [-1.0, -2.0, 0.8],
-        ],
-        MEET,
-        pose,
-        t(),
-    );
-    let with_bar = built("a bar", union(&open, &bar((2.2, 2.5), pose), t()));
-    for (what, tool) in [("alone", &open), ("beside a bar", &with_bar)] {
-        let body = built(what, subtract(&plate(pose), tool, t()));
-        assert!(
-            body.vertex_points()
-                .any(|(_, p)| at(p) == at(pose.at(MEET))),
-            "{what}: the apex is a vertex of the result"
+    for pose in &poses() {
+        let tet = |b: [[f64; 3]; 3]| apex_pyramid(&b, pose, t());
+        let one = built(
+            "the arch",
+            union(&plate(pose), &tet(corners(60.0, 0.5, 0.4)), t()),
         );
-        assert_eq!(records(&body, pose), Vec::<[&str; 2]>::new(), "{what}");
-        assert_eq!(
-            validate_pseudomanifold(&body, &ContactRecords::default(), t()),
-            Ok(()),
-            "{what}: nothing touches"
+        let both = built(
+            "the pit",
+            subtract(&one, &tet(corners(120.0, -0.5, 0.4)), t()),
+        );
+        let two = built(
+            "two hanging",
+            union(
+                &tet(corners(200.0, -0.6, 0.5)),
+                &tet(corners(110.0, -0.6, 0.5)),
+                t(),
+            ),
+        );
+        let body = built("the union", union(&two, &both, t()));
+        rests(
+            "the union",
+            &body,
+            pose,
+            &[["tip", "tip"], ["tip", "top"], ["tip", "top"]],
         );
     }
 }
 
-/// **A tip off the top records nothing**: both pyramids' apexes a hundred
-/// zero bands under the top leave a hollow clear of it, and both a
-/// hundredth over it open the top.
+/// **A cut through the face at a fused vertex records nothing there**,
+/// though it leaves the result two cones at the point: they share a point
+/// key, which is the tie. A pyramid with its apex on the top, its base
+/// crossing the top's plane more than twice, against the plate.
+///
+/// Red where the vertex, on the boundary of the cut top now, is read
+/// against the top's other cells: its rest lands on the other cone's vertex.
 #[test]
-fn tips_off_the_top_record_no_rest() {
-    let pose = &Pose::rest();
-    let off = 100.0 * Band::linear(t()).unwrap().zero();
-    for (what, dz) in [("under", -off), ("over", 0.01)] {
-        let apex = [MEET[0], MEET[1], MEET[2] + dz];
-        let [p, q] = [corners(120.0, -0.5, 0.4), corners(130.0, -0.6, 0.5)].map(|b| {
-            let mut base = b.map(|c| [0, 1, 2].map(|k| apex[k] + c[k]));
-            base.reverse();
-            posed_pyramid(&base, apex, pose, t())
-        });
-        let pit = built(what, subtract(&plate(pose), &p, t()));
-        let body = built(what, subtract(&pit, &q, t()));
-        assert_eq!(FinishedBody::records(&body).len(), 0, "{what}");
-        assert_eq!(
-            validate_pseudomanifold(&body, &ContactRecords::default(), t()),
-            Ok(()),
-            "{what}: nothing touches"
-        );
+fn a_cut_through_the_top_at_a_fused_tip_records_nothing() {
+    let mut pinched = 0;
+    for pose in &poses() {
+        let plate = plate(pose);
+        for (shape, base) in [("an arch", single_arch()), ("a zigzag", zigzag())] {
+            let tool = apex_pyramid(&base, pose, t());
+            for (op, r) in [
+                ("−", subtract(&plate, &tool, t())),
+                ("∪", union(&plate, &tool, t())),
+                ("∩", intersect(&plate, &tool, t())),
+            ] {
+                let what = format!("{}: the plate {op} {shape}", pose.label);
+                let body = built(&what, r);
+                let meet = at(pose.at(MEET));
+                let tips = body.vertex_points().filter(|&(_, p)| at(p) == meet).count();
+                pinched += usize::from(tips > 1);
+                assert_eq!(records(&body, pose), Vec::<[&str; 2]>::new(), "{what}");
+            }
+        }
     }
+    assert!(pinched > 0, "some result has two cones at the tip");
 }

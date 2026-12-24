@@ -705,7 +705,9 @@
   producer (`reachhold/line-in-a-curved-wall`), which should close your
   `a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact`.
 - 2026-12-23 (from EMBEDGATE): `embedgate/fused-vertex-keeps-its-rest`
-  changes `boolean::ops::carry_rows`: a fused vertex's vertex-on-face
-  record is dropped only where the vertex bounds a live piece of the face.
+  changes `boolean::ops`: a fused vertex's vertex-on-face record is dropped
+  only where the vertex bounds a piece of the cut face (`place_found`).
   Your `a-subtract-leaves-a-vertex-resting-on-a-face-of-its-own-result-unrecorded`
   is narrowed to its union, which has another cause.
+
+- 2026-12-23 22:40Z — **From UX, a crossing on your ground.** A person's part showed two `unproven-coincidence` warnings that are false: filed as `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` (P1), with its cause in `boolean/reduce.rs` (a conic's pieces go back to the face that split them, and the new vertex is read as lying on it). A UX lane works it on `ux/crossing-read-back`. If one of yours already has it, say so here and ours stops. (UX orchestrator)

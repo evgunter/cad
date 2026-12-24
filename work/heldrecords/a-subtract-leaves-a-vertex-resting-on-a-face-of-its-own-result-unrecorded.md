@@ -12,41 +12,23 @@ Found by the gate-flip re-measurement (`heldrecords/gate-flip-measure`, 2026-12-
 
 ## What
 
-A pyramid hanging across a cavity, `y − x`, at rest: the result is one
-solid with the pyramid's tip resting on a face of it, and no record
-of the touch. Today's gate finishes it; the flipped gate (variant (ii))
-refuses `UnrecordedContact { VertexOnFace }` (vertex 17v1 on face 1v1
-at (1.5, 1.0, 1.0)). Every ε.
+`crates/sweep/tests/rest_zip_admission.rs`
+`the_reflex_site_off_the_pins_poses_never_ships_the_overlap_twice`:
+`p ∪ q` at pure dRight (0.5, 0.5) leaves a vertex of the result on a face
+of it, and an edge in that face, with no record of either. The flipped
+gate (variant (ii)) refuses `UnrecordedContact { VertexOnFace }` (23v3 on
+1v1) with `EdgeFaceOverlap`; today's gate finishes it.
 
-Rows: `crates/topo/tests/a_vertex_read_by_two_sector_passes.rs` (the
-panic at `a_vertex_read_by_two_sector_passes.rs:624`)
-`a_touching_vertex_paired_on_the_face_builds_sound_in_every_op`,
-`a_vertex_in_several_pairs_or_beside_nested_partners_reads_each_edge_once`,
-`every_scene_builds_sound_or_refuses_typed_at_every_pose`;
-`crates/topo/tests/a_vertex_read_again_classes_every_edge.rs`
-`every_edge_a_vertex_read_again_reads_is_classed_against_the_germ`
-(15 of 15 refused, "hanging across the cavity").
+README tier 3 (iii): the op's defect, refused typed. Not traced, and not
+re-measured since 2026-12-07.
 
-Same shape, a union: `crates/sweep/tests/rest_zip_admission.rs`
-`the_reflex_site_off_the_pins_poses_never_ships_the_overlap_twice`
-(`p ∪ q` at pure dRight (0.5, 0.5): `VertexOnFace` 23v3 on 1v1 with
-`EdgeFaceOverlap`).
+## 2026-12-23: the subtract this row also held is fixed (EMBEDGATE)
 
-README tier 3 (iii): the op's defect, refused typed.
-
-## 2026-12-23: the subtract is fixed, the union is what is left (EMBEDGATE)
-
-The hanging pyramid's record was dropped in `boolean::ops::carry_rows`,
-which skipped the vertex-on-face row of every vertex a zip fused. The zip
-fuses the two pits' tips, and the top they rest on is no face of that
-seam. The skip now asks whether the vertex bounds a live piece of the
-face (`boolean::ops::seam_takes_the_rest`). All four rows of the first
-list pass on the gate branch with it (measured on
-`embedgate/merge-main-2`), and
+A pyramid hanging across a cavity, `y − x`, kept its tip on the top with
+no record. Its zip fuses the two pits' tips, and `boolean::ops::carry_rows`
+dropped the vertex-on-face record of every vertex a zip fused, though the
+top is no face of that seam. It drops one only where the vertex bounds a piece of the cut face (`boolean::ops::place_found`). The four topo
+rows this row listed pass on the gate branch with it, and
 `crates/topo/tests/a_fused_tip_rests_on_a_face_its_seam_leaves_alone.rs`
-pins the records on main.
-
-**Left here**: the union at `rest_zip_admission`'s reflex site. Logging
-every row the new condition reads, that test reaches none, so its missing
-record has another cause. Not traced, and not re-measured since
-2026-12-07.
+pins the records on main. Logging every row the change reads, the union
+above reaches none, so its missing record has another cause.

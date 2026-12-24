@@ -78,7 +78,9 @@ impl<T: Real> Settle<T> {
 /// **What a measurement may spend** (`[tolerance.measure]`): a multiple
 /// of the work of reading the measured surface once, that reading
 /// included, in one unit for every lane. There is no default: a caller
-/// states it with its predicate ([`Settle::within`]).
+/// states it with its predicate ([`Settle::within`]). The kernel's own
+/// questions state a fixed constant instead, for what they spend refining
+/// past that reading. No budget refuses the reading.
 ///
 /// The reading is every measured face's first round, counted in weighted
 /// cell evaluations (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s
@@ -97,7 +99,8 @@ pub struct Budget(Spendable);
 enum Spendable {
     /// A multiple of the reading: the public doors' form.
     Readings(f64),
-    /// A fixed amount of work: the kernel's own questions' constant.
+    /// A fixed amount of work past the reading: the kernel's own
+    /// questions' constant.
     Work(usize),
 }
 
@@ -117,8 +120,8 @@ impl Budget {
         geom_brep::props::quad::KERNEL_QUESTION_WORK,
     ));
 
-    /// A fixed amount of `work`: the kernel's form, for the rows that
-    /// measure as the kernel's own questions do.
+    /// A fixed amount of `work` past the reading: the kernel's form, for
+    /// the rows that measure as the kernel's own questions do.
     #[cfg(any(test, feature = "test-support"))]
     #[doc(hidden)]
     #[must_use]
@@ -140,8 +143,21 @@ impl Budget {
             .map_err(|readings| super::MassPropsError::Budget { readings })
     }
 
-    /// **The work this budget allows a question whose reading cost
-    /// `reading`**, or the multiple the door refuses.
+    /// **The work this budget allows a question that reads the surface
+    /// itself**, that reading, which cost `reading`, included: the
+    /// multiple of it, or the fixed work past it. The multiple the door
+    /// refuses is the error.
+    pub(crate) fn with_reading(self, reading: usize) -> Result<usize, f64> {
+        let work = self.of_reading(reading)?;
+        Ok(match self.0 {
+            Spendable::Work(_) => work.saturating_add(reading),
+            Spendable::Readings(_) => work,
+        })
+    }
+
+    /// **The work this budget allows a question on a surface already
+    /// read**, whose reading cost `reading`, or the multiple the door
+    /// refuses.
     pub(crate) fn of_reading(self, reading: usize) -> Result<usize, f64> {
         match self.0 {
             Spendable::Work(work) => Ok(work),

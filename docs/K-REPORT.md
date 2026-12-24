@@ -878,6 +878,16 @@ it. The rule (2) spelling it checks a rostered mint's `target_len`
 against, `QUAD_TARGET_LEN_FACTOR * eps`, stays the spelling the next
 ε-coupled family is held to.
 
+**Roster change (BOXES one chart window, 2026-12-23): eleven names
+retired.** A sphere or spindle face's cover reads the one chart window
+off its boundary's stored rows, which decides nothing at a band. So
+`cover_sphere_axis`, `cover_sphere_seam_unit` and `cover_sphere_seam` are
+retired, with the reading they fed: `bool_sphere_iso_meridian`,
+`bool_sphere_iso_rim`, `bool_sphere_trim_period`,
+`bool_sphere_trim_pole_interior`, `bool_sphere_trim_latitude`,
+`bool_sphere_trim_antipode`, `bool_sphere_trim_pole_end` and
+`bool_wrap_rim`.
+
 **Roster change (ONEDOOR face pair): a pairing is read only behind the
 reading that decided the faces parallel.** `geom_brep::classify_material_pairing_as`
 retires. Each of its readers reads the fact its own question is about,
@@ -3431,6 +3441,7 @@ no ray through the segment. `bool_cone_apex_nappe` left the tree with
 |---|---|
 | `bool_ruled_region_frame` | a bare literal: the point's distance from a cylinder's axis, or from a cone's apex (`Zero` reads the point from the apex) |
 | `bool_ruled_region_nappe` | a bare literal: a point's height over the cone's apex along the axis — the query's, a generator's target, a conic edge's middle, a line edge's end, a conic's root on a ruling leg's meridian plane |
+| `bool_ruled_region_spline_nappe` | a bare literal: a spline edge's control point's height over a cone's apex on the query's nappe, less the band's zero and escalation |
 | `bool_ruled_region_component` | a bare literal: which curve of a leg's plane a root lies on, and an edge's offset from that plane: anywhere on an edge parallel to it, and beside a ruling leg a line edge's at its two ends and at the two ends of its stretch along the leg |
 | `bool_ruled_region_collinear` | a bare literal: whether a line edge lies on a ruling leg's line, by its ends' larger distance from it |
 | `bool_ruled_region_span` | a bare literal: a root's parameter against its edge's span ends, at the conic's smaller semi-axis or the line's unit speed |
@@ -3709,7 +3720,7 @@ the old spellings, as the sweeps wrote them.
 
 **Roster change: seventeen names leave, and two join.** The sphere, torus
 and ruled region doors (`topo/src/boolean/{sphere,torus,ruled}_region.rs`)
-read where a leg meets a boundary edge in one place, `region::landings`:
+read where a leg meets a boundary edge in one place, `region::meetings`:
 one curve across the other's plane through the plane door
 (`geom_brep::curve_face::plane_crossing::span_plane_meet`), whose own
 `plane_crossing_*` rows now carry those roots, and the root then on its
