@@ -17,3 +17,6 @@ A, first report (2026-12-24, 21:19Z): Opus 5.6 as served; 300,681 tokens as the 
 Round 2, sent after all three first reports were committed: each is shown the others' first reports, by label, and `undecided-faces/round-2-prompt.md`. Agreed so far: in band, the pair stays two and nothing refuses for it. Open: an unheld set, what links a set, when the question is asked, whether one pass is enough.
 
 B, round 2 (2026-12-24): moved on 1 (an unheld set stays whole), 3 (asked once; records compared at rest) and the unit of 2 (sets by Zero links).
+
+A, round 2 (2026-12-24): moved on 2 (a run links pairs not decided two), held on 3 (new argument: the dimple) and on 4.
+Harness totals so far: B 258,460 tokens (119,931 ms in round 2).
