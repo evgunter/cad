@@ -1155,6 +1155,8 @@ mod review_10479;
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
 mod review_delta_dump;
+#[path = "review_door_readers.rs"]
+mod review_door_readers;
 #[path = "review_gather_records.rs"]
 mod review_gather_records;
 
