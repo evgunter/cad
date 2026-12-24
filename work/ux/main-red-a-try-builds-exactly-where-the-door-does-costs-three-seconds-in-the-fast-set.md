@@ -2,10 +2,12 @@
 id: main-red-a-try-builds-exactly-where-the-door-does-costs-three-seconds-in-the-fast-set
 kind: issue
 title: Main red (cost bar): a_try_builds_exactly_where_the_door_does takes 3.2 s in the fast set
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-24
+pr: 10546
 ---
 
 ## Finding
@@ -28,3 +30,7 @@ twelve-sided prism, at several sizes, of the try and of the door.
 Fewer sides or sizes, if what it guards still goes red without them; or the
 slow-set entry the script prints:
 `binary_id(sweep) & test(=blend::build::tests::a_try_builds_exactly_where_the_door_does)`.
+
+## Closed (2026-12-24)
+
+The test is in the slow set as it is. Its twelve sides are what it is about, so it was not made smaller.

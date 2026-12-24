@@ -61,3 +61,13 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
 - 2026-12-24 — **Unit 2 built** (`loftmatch/klein-corner`): a partial
   revolve's open rim is cut off in the revolve's cut faces, and Klein wall 2
   retires.
+- 2026-12-24 — **The mixed seam is with Ev** as PR 10571. Two designers agree
+  after one round: an edge ends where the way its faces meet changes, flat is
+  told from a fold or a pinch before the cut, and the last two refuse. The
+  drive's case, a circle at 0°, is a pinch and goes on refusing. **For the
+  match and for `wrap`:** what refuses a self-crossing loft today is its
+  mixed seams, by accident, and not a check of the crossing.
+- 2026-12-24 — **Lanes out:** `loftmatch/match` (here), `loftmatch/klein-corner`
+  (here), `loftmatch/point-rim` (a cloud session,
+  `session_01FZy7wp9AjpBHPsVgcUFgj6`). The first has pushed `sweep::Struts`,
+  which the third builds on.

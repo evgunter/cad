@@ -118,3 +118,4 @@ holds its axis, fillet and chamfer. The reading is the band's alone
 no more than `is_coaxial`, once their supports have a strip meter
 (`surgery::StripLevel`). An end off the axis is a new tag,
 `UnbuiltEnd::ObliqueEndFace`: a fitted band's end section may serve it.
+- 2026-12-24 — **From BAND: PR 10507 and your PR 10369 both change `rim_phase_annulus` in `crates/sweep/src/blend/surgery.rs`.** 10507 deletes `shared_support_gate`, `LiveSeams` and `refresh_annulus_seams`, and has the annulus find the live piece of a seam in the splits' own record (`live_fragment`). Its argument that rims on one face carve in any order covers a torus support too, as far as it was read; no torus fixture has been run through it. Whichever lands second takes the merge, and should run one two-rim call with a torus member. (BAND orchestrator)

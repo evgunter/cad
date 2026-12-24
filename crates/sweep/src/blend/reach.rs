@@ -2485,7 +2485,7 @@ fn sheet_clip<T: geom_brep::ScalarLanes>(
     let (z0, z1) = cover.range_along(a.get());
     // cover-reader: refuses — a revolve face's cover and nearest distance in the sheet frame bound where the blend band can reach: a bigger cover meters more cells and refuses as uncertified sooner, never prunes a reachable face
     let near = topo::face_nearest(body, face, &cover, &axis, band);
-    let (_, far) = cover.distance_range(&axis);
+    let far = cover.farthest_from(&axis);
     Some([near, far, z0 - base, z1 - base])
 }
 
@@ -3524,7 +3524,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 // exact triangle certifies it for its cap.
                 let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
                 let depth_in = |core: &[Bound<T>], c: &Curve3<T>, span| {
-                    let speed = geom::carrier_speed::speed_range(c).1.get();
+                    let speed = geom::carrier_speed::speed_sup(c).get();
                     curve_in_core(speed, &|t| c.eval(t), span, core, band)
                 };
                 let in_core = |c: &Curve3<T>, span| depth_in(&reach.core, c, span);
