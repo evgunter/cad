@@ -1502,7 +1502,15 @@ mod tests {
     #[test]
     fn a_fits_gate_rejection_ends_in_the_last_resort_at_every_door() {
         use geom_core::{Margin, k_stats::decide_positive};
-        let rejected = |m: f64| decide_positive("p", Margin::of(m), band()).unwrap_err();
+        let rejected = |m: f64| {
+            decide_positive(
+                geom_core::test_support::StandIn::Reading,
+                Margin::of(m),
+                band(),
+            )
+            .map_err(geom_core::Escalation::erased)
+            .unwrap_err()
+        };
         for cause in [rejected(5e-10), rejected(-1.0)] {
             let arm = RefusedArm::Undecided(&cause);
             let label = cause.margin;
@@ -1547,13 +1555,25 @@ mod tests {
         let noted = "Recourse: L; N".to_owned();
         let point = |m: f64| {
             (
-                decide_positive("p", Margin::of(m), band).unwrap_err(),
+                decide_positive(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(m),
+                    band,
+                )
+                .map_err(geom_core::Escalation::erased)
+                .unwrap_err(),
                 MarginDiag::value(m),
             )
         };
         let enclosure = |lo: f64, hi: f64| {
             (
-                decide_positive("p", Margin::of(Interval::from_bounds(lo, hi)), band).unwrap_err(),
+                decide_positive(
+                    geom_core::test_support::StandIn::Reading,
+                    Margin::of(Interval::from_bounds(lo, hi)),
+                    band,
+                )
+                .map_err(geom_core::Escalation::erased)
+                .unwrap_err(),
                 MarginDiag::enclosure(lo, hi),
             )
         };
@@ -1659,7 +1679,13 @@ mod tests {
         use crate::offset_meters::Meter;
 
         let band = band();
-        let gate = decide_positive("p", Margin::of(-1e-3), band).unwrap_err();
+        let gate = decide_positive(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(-1e-3),
+            band,
+        )
+        .map_err(geom_core::Escalation::erased)
+        .unwrap_err();
         assert_eq!(gate.margin.rejected_sign(), Some(Sign::Negative));
         let cause = |m: f64| Indeterminate {
             margin: MarginDiag::value(m),

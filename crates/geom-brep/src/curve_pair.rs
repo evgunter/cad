@@ -69,8 +69,8 @@ pub use pose::PairWindowRead;
 pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::SpanRead;
 pub use span::{
-    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
-    place_nearest,
+    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
+    SpanRefusal, place_nearest,
 };
 pub use walk::PairWalkRead;
 
@@ -83,9 +83,9 @@ use crate::roots::{RootRefusal, Unsettled};
 /// Whether `predicate` is decided by the curve-pair reader: a name of a
 /// family declared in this module or under it.
 #[must_use]
-pub fn decided_by_curve_pair(predicate: &str) -> bool {
-    fn of<D: geom_core::decision::Decision>(predicate: &str) -> bool {
-        D::of_key(predicate).is_some()
+pub fn decided_by_curve_pair(predicate: geom_core::Predicate) -> bool {
+    fn of<D: geom_core::decision::Decision>(predicate: geom_core::Predicate) -> bool {
+        D::of(predicate).is_some()
     }
     [
         of::<MeetRead>,
@@ -724,6 +724,24 @@ fn ring<T: Decide>(
     open.map_or(Ring::Out, Ring::Open)
 }
 
+/// **Whether `point` is ringed by a meeting at `found`** ([`Ring`]): an
+/// open ring is taken for a closed one, its distances standing
+/// (`work/cpair/two-circles-boxed-from-a-tangent-to-a-crossing-read-one-meeting-with-the-ring-undecided.md`).
+pub(crate) fn ringed_by<T: Decide>(
+    found: impl IntoIterator<Item = Point3<T>>,
+    point: Point3<T>,
+    band: Band,
+) -> bool {
+    match ring(found, point, band) {
+        Ring::Out => false,
+        Ring::In => true,
+        Ring::Open(open) => {
+            let _ = open.stands();
+            true
+        }
+    }
+}
+
 /// The points of `found`.
 fn points_of<T: geom_core::Real>(found: &[Meeting<T>]) -> impl Iterator<Item = Point3<T>> + '_ {
     found.iter().map(|m| m.point)
@@ -1233,7 +1251,7 @@ fn window_off<T: geom::StoresFoot>(
         (_, _, Some(diag)) | (Err(diag), _, None) | (Ok(_), Err(diag), None) => diag,
         (Ok(_), Ok(_), None) => {
             return Err(MeetFault::Unsettled(Unsettled::Meter {
-                row: MeetRead::WindowContact.key(),
+                row: MeetRead::WindowContact.erased(),
             }));
         }
     }))

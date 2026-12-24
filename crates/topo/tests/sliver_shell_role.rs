@@ -188,7 +188,7 @@ fn a_sliver_lump_six_bands_thick_refuses_at_the_strut_side_in_both_orders() {
                 diag,
             }) => assert_eq!(
                 diag.predicate,
-                Some(topo::GermOrderRead::Side.key()),
+                Some(topo::GermOrderRead::Side.erased()),
                 "{order}: refused at the strut side"
             ),
             other => panic!("{order}: the ∩ refuses in band at the strut side, got {other:?}"),

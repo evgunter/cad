@@ -3095,7 +3095,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     let mut iso_section = false;
     if let (EdgeDescription::Chart(c), Surface::Approx(approx)) = (&description, new_surface)
         && c.surface == old_key
-        && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
+        && matches!(*c.pcurve, geom_brep::Pcurve::IsoLine { .. })
     {
         let (fa, fb) = crate::readback::edge_sides_of(body, edge, edge_data.record()).faces();
         let other = if group.contains(&fa) { fb } else { fa };
@@ -3143,7 +3143,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             let (row, fixed) = geom_brep::iso_boundary_row(approx.fit(), axis, at, band)
                 .map_err(|error| ReplaceFaceError::IsoRow { edge, error })?;
             // An edge laid against the row runs on the row reflected
-            // through 0 (`geom_brep::reversed_column`), `t ↦ −t`, so its
+            // through 0 (`geom::NurbsCurve3::reversed`), `t ↦ −t`, so its
             // span runs forward on its carrier.
             // The span's sign along the row: a parameter difference with no
             // certifiable inf rate to meter it (a fit's stretch floor can
@@ -3161,7 +3161,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 Sign::Negative
             );
             let (row, (s0, s1), along) = if against {
-                (geom_brep::reversed_column(&row), (-s0, -s1), -T::one())
+                (row.reversed(), (-s0, -s1), -T::one())
             } else {
                 (row, (s0, s1), T::one())
             };
@@ -3171,11 +3171,11 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             // row's own parameter, run back on a reflected carrier.
             let description = EdgeDescriptionSpec::Chart {
                 surface: old_key,
-                image: Some(geom_brep::Pcurve::IsoLine {
+                image: Some(Box::new(geom_brep::Pcurve::IsoLine {
                     line: geom_brep::ChartLine { axis, value: fixed },
                     at0: T::zero(),
                     rate: along,
-                }),
+                })),
                 wrap: c.wrap,
                 declared: None,
             };
@@ -3244,7 +3244,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         let wall_iso = matches!(new_surface, Surface::Plane { .. })
             && held.kind() == SurfaceKind::Nurbs
             && matches!(&description, EdgeDescription::Chart(c)
-                if c.surface == other_key && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. }));
+                if c.surface == other_key && matches!(*c.pcurve, geom_brep::Pcurve::IsoLine { .. }));
         if !wall_iso {
             hold = crate::offset_derive::holds_the_move(old_surface, held, None, d, band);
         }
@@ -3441,13 +3441,13 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 Some(intrinsic) => intrinsic,
                 None => EdgeDescriptionSpec::Chart {
                     surface: old_key,
-                    image: Some(shift_chart_v(&c.pcurve, shift).ok_or(
+                    image: Some(Box::new(shift_chart_v(&c.pcurve, shift).ok_or(
                         ReplaceFaceError::CarrierLaneUnsupported {
                             edge,
                             what: "it is drawn on a fitted or cone surface, where the offset \
                                    has no exact shift for it",
                         },
-                    )?),
+                    )?)),
                     wrap: false,
                     declared: carried_declaration()?,
                 },
@@ -4009,7 +4009,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
         (_, None, Some(crate::offset_derive::SectionIso { on_second, image })) => {
             EdgeDescriptionSpec::Chart {
                 surface: if on_second { other_key } else { old_key },
-                image: Some(image),
+                image: Some(Box::new(image)),
                 wrap: false,
                 declared: None,
             }
@@ -6921,7 +6921,7 @@ mod pose_reach_rows {
                         matches!(
                             got,
                             Err(geom_brep::SectionError::Escalated(ref d))
-                                if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.key())
+                                if d.predicate == Some(geom_brep::SectionPoseRead::ConeCylinderParallel.erased())
                         ),
                         "k = {k} ({label}): the tilt is in band, escalated: {got:?}"
                     );
@@ -7505,7 +7505,7 @@ mod spline_corner {
             matches!(
                 &got,
                 Err(ReplaceFaceError::Escalated { source })
-                    if source.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.key())
+                    if source.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.erased())
             ),
             "a gap of {gap:e} escalates, got {got:?}"
         );
@@ -7818,7 +7818,7 @@ mod spline_corner {
                 )
             };
             let in_band = |d: &geom_core::Indeterminate| {
-                d.predicate == Some(geom_brep::CompositeRead::PastTheBand.key())
+                d.predicate == Some(geom_brep::CompositeRead::PastTheBand.erased())
             };
             assert!(
                 matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),
@@ -7874,10 +7874,11 @@ mod spline_corner {
             );
         }
         let diag = geom_core::k_stats::decide(
-            "offset_band_corner_row",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Margin::of(0.5e-9),
             Band::new(1e-10, 1e-9).unwrap(),
         )
+        .map_err(geom_core::Escalation::erased)
         .unwrap_err();
         assert!(
             matches!(
@@ -8448,12 +8449,17 @@ mod corner_rows {
         // A crossing's reach, as the door hands it on.
         let reach = |along: f64| {
             let held = geom_core::test_support::enclosure((0.5, 0.5), along);
-            let (admitted, ()) =
-                decide_admit::<f64, ()>("offset_corner_reach_row", 0.5, &held, band, |_| Checked {
+            let (admitted, ()) = decide_admit::<f64, ()>(
+                geom_core::test_support::StandIn::Reading,
+                0.5,
+                &held,
+                band,
+                |_| Checked {
                     residual: geom_core::Margin::of(0.0),
                     witness: (),
-                })
-                .unwrap();
+                },
+            )
+            .unwrap();
             admitted.into_parts().1.along()
         };
         let pair = |gap: f64, along: f64| {
@@ -8474,7 +8480,7 @@ mod corner_rows {
         );
         let straddle = pair(0.5 * eps, reach(4.0 * eps));
         assert!(
-            matches!(&straddle, Err(d) if d.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.key())),
+            matches!(&straddle, Err(d) if d.predicate == Some(crate::replace_face::ReplaceFaceRead::VertexAgreement.erased())),
             "some candidate within ε and some past it: {straddle:?}"
         );
         assert!(
