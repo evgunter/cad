@@ -519,8 +519,8 @@ fn the_lilys_tori_exhaust_the_doors_cell_budget() {
     let eps = Tol::witness().eps();
     assert!(
         match &got {
-            Err(geom_brep::SsiError::RefinementExhausted { .. }) => eps == 1e-12,
-            Err(geom_brep::SsiError::CellBudget { .. }) => eps != 1e-12,
+            Err(geom_brep::SsiError::RefinementExhausted { .. }) => eps == test_utils::least_eps(),
+            Err(geom_brep::SsiError::CellBudget { .. }) => eps != test_utils::least_eps(),
             _ => false,
         },
         "the door's stop on the lily's pair: {:?}",

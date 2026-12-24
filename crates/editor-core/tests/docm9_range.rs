@@ -1330,6 +1330,18 @@ fn a_slot_the_rewrite_cannot_name_refuses_typed() {
             param: editor_core::SpokenVar::new(editor_core::VarId::new(0, 0), None)
         })
     );
+    // The defined variable itself, asked for by name, is told from an
+    // absent one: it has a recourse.
+    let defined = *driven
+        .node(extrude)
+        .and_then(|n| n.expr(SlotId::Distance))
+        .expect("the extrude reads its distance");
+    assert_eq!(
+        derive(&driven, &RangeField::Param(defined), seed, tol()),
+        Err(RangeRefusal::ParamIsDefined {
+            param: driven.spoken_var(defined)
+        })
+    );
 }
 
 /// **The door's read order**: whether THIS node carries the slot is
@@ -1402,7 +1414,7 @@ fn a_profile_step_argument_widens() {
     let doc = r.doc;
     let profile = doc.node(p).expect("the profile");
     let slot = profile
-        .slots()
+        .own_slots()
         .into_iter()
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");

@@ -2,8 +2,9 @@
 id: circle-recognition-normalizes-its-plane-normal-with-no-mint
 kind: issue
 title: recognize_curve's circle arm normalizes its three-sample normal with format gates only and mints no witness
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -27,3 +28,7 @@ The cylinder arm of `recognize.rs` has the same shape (`axis_sum`,
 `chord`, `radial` through `checked_direction`, each after or before a
 file-band read); it was left out of the plane's unit because the
 torus/sphere/cone unit was editing beside it.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`try_circle` (`crates/step-import/src/recognize_curve.rs`) mints its axis and reference as one `RigidMotion::from_axis_and_reference` at the least band, as the plane arm does. The bare normalizes left in the recognizers, the cylinder's among them, are the class of `a-stored-direction-is-taken-from-a-format-gate-with-no-length-decision`.

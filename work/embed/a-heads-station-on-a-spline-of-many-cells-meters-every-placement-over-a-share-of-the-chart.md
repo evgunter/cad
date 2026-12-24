@@ -26,3 +26,21 @@ The seeds are evaluated once for a head now (`Feet::seed`, `crates/topo/src/clea
 **What would mend it.** Either a window for a head's station that is as small as its way out needs (a few bands along the chart), or the cells' arms kept with the trim and restricted only where the kept ones do not decide. Fewer stations is `embed/head-by-a-guess`'s, and it divides this cost too.
 
 **A cost that is not this one.** The same review timed heads of 4 to 16 s on a sphere's and a cone's patch. Those counted here (eight on the sphere's) take about 1,070 cuts to a head of length zero: each starts off the face, so its first piece is halved toward the parameter 0 down to the least `f64`. An edge's head starts at a vertex that the two faces share, so the ask makes no such reading. The time is in clearing the stops, twice a cut at 1.5 ms.
+
+## A head's side is read in the chart (2026-12-24)
+
+`Feet::off_face` asked which side of the trim a foot is on by the same point
+door, at each doubling along the edge. On the loft above one head took 176 s,
+and on the pinned square lofted 6.0 radians round, a valid body, over 400 s.
+Two things made it so, and both are mended on
+`embed/a-heads-side-is-asked-once`:
+- the foot of an edge at a side that is a point was never found, so none of
+  the feet along the edge had a side;
+- the side of a spline's station was read by its point in space. It is a chart
+  point, and is placed as one: 0.3 ms in place of 3 s there.
+
+The side is also asked only where the caller's answer hangs on it. The loft
+takes 4.8 s and the pinned square 0.5 s with the rest ask on.
+
+The first table's cost is what is left: a placement in the chart still meters
+a window over a share of it.
