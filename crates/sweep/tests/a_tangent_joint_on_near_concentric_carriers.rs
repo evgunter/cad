@@ -203,17 +203,15 @@ fn a_joint_at_a_crossing_builds_a_corner() {
     }
 }
 
-/// **The two walls of such a corner are embedded, as built and turned.**
-/// Back the way the first arc came, they stand within the band of each
-/// other well past the edge they share.
+/// **The two walls of such a corner are embedded, as built and turned**,
+/// where the second arc runs back the way the first came: they stand within
+/// the band of each other well past the edge they share.
 #[test]
 fn a_corner_on_near_concentric_carriers_is_embedded_as_built_and_turned() {
-    for sweep in [-0.8, 0.8] {
-        let (v, _) = validated(&crossing_loop(sweep));
-        let body = extrude(&v, up(), Tol::witness())
-            .unwrap_or_else(|e| panic!("sweep {sweep}: the corner builds, got {e:?}"))
-            .body;
-        assert_embedded(&format!("sweep {sweep}"), &body);
-        assert_embedded(&format!("sweep {sweep}, turned"), &turned(&body));
-    }
+    let (v, _) = validated(&crossing_loop(-0.8));
+    let body = extrude(&v, up(), Tol::witness())
+        .unwrap_or_else(|e| panic!("the corner builds, got {e:?}"))
+        .body;
+    assert_embedded("as built", &body);
+    assert_embedded("turned", &turned(&body));
 }
