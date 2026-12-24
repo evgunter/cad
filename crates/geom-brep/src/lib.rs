@@ -135,6 +135,7 @@ pub mod offset;
 pub mod offset_fit;
 pub mod offset_fit_lane;
 pub mod offset_meters;
+pub mod one_net;
 pub mod order;
 pub mod outline_apart;
 pub mod pair_section;
@@ -153,6 +154,7 @@ pub mod recourse;
 pub mod roots;
 pub mod row_contact;
 pub mod rows;
+pub mod section_circle;
 pub mod sector_shape;
 pub mod session_box;
 pub(crate) mod shape_operator;
@@ -319,11 +321,11 @@ pub use pair_section::{
     CcDecision, CcNode, CcStance, ChartReach, ClassCarrier, ClosedDoor, ClosedSection,
     CoaxialTangent, Coincident, ComponentEnds, ComponentShape, Components, ConeTorusPose,
     ConeTorusRefusal, CsDecision, CsStance, CtStance, CylinderCylinderPose, CylinderSpherePose,
-    CylinderTorusPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow, KtQuestion, KtStance,
-    LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox, PadsStop, PairPose,
-    PairSection, PairSide, PieceUncovered, PlaneConePose, PlaneTorusMeridian, PlaneTorusPose,
-    PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement, Ring,
-    SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot,
+    CylinderTorusPose, DoorForm, DoorPose, DoorReach, FittedCarrier, Gap, KnownPair, KnownRow,
+    KtQuestion, KtStance, LoopTubeRefusal, NoCarrier, NodeEnd, NodeEnds, NodeLine, NodeSet, PadBox,
+    PadsStop, PairPose, PairSection, PairSide, PieceUncovered, PlaneConePose, PlaneTorusMeridian,
+    PlaneTorusPose, PoseRefusal, PtCut, PtPinch, PtStance, RaySense, Reached, RegionPlacement,
+    Ring, SectionComponent, SectionDecision, SectionNode, SectionPick, SectionRead, SiteFoot,
     SiteReading, SiteRefusal, SpanEnd, SphereTorusPose, SplineImplicitPose, SplinePairPose,
     SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence, TorusCoincidenceRead, TorusData,
     TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal, TorusQuestion, TorusTorusPose,
@@ -382,6 +384,7 @@ pub use reach::{
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use section_circle::{SectionCircleRead, shared_section_circle};
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
 pub use shared_run::SharedRunRead;

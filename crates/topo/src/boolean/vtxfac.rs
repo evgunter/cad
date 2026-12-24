@@ -4202,7 +4202,7 @@ fn unglued_flat_sector<T: Decide>(
         [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => tie,
         [EntryTie::Bend(diag), EntryTie::Bend(_)] => return bend_refusal(diag),
     };
-    super::unglued_corner(super::CornerOn::Tie(tie), band)
+    super::unglued_corner(super::CornerOn::Tie(tie), (piercing, s.face, pierced), band)
 }
 
 /// The refusal of a conic bound whose bend read no side

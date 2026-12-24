@@ -67,6 +67,8 @@ pub mod program;
 /// build. A query that fell back to `f64` would be a sampler.
 pub mod range;
 mod ratio;
+mod space_index;
+pub use space_index::{SpaceIndex, SpaceOf};
 pub mod refactor;
 pub mod refusal;
 pub mod repetition;

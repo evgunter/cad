@@ -4765,3 +4765,44 @@ gate had** (UX orchestrator). `demos/tour` was unformatted, since `cargo fmt
 evidence and its time was never read on a runner. **Class: a landing without
 the hosted run has to run what only the hosted run does**, or name it as not
 run. The lanes' local gate (`ux/briefs`) lists the first two now.
+
+**2026-12-24 08:38Z. Revolve asks for its axis, and a click on it makes the solid**
+(PR 10292; one full review, and my own read of the fixes).
+
+- A half disc and one click on its straight side are a ball. `making-a-sphere-…`
+  stays open: a circle still does not do, and nothing offers a sphere.
+- **A tool that offers things to pick asks the kernel about each before it offers
+  it** (`sweep::revolve_admits`, the first half of `revolve` itself, so there is
+  one copy of the rule).
+- **Friction:** a test of this branch took 40 s because it waited out a seam that
+  it held shut itself; it takes 0.4 s now.
+
+**2026-12-24 09:25Z. A blend too big for its face says a size that builds** (PR 10309; one
+full review, and my own read of the fixes).
+
+- **Class: a remedy that nobody tried.** The refusal offered "split the request"
+  for every collision of two chains, and over 184 of them it worked in none. A
+  remedy with a number, or one that is an act, is built before it is offered.
+- **Class: a search inside a door that refuses.** It cost every caller, a drive's
+  leaves among them. It is its own question now, asked by a run whose refusals a
+  person reads (`EvalOptions::remedies`), and bounded by a count of edges.
+- It gives up something: more than 24 edges in one request state no size.
+- Two findings that are not this unit's ride along:
+  `opening-a-document-slows-faster-than-it-grows` (from PR 10401's review) and
+  `green/main-red-the-nightlys-wasm32-check-stops-at-dev-externals` (from nightly
+  51517239357).
+
+**2026-12-24 09:29Z. A space is named without walking every other** (PR 10401; one full
+review, and my own read of the fixes and of the merge with PR 10323).
+
+- **Class: one thing said by listing all of its kind.** The lane swept every list
+  of the document's nodes, copies, placements and variables in the viewer; the
+  table is in the PR's body. One more walk is filed
+  (`a-landing-lists-every-output-for-each-pick`).
+- **Nothing goes red if such a walk comes back**: it shows only as time, and no
+  gate reads a time. The reviewer's row counts what a frame derives, which holds
+  the kept answer and not a new walk beside it.
+- The kept answer is found by the address of the function that says a node. The
+  other key weighed was a type, which the `bit-identity-punning` gate refuses.
+- `a-space-named-in-text-says-its-body-by-kind-alone` (P1) goes to the same lane,
+  `ux/space-said`.

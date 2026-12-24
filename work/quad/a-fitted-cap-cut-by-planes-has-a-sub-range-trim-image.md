@@ -5,7 +5,7 @@ title: A moved fitted cap's plane x fit edges span a sub-range of their sections
 status: closed
 closed: 2026-12-23
 opened: 2026-10-09
-priority: P3
+priority: P0
 refs: [a-moved-fitted-faces-corners-have-no-root-on-a-derived-spline-section, a-fitted-face-trimmed-by-a-section-has-no-volume-rule]
 cost: M
 ---
@@ -93,13 +93,13 @@ finishing at `4(1 + d)` the same way. The other producers named above
 
 A chord of a carried section is its component's whole carrier and a span,
 but for a chord on a spline wall, which holds the net cut to its span
-(`chord_join::cut_arc`) because of this refusal. Stored whole there, a
+(`chord_join::cut_arc`), this refusal being one reason. Stored whole there, a
 cone across a lofted wall and a lofted cylinder less a ball stopped at it
 (three rows of
 `a_cone_across_a_lofted_wall_is_joined_on_its_section_value`, one of
-`a_lofted_cylinder_less_a_ball_holds_its_volume`). So this row is what
-`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`
-(P1) waits on for its last step.
+`a_lofted_cylinder_less_a_ball_holds_its_volume`). What is left of the
+cut is
+`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`'s.
 
 ## Closed
 
@@ -111,3 +111,8 @@ curved cap and the split `General` seam measure
 `split_edge_fitted_rows::the_mint_rederives_the_carried_rows_and_the_trimmed_lane_measures_their_sub_range`).
 The twisted loft's shell was not run again. A part of an image whose weights
 vary still refuses, by name: no mint makes a rational `General` image.
+
+A boolean that cuts a ring's own edge builds by it: the loft prism less a
+brick in the middle of its flat wall, less a second across the first
+pocket's rim, holds its closed form (`sweep`'s
+`a_pocketed_flat_wall_is_measured_meshed_and_cut_again`).
