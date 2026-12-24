@@ -56,8 +56,22 @@ fn whole() -> f64 {
     4.0 * sum / 8.0
 }
 
-/// `run`'s body measures `want`, inside a half-width the resolution met.
-fn holds(what: &str, run: Result<topo::BooleanResult<f64>, topo::BooleanError>, want: f64) {
+/// The whole loft's area. Its four walls are planes too, each a section's
+/// edge run along `n = (−D, −D, E)` as far as `s = a + b` at the edge's
+/// point: `√(D² + E²)·∫ s`, which is 2, 2, 6 and 6 over the four edges. Each
+/// cap is 4.
+fn whole_area() -> f64 {
+    let (sin, cos) = ANGLE.sin_cos();
+    8.0 + 16.0 * ((1.0 - cos) / 2.0).hypot(sin / core::f64::consts::SQRT_2)
+}
+
+/// `run`'s body measures `volume` and `area`, inside half-widths the
+/// resolution met.
+fn holds(
+    what: &str,
+    run: Result<topo::BooleanResult<f64>, topo::BooleanError>,
+    (volume, area): (f64, f64),
+) {
     let tol = Tol::witness();
     let run = run.unwrap_or_else(|e| panic!("{what} builds: {e:?}"));
     let body = &run.body().expect("never empty").body;
@@ -66,10 +80,16 @@ fn holds(what: &str, run: Result<topo::BooleanResult<f64>, topo::BooleanError>, 
         .met()
         .unwrap_or_else(|e| panic!("{what}: the measure settles: {e:?}"));
     assert!(
-        (got.volume - want).abs() <= got.volume_pad + 1e-13,
-        "{what}: {} ± {:e} against {want}",
+        (got.volume - volume).abs() <= got.volume_pad + 1e-13,
+        "{what}: the volume {} ± {:e} against {volume}",
         got.volume,
         got.volume_pad
+    );
+    assert!(
+        (got.surface_area - area).abs() <= got.area_pad + 1e-13,
+        "{what}: the area {} ± {:e} against {area}",
+        got.surface_area,
+        got.area_pad
     );
 }
 
@@ -78,7 +98,9 @@ fn holds(what: &str, run: Result<topo::BooleanResult<f64>, topo::BooleanError>, 
 ///
 /// Red against: the step along the collapsed side read as one vertex, whose
 /// bracket is then the side's whole length, and the half-width a tenth of
-/// the volume at every round.
+/// the volume at every round; and, by the area, the chart's region beyond
+/// the step measured in the wall's place, which a flat wall's volume does
+/// not tell from the wall.
 #[test]
 fn a_notch_and_a_window_in_a_pinned_corners_wall_hold_their_volumes() {
     let tol = Tol::witness();
@@ -100,16 +122,31 @@ fn a_notch_and_a_window_in_a_pinned_corners_wall_hold_their_volumes() {
         let tool = finished(what, brick::<f64>(x, (-1.5, -0.7), z, tol), tol);
         let z0: f64 = f64::max(z.0, 0.0);
         let inside = (x.1 - x.0) * (0.3 * (z.1 - z0) + lean() * (z.1 * z.1 - z0 * z0) / 2.0);
-        let own = (x.1 - x.0) * 0.8 * (z.1 - z.0);
+        let (dx, dy, dz) = (x.1 - x.0, 0.8, z.1 - z.0);
+        let own = dx * dy * dz;
+        // Of the loft's boundary the brick takes its part of the wall and,
+        // where it reaches below, of the bottom cap; and the loft holds of
+        // the brick's the face over `y = −0.7`, the two across `x` and the
+        // two across `z`, the lower where it stands above the cap.
+        let wall = dx * (z.1 - z0) * lean().hypot(1.0);
+        let depth = |z: f64| dx * (0.3 + lean() * z);
+        let below = z.0 < 0.0;
+        let taken = wall + if below { depth(0.0) } else { 0.0 };
+        let held =
+            dx * (z.1 - z0) + 2.0 * inside / dx + depth(z.1) + if below { 0.0 } else { depth(z.0) };
+        let tool_area = 2.0 * (dx * dy + dy * dz + dz * dx);
         holds(
             &format!("the loft less {what}"),
             topo::subtract(&loft, &tool, tol),
-            whole() - inside,
+            (whole() - inside, whole_area() - taken + held),
         );
         holds(
             &format!("the loft and {what}'s brick"),
             topo::union(&loft, &tool, tol),
-            whole() + own - inside,
+            (
+                whole() + own - inside,
+                whole_area() - taken + tool_area - held,
+            ),
         );
     }
 }

@@ -1,10 +1,10 @@
 ---
 id: a-piece-of-a-pinned-wall-clear-of-its-collapsed-side-refuses-the-singularity-unread
 kind: issue
-title: A piece cut off a pinned loft's wall, clear of the wall's collapsed side, refuses ChartSingularityUndecided, so the common part of a pinned loft and a brick does not finish
+title: A piece cut off a pinned loft's wall, clear of the wall's collapsed side, refuses ChartSingularityUndecided, so a pinned loft does not finish when a brick takes its pinned corner off
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 refs: [a-closed-collapsed-side-has-no-turn-or-side-reading, the-region-arm-is-silent-on-spline-faces-and-off-admits-edges]
 ---
@@ -28,6 +28,15 @@ So does a brick wholly inside the wall (`x ∈ [0.3, 0.5]`, `z ∈ [0.12, 0.2]`)
 and every operation with a slab that cuts the loft right through. In each,
 one result face is a piece of the wall that the cut parted from the pinned
 corner. The corner is a point of the wall's surface and not of that face.
+
+**The worst case is cutting the pinned corner off.** The brick `x, y ∈ [−1.5,
+−0.6]`, `z ∈ [−0.5, 1.5]` holds the corner. The difference and the union both
+refuse, once for each wall beside the corner, and the common part, which keeps
+the corner, builds. A larger brick (to −0.2) does the same. (Found by the review
+of PR 10537, and run again on that PR.) That review met the refusal at ε 1e-6
+and 1e-12 as well, and on a pinned circle and a curved pentagon.
+
+P1: verb breadth past the everyday shapes (`work/README.md`, Priority).
 
 ## Why
 
