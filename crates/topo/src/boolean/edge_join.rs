@@ -4917,3 +4917,251 @@ mod spline_face {
         assert_eq!(format!("{body:?}"), before, "refused, so untouched");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod far {
+    //! **The joined edge's far parameter, where the join is not on the
+    //! carrier arm** ([`joined_spec`]'s last rung): it is stored, so it is
+    //! read on the carrier, and it is short of a whole turn by an arc in
+    //! metres. A wire of two edges at `w`, each on a carrier of its own.
+
+    use core::f64::consts::TAU;
+
+    use geom::{Curve3, Surface};
+    use geom_core::{Band, Point3, Size, Tol, UnitVec3, Vec3};
+
+    use super::{Join, OneCarrier, Piece, joined_spec, one_carrier};
+    use crate::body::Body;
+    use crate::euler::MevSite;
+    use crate::test_support_fixtures::fresh_keyed_body;
+
+    /// One edge: the two surfaces it is the section of, its carrier, and
+    /// its interval.
+    type Leg = ([Surface<f64>; 2], Curve3<f64>, (f64, f64));
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The wire `a` then `b`, joined at the vertex between them: `a` kept,
+    /// run on up its carrier, or with `back` `b` kept, run on down it.
+    fn wire(a: &Leg, b: &Leg, back: bool) -> (Body<f64>, crate::VertexKey, Join<f64>) {
+        let tol = Tol::witness();
+        let mut body = fresh_keyed_body::<f64>();
+        let seed = body
+            .mvfs(a.1.eval(a.2.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
+        let leg = |body: &mut Body<f64>, site, (on, carrier, (t0, t1)): &Leg| {
+            let [f, g] = on.clone().map(|s| body.add_surface(s));
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::Intersection {
+                    pair: geom_brep::SurfacePair::new(f, g),
+                    selector: geom_brep::CurveSelector::Witness(
+                        carrier.eval(geom::mid_param(*t0, *t1)),
+                    ),
+                },
+                carrier: carrier.clone(),
+                param_start: *t0,
+                param_end: *t1,
+            };
+            body.mev(site, carrier.eval(*t1), spec, tol).unwrap()
+        };
+        let first = leg(
+            &mut body,
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            a,
+        );
+        let at = first.he_minus;
+        let second = leg(&mut body, MevSite::Fan { he1: at, he2: at }, b);
+        let start = body.edge_vertices(first.edge).unwrap().0;
+        let (he, gone, kept, far) = if back {
+            (first.he_plus, first.edge, second.edge, start)
+        } else {
+            (second.he_minus, second.edge, first.edge, second.vertex)
+        };
+        let join = Join {
+            he,
+            gone,
+            kept,
+            far,
+            closed: false,
+            planar: false,
+            class: None,
+            run_on: None,
+        };
+        (body, first.vertex, join)
+    }
+
+    /// The circle about `z` of `radius`, tilted by `tilt` about its point at
+    /// angle zero, as the section of its sphere and its plane.
+    fn ring(radius: f64, tilt: f64) -> ([Surface<f64>; 2], Curve3<f64>) {
+        let o = Point3::origin();
+        let n = Vec3::new(0.0, -tilt.sin(), tilt.cos());
+        let frame = geom::Frame::new(o, n, Vec3::unit_x());
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(radius, Tol::witness()),
+        };
+        (
+            [sphere, Surface::Plane { frame }],
+            Curve3::Circle(geom::Circle::new(frame, Size::fixture(radius))),
+        )
+    }
+
+    /// The ellipse of semi-axes `a > b`, as the section of a cylinder of
+    /// radius `b` and a plane.
+    fn oval(a: f64, b: f64) -> ([Surface<f64>; 2], Curve3<f64>) {
+        let o = Point3::origin();
+        let major = Vec3::new(b / a, 0.0, (1.0 - (b / a).powi(2)).sqrt());
+        let frame = geom::Frame::new(o, major.cross(Vec3::unit_y()), major);
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(b, Tol::witness()),
+        };
+        (
+            [cylinder, Surface::Plane { frame }],
+            Curve3::Ellipse(geom::Ellipse::new(
+                frame,
+                Size::fixture(a),
+                Size::fixture(b),
+            )),
+        )
+    }
+
+    /// The spiric oval a plane `offset` off a torus's axis cuts.
+    fn spiric(offset: f64) -> ([Surface<f64>; 2], Curve3<f64>) {
+        let o = Point3::origin();
+        let frame = geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x());
+        let ring = geom::RingTorus::fixture(2.0, 0.5, Tol::witness());
+        let carrier = Curve3::Spiric {
+            frame,
+            ring,
+            offset,
+        };
+        let (p, d) = carrier.ders1(0.3);
+        let normal = d.cross(carrier.eval(1.7) - p).normalize();
+        (
+            [
+                Surface::Torus { frame, ring },
+                Surface::Plane {
+                    frame: geom::Frame::new(p, normal, UnitVec3::squared(d).get()),
+                },
+            ],
+            carrier,
+        )
+    }
+
+    /// `leg`'s carrier with one stated value one ulp off, so nothing carries.
+    fn twin((on, carrier): &([Surface<f64>; 2], Curve3<f64>)) -> ([Surface<f64>; 2], Curve3<f64>) {
+        let up = |s: f64| Size::fixture(s.next_up());
+        let twin = match carrier {
+            Curve3::Circle(c) => Curve3::Circle(geom::Circle::new(c.frame(), up(c.radius()))),
+            Curve3::Ellipse(e) => Curve3::Ellipse(geom::Ellipse::new(
+                e.frame(),
+                Size::fixture(geom::Conic::semi_axes(e).0),
+                up(geom::Conic::semi_axes(e).1),
+            )),
+            Curve3::Spiric {
+                frame,
+                ring,
+                offset,
+            } => Curve3::Spiric {
+                frame: *frame,
+                ring: *ring,
+                offset: offset.next_up(),
+            },
+            other => panic!("{:?}", other.kind()),
+        };
+        (on.clone(), twin)
+    }
+
+    fn leg((on, carrier): &([Surface<f64>; 2], Curve3<f64>), span: (f64, f64)) -> Leg {
+        (on.clone(), carrier.clone(), span)
+    }
+
+    /// **The far parameter is the far point's own on the kept carrier**, up
+    /// it and down it, over a short run and one most of a turn long, on a
+    /// circle, an ellipse whose foot is searched and a spiric.
+    #[test]
+    fn the_far_parameter_is_read_on_every_kind_of_loop() {
+        for (kind, on) in [
+            ("circle", ring(1.5, 0.0)),
+            ("ellipse", oval(3.0, 1.0)),
+            ("spiric", spiric(0.75)),
+        ] {
+            let other = twin(&on);
+            for (t0, tw, t1) in [(0.2, 0.9, 1.6), (0.2, 1.0, 5.9), (0.2, 5.0, 6.1)] {
+                for back in [false, true] {
+                    let (a, b) = if back { (&other, &on) } else { (&on, &other) };
+                    let (body, w, join) = wire(&leg(a, (t0, tw)), &leg(b, (tw, t1)), back);
+                    let spec = joined_spec(&body, w, &join, band())
+                        .unwrap_or_else(|e| panic!("{kind} [{t0}, {tw}, {t1}] {back}: {e:?}"));
+                    let off = (spec.param_start - t0).abs() + (spec.param_end - t1).abs();
+                    assert!(off < 1e-9, "{kind} [{t0}, {tw}, {t1}] {back}: {off}");
+                }
+            }
+        }
+    }
+
+    /// Two edges one carrier through `w` are read so, the far parameter the
+    /// far point's, and two that overlap are not.
+    #[test]
+    fn one_carrier_reads_past_the_vertex_on_every_kind_of_loop() {
+        for (kind, on) in [
+            ("circle", ring(1.5, 0.0)),
+            ("ellipse", oval(3.0, 1.0)),
+            ("spiric", spiric(0.75)),
+        ] {
+            let other = twin(&on);
+            for back in [false, true] {
+                let (a, b) = if back { (&other, &on) } else { (&on, &other) };
+                let (body, w, join) = wire(&leg(a, (0.2, 0.9)), &leg(b, (0.9, 1.6)), back);
+                let piece = |e| Piece::of(&body, e, w).unwrap();
+                let read = one_carrier(&piece(join.kept), &piece(join.gone), band());
+                let want = if back { 0.2 } else { 1.6 };
+                assert!(
+                    matches!(read, Ok(OneCarrier::On { far, .. }) if (far - want).abs() < 1e-9),
+                    "{kind}, {back}: {read:?}"
+                );
+            }
+        }
+    }
+
+    /// **Short of a turn by an arc in metres**: on a circle a kilometre
+    /// round the same angle is a long arc and on a small one a point.
+    #[test]
+    fn short_of_a_turn_is_an_arc_in_metres() {
+        let far = |radius: f64, arc: f64| {
+            let on = ring(radius, 0.0);
+            let t1 = TAU - arc / radius;
+            let (body, w, join) = wire(&leg(&on, (0.0, 3.0)), &leg(&twin(&on), (3.0, t1)), false);
+            joined_spec(&body, w, &join, band()).map(|spec| spec.param_end - t1)
+        };
+        // Five micrometres short, 5e-9 of a radian.
+        let long = far(1000.0, 5e-6);
+        assert!(matches!(long, Ok(off) if off.abs() < 1e-10), "{long:?}");
+        // Ten nanometres short of half a millimetre's loop is in the band.
+        let short = far(1e-3, 5e-9);
+        assert!(short.is_err(), "{short:?}");
+    }
+
+    /// **An arc the certificate reads forward and short of a turn is short of
+    /// one here**: a thin ellipse run on to a tenth of a micrometre short of
+    /// a turn at its minor vertex, where it runs at its greatest speed. One
+    /// edge over the whole interval certifies, so the joined one would. Red
+    /// where the arc left is metered at the least speed of the whole ellipse.
+    #[test]
+    fn a_far_parameter_short_at_the_fast_vertex_is_short() {
+        let on = oval(1.0, 0.01);
+        let t0 = core::f64::consts::FRAC_PI_2;
+        let t1 = t0 + TAU - 1e-7;
+        // Certified as one edge, which `wire` unwraps.
+        let _whole = wire(&leg(&on, (t0, t1)), &leg(&on, (t1, t1 + 1.0)), false);
+        let (body, w, join) = wire(&leg(&on, (t0, 4.0)), &leg(&twin(&on), (4.0, t1)), false);
+        let got = joined_spec(&body, w, &join, band()).map(|spec| spec.param_end - t1);
+        assert!(matches!(got, Ok(off) if off.abs() < 1e-12), "{got:?}");
+    }
+}
