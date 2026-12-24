@@ -2469,3 +2469,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:50Z **Thin rings: the torus meridian lane's part C reads them already.** With both of the tube's seam circles in reach, a cell touching at one was presented from the other, whose tangent planes help only for a few tube radii. No second reader; the torus line lane asks its bodies on that branch. **Five thin rods** (18 bodies, two ops) still refuse on main with 8537, sooner; expected to be PR 10438's corners, not traced.
 
 2026-12-24 17:51Z **PR 10687 merged into main** (bores 1.01 to 1.08 bands wide).
+
+2026-12-24 17:54Z **PR 10175 merged main with 8634 locally:** with its fact of the two faces, the tie's arm has no reader left and goes too. For merge 6: `Tie` loses `arm` and `parting`; the gate's readers that ask them need another source.
