@@ -1337,10 +1337,10 @@ pub(crate) struct Facts {
     /// held where it holds one. Empty off a plane and in a fixture's facts
     /// that read no check.
     on_plane: BTreeMap<EdgeKey, Option<geom_brep::Recorded<Interval>>>,
-    /// **The face's edges tier 3's check 2 decided on its surface**
-    /// ([`crate::Tier3Facts::on_surface`]): each within ε of it over its
-    /// whole span, at every member. Empty in a fixture's facts that read no
-    /// check.
+    /// **The face's edges whose image on the other face tier 3's check 2
+    /// decided on this one's surface** ([`crate::Tier3Facts::on_surface`]):
+    /// each within ε of it over its whole span, as one distance, at every
+    /// member. Empty in a fixture's facts that read no check.
     on_surface: BTreeSet<EdgeKey>,
     /// **The face's vertices tier 3's check 3 read on its plane**
     /// ([`crate::Tier3Facts::vertices_on_plane`]): each within ε of the
@@ -15275,14 +15275,23 @@ fn present_corner<'a>(
 ) -> Option<Result<Presentation<'a>, Unpresented>> {
     Some(match reading(piece, c, band)? {
         // Where no chart axis reads the curve and its next edge, the
-        // columns along that edge may ([`along_the_next_edge`]).
+        // columns along that edge may ([`along_the_next_edge`]), in this
+        // cell or a smaller one.
         Reading::Curve | Reading::Conic => {
             present_curved(piece, c.read, Some(c), near_edges, near_vertices, band).or_else(
                 |unread| {
-                    (c.on == OnShared::Read && !c.lens)
-                        .then(|| along_the_next_edge(piece, c.read, c.other, c.vertex, band))
-                        .flatten()
-                        .ok_or(unread)
+                    if c.on != OnShared::Read || c.lens {
+                        return Err(unread);
+                    }
+                    along_the_next_edge(piece, c.read, c.other, c.vertex, band).map_err(|why| {
+                        // Stuck only where both readings are.
+                        match (unread, why) {
+                            (Unpresented::Structural(_), Declined::Here) => {
+                                Unpresented::Local(None)
+                            }
+                            (unread, _) => unread,
+                        }
+                    })
                 },
             )
         }
@@ -15366,7 +15375,19 @@ fn up_to_the_vertex<'a>(
         return None;
     };
     let b = piece.boundary;
-    along_the_next_edge(piece, b.index(key)?, b.index(run.edge)?, vertex, band)
+    along_the_next_edge(piece, b.index(key)?, b.index(run.edge)?, vertex, band).ok()
+}
+
+/// **Why a corner is not read in columns along its next edge**
+/// ([`along_the_next_edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Declined {
+    /// By what no smaller cell at the vertex changes: the two edges, their
+    /// forms, the angle between them, or the chart at the vertex.
+    Always,
+    /// By what this cell's region reaches, or how widely it encloses the
+    /// edges there: a smaller one may be read.
+    Here,
 }
 
 /// **A corner under a straight angle, read in columns along its next
@@ -15415,31 +15436,39 @@ fn up_to_the_vertex<'a>(
 /// **What parts it.** A separator that vanishes on `E` over its own span
 /// and grows one way along the columns signs the whole region but `E`:
 /// each column meets `E` once, inside `R`.
+///
+/// # Errors
+///
+/// [`Declined`]: whether a smaller cell at `V` may be read.
 fn along_the_next_edge<'a>(
     piece: &Piece<'a>,
     ei: usize,
     oi: usize,
     v: VertexKey,
     band: Band,
-) -> Option<Presentation<'a>> {
+) -> Result<Presentation<'a>, Declined> {
     let (surface, b) = (piece.surface, piece.boundary);
-    let (e, o) = (b.edges.get(ei)?, b.edges.get(oi)?);
+    let always = || Declined::Always;
+    let (Some(e), Some(o)) = (b.edges.get(ei), b.edges.get(oi)) else {
+        return Err(Declined::Always);
+    };
     let ([ue], [_]) = (e.uses.as_slice(), o.uses.as_slice()) else {
-        return None;
+        return Err(Declined::Always);
     };
     if closed(e) || closed(o) {
-        return None;
+        return Err(Declined::Always);
     }
-    let form = form_of(surface, e, band)?;
-    let (end, t_v, span) = end_param(e, v)?;
+    let form = form_of(surface, e, band).ok_or_else(always)?;
+    let (end, t_v, span) = end_param(e, v).ok_or_else(always)?;
     let shared = Leg {
         chart: form.chart().clone(),
         end,
         t_v,
         span,
     };
-    let [(path, over)]: [ChartPath; 1] = wall_paths(surface, o, band)?.try_into().ok()?;
-    let end = End::of(o, v)?;
+    let paths = wall_paths(surface, o, band).ok_or_else(always)?;
+    let [(path, over)]: [ChartPath; 1] = paths.try_into().map_err(|_| Declined::Always)?;
+    let end = End::of(o, v).ok_or_else(always)?;
     let next = Leg {
         chart: path,
         end,
@@ -15460,7 +15489,7 @@ fn along_the_next_edge<'a>(
     let side = at(b.orientation().to_interior(traversed));
     let turn = (de[0] * d[1] - de[1] * d[0]) * side;
     if enclosure_sign_as(turn, InjectiveRead::CornerDeparts) != Some(Sign::Positive) {
-        return None;
+        return Err(Declined::Always);
     }
     let read = |axes, straight| {
         in_columns(
@@ -15478,8 +15507,16 @@ fn along_the_next_edge<'a>(
     if straight(surface, o, v).is_some() {
         return read((de.map(|x| at(mid(x))), d), true);
     }
-    let axes = leaned_axes(surface, vc, de, d)?;
-    LEANS.into_iter().find_map(|lean| read(axes(lean), false))
+    let axes = leaned_axes(surface, vc, de, d).ok_or_else(always)?;
+    let mut why = Declined::Always;
+    for lean in LEANS {
+        match read(axes(lean), false) {
+            Ok(read) => return Ok(read),
+            Err(Declined::Here) => why = Declined::Here,
+            Err(Declined::Always) => {}
+        }
+    }
+    Err(why)
 }
 
 /// [`along_the_next_edge`] in the frame about `vc` with the axes `A`,
@@ -15496,7 +15533,7 @@ fn in_columns<'a>(
     (a, bv): ([Interval; 2], [Interval; 2]),
     straight: bool,
     band: Band,
-) -> Option<Presentation<'a>> {
+) -> Result<Presentation<'a>, Declined> {
     let surface = piece.surface;
     let periodic = periodic_axes(surface);
     let lin = affine_inverse(a, bv);
@@ -15506,15 +15543,16 @@ fn in_columns<'a>(
     };
     let (curve, beside) = (framed(shared), framed(next));
     let cell = lin([iv(piece.u) - vc[0], iv(piece.v) - vc[1]]);
-    let (across, along) = (cell[0].ends()?, cell[1].ends()?);
-    let start = beside.at(next.t_v)[0].ends()?;
+    let ends = |x: Interval| x.ends().ok_or(Declined::Always);
+    let (across, along) = (ends(cell[0])?, ends(cell[1])?);
+    let start = ends(beside.at(next.t_v)[0])?;
     let x = past_line(across.lo().min(0.0), across.hi().max(0.0));
     // `E`'s parameters from `V` to one past the far column.
     let far = shared.end.pick((shared.span.1, shared.span.0));
     let past = |t: f64| curve.at(at(t))[0].ends().is_some_and(|c| c.lo() >= x.1);
     let t0 = shared.end.pick(shared.span);
     if !(x.1 > 0.0 && (far - t0).is_finite() && past(far)) {
-        return None;
+        return Err(Declined::Here);
     }
     // Any one past it does, so it is found only to a 64th of the stretch it
     // ends: each step reads the curve, which restricts a spline's net.
@@ -15534,22 +15572,31 @@ fn in_columns<'a>(
     let g = reach_of(pieces_of(t, STRIPS).into_iter().map(|p| curve.at(p)))[1];
     let y = (along.lo().min(g.0).min(0.0), along.hi().max(g.1).max(0.0));
     if !(y.0.is_finite() && y.1.is_finite() && y.0 < y.1) {
-        return None;
+        return Err(Declined::Always);
     }
     let from = start.lo().min(0.0);
     let affine = Map::Affine { o: vc, a, b: bv };
     let reach = Presented::corner_rect(surface, affine, ((x.0.min(from), x.1), y));
     let (fu, fv) = reach.chart(iv(reach.x), iv(reach.y));
-    let footprint = (fu.ends()?.pair(), fv.ends()?.pair());
-    // Step 2.
-    if wraps(periodic, [footprint.0, footprint.1])
-        || !chart_regular(surface, footprint.1)
-        || ![shared, next]
-            .into_iter()
-            .all(|l| only_copy_through(l, periodic, vc, footprint))
-        || !reach_holds_only(piece, &reach, &[ei, oi], &[v], band)
-    {
-        return None;
+    let footprint = (ends(fu)?.pair(), ends(fv)?.pair());
+    // Step 2. What holds at the vertex alone holds of a small enough cell.
+    let one_sheet = |r: ((f64, f64), (f64, f64))| {
+        !wraps(periodic, [r.0, r.1])
+            && chart_regular(surface, r.1)
+            && [shared, next]
+                .into_iter()
+                .all(|l| only_copy_through(l, periodic, vc, r))
+    };
+    if !one_sheet(footprint) {
+        let vertex = (ends(vc[0])?.pair(), ends(vc[1])?.pair());
+        return Err(if one_sheet(vertex) {
+            Declined::Here
+        } else {
+            Declined::Always
+        });
+    }
+    if !reach_holds_only(piece, &reach, &[ei, oi], &[v], band) {
+        return Err(Declined::Here);
     }
     // Step 3, and a curved next edge's place in the columns.
     let zero = [at(0.0), at(0.0)];
@@ -15568,17 +15615,18 @@ fn in_columns<'a>(
         )
         .is_ok()
     };
-    let beside_holds = if straight {
-        on_vertex(beside.at(next.t_v), zero, reach.jet(), band)
-    } else {
-        advances(next, &beside)
-    };
-    if !(advances(shared, &curve) && beside_holds) {
-        return None;
+    if straight && !on_vertex(beside.at(next.t_v), zero, reach.jet(), band) {
+        return Err(Declined::Always);
     }
-    let e = piece.boundary.edges.get(ei)?;
-    let carrier = e.arc.as_ref()?.carrier();
-    Some(Presentation::Of(Box::new(Presented {
+    if !(advances(shared, &curve) && (straight || advances(next, &beside))) {
+        return Err(Declined::Here);
+    }
+    let shared_edge = piece.boundary.edges.get(ei);
+    let Some((e, arc)) = shared_edge.and_then(|e| Some((e, e.arc.as_ref()?))) else {
+        return Err(Declined::Always);
+    };
+    let carrier = arc.carrier();
+    Ok(Presentation::Of(Box::new(Presented {
         surface,
         map: affine,
         x: (from, x.1),
@@ -24027,21 +24075,20 @@ impl<'r> PlaneCorner<'r> {
 
 /// **A shared row as zero under the surface of the face `sep`**, for the
 /// carrier arm ([`first_order`]): the edges the curve `c` is read along,
-/// where each is `sep`'s and lies on its surface as tier 3 decided it
-/// ([`Facts::on_surface`]). A row is read by its enclosures, so no value of the
-/// surface is read along it; the edge is on both its faces' surfaces, and
-/// that is decided once, over its whole span.
+/// where each is `sep`'s and the presented face's image of it lies on
+/// `sep`'s surface as tier 3 decided it ([`Facts::on_surface`]). A row is read
+/// by its enclosures, so no value of the surface is read along it; how far the
+/// image lies off the surface is decided once, over the edge's whole span.
 ///
 /// **The concession.** Beside a shared edge whose zero is this fact, two
 /// faces may meet unread only within a strip along the edge, its ends
-/// included, no deeper off the separating surface than the presented face's
-/// image of the edge lies off the edge's carrier plus that carrier off the
-/// surface, each a distance decided within `ε` on its own and not summed,
-/// and no wider than that depth over the least sine at which the presented
-/// face leaves the surface. The graph separator concedes the like, each
-/// face's image off the carrier it holds by membership ([`graphs_of`]).
-/// Tier 3 keeps the verdict and no measured distance, so nothing is levered
-/// by one: the sine is read off the presentation as at any side.
+/// included, no deeper off the separating surface than `ε`, and no wider than
+/// that depth over the least sine at which the presented face leaves the
+/// surface. The depth is one distance: the image's from the edge's carrier
+/// and the carrier's from the surface, summed and decided within `ε` once, as
+/// a side read by its value is ([`is_zero`]). Tier 3 keeps the verdict and
+/// not the sum, so nothing is levered by it: the sine is read off the
+/// presentation as at any side.
 ///
 /// `None` for a curve read past its edge's end or on along another edge:
 /// the fact is of the shared edge over its own span, and the next edge is
@@ -41365,7 +41412,9 @@ mod presentation_rows {
                 ..piece_on(&s, &b, &local, 1)
             };
             let got = along_the_next_edge(&piece, 0, 1, vertex(1), band());
-            assert_eq!(got.is_some(), read, "up to {top}");
+            // A cell short of where it turns back is read.
+            let why = got.map(|_| ()).err();
+            assert_eq!(why, (!read).then_some(Declined::Here), "up to {top}");
         }
     }
 
@@ -59838,6 +59887,111 @@ mod presentation_rows {
         }
     }
 
+    /// **The fact at the level of the pair**: the ellipse of
+    /// [`a_convex_corner_on_a_row_is_parted_by_a_surface_whose_face_is_unread`]
+    /// certified as the two surfaces' section with its carrier stood off
+    /// both, and the pair asked with the fact its certificate gives. Each
+    /// distance is within ε in both cases. Where their sum is past it the
+    /// row is on no surface and the pair is refused; just under it, it is
+    /// parted. Red if the two are not summed.
+    #[test]
+    fn a_row_past_the_band_off_the_surface_by_two_distances_parts_no_pair() {
+        use geom_brep::{EdgeCurve, EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+        let tol = geom_core::Tol::witness();
+        let (phi, half) = (0.3_f64, 0.5_f64.sqrt());
+        let (px, py, v) = (phi.cos(), phi.sin() / half, phi.sin());
+        let local = at_the_corner();
+        let unit = |x, y, z| Vec3::new(x, y, z);
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), unit(0.0, 0.0, 1.0), unit(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let section = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::origin(),
+                unit(0.0, -half, half),
+                unit(1.0, 0.0, 0.0),
+            ),
+        };
+        let mut keys = slotmap::SlotMap::<geom_brep::SurfaceKey, ()>::with_key();
+        let (on_cylinder, on_plane) = (keys.insert(()), keys.insert(()));
+        for (share, parted) in [(0.55, false), (0.45, true)] {
+            // The arc, out from the axis by `d` and off the plane by `d`.
+            let d = share * tol.eps();
+            let (from, to) = (phi, phi + 0.8);
+            let (m, h) = (0.5 * (from + to), 0.5 * (to - from));
+            let at = |phi: f64, r: f64| {
+                let r = r * (1.0 + d);
+                let y = r * phi.sin();
+                Point3::new(r * phi.cos(), y, y + d / half)
+            };
+            let net = geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                    .expect("knots"),
+                vec![at(from, 1.0), at(m, 1.0 / h.cos()), at(to, 1.0)],
+                vec![1.0, h.cos(), 1.0],
+            )
+            .expect("a net");
+            let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
+            let (start, end) = (carrier.eval(0.0), carrier.eval(1.0));
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(on_cylinder, on_plane),
+                    selector: geom_brep::CurveSelector::Witness(carrier.mid_point(0.0, 1.0)),
+                },
+                carrier,
+                param_start: 0.0,
+                param_end: 1.0,
+            };
+            let surfaces = |k| {
+                Ok(if k == on_cylinder {
+                    cylinder.clone()
+                } else {
+                    section.clone()
+                })
+            };
+            let certified = EdgeCurve::certify(
+                spec,
+                start,
+                end,
+                surfaces,
+                geom_brep::ReachBounds::exact(geom_core::predicate::fixture_lever(1.0)),
+                band(),
+                geom_brep::NurbsLane::certified(),
+            )
+            .expect("each distance is within the band");
+            // The plane's image is the projection, asked on the cylinder.
+            let on = SurfacePair::new(on_cylinder, on_plane).keys()[1] == on_cylinder;
+            let held = certified
+                .certificate()
+                .image_within(usize::from(on), None, band());
+            assert_eq!(held, parted, "{share} of the band each");
+
+            let (s, mut wall) = steep((phi, true), 2.0);
+            if !held {
+                wall.facts.as_mut().expect("facts").on_surface.clear();
+            }
+            let (plane, disc) = chorded((phi, true), 60.0_f64.to_radians());
+            let h = 1e-3;
+            let x = lean_piece(1, &s, &wall, &local, ((phi - h, phi + h), (v - h, v + h)));
+            let cell = ((px - h, px + h), (py - h, py + h));
+            let y = lean_piece(2, &plane, &disc, &local, cell);
+            let near = Near {
+                edges: vec![(0, 0)],
+                vertices: vec![vertex(1)],
+            };
+            let none = FacePoses::default();
+            for (p, q) in [(&x, &y), (&y, &x)] {
+                let got = departure(p, q, &near, band(), true, (&none, &none));
+                let as_said = match parted {
+                    true => matches!(got, Outcome::Certified { .. }),
+                    false => matches!(got, Outcome::Refuse(_)),
+                };
+                assert!(as_said, "{share}: {got:?}");
+            }
+        }
+    }
+
     /// **A row the carrier arm is not asked of is refused at once**
     /// ([`signing_carrier`]): the pair of
     /// [`a_convex_corner_on_a_row_is_parted_by_a_surface_whose_face_is_unread`],
@@ -59944,7 +60098,9 @@ mod presentation_rows {
             let h = 0.01;
             let x = lean_piece(1, &s, &b, &local, ((phi - h, phi + h), (v - h, v + h)));
             let got = along_the_next_edge(&x, 0, 1, vertex(1), band());
-            assert_eq!(got.is_some(), read, "{back} back");
+            // A cell short of the turn before is read.
+            let why = got.map(|_| ()).err();
+            assert_eq!(why, (!read).then_some(Declined::Here), "{back} back");
         }
     }
 
@@ -59968,7 +60124,8 @@ mod presentation_rows {
                     ((px - h, px + h), (py - h, py + h)),
                 );
                 let read = along_the_next_edge(&x, 0, 1, vertex(1), band());
-                assert!(read.is_none(), "{turn}°, {h:e}");
+                let why = read.map(|_| ()).err();
+                assert_eq!(why, Some(Declined::Always), "{turn}°, {h:e}");
             }
         }
     }
@@ -59991,7 +60148,7 @@ mod presentation_rows {
             let h = 1e-2;
             let cell = ((v[0] - h, v[0] + h), (v[1] - h, v[1] + h));
             let x = lean_piece(1, &plane, &disc, &local, cell);
-            let Some(Presentation::Of(q)) = along_the_next_edge(&x, 0, 1, vertex(1), band()) else {
+            let Ok(Presentation::Of(q)) = along_the_next_edge(&x, 0, 1, vertex(1), band()) else {
                 panic!("read");
             };
             let t = [-phi.sin(), phi.cos() / half];
@@ -60126,7 +60283,7 @@ mod presentation_rows {
                     q.x,
                     q.y
                 );
-                let Some(Presentation::Of(q)) = along_the_next_edge(&x, 0, 1, vertex(1), band())
+                let Ok(Presentation::Of(q)) = along_the_next_edge(&x, 0, 1, vertex(1), band())
                 else {
                     panic!("{slope:?}, {h}: read along the next edge");
                 };
@@ -63272,7 +63429,7 @@ mod presentation_rows {
             ball,
             ..piece_on(&s, b, &local, 1)
         };
-        let read = along_the_next_edge(&piece, shared, 1 - shared, vertex(1), band())?;
+        let read = along_the_next_edge(&piece, shared, 1 - shared, vertex(1), band()).ok()?;
         let Presentation::Of(q) = read else {
             panic!("one region");
         };

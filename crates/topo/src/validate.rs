@@ -8919,30 +8919,59 @@ fn end_pins<T: geom_core::Real>(
     Ok(pins)
 }
 
-/// **That a certificate was made**, held as the body's scalar holds one: of
-/// an `Intersection`, whose limbs 1 and 2 then put its carrier within ε of
-/// both surfaces over the whole span ([`crate::Tier3Facts::on_surface`]).
-/// Nothing at a dual, which holds no certificate.
-fn whole_span<T: geom_core::Real>(
+/// **Whether an edge's image on one face lies on the other's surface**
+/// ([`crate::Tier3Facts::on_surface`]), held as the body's scalar holds a
+/// certificate: the image's distance from the edge's carrier and the
+/// carrier's from surface `on` of its pair, summed and decided once
+/// ([`geom_brep::Certificate::image_within`]). Nothing at a dual, which holds
+/// no certificate.
+///
+/// # Errors
+///
+/// [`PastTheBand`] where the sum is not within ε, or where a limb decided
+/// without a distance. It is no finding: each distance alone is within ε.
+fn image_on_surface<T: geom_core::Real>(
     certificate: &T::Carries<geom_brep::Certificate<T>>,
-) -> Result<T::Carries<()>, core::convert::Infallible> {
-    struct Made<'a, T: geom_core::Real>(&'a T::Carries<geom_brep::Certificate<T>>);
-    impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Made<'_, T> {
+    on: usize,
+    image: Option<&geom_brep::PcurveCache<T>>,
+    band: Band,
+) -> Result<T::Carries<()>, PastTheBand> {
+    struct Image<'a, T: geom_core::Real> {
+        certificate: &'a T::Carries<geom_brep::Certificate<T>>,
+        on: usize,
+        image: Option<&'a geom_brep::PcurveCache<T>>,
+        band: Band,
+    }
+    impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Image<'_, T> {
         type Record = ();
-        type Finding = core::convert::Infallible;
+        type Finding = PastTheBand;
         // bounds: certify-half — 2026-12-23, the certify half (geom-core README DL5.3): the clause on
         // CertifyHalf::run, which makes a half no function at a dual; reads no bracket
         fn run(self) -> Result<Self::Record, Self::Finding>
         where
             T: geom_core::Certifies + geom_core::CertifiedBounds,
         {
-            let _: &geom_brep::Certificate<T> = <T as geom_core::CertifiedEnclosure>::held(self.0);
-            Ok(())
+            let certificate = <T as geom_core::CertifiedEnclosure>::held(self.certificate);
+            let image = self.image.map(geom_brep::PcurveCache::certificate);
+            if certificate.image_within(self.on, image, self.band) {
+                Ok(())
+            } else {
+                Err(PastTheBand)
+            }
         }
     }
-    let made = T::certified(Made(certificate))?;
-    Ok(made)
+    let on_it = T::certified(Image {
+        certificate,
+        on,
+        image,
+        band,
+    })?;
+    Ok(on_it)
 }
+
+/// An image [`image_on_surface`] does not hold on the surface.
+#[derive(Debug)]
+struct PastTheBand;
 
 /// **Tier 3's check 3 on one face**: the vertex's point read on the face's
 /// plane by the mint's own incidence decider
@@ -9212,16 +9241,25 @@ pub(crate) fn tier3_local_checks_marked<
             Ok(certificate) => {
                 let Ok(pins) = end_pins::<T>(&certificate);
                 facts.keep_end_pins(edge_key, pins);
-                if let geom_brep::EdgeDescription::Intersection { .. } = curve.description() {
-                    let Ok(held) = whole_span::<T>(&certificate);
-                    // A spline wall is metered against its chart, an
-                    // approximated one's against its fit.
-                    let analytic = |&f: &FaceKey| {
-                        let surface = body.face(f).and_then(|f| f.surface().ok());
-                        surface.is_some_and(|s| s.spline_chart().is_none())
-                    };
-                    for face in faces.into_iter().filter(analytic) {
-                        facts.keep_on_surface(face, edge_key, held.clone());
+                if let geom_brep::EdgeDescription::Intersection { pair, .. } = curve.description() {
+                    // The face whose surface it is, and the one whose image
+                    // is asked on it.
+                    for (of, by) in [(sides.plus, sides.minus), (sides.minus, sides.plus)] {
+                        let kind = |f: FaceKey| body.face(f).and_then(|f| f.surface().ok());
+                        // A spline wall is metered against its chart, an
+                        // approximated one's against its fit.
+                        let analytic = kind(of.face).is_some_and(|s| s.spline_chart().is_none());
+                        let on = pair.keys().iter().position(|&k| k == of.surface);
+                        let image = body.pcurve(by.half_edge);
+                        // A plane owes no row: its image is the projection.
+                        let owed = image.is_none()
+                            && !matches!(kind(by.face), Some(Surface::Plane { .. }));
+                        let Some(on) = on.filter(|_| analytic && !owed) else {
+                            continue;
+                        };
+                        if let Ok(held) = image_on_surface::<T>(&certificate, on, image, band) {
+                            facts.keep_on_surface(of.face, edge_key, held);
+                        }
                     }
                 }
             }

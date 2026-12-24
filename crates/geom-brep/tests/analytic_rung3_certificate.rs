@@ -630,7 +630,7 @@ fn limb_two_halves_then_stops_on_a_breaks_miss() {
         halved > 2.0 * band.escalate(),
         "past the band at a halved break: {halved:e}"
     );
-    let refused = |got: &Result<(), AnalyticRung3Refusal>| {
+    let refused = |got: &Result<geom_brep::CarrierOff, AnalyticRung3Refusal>| {
         matches!(
             got,
             Err(AnalyticRung3Refusal::Limb {

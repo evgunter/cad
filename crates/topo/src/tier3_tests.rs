@@ -2175,11 +2175,8 @@ fn tier_3_keeps_the_ends_a_crease_closes_at() {
 /// [`tier_3_keeps_the_ends_a_crease_closes_at`] as built, mirrored, turned,
 /// and gathered beside its moved mirror image: on every edge, what is kept
 /// is what tier 3 derives on that body, and creases that close at one end
-/// alone are among them, so a start taken for an end shows. The edges on
-/// each face's surface go with it the same way. Red if a graft, the
-/// gathering of two, a turn or a mirror drops the ends or swaps them, or
-/// drops an edge from its surface; or if an edge read at samples alone, or
-/// against one surface, is kept on it.
+/// alone are among them, so a start taken for an end shows. Red if a graft,
+/// the gathering of two, a turn or a mirror drops the ends or swaps them.
 #[test]
 fn the_ends_a_crease_closes_at_go_with_the_body() {
     use crate::FinishedBody as _;
@@ -2218,35 +2215,129 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
             one_ended += usize::from(closes.is_some_and(|c| c.start.is_some() != c.end.is_some()));
         }
         assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
-        // And what lies on each face's surface: the edges described as
-        // their two surfaces' intersection, on both, and no other.
-        let mut held = 0;
+    }
+}
+
+/// A unit cube, its vertical edge `x = y = 1` carried as a segment spline
+/// standing `a` and `b` of the band out of the edge's two planes all along,
+/// its ends within ε of their vertices; and that edge. A segment is its own
+/// hull, so limb 2's bound is the distance.
+fn cube_with_an_edge_stood_off(
+    (a, b): (f64, f64),
+    tol: Tol,
+) -> (Body<f64>, crate::entity::EdgeKey) {
+    let unit = (0.0, 1.0);
+    let mut body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let on = |q: Point3<f64>| q.x == 1.0 && q.y == 1.0;
+    let (edge, p0, p1) = body
+        .edges()
+        .find_map(|(k, _)| {
+            let (v0, v1) = body.edge_vertices(k)?;
+            (on(at(v0)) && on(at(v1))).then(|| (k, at(v0), at(v1)))
+        })
+        .expect("the vertical edge");
+    let sides = crate::readback::edge_sides(&body, edge).unwrap();
+    let out = Vec3::new(a * tol.eps(), b * tol.eps(), 0.0);
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let net = geom::NurbsCurve3::new(knots, vec![p0 + out, p1 + out], vec![1.0; 2]).unwrap();
+    let spec = EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(sides.plus.surface, sides.minus.surface),
+            selector: geom_brep::CurveSelector::Witness(p0.lerp(p1, 0.5) + out),
+        },
+        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(edge, spec, tol).unwrap();
+    (body, edge)
+}
+
+/// **An edge whose image on one face lies past the band off the other keeps
+/// no fact, though each distance is within it**
+/// ([`crate::Tier3Facts::on_surface`]): the spline edge of
+/// [`cube_with_an_edge_stood_off`]. Its image on either plane is its
+/// projection, one distance off the carrier, and the carrier stands the other
+/// off the other plane. Each is within ε, so tier 3 passes the cube; the fact
+/// is kept on both faces where the sum is within ε, and on neither where it
+/// is past it. Red if the two are not summed, or if either is counted as the
+/// band.
+#[test]
+fn an_edge_is_kept_on_a_surface_by_the_sum_of_two_distances() {
+    let tol = Tol::witness();
+    for (a, b, kept) in [
+        (0.55, 0.55, false),
+        (0.9, 0.2, false),
+        (0.2, 0.9, false),
+        (0.45, 0.45, true),
+        (0.9, 0.05, true),
+        (0.0, 0.95, true),
+    ] {
+        let (body, edge) = cube_with_an_edge_stood_off((a, b), tol);
+        let sides = crate::readback::edge_sides(&body, edge).unwrap();
+        let of = crate::geometric(&body, tol).expect("each distance is within the band");
+        for side in [sides.plus, sides.minus] {
+            let on = of.facts().on_surface(side.face).any(|e| e == edge);
+            assert_eq!(on, kept, "{a} and {b} of the band, {:?}", side.face);
+        }
+    }
+}
+
+/// **The edges on each face's surface go with the body**
+/// ([`crate::Tier3Facts::on_surface`]): a cube whose spline edge keeps the
+/// fact ([`cube_with_an_edge_stood_off`]), as built, mirrored, turned, and
+/// gathered beside its moved mirror image. On every face what is kept is what
+/// tier 3 derives on that body, and the spline edge is kept on both of its
+/// own. Red if a graft, the gathering of two, a turn or a mirror drops an edge
+/// from its surface.
+#[test]
+fn the_edges_on_each_surface_go_with_the_body() {
+    use crate::FinishedBody as _;
+    let tol = Tol::witness();
+    let (cube, _) = cube_with_an_edge_stood_off((0.3, 0.3), tol);
+    let cube = crate::test_support::finished("the cube", cube, tol);
+    let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
+        .unwrap()
+        .translated(Vec3::new(10.0, 0.5, 0.2))
+        .unwrap();
+    let mirror =
+        crate::Reflection::across(Point3::new(5.0, 0.0, 0.0), Vec3::unit_x(), tol).unwrap();
+    let mirrored = cube.mirrored(&mirror, tol).expect("the mirror image");
+    let turned = cube
+        .moved_by(&crate::Isometry::Proper(turn), tol)
+        .expect("the turned cube");
+    let mut both = crate::Assembled::<f64>::new();
+    both.graft_finished(&cube, None, tol).expect("the cube");
+    both.graft_finished(&mirrored, Some(turn), tol)
+        .expect("its mirror image, moved");
+    assert!(both.carries_its_arrivals(), "the gathering carries");
+    let both = crate::finish_assembled(both, tol)
+        .expect("the two finish")
+        .body;
+    for (what, body, cubes) in [
+        ("as built", &cube, 1),
+        ("mirrored", &mirrored, 1),
+        ("turned", &turned, 1),
+        ("gathered", &both, 2),
+    ] {
+        let derived = crate::geometric(body, tol).expect("the body passes tier 3");
+        let mut splines = 0;
         for (face, _) in body.faces() {
             let on = |f: &crate::Tier3Facts<f64>| {
                 let mut on: Vec<_> = f.on_surface(face).collect();
                 on.sort_unstable();
                 on
             };
-            let kept = on(kept.facts());
+            let kept = on(body.geometric().facts());
             assert_eq!(kept, on(derived.facts()), "{what}, {face:?}");
-            for (edge, _) in body.edges() {
-                let sides = crate::readback::edge_sides(body, edge).expect("two sides");
-                let described = body.edge(edge).and_then(|e| e.certified()).map(|c| {
-                    matches!(
-                        c.description(),
-                        geom_brep::EdgeDescription::Intersection { .. }
-                    )
-                });
-                let its = [sides.plus.face, sides.minus.face].contains(&face);
-                assert_eq!(
-                    kept.contains(&edge),
-                    its && described == Some(true),
-                    "{what}, {face:?}, {edge:?}"
-                );
-            }
-            held += kept.len();
+            splines += kept
+                .iter()
+                .filter_map(|&e| body.edge(e)?.certified())
+                .filter(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+                .count();
         }
-        assert!(held > 0, "{what}: edges on their surfaces");
+        assert_eq!(splines, 2 * cubes, "{what}: the spline edge on both faces");
     }
 }
 

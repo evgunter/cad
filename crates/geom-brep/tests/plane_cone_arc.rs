@@ -391,7 +391,7 @@ fn limb_two_certifies_the_arc_and_the_sections_bounds_retire_the_tube() {
         let got =
             geom_brep::analytic_rung3(curve, curve.domain(), &plane(q, n), &cone(alpha), band());
         assert_eq!(
-            got,
+            got.map(|_| ()),
             Ok(()),
             "({y0}, {y1}): limb 2 holds and the tube is retired"
         );

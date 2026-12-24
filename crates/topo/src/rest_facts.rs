@@ -201,12 +201,19 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// its span, at every member at the body's scalar, with the residual
     /// the check decided where the scalar certifies ([`HeldResidual`]).
     on_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
-    /// **Each face's edges check 2 decided on its surface**: the edge's
-    /// carrier within ε of it over its whole span, by limb 2 of the edge's
-    /// certificate (`geom_brep`'s README, C2). Held where the scalar
-    /// certifies, and only of an edge described as its two surfaces'
-    /// [`geom_brep::EdgeDescription::Intersection`], whose limbs bound both
-    /// surfaces between the samples whatever their kinds. Any other
+    /// **Each face's edges whose image on the other face check 2 decided on
+    /// this one's surface**: within ε of it over the whole span, as one
+    /// distance. That is the image's from the edge's carrier (its row's
+    /// certificate, or the projection onto a plane) and the carrier's from
+    /// this surface (limb 2 of the edge's certificate, `geom_brep`'s README,
+    /// C2), each a bound over the span, summed and decided once
+    /// ([`geom_brep::Certificate::image_within`]). Each is within ε alone, so
+    /// an edge whose sum is not is a sound edge and keeps no fact here, nor
+    /// does one whose limb passed on a closed form, which bounds no distance.
+    ///
+    /// Held where the scalar certifies, and only of an edge described as its
+    /// two surfaces' [`geom_brep::EdgeDescription::Intersection`], whose limbs
+    /// bound both surfaces between the samples whatever their kinds. Any other
     /// description gives none: a chart's image is read against its own
     /// surface alone, and an [`geom_brep::EdgeDescription::OnPair`] of two
     /// analytic surfaces at its samples alone.

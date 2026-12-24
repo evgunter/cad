@@ -51,6 +51,8 @@ use geom_core::Real;
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
 
+use crate::CarrierOff;
+
 /// C2's limbs 2–3 over one support (module docs). Cheap to clone: the
 /// support is shared.
 #[derive(Clone, Debug)]
@@ -65,6 +67,8 @@ struct Support<T: Real> {
     params: (T, T),
     pair: [Surface<T>; 2],
     band: Band,
+    /// Limb 2's bound against each surface of `pair`, in its order.
+    off: CarrierOff,
     /// The decisions the limbs recorded, which a read replays.
     recorded: Replayable,
 }
@@ -80,6 +84,7 @@ impl<T: Real> LocusCertificate<T> {
             params,
             pair,
             band,
+            off,
             recorded,
         } = &*self.0;
         let theirs = &*other.0;
@@ -87,18 +92,21 @@ impl<T: Real> LocusCertificate<T> {
             && n(params) == n(&theirs.params)
             && n(pair) == n(&theirs.pair)
             && *band == theirs.band
+            && *off == theirs.off
             && *recorded == theirs.recorded
     }
 }
 
 impl<T: Real> LocusCertificate<T> {
     /// The certificate of the limbs that just returned on this support,
-    /// with the decisions they `recorded`.
+    /// with the bounds they left (`off`, in `pair`'s order) and the
+    /// decisions they `recorded`.
     pub(crate) fn derived(
         carrier: &Curve3<T>,
         params: (T, T),
         pair: [&Surface<T>; 2],
         band: Band,
+        off: CarrierOff,
         recorded: Replayable,
     ) -> Self {
         Self(Arc::new(Support {
@@ -106,6 +114,7 @@ impl<T: Real> LocusCertificate<T> {
             params,
             pair: pair.map(Surface::clone),
             band,
+            off,
             recorded,
         }))
     }
@@ -114,6 +123,13 @@ impl<T: Real> LocusCertificate<T> {
     #[must_use]
     pub fn pair(&self) -> &[Surface<T>; 2] {
         &self.0.pair
+    }
+
+    /// **How far its carrier lies from each surface of [`Self::pair`]**, as
+    /// limb 2 bounded it over the whole interval ([`CarrierOff`]).
+    #[must_use]
+    pub fn off(&self) -> CarrierOff {
+        self.0.off
     }
 
     /// The decisions its derivation recorded.
@@ -139,6 +155,7 @@ impl<T: Real> LocusCertificate<T> {
             params: (p0, p1),
             pair: [h1, h2],
             band: held_band,
+            off: _,
             recorded: _,
         } = &*self.0;
         let surface = |a: &Surface<T>, b: &Surface<T>| a.shares_content_by(b, T::same_value);
@@ -341,7 +358,14 @@ mod tests {
         let (p, c) = (plane(0.0), cylinder(1.0));
         let params = (0.0, 1.0);
         let spline = net();
-        let held = LocusCertificate::derived(&spline, params, [&p, &c], band(), Default::default());
+        let held = LocusCertificate::derived(
+            &spline,
+            params,
+            [&p, &c],
+            band(),
+            [None; 2],
+            Default::default(),
+        );
         assert!(
             held.reads(&spline, params, [&p, &c], band()),
             "its own support"
@@ -384,8 +408,14 @@ mod tests {
                 Vec3::unit_x(),
             )
         };
-        let round =
-            LocusCertificate::derived(&circle(1.0), params, [&p, &c], band(), Default::default());
+        let round = LocusCertificate::derived(
+            &circle(1.0),
+            params,
+            [&p, &c],
+            band(),
+            [None; 2],
+            Default::default(),
+        );
         assert!(
             round.reads(&circle(1.0), params, [&p, &c], band()),
             "a closed form's own"
@@ -416,14 +446,26 @@ mod tests {
         let (read, _) = geom_core::sym::with_session(budget, || {
             let (carrier, p, c) = (lift(&net()), lift_s(&plane(0.0)), lift_s(&cylinder(1.0)));
             let params = (Sym::from_f64(0.0), Sym::from_f64(1.0));
-            let held =
-                LocusCertificate::derived(&carrier, params, [&p, &c], band(), Default::default());
+            let held = LocusCertificate::derived(
+                &carrier,
+                params,
+                [&p, &c],
+                band(),
+                [None; 2],
+                Default::default(),
+            );
             held.reads(&carrier, params, [&p, &c], band())
         });
         assert!(!read, "Sym reads its own support");
         let (p, c, carrier) = (plane(0.0), cylinder(1.0), net());
-        let held =
-            LocusCertificate::derived(&carrier, (0.0, 1.0), [&p, &c], band(), Default::default());
+        let held = LocusCertificate::derived(
+            &carrier,
+            (0.0, 1.0),
+            [&p, &c],
+            band(),
+            [None; 2],
+            Default::default(),
+        );
         assert!(
             held.reads(&carrier, (0.0, 1.0), [&p, &c], band()),
             "f64 reads its own"

@@ -4,7 +4,7 @@
 //! own, a spline whose row has no form past the vertex, and the face
 //! between is read in no cell as one run on.
 //!
-//! The two bodies ask the two readings that part such a pair:
+//! The bodies ask the two readings that part such a pair:
 //!
 //! - a corner under a straight angle read in columns along its next edge
 //!   (`topo`'s `injective::along_the_next_edge`);
@@ -16,6 +16,7 @@
 use crate::common::departure_floor::each_solid_is_embedded;
 use crate::common::germ_pair::{cyl, spin};
 use crate::conic_edge_curved_face::{ball, drum_lower};
+use crate::ellipse_torus::donut;
 use core::f64::consts::PI;
 use geom_core::{RigidMotion, Tol, Vec3};
 use sweep::test_support::finished;
@@ -49,6 +50,25 @@ fn a_drum_less_a_tilted_rod_through_its_rim() {
     each_solid_is_embedded(
         "the drum less the rod",
         topo::subtract(&drum, &rod, tol),
+        tol,
+    );
+}
+
+/// **A drum with a ring about its axis across its slanted rim** needs a
+/// coarse cell's corner split: the cut plane's narrow corner, 18.8°, is read
+/// on no chart axis, and in columns along its next edge only in a cell small
+/// enough to hold one run of each edge. Refused at the coarse cell, where the
+/// ring's face across the edge, past a straight angle, is stuck too, the pair
+/// is `Departure`.
+#[test]
+fn a_drum_with_a_ring_about_its_axis_across_its_rim() {
+    let tol = Tol::witness();
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let ring = donut(0.45, 0.1, z * 0.5, z);
+    let ring = finished("the ring", ring, tol);
+    each_solid_is_embedded(
+        "the drum and the ring",
+        topo::union(&drum_lower(), &ring, tol),
         tol,
     );
 }

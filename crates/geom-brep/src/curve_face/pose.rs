@@ -668,7 +668,7 @@ pub(super) fn within<T: ScalarLanes>(
         &surface.value_view(),
         band,
     ) {
-        Ok(BandReading::Within { margin }) => Ok(Some(margin)),
+        Ok(BandReading::Within { margin, .. }) => Ok(Some(margin)),
         Ok(BandReading::Off { .. }) => Ok(None),
         Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::InBand {
             rung: PoseRung::WithinBand,
