@@ -2,11 +2,11 @@
 id: the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face
 kind: issue
 title: The plane × cone section value reads a pose over the operation's region, so a pair whose region holds a cone's virtual apex is held as a hyperbola or a refusal where the face's reach reads the line pair
-status: open
+status: dispatched
 opened: 2026-12-20
 priority: P1
 cost: H
-design: true
+branch: sectcone/pair-own-reach
 ---
 
 
@@ -41,3 +41,7 @@ the review's near-apex table extended to both apex heights, `d` from
 `48aea303da` at the default ε, 1e-6 and 1e-12 (probe runs 50722360340,
 50723822181). No near-apex pose was found that needs this item; its
 scope is unchanged.
+
+## 2026-12-24: decided (`[ev]` PR 10628)
+
+Ev answered yes on PR 10628 ("this sounds good!"): a surface pair is read over the region its own faces can share in the operation (the hull over its face pairs of where their covers meet, padded by the band, held as a cover; a cone reads it as an axial window from its apex), not over one region per operation. That PR rewrites C3's second bullet. The table stays keyed by surface pair, and every consumer of the pair reads that one value. The build: the glue door gathers each surface pair's face pairs before reading it, the value takes that domain in place of the region ball, and the join's second reading (`pair_at_the_face`, `face_line_pair`, its partner test, `held_off_the_value`'s second-reading branch) retires. The designers also named the other readings of a held pair inside the Boolean (`chord_join::section_case` from `bool_planar_chord_spec`, `boolean/sectors.rs`) and the cone pairs' apex decisions read at a virtual apex (`cones.rs`).

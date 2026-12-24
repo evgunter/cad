@@ -456,3 +456,8 @@ Single tier, FULL (Fable), letter M.
 - The virtual-apex reach's designers (A, B) agreed on one reading per surface pair over a domain from that pair's own faces, which rewrites C3's second bullet; that answer is Ev's (PR 6127 decided the bullet), so it is `[ev]` PR 10628, opened 2026-12-24 with the fork row's recommendation half. The item waits on Ev's answer there.
 - `a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it` (P2, E, PR 10545's remainder) dispatched (branch `sectcone/tangent-circle-clear`). Tier single STYLE (Fable), letter S. The torus arms are SECTTORUS ground and the door is the program's own (PR 10139): seam notes go on SECTTORUS's log.
 - `a-torus-less-a-coaxial-cone-refuses-edge-in-face` waits: its gap is a parting not built in the floors' ground (HELDRECORDS), not this program's.
+
+## 2026-12-24 — Ev's answer on PR 10628; the pair's own reach dispatched (orchestrator)
+- Ev said yes on `[ev]` PR 10628. Its decision commit fills the fork row (decision, match, label mapping); the PR merges as the rule.
+- `the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face` (P1, H) dispatched as the build (branch `sectcone/pair-own-reach`); `design` cleared. Tier dual, letter H: it changes what every pair arm reads over, a decision with a broad effect; draw at review time.
+- PR 10843 (the tangent circle the region never reaches) to its single STYLE review.
