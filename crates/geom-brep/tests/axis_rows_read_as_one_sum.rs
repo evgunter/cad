@@ -76,11 +76,11 @@ fn split_row(row: &str) -> String {
 }
 
 fn escalated_on<T: std::fmt::Debug>(got: &Result<T, SectionError>, row: &str) -> bool {
-    matches!(got, Err(SectionError::Escalated(d)) if d.predicate == Some(row))
+    matches!(got, Err(SectionError::Escalated(d)) if d.predicate.is_some_and(|p| p.name() == row))
 }
 
 fn witness_escalated_on(got: &Result<TangentLocus<f64>, TangentLocusError>, row: &str) -> bool {
-    matches!(got, Err(TangentLocusError::Escalated(d)) if d.predicate == Some(row))
+    matches!(got, Err(TangentLocusError::Escalated(d)) if d.predicate.is_some_and(|p| p.name() == row))
 }
 
 /// The unit vector `cos θ·from + sin θ·toward` (both unit, ⊥).

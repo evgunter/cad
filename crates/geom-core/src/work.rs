@@ -1,0 +1,289 @@
+//! **A counter of allowed work** (DESIGN `[failure]`, "Every
+//! traversal is bounded"): what a question that refines may spend, what
+//! it has spent, and what it says when that runs out.
+//!
+//! - [`Cap`] is a question's constant: its name, its unit, and how many
+//!   of the unit the question gets.
+//! - [`WorkAllowance`] is what a call allows, handed down from the public
+//!   door to the question. It multiplies every cap that reads it
+//!   ([`WorkAllowance::of`]).
+//! - [`Allowed`] is a cap as one question holds it, and [`Counter`] the
+//!   same spent round by round.
+//! - [`RanOut`] is the token left when it runs dry. It is a payload and
+//!   no standing: when a loop may say that more work might have answered
+//!   is [`crate::descent`]'s ("A cap reached").
+//!
+//! Not every bound on work is here yet: `geom-brep`'s and `topo`'s
+//! searches with a budget and no stall rule keep counters of their own
+//! ([`crate::bisect::Budget`] among them).
+//!
+//! **A cap decides whether there is an answer, never which**, so nothing
+//! here can be read for a value, and the allowance enters no key.
+
+use core::num::NonZeroU32;
+
+/// **What a call allows its questions to spend**: a whole factor, at
+/// least 1, times each question's own constant. 1 is every cap as its
+/// question states it ([`WorkAllowance::ONE`], the default).
+///
+/// Opaque on purpose: a question asks it for its cap
+/// ([`WorkAllowance::of`]), and nothing hands out the factor, so what the
+/// allowance holds can change without a signature moving. A refusal says
+/// the factor it was made at ([`crate::descent::Capped::factor`]), for
+/// its reader.
+///
+/// It is an argument, never ambient and never part of a tolerance: a
+/// refusal that depends on it is part of what a function returns. It
+/// does not reach a budget its caller states itself (a measurement's),
+/// nor a bound that is part of a construction ([`Allowed::fixed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct WorkAllowance {
+    factor: NonZeroU32,
+}
+
+impl WorkAllowance {
+    /// Every cap as its question states it.
+    pub const ONE: Self = Self {
+        factor: NonZeroU32::MIN,
+    };
+
+    /// Every cap times `factor`.
+    #[must_use]
+    pub const fn times(factor: NonZeroU32) -> Self {
+        Self { factor }
+    }
+
+    /// **`cap` under this allowance** ([`Allowed::limit`]).
+    #[must_use]
+    pub const fn of(self, cap: Cap) -> Allowed {
+        Allowed {
+            cap,
+            factor: Some(self.factor),
+        }
+    }
+}
+
+impl Default for WorkAllowance {
+    fn default() -> Self {
+        Self::ONE
+    }
+}
+
+/// **A question's bound on its own work**: a constant beside the
+/// question, sized for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Cap {
+    of: &'static Counted,
+    size: usize,
+}
+
+/// **What a cap counts.** Apart from its size so that a cap is two words,
+/// since a refusal carries it by value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Counted {
+    /// The cap's name: what a script reads to say which was reached.
+    pub name: &'static str,
+    /// The unit, a plural, as a refusal says it.
+    pub unit: &'static str,
+}
+
+impl Cap {
+    /// `size` of what `of` counts.
+    #[must_use]
+    pub const fn new(of: &'static Counted, size: usize) -> Self {
+        Self { of, size }
+    }
+
+    /// Its name: what a script reads to say which cap was reached.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        self.of.name
+    }
+
+    /// What it counts.
+    #[must_use]
+    pub const fn unit(self) -> &'static str {
+        self.of.unit
+    }
+
+    /// Its size at a factor of 1.
+    #[must_use]
+    pub const fn size(self) -> usize {
+        self.size
+    }
+}
+
+/// **A cap as one question holds it**: its constant times the call's
+/// factor ([`WorkAllowance::of`]), or as stated, where no factor reaches
+/// it ([`Self::fixed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Allowed {
+    cap: Cap,
+    factor: Option<NonZeroU32>,
+}
+
+impl Allowed {
+    /// `cap` as stated, whatever the call allows: a budget its caller
+    /// states itself, or a bound whose spending picks a construction,
+    /// which is part of that construction. Or a question that no call
+    /// hands an allowance yet.
+    #[must_use]
+    pub const fn fixed(cap: Cap) -> Self {
+        Self { cap, factor: None }
+    }
+
+    /// The most it allows, in the cap's unit. The product saturates at
+    /// the counter's own integer, so a factor past it allows all the
+    /// work that can be counted and never less than a smaller one.
+    #[must_use]
+    pub const fn limit(self) -> usize {
+        let factor = match self.factor {
+            None => 1,
+            // A target whose `usize` holds no `u32` saturates here too.
+            Some(factor) if factor.get() as u64 > usize::MAX as u64 => usize::MAX,
+            #[allow(clippy::cast_possible_truncation)]
+            Some(factor) => factor.get() as usize,
+        };
+        self.cap.size.saturating_mul(factor)
+    }
+
+    /// The token of this cap run dry, with `spent` of it used
+    /// ([`RanOut::spent`]).
+    #[must_use]
+    pub const fn ran_out(self, spent: usize) -> RanOut {
+        RanOut {
+            allowed: self,
+            spent,
+        }
+    }
+}
+
+/// **Cumulative work, spent round by round.** A round is admitted only
+/// if its cost fits in what is left, so the cap is never passed.
+#[derive(Clone, Copy, Debug)]
+pub struct Counter {
+    allowed: Allowed,
+    spent: usize,
+}
+
+impl Counter {
+    /// `allowed`, none of it spent.
+    #[must_use]
+    pub const fn new(allowed: Allowed) -> Self {
+        Self { allowed, spent: 0 }
+    }
+
+    /// Whether a round costing `cost` fits in what is left.
+    #[must_use]
+    pub const fn admits(&self, cost: usize) -> bool {
+        self.spent.saturating_add(cost) <= self.allowed.limit()
+    }
+
+    /// Spends `cost`.
+    pub const fn spend(&mut self, cost: usize) {
+        self.spent = self.spent.saturating_add(cost);
+    }
+
+    /// What has been spent.
+    #[must_use]
+    pub const fn spent(&self) -> usize {
+        self.spent
+    }
+
+    /// The token of this counter run dry.
+    #[must_use]
+    pub const fn ran_out(&self) -> RanOut {
+        self.allowed.ran_out(self.spent)
+    }
+}
+
+/// **A cap run dry**: which, how much it allowed, how far the loop got
+/// under it, and the factor in force.
+///
+/// A payload, and no advice: whether more work would help is what
+/// [`crate::descent::Capped`] adds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct RanOut {
+    allowed: Allowed,
+    spent: usize,
+}
+
+impl RanOut {
+    /// The cap.
+    #[must_use]
+    pub const fn cap(self) -> Cap {
+        self.allowed.cap
+    }
+
+    /// What was allowed, the factor applied.
+    #[must_use]
+    pub const fn allowed(self) -> usize {
+        self.allowed.limit()
+    }
+
+    /// How far the loop got before the round that did not fit, in the
+    /// cap's unit: all rounds together for a cumulative budget
+    /// ([`Counter::ran_out`]), and the last object built for a cap on one
+    /// round's object ([`Allowed::ran_out`]).
+    #[must_use]
+    pub const fn spent(self) -> usize {
+        self.spent
+    }
+
+    /// The factor in force, or `None` where no factor reaches the cap.
+    #[must_use]
+    pub const fn factor(self) -> Option<NonZeroU32> {
+        self.allowed.factor
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Allowed, Cap, Counted, Counter};
+    use crate::test_support::work_factor as times;
+    use core::num::NonZeroU32;
+
+    const CAP: Cap = Cap::new(
+        &Counted {
+            name: "a_cap",
+            unit: "steps",
+        },
+        10,
+    );
+
+    #[test]
+    fn the_counter_admits_a_round_that_spends_it_exactly() {
+        let mut work = Counter::new(times(2).of(CAP));
+        assert!(work.admits(20) && !work.admits(21));
+        work.spend(4);
+        assert!(work.admits(16) && !work.admits(17));
+        let out = work.ran_out();
+        assert_eq!((out.allowed(), out.spent()), (20, 4));
+        assert_eq!(out.factor(), NonZeroU32::new(2));
+    }
+
+    /// Neither the product nor the spending wraps: a factor past the
+    /// counter's integer allows all of it, never less than a smaller one.
+    #[test]
+    fn a_factor_past_the_counters_integer_saturates() {
+        let huge = Cap::new(
+            &Counted {
+                name: "huge",
+                unit: "steps",
+            },
+            usize::MAX / 2,
+        );
+        assert_eq!(times(3).of(huge).limit(), usize::MAX);
+        assert_eq!(times(u32::MAX).of(huge).limit(), usize::MAX);
+        let mut work = Counter::new(times(3).of(huge));
+        work.spend(usize::MAX);
+        work.spend(7);
+        assert_eq!(work.spent(), usize::MAX);
+    }
+
+    #[test]
+    fn a_fixed_cap_reads_no_factor() {
+        let fixed = Allowed::fixed(CAP);
+        assert_eq!((fixed.limit(), fixed.ran_out(3).factor()), (10, None));
+    }
+}

@@ -58,12 +58,13 @@ const LONGEST_CHAIN: usize = 12;
 
 /// The smallest tolerance [`execute`] descends to before it calls an
 /// operation one no tolerance gets past (F3): the smallest a run admits,
-/// geom-core's `tolerance::EPS_MIN` (sixteen unit roundoffs, 2⁻⁴⁹, of the
-/// 1 km session box over the default K's headroom factor 9, D4 ¶4),
-/// restated here because this crate depends on no crate of the tree; geom-core's
-/// `the_floor_is_a_short_chains_rounding_at_the_session_boxs_edge` pins
+/// geom-core's `tolerance::EPS_MIN` (thirty-two unit roundoffs, 2⁻⁴⁸, of
+/// the session box's diagonal `2√3 · 1 km` over the default K's headroom
+/// factor 9, D4 ¶4), restated here because this crate depends on no
+/// crate of the tree; geom-core's
+/// `the_floor_is_the_rounding_budget_at_the_session_boxs_diagonal` pins
 /// the two equal.
-pub const FLOOR_EPS: f64 = 1e3 / (1_u64 << 49) as f64 / 9.0;
+pub const FLOOR_EPS: f64 = 2.0 * 1.732_050_807_568_877_2 * 1e3 / (1_u64 << 48) as f64 / 9.0;
 
 /// The factor [`execute`] descends by past a refusal that offers no
 /// value, looking for the tolerance that passes.

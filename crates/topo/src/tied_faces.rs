@@ -150,6 +150,12 @@ impl From<geom_core::Indeterminate> for Blank {
     }
 }
 
+impl From<geom_core::Escalation<TiedFacesRead>> for Blank {
+    fn from(_: geom_core::Escalation<TiedFacesRead>) -> Self {
+        Self
+    }
+}
+
 /// A reading, or none ([`Blank`]).
 type Answer<X> = Result<X, Blank>;
 
@@ -183,8 +189,7 @@ fn turn<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, m: Vec3<T>, band: Band) -> An
 
 /// `margin`'s sign.
 fn sign<T: Decide>(name: TiedFacesRead, margin: Margin<T>, band: Band) -> Answer<Sign> {
-    let read = crate::validate::decide(name, margin, band);
-    Ok(read.map_err(geom_core::decision::Escalation::erased)?)
+    Ok(crate::validate::decide(name, margin, band)?)
 }
 
 /// Where a ray lies against a corner.

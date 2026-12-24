@@ -1,12 +1,16 @@
 ---
 id: a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing
 kind: issue
-title: Tier 3′ calls a solid that only touches itself a crossing where its spline edges leave the node off their faces' tangent plane (cone less rod)
+title: Tier 3′ passes a body that crosses itself, and calls one that only touches itself a crossing, where a spline edge's end slope is off its true direction
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P0
 cost: M
 ---
+
+**P0 (2026-12-24): a whole body that crosses itself passes tier 3′**, on code
+that is main's for this reading. See "A body that passes" below. The false
+`Crossing` that this row was filed for is the same defect the other way round.
 
 Found on the at-rest gate by its speed lane and traced by EMBEDGATE,
 2026-12-24, on plain main `21523eaf21`, default ε. A wrong verdict, not a
@@ -66,22 +70,73 @@ the plane by an angle, in all 16 choices of sign, at 1e-10 to 1e-4 rad:
 | four touches (two voids, two slivers, a void in material, a sliver outside it) | rests | in band | **`Crossing`** |
 | four crossings (a void beside a sliver, a plane through a lens, a void outside material, a sliver in it) | refused or `Crossing` | in band | `Crossing` |
 
-- **No crossing read as a touch** in any of them. With a pair of sheets on one
-  wedge, the branch says `Crossing` whatever else is there.
-- **Not shown:** sheets that part by a small angle of their own, about the size
-  of the tilt or under it. There a tilted ray could put the sheets in the
-  wrong order, and a wrong order could as well hide a crossing. The crossings
-  above are links, not bodies.
+- **With a pair of sheets on one wedge** the branch says `Crossing` whatever
+  else is there, so there it hides no crossing.
+
+**A small angle hides one.** A solid corner stands with its apex on a flat
+face, and one of its edges leaves the apex at a small angle to the face. The
+reading (`rest::one_material_tangent`) is given that edge's direction 4.4e-6
+rad off its true one, the size of `cone ∖ rod`'s:
+
+| the edge's true angle | exact direction | off by +4.4e-6 | off by −4.4e-6 |
+|---|---|---|---|
+| 1e-7 to 4e-6 above the face (a touch) | rests | rests | **`Crossing`** |
+| 1e-5 and 1e-4 above it (a touch) | rests | rests | **`Crossing`** |
+| 1e-7 to 2e-6 below it (a crossing) | `Crossing` | **rests** | `Crossing` |
+| 4e-6 to 1e-4 below it (a crossing) | `Crossing` | `Crossing` | `Crossing` |
+
+- At 2e-6 rad and an arm of 1 m, the crossing that rests is 2e-6 m deep, 200
+  times where the band escalates.
+- These are links. The next section has the body.
+- Measured on PR 10301's head, whose `first_order` and `sectors_material` are
+  main's.
+
+## A body that passes
+
+One solid, one shell: the block [−1, 1]² × [0, 1] with a blind pocket from its
+top. The pocket's floor is a V whose keel is one edge from (−0.25, 0, 0) to
+(0.25, 0, 0). Both ends are tied to the block's bottom face by vertex–face
+records. Between them the keel sags below z = 0, so the pocket breaks out
+through the bottom. The two floors are cylinders of radius 1.8e5 m (at 2e-6
+rad) that cross the bottom at 45°. The keel is a cubic spline whose end slopes
+are off by a stated angle over its first and last 5e-4 m. The kernel certifies
+it, so it lies within ε of both floors.
+
+`validate_pseudomanifold` at the default ε:
+
+| the keel's true angle at its ends | depth outside | end slope off by | the reading at both ends | tier 3′ |
+|---|---|---|---|---|
+| 2e-6, sagging | 2.5e-7 m | nothing, or −4.4e-6 | `Crossing` | refuses |
+| 2e-6, sagging | 2.5e-7 m | +4.4e-6, +1e-5 | rests | **`Ok(())`** |
+| 1e-6, sagging | 1.25e-7 m | +4.4e-6 | rests | **`Ok(())`** |
+| 5e-6, sagging | 6.25e-7 m | +4.4e-6 | `Crossing` | refuses |
+| 5e-6, sagging | 6.25e-7 m | +1e-5 | in band | refuses |
+| 2e-6, arching (a touch) | none | nothing, +4.4e-6, +1e-5 | rests | `Ok(())` |
+| 2e-6, arching (a touch) | none | −4.4e-6 | `Crossing` | **refuses** |
+
+- 2.5e-7 m is 250 ε, and 25 times where the band escalates.
+- With exact slopes the reading is right in every case.
+- **No other check sees it.** Check 10 (which side a shell stands on) is skipped
+  for a solid of one shell, and no edge pierces the bottom: the floors cross it
+  from one tied point to the other. The same crossing between two solids, or
+  with the pocket closed into a cavity, is refused, each by one check that
+  finds a vertex on the wrong side.
+- **No operation is known to make this body.** It was built by hand, with Euler
+  operators and a test door that re-charts the floors. `cone ∖ rod` shows that
+  operations make end slopes this far off.
+- Measured on PR 10301's head. **Not known yet:** what the at-rest gate's
+  embedding question says of it.
 
 ## Done when
 
-- The body above passes tier 3′.
+- `cone ∖ rod` passes tier 3′, and the sagging keel never does.
 - A shared edge is taken as lying on both its faces because it is their edge,
   not because its ray reads there. Changing `first_order` alone is not enough:
   the lens pairing and `sectors_material` read the same rays.
+- An edge's direction carries the error it is known to, and a reading that the
+  error could change is undecided. The crossing above never rests.
 - Rows: the touches above, lifted, rest; **two sheets that share an edge and do
-  cross still do not rest**; and the small-angle case is settled one way or
-  the other.
+  cross still do not rest**; and the small-angle table, both ways.
 
 PRs 10301 and 10384 edit `link.rs` too, and neither covers this (their lane,
 from the code).

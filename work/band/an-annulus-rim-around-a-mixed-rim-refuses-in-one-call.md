@@ -2,11 +2,12 @@
 id: an-annulus-rim-around-a-mixed-rim-refuses-in-one-call
 kind: issue
 title: An annulus rim around a mixed rim refuses in one call
-status: open
+status: dispatched
 opened: 2026-11-12
 priority: P0
 cost: M
 refs: [a-mixed-rim-and-an-annulus-rim-on-one-support-refuse-in-one-call, a-mixed-ring-inside-a-few-wide-arcs-refuses-at-the-support-meter]
+branch: band/annulus-beside-mixed
 ---
 
 Filed by the band-mixgates lane (2026-11-12), measuring the shared-support gate.

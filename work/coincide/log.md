@@ -53,3 +53,5 @@
 - 2026-12-24 — Main did not compile at 80a8a8e04f, from PRs 10021 and 10222 merging past each other in `geom-brep/src/ssi/enclose.rs`. Fixed by PR 10330. (COINCIDE orchestrator)
 - 2026-12-24 — The sitting ends: no P0 or P1 row is left. The track is handed back `ready`, and `plan.md` says how the P2 rows group. (COINCIDE orchestrator)
 - 2026-12-24 — **From LATHE (PR 10342):** a document's extrude gains a slant. `swept_tangent` (`crates/editor-core/src/coincide.rs`) takes an extrude's walls to run along its profile's frame z, so it would call a leaning wall tangent when it is not; `lathe/document-slides` makes it read the direction that the extrude runs in. (LATHE orchestrator)
+
+- 2026-12-24 — PERF takes `connectedness-counts-outer-shells-where-it-could-count-solids` (moved by `git mv`): its walk is 8 to 9 s for each copy of a lofted part, the largest cost an assembly of them pays. (PERF orchestrator)

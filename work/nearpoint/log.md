@@ -32,3 +32,14 @@
 - 2026-12-24 — Reviews in, under `docs/REVIEWER-COMPARE-PROTOCOL.md`:
   - **PR 10179 (cone):** a concurrent pair at `c384d10530`, byte 73, R1 Fable. Both reviews APPROVE-WITH-FIXES, with no MAJOR. Blind coding (byte 161) finds no tally. The fix pass is in, and a confirming read did NOT confirm it: a new NaN flux appears where the carrier ellipse passes within about √ε of the apex. That is back with the lane.
   - **PR 10193 (sphere):** a concurrent pair at `40edfc7c5c`, byte 115, R1 Fable. Both reviews APPROVE-WITH-FIXES, with no MAJOR. Both raise the same point: on a rim off its sphere the near and far forms read different reals, about 2δ·Area radially and (R/2h)·δ·Area for a shifted plane, so the select is not free. The fix pass is with the lane. Which real a face reads when its stored boundary stands off its surface within the band may become a question for Ev.
+- 2026-12-24 — **PR 10179 merged** (`nearpoint/cone-shape`, `09ecd387c2`).
+  - It closes `a-cone-wall-far-from-its-apex-measures-its-rounding-at-the-apex-lever`. The lane filed five rows: the `/sin α` remainders, the placed ellipse cut's interval width, and the sliver's width.
+  - It merged on a second confirming read and the lane's local suites at three ε:
+    1. A concurrent pair reviewed it, with no MAJOR.
+    2. After the fix pass, the confirming read was NOT-CONFIRMED: there was a new NaN flux where the carrier ellipse passes within about √ε of the apex.
+    3. After a second pass, a second read was CONFIRMED-WITH-NITS: 78 reproducer records and a 5,280-record NaN hunt, all finite and enclosed.
+- 2026-12-24 — **The reviewer comparison concluded at 02:31Z** (`docs/doc-ledger/reviewer-compare-experiment-concludes.md`).
+  - The cone and sphere pairs were dispatched before then, so they finish as drawn and record no row.
+  - The torus pair (PR 10189, dispatched 03:55Z) and the axis pair (PR 10382, 06:19Z) were drawn and run under the concluded protocol after it concluded, because this orchestrator had not fetched the conclusion. They should have been Opus-first draws (`docs/OPUS-FIRST-PROTOCOL.md`).
+  - Each was still a concurrent Opus and Fable pair on one frozen head, with identical briefs. Neither records a row in either experiment. Their draws, stripped reports and blind codings stay on `analysis/reviewer-compare/nearpoint-{torus-shape,cylinder-axis}` as data only.
+  - Any new dual unit takes an Opus-first draw.

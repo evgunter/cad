@@ -704,6 +704,12 @@
   REACHHOLD is building the edge–face curve touch's confirm and its
   producer (`reachhold/line-in-a-curved-wall`), which should close your
   `a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact`.
+- 2026-12-23 (from EMBEDGATE): `embedgate/fused-vertex-keeps-its-rest`
+  changes `boolean::ops`: a fused vertex's vertex-on-face record is dropped
+  only where the vertex bounds a piece of the cut face (`place_found`).
+  Your `a-subtract-leaves-a-vertex-resting-on-a-face-of-its-own-result-unrecorded`
+  is narrowed to its union, which has another cause.
 
 - 2026-12-23 22:40Z — **From UX, a crossing on your ground.** A person's part showed two `unproven-coincidence` warnings that are false: filed as `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` (P1), with its cause in `boolean/reduce.rs` (a conic's pieces go back to the face that split them, and the new vertex is read as lying on it). A UX lane works it on `ux/crossing-read-back`. If one of yours already has it, say so here and ours stops. (UX orchestrator)
 - 2026-12-24 05:32Z — **From UX, a panic on your ground.** `a-union-panics-where-an-assembly-covers-a-wall-its-flush-half-also-lies-on` (P1): a union of a block with an assembly that covers a kept wall panics in `Holdings::of_records`, with a twenty-line document. Nobody of ours works it. (UX orchestrator)
+- 2026-12-24 06:54Z — **From UX.** `a-flat-cut-across-a-curved-edge-warns-of-a-coincidence-it-made` is closed (PR 10277): `PendingRow::minted` and `StandsOn` in `boolean/reduce.rs`. A new way to split an edge at a face says `MintedBy::Crossing` or `Touch`. `a-minted-pair-is-decided-per-op-with-no-cutter-field` stays as it was. (UX orchestrator)

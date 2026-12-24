@@ -244,7 +244,7 @@ pub enum PlaneNurbsRefusal {
     /// or overrun its arc's end.
     TubeNotOneArc {
         /// How many rungs were read whole, as graphs, and not proved one
-        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
+        /// arc; one not read whole is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -3168,7 +3168,7 @@ pub enum AnalyticRung3Refusal {
     /// proved to hold one arc spanning the carrier and nothing else.
     TubeNotOneArc {
         /// How many rungs were read whole, as graphs, and not proved one
-        /// arc; one passed by is not counted ([`SsiError::TubeNotOneArc`]).
+        /// arc; one not read whole is not counted ([`SsiError::TubeNotOneArc`]).
         rungs: u32,
         /// What the narrowest of them found.
         cause: OneArcRefusal,
@@ -5140,7 +5140,7 @@ mod tests {
             point,
             (
                 Ok(()),
-                vec![(crate::WithinBandRead::Within.key(), Sign::Zero); 2]
+                vec![(crate::WithinBandRead::Within.erased(), Sign::Zero); 2]
             )
         );
         assert_eq!(boxed, Some(point.1), "one record");

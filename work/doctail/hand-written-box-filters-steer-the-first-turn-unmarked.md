@@ -46,3 +46,5 @@ A heuristic's `k_stats::choose` is unlogged by design (its outcome may differ be
 ## What would close it
 
 Route each pruning filter through a marking door (a `bvh` query, or a `k_stats::mark_candidates` call at the site with the pair's indices), or show per site that what it prunes is never decided by a choice. Measure first, as the review probe did: mark every listed site, run the resolver, drive and range rows and the slow `edit_*` rows, and read which part a named turn.
+
+**A box parts from its nominal at one of these (2026-12-24, main d87b462692).** In 7 of 1,600 random draws the leaf's record first parts from the nominal's at a `CarrierTouchRead::EdgeClear` that the nominal does not ask, and in two of them all marks were read and agree: inferred to be `edge_clear_of_ball`'s box test (`boolean/carrier_touch.rs`). The draws and their poses: `work/boxfinish/a-booleans-own-searches-ask-pairs-over-a-box-that-the-nominal-prunes-so-the-leaf-is-refused.md`.

@@ -111,3 +111,9 @@ against 1.0, 16, 72 and 468 ms with the side read once (main
 the selection would fix it alone. Done when a count over a selection
 shows one aimed read however many queries miss, and both comments are
 true.
+
+PR 10306 does it by the cache, since part 2 has not landed: a selection
+holds its reading (`SolidFaces`' `SelectionInfinity`), the aimed rays and
+the volume together, each query it serves leaves what reading afresh
+would (`solid_contain::infinity_rows::every_missed_query_takes_the_selections_reading`),
+and both comments are true.

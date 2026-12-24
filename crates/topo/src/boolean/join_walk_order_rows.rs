@@ -296,7 +296,7 @@ fn carried_of(
             geom_brep::SectionRead::Elsewhere(route) => panic!("{route:?}"),
         };
     assert_eq!(section.components().len(), count, "the section's loops");
-    let conic = section.components()[k].carrier.clone();
+    let conic = section.components()[k].carrier().clone();
     (section, conic)
 }
 
@@ -317,7 +317,7 @@ fn sites_about_the_seam_of(
     conic: &Curve3<f64>,
     t0: f64,
 ) -> Vec<f64> {
-    let seam = section.components()[k].carrier.eval(0.0);
+    let seam = section.components()[k].carrier().eval(0.0);
     let split_conic = crate::chord_join::section_conic(conic.clone()).unwrap();
     sites(conic, t0, &[split_conic.param(seam)])
 }
@@ -457,7 +457,7 @@ fn a_partner_on_a_torus_other_circle_never_faces() {
     for (pose, cut) in cuts {
         let (plane, torus, region) = torus_cut(cut);
         let (section, _) = carried_of(&plane, &torus, region, 2, 0);
-        let circle = |k: usize| section.components()[k].carrier.clone();
+        let circle = |k: usize| section.components()[k].carrier().clone();
         for k in 0..2 {
             let (own, other) = (circle(k), circle(1 - k));
             for off in [0.0, 0.9] {

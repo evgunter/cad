@@ -187,7 +187,12 @@ fn the_selection_names_are_no_payload() {
     );
     let node: AuthoredNode =
         Node::chamfer(RecipeNodeId::new(0, 1), fixture::len(0.1), vec![a.clone()]);
-    assert_eq!(node.selected_names(), vec![&a]);
+    let names: Vec<_> = node
+        .selected_names()
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
+    assert_eq!(names, vec![&a]);
     assert!(node.payload_names().is_empty());
 }
 

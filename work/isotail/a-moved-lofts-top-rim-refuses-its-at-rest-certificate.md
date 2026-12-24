@@ -61,6 +61,11 @@ measurements were taken on the deleted image and have not been taken
 again; it stays open until they are, or until its "done when" is read
 against the new image.
 
-## Closed (2026-12-24, tracker clean-up): fixed
+## Closed (2026-12-24)
 
-The degree-1 image this row measured is deleted (PR 7537), and the rim now certifies at rest. `shelling_the_curved_loft_refuses_at_a_walls_fit_or_at_tier_three` (`crates/sweep/tests/encl_curved_loft_shell.rs`) shells the same `twisted_loft(0.3)` at 1e-6 and at the default ε and accepts only `VolumeUncomputable` findings on the assembled solid: every rim is past its certificate. What refuses next is the volume of a fitted face, which is QUAD's (`a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image`).
+Taken again on this row's own pose, with PR 10212 merged with main at
+c69696057b: `topo::shell` of `twisted_loft(0.3)` by 0.05 builds at 1e-6, 1e-8
+and 1e-9, every rim certified at rest, and the shell meshes closed. The
+image's error no longer reaches the limb: the degree-1 image this row
+measured is deleted (PR 7537). What refused after the rims, the volume of a
+fitted face over part of a trim image, is measured by PR 10212 too.

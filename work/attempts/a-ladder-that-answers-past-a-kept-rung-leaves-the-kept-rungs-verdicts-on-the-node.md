@@ -2,10 +2,11 @@
 id: a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 kind: issue
 title: A ladder that answers past a kept rung, and a run held by hand and spliced superseded, leave the kept readings' verdicts on the node's record
-status: open
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
+branch: attempts/ladders
 ---
 
 
@@ -128,3 +129,9 @@ register lowers as each goes. (BOXFINISH reader-door lane)
 - Moved: `curve_pair::span`'s `read` and `place`, `Foot::on_carrier`,
   and `containment`'s `hit`. Left in that module: `place_root` and
   `clear_by`, and `curve_pair.rs`'s `PlaceRead`.
+
+- 2026-12-24 — **Dispatched (ATTEMPTS), letter H, dual**: one change in
+  `ladder`'s `Held` reaches 58 sites, and dropping a verdict that is an
+  answer's only trace is a wrong certificate. In two parts, each its own
+  PR: first every ladder and held run sorted by what its record is for,
+  with `ladder`'s own door; then the sites, moved in groups.

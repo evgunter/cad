@@ -2,10 +2,12 @@
 id: a-boxed-loft-section-refuses-a-flip-crossing-on-pcurve-iso-boundary-since-pr-9677
 kind: issue
 title: Since PR 9677, the drive over a loft section's width refuses its one leaf with a FlipCrossing on pcurve_iso_boundary (Positive to Zero) where it certified
-status: open
+status: review
 opened: 2026-12-23
 priority: P1
 cost: M
+pr: 10036
+branch: boxfinish/a-wall-is-compared-with-its-edge
 ---
 
 Found by GREEN lane B on 2026-12-23, sorting the two `editor-core` rows CIW added to `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2.md`.

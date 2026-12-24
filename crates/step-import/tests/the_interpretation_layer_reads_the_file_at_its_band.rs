@@ -428,7 +428,7 @@ fn an_eps_in_that_makes_no_band_refuses_naming_whose_it_is() {
     let options = ImportOptions {
         eps_in: Some(1e308),
     };
-    match import_step(&freecad_fixture("box"), &options, Tol::witness()) {
+    match import_step(freecad_fixture("box"), &options, Tol::witness()) {
         Err(ref e @ StepImportError::UnbandedUncertainty { eps_in, overridden }) => {
             assert_eq!(eps_in, 1e308);
             assert!(overridden, "the override, not the declaration");

@@ -26,14 +26,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
-use std::f64::consts::FRAC_PI_2;
+use std::f64::consts::{FRAC_PI_2, TAU};
 
-use geom_core::{Point2, Tol};
+use geom_core::{Ellipse2, Point2, Tol, UnitVec2};
 use profile::{
     ArcSweep, Center, EscalatedAt, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
-    ProfileError, Start, Step, StructureRefusal, StructureRefusalKind, replay_guided,
-    replay_recording,
+    ProfileError, ProfileLoop, RawLoop, Segment, Start, Step, StructureRefusal,
+    StructureRefusalKind, replay_guided, replay_recording,
 };
 
 use crate::fillet_recourse_followability::{
@@ -88,7 +88,12 @@ fn path<V>(result: Result<V, PathError<f64>>) -> Door {
 
 /// A raw table loop through the validator.
 fn table(vertices: &[(f64, f64, f64)]) -> Door {
-    match crate::common::profile(vec![crate::common::chain(vertices)]).validate(tol()) {
+    door(crate::common::chain(vertices))
+}
+
+/// One raw loop through the validator.
+fn door(lp: ProfileLoop<f64>) -> Door {
+    match crate::common::profile(vec![lp]).validate(tol()) {
         Ok(_) => Door::Built,
         Err(e @ ProfileError::Escalated { gate, .. }) => Door::Escalated {
             gate,
@@ -225,6 +230,37 @@ fn straight_run(d: f64) -> Door {
             .and_then(|p| p.to(Point2::new(2.5 + d, 2.0), t))
             .and_then(|p| p.line_to(Start, t)),
     )
+}
+
+/// A slender ellipse arc `gap` short of a full turn in its anomaly, on
+/// its chord and a corner beyond it.
+fn nearly_whole_ellipse(gap: f64) -> Door {
+    let ellipse = Ellipse2 {
+        centre: Point2::new(0.0, 0.0),
+        principal: UnitVec2::exact_x(),
+        semi_u: 1.0,
+        semi_v: 1e-4,
+        sweep: TAU - gap,
+    };
+    let a = ellipse.on_phase(UnitVec2::of_angle(0.3));
+    door(RawLoop::new([
+        (a, Segment::Ellipse(ellipse)),
+        (ellipse.landing(a), Segment::Line),
+        (Point2::new(0.0, 5.0), Segment::Line),
+    ]))
+}
+
+/// A needle, its vertex within ε of its tip and beside it.
+fn beside_a_needles_tip(eps0: f64) -> Door {
+    let ellipse = Ellipse2 {
+        centre: Point2::new(0.0, 0.0),
+        principal: UnitVec2::exact_x(),
+        semi_u: 1.0,
+        semi_v: 0.03 * eps0.sqrt(),
+        sweep: TAU,
+    };
+    let vertex = Point2::new(1.0, 0.5 * eps0);
+    door(RawLoop::new([(vertex, Segment::Ellipse(ellipse))]))
 }
 
 /// One gate driven in band at a door.
@@ -394,6 +430,20 @@ const DRIVEN: &[Driven] = &[
         },
     },
     Driven {
+        id: "a sweep whole at the ellipse's slow end and short at its fast one",
+        gate: Gate::EllipseSweepStraddle,
+        lever: MOVE,
+        offers: false,
+        run: |e| nearly_whole_ellipse(1e3 * e),
+    },
+    Driven {
+        id: "a vertex beside a needle's tip",
+        gate: Gate::EllipseEndsStraddle,
+        lever: MOVE,
+        offers: false,
+        run: beside_a_needles_tip,
+    },
+    Driven {
         id: "a guided replay's fillet gate",
         gate: Gate::FilletOffsetLineCircle,
         lever: FILLET_NO_CORNER_RECOURSE,
@@ -444,6 +494,13 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
     (Gate::CircleSide, NO_FIXTURE),
     (Gate::CollinearOverlap, NO_FIXTURE),
     (Gate::ContactAtSharedVertex, NO_FIXTURE),
+    (Gate::EllipseCarrierResolution, NO_FIXTURE),
+    (Gate::EllipseLanding, NO_FIXTURE),
+    (Gate::EllipseSemiAxesApart, NO_FIXTURE),
+    (Gate::EllipseSemiAxis, NO_FIXTURE),
+    (Gate::EllipseEndsOnCarrier, NO_FIXTURE),
+    (Gate::EllipseSweepLength, NO_FIXTURE),
+    (Gate::EllipseSweepRange, NO_FIXTURE),
     (Gate::FullTurnReach, NO_FIXTURE),
     (Gate::FullTurnSense, NO_FIXTURE),
     (Gate::LineSpan, NO_FIXTURE),

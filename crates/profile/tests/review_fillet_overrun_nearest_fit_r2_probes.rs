@@ -228,13 +228,13 @@ fn the_recourse_census_on_grid_a() {
     if let Some(pin) = past_the_corner_pin() {
         assert_eq!(past.len(), pin, "past the corner: {past:?}");
     }
-    // At 1e-12 the half-turn class takes 58 entries, and ten followed
+    // At the least ε the half-turn class takes 162 entries, and 27 followed
     // radii refuse in it (`grid_a_half_turn`); the census there is pinned
     // whole.
     let want = if crate::common::grid_a_half_turn() == (0, 0, 0) {
         (605, 2_111 - inside, 469)
     } else {
-        (575, 2_118, 434)
+        (545, 2_130, 348)
     };
     assert_eq!(
         (builds + past.len(), refuses, not_a_request),

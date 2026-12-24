@@ -38,8 +38,8 @@ use test_utils::fuzz::{self, Rng};
 /// a spline arc on `component`'s evidence.
 fn cut_into(component: &geom_brep::CarriedComponent<f64>, cuts: &[f64]) -> Vec<LoopArc<f64>> {
     let net = component
-        .carrier
-        .clamped_net(component.span)
+        .carrier()
+        .clamped_net(component.span())
         .expect("a fitted component's carrier is a spline")
         .expect("over its own span");
     let mut rest = (*net).clone();
@@ -54,8 +54,7 @@ fn cut_into(component: &geom_brep::CarriedComponent<f64>, cuts: &[f64]) -> Vec<L
         .into_iter()
         .map(|piece| {
             let span = piece.domain();
-            let curve = geom::Curve3::Nurbs(std::sync::Arc::new(piece));
-            LoopArc::Spline(SplineArc::of_section(component, &curve, span).unwrap())
+            LoopArc::Spline(SplineArc::of_section(component, span).unwrap())
         })
         .collect()
 }
@@ -101,7 +100,7 @@ fn a_path_across_a_carried_loop_reads_the_membership_parity() {
             // The loop's arcs, each component cut at up to two places.
             let mut arcs = Vec::new();
             for c in carried.components() {
-                let (lo, hi) = c.span;
+                let (lo, hi) = c.span();
                 let mut cuts: Vec<f64> = (0..rng.below(3))
                     .map(|_| rng.range(lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo)))
                     .collect();
@@ -112,7 +111,7 @@ fn a_path_across_a_carried_loop_reads_the_membership_parity() {
             // Points on each surface a clustered distance off the loop.
             let near = |rng: &mut Rng, on_sphere: bool| loop {
                 let c = &carried.components()[rng.below(carried.components().len())];
-                let p = c.carrier.eval(rng.range(c.span.0, c.span.1));
+                let p = c.carrier().eval(rng.range(c.span().0, c.span().1));
                 let off = rng.log_uniform(1e-5, 5e-2);
                 let q = if on_sphere {
                     let n = (p - centre) / big;
@@ -205,7 +204,7 @@ fn a_path_across_a_carried_torus_oval_reads_the_membership_parity() {
         for _ in 0..fuzz::scaled(2) {
             let mut arcs = Vec::new();
             for c in carried.components() {
-                let (lo, hi) = c.span;
+                let (lo, hi) = c.span();
                 let mut cuts: Vec<f64> = (0..rng.below(3))
                     .map(|_| rng.range(lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo)))
                     .collect();
@@ -215,7 +214,7 @@ fn a_path_across_a_carried_torus_oval_reads_the_membership_parity() {
             }
             let near = |rng: &mut Rng, on_sphere: bool| loop {
                 let c = &carried.components()[0];
-                let p = c.carrier.eval(rng.range(c.span.0, c.span.1));
+                let p = c.carrier().eval(rng.range(c.span().0, c.span().1));
                 let off = rng.log_uniform(1e-5, 5e-2);
                 let q = if on_sphere {
                     let n = (p - centre) / big;
@@ -396,14 +395,14 @@ fn random_torus_sections() {
         if components.is_empty()
             || components
                 .iter()
-                .any(|c| !matches!(c.carrier, geom::Curve3::Periodic(_)) || !c.closed())
+                .any(|c| !matches!(c.carrier(), geom::Curve3::Periodic(_)) || !c.closed())
         {
             continue;
         }
         carried_poses += 1;
         let mut arcs = Vec::new();
         for c in components {
-            let (lo, hi) = c.span;
+            let (lo, hi) = c.span();
             let mut cuts: Vec<f64> = (0..rng.below(3))
                 .map(|_| rng.range(lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo)))
                 .collect();
@@ -416,7 +415,7 @@ fn random_torus_sections() {
         let end = |rng: &mut Rng, on_partner: bool| loop {
             let q = if rng.below(2) == 0 {
                 let c = &components[rng.below(components.len())];
-                let p = c.carrier.eval(rng.range(c.span.0, c.span.1));
+                let p = c.carrier().eval(rng.range(c.span().0, c.span().1));
                 let off = rng.log_uniform(1e-5, 5e-2);
                 if on_partner {
                     let n = partner.normal(partner.project(p));
@@ -668,22 +667,15 @@ fn a_spline_arc_is_made_only_on_its_evidence() {
         LoopArc::of(&curve, (0.0, 1.0)).is_none(),
         "the closed-form door makes no spline arc"
     );
-    let uncertified = geom_brep::CarriedComponent {
-        carrier: curve.clone(),
-        span: (0.0, 1.0),
-        shape: geom_brep::ComponentShape::Open {
+    let uncertified = geom_brep::CarriedComponent::uncertified(
+        curve,
+        (0.0, 1.0),
+        geom_brep::ComponentShape::Open {
             ends: geom_brep::ComponentEnds::cut(),
         },
-        certificate: None,
-        winds: [false, false],
-        pad: 0.0,
-        reach: 0.0,
-        witness: curve.eval(0.5),
-        boxes: Vec::new(),
-        runs: Vec::new(),
-    };
+    );
     assert!(
-        SplineArc::of_section(&uncertified, &curve, (0.0, 1.0)).is_none(),
+        SplineArc::of_section(&uncertified, (0.0, 1.0)).is_none(),
         "a component with no certificate gives no spline arc"
     );
 }

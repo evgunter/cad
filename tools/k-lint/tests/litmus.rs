@@ -141,7 +141,7 @@ fn old_bracket_datum_lights_up_at_every_eps_row() {
     // documented: cut the floor below this datum and the two definite
     // rows below go clean.
     assert!(
-        !is_eps_coupled(LINE_CIRCLE) && margin < BASELINE_FLOOR_MARGIN,
+        !is_eps_coupled(LINE_CIRCLE.name()) && margin < BASELINE_FLOOR_MARGIN,
         "the baseline floor {BASELINE_FLOOR_MARGIN:e} no longer covers \
          the #99 datum {margin:e} — the litmus contract is broken"
     );
@@ -154,7 +154,7 @@ fn old_bracket_datum_lights_up_at_every_eps_row() {
         } else {
             "positive"
         };
-        let reasons = lint_sample(LINE_CIRCLE, margin, zero, escalate, outcome);
+        let reasons = lint_sample(LINE_CIRCLE.name(), margin, zero, escalate, outcome);
         assert!(
             !reasons.is_empty(),
             "the #99 datum must light up the lint at eps={zero:e} \
@@ -189,7 +189,7 @@ fn fixed_bracket_stays_clean_at_every_eps_row() {
     );
     for (zero, escalate) in EPS_ROWS {
         // Rounding noise classifies Zero at every supported ε.
-        let reasons = lint_sample(LINE_CIRCLE, margin, zero, escalate, "zero");
+        let reasons = lint_sample(LINE_CIRCLE.name(), margin, zero, escalate, "zero");
         assert!(
             reasons.is_empty(),
             "the FIXED bracket must lint clean at eps={zero:e}: {reasons:?}"
@@ -213,14 +213,24 @@ fn a_claim_held_on_its_allowed_side_is_no_finding_and_no_use_of_eps() {
     let (zero, escalate) = (band.zero(), band.escalate());
     let lint = |within: f64| {
         k_stats::start_recording();
-        let _ = k_stats::decide_bound("claim", geom_core::Margin::of(Probe(within)), band);
+        let _ = k_stats::decide_bound(
+            geom_core::test_support::StandIn::Reading,
+            geom_core::Margin::of(Probe(within)),
+            band,
+        );
         let samples = k_stats::take_samples();
         let [s] = &samples[..] else {
             panic!("one sample for one claim: {samples:?}");
         };
         let token = s.outcome.token();
         (
-            lint_sample(s.predicate, s.margin, s.band_zero, s.band_escalate, token),
+            lint_sample(
+                s.predicate.name(),
+                s.margin,
+                s.band_zero,
+                s.band_escalate,
+                token,
+            ),
             zero_arm_usage(s.margin, s.band_zero, token),
         )
     };

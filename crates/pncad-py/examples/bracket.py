@@ -155,7 +155,7 @@ def main():
         out.write(step)
     assert os.path.exists(path), "the STEP file was written"
 
-    with open(path, encoding="ascii") as inp:
+    with open(path, "rb") as inp:
         reimported = import_step(inp.read())
     # The report measures through the import gate's own certificate of
     # the body it just adopted, so the round-trip check costs no second

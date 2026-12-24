@@ -176,5 +176,6 @@ by their thin levers, `1e-12 ≤ ε ≤ 1e-5`, both loci):
   ring torus's bound went from `1.6e-12` to `1.2e-6` that way, at an ε of
   `9.0e-6`, under one and the same formula.
 
-A refused nappe can be told as metres off by the first cause:
-`work/pcert/a-nappe-parts-bound-beside-its-apex-is-its-form-over-its-least-lever.md`.
+A refused nappe could be told as metres off by the first cause, until its
+reading took the least of three bounds:
+`work/oneround/a-nappe-parts-bound-beside-its-apex-is-its-form-over-its-least-lever.md`.

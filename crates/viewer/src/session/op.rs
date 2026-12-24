@@ -182,6 +182,15 @@ pub enum SessionOp {
         /// The expression source.
         text: String,
     },
+    /// **Negate what a slot reads** ([`crate::props::negated_text`]), as one text
+    /// entered there: what it reads when this is carried out, so a value
+    /// typed before the press that asks for it is the one negated.
+    NegateSlot {
+        /// The node.
+        node: RecipeNodeId,
+        /// The slot.
+        slot: SlotId,
+    },
     /// **Accept a typed value's offer** (`DocSession::offered`): the
     /// slot reads the offered variable, by one `SetParam` (or
     /// `SetStructuralParam`) whose formula is the variable alone, so
@@ -1772,6 +1781,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -1865,6 +1875,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2128,6 +2139,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2288,6 +2300,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2405,6 +2418,7 @@ impl SessionOp {
             | Self::ProveRange { .. }
             | Self::SetSlotUnit { .. }
             | Self::SetSlotExpression { .. }
+            | Self::NegateSlot { .. }
             | Self::SetVariable { .. }
             | Self::Recount { .. }
             | Self::SetVariableUnit { .. }
@@ -2501,6 +2515,9 @@ pub enum Repicked {
     /// A frame the document defines, read as it is: the datum a profile
     /// is drawn on, by its frame.
     Frame(VarId),
+    /// The line a revolve turns about, whole: along a piece of its
+    /// profile, or one of the profile's axes moved.
+    Line(pncad::document::Pose2Def<Formula>),
     /// Entities picked on one body, by name: a blend's edges, a shell's
     /// open faces, read as their insert reads them.
     Entities {

@@ -18,7 +18,6 @@ against the ceiling of 30 (`work/README.md`, Track size).
 | P2 | `a-pair-re-ask-beside-a-spline-face-reads-the-poisoned-arm-as-in-band` | E | open | reask_pair asks the must-carry rule beside a spline face, where the lever arm is poison, and refuses the offset and shell doors as an in-band dihedral_arm |
 | P2 | `onpair-has-no-incidence-lane-on-a-spline-adjacent-pair` | H | open | Plane × spline rims stay Chart(plane) because the pair's incidence lane does not certify arc rims and no lane exists at the interval or dual scalars |
 | P3 | `onpair-has-no-incidence-lane-on-two-spline-charts` | M | open | OnPair cannot meter incidence between two spline charts: the plane × spline lane's incidence has no NURBS × NURBS twin |
-| P3 | `onpair-on-two-analytic-surfaces-refuses-a-spline-carrier` | M | open | OnPair on two analytic surfaces refuses a spline carrier, though incidence_limbs over two analytic operands bounds one |
 
 ## Order
 

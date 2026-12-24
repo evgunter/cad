@@ -711,7 +711,9 @@ fn a_reading_at_the_bands_edge_is_final_under_no_bound() {
 #[test]
 fn a_ladder_keeps_a_margin_in_band_under_a_bound_at_every_scalar() {
     fn read<T: Decide, A: MarginTerms>(m: Margin<T, A>) -> Indeterminate {
-        k_stats::decide_reported("allowance_rows", m, band()).unwrap_err()
+        k_stats::decide_reported(crate::test_support::StandIn::Reading, m, band())
+            .unwrap_err()
+            .erased()
     }
     let kept = |e: &Indeterminate| crate::ladder::in_band(e);
     assert!(kept(&read(Margin::of(5e-8).less(4.5e-8))), "f64");
@@ -744,16 +746,20 @@ fn a_question_is_in_band_where_each_of_its_attempts_is() {
         (vec![plain(), straddle()], false, false),
     ] {
         let what = format!("{attempts:?}");
-        let read = k_stats::read_in_turn("allowance_rows", attempts, |(r, b)| {
-            Ok::<_, core::convert::Infallible>(
-                k_stats::decide("allowance_rows", Margin::of(r).less(b), band()).map_err(|e| {
-                    k_stats::Ended {
-                        ending: k_stats::AttemptEnd::Undecided(e),
+        let read =
+            k_stats::read_in_turn(crate::test_support::StandIn::Reading, attempts, |(r, b)| {
+                Ok::<_, core::convert::Infallible>(
+                    k_stats::decide(
+                        crate::test_support::StandIn::Reading,
+                        Margin::of(r).less(b),
+                        band(),
+                    )
+                    .map_err(|e| k_stats::Ended {
+                        ending: k_stats::AttemptEnd::Undecided(e.erased()),
                         report: (),
-                    }
-                }),
-            )
-        });
+                    }),
+                )
+            });
         let Ok(Err(k_stats::Unanswered::Escalated { escalation, .. })) = read else {
             panic!("{what}: an attempt decided")
         };

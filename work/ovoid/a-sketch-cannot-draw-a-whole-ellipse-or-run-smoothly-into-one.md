@@ -1,44 +1,49 @@
 ---
 id: a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one
-kind: issue
-title: A sketch cannot draw a whole ellipse, nor run smoothly into an ellipse arc from the leg before it
-status: open
+kind: unit
+title: "ellipse(c, along, a, b) draws a whole ellipse as one loop, beside circle"
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
-design: true
+branch: ovoid/whole-ellipse-verb
 refs: [an-ovoid-cannot-be-authored, ellipse-to-draws-the-stretched-circle-from-a-point-tip, the-egg-and-the-elliptic-prism-meet-the-bar]
 ---
 
-Found by the `ellipse_to` lane's first check, 2026-12-24. It ran the
-shapes on a circle's `Center` arcs in place of stretched ones, since the
-verb did not exist yet: the junction reads only end tangents and arms.
+`docs/PATHS-DESIGN.md` section 2a, item 1, has the shape. No one step
+draws a whole ellipse, although the profile format stores one as a single
+full turn at one vertex (PR 10355). Two halves joined by `.tangent()` do
+draw one, with two vertices (PR 10480). As one leg from the entry back to
+`Start` it is refused, because the tip and the target are one point
+(`order::a_closing_arc_leaves_its_entry`).
 
-A sketch's one ellipse leg is
-`ellipse_to(Stretched { c, along, factor, winding, p })` (Ev, PR 7289). Its
-data fix its own departure, so a smooth joint into it is refused
-(`JunctionTurnWithinTolerance`), and only a joint out of one can be smooth.
-A loop's seam can take one more, by arriving at `Start` tangent.
+**The smooth joints that this row also listed are not part of it.** A wall
+and then its elliptic head, a slot with elliptic ends and a hollow
+vessel's half section need `ellipse_to` after `.tangent()`, with its
+departure checked. PATHS section 2, "Legs", has had that rule since
+PR 8631. The `ellipse_to` unit builds it.
 
-**What cannot be drawn:**
+## What is true when it is done
 
-- a whole ellipse. As one leg from the entry back to `Start` it is refused,
-  because the tip and the target are one point
-  (`order::a_closing_arc_leaves_its_entry`). As two or more arcs, every
-  joint is a smooth joint into an ellipse arc, and the seam takes only one.
-  A whole circle has `circle(c, r)`. So nobody can draw an elliptic prism
-  or an elliptic hole, though the profile format stores a whole ellipse as
-  one segment;
-- any loop with two or more smooth joints into ellipse arcs: the half
-  section of a hollow vessel with a 2:1 head at each end, or a slot with
-  elliptic ends;
-- a cylinder's wall and then its elliptic head, in that order. The other
-  order works.
+- `ellipse(c, along, a, b)` is a row of `transition_table!` beside
+  `Circle`, from the entry to closed, and so is in the typed door, the
+  replay and `Step`. The four values are stored as written, and lift back
+  bit for bit.
+- It lowers to the full turn that PR 10355 validates, at one vertex,
+  `c + a·along`. `a` and `b` are in either order, and the piece keeps its
+  count and its name as one passes the other.
+- Refused, each by name: a semi-axis that is not definitely positive, and
+  a zero direction. Two semi-axes that agree to within the tolerance
+  follow whatever `ellipse_to` does with a slight stretch (PR 10422).
+- `LoopProgram`, Python (`pncad.pyi` with its census rows) and the
+  viewer's list of loops have it, by `circle`'s pattern.
+- `LoopForm` in `crates/sweep/src/skin.rs` treats any loop of one vertex
+  as a circle, and tells its author to write a split circle. An ellipse's
+  author is told to draw it as arcs.
 
-**What can:** the lily bud either way round, half an ellipse and its chord,
-a head and then its wall, and a solid vessel with two heads if the loop
-starts at a joint of wall and head.
+## Left out
 
-`circle` and the arcs that take a heading are the legs to compare with
-(`docs/PATHS-DESIGN.md`, section 2). PR 7451 left the smooth joint open as
-its question 3.
+An ellipse arc that takes its direction from the tip and derives its
+centre. It is well defined, and joins `ellipse_to` as a second mode if an
+outline turns up whose centre the author does not know. A bottle's sloped
+shoulder is one.

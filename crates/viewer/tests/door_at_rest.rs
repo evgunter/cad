@@ -57,15 +57,19 @@ impl DoorService for Held {
     }
 }
 
-/// The composed die's unproven rows: the one vertex identity its
-/// booleans decide at a point minted on an edge (an end cap meeting a
-/// pip's seam meridian, each pip's wall one band with one meridian), a
-/// `Meet` the door leaves unproven; it has no blend joint, each pip's
-/// rim one closed edge and its fillet one chain
-/// (`coincidence_door::the_door_proves_no_composed_die_joint_since_each_pip_rim_is_one_chain`).
+/// The scene both rows below land: a boss typed tangent to a cylinder and
+/// joined to it.
+fn scene() -> pncad::document::ProfileDoc {
+    corpus::boss_tangent_by_value::document().doc
+}
+
+/// The scene's unproven rows: the tangency, the two of the boss's corners
+/// that lie on the cylinder's wall or rim, and the meeting of the two
+/// bases' edges, all typed and none constructed
+/// (`coincidence_door::a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency`).
 /// Read by `a_landings_door_reads_pending_until_its_own_answer_settles`
 /// and `the_threaded_door_seam_answers_the_newest_landing`.
-const DIE_UNPROVEN: usize = 1;
+const UNPROVEN: usize = 4;
 
 /// The `unproven-coincidence` findings of the landed report.
 fn unproven(session: &DocSession) -> usize {
@@ -81,11 +85,7 @@ fn unproven(session: &DocSession) -> usize {
 #[test]
 fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     let tol = Tol::witness();
-    let doc = corpus::documents()
-        .into_iter()
-        .find(|c| c.name == "die_composed")
-        .expect("a corpus document")
-        .doc;
+    let doc = scene();
     let held = Held::default();
     let mut session = DocSession::new(doc, tol, Box::new(InlineEvaluator::new()))
         .with_door(Box::new(held.clone()));
@@ -154,8 +154,8 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
         [CheckId::UnprovenCoincidence]
     );
 
-    // Its own answer settles: no longer pending, and the door's finding
-    // is in the report.
+    // Its own answer settles: no longer pending, and the door's findings
+    // are in the report.
     let found = second
         .job
         .run(&second.doc, &pncad::document::Stop::default())
@@ -169,8 +169,8 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
     assert!(report.pending.is_empty(), "{report}");
     assert_eq!(
         unproven(&session),
-        DIE_UNPROVEN,
-        "the composed die's unproven rows: {report}"
+        UNPROVEN,
+        "the scene's unproven rows: {report}"
     );
     assert!(pending_line(report).is_none());
 
@@ -185,7 +185,7 @@ fn a_landings_door_reads_pending_until_its_own_answer_settles() {
         findings: Ok(again),
     });
     session.pump();
-    assert_eq!(unproven(&session), DIE_UNPROVEN, "settled once");
+    assert_eq!(unproven(&session), UNPROVEN, "settled once");
 }
 
 /// **The threaded door seam answers the newest landing only.** Two jobs
@@ -204,13 +204,7 @@ fn the_threaded_door_seam_answers_the_newest_landing() {
     use viewer::generation::Generation;
 
     let tol = Tol::witness();
-    let doc = Arc::new(
-        corpus::documents()
-            .into_iter()
-            .find(|c| c.name == "die_composed")
-            .expect("a corpus document")
-            .doc,
-    );
+    let doc = Arc::new(scene());
     let ev = evaluate::<f64>(
         &doc,
         None,
@@ -268,7 +262,7 @@ fn the_threaded_door_seam_answers_the_newest_landing() {
             .iter()
             .filter(|f| f.check == CheckId::UnprovenCoincidence)
             .count(),
-        DIE_UNPROVEN,
+        UNPROVEN,
         "{report}"
     );
     drop(seam);
