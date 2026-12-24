@@ -35,7 +35,7 @@
 //! it.
 
 use geom::NurbsSurface;
-use geom::{Curve3, NurbsCurve3};
+use geom::NurbsCurve3;
 use geom_core::k_stats::decide;
 use geom_core::spline::basis::basis_funs_in;
 use geom_core::spline::{Built, SpanLocate, SplineError};
