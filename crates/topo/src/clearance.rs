@@ -19547,7 +19547,7 @@ pub(crate) fn tlr_measure(at: &crate::AtRestBody<f64>, tol: geom_core::Tol) {
     use std::sync::atomic::Ordering::Relaxed;
     let Some(path) = std::env::var_os("TLR_LOG") else { return };
     let kind = |f: FaceKey| at.face_surface(f).map_or("none".to_owned(), |s| format!("{:?}", s.kind()));
-    if at.faces().filter(|(f, _)| kind(*f) == "Torus").count() < 2 || at.faces().count() < 3 { return }
+    if at.faces().filter(|(f, _)| kind(*f) == "Torus").count() < 1 { return }
     let Ok(band) = Band::linear(tol) else { return };
     let g = at.geometric();
     let write = |s: String| if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) { let _ = f.write_all(s.as_bytes()); };
