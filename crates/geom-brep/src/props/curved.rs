@@ -7620,8 +7620,9 @@ const UNREAD_LIFT: PropsError = PropsError::Defect {
 /// was. Which way round is the face's side: with the face left of the
 /// loop, the image runs against `u` at the upper apex and with it at the
 /// lower, and the other way with the face right of it. Its size is the
-/// turn between the two meridians' half-planes, read at each meridian's
-/// middle point, taken the way the side says
+/// turn between the two meridians' half-planes, each read across its
+/// circle's normal and on the side of the axis its middle point is, taken
+/// the way the side says
 /// and so in `(0, 2π)`, on the branch whose cut is the zero turn. The
 /// unsigned turn, in `[0, π]` with no cut, decides that zero: a turn in
 /// its band, two meridians on one half-plane, refuses
@@ -7643,6 +7644,19 @@ fn sheet_apex_jumps<T: Decide>(
         }
         .offset(p)
     };
+    // The way out from the axis along the half-plane a meridian lies in:
+    // across its circle's own normal, on the side its middle `at` is. The
+    // middle is a point rounded at the size of its coordinates, and alone
+    // would read the azimuth to that over its distance from the axis.
+    let half_plane = |e: &LoopEdge<T>, at: Vec3<T>| {
+        let Curve3::Circle(circle) = e.carrier else {
+            unreachable!(
+                "every torus piece's edge passed `torus_classify`, which reads circles only"
+            )
+        };
+        let out = circle.axis().cross(axis.get());
+        out * at.dot(out).select_le_zero(-T::one(), T::one())
+    };
     let n = pieces.len();
     for j in 0..n {
         let next = (j + 1) % n;
@@ -7661,8 +7675,9 @@ fn sheet_apex_jumps<T: Decide>(
         {
             continue;
         }
-        let (d_in, d_out) = (radial(meridian_middle(into)), radial(meridian_middle(out)));
-        let lever = d_in.norm().min(d_out.norm());
+        let (at_in, at_out) = (radial(meridian_middle(into)), radial(meridian_middle(out)));
+        let lever = at_in.norm().min(at_out.norm());
+        let (d_in, d_out) = (half_plane(into, at_in), half_plane(out, at_out));
         let (dot, cross) = turn_arms(axis.get(), d_in, d_out);
         let apart = geom::Azimuth::of(cross.abs(), dot).about(geom::Quarter(1));
         if classify_as(
