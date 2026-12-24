@@ -364,13 +364,17 @@ mod tests {
         );
     }
 
-    /// **A whole ellipse's reach is its far point's**: 3:1 about `(10, 0)`,
-    /// its long axis along y, from its vertex at `(11, 0)`. The square of a
-    /// point's distance from the origin is `(10 + cos E)² + 9·sin² E`,
-    /// which grows with `cos E` up to 10/8, so `(11, 0)` is farthest from
-    /// the origin, and `(10, ±3)` from `(10, 0)`.
+    /// **A whole ellipse's reach holds its far point**: 3:1 about `(10, 0)`,
+    /// its long axis along y, from its vertex at `(11, 0)`. From its centre
+    /// it is the long semi-axis. From the origin the square of a point's
+    /// distance is `(10 + cos E)² + 9·sin² E`, which grows with `cos E` up
+    /// to 10/8, so `(11, 0)` is farthest, and the cover bounds it past that
+    /// by at most a quarter piece's bulge, `(1 − cos 45°)·3`.
+    ///
+    /// Red where the arc is read through its points alone (3.63 from the
+    /// centre) or with its semi-axes exchanged.
     #[test]
-    fn a_whole_ellipses_reach_is_its_far_point() {
+    fn a_whole_ellipses_reach_holds_its_far_point() {
         let ellipse = geom_core::Ellipse2 {
             centre: Point2::new(10.0, 0.0),
             principal: geom_core::UnitVec2::exact_y(),
@@ -383,13 +387,13 @@ mod tests {
         let validated = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
             .validate(Tol::witness())
             .unwrap();
-        for (origin, want) in [(0.0, 11.0), (10.0, 3.0)] {
+        for (origin, want, past) in [(10.0, 3.0, 1e-9), (0.0, 11.0, 0.88)] {
             let origin = Point3::new(origin, 0.0, 0.0);
             let reach = loops_reach_from::<f64>(&validated, origin)
                 .unwrap()
                 .unwrap();
             assert!(
-                (reach - want).abs() < 1e-9,
+                (want - 1e-9..want + past).contains(&reach),
                 "from {origin:?}: {reach}, the far point at {want}"
             );
         }
