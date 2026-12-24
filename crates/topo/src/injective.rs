@@ -18061,7 +18061,8 @@ fn present_cut_corner<'a>(
     // reach: a smaller cell may hold the corner without them.
     let at_v = |&i: &usize| b.edges.get(i).is_some_and(|r| r.ends.contains(&v));
     let walls: Vec<usize> = piece.walls().into_iter().filter(at_v).collect();
-    let (_, walls) = alone_pair(surface, b, piece.whole, &walls, &[], &[v]).ok_or(Uncut::Walls)?;
+    let (_, walls) = alone_pair(surface, b, piece.whole, &walls, &[], &[v], quadrant_chart)
+        .ok_or(Uncut::Walls)?;
     if walls.iter().all(|&i| !curved_wall(surface, b, i)) {
         return Err(Uncut::Lines);
     }
