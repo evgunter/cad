@@ -13,6 +13,10 @@ use geom_core::{Band, Decide, Point3, Real};
 use crate::body::Body;
 use crate::entity::FaceKey;
 
+pub(crate) fn r2(m: &str) -> bool {
+    std::env::var("R2").is_ok_and(|v| v == m)
+}
+
 /// How an edge meets the curve two surfaces are tangent along
 /// ([`span_on_locus`]).
 pub(crate) enum LocusMeetings<T: Real> {

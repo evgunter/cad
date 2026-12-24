@@ -548,6 +548,9 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
 ) -> Option<Read> {
     use crate::tangent_line::{LocusMeetings, span_on_locus};
     let line = crate::tangent_line::at_rest(body, [wall, face], band)?;
+    if crate::tangent_line::r2("dropstale") {
+        // a stale answer falls to the crossing reading
+    }
     let span = curved::span_of(body, edge, band, &mut Vec::new())?;
     let at = (body, body.proven_edge(edge));
     let met = span_on_locus(&span.span(), at, line, band).unwrap_or_else(|fault| {
@@ -556,16 +559,29 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
             fault.what,
         )
     });
-    let LocusMeetings::Points { inside, .. } = met else {
+    let LocusMeetings::Points { inside, at_an_end, .. } = met else {
         return None;
     };
+    if at_an_end && crate::tangent_line::r2("end") {
+        return None;
+    }
     let mut unread = Vec::new();
     let reads: Vec<_> = inside
         .into_iter()
-        .map(|(_, p)| in_face(body, face, p, band, &mut unread))
+        .map(|(_, p)| {
+            if crate::tangent_line::r2("closed") {
+                return super::placed(body, face, p, band, &mut unread)
+                    .and_then(|at| at.map(|at| at != FaceContainment::Out));
+            }
+            in_face(body, face, p, band, &mut unread)
+        })
         .collect();
     if reads.is_empty() {
         return None;
+    }
+    if crate::tangent_line::r2("bandfirst") && reads.contains(&None) {
+        errors.extend(unread);
+        return Some(Read::Pushed);
     }
     if reads.contains(&Some(true)) {
         return Some(Read::Met);
@@ -573,6 +589,9 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
     if reads.contains(&None) {
         errors.extend(unread);
         return Some(Read::Pushed);
+    }
+    if crate::tangent_line::r2("dropstale") {
+        return None;
     }
     Some(Read::Stale)
 }
