@@ -1,12 +1,12 @@
 # Review of PR 10389, "A document's extrude can lean"
 
-Head `1db9e5efb5`, against its merge base `5fccf6b61b`. Verdict: **APPROVE-WITH-FIXES**. No MAJOR: every claim about behaviour held.
+Head `1db9e5efb5`, against its merge base `5fccf6b61b`. (The branch moved to `f6f36cf559`, a merge of main, during the review.) Verdict: **APPROVE-WITH-FIXES**. No MAJOR: every claim about behaviour held.
 
-The two trees were built and run side by side on one box, at the dev profile. No hosted run answers for this head: its only check is a red `merge ref` (the conflict in finding 1), and the last hosted CI on the branch is at `0f94e4c64c`. The body's suite counts are the lane's own and were not taken again.
+The two trees were built and run side by side on one box, at the dev profile. No hosted run answers for this head: its only check is a red `merge ref`, and the last hosted CI on the branch is at `0f94e4c64c`. `f6f36cf559` shows a green CI, but it is a draft and every test job was skipped. The body's suite counts are the lane's own and were not taken again.
 
 ## MINOR
 
-1. **The branch conflicts with main, and the merge will not compile** (sure, by reading the merged tree; not built). `.config/nextest.toml` conflicts. Eight `Node::Extrude { profile, distance }` that main gained have no `slide`: `crates/editor-core/tests/a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs:29`, six in `crates/viewer/src/app.rs` (15289, 15749, 15776, 16059, 16136, 16203 of the merged file), and `crates/viewer/tests/checks_at_rest.rs:100`.
+1. **At the head reviewed, the branch conflicts with main and the merge would not compile. The lane has since dealt with it at `f6f36cf559`** (sure, by reading; not built). `.config/nextest.toml` conflicted, and eight `Node::Extrude { profile, distance }` that main gained had no `slide`. The new head merges main, resolves the conflict, and holds no such literal. Its merge resolutions, and any pin that both sides moved, are not reviewed here: the PR's own sources differ in `crates/verbs/src/run.rs` alone among the files that this review rests on. Main moves often, so look for new literals again at the merge.
 2. **A dropped or swapped slide goes unseen in five readers** (sure): survivors 14, 16, 18, 23 and 28 below. The tests pushed here catch all but 16, the reach that a leaning pocket's tool is carried over (`ProfileValue::lifted`, `crates/editor-core/src/eval/anchor.rs`).
 3. **`swept_along`'s formula for a lean has no row that reaches it** (sure of the gap, likely of the reason). In `crates/editor-core/src/coincide/replay.rs`, swapping the slides or negating them passes every row of `a_leaning_extrude` and `intent_s6_d_tangency` (11, 22). The one row with a nonzero form only has to stay unproven. No wall that leans along its traced face's axis is shown to prove, so the general form is untested.
 4. **`sym_9_retry_interval::sym_9_the_drive_writes_the_ladders_receipt` moves with this PR** (sure). It pins 1638 theorems; the base reads 1598 and this head 1600, with 2637 numeric on both. It is red on both, so "red on the base too" hides the move, and a pin re-taken on the base would be wrong here. The lane's comment says counts rise by 2 or 3; the body names only `m10_bulge_interval`.
@@ -70,7 +70,7 @@ I judge a fault of this PR's among them unlikely. Of a slow row's pins, what thi
 
 ## Not checked
 
-- Any hosted run of this head; the merged tree's build.
+- Any hosted run of this head; `f6f36cf559`, beyond finding 1.
 - The corpus documents after the first fourteen: `cut_cylinder` did not end in 300 s at `Sym` on either tree, and the rest were not reached.
 - The symbols' enclosures at `Sym` beyond the lane's own row.
 - The rendered picture by eye; k-lint; `demos/wild`; the 20 red rows other than `sym_9`.
