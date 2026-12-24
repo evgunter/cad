@@ -82,6 +82,8 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::SectorPairRead::RunAhead.erased(),
     topo::SectorPairRead::CutOnRay.erased(),
     topo::SectorPairRead::DepartureSense.erased(),
+    topo::SectorPairRead::FaceDeparture.erased(),
+    topo::SectorPairRead::WallDeparture.erased(),
     topo::BooleanSiteRead::CornerSideSlackStraddle.erased(),
     topo::BooleanSiteRead::TangentLineRun.erased(),
 ];

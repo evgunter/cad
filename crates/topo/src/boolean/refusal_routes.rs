@@ -4094,6 +4094,8 @@ pub(in crate::boolean) mod tests {
             (R::BoundsParallel, Coincide::Sectors),
             (R::GermTiePlane, Coincide::EdgeOnPlane),
             (R::DepartureSense, Coincide::SectorSide),
+            (R::FaceDeparture, Coincide::SectorSide),
+            (R::WallDeparture, Coincide::Sectors),
             (R::EdgesCollinear, Coincide::EdgeOnEdge),
         ] {
             let escalation = crate::validate::decide(reading, geom_core::Margin::of(mid), b)
