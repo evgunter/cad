@@ -76,6 +76,16 @@
 //!   residual there is `−min(a, c)`, the distance; over an enclosure that
 //!   holds the centre it is poison.
 //!
+//! - over a box, `F` is unbounded wherever the box lets `|g|` reach zero.
+//!   `w` is read off the box with its height still in it, so on a needle
+//!   that is so well up the axis from the centre too; the enclosure is
+//!   sound there and certifies nothing.
+//! - at a dual scalar the tangent is that of the term that is greatest,
+//!   the first of two that tie to rounding, so near a tie it may be a
+//!   term's that the value does not follow. On the axis inside a prolate
+//!   spheroid the greatest is `ρ − a`, which has no tangent there, as a
+//!   cone's `ρ` has none on its axis.
+//!
 //! So a point that the band reads as on a spheroid is within three times
 //! the band of it, and a point that it reads as off is on the side it
 //! says. A reader that takes the size as a clearance is safe outside, and

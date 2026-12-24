@@ -401,6 +401,7 @@ macro_rules! each_cited {
             | BooleanError::CurvedSectorSideUnsupported { .. }
             | BooleanError::Escalated { .. }
             | BooleanError::SeamUnspanned { .. }
+            | BooleanError::SeamKindUnbuilt { .. }
             | BooleanError::TangencyUnsupported
             | BooleanError::InvalidInput { .. }
             | BooleanError::JoinPartnersTied

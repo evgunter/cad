@@ -6854,6 +6854,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                                 cause: escalation.diag(),
                             });
                         }
+                        Err(FirstOrderEscalation::Kind(kind, _)) => {
+                            return Err(CertifyError::KindUnbuilt { kind });
+                        }
                         Err(FirstOrderEscalation::NoTangentPlane(cause)) => {
                             return Err(CertifyError::Escalated {
                                 check: CertCheck::TangentPlanes,

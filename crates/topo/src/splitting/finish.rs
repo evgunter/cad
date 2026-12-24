@@ -2834,6 +2834,15 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     escalation: escalation.into(),
                 });
             }
+            Err(crate::pcurves::SeamUnread::Kind(kind, diag)) => {
+                return Err(SplitFinishError::WedgeEscalated {
+                    edge,
+                    escalation: geom_brep::WedgeEscalation::at(
+                        geom_brep::WedgeRung::Kind(kind),
+                        diag,
+                    ),
+                });
+            }
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
                 return Err(undescribed(crate::EdgeDescribeFailure::Crease));
             }

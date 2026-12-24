@@ -587,6 +587,9 @@ impl<'s, T: Real> SeamSide<'s, T> {
 pub(crate) enum SeamUnread {
     /// The arm gate or the wedge's own reading escalated.
     Lever(geom_brep::LeverEscalation),
+    /// An analytic face of a kind whose curvature is not read
+    /// ([`geom_brep::SeamEscalation::Kind`]).
+    Kind(geom::SurfaceKind, geom_core::Indeterminate),
     /// A spline face's chart has no one normal at the point.
     Crease(geom_brep::CreaseReading),
     /// A smooth reading at a point a fit placed
@@ -607,6 +610,7 @@ pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
     geom_brep::classify_seam(faces.map(|f| f.0), witness, reach, T::nurbs_lane(), band).map_err(
         |refusal| match refusal {
             geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
+            geom_brep::SeamEscalation::Kind(kind, diag) => SeamUnread::Kind(kind, diag),
             geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
             geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
             geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(

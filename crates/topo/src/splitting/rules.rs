@@ -617,7 +617,20 @@ fn edge_wedge<T: geom_brep::ScalarLanes>(
     match geom_brep::classify_dihedral(s_own, s_mate, p, extent, band) {
         Ok(geom_brep::Dihedral::Tangent(_)) => return Ok(None),
         Ok(geom_brep::Dihedral::Corner(_)) => {}
-        Err(escalation) => return Err(sliver(escalation.diag())),
+        Err(escalation) => {
+            return Err(match escalation.rung() {
+                // Of the two faces, the one that is of the kind.
+                geom_brep::WedgeRung::Kind(kind) => SplitReduceError::CurvedBooleanUnsupported {
+                    face: if s_own.kind() == kind {
+                        own_face
+                    } else {
+                        mate_face
+                    },
+                    kind,
+                },
+                _ => sliver(escalation.diag()),
+            });
+        }
     }
     // The mate runs the edge backwards, so its face's interior lies at
     // `n_mate × (−along)` (interior-left, the orbit conventions in

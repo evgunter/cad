@@ -268,10 +268,11 @@ pub enum EdgeInFaceGap {
     /// the chart holds a piece of the carrier is not read
     /// ([`carrier_on_surface`]).
     SplineFace,
-    /// The edge's carrier, a spline or a spiric, is not certified off the
-    /// face's surface
-    /// over its whole length, and nothing reads it on: whether it lies in
-    /// the face along some piece is not read ([`carrier_on_surface`]).
+    /// The edge's carrier is not certified off the face's surface over its
+    /// whole length, and nothing reads it on: the carrier is a spline or a
+    /// spiric, or the surface a spindle sheet or a spheroid, against which
+    /// no carrier is read. Whether it lies in the face along some piece is
+    /// not read ([`carrier_on_surface`]).
     CarrierUnread,
     /// An end the parting would divide into one vertex per wedge touches
     /// an edge's interior, and the census does not read that touch at

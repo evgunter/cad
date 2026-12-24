@@ -4079,6 +4079,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         match crate::pcurves::seam_reading(faces, witness, reach, band).map_err(|refusal| {
             match refusal {
                 crate::pcurves::SeamUnread::Lever(e) => DescribeRefusal::undecided(edge, e.into()),
+                crate::pcurves::SeamUnread::Kind(kind, diag) => {
+                    DescribeRefusal::undecided(edge, unread_kind(kind, diag))
+                }
                 crate::pcurves::SeamUnread::Crease(_) => {
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
                 }
@@ -4228,10 +4231,19 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     crate::pcurves::seam_reading(faces, witness, geom_brep::ReachBounds::exact(reach), band)
         .map_err(|refusal| match refusal {
             crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
+            crate::pcurves::SeamUnread::Kind(kind, diag) => seam_refusal(unread_kind(kind, diag)),
             crate::pcurves::SeamUnread::Crease(_) | crate::pcurves::SeamUnread::SmoothAtAFit => {
                 unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
             }
         })
+}
+
+/// The must-carry rule's escalation at a face's kind.
+fn unread_kind(
+    kind: geom::SurfaceKind,
+    diag: geom_core::Indeterminate,
+) -> geom_brep::MustCarryEscalation {
+    geom_brep::MustCarryEscalation::at(geom_brep::MustCarryRung::Kind(kind), diag)
 }
 
 /// The boolean's refusal for an undecided seam reading: the seam's
@@ -4254,6 +4266,7 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
         geom_brep::MustCarryRung::Arm => lever(geom_brep::LeverRung::Arm),
         geom_brep::MustCarryRung::Wedge => lever(geom_brep::LeverRung::Reading),
         geom_brep::MustCarryRung::Span => BooleanError::SeamUnspanned { diag },
+        geom_brep::MustCarryRung::Kind(kind) => BooleanError::SeamKindUnbuilt { kind },
         geom_brep::MustCarryRung::Bend => BooleanError::Escalated {
             decision: BooleanDecision::SeamJet,
             diag,

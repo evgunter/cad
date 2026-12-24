@@ -634,8 +634,8 @@ impl ChartRegionError {
             ),
             Self::KindUnbuilt { kind } => write!(
                 f,
-                "chart-region: whether two faces on one {} overlap is not read yet; the faces \
-                 are valid",
+                "chart-region: whether a face on a {} overlaps another is not read yet; the \
+                 faces are valid",
                 kind.word()
             ),
             Self::SeamBranch => write!(
@@ -1443,11 +1443,21 @@ fn world_carrier<T: Decide>(plane_a: &Surface<T>) -> &Surface<T> {
 /// [`crate::live::FaceView::surface`], a stale face key (the caller's
 /// argument) [`ChartRegionError::Corrupt`] and a pending surface
 /// [`ChartRegionError::PendingFace`].
+///
+/// Both doors read their pair's surfaces here, so a kind with no lower
+/// stretch bound refuses here ([`ChartRegionError::KindUnbuilt`]), before
+/// anything is said of the face's loops or rows: those of a kind this
+/// module does not read are not its to advise on.
 fn face_surface<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<&Surface<T>, ChartRegionError> {
-    body.face(face)
+    let surface = body
+        .face(face)
         .ok_or(ChartRegionError::Corrupt)?
         .surface()
-        .map_err(|_| ChartRegionError::PendingFace { face })
+        .map_err(|_| ChartRegionError::PendingFace { face })?;
+    match geom_brep::unbuilt_kind(surface) {
+        Some(kind) => Err(ChartRegionError::KindUnbuilt { kind }),
+        None => Ok(surface),
+    }
 }
 
 /// A face's plane description as `(origin, unit normal)`; the CHART
@@ -2709,17 +2719,11 @@ fn declared_chart<T: Decide + Bounds>(
     body_b: &Body<T>,
     face_b: FaceKey,
 ) -> Result<Surface<T>, ChartRegionError> {
-    let fa = body_a.face(face_a).ok_or(ChartRegionError::Corrupt)?;
-    let fb = body_b.face(face_b).ok_or(ChartRegionError::Corrupt)?;
-    let s_a = fa
-        .surface()
-        .map_err(|_| ChartRegionError::PendingFace { face: face_a })?;
+    let s_a = face_surface(body_a, face_a)?;
     if one_key(body_a, face_a, body_b, face_b)? {
         return Ok(s_a.clone());
     }
-    let s_b = fb
-        .surface()
-        .map_err(|_| ChartRegionError::PendingFace { face: face_b })?;
+    let s_b = face_surface(body_b, face_b)?;
     if surface_bits_equal(s_a, s_b) {
         Ok(s_a.clone())
     } else {
@@ -8080,6 +8084,89 @@ mod lane_rows {
                             "{depth} zeros deep, start {start}"
                         );
                     }
+                }
+            }
+        }
+    }
+}
+
+/// **The kind is asked before a face's loops and rows** at both doors.
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
+mod unbuilt_kind_rows {
+    use super::{CarrierPremise, ChartRegionError, chart_region_overlap, glued_pair_overlap};
+    use crate::body::Body;
+    use crate::entity::FaceKey;
+    use geom::Surface;
+    use geom_core::{Band, Tol};
+
+    /// `body` with no row on `face`.
+    fn rowless(mut body: Body<f64>, face: FaceKey) -> Body<f64> {
+        let halves: Vec<_> = body
+            .half_edges
+            .iter()
+            .filter(|(_, h)| {
+                body.loops
+                    .get(h.parent_loop)
+                    .is_some_and(|l| l.face == face)
+            })
+            .map(|(h, _)| h)
+            .collect();
+        assert!(!halves.is_empty(), "the face has a boundary");
+        body.drop_rows(halves);
+        body
+    }
+
+    /// **A spheroid face with no rows refuses by its kind**, as one that
+    /// keeps its sphere's rows does: no image is written on the kind, so a
+    /// face minted on one has none, and advice to finish the body could
+    /// not be followed. The sphere's own face with none is the missing row
+    /// it is. Its loop is two arcs, which image to too few segments, so the
+    /// row reads the loop's order too.
+    ///
+    /// Red where the loops are read before the kind.
+    #[test]
+    fn a_spheroid_face_with_no_rows_refuses_by_its_kind() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("a band");
+        let both = |body: &Body<f64>, face| {
+            [
+                chart_region_overlap(body, face, body, face, band),
+                glued_pair_overlap(body, face, body, face, CarrierPremise::Decided, band),
+            ]
+        };
+        let (sphere, cap) = crate::test_support_fixtures::sphere_cap(0.0, tol);
+        for got in both(&rowless(sphere.clone(), cap), cap) {
+            assert!(
+                matches!(got, Err(ChartRegionError::MissingCache { .. })),
+                "{got:?}"
+            );
+        }
+        let key = sphere.get_face(cap).expect("the cap").surface;
+        let Ok(&Surface::Sphere { frame, .. }) = sphere.get_surface(key) else {
+            panic!("the cap is on a sphere")
+        };
+        for polar in [0.5, 1.0, 3.0] {
+            let mut body = sphere.clone();
+            assert!(crate::test_support::restate_surface(
+                &mut body,
+                key,
+                Surface::Spheroid {
+                    frame,
+                    radii: geom::SpheroidRadii::fixture(1.0, polar, tol),
+                },
+            ));
+            for body in [rowless(body.clone(), cap), body] {
+                for got in both(&body, cap) {
+                    assert!(
+                        matches!(
+                            got,
+                            Err(ChartRegionError::KindUnbuilt {
+                                kind: geom::SurfaceKind::Spheroid
+                            })
+                        ),
+                        "polar radius {polar}: {got:?}"
+                    );
                 }
             }
         }

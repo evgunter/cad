@@ -3384,16 +3384,15 @@ impl WedgeCheck {
 
     /// What could not be decided, in the words of a person at the viewer.
     fn lead(self) -> std::borrow::Cow<'static, str> {
-        if let Self::Kind(kind) = self {
-            return format!(
-                "how two faces meet at an edge could not be read: one of them is on a {}, whose \
-                 curvature the kernel does not read yet",
-                kind.word()
-            )
-            .into();
-        }
         let lead: &'static str = match self {
-            Self::Kind(_) => unreachable!("answered above"),
+            Self::Kind(kind) => {
+                return format!(
+                    "how two faces meet at an edge could not be read: one of them is on a {}, \
+                     whose curvature the kernel does not read yet",
+                    kind.word()
+                )
+                .into();
+            }
             Self::Arm => geom_core::undecided!(concat!(
                 "whether an edge is ",
                 geom_brep::dihedral_arm_clause!()
@@ -4043,7 +4042,7 @@ fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'st
 pub(crate) fn classify_certify(
     e: &CertifyError,
     at: ReadAt,
-) -> (&'static str, Cow<'static, str>, Standing) {
+) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::PlaneNurbsRefusal as P;
     const MISMATCH: &str = "its stored description does not match its geometry";
@@ -4051,25 +4050,34 @@ pub(crate) fn classify_certify(
     const KIND: &str = "the kernel cannot yet check an edge of this kind";
     const STRADDLES: &str =
         "its faces are not certainly crossing along it, so they do not fix where it runs";
+    /// A limb's refusal, in this window's words.
+    fn limb_reason(limb: geom_brep::SsiLimb) -> &'static str {
+        match limb {
+            geom_brep::SsiLimb::ImageMiss => {
+                "it is on its spline face where the check looked, but the check's own image of it \
+                 there misses by more than the tolerance"
+            }
+            geom_brep::SsiLimb::HullSupChart | geom_brep::SsiLimb::HullValueChart => bound_reason!(
+                "it strays from its spline face, read through the check's own image of it on that \
+                 face,"
+            ),
+            // No producer writes a `Limb` of limb 3: the tube refuses as
+            // `TubeStraddles` or `TubeNotOneArc`, whose reason this is.
+            geom_brep::SsiLimb::Tube => STRADDLES,
+            _ if limb.check().bounds_a_miss() => BOUND,
+            _ => MISMATCH,
+        }
+    }
     // The lead is this window's own.
-    let why = match e {
+    let why: &'static str = match e {
         // An arc rim's refusal reads as its exact image's check where
         // that names a limb, and as its fitted path's otherwise, as its
         // decision does (`ArcRimRefusal::decision`).
-        CertifyError::PlaneNurbs(P::ArcRim(geom_brep::ArcRimRefusal {
-            iso, limb, bound, ..
-        })) => {
+        CertifyError::PlaneNurbs(P::ArcRim(geom_brep::ArcRimRefusal { iso, limb, .. })) => {
             let limb = iso
                 .and_then(geom_brep::PcurveCheck::incidence_limb)
                 .unwrap_or(*limb);
-            classify_certify(
-                &CertifyError::PlaneNurbs(P::Limb {
-                    limb,
-                    margin: *bound,
-                }),
-                at,
-            )
-            .0
+            limb_reason(limb)
         }
         CertifyError::PlaneNurbs(P::WallImage(stop)) => wall_image_reason(stop, MISMATCH),
         CertifyError::OutsideSessionBox { .. } => "it reaches past the session box",
@@ -4128,33 +4136,7 @@ pub(crate) fn classify_certify(
                 MISMATCH
             }
         }
-        CertifyError::PlaneNurbs(P::Limb {
-            limb: geom_brep::SsiLimb::ImageMiss,
-            ..
-        }) => {
-            "it is on its spline face where the check looked, but the check's own image of it \
-             there misses by more than the tolerance"
-        }
-        CertifyError::PlaneNurbs(P::Limb {
-            limb: geom_brep::SsiLimb::HullSupChart | geom_brep::SsiLimb::HullValueChart,
-            ..
-        }) => bound_reason!(
-            "it strays from its spline face, read through the check's own image of it on that \
-             face,"
-        ),
-        // No producer writes a `Limb` of limb 3: the tube refuses as
-        // `TubeStraddles` or `TubeNotOneArc`, whose reason this is.
-        CertifyError::PlaneNurbs(P::Limb {
-            limb: geom_brep::SsiLimb::Tube,
-            ..
-        }) => STRADDLES,
-        CertifyError::PlaneNurbs(P::Limb { limb, .. }) => {
-            if limb.check().bounds_a_miss() {
-                BOUND
-            } else {
-                MISMATCH
-            }
-        }
+        CertifyError::PlaneNurbs(P::Limb { limb, .. }) => limb_reason(*limb),
         CertifyError::AnalyticRung3(A::Limb { .. }) => {
             if geom_brep::Rung3Limb::HullValue.check().bounds_a_miss() {
                 BOUND
@@ -4350,6 +4332,15 @@ pub(crate) fn classify_certify(
                 unreachable!("a refusal whose ending its own type gives always has one")
             }
         },
+    };
+    // The kind that is not checked is a face's, so it is named.
+    let why = match e {
+        CertifyError::KindUnbuilt { kind } => format!(
+            "the kernel cannot yet check an edge of a face on a {}",
+            kind.word()
+        )
+        .into(),
+        _ => why.into(),
     };
     (why, recourse, standing)
 }
@@ -4563,7 +4554,7 @@ fn classify_offset_fit(
 /// not have, however the face came to need them.
 pub(crate) struct MassPropsReading {
     /// Why the volume is missing, as a clause.
-    pub(crate) why: &'static str,
+    pub(crate) why: Cow<'static, str>,
     /// What to do about it — or the defect ending, where the body's own
     /// structure is at fault.
     pub(crate) recourse: Cow<'static, str>,
@@ -4580,8 +4571,8 @@ pub(crate) fn classify_mass_props(
 ) -> MassPropsReading {
     use crate::props::MassPropsError as M;
     use geom_brep::props::{PropsCheck, PropsError as P};
-    let reading = |why, recourse: Cow<'static, str>, standing| MassPropsReading {
-        why,
+    let reading = |why: &'static str, recourse: Cow<'static, str>, standing| MassPropsReading {
+        why: why.into(),
         recourse,
         standing,
     };
@@ -4751,12 +4742,12 @@ pub(crate) fn classify_mass_props(
             use crate::copy_out::{CopyOutError as C, CopyStop};
             let (why, recourse, standing) = match (source.stopped_on(), &**source) {
                 (CopyStop::PendingFace(_), _) => (
-                    geom_brep::PENDING_SURFACE,
+                    geom_brep::PENDING_SURFACE.into(),
                     crate::pcurves::PENDING_SURFACE_RECOURSE.into(),
                     Err(Aborts),
                 ),
                 (CopyStop::NoCarrier(_), _) => (
-                    "its structure is incomplete",
+                    "its structure is incomplete".into(),
                     defect_ending(at).into(),
                     Err(Aborts),
                 ),
@@ -4770,26 +4761,33 @@ pub(crate) fn classify_mass_props(
                         at,
                     ),
                     C::RowCarrier { error, .. } => classify_pcurve(error, at),
-                    C::Approx { error, .. } => classify_offset_fit(error, at),
+                    C::Approx { error, .. } => {
+                        let (why, recourse, standing) = classify_offset_fit(error, at);
+                        (why.into(), recourse, standing)
+                    }
                     C::ApproxUnfitted { .. } => (
-                        "the base scalar fits no offset of an approximating surface",
+                        "the base scalar fits no offset of an approximating surface".into(),
                         NOT_YET_ENDING.into(),
                         Ok(Refusal::Limit),
                     ),
-                    C::Band(error) => (classify_band(error), TOLERANCE.into(), Err(Aborts)),
+                    C::Band(error) => (classify_band(error).into(), TOLERANCE.into(), Err(Aborts)),
                     C::OrphanCurve { .. } => (
-                        "its structure is incomplete",
+                        "its structure is incomplete".into(),
                         defect_ending(at).into(),
                         Err(Aborts),
                     ),
                     C::RowOnPendingFace { .. } => (
-                        geom_brep::PENDING_SURFACE,
+                        geom_brep::PENDING_SURFACE.into(),
                         crate::pcurves::PENDING_SURFACE_RECOURSE.into(),
                         Err(Aborts),
                     ),
                 },
             };
-            reading(why, recourse, standing)
+            MassPropsReading {
+                why,
+                recourse,
+                standing,
+            }
         }
         M::ResolutionFinerThanEps { .. } => reading(
             "a measurement was asked for finer than the tolerance",
@@ -4870,9 +4868,9 @@ fn incidence_reason(read: geom_brep::IncidenceRead) -> &'static str {
 fn incidence_ending(
     read: geom_brep::IncidenceRead,
     at: ReadAt,
-) -> (&'static str, Cow<'static, str>, Standing) {
+) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     (
-        incidence_reason(read),
+        incidence_reason(read).into(),
         Cow::Owned(read.ending(at)),
         read.standing(at),
     )
@@ -4881,7 +4879,7 @@ fn incidence_ending(
 fn classify_pcurve(
     e: &crate::pcurves::PcurveMintError,
     at: ReadAt,
-) -> (&'static str, Cow<'static, str>, Standing) {
+) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     use crate::pcurves::PcurveMintError as M;
     use geom_brep::PcurveCertifyError as C;
     use geom_brep::pcurve_cache::FittedEnding;
@@ -4903,7 +4901,7 @@ fn classify_pcurve(
         // of collapsing: an undecided reading, read as one.
         M::Escalated { cause, .. } | M::NetStretchUndecided { cause, .. } => {
             return (
-                CLOSE,
+                CLOSE.into(),
                 geom_brep::recourse::not_yet(RefusedArm::Undecided(cause), at).into(),
                 geom_brep::recourse::not_yet_standing(),
             );
@@ -4944,7 +4942,18 @@ fn classify_pcurve(
         M::Certify { error, .. } => {
             // Why it refused, worded for a body at rest; its ending is the
             // refusal's own at `at` (`PcurveCertifyError::ending`).
-            let why = match error {
+            let why: &'static str = match error {
+                C::UnsupportedChart { chart } if geom_brep::kind_unbuilt(*chart) => {
+                    return (
+                        format!(
+                            "the kernel cannot yet map a boundary of a face on a {}",
+                            chart.word()
+                        )
+                        .into(),
+                        error.ending(at).into(),
+                        error.standing(at),
+                    );
+                }
                 C::UnsupportedChart { .. }
                 | C::IsoUnsupported { .. }
                 | C::ChartWindingUnsupported
@@ -4993,10 +5002,10 @@ fn classify_pcurve(
                 C::FittedEscalated { .. } | C::Escalated { .. } => CLOSE,
                 C::Band(b) => classify_band(b),
             };
-            return (why, error.ending(at).into(), error.standing(at));
+            return (why.into(), error.ending(at).into(), error.standing(at));
         }
     };
-    (why, recourse.into(), standing)
+    (why.into(), recourse.into(), standing)
 }
 
 fn classify_contain(
@@ -5274,7 +5283,8 @@ fn classify_chart_region(
         ChartRegionError::KindUnbuilt { kind } => {
             return (
                 format!(
-                    "whether two faces on one {} overlap is not read yet; the faces are valid",
+                    "whether a face on a {} overlaps another is not read yet; the faces are \
+                     valid",
                     kind.word()
                 )
                 .into(),
@@ -10054,9 +10064,8 @@ pub(crate) fn tier3_local_checks_marked<
         // read through the rotational lane, over the same chart images
         // and wrap tips (`quad_lane::material_sign`). A face on a chart
         // closed over its poles none of whose loops bounds area is the
-        // whole surface, signed by its
-        // sense (DESIGN `[topology.tiers]`): there is nothing to read
-        // against the bit. A refusal or escalation of the lane leaves
+        // whole surface, signed by its sense (DESIGN `[topology.tiers]`):
+        // there is nothing to read against the bit. A refusal or escalation of the lane leaves
         // the face exempt, as a closed form's does (the posture above;
         // the arm is outside `escalation-discards.sh`'s shape).
         let mut lane_side = || {
@@ -10302,15 +10311,13 @@ pub(crate) fn tier3_local_checks_marked<
                         });
                     }
                     Ok(Some(false) | None) => {}
+                    Err(crate::one_region::SideRefused::Kind(kind)) => {
+                        let unbuilt = crate::one_region::region_unbuilt(face, kind, &errors);
+                        errors.extend(unbuilt);
+                    }
                     // The door's boundary reading in band is the same
                     // distance, so it carries the boundary's ending; any
                     // other reading in band is the side's.
-                    Err(crate::one_region::SideRefused::Kind(kind)) => {
-                        let unbuilt = ValidationError::FaceRegionUnbuilt { face, kind };
-                        if !errors.contains(&unbuilt) {
-                            errors.push(unbuilt);
-                        }
-                    }
                     Err(crate::one_region::SideRefused::InBand(diag)) => {
                         let reading = if diag.decided::<geom::CarrierRead>().is_some()
                             || diag.decided::<geom_brep::SpanRead>().is_some()
@@ -16977,7 +16984,7 @@ mod tests {
             ),
             (
                 "certify, definite at rest",
-                classify_certify(&collapsed, REST).0.to_owned(),
+                classify_certify(&collapsed, REST).0.into_owned(),
             ),
             ("certify, definite", collapsed.to_string()),
             ("check 4, undecided", WedgeCheck::Arm.lead().into_owned()),

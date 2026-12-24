@@ -14,7 +14,10 @@ use geom_brep::{CertifyError, PcurveCertifyError, WedgeRung};
 use geom_core::{Band, NOT_YET_ENDING, Point2, Point3, RigidMotion, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{ball_poled_z, dome, finished, lantern, revolved_about_y, sphere_zone};
-use topo::{Body, FaceKey, PcurveMintError, PointInSolidError, ValidationError, WedgeCheck};
+use topo::construction::Construct;
+use topo::{
+    Body, FaceKey, JoinReading, PcurveMintError, PointInSolidError, ValidationError, WedgeCheck,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -65,6 +68,27 @@ fn lens() -> Body<f64> {
     };
     let met = topo::intersect(&ball(0.1), &ball(1.5), tol()).unwrap();
     Body::clone(&met.body().unwrap().body)
+}
+
+/// The unit hemisphere, its rim in two arcs of one circle: a vertex the
+/// two are joined at, where the join reads the faces' class.
+fn two_arc_rim() -> Body<f64> {
+    let mut body = wrap_tip::hemisphere();
+    let rim = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| body.edge_vertices(e).is_some_and(|(a, b)| a == b))
+        .expect("the rim is one closed edge");
+    let curve = body.get_curve_geom(body.get_edge(rim).unwrap().curve);
+    let (t0, t1) = curve.unwrap().certified().unwrap().params();
+    body.split_edge(rim, 0.5 * (t0 + t1), tol()).unwrap();
+    assert!(
+        findings(&body)
+            .iter()
+            .any(|e| matches!(e, ValidationError::JoinableVertexAtRest { .. })),
+        "the sphere's two arcs are one edge"
+    );
+    body
 }
 
 fn findings(body: &Body<f64>) -> Vec<ValidationError> {
@@ -133,11 +157,13 @@ fn a_spheroids_poles_are_asked_for_and_reported_unread() {
 }
 
 /// **Every finding on a sound spheroid body names a limit of the kernel**:
-/// an edge's certificate, its wedge, its image and the body's volume each
-/// refuse on the kind before a margin is read, so none is an undecided
-/// reading and none advises on the geometry.
+/// an edge's certificate, its wedge, its image, its join with the edge it
+/// runs on into and the body's volume each refuse on the kind before a
+/// margin is read, so none is an undecided reading and none advises on the
+/// geometry; and each that is read off one face says that the face is on a
+/// spheroid.
 ///
-/// Mutants: the certificate or the wedge fold reading the poison
+/// Mutants: the certificate, the wedge fold or the join reading the poison
 /// curvature arm; the measures refusing as a spline's.
 #[test]
 fn every_finding_on_a_sound_spheroid_body_is_of_its_kind() {
@@ -150,9 +176,10 @@ fn every_finding_on_a_sound_spheroid_body_is_of_its_kind() {
         ),
         ("hemisphere", wrap_tip::hemisphere()),
         ("lens", lens()),
+        ("two arcs", two_arc_rim()),
     ] {
         let (body, _) = restated(&body);
-        let (mut edges, mut images) = (0, 0);
+        let (mut edges, mut images, mut joins) = (0, 0, 0);
         for finding in findings(&body) {
             let of_the_kind = match &finding {
                 ValidationError::EdgeCertification { error, .. } => {
@@ -179,6 +206,10 @@ fn every_finding_on_a_sound_spheroid_body_is_of_its_kind() {
                     )
                 }
                 ValidationError::FaceRegionUnbuilt { kind, .. } => *kind == SurfaceKind::Spheroid,
+                ValidationError::JoinUndecidedAtRest { undecided } => {
+                    joins += 1;
+                    undecided.reading == JoinReading::KindUnbuilt(SurfaceKind::Spheroid)
+                }
                 _ => false,
             };
             assert!(of_the_kind, "{name}: {finding:?}");
@@ -189,11 +220,15 @@ fn every_finding_on_a_sound_spheroid_body_is_of_its_kind() {
             );
             let words = finding.to_string();
             assert!(
-                !words.contains("Recourse") && !words.contains("undecided"),
+                words.contains("spheroid")
+                    && !words.contains("Recourse")
+                    && !words.contains("undecided"),
                 "{name}: {words}"
             );
         }
         assert!(edges > 0 && images > 0, "{name}: {edges}, {images}");
+        // The rim's two vertices.
+        assert_eq!(joins, if name == "two arcs" { 2 } else { 0 }, "{name}");
     }
 }
 

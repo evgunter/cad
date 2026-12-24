@@ -2253,8 +2253,8 @@ const EXACT_TUBE_NEEDS_A_POLYLINE: &str = "the tube about an exact arc-rim image
 /// Whether `surface` is an analytic operand: one with an implicit form
 /// and a chart frame, which the analytic rung-3 certificate reads
 /// ([`analytic_rung3`]). It does not say that a lane reads the kind: that
-/// is [`unbuilt_kind`]'s question. A spline operand's pair is the plane × NURBS
-/// lane's ([`plane_nurbs_limbs`]).
+/// is [`unbuilt_kind`]'s question. A spline operand's pair is the plane ×
+/// NURBS lane's ([`plane_nurbs_limbs`]).
 #[must_use]
 pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
@@ -2265,20 +2265,27 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 /// no edge certificate, chart image, wedge or measure is written on it.
 /// A door that reads any of those asks this before it reads a margin, so
 /// its refusal names the kind and not a reading that nothing took. `None`
-/// for a spline, which the spline lanes read. Matched exhaustively so a
-/// new kind decides here.
+/// for a spline, which the spline lanes read.
 #[must_use]
 pub fn unbuilt_kind<T: Real>(surface: &Surface<T>) -> Option<geom::SurfaceKind> {
-    match surface {
-        Surface::Spheroid { .. } => Some(surface.kind()),
-        Surface::Plane { .. }
-        | Surface::Cylinder { .. }
-        | Surface::Cone { .. }
-        | Surface::Sphere { .. }
-        | Surface::Torus { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => None,
+    let kind = surface.kind();
+    kind_unbuilt(kind).then_some(kind)
+}
+
+/// [`unbuilt_kind`]'s question of a kind alone, for a refusal that carries
+/// one. Matched exhaustively so a new kind decides here.
+#[must_use]
+pub const fn kind_unbuilt(kind: geom::SurfaceKind) -> bool {
+    match kind {
+        geom::SurfaceKind::Spheroid => true,
+        geom::SurfaceKind::Plane
+        | geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Torus
+        | geom::SurfaceKind::Spindle
+        | geom::SurfaceKind::Nurbs
+        | geom::SurfaceKind::Approx => false,
     }
 }
 

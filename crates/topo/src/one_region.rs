@@ -121,21 +121,18 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
                 .flat_map(|i| (0..n).filter(move |&k| k != i).map(move |k| (i, vec![k])))
                 .collect()
         };
+        if !readings.is_empty()
+            && let Some(kind) = geom_brep::unbuilt_kind(surface)
+        {
+            errors.extend(region_unbuilt(face, kind, found));
+            continue;
+        }
         for (i, cut) in readings {
             let Some(other) = first_edge(body, &cycles[cut[0]].0) else {
                 continue; // unreachable: the walk resolved it
             };
             match read_cycle(body, face, &cycles[i].0, &cut, band) {
                 Read::Face | Read::Exempt => {}
-                Read::Kind(kind) => {
-                    // Check 6 asks the same door at a singular point, and
-                    // may have said it already.
-                    let error = ValidationError::FaceRegionUnbuilt { face, kind };
-                    if !found.contains(&error) {
-                        errors.push(error);
-                    }
-                    break;
-                }
                 Read::Off(at) => errors.push(ValidationError::CycleOffFaceSide { face, at, other }),
                 Read::InBand(at, source) => errors.push(ValidationError::CycleSideUndecided {
                     face,
@@ -362,8 +359,6 @@ enum Read {
     Off(VertexKey),
     /// No vertex decided, and the first reading in band.
     InBand(VertexKey, geom_core::Indeterminate),
-    /// The face's kind has no door, so no vertex is read.
-    Kind(geom::SurfaceKind),
     /// No vertex decided, none in band.
     Exempt,
 }
@@ -457,6 +452,18 @@ pub(crate) fn sheet_apex_side<T: geom_core::Decide>(
     ))
 }
 
+/// **[`ValidationError::FaceRegionUnbuilt`], once a face**: check 6 at a
+/// singular point and [`region_errors`] ask one question of the kind, so
+/// the second to ask finds it in `found` and adds nothing.
+pub(crate) fn region_unbuilt(
+    face: FaceKey,
+    kind: geom::SurfaceKind,
+    found: &[ValidationError],
+) -> Option<ValidationError> {
+    let unbuilt = ValidationError::FaceRegionUnbuilt { face, kind };
+    (!found.contains(&unbuilt)).then_some(unbuilt)
+}
+
 /// `cycle` read against the cycles `cut` at every one of its vertices
 /// ([`crate::loop_side::inside_at_every_vertex`]): on the face's side
 /// where every vertex placed reads it, off it at a vertex placed off,
@@ -484,7 +491,6 @@ fn read_cycle<T: geom_brep::ScalarLanes>(
         .iter()
         .filter_map(|&h| body.get_half_edge(h).map(|h| h.start))
         .collect();
-    let mut unbuilt = None;
     let read = inside_at_every_vertex(&vertices, |vertex| {
         let Some(q) = body
             .get_vertex(vertex)
@@ -498,14 +504,10 @@ fn read_cycle<T: geom_brep::ScalarLanes>(
             Ok(None) => Rung::Passes,
             Err(SideRefused::InBand(diag)) => Kept::of(diag).map(|d| (vertex, d)).into(),
             Err(SideRefused::Kind(kind)) => {
-                unbuilt = Some(kind);
-                Rung::Passes
+                unreachable!("region_errors reads no cycle of a {kind:?} face")
             }
         }
     });
-    if let Some(kind) = unbuilt {
-        return Read::Kind(kind);
-    }
     match read {
         EveryVertex::Inside => Read::Face,
         EveryVertex::Outside { at } => Read::Off(at),
@@ -772,7 +774,6 @@ mod tests {
                             Read::Face => "Face",
                             Read::Off(_) => "Off",
                             Read::InBand(..) => "InBand",
-                            Read::Kind(_) => "Kind",
                             Read::Exempt => "Exempt",
                         }
                     })

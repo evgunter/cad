@@ -37,8 +37,8 @@ use geom_core::{Band, Decide, Margin, Real};
 use crate::contact::{CreaseCloses, Crossed};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
-    Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
-    decide_nonzero_reported, interior_stations, material_kappa_rel, second_order_walk,
+    Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
+    decide_nonzero_reported, interior_stations, material_kappa_rel, read_faces, second_order_walk,
 };
 
 /// Whether two faces that meet smoothly along an edge separate at second
@@ -780,14 +780,6 @@ fn read_stations<'a, T: Decide>(
     reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Vec<StationRead<'a, T>>, WedgeEscalation> {
-    for face in [walk.plus, walk.minus] {
-        if let Some(kind) = crate::unbuilt_kind(face.surface) {
-            return Err(WedgeEscalation::at(
-                WedgeRung::Kind(kind),
-                crate::dihedral_side::unread(WedgeRead::Arm, band),
-            ));
-        }
-    }
     let stations: Result<Vec<_>, WedgeEscalation> = walk
         .stations()
         .map(|(i, station)| {
@@ -1342,16 +1334,17 @@ pub(crate) struct ClassRead<'f, T: Real> {
 /// schedule order; the first escalation is the pass's, with its
 /// station's sample. The one first-order loop of the fold and of the
 /// must-carry rule over an edge ([`crate::must_carry_over_edge`]), so
-/// the two read one class at one schedule. Its escalation is the levered
-/// reading's, the arm or the wedge, the only rungs a class raises.
+/// the two read one class at one schedule. Its escalation is the
+/// first-order reading's: a face's kind, the arm or the wedge, the only
+/// rungs a class raises.
 pub(crate) fn class_pass<'f, T: Decide>(
     stations: impl Iterator<Item = (u32, Station<T>, [FaceJet<'f, T>; 2])>,
     reach: crate::ReachBounds<'_, T>,
     band: Band,
-) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::LeverEscalation)> {
+) -> Result<Vec<ClassRead<'f, T>>, (u32, crate::dihedral::FirstOrderEscalation)> {
     stations
         .map(|(sample, station, [f1, f2])| {
-            classify_faces(f1, f2, station.point(), reach, band)
+            read_faces(f1, f2, station.point(), reach, band)
                 .map(|(dihedral, margin)| ClassRead {
                     sample,
                     station,

@@ -2796,6 +2796,9 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
                         geom_brep::MustCarryRung::Span => {
                             JoinError::TangentChordUnspanned { face, diag }
                         }
+                        geom_brep::MustCarryRung::Kind(kind) => {
+                            unreachable!("a {kind:?} face holds no ruling a plane is tangent along")
+                        }
                     }
                 },
                 |mixed| JoinError::TangentChordRefuted { face, mixed },

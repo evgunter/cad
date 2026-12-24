@@ -119,7 +119,7 @@ fn a_spheroids_cover_holds_it_and_says_no_level() {
                         PI * f64::from(j) / 12.0 - FRAC_PI_2,
                     );
                     for e in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()] {
-                        let (lo, hi) = cover.range_along(e);
+                        let (lo, hi) = cover.range_along(Point3::origin(), e);
                         let at = (p - Point3::origin()).dot(e);
                         assert!(lo - rounding() <= at && at <= hi + rounding(), "{p:?}");
                     }
@@ -128,9 +128,9 @@ fn a_spheroids_cover_holds_it_and_says_no_level() {
                 }
             }
             let centre = (frame.origin() - Point3::origin()).dot(frame.axis());
-            let (lo, hi) = cover.range_along(frame.axis());
+            let (lo, hi) = cover.range_along(Point3::origin(), frame.axis());
             assert!((hi - centre - c).abs() < rounding() && (centre - lo - c).abs() < rounding());
-            let (lo, hi) = cover.range_along(frame.u_ref());
+            let (lo, hi) = cover.range_along(Point3::origin(), frame.u_ref());
             assert!((hi - lo - 2.0 * a).abs() < rounding());
         }
     }

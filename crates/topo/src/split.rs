@@ -216,6 +216,11 @@ impl<T: Decide> Body<T> {
                     EulerOpError::SplitSmoothEscalated { edge, diag }
                 }
                 geom_brep::MustCarryRung::Span => EulerOpError::SplitSmoothUnspanned { edge, diag },
+                // The refusal the child's own certificate gives.
+                geom_brep::MustCarryRung::Kind(kind) => EulerOpError::DescriptionUncertified {
+                    edge: crate::EdgeSubject::Keyed(edge),
+                    error: geom_brep::CertifyError::KindUnbuilt { kind },
+                },
             }
         };
         let refused = |refusal| match refusal {
