@@ -184,9 +184,9 @@ use std::rc::Rc;
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
-use geom_brep::descent::{Descent, Stop};
 use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::decision::Escalation;
+use geom_core::descent::{Descent, Stop};
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{self, Kept, decide, decide_bound};
 use geom_core::{
@@ -391,7 +391,7 @@ enum RegionAnswer {
     Station(Option<FaceContainment>),
     Part(PartGap),
     Path(bool),
-    Free(bool),
+    Free(Option<crate::cell_region::ClearedBy>),
 }
 
 /// **A [`RegionAsk`] of window `w`, `index` of its side, answered**
@@ -496,11 +496,15 @@ impl Regions<'_> {
 
     /// Whether the set `near` of the face `of`'s carrier lies on one side of
     /// the trim ([`RegionMemo::free`]).
-    fn free(&mut self, of: &FaceRead<'_>, near: crate::cell_region::Near) -> bool {
-        matches!(
-            (self.read)(of, RegionAsk::Free(Box::new(near))),
-            RegionAnswer::Free(true)
-        )
+    fn free(
+        &mut self,
+        of: &FaceRead<'_>,
+        near: crate::cell_region::Near,
+    ) -> Option<crate::cell_region::ClearedBy> {
+        match (self.read)(of, RegionAsk::Free(Box::new(near))) {
+            RegionAnswer::Free(by) => by,
+            _ => None,
+        }
     }
 
     /// Which side of the trim the face `of`'s station `uv` lies on, in a
@@ -5554,7 +5558,7 @@ enum Least {
     /// is in the band when its refinement stalls: two levels running
     /// that did not narrow it, each halving one cell of one pair on one
     /// axis, or no pair left to halve. A stall is weak evidence that the
-    /// bracket would not narrow further ([`geom_brep::descent`]).
+    /// bracket would not narrow further ([`geom_core::descent`]).
     AtBand((f64, f64)),
     /// The bracket `(lo, hi)` still straddles the band's edge, its lower
     /// end in the band, when its budget runs out: undecided at the
@@ -5597,7 +5601,7 @@ enum Least {
 /// reads:
 /// - **wholly past the band** ([`Sign::Positive`]): [`Least::Parted`];
 /// - **wholly in it** (a terminal sliver), or with its lower end in the
-///   band when its refinement stalls ([`geom_brep::descent`]'s stall):
+///   band when its refinement stalls ([`geom_core::descent`]'s stall):
 ///   [`Least::AtBand`];
 /// - **straddling the edge, its lower end in the band, when a level
 ///   would take it past `budgets.max_cell_pairs`** (the question's is
@@ -5690,7 +5694,7 @@ struct Against {
     lower: f64,
     /// The least lower bound of the pairs this level halved.
     halved: f64,
-    /// Whether the bracket is still narrowing ([`geom_brep::descent`]).
+    /// Whether the bracket is still narrowing ([`geom_core::descent`]).
     descent: Option<Descent<()>>,
     /// Whether a split was refused for the pair budget.
     spent: bool,
@@ -6008,12 +6012,12 @@ impl RegionMemo {
         index: usize,
         w: &Window<'_, T>,
         near: &crate::cell_region::Near,
-    ) -> bool {
+    ) -> Option<crate::cell_region::ClearedBy> {
         if w.placed.is_some() {
-            return false;
+            return None;
         }
         match w.region {
-            Region::Whole => true,
+            Region::Whole => Some(crate::cell_region::ClearedBy::Held),
             Region::Trimmed => {
                 let boundary = self
                     .lifted
