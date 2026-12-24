@@ -316,11 +316,13 @@ mod tests {
                   coincidences, which are not at rest, are pinned below",
         };
         let (coincidences, why) = (
-            40,
+            8,
             "the union's unproven coincidences, each read twice, once by the pair's \
-             judgement and once by the fold: 32 where the spout's loft seams meet the \
-             belly's sphere face, 8 where the handle's section circle meets the \
-             belly's revolve seam meridian, each a vertex the join fused by value",
+             judgement and once by the fold: 4 where the handle's section circle \
+             meets the belly's revolve seam meridian, edge on edge, each a vertex the \
+             join fused by value. The spout's 8 loft seams (4 outside, 4 in the bore) \
+             each pass through the belly's outer and inner spheres, and those 16 \
+             crossings are none",
         );
         assert_eq!(
             holds(&shape, tol),
