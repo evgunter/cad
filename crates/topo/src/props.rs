@@ -6406,8 +6406,9 @@ fn closed_form_about<U: Decide>(
     carried_closed_form(surface, loops, held, sense, band, about).ok_or_else(unmoved)?
 }
 
-/// **A closed-form face carried by `−about` and read there**, for every
-/// kind but a plane, at the walk's scalar ([`closed_form_about`]) and at
+/// **A closed-form face carried by `−about` and read there**, for a kind
+/// that is not read about a point as stored (a plane's own way, or
+/// [`geom_brep::props::curved_face_about`]), at the walk's scalar ([`closed_form_about`]) and at
 /// the interval scalar ([`quad_lane::closed_form`]) alike. A sphere's
 /// anchor offset is read from its record as stored, before the carry, as
 /// a plane's is: the offset does not move with the point, and the carried
