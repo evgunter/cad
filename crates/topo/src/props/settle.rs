@@ -13,7 +13,7 @@
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign};
 use quantity::Length;
 
-use super::{MassProperties, RoleNames, ShellRole, VolumeEnclosure};
+use super::{MassProperties, ShellRole, VolumeEnclosure};
 
 /// **What a measurement is asked**, at the door
 /// ([`super::measure_to`]). There is no default: every caller states
@@ -22,7 +22,10 @@ use super::{MassProperties, RoleNames, ShellRole, VolumeEnclosure};
 pub enum Settle<T: Real> {
     /// The volume's sign, as the role it gives a closed surface:
     /// positive is [`ShellRole::Outer`], negative [`ShellRole::Void`].
-    Sign(SignNames),
+    Sign {
+        /// The funnel predicate the decision is recorded under.
+        name: &'static str,
+    },
     /// The volume at most a bound of the body's scalar, as an assertion
     /// states it. The margin `bound − V` is a volume, metered over the
     /// surface area to a mean boundary displacement and decided against
@@ -174,23 +177,6 @@ pub(crate) enum RelOp {
     Le,
     /// At least the bound.
     Ge,
-}
-
-/// **The names a sign is decided under**: the walk's own sums under
-/// `walk`, and the round re-derived in interval arithmetic under
-/// `certified` ([`super::Round::certify`]).
-///
-/// **No row registry of its own, and why**: it is two [`super::RoleNames`],
-/// each a registered bundle (`crate::rows::PLUS_V`) or a name passed in
-/// through [`super::RoleNames::one`], so it mints no name of its own and
-/// `topo::rows` holds the bundles it is built of. Plain sites' uniqueness is the tree-wide census's question
-/// (`work/onecopy/plain-predicate-sites-have-no-tree-wide-census.md`).
-#[derive(Clone, Copy, Debug)]
-pub struct SignNames {
-    /// The names on the walk's sums.
-    pub walk: RoleNames,
-    /// The names on the interval re-derivation.
-    pub certified: RoleNames,
 }
 
 /// **What a deciding predicate decided.**

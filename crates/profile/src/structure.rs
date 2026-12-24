@@ -1006,7 +1006,7 @@ impl StructureRefusal {
 
     /// The indeterminate arm, for an escalation in hand.
     pub(crate) fn escalated(decision: Decision, e: Escalation) -> Self {
-        let (gate, source) = e.parts();
+        let (gate, source) = (e.decision(), e.erased());
         Self::indeterminate(decision, gate, source)
     }
 

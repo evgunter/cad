@@ -254,7 +254,10 @@ fn check(
         let ok = match read {
             Read::Off | Read::OffSpan => ds.iter().all(|&d| d > off - tol),
             Read::On => ds.iter().all(|&d| d <= z + tol),
-            // Outward from the ring, or with no ring either way.
+            // The middle, to the walk's last piece, whose reach is in the
+            // zero.
+            Read::NotOff => ds[ds.len() / 2] <= off + z + tol,
+            // Outward from the ring. A ringless arc hands none on.
             Read::Recedes => {
                 let grows = |seq: Vec<f64>| {
                     let mut most = f64::NEG_INFINITY;
@@ -292,6 +295,16 @@ struct Made {
     near_end: bool,
 }
 
+/// Where the sweeps count a reading: off, on, receding, not off.
+fn column(read: Read) -> usize {
+    match read {
+        Read::Off | Read::OffSpan => 0,
+        Read::On => 1,
+        Read::Recedes => 2,
+        Read::NotOff => 3,
+    }
+}
+
 /// **No reading contradicts the dense distance** (module docs). Half the
 /// pieces are drawn at every scale about the joint, half wide (a third
 /// of their distance from it or more) and far out, where a reading rests
@@ -306,53 +319,26 @@ fn each_window_reading_holds_on_a_dense_distance() {
 }
 
 /// The seed of nightly 44989234943's 1e-12 leg, on which
-/// [`dense_distance_sweep`] at 60 draws finds one reading the dense
-/// distance contradicts.
+/// [`dense_distance_sweep`] at 60 draws found a `Recedes` the dense
+/// distance contradicts, while an arc no ring bounds handed one on.
 const CONTRADICTED_SEED: u64 = 0x4071_461b_4c68_8a45;
 
-/// **Pinned red: a window reading at `f64` that the dense distance
-/// contradicts** (`work/cpair/a-window-reading-at-f64-is-contradicted-by-the-dense-distance-since-7131s-squaring.md`).
-/// [`each_window_reading_holds_on_a_dense_distance`]'s sweep on
-/// [`CONTRADICTED_SEED`]: at the needle's band (zero 1e-12), draw 7 reads
-/// `Recedes` at `f64` on a piece 1.5e-13 long of a circle of radius 457,
-/// 290 m out, where the dense distance does not recede. That is an
-/// answer, not a refusal, so it is a wrong one until shown to be the
-/// oracle's; the pin is the whole failure text, and goes red the day the
-/// reading holds or a different one is contradicted. The sweep's bands
-/// are its own, so it stops so at every ε row. Cause: the circle's
-/// frame squared at `f64` from stated directions, where it was stored
-/// raw (fork 274); mutant F1F (PR 7131's body: squaring at an `Inexact`
-/// kind stores the stated vectors raw) turns the sweep green, and this
-/// pin red; mutants A and F1X do not.
+/// **The seed that contradicted a receding reading holds**
+/// (`work/cpair/a-window-reading-at-f64-is-contradicted-by-the-dense-distance-since-7131s-squaring.md`).
+/// At the needle's band (zero 1e-12) its draw 7 is a piece 1.5e-13 long of
+/// a circle of radius 457, 290 m out, on an arc no ring bounds, whose
+/// distance does not recede as densely sampled, and whose bounds say it
+/// does. An arc no ring bounds hands on no `Recedes`: a piece there is off,
+/// which is held to the dense distance, or nothing. Red where it hands one
+/// on.
 #[test]
-fn a_window_reading_the_dense_distance_contradicts_is_pinned_red() {
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the window oracle on its contradicted seed",
-        &CONTRADICTED,
-        || {
-            dense_distance_sweep(
-                fuzz::pinned_sweep("curve_pair::pose::window::oracle", CONTRADICTED_SEED),
-                60,
-                "pinned seed",
-            );
-        },
+fn the_seed_that_contradicted_a_receding_reading_holds() {
+    dense_distance_sweep(
+        fuzz::pinned_sweep("curve_pair::pose::window::oracle", CONTRADICTED_SEED),
+        60,
+        "pinned seed",
     );
 }
-
-/// [`a_window_reading_the_dense_distance_contradicts_is_pinned_red`]'s
-/// stop, whole: the count and the one contradicted reading, as the sweep
-/// reports them with its replay told as `pinned seed`.
-const CONTRADICTED: [&str; 2] = [
-    "ε 0.000000000001: 1 readings contradicted (pinned seed): [",
-    "\"draw 7 f64: Recedes on (3.2272599256367685e-10, 3.228751041377335e-10) ring None: a \
-     Circle(Circle { at: Frame { origin: Point3 { x: -293.9481167401991, y: 168.2692198219998, \
-     z: 1.1866774119181317e-7 }, axis: Vec3 { x: 1.9599143542866378e-10, y: \
-     -1.819360637945598e-10, z: 1.0 }, u_ref: Vec3 { x: 0.8761920509866891, y: \
-     -0.4819621248477306, z: -2.5941242967692446e-10 } }, radius: Size(457.44658154992277) }) \
-     b (120.366928440912, 113.43223485221837)\",\n]",
-];
 
 /// The sweep [`each_window_reading_holds_on_a_dense_distance`] runs: `draws`
 /// pairs per band from `rng`, every contradiction reported with `replay`.
@@ -366,9 +352,9 @@ fn dense_distance_sweep(mut rng: fuzz::Rng, draws: usize, replay: &str) {
         (Band::new(1e-9, 1e-8).unwrap(), true),
         (Band::new(1e-12, 1e-11).unwrap(), false),
     ] {
-        // Off, on and receding, ringed and unringed, and the unringed offs read
-        // by a piece's near end.
-        let (mut ringed, mut unringed, mut near_end) = ([0usize; 3], [0usize; 3], 0usize);
+        // Each reading's count (`column`), ringed and unringed, and the
+        // unringed offs read by a piece's near end.
+        let (mut ringed, mut unringed, mut near_end) = ([0usize; 4], [0usize; 4], 0usize);
         let mut bad = Vec::new();
         for draw in 0..draws {
             let (a, b, axes, scale) = pair(&mut rng, band.zero(), false);
@@ -393,7 +379,7 @@ fn dense_distance_sweep(mut rng: fuzz::Rng, draws: usize, replay: &str) {
                     Ok(made) => {
                         for m in made {
                             let counts = if m.ringed { &mut ringed } else { &mut unringed };
-                            counts[m.read as usize % 3] += 1;
+                            counts[column(m.read)] += 1;
                             near_end += usize::from(m.near_end);
                         }
                     }
@@ -402,7 +388,7 @@ fn dense_distance_sweep(mut rng: fuzz::Rng, draws: usize, replay: &str) {
             }
         }
         println!(
-            "ε {}: off, on, recedes: ringed {ringed:?}, unringed {unringed:?}, \
+            "ε {}: off, on, recedes, not off: ringed {ringed:?}, unringed {unringed:?}, \
          {near_end} unringed offs read by the near end",
             band.zero()
         );
@@ -415,13 +401,13 @@ fn dense_distance_sweep(mut rng: fuzz::Rng, draws: usize, replay: &str) {
             &bad[..bad.len().min(8)]
         );
         assert!(
-            !ringed_too || ringed.iter().all(|&c| c > 0),
+            !ringed_too || ringed[..3].iter().all(|&c| c > 0),
             "ε {}: every ringed reading drawn ({}): {ringed:?}",
             band.zero(),
             replay
         );
         assert!(
-            unringed[Read::Off as usize] > 0 && near_end > 0,
+            unringed[column(Read::Off)] > 0 && near_end > 0,
             "ε {}: unringed offs drawn, some read by the near end ({}): {unringed:?}, {near_end}",
             band.zero(),
             replay
@@ -450,9 +436,9 @@ fn each_window_reading_holds_on_a_dense_distance_at_a_touch() {
          work/cpair/a-touch-window-fuzz-seed-contradicts-the-dense-distance-at-1e-12)"
     );
     for band in [Band::new(1e-9, 1e-8).unwrap()] {
-        // Off, on and receding, ringed and unringed, and the unringed offs
-        // read by a piece's near end.
-        let (mut ringed, mut unringed, mut near_end) = ([0usize; 3], [0usize; 3], 0usize);
+        // Each reading's count (`column`), ringed and unringed, and the
+        // unringed offs read by a piece's near end.
+        let (mut ringed, mut unringed, mut near_end) = ([0usize; 4], [0usize; 4], 0usize);
         let mut bad = Vec::new();
         for draw in 0..fuzz::scaled(60) {
             let (a, b, axes, scale) = pair(&mut rng, band.zero(), true);
@@ -477,7 +463,7 @@ fn each_window_reading_holds_on_a_dense_distance_at_a_touch() {
                     Ok(made) => {
                         for m in made {
                             let counts = if m.ringed { &mut ringed } else { &mut unringed };
-                            counts[m.read as usize % 3] += 1;
+                            counts[column(m.read)] += 1;
                             near_end += usize::from(m.near_end);
                         }
                     }
@@ -486,7 +472,7 @@ fn each_window_reading_holds_on_a_dense_distance_at_a_touch() {
             }
         }
         println!(
-            "ε {}: off, on, recedes: ringed {ringed:?}, unringed {unringed:?}, \
+            "ε {}: off, on, recedes, not off: ringed {ringed:?}, unringed {unringed:?}, \
              {near_end} unringed offs read by the near end",
             band.zero()
         );
@@ -499,7 +485,7 @@ fn each_window_reading_holds_on_a_dense_distance_at_a_touch() {
             &bad[..bad.len().min(8)]
         );
         assert!(
-            ringed[Read::On as usize] > 0,
+            ringed[column(Read::On)] > 0,
             "ε {}: touches read on ({}): {ringed:?}",
             band.zero(),
             fuzz::replay()

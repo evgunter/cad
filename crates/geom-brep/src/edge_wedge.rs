@@ -313,6 +313,17 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         }
     }
 
+    /// The box of `image` over the whole walk, the chain its spans' boxes
+    /// make. `None` where the walk goes all the way round, or the image is
+    /// of the face's own closed edge, whose chain need have no ends.
+    fn image_box(&self, image: &SideImage<T>) -> Option<crate::ChartWindow<T>> {
+        let (t0, t1) = self.span;
+        (self.around.is_none())
+            .then(|| image.on_carrier())
+            .flatten()
+            .map(|pcurve| pcurve.chart_box(t0.min(t1), t0.max(t1)))
+    }
+
     /// **How far one face's normal, as the stations read it, turns over
     /// `span`**, in radians, `length` the carrier's length over it: a
     /// spline face's over its image's boxes of the span, its chart cut
@@ -334,10 +345,19 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             return implicit_turn(face.surface, span.ends[0].point(), length, band);
         };
         let (image, reader) = (image?, self.reader?);
-        let turn = reader(chart, &image.windows(span)?, resolution)?;
+        // The image runs in the chart's cover, and the chart's cells are its
+        // knot domain's.
+        let chain = self.image_box(image);
+        let (windows, across) = crate::chart_cover::windows_in_domain(
+            chart,
+            &image.windows(span)?,
+            chain.as_ref(),
+            band,
+        )?;
+        let turn = reader(chart, &windows, resolution)?;
         // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — face_turn:
         //   a chart's certified normal turn over a span, entering T
-        Some(T::from_computed(turn))
+        Some(T::from_computed(turn) + across)
     }
 
     /// **The walk's spans**: each pair of neighbouring points of its
@@ -2950,6 +2970,185 @@ mod tests {
         assert!(crease(read).is_some(), "{read:?}");
     }
 
+    /// A teardrop tube over `domain` of `u`: smooth but for the corner its
+    /// seam is at, where its tangent turns from `(−2, 1)` to `(2, 1)`.
+    fn teardrop((lo, hi): (f64, f64)) -> Surface<f64> {
+        let knots = |ks| geom_core::spline::KnotVector::clamped(ks, 2).unwrap();
+        let control = [(0.0, 0.0), (2.0, 1.0), (2.0, -1.0), (0.0, 0.0)]
+            .iter()
+            .flat_map(|&(x, y)| [0.0, 0.5, 1.0].map(|z| Point3::new(x, y, z)))
+            .collect();
+        let us = vec![lo, lo, lo, lo + 0.5 * (hi - lo), hi, hi, hi];
+        let vs = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(knots(us), knots(vs), control, vec![1.0; 12]).unwrap(),
+        ))
+    }
+
+    /// How far `wall`'s normal is read to turn over a walk whose image is
+    /// the line `u` from `from` to `to` along `v = 0`, its spans summed.
+    fn turned(wall: &Surface<f64>, from: f64, to: f64) -> f64 {
+        let floor = plane(Vec3::unit_z());
+        let axis = line(-1.0, 1.0);
+        let walk = WedgeWalk::along_edge(
+            face(wall, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::AGAINST),
+            &axis,
+            0.0,
+            1.0,
+        );
+        turned_on(walk, ((0.0, from), (1.0, to)))
+    }
+
+    /// How far `walk`'s plus face is read to turn, its spans summed, where
+    /// its image is the line of `u` through two parameters' values along
+    /// `v = 0`.
+    fn turned_on(
+        walk: WedgeWalk<'_, f64>,
+        ((t0, from), (t1, to)): ((f64, f64), (f64, f64)),
+    ) -> f64 {
+        let knots = geom_core::spline::KnotVector::clamped(vec![t0, t0, t1, t1], 1).unwrap();
+        let control = [from, to].map(|u| geom_core::Point2::new(u, 0.0)).to_vec();
+        let image = geom::NurbsCurve2::new(knots, control, vec![1.0; 2]).unwrap();
+        let image = crate::Pcurve::General(std::sync::Arc::new(image));
+        let walk = walk
+            .on_charts(Some(SideImage::of_edge(image)), None)
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+        let read = (*crate::CellResolution::LADDER.last().unwrap(), 1.0);
+        walk.spans()
+            .iter()
+            .map(|span| {
+                walk.face_turn(walk.plus, walk.images[0].as_ref(), span, read, band())
+                    .unwrap()
+            })
+            .sum()
+    }
+
+    /// **A span across a seam's crease carries the crease's turn**: the rim
+    /// of a teardrop tube, smooth but for the corner its seam is at, turns
+    /// there by what the two sides' tangents do, `(−2, 1)` and `(2, 1)`,
+    /// where beside the seam it hardly turns.
+    #[test]
+    fn a_span_across_a_seams_crease_turns_by_it() {
+        let wall = teardrop((0.0, 1.0));
+        let turned = |from, to| turned(&wall, from, to);
+        let across = turned(0.999, 1.001);
+        let parts = turned(0.998, 0.999) + turned(1.001, 1.002);
+        let corner = 2.0 * 2f64.atan();
+        assert!(
+            parts < 0.1 && corner <= across,
+            "{across} of {corner}, {parts}"
+        );
+    }
+
+    /// **A rim that starts on a creased seam reads its crease on every copy
+    /// it is stated on.** The rim of a teardrop wall over the first fifth of
+    /// its domain, stated in the domain and a period to each side, placed by
+    /// [`crate::placed_on_net`]. On a domain no double holds the length of,
+    /// the placed copy starts a rounding before the domain, and none of the
+    /// rim is on the seam's other side.
+    ///
+    /// *Breaks if* the span's turn is charged the seam's corner for an end a
+    /// rounding past the seam.
+    #[test]
+    fn a_placed_rim_beside_a_creased_seam_reads_its_crease() {
+        use crate::pcurve_cache::closed_seam_rows::{line as image, on_wall};
+        let unit = teardrop((0.0, 1.0));
+        let carrier = on_wall(unit.spline_chart().unwrap(), (0.0, 0.0), (0.2, 0.0));
+        let floor = plane(Vec3::unit_z());
+        let mut unread = Vec::new();
+        for (lo, hi) in [(0.0, 1.0), (0.1, 0.8), (0.1, 0.75), (-0.3, 0.4)] {
+            let chart = teardrop((lo, hi));
+            let length = hi - lo;
+            for start in [lo, hi, lo - length] {
+                let stated = image((start, 0.0), (start + 0.2 * length, 0.0));
+                let stated = crate::Pcurve::General(std::sync::Arc::new(stated));
+                let placed = crate::placed_on_net(&stated, (0.0, 1.0), &chart, band())
+                    .unwrap()
+                    .unwrap_or(stated);
+                let from = placed.eval(0.0).x - lo;
+                let walk = WedgeWalk::along_edge(
+                    face(&chart, crate::FaceSense::ALONG),
+                    face(&floor, crate::FaceSense::AGAINST),
+                    &carrier,
+                    0.0,
+                    1.0,
+                )
+                .on_charts(Some(SideImage::of_edge(placed)), None)
+                .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+                let reach = crate::ReachBounds::exact(fixture_lever(2.0));
+                let read = edge_wedge_over(&walk, reach, band());
+                if crease(read).is_none() {
+                    unread.push(format!("[{lo}, {hi}] stated from {start}, {from:e} off"));
+                }
+            }
+        }
+        assert!(unread.is_empty(), "no crease read: {unread:#?}");
+    }
+
+    /// **A crease between two spans that both stop in its band is
+    /// charged**: a rim across a teardrop's seam whose image is a rounding
+    /// past the seam, or short of it, at a station. The two spans that meet
+    /// there each reach the seam's band and no further, and the walk
+    /// crosses the corner.
+    ///
+    /// *Breaks if* a span's end in a seam's band is left out where the walk
+    /// goes on from it.
+    #[test]
+    fn a_crease_between_two_spans_that_stop_in_its_band_is_charged() {
+        let wall = teardrop((0.0, 1.0));
+        let axis = line(-1.0, 1.0);
+        let floor = plane(Vec3::unit_z());
+        let bare = WedgeWalk::along_edge(
+            face(&wall, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::AGAINST),
+            &axis,
+            0.0,
+            1.0,
+        );
+        let station = bare.spans()[1].ends[0].param();
+        for off in [8.0 * f64::EPSILON, -8.0 * f64::EPSILON] {
+            let (from, to) = (
+                1.0 + off - 0.01 * station,
+                1.0 + off + 0.01 * (1.0 - station),
+            );
+            let turn = turned(&wall, from, to);
+            assert!(turn >= 2.0 * 2f64.atan(), "{off:e} off: {turn}");
+        }
+    }
+
+    /// **A closed rim is charged a crease where it closes**: its image runs
+    /// a rounding past the seam at the turn's end and starts as far past it
+    /// a period back, so the rim crosses the corner there and has no end to
+    /// leave out.
+    #[test]
+    fn a_closed_rim_is_charged_the_crease_it_closes_on() {
+        let (wall, floor) = (teardrop((0.0, 1.0)), plane(Vec3::unit_z()));
+        let circle = geom::Curve3::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let walk = WedgeWalk::around_circle(
+            face(&wall, crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::AGAINST),
+            &circle,
+            core::num::NonZeroU32::new(8).unwrap(),
+        );
+        // The corner is what the turn is over that of an image that stops
+        // short of the seam.
+        let off = 8.0 * f64::EPSILON;
+        let turn = |from: f64, to: f64| {
+            turned_on(walk.clone(), ((0.0, from), (core::f64::consts::TAU, to)))
+        };
+        let (closing, within) = (turn(off, 1.0 + off), turn(off, 1.0 - 1e-4));
+        assert!(
+            closing - within >= 2.0 * 2f64.atan(),
+            "{closing} over {within}"
+        );
+    }
+
     /// A bilinear chart: `A(u) = a0 + u·(a1 − a0)` along `v = 0` and
     /// `B(u)` likewise along `v = 1`, each row straight.
     fn bilinear(a: [Point3<f64>; 2], b: [Point3<f64>; 2]) -> Surface<f64> {
@@ -3004,6 +3203,65 @@ mod tests {
         let (stations, held) = walk_over(-0.7);
         assert!(stations.is_some());
         assert_eq!(crease(held), stations, "a sign that holds certifies");
+    }
+
+    /// **The same on a closed spline, wherever the arc lies along its
+    /// loop**: run back, past its turn's end and across it, the arc of
+    /// the unit circle turns as far, so the zero inside its first span is
+    /// refused there too. A length read off the loop's stored opening is
+    /// zero in all three, and certifies it.
+    #[test]
+    fn a_closed_splines_span_that_turns_past_the_sign_is_not_covered() {
+        let tau = core::f64::consts::TAU;
+        // The unit circle as a periodic cubic, its parameter the angle.
+        let n = 16u32;
+        let step = tau / f64::from(n);
+        let radius = 3.0 / (2.0 + step.cos());
+        let angles: Vec<f64> = (0..n).map(|i| step * f64::from(i)).collect();
+        let control = angles
+            .iter()
+            .map(|a| Point3::new(radius * a.cos(), radius * a.sin(), 0.0))
+            .collect();
+        let hoop = geom::PeriodicNurbs3::new(angles, control, tau).unwrap();
+        let floor = plane(Vec3::unit_z());
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        for (what, turn, spline, start) in [
+            ("in the base turn", 1.0, hoop.clone(), 0.2),
+            ("across the turn's end", 1.0, hoop.clone(), tau - 0.05),
+            ("past the turn", 1.0, hoop.clone(), tau + 0.2),
+            ("run back", -1.0, hoop.reversed(), -1.5),
+        ] {
+            let arc = geom::Curve3::Periodic(std::sync::Arc::new(spline));
+            // The arc at `t` stands at the angle `turn·t`.
+            let walk_over = |ahead: f64| {
+                let zero = turn * (start + ahead);
+                let wall = plane(Vec3::new(zero.sin(), -zero.cos(), 0.0));
+                let walk = WedgeWalk::along_edge(
+                    face(&floor, crate::FaceSense::ALONG),
+                    face(&wall, crate::FaceSense::ALONG),
+                    &arc,
+                    start,
+                    start + 0.9,
+                );
+                (
+                    crease(stations_over(&walk)),
+                    edge_wedge_over(&walk, reach, band()),
+                )
+            };
+            let (stations, turned) = walk_over(0.02);
+            assert!(stations.is_some(), "{what}: every station reads one crease");
+            assert!(
+                matches!(&turned, WedgeVerdict::InBand(stop) if stop.rung() == WedgeRung::Span),
+                "{what}: a tangent turned past the sign: {turned:?}"
+            );
+            let (stations, held) = walk_over(-0.7);
+            assert!(stations.is_some(), "{what}");
+            assert_eq!(
+                crease(held),
+                stations,
+                "{what}: a sign that holds certifies"
+            );
+        }
     }
 
     /// **A span whose normal turns past the dihedral's sign is not

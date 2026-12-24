@@ -541,7 +541,10 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
             });
             decisions
                 .iter()
-                .filter(|d| d.predicate.starts_with("pcurve_chart_"))
+                .filter(|d| {
+                    d.predicate.starts_with("pcurve_chart_")
+                        || d.predicate == geom::AzimuthCut::Chart.key()
+                })
                 .map(|d| (d.predicate, d.value, revalue(d.node, &env)))
                 .collect::<Vec<_>>()
         })
@@ -570,7 +573,8 @@ fn a_downward_direction_reads_one_expression_either_side_of_x_zero() {
 /// angle's own, not a turn wide.
 #[test]
 fn a_direction_on_the_windows_cut_reads_its_closed_end_at_every_scalar() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     use super::Azimuth;
 
@@ -601,7 +605,8 @@ fn a_direction_on_the_windows_cut_reads_its_closed_end_at_every_scalar() {
 /// against `Real::atan2`, the kernel's own, not std's inherent one.
 #[test]
 fn a_southern_latitude_places_bit_equal_to_its_atan2() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     use super::{Along, Azimuth, Placement};
 
@@ -652,7 +657,8 @@ fn a_southern_latitude_places_bit_equal_to_its_atan2() {
 /// never the direct formula's `−1` (PR 5225's round-4 delta, K5).
 #[test]
 fn an_undecided_cut_side_reads_the_turned_formula() {
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
 
     use super::Azimuth;
 
@@ -676,7 +682,8 @@ fn an_undecided_cut_side_reads_the_turned_formula() {
 /// it stays as narrow as the direction (PR 5225's round-5 delta, M1).
 #[test]
 fn a_far_half_polar_angle_at_an_equator_start_reads_narrow() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     use super::{Along, Azimuth, Levers, Placement};
 
@@ -710,7 +717,8 @@ fn interval_samples(
     (t0, t1): (f64, f64),
     envelope: geom_core::Interval,
 ) -> (Vec<(f64, f64)>, f64) {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
     let points = [0.0, 0.25, 0.5, 0.75, 1.0]
@@ -801,7 +809,8 @@ fn a_far_half_meridian_certifies_at_interval_from_any_start() {
 /// closed end; at `Interval` the enclosure is the angle's own.
 #[test]
 fn a_latitude_on_its_windows_cut_reads_the_closed_end() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Real};
 
     use super::{Azimuth, LATITUDE_WINDOW_START, Window};
 

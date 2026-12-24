@@ -336,7 +336,12 @@ fn cone_and_wall(tilt: f64, off: f64) -> Result<ConeCylinderSection<f64>, Sectio
         ),
         radius: geom::Radius::fixture(R, geom_core::Tol::witness()),
     };
-    cone_cylinder_section(&cone, &wall, fixture_lever(1.0), band())
+    cone_cylinder_section(
+        &cone,
+        &wall,
+        ExtentBall::fixture(Point3::origin(), 1.0),
+        band(),
+    )
 }
 
 /// **Cone × cylinder.** At `0.8 + 0.8` a circle at station `0.9` stands
@@ -349,7 +354,7 @@ fn cone_cylinder_decides_the_offset_and_the_tilt_as_one_sum() {
     let z = zero();
     let got = cone_and_wall(INSIDE * z, INSIDE * z);
     assert!(
-        matches!(got, Ok(ConeCylinderSection::CoaxialCircles { .. })),
+        matches!(got, Ok(ConeCylinderSection::CoaxialCircles(_))),
         "inside: the coaxial circles, got {got:?}"
     );
     let row = if 1.6 * z < band().escalate() {
@@ -479,7 +484,7 @@ fn plane_torus_axis_in_plane_reads_each_row_as_it_moves() {
     let short_of_equator = |past: f64| (1.0 - 4.0 * R) - past_edge(1.0, past);
     let got = axial_cut(SWING * z, short_of_equator(FLOOR_IN), 2.0);
     assert!(
-        escalated_on(&got, "pt_spiric_two_ovals_floor"),
+        escalated_on(&got, geom::SpiricSite::PlaneTorusTwoOvalsFloor.key()),
         "K + 0.3 beside 0.6: escalates on the floor, got {got:?}"
     );
     let got = axial_cut(SWING * z, short_of_equator(FLOOR_OUT), 2.0);

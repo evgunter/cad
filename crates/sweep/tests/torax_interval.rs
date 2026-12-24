@@ -44,8 +44,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::Surface;
+use geom_core::test_support::RawEnds as _;
 use geom_core::tolerance::DEFAULT_EPS;
-use geom_core::{Bounds, ErrorTextReading, Interval, Real, Tol};
+use geom_core::{ErrorTextReading, Interval, Real, Tol};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::{Revolution, RevolveAxis, revolve};
 use test_utils::vacuity::stood_down;
@@ -383,11 +384,7 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
     match topo::shell(&finished("the operand", body.clone(), tol), iv(0.05), tol) {
         Ok(hollow) => {
             let props = topo::mass_properties(
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(&hollow.body),
-                    tol,
-                ),
+                &hollow.body,
                 tol,
                 topo::test_support::pinned_resolution(tol),
             )

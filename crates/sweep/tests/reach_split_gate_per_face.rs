@@ -113,10 +113,12 @@ fn rounding_volume() -> f64 {
 /// `V = ∫₀² (4 + 2d) dz = 8 + (3/4)·(4/3) = 9`.
 const LOFT_PRISM_VOLUME: f64 = 9.0;
 
-fn props(b: &Body<f64>) -> topo::props::MassProperties<f64> {
+fn props(
+    b: &(impl topo::test_support::Finishing<Scalar = f64> + Clone),
+) -> topo::props::MassProperties<f64> {
     topo::test_support::pinned_volume(
         "the measured body",
-        &topo::test_support::finished("the measured body", topo::Body::clone(b), Tol::witness()),
+        &topo::test_support::finished("the measured body", b.clone(), Tol::witness()),
         Tol::witness(),
     )
 }
@@ -174,7 +176,8 @@ fn a_plane_clear_of_a_sphere_or_torus_face_splits_the_body() {
 #[test]
 fn a_one_band_sphere_faces_cover_is_its_zone_not_the_ball() {
     let band = Band::linear(Tol::witness()).unwrap();
-    let pad = 1e-9;
+    // The window's slack about each row, `π·ε` and `2ε` over the radius.
+    let pad = 1e-12 + 8.0 * Tol::witness().eps();
     for (name, body, (lo, hi)) in [
         ("sphere cap", capped_cylinder(), (1.0, 1.5)),
         ("truncated ball", truncated_ball(), (-1.0, 1.0)),
@@ -252,7 +255,8 @@ fn a_one_band_sphere_faces_cover_holds_the_face_at_either_sense_and_near_its_pol
             (b, 0.0),
         ])
     };
-    let pad = 1e-9;
+    // The window's slack about each row, `π·ε` and `2ε` over the radius.
+    let pad = 1e-12 + 8.0 * Tol::witness().eps();
     let golden = PI * (3.0 - 5f64.sqrt());
     let dirs: Vec<Vec3<f64>> = (0..64)
         .map(|i| {

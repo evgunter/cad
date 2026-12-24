@@ -52,12 +52,19 @@
 //! arrive ahead of it: the hold takes up a change in height, never a
 //! move along a line. Where a block holds several pointables they
 //! change together, as one thing, and a pointer on one is on what
-//! changed: a profile row's handle, verb and fields, one line (a
-//! field's own text rewraps the row, where the hand typing it is), a
+//! changed: a profile row's handle, verb and fields, one line, a
 //! status's pointers (the failure's
 //! own, drawn on one line), and the selection's header (its link, its
 //! delete door and its label field, which change with the selection,
 //! never under it).
+//!
+//! **Opening a number moves nothing in its row.** A press on a number
+//! opens it to be typed in, and the pointer that pressed it rests there: a
+//! second press, a double click's, is on the same number. So an open field
+//! is no smaller than it was drawn before the press and keeps the line it
+//! was on, in every row that holds one, until it closes
+//! (`crate::widgets::NumberField`, its seat). A text typed longer than
+//! that widens it, which moves only what comes after it in the row.
 //!
 //! **Adding a block.** Wrap what can arrive, leave or change height in
 //! [`block`], under a key that names the same block on every frame it
@@ -239,7 +246,8 @@ fn in_ids_of_its_own<R>(
     key: egui::Id,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    let mut child = ui.new_child(egui::UiBuilder::new().id(key));
+    let column = crate::widgets::column_left(ui);
+    let mut child = ui.new_child(egui::UiBuilder::new().id(key).max_rect(column));
     let top = child.cursor().top();
     let answer = add(&mut child);
     let bottom = child.cursor().top();
@@ -502,9 +510,7 @@ fn changed_the_pane(ui: &egui::Ui) {
 /// further apart than that distance, and the second is then taken.
 pub(crate) fn judge(ctx: &egui::Context, input: &mut egui::RawInput) {
     let options = ctx.options(|options| options.input_options);
-    let now = input
-        .time
-        .unwrap_or_else(|| ctx.input(|last| last.time) + f64::from(input.predicted_dt));
+    let now = crate::widgets::begins_at(ctx, input);
     // A popup is an area of its own, whose layer has the popup's id.
     let popup = |at| {
         let layer = ctx.layer_id_at(at)?;

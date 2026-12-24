@@ -16,7 +16,8 @@ use crate::shared::tol::{band, eps};
 use crate::shared::topo::edge;
 use geom::{Curve3, Surface};
 use geom_brep::props::{LoopEdge, PropsError, curved_face_loops};
-use geom_core::{Bounds, Decide, Point3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Decide, Point3, Vec3};
 
 /// A scalar read as one `f64` (an enclosure's midpoint).
 trait Mid {

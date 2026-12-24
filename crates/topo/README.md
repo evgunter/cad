@@ -50,8 +50,9 @@ Each module's header has its own rules and what it does not do yet.
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
+| Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_reach.rs` |
-| A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies), `chart_window.rs` |
+| A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
 | A cell of a chart against a face | `cell_region.rs`, `pcurves/tier3.rs` |
 | Clearance between two sets of faces | `clearance.rs` |
@@ -182,10 +183,17 @@ of touch it is follows from the two cells.
   (CURVED-DESIGN C7). The curve is the edge's own where an edge lies in
   a face, and otherwise comes from the two surfaces, by the closed form
   that the operation used. A record of the touch at each end bounds it,
-  unless it closes. An end with none is `UnrecordedContact`. *Not yet*:
-  an edge–face touch other than a straight edge in a plane has no
-  reading
-  (`work/reachhold/an-edge-face-record-off-a-line-and-a-plane-has-no-curve-touch-lane.md`).
+  unless it closes. An end with none is `UnrecordedContact`.
+
+  A straight edge in a plane, a cylinder or a cone is read in closed
+  form: the whole edge is on the surface, and a piece of it is inside
+  the face. The edge has no normal of its own to face the other way, so
+  its side is its material wedge, which must lie clear of the face's
+  material. *Not yet*: a curved edge that lies in a face has no reading,
+  nor has the side of an edge whose own face is tangent to the other face
+  where one of the two is a cone
+  (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`,
+  `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
 - **A point touch** is two cells whose insides meet at separate points
   without crossing. The point is found in closed form, or for two edges
   by bisection. It is certified to be strictly inside both. Where a face
@@ -304,8 +312,12 @@ the *one-sided cover*:
   covered curve that touches twice is read at its ends only, so an inner
   touch can go unrecorded
   (`work/reachhold/covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only.md`).
-  Nor is an edge that lies in a curved face recorded along its length
-  (`work/reachhold/a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only.md`).
+- **A straight edge that lies in a face**, flat or curved, is recorded
+  along its length: once each operand's edges have been cut by the
+  other, each piece of it that the face holds is an edge–face record.
+  *Not yet*: a curved edge that lies in a face is recorded at its ends
+  only
+  (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`).
 - **An edge that lies in the surface** is on it, as an edge in a plane
   is, where each of its own faces is decided to be on another surface.
   If one is not, the question is whether the two faces are one surface,
@@ -781,9 +793,9 @@ it.
   refuses.
 - **The proof's**: a cell happens to be tangent to a separator that the
   proof chose, as where two edges of a face meet in a straight line. The
-  body is fine either way. So the proof reads the cell another way, as
-  one curve through the vertex, and a failure is never reported as a
-  tangent contact.
+  body is fine either way. So the proof reads the cell another way, in
+  pieces, or as one curve through the vertex, and a failure is never
+  reported as a tangent contact.
 
 **At a surface's cusp no derivative is needed.** That is the point where
 a horn's revolved arc closes on its axis. A face has no tangent plane
@@ -889,10 +901,13 @@ not. A definite finding always stands.
 through a face is interpenetration, and no record makes it right.
 
 **An overlap needs a point inside both.** Two faces with a common
-stretch of boundary cannot be walked to an area, so one point strictly
-inside both proves it (`interior_witness`). Where to look is a hint, and
-each point is certified, so the choice of hints changes only what
-declines. Declining never means that there is no overlap.
+stretch of boundary cannot be walked to an area. So their outlines are
+read whole first (`geom_brep::outline_apart`): decided apart, they have no
+such point, and a pair of edges that cannot be placed leaves the pair of
+faces undecided. Where they are not apart, one point strictly
+inside both proves the overlap (`interior_witness`). Where to look is a
+hint, and each point is certified, so the choice of hints changes only
+what declines. Declining never means that there is no overlap.
 
 ## One record per coincidence verdict `[topo.one-record]`
 
