@@ -81,6 +81,8 @@ mod a_section_edge_printed_against_its_build_is_carried_on_it_run_back;
 mod a_smooth_join_imports_by_the_must_carry_rule;
 #[path = "a_spline_walls_pole_is_read_where_its_half_bands_meet.rs"]
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
+#[path = "a_split_edge_on_a_spline_wall_is_one_edge.rs"]
+mod a_split_edge_on_a_spline_wall_is_one_edge;
 #[path = "a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported.rs"]
 mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
