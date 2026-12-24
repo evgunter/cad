@@ -5924,15 +5924,15 @@ def meridian_vertex(end: MeridianEnd, node: NodeId, piece: Piece) -> str:
     vertex (`MeridianEnd.Seam`) on a full one. A vertex."""
 
 def carried(node: NodeId, read: Var, inner: str) -> str:
-    """The name a survivor of `node` takes: the name `inner` it had in
-    the table of `read` — the target read `node` takes its body in
-    through, `Doc.output(target, 0)` — wrapped: the single-operand
-    pass-through a blend's shrunk support or a shell's outer wall wears
-    one op later.
+    """The name an entity takes at `node`, an operation that gathers
+    bodies (a union, an intersection, an assemble, or a cut for its
+    tools): the name `inner` it had in the table of `read`, the read that
+    `node` takes its body in through, wrapped. What a cut, a blend or a
+    shell keeps of the body it changes keeps its name, unwrapped.
 
-    `inner` is a name text like any other, and the kind is its own: a
-    survivor is the same entity carried through one op, so the wrapper
-    renames it without re-kinding it. Text that is not a name at all
+    `inner` is a name text like any other, and the kind is its own: it
+    is the same entity, so the wrapper renames it without re-kinding
+    it. Text that is not a name at all
     raises `ValueError`."""
 
 # --- values -----------------------------------------------------------

@@ -17,6 +17,7 @@ resolving one is a lookup, never a match.
 | N2 discriminators and ties | `borders.rs`, `plane_pieces.rs`, `discriminate.rs`, `defer.rs` |
 | A path's canonical form | `canonical.rs`, `seam_pair.rs` |
 | N4 the table; emission, one file per operation | `table.rs`; `emit.rs`, `emit_*.rs`, and `join_names.rs` for closing joins |
+| N1 a copy's mark (`PlacedPart`) | `placed.rs` |
 | N5 resolution, diagnosis, offers; hit-testing | `crates/editor-core/src/resolve/` |
 | N6 the walk to a cell's construction | `crates/editor-core/src/coincide.rs` |
 | A name's minter and its geometry | `attribute.rs`, `interrogate.rs` |
