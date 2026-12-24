@@ -29,8 +29,7 @@ sentence.
 
 PR 10346 moved it: its base `0fb8928957` reads 497 and its merge
 `d87b462692` reads 509. The partial washer asks 12 times whether a line
-lies on a plane. Limb 2 asked each at a free parameter, one decision
-(`HullSup`, 16 to 4), and now its two ends are asked (`LineEnd`, 24). No
-other question's count moves, and all are theorems. Re-pinned, with the
-cause in the pin's doc. The row is in the slow set, which that PR's lane did
-not run.
+lies on a plane. Limb 2 asked each once, at a free parameter (`HullSup`, 16
+to 4), and now its two ends are asked (`LineEnd`, 24). No other question's
+count moves, and all are theorems. Re-pinned, with the cause in the pin's
+doc.
