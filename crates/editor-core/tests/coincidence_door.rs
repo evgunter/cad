@@ -3375,7 +3375,10 @@ fn a_cone_typed_tangent_to_a_sphere_unions_along_its_rim() {
     let iv = crate::corpus::eval::<geom_core::Interval>(&cd.doc);
     match iv.usable(union) {
         Ok(v) => matches_f64(&cd, v),
-        other => panic!("the union certifies at Interval: {other:?}"),
+        _ => panic!(
+            "the union certifies at Interval: {:?}",
+            crate::corpus::failures(&iv)
+        ),
     }
     let dual = crate::corpus::eval::<geom_core::Dual64>(&cd.doc);
     assert!(

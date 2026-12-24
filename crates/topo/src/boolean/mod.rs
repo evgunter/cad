@@ -676,7 +676,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::JunctionRimReach
             | R::JunctionWindowsApart
             | R::ConeRootNappe
-            | R::TouchInStretch => return None,
+            | R::TouchInStretch
+            | R::RoundTheTube => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
