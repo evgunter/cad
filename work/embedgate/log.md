@@ -2177,3 +2177,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:36Z **What PRs 8537 and 8634 take away from our open PRs, checked over all 31:** only PR 10477 is built on it (with both in, nothing reads the run it gives). PRs 10175, 10399, 10464, 10466, 10468, 10518, 10578, 10600, 10609 and 10402 each add a few lines that call `parts`, `extent_of` or a run, so whoever lands second there has a small merge. The cost lane runs its 24 ball-and-wall tests with the length out and 10477 off.
 
 2026-12-24 12:36Z **Correction, PR 10376:** the cells left out on the keel's body were one ulp wide (an edge's two uses read one ruling 2.2e-16 rad apart), not a real piece of face. Real face is lost only in the unit row's cell a whole turn wide. The cover rule is therefore stricter than it needs to be by that ulp; the lane reads the two values as one line, their hull, and compares again. It goes in with the review's points.
+
+2026-12-24 12:38Z **PR 10384 merged into main** (3881249026), compiled with main as it stood; merged over main's own hosted reds, listed on the PR.
