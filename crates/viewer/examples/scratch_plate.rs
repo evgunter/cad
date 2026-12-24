@@ -34,6 +34,18 @@ fn plate(name: &str, r: f64, fail: bool, tol: Tol) -> ProfileDoc {
         tool: Bodies::spelled(tools.into_iter().map(read).collect()) }, tol);
     doc
 }
+/// The holed plate used downstream: three copies of it, stacked.
+fn copies(name: &str, r: f64, fail: bool, tol: Tol) -> ProfileDoc {
+    let mut doc = plate(name, r, fail, tol);
+    let sub = *doc.ids().last().unwrap();
+    for k in 1..4 {
+        let at = Frame { translation: [0.0, 0.0, 0.05 * k as f64], ..Frame::IDENTITY };
+        let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(&at));
+        doc = inserted(&doc, Node::place(BodyRead::plain(Operand::from(sub)),
+            Operand::Var(VarId::WORLD), at.bundle()), tol).0;
+    }
+    doc
+}
 fn cpu() -> f64 {
     let s = std::fs::read_to_string("/proc/self/stat").unwrap();
     let f: Vec<&str> = s.rsplit(')').next().unwrap().split_whitespace().collect();
@@ -45,6 +57,10 @@ fn main() {
     for (n, r, f) in [("plate", 0.004, false), ("standin", 0.006, true)] {
         std::fs::write(format!("{dir}/{n}.pncad"), save(&plate(n, r, f, tol), tol).unwrap()).unwrap();
     }
+    for (n, r, f) in [("copies", 0.004, false), ("copies-standin", 0.006, true)] {
+        std::fs::write(format!("{dir}/{n}.pncad"), save(&copies(n, r, f, tol), tol).unwrap()).unwrap();
+    }
+    if std::env::var("DOCS").is_ok() { return; }
     let run = |d: &ProfileDoc| { let t = Instant::now();
         let e = evaluate::<f64>(d, None, &CancelToken::new(), &EvalOptions { parallel: std::env::var("PAR").is_ok(), ..EvalOptions::default() }, tol);
         (t.elapsed().as_secs_f64(), e.outcome) };
