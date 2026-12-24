@@ -24,6 +24,7 @@ const WALL: f64 = 0.002;
 /// Which of the block's edges are round.
 #[derive(Clone, Copy, Debug)]
 enum Rounded {
+    All,
     VerticalAndBottom,
     Bottom,
     TwoBottomThatMeet,
@@ -38,6 +39,7 @@ impl Rounded {
         let vertical = (a.z - b.z).abs() > 1e-9;
         let (front, left) = (on([a.y, b.y]), on([a.x, b.x]));
         match self {
+            Self::All => true,
             Self::VerticalAndBottom => vertical || bottom,
             Self::Bottom => bottom,
             Self::TwoBottomThatMeet => bottom && (front || left),
@@ -59,6 +61,9 @@ impl Rounded {
         let along = |l: f64, ends: f64| (l - ends * r) * off;
         w * d * h
             - match self {
+                Self::All => {
+                    4.0 * (along(w, 2.0) + along(d, 2.0) + along(h, 2.0)) + 8.0 * (cube - ball)
+                }
                 Self::VerticalAndBottom => {
                     2.0 * (along(w, 2.0) + along(d, 2.0))
                         + 4.0 * along(h, 1.0)
@@ -106,10 +111,16 @@ fn shells(rounded: Rounded) {
     let tol = Tol::witness();
     let body = finished("the rounded block", rounded.body(tol), tol);
     let ([w, d, h], t) = (BLOCK, WALL);
+    // Where the top edges are round, the hollow under the opening is the
+    // closed one's, and the opening's own part of it is counted below.
+    let up = match rounded {
+        Rounded::All => 2.0 * t,
+        _ => t,
+    };
     let within = |up: f64| [w - 2.0 * t, d - 2.0 * t, h - up];
     for (how, open, cavity) in [
         ("closed", Vec::new(), within(2.0 * t)),
-        ("open at the top", vec![top(&body)], within(t)),
+        ("open at the top", vec![top(&body)], within(up)),
     ] {
         let at = format!("{rounded:?}, {how}");
         let shelled = topo::shell_open(&body, t, &open, tol, geom_core::WorkAllowance::ONE)
@@ -120,7 +131,15 @@ fn shells(rounded: Rounded) {
             topo::mass_properties(&shelled, tol, topo::test_support::pinned_resolution(tol))
                 .unwrap_or_else(|e| panic!("{at}: {e:?}"))
                 .enclosure;
-        let want = rounded.volume(BLOCK, ROUND) - rounded.volume(cavity, ROUND - t);
+        // A round that runs into the opened flat is level where it does, so
+        // its wall ends in an upright face, `t` deep.
+        let mouth = match (rounded, open.is_empty()) {
+            (Rounded::All, false) => (w - 2.0 * ROUND) * (d - 2.0 * ROUND) * t,
+            _ => 0.0,
+        };
+        let want = rounded.volume(BLOCK, ROUND) - rounded.volume(cavity, ROUND - t) - mouth;
+        let mesh = mesh::tessellate(&shelled, 1e-4, tol).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+        assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{at}: mesh");
         assert!(
             (props.volume - want).abs() <= 1e-15 + props.volume_pad,
             "{at}: volume {} (pad {}), want {want}",
@@ -128,6 +147,13 @@ fn shells(rounded: Rounded) {
             props.volume_pad,
         );
     }
+}
+
+/// Every edge round: the opened flat, 52 × 32 mm, runs smoothly into the
+/// rounds beside it.
+#[test]
+fn every_edge_rounded_shells_open() {
+    shells(Rounded::All);
 }
 
 /// The walls touch the vertical rounds along lines that the sharp top

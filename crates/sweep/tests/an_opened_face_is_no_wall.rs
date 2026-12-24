@@ -506,10 +506,13 @@ fn a_neck_opens_at_a_thin_wall_and_not_at_a_thick_one() {
 #[test]
 fn a_neck_opens_until_the_ends_beside_it_meet() {
     let body = necked_plate(Tol::witness());
-    for t in [0.8, 1.2, 1.29] {
+    // The neck's sides moved in by `t` are `t / cos 30°` nearer in the
+    // mouth's plane, where the notches' upright sides end, and meet there.
+    let meet = NECK * LEAN.to_radians().cos();
+    for t in [0.8, 1.2, meet - 0.01] {
         neck_opens(&body, t);
     }
-    for t in [1.31, 1.4, 1.7, 1.75, 1.9] {
+    for t in [meet + 0.01, 1.4, 1.7, 1.75, 1.9] {
         neck_refuses(&body, t);
     }
 }

@@ -4,7 +4,7 @@ kind: issue
 title: Opening a rounded drafted cup takes seconds, nearly all of it in certifying the curved edges of the four patches at its corners
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 refs: [a-wall-does-not-end-square-at-an-opening]
 ---
@@ -18,15 +18,19 @@ the inner cylinder. Each is described as the pair's intersection and
 certified by `geom_brep::ssi::certify` with a fitted image on the patch.
 
 A 60 × 40 × 30 mm cup, drafted by 5 degrees, its corners rounded at 4 mm,
-opened at `t` = 2 mm, takes 27 s in a debug build, against well under a second
-where every edge is a line or a circle. `certify_branch` runs 16 times,
-0.6 to 0.75 s each, on images of 33 to 37 control points. Most of the rest is
-in fitting those images (`edge_nurbs::chart_image`). A stack sampled during
-the run is in one of the two at nearly every sample.
+opened at `t` = 2 mm. Release build:
 
-- A patch of degree 2 costs a third of what one of degree 5 does. The patch
-  has degree 2 on an arc under a third of a turn, and 5 on a longer one.
-- Knots added to the patch do not help: with four spans, 33 s.
+RELTABLE
+
+In a debug build `certify_branch` runs 16 times for the cup, 0.6 to 0.75 s
+each, on images of 33 to 37 control points. Most of the rest is in fitting
+those images (`edge_nurbs::chart_image`). A stack sampled during the run is in
+one of the two at nearly every sample.
+
+- The patch's degree is most of what can be saved on this side. One piece of
+  degree 5 round a whole turn costs four to six times as much as four pieces
+  of degree 3. An arc under a third of a turn is one piece of degree 2.
+- Knots added to the patch do not help the cup, and cost a little.
 
 ## What may help
 
@@ -39,5 +43,5 @@ distance from the other surface along the whole side.
 
 ## Done when
 
-The cup above opens in a time comparable with the same cup with sharp corners,
+The cup opens in a time comparable with the same cup with sharp corners,
 or the reason that it cannot is written here.

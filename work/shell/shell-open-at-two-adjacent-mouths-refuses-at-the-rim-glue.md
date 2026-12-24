@@ -2,7 +2,8 @@
 id: shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue
 kind: issue
 title: shell_open at two designated faces that share an edge refuses OpenFaceRimNotExpressible, on a box as on the sphere lune
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-10-06
 priority: P3
 cost: H
@@ -39,3 +40,9 @@ rims, or a face whose rim ring meets its outer loop along a run. The
 lune row flips when it lands.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed
+
+Opened faces that share an edge are one opening, whose rim is cut to its
+walls' ends (`a-wall-does-not-end-square-at-an-opening`). The box and the
+lune both open.

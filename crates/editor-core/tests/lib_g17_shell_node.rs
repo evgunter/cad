@@ -870,3 +870,45 @@ fn a_tubes_wall_opens_into_two_bands_named_by_their_circles() {
         "no band is the wall's whole rim"
     );
 }
+
+/// **An opening with a leaning wall beside it has no `Rim`.** Its outside is
+/// two faces, the leaning wall's end and the three upright walls' one, so
+/// each is named by the edges it stands on and `Rim(top)` finds nothing,
+/// where the same block with upright walls has one `Rim(top)`.
+#[test]
+fn an_opening_beside_a_leaning_wall_is_named_by_its_edges() {
+    for (what, reach, ends) in [("upright", 4.0, 0), ("leaning", 3.5, 2)] {
+        let doc = ProfileDoc::empty_derived("lib_g17_leaning_wall", Tol::witness());
+        let outline = vec![(0.0, 0.0), (4.0, 0.0), (reach, 2.0), (0.0, 2.0)];
+        let (doc, profile) = fixture::insert(doc, Node::Profile(fixture::desc(vec![outline])));
+        let (doc, block) = fixture::insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: fixture::len(3.0),
+            },
+        );
+        let top = fixture::fname(block, fixture::wall(&doc, block, 2));
+        let (doc, shell) = fixture::insert(
+            doc,
+            Node::shell(
+                editor_core::Operand::output(block, 0),
+                fixture::len(0.25),
+                vec![top.clone()],
+            ),
+        );
+        let ev = eval::<f64>(&doc);
+        let bad = failures(&ev);
+        assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));
+        let table = ev.table_at(shell).expect("evaluated");
+        let rim = shelled(shell, EntityKind::Face, RoleSeg::Rim(top.into()));
+        assert_eq!(table.lookup(&rim).is_some(), ends == 0, "{what}: Rim(top)");
+        let named = table
+            .iter()
+            .filter(|(n, _)| {
+                n.kind == EntityKind::Face && matches!(n.path.first(), Some(RoleSeg::RimEnd(_)))
+            })
+            .count();
+        assert_eq!(named, ends, "{what}: ends named by their edges");
+    }
+}

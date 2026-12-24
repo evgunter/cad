@@ -4,7 +4,7 @@ kind: issue
 title: An imported edge between two surfaces whose section the C5 table does not build refuses not-yet-supported
 status: open
 opened: 2026-11-18
-priority: P2
+priority: P1
 cost: H
 ---
 
@@ -39,3 +39,19 @@ Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, 
 
 - `20sffactory/community_robot_arm` @ `6c2f57390f01`, `CAD Files/toolheads_stl/28byj_cover_by_woutervanschaik/Cap.stp` (Autodesk Inventor 2019; CC-BY-4.0; sha256 `2e391e6e7740`)
 - `svalinn/parastell` @ `de7d2978ff31`, `tests/files_for_tests/magnet_geom.step` (; MIT; sha256 `71c68f8f9f00`)
+
+## An opened cup with rounded corners does not read back (2026-12-24)
+
+Our own export reaches it. A drafted cup with rounded corners, opened at its
+mouth, has a square end over each rounded corner. That end is a rational patch
+between the corner's cylinder and the cavity's (`crates/topo/src/square_end.rs`).
+The file writes, and reading it refuses at the edge between the patch (a
+rational B-spline surface) and a cylinder. The same cup opened by the earlier
+rim, flat in the mouth's plane, read back.
+
+The cup: 60 × 40 mm at the mouth, 30 mm deep, walls 60 mm apart drafted by 5
+degrees and the other pair by two thirds of that slope, 4 mm corners, opened at
+2 mm (`crates/sweep/tests/an_opened_face_is_no_wall.rs`,
+`a_rounded_cup_that_widens_opens`, builds it). The edge is one side of the
+patch's own domain, so its place on the patch needs no section to be solved.
+No other program's reader was tried on the file.

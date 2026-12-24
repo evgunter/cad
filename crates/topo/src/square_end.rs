@@ -288,7 +288,7 @@ impl<T: Decide> SweptCylinder<T> {
         let first = self.outer.eval(from) - centre;
         // A quarter turn on, the way the edge runs.
         let second = self.outer.eval(from + T::pi() * T::from_f64(0.5)) - centre;
-        let arcs = unit_arc(turn, self.radius, band);
+        let arcs = unit_arc(turn, 3, self.radius, band);
         let spans = arcs.len();
         let pieces = arcs.into_iter().map(|arc| {
             let on = arc.map(|(x, y, w)| (w, [first * x + second * y; 2]));
@@ -520,7 +520,9 @@ fn cone_patch<T: Decide>(
         _ => return None,
     };
     let carry = sense.signed(thickness);
-    let arcs = unit_arc(turn, radius, band);
+    // The certificate of an edge on the patch reads its normals piece by
+    // piece, and a cone's turn by more within one than a cylinder's.
+    let arcs = unit_arc(turn, 7, radius, band);
     let spans = arcs.len();
     // The binomial shares of a quadratic's square.
     let (two, four) = ([1.0, 2.0, 1.0], [1.0, 4.0, 6.0, 4.0, 1.0]);
@@ -571,20 +573,20 @@ fn cone_patch<T: Decide>(
 /// **The unit circle's arc from `(1, 0)` through `turn`, as equal rational
 /// quadratics**, each its three homogeneous control points `(x, y, w)`: the
 /// middle one is where the tangents at the ends meet. As few of them as leave
-/// each under a third of a turn, so the weights are at least a half; the
-/// certificate of an edge on a patch bounds its degree
-/// ([`geom_core::spline`]'s composites), and one piece of a longer arc has a
-/// higher one. Equal pieces run into each other at one speed.
+/// each under one part in `parts` of a turn, `parts` at least 3, so the
+/// weights are at least a half. The certificate of an edge on a patch bounds
+/// its degree ([`geom_core::spline`]'s composites), and one piece of a longer
+/// arc has a higher one. Equal pieces run into each other at one speed.
 ///
-/// `radius` is the arc's size, which the thirds are decided at.
-fn unit_arc<T: Decide>(turn: T, radius: T, band: Band) -> Vec<[(T, T, T); 3]> {
-    let third = T::pi() * T::from_f64(2.0 / 3.0);
+/// `radius` is the arc's size, which the parts are decided at.
+fn unit_arc<T: Decide>(turn: T, parts: u8, radius: T, band: Band) -> Vec<[(T, T, T); 3]> {
+    let part = T::pi() * T::from_f64(2.0) / T::from_f64(f64::from(parts));
     let short = |count: u8| {
-        let room = third * T::from_f64(f64::from(count)) - turn;
+        let room = part * T::from_f64(f64::from(count)) - turn;
         let read = decide(SquareEndRead::ShortArc, Margin::of(room * radius), band);
         matches!(read, Ok(Sign::Positive))
     };
-    let count = (1..4_u8).find(|&count| short(count)).unwrap_or(4);
+    let count = (1..=parts).find(|&count| short(count)).unwrap_or(parts + 1);
     let each = turn / T::from_f64(f64::from(count));
     let middle = (each * T::from_f64(0.5)).cos();
     let at = |halves: u8| {

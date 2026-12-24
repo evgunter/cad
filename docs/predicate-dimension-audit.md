@@ -955,7 +955,7 @@ which is what actually moves the number.
 | square_end.rs (`square_end`) | square_end_leans_off_plane / square_end_leans_off_axis | a component of the wall's unit normal levered at the thickness: how far the end departs from a cylinder or a plane over its whole length | m | OK |
 | square_end.rs (`square_end`) | square_end_torus_parallel / square_end_torus_meridian | the sine, or the cosine, between a torus's axis and a circle's, levered at the circle's radius | m | OK |
 | square_end.rs (`square_end`) | square_end_outward_side | the end's normal on the direction out of the wall, levered at the thickness | m | OK |
-| square_end.rs (`unit_arc`) | square_end_short_arc | a third of a full turn less an arc's angle, levered at the radius: an arc length in metres | m | OK. Chooses between two exact forms of one arc |
+| square_end.rs (`unit_arc`) | square_end_short_arc | some parts of a full turn less an arc's angle, levered at the radius: an arc length in metres | m | OK. Chooses how many exact pieces the arc is drawn in |
 | square_end.rs (`cone_patch`) | square_end_nappe | a point's height over a cone's apex along its axis, or the apex's distance from the cutting plane | m | OK |
 | square_end.rs (`cone_patch`) | square_end_ways_round | the edge's derivative on the direction round the axis: a speed in metres per radian of the ellipse | m | OK as a sign |
 | square_end.rs (`cone_patch`) | square_end_closes | the distance between an edge's two ends | m | OK |

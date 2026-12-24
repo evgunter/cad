@@ -40,8 +40,8 @@ Measured at `f64` on main, 2026-12-23:
   that one face of the set has and edges that two have. An opened face
   then needs no offset of its own, so opening a round whose radius is at
   most `t` is no longer refused for that.
-- **Build the rim edge by edge round the opened region**, one end face for
-  each edge. Nothing of an opened face is left, except where an end face
+- **Build the rim edge by edge round the opened region**: an end for each
+  edge, and one face for the ends that lie on one surface and share an edge. Nothing of an opened face is left, except where an end face
   happens to lie in it (at 90°).
 - **Close the step where two walls that lean differently meet at the
   rim.** At a square corner between a wall that leans by 5° and one that
@@ -51,9 +51,8 @@ Measured at `f64` on main, 2026-12-23:
 - **A wall that sticks out can run into another part of the body.** The
   opened cavity is no longer inside the body by construction, so this
   needs a test, and refuses, typed.
-- **Make the rim's record a list**: for each opened face, one end face for
-  each edge it shares with a kept one, named by the two faces and that
-  edge. `RimNaming` holds one annular face and one ring today, and
+- **Make the rim's record a list** of the end faces, each with the edges of
+  the opening that it ends. `RimNaming` holds one annular face and one ring today, and
   `docs/GUIDE.md` says that each named face becomes a rim.
 - **A leaning wall's rim changes from flat to square**, on a mouth that
   widens (a moulded cup with draft) and on one that narrows (a reducer's
@@ -90,8 +89,8 @@ and `B`'s end cuts it at `Q`.
   in a conic, not a straight line. **Along any other edge** it is a general
   ruled surface.
 
-So a step builds where the joint is a plane and both ends are planes, and
-every other step refuses, typed. A corner where three or more kept faces meet
+So a step builds where the joint is a plane and each end is a plane or the
+patch on a cylinder's conic, and every other step refuses, typed. A corner where three or more kept faces meet
 builds where all their ends reach one point, and otherwise refuses: a face
 that has only the corner on the rim has no edge there to end along.
 
@@ -114,22 +113,26 @@ because it is not read.
   ring. Struts from old corners to moved ones cut the ring into the end faces.
 - **No offset door changes, and no held copy is needed.** Every door that
   builds a closed cavity serves. The general door alone does not: over the
-  suites' 175 openings that build it loses ten (coaxial cones, a torus elbow,
+  openings that the suites build it loses ten (coaxial cones, a torus elbow,
   walls drawn from sketch arcs), which the axial door builds.
-- **What still reads the opened face** is that closed cavity, which moves it.
-  It decides no point of the result, but it can refuse: opening a round whose
-  radius is at most `t`.
+- **An opened face goes into the closed cavity as far as the finished cavity
+  does there**: to the nearest of the walls' ends, and not at all where they
+  end in it or past it. The gates read that cavity, so what they need is what
+  the finished body has. On a round's conic the wall leans most between the
+  edge's ends, so that place is read too.
+- **What still reads the opened face** is that closed cavity. It decides no
+  point of the result, but it can refuse
+  (`an-opening-beside-a-round-no-wider-than-the-wall-refuses`).
 
-## What opens today
+## What opened before
 
 Every rim edge of every opening that the suites build is a line or a circle
-(sweep, topo, editor-core, verbs, step-import and step-export; `f64` and
-`Interval`). Nearly all are square already: the opened face holds the wall's
+(sweep, topo, editor-core and verbs; `f64` and `Interval`). Nearly all are square already: the opened face holds the wall's
 normal, so its end lies in that face and nothing changes. The others are
 circles of one lean, on spheres, cones, cylinders and a torus.
 
-The suites do not open a leaning flat wall or a slanted mouth. Measured at
-`7bce3cf27`, 60 mm parts, `t` = 0.5 and 2 mm, all valid at tier 3:
+The suites did not open a leaning flat wall or a slanted mouth. Measured at
+`7bce3cf27`, before the ends were square, 60 mm parts, `t` = 0.5 and 2 mm, all valid at tier 3:
 
 - a cup drafted by 2, 5 and 15 degrees, widening and narrowing, with sharp
   corners, with 4 mm rounded corners, and with a rounded floor too: 36 of 36
@@ -149,7 +152,13 @@ quadratic along the edge and linear across it. Its inner edge is an ellipse.
 
 On a cone the cut stands at `v = k / (a + b n)` along its generator, so the end
 is one rational patch too, of degree four along the edge. Its inner edge is a
-rational quartic and lies in no plane. A plane cuts a sphere in a circle, whose
+rational quartic and lies in no plane.
+
+An arc past a third of a turn is several such pieces, joined smoothly at one
+degree more. One piece for a whole turn has degree 5 on a cylinder and 10 on a
+cone. The first costs four times as much, and the certificate of an edge on the
+second would pass the degree that its bounds can form.
+ A plane cuts a sphere in a circle, whose
 end is a cone, a cylinder or a plane. A torus or a spline cut by a plane is
 none of these, and refuses.
 
@@ -157,9 +166,11 @@ none of these, and refuses.
 
 `VP` and `VQ` are where the joint cuts each end, and `VQ` is the wall's normal
 at `V` only where the two walls run smoothly into each other. Two shapes that
-open today have a step outside two flat ends on a flat joint:
+opened before the ends were square have a step outside two flat ends on a flat
+joint:
 
 - **a half-cylinder bar with a slanted mouth**: the joint is flat and one end
-  is the conic patch, cut by it along a rational quartic;
+  is the conic patch, cut by it along a rational quartic. It builds;
 - **a wedge of a ball's zone**: `E` and `E'` are circles on one axis, so the
-  joint is a cone, and the flat end cuts it along a hyperbola.
+  joint is a cone, and the flat end cuts it along a hyperbola. It refuses
+  (`a-wedge-of-a-cone-or-of-a-balls-zone-does-not-open-at-its-flat-top`).

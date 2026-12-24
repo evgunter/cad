@@ -384,11 +384,12 @@ fn slanted(outline: Vec<(Point2<f64>, f64)>, up: f64, k: f64, along_x: bool) -> 
     cut_below(bar, &Pose::turn("slanted", axis, turn, [0.0, 0.0, up]))
 }
 
-/// `outline` (metres) turned about `y` and cut by `y = up + k·(−z)`.
-fn turned(outline: &Flat, up: f64, k: f64) -> AtRestBody<f64> {
+/// `outline` (metres, with bulges) turned about `y` and cut by
+/// `y = up + k·(−z)`.
+fn turned(outline: &[(f64, f64, f64)], up: f64, k: f64) -> AtRestBody<f64> {
     let outline = outline
         .iter()
-        .map(|&(x, y)| (Point2::new(x, y), 0.0))
+        .map(|&(x, y, bulge)| (Point2::new(x, y), bulge))
         .collect();
     let bar = revolved_about_y(outline, Revolution::Full, Tol::witness());
     let slant = Pose::turn(
@@ -458,7 +459,12 @@ fn moments(ring: &Flat) -> (f64, (f64, f64)) {
 fn a_round_bar_with_a_slanted_mouth_opens() {
     let (r, up, t, k) = (0.01_f64, 0.03, 0.002, 10_f64.to_radians().tan());
     let body = turned(
-        &[(0.0, 0.0), (r, 0.0), (r, 4.0 * up), (0.0, 4.0 * up)],
+        &[
+            (0.0, 0.0, 0.0),
+            (r, 0.0, 0.0),
+            (r, 4.0 * up, 0.0),
+            (0.0, 4.0 * up, 0.0),
+        ],
         up,
         k,
     );
@@ -568,10 +574,10 @@ fn tapered(widens: bool) {
     let high = 2.0 * up;
     let body = turned(
         &[
-            (0.0, 0.0),
-            (foot, 0.0),
-            (foot + way * slope * high, high),
-            (0.0, high),
+            (0.0, 0.0, 0.0),
+            (foot, 0.0, 0.0),
+            (foot + way * slope * high, high, 0.0),
+            (0.0, high, 0.0),
         ],
         up,
         k,
@@ -602,4 +608,92 @@ fn a_cup_that_widens_to_a_slanted_mouth_opens() {
 #[test]
 fn a_cup_that_narrows_to_a_slanted_mouth_opens() {
     tapered(false);
+}
+
+/// **A round bowl with a slanted mouth.** The mouth is a circle and the end
+/// the cone through it from the ball's centre.
+#[test]
+fn a_bowl_with_a_slanted_mouth_opens() {
+    let (r, foot, up, t, k) = (0.03_f64, 0.02, 0.01, 0.002, 20_f64.to_radians().tan());
+    let around = (r * r - foot * foot).sqrt();
+    let body = turned(
+        &[
+            (0.0, -foot, 0.0),
+            (around, -foot, turning(PI / 2.0 + (foot / r).asin())),
+            (0.0, r, 0.0),
+        ],
+        up,
+        k,
+    );
+    // A ball's part over the level `-a`.
+    let over = |r: f64, a: f64| PI * (2.0 * r.powi(3) / 3.0 + r * r * a - a.powi(3) / 3.0);
+    let mouth = 2.0 * PI * (1.0 - up / (r * k.hypot(1.0)));
+    let want = over(r, foot) - over(r - t, foot - t) - mouth * (r.powi(3) - (r - t).powi(3)) / 3.0;
+    opens("bowl", &body, &slanted_mouth(&body), t, want);
+}
+
+/// **An L-shaped tray with drafted walls, both ways**: at the inner corner
+/// the walls' ends stand on the other side of the edge from the material.
+#[test]
+fn an_l_shaped_tray_with_drafted_walls_opens() {
+    let tol = Tol::witness();
+    let (w, d, h, t) = (0.03, 0.02, 0.02, 0.002);
+    for k in [5_f64.to_radians().tan(), -5_f64.to_radians().tan()] {
+        // The box on one side of the wall that faces `(x, y)`, `off` from the
+        // middle at the mouth.
+        let beside = |(x, y): (f64, f64), off: f64, out: bool| {
+            let deep = if out { (0.0, 0.2) } else { (-0.2, 0.0) };
+            let at = [x * off, y * off, h];
+            let pose = Pose::turn("a wall", [-y, x, 0.0], PI / 2.0 + k.atan(), at);
+            posed_box(
+                "beside the wall",
+                [(-0.2, 0.2), (-0.2, 0.2), deep],
+                &pose,
+                tol,
+            )
+        };
+        let kept = |body: topo::BooleanResult<f64>| {
+            finished("the tray", Body::clone(&body.body().unwrap().body), tol)
+        };
+        let slab = posed_box(
+            "the slab",
+            [(-0.1, 0.1), (-0.1, 0.1), (0.0, h)],
+            &Pose::rest(),
+            tol,
+        );
+        let sides = [((1., 0.), w), ((-1., 0.), w), ((0., 1.), d), ((0., -1.), d)];
+        let block = sides.into_iter().fold(slab, |body, (way, off)| {
+            kept(topo::intersect(&body, &beside(way, off, false), tol).unwrap())
+        });
+        let notch = topo::intersect(
+            &beside((1., 0.), 0.0, true),
+            &beside((0., 1.), 0.0, true),
+            tol,
+        );
+        let body = kept(topo::subtract(&block, &kept(notch.unwrap()), tol).unwrap());
+        let top: Vec<FaceKey> = body
+            .faces()
+            .map(|(face, _)| face)
+            .filter(|&face| match body.face_surface(face) {
+                Ok(geom::Surface::Plane { frame }) => {
+                    (frame.origin().z - h).abs() < 1e-9 && frame.axis().z.abs() > 0.999
+                }
+                _ => false,
+            })
+            .collect();
+        // The outline at the mouth, and moved in by `x`: five corners take
+        // `x²` each off what its sides lose and the inner corner adds one.
+        let (round, area) = (4.0 * (w + d), 3.0 * w * d);
+        let within = |x: f64| area - round * x + 4.0 * x * x;
+        let leaned = |from: f64, inset: f64| {
+            integral(|z| within(k * (h - z) + inset * k.hypot(1.0)), from, h)
+        };
+        // Each wall's triangle past its end, as long as the outline is at
+        // its centroid.
+        let long = k.hypot(1.0);
+        let centroid = 2.0 * t / 3.0 * long - k * k * t / (3.0 * long);
+        let past = -k * t * t / 2.0 * (round - 8.0 * centroid);
+        let want = leaned(0.0, 0.0) - leaned(t, t) - past;
+        opens(&format!("L, lean {k}"), &body, &top, t, want);
+    }
 }
