@@ -543,6 +543,7 @@ fn a_stretch_is_read_across_the_seam() {
             point: c.eval(angle),
             on_a: on(angle.rem_euclid(core::f64::consts::TAU)),
             on_b: on(r * angle.sin()),
+            kind: super::MeetingKind::Undecided,
         };
         super::stretches(&endless, &b, (&[at(half), at(-half)], &[0, 1]), band())
     };

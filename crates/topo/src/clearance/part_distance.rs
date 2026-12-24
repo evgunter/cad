@@ -153,8 +153,8 @@ fn off_level(surface: &geom::Surface<Interval>, piece: &Cover<Interval>) -> f64 
 
 /// **How far the region `piece` stands off a plane, from below**: a
 /// plane's distance is affine (`carrier_distance::reach` unbounded), so
-/// over the piece it is the distance at `at` plus the piece's support
-/// along the normal less `at`'s (a line's ends, an arc's harmonic). Zero
+/// over the piece it is the distance at `at` plus the piece's range
+/// along the normal from `at` (a line's ends, an arc's harmonic). Zero
 /// for any other carrier.
 fn off_flat(
     surface: &geom::Surface<Interval>,
@@ -167,11 +167,10 @@ fn off_flat(
     ) else {
         return 0.0;
     };
-    let (down, up) = piece.range_along(n);
-    let base = n.x * at.x + n.y * at.y + n.z * at.z;
+    let (down, up) = piece.range_along(*at, n);
     // An affine form of the piece's points: a clamped bracket's ends are
     // a reading here, the exception `geom::cover::low_end` states.
-    let (low, high) = (lo_signed(d + down - base), hi(d + up - base));
+    let (low, high) = (lo_signed(d + down), hi(d + up));
     if low > 0.0 {
         low
     } else if high < 0.0 {
@@ -2590,8 +2589,8 @@ impl<'a> Feet<'a> {
     fn sectors(&self, axis: Axis) -> Option<Vec<Vec<f64>>> {
         let net = self.surface.spline_chart()?;
         let knots = match axis {
-            Axis::U => net.knots_v_f64_interim(),
-            Axis::V => net.knots_u_f64_interim(),
+            Axis::U => net.knot_values_v(),
+            Axis::V => net.knot_values_u(),
         };
         let across = |&((u, v), _): &Seed| match axis {
             Axis::U => v,
@@ -2601,8 +2600,6 @@ impl<'a> Feet<'a> {
         places.sort_by(f64::total_cmp);
         places.dedup();
         let last = *places.last()?;
-        let mut ends = knots.knots().to_vec();
-        ends.dedup();
         let sector = |cell: &[f64]| {
             let end = if cell[1] < last {
                 cell[1].next_down()
@@ -2612,7 +2609,7 @@ impl<'a> Feet<'a> {
             let inner = (places.iter().copied()).filter(|&x| cell[0] <= x && x < end);
             inner.chain([end]).collect()
         };
-        Some(ends.windows(2).map(sector).collect())
+        Some(knots.breakpoint_values()?.windows(2).map(sector).collect())
     }
 
     /// The seed of a search for `p`'s foot: the nearest to it of a spline

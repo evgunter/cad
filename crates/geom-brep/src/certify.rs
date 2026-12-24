@@ -4950,6 +4950,15 @@ impl<T: Real> EdgeCurve<T> {
         }
     }
 
+    /// This edge under `description`, its carrier and interval verbatim.
+    #[must_use]
+    pub fn restated_as(&self, description: EdgeDescriptionSpec<T>) -> EdgeCurveSpec<T> {
+        EdgeCurveSpec {
+            description,
+            ..self.restated_spec()
+        }
+    }
+
     /// This edge re-homed in `surface`'s chart: an image the door
     /// derives from the carrier, carrier and interval verbatim, and the
     /// authority record as it was. A declared locus stays declared; a
@@ -4959,13 +4968,10 @@ impl<T: Real> EdgeCurve<T> {
     #[must_use]
     pub fn restated_in_chart(&self, surface: SurfaceKey) -> EdgeCurveSpec<T> {
         let chart = EdgeDescriptionSpec::chart(surface);
-        EdgeCurveSpec {
-            description: match self.authority.declared() {
-                Some(mc) => chart.declared_by(mc),
-                None => chart,
-            },
-            ..self.restated_spec()
-        }
+        self.restated_as(match self.authority.declared() {
+            Some(mc) => chart.declared_by(mc),
+            None => chart,
+        })
     }
 
     /// This edge re-stated where `rest` says it rests
@@ -4986,13 +4992,10 @@ impl<T: Real> EdgeCurve<T> {
     /// names them.
     #[must_use]
     pub fn restated_on_pair(&self, pair: crate::SurfacePair) -> EdgeCurveSpec<T> {
-        EdgeCurveSpec {
-            description: EdgeDescriptionSpec::OnPair {
-                pair,
-                declared: self.authority.declared(),
-            },
-            ..self.restated_spec()
-        }
+        self.restated_as(EdgeDescriptionSpec::OnPair {
+            pair,
+            declared: self.authority.declared(),
+        })
     }
 
     /// This edge's certified description stated back the way a

@@ -763,10 +763,8 @@ pub fn plane_misses<T: Decide>(
                     what,
                 }
             })?;
-            let level = (point - Point3::origin()).dot(normal);
-            let (lo, hi) = cover.range_along(normal);
-            let (above, below) = (level - hi, lo - level);
-            beyond(above.max(below))
+            let (lo, hi) = cover.range_along(point, normal);
+            beyond((T::zero() - hi).max(lo))
         }
         // A tilted cylinder runs across the plane; one parallel to it
         // misses it beyond its radius.

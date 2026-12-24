@@ -2579,6 +2579,7 @@ fn a_far_sections_cover_holds_its_stored_arc() {
 pub(crate) mod gauge_rows;
 mod held_arc_rows;
 mod held_arc_sweep;
+mod range_from_rows;
 mod whole_span_rows;
 
 /// **A crest beside the anchor of a far arc-held ellipse reads at the
@@ -2800,7 +2801,10 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
         bits: fn(T) -> (u64, u64, u8),
     ) -> (Vec<PieceBits>, Vec<PieceBits>) {
         let pieces = curve.pieces_over(windows);
-        let along: Vec<_> = dirs.iter().map(|&d| pieces.range_along(d)).collect();
+        let along: Vec<_> = dirs
+            .iter()
+            .map(|&d| pieces.range_along(Point3::origin(), d))
+            .collect();
         let near: Vec<_> = sites.iter().map(|s| pieces.nearest_from(s)).collect();
         let pieced = (0..windows.len())
             .map(|k| {
@@ -2821,7 +2825,7 @@ fn a_curves_pieces_read_as_each_pieces_cover_does() {
                 let cover = curve.cover_over(w).ok()?;
                 let mut row = Vec::new();
                 for &d in dirs {
-                    let (lo, hi) = cover.range_along(d);
+                    let (lo, hi) = cover.range_along(Point3::origin(), d);
                     row.extend([bits(lo), bits(hi)]);
                 }
                 for s in sites {

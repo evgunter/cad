@@ -2611,6 +2611,9 @@ impl ValidationError {
             | Self::CycleOffFaceSide { .. }
             | Self::CycleSideUndecided { .. }
             | Self::FaceRegionUnbuilt { .. }
+            | Self::RingWoundWithFace { .. }
+            | Self::LoopsNotShownApart { .. }
+            | Self::LoopPlaceUnread { .. }
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
             | Self::RingPairContactEscalated { .. }

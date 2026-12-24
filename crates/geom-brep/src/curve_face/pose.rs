@@ -1075,9 +1075,8 @@ fn lies_in_plane<T: Decide>(
         .carrier()
         .cover_over(geom::cover::ParamWindow::new(t0, t1))
         .ok()?;
-    let (least, most) = cover.range_along(n);
-    let at = (origin - Point3::origin()).dot(n);
-    let farthest = (least - at).abs().max((most - at).abs());
+    let (least, most) = cover.range_along(origin, n);
+    let farthest = least.abs().max(most.abs());
     k_stats::ask(
         SplinePlaneRead::InPlane,
         || {
