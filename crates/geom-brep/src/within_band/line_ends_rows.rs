@@ -57,6 +57,25 @@ fn within_reports_the_further_end() {
     }
 }
 
+/// **Off reports the larger miss**, whichever end it is at, and logs one
+/// answer: the import door reads it against the file's own tolerance. The
+/// line stands `1e-6` off at one end and `3e-6` at the other. Red where one
+/// end's miss stands for both.
+#[test]
+fn off_reports_the_larger_miss() {
+    for (start, rise) in [(1e-6, 2e-9), (3e-6, -2e-9)] {
+        let (read, log) = over_the_floor((start, rise, 0.0), (0.0, 1000.0));
+        let Ok(BandReading::Off { margin }) = read else {
+            panic!("the premise, read off: {read:?}");
+        };
+        assert!(
+            margin == margin.larger(MarginDiag::value(2.9e-6)),
+            "from {start}: {margin:?}"
+        );
+        assert_eq!(log.verdicts.len(), 1, "{log:?}");
+    }
+}
+
 /// **A height that some members bring past the band is no sliver**: over
 /// a box the line stands from `2ε` to `100ε` off its plane, so a smaller
 /// box decides it, and the refusal's first escalation, which the
