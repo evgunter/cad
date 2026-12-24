@@ -2,8 +2,10 @@
 id: a-foot-taken-for-a-seed-or-a-place-logs-its-search
 kind: issue
 title: A foot taken for a seed or a place logs its search, so two lanes can part on how it was found
-status: dispatched
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 10502
 priority: P1
 cost: M
 refs: [a-point-past-a-spans-end-leaves-its-carriers-reading-on-the-record, a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past]
@@ -73,3 +75,26 @@ its question. Or an argument at the site why both lanes admit alike.
 
 - 2026-12-24 — **Dispatched (ATTEMPTS), letter M, single and full**: the
   sort of each reader into "means" or "answer" is what needs checking.
+
+- 2026-12-24 — **Built** (PR 10502). The foot has two doors, and which one a
+  caller asks through says what it wants. `Curve3::foot`, `foot_within` and
+  `seek_foot` give a place and record nothing (ledger row F55).
+  `Curve3::settle_foot` gives the foot as the answer, one question
+  (`FootRead::Found`). What reading each reader showed of the sort above:
+  - **Moved to the means: `pair_section`'s `polished`.** It keeps the witness
+    where no foot is found, and `foot_along` decides what it reads at either,
+    so neither the search nor the choice is a reading (F64).
+  - **No reader any more: `stored_beside`.** It takes the member's parameter
+    and searches for nothing.
+  - **Kept an answer, and would have been unsound as a means:
+    `offset_derive`'s `nearest`.** A gap at a seed no search admitted is only
+    an upper bound on the distance, so ranking by it can pick another branch
+    than the witness did with nothing on the record. It ranks by
+    `Foot::distance`, which is there only where a foot was found, and
+    refuses (`SectionVerdict::BranchUnfound`) otherwise.
+  - **Safe by the foot's own type: `one_carrier` and `witness`.** A `Foot`
+    holds whether it was admitted, and `Foot::on_carrier` answers On at an
+    admitted one alone.
+  - **`return_in` is one question**, `PairWalkRead::Return`.
+  - **The joined edge's far parameter** is `On`'s in both places that read
+    it, and in the second it was not read on the carrier at all.
