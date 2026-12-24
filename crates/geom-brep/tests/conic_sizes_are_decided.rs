@@ -54,7 +54,7 @@ fn a_plane_cylinder_rim_reads_a_radius_its_mint_decided() {
     let undecided = verdict(in_band).expect_err("a radius in the band is undecided");
     assert_eq!(
         undecided.predicate,
-        Some(geom::RadiusMint::Convention.key())
+        Some(geom::RadiusMint::Convention.erased())
     );
     assert!(!undecided.margin.is_invalid(), "in band: {undecided:?}");
     let poisoned = verdict(f64::NAN).expect_err("a poisoned radius is undecided");
@@ -230,7 +230,7 @@ fn the_audits_open_sites_refuse_past_the_range() {
     let got =
         geom_brep::intersect::plane_torus_section(&across, &torus, fixture_lever(1e308), band());
     assert!(
-        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.key())),
+        matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.erased())),
         "a torus past the range escalates its pose: {got:?}"
     );
     // Audit #17, `Ring::parallel` at a crossing: a sphere coaxial with
@@ -244,7 +244,7 @@ fn the_audits_open_sites_refuse_past_the_range() {
         matches!(
             &got,
             Err(SectionError::Escalated(d))
-                if d.predicate == Some(geom_brep::TorusPairRead::SphereTubeFloor.key()) && d.margin.is_invalid()
+                if d.predicate == Some(geom_brep::TorusPairRead::SphereTubeFloor.erased()) && d.margin.is_invalid()
         ),
         "a coaxial sphere crossing a torus past the range escalates its pose: {got:?}"
     );
