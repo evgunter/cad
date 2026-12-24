@@ -12106,7 +12106,8 @@ mod junction_end_rows {
         use crate::rim_wedge::OnTouch;
         let b = band();
         let r = rim(Point3::new(0.0, 0.0, 2.0), 1.0);
-        let all = crate::rim_wedge::Touch::of(vec![(0.0, core::f64::consts::TAU, Sign::Positive)]);
+        let all =
+            crate::rim_wedge::Touch::of(r, vec![(0.0, core::f64::consts::TAU, Sign::Positive)]);
         assert_eq!(
             junction_end_held(r, &all, Point3::new(1.0, 0.0, 2.0), b),
             Ok(OnTouch::Inside {
@@ -12141,7 +12142,7 @@ mod junction_end_rows {
         let b = band();
         let r = rim(Point3::new(0.0, 0.0, 0.0), 1.0);
         let at = |phi: f64| Point3::new(phi.cos(), phi.sin(), 0.0);
-        let quarter = Touch::of(vec![(0.0, FRAC_PI_2, Sign::Negative)]);
+        let quarter = Touch::of(r, vec![(0.0, FRAC_PI_2, Sign::Negative)]);
         let read = |t: &Touch<f64>, phi| junction_end_held(r, t, at(phi), b);
         let on = |stops| {
             Ok(OnTouch::Inside {
@@ -12154,25 +12155,31 @@ mod junction_end_rows {
         assert_eq!(read(&quarter, FRAC_PI_2), on(true), "where it stops");
         assert_eq!(read(&quarter, 2.0), Ok(OnTouch::Off), "past it");
         assert_eq!(read(&quarter, -0.5), Ok(OnTouch::Off), "before it");
-        let two = Touch::of(vec![
-            (0.0, FRAC_PI_2, Sign::Negative),
-            (FRAC_PI_2, PI, Sign::Negative),
-        ]);
+        let two = Touch::of(
+            r,
+            vec![
+                (0.0, FRAC_PI_2, Sign::Negative),
+                (FRAC_PI_2, PI, Sign::Negative),
+            ],
+        );
         assert_eq!(
             read(&two, FRAC_PI_2),
             on(false),
             "handed on to the next stretch"
         );
-        let opposed = Touch::of(vec![
-            (0.0, FRAC_PI_2, Sign::Negative),
-            (FRAC_PI_2, PI, Sign::Positive),
-        ]);
+        let opposed = Touch::of(
+            r,
+            vec![
+                (0.0, FRAC_PI_2, Sign::Negative),
+                (FRAC_PI_2, PI, Sign::Positive),
+            ],
+        );
         assert_eq!(
             read(&opposed, FRAC_PI_2),
             Ok(OnTouch::Opposed),
             "two stretches ridden opposite ways"
         );
-        let point = Touch::of(vec![(1.0, 1.0, Sign::Negative)]);
+        let point = Touch::of(r, vec![(1.0, 1.0, Sign::Negative)]);
         assert_eq!(read(&point, 1.0), on(true), "a touch at a point");
         assert_eq!(read(&point, 1.5), Ok(OnTouch::Off), "beside it");
     }

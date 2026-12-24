@@ -680,3 +680,27 @@ fn a_top_running_out_over_a_small_leaning_rim_is_no_junction() {
         }
     }
 }
+
+#[test]
+fn zz_interval() {
+    use geom_core::Interval as I;
+    let i = |x: f64| <I as geom_core::Real>::from_f64(x);
+    let w = std::env::var("ZW").ok().and_then(|w| w.parse::<f64>().ok()).unwrap_or(0.0);
+    let deep = I::from_bounds(-2.0, -2.0 + w);
+    let v = |v: Vec<(I, I, f64)>, r| sweep::test_support::revolved_about_y_at::<I>(v.into_iter().map(|(x, y, b)| (Point2::new(x, y), i(b))).collect(), r, Tol::witness());
+    let rod = v(vec![(i(0.0), deep, 0.0), (i(1.0), deep, 0.0), (i(1.0), i(0.0), 0.0), (i(0.0), i(0.0), 0.0)], Revolution::Full);
+    let ball = v(vec![(i(0.0), i(0.0), 0.0), (i(1.0), i(0.0), q()), (i(0.0), i(1.0), 0.0)], Revolution::Full);
+    let bell = v(vec![(i(0.0), i(0.0), 0.0), (i(1.0), i(0.0), -q()), (i(1.5), i(0.5), 0.0), (i(0.0), i(0.5), 0.0)], Revolution::Full);
+    let rod = topo::test_support::finished("rod", rod, Tol::witness());
+    for (n, top) in [("ball", ball), ("bell", bell)] {
+        let top = topo::test_support::finished(n, top, Tol::witness());
+        for (o, x, y) in [("rod first", &rod, &top), ("top first", &top, &rod)] {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let u = topo::union(x, y, Tol::witness());
+            let log = bracket.finish();
+            println!("ZI {n} {o} {}", match &u { Ok(_) => "BUILT".into(), Err(e) => format!("{e:?}") });
+            for e in log.escalations.iter().take(6) { println!("   esc {:?}", e.source); }
+            println!("   last {:?}", log.escalations.last().map(|e| e.source));
+        }
+    }
+}

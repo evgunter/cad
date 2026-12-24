@@ -558,15 +558,26 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
     rim: Rim<T>,
     band: Band,
 ) -> Result<(Departure, Touch<T>), RimUnread> {
-    let mut held = Touch { pieces: Vec::new() };
+    let mut held = Touch::default();
     let (Some(ra), Some(rb)) = (reach_as(a, fa, rim, band)?, reach_as(b, fb, rim, band)?) else {
         return Ok((Departure::EdgeKindUnread, held));
     };
     let tau = geom::conic_period::<T>().length();
-    let mut cuts: Vec<T> = ra.cuts.iter().chain(&rb.cuts).copied().collect();
+    let points = || ra.cuts.iter().chain(&rb.cuts).copied();
+    let round = Round::from(
+        rim,
+        points().next().unwrap_or_else(|| rim.point_at(T::zero())),
+    );
+    held.round = Some(round);
+    let mut cuts = Vec::new();
+    for p in points() {
+        // question-mark: not-a-search — every cut is placed.
+        cuts.push(round.param(RimWedgeRead::CoverOrder, p, band)?);
+    }
     if cuts.is_empty() {
         cuts.push(T::zero());
     }
+    let (ra, rb) = (ra.round(&round, band)?, rb.round(&round, band)?);
     let scale = rim.radius();
     // Ascending, by decided differences: the scalars carry no order.
     sort_params(&mut cuts, scale, band)?;
@@ -602,10 +613,10 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
         let mid = geom::mid_param(s0, s1);
         // question-mark: which — the first piece whose covers settle the kind (EdgeKindUnread,
         // Mixed, NoEdge) answers, and pieces can answer different kinds (QML T4).
-        let ca = ra.at((a, fa, PairSide::First), rim, mid, scale, band)?;
+        let ca = ra.at((a, fa, PairSide::First), &round, mid, scale, band)?;
         // question-mark: which — the first piece whose covers settle the kind (EdgeKindUnread,
         // Mixed, NoEdge) answers, and pieces can answer different kinds (QML T4).
-        let cb = rb.at((b, fb, PairSide::Second), rim, mid, scale, band)?;
+        let cb = rb.at((b, fb, PairSide::Second), &round, mid, scale, band)?;
         if !(ca.contains() && cb.contains()) {
             continue;
         }
@@ -639,7 +650,7 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
                 // where the other is not decided at one point.
                 // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
                 let abut = climb(Answering::Any, [(ahi, blo), (alo, bhi)], |(x, y)| {
-                    let gap = (rim.point_at(x) - rim.point_at(y)).norm();
+                    let gap = (round.point_at(x) - round.point_at(y)).norm();
                     Rung::asked(RimWedgeRead::CoverAbut, Margin::of(gap), band, |d| {
                         (d.sign == geom_core::Sign::Zero).then_some(x)
                     })
@@ -674,20 +685,29 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
 /// the other way.
 #[derive(Clone, Debug)]
 pub(crate) struct Touch<T: Real> {
+    /// Where the stretches' angles are taken from; `None` with no stretch.
+    round: Option<Round<T>>,
     pieces: Vec<(T, T, geom_core::Sign)>,
 }
 
 impl<T: Real> Touch<T> {
-    /// A touch of these pieces, for the rows that read one.
+    /// A touch of these pieces, on `rim`'s own angle, for the rows that read
+    /// one.
     #[cfg(test)]
-    pub(crate) fn of(pieces: Vec<(T, T, geom_core::Sign)>) -> Self {
-        Self { pieces }
+    pub(crate) fn of(rim: Rim<T>, pieces: Vec<(T, T, geom_core::Sign)>) -> Self {
+        Self {
+            round: Some(Round::from(rim, rim.point_at(T::zero()))),
+            pieces,
+        }
     }
 }
 
 impl<T: Real> Default for Touch<T> {
     fn default() -> Self {
-        Self { pieces: Vec::new() }
+        Self {
+            round: None,
+            pieces: Vec::new(),
+        }
     }
 }
 
@@ -725,7 +745,10 @@ impl<T: Decide> Touch<T> {
     ) -> Result<OnTouch, Escalation<TouchExtentRead>> {
         use geom_core::Sign::{Positive, Zero};
         let tau = geom::conic_period::<T>().length();
-        let at = locus_param(rim, p);
+        let Some(round) = &self.round else {
+            return Ok(OnTouch::Off);
+        };
+        let at = round.param(TouchExtentRead::InExtent, p, band)?;
         let meter = |m: T| {
             crate::validate::decide(
                 TouchExtentRead::InExtent,
@@ -741,8 +764,11 @@ impl<T: Decide> Touch<T> {
                 inside.push(rides);
                 continue;
             }
-            let past = at - lo - tau * ((at - lo) / tau).floor();
-            let from_start = meter(past)?;
+            // How far round from the start, the start itself read as none.
+            let (past, from_start) = match meter(at - lo)? {
+                geom_core::Sign::Negative => (at - lo + tau, meter(at - lo + tau)?),
+                sign => (at - lo, sign),
+            };
             let to_stop = meter(hi - lo - past)?;
             let at_start = from_start == Zero || meter(tau - past)? == Zero;
             match (at_start, from_start, to_stop) {
@@ -832,12 +858,90 @@ impl Cover {
     }
 }
 
-/// Where one face meets a locus, in the locus's own parameter.
+/// Where one face meets a rim: points of it, and no angle yet
+/// ([`Self::round`]).
+struct FaceOnRim<T: Real> {
+    /// Each riding half-edge: where it starts in the rim's own sense, the turn
+    /// it runs, and its traversal sign.
+    rides: Vec<(Point3<T>, T, geom_core::Sign)>,
+    /// Every point where the face's membership can change.
+    cuts: Vec<Point3<T>>,
+}
+
+impl<T: Decide> FaceOnRim<T> {
+    /// The rides at their angles from `round`'s zero.
+    fn round(
+        &self,
+        round: &Round<T>,
+        band: Band,
+    ) -> Result<FaceOnLocus<T>, Escalation<RimWedgeRead>> {
+        let mut rides = Vec::with_capacity(self.rides.len());
+        for &(start, turn, sign) in &self.rides {
+            // question-mark: not-a-search — every ride is placed.
+            let lo = round.param(RimWedgeRead::CoverOrder, start, band)?;
+            rides.push((lo, lo + turn, sign));
+        }
+        Ok(FaceOnLocus { rides })
+    }
+}
+
+/// **A rim read round from one of its own points**, the zero: the order of
+/// places on a circle is cyclic and needs no zero of the circle's frame. A
+/// point decided at the zero is at angle 0 by that decision, and any other
+/// point's angle is read on the branch about half a turn from the zero
+/// ([`geom::Azimuth::about`]), whose cut is at the zero, where the point is
+/// not. So an angle is in `(0, τ)` or is 0, over an enclosure as at a point.
+#[derive(Clone, Copy, Debug)]
+struct Round<T: Real> {
+    rim: Rim<T>,
+    /// The zero, a point on the rim, and its direction from the rim's centre.
+    zero: Point3<T>,
+    toward: Vec3<T>,
+}
+
+impl<T: Real> Round<T> {
+    fn from(rim: Rim<T>, zero: Point3<T>) -> Self {
+        let axis = rim.axis().get();
+        let d = zero - rim.center();
+        let toward = (d - axis * axis.dot(d)).normalize();
+        Self { rim, zero, toward }
+    }
+
+    /// The rim's point at angle `s` from the zero, in the rim's own sense.
+    fn point_at(&self, s: T) -> Point3<T> {
+        let (sn, cs) = s.sin_cos();
+        let across = self.rim.axis().get().cross(self.toward);
+        self.rim.center() + (self.toward * cs + across * sn) * self.rim.radius()
+    }
+}
+
+impl<T: Decide> Round<T> {
+    /// The angle of `p`, a point decided on the rim, from the zero.
+    ///
+    /// # Errors
+    ///
+    /// Whether `p` is the zero, in band, as `row`'s reading.
+    fn param<N: geom_core::decision::Names>(
+        &self,
+        row: N,
+        p: Point3<T>,
+        band: Band,
+    ) -> Result<T, N::Escalation> {
+        let gap = Margin::of((p - self.zero).norm());
+        if crate::validate::decide(row, gap, band)? == geom_core::Sign::Zero {
+            return Ok(T::zero());
+        }
+        let d = p - self.rim.center();
+        let across = self.rim.axis().get().cross(self.toward);
+        Ok(geom::Azimuth::of(d.dot(across), d.dot(self.toward)).about(geom::Quarter(2)))
+    }
+}
+
+/// Where one face rides a rim, at angles from a [`Round`]'s zero.
 struct FaceOnLocus<T: Real> {
-    /// Each riding half-edge's span (`lo ≤ hi`, `lo` in `[0, 2π)`) and its traversal sign.
+    /// Each riding half-edge's span (`lo ≤ hi`, `lo` in `[0, 2π)`) and its
+    /// traversal sign.
     rides: Vec<(T, T, geom_core::Sign)>,
-    /// Every parameter where the face's membership can change.
-    cuts: Vec<T>,
 }
 
 impl<T: Decide> FaceOnLocus<T> {
@@ -848,7 +952,7 @@ impl<T: Decide> FaceOnLocus<T> {
     fn at(
         &self,
         (body, face, side): (&Body<T>, FaceKey, PairSide),
-        rim: Rim<T>,
+        round: &Round<T>,
         s: T,
         scale: T,
         band: Band,
@@ -892,30 +996,12 @@ impl<T: Decide> FaceOnLocus<T> {
         };
         Ok(match seen {
             Some(sign) => Cover::Rides(sign),
-            None => match contains((body, face, side), rim.point_at(s), band)? {
+            None => match contains((body, face, side), round.point_at(s), band)? {
                 Some(inside) => Cover::Contains(inside),
                 None => Cover::Unread,
             },
         })
     }
-}
-
-/// The locus parameter of a point on (or decided at) the rim,
-/// reduced into `[0, τ)` up to rounding, so a point at the seam
-/// reads `0` or, where its angle comes back a hair negative, a hair
-/// under `τ`. The readers are invariant under which: the cuts partition
-/// the rim cyclically (the last piece wraps to the first cut a turn on,
-/// and a piece of no length is dropped), and a ride is looked up one
-/// turn either side of the piece's midpoint. A riding arc's whole turn is
-/// its own parameter span `t1 − t0`, carried as the ride's length.
-fn locus_param<T: Decide>(rim: Rim<T>, p: Point3<T>) -> T {
-    let d = p - rim.center();
-    // atan2: awaits-6443 — kindstructs/frame-azimuth-waits-on-the-frame-module
-    let th = d
-        .dot(rim.axis().get().cross(rim.u_ref()))
-        .atan2(d.dot(rim.u_ref()));
-    let tau = geom::conic_period::<T>().length();
-    th - tau * (th / tau).floor()
 }
 
 /// Whether the face holds `p`, a piece's midpoint on its carrier, as
@@ -983,12 +1069,11 @@ fn reach_as<T: geom::StoresFoot>(
     face: FaceKey,
     rim: Rim<T>,
     band: Band,
-) -> Result<Option<FaceOnLocus<T>>, RimUnread> {
-    let mut out = FaceOnLocus {
+) -> Result<Option<FaceOnRim<T>>, RimUnread> {
+    let mut out = FaceOnRim {
         rides: Vec::new(),
         cuts: Vec::new(),
     };
-    let tau = geom::conic_period::<T>().length();
     for (he, curve) in face_boundary_arcs(body, face) {
         let (t0, t1) = curve.params();
         let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
@@ -996,7 +1081,7 @@ fn reach_as<T: geom::StoresFoot>(
         for p in [p0, p1] {
             // question-mark: not-a-search — reach reads every arc's traversal.
             if on_rim(rim, p, band)? {
-                out.cuts.push(locus_param(rim, p));
+                out.cuts.push(p);
             }
         }
         // question-mark: not-a-search — reach reads every arc's traversal.
@@ -1016,14 +1101,11 @@ fn reach_as<T: geom::StoresFoot>(
             // traversal against the rim's tangent says it starts.
             // question-mark: not-a-search — reach reads every arc's traversal.
             let start = match curve_sense(curve, rim, band)? {
-                geom_core::Sign::Negative => locus_param(rim, p1),
-                _ => locus_param(rim, p0),
+                geom_core::Sign::Negative => p1,
+                _ => p0,
             };
-            let start = start - tau * (start / tau).floor();
-            let span = (start, start + (t1 - t0));
-            out.cuts.push(span.0);
-            out.cuts.push(span.1 - tau * (span.1 / tau).floor());
-            out.rides.push((span.0, span.1, sign));
+            // Its ends are on the rim, and cuts already.
+            out.rides.push((start, t1 - t0, sign));
             continue;
         }
         // A non-riding edge: where its interior meets the rim.
@@ -1032,7 +1114,7 @@ fn reach_as<T: geom::StoresFoot>(
             return Ok(None);
         };
         for q in points {
-            out.cuts.push(locus_param(rim, q));
+            out.cuts.push(q);
         }
     }
     Ok(Some(out))
@@ -1489,13 +1571,11 @@ mod cover_rows {
             geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             geom_core::Size::fixture(1.0),
         ));
+        let round = Round::from(rim, rim.point_at(0.0));
         let at = |rides: Vec<(f64, f64, geom_core::Sign)>| {
-            FaceOnLocus {
-                rides,
-                cuts: Vec::new(),
-            }
-            .at((&body, face, PairSide::First), rim, 0.5, 1.0, band)
-            .unwrap()
+            FaceOnLocus { rides }
+                .at((&body, face, PairSide::First), &round, 0.5, 1.0, band)
+                .unwrap()
         };
         use geom_core::Sign::{Negative, Positive};
         assert_eq!(at(vec![(0.0, 1.0, Positive)]), Cover::Rides(Positive));
@@ -1514,11 +1594,7 @@ mod cover_rows {
         // first-refusal loop escalated on it in both.
         let h = 0.5 * (band.zero() + band.escalate());
         let reads = |rides: Vec<(f64, f64, geom_core::Sign)>| {
-            FaceOnLocus {
-                rides,
-                cuts: Vec::new(),
-            }
-            .at((&body, face, PairSide::First), rim, 0.5, 1.0, band)
+            FaceOnLocus { rides }.at((&body, face, PairSide::First), &round, 0.5, 1.0, band)
         };
         assert_eq!(
             reads(vec![
