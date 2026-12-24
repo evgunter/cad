@@ -1872,7 +1872,7 @@ pub fn rows(
 ) -> Vec<NodeRow> {
     let index = doc.read_index();
     row_nodes(doc, evaluation)
-        .map(|(id, node)| row(doc, &index, id, node, evaluation, files))
+        .map(|(id, node)| row(doc, index, id, node, evaluation, files))
         .collect()
 }
 

@@ -434,6 +434,13 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             index: operand_index(slot),
             ..none
         },
+        EditError::SourceBodyGone { node, slot, source } => EditPayload {
+            node: Some(node.id()),
+            param: source.name(),
+            slot: Some(slot_id_tag(slot)),
+            index: operand_index(slot),
+            ..none
+        },
         EditError::AmbiguousOutput {
             input,
             slot,

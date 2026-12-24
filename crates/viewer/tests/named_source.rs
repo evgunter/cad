@@ -1294,7 +1294,7 @@ fn a_source_links_its_variable_and_body_and_the_body_lists_its_placements() {
     let source = doc
         .copied_read(second)
         .expect("the placement reads a source");
-    let reads = relations(doc, &index, second, files).reads;
+    let reads = relations(doc, index, second, files).reads;
     let row = reads
         .iter()
         .find(|row| row.seat == Seat::Operand(OperandSlot::Source))
@@ -1334,7 +1334,7 @@ fn a_source_links_its_variable_and_body_and_the_body_lists_its_placements() {
         "the variable by its name"
     );
 
-    let read_by = relations(doc, &index, body, files).read_by;
+    let read_by = relations(doc, index, body, files).read_by;
     let placements: Vec<_> = read_by
         .iter()
         .filter(|row| row.seat == Seat::Operand(OperandSlot::Source))
@@ -1376,7 +1376,7 @@ fn a_read_of_a_deleted_node_says_so_in_words() {
     .expect("a delete refuses nothing")
     .doc;
     assert!(doc.node(body).is_some(), "the body stays, stranded");
-    let reads = relations(&doc, &doc.read_index(), body, session.part_files()).reads;
+    let reads = relations(&doc, doc.read_index(), body, session.part_files()).reads;
     let row = reads
         .iter()
         .find(|row| row.seat == Seat::Operand(OperandSlot::Profile))
@@ -1384,4 +1384,36 @@ fn a_read_of_a_deleted_node_says_so_in_words() {
     assert_eq!(row.entries.len(), 1, "{row:?}");
     assert_eq!(row.entries[0].said().to_string(), DELETED, "{row:?}");
     assert_eq!(row.entries[0].selects(), None, "{row:?}");
+}
+
+/// **A named source whose body was deleted says so on its row**: the
+/// person's own Delete of the bracket takes both copies with it and
+/// leaves `bracket`, whose row reads as a deleted node, the words the
+/// copies' own rows use, and counts no copy.
+///
+/// *Breaks if* the row spells what the source read as it spells a live
+/// variable without a name ("an unnamed variable").
+#[test]
+fn a_source_whose_body_was_deleted_says_so_on_its_row() {
+    use viewer::props::source_rows;
+    use viewer::relations::DELETED;
+    let tol = Tol::witness();
+    let (mut session, body, first, second) = placed_twice(tol);
+    let read = |session: &DocSession| {
+        let [row] = &source_rows(session.committed_doc())[..] else {
+            panic!("one named source, `bracket`")
+        };
+        (row.body.clone(), row.copies)
+    };
+    let (live, copies) = read(&session);
+    assert_eq!(copies, 2);
+    assert_ne!(live, DELETED, "the body is there");
+
+    let out = session.perform(SessionOp::DeleteNode { node: body });
+    assert!(out.refusal.is_none(), "{:?}", out.refusal);
+    session.pump();
+    for gone in [body, first, second] {
+        assert!(session.committed_doc().node(gone).is_none(), "{gone:?}");
+    }
+    assert_eq!(read(&session), (DELETED.to_owned(), 0));
 }

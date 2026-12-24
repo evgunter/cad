@@ -635,6 +635,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         // named alone that defines two or nothing. A read of a kind its
         // slot does not admit is `slot_var_kind`, at any slot.
         EditError::OperandUnresolved { .. } => "operand_unresolved",
+        EditError::SourceBodyGone { .. } => "source_body_gone",
         EditError::AmbiguousOutput { .. } => "ambiguous_output",
         EditError::DefinesNothing { .. } => "defines_nothing",
         EditError::PickPath { .. } => "pick_path",
@@ -1295,6 +1296,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
         EditError::SectionIdsRefused { fault, .. } => Some(section_id_fault_tag(fault)),
         EditError::OperandUnresolved { .. } => None,
+        EditError::SourceBodyGone { .. } => None,
         EditError::AmbiguousOutput { .. } => None,
         EditError::DefinesNothing { .. } => None,
         EditError::PickPath { .. } => None,

@@ -151,8 +151,8 @@ pub use editor_core::{
 // `SlotId::AxisLine`.
 pub use editor_core::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
 pub use editor_core::{
-    Index, IndexFault, IndexSeat, MemberAt, MemberCountFault, MemberEnv, Reached, SourceFault,
-    YieldsFault,
+    Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,
+    SourceFault, YieldsFault,
 };
 
 // How a sentence names a node: a sentence of words and mentions, the

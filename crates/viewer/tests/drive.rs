@@ -236,9 +236,9 @@ mod driven {
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"
         );
-        for slot in [
-            SlotId::AxisLine(pncad::document::LineMove::SlideX),
-            SlotId::AxisLine(pncad::document::LineMove::Spin),
+        for (slot, typed) in [
+            (SlotId::AxisLine(pncad::document::LineMove::SlideX), "0"),
+            (SlotId::AxisLine(pncad::document::LineMove::Spin), "90deg"),
         ] {
             // The strip has the last node made in view; all of it, then.
             driver.click("Fit", 0).expect("the graph's Fit");
@@ -267,7 +267,7 @@ mod driven {
                 .find(|row| row.slot == slot)
                 .expect("the revolve's row");
             // The slot's field is the run just right of its label, on
-            // the label's line (`slot_group_ui`'s scalar row).
+            // the label's line (`slot_row_ui`).
             let label = driver
                 .screen()
                 .iter()
@@ -292,7 +292,7 @@ mod driven {
                     1,
                 )
                 .expect("the slot's field");
-            driver.type_text("0").expect("typed");
+            driver.type_text(typed).expect("typed");
             driver
                 .key(egui::Key::Enter, egui::Modifiers::NONE)
                 .expect("entered");

@@ -1364,7 +1364,7 @@ pub fn beside_past_the_bundle_rule(
     };
     crate::mate::solve::admit_mate(&out, crate::MateRef::new(placement, id), data)
         .unwrap_or_else(|e| panic!("the door admits the mate on its own: {e}"));
-    match out.nodes.get_mut(&placement) {
+    match out.nodes_mut().get_mut(&placement) {
         Some(Node::Place { constraints, .. } | Node::InstantiatePart { constraints, .. }) => {
             constraints.push(written);
         }
@@ -1583,7 +1583,7 @@ pub fn assemble_world_copies_edits(
         });
     // A product already the world's copies is kept as it is, so a
     // document written twice is the one document.
-    let binders = doc.binders();
+    let binders = doc.binders().clone();
     let world: Vec<crate::VarId> = doc
         .copies()
         .into_iter()
@@ -2080,6 +2080,18 @@ pub fn lanes_at_the_nominal(
     .expect("an unstopped replay runs to its end")
     .0;
     Ok(lanes)
+}
+
+/// **How many times `ask` derives something of a whole document**, on
+/// this thread: builds one of the tables a document keeps, or binds an
+/// environment of its variables, whole or at one member of a family. A
+/// question of one node that does either makes a reader of every node
+/// cost the square of the document. A plain loop over the nodes or the
+/// variables is not counted.
+pub fn derivations(ask: impl FnOnce()) -> usize {
+    let before = crate::kept::derivations();
+    ask();
+    crate::kept::derivations() - before
 }
 
 #[cfg(test)]

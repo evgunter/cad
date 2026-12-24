@@ -2275,6 +2275,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::LoftSectionsSpelled { .. }
             | EditError::LoftSectionCount { .. }
             | EditError::OperandUnresolved { .. }
+            | EditError::SourceBodyGone { .. }
             | EditError::AmbiguousOutput { .. }
             | EditError::DefinesNothing { .. }
             | EditError::UnknownSlot { .. }

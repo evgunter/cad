@@ -529,7 +529,7 @@ fn free_vars(snapshot: &ProfileDoc) -> impl Iterator<Item = (VarId, &FreeVar)> {
 fn first_output_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     let mut rows: std::collections::BTreeMap<(RecipeNodeId, u8), VarId> =
         std::collections::BTreeMap::new();
-    for (&id, var) in &snapshot.vars {
+    for (&id, var) in snapshot.vars.iter() {
         let Some((node, port)) = var.def().output() else {
             continue;
         };
@@ -574,7 +574,7 @@ fn first_output_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         }
         rows.insert((node, port), id);
     }
-    for (&node, live) in &snapshot.nodes {
+    for (&node, live) in snapshot.nodes.iter() {
         for (port, signed) in (0u8..).zip(live.outputs()) {
             if !rows.contains_key(&(node, port)) {
                 return Some(SnapshotError::OutputSignature {
@@ -836,7 +836,7 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     if let Some(entry) = snapshot.mint.out_of_order() {
         return Some(SnapshotError::MintLogOrder { entry });
     }
-    for (&id, var) in &snapshot.vars {
+    for (&id, var) in snapshot.vars.iter() {
         if let Some(def) = var.def().kind().filter(|_| !var.kind_holds()) {
             return Some(SnapshotError::VarKind {
                 var: snapshot.spoken_var(id),
@@ -853,7 +853,7 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         }
     }
     let mut held: std::collections::BTreeMap<&VarName, VarId> = std::collections::BTreeMap::new();
-    for (&id, name) in &snapshot.var_names {
+    for (&id, name) in snapshot.var_names.iter() {
         if !snapshot.vars.contains_key(&id) {
             return Some(SnapshotError::NameOnMissingVar {
                 var: id,
@@ -879,7 +879,7 @@ fn first_var_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
 /// none listed twice or by two binders.
 fn index_seat_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
     let mut after: std::collections::BTreeMap<VarId, VarId> = std::collections::BTreeMap::new();
-    for (&id, var) in &snapshot.vars {
+    for (&id, var) in snapshot.vars.iter() {
         let Some(index) = var.def().index() else {
             continue;
         };
@@ -2365,7 +2365,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // document — the three things the edit doors' minting makes true
     // (N1).
     let mut seen_steps = std::collections::BTreeSet::new();
-    for (&id, node) in &doc.nodes {
+    for (&id, node) in doc.nodes.iter() {
         let (Node::Profile(program) | Node::Path(program)) = node else {
             continue;
         };
@@ -2395,7 +2395,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     // minted ids to (`mint::admit_ids`), against the mint log and
     // across the whole document.
     let mut seen_sections = std::collections::BTreeSet::new();
-    for (&id, node) in &doc.nodes {
+    for (&id, node) in doc.nodes.iter() {
         let Some(ids) = node.loft_section_ids() else {
             continue;
         };
@@ -2419,7 +2419,7 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     }
     let mut constraint_ids: std::collections::BTreeSet<crate::node::ConstraintId> =
         std::collections::BTreeSet::new();
-    for (&id, node) in &doc.nodes {
+    for (&id, node) in doc.nodes.iter() {
         if id == RecipeNodeId::WORLD {
             continue;
         }
@@ -3212,7 +3212,7 @@ mod tests {
     fn the_save_door_speaks_a_refused_programs_node() {
         let tol = Tol::witness();
         let (mut doc, profile) = labelled_triangle(tol);
-        let Some(Node::Profile(program)) = doc.nodes.get_mut(&profile) else {
+        let Some(Node::Profile(program)) = doc.nodes_mut().get_mut(&profile) else {
             panic!("the profile is a profile");
         };
         let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
@@ -3256,7 +3256,7 @@ mod tests {
             .expect("a straight path inserts");
         let path = applied.record.minted.expect("an insert mints a node");
         let mut doc = applied.doc;
-        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+        let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
         let LoopProgram::Chain(steps) = &program.loops[0] else {
@@ -3300,7 +3300,7 @@ mod tests {
             .expect("a straight path inserts");
         let path = applied.record.minted.expect("an insert mints a node");
         let mut doc = applied.doc;
-        let Some(Node::Path(program)) = doc.nodes.get_mut(&path) else {
+        let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
         let LoopProgram::Chain(steps) = &mut program.loops[0] else {
@@ -3415,7 +3415,7 @@ mod tests {
             ),
         ] {
             let mut bent = doc.clone();
-            bent.vars.insert(
+            bent.vars_mut().insert(
                 wall,
                 crate::var::Var::written(crate::var::WrittenDef::Free(free)),
             );

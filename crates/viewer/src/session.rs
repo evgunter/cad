@@ -2455,7 +2455,7 @@ impl DocSession {
         let evaluation = run.map(|run| &*run.evaluation);
         let mut row = nodes::row(
             doc,
-            &doc.read_index(),
+            doc.read_index(),
             id,
             node,
             evaluation,
@@ -2504,7 +2504,7 @@ impl DocSession {
             .map(|(id, node)| {
                 let row = nodes::row(
                     &run.doc,
-                    &index,
+                    index,
                     id,
                     node,
                     Some(&run.evaluation),

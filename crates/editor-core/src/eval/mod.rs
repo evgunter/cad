@@ -2531,7 +2531,8 @@ pub enum NodeErrorKind {
     UnresolvedRead {
         /// The operand.
         slot: crate::OperandSlot,
-        /// The read.
+        /// The read: the variable that is gone, or the named source the
+        /// operand reads it through.
         var: crate::VarId,
     },
     /// **The piece a revolve's axis runs along is not drawn**: the
@@ -3340,18 +3341,35 @@ impl crate::spoken::Say for NodeErrorKind {
             }
             Self::AxisPiece { piece } => write!(
                 f,
-                "its axis runs along a {} that the profile no longer draws. {}",
+                "its axis runs along a {} that is no longer drawn. {}",
                 piece.role,
                 crate::sentence::Recourse(
                     "turn it about another straight piece, or about the profile's x or y axis"
                 )
+            ),
+            // What was read has gone, and an unnamed source of it has
+            // nothing of its own to be called by. A document keeps no
+            // word of what a deleted variable was, so a body seat says
+            // both: the body, or a source whose body may still stand.
+            Self::UnresolvedRead { slot, var } if by.nameless(*var) => write!(
+                f,
+                "its {slot} reads {} that was deleted. {}",
+                match slot.kind() {
+                    crate::SlotKind::Is(crate::VarKind::Body)
+                    | crate::SlotKind::Placeable
+                    | crate::SlotKind::Cleared => "a body or a source",
+                    crate::SlotKind::Is(crate::VarKind::Profile) => "a profile",
+                    crate::SlotKind::Is(crate::VarKind::Path) => "a path",
+                    _ => "something",
+                },
+                crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
             ),
             Self::UnresolvedRead { slot, var } => say!(
                 f,
                 format_args!("its {slot} reads "),
                 by.said_var(*var),
                 format_args!(
-                    ", which no live operation defines: the operation it read was deleted. {}",
+                    ", which no live operation defines: what it read was deleted. {}",
                     crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
                 )
             ),
@@ -7381,17 +7399,23 @@ where
     // (D10): a deleted operation leaves its readers unresolved, and a
     // selection's or a pose definition's readers when it was what they
     // read.
-    if let Some((slot, var)) = node
+    if let Some((slot, read, gone)) = node
         .operand_rows()
         .into_iter()
-        .find_map(|(slot, var)| doc.unresolved_read(var).map(|at| (slot, at)))
+        .find_map(|(slot, read)| Some((slot, read, doc.unresolved_read(read)?)))
     {
-        let piece = doc.var(var).and_then(|held| held.def().pose2()?.piece());
+        let piece = doc.var(gone).and_then(|held| held.def().pose2()?.piece());
+        // A named source whose body is gone is what a person wrote at
+        // the seat, and the body has no name left to say it by.
+        let named = |var: &crate::VarId| doc.source(*var).is_some() && doc.var_name(*var).is_some();
         let kind = match piece {
             Some(piece) => NodeErrorKind::AxisPiece {
                 piece: piece.clone(),
             },
-            None => NodeErrorKind::UnresolvedRead { slot, var },
+            None => NodeErrorKind::UnresolvedRead {
+                slot,
+                var: Some(read).filter(named).unwrap_or(gone),
+            },
         };
         return fail(bracket, kind);
     }
