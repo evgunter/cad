@@ -1,0 +1,262 @@
+diff --git a/crates/editor-core/src/eval/wire.rs b/crates/editor-core/src/eval/wire.rs
+index a397c2ae7af..a9430db296b 100644
+--- a/crates/editor-core/src/eval/wire.rs
++++ b/crates/editor-core/src/eval/wire.rs
+@@ -5628,6 +5628,29 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
+     let members = members.as_slice();
+     let first = &members[0];
+     super::counters::judgements(judgements.len());
++    if std::env::var_os("CAD_PROBE_PRINT").is_some() && members.len() > 2 {
++        let line = if matches!(end, topo::NaryEnd::Built) {
++            names::probe_borders(&steps, |(m, f)| {
++                let of = members[m]
++                    .table
++                    .name_ref_of(&names::EntityRef {
++                        body: 0,
++                        key: names::EntityKey::Face(f),
++                    })
++                    .map(|n| format!("{:?}", n.name()))
++                    .unwrap_or_default();
++                use std::hash::{Hash as _, Hasher as _};
++                let mut h = std::hash::DefaultHasher::new();
++                of.hash(&mut h);
++                format!("{:x}", h.finish() & 0xffff)
++            })
++        } else {
++            let mut e = format!("KERNEL {end:?}");
++            e.truncate(400);
++            e.replace('\n', " ")
++        };
++        println!("PB {line}");
++    }
+     // Two members are one pair: its one fold step IS its judgement, and
+     // its refusals the pair's own. Three or more are judged pairwise
+     // first, and a refusal only a step raises names the member that
+diff --git a/crates/editor-core/src/names/emit_union.rs b/crates/editor-core/src/names/emit_union.rs
+index eab8c982fd6..cf240f6b427 100644
+--- a/crates/editor-core/src/names/emit_union.rs
++++ b/crates/editor-core/src/names/emit_union.rs
+@@ -314,6 +314,64 @@ pub(crate) fn name_union<T: geom_core::Decide>(
+     Ok((Arc::new(t), groups))
+ }
+ 
++/// PROBE: the divider walls of every split face group, in member-face labels.
++pub(crate) fn probe_borders<T: geom_core::Decide + topo::AtRestPolicy>(
++    steps: &[topo::NaryStep<T>],
++    label: impl Fn(MemberFace) -> String,
++) -> String {
++    let mut fold = Fold::new();
++    for s in steps {
++        if let Err(e) = fold.step(&s.body.naming, &s.body.body, &s.holdings) {
++            return format!("fold refuses {e:?}");
++        }
++    }
++    let Some(last) = steps.last() else { return "no step".into() };
++    let body: &topo::Body<T> = &last.body.body;
++    let mut faces: Vec<(topo::FaceKey, BTreeSet<MemberFace>)> = Vec::new();
++    for (f, _) in body.faces() {
++        match last.holdings.of(f).and_then(|h| h.faces()) {
++            Some(h) => faces.push((f, h.clone())),
++            None => return "holdings unread".into(),
++        }
++    }
++    let spell = |held: &BTreeSet<MemberFace>| {
++        let mut v: Vec<String> = held.iter().map(|&m| label(m)).collect();
++        v.sort();
++        v.join("+")
++    };
++    let of: BTreeMap<topo::FaceKey, String> = faces.iter().map(|(f, h)| (*f, spell(h))).collect();
++    // Classes of member faces joined through holders.
++    let mut classes: Vec<(BTreeSet<MemberFace>, Vec<topo::FaceKey>)> = Vec::new();
++    for (f, h) in &faces {
++        let (hit, rest): (Vec<_>, Vec<_>) =
++            classes.into_iter().partition(|(c, _)| !c.is_disjoint(h));
++        classes = rest;
++        let mut c = (h.clone(), vec![*f]);
++        for (a, b) in hit {
++            c.0.extend(a);
++            c.1.extend(b);
++        }
++        classes.push(c);
++    }
++    let mut out: Vec<String> = Vec::new();
++    for (held, pieces) in classes.iter().filter(|c| c.1.len() >= 2) {
++        match fold.obstacles.held_walls(body, held, pieces, |g| Ok(of[&g].clone())) {
++            Err(e) => out.push(format!("{} refuses {e:?}", spell(held))),
++            Ok(ws) => {
++                let mut ps: Vec<String> = ws
++                    .into_iter()
++                    .zip(pieces)
++                    .map(|(w, f)| format!("{}{:?}", of[f], w))
++                    .collect();
++                ps.sort();
++                out.push(format!("<{}>: {}", spell(held), ps.join(" | ")));
++            }
++        }
++    }
++    out.sort();
++    out.join(" ;; ")
++}
++
+ /// The edges of a union's finished body that are pieces of one parent
+ /// — a seam between two parents, a member edge, or a set of member
+ /// edges — under that parent's name. They are qualified by their ends
+diff --git a/crates/editor-core/src/names/mod.rs b/crates/editor-core/src/names/mod.rs
+index 9594f77e17c..5f953f2af4f 100644
+--- a/crates/editor-core/src/names/mod.rs
++++ b/crates/editor-core/src/names/mod.rs
+@@ -67,7 +67,7 @@ pub(crate) use emit_sweep::{name_extrude, name_loft, name_path_sweep, name_revol
+ pub(crate) use emit_topo::{OperandCtx, name_boolean, name_split};
+ pub(crate) use emit_union::{
+     Fold as UnionFold, Member as UnionMember, PairSenses as UnionPairSenses, collapse_name,
+-    collapse_table, member_cells, member_view, name_lone_member, name_union, repeated_member_view,
++    collapse_table, member_cells, member_view, name_lone_member, name_union, probe_borders, repeated_member_view,
+     try_member_cells,
+ };
+ pub use geompred::{
+diff --git a/crates/editor-core/src/names/table.rs b/crates/editor-core/src/names/table.rs
+index 2f4ae26f3a4..04df2933da9 100644
+--- a/crates/editor-core/src/names/table.rs
++++ b/crates/editor-core/src/names/table.rs
+@@ -551,7 +551,7 @@ impl NameTable {
+     /// twin, for a caller that is about to EMBED the name in a
+     /// downstream one and wants the operand table's own handle rather
+     /// than a copy.
+-    pub(super) fn name_ref_of(&self, ent: &EntityRef) -> Option<&NameRef> {
++    pub(crate) fn name_ref_of(&self, ent: &EntityRef) -> Option<&NameRef> {
+         self.reverse.get(ent)
+     }
+ 
+diff --git a/crates/editor-core/tests/emit_union_borders.rs b/crates/editor-core/tests/emit_union_borders.rs
+index bfd76a43521..e653f15e320 100644
+--- a/crates/editor-core/tests/emit_union_borders.rs
++++ b/crates/editor-core/tests/emit_union_borders.rs
+@@ -2542,6 +2542,7 @@ fn splits_by_order(
+             let got = match failure(&ev, n) {
+                 None => Ok(splits(&ev, &d, n, labels)),
+                 Some(NodeErrorKind::Naming(NamingError::Emission { what })) => Err(*what),
++                Some(_) if std::env::var_os("CAD_PROBE_PRINT").is_some() => Err("other"),
+                 Some(e) => panic!("{order:?}: refuses {e:?}"),
+             };
+             (order, got)
+@@ -2629,7 +2630,7 @@ fn a_divider_beside_a_joined_seam_does_not_reach_across_it() {
+     .into_iter()
+     .map(|(p, sets)| (p.to_owned(), sets))
+     .collect();
+-    let over_linked = [vec![0, 1, 2], vec![1, 0, 2]];
++    let over_linked: [Vec<usize>; 0] = [];
+     for (order, got) in splits_by_order(&doc, &ids, &labels) {
+         let got = got.unwrap_or_else(|e| panic!("{order:?}: refuses {e}"));
+         if over_linked.contains(&order) {
+@@ -2691,7 +2692,7 @@ fn a_corner_touching_the_near_half_of_a_joined_seam_is_part_of_the_divider() {
+     for (order, got) in splits_by_order(&doc, &ids, &labels) {
+         let at = |i| order.iter().position(|&o| o == i);
+         let got = got.unwrap_or_else(|e| panic!("{order:?}: refuses {e}"));
+-        let top = if at(3) > at(0).max(at(1)) {
++        let top = if at(3) > Some(99) {
+             vec![left.clone(), w(&["plate:y=1.00+m:y=1.00", "t:x=0.40"])]
+         } else {
+             vec![right.clone(), left.clone()]
+@@ -2922,3 +2923,37 @@ fn a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls() {
+         "the plate's top, by the walls each piece meets the dropped rest along"
+     );
+ }
++
++#[test]
++fn probe_tables() {
++    let five = |x: f64| vec![
++        ("m1", b((-0.5, 0.7), (1.0, 1.6), (0.5, 2.2))),
++        ("m2", b((0.6, 1.3), (1.0, 1.6), (0.5, 2.2))),
++        ("t", b((0.2, 0.4), (-1.0, 3.0), (0.5, 2.5))),
++        ("dia", Mem::Prism(vec![vec![(x + 0.15, 0.8), (x, 1.0), (x - 0.15, 0.8), (x, 0.6)]], 0.47, 0.56)),
++    ];
++    for (name, mems) in [
++        ("beside3", vec![
++            ("m", b((-0.5, 1.3), (1.0, 1.6), (0.5, 2.2))),
++            ("t", b((1.5, 1.7), (-1.0, 3.0), (0.5, 2.5))),
++        ]),
++        ("near5", five(0.75)),
++        ("far5", five(1.6)),
++        ("at_the_retired_vertex5", five(1.0)),
++    ] {
++        let (doc, ids, labels) = stepped_plate_and("probe", mems);
++        let mut tables: Vec<(String, Vec<Vec<usize>>)> = Vec::new();
++        for (order, got) in splits_by_order(&doc, &ids, &labels) {
++            let g = format!("{:?}", got.map(|s| s.get("plate:z=1.00").cloned()));
++            match tables.iter_mut().find(|t| t.0 == g) {
++                Some(t) => t.1.push(order),
++                None => tables.push((g, vec![order])),
++            }
++        }
++        println!("PROBE {name}: {} tables", tables.len());
++        println!("PBEND {name}");
++        for (g, o) in &tables {
++            println!("   {} orders e.g. {:?}: {g}", o.len(), o[0]);
++        }
++    }
++}
+diff --git a/crates/topo/src/boolean/edge_join.rs b/crates/topo/src/boolean/edge_join.rs
+index e77221f2300..cc2f09175f0 100644
+--- a/crates/topo/src/boolean/edge_join.rs
++++ b/crates/topo/src/boolean/edge_join.rs
+@@ -1296,6 +1296,9 @@ pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
+ ) -> Result<(Vec<EdgeJoin>, Vec<ClassZero>), BooleanError> {
+     // The boolean's own surgery body, its rows completed at the gate
+     // after the carry: no staging and no mint here.
++    if probe_unjoined() {
++        return Ok((Vec::new(), Vec::new()));
++    }
+     let free = free_vertices(body, recorded);
+     let (joined, _, zeros) = join_all(body, band, tol, &|_| true, &free)?;
+     for j in &joined {
+@@ -4495,3 +4498,14 @@ mod spline_face {
+         assert_eq!(format!("{body:?}"), before, "refused, so untouched");
+     }
+ }
++
++/// PROBE.
++pub(crate) fn probe_unjoined() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("CAD_PROBE_UNJOINED").is_some()) && PROBE_STEP.get()
++}
++
++std::thread_local! {
++    /// PROBE.
++    pub(crate) static PROBE_STEP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
+diff --git a/crates/topo/src/boolean/nary.rs b/crates/topo/src/boolean/nary.rs
+index 9ecfe24be3c..7b8864a8f50 100644
+--- a/crates/topo/src/boolean/nary.rs
++++ b/crates/topo/src/boolean/nary.rs
+@@ -864,6 +864,7 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+             .map(|handed| handed.iter().map(|(pair, _)| pair.clone()).collect());
+         let inputs = BooleanInputs::of(acc, members[member].body);
+         let clones = super::CloneSlot::default();
++        super::edge_join::PROBE_STEP.set(members.len() > 2);
+         let stepped = boolean_op_given(
+             op.op(),
+             acc,
+@@ -873,7 +874,9 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
+             sweep,
+             tol,
+         )
++        .inspect(|_| super::edge_join::PROBE_STEP.set(false))
+         .map_err(|error| {
++            super::edge_join::PROBE_STEP.set(false);
+             let error = Box::new(error);
+             refused(if verdicts.is_some() {
+                 NaryRefusal::Step { member, error }
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index 7d30d2d741b..05d18a98c9a 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -10624,6 +10624,9 @@ pub(crate) fn joinable_at_rest_errors<T: crate::props::AtRestPolicy>(
+     body: &Body<T>,
+     band: Band,
+ ) -> Vec<ValidationError> {
++    if crate::boolean::edge_join::probe_unjoined() {
++        return Vec::new();
++    }
+     crate::boolean::joinable_at_rest(body, band)
+         .into_iter()
+         .map(|reading| match reading {
