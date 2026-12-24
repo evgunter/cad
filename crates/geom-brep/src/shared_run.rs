@@ -137,7 +137,7 @@ pub enum RunUnread {
     /// A chart's allowance exceeds what its radius bounds.
     Allowance,
     /// A face that is neither a plane, a cylinder along the locus nor a
-    /// torus or sphere about it.
+    /// cone, torus or sphere about it.
     Kind,
 }
 
@@ -154,8 +154,8 @@ impl RunUnread {
             Self::Crossings => "where the faces' boundaries cross the tangent line is left unread",
             Self::Allowance => "a chart's allowance exceeds what its radius bounds",
             Self::Kind => {
-                "a face that is neither a plane, a cylinder along the locus nor a torus or \
-                 sphere about it reads no run off the locus"
+                "a face that is neither a plane, a cylinder along the locus nor a cone, torus \
+                 or sphere about it reads no run off the locus"
             }
         }
     }
@@ -230,6 +230,37 @@ impl<T: Decide> FaceRun<T> {
         Self {
             toward: dir,
             runs: ((with, with), (against, against)),
+            pad: T::zero(),
+        }
+    }
+
+    /// **A cone face's run off a coaxial circle along the ruling through
+    /// `at`**, a point of the circle: its support along the axis either way
+    /// from the circle, lengthened from the axis onto the ruling. `offset`
+    /// is `at` from the apex, `axis` the cone's unit axis. A cone face
+    /// stands on one nappe, so toward the apex its support stops there with
+    /// the face. As exact as a cylinder's axial support, so its enclosure is
+    /// a point and it states no allowance. A circle at the apex has no
+    /// ruling, and reads poison, which refuses in band.
+    #[must_use]
+    pub fn of_ruling_support(
+        cover: &Cover<T>,
+        axis: Vec3<T>,
+        offset: Vec3<T>,
+        at: Point3<T>,
+    ) -> Self {
+        let climb = offset.dot(axis);
+        let along = climb.unit_sign();
+        let away = axis * along;
+        let base = away.dot(at - Point3::origin());
+        let stretch = offset.norm() / (climb * along);
+        let (out, inward) = (
+            (cover.support(away) - base) * stretch,
+            (cover.support(-away) + base) * stretch,
+        );
+        Self {
+            toward: offset.normalize(),
+            runs: ((out, out), (inward, inward)),
             pad: T::zero(),
         }
     }
@@ -1260,6 +1291,53 @@ mod tests {
         ])
         .unwrap()
         .convex()
+    }
+
+    /// **A cone face's run off a circle is the length of its ruling to
+    /// each rim**, away from the apex first: a frustum of either nappe, and
+    /// a face whose apex is its tip, where the run toward the apex is the
+    /// circle's whole slant distance from it.
+    #[test]
+    fn a_cones_run_off_a_circle_is_its_rulings_length_to_each_rim() {
+        let half = std::f64::consts::FRAC_PI_6;
+        let (sin, cos) = half.sin_cos();
+        let axis = Vec3::new(0.0, 0.6, 0.8);
+        let apex = Point3::new(1.0, 2.0, 3.0);
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(half),
+        };
+        // Slants from the apex, signed by nappe: the rims, and the circle.
+        for (rims, s) in [((1.0, 4.0), 1.5), ((-4.0, -1.0), -1.5), ((0.0, 4.0), 1.5)] {
+            let at = apex + axis * (s * cos) + Vec3::unit_x() * (s.abs() * sin);
+            let on_rim = |v: f64| cone.eval(0.0, v);
+            let height = |v: f64| (on_rim(v) - apex).dot(axis) / cos;
+            // The chart's own parameter for a slant.
+            let scale = height(1.0);
+            let cover = cone
+                .cover_over(
+                    ParamWindow::new(0.0, std::f64::consts::TAU),
+                    ParamWindow::new(rims.0 / scale, rims.1 / scale),
+                )
+                .unwrap();
+            let run = FaceRun::of_ruling_support(&cover, axis, at - apex, at);
+            let (far, near) = if s > 0.0 {
+                (rims.1 - s, s - rims.0)
+            } else {
+                (s - rims.0, rims.1 - s)
+            };
+            let ((a, b), (c, d)) = run.runs();
+            for (got, want) in [(a, far), (b, far), (c, near), (d, near)] {
+                assert!(
+                    (got - want).abs() < 1e-12,
+                    "rims {rims:?}, circle {s}: {got}, want {want}"
+                );
+            }
+            assert!(
+                (run.toward - (at - apex).normalize()).norm() < 1e-12,
+                "toward runs away from the apex"
+            );
+        }
     }
 
     /// A torus patch over `u ∈ [−0.5, 0.5]` and `vs`, its loop

@@ -3198,10 +3198,12 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
 /// torus's tube from inside, and one crossing it (`st_anytube`).
 #[test]
 fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
-    let coaxial_tangent_circle =
-        |a: &Surface<f64>, b: &Surface<f64>, extent: geom_core::Lever<f64>, band: Band| {
-            geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
-        };
+    let coaxial_tangent_circle = |a: &Surface<f64>,
+                                  b: &Surface<f64>,
+                                  extent: geom_core::Lever<f64>,
+                                  band: geom_core::Band| {
+        geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
+    };
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let sphere = |radius: f64| Surface::Sphere {

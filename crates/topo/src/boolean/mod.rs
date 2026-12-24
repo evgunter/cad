@@ -10012,8 +10012,9 @@ enum RunSite<T: geom_core::Real> {
 /// - along a tangent line, a plane's support across it, and a
 ///   cylinder's first exit in `u` from the ruling the line is;
 /// - round a coaxial circle, a plane's distance range from the axis, a
-///   cylinder's support along the axis, and a torus's or sphere's first
-///   exit in `v` from the circle, where its axis is the circle's.
+///   cylinder's support along the axis, a cone's along the ruling, and a
+///   torus's or sphere's first exit in `v` from the circle, where its axis
+///   is the circle's.
 ///
 /// A first exit is read off the face's own boundary, each box widened by
 /// its chord slack, the allowance it states
@@ -10021,7 +10022,7 @@ enum RunSite<T: geom_core::Real> {
 ///
 /// # Errors
 ///
-/// [`geom_brep::SharedRun::Unread`] for any other face (a cone; a face
+/// [`geom_brep::SharedRun::Unread`] for any other face (a spline; a face
 /// whose axis is not decided along the locus's; one whose boundary does not
 /// read), never its cover's support: a support or a row reads a curved
 /// face's far side, not its run beside the locus.
@@ -10096,6 +10097,20 @@ fn face_run<T: geom_brep::ScalarLanes>(
                 cover,
                 axis,
                 axis.dot(at - Point3::origin()),
+            ))
+        }
+        (RunSite::Circle(core), SurfaceKind::Cone) => {
+            let Some(frame) = surface.frame() else {
+                return unread(RunUnread::NoFrame);
+            };
+            if !along(frame.axis(), core.axis.dir.get()) {
+                return unread(RunUnread::AxisOff);
+            }
+            Ok(geom_brep::FaceRun::of_ruling_support(
+                cover,
+                core.axis.dir.get().normalize(),
+                at - frame.origin(),
+                at,
             ))
         }
         (RunSite::Circle(core), SurfaceKind::Torus | SurfaceKind::Sphere) => {
