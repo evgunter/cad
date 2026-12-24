@@ -153,7 +153,8 @@ Memory was not read on any of these runs.
 ## Measured on the third merge of main (2026-12-23)
 
 On `81b220626a` (the gate `758e427dbb` with main `41e77190d8`), default ε,
-each test alone in its process beside two others, on a build of opt-level 1:
+each test alone in its process, at opt-level 0, on a box of four cores that was
+busy with other tests and builds, so the times are upper ones:
 
 - `a_turned_sliver_validates_and_measures_its_own_volume` **passes**, in
   1,634 s.
