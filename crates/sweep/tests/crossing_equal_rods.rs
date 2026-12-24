@@ -36,10 +36,15 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 
 /// A rod of radius 1 about `z` over `z ∈ [z0, z1]`, spun `spin` about
 /// `z`.
-fn rod(spin: f64, (z0, z1): (f64, f64)) -> AtRestBody<f64> {
+fn rod(spin: f64, z: (f64, f64)) -> AtRestBody<f64> {
+    rod_of(1.0, spin, z)
+}
+
+/// [`rod`] of radius `r`.
+fn rod_of(r: f64, spin: f64, (z0, z1): (f64, f64)) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let rod = sweep::test_support::prism_at(
-        vec![(Point2::new(-1.0, 0.0), 1.0), (Point2::new(1.0, 0.0), 1.0)],
+        vec![(Point2::new(-r, 0.0), 1.0), (Point2::new(r, 0.0), 1.0)],
         z0,
         z1 - z0,
         tol,
@@ -400,6 +405,52 @@ fn a_rim_in_the_band_of_the_bisector_plane_but_off_the_partner_escalates() {
         ),
         "A ∪ B: the rim off the partner wall escalates on the lever, got {r:?}"
     );
+}
+
+/// **A pair equal only to within the band refuses where its bisector
+/// planes put a point between ζ and `Kζ` off the partner wall**: `B`'s
+/// radius is `0.9ζ` over `A`'s and its axis stands `0.9ζ` beside `A`'s, each
+/// in the zero band, so the walls read as one radius with meeting axes. A
+/// point on a bisector plane is then up to `1.8ζ` off the partner wall. The
+/// wall's chart reads that in band, and the containment escalates.
+///
+/// The bodies: `A`'s rim lying in the plane; the rods uncut, their seams
+/// crossing the planes; `A`'s rim tilted off the plane, crossing it.
+///
+/// Red (a panic in `topo`'s `Held::check`) where a crossing or an end on a
+/// bisector plane is held on the partner wall as constructed there.
+#[test]
+fn a_pair_equal_to_within_the_band_escalates_on_the_partner_wall() {
+    let tol = Tol::witness();
+    let z = zero();
+    let onto_x = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), FRAC_PI_2);
+    let beside = Affine3::from_parts(onto_x.linear, Vec3::new(0.0, 0.9 * z, 0.0));
+    let b = finished(
+        "the wider rod beside",
+        topo::transform_rigid(
+            &rod_of(1.0 + 0.9 * z, 0.3, (0.5, 3.0)),
+            &geom_core::test_support::rigid(&beside, tol),
+        )
+        .unwrap(),
+        tol,
+    );
+    for (what, a) in [
+        ("a rim in the plane", mitred(1.0)),
+        ("seams across the planes", rod(1.0, (-3.0, 3.0))),
+        ("a rim across the plane", mitred_off(0.0, 1e-3, 0.0)),
+    ] {
+        let r = topo::union(&a, &b, tol);
+        assert!(
+            matches!(
+                r,
+                Err(BooleanError::Escalated {
+                    decision: topo::BooleanDecision::Containment { .. },
+                    ..
+                })
+            ),
+            "{what}: {r:?}"
+        );
+    }
 }
 
 /// **A rim lying on the partner wall that ends at a node refuses at the
