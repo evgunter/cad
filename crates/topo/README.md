@@ -690,7 +690,7 @@ outside another (C2).
 that the census confirmed and a shared point key are ties. The gate reads
 the sides at every tie, and keeps beside tier 3's facts what the question
 reads there: each face's run from a tied vertex, and the ties between the
-edges that leave two vertices a record makes one. A point whose
+edges that leave two vertices a record or a key makes one. A point whose
 sides cross or do not read refuses (`BoundaryCrossesItself`). The
 question then reads the tied cells as one, and examines everything else
 of both faces:

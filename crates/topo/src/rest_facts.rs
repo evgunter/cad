@@ -341,8 +341,10 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// [`TiePoint::Meeting`] by its place here
     /// (`clearance::PointTies::cuts`).
     pub(crate) meetings: Vec<MeetingTie<T>>,
-    /// **The sides that leave two vertices of [`Self::vertices`] along one
-    /// ray, decided apart one order down** ([`crate::tied_vertex::ties_across`]):
+    /// **The sides that leave two vertices the question reads as one along
+    /// one ray, decided apart one order down**
+    /// ([`crate::tied_vertex::ties_across`]): two of [`Self::vertices`], or
+    /// two on one point key with no record. It is
     /// what [`Tier3Facts::ties`] keeps of one vertex's sides, kept under
     /// each of the two. The two are one shared vertex to the question, so
     /// it reads both alike.
@@ -378,7 +380,9 @@ impl<T: geom_core::Real> RecordTies<T> {
             spans,
             slits,
             meetings,
-            // Of the vertices `vertices` ties, whose faces it names.
+            // Of vertices a record ties, whose faces `vertices` names, or of
+            // vertices on one point key, which no record reaches: a face
+            // with such a tie is matched by no carry (`FaceFacts::same_as`).
             across: _,
         } = self;
         let sides = |e: EdgeKey| {
@@ -1330,12 +1334,12 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
     }
 
     /// **Every tie the question reads at `vertex`**: those between its own
-    /// sides ([`Tier3Facts::ties`]), and those across a record
-    /// ([`RecordTies::across`]) that part this face from another, `own`
+    /// sides ([`Tier3Facts::ties`]), and those across two
+    /// vertices ([`RecordTies::across`]) that part this face from another, `own`
     /// telling the face's edges. None for a vertex the face was not made
     /// over.
     ///
-    /// A tie across a record between two edges of this one face is left out:
+    /// A tie across two vertices between two edges of this one face is left out:
     /// it would reach only the readers of a face's lens or horn, and no row
     /// shows what they make of one
     /// (`work/embedgate/a-tie-across-a-record-between-one-faces-own-edges-is-not-read.md`).

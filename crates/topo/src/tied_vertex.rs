@@ -699,20 +699,17 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
     }
 }
 
-/// **Every tie between a side at one vertex and a side at another that a
-/// contact record makes one with it**: a tie of the point both stand at,
-/// kept under each of the two. [`tied_vertex_errors`] pairs the sides of one
+/// **Every tie between a side at one vertex and a side at another that is
+/// one with it**, on its point key or by a contact record: a tie of the
+/// point both stand at, kept under each of the two. [`tied_vertex_errors`] pairs the sides of one
 /// vertex alone, so two bodies' rims united at a touch, tangent there and
 /// each with its own vertex, are read here (`census::self_ties`).
 ///
 /// **Which vertices are one** is the question's own rule
 /// (`clearance::vertex_classes`): those the vertex pairs `recorded` join,
-/// by a chain of them too, with every vertex on one point key with any. Every
-/// two of a class that holds a recorded vertex are read. Two on one point key
-/// that no record reaches are not
-/// (`work/embedgate/two-vertices-on-one-point-key-keep-no-tie-between-their-sides.md`),
-/// nor a vertex a record ties inside an edge or a face, against that edge or
-/// that face's
+/// by a chain of them too, with every vertex of the solid on one point key
+/// with any. Every two of a class are read. A vertex a record ties inside an
+/// edge or a face is not, against that edge or that face
 /// (`work/embedgate/a-vertex-tied-inside-an-edge-or-a-face-keeps-no-tie-with-it.md`).
 ///
 /// **The two vertices' distance** is decided zero at the band, as a record's
@@ -735,16 +732,12 @@ pub(crate) fn ties_across<T: Decide>(
     band: Band,
 ) -> SecondaryMap<VertexKey, Vec<TiedVertex<T>>> {
     let mut kept: SecondaryMap<VertexKey, Vec<TiedVertex<T>>> = SecondaryMap::new();
-    if recorded.is_empty() {
+    let classes = crate::clearance::vertex_classes(body, recorded);
+    if classes.is_empty() {
         return kept;
     }
-    let classes = crate::clearance::vertex_classes(body, recorded);
-    let of_a_record = classes.iter().filter(|class| {
-        let mut ends = recorded.iter().flatten();
-        ends.any(|v| class.contains(v))
-    });
     let mut sides: SecondaryMap<VertexKey, Vec<Leaving<T>>> = SecondaryMap::new();
-    for &v in of_a_record.clone().flatten() {
+    for &v in classes.iter().flatten() {
         sides.insert(v, Vec::new());
     }
     for (he, h) in body.half_edges.iter() {
@@ -759,7 +752,7 @@ pub(crate) fn ties_across<T: Decide>(
     let one = |v: VertexKey, w: VertexKey| {
         v == w || classes.iter().any(|c| c.contains(&v) && c.contains(&w))
     };
-    for class in of_a_record {
+    for class in &classes {
         let class: Vec<VertexKey> = class.iter().copied().collect();
         for (i, &v) in class.iter().enumerate() {
             for &w in &class[i + 1..] {
