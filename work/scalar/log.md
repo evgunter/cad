@@ -2514,3 +2514,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - `from-computed-claims-a-zero-tangent-at-a-dual` (P1) closes when its children do. 61 calls of `from_computed` are still marked owed on main, across 13 rows, and more of `from_f64`. One lane takes the easy ones: brief `briefs/the-easy-owed-re-entries.md` (`scalar/briefs`), letter M, single review. First come two sites whose tangent is wrong today: a periodic view's shifted knots, and the span box of a straight image.
 - Its two sites in `ruling.rs` wait for PR 10672, and the three in `spline_trim.rs` go with the spline face's reader.
+
+## 2026-12-24 17:40Z: check 6's review is in
+
+- **PR 10693** (loop unit 3, check 6): reviewed at `0dfbdbfffe7`, APPROVE-WITH-FIXES, 1 MAJOR, 6 NOTE. The check held: over 6,000 thin tetrahedra, 149 pyramids and cuts near an apex, and 1,574 random loops, nothing sound starts to refuse but in the last 3% above 2ε, where the search misses its point. The MAJOR is a slow row of `euler.rs` that compares whole lists of findings, whose two bodies were refused already. The fix pass is under way.
+- **For the briefs:** a check that adds a finding reds the rows that compare a body's whole list, and most of those are slow. Name the slow rows of that kind in the brief.
