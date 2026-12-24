@@ -2,10 +2,11 @@
 id: a-joined-runs-boundary-meeting-is-not-read-as-its-event
 kind: issue
 title: a joined run the face's boundary cuts between a root on the face and its end refuses: the boundary meeting's on-edge event is not read
-status: open
+status: dispatched
 opened: 2026-12-21
 priority: P1
 cost: M
+branch: splice/joined-run-boundary
 ---
 
 
@@ -61,3 +62,12 @@ Whether the boundary meeting between the root and the end can be handed back fro
 ## Ruled (Ev, PR 10433, 2026-12-24: "sounds good!")
 
 Where the span meets a member of the face's boundary on the run between a joined root and its end, apart from the end, it meets that member there and is split there, whichever side of the boundary the root falls on; each piece's end owns what its own run joins. C5's crossing-side clause in `crates/geom-brep/README.md` now says so. The build owns the face reading's joined path (`walk_joined`, `RunRead::toward_end`, `RUN_PAST_THE_BOUNDARY`), reading the boundary pass's meetings with their member and place as `on_the_trim` does for an inside crossing; the designers' notes on the silent siblings (a boundary meeting past the root, away from the end; a root inside a boundary meeting's own window) are in the SPLICE log's 2026-12-24 entry, and the build covers them under the same rule.
+
+## Spec (2026-12-24)
+
+Build the rule as ruled above. **Tier: dual, letter M**: the reading is under every boolean, and one of its two orientations is silent today.
+
+- **Done when** both orientations answer one meeting with the boundary member at its own point, each on the plane, curved and spline lanes, and the two silent siblings follow the same rule: a boundary meeting on the root's on-surface stretch past the root, away from the end; and a root inside a boundary meeting's own window. Each has a row.
+- Every witness under *Reach* moves to its event, or its row says what stops it now. A body that builds is held to a volume that an independent computation gives.
+- `RUN_PAST_THE_BOUNDARY` goes, or is left with a stated case. A root read on the face with a piece off it and no boundary meeting between contradicts the boundary pass: decide whether that is a fault or a refusal, by `[loud-failure]`, and say why.
+- C5's *Not yet* entry goes with it.

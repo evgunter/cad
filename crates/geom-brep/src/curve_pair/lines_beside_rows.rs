@@ -79,10 +79,7 @@ fn said<T: geom::StoresFoot>(a: Seg, b: Seg, band: Band) -> Said {
 }
 
 fn word<T: geom_core::Real>(m: &Meetings<T>) -> Said {
-    let inside = m
-        .points
-        .iter()
-        .any(|p| matches!((p.on_a, p.on_b), (Hit::On { .. }, Hit::On { .. })));
+    let inside = m.points.iter().any(|p| p.inside_both());
     match (m.shared, inside) {
         (Some(sense), true) => Said::Run(sense),
         (None, true) => Said::Inside,

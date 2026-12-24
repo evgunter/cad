@@ -91,7 +91,6 @@
 //! while a crossing of a wall mints a strut run against each face's ring.
 
 use crate::boolean::reduce::VertexFaceRead;
-use crate::contain::ContainRead;
 use geom_brep::{OutwardNormal, SectionPick};
 use geom_core::ladder::{Answering, Differing, Evidence, Rung, climb_differing, climb_evidence};
 use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
@@ -134,6 +133,8 @@ geom_core::decisions! {
         PierceGermLine,
         /// A curved face crosses at the pierce point.
         HeldPierceCurved,
+        /// The pierced vertex is on a curved face of the piercing solid.
+        HeldOnCurved,
     }
 }
 
@@ -152,7 +153,8 @@ geom_core::decisions! {
 }
 
 /// Each reading asks one question: how the sectors at the point coincide,
-/// or whether the pierce's crossing stands past the face's bend.
+/// whether the pierce's crossing stands past the face's bend, or whether
+/// the vertex is on a face.
 impl super::refusal_routes::OneQuestion for VertexGlueRead {
     fn question(self) -> super::BooleanDecision {
         match self {
@@ -165,6 +167,9 @@ impl super::refusal_routes::OneQuestion for VertexGlueRead {
                 super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::HeldPierceCurved => super::BooleanDecision::PierceCurvature,
+            Self::HeldOnCurved => {
+                super::BooleanDecision::Coincidence(Coincide::VertexOnFace, DeclarationRead::Moot)
+            }
         }
     }
 }
@@ -3707,17 +3712,11 @@ fn held_reads<T: Decide + crate::props::AtRestPolicy>(
                 ))
                 .then(|| {
                     geom_core::k_stats::decide_reported(
-                        ContainRead::CurvedCarrier,
+                        VertexGlueRead::HeldOnCurved,
                         Margin::of(geom_brep::implicit_residual(surface, p)),
                         band,
                     )
-                    .map_err(|undecided| {
-                        BooleanError::coincidence(
-                            Coincide::VertexOnFace,
-                            DeclarationRead::Moot,
-                            undecided.erased(),
-                        )
-                    })
+                    .map_err(BooleanError::from)
                 });
                 if matches!(side, Some(Ok(ref d)) if d.sign != Sign::Zero) {
                     return Ok(None);
