@@ -2313,3 +2313,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 15:07Z **Census lane, nine traced tests on a644385f3ea:** none passes yet. `a_parted_edges_crossing…` (cylinder 3v1 / cylinder 8v5 across edge 1v3) is not freed by PR 10311; the TIE-curve group is being run and gets a holder from one table. **SLOW-EXACT:** the two read so far pass if left alone (1,788 s and 1,371 s, against 6 and 9 on main); the time is in the test's own contradiction checker, over the decisions the question adds. BOX-DOC goes to the budget lane, its re-pin on main to the census lane.
 
 2026-12-24 15:07Z **PR 10673 (gate, S, own read, accepted):** a falling edge's depth is asked before the corner is called reflex; two match arms swapped, the same bounded depth, no body known to be freed. Marked ready so its tests run hosted against the gate's tip 94a70baffee; it merges if nothing new is red.
+
+2026-12-24 15:09Z **TIE-curve (nine tests), TIE-in-band (two) and PIERCE-WIDE pass on the gate at a644385f3ea:** off the landing list (census lane, 8589d68adaf). `a_parted_edges_crossing…` was never one of the nine; it goes to the two-cylinder-walls lane.
