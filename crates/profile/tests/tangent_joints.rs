@@ -650,8 +650,9 @@ fn the_cusp_junction_is_exact_and_the_two_carriers_oppose() {
 #[test]
 fn no_coverage_corpus_row_leaves_a_joint_to_decide() {
     // Row 9, the two arc-mode legs, covers verbs rather than a region:
-    // its loop crosses itself.
-    const REFUSED: &[(usize, &str)] = &[(9, "NonSimple")];
+    // its loop crosses itself. Row 19 has ellipse arcs, whose pairs are
+    // not read yet.
+    const REFUSED: &[(usize, &str)] = &[(9, "NonSimple"), (19, "EllipsePairUnbuilt")];
     let mut refused = Vec::new();
     for (i, closed) in common::coverage_corpus().into_iter().enumerate() {
         let vp = match constructed(vec![closed.loop_]) {

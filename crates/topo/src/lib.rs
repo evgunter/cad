@@ -220,6 +220,8 @@ mod near_run_bodies;
 pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;
+#[cfg(test)]
+mod poses;
 pub(crate) mod region;
 #[cfg(test)]
 mod rest_rows;
@@ -1802,7 +1804,9 @@ pub use entity::{
 };
 pub use euler::{BadArgument, EdgeSubject, EulerOpError, RechartDoor};
 pub use link::{CurvedUnread, Link, LinkRefusal, Material, Round, TouchUnread};
-pub use live::{AreaLoops, CycleLoop, EdgeView, FaceView, LoneRing, NoCycle, NoOutline};
+pub use live::{
+    AreaCycle, AreaLoops, CycleLoop, EdgeView, FaceView, NoCycle, NoOutline, PointRing,
+};
 pub use sweep_trace::SweepPairs;
 // The types that appear in this crate's own operator signatures, so a
 // consumer of the ops needs no direct geom-* imports for the common
@@ -1832,6 +1836,7 @@ pub use geometry::{
 pub use instance::{
     GraftKeys, graft_disjoint, graft_disjoint_all, graft_disjoint_all_keyed, per_part_gate_owed,
 };
+pub use loop_winding::turn::{LoopTurnEdge, LoopTurnRead, LoopTurnUnread, LoopTurnWhy};
 pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
     MergedGroup, OutlineVerdict, SkippedMerge,
@@ -1903,14 +1908,15 @@ pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 pub use attach::AttachRead;
 pub use boolean::BooleanSiteRead;
 pub use boolean::{
-    ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, CrossingsApartRead,
-    DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead, FanNappeRead, FanRead,
-    FanUnraisedRead, GermJoinRead, GermJoinUnraisedRead, InsertRead, InteriorCutRead, NodeRead,
-    NodeUnraisedRead, OverlapRead, PairTouchRead, ReclassifyRead, ReduceRead, SectionCertRead,
-    SectorPairRead, SectorUnaskedRead, SplineKnownRead, StretchReadingRead, TraceRead,
-    VertexFaceRead, VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
+    ArcOrderRead, BooleanOpsRead, CarrierTouchRead, CarrierWitnessRead, ConeNappeRead,
+    CrossingsApartRead, DeclaredSectorRead, EdgeJoinRead, FaceReadingRead, FactoredCrossingRead,
+    FanNappeRead, FanRead, FanUnraisedRead, GermJoinRead, GermJoinUnraisedRead, InsertRead,
+    InteriorCutRead, JunctionRead, NodeRead, NodeUnraisedRead, OverlapRead, PairTouchRead,
+    ReclassifyRead, ReduceUnraisedRead, SectionCertRead, SectorPairRead, SectorUnaskedRead,
+    SplineKnownRead, StretchReadingRead, TouchSheetsRead, TraceRead, VertexFaceRead,
+    VertexGlueRead, VertexGlueUnraisedRead, ZipRead,
 };
-pub use bound_side::BoundSideRead;
+pub use bound_side::{BoundSideRead, BoundSideUnraisedRead};
 pub use carve::{CarveError, NotOneSolid};
 pub use cell_region::CellRegionRead;
 pub use census::{CensusRead, CensusSpeedRead, DepthGapRead, InPlaneRead, PointTouchRead};
@@ -1979,7 +1985,7 @@ pub use rim_wedge::RimWedgeRead;
 pub use ring_path::{RingPathRead, SplineWallPathRead};
 pub use rows::{FateRead, SlitRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
-pub use sector_shape::ApexSectorRead;
+pub use sector_shape::{ApexSectorRead, WithinSectorRead};
 pub use separating::SeparatingRead;
 pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};

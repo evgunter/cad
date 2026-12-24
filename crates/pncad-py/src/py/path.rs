@@ -37,7 +37,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyString;
 
 use pncad::document as d;
-use pncad::geom_core::Point2;
+use pncad::geom_core::{Point2, Vec2};
 use pncad::profile as pf;
 use pncad::profile::path::{HasAng, HasPos, NoAng, NoPos, Plain, WithIncoming};
 
@@ -275,7 +275,7 @@ impl ClosedLoop {
     }
 
     /// The handle of the loop's last step — the closing verb's, or the
-    /// one step of a `circle`, `circle_split` or `rectangle`.
+    /// one step of a `circle`, `circle_split`, `ellipse` or `rectangle`.
     #[getter]
     fn step(&self) -> AuthoredStep {
         match &self.0 {
@@ -301,8 +301,8 @@ pub(crate) struct OpenPath(pub(crate) pf::OpenPath<f64>);
 
 #[pymethods]
 impl OpenPath {
-    /// How many legs the lowered chain has: each line and arc drawn, a
-    /// fillet's arc among them.
+    /// How many legs the lowered chain has: each line, arc and ellipse
+    /// arc drawn, a fillet's arc among them.
     #[getter]
     fn leg_count(&self) -> usize {
         self.0.chain.legs().count()
@@ -374,7 +374,9 @@ pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
     use d::NodeErrorKind as K;
     match kind {
         K::PathSweep(refusal) => match refusal {
-            d::PathSweepRefusal::Cusp { leg } => Some(d::PathPlace::Leg { leg: *leg }),
+            d::PathSweepRefusal::Cusp { leg } | d::PathSweepRefusal::EllipseLeg { leg } => {
+                Some(d::PathPlace::Leg { leg: *leg })
+            }
             d::PathSweepRefusal::Corner { after, .. } => {
                 Some(d::PathPlace::CornerAfter { after: *after })
             }
@@ -567,6 +569,52 @@ impl Center {
             c: pt(c),
             winding,
             p: Tgt::of(p),
+        }
+    }
+}
+
+/// `ellipse_to`'s spec, `Stretched(c, along, factor, winding, p)`: the
+/// circle about `c` through the tip, stretched by `factor` along
+/// `along`, ending at `p`. `along` may have any length but zero.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct Stretched {
+    c: Point2<f64>,
+    along: Vec2<f64>,
+    factor: f64,
+    winding: ArcSweep,
+    p: Tgt,
+}
+
+#[pymethods]
+impl Stretched {
+    #[new]
+    fn new(
+        c: (Length, Length),
+        along: (f64, f64),
+        factor: f64,
+        winding: ArcSweep,
+        p: PyTarget,
+    ) -> Self {
+        Self {
+            c: pt(c),
+            along: Vec2::new(along.0, along.1),
+            factor,
+            winding,
+            p: Tgt::of(p),
+        }
+    }
+}
+
+impl Stretched {
+    /// The kernel's spec, ending at `p`.
+    fn ending<P>(self, p: P) -> pf::Stretched<f64, P> {
+        pf::Stretched {
+            c: self.c,
+            along: self.along,
+            factor: self.factor,
+            winding: self.winding.to_kernel(),
+            p,
         }
     }
 }
@@ -1094,6 +1142,21 @@ macro_rules! tangent_incoming {
     };
 }
 
+/// `ellipse_to` from the tip `$path`, in either of its rows.
+macro_rules! ellipse_leg {
+    ($py:expr, $path:expr, $spec:expr) => {{
+        let (path, spec, tol) = ($path, $spec, Tol::witness());
+        match spec.p {
+            Tgt::Point(p) => out_point($py, path.ellipse_to(spec.ending(p), tol)),
+            Tgt::Start => out_closed($py, path.ellipse_to(spec.ending(pf::Start), tol)),
+            Tgt::StartArriving => out_closed(
+                $py,
+                path.ellipse_to(spec.ending(pf::Start.arrives_tangent()), tol),
+            ),
+        }
+    }};
+}
+
 /// A `Point` state = {position}: the two flavors Rust distinguishes by
 /// type, written once.
 ///
@@ -1200,6 +1263,12 @@ macro_rules! point_state {
                     ),
                 ),
             }
+        }
+
+        /// An arc of an ellipse, a circle stretched along one direction:
+        /// `Stretched(c, along, factor, winding, p)`. `p=Start` closes.
+        fn ellipse_to(&self, py: Python<'_>, spec: Stretched) -> PyResult<Py<PyAny>> {
+            ellipse_leg!(py, self.0.clone(), spec)
         }
 
         /// The arc to `target` known by how it ARRIVES — `tangent_arc_to`'s
@@ -1743,6 +1812,16 @@ impl PathDirected {
             ),
         }
     }
+
+    /// The ellipse arc `spec` draws, its own departure checked against
+    /// the bound direction: `.tangent().ellipse_to(...)` is a smooth
+    /// joint into one.
+    fn ellipse_to(&self, py: Python<'_>, spec: Stretched) -> PyResult<Py<PyAny>> {
+        match &self.0 {
+            Directed::Plain(p) => ellipse_leg!(py, p.clone(), spec),
+            Directed::WithIncoming(p) => ellipse_leg!(py, p.clone(), spec),
+        }
+    }
 }
 
 // ------------------------------------------------------------------
@@ -1808,6 +1887,59 @@ fn circle_split(
         radius: length(py, &radius)?,
         n,
         phase: phase.formula(py, d::Dimension::Angle)?,
+    })))
+}
+
+/// The argument written at a direction's role: a number, whole or not.
+/// `None` for a variable or a formula, and for a value that is no plain
+/// number, which its slot refuses.
+fn number(arg: &SlotArg) -> Option<f64> {
+    match arg {
+        SlotArg::Scalar(x) => Some(*x),
+        #[allow(clippy::cast_precision_loss, reason = "as Python's own `float(n)`")]
+        SlotArg::Count(n) => Some(*n as f64),
+        _ => None,
+    }
+}
+
+/// The whole ellipse as written: a one-step COMPLETE-LOOP program form
+/// that keeps its centre, the direction its first semi-axis `a` lies
+/// along, read by its ratio alone, and its two semi-axes, `a` along it
+/// and `b` across it, either the longer. It lowers to one full turn
+/// counterclockwise at the end of `a`, its piece 0. Its arguments are
+/// read as [`circle`]'s are, the direction's as numbers.
+#[pyfunction]
+fn ellipse(
+    py: Python<'_>,
+    centre: (SlotArg, SlotArg),
+    along: (SlotArg, SlotArg),
+    a: SlotArg,
+    b: SlotArg,
+) -> PyResult<ClosedLoop> {
+    let ratio = (number(&along.0), number(&along.1));
+    if let (
+        SlotArg::Length(x),
+        SlotArg::Length(y),
+        (Some(dx), Some(dy)),
+        SlotArg::Length(a),
+        SlotArg::Length(b),
+    ) = (&centre.0, &centre.1, ratio, &a, &b)
+    {
+        let tol = Tol::witness();
+        let (centre, along) = (pt((*x, *y)), Vec2::new(dx, dy));
+        return pf::ellipse(centre, along, a.0.meters(), b.0.meters(), tol)
+            .map(ClosedLoop::drawn)
+            .map_err(|err| path_err(py, &err));
+    }
+    let scalar = |arg: &SlotArg| match number(arg) {
+        Some(x) => SlotArg::Scalar(x).formula(py, d::Dimension::Scalar),
+        None => arg.formula(py, d::Dimension::Scalar),
+    };
+    Ok(ClosedLoop(Loop::Written(d::LoopProgram::Ellipse {
+        centre: [length(py, &centre.0)?, length(py, &centre.1)?],
+        along: [scalar(&along.0)?, scalar(&along.1)?],
+        a: length(py, &a)?,
+        b: length(py, &b)?,
     })))
 }
 
@@ -1909,11 +2041,13 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Bulge>()?;
     m.add_class::<Via>()?;
     m.add_class::<Center>()?;
+    m.add_class::<Stretched>()?;
     m.add_class::<Radius>()?;
     m.add_class::<Sweep>()?;
     m.add_class::<ArcLen>()?;
     m.add_function(wrap_pyfunction!(circle, m)?)?;
     m.add_function(wrap_pyfunction!(circle_split, m)?)?;
+    m.add_function(wrap_pyfunction!(ellipse, m)?)?;
     m.add_function(wrap_pyfunction!(rectangle, m)?)?;
     // `Start` is a VALUE in the Rust prelude, so it is a value here:
     // `line_to(Start)` reads the same in both languages.

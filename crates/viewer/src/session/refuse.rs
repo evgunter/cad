@@ -242,6 +242,14 @@ pub enum BundleRefusal {
     /// [`Refusal::Workspace`]: the document the bundle makes is one the
     /// history does not hold.
     Unsaved(std::sync::Arc<WorkspaceError>),
+    /// [`Refusal::Stopped`].
+    Stopped(pncad::document::Stopped),
+}
+
+impl From<pncad::document::Stopped> for Refusal {
+    fn from(stopped: pncad::document::Stopped) -> Self {
+        Self::Stopped(stopped)
+    }
 }
 
 impl From<BundleRefusal> for Refusal {
@@ -251,6 +259,7 @@ impl From<BundleRefusal> for Refusal {
             BundleRefusal::Edit(error) => Self::Edit(error),
             BundleRefusal::Fails { fault } => Self::PlacementFails { fault },
             BundleRefusal::Unsaved(error) => Self::Workspace(error),
+            BundleRefusal::Stopped(stopped) => Self::Stopped(stopped),
         }
     }
 }
@@ -850,6 +859,9 @@ pub enum Refusal {
         /// The fault the placement would evaluate to.
         fault: Option<Box<pncad::document::MateFault>>,
     },
+    /// The evaluation that tries the action stopped before it finished, so
+    /// nothing says what the action would leave.
+    Stopped(pncad::document::Stopped),
     /// A takeover would re-point a copy a pick reads onto a body that
     /// holds no pieces — a feature's result, a mirror's union, a
     /// combine. A pick is never re-pointed (D10
@@ -1032,6 +1044,7 @@ impl Refusal {
             Self::ValueNotRemoved { node } => Self::ValueNotRemoved { node: again(node) },
             Self::Draft(error) => Self::Draft(Box::new(error.respoken(doc))),
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
+            Self::Stopped(stopped) => Self::Stopped(stopped),
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
             Self::NotInTheProduct { node } => Self::NotInTheProduct { node: again(node) },
             Self::PieceRead { node, pick } => Self::PieceRead {
@@ -1187,6 +1200,7 @@ impl Refusal {
             | Self::ValueNotRemoved { .. }
             | Self::Draft(_)
             | Self::PlacementFails { .. }
+            | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
             | Self::NotInTheProduct { .. }
@@ -1256,6 +1270,7 @@ impl Refusal {
             | Self::ValueNotRemoved { .. }
             | Self::Draft(_)
             | Self::PlacementFails { .. }
+            | Self::Stopped(_)
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
             | Self::NotInTheProduct { .. }
@@ -2004,6 +2019,9 @@ impl Refusal {
                 out,
                 "what the placement reads does not evaluate; the editor's draft was not written"
             ),
+            Self::Stopped(stopped) => {
+                say!(out, format_args!("this could not be tried: {stopped}"))
+            }
             Self::ProfileEditStale { node: held } => say!(
                 out,
                 node(held),

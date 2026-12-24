@@ -351,7 +351,7 @@ pub enum Unreplayed {
     /// relative map overflowed, or the kernel refused the mapped body.
     Frame,
     /// The replay ran out of member budget
-    /// ([`crate::EvalOutcome::Exhausted`]) at or before the node the
+    /// ([`crate::Halted::Exhausted`]) at or before the node the
     /// row was decided at.
     Exhausted,
     /// The replay could not read the extent of the two faces that it

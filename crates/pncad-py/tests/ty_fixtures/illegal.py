@@ -15,6 +15,7 @@ from pncad import (
     monte_carlo,
     sample_offset,
     ArcSide,
+    ArcSweep,
     ChecksConfig,
     Severity,
     Bulge,
@@ -52,6 +53,7 @@ from pncad import (
     SegTag,
     Selector,
     Start,
+    Stretched,
     Piece,
     SurfaceKind,
     TubeWindow,
@@ -220,6 +222,11 @@ NamePat.any().kind = EntityKind.Edge  # ty: error
 # they are not among the modes a bare point admits: the pair is a
 # missing row of the matrix, not a refusal.
 Open.at((0 * mm, 0 * mm)).arc_to(Sweep(1 * mm, ArcSide.Left, 90 * deg))  # ty: error
+
+# An ellipse's arc is a leg of its own and no arc spec, so no `arc_to`
+# and no fillet takes one.
+_ellipse = Stretched((0 * mm, 0 * mm), (1.0, 0.0), 2.0, ArcSweep.Ccw, (0 * mm, 5 * mm))
+Open.at((10 * mm, 0 * mm)).arc_to(_ellipse)  # ty: error
 
 # `Bulge` is chord-relative, so it is not an ARRIVAL mode: an arrival
 # has no chord yet.
