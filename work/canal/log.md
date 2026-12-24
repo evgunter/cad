@@ -331,3 +331,10 @@ alternative was an `[ev]` PR; it lost because nothing Ev decided is altered.
 
 The carve on today's main: 977 of 979 of its sweep rows pass, and the two red
 are reach's, whose tip has them rewritten.
+
+18:45Z. **The whole tee is filleted and meshes closed**, crossing edge and
+pipe ends together, on canal/carve at 6547a415f17 with today's main merged in
+(ε 1e-6, optimised; the shaft and three neighbours pass too). The exception
+for the pipe's ends is out of the row, since PR 10703 cured the cap. Main's
+stated-image rule refuses nothing here: the carve states its images already.
+Not run on that head: 1e-9, the least ε, clippy, the gates, the Python door.
