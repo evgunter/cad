@@ -4577,26 +4577,33 @@ impl<T: Decide> IslandReading<T> {
     }
 
     /// **The reading of `face`'s outer loop as an island closed by
-    /// itself**: the whole loop, so no chord closes it. The paths arrive at
-    /// the midpoint of its first edge, away from every vertex, and the left
-    /// normal is read there along the loop's direction of travel. An escalation where that point is not decided off a cone's
+    /// itself**: the whole loop, `chord` the edge of it a join minted. The
+    /// paths arrive at the chord's midpoint, away from every vertex, and the
+    /// left normal is read there along the loop's direction of travel. An escalation where that point is not decided off a cone's
     /// apex or a torus's axis.
     ///
     /// # Errors
     ///
     /// [`JoinError::RingIslandUnread`] on a face [`Carrier::of`] does not
-    /// read; [`JoinError::SectionInvariant`] where the outer loop is no
-    /// cycle, or its first edge carries no certified curve.
+    /// read; [`JoinError::SectionInvariant`] where the outer loop does not
+    /// run over `chord`, or it carries no certified curve.
     pub(crate) fn of_closed_loop(
         body: &Body<T>,
-        face: FaceKey,
+        (face, chord): (FaceKey, EdgeKey),
         band: Band,
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let invariant = |what| JoinError::SectionInvariant { face, what };
         let (surface, carrier) = Self::carrier(body, face)?;
-        let cycle = outer_cycle(body, face)?
-            .ok_or(invariant("a face a loop walls off is bounded by no cycle"))?;
-        let he = cycle[0];
+        let mut cycle = outer_cycle(body, face)?
+            .ok_or(invariant("a face a chord walls off is bounded by no cycle"))?;
+        let on = |&he: &HalfEdgeKey| body.get_half_edge(he).is_some_and(|h| h.edge == chord);
+        let at = cycle
+            .iter()
+            .position(on)
+            .ok_or(invariant("a face a chord walls off is not bounded by it"))?;
+        // The chord's arc last, the one [`Self::read`] arrives on.
+        cycle.rotate_left(at + 1);
+        let he = cycle[cycle.len() - 1];
         let h = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
         let edge = body.linked_edge(h.edge, EntityId::HalfEdge(he), "edge");
         let curve = edge
@@ -5606,12 +5613,11 @@ pub(crate) fn reads_loop_side<T: Decide>(surface: &geom::Surface<T>) -> bool {
     LoopSide::of(surface).is_some()
 }
 
-/// **Whether the region of `face`, walled off in `oldf` by one closed
-/// loop, holds `outer`**, the loop of `oldf` that was its outer: the one
-/// reader of which side of a closed loop in a face holds the face's outer
-/// loop, for a one-site loop's lone ring, a null strut and a divided ring
-/// alike
-/// ([`LoopSide`]).
+/// **Whether the region of `face`, walled off in `oldf` by one loop whose
+/// `chord` a join minted, holds `outer`**, the loop of `oldf` that was its
+/// outer: the one reader of which side of a loop in a face holds the
+/// face's outer loop, for a one-site loop's lone ring, a null strut and a
+/// divided ring alike ([`LoopSide`]).
 ///
 /// On a plane, `face`'s outer loop and `outer` wind one way about the
 /// plane's chart normal exactly when `outer` lies outside it. Elsewhere
@@ -5642,7 +5648,7 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     oldf: FaceKey,
     outer: LoopKey,
-    face: FaceKey,
+    (face, chord): (FaceKey, EdgeKey),
     band: Band,
 ) -> Result<bool, JoinError> {
     let invariant = |what| JoinError::SectionInvariant { face: oldf, what };
@@ -5668,7 +5674,7 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
         LoopSide::Paths(_) => {}
     }
     let references = loop_references(body, outer, &[])?;
-    let island = IslandReading::of_closed_loop(body, face, band)?.map_err(escalated)?;
+    let island = IslandReading::of_closed_loop(body, (face, chord), band)?.map_err(escalated)?;
     match island
         .read_paths_from(references, face, band, |path| island.read(path, band))?
         .map_err(escalated)?
@@ -5874,8 +5880,8 @@ impl ChordJoiner {
             && let (Some((first, _)), Some(second), &[e1, e2]) = (newf, second, &minted[..])
         {
             let (lone, kept) = match lone {
-                Lone::First => (first, e2),
-                Lone::Second => (second, e1),
+                Lone::First => ((first, e1), e2),
+                Lone::Second => ((second, e2), e1),
             };
             self.log_mints(plan, &made)?;
             self.place_piece(body, oldf, lone, kept, tol)?;
@@ -5883,13 +5889,14 @@ impl ChordJoiner {
         }
         self.log_mints(plan, &made)?;
         // A run of a ring walled off in an order nothing read: with both
-        // chords minted, the new face is one of the ring's two pieces, the
-        // first chord's plus half on the other, and the second face the
-        // sliver between them. A single chord walls off a sliver alone.
+        // chords minted, the new face is one of the ring's two pieces,
+        // closed by the second chord, the first chord's plus half is on the
+        // other, and the second face is the sliver between the chords. A
+        // single chord walls off a sliver alone.
         if plan.unsided
-            && let (Some((piece, _)), Some(_), &[kept, _]) = (newf, second, &minted[..])
+            && let (Some((piece, _)), Some(_), &[kept, closing]) = (newf, second, &minted[..])
         {
-            self.place_piece(body, oldf, piece, kept, tol)?;
+            self.place_piece(body, oldf, (piece, closing), kept, tol)?;
             return Ok(minted);
         }
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
@@ -5946,7 +5953,7 @@ impl ChordJoiner {
 
     /// **Which piece of a divided ring is the new face** ([`Self::join`]):
     /// `piece` the face its chord walled off, a null strut's lone face or
-    /// a run of the ring, and `kept` the chord whose plus half stays in the
+    /// a run of the ring, with that chord, and `kept` the chord whose plus half stays in the
     /// loop of `oldf` holding the rest of the ring. Where the region of
     /// `piece` holds `oldf`'s outer loop ([`loop_holds_outer`]), its loop is
     /// the hole the section cuts in `oldf` ([`Self::cut_hole`]), and the
@@ -5967,7 +5974,7 @@ impl ChordJoiner {
         &mut self,
         body: &mut Body<T>,
         oldf: FaceKey,
-        piece: FaceKey,
+        (piece, chord): (FaceKey, EdgeKey),
         kept: EdgeKey,
         tol: Tol,
     ) -> Result<(), JoinError> {
@@ -5982,7 +5989,7 @@ impl ChordJoiner {
             .get_half_edge(plus)
             .ok_or_else(|| corrupt_he(plus))?
             .parent_loop;
-        if !loop_holds_outer(body, oldf, outer, piece, self.band)? {
+        if !loop_holds_outer(body, oldf, outer, (piece, chord), self.band)? {
             return self.rehome_rings(body, oldf, piece, held, tol);
         }
         if held == outer {
@@ -6090,10 +6097,10 @@ impl ChordJoiner {
             .iter()
             .map(|&(f, _)| f)
             .collect();
-        let (disc, hole) = match (sided, &walled[..]) {
-            (true, &[a, b]) => match (
-                loop_holds_outer(body, oldf, outer, a, self.band)?,
-                loop_holds_outer(body, oldf, outer, b, self.band)?,
+        let (disc, hole) = match (sided, &walled[..], &minted[..]) {
+            (true, &[a, b], &[on_a, on_b]) => match (
+                loop_holds_outer(body, oldf, outer, (a, on_a), self.band)?,
+                loop_holds_outer(body, oldf, outer, (b, on_b), self.band)?,
             ) {
                 (false, true) => (Some(a), b),
                 (true, false) => (Some(b), a),
@@ -6105,7 +6112,7 @@ impl ChordJoiner {
             },
             // The chord copies the ring's own edge, and the face it walls
             // off holds it alone: the hole the edge bounded.
-            (false, &[hole]) => (None, hole),
+            (false, &[hole], _) => (None, hole),
             _ => {
                 return Err(invariant(
                     "a one-site loop's join in a ring walled off other than its conics",
@@ -6493,9 +6500,14 @@ mod spline_loop_row {
         let tol = Tol::witness();
         let (body, crescent, lines) = crate::merge_faces::winding_arm_tests::spline_crescent(tol);
         let face = |l| body.get_loop(l).unwrap().face;
+        let edge = |l| {
+            let he = body.loop_halves(l).unwrap()[0];
+            body.get_half_edge(he).unwrap().edge
+        };
         let band = Band::linear(tol).unwrap();
         for (old, new) in [(lines, crescent), (crescent, lines)] {
-            let held = super::loop_holds_outer(&body, face(old), old, face(new), band);
+            let walled = (face(new), edge(new));
+            let held = super::loop_holds_outer(&body, face(old), old, walled, band);
             assert!(matches!(held, Ok(false)), "{held:?}");
         }
     }
