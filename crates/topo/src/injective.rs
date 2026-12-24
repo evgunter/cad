@@ -3521,7 +3521,8 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///    ([`tied_side`]): one side of its corner there ([`Zero::Point`]),
 ///    its side running through the vertex ([`Zero::Through`]), or its
 ///    curve read on through the vertex ([`Zero::Curve`] past it,
-///    [`tied_curve`]), whose edge is on its tie's edge's conic
+///    [`tied_curve`]), whose edge is on its tie's edge's conic; of a
+///    curve run on along a next edge, either of the two edges is
 ///    ([`on_its_tie`]). The piece leaves `ψ` across it at a sine decided
 ///    one strict sign over the rectangle ([`departing`]).
 /// 2. The two open apart ([`opening`]), levered at the tie's arm, past
@@ -3533,7 +3534,8 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///    than the band.
 /// 3. Each tied side is read as its arms out of the vertex: a corner's
 ///    side is one, a side through the vertex two, its pieces either side
-///    of the vertex's place on it. An arm is a graph over the ray from
+///    of the vertex's place on it, and a run two, its two edges
+///    ([`TiedArcs::Run`]). An arm is a graph over the ray from
 ///    the vertex: its run along the ray, which every bend below divides
 ///    by, is decided one strict sign over the arm, or the bend is not
 ///    decided. Every arm of one leaves the vertex along the ray of every
@@ -3549,6 +3551,21 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///    the conceded first-order terms, which steps 3 and 4 together hold
 ///    within `ε/(4K)` of each other.
 ///
+/// **A run is read arc by arc.** Nothing asks that its two edges are one
+/// curve, and nothing above reads across the vertex from one to the other.
+/// Each edge is held to what a lone arm is: on `ψ` at the band over what the
+/// cell holds of it, through `q` at the band, and out of the vertex along
+/// the ray, its slope toward the parting levered at the tie's arm. (Its
+/// slope out of `ψ` is not levered so: it is held by the first alone, over
+/// the cell, where it takes the edge no farther off `ψ` than the band.) Step
+/// 4 pairs each edge with every arm of the other side, so a common point is
+/// on a pair it read whichever edge it is on, and the tie's edge need be only
+/// one of the two: it chooses the plane and `toward`, and neither edge's
+/// reading rests on it. The side is then two graphs over the ray, one each
+/// side of the vertex, with a step between them there of at most what the
+/// two edges miss `q` by, each within the band: what an arm is conceded at
+/// the vertex already.
+///
 /// **On one side of `ψ`** (a crease, two faces hinged on the ray) a
 /// common point need not lie on `ψ`, and step 1's conclusion is replaced
 /// by the slices square to the ray. Write `r̂`, `â` for the ray and the
@@ -3556,7 +3573,8 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 /// point's coordinates along them: its slice, its place along the
 /// parting, its depth off `ψ`. Each tied side is a graph `x = g(s)` over
 /// its own range of slices `I`, an interval holding the vertex's slice
-/// `0`, with `|g′| ≤ steep` over it ([`TiedSide::steep`]).
+/// `0`, with `|g′| ≤ steep` over it ([`TiedSide::steep`]). A run's `g` has
+/// a step at `0` and is so bounded on each side of it.
 ///
 /// - **Each face is its lines out of its tied side.** The face's part of
 ///   its rectangle is swept by the chart's lines across its tied side,
@@ -3589,8 +3607,11 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///   `s* = s₀ˣ`. Steps 3 and 4 put the second's side at or past the
 ///   first's at `s*`. Each of `[s₀ˣ, s*]` and `[s*, s₀ʸ]` lies in its own
 ///   side's range, so the two sides' places move by at most
-///   `steep·|s₀ˣ − s₀ʸ|` in all, `steep` the larger of the two sides'. Only
-///   each side's own span is used: a line that runs past its side's last
+///   `steep·|s₀ˣ − s₀ʸ|` in all, `steep` the larger of the two sides'.
+///   Neither interval has `0` inside it: they meet at `0` where it lies
+///   between the two, and are on one side of it otherwise. So each is on
+///   one arm, a run's step at `0` is never crossed, and at `s* = 0` each
+///   side is read at its own arm's end. Only each side's own span is used: a line that runs past its side's last
 ///   slice is bridged through the other side, never through a `g` that
 ///   does not exist there.
 /// - **So the case reads** where the second's lean exceeds the first's
@@ -3717,9 +3738,9 @@ fn opening(x: &TiedSide, y: &TiedSide, toward: Interval, band: Band) -> Option<I
 /// A curve's velocity and acceleration, each enclosed over a span of it.
 type Jets = (Vec3<Interval>, Vec3<Interval>);
 
-/// **A tied side's arms out of the vertex**: a corner's side is one, a
-/// side through the vertex two, before and after its place on it, and a
-/// curve run on along a next edge two, one on each ([`arcs_through`]).
+/// **A tied side's arms out of the vertex**: a corner's side is one, and a
+/// side through the vertex two, on either side of it: one side or curve cut
+/// at its place there, or a run's two edges ([`TiedArcs`]).
 #[derive(Clone, Copy, Debug)]
 enum Arms<T> {
     Corner(T),
@@ -3842,12 +3863,8 @@ fn tied_side(
 ///
 /// **A curve run on along a next edge** ([`Curved::run`]), as where the two
 /// arcs of one rim are two statements of its conic, is two arms, one on each
-/// edge, each read off that edge's own image ([`arcs_through`]). Nothing asks
-/// that the two are one curve. Each lies on `ψ` at the band, passes `q` at the
-/// band, and leaves it along the tie's ray at the band, as each arm of a side
-/// through the vertex does; the side is a graph over the ray on each arm, and
-/// where the two arms meet it steps by no more than both miss `q` by, which
-/// the arm concedes a side at the vertex.
+/// edge, each read off that edge's own image ([`arcs_through`]). Why that is
+/// enough is [`tied_parted`]'s.
 fn tied_curve(
     psi: &Psi,
     p: &Presented<'_>,
@@ -3857,24 +3874,7 @@ fn tied_curve(
     band: Band,
 ) -> Option<TiedSide> {
     let arcs = arcs_through(psi, c, q, tie, band)?;
-    let arms = match arcs {
-        Arms::Corner(a) => {
-            let (lo, hi) = a.t;
-            if lo < a.place && a.place < hi {
-                Arms::Through(a.jets((lo, a.place)), a.jets((a.place, hi)))
-            } else {
-                Arms::Corner(a.jets(a.t))
-            }
-        }
-        Arms::Through(a, b) => Arms::Through(a.jets(a.t), b.jets(b.t)),
-    };
-    tied_read(
-        psi,
-        p,
-        (s, p.x, p.y),
-        tie,
-        (arcs.map(TiedArc::at_place), arms),
-    )
+    tied_read(psi, p, (s, p.x, p.y), tie, (arcs.at_place(), arcs.arms()))
 }
 
 /// **An arc a zero curve lies along near the vertex** ([`arcs_through`]):
@@ -3925,9 +3925,50 @@ impl<'c> TiedArc<'c> {
     }
 }
 
+/// **What a curve read past the vertex lies along there** ([`arcs_through`]).
+#[derive(Clone, Copy)]
+enum TiedArcs<'c> {
+    /// One curve, read on through the vertex by its closed form.
+    One(TiedArc<'c>),
+    /// The curve up to the vertex, and its next edge on from it, each with
+    /// its own place.
+    Run(TiedArc<'c>, TiedArc<'c>),
+}
+
+impl<'c> TiedArcs<'c> {
+    /// The arc the curve itself is.
+    fn first(self) -> TiedArc<'c> {
+        let (Self::One(a) | Self::Run(a, _)) = self;
+        a
+    }
+
+    /// The jets at the vertex, on each arc that has a place there.
+    fn at_place(self) -> Arms<Jets> {
+        match self {
+            Self::One(a) => Arms::Corner(a.at_place()),
+            Self::Run(a, b) => Arms::Through(a.at_place(), b.at_place()),
+        }
+    }
+
+    /// The jets over each arm out of the vertex: the one curve's, cut at its
+    /// place where it holds both sides of it, or each edge's of a run.
+    fn arms(self) -> Arms<Jets> {
+        match self {
+            Self::One(a) => {
+                let (lo, hi) = a.t;
+                if lo < a.place && a.place < hi {
+                    Arms::Through(a.jets((lo, a.place)), a.jets((a.place, hi)))
+                } else {
+                    Arms::Corner(a.jets(a.t))
+                }
+            }
+            Self::Run(a, b) => Arms::Through(a.jets(a.t), b.jets(b.t)),
+        }
+    }
+}
+
 /// **The arcs a curve read past the vertex lies along there**
-/// ([`tied_curve`]): the one, read on through the vertex by its closed form,
-/// or the curve up to the vertex and its next edge on from it
+/// ([`tied_curve`]): the one, or the curve and its next edge
 /// ([`Curved::next`]), over what the rectangle's columns hold of that
 /// ([`NextImage::held`]). Each is on `ψ` at the band and passes `q` at the
 /// band. `None` where one is not so, or a run's next edge has no such image.
@@ -3937,14 +3978,14 @@ fn arcs_through<'c>(
     q: Point3<Interval>,
     tie: &Tie,
     band: Band,
-) -> Option<Arms<TiedArc<'c>>> {
+) -> Option<TiedArcs<'c>> {
     let arc = |form, t| TiedArc::of(psi, form, t, q, tie, band);
     let first = arc(&c.form, c.t)?;
     if c.run.is_none() {
-        return Some(Arms::Corner(first));
+        return Some(TiedArcs::One(first));
     }
     let next = c.next.as_deref()?;
-    Some(Arms::Through(first, arc(&next.form, next.held?)?))
+    Some(TiedArcs::Run(first, arc(&next.form, next.held?)?))
 }
 
 /// **[`tied_curve`]'s side read at the vertex alone** ([`tied_at_a_limit`]):
@@ -3962,10 +4003,10 @@ fn tied_at_vertex(
         return None;
     };
     let arcs = arcs_through(psi, c, q, tie, band)?;
-    let (Arms::Corner(first) | Arms::Through(first, _)) = arcs;
+    let first = arcs.first();
     let [u, w] = first.chart.at(at(first.place));
     let over = (*s, u.ends()?.pair(), w.ends()?.pair());
-    let there = arcs.map(TiedArc::at_place);
+    let there = arcs.at_place();
     let side = tied_read(psi, p, over, tie, (there, there))?;
     Some(TiedSide {
         reach: tie.arm.length(),
@@ -11584,21 +11625,26 @@ struct Curved {
     /// not the curve continued ([`RunOn`]).
     run: Option<RunOn>,
     /// The next edge's own image, where `run` names a curved edge the face
-    /// reads in a form ([`next_image`]): what the carrier arm reads the
-    /// run's part past the vertex by ([`Curved::run_zero`]). Never without
-    /// `run`; `None` with it where the next edge has no image to read, so
-    /// the carrier arm signs no such run.
+    /// reads in a form ([`next_image`]): the run's part past the vertex,
+    /// which `form` does not hold. Never without `run`; `None` with it where
+    /// the next edge has no image to read, and then what reads the run by
+    /// its own image refuses it: the carrier arm signs no such run
+    /// ([`Curved::run_zero`]), and the tied-vertex arm reads none
+    /// ([`arcs_through`]). The graph's reader takes `held` alone
+    /// ([`graph_run`]).
     next: Option<Box<NextImage>>,
 }
 
 /// **The image of a run's next edge** ([`Curved::next`]): its form, over
-/// the parameters `t` it is read along.
+/// the whole of the edge's span `t`, which [`Curved::run_zero`] reads.
 #[derive(Clone, Debug)]
 struct NextImage {
     form: Form,
     t: (f64, f64),
     /// The parameters of it the rectangle's columns hold, from the vertex,
-    /// where it is a curve in the chart ([`Onward::run`]).
+    /// where it is a curve in the chart ([`Onward::run`]): what the
+    /// tied-vertex arm reads it over ([`arcs_through`]), and the graph run
+    /// on along it ([`graph_run`]).
     held: Option<(f64, f64)>,
 }
 
@@ -77041,54 +77087,86 @@ mod crease_rows {
         assert!(read_two((UP, DOWN), (-1.0, 1.0), 0.0, arm(1.01)), "past it");
     }
 
-    /// [`curve`] of radius `rho`, stopped at the vertex and run on along a
-    /// next edge past it: the circle of radius `next` tangent to the ray
-    /// there but for `tilt`, bending toward `+y` where `next` is positive,
-    /// moved `off` along `z`, read over what the rectangle holds of it.
-    fn run_on(
-        s: &Surface<Interval>,
+    /// A run's next edge at the vertex: a circle through it, bending toward
+    /// `+y` where its radius is positive.
+    #[derive(Clone, Copy)]
+    struct Next {
         rho: f64,
-        (next, tilt, off): (f64, f64, f64),
+        /// Its tangent there, turned off the ray toward `+y`.
+        tilt: f64,
+        /// Its plane, turned about the ray out of `ψ`.
+        tip: f64,
+        /// It moved whole along the parting, within `ψ`.
+        along: f64,
+        /// Whether the rectangle's columns state it.
         held: bool,
-    ) -> Presented<'_> {
+    }
+
+    /// The next edge the arm reads, of radius `rho`.
+    fn next(rho: f64) -> Next {
+        Next {
+            rho,
+            tilt: 0.0,
+            tip: 0.0,
+            along: 0.0,
+            held: true,
+        }
+    }
+
+    /// [`curve`] of radius `rho`, stopped at the vertex and run on along
+    /// `next` past it: toward `+x`, or where `back`, run the other way, its
+    /// first edge at `x > 0`.
+    fn run_on(s: &Surface<Interval>, rho: f64, next: Next, back: bool) -> Presented<'_> {
         let mut p = curve(s, rho.abs(), rho.signum(), 0.0);
-        let on = curve(s, next.abs(), next.signum(), tilt);
+        let on = curve(s, next.rho.abs(), next.rho.signum(), next.tilt);
         let Zero::Curve(_, on) = on.zero else {
             unreachable!("a curve")
         };
         let Form::Harmonic { chart, mut image } = on.form else {
             unreachable!("a harmonic")
         };
-        image.c = image.c + v3(0.0, 0.0, off);
+        let (c, sn) = (at(next.tip.cos()), at(next.tip.sin()));
+        let turn = |w: Vec3<Interval>| Vec3::new(w.x, w.y * c, w.y * sn);
+        *image = Trig {
+            c: origin() + turn(image.c - origin()) + v3(0.0, next.along, 0.0),
+            a: turn(image.a),
+            b: turn(image.b),
+        };
         let Zero::Curve(_, c) = &mut p.zero else {
             unreachable!("a curve")
         };
-        c.t = (c.t.0, 0.0);
+        let side = |(lo, hi): (f64, f64), after: bool| if after { (0.0, hi) } else { (lo, 0.0) };
+        c.t = side(c.t, back);
         c.run = Some(RunOn {
             edge: key(3),
             end: End::Start,
         });
-        let past = (0.0, on.t.1);
+        let past = side(on.t, !back);
         c.next = Some(Box::new(NextImage {
             form: Form::Harmonic { chart, image },
             t: past,
-            held: held.then_some(past),
+            held: next.held.then_some(past),
         }));
         p
     }
 
-    /// A curve along one circle against one run on along a next edge, at the
-    /// tie, on opposite sides of the plane, the run's side first where `swap`.
-    fn read_run(first: f64, next: (f64, f64, f64), held: bool, swap: bool) -> bool {
-        let (sx, sy) = (plane(dir(UP.0, UP.1)), plane(dir(DOWN.0, DOWN.1)));
-        let x = curve(&sx, 1.0, -1.0, 0.0);
-        let y = run_on(&sy, first, next, held);
+    /// Two curves at the tie, on opposite sides of the plane, the first
+    /// face's above it: `swap` asks the pair the other way round.
+    fn parted(x: &Presented<'_>, y: &Presented<'_>, swap: bool) -> bool {
         let (x, y, toward) = if swap {
             (y, x, Sign::Negative)
         } else {
             (x, y, Sign::Positive)
         };
-        tied_parted(&x, &y, key(1), origin(), &tie(1.0, 1.0), toward, band())
+        tied_parted(x, y, key(1), origin(), &tie(1.0, 1.0), toward, band())
+    }
+
+    /// A unit circle bending toward `−y` against a run of radius `first` on
+    /// along `next`.
+    fn read_run(first: f64, next: Next, swap: bool) -> bool {
+        let (sx, sy) = (plane(dir(UP.0, UP.1)), plane(dir(DOWN.0, DOWN.1)));
+        let (x, y) = (curve(&sx, 1.0, -1.0, 0.0), run_on(&sy, first, next, false));
+        parted(&x, &y, swap)
     }
 
     /// **A curve run on along a next edge past the vertex is read by its two
@@ -77099,30 +77177,66 @@ mod crease_rows {
     #[test]
     fn a_run_past_the_vertex_is_read_by_both_its_edges() {
         for swap in [false, true] {
-            for next in [1.0, 3.0] {
-                assert!(
-                    read_run(1.0, (next, 0.0, 0.0), true, swap),
-                    "radius {next}, swap {swap}"
-                );
+            for rho in [1.0, 3.0] {
+                assert!(read_run(1.0, next(rho), swap), "radius {rho}, swap {swap}");
             }
         }
     }
 
     /// **A run one of whose edges does not part from the other face is not
-    /// read apart**: the next edge bending across it, or the first; the next
-    /// edge leaving the vertex off the ray, or off the tie's plane past the
-    /// band; and a run whose next edge the rectangle's columns do not state.
-    /// Red if the first edge alone is read, or the next.
+    /// read apart**. Each is red alone, with its own check dropped:
+    /// - the next edge bends across the other face, or the first does (red
+    ///   if the first edge alone is read, or the next);
+    /// - the next leaves the vertex off the ray (its slope there);
+    /// - it passes the vertex and tips out of `ψ`, its height past the band
+    ///   at every ε row (its own membership of `ψ`);
+    /// - it lies in `ψ` and misses the vertex past the band (its own place);
+    /// - the rectangle's columns do not state it.
     #[test]
     fn a_run_with_one_edge_not_parted_is_not_read_apart() {
+        let on = next(1.0);
+        let off = 1.5 * band().escalate();
         for swap in [false, true] {
-            let read = |first, next, held| read_run(first, next, held, swap);
-            assert!(!read(1.0, (-0.5, 0.0, 0.0), true), "the next bent across");
-            assert!(!read(-0.5, (1.0, 0.0, 0.0), true), "the first bent across");
-            assert!(!read(1.0, (1.0, 1e-3, 0.0), true), "the next off the ray");
-            let off = 1.5 * band().escalate();
-            assert!(!read(1.0, (1.0, 0.0, off), true), "the next off the plane");
-            assert!(!read(1.0, (1.0, 0.0, 0.0), false), "the next not stated");
+            let read = |first, on| read_run(first, on, swap);
+            assert!(!read(1.0, next(-0.5)), "the next bent across");
+            assert!(!read(-0.5, on), "the first bent across");
+            assert!(
+                !read(1.0, Next { tilt: 1e-3, ..on }),
+                "the next off the ray"
+            );
+            assert!(!read(1.0, Next { tip: 0.5, ..on }), "the next tipped out");
+            assert!(!read(1.0, Next { along: off, ..on }), "the next past q");
+            assert!(
+                !read(1.0, Next { held: false, ..on }),
+                "the next not stated"
+            );
+        }
+    }
+
+    /// **Two runs are read edge by edge, each against both of the other's**:
+    /// run the same way and opposite ways, reading apart where every edge of
+    /// one bends past every edge of the other. Where the first's next edge
+    /// bends past the second's first, both at `x > 0`, the two cross there,
+    /// though first against first and next against next both part. Red if
+    /// only those two are asked.
+    #[test]
+    fn two_runs_are_read_by_every_pair_of_their_edges() {
+        let (sx, sy) = (plane(dir(UP.0, UP.1)), plane(dir(DOWN.0, DOWN.1)));
+        let read = |(a, b): (f64, f64), (c, d): (f64, f64), back, swap| {
+            let x = run_on(&sx, a, next(b), false);
+            parted(&x, &run_on(&sy, c, next(d), back), swap)
+        };
+        for swap in [false, true] {
+            for back in [false, true] {
+                assert!(
+                    read((-1.0, -0.5), (1.0, 0.5), back, swap),
+                    "every edge past every other: back {back}, swap {swap}"
+                );
+            }
+            assert!(
+                !read((-0.25, 1.0), (-1.0, 0.5), true, swap),
+                "crossed at x > 0: swap {swap}"
+            );
         }
     }
 
@@ -77130,7 +77244,9 @@ mod crease_rows {
     /// the vertex along an arc of the circle whose other arc the tie is on
     /// is the tie's side; a curve along a circle of another radius,
     /// tangent to the tie's at the vertex (the lookalike), is not, and no
-    /// arm reads it. Red if the conic is not compared.
+    /// arm reads it. Red if the conic is not compared. A run is the tie's
+    /// side by either of its edges, and by no third: red if its next edge is
+    /// not asked, or if a run is taken without asking.
     #[test]
     fn a_curve_on_a_conic_tangent_to_the_ties_edge_is_not_its_tied_side() {
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
@@ -77152,12 +77268,11 @@ mod crease_rows {
         };
         let s = plane(dir(WALL.0, WALL.1));
         let y = curve(&s, 1.0, 1.0, 0.0);
-        let t = tie(1.0, 1.0);
         let local = Local {
             edges: Vec::new(),
             vertices: vec![key(1)],
         };
-        let on = |rims: Vec<Rim>| {
+        let on = |y: &Presented<'_>, t: &Tie, rims: Vec<Rim>| {
             let b = Boundary {
                 sense: geom_brep::FaceSense::ALONG,
                 edges: rims,
@@ -77181,46 +77296,37 @@ mod crease_rows {
                 local: &local,
                 ball: Ball::holding(origin(), origin()),
             };
-            on_its_tie(&piece, &y, &t)
+            on_its_tie(&piece, y, t)
         };
-        // The curve's edge is key 2; the tie's edges are keys 1 and 2.
-        assert!(on(vec![circle(1.0, 2)]), "the tie's own edge");
-        let mut other = tie(1.0, 1.0);
-        other.edges = [key(1), key(4)];
-        let on_other = |rims: Vec<Rim>| {
-            let b = Boundary {
-                sense: geom_brep::FaceSense::ALONG,
-                edges: rims,
-                vertices: BTreeMap::new(),
-                extent: None,
-                walk: None,
-                facts: None,
-                unmet: None,
-                closes: false,
-                loops: [None; 2],
-                corners: Vec::new(),
-            };
-            let piece = Piece {
-                toward: None,
-                face: FaceKey::default(),
-                surface: &s,
-                whole: false,
-                boundary: &b,
-                u: (0.0, 1.0),
-                v: (0.0, 1.0),
-                local: &local,
-                ball: Ball::holding(origin(), origin()),
-            };
-            on_its_tie(&piece, &y, &other)
+        // The curve's edge is key 2; the tie's edges are keys 1 and 2, or 1
+        // and the one `tied` names.
+        let tied = |n: u64| Tie {
+            edges: [key(1), key(n)],
+            ..tie(1.0, 1.0)
         };
+        assert!(on(&y, &tied(2), vec![circle(1.0, 2)]), "the tie's own edge");
         assert!(
-            on_other(vec![circle(1.0, 2), circle(1.0, 4)]),
+            on(&y, &tied(4), vec![circle(1.0, 2), circle(1.0, 4)]),
             "the tie on the next arc of one circle"
         );
         assert!(
-            !on_other(vec![circle(1.0, 2), circle(2.0, 4)]),
+            !on(&y, &tied(4), vec![circle(1.0, 2), circle(2.0, 4)]),
             "the tie on a circle of another radius, tangent at the vertex"
         );
+        // Run on along key 3, on a circle of radius 3.
+        let run = run_on(&s, 1.0, next(3.0), false);
+        let rims = |r: f64| vec![circle(1.0, 2), circle(3.0, 3), circle(r, 4)];
+        assert!(on(&run, &tied(2), rims(2.0)), "the tie on the run's first");
+        assert!(on(&run, &tied(3), rims(2.0)), "the tie on its next");
+        assert!(
+            on(&run, &tied(4), rims(3.0)),
+            "on another arc of its next's"
+        );
+        assert!(
+            !on(&run, &tied(4), rims(2.0)),
+            "a third edge, tangent there, on neither's circle"
+        );
+        assert!(!on(&y, &tied(3), rims(2.0)), "the same tie, no run");
     }
 
     /// **The curve lies on `ψ`**: the same circle tilted half a radian
@@ -77795,7 +77901,9 @@ mod crease_rows {
     /// face's lines leave their slices, and the second side bridges them,
     /// so the fold is `tan 1.2 · |off|/σ`. Folded by each face's own slope
     /// it would be zero. The excess lies past the band at the arm by half
-    /// that fold. Red if the fold reads each face's own slope. The fold here
+    /// that fold. The circle is read whole, and as a run holding the steep
+    /// slope on its first edge or on its next alone. Red if the fold reads
+    /// each face's own slope, or one edge's of a run. The fold here
     /// is a copy of [`opening`]'s formula at the fixture's nominal values.
     #[test]
     fn an_excess_inside_the_bridge_by_the_steeper_side_is_not_read_apart() {
@@ -77804,16 +77912,22 @@ mod crease_rows {
         let lx = 0.2f64;
         let sigma = (1.0 - lx * lx).sqrt();
         let fold = 1.2f64.tan() * k / sigma;
-        let parted = |skew_by: f64, excess: f64| {
+        let parted = |spans: ((f64, f64), Option<(f64, f64)>), skew_by: f64, excess: f64| {
             let ly = lx + excess;
             let sx = plane(dir(lx, -sigma));
             let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
             let x = skew(corner(&sx), skew_by);
-            let mut y = curve(&sy, 1.0, 1.0, 0.0);
+            let mut y = match spans.1 {
+                Some(_) => run_on(&sy, 1.0, next(1.0), false),
+                None => curve(&sy, 1.0, 1.0, 0.0),
+            };
             let Zero::Curve(_, c) = &mut y.zero else {
                 unreachable!()
             };
-            c.t = (-1.2, 1.2);
+            c.t = spans.0;
+            if let Some(n) = &mut c.next {
+                n.held = spans.1;
+            }
             tied_parted(
                 &x,
                 &y,
@@ -77825,9 +77939,16 @@ mod crease_rows {
             )
         };
         let excess = 2.0 * esc + 0.5 * fold;
-        assert!(parted(0.0, excess), "square: the excess reads");
-        assert!(!parted(k, excess), "skewed: inside the bridge, refused");
-        assert!(parted(k, 2.0 * esc + 2.0 * fold), "past the bridge: reads");
+        for spans in [
+            ((-1.2, 1.2), None),
+            ((-1.2, 0.0), Some((0.0, 0.01))),
+            ((-0.01, 0.0), Some((0.0, 1.2))),
+        ] {
+            assert!(parted(spans, 0.0, excess), "square: {spans:?} reads");
+            assert!(!parted(spans, k, excess), "inside the bridge: {spans:?}");
+            let past = 2.0 * esc + 2.0 * fold;
+            assert!(parted(spans, k, past), "past the bridge: {spans:?} reads");
+        }
     }
 
     /// **A face leaning along the ray over a long reach is not read, at

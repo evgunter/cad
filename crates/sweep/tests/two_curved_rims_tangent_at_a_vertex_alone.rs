@@ -45,6 +45,23 @@ fn rim(cx: f64, r: f64, az: f64) -> ProfileLoop<f64> {
     )])
 }
 
+/// The circle of radius `r` about `(cx, 0)` as two arcs, their vertices a
+/// quarter turn either side of azimuth `az`.
+fn halves(cx: f64, r: f64, az: f64) -> ProfileLoop<f64> {
+    let half = |by: f64| {
+        let at = az + by;
+        (
+            Point2::new(cx + r * at.cos(), r * at.sin()),
+            Segment::Arc(Arc2 {
+                centre: Point2::new(cx, 0.0),
+                radius: r,
+                sweep: PI,
+            }),
+        )
+    };
+    RawLoop::new([half(-PI / 2.0), half(PI / 2.0)])
+}
+
 /// The rod on `rim`, `z ∈ [−3, 3]`, leant `0.3` rad about `x`.
 fn leaning(what: &str, rim: ProfileLoop<f64>) -> AtRestBody<f64> {
     turned(what, rim, &[(Vec3::unit_x(), 0.3)])
@@ -154,18 +171,31 @@ fn asked(body: &AtRestBody<f64>, pairs: usize) -> Embedding {
 type Lean = (f64, f64);
 
 /// The rod of radius `0.3` leaning by `(lx, ly)`, its rim in `z = 0` tangent
-/// to the `y` axis at the origin, where its one vertex is, and standing on
-/// the `side` of it (`−1` or `1`) along `x`.
-fn rod(side: f64, (lx, ly): Lean) -> AtRestBody<f64> {
+/// to the `y` axis at the origin, and standing on the `side` of it (`−1` or
+/// `1`) along `x`.
+fn rod(side: f64, (lx, ly): Lean, rims: Rims) -> AtRestBody<f64> {
     let about_y = lx.atan();
     let across = Vec3::new(about_y.cos(), 0.0, -about_y.sin());
     let back = -(ly / (1.0 + lx * lx + ly * ly).sqrt()).asin();
     let az = if side < 0.0 { 0.0 } else { PI };
+    let rim = match rims {
+        Rims::Whole => rim(side * 0.3, 0.3, az),
+        Rims::Halves => halves(side * 0.3, 0.3, az),
+    };
     turned(
         "a rod",
-        rim(side * 0.3, 0.3, az),
+        rim,
         &[(Vec3::unit_y(), about_y), (across, back)],
     )
+}
+
+/// How a rod's rim is stated: whole from its one vertex, at the origin, or
+/// in two arcs whose vertices stand off the origin, where only the other
+/// rod cuts it.
+#[derive(Clone, Copy, Debug)]
+enum Rims {
+    Whole,
+    Halves,
 }
 
 /// Two rods whose rims are tangent at the origin, as bosses on a plate or as
@@ -177,10 +207,10 @@ enum Rods {
 }
 
 /// The plate `z ∈ [−0.5, 0]` with a rod for each `(side, lean)`.
-fn on_a_plate(rods: Rods, stand: &[(f64, Lean)]) -> AtRestBody<f64> {
+fn on_a_plate(rods: Rods, rims: Rims, stand: &[(f64, Lean)]) -> AtRestBody<f64> {
     let mut plate = slab("the plate", 1.0, (-0.5, 0.0));
     for &(side, lean) in stand {
-        let rod = rod(side, lean);
+        let rod = rod(side, lean, rims);
         plate = match rods {
             Rods::Bosses => {
                 let boss = topo::intersect(&rod, &slab("the slab", 2.0, (0.0, 1.0)), tol());
@@ -194,8 +224,8 @@ fn on_a_plate(rods: Rods, stand: &[(f64, Lean)]) -> AtRestBody<f64> {
 
 /// The plate with two rods: at `x < 0` leaning by `left`, at `x > 0` by
 /// `right`.
-fn two_on_a_plate(rods: Rods, left: Lean, right: Lean) -> AtRestBody<f64> {
-    on_a_plate(rods, &[(-1.0, left), (1.0, right)])
+fn two_on_a_plate(rods: Rods, rims: Rims, left: Lean, right: Lean) -> AtRestBody<f64> {
+    on_a_plate(rods, rims, &[(-1.0, left), (1.0, right)])
 }
 
 /// **Two bosses, or two holes, leaning straight apart on one side of the
@@ -205,7 +235,7 @@ fn two_on_a_plate(rods: Rods, left: Lean, right: Lean) -> AtRestBody<f64> {
 #[test]
 fn two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded() {
     for (rods, lean) in [(Rods::Bosses, -0.05), (Rods::Holes, 0.05)] {
-        let built = two_on_a_plate(rods, (lean, 0.0), (-lean, 0.0));
+        let built = two_on_a_plate(rods, Rims::Whole, (lean, 0.0), (-lean, 0.0));
         let verdict = asked(&built, 1 << 16);
         assert!(
             matches!(verdict, Embedding::Embedded),
@@ -223,7 +253,7 @@ fn two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded() {
 #[test]
 fn two_rods_leaning_along_the_rims_tangent_are_refused_at_once() {
     for (rods, lean) in [(Rods::Bosses, -0.05), (Rods::Holes, 0.05)] {
-        let built = two_on_a_plate(rods, (lean, 0.2), (-lean, 0.2));
+        let built = two_on_a_plate(rods, Rims::Whole, (lean, 0.2), (-lean, 0.2));
         let verdict = asked(&built, 256);
         assert!(
             matches!(
@@ -252,8 +282,8 @@ fn carrier_scalars(carrier: &Curve3<f64>) -> Vec<f64> {
 /// keeps its foot's ellipse, so each foot stays, each cap's rim and top vertex
 /// move by twice the lean, and each wall is the cylinder of the lean
 /// reversed. Every edge keeps its parameters.
-fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
-    let mut body = two_on_a_plate(Rods::Bosses, (-lx, -ly), (lx, ly)).into_body();
+fn bosses_leaning_across(rims: Rims, (lx, ly): Lean) -> AtRestBody<f64> {
+    let mut body = two_on_a_plate(Rods::Bosses, rims, (-lx, -ly), (lx, ly)).into_body();
     let slid = |p: Point3<f64>| p - Vec3::new(lx, ly, 0.0) * (2.0 * p.x.signum() * p.z);
     // The new carriers, and each scalar run they restate, old and new.
     let mut runs: Vec<(Stored, Vec<f64>, Vec<f64>)> = Vec::new();
@@ -273,7 +303,7 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
             let line = EdgeCurveSpec::line_between(p, q).carrier;
             line.translated((p - q) * (a / (q - p).norm())).unwrap()
         } else {
-            // The cap's rim, a whole turn from its vertex.
+            // The cap's rim, or an arc of it, from its vertex.
             let top = slid(from);
             runs.push((
                 Stored::Point,
@@ -292,7 +322,11 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
         }
         edges.push((e, spec));
     }
-    assert_eq!(edges.len(), 4, "each boss's ruling and its cap's rim");
+    let (rulings_and_rims, one_rim) = match rims {
+        Rims::Whole => (4, 1),
+        Rims::Halves => (8, 2),
+    };
+    assert_eq!(edges.len(), rulings_and_rims, "each boss's, above its foot");
 
     let scalars = RefCell::new(Vec::new());
     restate_geometry(&mut body.clone(), |at, x| {
@@ -312,11 +346,16 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
             .enumerate()
             .filter_map(|(i, w)| here(w).then_some(i))
             .collect();
-        let &[i] = found.as_slice() else {
-            panic!("{kind:?} {old:?} is stored once, not {}", found.len());
-        };
-        for (slot, x) in scalars[i..].iter_mut().zip(new) {
-            slot.1 = x;
+        // Two arcs of one rim store one circle twice, and it moves alike.
+        assert!(
+            (1..=one_rim).contains(&found.len()),
+            "{kind:?} {old:?} is stored {} times",
+            found.len()
+        );
+        for i in found {
+            for (slot, &x) in scalars[i..].iter_mut().zip(&new) {
+                slot.1 = x;
+            }
         }
     }
     let next = RefCell::new(scalars.into_iter());
@@ -351,9 +390,21 @@ fn bosses_leaning_across((lx, ly): Lean) -> AtRestBody<f64> {
 /// are not `Embedded`.** Tier 3 passes the body, since it checks no two faces
 /// against each other. Red if the arm's one-sided case reads the walls
 /// without asking how they lean (`injective::opening`): it reads `Embedded`.
+/// With each rim in two arcs, off the vertex, each wall is read by the one
+/// conic of both, as whole; the row stands for the day two such arcs are read
+/// as a run (`Curved::run`) instead. The two that lean apart are the control:
+/// they are `Embedded`.
 #[test]
 fn two_bosses_crossing_from_a_common_vertex_are_not_embedded() {
-    let body = bosses_leaning_across((0.05, -0.25));
-    let verdict = asked(&body, 1 << 12);
-    assert!(!matches!(verdict, Embedding::Embedded), "{verdict:?}");
+    for rims in [Rims::Whole, Rims::Halves] {
+        let body = bosses_leaning_across(rims, (0.05, -0.25));
+        let verdict = asked(&body, 1 << 12);
+        assert!(
+            !matches!(verdict, Embedding::Embedded),
+            "{rims:?}: {verdict:?}"
+        );
+    }
+    let apart = two_on_a_plate(Rods::Bosses, Rims::Halves, (-0.05, 0.0), (0.05, 0.0));
+    let verdict = asked(&apart, 1 << 16);
+    assert!(matches!(verdict, Embedding::Embedded), "apart: {verdict:?}");
 }
