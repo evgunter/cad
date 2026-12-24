@@ -248,8 +248,9 @@ fn a_box_from_a_tangent_to_a_crossing_is_refused() {
 /// **The steepest slope the one stretch is read at.** A line through the
 /// circle's end at `ν` to its plane, running in the plane's tangent there:
 /// steep, the found meeting is all of them; at a tenth of a degree the
-/// inequality is false, the crossing is polished, and the reading leaves no
-/// verdict. Red where the inequality is dropped, or its verdict kept.
+/// inequality is false and the crossing is polished. The record holds the
+/// answer and not the inequality. Red where the inequality is dropped, or its
+/// verdict kept.
 #[test]
 fn a_shallow_crossing_is_solved_for() {
     let asked = |nu: f64| {
@@ -266,17 +267,16 @@ fn a_shallow_crossing_is_solved_for() {
         );
         assert!(met.map_or(true, |m| m.points.len() == 1));
         let log = bracket.finish();
-        let signs: Vec<_> = log
-            .verdicts
-            .iter()
-            .filter(|v| v.predicate == EdgePairPose::FoundOne.erased())
-            .map(|v| v.sign)
-            .collect();
-        assert!(
-            matches!(signs[..], [] | [Sign::Positive]),
-            "ν = {nu}: a reading that does not answer leaves nothing: {signs:?}"
-        );
-        !signs.is_empty()
+        let of = |row: EdgePairPose| -> Vec<_> {
+            let row = row.erased();
+            let of = log.verdicts.iter().filter(|v| v.predicate == row);
+            of.map(|v| v.sign).collect()
+        };
+        assert_eq!(of(EdgePairPose::FoundOne), [], "ν = {nu}");
+        let [sign] = of(EdgePairPose::AllFound)[..] else {
+            panic!("ν = {nu}: asked once")
+        };
+        sign == Sign::Positive
     };
     assert!(asked(1.0) && asked(0.1) && asked(0.01));
     assert!(!asked(0.002) && !asked(1e-4));
@@ -298,7 +298,9 @@ fn an_abandoned_first_reading_leaves_no_escalation() {
             let n = met.as_ref().map(|m| m.points.len());
             assert!(matches!(n, Ok(1)), "turned {turn:e}: {met:?}");
             assert!(
-                !open.contains(&EdgePairPose::FoundRun.erased()),
+                ![EdgePairPose::FoundRun, EdgePairPose::AllFound]
+                    .iter()
+                    .any(|row| open.contains(&row.erased())),
                 "turned {turn:e}: {open:?}"
             );
         }
@@ -560,15 +562,10 @@ fn an_open_ring_passed_leaves_no_escalation() {
     assert_eq!(left(1.0, Some(0.5)), (0, 0), "its window clears it");
 }
 
-/// Whether `row` answered `sign` for the line through the conic's vertex
-/// `(at, 0)`, `turn` in the plane off the tangent and `tilt` out of it.
-fn answered(
-    conic: &Curve3<f64>,
-    at: f64,
-    [turn, tilt]: [f64; 2],
-    row: geom_core::Predicate,
-    sign: Sign,
-) -> bool {
+/// Whether the meeting found at the conic's vertex `(at, 0)` is read as all of
+/// a line's through it, `turn` in the plane off the tangent and `tilt` out of
+/// it: across the plane, by `EdgePairPose::FoundOne` alone.
+fn all_found(conic: &Curve3<f64>, at: f64, [turn, tilt]: [f64; 2]) -> bool {
     let (st, ct) = turn.sin_cos();
     let (sl, cl) = tilt.sin_cos();
     let l = line(Point3::new(at, 0.0, 0.0), [-st * cl, ct * cl, sl]);
@@ -581,7 +578,7 @@ fn answered(
     let log = bracket.finish();
     log.verdicts
         .iter()
-        .any(|v| v.predicate == row && v.sign == sign)
+        .any(|v| v.predicate == EdgePairPose::AllFound.erased() && v.sign == Sign::Positive)
 }
 
 /// **The crossing reads an ellipse by its tightest bend**, `a/b²`, at
@@ -594,8 +591,7 @@ fn a_crossing_is_steep_enough_by_the_ellipses_tightest_bend() {
     let edge = (4.0 * E * a / (b * b)).cbrt();
     let one = |nu: f64| {
         let at = [0.0, nu.asin()];
-        let row = EdgePairPose::FoundOne.erased();
-        answered(&ellipse(a, b), a, at, row, Sign::Positive)
+        all_found(&ellipse(a, b), a, at)
     };
     assert!(one(1.1 * edge), "steeper");
     assert!(!one(0.9 * edge), "shallower");
@@ -608,43 +604,19 @@ fn a_crossing_is_steep_enough_by_the_ellipses_tightest_bend() {
 fn a_crossing_counts_the_escalation_beside_its_run() {
     let one = |r: f64| {
         let (c, square) = (circle(0.0, 0.0, r), [0.0, FRAC_PI_2]);
-        answered(
-            &c,
-            r,
-            square,
-            EdgePairPose::FoundOne.erased(),
-            Sign::Positive,
-        )
+        all_found(&c, r, square)
     };
     assert!(one(7.0 * E), "wider");
     assert!(!one(5.0 * E), "tighter");
 }
 
-/// **The run is read by the greatest speed over the residual's swing**, not
-/// by the slope alone: at an ellipse's flat vertex the two are `20` apart.
-/// On a circle they are equal, so no circle's row can tell.
-#[test]
-fn a_found_run_counts_an_ellipses_speed_over_its_swing() {
-    let (near, far) = (0.1_f64, 2.0_f64);
-    let zero = |run: f64| {
-        // The angle turns `far/near` faster than the line does there.
-        let turn = [run * near / (PI * far * far), 0.0];
-        let row = EdgePairPose::FoundRun.erased();
-        answered(&ellipse(near, far), near, turn, row, Sign::Zero)
-    };
-    assert!(zero(0.7 * Z), "inside the zero");
-    assert!(!zero(1.4 * Z), "past it");
-}
-
-/// **Beside the crossing's threshold the box's record parts from its
-/// member's**, pinned as it stands: the member answers by
-/// `EdgePairPose::FoundOne`, the box straddles the row and solves, and
-/// both read the one meeting with nothing undecided. A touch
-/// (`EdgePairPose::TouchZero`), two meetings' sides (`EdgePairPose::RootSide`)
-/// and a root past an end (`EdgePairPose::PastEnd`) part the records the same
-/// way, 22 boxes of 20,000 drawn, and no answer with them. An answering
-/// reading that a box cannot take is
-/// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`'s.
+/// **Beside the crossing's threshold a box is left to split, and its halves
+/// record what their members do.** Where a member is shown to have no other
+/// meeting and the box straddles that reading, both read the one meeting, by two
+/// roads. The box keeps the question's escalation, and a box on the one side
+/// of the threshold leaves the member's record. Red where a road left open is
+/// taken for a no, which leaves two records of one crossing and nothing
+/// undecided.
 #[test]
 fn both_runs_leave_one_record_beside_the_crossings_threshold() {
     fn read<T: StoresFoot>(tilt: T) -> (Option<usize>, Vec<(geom_core::Predicate, Sign)>, usize) {
@@ -666,27 +638,9 @@ fn both_runs_leave_one_record_beside_the_crossings_threshold() {
     let member = read(steep);
     let boxed = over_a_box(steep, 0.01 * steep, read);
     assert_eq!((member.0, member.2), (Some(1), 0), "the member answers");
-    assert_eq!((boxed.0, boxed.2), (Some(1), 0), "and so does the box");
-    let what = "two records of one crossing";
-    test_utils::pinned_red::row(1e-9, &[1e-9], what, &["one record"], || {
-        assert_eq!(boxed.1, member.1, "one record");
-    });
-}
-
-/// **The run in the plane counts `π` and the conic's speed**: through a
-/// vertex at a turn `δ` off the tangent the run is `π·|C′|max·sin δ`, held
-/// within the zero. Red where either factor is dropped or loosened.
-#[test]
-fn a_found_run_counts_its_arc_in_metres() {
-    let zero = |r: f64, run: f64| {
-        let turn = run / (PI * r);
-        let row = EdgePairPose::FoundRun.erased();
-        answered(&circle(0.0, 0.0, r), r, [turn, 0.0], row, Sign::Zero)
-    };
-    for r in [0.01, 0.5, 20.0] {
-        assert!(zero(r, 0.7 * Z), "{r}: inside the zero");
-        assert!(!zero(r, 1.4 * Z), "{r}: past it");
-    }
+    assert_eq!((boxed.0, boxed.2), (Some(1), 1), "the box is left to split");
+    let narrow = over_a_box(steep, 1e-4 * steep, read);
+    assert_eq!(narrow, member, "one record");
 }
 
 /// **A thin ellipse's vertex, crossed steeply, is one meeting at `f64`**:
@@ -899,7 +853,7 @@ fn two_circles_through_a_gap_leave_their_other_crossing_owed() {
 /// the touch at the near member and on one side of the extreme at the far one.
 /// A box of turns alike lists the crossing. Red where an open side is taken to
 /// account for the other root, which answers the wide box with two, and where
-/// the open side stays on the log beside the reading that decides past it.
+/// the side is on the log and not the question it is a reading of.
 #[test]
 fn a_root_of_an_open_side_is_offered_over_a_box() {
     fn read<T: StoresFoot>(turn: T) -> [(Met<T>, Vec<geom_core::Predicate>); 2] {
@@ -917,7 +871,9 @@ fn a_root_of_an_open_side_is_offered_over_a_box() {
     for (met, open) in told(5e-3, 5e-3 - 1e-12) {
         assert!(met.is_err(), "from a touch to a crossing: {met:?}");
         assert!(!open.is_empty(), "the refusal says what it left open");
-        assert!(!open.contains(&EdgePairPose::RootSide.erased()), "{open:?}");
+        let asked = |row: EdgePairPose| open.contains(&row.erased());
+        assert!(asked(EdgePairPose::AllFound), "{open:?}");
+        assert!(!asked(EdgePairPose::RootSide), "{open:?}");
     }
     for (met, open) in told(0.03, 1e-8) {
         assert_eq!(met.unwrap().points.len(), 3, "crossings alike");
@@ -1287,5 +1243,219 @@ fn a_near_miss_short_of_an_arcs_end_is_not_passed_over() {
     for met in [meet(&arc, &own, band), meet(&own, &arc, band)] {
         let fault = met.unwrap_err().fault;
         assert!(matches!(fault, super::MeetFault::Escalated(_)), "{fault:?}");
+    }
+}
+
+/// **A meeting at an extreme is on neither side of it, at every width**, so it
+/// leaves no box open for ever. A thin ellipse's arc starts at the end of its
+/// short axis, where a line touches it that leans past the zero over the
+/// ellipse: no bound holds the way out at the ellipse's tips, so the touch is
+/// not read. Red where the product of the two sides, zero there but for its
+/// rounding, is left undecided.
+#[test]
+fn a_meeting_at_an_extreme_leaves_no_side_open() {
+    fn open<T: StoresFoot>(long: T) -> bool {
+        let k = T::from_f64;
+        let (a, b) = (0.1, 1e-5);
+        let l = line(Point3::new(k(0.0), k(b), k(0.0)), [-1.0, 0.0, 1.5 * Z / a]);
+        let c = ellipse(a, b);
+        let arc = Span::new(&c, (k(FRAC_PI_2), k(FRAC_PI_2 + 0.5)));
+        let own = Span::new(&l, (k(-0.02), long));
+        let row = EdgePairPose::AllFound.erased();
+        both(&arc, &own).iter().any(|(_, open)| open.contains(&row))
+    }
+    for half in [1e-11, 1e-14] {
+        let long = Interval::from_bounds(4e-5 - half, 4e-5 + half);
+        assert!(!open(long), "{half:e} at an enclosure");
+        assert!(!over_a_box(4e-5, half, open), "{half:e} over a box");
+    }
+}
+
+/// A runner across an arc that comes round to a gap, both ends of each near
+/// the runner's two crossings of the circle: `at` the circle's radius, the
+/// runner's turn off the tangent at the first crossing, how far off it the
+/// arc's start and its stop lie, the runner's two ends, and the radius of a
+/// runner that is a circle (`round`). The quantity `which` is `p`.
+fn run_past_a_gap<T: StoresFoot>(
+    p: T,
+    which: usize,
+    at: [f64; 7],
+    round: bool,
+) -> [(Option<usize>, geom_core::k_stats::Recorded); 2] {
+    let k = T::from_f64;
+    let [r, turn, start, stop, from, to, q] =
+        core::array::from_fn(|i| if i == which { p } else { k(at[i]) });
+    let (s, c) = (turn.sin(), turn.cos());
+    let zero = T::zero();
+    let arc = circle(zero, zero, r);
+    let (runner, run) = if round {
+        let centre = Point3::new(r - q * c, zero - q * s, zero);
+        let frame = Frame::new(centre, v([0.0, 0.0, 1.0]), Vec3::new(c, s, zero));
+        let runner = Curve3::Circle(Circle::new(frame, Size::fixture(q)));
+        (runner, (from / q, to / q))
+    } else {
+        let along = UnitVec3::squared(Vec3::new(zero - s, c, zero));
+        (Curve3::line(Point3::new(r, zero, zero), along), (from, to))
+    };
+    let a = Span::new(&arc, (start / r, k(TAU) + stop / r));
+    let b = Span::new(&runner, run);
+    [(&a, &b), (&b, &a)].map(|(a, b)| {
+        let bracket = Bracket::open();
+        let met = meet(a, b, band());
+        (met.ok().map(|m| m.points.len()), bracket.finish())
+    })
+}
+
+/// **Two roads to one answer leave one record, or the box is left to split**:
+/// four boxes that read the found meetings, or a root past an end, by another
+/// road than their middle does. Two roads of one question answer it alike;
+/// where the box's road is not the question's, the question is open. Red where the road that answered is on the
+/// record: each box answers as its middle, with nothing undecided and another
+/// record.
+#[test]
+fn a_box_that_takes_another_road_leaves_one_record_or_is_left_to_split() {
+    let poses = [
+        (
+            "a touch, and the ends for each root",
+            [
+                2.2300487332143284,
+                2.726046756992031e-5,
+                -9.252366186469548e-6,
+            ],
+            [-9.321220880530623e-6, -0.04, -3.56090416506704e-9],
+            None,
+            (1, 2.4369997899869845e-6),
+            true,
+        ),
+        (
+            "a touch, and the other root solved for",
+            [
+                1.652729273387806,
+                1.902638371532589e-5,
+                -6.619410404479874e-7,
+            ],
+            [-2.316793641567956e-6, 2.534059227958117e-6, 0.05],
+            None,
+            (1, 5.001311587104246e-6),
+            true,
+        ),
+        (
+            "a touch, and a meeting on either side",
+            [
+                0.16546846816789057,
+                4.0919364985213296e-5,
+                -5.992032869334247e-9,
+            ],
+            [-1.356815284338603e-5, -0.04, 0.05],
+            Some(0.04967954195496228),
+            (0, 5.940618130687994e-5),
+            false,
+        ),
+        (
+            "the ends for a root, and its stretch off the span",
+            [
+                1.4809037062722195,
+                0.19651188495420824,
+                1.4985282466957077e-6,
+            ],
+            [
+                -1.8324684221694407e-7,
+                -3.3249186204507867e-9,
+                0.5782915471834481,
+            ],
+            None,
+            (4, 5.506794330238929e-8),
+            true,
+        ),
+    ];
+    for (label, [r, turn, start], [stop, from, to], q, (which, half), splits) in poses {
+        let at = [r, turn, start, stop, from, to, q.unwrap_or(1.0)];
+        let round = q.is_some();
+        let middle = run_past_a_gap(at[which], which, at, round);
+        let boxed = over_a_box(at[which], half, |p| run_past_a_gap(p, which, at, round));
+        let mut split = false;
+        for ((met, left), (own, member)) in boxed.into_iter().zip(middle) {
+            assert!(own.is_some() && member.escalations.is_empty(), "{label}");
+            assert_eq!(met, own, "{label}");
+            let asked = [EdgePairPose::AllFound, EdgePairPose::EndsAnswer].map(|q| q.erased());
+            let open = left.escalations.iter().map(|e| e.predicate());
+            split |= open.filter(|p| asked.contains(p)).count() == 1;
+            assert!(
+                !left.escalations.is_empty() || left.verdicts == member.verdicts,
+                "{label}: two records"
+            );
+        }
+        assert_eq!(split, splits, "{label}");
+    }
+}
+
+/// **A box that answers with nothing left undecided leaves its middle's
+/// record**: a search over a line and a circle run past an arc's gap, for a box
+/// that reads the found meetings, or a root past an end, by another road than
+/// its middle does. A middle that the spans' own bounds hold apart is passed
+/// over: that reading keeps its road
+/// (`work/ovoid/a-pose-that-proves-two-spans-apart-leaves-the-box-that-does-not-another-record.md`).
+#[test]
+fn a_box_that_answers_leaves_its_middles_record() {
+    let mut rng = fuzz::start("a_box_that_answers_leaves_its_middles_record");
+    let r = &mut rng;
+    let ten = |r: &mut Rng, lo: f64, hi: f64| 10f64.powf(r.range(lo, hi));
+    for draw in 0..fuzz::scaled(8) {
+        let round = r.below(2) == 0;
+        let radius = ten(r, -1.3, 0.5);
+        let q = radius * ten(r, -0.7, 0.7);
+        let turn = match r.below(3) {
+            0 => ten(r, -6.0, -3.0),
+            1 => ten(r, -3.0, -0.7),
+            _ => (2.0 * ten(r, -0.7, 1.5) * Z / radius).sqrt(),
+        };
+        // The other crossing, along a line.
+        let chord = 2.0 * radius * turn.sin();
+        let near = |r: &mut Rng| match r.below(5) {
+            0 => 0.0,
+            1 => r.range(-0.9, 0.9) * Z / turn.sin(),
+            2 => r.range(-30.0, 30.0) * Z,
+            3 => [-1.0, 1.0][r.below(2)] * ten(r, 0.0, 4.0) * Z,
+            _ => r.range(-0.9, 0.9) * Z,
+        };
+        let gap = ten(r, 0.0, 4.0) * Z;
+        let start = near(r).max(-0.4 * gap);
+        let stop = if r.below(3) < 2 {
+            start - gap
+        } else {
+            near(r) - chord
+        };
+        let stop = stop.min(start - Z);
+        let from = if r.below(2) == 0 { -0.04 } else { near(r) };
+        let to = if r.below(3) < 2 {
+            0.05
+        } else {
+            chord + near(r)
+        };
+        let to = if to < from + Z { from + 0.01 } else { to };
+        let at = [radius, turn, start, stop, from, to, q];
+        let which = r.below(if round { 7 } else { 6 });
+        let half = match which {
+            0 | 6 => ten(r, -12.0, -3.0) * at[which],
+            1 => ten(r, -5.0, 0.0) * 0.99 * at[1],
+            _ => ten(r, -2.0, 0.0) * [Z, gap][r.below(2)],
+        };
+        let boxed = over_a_box(at[which], half, |p| run_past_a_gap(p, which, at, round));
+        let middle = run_past_a_gap(at[which], which, at, round);
+        for ((met, left), (own, member)) in boxed.into_iter().zip(middle) {
+            let apart = EdgePairPose::SpanClear.erased();
+            if met.is_none()
+                || own.is_none()
+                || !left.escalations.is_empty()
+                || member.verdicts.iter().any(|v| v.predicate == apart)
+            {
+                continue;
+            }
+            let label = format!(
+                "draw {draw}: {which} ± {half:e} of {at:?}, round {round}; {}",
+                fuzz::replay()
+            );
+            assert_eq!((met, &left.verdicts), (own, &member.verdicts), "{label}");
+        }
     }
 }

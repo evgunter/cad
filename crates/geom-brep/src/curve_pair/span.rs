@@ -1391,6 +1391,30 @@ impl<'a, T: Decide> Span<'a, T> {
         self.place_param_read(t, band).map(|(place, _)| place)
     }
 
+    /// **Whether [`Self::place_param`] puts `t` past the span**, at every
+    /// member of a box or at none.
+    ///
+    /// The first reading that does not decide ends it, and every member stops
+    /// there too where that reading holds no value past the band: one in the
+    /// gap, or a side read zero beside a chord past it (the straddle).
+    ///
+    /// # Errors
+    ///
+    /// That reading, where it reaches past the band, so a member may read on.
+    pub(super) fn param_is_past(&self, t: T, band: Band) -> Result<bool, Indeterminate> {
+        match self.place_param(t, band) {
+            Ok(place) => Ok(place == Place::Past),
+            Err(open) => {
+                let straddle = open.predicate == Some(SpanRead::EndStraddle.erased());
+                if straddle || open.edge_reach().inside() {
+                    Ok(false)
+                } else {
+                    Err(open)
+                }
+            }
+        }
+    }
+
     /// **A root of the carrier against the span's ends, by the end rule**
     /// (module docs, "The end rule" and "The root's run"). Its chords
     /// first: one decided zero puts it at that end. Then its sides, read

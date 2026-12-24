@@ -1100,6 +1100,10 @@ geom_core::decisions! {
         FoundRun,
         /// A found meeting is the only one on its stretch.
         FoundOne,
+        /// The meetings the ends found are all there are.
+        AllFound,
+        /// The spans' ends answer for a crossing past one of them.
+        EndsAnswer,
         /// A piece holds no root.
         CoplanarSubClear,
         /// A piece is monotone.
@@ -2390,7 +2394,7 @@ fn line_conic<T: geom::StoresFoot>(
     }
     match route(den, (height.abs(), Offset::Height), (arm, over), band)? {
         Route::Crossing => {
-            if !known.is_empty() && one_stretch(k, den, band) {
+            if !known.is_empty() && all_found(|| one_stretch(k, den, band)) {
                 return Ok(Pose::Generic(Vec::new()));
             }
             // The line's height above the plane runs `|d̂·n̂|` per metre,
@@ -2448,14 +2452,19 @@ fn line_conic<T: geom::StoresFoot>(
     }
     // What a root past a span's end leaves on the spans, that end answers for
     // (module docs, "A root past a span's end").
-    let past = |s: &Span<'_, T>, t: T| first_road(super::Place::Past, || s.place_param(t, band));
+    let ends_answer = |ta: T, theta: T| {
+        yes_or_no(EdgePairPose::EndsAnswer, ENDS_ANSWER, || {
+            let past = any_of([(a, ta), (b, theta)], |(s, t)| s.param_is_past(t, band));
+            both(past, || {
+                let ways_out = level.ways_out(&k, den, level.gap(theta));
+                ends_settle((a, b), ways_out, band)
+            })
+        }) == Reply::Yes
+    };
     let place = |theta: T, root: Root<T>| -> Result<Option<Candidate<T>>, MeetFault> {
         let point = k.point_at(theta);
-        if past(a, line.param(point)) || past(b, theta) {
-            let farthest = level.way_out(&k, den, level.gap(theta));
-            if farthest.is_some_and(|farthest| an_end_answers((a, b), farthest, band)) {
-                return Ok(None);
-            }
+        if ends_answer(line.param(point), theta) {
+            return Ok(None);
         }
         // A window pair's conic point lies on the stretch, within its run at
         // the greatest speed of the candidate's, and its line point within
@@ -2480,15 +2489,20 @@ fn line_conic<T: geom::StoresFoot>(
             root,
         }))
     };
-    let alone = |j| level.found_run(j, (k.speed_hi(), swing), band);
-    let touches = |extreme: T, at: T| {
-        in_zero((extreme.powi(2) + level.big_h(at).powi(2)).sqrt(), band)
-            && level.way_out(&k, den, level.zero).is_some()
+    let one_run = |j: &Candidate<T>| {
+        if flat {
+            level.found_run(&k, j, band)
+        } else {
+            Ok(false)
+        }
     };
-    if flat && known.iter().any(alone) {
-        return Ok(Pose::Generic(Vec::new()));
-    }
-    let (harmonic, crossed) = match owed(&range, known, |c| c.tb, touches) {
+    let touches = |extreme: T, at: T| {
+        let gap = (extreme.powi(2) + level.big_h(at).powi(2)).sqrt();
+        both(in_zero(gap, band), || {
+            any_of(level.ways_out(&k, den, level.zero), |(held, _)| held)
+        })
+    };
+    let (harmonic, crossed) = match owed(&range, known, |c| c.tb, one_run, touches) {
         Owed::Nothing => return Ok(Pose::Generic(Vec::new())),
         Owed::Both => (all_roots(&k, &range, band)?, Root::Crossing),
         Owed::Other(j) if reflected(&k, &range, j, e, band) => {
@@ -2590,40 +2604,120 @@ fn first_road<R: PartialEq>(
     answers
 }
 
-/// **Whether a root past an end of either span leaves what the spans hold of
-/// its stretch to that end** (`EdgePairPose::PastEnd`, a proof's inequalities;
-/// module docs, "A root past a span's end"): every end of either is proved
-/// within the escalation of the other curve, or past `farthest`, the most that
-/// the way out to the root parts the two ([`Slant::way_out`]).
-fn an_end_answers<T: geom::StoresFoot>(
-    (a, b): (&Span<'_, T>, &Span<'_, T>),
-    farthest: T,
-    band: Band,
-) -> bool {
-    let e = band.escalate_width().at::<T>();
-    let settled = |s: &Span<'_, T>, other: &Span<'_, T>| {
-        s.ends().all(|(_, end)| {
-            let near = other.carrier().eval(foot(other, end, band));
-            proved(
-                EdgePairPose::PastEnd,
-                clearance(other.carrier(), end) - farthest,
-            ) || proved(EdgePairPose::PastEnd, e - (near - end).norm())
-        })
-    };
-    settled(a, b) && settled(b, a)
+/// Why [`EdgePairPose::EndsAnswer`]'s answer leaves no doubt.
+const ENDS_ANSWER: &str = "each bound on the way out answers alone, and a yes to the root's place, the bound and every end holds at each member";
+
+/// **Whether some reading of `items` answers yes**, each sufficient alone: no
+/// where each is no at every member, and read no further than the first yes.
+///
+/// # Errors
+///
+/// The first left open, where none is yes: a member may stand on either side.
+fn any_of<I>(
+    items: impl IntoIterator<Item = I>,
+    mut read: impl FnMut(I) -> Result<bool, Indeterminate>,
+) -> Result<bool, Indeterminate> {
+    let mut answer = Ok(false);
+    for item in items {
+        match read(item) {
+            Ok(true) => return Ok(true),
+            Ok(false) => {}
+            Err(open) => answer = answer.and(Err(open)),
+        }
+    }
+    answer
 }
 
-/// Whether `room` is proved positive, as a [`first_road`].
-fn proved<T: Decide>(name: EdgePairPose, room: T) -> bool {
-    first_road(Sign::Positive, || {
-        geom_core::k_stats::prove(name, Margin::of(room)).map_err(geom_core::Escalation::erased)
+/// **Whether two readings both answer yes**: no where either is no at every
+/// member, and the second not read past the first's no.
+///
+/// # Errors
+///
+/// The first left open, where neither is no.
+fn both(
+    first: Result<bool, Indeterminate>,
+    second: impl FnOnce() -> Result<bool, Indeterminate>,
+) -> Result<bool, Indeterminate> {
+    match first {
+        Ok(false) => Ok(false),
+        Ok(true) => second(),
+        Err(_) if second() == Ok(false) => Ok(false),
+        open => open,
+    }
+}
+
+/// **Whether the meetings already found are all there are**
+/// (`EdgePairPose::AllFound`; module docs, "A found meeting that is all of
+/// them"), by `readings`, each of which shows it alone. Where some member may
+/// have another, the pair is solved for the rest.
+fn all_found(readings: impl FnOnce() -> Result<bool, Indeterminate>) -> bool {
+    yes_or_no(
+        EdgePairPose::AllFound,
+        "each reading that says so proves it alone, and a no is each of them's at every member",
+        readings,
+    ) == Reply::Yes
+}
+
+/// Whether `room` is positive, on `name`, a proof's inequality.
+///
+/// # Errors
+///
+/// The reading, where an enclosure of `room` holds zero.
+fn shown<T: Decide>(name: EdgePairPose, room: T) -> Result<bool, Indeterminate> {
+    geom_core::k_stats::prove(name, Margin::of(room))
+        .map(|sign| sign == Sign::Positive)
+        .map_err(geom_core::Escalation::erased)
+}
+
+/// **Whether a root past an end of either span leaves what the spans hold of
+/// its stretch to that end** (`EdgePairPose::PastEnd`, a proof's inequalities;
+/// module docs, "A root past a span's end"): by one of `ways_out`, the bounds
+/// on how far the way out to the root parts the two ([`Slant::ways_out`]),
+/// every end of either is proved within the escalation of the other curve, or
+/// past that bound.
+///
+/// # Errors
+///
+/// A reading left open, where no bound shows it and some member's may.
+fn ends_settle<T: geom::StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    ways_out: [WayOut<T>; 2],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let e = band.escalate_width().at::<T>();
+    // Each end's distance from the other carrier from below, and from a point
+    // of it.
+    let ends = core::cell::OnceCell::new();
+    let ends = || {
+        ends.get_or_init(|| -> Vec<(T, T)> {
+            [(a, b), (b, a)]
+                .into_iter()
+                .flat_map(|(s, other)| {
+                    s.ends().map(move |(_, end)| {
+                        let near = other.carrier().eval(foot(other, end, band));
+                        (clearance(other.carrier(), end), (near - end).norm())
+                    })
+                })
+                .collect()
+        })
+    };
+    any_of(ways_out, |(held, farthest)| {
+        both(held, || {
+            let unsettled = any_of(ends(), |&(clear, near)| {
+                any_of([clear - farthest, e - near], |room| {
+                    shown(EdgePairPose::PastEnd, room)
+                })
+                .map(|settled| !settled)
+            });
+            unsettled.map(|unsettled| !unsettled)
+        })
     })
 }
 
 /// The reading of a distance `gap` as within the band's zero
 /// (`EdgePairPose::TouchZero`, a proof's inequality). Asked by itself it
 /// leaves its verdict either way, for a touch that is read one way or the
-/// other on it; [`in_zero`] tries it before a longer reading.
+/// other on it; [`in_zero`] is a reading of a question.
 fn zero_proof<T: Decide>(gap: T, band: Band) -> Result<Sign, geom_core::Indeterminate> {
     geom_core::k_stats::prove(
         EdgePairPose::TouchZero,
@@ -2632,10 +2726,13 @@ fn zero_proof<T: Decide>(gap: T, band: Band) -> Result<Sign, geom_core::Indeterm
     .map_err(geom_core::Escalation::erased)
 }
 
-/// Whether [`zero_proof`] holds, as a [`first_road`]: where it does not, the
-/// log keeps nothing of it.
-fn in_zero<T: Decide>(gap: T, band: Band) -> bool {
-    first_road(Sign::Positive, || zero_proof(gap, band))
+/// Whether [`zero_proof`] holds.
+///
+/// # Errors
+///
+/// The reading, where an enclosure of `gap` holds the zero's edge.
+fn in_zero<T: Decide>(gap: T, band: Band) -> Result<bool, Indeterminate> {
+    zero_proof(gap, band).map(|sign| sign == Sign::Positive)
 }
 
 /// **Whether a line whose direction's cosine with `k`'s axis is `den`
@@ -2648,11 +2745,15 @@ fn in_zero<T: Decide>(gap: T, band: Band) -> bool {
 /// the spans rests on [`super::Found::finish`], which refuses the pair on an
 /// end left undecided (`one_curve_rows`'
 /// `an_end_in_the_gap_is_not_passed_over_for_another` goes red without it).
-fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> bool {
+///
+/// # Errors
+///
+/// The reading, where some member may pass and some not.
+fn one_stretch<T: Decide>(k: &dyn Conic<T>, den: T, band: Band) -> Result<bool, Indeterminate> {
     let two = T::from_f64(2.0);
     let e = band.escalate_width().at::<T>();
     let room = den.powi(2) / (two * k.curvature_hi()) - (e + two * e / den.abs());
-    proved(EdgePairPose::FoundOne, room)
+    shown(EdgePairPose::FoundOne, room)
 }
 
 /// **A line and a conic in one plane, the line over it by a slant**
@@ -2669,6 +2770,11 @@ struct Slant<T: geom_core::Real> {
     e: T,
     zero: T,
 }
+
+/// A bound on how far two curves part on the way from a pair within the
+/// escalation out to a root, beside whether it holds
+/// ([`Slant::ways_out`]).
+type WayOut<T> = (Result<bool, Indeterminate>, T);
 
 /// The least ratio `k = e/z` of the band's escalation to its zero at
 /// which a slanted pair's side arc holds at most one part of its zero set:
@@ -2699,39 +2805,43 @@ impl<T: Decide> Slant<T> {
     /// **Whether the one meeting `j` the ends found is the whole of what a
     /// flat pair meets in** (`EdgePairPose::FoundRun`; module docs, "A
     /// found meeting that is all of them"): its reflection, the one root it
-    /// leaves owed, runs no distance from it. `speed` is the conic's
-    /// greatest and `swing` `R`'s. Read in the zero band.
-    fn found_run(&self, j: &Candidate<T>, (speed, swing): (T, T), band: Band) -> bool {
-        let run = T::pi() * speed * self.r.slope(j.tb).abs() / swing;
-        first_road(Sign::Zero, || {
-            decide(
-                EdgePairPose::FoundRun,
-                Margin::of(self.gap(j.tb) + run),
-                band,
-            )
-            .map_err(geom_core::Escalation::erased)
-        })
+    /// leaves owed, runs no distance from it, by `k`'s greatest speed over `R`'s
+    /// swing. Read in the zero band, whose edge parts the pairs: one in the gap
+    /// is a no.
+    ///
+    /// # Errors
+    ///
+    /// The reading, where some member may lie in the zero and some past it.
+    fn found_run(
+        &self,
+        k: &dyn Conic<T>,
+        j: &Candidate<T>,
+        band: Band,
+    ) -> Result<bool, Indeterminate> {
+        let run = T::pi() * k.speed_hi() * self.r.slope(j.tb).abs() / self.r.swing();
+        let reach = Margin::of(self.gap(j.tb) + run);
+        stands(EdgePairPose::FoundRun, reach, BandEdge::Zero, band).map(|past| !past)
     }
 
     /// **The most that the two are apart on the way out** from a pair within the
-    /// escalation, along the conic `k` to a root `gap` off, the lesser of the two
-    /// bounds where both are proved (`EdgePairPose::Bend` and
-    /// `EdgePairPose::Turn`, proofs' inequalities; module docs, "A root past a
-    /// span's end"): `None` where neither is, the line leaning over a tip tighter
-    /// than the band. `den` is the line's cosine with the conic's axis.
-    fn way_out(&self, k: &dyn Conic<T>, den: T, gap: T) -> Option<T> {
-        let held = |turn: T| proved(EdgePairPose::Turn, self.zero - turn);
+    /// escalation, along the conic `k` to a root `gap` off: two bounds, by the
+    /// conic's bend and by the line's lean, each beside whether it is proved to
+    /// hold (`EdgePairPose::Bend` and `EdgePairPose::Turn`, proofs'
+    /// inequalities; module docs, "A root past a span's end"). Neither holds for
+    /// a line leaning over a tip tighter than the band. Where both do each is
+    /// true alone, so an end past the lesser settles by it. `den` is the line's
+    /// cosine with the conic's axis.
+    fn ways_out(&self, k: &dyn Conic<T>, den: T, gap: T) -> [WayOut<T>; 2] {
+        let held = |turn: T| shown(EdgePairPose::Turn, self.zero - turn);
         let apart = |off: T| (self.e.powi(2) + off.powi(2)).sqrt();
         let (bend, across) = (k.curvature_hi(), self.e + gap + self.zero);
         let turn = den.abs() * bend * across.powi(2);
-        let by_bend = (proved(EdgePairPose::Bend, T::one() / bend - across) && held(turn))
-            .then(|| apart(gap) + turn);
+        let gentle = shown(EdgePairPose::Bend, T::one() / bend - across);
         let whole = self.lean() + self.lean();
-        let by_swing = held(whole).then(|| apart(self.zero) + whole);
-        match (by_bend, by_swing) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
-        }
+        [
+            (both(gentle, || held(turn)), apart(gap) + turn),
+            (held(whole), apart(self.zero) + whole),
+        ]
     }
 
     /// The residual's two roots, rising then falling: where `R` does not
@@ -3309,7 +3419,8 @@ fn coplanar_circles<T: Decide>(
         let height = kb.height_of(ka.point_at(at));
         in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band)
     };
-    let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
+    let no_run = |_: &Candidate<T>| Ok(false);
+    let (harmonic, crossed) = match owed(&range, known, |c| c.ta, no_run, touches) {
         Owed::Nothing => return Ok(Pose::Generic(Vec::new())),
         Owed::Both => (all_roots(ka, &range, band)?, Root::Crossing),
         Owed::Other(j) => (Harmonic::Cross(vec![range.mirror(j.ta)]), Root::Unread),
@@ -3940,29 +4051,45 @@ enum Owed<'c, T: geom_core::Real> {
 }
 
 /// **The roots still owed** (module docs, "The spans' ends, and deflation"),
-/// `known` the meetings already found, each at `angle` on the conic, and
-/// `touches` whether the pair is within the zero at an extreme that reads so far
-/// off in the plane, at an angle. None is owed at a touch, nor where a meeting is
-/// found on each side of the extremes. A side that is left open
-/// (`EdgePairPose::RootSide`) parts nothing, and the root is offered.
+/// `known` the meetings already found, each at `angle` on the conic, `one_run`
+/// whether a meeting is a run that holds every root, and `touches` whether the
+/// pair is within the zero at an extreme that reads so far off in the plane, at
+/// an angle. None is owed where one is, nor at a touch, nor where a meeting is
+/// found on each side of the extremes (`EdgePairPose::RootSide`): the readings
+/// of [`all_found`]. The root offered otherwise is the one beside the first
+/// found, whichever reading said no, so the answer tells it.
 fn owed<'c, T: Decide>(
     r: &Range<T>,
     known: &'c [Candidate<T>],
     angle: impl Fn(&Candidate<T>) -> T,
-    touches: impl Fn(T, T) -> bool,
+    one_run: impl Fn(&Candidate<T>) -> Result<bool, Indeterminate>,
+    touches: impl Fn(T, T) -> Result<bool, Indeterminate>,
 ) -> Owed<'c, T> {
     let Some((first, rest)) = known.split_first() else {
         return Owed::Both;
     };
     let side = |c: &Candidate<T>| (angle(c) - r.at_hi).sin();
+    // A product no wider than the angles' own rounding is a meeting at an
+    // extreme, on neither side of it: a no, since no smaller box decides it.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let least = geom_core::rounding_charge(T::tau());
     let across = |c: &Candidate<T>| {
-        first_road(Sign::Negative, || {
-            let sides = side(first) * side(c);
-            geom_core::k_stats::param_order(EdgePairPose::RootSide, sides, T::zero())
-                .map_err(geom_core::Escalation::erased)
+        let sides = side(first) * side(c);
+        shown(EdgePairPose::RootSide, T::zero() - sides).or_else(|open| {
+            if shown(EdgePairPose::RootSide, least - sides.abs()) == Ok(true) {
+                Ok(false)
+            } else {
+                Err(open)
+            }
         })
     };
-    if touches(r.hi, r.at_hi) || touches(r.lo, r.at_hi + T::pi()) || rest.iter().any(across) {
+    let extremes = [(r.hi, r.at_hi), (r.lo, r.at_hi + T::pi())];
+    let readings: [&dyn Fn() -> Result<bool, Indeterminate>; 3] = [
+        &|| any_of(known, &one_run),
+        &|| any_of(extremes, |(off, at)| touches(off, at)),
+        &|| any_of(rest, across),
+    ];
+    if all_found(|| any_of(readings, |read| read())) {
         Owed::Nothing
     } else {
         Owed::Other(first)
@@ -4133,43 +4260,64 @@ mod held_bound_rows {
         assert_eq!(left(k(1.0), boxed(0.0, 1e-3)), (false, 1), "open too");
     }
 
-    /// **A found meeting's run counts the slant**: a line beside a unit
-    /// circle, tangent to it at `θ = π/2` and `up` over its plane, the
-    /// meeting there. In the plane it is all of them; half the band's gap
-    /// over it, no point of the run is within the zero. Red where the run
-    /// is read by the residual in the plane alone.
-    #[test]
-    fn a_found_run_counts_the_height_over_the_plane() {
+    /// Whether the meeting of a conic about the origin in `z = 0`, of
+    /// semi-axes `ab`, at its vertex `(0, b)`, is the whole of a line's
+    /// through it, `turn` off the tangent and `up` over the plane.
+    fn runs_alone([a, b]: [f64; 2], turn: f64, up: f64) -> bool {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let k = geom::Circle::new(
-            geom::Frame::new(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(0.0, 0.0, 1.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            geom_core::Size::fixture(1.0),
+        let k = Curve3::ellipse(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+            Vec3::new(1.0, 0.0, 0.0),
         );
-        let run = |up: f64| {
-            let o = Point3::new(0.0, 1.0, up);
-            let r = k.height_along(o, Vec3::new(0.0, 1.0, 0.0));
-            let slant = Slant {
-                r,
-                h: k.height_along(o, Vec3::new(0.0, 0.0, 1.0)),
-                at: r.crest(),
-                e: 1e-8,
-                zero: 1e-9,
-            };
-            let j = Candidate {
-                point: k.point_at(core::f64::consts::FRAC_PI_2),
-                ta: 0.0,
-                tb: core::f64::consts::FRAC_PI_2,
-                bound: None,
-                root: Root::Own,
-            };
-            slant.found_run(&j, (1.0, r.swing()), band)
+        let k = k.unwrap();
+        let k = k.conic().unwrap();
+        let o = Point3::new(0.0, b, up);
+        let r = k.height_along(o, Vec3::new(turn.sin(), turn.cos(), 0.0));
+        let slant = Slant {
+            at: r.crest(),
+            r,
+            h: k.height_along(o, Vec3::new(0.0, 0.0, 1.0)),
+            e: 1e-8,
+            zero: 1e-9,
         };
-        assert!(run(0.0), "in the plane");
-        assert!(!run(5e-9), "over it by half the gap");
+        let tb = core::f64::consts::FRAC_PI_2;
+        let j = Candidate {
+            point: k.point_at(tb),
+            ta: 0.0,
+            tb,
+            bound: None,
+            root: Root::Own,
+        };
+        slant.found_run(&k, &j, band).unwrap()
+    }
+
+    /// **A found meeting's run counts the slant, its arc in metres, and the
+    /// greatest speed over the residual's swing**: on a line tangent to the
+    /// conic or a turn off it. In the plane and tangent it is all of them; half
+    /// the band's gap over the plane, no point of the run is within the zero.
+    /// Off the tangent by a turn `δ` the run is `π·|C′|max·sin δ` on a circle,
+    /// and `(a/b)²` times less at an ellipse's side, where the conic runs `a`.
+    /// Red where the run is read by the residual in the plane alone, and where
+    /// any factor is dropped or loosened.
+    #[test]
+    fn a_found_run_counts_its_arc_and_the_height_over_the_plane() {
+        use core::f64::consts::PI;
+        const Z: f64 = 1e-9;
+        for r in [0.01, 0.5, 20.0] {
+            assert!(runs_alone([r, r], 0.0, 0.0), "{r}: in the plane");
+            assert!(!runs_alone([r, r], 0.0, 5e-9), "{r}: over it");
+            let run = |metres: f64| runs_alone([r, r], metres / (PI * r), 0.0);
+            assert!(run(0.7 * Z), "{r}: inside the zero");
+            assert!(!run(1.4 * Z), "{r}: past it");
+        }
+        let (a, b) = (2.0, 0.1);
+        // `|R′| = a·sin δ` there, the swing `b` and the speed `a`.
+        let run = |metres: f64| runs_alone([a, b], metres * b / (PI * a * a), 0.0);
+        assert!(run(0.7 * Z), "an ellipse inside the zero");
+        assert!(!run(1.4 * Z), "an ellipse past it");
     }
 
     /// **The one-curve gap holds two conics' true gap, and no more than
