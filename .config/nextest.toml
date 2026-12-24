@@ -114,6 +114,26 @@ failure-output = "immediate-final"
 #   2.31 s  editor-core::all review_10194::review_no_door_panics_on_a_read_whose_body_is_gone
 #   1.80 s  viewer::all review_10194::review_each_door_answers_over_a_stranded_source
 #   0.38 s  viewer::all review_10194::driven::review_no_surface_says_an_unnamed_variable
+# Lofts split by a plane across their spline walls, both halves meshed and measured
+# (this box, numeric crates at opt 1, alone), and one through the verb:
+#   1.41 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls
+#  30 s     sweep::all a_plane_splits_a_loft::a_barrel_cut_beside_its_knot_is_two_halves
+#   1 s     sweep::all a_plane_splits_a_loft::a_barrel_cut_a_few_eps_from_its_widest_refuses_on_a_divider
+#   4.67 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_along_is_two_halves
+#   4.63 s  sweep::all a_plane_splits_a_loft::a_barrel_cut_on_a_lean_is_two_halves
+#  14 s     sweep::all a_plane_splits_a_loft::a_half_is_cut_again_across_its_cap (ε 1e-6, dev)
+#  31 s     sweep::all a_plane_splits_a_loft::a_cut_that_clips_a_belly_is_two_halves (ε 1e-6, dev)
+#   2.84 s  sweep::all a_plane_splits_a_loft::two_frusta_cut_across_along_and_at_their_ring_are_two_halves
+#   5 s     sweep::all a_plane_splits_a_loft::a_loft_cut_through_a_corner_is_two_halves
+#   2 s     sweep::all a_plane_splits_a_loft::a_plane_holding_a_ring_edge_cuts_the_narrowing_and_only_touches_the_belly
+#   9.27 s  sweep::all a_plane_splits_a_loft::a_round_loft_cut_across_is_two_halves
+#   7.20 s  sweep::all a_plane_splits_a_loft::a_round_loft_cut_along_is_two_halves
+#  10.41 s  sweep::all a_plane_splits_a_loft::a_hollow_loft_cut_across_and_along_is_two_halves
+#   8.55 s  sweep::all a_plane_splits_a_loft::a_twisted_loft_cut_across_and_along_is_two_halves
+#   4.13 s  sweep::all a_plane_splits_a_loft::the_cuts_that_refuse_do_so_by_name
+#   0.46 s  sweep::all a_plane_splits_a_loft::a_section_query_across_a_spline_wall_names_the_edge_it_cannot_state
+#   3 s     verbs::all run_door::the_split_dispatch_cuts_a_lofts_spline_walls
+#   4 s     topo::all a_face_across_its_walls_seam_at_rest::a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name
 # Edited where a run became a `Result`, so held to the bar of an edited test.
 # Each evaluates a whole document or more (this box, opt 1, alone):
 #   0.66 s  editor-core::all a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather
@@ -3364,6 +3384,9 @@ failure-output = "immediate-final"
 #    7.8 s  geom-brep curve_face::line_patch::rows::a_boxs_crossings_are_every_members
 default-filter = """
 not (
+  (binary_id(sweep::all) & (test(=a_plane_splits_a_loft::a_barrel_cut_across_shares_its_cut_and_keeps_its_walls) | test(=a_plane_splits_a_loft::a_barrel_cut_beside_its_knot_is_two_halves) | test(=a_plane_splits_a_loft::a_barrel_cut_a_few_eps_from_its_widest_refuses_on_a_divider) | test(=a_plane_splits_a_loft::a_barrel_cut_along_is_two_halves) | test(=a_plane_splits_a_loft::a_cut_that_clips_a_belly_is_two_halves) | test(=a_plane_splits_a_loft::a_half_is_cut_again_across_its_cap) | test(=a_plane_splits_a_loft::a_barrel_cut_on_a_lean_is_two_halves) | test(=a_plane_splits_a_loft::two_frusta_cut_across_along_and_at_their_ring_are_two_halves) | test(=a_plane_splits_a_loft::a_loft_cut_through_a_corner_is_two_halves) | test(=a_plane_splits_a_loft::a_plane_holding_a_ring_edge_cuts_the_narrowing_and_only_touches_the_belly) | test(=a_plane_splits_a_loft::a_round_loft_cut_across_is_two_halves) | test(=a_plane_splits_a_loft::a_round_loft_cut_along_is_two_halves) | test(=a_plane_splits_a_loft::a_hollow_loft_cut_across_and_along_is_two_halves) | test(=a_plane_splits_a_loft::a_twisted_loft_cut_across_and_along_is_two_halves) | test(=a_plane_splits_a_loft::the_cuts_that_refuse_do_so_by_name) | test(=a_plane_splits_a_loft::a_section_query_across_a_spline_wall_names_the_edge_it_cannot_state))) |
+  (binary_id(verbs::all) & test(=run_door::the_split_dispatch_cuts_a_lofts_spline_walls)) |
+  (binary_id(topo::all) & test(=a_face_across_its_walls_seam_at_rest::a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name)) |
   (binary_id(geom-brep) & (test(=pair_section::spline_implicit::faces::rows::the_hard_loops_that_finish_decline_and_their_twins_clear) | test(=pair_section::spline_implicit::faces::rows::the_hard_loops_that_run_long_decline) | test(=pair_section::spline_implicit::faces::rows::the_hard_loops_beside_the_edge_decline) | test(=pair_section::spline_implicit::faces::rows::a_loop_with_its_waist_at_the_end_declines) | test(=pair_section::spline_implicit::faces::rows::a_loop_on_the_edge_is_the_edges_to_answer_across_the_band) | test(=pair_section::spline_implicit::faces::rows::a_loop_at_a_pole_a_crown_or_an_apex_declines) | test(=pair_section::spline_implicit::faces::rows::a_torus_face_reaches_to_the_angles_that_hold_it) | test(=pair_section::spline_implicit::faces::rows::a_loop_past_an_end_of_the_partners_face_clears) | test(=pair_section::spline_implicit::faces::rows::a_torus_face_is_read_by_its_angles) | test(=one_net::rows::nets_apart_read_by_the_farthest_pair))) |
   (binary_id(sweep::all) & (test(=the_two_faces_asked_first::a_hole_tangent_at_a_half_balls_rim_clears_and_one_two_eps_past_it_does_not) | test(=the_two_faces_asked_first::a_wall_going_on_at_a_tangent_from_the_rim_is_the_rims_to_answer) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_torus_faces_turn_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_torus_faces_tube_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_spheres_face_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_cones_face_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_cylinders_face_clears) | test(=the_two_faces_asked_first::a_graze_past_the_end_of_a_planes_face_clears) | test(=the_two_faces_asked_first::a_loop_or_a_touch_on_the_rim_is_refused_by_the_rim) | test(=a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tubes_walls_stand_past_the_cylinders_face))) |
   (binary_id(editor-core::all) & test(=a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided::a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided)) |
