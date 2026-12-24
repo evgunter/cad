@@ -66,6 +66,17 @@ use geom_core::{
     Sign,
 };
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        EndpointCoincidence,
+        FaceGapClassification,
+        Orient2d,
+        SideOfPlane,
+        Transversality,
+    }
+}
+
 /// The review-run band: (ε, K·ε) at the ratified default ε = 1e-9,
 /// constructed purely (see the module docs).
 fn band() -> Band {
@@ -205,16 +216,15 @@ fn display_messages_and_error_objects() {
     let named = 5e-9f64
         .sign_within(b)
         .unwrap_err()
-        .with_predicate("side_of_plane");
-    // UNDECIDED-NAME: the plane-side leaf this test names by hand with with_predicate
-    assert_eq!(named.predicate, Some("side_of_plane"));
+        .with_predicate(Asked::SideOfPlane.erased());
+    assert_eq!(named.predicate, Some(Asked::SideOfPlane.erased()));
     assert_eq!(named.to_string(), msg);
     assert!(format!("{named:?}").contains("side_of_plane"));
     // The invalid-margin message is the poison one.
     let nan = f64::NAN
         .sign_within(b)
         .unwrap_err()
-        .with_predicate("transversality");
+        .with_predicate(Asked::Transversality.erased());
     let msg = nan.to_string();
     assert!(msg.contains("invalid"), "got: {msg}");
     // Subnormal thresholds print without panicking.
@@ -271,7 +281,7 @@ fn side_of_plane<T: Decide>(signed_dist: T, band: Band) -> Result<Sign, Indeterm
     signed_dist
         .sign_within(band)
         .map(|d| d.sign)
-        .map_err(|e| e.with_predicate("side_of_plane"))
+        .map_err(|e| e.with_predicate(Asked::SideOfPlane.erased()))
 }
 
 /// Transversality: is the angle margin between two surface normals large
@@ -282,7 +292,7 @@ fn is_transversal<T: Decide>(angle_margin: T, band: Band) -> Result<bool, Indete
         .sign_within(band)
         .map(|d| d.sign)
         .map(|s| !s.is_zero())
-        .map_err(|e| e.with_predicate("transversality"))
+        .map_err(|e| e.with_predicate(Asked::Transversality.erased()))
 }
 
 /// Segment-endpoint coincidence from a distance. Note: distance is
@@ -292,7 +302,7 @@ fn endpoints_coincide<T: Decide>(dist: T, band: Band) -> Result<bool, Indetermin
     dist.sign_within(band)
         .map(|d| d.sign)
         .map(Sign::is_zero)
-        .map_err(|e| e.with_predicate("endpoint_coincidence"))
+        .map_err(|e| e.with_predicate(Asked::EndpointCoincidence.erased()))
 }
 
 /// Toy topology outcome of splitting an edge by a plane.
@@ -333,14 +343,12 @@ fn named_predicates_and_question_mark_propagation() {
     assert_eq!(side_of_plane(-0.25f64, lin), Ok(Sign::Negative));
     assert_eq!(side_of_plane(3e-10f64, lin), Ok(Sign::Zero));
     let e = side_of_plane(4e-9f64, lin).unwrap_err();
-    // UNDECIDED-NAME: this file's own side_of_plane leaf, named with with_predicate
-    assert_eq!(e.predicate, Some("side_of_plane"));
+    assert_eq!(e.predicate, Some(Asked::SideOfPlane.erased()));
 
     // transversality.
     assert_eq!(is_transversal(0.7f64, ang), Ok(true));
     let e = is_transversal(3.0e-8f64, ang).unwrap_err();
-    // UNDECIDED-NAME: this file's is_transversal leaf, named with with_predicate
-    assert_eq!(e.predicate, Some("transversality"));
+    assert_eq!(e.predicate, Some(Asked::Transversality.erased()));
 
     // endpoint coincidence.
     assert_eq!(endpoints_coincide(5e-10f64, lin), Ok(true));
@@ -362,8 +370,7 @@ fn named_predicates_and_question_mark_propagation() {
     // The escalation path: second endpoint in the band; `?` propagates
     // the leaf's name.
     let e = split_edge_by_plane(-1.0f64, 5e-9, lin).unwrap_err();
-    // UNDECIDED-NAME: the leaf split_edge_by_plane's `?` hands up, named in this file
-    assert_eq!(e.predicate, Some("side_of_plane"));
+    assert_eq!(e.predicate, Some(Asked::SideOfPlane.erased()));
     assert_eq!(e.margin, MarginDiag::value(5e-9));
 }
 
@@ -384,7 +391,7 @@ fn orient2d(a: P, b: P, c: P, band: Band) -> Result<Sign, Indeterminate> {
     orient2d_margin(a, b, c)
         .sign_within(band)
         .map(|d| d.sign)
-        .map_err(|e| e.with_predicate("orient2d"))
+        .map_err(|e| e.with_predicate(Asked::Orient2d.erased()))
 }
 
 /// PATTERN A — early exit with `?`. The first indeterminate orientation
@@ -465,8 +472,7 @@ fn orientation_composition_early_exit_and_collect_all() {
     );
     // A sliver above the base edge: in-band margin, early exit names the leaf.
     let e = locate_in_triangle([0.5, 4.0e-9], tri, b).unwrap_err();
-    // UNDECIDED-NAME: the in-band leaf locate_in_triangle exits early on, named here
-    assert_eq!(e.predicate, Some("orient2d"));
+    assert_eq!(e.predicate, Some(Asked::Orient2d.erased()));
 
     // Segments: clean cross, clean miss, marginal (near-collinear).
     let cross = segments_intersect_collect(([0.0, 0.0], [1.0, 1.0]), ([0.0, 1.0], [1.0, 0.0]), b);
@@ -483,8 +489,7 @@ fn orientation_composition_early_exit_and_collect_all() {
     .unwrap_err();
     assert_eq!(marginal.len(), 4);
     for e in &marginal {
-        // UNDECIDED-NAME: each marginal edge's leaf, named by this file's orient2d
-        assert_eq!(e.predicate, Some("orient2d"));
+        assert_eq!(e.predicate, Some(Asked::Orient2d.erased()));
         assert!(
             matches!(e.margin.diagnostic_f64_for_error_text(), ErrorTextReading::Value(v) if v.abs() == 2e-9)
         );
@@ -503,7 +508,7 @@ fn classify_gap(gap: f64, band: Band) -> Result<&'static str, Indeterminate> {
     let sign = gap
         .sign_within(band)
         .map(|d| d.sign)
-        .map_err(|e| e.with_predicate("face_gap_classification"))?;
+        .map_err(|e| e.with_predicate(Asked::FaceGapClassification.erased()))?;
     Ok(match sign {
         Sign::Zero => "coincident",
         Sign::Positive => "clear",
@@ -524,8 +529,7 @@ fn sliver_band_user_experience() {
     // both thresholds (move the boss >= escalate away, or make it
     // coincident within zero).
     let e = classify_gap(5e-9, b).unwrap_err();
-    // UNDECIDED-NAME: classify_gap's leaf, named in this file with with_predicate
-    assert_eq!(e.predicate, Some("face_gap_classification"));
+    assert_eq!(e.predicate, Some(Asked::FaceGapClassification.erased()));
     assert_eq!(e.band.zero(), 1e-9);
     assert_eq!(e.band.escalate(), 1e-8);
     let msg = e.to_string();
