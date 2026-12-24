@@ -2604,6 +2604,16 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SliverSector/KnifeEdgeSideUnread",
+            R::SliverSector {
+                vertex,
+                face,
+                reading: topo::SectorReading::KnifeEdgeSideUnread {
+                    margin: geom_core::MarginDiag::value(0.5e-9),
+                },
+            },
+        ),
+        (
             "SliverSector/EdgeEndsAcross",
             R::SliverSector {
                 vertex,

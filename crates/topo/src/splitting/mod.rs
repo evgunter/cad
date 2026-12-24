@@ -842,10 +842,17 @@ pub enum SectorReading {
         far: VertexKey,
     },
     /// Whether the cut leaves a knife edge at the vertex is not read: no
-    /// point is known on the face to read its run at, on the side where
-    /// the wedge would be, or on the ruling the cut would leave as an
-    /// edge.
+    /// point of the face is known to read it at, off the edge the cut would
+    /// leave or, at a cone's apex, on it.
     KnifeEdgeUnread,
+    /// Whether the cut leaves a knife edge at the vertex is not read: points
+    /// are known on the face, and none stands past the band on the side of
+    /// the plane where the wedge would be.
+    KnifeEdgeSideUnread {
+        /// How far the known point farthest from the edge stands on that
+        /// side, as decided: zero, or on the other.
+        margin: MarginDiag,
+    },
 }
 
 impl From<crate::bound_side::Unread> for SectorReading {
@@ -864,9 +871,9 @@ impl SectorReading {
     pub fn arm(&self) -> RefusedArm<'_> {
         match self {
             Self::Escalated(diag) => RefusedArm::Undecided(diag),
-            Self::FaceAcrossFromNeighbours { margin } | Self::SideOfFaceUnproved { margin } => {
-                RefusedArm::SignCertain(Some(*margin))
-            }
+            Self::FaceAcrossFromNeighbours { margin }
+            | Self::SideOfFaceUnproved { margin }
+            | Self::KnifeEdgeSideUnread { margin } => RefusedArm::SignCertain(Some(*margin)),
             Self::FaceAcrossItsEdge
             | Self::InPlaneFacesDisagree
             | Self::InPlaneFaceEndsOffIt { .. }
@@ -923,6 +930,12 @@ impl core::fmt::Display for SectorReading {
                 f,
                 "whether the cut would leave a knife edge along a curved face was not read, for \
                  want of a point known on the face there"
+            ),
+            Self::KnifeEdgeSideUnread { .. } => write!(
+                f,
+                "whether the cut would leave a knife edge along a curved face was not read: no \
+                 point known on the face there stands off the plane on the side its material \
+                 would thin out on"
             ),
         }
     }

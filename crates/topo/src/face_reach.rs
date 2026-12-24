@@ -12,8 +12,9 @@
 
 use std::sync::Arc;
 
+use geom::Curve3;
 use geom_brep::Reach;
-use geom_core::{Band, Decide, Lever, Point3, Vec3};
+use geom_core::{Band, Decide, Lever, Point3, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, VertexKey};
@@ -157,32 +158,41 @@ fn inside_point<T: geom_brep::ScalarLanes>(
     Some(point)
 }
 
-/// **A point of `face` on a ruling out of its cone's apex**, decided to
-/// lie in the face by the placement door ([`inside_point`]): `apex` is a
-/// vertex of the face, `ruling` a unit direction out of it along the cone
-/// and into the face, and `across` one square to the plane that holds the
-/// ruling and the cone's axis.
+/// **The stretch of a ruling out of `vertex` that lies in `face`**, a
+/// cylinder's or a cone's, by a point on it decided to lie in the face by
+/// the placement door ([`inside_point`]): `ruling` is the unit direction
+/// of it out of the vertex, which may be the cone's apex, and `normal` the
+/// face's along it.
 ///
 /// **The candidate is read, not guessed.** The ruling leaves the face
-/// where the face's boundary meets that plane, so half of the way to the
-/// nearest such place is on the ruling inside the face, whatever the
-/// shape of the rim and whatever holes the ruling crosses. That distance
-/// is read from below over the boundary's pieces: a piece counts unless
-/// its range along `across` stands clear of the plane, so one more only
-/// brings the candidate nearer the apex. A straight edge out of the apex
-/// meets the plane there alone, or runs along the ruling, and is passed
-/// over.
+/// where the face's boundary meets it, so half of the way to the nearest
+/// such place is on the ruling inside the face, whatever the shape of the
+/// rim and whatever holes the ruling crosses. That distance is read from
+/// below over the boundary's pieces: a piece counts unless it stands clear
+/// of the ruling by more than the band, to one side of it, off the wall's
+/// tangent plane there, or behind the vertex, so one more only brings the
+/// candidate nearer the vertex.
+///
+/// An edge out of the vertex itself is passed over where it meets the
+/// ruling there alone or runs along it: a straight one, which is another
+/// ruling or this one, and a circle or an ellipse, the wall's section by a
+/// plane, which meets a ruling it does not hold once.
+///
+/// No boundary meets the ruling before that place, so where the candidate
+/// is in the face, all of the ruling up to there is.
 ///
 /// `None` where the boundary meets the plane nowhere, or where the door
 /// does not decide the candidate in the face.
 pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    apex: VertexKey,
-    (ruling, across): (Vec3<T>, Vec3<T>),
+    vertex: VertexKey,
+    (ruling, normal): (UnitVec3<T>, Vec3<T>),
     band: Band,
-) -> Option<Point3<T>> {
-    let at = body.resolve_vertex_point(apex, Proven);
+) -> Option<OnRuling<T>> {
+    let ruling = ruling.get();
+    let across = ruling.cross(normal);
+    let at = body.resolve_vertex_point(vertex, Proven);
     // The nearest place found so far.
     let mut nearest: Option<T> = None;
     for member in body.proven_face(face).boundary() {
@@ -196,16 +206,24 @@ pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
             continue;
         };
         let ends = [half.start, body.proven_half_edge_end(he)];
-        if ends.contains(&apex) && !curve.carrier().is_curved() {
+        let meets_once = !curve.carrier().is_curved()
+            || matches!(curve.carrier(), Curve3::Circle(_) | Curve3::Ellipse(_));
+        if ends.contains(&vertex) && meets_once {
             continue;
         }
         let (_, pieces) = geom_brep::span_pieced(curve.carrier(), curve.params());
         let near = pieces.nearest_from(&geom::cover::Site::Point(at));
-        for (near, along) in near.into_iter().zip(pieces.range_along(at, across)) {
-            let meets = match (near, along) {
-                (Some(near), Some((lo, hi))) => {
-                    let gap = lo.max(-hi);
-                    if gap.structure_positive() {
+        let ranges = pieces
+            .range_along(at, across)
+            .into_iter()
+            .zip(pieces.range_along(at, normal))
+            .zip(pieces.range_along(at, ruling));
+        for (near, ranges) in near.into_iter().zip(ranges) {
+            let meets = match (near, ranges) {
+                (Some(near), ((Some(across), Some(off)), Some((_, ahead)))) => {
+                    let clear = |(lo, hi): (T, T)| lo.max(-hi);
+                    let gap = clear(across).max(clear(off)).max(-ahead);
+                    if (gap - T::from_f64(band.escalate())).structure_positive() {
                         continue;
                     }
                     near
@@ -221,7 +239,27 @@ pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
         return None;
     }
     let candidate = at + ruling * (nearest * T::from_f64(0.5));
-    inside_point(body, face, candidate, band).map(|p| p.point())
+    inside_point(body, face, candidate, band).map(|p| OnRuling {
+        point: p.point(),
+        end: at + ruling * nearest,
+    })
+}
+
+/// **A stretch of a ruling out of a vertex, known to lie in its face.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OnRuling<T: geom_core::Real> {
+    /// A point of the face on it.
+    pub point: Point3<T>,
+    /// Its far end.
+    pub end: Point3<T>,
+}
+
+impl<T: geom_core::Real> OnRuling<T> {
+    /// The stretch to `end`, a point of the face on the ruling: the far
+    /// end of a straight edge along it.
+    pub(crate) fn to(end: Point3<T>) -> Self {
+        Self { point: end, end }
+    }
 }
 
 /// **The points decided inside `face`, as points** ([`face_region_inside`]'s

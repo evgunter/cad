@@ -301,12 +301,12 @@ impl<T: Real> SectorReach<T> {
     /// `ruling`, and how far from `at` along it**, each the farthest any
     /// of its cover's points stands: the levers of a Zero acted on over the
     /// face.
-    pub(super) fn across_and_along(
+    pub(super) fn cover_across_and_along(
         &self,
         at: Point3<T>,
         ruling: UnitVec3<T>,
     ) -> (Lever<T>, Lever<T>) {
-        let Some(reach) = self.region().across_and_along(at, ruling) else {
+        let Some(reach) = self.region().cover_across_and_along(at, ruling) else {
             unreachable!("a face's region holds its cover");
         };
         reach

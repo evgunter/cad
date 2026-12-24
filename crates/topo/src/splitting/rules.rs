@@ -235,7 +235,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
 
 /// Whether `edge` is a straight line: the shape of the contact a plane
 /// tangent to a cylinder or a cone makes, along a ruling.
-fn straight<T: Decide>(body: &Body<T>, edge: EdgeKey) -> bool {
+pub(super) fn straight<T: Decide>(body: &Body<T>, edge: EdgeKey) -> bool {
     body.proven_edge(edge)
         .certified()
         .is_some_and(|c| !c.carrier().is_curved())
