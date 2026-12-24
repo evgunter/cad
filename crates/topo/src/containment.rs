@@ -1898,14 +1898,12 @@ fn certify_plane<T: Decide>(
     // one read; its cause only names which.
     let mut data = Vec::new();
     let off = |p: Point3<T>| Margin::of(geom::plane_offset(origin, normal, p));
-    // Each edge's region off the plane, either way: its cover's range
-    // along the normal, from the plane's own offset.
-    let base = (origin - Point3::origin()).dot(normal);
     for step in &steps {
         let mut margins = vec![off(step.point)];
         if let Some(cover) = step_cover(body, r#loop, step)? {
-            let (lo, hi) = cover.range_along(normal);
-            margins.extend([Margin::of(lo - base), Margin::of(hi - base)]);
+            // The edge's region off the plane, either way.
+            let (lo, hi) = cover.range_along(origin, normal);
+            margins.extend([Margin::of(lo), Margin::of(hi)]);
         }
         let cause = OffPlaneCause::Loop { edge: step.edge };
         data.extend(margins.into_iter().map(|m| (LoopRead::Plane, m, cause)));
@@ -3244,10 +3242,8 @@ mod tests {
     /// off the whole carrier (known in closed form). Where the walk over
     /// the arc's span clears the point, an `Off` stands on that
     /// certificate: the point is truly off (`distance` past the band's
-    /// zero), the reading's record holds no escalation but the walk's own
-    /// pieces refined on the way to its `Clear` (`geom::CarrierRead::Piece` and
-    /// `geom::CarrierRead::PieceClear`;
-    /// the carrier's straddle superseded), and the closed-form lower bound
+    /// zero), the reading's record holds no escalation (the
+    /// carrier's straddle superseded), and the closed-form lower bound
     /// (`geom::CarrierRead::Clear`) is not what decided it. Otherwise the
     /// straddle stands
     /// ([`assert_straddle`]). Never `On`.
@@ -3275,10 +3271,7 @@ mod tests {
                     "{label}: an Off of a point {distance:e} off the carrier"
                 );
                 assert!(
-                    recorded.escalations.iter().all(|e| matches!(
-                        e.source.decided(),
-                        Some(geom::CarrierRead::Piece | geom::CarrierRead::PieceClear)
-                    )),
+                    recorded.escalations.is_empty(),
                     "{label}: an Off resting on an undecided reading: {:?}",
                     recorded.escalations
                 );
