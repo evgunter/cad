@@ -132,7 +132,7 @@ fn offers(text: &str, exact: f64) -> bool {
 }
 
 /// An escalation carrying `name`, its margin inside the run's band.
-fn escalation(name: Option<&'static str>) -> Indeterminate {
+fn escalation(name: Option<geom_core::Predicate>) -> Indeterminate {
     let band = Band::linear(Tol::witness()).expect("the run's band forms");
     Indeterminate {
         margin: MarginDiag::value((band.zero() + band.escalate()) / 2.0),
@@ -144,7 +144,7 @@ fn escalation(name: Option<&'static str>) -> Indeterminate {
 
 /// Renders the blend door's refusal for `decision` escalating with a
 /// payload that names `name`.
-fn rendered(decision: BlendDecision, name: Option<&'static str>) -> String {
+fn rendered(decision: BlendDecision, name: Option<geom_core::Predicate>) -> String {
     BlendError::Escalated {
         site: BlendSite::Chain,
         decision,
@@ -193,7 +193,7 @@ fn the_payloads_name_does_not_route_the_refusal() {
     let own = rendered(decision, Some(decision.predicate()));
     for name in [
         Some(BlendDecision::ChainG1.predicate()),
-        Some("roster_unknown_probe"),
+        Some(geom_core::test_support::StandIn::Reading.erased()),
         None,
     ] {
         let text = rendered(decision, name);
@@ -255,7 +255,7 @@ const TWO_SIDED: &[BlendDecision] = &[
 fn a_decision_no_tolerance_decides_passing_is_offered_none() {
     for decision in NO_TOLERANCE {
         for (m, _) in in_band_readings() {
-            for name in [decision.predicate(), geom_brep::WedgeRead::Wedge.key()] {
+            for name in [decision.predicate(), geom_brep::WedgeRead::Wedge.erased()] {
                 let text = BlendError::Escalated {
                     site: BlendSite::Chain,
                     decision: *decision,
@@ -395,7 +395,7 @@ fn the_material_side_offer_names_the_margin_it_carries() {
     let below = mid / b.k();
     for (name, size) in [
         (BlendDecision::MaterialSide.predicate(), "length"),
-        (geom_brep::WedgeRead::PairingWedge.key(), "wedge opening"),
+        (geom_brep::WedgeRead::PairingWedge.erased(), "wedge opening"),
     ] {
         let text = rendered(BlendDecision::MaterialSide, Some(name));
         assert!(
@@ -422,7 +422,7 @@ fn the_split_param_escalation_reads_whole_through_the_blend_door() {
         site: "meridian split",
         source: Box::new(topo::EulerOpError::SplitParamEscalated {
             edge: topo::EdgeKey::default(),
-            diag: escalation(Some(geom_brep::SpanRead::EndChord.key())),
+            diag: escalation(Some(geom_brep::SpanRead::EndChord.erased())),
         }),
     }
     .render(geom_brep::recourse::Reading::Build);

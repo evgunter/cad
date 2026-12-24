@@ -142,7 +142,7 @@
 //! ([`Span::read`]). A joined end ([`Span::joined`])
 //! is a vertex within the band's zero `ε` of the carrier's end, so a chord
 //! to it past the band (`Kε`) puts the point past `(K − 1)ε` from the
-//! carrier's end too: still past the zero, since `K > 2`.
+//! carrier's end too: still past the zero, at every admitted `K`.
 //!
 //! A span whose ends are no vertex — a closed edge whose start is not a
 //! vertex of its own, [`Span::endless`] — has no end to be near: every
@@ -160,9 +160,9 @@
 //! distance to the carrier, less the end's own distance off it, which is
 //! zero for the carrier's own end and at most the band's zero `ε` for a
 //! joined one ([`Span::joined`]). A point more than `Kε` off the carrier
-//! is then more than `(K − 1)ε` from any end, past the zero since `K > 2`.
-//! That holds exactly, and certified at an
-//! enclosing scalar; at a point scalar it holds where rounding stays
+//! is then more than `(K − 1)ε` from any end, past the zero at every
+//! admitted `K`. That holds exactly, and certified at an enclosing
+//! scalar; at a point scalar it holds where rounding stays
 //! inside the band's gap, which is the session's admissible box (D4 ¶4)
 //! and not beyond it (a circle of radius 1e8 read at ε = 1e-9 can read
 //! an end point off). And a foot need not be defined to say so: on a
@@ -1135,7 +1135,7 @@ impl<'a, T: Decide> Span<'a, T> {
     /// with it is that span.
     #[expect(
         clippy::disallowed_methods,
-        reason = "reader door, dropped (ledger row F63): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
+        reason = "reader door, dropped (ledger row F65): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
     )]
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
@@ -1144,7 +1144,7 @@ impl<'a, T: Decide> Span<'a, T> {
         }
         for t in feet {
             let place = k_stats::unlogged_but_escalations(
-                "F63",
+                "F65",
                 || self.place_param(t, band),
                 Result::is_err,
             );
