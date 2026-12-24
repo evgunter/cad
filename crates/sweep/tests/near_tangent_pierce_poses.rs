@@ -176,10 +176,12 @@ const EDGE_WITNESSES: [(f64, &str, usize, f64, f64, usize); 4] = [
 /// in band; where it runs from the vertex, the vertex is its origin,
 /// read in the zero band, and the run builds. The far vertex itself lies
 /// `|d|` off the face in the reals, within about 1e-28, so its own reading
-/// rests on the face's plane's last digits: where it rounds past the band
-/// (Ltop and asym, 1.000000001477572e-9 on `geom_brep::newell_plane`'s
-/// fan), every run refuses at the vertex (`Coincidence(VertexOnFace)`), and
-/// the section edge is read at the other poses.
+/// rests on the face's plane's last digits. It reads within the band on
+/// the centroid form, `geom_brep::newell_plane`'s first reading at `f64`;
+/// where it rounds past the band (Ltop and asym, 1.000000001477572e-9 on
+/// that function's fan), every run refuses at the vertex
+/// (`Coincidence(VertexOnFace)`), and the section edge is read at the other
+/// poses.
 /// `(prism, edge, sixteenths, tilt, runs refusing in band at ε = 1e-9)`.
 const EDGE_ON_FACES: [(&str, usize, f64, f64, [&str; 3]); 4] = [
     (
@@ -712,9 +714,9 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
                 }
                 // The far vertex itself read in band, where its distance off
                 // the face, `|d|` in the reals within about 1e-28, rounds
-                // past the band's zero: Ltop and asym at d = −1e-9 read
-                // 1.000000001477572e-9 on `newell_plane`'s fan, where its
-                // centroid form read 9.999999994736444e-10 (measured).
+                // past the band's zero. Ltop and asym at d = −1e-9 read
+                // 9.999999994736444e-10 on `newell_plane`'s centroid form,
+                // and 1.000000001477572e-9 on its fan (measured).
                 Err(BooleanError::Escalated {
                     decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
                     diag,

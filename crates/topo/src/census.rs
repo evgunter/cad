@@ -421,6 +421,8 @@ geom_core::decisions! {
         /// A point a record names is an end of the line two faces touch
         /// along.
         TouchLineEnd,
+        /// Two edges along one curve that a record ties run the same way.
+        TiedArcsSense,
         /// Two edges on one line share a length.
         EdgesOverlap,
         /// Two crossing edges' lines meet.
