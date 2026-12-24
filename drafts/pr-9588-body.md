@@ -51,11 +51,12 @@ The built form was measured against the main of 23 December.
 
 | Tolerance | Main refuses, though valid | Of these, now certified |
 |---|---|---|
-| default, 1e-6 | nothing that this rule changes | |
+| default, 1e-6, on the bodies measured on 23 December | nothing that this rule changes | |
+| 1e-6, 1e-9 and 1e-12, a rod lying across a plate, less that plate and an equal rod standing on it (two halves are left), at `Interval`; a test that main gained since | 1 of the 2 halves | 1 |
 | 1e-12, 15 solids with a corner on a cell's side, each in 5 positions, at `Interval` | 23 of 75 | 23 |
 | 1e-12, a cone joined with or cut by a box whose edge crosses the cone's tip, at `f64` | 30 of 30 | 26; the other 4 are mirrored, and are still refused |
 
-No solid was found that main certifies and the built form refuses. The two long tests that check that no wrong body is certified have passed at 1e-12. They ran before current main was merged in, and are running again on the merged code. **Nothing lands before they pass there.** A few others of the longest tests, none of them a check of that kind, were stopped for lack of memory or time and have given no answer.
+No solid was found that main certifies and the built form refuses. The two long tests that check that no wrong body is certified pass at 1e-12. They ran again, and passed, with main of 23 December's evening merged in. The unit merges main once more before it lands, and its slow tests run whole on that code. A few others of the longest tests, none of them a check of that kind, were stopped for lack of memory or time and have given no answer.
 
 ## What stays as it is
 
