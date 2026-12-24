@@ -1,7 +1,7 @@
 ---
 id: a-parts-loose-spaces-and-member-reads-drop-its-census-rows
 kind: issue
-title: A space other than the world is census-checked nowhere, in a part or in the document itself
+title: An instance that no ⊔ or product of its host reads drops its part's overlaps and could-not-look findings, and no such finding says which ⊔ of the part it is of
 status: closed
 opened: 2026-10-19
 closed: 2026-12-24

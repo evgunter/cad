@@ -315,3 +315,97 @@ fn a_parts_assertion_in_its_space_quiets_the_finding_in_every_host() {
         "in the host"
     );
 }
+
+/// **A boolean over an instance reports its part's findings once, and so
+/// does an instance that several nodes read.** A part whose product is an
+/// overlapping, or an in-band, pair stands in a host once, read by a
+/// union with a far block, by a cut whose tool nicks a corner clear of
+/// the pair, by a `⊔` beside the union, or by all three. The part's
+/// finding is reported once each time, through the instance.
+///
+/// The cut also censuses the pieces it cut and reports what it finds
+/// between them under its own read, which is no second report of the
+/// part's row
+/// (`work/atrest/a-cut-of-an-instances-copy-reports-its-census-row-in-the-parts-reads.md`).
+///
+/// *Breaks if* a boolean's value drops what its operand carried, or a
+/// finding is reported once for each value it is reached through.
+#[test]
+fn a_parts_finding_is_reported_once_whichever_nodes_read_its_instance() {
+    for (kind, x) in [("overlap", OVERLAPS), ("in-band", in_band())] {
+        let part = ProfileDoc::empty_derived(&format!("read-part-{kind}"), Tol::witness());
+        let (part, ..) = block(part, (0.0, 0.0), 0.5, 1.0);
+        let (part, ..) = block(part, (x + 0.3, 0.25), 0.3, 0.5);
+        let (part_ref, opts) = held(&part);
+        for (union, cut, assemble) in [
+            (true, false, false),
+            (false, true, false),
+            (true, false, true),
+            (true, true, true),
+        ] {
+            let readers = format!("{kind}: union {union}, cut {cut}, assemble {assemble}");
+            let host = ProfileDoc::empty_derived(&readers, Tol::witness());
+            let (host, id) = insert(host, crate::fixture::mated_instance(part_ref));
+            let host = pin(host, id, &Frame::IDENTITY, &opts);
+            let (host, _, far) = block(host, (-50.0, 0.0), 0.5, 1.0);
+            let (host, tool, _) = block(host, (-0.5, 0.25), 0.1, 0.5);
+            let instance = Operand::Var(host.output(id, 0).expect("the copy"));
+            let members = |host: &ProfileDoc| {
+                let far = Operand::Var(host.output(far, 0).expect("a copy"));
+                Bodies::spelled(vec![
+                    BodyRead::plain(instance.clone()),
+                    BodyRead::plain(far),
+                ])
+            };
+            let mut doc = host;
+            let mut last = None;
+            if assemble {
+                let members = members(&doc);
+                let (next, at) = insert(doc, Node::Assemble { members });
+                (doc, last) = (next, Some(at));
+            }
+            if union {
+                let members = members(&doc);
+                let (next, at) = insert(doc, Node::Union { members });
+                (doc, last) = (next, Some(at));
+            }
+            if cut {
+                let tool = doc.placements_of(tool)[0];
+                let tool = Operand::Var(doc.output(tool, 0).expect("the tool's copy"));
+                let (next, at) = insert(
+                    doc,
+                    Node::Subtract {
+                        from: instance.clone().into(),
+                        tool: tool.into(),
+                    },
+                );
+                (doc, last) = (next, Some(at));
+            }
+            let read = Operand::output(last.expect("a reader"), 0);
+            let (doc, _) = step(
+                doc,
+                DocEdit::SetProduct {
+                    product: Some(read),
+                },
+            );
+            let ev = crate::fixture::run(&doc, &opts);
+            assert!(
+                ev.value(last.expect("a reader")).is_some(),
+                "{readers}: the premise, the product evaluates"
+            );
+            let found = at_rest(&doc, &opts);
+            let (parts, own): (Vec<_>, Vec<_>) = found
+                .iter()
+                .partition(|f| f.subject == FindingSubject::Node(id));
+            assert_eq!(parts.len(), 1, "{readers}: the part's, once: {found:#?}");
+            match kind {
+                "overlap" => assert_eq!(overlap(parts[0]).route.of, part.id()),
+                _ => assert_eq!(unread(parts[0]).route.of, part.id()),
+            }
+            assert!(
+                cut || own.is_empty(),
+                "{readers}: nothing of the host's own: {own:#?}"
+            );
+        }
+    }
+}
