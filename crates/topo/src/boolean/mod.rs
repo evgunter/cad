@@ -6125,6 +6125,17 @@ impl BooleanError {
         )
     }
 
+    /// The raise of a margin a lower door left undecided, under the one
+    /// coincidence the Boolean asks of that door
+    /// ([`refusal_routes::MarginQuestion`]), with what the site read of the
+    /// declaration ahead of it.
+    pub(in crate::boolean) fn of_margin<M: refusal_routes::MarginQuestion>(
+        margin: M,
+        read: DeclarationRead,
+    ) -> Self {
+        Self::coincidence(margin.coincidence(), read, *margin)
+    }
+
     /// [`Self::with_read`], the read looked up by `read` under the
     /// reading's own coincidence, for a site that reads the declaration
     /// only to refuse on it: the site names no coincidence.
@@ -9861,8 +9872,10 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     })?;
     let line = match line {
         Ok(line) => line,
-        Err(geom_brep::TangentLocusError::Escalated(diag)) => {
-            return Err(ContactRefusal::Escalated { diag });
+        Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+            return Err(ContactRefusal::Escalated {
+                diag: margin.reading(),
+            });
         }
         Err(geom_brep::TangentLocusError::NotTangent { apart, decided, .. }) => {
             return Ok(RestTangent::NotTangent(
@@ -10664,12 +10677,8 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             };
             (line.carrier, t0, t1, None, line.gap, Some(line.overlap))
         }
-        Err(geom_brep::TangentLocusError::Escalated(diag)) => {
-            return Err(Refused(BooleanError::coincidence(
-                Coincide::TangentLocus,
-                read,
-                diag,
-            )));
+        Err(geom_brep::TangentLocusError::Escalated(margin)) => {
+            return Err(Refused(BooleanError::of_margin(margin, read)));
         }
         Err(geom_brep::TangentLocusError::NotTangent { .. }) => return Err(NotTangent),
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {

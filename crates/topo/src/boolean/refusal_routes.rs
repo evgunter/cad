@@ -1309,6 +1309,21 @@ pub(super) trait CoincidenceQuestion: geom_core::decision::Decision {
     fn coincidence(self) -> Coincide;
 }
 
+/// **A lower door's undecided margin the Boolean asks one coincidence
+/// of**, whichever reading left it: the margin is the door's own type,
+/// which only that door builds, so it is the fact the question is asked
+/// on. A door the Boolean asks two questions of has no such map.
+pub(super) trait MarginQuestion: core::ops::Deref<Target = Indeterminate> {
+    /// The coincidence the margin is raised under.
+    fn coincidence(&self) -> Coincide;
+}
+
+impl MarginQuestion for geom_brep::LocusMargin {
+    fn coincidence(&self) -> Coincide {
+        Coincide::TangentLocus
+    }
+}
+
 impl BooleanDecision {
     /// The decision a pierce point's face normal escalated on.
     pub(crate) const fn of_normal(decision: NormalDecision) -> Self {

@@ -190,7 +190,7 @@ with no section is read by the side reading charged for the face's bend.
 **3. The reading is a lower home's and arrives as a bare
 `Indeterminate`.** These errors are retyped first, each to carry the
 escalation of the family that decided it.
-- geom-brep: `TangentLocusError::Escalated`,
+- geom-brep:
   `SiteRefusal::Escalated`, `MeetKind::{Escalated, Touch}`,
   `PoseRefusal::InBand`,
   `Span::place_root`,
@@ -240,6 +240,10 @@ a split.
   the Boolean asks another question of, and `Lower` the margin of the
   faces' run or of the witness between samples. Two sites that compared a
   key to tell these apart match the variant.
+- `TangentLocusError::Escalated` is done. It holds a `LocusMargin`, which
+  only geom-brep builds (`door_margin!`), and the Boolean raises it through
+  `BooleanError::of_margin` under the one coincidence it asks of that door
+  (`refusal_routes::MarginQuestion`).
 - `SectionError::Escalated` is done. It holds a `SectionMargin`, whose
   fields are private and whose constructors are `pub(crate)`, since many
   modules of geom-brep build it. The join asks two questions of it, so the
@@ -288,8 +292,8 @@ Under way: steps 1 to 3.
    `link::Unread`, `WedgeRefusal` (done), `DescribeRefusal`. `BoundSideFault` and
    `ReadFault` are done: `Bend` holds the bend's own escalation, and
    `Departure` and `Parting` a `LeverEscalation`, which has its map. Then the ones read
-   in ten files or more: `TangentLocusError`, `JoinError`,
-   `MeetKind`, `PoseRefusal`; `SectionError` is done.
+   in ten files or more: `JoinError`, `MeetKind`, `PoseRefusal`;
+   `TangentLocusError` and `SectionError` are done.
    With them go the two sites that choose a question by comparing a key.
 5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
    `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
