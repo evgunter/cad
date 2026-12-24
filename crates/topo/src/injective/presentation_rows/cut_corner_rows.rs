@@ -870,7 +870,7 @@ fn a_corner_no_smaller_cell_cuts_is_refused_at_once() {
         Pair { f: &f, g: &g, half }.told()
     };
     for (what, turn, k) in [
-        ("rims 1e15·ε m in radius", 1.5 * PI, 1e-15 / eps),
+        ("rims 3e14·ε m in radius", 1.5 * PI, (3e14 * eps).recip()),
         ("1e-4 rad short of a turn", 2.0 * PI - 1e-4, 0.5),
         ("1e-5 rad short of a turn", 2.0 * PI - 1e-5, 0.5),
         ("1e-7 rad short of a turn", 2.0 * PI - 1e-7, 0.5),
