@@ -363,12 +363,8 @@ pub(crate) struct PendingRow {
     pub(crate) relation: crate::Relation,
     /// The margin decided Zero, or `None` for a landing no margin put
     /// on the other cell, which backs no touch: a transverse pierce
-    /// strictly inside a face, or a corner of a face glued one carrier
-    /// with this one, on it by the glue's record. That face lies about the
-    /// corner and divides the partner there, so where both are left the
-    /// corner bounds what is left of the partner and is structure.
-    /// (`a_glued_faces_corners_bound_the_result_beside_a_corner_at_rest`,
-    /// `crates/topo/tests`.)
+    /// strictly inside a face. A corner that the glue's record puts on the
+    /// other cell quotes its own offset there ([`OnFace::Glue`]).
     pub(crate) margin: Option<MarginDiag>,
     /// What put the first cell's vertex, minted by a split, strictly
     /// inside the second cell, a face; `None` for every other row.
@@ -978,11 +974,11 @@ impl super::refusal_routes::CoincidenceQuestion for crate::vertex_section::Verte
 
 /// **Where vertex `w` of the swept solid `x`, at `p`, lies against the
 /// plane of `face` of the other, `y`**, along the normal of `through`:
-/// its sign, and the margin that decided it.
+/// its sign, and what put it there.
 ///
 /// A corner of a face glued one carrier with `face` lies in the plane by
-/// the glue's record (C4): it is `Zero` with no margin, nothing about it
-/// being measured. Any other vertex is read by [`vertex_face_side`],
+/// the glue's record (C4): it is `Zero`, whatever its offset reads
+/// ([`OnFace::Glue`]). Any other vertex is read by [`vertex_face_side`],
 /// whose refusal reads the pair's declaration `read` ahead of the
 /// question that refused.
 ///
@@ -997,12 +993,14 @@ fn vertex_on_plane<T: Decide + crate::props::AtRestPolicy>(
     declared: &super::GluedPairs<T>,
     read: &dyn Fn(Coincide) -> DeclarationRead,
     band: Band,
-) -> Result<(Sign, Option<MarginDiag>), BooleanError> {
+) -> Result<(Sign, OnFace), BooleanError> {
     if vertex_on_shared_carrier(x, x_is, w, face, declared) {
-        return Ok((Sign::Zero, None));
+        let offset = geom::plane_offset(through.0, through.1, p);
+        let quoted = quoted(VertexFaceRead::Plane, offset, band);
+        return Ok((Sign::Zero, OnFace::Glue(quoted)));
     }
     vertex_face_side((x, tips), (w, p), (y, face, plane), through, band)
-        .map(|side| (side.sign, Some(side.margin)))
+        .map(|side| (side.sign, OnFace::Read(side.margin)))
         .map_err(|refusal| vertex_refusal(refusal, (x_is, w), read, band))
 }
 
@@ -4835,8 +4833,10 @@ fn riding<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<Option<CurvedEvent<T>>, BooleanError> {
     let mut placed = [None; 2];
     for (slot, (w, pw)) in placed.iter_mut().zip(ends) {
+        let off = geom_brep::implicit_residual(y.proven_face(face).expect_described(), pw);
+        let on = OnFace::Glue(quoted(VertexFaceRead::Curved, off, band));
         let (at, _) =
-            vertex_on_curved_face_at(x_is, y, w, held_on(pw, None), face, contacts, band, tol)?;
+            vertex_on_curved_face_at(x_is, y, w, held_on(pw, on), face, contacts, band, tol)?;
         *slot = Some(at);
     }
     let on = OnCurved {
@@ -7822,16 +7822,43 @@ pub(super) fn vertex_on_curved_face<T: Decide + crate::props::AtRestPolicy>(
     vertex_on_curved_face_at(x_is, y, vx, held, face, contacts, band, tol).map(|(p, _)| p)
 }
 
-/// **A vertex at `p` held on a face's surface**: decided there at `on`, or
-/// on it by the glue's record (`None`), a corner of a face glued one
-/// carrier with it. The record is another decision's zero, which the
-/// vertex's own offset need not repeat: it may stand its face's error past
-/// the glue's.
-fn held_on<T: Decide>(p: Point3<T>, on: Option<MarginDiag>) -> crate::held::Held<T> {
-    on.map_or_else(
-        || crate::held::Held::in_band(p),
-        |margin| crate::held::Held::decided(p, margin),
-    )
+/// **What puts a vertex on a face's surface.** Either way its record on
+/// the face quotes its own offset, so a vertex that is there by its values
+/// is a row of its own (`[coincidence.door]`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum OnFace {
+    /// Its offset, decided at this margin.
+    Read(MarginDiag),
+    /// The glue's record: it is a corner of a face glued one carrier with
+    /// the face. The offset is quoted for the row alone ([`quoted`]).
+    Glue(MarginDiag),
+}
+
+/// **The margin a row quotes for a vertex the glue's record put on a
+/// face**: its offset `off`, read under the name that would have decided
+/// it, outside the log (ledger row F68). The sign is dropped and nothing
+/// turns on it, an offset in band included.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the glue's record has decided the vertex, and the reading is quoted in its row alone (F68)"
+)]
+fn quoted<T: Decide>(name: VertexFaceRead, off: T, band: Band) -> MarginDiag {
+    geom_core::k_stats::unlogged("F68", || {
+        match geom_core::k_stats::decide_reported(name, Margin::of(off), band) {
+            Ok(read) => read.margin,
+            Err(undecided) => undecided.source().margin,
+        }
+    })
+}
+
+/// **A vertex at `p` held on a face's surface** by `on`. The glue's record
+/// is another decision's zero, which the vertex's own offset need not
+/// repeat: it may stand its face's error past the glue's.
+fn held_on<T: Decide>(p: Point3<T>, on: OnFace) -> crate::held::Held<T> {
+    match on {
+        OnFace::Read(margin) => crate::held::Held::decided(p, margin),
+        OnFace::Glue(margin) => crate::held::Held::in_band_by(p, margin),
+    }
 }
 
 /// [`vertex_on_curved_face`] of a vertex the caller holds on `face`'s
@@ -8598,20 +8625,18 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                     band,
                     trim: None,
                 };
-                let margin = if on_curved.rule == MintedRule::Rides {
-                    None
+                let off = geom_brep::implicit_residual(surface, p);
+                let on = if on_curved.rule == MintedRule::Rides {
+                    OnFace::Glue(quoted(on_curved.side, off, band))
                 } else {
                     // The arm's own end side question, asked of the minted
                     // vertex.
-                    let decided = geom_core::k_stats::decide_reported(
-                        on_curved.side,
-                        Margin::of(geom_brep::implicit_residual(surface, p)),
-                        band,
-                    );
+                    let decided =
+                        geom_core::k_stats::decide_reported(on_curved.side, Margin::of(off), band);
                     let covers = edge_covers(x, x_is, edge, face, declared);
                     let admitted = |sign| covers.iter().any(|c| c.admits(sign));
                     match on_curved.rule.side(decided, admitted) {
-                        Ok(Some(margin)) => Some(margin),
+                        Ok(Some(margin)) => OnFace::Read(margin),
                         Ok(None) => continue,
                         Err(MintedRefusal::InBand(undecided)) => {
                             return Err(BooleanError::reading(undecided, |which| {
@@ -8625,7 +8650,7 @@ fn read_lying_in<T: Decide + crate::props::AtRestPolicy>(
                     x_is,
                     y,
                     w,
-                    held_on(p, margin),
+                    held_on(p, on),
                     face,
                     contacts,
                     band,
