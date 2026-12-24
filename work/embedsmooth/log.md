@@ -628,3 +628,16 @@ of an identity; and four of the moved decisions have no test that goes
 red. The first row stays open until `lanes` is green and its peak is
 measured. Neither reviewer saw a question for Ev, and I agree: E12 already
 says that the tier is asked only where the interval does not decide.
+
+## 2026-12-24 — the crease rule (PR 9884) dispatched, stacked
+
+`a-closing-creases-end-read-concedes-an-in-band-stretch-longer-than-eps`
+goes to a lane now, on branch `embedsmooth/crease-ends`, stacked on PR
+10178's branch, which holds PR 9707's reader. **Tier: dual** (two Opus, as
+Fable is out): it rebuilds a ratified rule in the reader that every
+user of an edge's class asks, and the fold's part was never prototyped.
+The length row follows it, since both change the lean's lever.
+
+PR 10178's round 2 is answered at 650e7960d8. The peaks of `lanes` and
+`zero-width` came back at 5.4 and 5.6 GB, so all three of its rows close.
+It waits only for PR 9707.
