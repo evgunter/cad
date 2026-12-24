@@ -84,14 +84,14 @@ class TestALineAlongAPiece(unittest.TestCase):
     def test_it_follows_the_piece_through_an_edit(self):
         doc, profile, _, turned = ball()
         moved, new = half_disc((1.0, 2.0), (1.6, 2.8))
-        keep = dict(zip(new, doc.step_ids(profile)[0]))
+        keep = dict(zip(new, doc.step_ids(profile)[0], strict=True))
         doc.apply(DocEdit.set_program(profile, moved, [keep]))
         self.assertAlmostEqual(volume(doc, turned), 4 / 3 * math.pi * 0.5**3, places=9)
 
     def test_a_dropped_piece_is_reported_and_refuses(self):
         doc, profile, _, turned = ball()
         same, new = half_disc((0.1, 0.2), (0.4, 0.6))
-        keep = dict(zip(new, doc.step_ids(profile)[0]))
+        keep = dict(zip(new, doc.step_ids(profile)[0], strict=True))
         del keep[new[1]]
         doc.apply(DocEdit.set_program(profile, same, [keep]))
         stranded = [r.node for r in doc.last_maintenance if r.variant == "stranded_axis"]

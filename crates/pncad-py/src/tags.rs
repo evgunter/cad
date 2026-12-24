@@ -380,7 +380,9 @@ pub fn mass_props_error_tag(err: &pncad::topo::MassPropsError) -> &'static str {
         M::ResolutionFinerThanEps { .. } => "resolution_finer_than_eps",
         M::Budget { .. } => "budget",
         M::EmptyContains => "empty_contains",
+        M::NegativeTolerance { .. } => "negative_tolerance",
         M::Poisoned { .. } => "poisoned",
+        M::Undetermined { .. } => "undetermined",
         M::Undecided { .. } => "undecided",
     }
 }

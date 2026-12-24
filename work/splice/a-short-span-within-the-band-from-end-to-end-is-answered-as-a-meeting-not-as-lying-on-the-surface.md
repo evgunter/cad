@@ -30,3 +30,12 @@ When a span stands within the zero band from end to end, both ends decided on, s
 ## What would close it
 
 A ruling on the shape of the answer, then `pose` or `cross` building it, with the two spans above as its rows.
+
+## Two more spans of the same shape (2026-12-24)
+
+The near-tangent-line lane's rows are this question on a line hugging a wall (`curve_face::line_run_rows::a_crossing_that_hugs_the_wall_to_both_ends_is_placed_by_its_chord`; the evidence is in `an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out`, "Evidence from the near-tangent-line lane"). Both ends are decided on and both runs from the crossing are on the wall:
+
+- a line 11 ε inside a unit wall at a slope of 1e-4 to its axis, the span from just before the crossing to 0.9 ε off: `[Inside]`;
+- a line 1 mm inside it at a slope of 0.2, the span from 3 ε before the crossing to 0.9 ε off: refused on `curve_pair_span_end_side`, the root's place by its chord lying in the band's gap.
+
+Each is an answer or a typed refusal under C5 as ratified, so neither is silent. Whichever shape the ruling gives a span within the band from end to end, it gives these two as well.
