@@ -363,7 +363,10 @@ fn one_face_moved_alone() {
     for (name, face) in kinds {
         for d in [0.001, -0.001, 1e-7, -1e-7, 2e-9, -2e-9] {
             let mut out = body.clone();
-            let moves = [topo::ChartMove { faces: vec![face], distance: d }];
+            let moves: Vec<topo::ChartMove<f64>> = body
+                .faces()
+                .map(|(f, _)| topo::ChartMove { faces: vec![f], distance: if f == face { d } else { 0.0 } })
+                .collect();
             match topo::offset_charts_together(&mut out, &moves, band, tol) {
                 Err(e) => println!("ALONE {name} d={d}: REFUSED: {e}"),
                 Ok(_) => {
