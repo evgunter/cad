@@ -902,13 +902,34 @@ impl ChartArmCells {
     /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
     /// chart.
     pub fn of(net: &geom::surfaces::NurbsSurface<Interval>) -> Result<Self, ChartArmRefusal> {
+        if std::env::var_os("LOFT_PROBE_COUNT").is_some() {
+            crate::probe_count("chart arm cells", crate::probe_hash(net));
+        }
         let splits = crate::patch_bound::RATIONAL_CERT_SPLITS;
         // Not `patch_cells_across_creases` alone: it reads an integral
         // chart's raw spans, coarser than the refined schedule a turning
         // span needs.
         let cells = if net.constant_weight().is_some() {
+            if crate::probe_on(1) {
+                type Cells = Option<std::rc::Rc<Vec<PatchCell>>>;
+                std::thread_local! {
+                    static MEMO: core::cell::RefCell<crate::memo::Memo<Vec<u64>, Cells>> =
+                        core::cell::RefCell::new(crate::memo::Memo::new());
+                }
+                let cells = crate::memo::read(&MEMO, chart_key(net), || {
+                    crate::patch_bound::cells_refined(net, splits)
+                        .ok()
+                        .map(std::rc::Rc::new)
+                })
+                .ok_or(ChartArmRefusal::PatchBound)?;
+                return Ok(Self::on(net, cells));
+            }
             crate::patch_bound::cells_refined(net, splits)
         } else {
+            if crate::probe_on(1) {
+                let cells = chart_arm_cells(net).ok_or(ChartArmRefusal::PatchBound)?;
+                return Ok(Self::on(net, cells));
+            }
             crate::patch_bound::cells_across_creases(net)
         }
         .map_err(|_| ChartArmRefusal::PatchBound)?;

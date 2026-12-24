@@ -4567,6 +4567,12 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     limbs: Limbs,
     at: &mut Refused,
 ) -> Result<SsiCertificate, SsiError> {
+    if std::env::var_os("LOFT_PROBE_COUNT").is_some() {
+        crate::probe_count(
+            "certify_branch, by carrier",
+            crate::probe_hash(&(carrier, params)),
+        );
+    }
     // Limb 3 reads its theorem over the region the search is cut to: an
     // ℝ³ search's slab; the wall's knot rectangle, which every chart
     // enclosure is clipped to.

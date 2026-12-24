@@ -3054,6 +3054,7 @@ impl CellNet {
     /// combination on each piece (`geom_core::spline::derivative`'s
     /// module docs).
     fn derivative_box(&self, along_u: bool) -> Box3 {
+        crate::probe_count("slope box", 0);
         self.ratios(along_u)
             .and_then(|r| {
                 r.into_iter()

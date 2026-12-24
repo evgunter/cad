@@ -226,9 +226,59 @@ fn case(name: &str, tol: Tol) -> Case {
                 notch: boxes.1,
             }
         }
+        // one 30 degree arc, equal angles, the square scaled
+        "same30" | "flat" | "same200" => {
+            let d: f64 = match name {
+                "flat" => 0.0,
+                "same30" => 30.0,
+                _ => 200.0,
+            };
+            let q = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+            let sections = [1.0, 1.2, 0.9]
+                .iter()
+                .map(|k| {
+                    vec![bulge_loop(
+                        (0..4)
+                            .map(|i| {
+                                (
+                                    p(k * q[i].0, k * q[i].1),
+                                    if i == 1 {
+                                        (d.to_radians() / 4.0).tan()
+                                    } else {
+                                        0.0
+                                    },
+                                )
+                            })
+                            .collect(),
+                    )]
+                })
+                .collect();
+            Case {
+                sections,
+                places: stacked_at(&zs),
+                degree: 2,
+                oracle: None,
+                arc: 1,
+                pocket: boxes.0,
+                notch: boxes.1,
+            }
+        }
         "row90" => square([90.0, 200.0, 120.0]),
         "row100" => square([100.0, 160.0, 130.0]),
         "row300" => square([300.0, 200.0, 340.0]),
+        // the tour's long leaf (demos/tour/src/lily.rs, `leaf_a`)
+        "lily" => {
+            let (sections, places) = lily_leaf(tol);
+            Case {
+                sections,
+                places,
+                degree: 3,
+                oracle: None,
+                arc: 0,
+                pocket: boxes.0,
+                notch: boxes.1,
+            }
+        }
         // the one-segment circle turned about the tangent at its vertex
         "pin" => {
             let c = || {
@@ -257,6 +307,104 @@ fn case(name: &str, tol: Tol) -> Case {
         }
         _ => panic!("no case {name}"),
     }
+}
+
+fn lily_frame(d: Vec3<f64>, up: Vec3<f64>, tol: Tol) -> (Vec3<f64>, Vec3<f64>, Vec3<f64>) {
+    let d = d * (1.0 / d.norm());
+    let v = up - d * up.dot(d);
+    let v = v * (1.0 / v.norm());
+    (d, v, v.cross(d))
+}
+
+fn lily_leaf(tol: Tol) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
+    let band = Band::linear(tol).unwrap();
+    type L = (f64, f64, f64);
+    let (base, belly, tip): (L, L, L) = (
+        (0.170, 0.028, 0.020),
+        (0.420, 0.034, 0.016),
+        (0.060, 0.010, 0.006),
+    );
+    let lerp = |a: L, b: L, s: f64| {
+        (
+            a.0 + (b.0 - a.0) * s,
+            a.1 + (b.1 - a.1) * s,
+            a.2 + (b.2 - a.2) * s,
+        )
+    };
+    let at = |s: f64| {
+        if s < 0.22 {
+            lerp(base, belly, s / 0.22)
+        } else {
+            lerp(belly, tip, (s - 0.22) / (1.0 - 0.22))
+        }
+    };
+    let (d, v, u) = lily_frame(Vec3::new(-0.72, 0.52, 0.16), Vec3::new(0.0, 0.0, 1.0), tol);
+    let (sc, cc) = 0.85f64.sin_cos();
+    let (ds, vs) = (d * cc - v * sc, v * cc + d * sc);
+    // the stem's ring: centre at -5 x, its axis point at height 0.11
+    let th = (0.11f64 / 5.0).asin();
+    let root = Point3::new(-5.0 + 5.0 * th.cos(), 0.0, 0.11);
+    let r = 0.34 / 0.85;
+    let start = root + ds * (r * sc) + vs * (r * (1.0 - cc));
+    let mut out: (Vec<Section>, Vec<SketchPlane<f64>>) = (vec![], vec![]);
+    let mut station = |b: Point3<f64>,
+                       (d, v, u): (Vec3<f64>, Vec3<f64>, Vec3<f64>),
+                       r: f64,
+                       a: f64,
+                       roll: f64,
+                       l: L| {
+        let (sa, ca) = a.sin_cos();
+        let p = b + d * (r * sa) + v * (r * (1.0 - ca));
+        let vk = v * ca - d * sa;
+        let (st, ct) = roll.sin_cos();
+        let (uu, vv) = (u * ct + vk * st, vk * ct - u * st);
+        let h = 0.5 * l.0;
+        out.0.push(vec![bulge_loop(vec![
+            (Point2::new(h, 0.0), l.1 / h),
+            (Point2::new(-h, 0.0), l.2 / h),
+        ])]);
+        out.1.push(SketchPlane::from_frame(
+            geom_core::RigidMotion::gram_schmidt(p, uu, vv, "the leaf", band).unwrap(),
+        ));
+    };
+    for k in 0..8 {
+        station(root, (ds, vs, u), r, 0.85 * k as f64 / 8.0, 0.0, base);
+    }
+    for k in 0..17 {
+        let s = k as f64 / 16.0;
+        station(
+            start,
+            (d, v, u),
+            5.10 / -0.62,
+            -0.62 * s,
+            160f64.to_radians() * s.powf(2.6),
+            at(s),
+        );
+    }
+    out
+}
+
+fn lily_stem(tol: Tol) -> AtRestBody<f64> {
+    let frame = geom_core::RigidMotion::from_axis_and_reference(
+        Point3::new(-5.0, 0.0, 0.0),
+        Vec3::new(0.0, -1.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        "the stem",
+        Band::linear(tol).unwrap(),
+    )
+    .unwrap();
+    sweep::tube_along_arc(
+        frame,
+        5.0,
+        sweep::TubeWindow::Arc {
+            t0: 0.0,
+            t1: 22f64.to_radians(),
+        },
+        0.060,
+        tol,
+    )
+    .unwrap()
+    .body
 }
 
 /// Gauss-Legendre, 8 points on [0, 1].
@@ -375,6 +523,9 @@ fn step<R>(name: &str, f: impl FnOnce() -> Result<R, String>) -> Option<R> {
     let t = Instant::now();
     let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
     let ms = t.elapsed().as_secs_f64() * 1e3;
+    for (k, n, distinct) in geom_brep::probe_counts() {
+        println!("    {k}: {n} asks, {distinct} distinct");
+    }
     match out {
         Ok(Ok(r)) => {
             println!("  {name:<16} ok      {ms:>10.1} ms");
@@ -446,6 +597,24 @@ fn main() {
             println!("    panic at {}:{}", l.file(), l.line());
         }
     }));
+    if name == "cyl" {
+        // plain cylinder walls: the extrusion of the two-arc unit circle
+        println!("== cyl eps {:e}", tol.eps());
+        let e = sweep::test_support::prism(
+            vec![(Point2::new(1.0, 0.0), 1.0), (Point2::new(-1.0, 0.0), 1.0)],
+            2.0,
+            tol,
+        );
+        let body = &finished("the cylinder", e, tol);
+        measure("", body, tol);
+        mesh_at("", body, 1e-2, tol);
+        cut("notch", body, [(0.5, 3.0), (-0.21, 0.17), (1.6, 2.5)], tol);
+        return;
+    }
+    geom_core::spline::PROBE_UNIFORM_W.store(
+        std::env::var_os("LOFT_PROBE_UNIFORM").is_some(),
+        Ordering::Relaxed,
+    );
     let c = case(name, tol);
     println!("== {name} form {form} eps {:e}", tol.eps());
     let set = |f: usize| sweep::skin::LOFT_PROBE_FORM.store(f, Ordering::Relaxed);
@@ -471,6 +640,9 @@ fn main() {
             );
             let (worst, joints) = crease(&w);
             println!("    crease {worst:.5} deg over {joints} joints");
+            if on("encl") {
+                step("enclosure", || enclosure(&w[0]));
+            }
             step("patch_cells", || {
                 for s in &w {
                     geom_brep::patch_bound::patch_cells(s.as_ref())
@@ -478,8 +650,33 @@ fn main() {
                 }
                 Ok(())
             });
+            if form >= 300 {
+                println!(
+                    "    spans u {} v {}, net {}",
+                    w.iter()
+                        .map(|s| s.knot_values_u().runs().count() - 1)
+                        .sum::<usize>(),
+                    w[0].knot_values_v().runs().count() - 1,
+                    w.iter().map(|s| s.control().len()).sum::<usize>()
+                );
+                if let Ok(o) = build(2) {
+                    let x = walls(&o, c.arc);
+                    let mut far = 0.0f64;
+                    if x.len() == 1 && w.len() == 1 {
+                        for i in 0..=20011 {
+                            for j in 0..=16 {
+                                let (u, v) = (i as f64 / 20011.0, j as f64 / 16.0);
+                                far = far.max(w[0].eval(u, v).distance(x[0].eval(u, v)));
+                            }
+                        }
+                    }
+                    println!(
+                        "    against form 2 at matching parameters (sampled 20012 x 17): {far:.3e}"
+                    );
+                }
+            }
             for other in [0usize, 1, 2] {
-                if other == form {
+                if other == form || form >= 300 {
                     continue;
                 }
                 if let Ok(o) = build(other) {
@@ -614,20 +811,144 @@ fn main() {
                 });
             }
         }
-        for (what, b) in [("pocket", c.pocket), ("notch", c.notch)] {
-            if !on(what) {
-                continue;
-            }
-            let tool = finished("the box", brick::<f64>(b[0], b[1], b[2], tol), tol);
-            if let Some(r) = step(what, || {
-                topo::boolean::subtract(body, &tool, tol).map_err(|e| format!("{e:?}"))
+        if on("stem") {
+            let stem = lily_stem(tol);
+            if let Some(r) = step("union", || {
+                topo::boolean::union(&stem, body, tol).map_err(|e| format!("{e:?}"))
             }) {
                 if let Some(b) = r.body() {
                     println!("    {} faces", b.body.faces().count());
-                    measure(what, &b.body, tol);
-                    mesh_at(what, &b.body, 1e-2, tol);
+                    measure("union", &b.body, tol);
+                    mesh_at("union", &b.body, 3e-4, tol);
                 }
             }
         }
+        for (what, b) in [("pocket", c.pocket), ("notch", c.notch)] {
+            if on(what) {
+                cut(what, body, b, tol);
+            }
+        }
+    }
+}
+
+#[inline(never)]
+fn cut(what: &str, body: &AtRestBody<f64>, b: [P2; 3], tol: Tol) {
+    let tool = finished("the box", brick::<f64>(b[0], b[1], b[2], tol), tol);
+    if let Some(r) = step(what, || {
+        topo::boolean::subtract(body, &tool, tol).map_err(|e| format!("{e:?}"))
+    }) {
+        if let Some(b) = r.body() {
+            println!("    {} faces", b.body.faces().count());
+            measure(what, &b.body, tol);
+            mesh_at(what, &b.body, 1e-2, tol);
+        }
+    }
+}
+
+/// Q4: the slope quotients' ranges on random cuts, uniform weight kept or
+/// raised, against the wall's own partials sampled in the cut (central
+/// differences of the exact evaluation, so to about 1e-8).
+fn enclosure(s: &NurbsSurface<f64>) -> Result<(), String> {
+    use geom_core::interval::Interval;
+    use geom_core::spline::{CellAxis, CellBlock, PROBE_UNIFORM_W, cell_first_quotients};
+    use geom_core::{Bounds, Real};
+    let (ku, kv) = (s.knots_u_f64_interim(), s.knots_v_f64_interim());
+    let (hu, hv): (Vec<_>, Vec<_>) = (
+        ku.knots().iter().map(|k| Interval::from_f64(*k)).collect(),
+        kv.knots().iter().map(|k| Interval::from_f64(*k)).collect(),
+    );
+    let nv = kv.control_count();
+    let mut seed = 0x9e3779b97f4a7c15u64;
+    let mut rnd = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let (mut out, mut count, mut wide) = (0usize, 0usize, [0.0f64; 2]);
+    let mut worst = 0.0f64;
+    let was = PROBE_UNIFORM_W.load(Ordering::Relaxed);
+    let sus: Vec<_> = (ku.first_span()..=ku.last_span())
+        .filter_map(|i| ku.span(i))
+        .collect();
+    for su in sus.iter().take(4) {
+        for sv in (kv.first_span()..=kv.last_span()).filter_map(|i| kv.span(i)) {
+            let (mut pts, mut ws) = (vec![], vec![]);
+            for iu in su.window() {
+                for iv in sv.window() {
+                    pts.push(s.control()[iu * nv + iv].to_array().map(Interval::from_f64));
+                    ws.push(Interval::from_f64(s.weights()[iu * nv + iv]));
+                }
+            }
+            let frame = s.control()[su.first_control() * nv + sv.first_control()].to_array();
+            let q = [false, true].map(|on| {
+                PROBE_UNIFORM_W.store(on, Ordering::Relaxed);
+                cell_first_quotients(
+                    (CellAxis::Span(*su, &hu), CellAxis::Span(sv, &hv)),
+                    CellBlock::points_about(&pts, &ws, frame),
+                )
+                .unwrap()
+            });
+            let ends = |k: &[f64], i: usize| (k[i], k[i + 1]);
+            let (eu, ev) = (ends(ku.knots(), su.index()), ends(kv.knots(), sv.index()));
+            for t in 0..400 {
+                let size = 0.5f64.powi(t % 12);
+                let cut = |e: (f64, f64), r: f64| {
+                    let a = e.0 + (e.1 - e.0) * r * (1.0 - size);
+                    (e, (a, (a + (e.1 - e.0) * size).min(e.1)))
+                };
+                let (cu, cv) = (cut(eu, rnd()), cut(ev, rnd()));
+                for (m, on) in [false, true].into_iter().enumerate() {
+                    PROBE_UNIFORM_W.store(on, Ordering::Relaxed);
+                    let (u, v) = q[m].cut_pieces((Some(cu), Some(cv)), (true, true), (1, 1));
+                    let (u, v) = (u.unwrap(), v.unwrap());
+                    for (along, piece) in [(true, &u[0]), (false, &v[0])] {
+                        for axis in 0..3 {
+                            let r = piece.coordinate_range()[axis];
+                            let (lo, hi) = (r.0.ends().unwrap().lo(), r.1.ends().unwrap().hi());
+                            wide[m] += hi - lo;
+                            if m == 0 {
+                                continue;
+                            }
+                            for _ in 0..4 {
+                                let x = cu.1.0 + (cu.1.1 - cu.1.0) * rnd();
+                                let y = cv.1.0 + (cv.1.1 - cv.1.0) * rnd();
+                                let h = 1e-5;
+                                let d = if along {
+                                    let (a, b) = ((x - h).max(eu.0), (x + h).min(eu.1));
+                                    if b - a < 1.9e-5 {
+                                        continue;
+                                    }
+                                    (s.eval(b, y) - s.eval(a, y)) * (1.0 / (b - a))
+                                } else {
+                                    let (a, b) = ((y - h).max(ev.0), (y + h).min(ev.1));
+                                    if b - a < 1.9e-5 {
+                                        continue;
+                                    }
+                                    (s.eval(x, b) - s.eval(x, a)) * (1.0 / (b - a))
+                                };
+                                let d = [d.x, d.y, d.z][axis];
+                                count += 1;
+                                let miss = (lo - d).max(d - hi);
+                                worst = worst.max(miss);
+                                if miss > 3e-8 {
+                                    out += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    PROBE_UNIFORM_W.store(was, Ordering::Relaxed);
+    println!(
+        "    uniform-weight slope ranges: {count} samples, {out} outside, worst miss {worst:.1e} (differences good to ~1e-8); total width against the raised form {:.4}",
+        wide[1] / wide[0]
+    );
+    if out > 0 {
+        Err("does not enclose".into())
+    } else {
+        Ok(())
     }
 }

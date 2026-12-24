@@ -411,3 +411,48 @@ pub use within_band::WithinBandRead;
 pub use within_band::{
     BandReading, BandRefusal, Reader, ScalarLanes, distance_within, edge_operand,
 };
+
+/// PROBE (never merges): `LOFT_PROBE_SLICE` keeps a grid's last u collapse
+/// (0), `LOFT_PROBE_ARM` memoizes the curvature arm's cells (1).
+pub(crate) fn probe_on(which: usize) -> bool {
+    static ON: std::sync::OnceLock<[bool; 2]> = std::sync::OnceLock::new();
+    ON.get_or_init(|| ["LOFT_PROBE_SLICE", "LOFT_PROBE_ARM"].map(|k| std::env::var_os(k).is_some()))
+        [which]
+}
+
+/// PROBE: how often a reader was asked and of how many distinct questions.
+pub fn probe_count(name: &'static str, key: u64) {
+    use std::collections::{BTreeMap, HashSet};
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("LOFT_PROBE_COUNT").is_some()) {
+        return;
+    }
+    if let Ok(mut m) = PROBE_COUNTS.lock() {
+        let e = m
+            .get_or_insert_with(BTreeMap::new)
+            .entry(name)
+            .or_insert_with(|| (0u64, HashSet::new()));
+        e.0 += 1;
+        e.1.insert(key);
+    }
+}
+#[allow(clippy::type_complexity)]
+static PROBE_COUNTS: std::sync::Mutex<
+    Option<std::collections::BTreeMap<&'static str, (u64, std::collections::HashSet<u64>)>>,
+> = std::sync::Mutex::new(None);
+/// PROBE: the counts so far, taken.
+pub fn probe_counts() -> Vec<(&'static str, u64, usize)> {
+    PROBE_COUNTS
+        .lock()
+        .ok()
+        .and_then(|mut m| m.take())
+        .map(|m| m.into_iter().map(|(k, (n, s))| (k, n, s.len())).collect())
+        .unwrap_or_default()
+}
+/// PROBE: a hash of a debug rendering.
+pub(crate) fn probe_hash(x: &impl core::fmt::Debug) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    format!("{x:?}").hash(&mut h);
+    h.finish()
+}

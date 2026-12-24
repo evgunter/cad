@@ -3247,6 +3247,9 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
             .collect();
     }
     let lens: Vec<T> = runs.windows(2).map(|r| r[1].0 - r[0].0).collect();
+    if form >= 300 {
+        return probe_fit(strip, form - 300);
+    }
     // Each section's multiplier per span, then the weights to divide by.
     let n = distinct.len();
     let product = |i: usize, skip: Option<usize>| {
@@ -3385,6 +3388,179 @@ fn probe_form<T: SpanLocate>(strip: &[NurbsCurve3<T>]) -> Result<Vec<NurbsCurve3
                 })
                 .collect();
             NurbsCurve3::new(Knots::new(kn, degree).map_err(built)?, control, weights)
+                .map_err(built)
+        })
+        .collect()
+}
+
+/// PROBE: form `300 + d`. Each section's arcs, at the point skin's own
+/// `u`, as ONE polynomial spline of degree `d` (3, 5 or 7): the Hermite
+/// interpolant on `N` equal pieces per sub-arc, joined at multiplicity
+/// `d - 1` (C1). `N` is the least whose error, sampled at 17 places a
+/// piece in every section, is within `LOFT_PROBE_FIT` (default 0.25) of
+/// eps. The ends are exact, so the seam columns are the point skin's own.
+fn probe_fit<T: SpanLocate>(
+    strip: &[NurbsCurve3<T>],
+    d: usize,
+) -> Result<Vec<NurbsCurve3<T>>, SkinError> {
+    assert!(
+        matches!(d, 3 | 5 | 7),
+        "PROBE: a fit is of degree 3, 5 or 7"
+    );
+    let env = |k: &str, or: f64| {
+        std::env::var(k)
+            .ok()
+            .and_then(|x| x.parse::<f64>().ok())
+            .unwrap_or(or)
+    };
+    let bound = env("CAD_TOLERANCE_EPS", 1e-9) * env("LOFT_PROBE_FIT", 0.25);
+    let f = |x: T| x.value_channel();
+    let runs: Vec<(T, usize)> = strip[0].knot_values().runs().collect();
+    let spans = runs.len() - 1;
+    // S, S', S'' of a rational quadratic at s in [0, 1].
+    type V = [f64; 3];
+    let arcs: Vec<Vec<([V; 3], [f64; 3])>> = strip
+        .iter()
+        .map(|c| {
+            (0..spans)
+                .map(|i| {
+                    (
+                        core::array::from_fn(|a| {
+                            let p = c.control()[2 * i + a];
+                            [f(p.x), f(p.y), f(p.z)]
+                        }),
+                        core::array::from_fn(|a| f(c.weights()[2 * i + a])),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    let jet = |(p, w): &([V; 3], [f64; 3]), s: f64| -> [V; 4] {
+        let (r, o) = (1.0 - s, p[0]);
+        let b = [r * r, 2.0 * s * r, s * s];
+        let b1 = [-2.0 * r, 2.0 * (r - s), 2.0 * s];
+        let b2 = [2.0, -4.0, 2.0];
+        let sum =
+            |b: &[f64; 3], c: usize| (0..3).map(|a| b[a] * w[a] * (p[a][c] - o[c])).sum::<f64>();
+        let sw = |b: &[f64; 3]| (0..3).map(|a| b[a] * w[a]).sum::<f64>();
+        let (w0, w1, w2) = (sw(&b), sw(&b1), sw(&b2));
+        let mut out = [[0.0; 3]; 4];
+        for c in 0..3 {
+            let v = sum(&b, c) / w0;
+            let v1 = (sum(&b1, c) - v * w1) / w0;
+            let v2 = (sum(&b2, c) - v * w2 - 2.0 * v1 * w1) / w0;
+            let v3 = -(3.0 * v1 * w2 + 3.0 * v2 * w1) / w0;
+            (out[0][c], out[1][c], out[2][c], out[3][c]) = (v + o[c], v1, v2, v3);
+        }
+        if s == 0.0 {
+            out[0] = p[0];
+        }
+        if s == 1.0 {
+            out[0] = p[2];
+        }
+        out
+    };
+    let bezier = |arc: &([V; 3], [f64; 3]), n: usize, k: usize| -> Vec<V> {
+        let h = 1.0 / n as f64;
+        let end = if k + 1 == n { 1.0 } else { (k + 1) as f64 * h };
+        let (a, b) = (jet(arc, k as f64 * h), jet(arc, end));
+        // The j-th difference at an end is h^j (d - j)!/d! of the j-th
+        // derivative there.
+        let side = |e: &[V; 4], sign: f64, i: usize| -> V {
+            core::array::from_fn(|c| {
+                let (mut acc, mut choose, mut scale) = (0.0, 1.0, 1.0);
+                for j in 0..=i {
+                    acc += choose * scale * e[j][c];
+                    choose *= (i - j) as f64 / (j + 1) as f64;
+                    scale *= sign * h / (d - j) as f64;
+                }
+                acc
+            })
+        };
+        let r = (d - 1) / 2;
+        (0..=r)
+            .map(|i| side(&a, 1.0, i))
+            .chain((0..=r).rev().map(|i| side(&b, -1.0, i)))
+            .collect()
+    };
+    let error = |n: usize| -> f64 {
+        let mut worst = 0.0f64;
+        for arc in arcs.iter().flatten() {
+            for k in 0..n {
+                let net = bezier(arc, n, k);
+                for j in 1..=17 {
+                    let t = j as f64 / 18.0;
+                    let mut q = net.clone();
+                    for m in (1..q.len()).rev() {
+                        for i in 0..m {
+                            q[i] = core::array::from_fn(|c| q[i][c] + t * (q[i + 1][c] - q[i][c]));
+                        }
+                    }
+                    let x = jet(arc, (k as f64 + t) / n as f64)[0];
+                    let e = (0..3).map(|c| (x[c] - q[0][c]).powi(2)).sum::<f64>().sqrt();
+                    worst = worst.max(e);
+                }
+            }
+        }
+        worst
+    };
+    let mut hi = 1;
+    while error(hi) > bound {
+        hi *= 2;
+        assert!(hi <= 4096, "PROBE: no fit within {bound:e}");
+    }
+    let mut lo = hi / 2;
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2;
+        if error(mid) > bound {
+            lo = mid
+        } else {
+            hi = mid
+        }
+    }
+    let n = hi;
+    if std::env::var_os("LOFT_PROBE_SAY").is_some() {
+        println!(
+            "    fit degree {d}: {n} pieces per sub-arc x {spans} sub-arcs, sampled section error {:.2e}",
+            error(n)
+        );
+    }
+    let mult = |m: usize| NonZeroUsize::new(m).unwrap_or(NonZeroUsize::MIN);
+    let mut kn = vec![(runs[0].0, mult(d + 1))];
+    for i in 0..spans {
+        for k in 1..=n {
+            let last = i + 1 == spans && k == n;
+            let at = if k == n {
+                runs[i + 1].0
+            } else {
+                runs[i].0 + (runs[i + 1].0 - runs[i].0) * T::from_f64(k as f64 / n as f64)
+            };
+            kn.push((at, mult(if last { d + 1 } else { d - 1 })));
+        }
+    }
+    arcs.iter()
+        .map(|arcs| {
+            let mut control = Vec::new();
+            for (i, arc) in arcs.iter().enumerate() {
+                for k in 0..n {
+                    let net = bezier(arc, n, k);
+                    let first = usize::from(i + k > 0);
+                    let last = if i + 1 == spans && k + 1 == n {
+                        d
+                    } else {
+                        d - 1
+                    };
+                    for p in &net[first..=last] {
+                        control.push(Point3::new(
+                            T::from_f64(p[0]),
+                            T::from_f64(p[1]),
+                            T::from_f64(p[2]),
+                        ));
+                    }
+                }
+            }
+            let weights = vec![T::one(); control.len()];
+            NurbsCurve3::new(Knots::new(kn.clone(), d).map_err(built)?, control, weights)
                 .map_err(built)
         })
         .collect()
