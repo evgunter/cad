@@ -1,7 +1,7 @@
 ---
 id: the-printed-on-built-certificate-reads-curved-pairs-loosely
 kind: issue
-title: the printed-on-built certificate reads curved pairs loosely (the circle composite up to 28x on a sub-span trim, the conic frame bound on a near-round ellipse), so its tightness depends on the kind pair and a declined spline can refuse where its promotion certifies
+title: the printed-on-built certificate reads curved pairs loosely (the circle composite up to 28x on a sub-span trim), so its tightness depends on the kind pair and a declined spline can refuse where its promotion certifies
 status: open
 opened: 2026-11-21
 priority: P2
@@ -35,12 +35,14 @@ where the stand-off itself reads Zero. Three sources:
   is read by `arc_on_circle` (`on_built.rs:260`, a tight sinusoid bound).
   The spline it was promoted from is read by the looser composite. So a
   rim that promotes can certify where the same rim declined refuses.
-- **The whole-conic frame bound** (`Conic::bound_from`, `on_built.rs:398`,
-  reached at `:117`). It bounds `|c₁ − c₂| + |A₁ − A₂| + |B₁ − B₂|` over a
-  pairing of semi-diameters, not the locus. rev1's
-  `rev1_a_circle_on_a_near_round_ellipse` read 0.02 m against a true
-  distance ≤ 1e-12: a circle and an ellipse with nearly equal semi-axes
-  pair seam to seam, which a principal frame does not do.
+- **The whole-conic frame bound** (`Conic::bound_from`), which read
+  `|c₁ − c₂| + |A₁ − A₂| + |B₁ − B₂|` over the principal pairings alone,
+  so a circle and an ellipse with nearly equal semi-axes, or two
+  statements of one nearly round ellipse, were read at the turn between
+  their axes. **Closed** by LATHE's oblique-arcs lane: the pair turned to
+  the printed seam is a candidate too (`Conic::turned_to`; test
+  `a_nearly_round_ellipse_is_read_by_its_locus_whatever_its_axes`). The
+  bound is still over the whole conic and not its trim.
 
 Also noted (rev2 S1): three mechanisms now bound a curve's distance from
 an arc. They are the recognizer's `arc_residual` (composites plus

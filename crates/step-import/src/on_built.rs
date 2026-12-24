@@ -38,8 +38,11 @@
 //!   whole printed conic and so over its trim. The built circle's `A₂`
 //!   is the printed seam direction projected into its plane, at the
 //!   built radius; a built ellipse's is the best of its eight principal
-//!   pairings `(±a·u, ±b·v)`, `(±b·v, ±a·u)`. The frames' `f64` closed
-//!   forms are read as exact; the sums are outward.
+//!   pairings `(±a·u, ±b·v)`, `(±b·v, ±a·u)` and, wound either way, the
+//!   pair turned to the printed seam (`Conic::turned_to`), which is what
+//!   reads a nearly round ellipse: its principal directions mean little,
+//!   and two statements of one curve may name them apart. The frames'
+//!   `f64` closed forms are read as exact; the sums are outward.
 //!
 //! A built line is the infinite line: the trim is the vertices' to keep,
 //! and the cover arm bounds how far the printed carrier stands off the
@@ -58,10 +61,8 @@
 //! **Tightness depends on the pair.** Each arm is sound for its pair, but
 //! the arms are not equally tight: the circle composite reads a spline's
 //! stand-off up to a few times over (28 times on a sub-span trim in a
-//! review fuzz), and the frame bound reads a near-round ellipse against a
-//! circle at the difference of its frames, not its locus. A printed
-//! spline that promotes to a circle may so certify where the same spline
-//! declined does not
+//! review fuzz). A printed spline that promotes to a circle may so certify
+//! where the same spline declined does not
 //! (`work/exch/the-printed-on-built-certificate-reads-curved-pairs-loosely.md`).
 //!
 //! Every other pair has no arm, and [`printed_on`] answers `None`: a
@@ -415,6 +416,26 @@ impl Conic {
         }
     }
 
+    /// **The semi-diameters turned to `seam`**: `(A·c + B·s, B·c − A·s)`,
+    /// the conjugate pair whose first is this conic's point at the
+    /// eccentric angle `seam` has in its frame, `(c, s)` that angle's
+    /// cosine and sine. Every turn of a conjugate pair traces the same
+    /// ellipse, so whichever angle is read the pair is this conic's, to the
+    /// rounding of `c² + s² = 1`. `None` where `seam` has no direction in
+    /// the plane.
+    fn turned_to(&self, seam: Vec3<f64>) -> Option<(Vec3<f64>, Vec3<f64>)> {
+        let (x, y) = (
+            seam.dot(self.a) / self.a.norm_squared(),
+            seam.dot(self.b) / self.b.norm_squared(),
+        );
+        let long = x.hypot(y);
+        if !(long.is_finite() && long > 0.0) {
+            return None;
+        }
+        let (c, s) = (x / long, y / long);
+        Some((self.a * c + self.b * s, self.b * c - self.a * s))
+    }
+
     /// The bound of the module docs on how far `printed` stands from this
     /// (built) conic, over the least of this conic's reparameterizations
     /// read; `NaN` where none is read (a printed seam normal to a built
@@ -450,6 +471,9 @@ impl Conic {
                             pairs.push((x * sx, y * sy));
                         }
                     }
+                }
+                if let Some((x, y)) = self.turned_to(printed.a) {
+                    pairs.extend([(x, y), (x, y * -1.0)]);
                 }
                 pairs
             }
@@ -593,6 +617,41 @@ mod tests {
             bound <= true_sup * (1.0 + 1e-9),
             "tight: {bound:e} vs {true_sup:e}"
         );
+    }
+
+    /// Two statements of one nearly round ellipse, or of it and the circle
+    /// it nearly is, name their axes apart, and are read by how far the
+    /// curves stand apart and not by the turn between their axes.
+    #[test]
+    fn a_nearly_round_ellipse_is_read_by_its_locus_whatever_its_axes() {
+        let (c, n) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let size = geom_core::Size::fixture;
+        let ellipse =
+            |gap: f64, axis, u| Curve3::ellipse(c, axis, size(2.0 + gap), size(2.0), u).unwrap();
+        for gap in [1e-13, 1e-9, 1e-4] {
+            for turn in [1e-5_f64, 0.3, 0.8, 2.0, -2.5] {
+                for axis in [n, n * -1.0] {
+                    let built = ellipse(gap, axis, Vec3::new(turn.cos(), turn.sin(), 0.0));
+                    let x = Vec3::new(1.0, 0.0, 0.0);
+                    for printed in [ellipse(gap, n, x), Curve3::circle(c, n, size(2.0), x)] {
+                        let printed = spec(printed, (0.0, 3.0));
+                        let bound = printed_on(&printed, &built).unwrap();
+                        // The built ellipse's radius along an azimuth, to
+                        // first order in `gap`.
+                        let true_sup = dense(&printed, |p| {
+                            let along = (p.y.atan2(p.x) - turn).cos();
+                            (p.x.hypot(p.y) - (2.0 + gap * along.powi(2))).abs()
+                        });
+                        let slack = 1e-14 + gap * gap;
+                        assert!(bound + slack >= true_sup, "{bound:e} < {true_sup:e}");
+                        assert!(
+                            bound <= 4.0 * gap + 1e-14,
+                            "turned {turn}: {bound:e} at {gap:e} from round"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
