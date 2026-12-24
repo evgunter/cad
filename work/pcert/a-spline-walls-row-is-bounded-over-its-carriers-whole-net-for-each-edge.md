@@ -27,10 +27,11 @@ the next edge of the same curve.
 ## Measured
 
 Callgrind, `--release`, `f64`, a cone ∩ a lofted wall, main at
-`65cfdfa673` against the chords stored whole: `PcurveCache::admit_fit`
+`8c8754a71a` against the chords stored whole: `PcurveCache::admit_fit`
 1.25 → 2.12 × 10⁹ instructions, all of `complete_pcurves`
-0.98 → 1.68 × 10⁹, in an operation of 18.8 × 10⁹ (30.4 × 10⁹ before, by
-the edge proofs it no longer runs).
+0.98 → 1.69 × 10⁹, in an operation of 15.3 × 10⁹ (27.7 × 10⁹ before, by
+the edge proofs it no longer runs). It is 14 % of that operation, and 14 %
+of a ball ∪ a lofted wall.
 
 ## What a fix has to weigh
 
