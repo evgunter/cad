@@ -17,7 +17,9 @@ use crate::euler::{MefSite, MevSite};
 use crate::props::AtRestPolicy;
 use crate::rest_facts::{Coincidences, SelfTouch};
 use crate::test_support_fixtures::{plane_every_face, prism};
-use crate::{Body, Built, CensusContact, EdgeKey, SelfMeetingUnread, ValidationError, VertexKey};
+use crate::{
+    Body, Built, CensusContact, EdgeKey, FaceKey, SelfMeetingUnread, ValidationError, VertexKey,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -484,10 +486,15 @@ fn the_cone_sections_loop_through_its_own_vertex() {
 }
 
 /// **The gate asks for the touch's record, and a record excuses no
-/// crossing**: the prism over the arm's tip on its slab passes tier 3,
+/// crossing**: the prism over the arm's tip on its slab passes tier 3, and
 /// refuses at rest `UnrecordedContact` once per cap while it records
-/// nothing, and finishes recording the two. The prism whose notch runs
-/// through its far side refuses at tier 3, its meetings recorded or not.
+/// nothing. Its touch is the tip's whole edge, on the slab's top face, so
+/// the two ends' records alone do not finish it: the question refuses the
+/// tangency along the edge, which nothing states
+/// (`work/embedgate/tier-3-asks-for-an-edge-on-a-faces-two-ends-and-not-for-the-edge.md`).
+/// With the edge recorded on that face too it finishes. The prism whose
+/// notch runs through its far side refuses at tier 3, its meetings recorded
+/// or not.
 #[test]
 fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
     let tol = tol();
@@ -528,7 +535,44 @@ fn a_touch_is_the_gates_and_a_crossing_is_tier_3s() {
     let mut expected = meets.to_vec();
     expected.sort_unstable();
     assert_eq!(asked, expected);
-    let records = crate::test_support::records(&p.body, cells(meets));
+    // The touch itself: the tip's edge, on the face between the slab's two
+    // edges its ends are recorded on.
+    let edge_between = |a: VertexKey, b: VertexKey| {
+        let joins = |&k: &EdgeKey| {
+            let (x, y) = p.body.edge_vertices(k).unwrap();
+            [x, y] == [a, b] || [y, x] == [a, b]
+        };
+        p.body.edges().map(|(k, _)| k).find(joins).expect("an edge")
+    };
+    let tip = edge_between(p.bottom[4], p.top[4]);
+    let bounds = |f: FaceKey, e: EdgeKey| {
+        let sides = p.body.half_edges().filter(|(_, h)| h.edge == e);
+        sides
+            .map(|(he, _)| p.body.face_of_half_edge(he))
+            .any(|g| g == Some(f))
+    };
+    let top = p
+        .body
+        .faces()
+        .map(|(f, _)| f)
+        .find(|&f| meets.iter().all(|&(_, e)| bounds(f, e)))
+        .expect("the slab's top");
+    let ends = crate::test_support::records(&p.body, cells(meets));
+    let refused = crate::finish(Built::of(p.body.clone()).recording(ends), tol).unwrap_err();
+    assert!(
+        matches!(
+            refused.as_slice(),
+            [ValidationError::EmbeddingUncertified {
+                refusal: crate::clearance::EngineRefusal::TangencyUnread { edge, .. },
+                ..
+            }] if *edge == tip
+        ),
+        "the two ends alone: {refused:?}"
+    );
+    let whole = cells(meets)
+        .into_iter()
+        .chain([(Cell::Edge(tip), Cell::Face(top))]);
+    let records = crate::test_support::records(&p.body, whole);
     crate::finish(Built::of(p.body).recording(records), tol).expect("the recorded touch");
 
     let p = prism::<f64>(&THROUGH, 1.0, tol);
