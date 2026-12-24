@@ -1,0 +1,344 @@
+# Review of PR 10332, the kind on a meeting
+
+Frozen head `108c4161cf147e606cc03beba43d2609d3cfd06a`, against merge base
+`0e1abbc94e`. Every `file:line` below is at the frozen head. My probes and
+mutants are on this branch only, in the commit before this report.
+
+## Verdict: NOT-MERGEABLE-AS-IS
+
+1 MAJOR, 6 MINOR, 6 NOTE.
+
+The kind itself holds up. I could not make a touch in the band read
+`Crossing`, and on conics I found
+one wrong `Crossing`, on a degenerate shape, and no wrong `Touch`. What fails is one reader of the
+touch's arc. On a small arc, `touch_shares` calls a kiss shared material where
+main answers rightly, and the census then says `SameSideInterference` and
+drops the contact. That is the wrong answer without a word that this row
+exists to remove.
+
+## MAJOR
+
+### M1. On a curve of radius under about 20ε, a kiss reads as shared material (a regression). DEMONSTRATED
+
+`crates/topo/src/census.rs:2686-2744` (`touch_shares`), with
+`crates/geom-brep/src/curve_pair/kind.rs:91` (`arc_level`).
+
+The arc's ends stand where the curves are 20ε apart (twice the escalation),
+whatever size the curves are. On a circle of radius `r` below about 20ε, that
+place is round the circle's side, where its inward normal has turned away from
+the touch. `touch_shares` takes the sign of `w` along that turned normal, and
+reads a kiss as one edge running in the other's face.
+
+**Input** (`w9_whole_census_of_a_kiss`): `census::arc_interiors`' frame and
+`add_piece`. The upper half circle of radius `r₁` about `c`, and the lower half
+circle of radius `r₂` about `c + (r₁ + r₂)·v`, each closed by its diameter.
+They touch from outside and share no material. The whole census runs with
+`RegionLane::certified()`, the lane that `validate_pseudomanifold` hands it.
+"Main" is main's reading (the cones at the point), run in the same binary
+through a switch.
+
+| `r₁`; `r₂ = r₁` and `1.7·r₁` | This PR | Main's reading |
+|---|---|---|
+| 12ε, 14ε | **`SameSideInterference` alone. The `UnrecordedContact` is gone** | `UnrecordedContact`, and three typed `CensusUndecidable` |
+| 17ε to 1000ε | as main | the same four |
+
+The answers are the same at ε = 1e-4, 1e-6 and 1e-9. At ε = 1e-4 the arcs have
+radii of 1.2 and 1.4 mm.
+
+**One level down** (`w9_a_kiss_of_a_small_arc`), two equal arcs of radius
+10.5ε, 12ε and 15ε at ε = 1e-4:
+
+- `in_overlap_closure` gives `Some(true)` with no error, and
+  `face_interiors_meet` gives `Ok(true)`. Main's reading gives `Some(false)`,
+  right at every size.
+- With the pair confirmed, pass 5′ reports **nothing**: the contact is dropped
+  in silence.
+
+Around it, on the same probe:
+
+- **About 19.7ε to 21ε, the small arc first against a unit arc: a finding
+  vanishes with no error.** The edges read Zero apart along the normal at an
+  arc's end, so line 2738 returns `ConesUnread::Escalated` with nothing pushed.
+  `in_overlap_closure` (line 2490) takes `Escalated` as already reported and
+  returns `None`, and pass 5′ then reports nothing. The function's own doc
+  (line 2680) records that this case pushes nothing.
+- **About 15ε to 40ε:** some pairs escalate, by name, where main answered.
+- **From 100ε up:** right everywhere I ran.
+
+It is not only circles. The arc of a touch on an ellipse of 1.26 cm by 1.13 mm
+at ε = 1e-4 also ends past the ellipse's side. For that shape I looked at the
+arc only, and did not run the side reading.
+
+Two sentences that this PR adds are false for the same reason: the audit row's
+"a length of twice the band's escalation by the arc's construction, so its
+sign is definite" (`docs/predicate-dimension-audit.md:708`), and `kind.rs:52-60`,
+"Whatever the arc could straddle is asked here".
+
+## MINOR
+
+### m1. A fourth residue, in a function that the PR lists as fixed. DEMONSTRATED
+
+`crates/topo/src/census.rs:15925-15932`, in `shared_interior_witness`.
+
+Beside its `Pair` probes, which this PR mends, the search probes the **plain
+midpoint of every edge** and reads the cones there (`WitnessProbe::At`, then
+`meets_at`). Where that midpoint lies inside a touch's arc and off the
+extremum, a kiss reads as shared interior.
+
+Input (`w9_a_kiss_near_an_arcs_middle`): the unit arc over `(0.3, π − 0.4)`,
+and an `r = 0.4` arc kissing it from outside, turned so that its middle stands
+a gap `z` off the unit circle.
+
+| `z` | `face_interiors_meet` | whole census |
+|---|---|---|
+| 0 | `Ok(false)` | `UnrecordedContact`, three `CensusUndecidable` |
+| 0.1ε, 0.9ε | **`Ok(true)`** | **`SameSideInterference`**, `UnrecordedContact` |
+| 30ε and more (census at 50ε) | `Ok(false)` | as at 0 |
+
+`z` = 0.01ε and 0.5ε also give `Ok(true)`. Either order and either side agree,
+and the census answers are the same at ε 1e-4, 1e-6 and 1e-9.
+
+The code is unchanged from main, so this is no regression, and it does not
+block on its own. But it is at ordinary sizes and reaches the census's verdict,
+and the body says "Three places near it stay open, all filed". The filed row on
+midpoints names `arc_interiors_meet` and `piece_witness`, where another cut
+must be close by. Here no other cut is needed. The vertex row beside it has the
+same effect and is P0.
+
+### m2. A touch's arc can be given a turn away from its touch. DEMONSTRATED
+
+`crates/geom-brep/src/curve_pair/pose.rs:1927-1934` (`line_conic`).
+
+A unit circle over `(0, 2π)` with a line touching at `θ = 0.5`: the meeting has
+`on_a.t = 0.5`, and its arc ends at 6.78299 and 6.78339. The same happens at
+`θ = 2.0`. At 4.0 and 6.0 the arc is about the touch. Today's reader evaluates
+the carrier, so nothing goes wrong yet. The filed midpoint row tells the next
+reader to ask whether "a piece whose midpoint lies between those ends", which
+is a comparison of parameters and would misread this arc. `TouchArc`'s doc does
+not say on which turn the ends are.
+
+### m3. Two crossings come out as one meeting called `Crossing`. DEMONSTRATED
+
+`crates/geom-brep/src/curve_pair/kind.rs:106`, `pose.rs:3115`.
+
+A line across the tip of an ellipse with `a = 1`, `b = 3e-6`, 11ε in from the
+vertex, at ε = 1e-9, crosses it twice within ε. `meet` gives one point, of kind
+`Crossing`. So does `b = 2e-6` at 30ε. A reader that counts parity counts one
+where there are two. At `b = 1e-5` and `1e-4` the pair escalates, and at `1e-2`
+both crossings are given. The single meeting is older than this PR. That the
+one meeting says "they cross" is new, and it is what `crossings_of` now trusts.
+
+### m4. `spline_crossings` loses more than "a sine between the two readings". DEMONSTRATED
+
+`crates/topo/src/ring_path.rs:2205-2225`.
+
+The PR's example is right: on the old cubic (`K = 100`, band `(1e-3, 1e-2)`),
+the sine 6e-3 was `Some(1)` and is now `Ok(None)`. But at that band **every**
+sine I tried up to 0.8 now reads `Ok(None)`, and main counted each one from
+6e-3 up. At ε = 1e-6 with `K = 100`, sines 0.03 and 0.05 are lost, and with
+`K = 1`, 3e-3 and 6e-3. The answer is sound, since the path says nothing and
+the next is tried. The loss is about how fast the curve bends against ε, and
+not about a sine near the band, so "Verdicts that move" understates it.
+
+### m5. Six parts of the change can be removed and no row goes red. DEMONSTRATED
+
+The mutants that survive:
+
+| What is changed | Where |
+|---|---|
+| Pass 5′ hands on the meeting's bare point, so a touch is read by the cones again | `census.rs:7383` |
+| `shared_interior_witness` does the same | `census.rs:15955` |
+| Only whether the second edge runs in the first face is asked, and never the reverse | `census.rs:2730` |
+| A face on both sides of its edge shares nothing, and not everything | `census.rs:2704` |
+| `beside` returns the angle as it came | `pose.rs:2551` |
+| `crosses` leaves the slack `σ` out of `r` | `walk.rs:622` |
+
+The first two undo the fix at two of its three readers. The four census ones
+ran over every `census::` and `validate::` unit row of topo (548 rows). For the
+first two, the fast suites could not catch them either: with both readings
+logged, old and new agreed at every touch outside the PR's own rows and my
+probes. The other two ran over the `curve_pair` rows named at the end.
+
+Killed: any undecided pair taken as a crossing; every such
+pair left undecided; `r`'s constant at 1 and at 2; the arc not swapped; its ends
+in the band's gap; the subdivision's side of the level; the facing ignored; the
+half ignored; only the reverse asked; both asked for; an undecided
+kiss read by the cones; an undecided meeting counted; a touch passed over.
+
+### m6. The row for "no verdict depends on the point" does not run the readers. BY-INSPECTION, with the mutants of m5
+
+`crates/topo/src/census.rs:26693`. The spec's *Done when* asks for a row that
+injects an off-extremum point "for each reader above". This row builds the
+`Spot` itself and hands it to `in_overlap_closure` and `materials_meet`. Pass 5′
+(`:7383`) and `shared_interior_witness` (`:15955`) are where the meeting has to
+be handed on, and neither is run. The parity row is the same: it hands
+`crossings_of` meetings made by hand.
+
+## NOTE
+
+- **n1.** "No other suite row changed its verdict" holds on what I ran. In the
+  fast sets of topo, sweep and step-import, with both readings logged at every
+  call, the only disagreements were in the PR's own rows. (DEMONSTRATED)
+- **n2.** Almost no suite reaches the new code. Outside this PR's own rows and
+  my probes, `materials_meet` read a touch about 26 times in 9,522 tests, and
+  every one read `false`. So a green suite says little about `touch_shares`.
+  (DEMONSTRATED)
+- **n3.** An arc from the bisection can end at 10 to 15ε, where its piece ends,
+  and not at 20ε. It was never in the band. (DEMONSTRATED)
+- **n4.** Where a side escalates in `touch_shares`, main gave an answer. That is
+  fair in principle, but the band of sizes (about 15ε to 40ε) is not in
+  "Verdicts that move". (DEMONSTRATED)
+- **n5.** `spline_crossings` used to escalate by name where the sine was in the
+  band, and now gives `Ok(None)`. The PR says so. A path that no longer decides
+  leaves less behind to say why. (BY-INSPECTION)
+- **n6.** For the slack `σ` that no row holds (m5), I did not search for a
+  touch that reads as a crossing without it. The search for claim 1 ran on the
+  code as it is.
+
+## The claims
+
+| # | Claim | Finding | What I ran |
+|---|---|---|---|
+| 1 | No touch in the band is `Crossing` | **Held** | Random splines (degree 2 to 4, knots, creases, rational, folded) against lines and circles near tangency, ε 1e-3 to 1e-9. About 58,800 in-band pairs on true touches: none read `Crossing`. Both orders agreed. About 14,850 real shallow crossings read undecided, on the safe side. I also read the proof, and it is sound. Not searched: spline with spline, pairs across planes, NaN inputs |
+| 2 | No crossing is `Touch` | **Held** on conics | 60,000 circle and ellipse pairs with lines, circles and ellipses, both orders, against a separate oracle: every `Touch` was one, wherever the oracle decided. Inflection tangents ran only as splines, which never give `Touch` |
+| 3 | `Root::Crossing` is a crossing wherever it is said | **Broken in one shape** (m3) | The same sweep, and `w9_two_crossings_as_one` |
+| 4 | An arc ends where it says | **Broken** (M1, m2) | The same sweep, `w9_arc_turn`, `w9_a_kiss_of_a_small_arc`. No other meeting ever lay between an arc's ends |
+| 5 | `touch_shares` reads the sides rightly | **Broken** (M1) | Right for both facings, inside and outside, both orders, at ordinary sizes. `axis` at the point is right at the ends in practice, since `Touch` comes only from arms in one plane. Seam edges and curved faces: read only |
+| 6 | The swap is complete | **Held** | Read every swap (`flip`, `swapped`, the walk's, `curve_pair.rs`'s) and both `Spot`s. The mutant that leaves the arc unswapped is killed |
+| 7 | Undecided is refused or left unsaid, and no ordinary model refuses | **Held**, but for the silent case in M1 | Both readings logged over 9,522 tests: one undecided at the census and two at `spline_crossings`, all in the PR's rows. Lines at 0.15 rad to 90° across seven spline shapes, 400 each at two ε: no `Undecided` |
+| 8 | The moved verdict is sound | **Held**, understated (m4) | `w9_the_old_cubic`, with main's reading logged beside it |
+| 9 | The reader audit is complete | **Broken** (m1) | My own sweep of the callers. The vertex residue is shown (claim 10). The other two I read and agree with, and have no pose for |
+| 10 | The ATREST row is right | **Held** | The six poses at `0.1ε` and `0.9ε`, at ε 1e-4, 1e-6 and 1e-9, both orders: "stops past" and "starts before" read wrong, the other four right. I did not check out main. Its cones gave the same in my binary, and the diff leaves `cones_meet` and the vertex lanes alone |
+| 11 | The rows can go red | **Partly** (m5) | 20 mutants. `crossing_reach_rows.rs` held the lever and the escalation of a reading that is gone. I found no surviving contract that went with it |
+| 12 | The merge is mechanical, and the scalars agree | **Held** | `git show --remerge-diff 2e0fef358f`: typed predicates, and the deleted rows file. 1,500 line, circle and ellipse poses at `f64` and `Interval`: no disagreement |
+
+## Spec deviations
+
+Reported by the PR:
+
+- `sheets_part` is left reading a direction at the point. I agree: it reads
+  only a cosine near ±1.
+- Three residues are filed and not fixed.
+
+Not reported:
+
+- The *Done when* asks for a row per reader, and the rows run the functions
+  below the readers (m6).
+- "No reader outside `meet` decides crossing-or-touch from tangents at a
+  meeting's point" is met to the letter. Ev's aim, that no verdict depends on
+  the choice of point, is missed in one more place than the PR says (m1).
+
+## Rubric
+
+- **Idiom and structure: 4.** The kind follows from `Root` in one short
+  exhaustive match, and each reader matches it whole. The level at which an arc
+  ends is written in two places.
+- **Test quality: 2.** The kind's rows are strong, and run three ε and both
+  orders. The side reading is tested only at sizes of 0.25 m and more, so it
+  cannot see M1, and the wiring of two of the three readers is not run.
+- **Honesty of docs and comments: 3.** The body is open about its residues and
+  about what was not run. But "its sign is definite", "whatever the arc could
+  straddle is asked here" and "three places … all filed" are each false.
+
+## Style
+
+I exercised Q1 to Q8. Those marked ★ matter most.
+
+1. ★ **Two homes for the level of an arc's end** (Q1, `sure`).
+   `crates/geom-brep/src/half_angle.rs:1199` writes the escalation times
+   `T::integer(2)`, and `kind.rs:91` (`arc_level`) writes the same times
+   `from_f64(2.0)` with the reason. Neither names the other. If the level comes
+   to depend on the curve's size, as M1 suggests it must somewhere, one will
+   move without the other.
+2. ★ **Two public `MeetingKind`s whose `arc` means opposite things** (Q1,
+   `sure`). `curve_face/cross.rs:971` has `Cross | Touch { arc }`, where `arc`
+   is the in-band stretch and is never understated. `curve_pair/kind.rs:28` has
+   `Crossing | Touch { arc }`, where `arc` is two places past the band.
+   `ring_path.rs` and `reduce.rs` import one each under the same name. The class
+   is the curve-with-curve and curve-with-face tables growing the same words
+   apart: `Hit` against `OnSpan` is another.
+3. ★ **A doc that records a broken contract** (Q2 and Q5, `sure`).
+   `census.rs:2680-2682` says `Escalated` is returned "where a side is in the
+   band's gap (pushed), or the edges stand no further apart than the zero
+   there". `ConesUnread::Escalated`'s own doc says "(pushed)", and its caller
+   relies on that. The missing word was noticed, and written down in place of
+   being mended. I would look for other `Err(…Escalated)` with no push in
+   `census.rs`.
+4. **`AtEnd` says again what `Hit::End` says** (Q1, `likely`).
+   `kind.rs:103` makes it exactly where either hit is not `On`, and
+   `crossings_of` (`ring_path.rs:2205`) then has to match the kind and the hits
+   together. Nothing stops a hand-made `Meeting` in which they disagree.
+5. **`Spot` is a point with an optional meeting, and leaving the meeting out
+   gives the old, unsound reading** (Q7, `likely`). `impl Into<Spot<T>>` lets a
+   bare point through at `in_overlap_closure` (`census.rs:2402`), so a caller
+   that forgets the meeting compiles and reads the cones. Mutants 26 and 27 are
+   that mistake.
+6. **An end of an arc is worked out by intersecting and then thrown to a reader
+   that only wants a side** (Q7, `unsure`). The sides of a kiss are known where
+   the pose is decided: the curvatures and which way each circle bends. Two
+   far-off places stand in for that, and M1 comes from the stand-in. I could not
+   tell whether the pose could say it for every arm.
+7. **A comment longer than its code** (Q2, `likely`). `walk::crosses` has 21
+   lines of argument over 8 of code, and `kind.rs`'s module doc argues against
+   the reading that was replaced. The first is a real proof, and I found it
+   useful. The second ("The tangents at a meeting's point decide no kind") will
+   age into history.
+8. **An assertion that cannot see its failure** (Q3, `sure`).
+   `kind_rows.rs:96` asserts that the ends are 15ε to 80ε apart and that the
+   second curve is on one side **of the first**. It never asks the same with
+   the roles as `touch_shares` reads them on the small curve, and its smallest
+   circle has a radius of 0.25. The row's name promises more.
+9. **A parity row that tests a `match`** (Q3, `sure`).
+   `spline_crossing_rows.rs:136` gives `crossings_of` a `Touch` and asserts
+   `None`. The point it moves is read by nothing in that function, so the loop
+   over `x` cannot go red whatever the point is. Its assertion that the sine is
+   definite is about the row and not about the code.
+10. **The spline rows sit far from the threshold** (Q3, `sure`). Sines 0.5, 0.2
+    and 0.01 straddle it by a factor of 20, so a much looser or stricter proof
+    passes. The geom-brep row at 0.05 and 0.02 is the one that pins it.
+11. **`ends` kept alive for tests** (Q7, `likely`).
+    `ring_path/spline_wall.rs:326` turns a production function into a
+    `#[cfg(test)]` one, since its only production caller went.
+12. **A claim worked out and not run** (Q6, `sure`). The body says of the sine
+    6e-3 "that is worked out, and not run yet". No row holds it, and m4 is what
+    running it showed. The two `spline_crossing_rows` constants (`K = 10`,
+    `1e-6`) replaced the old ones without a word on why.
+13. **Two filed rows have no pose** (Q6, `likely`). Both say so plainly, which
+    is right. But neither has a priority, while the third has P0 for the same
+    effect.
+14. **A stale record made longer** (Q4 and Q8, `unsure`).
+    `work/oneround/diameter-levers-of-a-datum-read-at-a-point.md` closes the arc
+    arm and then keeps the whole finding about it. I could not tell what a
+    reader is now meant to do with it.
+15. **Eight arguments and `allow(too_many_arguments)` three times over** (Q7,
+    `likely`). `materials_meet`, `touch_shares` and `cones_meet`
+    (`census.rs:2639, 2686, 2765`) pass the same
+    `(body, geo, pair, axis, facing, band, errors)`. The new functions repeat
+    the shape.
+16. **`census.rs` is 28,600 lines** (Q8, `sure`). The side reading, its error
+    type and its rows are 24,000 lines apart. That is part of why the `At` probe
+    22 lines above the edited `Pair` probe was missed.
+
+## What I ran
+
+- geom-brep: `review_w9.rs` (eight probes), and the rows of `kind_rows`,
+  `tangent`, `touch_spread`, `order_rows` and `polish` under nine mutants.
+- topo: five probes, at ε 1e-9 and 1e-4, and the census and ATREST ones at
+  1e-6 as well. `census::` and `validate::` under the surviving mutants, and
+  the arc, curve, same-side and spline rows under eleven.
+- The fast (`ci` profile) sets of topo, sweep and step-import, with both
+  readings logged: 9,522 passed, none failed, 2,817 skipped.
+
+## What I did not run
+
+- The slow sets, clippy, the gates, the doc gate, `demos/`, and the Python
+  layer.
+- The suites at any ε but the default, except for my own probes.
+- Main itself. "Main's reading" is main's code path run beside the new one in
+  my binary: the cones at the point, and the sine reading without its rounding
+  charge.
+- `touch_shares` on seam edges and curved faces, and spline pairs with splines
+  in the search for claim 1.
+- My own reading of `region.rs` and `sheets_part` was quick.
+
+I saw no other review of this PR, and read no comments on it.
