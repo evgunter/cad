@@ -435,10 +435,11 @@ fn furthest(a: &pncad::geom_core::RigidMotion<f64>, b: &pncad::geom_core::RigidM
 }
 
 /// **A layout saved and loaded over and over does not drift**: after a
-/// hundred rounds each frame is within two units in the last place of
-/// `1` of what the first load read, and its origin is that frame's bit
-/// for bit, for turns drawn over the whole sphere. *Breaks if* a frame
-/// is read by an arithmetic that moves it a little further each time.
+/// hundred rounds each frame is the first load's bit for bit, and the
+/// first load's axes stand within `1e-14` of the frame saved, its origin
+/// that frame's bit for bit, for turns drawn over the whole sphere.
+/// *Breaks if* the frame's own columns are written: some are then a
+/// little further off each time they are read.
 #[test]
 fn a_layout_saved_and_loaded_a_hundred_times_does_not_drift() {
     let mut rng = test_utils::fuzz::start("saved layout drift");
@@ -463,10 +464,16 @@ fn a_layout_saved_and_loaded_a_hundred_times_does_not_drift() {
         let (first, last) = (first.frames[0].frame, last.frames[0].frame);
         assert_eq!(
             first.origin().to_array().map(f64::to_bits),
-            last.origin().to_array().map(f64::to_bits)
+            turned.origin().to_array().map(f64::to_bits)
         );
         assert!(
-            furthest(&first, &last) <= 2.0 * f64::EPSILON,
+            furthest(&first, &turned) <= 1e-14,
+            "{} off what was saved, {turned:?}: {first:?}\n{}",
+            furthest(&first, &turned),
+            test_utils::fuzz::replay()
+        );
+        assert!(
+            first.bit_eq(&last),
             "{} after a hundred rounds of {turned:?}: {last:?}\n{}",
             furthest(&first, &last),
             test_utils::fuzz::replay()

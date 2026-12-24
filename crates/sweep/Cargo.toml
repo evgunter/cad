@@ -75,8 +75,8 @@ geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
 # `Real::from_computed` rather than as a constant. `test-support` for
 # `geom_core::test_support::fixture_lever`, a row's stated arm.
 geom-core = { path = "../geom-core", features = ["sym-revalue-testing", "test-support", "identity-pass-testing", "sym-profile-testing"] }
-# `test-support` for `geom::Frame::admitted`, which takes a fixture's
-# stated frame as the rotation nearest it.
+# `test-support` for `geom::Frame::admitted`, which keeps the bits
+# of a frame a mint could have stored.
 geom = { path = "../geom", features = ["test-support"] }
 # Self dev-dependency: turns `test-support` on for THIS crate's own
 # integration tests without exposing it to production dependents. A

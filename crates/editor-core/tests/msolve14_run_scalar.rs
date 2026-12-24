@@ -1561,9 +1561,9 @@ fn a2_a_box_on_a_value_encloses_the_mated_part() {
 /// `Interval` over a box a twentieth of a radian wide on the spin, the
 /// placement's map is a fold of a mate and values, admitted as the
 /// rigid motion it is at every point of the box, so neither the
-/// placement nor the bolt it places refuses at the rigidity door
-/// (`NodeErrorKind::Motion`), which a widened rotation's enclosure
-/// cannot pass by its seven margins alone. Over a box this wide the
+/// placement nor the bolt it places refuses its motion
+/// (`NodeErrorKind::Motion`), though a widened rotation's entries alone
+/// enclose maps that are not rigid. Over a box this wide the
 /// bolt still refuses, at the placed edge's endpoint certification
 /// (`work/shell/transform-rigid-recertifies-images-enclosed-apart.md`).
 ///
@@ -1579,7 +1579,7 @@ fn a2_a_wide_box_on_a_spin_is_no_rigidity_refusal() {
         let kind = ev.node_error(node).map(|e| &e.kind);
         assert!(
             !matches!(kind, Some(editor_core::NodeErrorKind::Motion(_))),
-            "{what} refuses at the rigidity door over a boxed spin: {kind:?}"
+            "{what} refuses its motion over a boxed spin: {kind:?}"
         );
     }
 }

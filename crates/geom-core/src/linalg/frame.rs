@@ -769,9 +769,9 @@ mod tests {
             ]
             .map(f64::to_bits)
         );
-        // The stated orientation consequence: det = −1 exactly, so the
-        // rigidity door's determinant residual is −2 — a mirror is an
-        // isometry that a rigid-motion check refuses, by design.
+        // The stated orientation consequence: det = −1 exactly, so its
+        // determinant residual is −2 — a mirror is an isometry and no
+        // rigid motion.
         assert_eq!(m.linear.determinant(), -1.0);
         assert_eq!(rigidity_residuals(&m)[6], -2.0);
         // A reflection is its own inverse — composed with an

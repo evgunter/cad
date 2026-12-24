@@ -5655,7 +5655,8 @@ fn asm2a_instance_at(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
-    let at = editor_core::test_support::shift([dx, 0.0, 0.0]);
+    let at = pncad::geom_core::RigidMotion::translation(pncad::geom_core::Vec3::new(dx, 0.0, 0.0))
+        .expect("a finite slide");
     (asm2a_pin(doc, id, &at), id)
 }
 

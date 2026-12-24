@@ -1,8 +1,8 @@
 //! The rigid-motion **witness**: a proper rigid motion of 3-space —
 //! orthonormal linear part, determinant +1, every number finite —
 //! whose rigidity was established where it was BUILT, carried as a
-//! type so the fact survives a function boundary instead of being
-//! re-derived from twelve numbers at every door that moves geometry.
+//! type so the fact survives a function boundary and no door that moves
+//! geometry asks for it again.
 //!
 //! A motion places the world frame: [`RigidMotion::origin`] and the
 //! axes [`RigidMotion::u`], [`RigidMotion::v`], [`RigidMotion::w`] are
@@ -185,8 +185,8 @@
 //!   transposed, selected between two frames, or carried to another
 //!   scalar of one kind. No arithmetic is taken on them.
 //! - **The written world frames**, entries `0` and `±1` exactly.
-//! - **Poison**, and `as_given`, compiled for this crate's own tests
-//!   only, which states a reflected frame on purpose.
+//! - **Poison**, and `as_given`, compiled for tests and `test-support`
+//!   only, which states a frame's own bits on purpose.
 //!
 //! **Over the reals neither correction moves anything**: the columns are
 //! a rotation already. So each is a posed reading of the scalar
@@ -299,8 +299,8 @@ use crate::tolerance::Tol;
 /// The bound the suites hold every stored frame to, in units of roundoff
 /// ([module docs](self), "The mint invariant"): a statement of what
 /// construction keeps, read by nothing.
-#[cfg(test)]
-const MINT_UNITS: u32 = 4;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) const MINT_UNITS: u32 = 4;
 
 /// **A motion that cannot be non-rigid.** An origin and a right-handed
 /// orthonormal triple; the only spellings are the mints the
@@ -370,8 +370,8 @@ pub struct RigidMotion<T: Real> {
 ///   [`held::Axes::point_value`], `held::Axes::signed_zeros_folded`: a
 ///   held frame's own numbers, with no arithmetic taken on them.
 /// - [`held::Axes::poisoned`]: every entry poison.
-/// - `held::Axes::as_given`: this crate's own tests alone, which state a
-///   reflected frame on purpose.
+/// - `held::Axes::as_given`: tests and `test-support` alone, which state
+///   a frame's own bits, a reflected one among them.
 ///
 /// A new mint cannot store axes any other way.
 mod held {
@@ -616,8 +616,9 @@ mod held {
             Self { u: p, v: p, w: p }
         }
 
-        /// The columns as given, unmeasured: this crate's tests alone.
-        #[cfg(test)]
+        /// The columns as given, unmeasured: tests and `test-support`
+        /// alone.
+        #[cfg(any(test, feature = "test-support"))]
         pub(super) fn as_given(u: Vec3<T>, v: Vec3<T>, w: Vec3<T>) -> Self {
             Self::given(u, v, w)
         }
@@ -1051,10 +1052,11 @@ impl<T: Real> RigidMotion<T> {
         Self::from_linear(m, origin)
     }
 
-    /// The motion whose columns are `m`'s as given, unmeasured: this
-    /// crate's tests alone, which state a frame no mint stores.
-    #[cfg(test)]
-    fn as_given(m: Mat3<T>, origin: Point3<T>) -> Self {
+    /// The motion whose columns are `m`'s as given, unmeasured: tests and
+    /// `test-support` alone (`crate::test_support::stated`, which measures
+    /// it, and this crate's own rows).
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn as_given(m: Mat3<T>, origin: Point3<T>) -> Self {
         Self {
             origin,
             axes: held::Axes::as_given(m.c0, m.c1, m.c2),
@@ -3058,7 +3060,7 @@ mod tests {
     /// direction read into the lane), and a stated reference, the frame's
     /// `w` is the aim bit for bit, its `u` and `v` the held door's stated
     /// read ([`RigidMotion::squared_about_stated`]), and the frame is
-    /// rigid at the least band (`test_support::admitted_at`). The
+    /// rigid at the band (`test_support::admitted_at`). The
     /// held door's own `w` stands off the aim on some draws, so the row
     /// reaches the case. Red against the aim door returning the held
     /// door's frame whole.
@@ -3103,10 +3105,9 @@ mod tests {
                 (ends(held.u()), ends(held.v())),
                 "u and v are the stated read, at {w:?}"
             );
-            let least = crate::Band::least();
             assert!(
-                crate::test_support::admitted_at(&decided.to_affine(), least).is_ok(),
-                "rigid at the least band, at {w:?}"
+                crate::test_support::admitted_at(&decided.to_affine(), band()).is_ok(),
+                "rigid at the band, at {w:?}"
             );
             if ends(held.w()) != ends(aim) {
                 moved += 1;
@@ -4393,8 +4394,7 @@ mod crossing_and_turn_rows {
     /// generic pairs at chords from `1` down to four times the edge, at
     /// the crossover arm where the pole verdict and the conditioning
     /// refuse below one chord (about `6e-8` at every ε row), every turn
-    /// builds, the rigidity door admits it at `f64` and, entered
-    /// at `Interval`, as the same twelve numbers, its seven rigidity defects stay below `1e-14`, and `a` lands
+    /// builds, its seven rigidity defects stay below `1e-14`, and `a` lands
     /// within `1e-14` of `b`. At `Interval`, from the two directions lifted
     /// as directions (their polar enclosures), the enclosure of the miss
     /// is within `64ε/chord`: the inputs' own width, amplified by the

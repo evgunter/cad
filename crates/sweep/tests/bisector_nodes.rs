@@ -2837,13 +2837,16 @@ fn a_seam_near_a_node_answers_alike_in_either_operand_order() {
     );
 }
 
-/// **A seam split at a node stands on the section's node point, bit for
-/// bit, in both operands.** The pipe cross as extruded, re-posed so that
-/// no coordinate of a node is a round number: the reduction splits each
-/// operand's seams at both nodes, and each split vertex holds the point
-/// the pair's section value lists for the node, not its own carrier's
-/// point at the crossing's parameter, which differs from it in the last
-/// bits. Both operands' vertices at a node are therefore one point key.
+/// **A seam split at a node stands on one point, bit for bit, in both
+/// operands**: the section's node, and not each seam's own point. The
+/// pipe cross as extruded, re-posed so that no coordinate of a node is a
+/// round number: the reduction splits each operand's seams at both
+/// nodes, and the vertices of both hold the node's one point, within a
+/// few units in the last place of the node the pair's section value
+/// lists here. (That value is read over another region than the
+/// reduction's, and a node's last place turns on the region's centre.)
+/// The seams' own points at the crossing's parameter differ from it in
+/// the last bits, so a vertex left on its carrier would not be shared.
 #[test]
 fn a_seam_split_at_a_node_stands_on_the_sections_node_point() {
     let tol = Tol::witness();
@@ -2874,20 +2877,43 @@ fn a_seam_split_at_a_node_stands_on_the_sections_node_point() {
     assert_eq!(section.nodes().len(), 2, "two nodes");
     let (a, b) = (finished("A", a, tol), finished("B", b, tol));
     let red = topo::boolean_reduce(topo::BooleanOp::Union, &a, &b, tol).expect("the reduction");
+    let mut off_the_seam = 0;
     for node in section.nodes() {
+        let mut shared = None;
         for (operand, body) in [("A", &red.a), ("B", &red.b)] {
-            let near: Vec<_> = body
+            let near = body
                 .vertex_points()
-                .filter(|(_, p)| (*p - node.point).norm() < 1e-9)
                 .map(|(_, p)| p)
-                .collect();
-            assert!(
-                !near.is_empty() && near.iter().all(|p| p.same_bits(node.point)),
-                "{operand}'s vertices at the node {:?} hold its bits: {near:?}",
-                node.point
-            );
+                .filter(|p| (*p - node.point).norm() < 1e-9);
+            let mut met = 0;
+            for p in near {
+                met += 1;
+                let node_point = *shared.get_or_insert(p);
+                assert!(
+                    p.same_bits(node_point) && (p - node.point).norm() <= 4.0 * f64::EPSILON,
+                    "{operand}'s vertex {p:?} at the node {:?} is not the shared {node_point:?}",
+                    node.point
+                );
+            }
+            assert!(met > 0, "{operand} has a vertex at the node");
+            let at = shared.expect("a vertex at the node");
+            for (_, edge) in body.edges() {
+                let Some(topo::CurveGeom::Certified(c)) = body.get_curve_geom(edge.curve) else {
+                    continue;
+                };
+                if let geom::Curve3::Line(line) = c.carrier() {
+                    let dir = line.dir.get();
+                    let foot = line.origin + dir * (at - line.origin).dot(dir);
+                    let off = (foot - at).norm();
+                    off_the_seam += usize::from(off < 1e-9 && !foot.same_bits(at));
+                }
+            }
         }
     }
+    assert!(
+        off_the_seam > 0,
+        "some seam's own point differs from its node"
+    );
 }
 
 /// A unit rod about `z` over `[−2, 2]`, its seams turned `phi`, cut along

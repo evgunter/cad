@@ -290,6 +290,21 @@ pub fn admitted_at<T: Decide>(map: &Affine3<T>, band: Band) -> Result<RigidMotio
     ))
 }
 
+/// **The frame a mint could have stored with these very bits**: `map`'s
+/// columns kept as given where each stands within the mint invariant
+/// (`linalg::rigid_motion`'s `MINT_UNITS`) of the rotation nearest them,
+/// and `None` where one does not. For a row whose reading is pinned to a
+/// stored frame's last places, which no choice of a mint's inputs gives.
+#[must_use]
+pub fn stated(map: &Affine3<f64>) -> Option<RigidMotion<f64>> {
+    let motion = RigidMotion::as_given(map.linear, Point3::origin() + map.translation);
+    let reach = f64::from(crate::linalg::MINT_UNITS) * crate::UNIT_ROUNDOFF;
+    polar_distances(&motion)
+        .iter()
+        .all(|&off| off <= reach)
+        .then_some(motion)
+}
+
 /// The Bernstein row on `[a, b] ⊆ [0, 1]` of a `[0, 1]` row, by the
 /// arithmetic the retired `restrict_bernstein` ran: the oracle for the
 /// trim bisection's bit-identity row against the door it moved to,

@@ -448,7 +448,7 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0x30d0_a4a4_94c8_b022,
+        0xa6d9_ed5d_854d_1e51,
         "the pinned bytes"
     );
 }

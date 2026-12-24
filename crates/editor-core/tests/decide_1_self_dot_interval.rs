@@ -43,7 +43,7 @@ use geom_core::sym::report::{DecisionShape, ShapeOutcome, explain_depth};
 use geom_core::{SymRules, Tol};
 
 use crate::m10_8_arc_family_interval::replay;
-use crate::m10_8_harness::{blocked, ceiling, head, nominal_box, split};
+use crate::m10_8_harness::{blocked, ceiling, head, nominal_box};
 use crate::m10_9_pins_interval::measured_studies;
 
 /// How many DAG levels below a blocked residual the report explains,
@@ -119,17 +119,10 @@ fn refusal_predicate(refusal: &str) -> String {
 }
 
 /// The census of one replay, printed: the counts, one line per blocked
-/// predicate, the `transform_rigid_*` rows if any of them DECIDED
-/// here, and — for a predicate that did refuse clause 1 — the first
+/// predicate, and — for a predicate that did refuse clause 1 — the first
 /// such refusal's enclosure, its rendered residual and the DAG below
 /// it, the three things that say whether the spurious lower bound is a
 /// self-product.
-///
-/// The `transform_rigid_*` readout is R1's (the review's probe branch,
-/// `r1_decide_1_review_probe.rs`): the blocked table keeps only what
-/// the numeric channel could NOT decide, so it cannot show that a
-/// predicate never ran — only a filter over [`split`], which keeps
-/// every predicate that decided at all, can.
 fn report_one(label: &str, shapes: &[DecisionShape], refusal: Option<&str>) {
     let table = blocked(shapes);
     let invalid: usize = table.values().map(|r| r.0).sum();
@@ -143,21 +136,6 @@ fn report_one(label: &str, shapes: &[DecisionShape], refusal: Option<&str>) {
     for (pred, (invalid, indeterminate, all)) in &table {
         println!("    invalid {invalid:>4}  indeterminate {indeterminate:>4}  of {all:<5} {pred}");
     }
-    let rigid: Vec<_> = split(shapes)
-        .into_iter()
-        .filter(|(p, _)| {
-            <geom_core::test_support::RigidCheck as geom_core::decision::Decision>::of_key(p)
-                .is_some()
-        })
-        .collect();
-    println!(
-        "    rigidity rows (geom_core::test_support::RigidCheck) that DECIDED here: {}",
-        if rigid.is_empty() {
-            "none".to_owned()
-        } else {
-            format!("{rigid:?}")
-        }
-    );
     for pred in table.iter().filter(|(_, r)| r.0 > 0).map(|(p, _)| p) {
         let Some(s) = shapes
             .iter()

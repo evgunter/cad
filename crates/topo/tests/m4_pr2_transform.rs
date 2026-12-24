@@ -143,8 +143,8 @@ fn transformed_tool_subtracts_exactly() {
 #[test]
 fn non_rigid_maps_are_refused_at_the_door() {
     // Uniform scale: affinely self-consistent on planar bodies (re-
-    // certification alone would PASS it) — the decided rigidity door
-    // is what refuses it.
+    // certification alone would PASS it) — no construction
+    // spells it, and the suites' door refuses it.
     let scale = Affine3::from_parts(
         geom_core::Mat3::from_cols(
             Vec3::new(3.0, 0.0, 0.0),

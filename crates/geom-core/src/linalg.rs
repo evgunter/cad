@@ -149,6 +149,8 @@ pub use frame::{FrameError, FrameInput};
 pub use mat::Mat3;
 pub use point::{Point2, Point3};
 pub use reflection::Reflection;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use rigid_motion::MINT_UNITS;
 pub use rigid_motion::{
     LeastTurn, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidMotion, RigidMotionError,
     TurnError,

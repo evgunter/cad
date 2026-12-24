@@ -199,10 +199,10 @@ fn the_positions_point_is_the_evaluators() {
 
 /// **A height's bound holds of the stated curve on an admitted skewed
 /// frame.** Circles of radius `1e2`, `1e6` and `1e9` on frames whose seam
-/// leans `0` to `32u` toward the axis, each admitted as stated
-/// (`Frame::admitted`; a lean past `28u` may be refused): the square
+/// leans `0` to `12u` toward the axis, each held as stated
+/// (`Frame::admitted`; a lean past `6u` may be refused): the square
 /// frame's pair differs from the stated curve's by `a·(u·â)(â·n)`, about
-/// `6e-9` m along the axis at `28u` and `1e6`. At each sampled angle the
+/// `7e-10` m along the axis at `6u` and `1e6`. At each sampled angle the
 /// height's value lies within its bound of the stated point's height,
 /// enclosed at `Interval` with the scalar's own `(cos θ, sin θ)` read as
 /// exact. Red where the pair is read off the square frame uncharged.
@@ -210,13 +210,13 @@ fn the_positions_point_is_the_evaluators() {
 fn a_heights_bound_holds_on_an_admitted_skewed_frame() {
     use geom_core::{Bounds, Interval, Real};
     let u = f64::EPSILON / 2.0;
-    for (lean, radius) in [0.0, 8.0, 20.0, 28.0, 32.0]
+    for (lean, radius) in [0.0, 2.0, 4.0, 6.0, 12.0]
         .into_iter()
         .flat_map(|lean| [1e2, 1e6, 1e9].map(|r| (lean, r)))
     {
         let seam = Vec3::new(1.0, 0.0, lean * u);
         let Some(frame) = Frame::admitted(Point3::new(3.0, -2.0, 1.0), Vec3::unit_z(), seam) else {
-            assert!(lean > 28.0, "a lean of {lean}u is admitted");
+            assert!(lean > 6.0, "a lean of {lean}u is admitted");
             continue;
         };
         let circle = super::super::Circle::new(frame, geom_core::Size::fixture(radius));

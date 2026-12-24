@@ -49,6 +49,11 @@
 //! written by the frame's columns is an older viewer's: each of its
 //! frames is skipped and reported.
 //!
+//! The two directions are written on a grid coarser than the door's
+//! rounding (`stated`), so a frame read from a layout is written
+//! back in the same numbers: opening and saving over and over moves
+//! nothing.
+//!
 //! # One posture with the preferences file
 //!
 //! The file is TOML, read through the same dynamic door as the
@@ -321,10 +326,10 @@ impl Layout {
                         vec![("profile_said", saved.said.clone())]
                     }
                 };
-                let (axis, reference) = (saved.frame.w().get(), saved.frame.u().get());
+                let (axis, reference) = stated(&saved.frame);
                 entry.insert("origin".into(), floats(&saved.frame.origin().to_array()));
-                entry.insert("axis".into(), floats(&axis.to_array()));
-                entry.insert("reference".into(), floats(&reference.to_array()));
+                entry.insert("axis".into(), floats(&axis));
+                entry.insert("reference".into(), floats(&reference));
                 if saved.by == MovedBy::Insert {
                     entry.insert(PLACED.into(), toml::Value::Boolean(true));
                 }
@@ -412,6 +417,32 @@ const PROFILE_KEYS: [&str; 2] = ["profile", "profile_said"];
 
 /// The keys every saved frame is written with.
 const FRAME_KEYS: [&str; 4] = ["origin", "axis", "reference", PLACED];
+
+/// The steps to one in the grid a saved direction is written on, `2⁴⁸`:
+/// half a step is sixteen units of roundoff, and what the door returns
+/// of a written direction stands a few off it.
+const DIRECTION_STEPS: f64 = (1_u64 << 48) as f64;
+
+/// **The axis and the reference a frame is written by**: each a
+/// direction over its largest entry, so the pair is four ratios on the
+/// grid of [`DIRECTION_STEPS`]. The reference is the frame's `x` slid
+/// along the axis until its entry where the axis is largest is zero,
+/// which the door's projection undoes. Reading the pair and writing what
+/// was read gives the same pair, which the frame's own columns do not:
+/// each reading projects the reference's last places off the axis again.
+fn stated(frame: &RigidMotion<f64>) -> ([f64; 3], [f64; 3]) {
+    let largest = |v: [f64; 3]| (0..3).fold(0, |k, i| if v[i].abs() > v[k].abs() { i } else { k });
+    let on_the_grid = |v: [f64; 3]| {
+        let top = v[largest(v)].abs();
+        // The sum folds a negative zero into zero.
+        v.map(|x| (x / top * DIRECTION_STEPS).round() / DIRECTION_STEPS + 0.0)
+    };
+    let (w, u) = (frame.w().get().to_array(), frame.u().get().to_array());
+    let k = largest(w);
+    let slide = u[k] / w[k];
+    let slid = core::array::from_fn(|i| if i == k { 0.0 } else { u[i] - slide * w[i] });
+    (on_the_grid(w), on_the_grid(slid))
+}
 
 /// What a saved frame's axis is called where its reading refuses.
 const SAVED_AXIS: &str = "saved frame's axis";
