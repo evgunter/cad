@@ -46,3 +46,21 @@ write one (PR 8299).
 
 Probes: `lever/main-merge-review` (`574820fcf5`),
 `crates/step-import/tests/a_faceted_cone_imports.rs`.
+
+**Measured further** (`lever/main-merge-review` @ `8e4635af4e`,
+`review/PR-10807/`), at ε = 1e-6:
+
+- Cones, countersinks and cylinders a few mm across: both trees import them
+  down to 80 facets, main alone from 100 to 240, and neither from 300 up,
+  where main refuses too (`Interpretation { Unheld { OneRecord } }`: the
+  neighbours chain into one set and no record holds all of it). What the
+  branch loses is a chord height of about 0.13 to 1.25 µm.
+- Spheres of radius 5 mm: main alone from 26 by 13 to 30 by 15. Finer ones
+  both refuse, most of them for other reasons.
+- **A native body**: a bar 10 mm wide and 20 mm long with a crown of 3.5 µm,
+  made by one `intersect` of a shallow roof with a narrow bar whose walls
+  stand square to each top. Main builds it, with the right volume, and the
+  branch refuses `Merge(BooleanMerge(Escalated { NeighbourCoincidence }))`.
+  `a_shallow_roof_on_a_narrow_bar_is_built`.
+- PR 7948's branch refused all of these before the merge too, the imports
+  with another word.
