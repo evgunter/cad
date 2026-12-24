@@ -338,9 +338,9 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
         // The whole chart's arms are its least anywhere: a pair that they
         // leave close for its size, or that they do not read, is read on
         // its own window's.
-        let near = self.whole.is_none_or(|m| {
-            pieces.is_some() && way > 0.0 && way >= m.size(ra).max(m.size(rb))
-        });
+        let near = self
+            .whole
+            .is_none_or(|m| pieces.is_some() && way > 0.0 && way >= m.size(ra).max(m.size(rb)));
         if way > need || !near {
             return way;
         }
