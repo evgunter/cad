@@ -27465,7 +27465,10 @@ fn first_order(
                     // Where order one does not certify, order two: across the
                     // tangent side the two part by the sine, along it by tier
                     // 3's fact.
-                    .or_else(|| tangent_side(of, &on, p, node.zip(extent)?, band))
+                    .or_else(|| {
+                        let at = node.zip(extent);
+                        at.and_then(|at| tangent_side(of, &on, p, at, band))
+                    })
                     // A sheet from its apex alone, its radius cancelled, held
                     // to tier 3's facts alike.
                     .or_else(|| signed_from_apex(of, sep, psi, p, band))
@@ -27693,7 +27696,7 @@ fn first_order(
         across_x.as_ref().map(Presentation::pieces),
         across_y.as_ref().map(Presentation::pieces),
     );
-    if second_readings_part(&qxs, &qys, ax.as_deref(), ay.as_deref(), &parted) {
+    if second_readings_part(&qxs, &qys, ax.as_deref(), ay.as_deref(), parted) {
         return Outcome::Certified { corner: true };
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
