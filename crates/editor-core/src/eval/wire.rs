@@ -2910,26 +2910,23 @@ mod ladder {
     /// so no door can read a table — and so raise a refusal ABOUT the
     /// tables — before the `NodeGone` check. Carrying the name means the
     /// table is read for the same name.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub(super) struct Live<'n> {
+    pub(super) struct Live<'n, P> {
         name: &'n StableName,
-        /// The node the name came in at.
-        came_in: crate::RecipeNodeId,
+        /// Where the name is read.
+        read: crate::doc::ReadIn<'n, P>,
     }
 
     /// Rung 1: `NodeGone` with the deleted-vs-foreign split, taken
     /// from the one home that mints it ([`ResolveError::node_gone`]).
     pub(super) fn live<'n, P: crate::program::ProfilePayload>(
         name: &'n StableName,
-        doc: &crate::doc::Doc<P>,
+        doc: &'n crate::doc::Doc<P>,
         read: crate::VarId,
-    ) -> Result<Live<'n>, Box<ResolveError>> {
-        let came_in = doc.read_in(read).came_in(name);
-        if ResolveError::part_name(name, read, doc) {
-            return Ok(Live { name, came_in });
-        }
-        match ResolveError::node_gone(name, doc) {
-            None => Ok(Live { name, came_in }),
+    ) -> Result<Live<'n, P>, Box<ResolveError>> {
+        let read = doc.read_in(read);
+        // A part's is the part's to have deleted.
+        match ResolveError::node_gone(name, doc).filter(|_| !read.parts(name)) {
+            None => Ok(Live { name, read }),
             Some(gone) => Err(Box::new(gone)),
         }
     }
@@ -2968,13 +2965,19 @@ mod ladder {
     }
 
     /// Rung 2's payload: the tie row is the name itself.
-    fn tied(live: &Live<'_>, width: usize) -> Box<ResolveError> {
-        Box::new(ResolveError::ambiguous(live.name, live.name.node, width))
+    fn tied<P: crate::program::ProfilePayload>(
+        live: &Live<'_, P>,
+        width: usize,
+    ) -> Box<ResolveError> {
+        let node = live.read.came_in(live.name);
+        Box::new(ResolveError::ambiguous(live.name, node, width))
     }
 
     /// Rung 3's payload, from the one home that mints it.
-    pub(super) fn vanished(live: &Live<'_>) -> Box<ResolveError> {
-        Box::new(ResolveError::vanished_fallback(live.name, live.came_in))
+    pub(super) fn vanished<P: crate::program::ProfilePayload>(
+        live: &Live<'_, P>,
+    ) -> Box<ResolveError> {
+        Box::new(ResolveError::vanished_fallback(live.name, live.read))
     }
 }
 

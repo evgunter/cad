@@ -2084,37 +2084,23 @@ pub(crate) trait SegRewrite {
     /// The rewriter's own.
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error>;
 
-    /// What becomes of a name the segment carries ([`Carry`]), in the
-    /// path of a name spelled at the node `at`. An answer is kept for
-    /// `n` wherever it is carried again, so where it is
-    /// [`Carry::Descend`] what `n` becomes may not depend on `at`.
+    /// What becomes of a name the segment carries ([`Carry`]), asked with
+    /// where it is carried ([`Level`]): the node that spelled the name
+    /// holding the segment and, for a [`RoleSeg::From`]'s, the read, as
+    /// the segment spells it (before [`SegRewrite::read`] moves it).
+    ///
+    /// Which [`Carry`] it is may depend on all of that, and is asked at
+    /// each place the name is carried. What a name descended into becomes
+    /// does not, and is kept for wherever it is carried again: its own
+    /// walk starts at its own node, and [`SegRewrite::descended`] is not
+    /// told where it is carried.
     ///
     /// # Errors
     ///
     /// The rewriter's own.
-    fn name(&mut self, at: RecipeNodeId, n: &StableName) -> Result<Carry, Self::Error> {
-        let _ = (at, n);
+    fn carried(&mut self, level: Level<'_>) -> Result<Carry, Self::Error> {
+        let _ = level;
         Ok(Carry::Keep)
-    }
-
-    /// What becomes of the name a [`RoleSeg::From`] carries, asked with
-    /// the read it is carried in from, as the segment spells it (before
-    /// [`SegRewrite::read`] moves it). A rewrite whose answer depends
-    /// on which input carried the name in says so here, a function of
-    /// the pair; one that does not leaves the default, which asks
-    /// [`SegRewrite::name`] of the name alone.
-    ///
-    /// # Errors
-    ///
-    /// The rewriter's own.
-    fn carried(
-        &mut self,
-        at: RecipeNodeId,
-        read: VarId,
-        of: &StableName,
-    ) -> Result<Carry, Self::Error> {
-        let _ = read;
-        self.name(at, of)
     }
 
     /// A carried name this rewriter descends into, once its path has
@@ -2194,28 +2180,31 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
         &mut self,
         n: &'s StableName,
     ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
-        let carry = self.w.name(self.at, n).map_err(Stopped::Refused)?;
-        self.settled(carry, n)
+        self.through(None, n)
     }
 
-    /// The name a `From` carries in from `read`, through the rewriter
-    /// ([`SegRewrite::carried`]): `None` where it is kept.
+    /// The name a `From` carries in from `read`, through the rewriter:
+    /// `None` where it is kept.
     fn through_carry(
         &mut self,
         read: VarId,
         n: &'s StableName,
     ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
-        let carry = self.w.carried(self.at, read, n).map_err(Stopped::Refused)?;
-        self.settled(carry, n)
+        self.through(Some(read), n)
     }
 
     /// `n` as the rewriter's answer for it leaves it.
-    fn settled(
+    fn through(
         &mut self,
-        carry: Carry,
+        read: Option<VarId>,
         n: &'s StableName,
     ) -> Result<Option<StableName>, Stopped<'s, W::Error>> {
-        match carry {
+        let level = Level {
+            at: self.at,
+            read,
+            name: n,
+        };
+        match self.w.carried(level).map_err(Stopped::Refused)? {
             Carry::Keep => Ok(None),
             Carry::Replace(next) => Ok(Some(next)),
             Carry::Descend => match (self.kept.get(n), &mut self.listing) {
@@ -2598,13 +2587,13 @@ impl StableName {
 /// **A name carried in another's path**, with what says where it is
 /// read.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Level<'n> {
+pub struct Level<'n> {
     /// The node that spelled the name carrying it.
-    pub(crate) at: RecipeNodeId,
+    pub at: RecipeNodeId,
     /// The read it was carried in from, for a [`RoleSeg::From`]'s.
-    pub(crate) read: Option<VarId>,
+    pub read: Option<VarId>,
     /// The name.
-    pub(crate) name: &'n StableName,
+    pub name: &'n StableName,
 }
 
 /// **The ids a name spells in its own document**
@@ -2642,17 +2631,6 @@ struct Locators<'p> {
     part: &'p dyn Fn(Level<'_>) -> bool,
 }
 
-impl Locators<'_> {
-    fn level(&mut self, level: Level<'_>) -> Carry {
-        if (self.part)(level) {
-            Carry::Keep
-        } else {
-            self.spelled.nodes.insert(level.name.node);
-            Carry::Descend
-        }
-    }
-}
-
 impl SegRewrite for Locators<'_> {
     type Error = core::convert::Infallible;
 
@@ -2665,25 +2643,13 @@ impl SegRewrite for Locators<'_> {
         self.spelled.referents.extend(seg.referents());
     }
 
-    fn name(&mut self, at: RecipeNodeId, name: &StableName) -> Result<Carry, Self::Error> {
-        Ok(self.level(Level {
-            at,
-            read: None,
-            name,
-        }))
-    }
-
-    fn carried(
-        &mut self,
-        at: RecipeNodeId,
-        read: VarId,
-        name: &StableName,
-    ) -> Result<Carry, Self::Error> {
-        Ok(self.level(Level {
-            at,
-            read: Some(read),
-            name,
-        }))
+    fn carried(&mut self, level: Level<'_>) -> Result<Carry, Self::Error> {
+        Ok(if (self.part)(level) {
+            Carry::Keep
+        } else {
+            self.spelled.nodes.insert(level.name.node);
+            Carry::Descend
+        })
     }
 
     fn read(&mut self, r: VarId) -> Result<VarId, Self::Error> {

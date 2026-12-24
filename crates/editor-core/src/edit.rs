@@ -7140,18 +7140,16 @@ fn redrawn<P: crate::program::ProfilePayload>(
     end: &Doc<P>,
     row: &Maintenance,
 ) -> bool {
-    let (body, name, took) = match row {
-        Maintenance::Strand { took, name, .. } => (None, name, took),
-        Maintenance::StrandedSelection {
-            var, took, name, ..
-        } => (Some(var.id()), name, took),
-        Maintenance::StrandedAppearance { body, took, name } => (Some(body.id()), name, took),
-        _ => return false,
+    let (
+        Maintenance::Strand { took, .. }
+        | Maintenance::StrandedSelection { took, .. }
+        | Maintenance::StrandedAppearance { took, .. },
+        Some(carrier),
+    ) = (row, row.stranded_name())
+    else {
+        return false;
     };
-    let draws = |doc: &Doc<P>| {
-        let read = body.map_or_else(|| doc.read_nowhere(), |body| doc.read_in(body));
-        drawn(doc, &read.spells(name.name()))
-    };
+    let draws = |doc: &Doc<P>| drawn(doc, &doc.read_of(carrier).spells(carrier.name()));
     matches!(took, Took::Piece | Took::Run | Took::Corner) && (draws(end) || !draws(start))
 }
 
@@ -8215,7 +8213,11 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         }
         let was = crate::doc::strict_ancestors(before, carrier);
         for name in names {
-            if stranded(before.read_nowhere(), &was, &after, name) {
+            let held = NameCarrier::Payload {
+                node: carrier,
+                name,
+            };
+            if stranded(before.read_of(held), &was, &after, name) {
                 rows.push(Maintenance::Strand {
                     node: before.spoken(carrier),
                     name: before.spoken_name(name),
@@ -8279,12 +8281,13 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         };
         // Where the names were read before the edit; a selection it
         // authored is read where it is now.
-        let read = match before.selection(var) {
-            Some(was) => before.read_in(was.body.read),
-            None => new.read_in(select.body.read),
+        let read_in = match before.selection(var) {
+            Some(_) => before,
+            None => new,
         };
         for name in &select.names {
-            if stranded(read, &was, &after, name) {
+            let held = NameCarrier::Select { var, name };
+            if stranded(read_in.read_of(held), &was, &after, name) {
                 rows.push(Maintenance::StrandedSelection {
                     var: new.spoken_var(var),
                     readers: selection_readers(before, new, var),
@@ -8306,7 +8309,12 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
             continue;
         };
         if (at == id || crate::doc::strict_ancestors(new, at).contains(&id))
-            && stranded(before.read_in(key.at), &was, &after, &key.name)
+            && stranded(
+                before.read_of(NameCarrier::of_key(key)),
+                &was,
+                &after,
+                &key.name,
+            )
         {
             rows.push(Maintenance::StrandedAppearance {
                 body: new.spoken_var(key.at),
@@ -10700,7 +10708,9 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         name: doc.spoken_name(to),
                     });
                 }
-                check_name_steps(doc, read.unwrap_or_else(|| new.read_unparted()), to)?;
+                // One of another instance's copy inside the name is still
+                // that part's.
+                check_name_steps(doc, read.unwrap_or_else(|| new.read_nowhere()), to)?;
             }
             // The source must have ONCE existed (ids are monotone and
             // never reused): dead-but-once-lived is exactly the
@@ -10736,7 +10746,9 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 let keys: Vec<crate::appearance::AppearanceKey> = new
                     .appearance
                     .keys()
-                    .filter(|key| key.name == *from && !new.read_in(key.at).parts(from))
+                    .filter(|key| {
+                        key.name == *from && !new.read_of(NameCarrier::of_key(key)).parts(from)
+                    })
                     .cloned()
                     .collect();
                 for key in keys {

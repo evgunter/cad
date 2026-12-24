@@ -6881,7 +6881,10 @@ fn resolve_appearance<T: topo::AtRestPolicy + Decide>(
         parted: doc
             .appearance()
             .keys()
-            .filter(|key| doc.read_in(key.at).parts(&key.name))
+            .filter(|key| {
+                doc.read_of(crate::doc::NameCarrier::of_key(key))
+                    .parts(&key.name)
+            })
             .cloned()
             .collect(),
     };

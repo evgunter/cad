@@ -323,17 +323,6 @@ impl ResolveError {
         })
     }
 
-    /// **Whether `name`, read in `read`, is a part's**
-    /// ([`crate::doc::ReadIn`]). Rung 1 is then the part's own, decided
-    /// there.
-    pub(crate) fn part_name<P: crate::program::ProfilePayload>(
-        name: &StableName,
-        read: crate::VarId,
-        doc: &Doc<P>,
-    ) -> bool {
-        doc.read_in(read).parts(name)
-    }
-
     /// Rung 1: the minting node must still be in the document, or the
     /// name is stranded. `None` when it is live.
     ///
@@ -390,12 +379,14 @@ impl ResolveError {
     /// after its own rungs come up empty, and it can still bank a
     /// tombstone.
     ///
-    /// `came_in` is the node the name came in at
-    /// ([`crate::doc::ReadIn::came_in`]).
-    pub(crate) fn vanished_fallback(name: &StableName, came_in: RecipeNodeId) -> Self {
+    /// `read` is where the name is read.
+    pub(crate) fn vanished_fallback<P: crate::program::ProfilePayload>(
+        name: &StableName,
+        read: crate::doc::ReadIn<'_, P>,
+    ) -> Self {
         Self::Vanished {
             name: name.clone(),
-            diagnosis: Diagnosis::cause_not_in_evidence(came_in),
+            diagnosis: Diagnosis::cause_not_in_evidence(name, read),
             last_good: None,
         }
     }
@@ -745,7 +736,9 @@ impl Diagnosis {
     /// The total fallback, honest about its limits: the recorded
     /// reference disagrees with the recipe as it stands and the CAUSE
     /// IS NOT IN EVIDENCE. `NodeChanged` names the minting node as the
-    /// SITE of the disagreement, never a claim that an edit happened.
+    /// SITE of the disagreement, never a claim that an edit happened. A
+    /// part's name was minted by none of this document's nodes, and its
+    /// site is the part (`InAPart`).
     ///
     /// Reachable two ways, and the vocabulary is the same for both, so
     /// the value has one home: with no evidence to weigh — a
@@ -758,9 +751,16 @@ impl Diagnosis {
     /// the parting rung ([`Diagnosis::Parted`]) where it is on the
     /// path; a pruning no mark records, or a mark-free node, still
     /// lands here.
-    pub(crate) fn cause_not_in_evidence(node: RecipeNodeId) -> Self {
+    pub(crate) fn cause_not_in_evidence<P: crate::program::ProfilePayload>(
+        name: &StableName,
+        read: crate::doc::ReadIn<'_, P>,
+    ) -> Self {
+        let node = read.came_in(name);
         Self::RecipeEdit {
-            edit: RecipeEditRef::NodeChanged { node },
+            edit: match read.whose(name) {
+                crate::names::Whose::Part(Some(instance)) => RecipeEditRef::InAPart { instance },
+                _ => RecipeEditRef::NodeChanged { node },
+            },
         }
     }
 }
@@ -973,6 +973,12 @@ pub enum RecipeEditRef {
         /// The changed node.
         node: RecipeNodeId,
     },
+    /// The name is a part's: whatever changed, changed in the part this
+    /// instance copies.
+    InAPart {
+        /// The instance.
+        instance: RecipeNodeId,
+    },
     /// The id was never minted by this document — no edit of THIS
     /// document produced the reference (a foreign or corrupt name,
     /// surfaced honestly rather than blamed on a delete).
@@ -991,7 +997,15 @@ impl crate::spoken::Say for RecipeEditRef {
             Self::NodeInserted { node } => say!(f, by.node(*node), " was inserted"),
             // A difference statement, not an edit claim — this arm is
             // the diff fallback's site vocabulary.
-            Self::NodeChanged { node } => say!(f, by.node(*node), "'s payload differs"),
+            Self::NodeChanged { node } => say!(f, by.node(*node), "'s definition differs"),
+            Self::InAPart { instance } => {
+                say!(
+                    f,
+                    "what changed is in the part ",
+                    by.node(*instance),
+                    " copies"
+                )
+            }
             Self::ForeignNode { node } => {
                 say!(f, by.node(*node), " was never minted by this document")
             }
@@ -1892,7 +1906,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
             // and no group-size
             // change the rung could state (unchanged, or too large to
             // count).
-            .unwrap_or_else(|| Diagnosis::cause_not_in_evidence(minter))
+            .unwrap_or_else(|| Diagnosis::cause_not_in_evidence(name, read))
     };
     let last_good = prior.tombstone(new, site, name);
     Resolution::Failed(ResolutionFailure {
@@ -2707,18 +2721,20 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
     if let Some(m) = crate::ident::mispaired(doc.id(), eval.document) {
         return Err(m.into());
     }
-    // Each with the body it is read in, where the document holds it.
-    let mut names: Vec<(Option<crate::VarId>, &StableName)> = Vec::new();
+    // Each with where it is read.
+    let mut names: Vec<(crate::doc::ReadIn<'_, _>, &StableName)> = Vec::new();
+    let nowhere = doc.read_nowhere();
     // EXHAUSTIVE on purpose (the `walk_names` rule): the three groups
     // below are the doc's checked/unchecked split, and a future
     // `DocEdit` variant must join one of them or the compile breaks.
     // A wildcard here would enrol a new name-carrying edit in the
     // unchecked group silently, which is the one outcome the split is
     // there to prevent.
-    let sited = |(read, name)| (doc.held_read(read), name);
+    let sited =
+        |(body, name): (&crate::BodyRead<crate::Formula>, _)| (doc.read_authored(&body.read), name);
     match edit {
         DocEdit::InsertNode { node, .. } => {
-            names.extend(node.payload_names().into_iter().map(|name| (None, name)));
+            names.extend(node.payload_names().into_iter().map(|name| (nowhere, name)));
             names.extend(node.selected_names().into_iter().map(sited));
         }
         DocEdit::SetParam {
@@ -2737,7 +2753,9 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
                 names.extend(face.selected_names().into_iter().map(sited));
             }
         }
-        DocEdit::Rebind { body, to, .. } => names.push((*body, to)),
+        DocEdit::Rebind { body, to, .. } => {
+            names.push((body.map_or(nowhere, |body| doc.read_in(body)), to));
+        }
         DocEdit::AddConstraint { mate, .. } => {
             names.extend(mate.on.read.selected_names().into_iter().map(sited));
             names.extend(mate.to.read.selected_names().into_iter().map(sited));
@@ -2786,11 +2804,11 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::SetYields { .. }
         | DocEdit::UpdateReference { .. } => {}
     }
-    for (body, name) in names {
+    for (read, name) in names {
         // Checkable = the minting node evaluated Ok. (Node existence
         // itself is apply's own door.) A part's name is minted by none of
         // this document's, and is left to the evaluation.
-        if body.is_some_and(|body| doc.read_in(body).parts(name)) {
+        if read.parts(name) {
             continue;
         }
         if eval.built(name.node).is_ok() && lookup(eval, name).is_none() {
@@ -2800,41 +2818,6 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         }
     }
     crate::edit::apply(doc, edit, tol)
-}
-
-/// The nodes a name's derivation passes through: its minting node,
-/// every embedded operand name's nodes (recursively) and every
-/// discriminator partner's nodes — the localization set of N7 ("an edit
-/// renames nothing outside derivation paths that actually pass through
-/// the edited node").
-///
-/// A read a segment carries ([`crate::names::RoleSeg::From`]) is a
-/// variable, not a node: [`derivation_reads`] lists those, and the load
-/// door holds them to the mint log beside these.
-pub fn derivation_nodes(name: &StableName) -> BTreeSet<RecipeNodeId> {
-    let mut nodes = BTreeSet::from([name.node]);
-    for_each_inner(name, &mut |inner| {
-        nodes.insert(inner.node);
-    });
-    nodes
-}
-
-/// **The reads a name's derivation passes through**: every read a
-/// segment of the name, or of a name it embeds, carries in its own
-/// right ([`crate::names::RoleSeg::From`]). The entity derives from the
-/// input each names, and a read is an id rather than a name, so a walk
-/// that only visits embedded names would leave it out of every id check
-/// built on [`derivation_nodes`].
-pub fn derivation_reads(name: &StableName) -> BTreeSet<crate::VarId> {
-    let mut reads: BTreeSet<crate::VarId> = name
-        .path
-        .iter()
-        .filter_map(crate::names::read_edge)
-        .collect();
-    for_each_inner(name, &mut |inner| {
-        reads.extend(inner.path.iter().filter_map(crate::names::read_edge));
-    });
-    reads
 }
 
 /// The UPSTREAM node set of a name minted at `node`, and THE SCOPE
@@ -3043,7 +3026,7 @@ fn sense_partners<'a>(sense: &'a Sense, partners: Partners, f: &mut Vec<(&'a Sta
 
 /// [`walk_names`] with partners included — the localization walk (N7:
 /// a flip at a partner node re-qualifies the name).
-fn for_each_inner<'a>(name: &'a StableName, f: &mut impl FnMut(&'a StableName)) {
+pub(crate) fn for_each_inner<'a>(name: &'a StableName, f: &mut impl FnMut(&'a StableName)) {
     walk_names(name, Partners::Include, f);
 }
 
@@ -3529,7 +3512,7 @@ mod walk_tests {
                 );
             }
             assert!(
-                derivation_nodes(&name).contains(&RecipeNodeId::new(0, 3)),
+                crate::test_support::derivation_nodes(&name).contains(&RecipeNodeId::new(0, 3)),
                 "{name:?}: on the derivation path"
             );
         }

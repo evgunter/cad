@@ -41,7 +41,6 @@ use std::collections::BTreeMap;
 use super::role::{RoleSeg, StableName};
 use super::table::{Entry, NameTable};
 use crate::VarId;
-use crate::node::RecipeNodeId;
 
 /// **The successor in `table` of each name it carries in from any of
 /// `reads`**, keyed by that name.
@@ -133,16 +132,6 @@ struct Recarry<'m, C: Carries + ?Sized> {
     part: &'m dyn Fn(super::Level<'_>) -> bool,
 }
 
-impl<C: Carries + ?Sized> Recarry<'_, C> {
-    fn level(&self, level: super::Level<'_>) -> super::Carry {
-        if (self.part)(level) {
-            super::Carry::Keep
-        } else {
-            super::Carry::Descend
-        }
-    }
-}
-
 impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
     type Error = core::convert::Infallible;
 
@@ -154,28 +143,15 @@ impl<C: Carries + ?Sized> super::SegRewrite for Recarry<'_, C> {
         Ok(s)
     }
 
-    fn carried(
-        &mut self,
-        at: RecipeNodeId,
-        read: VarId,
-        of: &StableName,
-    ) -> Result<super::Carry, Self::Error> {
-        Ok(match self.carries.carried(read, of) {
+    fn carried(&mut self, level: super::Level<'_>) -> Result<super::Carry, Self::Error> {
+        let to = level
+            .read
+            .and_then(|read| self.carries.carried(read, level.name));
+        Ok(match to {
             Some(to) => super::Carry::Replace(to),
-            None => self.level(super::Level {
-                at,
-                read: Some(read),
-                name: of,
-            }),
+            None if (self.part)(level) => super::Carry::Keep,
+            None => super::Carry::Descend,
         })
-    }
-
-    fn name(&mut self, at: RecipeNodeId, name: &StableName) -> Result<super::Carry, Self::Error> {
-        Ok(self.level(super::Level {
-            at,
-            read: None,
-            name,
-        }))
     }
 
     fn descended(

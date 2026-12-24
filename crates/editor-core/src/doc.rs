@@ -966,6 +966,14 @@ pub enum NameCarrier<'a> {
 }
 
 impl<'a> NameCarrier<'a> {
+    /// The store key `key` as a carrier.
+    pub(crate) fn of_key(key: &'a crate::appearance::AppearanceKey) -> Self {
+        Self::Store {
+            body: key.at,
+            name: &key.name,
+        }
+    }
+
     /// The name, for the callers that ask one question of both
     /// carriers — `inline_part`'s classification, the snapshot
     /// validator's id check, DM7's filter on the deleted node.
@@ -1157,13 +1165,12 @@ impl PassedOn {
 /// is read, and any other is this document's. That asks the mint log
 /// and not liveness: a node minted and since deleted is this document's
 /// still, and stays held to its rules.
-pub(crate) struct ReadIn<'d, P> {
+pub struct ReadIn<'d, P> {
     doc: &'d Doc<P>,
     /// The node the name is read at.
     site: Option<RecipeNodeId>,
-    /// Whether an instance is where the name is read: a body that
-    /// reaches one, or for a name read in no body a document that holds
-    /// one.
+    /// Whether an instance's copy can have brought the name in: one the
+    /// site reaches or, with no site, one the document holds.
     parted: bool,
 }
 
@@ -1176,16 +1183,23 @@ impl<P> Clone for ReadIn<'_, P> {
 impl<P> Copy for ReadIn<'_, P> {}
 
 impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
-    /// Whether a name spelled at `minter` and read at `site` is a
-    /// part's.
-    fn parts_at(&self, site: Option<RecipeNodeId>, minter: RecipeNodeId) -> bool {
-        use crate::names::Spelled;
-        self.parted
-            && match site.and_then(|site| self.doc.spelled_at(site, minter)) {
-                Some(Spelled::Part(_)) => true,
-                Some(Spelled::Here) => false,
-                None => !self.doc.has_minted(minter),
-            }
+    /// **Whose `name` is.** Every other question here is asked of this.
+    #[must_use]
+    pub fn whose(&self, name: &StableName) -> crate::names::Whose {
+        self.whose_at(name.node)
+    }
+
+    /// Whose a name spelled at `minter` is.
+    pub(crate) fn whose_at(&self, minter: RecipeNodeId) -> crate::names::Whose {
+        use crate::names::{Spelled, Whose};
+        match self.site.map(|site| self.doc.spelled_at(site, minter)) {
+            Some(Some(Spelled::Here)) => Whose::Here,
+            Some(Some(Spelled::Part(instance))) => Whose::Part(Some(instance)),
+            Some(None) | None if self.parted && !self.doc.has_minted(minter) => Whose::Part(None),
+            Some(None) => Whose::Unknown,
+            // Read at no node, a name is the mint log's to place.
+            None => Whose::Here,
+        }
     }
 
     /// The document's mint log.
@@ -1194,37 +1208,26 @@ impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
     }
 
     /// Whether `name` is a part's.
-    pub(crate) fn parts(&self, name: &StableName) -> bool {
-        self.parts_at(self.site, name.node)
-    }
-
-    /// The instance whose copy `name` came in with, where it is a part's
-    /// and the read says which.
-    pub(crate) fn instance(&self, name: &StableName) -> Option<RecipeNodeId> {
-        self.parted
-            .then(|| self.doc.spelled_at(self.site?, name.node))
-            .flatten()
-            .and_then(|spelled| match spelled {
-                crate::names::Spelled::Part(instance) => Some(instance),
-                crate::names::Spelled::Here => None,
-            })
+    #[must_use]
+    pub fn parts(&self, name: &StableName) -> bool {
+        matches!(self.whose(name), crate::names::Whose::Part(_))
     }
 
     /// **The node of this document `name` came in at**: the one that
     /// minted it, or for a part's the instance whose copy brought it in,
     /// else the node it is read at.
     pub(crate) fn came_in(&self, name: &StableName) -> RecipeNodeId {
-        if self.parts(name) {
-            self.instance(name).or(self.site).unwrap_or(name.node)
-        } else {
-            name.node
+        match self.whose(name) {
+            crate::names::Whose::Part(instance) => instance.or(self.site).unwrap_or(name.node),
+            crate::names::Whose::Here | crate::names::Whose::Unknown => name.node,
         }
     }
 
     /// **`level`, read where the name carrying it says**: at the
     /// operation a `From` reads, else at the node that spelled the name,
     /// which cites what it reads.
-    pub(crate) fn within(&self, level: crate::names::Level<'_>) -> Self {
+    #[must_use]
+    pub fn within(&self, level: crate::names::Level<'_>) -> Self {
         Self {
             site: level
                 .read
@@ -1425,54 +1428,77 @@ impl<P> Doc<P> {
 
     /// **A name read in the body `body`** ([`ReadIn`]): a selection's,
     /// an appearance key's, a `Rebind`'s.
-    pub(crate) fn read_in(&self, body: VarId) -> ReadIn<'_, P>
+    #[must_use]
+    pub fn read_in(&self, body: VarId) -> ReadIn<'_, P>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.read_where(self.read_operation(body))
+    }
+
+    /// A name read in a body whose operation is `site`: `None` for a body
+    /// no operation defines, which no instance's copy is.
+    fn read_where(&self, site: Option<RecipeNodeId>) -> ReadIn<'_, P>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        site.map_or(
+            ReadIn {
+                doc: self,
+                site: None,
+                parted: false,
+            },
+            |site| self.read_at(site),
+        )
+    }
+
+    /// **A name read in the body `body` reads as authored**
+    /// ([`Self::read_in`]), whether or not the document holds a variable
+    /// for it yet: a pick's, a source's and a selection's operation is the
+    /// one their own body's is.
+    pub(crate) fn read_authored(&self, body: &crate::Operand) -> ReadIn<'_, P>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.read_where(self.authored_operation(body))
+    }
+
+    /// The operation `read` reaches, as [`Self::read_operation`] says it
+    /// of the variable the edit door makes of it.
+    fn authored_operation(&self, read: &crate::Operand) -> Option<RecipeNodeId> {
+        match read {
+            crate::Operand::Var(var) => self.read_operation(*var),
+            crate::Operand::Name(name) => self.read_operation(self.var_named(name.as_str())?),
+            crate::Operand::Node(node) | crate::Operand::Output { node, .. } => Some(*node),
+            crate::Operand::Select { body, .. } | crate::Operand::Source(body) => {
+                self.authored_operation(&body.read)
+            }
+            crate::Operand::Pick { placement, .. } => self.authored_operation(placement),
+            crate::Operand::Pose(_) => None,
+        }
+    }
+
+    /// **A name read at the node `site`** ([`ReadIn`]).
+    #[must_use]
+    pub fn read_at(&self, site: RecipeNodeId) -> ReadIn<'_, P>
     where
         P: crate::program::ProfilePayload,
     {
         ReadIn {
             doc: self,
-            site: self.read_operation(body),
-            parted: self.reaches_instance(body),
+            site: Some(site),
+            parted: self.instance_upstream(site),
         }
     }
 
-    /// **The variable `read` reads**, as the document holds it: none for
-    /// one it has still to author, or that no longer resolves.
-    pub(crate) fn held_read(&self, read: &crate::Operand) -> Option<VarId> {
-        match read {
-            crate::Operand::Var(var) => Some(*var),
-            crate::Operand::Name(name) => self.var_named(name.as_str()),
-            crate::Operand::Node(node) => self.read_of_node(*node),
-            crate::Operand::Output { node, port } => self.output(*node, *port),
-            crate::Operand::Select { .. }
-            | crate::Operand::Pose(_)
-            | crate::Operand::Pick { .. }
-            | crate::Operand::Source(_) => None,
-        }
-    }
-
-    /// **A name read at the node `site`** ([`ReadIn`]), or where no one
-    /// node is known to say.
-    pub(crate) fn read_at(&self, site: Option<RecipeNodeId>) -> ReadIn<'_, P> {
-        ReadIn {
-            doc: self,
-            site,
-            parted: self.holds_instance(),
-        }
-    }
-
-    /// **A name read in no body** ([`ReadIn`]): a payload's.
-    pub(crate) fn read_nowhere(&self) -> ReadIn<'_, P> {
-        self.read_at(None)
-    }
-
-    /// **A name read as this document's**, wherever it is held: what an
+    /// **A name read in no body** ([`ReadIn`]): a payload's, and one an
     /// unsited `Rebind` writes.
-    pub(crate) fn read_unparted(&self) -> ReadIn<'_, P> {
+    #[must_use]
+    pub fn read_nowhere(&self) -> ReadIn<'_, P> {
         ReadIn {
             doc: self,
             site: None,
-            parted: false,
+            parted: self.holds_instance(),
         }
     }
 
@@ -1524,7 +1550,11 @@ impl<P> Doc<P> {
     {
         let passed = self.passed_on(site);
         // A node this document minted after the instance is no part's
-        // ([`PassedOn::spelled`]), wherever its name is read.
+        // ([`PassedOn::spelled`]), wherever its name is read. No door
+        // refuses a part that holds an older version of itself, and this
+        // is wrong of one case of that: the part went on from the insert
+        // of this very instance by this document's own edits, and the
+        // instance's pin was then moved to it.
         if let Some(instance) = passed.entered(minter)
             && self.has_minted(minter)
             && minter.0.ordinal() > instance.0.ordinal()
@@ -2617,9 +2647,15 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        let Some(at) = self.read_operation(var) else {
-            return false;
-        };
+        self.read_operation(var)
+            .is_some_and(|at| self.instance_upstream(at))
+    }
+
+    /// Whether `at` is an instance, or reads one.
+    fn instance_upstream(&self, at: RecipeNodeId) -> bool
+    where
+        P: crate::program::ProfilePayload,
+    {
         core::iter::once(at)
             .chain(strict_ancestors(self, at))
             .any(|id| matches!(self.node(id), Some(Node::InstantiatePart { .. })))

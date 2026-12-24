@@ -211,7 +211,7 @@ pub(crate) fn circle_vertex_cites(
     let Some(Entry::Unique(on)) = t.lookup(edge) else {
         panic!("{what}: the vertex's edge is one row of the table: {edge:?}");
     };
-    let from = editor_core::resolve::derivation_nodes(edge);
+    let from = editor_core::test_support::derivation_nodes(edge);
     assert!(
         matches!(edge.path.as_slice(), [RoleSeg::Seam { .. }])
             && operands.iter().all(|o| from.contains(o)),

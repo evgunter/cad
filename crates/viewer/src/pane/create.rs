@@ -2936,14 +2936,11 @@ impl ViewerBehavior<'_> {
         let Some((doc, ev)) = self.session.landed_pair() else {
             return false;
         };
-        // Read where it is drawn, else where it was minted, which is no
-        // node of this document's for a part's.
-        let part = matches!(
-            doc.spelled_at(face.node, face.name.node),
-            Some(pncad::select::Spelled::Part(_))
-        );
+        // Read where it is drawn, else where it was minted, where that is a
+        // node of this document's.
+        let ours = doc.read_at(face.node).whose(&face.name) == pncad::select::Whose::Here;
         core::iter::once(face.node)
-            .chain((!part).then_some(face.name.node))
+            .chain(ours.then_some(face.name.node))
             // standing-read: admitted — `datum_reads` asks only whether a selected face is one a
             // new datum's first mate row reads, to feed it; a face that does not read is not fed,
             // and the editor opens empty, as it did before

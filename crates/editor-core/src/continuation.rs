@@ -451,9 +451,7 @@ fn handed<P: crate::program::ProfilePayload>(
         }
         Operand::Node(_) | Operand::Output { .. } => Ok(Some(read.clone())),
         Operand::Select { body, names } => {
-            let at_body = doc.held_read(&body.read);
-            let parts =
-                |name: &StableName| at_body.is_some_and(|body| doc.read_in(body).parts(name));
+            let at_body = doc.read_authored(&body.read);
             Ok(
                 handed(doc, dead, &body.read, at)?.map(|read| Operand::Select {
                     body: Box::new(crate::BodyRead {
@@ -462,7 +460,7 @@ fn handed<P: crate::program::ProfilePayload>(
                     }),
                     names: names
                         .iter()
-                        .map(|name| match parts(name) {
+                        .map(|name| match at_body.parts(name) {
                             true => name.clone(),
                             false => back(dead, name),
                         })
