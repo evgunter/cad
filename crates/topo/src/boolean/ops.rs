@@ -3962,6 +3962,26 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         {
             continue;
         }
+        // Two walls of one screw meet in the helix their edge already is.
+        let one = surf1.spline_chart().and_then(|n| n.screw())
+            .zip(surf2.spline_chart().and_then(|n| n.screw()))
+            .is_some_and(|(a, b)| a.axis == b.axis && a.rate == b.rate);
+        if one
+            && let Some(geom_brep::EdgeDescription::Intersection { pair, .. }) =
+                existing.as_ref().map(geom_brep::EdgeCurve::description)
+            && *pair == geom_brep::SurfacePair::new(s1, s2)
+        {
+            continue;
+        }
+        if std::env::var_os("SCREWDBG").is_some() && (screw(surf1) || screw(surf2)) {
+            let d = existing.as_ref().map(|c| match c.description() {
+                geom_brep::EdgeDescription::Intersection { pair, .. } => format!("intersection {pair:?}"),
+                geom_brep::EdgeDescription::Chart(c) => format!("chart {:?} wrap {}", c.surface, c.wrap),
+                geom_brep::EdgeDescription::Scaffold(_) => "scaffold".into(),
+                _ => "other".into(),
+            });
+            eprintln!("RESTATED {edge:?} {:?}/{:?} keys {s1:?} {s2:?} was {d:?} ends {p0:?} {p1:?}", surf1.kind(), surf2.kind());
+        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read = crate::wedge_reach(
