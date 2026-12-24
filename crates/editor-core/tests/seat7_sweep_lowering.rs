@@ -37,10 +37,11 @@ use crate::corpus;
 use crate::fixture;
 
 use corpus::{body_of, eval, failures};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeVar,
     LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, SlotId, StepArg, VarName, evaluate, persist,
+    RecipeNodeId, SlotId, StepArg, VarName, persist,
 };
 use fixture::digest::digest;
 use fixture::{ang, insert, len, revolve_about, scl, square, step, tol};
