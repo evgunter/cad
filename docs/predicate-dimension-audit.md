@@ -2550,9 +2550,9 @@ Flagged, NOT fixed here (dispositions):
   refusal of two that stand apart everywhere is no finding, and one about
   an end of the edge that lies on the rim is never passed over. What the
   meetings steer is on the
-  log: each is a cut of the rim, and every piece between two cuts is read by
-  its order, its length and what each face holds of it, under names of their
-  own. So a leaf with a cut its witness lacks parts from it there.
+  log: each is a cut of the rim, and whether two cuts are one place, which
+  place comes first and what each face holds of a piece between two are read
+  under names of their own. So a leaf with a cut its witness lacks parts from it there.
 
   The margins and their dimensions are `curve_pair`'s own rows.
   **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** where
