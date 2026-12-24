@@ -318,8 +318,26 @@ const TURNS: usize = 32;
 /// eighth stands off its chord by half a hundredth of its radius.
 const HALVINGS: usize = 3;
 
-/// The share of a piece's size its clearance is good enough at.
-const GOOD: f64 = 0.125;
+/// The share of a piece's size its clearance is good enough at, and of a
+/// direction's length that one control point must stand nearer than another
+/// by to be named before it.
+///
+/// This and [`ENOUGH`] are no short binary fractions. Nets are halved, so
+/// their points stand at halves and eighths of one another by construction,
+/// and a threshold there would be met exactly and read by its rounding.
+const GOOD: f64 = 0.13;
+
+/// The share of its direction's length at which a bound is close enough.
+const ENOUGH: f64 = 0.6;
+
+/// **The share a choice must gain by**, of the size it is read against.
+/// Candidates here tie by construction: every point that bears a foot lies
+/// equally far along it, a foot can fall on a triangle's own edge, and the
+/// quarters of a flat piece stand as far off as the whole. Which is taken is
+/// open, so the difference is not asked for its sign, which rounding would
+/// give it, but whether it gains more than this share, which a tie does not.
+/// Far above a double's rounding, and far below what a clearance is read to.
+const GAIN: f64 = 1.0 / (1u64 << 44) as f64;
 
 /// **How far `p` stands off `patch`, from below**: the least, over the
 /// patch's spans, of how far `p` stands off the hull of the span's own
@@ -446,7 +464,7 @@ impl<T: Decide> Piece<T> {
             let read = quarter.clearance(halvings - 1);
             let so_far = least.map_or(read, |m| m.min(read));
             // No better than the whole's: the rest can only lower it.
-            if !positive(so_far - whole) {
+            if !positive(so_far - whole - size * T::from_f64(GAIN)) {
                 return whole;
             }
             least = Some(so_far);
@@ -512,38 +530,43 @@ fn rows_half<T: Decide, V: Copy + Add<Output = V> + Mul<T, Output = V>>(
 /// bear the hull's nearest point, so the directions close on it in a few
 /// turns, however near zero stands, down to where the difference's own
 /// rounding turns its direction: some 1e-10 of the patch's size, nearer than
-/// which a point can read as not parted. They end where the bound is half
-/// that distance, past which it can no more than double.
+/// which a point can read as not parted. They end where the bound is
+/// [`ENOUGH`] of that distance, past which it can gain no more than the rest.
 fn parted<T: Decide>(from: &[Vec3<T>]) -> T {
-    let half = T::from_f64(0.5);
     let mut best = -T::one();
     let Some(&start) = from.first() else {
         return best;
     };
     let (mut x, mut held) = (start, vec![start]);
+    let reach = from.iter().map(|v| v.norm()).fold(T::zero(), T::max);
+    let speck = reach * T::from_f64(GAIN);
     for _ in 0..TURNS {
         let length = x.norm();
-        if !positive(length) {
+        if !positive(length - speck) {
             break;
         }
+        let share = length.powi(2) * T::from_f64(GOOD);
         // The bound is the least over every control point, whichever the
-        // choice names: only the next direction reads that.
+        // choice names: only the next direction reads that. The choice is
+        // within [`GOOD`] of the least, so where the bound is under [`ENOUGH`]
+        // of the length it is none of the points that bear `x`, which all stand the
+        // whole length off.
         let (mut least, mut at) = (x.dot(start), start);
         let mut named = least;
         for &v in from {
             let along = x.dot(v);
             least = least.min(along);
-            if positive(named - along) {
+            if positive(named - along - share) {
                 (named, at) = (along, v);
             }
         }
         let bound = least / length;
         best = best.max(bound);
-        if positive(bound - length * half) {
+        if positive(bound - length * T::from_f64(ENOUGH)) {
             break;
         }
         held.push(at);
-        (x, held) = nearest(&held);
+        (x, held) = nearest(&held, speck);
     }
     best
 }
@@ -557,8 +580,13 @@ fn positive<T: Decide>(x: T) -> bool {
 /// points that bear it: the least over each point, each edge and each
 /// triangle whose own nearest point lies in it. Zero inside four points'
 /// hull is read on its triangles, so what comes back then parts nothing.
-fn nearest<T: Decide>(points: &[Vec3<T>]) -> (Vec3<T>, Vec<Vec3<T>>) {
+///
+/// A foot on an end or an edge, to within [`GAIN`] of the edge or the
+/// triangle, counts as in it, and one point is nearer than another by more
+/// than that share and `speck`: a hull that holds zero has many nearest.
+fn nearest<T: Decide>(points: &[Vec3<T>], speck: T) -> (Vec3<T>, Vec<Vec3<T>>) {
     let n = points.len();
+    let gain = T::from_f64(GAIN);
     let mut found: Vec<(Vec3<T>, Vec<Vec3<T>>)> = points.iter().map(|&a| (a, vec![a])).collect();
     // Indexing justified: every index below is less than `n`.
     for i in 0..n {
@@ -567,7 +595,8 @@ fn nearest<T: Decide>(points: &[Vec3<T>]) -> (Vec3<T>, Vec<Vec3<T>>) {
             let e = b - a;
             let run = e.dot(e);
             let t = -a.dot(e);
-            if positive(t) && positive(run - t) {
+            let rim = run * gain;
+            if positive(t + rim) && positive(run - t + rim) {
                 found.push((a + e * (t / run), vec![a, b]));
             }
             for &c in &points[j + 1..] {
@@ -582,7 +611,9 @@ fn nearest<T: Decide>(points: &[Vec3<T>]) -> (Vec3<T>, Vec<Vec3<T>>) {
                     (foot - a).cross(f).dot(normal),
                     e.cross(foot - a).dot(normal),
                 );
-                if positive(of_b) && positive(of_c) && positive(area - of_b - of_c) {
+                let rim = area * gain;
+                let of_a = area - of_b - of_c;
+                if [of_a, of_b, of_c].into_iter().all(|of| positive(of + rim)) {
                     found.push((foot, vec![a, b, c]));
                 }
             }
@@ -592,7 +623,8 @@ fn nearest<T: Decide>(points: &[Vec3<T>]) -> (Vec3<T>, Vec<Vec3<T>>) {
     let zero = Vec3::new(T::zero(), T::zero(), T::zero());
     let first = found.next().unwrap_or((zero, Vec::new()));
     found.fold(first, |m, next| {
-        if positive(m.0.norm_squared() - next.0.norm_squared()) {
+        let (had, now) = (m.0.norm_squared(), next.0.norm_squared());
+        if positive(had - now - had * gain - speck.powi(2)) {
             next
         } else {
             m

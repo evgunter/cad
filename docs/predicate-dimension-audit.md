@@ -2816,6 +2816,11 @@ Flagged, NOT fixed here (dispositions):
     every control point whichever was named. So the choice moves only how
     close the bound comes, and a poor one leaves a pair undecided. It never
     parts one.
+  - Candidates tie by construction (the points that bear a foot, a flat
+    piece's quarters), so each choice asks for a gain of more than a share
+    of the size it is read against (`GAIN`, `GOOD`), never for the sign of a
+    difference that is zero but for rounding. Row:
+    `one_net::rows::no_choice_reads_a_tie_by_its_rounding`.
   - The clearance itself is decided on the log
     (`OneNetRead::OffPatch`).
   - Logged, an undecided order of two control points would leave an
