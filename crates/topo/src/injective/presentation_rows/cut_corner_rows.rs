@@ -211,8 +211,7 @@ impl Face {
                 vertices,
                 ..Boundary::default()
             }
-            .with_runs()
-            .with_vertex_runs(&[vertex(1)]),
+            .with_tier_3_read(),
         )
     }
 }
@@ -333,12 +332,23 @@ impl Pair<'_> {
                 (Err(_), Err(_)) => Vec::new(),
             };
             let (px, py) = (pieces(0), pieces(1));
-            let extent = extent_of(x, y, near);
             // How far past the separator the piece's corner lets a point at
             // the depth `past` on its wrong side be.
-            let reaches = |q: &Presented<'_>, read: Departs, past: f64, p: V| {
-                let Departs::At(_, sine) = read else {
-                    panic!("a corner on the separator: {self:?}");
+            let reaches = |psi: &Psi, q: &Presented<'_>, read: Departs, past: f64, p: V| {
+                assert!(
+                    matches!(read, Departs::At(_)),
+                    "a corner on the separator: {self:?}"
+                );
+                // The sine each side leaves the separator at, read here:
+                // the certificate keeps its sign alone.
+                let sine = |s: Side| {
+                    let rate = rate_on(psi, q, s.axis(), q.x, q.y);
+                    (rate / (psi.gradient_norm() * q.leaving(s).norm())).abs()
+                };
+                let sine = match &q.zero {
+                    Zero::Point(s, t, _) => sine(*s).min(sine(*t)),
+                    Zero::Side(s, _) | Zero::Past(s, _) | Zero::Through(s, ..) => sine(*s),
+                    other => panic!("a quadrant's zero, not {other:?}: {self:?}"),
                 };
                 let reach = mid((origin() + v3(p) - q.corner(Side::XLo, Side::YLo)).norm());
                 assert!(past <= 1.000_001 * eps, "{past:e} deep: {self:?}");
@@ -358,7 +368,7 @@ impl Pair<'_> {
                         for (q, got) in others.iter().zip(reads) {
                             if inside(q, p) {
                                 read += 1;
-                                reaches(q, got, 0.0, p);
+                                reaches(&psi, q, got, 0.0, p);
                             }
                         }
                     }
@@ -370,7 +380,7 @@ impl Pair<'_> {
                 {
                     let parting = planes_through(x, y, near, qx, qy)
                         .into_iter()
-                        .filter(|sep| read_apart(qx, qy, sep.clone(), extent, band()));
+                        .filter(|sep| read_apart(qx, qy, sep.clone(), band()));
                     for (psi, on) in parting {
                         read += 1;
                         let at_p = psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm();
@@ -378,7 +388,7 @@ impl Pair<'_> {
                             let got = sign_on(&psi, Some(&on), q, Some(other), band()).unwrap();
                             let past = mid(at_p) * -f64::from(got.side() == Sign::Positive)
                                 + mid(at_p) * f64::from(got.side() == Sign::Negative);
-                            reaches(q, got, past, p);
+                            reaches(&psi, q, got, past, p);
                         }
                     }
                 }

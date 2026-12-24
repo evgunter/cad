@@ -2,9 +2,20 @@
 # run 2026-12-23 on the UNMODIFIED upstream file (before the provenance
 # comment was added). Volume is `BRepGProp::VolumeProperties`, in mm3. An
 # independent IMPLEMENTATION, not a proof.
+#
+# Its holes' edges are printed splines standing off their surfaces by up to
+# 1.3e-7 m. Open CASCADE trims each face at the printed edge; the import
+# builds the edge where its two surfaces meet. VOLUME_MOVE_MM3 is the room
+# that leaves between the two volumes, measured 4.3e-5 mm3, 1e-7 of the whole.
+#
+# Where only two edges meet, two arcs of one curve, the import joins them
+# (`JoinedEdges`, `docs/DESIGN.md`, maximal edges).
 ORACLE_SOLIDS=1
 ORACLE_SHELLS=1
 ORACLE_FACES=15
 ORACLE_EDGES=35
 ORACLE_VERTICES=23
 ORACLE_VOLUME_MM3=413.3991343875289
+KERNEL_EDGES=33
+KERNEL_VERTICES=22
+VOLUME_MOVE_MM3=6e-5

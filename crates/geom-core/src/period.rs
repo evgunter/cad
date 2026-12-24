@@ -76,12 +76,12 @@ use crate::real::Real;
 
 /// Why a [`Period`] decided no branch.
 #[derive(Clone, Debug)]
-pub enum BranchMiss {
+pub enum BranchMiss<E = Indeterminate> {
     /// A half-period mark is undecided: the gap is not resolved to one
     /// branch at this width (D4 ¶3, escalate-never-guess). A gap that is
     /// not a finite number, or whose branch no `i32` names, decides no
     /// mark either, and reads here with an invalid margin.
-    Undecided(Indeterminate),
+    Undecided(E),
     /// The gap sits ON a half-period mark (the mark decided Zero): it
     /// is half a period from two branches and is the gap of neither — a
     /// stored image half a period off (`topo::pcurves` reads a sphere's
@@ -95,11 +95,24 @@ pub enum BranchMiss {
 /// for a gap that names no mark at all, or where `j + 1` is past
 /// `i32::MAX`).
 #[derive(Clone, Debug)]
-pub struct WalkStop {
+pub struct WalkStop<E = Indeterminate> {
     /// Why no branch was decided.
-    pub miss: BranchMiss,
+    pub miss: BranchMiss<E>,
     /// The branches either side of the mark the walk stopped on.
     pub astride: Option<[i32; 2]>,
+}
+
+impl<E> WalkStop<E> {
+    /// The stop with an undecided mark's escalation read through `f`.
+    fn map<F>(self, f: impl FnOnce(E) -> F) -> WalkStop<F> {
+        WalkStop {
+            miss: match self.miss {
+                BranchMiss::Undecided(cause) => BranchMiss::Undecided(f(cause)),
+                BranchMiss::OnMark(zero) => BranchMiss::OnMark(zero),
+            },
+            astride: self.astride,
+        }
+    }
 }
 
 /// Which end of a one-period window holds its own copy
@@ -398,6 +411,23 @@ impl<T: Decide> Period<T> {
         meter: impl Fn(T) -> Margin<T>,
         band: Band,
     ) -> Result<i32, WalkStop> {
+        self.asked(name, gap, meter, band)
+            .map_err(|stop| stop.map(N::erase))
+    }
+
+    /// [`Period::decide`], keeping an undecided mark as `name`'s own
+    /// escalation, so the stop still says which decision it was.
+    ///
+    /// # Errors
+    ///
+    /// As [`Period::decide`].
+    pub fn asked<N: Names>(
+        self,
+        name: N,
+        gap: T,
+        meter: impl Fn(T) -> Margin<T>,
+        band: Band,
+    ) -> Result<i32, WalkStop<N::Escalation>> {
         // A gap that names no branch reads as an unreadable margin, and
         // the funnel records it as it records any. Two paths reach it: a
         // gap that is not finite, which decided no mark, and a gap that
@@ -406,7 +436,7 @@ impl<T: Decide> Period<T> {
         let unnamed = || WalkStop {
             miss: BranchMiss::Undecided(
                 match decide(name, Margin::of(T::from_f64(f64::NAN)), band) {
-                    Err(cause) => N::erase(cause),
+                    Err(cause) => cause,
                     Ok(sign) => unreachable!("an unreadable margin classified {sign:?}"),
                 },
             ),
@@ -427,8 +457,7 @@ impl<T: Decide> Period<T> {
             } else {
                 T::integer(-i) + (T::zero() - half)
             };
-            let sign =
-                decide_reported(name, meter(gap - at * self.length()), band).map_err(N::erase);
+            let sign = decide_reported(name, meter(gap - at * self.length()), band);
             let cleared = matches!(
                 (&sign, up),
                 (
@@ -450,7 +479,7 @@ impl<T: Decide> Period<T> {
         // The branch across the first mark, from zero, the gap does not
         // clear: `i` periods out where the gap is decided short of it,
         // else the stop on it with the branches astride it.
-        let across = |i: i32, up: bool, sign: Result<Decided, Indeterminate>| {
+        let across = |i: i32, up: bool, sign: Result<Decided, N::Escalation>| {
             // The branch is `±i`, which an `i32` always names; the pair
             // astride the mark is named only where both of its ends are
             // (not past `i32::MAX`), and the stop keeps the mark's own

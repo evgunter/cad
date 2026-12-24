@@ -529,14 +529,104 @@
 //! the zero band, the touch read in it). The spread held is the
 //! reading's own; the gap is the touch's, and C5 admits it.
 //!
-//! **The across-planes touch and the walk's are not held here**:
-//! `work/onecopy/a-touch-point-read-across-planes-or-by-the-walk-carries-an-unheld-spread.md`.
+//! **A meeting read as a pair is held to the closest pair beside it**:
+//! the touch of the other's plane ([`transverse`]), and the walk's meetings
+//! at no proved angle ([`super::MeetingKind::Undecided`]). Each is a
+//! polished pair or a witness, and what holds it is the next section's
+//! bound, on the same row; with no bound it refuses on
+//! `PolishRead::Placed`. A pair at an end of a span is that end, and is
+//! not asked. One not held is a meeting all the same, at no place the
+//! refusal gives ([`super::MeetRefusal::unplaced`]). In one plane a
+//! meeting at no proved angle is not held: a slanted pair's, and the one
+//! that stands for two crossings of a lens
+//! (`work/onecopy/a-slanted-pairs-meeting-at-no-proved-angle-is-not-held.md`).
+//! A meeting at a proved angle is not held: where the angle is
+//! shallow its point can lie past the band from another reading of it
+//! (`work/onecopy/a-crossing-read-beside-its-root-lies-past-the-band-from-it.md`).
+//!
+//! # Where the closest pair is
+//!
+//! `m₋`, the reach the window is read to ("The gap's lower bound"), is no
+//! measure of where a reported pair stands: it bounds where a pair within
+//! `e` can lie, so it is past `e` whatever the pair. What a reported pair is
+//! read against is the closest pair of the spans beside it.
+//!
+//! **The claim.** Let `(p, q)` be a pair of points of the two spans, `u` and
+//! `v` the unit tangents there, `φ` their angle, `w = q − p`, `G = |w|`, and
+//! `σ_w` the length of `w`'s part in the plane of `u` and `v` (the slack).
+//! Let `K` bound the two carriers' summed curvature over the arcs within `ρ`
+//! of the pair. Write `x = (α, β)` for the pair `α` metres along the first
+//! carrier and `β` along the second. Let `x` be the spans' closest pair over
+//! the box `|α|, |β| ≤ ρ`. With `μ = sin φ/√2`,
+//!
+//! > `|x| ≤ σ_w / (μ − K·ρ/√2 − G·K/μ)`, where the divisor is positive.
+//!
+//! **The proof.** Let `g(x)` be the first point less the second.
+//! - `g(x) = −w + J₀x + R` with `J₀ = [u, −v]`, and by Taylor's remainder
+//!   `|R| ≤ K·|x|²/2`. Its derivative is `J₀ + E`, where each tangent has
+//!   turned by at most its curvature times its arc, so `|E·x| ≤ K·|x|²`.
+//! - The box's part on the spans is convex in `(α, β)` and holds `0`, the
+//!   pair itself. So `|g|²` does not fall from its least at `x` toward `0`:
+//!   `g·(J₀ + E)x ≤ 0`. This holds at an end of a span and at a side of the
+//!   box alike.
+//! - `|g(x)| ≤ |g(0)| = G`, and `w·J₀x ≤ σ_w·|J₀x|`, since `J₀x` lies in the
+//!   plane of `u` and `v`. With `y = |J₀x|`, the last step reads
+//!   `y² ≤ y·(σ_w + K·|x|²/2) + G·K·|x|²`.
+//! - `y² = α² + β² − 2αβ·cos φ ≥ (1 − |cos φ|)·|x|²`, and
+//!   `1 − |cos φ| ≥ sin²φ/2`, so `y ≥ μ·|x|`. Dividing by `y`,
+//!   `μ·|x| ≤ σ_w + |x|·(K·|x|/2 + G·K/μ)`, and `|x| ≤ √2·ρ` in the box.
+//!
+//! Where the bound is under `ρ` the closest pair is off the box's sides, so
+//! it is a closest pair of the spans and not the box's.
+//!
+//! The divisor is decided times `2μ`, as `g² − K·ρ·g − 2·G·K` with `g` the
+//! sine between the tangents, which divides by nothing: at an exact touch
+//! `g` is zero, and it is decided that there is no bound.
+//!
+//! **Two readings.** Let `P₁` and `P₂` be two readings of one meeting, as
+//! pairs on the same two carriers, with bounds `r₁` and `r₂` over boxes of
+//! `ρ = 2e`, and within `ρ − r₁` of each other. The closest pair in the box
+//! about `P₁` lies within `r₁` of `P₁`, so inside the box about `P₂`. `P₂`
+//! lies in the box about `P₁`, so that pair is no further apart than `P₂`'s
+//! own gap, and the third step holds from `P₂` as well. With it the bound
+//! does: the pair lies within `r₂` of `P₂`. So the readings lie within
+//! `r₁ + r₂` of each other. Each is held at `2r` in the zero band, so they
+//! lie within the zero band of each other. Two spans of one carrier are two
+//! readings so far as the closest pair is on both.
+//!
+//! **That is two pairs, and a reader compares two points.** Each reading's
+//! point is its pair's on its own first carrier. Read in the two operand
+//! orders the points are on two carriers, so they lie apart by the gap as
+//! well, which is at most the zero band: by up to two zeros and not one, as
+//! a coplanar touch's do (above, "Two operand orders read two carriers").
+//!
+//! **What it does not place.** On a touch's arc `G·K/μ²` is about one: two
+//! curves that part as `K·t²/2` stand at `K·t` to each other there. So no
+//! divisor is proved and the touch refuses, as it should, for no one point
+//! of its arc is nearer than the next. Two crossings of one lens nearer
+//! than the box are not told apart by the angle at either, and the term
+//! `K·ρ` refuses them. A spline with a crease in the box has no curvature
+//! bound, and refuses though it may cross there at a wide angle; no edge of
+//! a finished body holds one
+//! (`work/onecopy/a-crossing-at-a-splines-crease-refuses-on-its-spread.md`).
+//!
+//! **What the touch of a plane is.** It is a double root of the first
+//! curve's height over the other's plane, and its basin is proved, so the
+//! two curves stand at an angle there: it is a crossing of the curves
+//! ([`Root::Crossing`]) at a touch of the plane. That angle can be shallow
+//! where the other is a thin conic at its sharp vertex, and then the slack
+//! moves the closest pair by its multiple: a circle standing on the plane
+//! at `5·10⁻³` to such a vertex is past the zero band at the least ε with
+//! inputs widened by `3·10⁻¹⁶` (`placed_rows`). So the arm is held.
 //!
 //! The point stands for the touch's whole in-band arc only where a reader
 //! asks what every point of it answers alike. What the arc could straddle
 //! the touch carries ([`Root::Contact`], [`Parting`]): which side of each
 //! curve the other runs on, which the residual's extreme says, and where the
-//! two have parted, the angles where the residual reads twice the escalation
+//! two have parted. So a point is placed in a touch's arc by those ends and
+//! never by its distance from the reported point; the spread is for the
+//! readers that match the point itself. A meeting read as a pair carries no
+//! such arc. The ends are the angles where the residual reads twice the escalation
 //! either side, solved in closed form by the first harmonics and bisected on
 //! the convex piece by the subdivision.
 //!
@@ -1111,7 +1201,7 @@ geom_core::decisions! {
         Branch,
         /// Which of two conics the other is read across.
         Across,
-        /// The points a touch may lie at are one.
+        /// The points a meeting may be read at are one.
         TouchSpread,
         /// Two touching curves run the same way at the touch.
         TouchAlike,
@@ -2136,7 +2226,9 @@ fn one_line<T: Decide>(
         .flat_map(|((p0, p1), other)| {
             [p0, p1].map(|q| (EdgePairPose::Offset, Margin::of(other.distance(q))))
         });
-    read_identity(offsets, band).holds()
+    read_identity(offsets, band)
+        .holds()
+        .map_err(geom_core::Escalation::erased)
 }
 
 /// How two lines the screens left stand where they lie beside each other
@@ -2635,7 +2727,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
 /// or to drop.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
+    reason = "reader door, a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record: each reading's record goes back where the reading answers and is dropped where another is taken in its place"
 )]
 fn apart_from_the_log<R>(read: impl FnOnce() -> R) -> (R, geom_core::k_stats::Detached) {
     geom_core::k_stats::detached(read)
@@ -3204,6 +3296,9 @@ pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T 
 /// closest pair. `ka` is the conic the caller's across choice reads: the
 /// one that crosses the other's plane the less obliquely where that
 /// choice decides, and the first of the pair at a tie.
+///
+/// Its [`Pose::Tangent`] is a touch of the plane, and a crossing of the
+/// curves (module docs, "Where the closest pair is").
 fn transverse<T: geom::StoresFoot>(
     (a, ka, kb, b): (&Span<'_, T>, &dyn Conic<T>, &dyn Conic<T>, &Span<'_, T>),
     h: &Over<T>,
@@ -3889,18 +3984,17 @@ fn band_arc<T: Decide>(h: &ConicPoly<T>, level: T, theta: T, band: Band) -> T {
     nearest(level + e).max(nearest(level - e))
 }
 
-/// **Whether a coplanar touch's reported point is one point to its
-/// readers** (module docs, "A touch's spread"): `apart`, the most two
-/// readings of the touch can lie apart, read in the zero band
-/// (`EdgePairPose::TouchSpread`). In the band's gap it escalates,
-/// since a narrower enclosure shrinks the spread; decided past the band
-/// it refuses on the meter, as a root's slack past the band does
-/// ([`Unsettled::Meter`]).
+/// **Whether a meeting's reported point is one point to its readers**
+/// (module docs, "A touch's spread"): `apart`, the most two readings of it
+/// can lie apart, read in the zero band (`EdgePairPose::TouchSpread`). In
+/// the band's gap it escalates, since a narrower enclosure shrinks the
+/// spread; decided past the band it refuses on the meter, as a root's slack
+/// past the band does ([`Unsettled::Meter`]).
 ///
 /// # Errors
 ///
 /// [`MeetFault::Escalated`] in the gap, [`Unsettled::Meter`] past it.
-fn spread_held<T: Decide>(apart: T, band: Band) -> Result<(), MeetFault> {
+pub(super) fn spread_held<T: Decide>(apart: T, band: Band) -> Result<(), MeetFault> {
     match decide(EdgePairPose::TouchSpread, Margin::of(apart), band) {
         Ok(Sign::Zero) => Ok(()),
         Err(gap) => Err(MeetFault::Escalated(gap.erased())),

@@ -2,10 +2,10 @@
 //! rows every reader of the spiric regime ([`crate::spiric_regime`])
 //! decides under, and the rows a radius and a ring are minted under.
 //!
-//! - **[`SpiricSite`] holds every reader's three decisions**, so each
-//!   reading of the regime names who met it; a reader takes its three from
-//!   [`SpiricReader::sites`], the only minter of [`SpiricRegimeSites`],
-//!   whose constructor is private to this module.
+//! - **[`SpiricSite`] holds the three decisions of each reader here and in
+//!   `geom_brep`** ([`SpiricReader::sites`]), so each reading of the regime
+//!   names who met it; a reader above them states three of its own family
+//!   ([`SpiricRegimeSites::of`]).
 //! - **[`RadiusMint`] is the producer of a radius**, and the decision it
 //!   is minted under.
 
@@ -31,12 +31,6 @@ geom_core::decisions! {
         MintTwoOvals,
         /// [`SpiricReader::Mint`]'s two-oval margin, its floor row.
         MintTwoOvalsFloor,
-        /// [`SpiricReader::BooleanRider`]'s offset off zero.
-        BooleanRiderOffAxis,
-        /// [`SpiricReader::BooleanRider`]'s two-oval margin, its far row.
-        BooleanRiderTwoOvals,
-        /// [`SpiricReader::BooleanRider`]'s two-oval margin, its floor row.
-        BooleanRiderTwoOvalsFloor,
         /// [`SpiricReader::PlaneTorus`]'s offset off zero.
         PlaneTorusOffAxis,
         /// [`SpiricReader::PlaneTorus`]'s two-oval margin, its far row.
@@ -54,35 +48,43 @@ geom_core::decisions! {
 
 /// **The decisions one reader of [`spiric_regime`](crate::curves::spiric_regime) takes it under**, so a
 /// refusal and its `k_stats` stream name the reading that met them: one
-/// per margin. Minted only by its reader ([`SpiricReader::sites`]).
+/// per margin, all of the reader's one family.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SpiricRegimeSites {
-    off_axis: SpiricSite,
-    two_ovals: [SpiricSite; 2],
+pub struct SpiricRegimeSites<N = SpiricSite> {
+    off_axis: N,
+    two_ovals: [N; 2],
 }
 
-impl SpiricRegimeSites {
+impl<N: Copy> SpiricRegimeSites<N> {
+    /// A reader's three: the offset off zero, and the two-oval margin's
+    /// far and floor rows.
+    #[must_use]
+    pub const fn of(off_axis: N, two_ovals: [N; 2]) -> Self {
+        Self {
+            off_axis,
+            two_ovals,
+        }
+    }
+
     /// The offset off zero's decision.
     #[must_use]
-    pub(crate) const fn off_axis(self) -> SpiricSite {
+    pub(crate) const fn off_axis(self) -> N {
         self.off_axis
     }
 
     /// The two-oval margin's far and floor decisions.
     #[must_use]
-    pub(crate) const fn two_ovals(self) -> [SpiricSite; 2] {
+    pub(crate) const fn two_ovals(self) -> [N; 2] {
         self.two_ovals
     }
 }
 
-/// **Every reader of [`spiric_regime`](crate::curves::spiric_regime)**, each with its own decisions
-/// ([`Self::sites`]).
+/// **Every reader of [`spiric_regime`](crate::curves::spiric_regime) up to `geom_brep`**, each with its
+/// own decisions ([`Self::sites`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpiricReader {
     /// [`Curve3::spiric`](crate::Curve3::spiric)'s mint.
     Mint,
-    /// The Boolean's rider, reading a spiric edge against a curved face.
-    BooleanRider,
     /// The plane×torus section, choosing the spiric it mints.
     PlaneTorus,
     /// The curve × face table's spiric × plane arm, reading a spiric
@@ -97,10 +99,6 @@ impl SpiricReader {
         use SpiricSite as S;
         let (off_axis, two_ovals) = match self {
             Self::Mint => (S::MintOffAxis, [S::MintTwoOvals, S::MintTwoOvalsFloor]),
-            Self::BooleanRider => (
-                S::BooleanRiderOffAxis,
-                [S::BooleanRiderTwoOvals, S::BooleanRiderTwoOvalsFloor],
-            ),
             Self::PlaneTorus => (
                 S::PlaneTorusOffAxis,
                 [S::PlaneTorusTwoOvals, S::PlaneTorusTwoOvalsFloor],
@@ -110,10 +108,7 @@ impl SpiricReader {
                 [S::CurveFaceTwoOvals, S::CurveFaceTwoOvalsFloor],
             ),
         };
-        SpiricRegimeSites {
-            off_axis,
-            two_ovals,
-        }
+        SpiricRegimeSites::of(off_axis, two_ovals)
     }
 }
 
@@ -146,14 +141,13 @@ mod tests {
     use super::{SpiricReader, SpiricSite};
 
     /// **No two readers of the regime share a decision, and none is
-    /// unread**: the four readers' sites are [`SpiricSite`]'s variants,
+    /// unread**: the three readers' sites are [`SpiricSite`]'s variants,
     /// each once. Red on a reader handed another's decision, or one
     /// decision for two of its margins.
     #[test]
     fn each_spiric_decision_is_one_readers_margin() {
         let read: Vec<SpiricSite> = [
             SpiricReader::Mint,
-            SpiricReader::BooleanRider,
             SpiricReader::PlaneTorus,
             SpiricReader::CurveFace,
         ]
