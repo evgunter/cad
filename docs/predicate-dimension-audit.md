@@ -2809,13 +2809,17 @@ Flagged, NOT fixed here (dispositions):
     certificate compares. So a pair that stands in one run and is clear in
     the other is a question that turned, and it is named as one.
 
+  - A pair no reading decided says so in its name. Unread over a leaf and
+    not at the witness, it splits the leaf, as an escalation does.
+
   **Carried as `k_stats::read_candidate`**, which keeps the record wherever
   the pass does not answer `CandidateRead::Clear` or an escalation was
   recorded. Beside it, one reading goes off the log whole
-  (`k_stats::unlogged`): the faces' own proof that an opposed planar pair
-  whose area the region door does not read is apart
-  (`topo/src/census.rs`'s `opposed_area`). Where it holds, the pair is clear
-  and leaves nothing; where it does not, it decides nothing. Not a
+  (`k_stats::unlogged`): the faces' own reading of whether an opposed planar
+  pair whose area the region door does not read is apart
+  (`topo/src/census.rs`'s `opposed_area`). Where it is, the pair is clear
+  and leaves nothing; otherwise the pair's name says whether the reading
+  decided, and no finding rests on it. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::standing_rows`; `geom-core`
   `k_stats::tests::a_clear_candidate_leaves_no_record_and_any_other_stays_whole`;

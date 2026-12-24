@@ -1084,9 +1084,27 @@ pub enum CandidateRead {
     /// Every reading the answer rests on decided, and the candidate holds
     /// nothing the search asks for.
     Clear,
-    /// Anything else: it holds something, another record answers for it,
-    /// or a reading was not taken or did not decide.
+    /// Found: it holds what the search asks for.
     Stands,
+    /// Not decided: a reading the answer rests on refused, or none is
+    /// built. A pass says so itself, so that a refusal never reads as a
+    /// pair that stands.
+    Unread,
+    /// Not decided, and a margin in band says so on the record: what
+    /// [`read_candidate`] makes of a candidate its pass left unread, or read
+    /// clear, over an escalation. No pass answers it.
+    Undecided,
+}
+
+impl CandidateRead {
+    /// Whether the search has its answer: clear, or found.
+    #[must_use]
+    pub const fn answered(self) -> bool {
+        match self {
+            Self::Clear | Self::Stands => true,
+            Self::Unread | Self::Undecided => false,
+        }
+    }
 }
 
 /// **Opens one query of a search** ([`Mark`], [`MarkItem::Searched`]),
@@ -1123,11 +1141,12 @@ fn push_mark(site: Site, item: MarkItem) {
 /// a wide leaf has and its `f64` witness cannot, and part two records of
 /// one build.
 ///
-/// **Standing opens with the candidate's name** ([`MarkItem::Stands`]: the
-/// `site` and `pair`), before everything `work` recorded, and ends with
-/// [`MarkItem::Closed`]. The name is compared, by the certificate and by
-/// the comparison that names a difference: where one record holds it and
-/// the other passes the place by, the other run decided the candidate
+/// **Any other opens with the candidate's name** ([`MarkItem::Named`]: what
+/// its reading came to, with the `site` and `pair`),
+/// before everything `work` recorded, and ends with [`MarkItem::Closed`].
+/// The name is compared, by the certificate and by the comparison that names
+/// a difference: where one record holds it and the other passes the place
+/// by, the other run decided the candidate
 /// clear, and the search's question has turned between them.
 ///
 /// `pair` is the candidate's place in the lists the search reads, which
@@ -1142,10 +1161,14 @@ fn push_mark(site: Site, item: MarkItem) {
 /// taken, so a margin near the band on a clear candidate is a sample like
 /// any other.
 ///
-/// A candidate no built reading decides stands with nothing undecided on the
-/// record. Handed on by a wide leaf's boxes alone, it is named there as a
-/// turn, though what the leaf shows is only that nothing said it is clear: a
-/// smaller leaf stops handing it on.
+/// An unread candidate is a question left undecided with no escalation to
+/// say so. Handed on by a wide leaf's boxes alone, its name is what says the
+/// leaf did not decide it, and the leaf is split (`editor_core::drive`).
+///
+/// **Whatever a search decides about a candidate it decides inside `work`**,
+/// a reading that follows from the answer included, so that no verdict of a
+/// search lies between two candidates: there it would be told as a turn of
+/// the next.
 ///
 /// `work` returns its answer beside its value. Costs two marks, three
 /// lengths read, and a truncation: the open frame records as it always
@@ -1173,19 +1196,30 @@ pub fn read_candidate<R>(
             (top.id, r.verdicts.len(), r.escalations.len(), r.marks.len())
         })
     });
-    push_mark(site.0, MarkItem::Stands(pair.map(place)));
+    let named = |read| MarkItem::Named(read, pair.map(place));
+    push_mark(site.0, named(CandidateRead::Stands));
     let (read, out) = work();
     push_mark(site.0, MarkItem::Closed);
-    if let Some((id, verdicts, escalations, marks)) = before
-        && read == CandidateRead::Clear
-    {
+    if let Some((id, verdicts, escalations, marks)) = before {
         FRAMES.with(|f| {
-            if let Some(top) = f.borrow_mut().last_mut()
-                && top.id == id
-                && top.recorded.escalations.len() == escalations
-            {
-                top.recorded.verdicts.truncate(verdicts);
-                top.recorded.marks.truncate(marks);
+            let mut frames = f.borrow_mut();
+            let Some(top) = frames.last_mut().filter(|top| top.id == id) else {
+                return;
+            };
+            let kept = &mut top.recorded;
+            let decided = kept.escalations.len() == escalations;
+            let read = match read {
+                CandidateRead::Stands => return,
+                CandidateRead::Clear if decided => {
+                    kept.verdicts.truncate(verdicts);
+                    kept.marks.truncate(marks);
+                    return;
+                }
+                CandidateRead::Unread if decided => CandidateRead::Unread,
+                _ => CandidateRead::Undecided,
+            };
+            if let Some(name) = kept.marks.get_mut(marks) {
+                name.item = named(read);
             }
         });
     }
@@ -2639,11 +2673,12 @@ pub enum MarkItem {
     Outcome(bool),
     /// One query of a search, before its candidates ([`mark_search`]).
     Searched,
-    /// The candidate a search read that stands, by its place in the lists
-    /// the search reads: it opens the candidate's entries
-    /// ([`read_candidate`]). The one mark the certificate compares.
-    Stands([u32; 2]),
-    /// The end of a standing candidate's entries ([`read_candidate`]).
+    /// A candidate a search read and did not find clear: what its reading
+    /// came to, and its place in the lists the search reads. It opens the
+    /// candidate's entries ([`read_candidate`]). The one mark the certificate
+    /// compares.
+    Named(CandidateRead, [u32; 2]),
+    /// The end of a named candidate's entries ([`read_candidate`]).
     Closed,
 }
 
@@ -2662,11 +2697,14 @@ pub struct Recorded {
 }
 
 impl Mark {
-    /// Whether the mark names a candidate that stands
-    /// ([`MarkItem::Stands`]).
+    /// The candidate the mark names, with what its reading came to
+    /// ([`MarkItem::Named`]); `None` for a mark that names none.
     #[must_use]
-    pub const fn stands(&self) -> bool {
-        matches!(self.item, MarkItem::Stands(_))
+    pub const fn candidate(&self) -> Option<(CandidateRead, [u32; 2])> {
+        match self.item {
+            MarkItem::Named(read, pair) => Some((read, pair)),
+            _ => None,
+        }
     }
 }
 
@@ -4304,6 +4342,7 @@ mod tests {
         for (read, margin, kept) in [
             (CandidateRead::Clear, 1.0, false),
             (CandidateRead::Stands, 1.0, true),
+            (CandidateRead::Unread, 1.0, true),
             (CandidateRead::Clear, mid, true),
         ] {
             let bracket = Bracket::open();
@@ -4341,9 +4380,14 @@ mod tests {
             // name first, stand where it does.
             let marks: Vec<_> = log.marks.iter().map(|m| (m.before, m.item)).collect();
             let end = log.verdicts.len() - 1;
+            let name = match read {
+                CandidateRead::Clear => CandidateRead::Undecided,
+                read => read,
+            };
+            let name = MarkItem::Named(name, [4, 7]);
             let standing = [
                 (1, MarkItem::Searched),
-                (1, MarkItem::Stands([4, 7])),
+                (1, name),
                 (2, MarkItem::Candidate(3)),
                 (2, MarkItem::End),
                 (end, MarkItem::Closed),
@@ -4514,7 +4558,10 @@ mod tests {
         let kept = read(&record, derivation);
         assert_eq!((kept.verdicts.len(), kept.escalations.len()), (2, 1));
         let items: Vec<_> = kept.marks.iter().map(|m| m.item).collect();
-        assert_eq!(items.first(), Some(&MarkItem::Stands([0, 1])));
+        assert_eq!(
+            items.first(),
+            Some(&MarkItem::Named(CandidateRead::Undecided, [0, 1]))
+        );
         assert_eq!(items.last(), Some(&MarkItem::Closed));
         assert_eq!(items.len(), 5, "its name, the replay's three and its close");
     }

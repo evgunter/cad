@@ -9662,15 +9662,16 @@ pub(crate) enum RestTangent<T: Real> {
 }
 
 /// What a search for tangent lines makes of the pair: clear where the two
-/// faces are decided to share no span of one, and standing where one may
-/// lie in both, or no reading of the two carriers is built.
+/// faces are decided to share no span of one, standing where one may lie in
+/// both, and unread where no reading of the two carriers is built.
 impl<T: Real> From<RestTangent<T>> for geom_core::k_stats::CandidateRead {
     fn from(rest: RestTangent<T>) -> Self {
         match rest {
             RestTangent::Apart
             | RestTangent::NotTangent(_)
             | RestTangent::NoLocus { skew: true } => Self::Clear,
-            RestTangent::NoLocus { skew: false } | RestTangent::Locus { .. } => Self::Stands,
+            RestTangent::Locus { .. } => Self::Stands,
+            RestTangent::NoLocus { skew: false } => Self::Unread,
         }
     }
 }

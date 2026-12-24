@@ -76,6 +76,7 @@ pub use pick::{
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
+pub(crate) use vdiff::record_in;
 pub use vdiff::{
     Comparison, FirstDifference, FirstTurn, FlipSet, NodeComparison, NodeVerdictDelta,
     NodeVerdicts, PairTurn, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta,
@@ -825,8 +826,7 @@ impl crate::spoken::Say for Diagnosis {
                     }
                     geom_core::k_stats::SiteKind::Search => write!(
                         f,
-                        "the search for {} finds something at one candidate in one run and \
-                         nothing there in the other",
+                        "the search for {} comes to another answer at one candidate",
                         site.words
                     )?,
                     geom_core::k_stats::SiteKind::Test => {

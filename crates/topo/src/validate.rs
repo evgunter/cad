@@ -10298,9 +10298,14 @@ pub(crate) fn tier3_local_checks_marked<
                     // lie on is `one_region`'s, read cycle by cycle below.
                     (None, None) => None,
                 };
-                let read = match refused {
+                let read = match &refused {
                     None => CandidateRead::Clear,
-                    Some(_) => CandidateRead::Stands,
+                    Some(
+                        ValidationError::RingMeetsRing { .. }
+                        | ValidationError::RingInsideRing { .. },
+                    ) => CandidateRead::Stands,
+                    // An escalation, or a reading not built.
+                    Some(_) => CandidateRead::Unread,
                 };
                 errors.extend(refused);
                 (read, ())

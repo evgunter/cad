@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use geom_core::k_stats::{Bracket, MarkItem};
+use geom_core::k_stats::{Bracket, CandidateRead, MarkItem};
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, prism_z};
@@ -15,13 +15,27 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-/// The candidates `run` leaves standing, by search, in the order read.
+/// The candidates `run` finds, by search, in the order read. Every verdict of
+/// a search lies inside one of its candidates.
 fn standing(run: impl FnOnce()) -> BTreeMap<&'static str, Vec<[u32; 2]>> {
     let bracket = Bracket::open();
     run();
+    let marks = bracket.finish().marks;
+    for pair in marks.windows(2) {
+        if let [closed, next] = pair
+            && closed.item == MarkItem::Closed
+            && matches!(next.item, MarkItem::Named(..))
+        {
+            assert_eq!(
+                closed.before, next.before,
+                "{}: a verdict between two candidates belongs to neither",
+                next.site.name
+            );
+        }
+    }
     let mut out: BTreeMap<_, Vec<_>> = BTreeMap::new();
-    for mark in bracket.finish().marks {
-        if let MarkItem::Stands(pair) = mark.item {
+    for mark in marks {
+        if let MarkItem::Named(CandidateRead::Stands, pair) = mark.item {
             out.entry(mark.site.name).or_default().push(pair);
         }
     }
@@ -160,10 +174,22 @@ fn every_search_names_the_candidates_that_stand() {
             "a block resting on a face",
             of(&with(&block((0.25, 0.75), (0.25, 0.75), (1.0, 2.0)))),
             &[
-                ("census_vertex_face", &[[8, 0], [9, 0], [10, 0], [11, 0]]),
-                ("census_edge_face", &[[12, 0], [13, 0], [14, 0], [15, 0]]),
+                // The two faces that rest answer for the cells between them.
+                ("census_vertex_face", &[]),
+                ("census_edge_face", &[]),
                 ("census_planar_face_pairs", &[[0, 7]]),
                 ("census_backstop_solids", &[[0, 1]]),
+            ],
+        ),
+        (
+            "a wedge standing with one edge in a side",
+            of(&with(
+                &prism_z::<f64>(&[(1.0, 0.5), (2.0, 0.2), (2.0, 0.8)], 0.2, 0.6, tol).body,
+            )),
+            &[
+                ("census_vertex_face", &[[8, 3], [11, 3]]),
+                ("census_edge_face", &[]),
+                ("census_planar_face_pairs", &[]),
             ],
         ),
         (
@@ -262,12 +288,16 @@ fn every_search_names_the_candidates_that_stand() {
             &[("validate_ring_pairs", &[[1, 0]])],
         ),
     ];
+    let mut wrong = Vec::new();
     for (what, left, names) in rows {
         for (search, pairs) in *names {
             let left = left.get(search).map_or(&[][..], Vec::as_slice);
-            assert_eq!(left, *pairs, "{what}: {search}");
+            if left != *pairs {
+                wrong.push(format!("{what}: {search} names {left:?}, not {pairs:?}"));
+            }
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// Where a post's rim meets the diagonal: `0.3 / √2` along each axis.
@@ -291,7 +321,7 @@ fn census_record(body: &Body<f64>) -> (Vec<crate::ValidationError>, [usize; 2], 
         Some(&mut trace),
     );
     let log = bracket.finish();
-    let names = log.marks.iter().filter(|m| m.stands()).count();
+    let names = log.marks.iter().filter(|m| m.candidate().is_some()).count();
     (
         found,
         [log.verdicts.len(), names],
