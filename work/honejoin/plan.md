@@ -175,7 +175,7 @@ and is charged 2.5.
 | P3 | `a-split-seams-kfmrh-onto-a-curved-host-is-unexercised` | M | zip_split's kfmrh of a split seam's faces onto a curved host face is unexercised |
 | P3 | `kept-boundary-undecided-has-no-live-fixture` | E | MergeCoplanarError::KeptBoundaryUndecided has no live fixture: the merge's neighbour scan refuses an in-band planar dihedral first |
 | P3 | `revalue-pairs-the-ray-casters-decisions-only-to-their-first-difference` | – | revalue_corpus pairs the ray caster's decisions only up to their first difference, so a laundering in a later ray goes uncounted |
-| P3 | `the-lane-free-rounding-bound-charges-a-thin-face-its-spread-squared` | M | The lane-free rounding bound charges a thin face its spread squared |
+| P3 | `the-lane-free-rounding-bound-charges-a-thin-face-its-spread-squared` | M | closed (PR 9907): the bound is deleted, no scalar reads a volume's sign against it |
 | P3 | `the-volume-backstops-plus-v-posture-reads-a-sign-the-side-reader-cannot` | E | The volume backstop's vol(R) ≥ 0 posture reads tier 3's +V sign off a summed volume, which the side-at-infinity reader cannot answer |
 | P3 | `a-small-toruss-aims-land-on-its-faces-shared-seam-where-the-quartic-reads-in-band` | M | a small torus's aims land on its faces' shared seam where the quartic reads in band (PR 5422's residue) |
 | P3 | `d10-says-no-word-on-what-a-wedge-is-or-how-far-a-rays-refusal-reaches` | M | design, for Ev: the wedge's definition, the ray's ~3Kε refusal reach, a winding number for containment (PR 5422's reviews) |
@@ -186,7 +186,7 @@ and is charged 2.5.
 ### Order
 
 None set. The bounds and ledgers rows come first: each one's measurement
-is recorded in its body, and the lane-free bound's fix is in reach. The
+is recorded in its body. The
 glue door's rows are cheap, but each needs a fixture built before
 anything changes. The two curved residues wait on the merge's ground,
 and the curved half of the edge-meeting ray is still FLUSH's.

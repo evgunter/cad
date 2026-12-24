@@ -146,6 +146,7 @@
 //! everything, so poison refuses — it never certifies.
 
 use bvh::{Aabb, Bvh};
+use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::{Band, Bounds, Decide, Interval, Point3, RigidMotion, Tol};
 
 use crate::body::Body;
@@ -434,7 +435,7 @@ fn relative<T: Decide>(mi: &RigidMotion<T>, mj: &RigidMotion<T>) -> Option<Rigid
 // enumerates
 fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
     let m = m.to_affine();
-    let br = |v: T| Interval::from_bounds(v.lo(), v.hi());
+    let br = |v: T| Interval::from_bounds(certified_lo(v), certified_hi(v));
     // The linear part's columns, bracketed entry by entry.
     let cols = m.linear.cols().map(|c| c.to_array().map(br));
     // Row r of the linear part: column j's r-th component.
@@ -451,8 +452,8 @@ fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
                     let a = row(r);
                     let image = (0..3).fold(trans[r], |acc, k| acc + a[k] * p[k]);
                     certified &= image.is_certified();
-                    lo[r] = lo[r].min(image.lo());
-                    hi[r] = hi[r].max(image.hi());
+                    lo[r] = min_bound(lo[r], certified_lo(image));
+                    hi[r] = max_bound(hi[r], certified_hi(image));
                 }
             }
         }

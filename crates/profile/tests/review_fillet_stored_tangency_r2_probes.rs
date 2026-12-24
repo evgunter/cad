@@ -42,7 +42,7 @@ fn band_top() -> f64 {
 }
 
 /// The stored arc's sagitta, `r(1 − cos(θ/2))` — the margin
-/// `segment_straightness` classifies.
+/// `profile::Gate::SegmentStraightness` classifies.
 fn sagitta(radius: f64, theta: f64) -> f64 {
     radius * (1.0 - (theta * 0.5).cos())
 }
@@ -221,12 +221,12 @@ enum Outcome {
 
 fn outcome(built: Result<ConstructedLoop<f64>, PathError<f64>>) -> Outcome {
     match built.map_err(|e| e.refusal().clone()) {
-        Err(PathError::FilletArcFlattenedInStorage {
-            predicate, margin, ..
-        }) => Outcome::DoorStoredForm(predicate, crate::common::told(&margin)),
-        Err(PathError::FilletCarrierBelowSceneResolution {
-            predicate, margin, ..
-        }) => Outcome::DoorSceneResolution(predicate, crate::common::told(&margin)),
+        Err(PathError::FilletArcFlattenedInStorage { gate, margin, .. }) => {
+            Outcome::DoorStoredForm(gate.key(), crate::common::told(&margin))
+        }
+        Err(PathError::FilletCarrierBelowSceneResolution { gate, margin, .. }) => {
+            Outcome::DoorSceneResolution(gate.key(), crate::common::told(&margin))
+        }
         Err(PathError::Escalated { source, .. }) => {
             Outcome::DoorEscalated(source.predicate.unwrap_or("?").to_string())
         }
@@ -257,7 +257,7 @@ fn never_contradicted(what: &str, o: &Outcome) {
 /// every band CI gates, so the stored ARC is fine — but the stored LEG
 /// is a chord of length `gap` whose direction carries the endpoints'
 /// rounding divided by `gap`, and the line/arc joint's
-/// `carrier_line_circle` margin is `r` times that angle. The door must
+/// `profile::Gate::CarrierLineCircle` margin is `r` times that angle. The door must
 /// still never mint a contradicted declaration; what the row also
 /// records is which lever the refusal's sentence names and whether it
 /// helps here (it names the turn and a LARGER radius; the loss here is
@@ -350,7 +350,7 @@ fn the_window_turn_builds_at_every_decade_and_so_do_its_levers() {
         never_contradicted("smaller radius", &shrunk);
         // The smaller radius's arc, `r·θ/4`, can itself fall inside the
         // band (5ε at 1e-6, c = 0.1): there its endpoints escalate
-        // `vertex_separation`, which is the arc's length and not its turn.
+        // `profile::Gate::VertexSeparation`, which is the arc's length and not its turn.
         let mut read = vec![
             ("the window turn", &o),
             ("the larger radius", &widened),

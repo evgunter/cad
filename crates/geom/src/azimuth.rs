@@ -39,6 +39,7 @@
 //! below are its evidence. `.0` unwraps the vector where an arm's
 //! arithmetic needs it.
 
+use geom_core::decision::Names;
 use geom_core::k_stats::decide;
 use geom_core::period::Period;
 use geom_core::predicate::Band;
@@ -46,6 +47,19 @@ use geom_core::scope::unlogged;
 use geom_core::{Decide, Margin, Real, Sign, Vec3};
 
 use crate::Frame;
+
+geom_core::decisions! {
+    /// Which side of a window's cut line a direction lies on, one decision
+    /// for each kind of read (`stable_azimuth_as`): a choice between two
+    /// formulas equal modulo a turn.
+    pub enum AzimuthCut {
+        /// A chart's read ([`Azimuth::principal_in`]).
+        Chart,
+        /// [`Azimuth::near`]'s, which picks a name of the angle and is taken
+        /// outside the log.
+        Near,
+    }
+}
 
 /// `((sin u, cos u), v_ref)` — the trig pair from **one** `sin_cos`
 /// call and the frame's [`Frame::v_ref`].
@@ -320,16 +334,15 @@ impl Azimuth<geom_core::Interval> {
     /// enclosure whose spread a quarter-turn centre could leave straddling
     /// its half-plane.
     pub fn about_middle(self) -> Option<geom_core::Interval> {
-        use geom_core::{Bounds, Interval};
-        let mid = |x: Interval| geom_core::mid_param(x.lo(), x.hi());
+        use geom_core::{Bounds, Interval, SpanLocate as _};
         // from_computed: owed(constants-spelled-through-from-computed) — Azimuth::about_middle: a
         //   reference angle chosen at f64 at the concrete Interval, about which the enclosed angle
         //   is read: a choice, from_f64's
-        let theta = Interval::from_computed(Real::atan2(mid(self.y), mid(self.x)));
+        let theta = Interval::from_computed(Real::atan2(self.y.middle()?, self.x.middle()?));
         let (s, c) = theta.sin_cos();
         let along = self.x * c + self.y * s;
         let across = self.y * c - self.x * s;
-        if !(along.is_certified() && along.lo() > 0.0) {
+        if !along.ends().is_some_and(|along| along.lo() > 0.0) {
             return None;
         }
         let out = theta + across.atan2(along);
@@ -382,13 +395,13 @@ impl<T: Decide> Azimuth<T> {
     /// ([`Period::near`], a tie to `π`), so its one jump is at `±π`. A
     /// direction of no length reads `0`, in every window.
     pub fn principal_in(self, window: Window, band: Band) -> T {
-        self.read_in_as(window, "pcurve_chart_cut_side", band)
+        self.read_in_as(window, AzimuthCut::Chart, band)
     }
 
     /// The angle window's read ([`Azimuth::principal`]) for a reader
     /// that is not a chart's, its cut-side decision recorded under `row`,
     /// the reader's own predicate.
-    pub fn principal_as(self, row: &'static str, band: Band) -> T {
+    pub fn principal_as(self, row: impl Names, band: Band) -> T {
         self.read_in_as(Window::Angle, row, band)
     }
 
@@ -433,11 +446,11 @@ impl<T: Decide> Azimuth<T> {
             }
             let window = (reference - T::pi()).enclosure_hull(reference + T::pi());
             debug_assert!(!window.is_poison(), "an enclosure's window is no poison");
-            return window;
+            return self.carried(window);
         }
         let read = unlogged("F31", || {
             stable_azimuth_as(
-                "azimuth_near_cut_side",
+                AzimuthCut::Near,
                 self.y,
                 self.x,
                 Window::Angle.start(),
@@ -447,7 +460,19 @@ impl<T: Decide> Azimuth<T> {
         Period::angle().near(read, reference)
     }
 
-    fn read_in_as(self, window: Window, row: &'static str, band: Band) -> T {
+    /// `answer`, an undirected reading's, as refused as the direction it
+    /// is read for: at points, itself; otherwise with a zero of the
+    /// components' own added, which moves no bound and carries their
+    /// refusal.
+    fn carried(self, answer: T) -> T {
+        if self.y.point_value().is_some() && self.x.point_value().is_some() {
+            answer
+        } else {
+            answer + (self.y + self.x) * T::zero()
+        }
+    }
+
+    fn read_in_as(self, window: Window, row: impl Names, band: Band) -> T {
         // Poison first, as `near` reads it: a NaN or infinite component
         // names no direction, so it reads no angle rather than the chart's
         // `u_ref`, which is what a zero length reads.
@@ -456,7 +481,7 @@ impl<T: Decide> Azimuth<T> {
             return T::from_f64(f64::NAN);
         }
         if self.is_undirected() {
-            return T::zero();
+            return self.carried(T::zero());
         }
         match window {
             Window::Angle | Window::Latitude => {
@@ -544,7 +569,7 @@ impl Window {
 /// `atan2(−y, −x) + π`, its cut on the positive-`x` axis.
 ///
 /// Which one is decided across the line through the angles `start` and
-/// `start + π` (under `row`: `pcurve_chart_cut_side` for a chart's
+/// `start + π` (under `row`: `AzimuthCut::Chart` for a chart's
 /// read), `start` in `(−π, 0]`: on the
 /// side that holds angle `0`, the first; on the other, in band or
 /// undecided, the second. So a direction decided on either side reads in
@@ -552,7 +577,7 @@ impl Window {
 /// at `start`, on the angle-`0` side of it (`Azimuth::principal`'s doc
 /// says what a direction in that band reads); the geom-brep README's C4
 /// says why the windows' starts are generic angles.
-fn stable_azimuth_as<T: Decide>(row: &'static str, y: T, x: T, start: T, band: Band) -> T {
+fn stable_azimuth_as<T: Decide>(row: impl Names, y: T, x: T, start: T, band: Band) -> T {
     let (s, c) = start.sin_cos();
     match decide(row, Margin::of(c * y - s * x), band) {
         Ok(Sign::Positive) => y.atan2(x),
@@ -681,7 +706,8 @@ mod tests {
     /// or a floor of the gap reads a turn wide.
     #[test]
     fn near_is_the_windowed_read_renamed_and_narrow_at_both_jumps() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let band = Band::least();
         for k in -40i32..40 {
             let a = f64::from(k) * 0.157 + 0.01;
@@ -750,7 +776,8 @@ mod tests {
     #[test]
     fn an_underflowing_point_direction_reads_its_angle() {
         use core::f64::consts::PI;
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         for (y, x, want) in [
             (0.0, 1e-200, 0.0),
             (0.0, -1e-200, PI),
@@ -783,7 +810,8 @@ mod tests {
     #[test]
     fn separation_is_the_distance_round_the_turn_and_narrow_at_the_antipode() {
         use core::f64::consts::{PI, TAU};
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         for (theta, at, want) in [
             (0.3, 0.1, 0.2),
             (0.1, 0.3, 0.2),
@@ -856,7 +884,8 @@ mod tests {
     /// the half-plane goes unasked.
     #[test]
     fn about_middle_reads_within_a_quarter_turn_of_the_middle_or_not_at_all() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         let az = |(x0, x1): (f64, f64), (y0, y1): (f64, f64)| {
             Azimuth::of(Interval::from_bounds(y0, y1), Interval::from_bounds(x0, x1))
         };

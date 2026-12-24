@@ -50,6 +50,7 @@ use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
 use crate::lineage::FaceDivisions;
 use crate::loop_side::side_of_a_loop_the_division_does_not_cross;
+use crate::loop_winding::{RunClosing, RunMissesEnd, Unwound, Winding};
 
 /// An edge of a kept coincident copy that bounds its region inside the
 /// dropped copy (module docs).
@@ -346,6 +347,10 @@ pub(super) enum Limit {
     RingOnCurved,
     /// A circular edge, on a face with no one normal to wind it by.
     CircleOnCurved,
+    /// The winding of a ring the cut closes cannot be read: one of its
+    /// edges has an area only as a certified enclosure, and no enclosure
+    /// of it can be built ([`Unwound`]).
+    RingUnread,
 }
 
 impl Limit {
@@ -365,6 +370,7 @@ impl Limit {
             }
             Self::RingOnCurved => "a fate cut closes a ring on a curved face",
             Self::CircleOnCurved => "a fate cut closes a circular edge on a curved face",
+            Self::RingUnread => "a fate cut closes a ring an edge of which has no certified area",
         }
     }
 }
@@ -1219,19 +1225,6 @@ fn straight_corner<T: Decide>(
     Leaving::halves(run.dir(), run.bend(), reaches, forward)
 }
 
-/// The signed area `cycle`'s points enclose about `n`, over its
-/// length: positive where it winds counterclockwise.
-fn winding<T: Decide>(points: &[Point3<T>], n: Vec3<T>) -> (T, T) {
-    let mut area = T::zero();
-    let mut len = T::zero();
-    for (k, &p) in points.iter().enumerate() {
-        let q = points[(k + 1) % points.len()];
-        area = area + n.dot((p - points[0]).cross(q - points[0]));
-        len = len + (q - p).norm();
-    }
-    (area, len)
-}
-
 /// The loop half-edge `he` belongs to.
 fn loop_of<T: geom_core::Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKey, BooleanError> {
     body.get_half_edge(he)
@@ -1403,13 +1396,6 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
         }
         .into());
     }
-    let point = |body: &Body<T>, v: VertexKey| {
-        body.get_vertex(v)
-            .and_then(|v| body.get_point(v.point))
-            .copied()
-            .ok_or_else(|| desync("a fate cut's end has no point"))
-    };
-    let pw = point(body, w)?;
     // The kept edge's curve, run from `v`, one of the chord's ends.
     let chart = body
         .get_face(face)
@@ -1428,11 +1414,11 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
         let (site, along) = match (from, to) {
             (Place::Lone(l, _), Place::Lone(m, _)) if l == m => (
                 MefSite::Lone { r#loop: l },
-                circular(body, face, curve, band)?,
+                circular(body, face, (curve.carrier(), curve.params()), band)?,
             ),
             (Place::Corner(h0), Place::Corner(h1)) if h0 == h1 => (
                 MefSite::Chords { he1: h0, he2: h0 },
-                circular(body, face, curve, band)?,
+                circular(body, face, (curve.carrier(), curve.params()), band)?,
             ),
             (Place::Corner(h0), Place::Corner(h1))
                 if loop_of(body, h0)? == outer && loop_of(body, h1)? == outer =>
@@ -1468,33 +1454,25 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
             } else {
                 let normal = crate::face_normal::face_outward_normal(body, face)
                     .ok_or(Limit::RingOnCurved)?;
-                let mut points = Vec::new();
-                let mut at = h0;
-                while at != h1 {
-                    points.push(point(body, start_of(body, Place::Corner(at))?)?);
-                    at = body
-                        .get_half_edge(at)
-                        .ok_or_else(|| desync("a fate cut's ring does not walk"))?
-                        .next;
-                }
-                // Back from `w` to `u` along the kept edge, which runs
-                // from `u` in its own sense where `forward`.
-                let mut back: Vec<Point3<T>> = (1..8)
-                    .map(|i| curve.carrier().eval(curve.sample_param(i)))
-                    .collect();
-                if forward {
-                    back.reverse();
-                }
-                points.push(pw);
-                points.extend(back);
-                match ring_winding(&points, normal.vec(), band)? {
-                    Sign::Positive => (h0, h1),
-                    Sign::Negative => (h1, h0),
-                    Sign::Zero => {
-                        return Err(
-                            BooleanError::ClassificationInvariant { what: RING_NO_AREA }.into()
-                        );
-                    }
+                // The run `h0 → h1`, back from `w` to `u` along the kept
+                // edge.
+                let last = body
+                    .get_half_edge(h1)
+                    .ok_or_else(|| desync("a fate cut's ring does not walk"))?
+                    .prev;
+                let closing = run(w)?;
+                let wound = body
+                    .planar_run_winding_decided(
+                        (h0, last),
+                        RunClosing::of(Some(&closing)),
+                        normal.vec(),
+                        band,
+                    )
+                    .map_err(|RunMissesEnd| desync("a fate cut's ring does not walk"))?;
+                if winds_ccw(wound)? {
+                    (h0, h1)
+                } else {
+                    (h1, h0)
                 }
             };
             let made = body.mef(
@@ -1551,46 +1529,41 @@ fn chord<T: Decide + crate::props::AtRestPolicy>(
 /// edge along closed `curve` runs in plane `face`: its minus half bounds
 /// the new face's outer loop, which winds counterclockwise, so the plus
 /// half runs the way the curve winds clockwise.
-fn circular<T: Decide>(
+fn circular<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
-    curve: &geom_brep::EdgeCurve<T>,
+    (carrier, params): (&geom::Curve3<T>, (T, T)),
     band: Band,
 ) -> Result<bool, CutError> {
     let normal =
         crate::face_normal::face_outward_normal(body, face).ok_or(Limit::CircleOnCurved)?;
-    let points: Vec<Point3<T>> = (0..8)
-        .map(|i| curve.carrier().eval(curve.sample_param(i)))
-        .collect();
-    match ring_winding(&points, normal.vec(), band)? {
-        Sign::Negative => Ok(true),
-        Sign::Positive => Ok(false),
-        Sign::Zero => Err(BooleanError::ClassificationInvariant { what: RING_NO_AREA }.into()),
-    }
+    let wound = Body::closed_curve_winding((carrier, params), normal.vec(), band);
+    Ok(!winds_ccw(wound)?)
 }
 
 /// A ring the cut closes whose signed area decides zero.
 const RING_NO_AREA: &str = "a fate cut closes a ring of no area";
 
-/// Which way the ring through `points` winds about `n`: its signed area
-/// over its length, positive counterclockwise.
+/// Whether a ring the cut closes winds counterclockwise, as its own
+/// edges read it (`crate::loop_winding`).
 ///
 /// # Errors
 ///
 /// [`BooleanError::Escalated`] ([`super::BooleanDecision::CutRingWinding`])
-/// where it reads in band.
-fn ring_winding<T: Decide>(
-    points: &[Point3<T>],
-    n: Vec3<T>,
-    band: Band,
-) -> Result<Sign, BooleanError> {
-    let (area, len) = winding(points, n);
-    crate::validate::decide("bool_fate_ring", Margin::of(area / len), band).map_err(|diag| {
-        BooleanError::Escalated {
+/// where it reads in band; [`Limit::RingUnread`] where an edge of the
+/// ring has no reading; a ring of no area, the broken invariant it is.
+fn winds_ccw(wound: Winding) -> Result<bool, CutError> {
+    let decided = wound
+        .map_err(|Unwound::Uncertified| Limit::RingUnread)?
+        .map_err(|diag| BooleanError::Escalated {
             decision: super::BooleanDecision::CutRingWinding,
             diag,
-        }
-    })
+        })?;
+    match decided.sign {
+        Sign::Positive => Ok(true),
+        Sign::Negative => Ok(false),
+        Sign::Zero => Err(BooleanError::ClassificationInvariant { what: RING_NO_AREA }.into()),
+    }
 }
 
 /// The piece of the sector's face, as divided since, that holds the
@@ -2037,43 +2010,110 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use geom_core::{Band, Point3, Sign, Tol, Vec3};
+    use core::f64::consts::TAU;
+    use std::sync::Arc;
 
-    use super::ring_winding;
+    use geom::{Curve3, NurbsCurve3};
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use super::{CutError, Limit, circular, winds_ccw};
+    use crate::body::Body;
     use crate::boolean::{BooleanDecision, BooleanError};
+    use crate::entity::FaceKey;
+    use crate::loop_winding::Unwound;
+
+    /// A brick and its face facing `+z`.
+    fn upward_face() -> (Body<f64>, FaceKey) {
+        let body = crate::test_support_fixtures::brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
+        let up = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                crate::face_normal::face_outward_normal(&body, f).is_some_and(|n| n.vec().z > 0.5)
+            })
+            .unwrap();
+        (body, up)
+    }
+
+    /// A closed polyline as a degree-1 spline, corner `i` at `knots[i]`.
+    fn polyline(knots: &[f64], pts: &[(f64, f64)]) -> (Curve3<f64>, (f64, f64)) {
+        let (first, last) = (knots[0], knots[knots.len() - 1]);
+        let row = [&[first], knots, &[last]].concat();
+        let curve = NurbsCurve3::new(
+            Knots::from(KnotVector::clamped(row, 1).unwrap()),
+            pts.iter().map(|&(x, y)| Point3::new(x, y, 0.0)).collect(),
+            vec![1.0; pts.len()],
+        )
+        .unwrap();
+        (Curve3::Nurbs(Arc::new(curve)), (first, last))
+    }
+
+    /// **A closed kept edge is wound by its whole curve, wherever its
+    /// parameter runs slowly**: the unit square with its left side dented
+    /// in to (0.3, 0.5), counterclockwise about `+z`, area 0.85. Nine
+    /// tenths of the parameter is spent on the dent, so points at eighths
+    /// of it see the dent alone, which winds clockwise.
+    #[test]
+    fn a_closed_kept_edge_is_wound_by_its_whole_curve() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (body, up) = upward_face();
+        let corners = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (0.0, 1.0),
+            (0.3, 0.5),
+            (0.0, 0.0),
+        ];
+        let mut back = corners;
+        back.reverse();
+        let (ccw, span) = polyline(&[0.0, 0.03, 0.06, 0.1, 0.55, 1.0], &corners);
+        assert!(!circular(&body, up, (&ccw, span), band).unwrap(), "ccw");
+        let (cw, span) = polyline(&[0.0, 0.45, 0.9, 0.94, 0.97, 1.0], &back);
+        assert!(circular(&body, up, (&cw, span), band).unwrap(), "cw");
+    }
 
     /// **A ring whose winding reads in band escalates as its own
-    /// decision**: the triangle (0, 0), (1, 0), (0.5, h) in z = 0 winds
-    /// counterclockwise about +z, and its reading (twice its area over its
-    /// length) is h / √5. At h = ±1 that is clear; at h = 5.5 √5 ε it is
-    /// 5.5 ε, mid-band (ε to 10 ε), and refuses
-    /// [`BooleanDecision::CutRingWinding`], not a broken invariant.
+    /// decision**: a circle's reading, twice its area over its length, is
+    /// its radius, so one of radius 5.5 ε reads mid-band (ε to 10 ε), and
+    /// refuses [`BooleanDecision::CutRingWinding`], not a broken
+    /// invariant. A ring with an edge that has no reading is a limit of
+    /// the cut.
     #[test]
     fn a_ring_winding_in_band_escalates_as_its_own_decision() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let ring = |h: f64| {
-            [
+        let (body, up) = upward_face();
+        let circle = |r: f64| {
+            Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
-                Point3::new(1.0, 0.0, 0.0),
-                Point3::new(0.5, h, 0.0),
-            ]
+                Vec3::unit_z(),
+                geom_core::Size::fixture(r),
+                Vec3::unit_x(),
+            )
         };
-        let up = Vec3::new(0.0, 0.0, 1.0);
-        assert_eq!(ring_winding(&ring(1.0), up, band).unwrap(), Sign::Positive);
-        assert_eq!(ring_winding(&ring(-1.0), up, band).unwrap(), Sign::Negative);
         let err =
-            ring_winding(&ring(5.5 * 5f64.sqrt() * tol.eps()), up, band).expect_err("in band");
+            circular(&body, up, (&circle(5.5 * tol.eps()), (0.0, TAU)), band).expect_err("in band");
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
+                CutError::Refused(BooleanError::Escalated {
                     decision: BooleanDecision::CutRingWinding,
                     ..
-                }
+                })
             ),
             "{err:?}"
         );
+        assert!(matches!(
+            winds_ccw(Err(Unwound::Uncertified)),
+            Err(CutError::Limit(Limit::RingUnread))
+        ));
     }
 
     /// **A kept edge leaving along a corner's bound is read one order

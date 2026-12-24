@@ -788,12 +788,36 @@ fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
         ("Lbot", 2, 9.0, 1e-9, "prism ∪ cube"),
         ("Lmirror", 2, 9.0, -1e-9, "cube ∖ prism"),
     ];
+    // At `d = ±1e-9` exactly the vertex lies on the band's edge in the reals,
+    // and reads within ε or past it by a rounding: within it the body is
+    // embedded, and past it the Boolean refuses the vertex, read at ε to
+    // 1e-17 m. Lbot's and Lmirror's read within it, and Ltop's either way.
+    let ltop_apart = ("Ltop", 2, 13.0, -1e-9, "prism ∩ cube");
+    for (name, edge, a, d, op) in within.into_iter().chain([ltop_apart]) {
+        let v = door(name, edge, a, d, op);
+        let on_the_edge = match &v {
+            Err(BooleanError::Escalated {
+                decision: BooleanDecision::Coincidence(topo::Coincide::VertexOnFace, _),
+                diag,
+                ..
+            }) => matches!(
+                diag.margin.diagnostic_f64_for_error_text(),
+                geom_core::ErrorTextReading::Value(m) if (m - 1e-9).abs() < 1e-17
+            ),
+            _ => false,
+        };
+        assert!(
+            matches!(v, Ok(topo::clearance::Embedding::Embedded))
+                || (on_the_edge && name == "Ltop"),
+            "{name} e{edge} a{a} d{d:e} {op}: a vertex on the band's edge read {v:?}"
+        );
+    }
     // Posed inside ε by a millionth of it, far past the planes' rounding
     // (about 1e-18 m), so the vertex reads within ε whatever the last
     // digits: at `d = ±1e-9` exactly it lies on the band's edge in the
     // reals, and reads inside or past it by a rounding.
     let inside = 1.0 - 1e-6;
-    for (name, edge, a, d, op) in within {
+    for (name, edge, a, d, op) in within.into_iter().chain([ltop_apart]) {
         let d = d * inside;
         let v = door(name, edge, a, d, op);
         assert!(

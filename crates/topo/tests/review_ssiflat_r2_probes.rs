@@ -85,7 +85,7 @@ fn diameter<T: Real>(c: &NurbsCurve3<T>) -> T {
 
 /// One call at the SSI door, at an explicit band — the whole
 /// certificate, with the tolerance a parameter.
-fn certify_at<T>(radius: f64, arc: (f64, f64), band: Band) -> Result<SsiCertificate<T>, SsiError>
+fn certify_at<T>(radius: f64, arc: (f64, f64), band: Band) -> Result<SsiCertificate, SsiError>
 where
     T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEnclosure,
 {
@@ -243,7 +243,8 @@ fn a_structural_tube_refusal_reports_an_honest_typed_shape() {
 #[test]
 fn the_interval_escalation_carries_an_enclosure() {
     use geom_core::interval::Interval;
-    use geom_core::{Bounds, ErrorTextReading, MarginDiag};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{ErrorTextReading, MarginDiag};
     let cert = certify_at::<Interval>(1.0, ARC, tight_band())
         .expect("the quarter turn certifies at a 1e-12 band");
     let (locus, hull) = (cert.on_locus_max.hi(), cert.hull_sup);

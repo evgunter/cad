@@ -1427,6 +1427,17 @@ pub struct DisplayView {
     pub screen: Option<crate::screen::View>,
 }
 
+/// The part of a [`DisplayView`] that bodies are drawn by
+/// ([`DisplayView::of_bodies`]), its fields as they are there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BodiesView {
+    moved: BTreeMap<FrameKey, Frame>,
+    moved_nodes: BTreeMap<RecipeNodeId, Frame>,
+    hidden_drawn: Vec<crate::world::Drawn>,
+    shown_drawn: Vec<crate::world::Drawn>,
+    previewed_placement: Option<PreviewedPlacement>,
+}
+
 /// **The copies drawn where the placement editor's draft stands them**,
 /// in place of where the drawn evaluation stands them: every copy the
 /// draft's scratch solve stands elsewhere, the one it edits, every
@@ -1610,6 +1621,19 @@ impl DisplayView {
             frame.map(Frame::affine),
             previewed.map(PreviewedCopy::carry),
         )
+    }
+
+    /// **What of the view says where a body is drawn, and whether it is**:
+    /// what a mark measured off drawn bodies stands for
+    /// ([`DisplayView::display_map`], [`DisplayView::hides`]).
+    pub fn of_bodies(&self) -> BodiesView {
+        BodiesView {
+            moved: self.moved.clone(),
+            moved_nodes: self.moved_nodes.clone(),
+            hidden_drawn: self.hidden_drawn.clone(),
+            shown_drawn: self.shown_drawn.clone(),
+            previewed_placement: self.previewed_placement.clone(),
+        }
     }
 
     /// Whether the picture drops body `body` of `node`: a hidden
@@ -1869,12 +1893,24 @@ struct Probe {
     node: RecipeNodeId,
 }
 
-/// **A committed free-move frame**, and the node whose gesture
-/// committed it, which a withdrawal names.
+/// **A committed free-move frame**, the node whose gesture committed it,
+/// which a withdrawal names, and who wrote it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Moved {
     frame: Frame,
     node: RecipeNodeId,
+    by: MovedBy,
+}
+
+/// **Who wrote a display frame.** One that goes is news where a person's
+/// work goes with it, and nothing where an insert set the part down clear
+/// of the rest and nobody has moved it since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MovedBy {
+    /// An "Add part…" gesture.
+    Insert,
+    /// A person's free-move.
+    Person,
 }
 
 /// **The one home** for hide and free-move state (the seam-friction
@@ -2128,8 +2164,14 @@ impl DisplayState {
     /// (IDENTITY DI5), written by the session where its gesture's
     /// history step puts it ([`crate::session::DocSession`]).
     pub(crate) fn place_space(&mut self, space: VarId, node: RecipeNodeId, frame: Frame) {
-        self.moves
-            .insert(FrameKey::Space(space), Moved { frame, node });
+        self.moves.insert(
+            FrameKey::Space(space),
+            Moved {
+                frame,
+                node,
+                by: MovedBy::Insert,
+            },
+        );
         self.revision += 1;
     }
 
@@ -2196,13 +2238,15 @@ impl DisplayState {
                     key,
                     frame: held.frame,
                     said,
+                    by: held.by,
                 }
             })
             .collect()
     }
 
     /// **Restore the frames a layout saved** over the document just
-    /// opened, and answer the ones it cannot hold, each with why.
+    /// opened, and answer the ones it cannot hold, each with why: one a
+    /// person moved, since an insert's own is no work ([`MovedBy`]).
     ///
     /// A frame belongs to its picture while its key still names one —
     /// the one rule every held frame is asked by ([`frame_standing`];
@@ -2261,10 +2305,12 @@ impl DisplayState {
                         Moved {
                             frame: saved.frame,
                             node,
+                            by: saved.by,
                         },
                     );
                     self.revision += 1;
                 }
+                Err(_) if saved.by == MovedBy::Insert => {}
                 Err(why) => dropped.push(Unrestored {
                     key,
                     said: saved.said.clone(),
@@ -2467,6 +2513,7 @@ impl DisplayState {
                     Moved {
                         frame,
                         node: probed.node,
+                        by: MovedBy::Person,
                     },
                 );
             }
@@ -2506,7 +2553,9 @@ impl DisplayState {
     /// a value gesture's scratch prunes through
     /// [`DisplayState::prune_structural`] instead.
     ///
-    /// **Returns the [`PruneReport`]** — every withdrawn display fact,
+    /// **Returns the [`PruneReport`]** — every withdrawn display fact
+    /// that a person set (a frame an insert wrote is dropped unsaid,
+    /// [`MovedBy`]),
     /// each carrying the fault that withdrew it, so a caller reports
     /// what happened and why rather than inferring either. The faults
     /// come from the same predicates that decide: the decision and its
@@ -2558,17 +2607,25 @@ impl DisplayState {
     ) -> PruneReport {
         let shown = crate::world::shown_spaces(doc, standing);
         let mut superseded = Vec::new();
+        let stood = self.moves.len();
         self.moves
             .retain(|&key, held| match held_check(doc, &shown, key, held.node) {
                 Ok(()) => true,
                 Err(cause) => {
-                    superseded.push(Withdrawn {
-                        held: Held::Node(held.node),
-                        cause,
-                    });
+                    if held.by == MovedBy::Person {
+                        superseded.push(Withdrawn {
+                            held: Held::Node(held.node),
+                            cause,
+                        });
+                    }
                     false
                 }
             });
+        // A frame an insert wrote goes with nothing said, and the picture
+        // is drawn again without it.
+        if self.moves.len() != stood {
+            self.revision += 1;
+        }
         let dropped_toggle = |on: bool| {
             self.toggled
                 .iter()

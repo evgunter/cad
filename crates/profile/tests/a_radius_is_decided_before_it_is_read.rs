@@ -15,7 +15,8 @@ test_utils::gated_to![
     "crates/profile/tests/common/",
 ];
 
-use geom_core::{Arc2, Bounds, Interval, Point2, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Arc2, Interval, Point2, Real};
 use profile::test_support::{arc_verb_loop, bulge_loop};
 use profile::{
     Bulge, ConstructedLoop, ConstructedSegment, Open, PathError, Profile, ProfileLoop, RawLoop,
@@ -47,10 +48,10 @@ fn halves<T: Real>(x: T, radius: T) -> ProfileLoop<T> {
 /// gap takes the radius**: negative with its vertices exactly on the mirror circle
 /// (where a gap over `‖w‖ + radius` is `0/0`), negative a rounding off
 /// it, and zero. Over a box that holds zero the radius's own reading
-/// escalates (`arc_radius`).
+/// escalates (`profile::Gate::ArcRadius`).
 ///
-/// Red with the `arc_radius` reading removed (`seg::radius_positive`):
-/// the on-mirror rows escalate on a poisoned `arc_start_on_carrier`
+/// Red with the `profile::Gate::ArcRadius` reading removed (`seg::radius_positive`):
+/// the on-mirror rows escalate on a poisoned `profile::Gate::ArcStartOnCarrier`
 /// where they are refused here.
 #[test]
 fn a_table_arc_whose_radius_is_not_positive_is_refused_at_its_door() {
@@ -105,7 +106,7 @@ fn first_leg_bulge(b: Interval) -> Result<ConstructedLoop<Interval>, PathError<I
 
 /// **A bulge whose sign does not read stores no arc.** Through the
 /// path door a bulge boxed across zero refuses on its own reading
-/// (`path_arc_bulge`), an escalation however narrow the box: its
+/// (`profile::Gate::PathArcBulge`), an escalation however narrow the box: its
 /// members are a line at zero and an arc either side of it. At `f64`
 /// a bulge of `1e-12` is an arc and one of exactly zero a line, with no
 /// refusal at this leg. The fixture door,
