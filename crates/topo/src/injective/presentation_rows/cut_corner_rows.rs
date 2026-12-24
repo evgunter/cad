@@ -171,7 +171,7 @@ impl Face {
             Rim {
                 stated: None,
                 key: edge(key),
-                arc: Some(arc),
+                arc: Some(run_edge(arc)),
                 ends: [vertex(1), vertex(key + 100)],
                 uses: vec![Use {
                     plus,
@@ -187,7 +187,7 @@ impl Face {
             rim(keys.1, out, self.out, true),
         ];
         let far = |r: &Rim| {
-            let (c, (_, t)) = r.arc.as_ref().unwrap();
+            let (c, (_, t)) = r.over().unwrap();
             c.eval(*t)
         };
         // A vertex of the face off both arms: its run from a rim that runs
@@ -897,7 +897,7 @@ fn a_corner_not_cut_is_named() {
             let p = |y: f64| origin() + Vec3::new(iv0(4e-3), iv0(y), iv0(0.0));
             f.1.edges.push(Rim {
                 key: edge(30),
-                arc: Some(chord_segment(p(-1e-3), p(1e-3))),
+                arc: Some(run_edge(chord_segment(p(-1e-3), p(1e-3)))),
                 ends: [vertex(300), vertex(301)],
                 ..Rim::bare()
             });
