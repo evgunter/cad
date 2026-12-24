@@ -57,6 +57,7 @@
 //! honestly escalates).
 
 use geom::{Conic, Surface};
+use geom_core::canonical_form::{self, Unweighted};
 use geom_core::{Mat3, Point3, Real, Rounded, Vec3};
 
 use crate::enters::OutwardNormal;
@@ -637,11 +638,9 @@ fn quadric_form<T: Real>(
 ) -> ConicForm<T> {
     let per = T::from_f64(2.0) * r;
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let f = conic
-        .position()
-        .squared_distance(origin, axis)
-        .plus(-Rounded::exact(r).square())
-        .divided(per);
+    let r2 = Rounded::exact(r).square();
+    let square = conic.position().squared_distance(origin, axis);
+    let f = canonical_form::round(r2, &square, &Unweighted).divided(per);
     ConicForm {
         f,
         per,
@@ -705,7 +704,7 @@ pub fn conic_cone_form<T: Real>(
     let position = conic.position();
     let wall = position.squared_distance(apex, Some(c_axis));
     let height = position.height(apex, c_axis.get());
-    let q = wall.times(cc).difference(&height.square().times(ss));
+    let q = canonical_form::cone((cc, ss), &wall, &height.square());
     let (near_sq, far_sq) = position.squared_distance(apex, None).range_over_turn();
     let per = far_sq.max(T::zero()).sqrt();
     let near = near_sq.max(T::zero()).sqrt();
@@ -850,55 +849,6 @@ pub fn conic_cone_residual<T: Real>(
 pub struct ConicTorusForm<T: Real> {
     /// `F` along the conic (m⁴), of degree four.
     pub f: geom::ConicPoly<T>,
-    h: geom::ConicPoly<T>,
-    k: Rounded<T>,
-    four_rr: Rounded<T>,
-}
-
-/// **What the torus's implicit is formed in**: the polynomial along the
-/// conic ([`ConicTorusForm`]). Its sums and products are the algebra's
-/// own; the formula over them is one ([`torus_implicit`]).
-trait TorusTerms<T: Real>: Sized {
-    fn plus(&self, k: Rounded<T>) -> Self;
-    fn square(&self) -> Self;
-    fn difference(&self, o: &Self) -> Self;
-    fn times(&self, k: Rounded<T>) -> Self;
-}
-
-impl<T: Real> TorusTerms<T> for geom::ConicPoly<T> {
-    fn plus(&self, k: Rounded<T>) -> Self {
-        geom::ConicPoly::plus(*self, k)
-    }
-    fn square(&self) -> Self {
-        geom::ConicPoly::square(self)
-    }
-    fn difference(&self, o: &Self) -> Self {
-        geom::ConicPoly::difference(self, o)
-    }
-    fn times(&self, k: Rounded<T>) -> Self {
-        geom::ConicPoly::times(*self, k)
-    }
-}
-
-/// **The torus's implicit `F = (S + k)² − 4R²(S − h²)`**, `k = R² − r²`,
-/// from `S = |q|²` and `h = q·â` in whichever algebra they are given
-/// ([`TorusTerms`]). The one spelling of the expanded `F`.
-fn torus_implicit<T: Real, X: TorusTerms<T>>(
-    s: &X,
-    h: &X,
-    k: Rounded<T>,
-    four_rr: Rounded<T>,
-) -> X {
-    s.plus(k)
-        .square()
-        .difference(&s.difference(&h.square()).times(four_rr))
-}
-
-impl<T: Real> ConicTorusForm<T> {
-    /// `F` from `S` and `h` ([`ConicTorusForm`]).
-    fn of(&self, s: &geom::ConicPoly<T>) -> geom::ConicPoly<T> {
-        torus_implicit(s, &self.h, self.k, self.four_rr)
-    }
 }
 
 /// [`ConicTorusForm`] of `conic` against the torus
@@ -921,18 +871,14 @@ pub fn conic_torus_form<T: Real>(
     // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (big, small) = (Rounded::exact(major_radius), Rounded::exact(minor_radius));
     let rr = big.square();
-    let form = ConicTorusForm {
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        f: s,
-        h,
-        k: rr - small.square(),
-        four_rr: rr * Rounded::exact(T::from_f64(4.0)),
-    };
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    let radii = (rr - small.square(), rr * Rounded::exact(T::from_f64(4.0)));
+    let radial = s.difference(&h.square());
     ConicTorusForm {
-        f: form.of(&s),
-        ..form
+        f: canonical_form::torus_by_centre(radii, &s, &radial, &Unweighted),
     }
 }
+
 /// A sphere's or a cylinder wall's [`implicit_residual`] at the [`Conic`]
 /// point of parameter `theta`, `(|⊥q|² − r²)/2r` (`⊥` the identity on a
 /// sphere, the projection off the axis on a wall), carried with a
@@ -999,16 +945,6 @@ pub struct CircleSphereHarmonic<T> {
     /// components' (metres): the phase `φ` is off by at most this over
     /// `|(e_u, e_v)|`, to first order.
     pub phase_error: T,
-    /// A bound on how far the circle the stored frame EVALUATES —
-    /// `C₀ + ρ(û cos θ + (n̂ × û) sin θ)` with `û`, `n̂` as stored — sits
-    /// from the factored form, in metres of residual at every `θ`. The
-    /// form assumes the frame orthonormal; with `G = [û, n̂ × û, n̂]` the
-    /// two differ by `(|e|² − |Gᵀe|² + ρ²(|w|² − 1))/2r`, at most
-    /// `(|e|² + ρ²)·‖GᵀG − I‖/2r`, `‖GᵀG − I‖` bounded by the frame's
-    /// distances from its rotation ([`geom::Frame::rounding`]): measured at
-    /// a point scalar, so an exactly orthonormal frame is charged nothing,
-    /// and zero at an enclosure scalar.
-    pub frame_error: T,
 }
 
 impl<T: Real> CircleSphereHarmonic<T> {
@@ -1024,11 +960,8 @@ impl<T: Real> CircleSphereHarmonic<T> {
 }
 
 /// [`CircleSphereHarmonic`] for `circle` against the sphere
-/// `(s_center, s_radius)`. The circle's frame holds a rotation to its
-/// rounding at a point scalar, measured and charged to
-/// [`CircleSphereHarmonic::frame_error`]; at an enclosure scalar it
-/// encloses one, and the charge is zero ([`geom::Frame::rounding`]).
-/// Total arithmetic.
+/// `(s_center, s_radius)`, the circle read through the rotation its
+/// frame holds. Total arithmetic.
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
@@ -1060,24 +993,6 @@ pub fn circle_sphere_harmonic<T: Real>(
     let extreme = |d: Rounded<T>| ((d - r) * (d + r)).div_exact(two * s_radius);
     let lo = extreme((offset - rho).hypot(e_n));
     let hi = extreme((offset + rho).hypot(e_n));
-    // `GᵀG − I` is block diagonal, `[[a, c], [c, b]]` on `(û, n̂)` and
-    // `a + b + ab − c²` on `n̂ × û`, so `‖GᵀG − I‖₂` is the larger of
-    // `max(|a|, |b|) + |c|` and that middle entry's magnitude. Each is
-    // bounded by the frame's distances from its rotation
-    // ([`geom::Frame::rounding`]: `d_n` the axis's, `d_u` the seam's):
-    // `|b| = |√A − 1|(√A + 1) ≤ d_n(2 + d_n)`, `|a| ≤ d_u(2 + d_u)` since
-    // `|‖u‖ − 1| ≤ ‖u − û‖`, and `|c| ≤ d_n + d_u + d_n·d_u`, `n̂ ⊥ û`. Zero
-    // at an enclosure scalar, whose frame encloses its rotation; the few
-    // operations here, on non-negative terms, are charged as a short
-    // chain.
-    let (d_n, d_u) = frame.rounding();
-    let (a, b) = (d_u * (two + d_u), d_n * (two + d_n));
-    let c = d_n + d_u + d_n * d_u;
-    let middle = a + b + a * b + c.powi(2);
-    let defect = (a.max(b) + c).max(middle);
-    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-    let defect = defect + geom_core::rounding_charge(defect);
-    let e_sq = e.map(|x| x.value.powi(2));
     CircleSphereHarmonic {
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         e_u: e_u.value,
@@ -1085,7 +1000,6 @@ pub fn circle_sphere_harmonic<T: Real>(
         lo,
         hi,
         phase_error: geom_core::running::summed_bound([e_u, e_v]),
-        frame_error: (e_sq[0] + e_sq[1] + e_sq[2] + radius.powi(2)) * defect / (two * s_radius),
     }
 }
 

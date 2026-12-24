@@ -56,8 +56,7 @@
 //! ([`SectionKind::Slit`]; the finish kills that loop whole and nests
 //! the other as a zero-area ring). Of every other polygon it refuses,
 //! again from topology alone, one that bounds nothing
-//! ([`JoinError::DegenerateSection`]), and one with an edge that the
-//! stages after it do not read (`readable_loops`), then kills its
+//! ([`JoinError::DegenerateSection`]), then kills its
 //! trees, the zero-width spurs over each of which the other loop runs as
 //! a slit (`Sweep::strip_spurs`), so the finish and the section query
 //! read one loop. Last, it writes the F9 record.
@@ -71,17 +70,19 @@ use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Margin, Point3, Sign};
 use slotmap::SecondaryMap;
 
-use super::SplitReduction;
 use super::order;
+use super::{SplitPlane, SplitReduction};
 use crate::body::Body;
 use crate::chord_join::{
-    ChordJoiner, ConicCrossingsCase, CutOutcome, Datum, FragmentRows, JoinError, JoinLane, Leave,
-    SectionCase, SectionConic, SectionCtx, SegmentEdge, WallSection, corrupt_edge, corrupt_face,
-    corrupt_he, corrupt_loop, he_face, wall_section,
+    CarriedCtx, ChordJoiner, ConicCrossingsCase, CutOutcome, Datum, FragmentRows, JoinError,
+    JoinLane, Leave, SectionCase, SectionConic, SectionCtx, SegmentEdge, WallSection, corrupt_edge,
+    corrupt_face, corrupt_he, corrupt_loop, he_face, wall_section,
 };
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::live::NoArea;
-use crate::null::{CurveGeom, NullFacePair};
+#[cfg(test)]
+use crate::null::CurveGeom;
+use crate::null::NullFacePair;
 use crate::unresolved::Unresolved;
 use crate::validate::{decide, decide_nonzero};
 use geom_core::Tol;
@@ -97,6 +98,8 @@ geom_core::decisions! {
         RulingSide,
         /// Which way a crossing leaves along its conic.
         ConicHeading,
+        /// Which way a crossing leaves along a spline wall's section.
+        WallHeading,
         /// Two crossings are on one line.
         LineGap,
     }
@@ -218,7 +221,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 // section leaves along its germ, a ruling, which the chord
                 // between the two sites runs along.
                 let germ_of = |he| {
-                    red.apex_germs
+                    red.section_germs
                         .get(he)
                         .map(|g| g.map(geom_core::Real::without_tangent))
                 };
@@ -256,8 +259,28 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 } = &mut st;
                 joiner.place_pending(&mut red.body, (end, half), tol)?;
                 let plan = joiner.plan(&red.body, (end, half), SegmentEdge::InPlane(section))?;
-                let lane = JoinLane::Split(section);
-                if let Some(curve) = joiner.segment_curve(&mut red.body, &plan, lane, leave)? {
+                let curve = match red.wall_runs.between(end, half) {
+                    // An arc of a spline wall's section, stated on the wall
+                    // and this body's one copy of the split plane.
+                    Some(run) => {
+                        let mut ctx = CarriedCtx {
+                            component: run.component.clone(),
+                            partner: plane_slot(&red.plane),
+                            partner_key: section.plane_key,
+                            lever: run.lever,
+                            nodes: run.nodes.clone(),
+                        };
+                        let lane = JoinLane::Carried(&mut ctx);
+                        let curve = joiner.segment_curve(&mut red.body, &plan, lane, leave)?;
+                        section.plane_key = ctx.partner_key;
+                        curve
+                    }
+                    None => {
+                        let lane = JoinLane::Split(section);
+                        joiner.segment_curve(&mut red.body, &plan, lane, leave)?
+                    }
+                };
+                if let Some(curve) = curve {
                     joiner.join(&mut red.body, &plan, &curve, tol)?;
                 }
                 joined[slot] = true;
@@ -288,6 +311,12 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         chords: st.joiner.take_chords(),
     };
     Ok((st.completed, rows))
+}
+
+/// The split plane as a surface slot, for a body's copy of it.
+fn plane_slot<T: Decide>(plane: &SplitPlane<T>) -> crate::SurfaceSlot<T> {
+    crate::SurfaceSlot::plain(plane.surface())
+        .unwrap_or_else(|e| unreachable!("a plane approximates nothing: {e}"))
 }
 
 /// **What the split's join logged of what it minted**: each face its
@@ -367,17 +396,20 @@ fn fixed_partners<T: geom_brep::ScalarLanes>(
             }
         }
     }
-    let mut partner = SecondaryMap::new();
+    let mut partner: SecondaryMap<_, _> = red.wall_runs.partners().collect();
     for (face, halves) in faces {
         if halves.len() <= 2 {
             continue;
         }
         let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
         let wall = view.expect_described();
+        if wall.kind() == geom::SurfaceKind::Nurbs {
+            continue;
+        }
         let mut crossings = Vec::with_capacity(halves.len());
         for &h in &halves {
             let start = body.get_half_edge(h).ok_or_else(|| corrupt_he(h))?.start;
-            let germ = red.apex_germs.get(h).copied();
+            let germ = red.section_germs.get(h).copied();
             crossings.push(Crossing {
                 half: h,
                 point: body.resolve_vertex_point(start, crate::live::Proven),
@@ -483,8 +515,9 @@ fn leave_on<T: Decide>(
         sense,
         body.resolve_vertex_point(start, crate::live::Proven),
     );
-    // A wall with no normal at the site (a cone's apex, where the half
-    // carries its germ instead) has no direction to leave it in.
+    // A wall with no implicit normal at the site (a cone's apex, a spline
+    // wall: the half carries its germ instead) has no direction to leave
+    // it in.
     let n = out.vec();
     if n.x.is_poison() || n.y.is_poison() || n.z.is_poison() {
         return Err(JoinError::SectionInvariant {
@@ -508,9 +541,9 @@ struct Crossing<T: Decide> {
     down: bool,
     /// The section's direction into the face there ([`split_leave`]).
     leave: geom_core::Vec3<T>,
-    /// Where the half sits at its face's cone apex, the section ruling
-    /// it leaves the apex along
-    /// ([`SplitReduction::apex_germs`](super::SplitReduction)).
+    /// Where the half sits at its face's cone apex or on a spline wall,
+    /// the direction the section leaves its site in
+    /// ([`SplitReduction::section_germs`](super::SplitReduction)).
     germ: Option<geom_core::Vec3<T>>,
 }
 
@@ -642,8 +675,8 @@ fn ruling_pairs<T: Decide>(
 ) -> Result<Vec<(HalfEdgeKey, HalfEdgeKey)>, JoinError> {
     // Each ruling runs along the cylinder's stored axis
     // (`PlaneCylinderSection::ParallelLines`, nonzero at rest by tier 3's
-    // check 1) or a ruling of the cone's squared frame
-    // (`PlaneConeSection::ApexLinePair`, never the zero vector), so its
+    // check 1) or a ruling of the cone's stored frame read as its
+    // rotation (`PlaneConeSection::ApexLinePair`, never the zero vector), so its
     // direction normalizes with no decision.
     let mut lines = Vec::with_capacity(2);
     for ruling in rulings {
@@ -1030,7 +1063,7 @@ impl<T: Decide> Sweep<T> {
                     {
                         Shape::Slit { strut } => SectionKind::Slit { strut },
                         Shape::Area { above, below } => {
-                            readable_loops(body, face, [below_loop, above_loop])?;
+                            loops_have_extent(body, face, [below_loop, above_loop])?;
                             self.strip_spurs(
                                 body,
                                 face,
@@ -1093,8 +1126,8 @@ impl<T: Decide> Sweep<T> {
 /// other's is not, the polygon is a slit trace, and the other loop must be
 /// its slit, run over each of the tree's edges twice and nothing else.
 /// Where both are all tree it bounds nothing. Every other polygon is an
-/// area polygon, whose loops are held to what reads them next
-/// ([`readable_loops`]) and whose trees are spurs
+/// area polygon, whose loops each have extent
+/// ([`loops_have_extent`]) and whose trees are spurs
 /// ([`Sweep::strip_spurs`]).
 ///
 /// # Errors
@@ -1132,18 +1165,9 @@ fn section_kind<T: Decide>(
     Ok(Shape::Slit { strut })
 }
 
-/// **An area polygon's two loops are ones that every later reader reads**:
-/// each has extent ([`Body::area_cycle`]), so that the section's frame runs
-/// along an edge of it (`section_loops::chord_frame`), and each of its
-/// edges is a line, a circle or an ellipse.
-///
-/// **A spiric or spline edge refuses**
-/// ([`JoinError::RunEdgeCarrierUnsupported`]): the nesting decides no
-/// contact with one (`section_loops::outlines_disjoint`), and a section
-/// query's polygon states none (`section::SectionEdge`). No operand gets
-/// one here, the carrier gate refusing it first
-/// ([`super::classify::carrier_gate`], "Which edges reach a section"):
-/// `work/splice/a-section-with-a-spiric-or-spline-edge-waits-on-its-nesting-and-its-polygon.md`.
+/// **Each loop of an area polygon has extent** ([`Body::area_cycle`]), so
+/// that the section's frame runs along an edge of it
+/// (`section_loops::chord_frame`).
 ///
 /// The join's body is mid-operation, and an edge's curve is a link there
 /// ([`crate::live::OPERATORS_KEEP_LINKS`]): a torn one panics, where a
@@ -1152,38 +1176,20 @@ fn section_kind<T: Decide>(
 /// # Errors
 ///
 /// [`JoinError::DegenerateSection`] where a loop is one point, or holds a
-/// lone site's self-loop, which no lane has given a curve;
-/// [`JoinError::RunEdgeCarrierUnsupported`]; corruption on a torn loop.
-fn readable_loops<T: Decide>(
+/// lone site's self-loop, which no lane has given a curve; corruption on a
+/// torn loop.
+fn loops_have_extent<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     loops: [LoopKey; 2],
 ) -> Result<(), JoinError> {
     for l in loops {
-        let edges = match body.area_cycle(l) {
-            Ok(area) => area.cycle_loop().edges(),
+        match body.area_cycle(l) {
+            Ok(_) => {}
             Err(NoArea::Point | NoArea::Undescribed) => {
                 return Err(JoinError::DegenerateSection { face });
             }
             Err(NoArea::Torn) => return Err(corrupt_loop(l)),
-        };
-        for m in &edges {
-            let CurveGeom::Certified(curve) = m.edge.curve() else {
-                continue;
-            };
-            match curve.carrier() {
-                geom::Curve3::Line(_) | geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => {}
-                geom::Curve3::Spiric { .. }
-                | geom::Curve3::Nurbs(_)
-                | geom::Curve3::Periodic(_) => {
-                    return Err(JoinError::RunEdgeCarrierUnsupported {
-                        face,
-                        edge: body
-                            .split_root(m.half.edge, |_| false)
-                            .map_err(|_| corrupt_edge(m.half.edge))?,
-                    });
-                }
-            }
         }
     }
     Ok(())
@@ -1610,14 +1616,15 @@ mod torn_hop_rows {
                     sides: SecondaryMap::new(),
                     on_vertices: Vec::new(),
                     null_edges: null_edges.clone(),
-                    apex_germs: SecondaryMap::new(),
+                    section_germs: SecondaryMap::new(),
+                    wall_runs: Default::default(),
                     coincidences: crate::splitting::ReducedRows {
                         rows: Vec::new(),
                         on_margins: SecondaryMap::new(),
                         lies: std::collections::BTreeMap::new(),
                         one_run: Vec::new(),
                     },
-                    edge_pieces: crate::lineage::SplitEdgeDivisions::new(
+                    edge_pieces: crate::lineage::EdgeSplits::new(
                         crate::lineage::LineageRows::EdgeDivisions(None),
                     ),
                 };
@@ -1650,7 +1657,7 @@ mod torn_hop_rows {
         );
     }
 
-    /// `readable_loops`: a torn curve on a completed section's below loop
+    /// `loops_have_extent`: a torn curve on a completed section's below loop
     /// panics rather than being stepped over as null scaffolding.
     #[test]
     fn a_sections_region_panics_on_a_torn_curve() {
@@ -1676,19 +1683,19 @@ mod torn_hop_rows {
             GeomRef::Curve(curve)
         );
         assert_torn_op_panics(
-            "readable_loops",
+            "loops_have_extent",
             &mut red.body,
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| bounds(b),
         );
     }
 
-    /// [`readable_loops`] of a completed section, as [`Sweep::cut`] asks it.
+    /// [`loops_have_extent`] of a completed section, as [`Sweep::cut`] asks it.
     pub(super) fn section_bounds(
         body: &Body<f64>,
         section: &CompletedSection,
     ) -> Result<(), JoinError> {
-        readable_loops(body, section.face, [section.below_loop, section.above_loop])
+        loops_have_extent(body, section.face, [section.below_loop, section.above_loop])
     }
 }
 
@@ -1697,10 +1704,10 @@ mod torn_hop_rows {
 mod placeholder_rows {
     use super::*;
 
-    /// [`readable_loops`] of loop `l`, read as both loops of a section.
+    /// [`loops_have_extent`] of loop `l`, read as both loops of a section.
     pub(super) fn bounds(body: &Body<f64>, l: LoopKey) -> Result<(), JoinError> {
         let face = body.get_loop(l).unwrap().face;
-        readable_loops(body, face, [l, l])
+        loops_have_extent(body, face, [l, l])
     }
 
     /// **A loop of lone-site self-loops is no section.** The chord sugar at
@@ -1764,21 +1771,19 @@ mod placeholder_rows {
             .mvfs(Point3::new(5.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .unwrap()
             .r#loop;
-        assert!(readable_loops(&body, seed.face, [l, l]).is_ok());
+        assert!(loops_have_extent(&body, seed.face, [l, l]).is_ok());
         for loops in [[l, point], [point, l]] {
             assert!(matches!(
-                readable_loops(&body, seed.face, loops),
+                loops_have_extent(&body, seed.face, loops),
                 Err(JoinError::DegenerateSection { .. })
             ));
         }
     }
 }
 
-/// **A spline section edge refuses, and a curved one that is read keeps
-/// its own size.** A cube cut through its middle, one edge of its
-/// section's loop then put on a straight NURBS through the same two
-/// points: the nesting after the join decides no contact with it, so the
-/// join refuses it typed, naming the section face and the edge.
+/// **A section with a spline edge is read by its winding, and a curved one
+/// keeps its own size.** A cube cut through its middle, one edge of its
+/// section's loop then put on a straight NURBS through the same two points.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod curved_section_rows {
@@ -1834,8 +1839,10 @@ mod curved_section_rows {
         read(&prism.body)
     }
 
+    /// **A section with a spline edge is an area polygon whose turn is
+    /// read** over the edges' own carriers.
     #[test]
-    fn a_spline_section_edge_refuses() {
+    fn a_section_with_a_spline_edge_is_read_by_its_winding() {
         let tol = Tol::witness();
         let cube = crate::test_support_fixtures::geometric_cube::<f64>(tol).body;
         let mut red = reduced(&cube, Point3::new(0.0, 0.0, 0.5), Vec3::unit_z());
@@ -1863,13 +1870,16 @@ mod curved_section_rows {
         red.body
             .replace_edge_curve(edge, straight_spline(p0, p1, tol));
         let got = section_bounds(&red.body, section);
+        assert!(got.is_ok(), "the square on a spline side: {got:?}");
+        let turn = crate::splitting::section_loops::loop_sense(
+            &red.body,
+            section.below_loop,
+            red.plane.normal.get(),
+            band(),
+        );
         assert!(
-            matches!(
-                got,
-                Err(JoinError::RunEdgeCarrierUnsupported { face, edge: e })
-                    if face == section.face && e == edge
-            ),
-            "a spline section edge refuses, naming the section and the edge: {got:?}"
+            matches!(turn, Ok(true)),
+            "the square on a spline side turns as an outline"
         );
     }
 

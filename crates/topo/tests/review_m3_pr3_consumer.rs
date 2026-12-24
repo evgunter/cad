@@ -316,34 +316,3 @@ fn add_quad_prism(body: &mut Body<f64>, x0: f64) {
         Tol::witness(),
     );
 }
-
-/// **A cut across a spline wall refuses at the carrier gate**, before
-/// there is a section whose edge the join could refuse.
-#[test]
-fn a_spline_section_edge_never_reaches_the_join() {
-    use topo::splitting::SplitReduceError;
-    use topo::test_support::{barrel_solid, straight_barrel};
-    let tol = Tol::witness();
-    let wall = topo::test_support::finished(
-        "the wall",
-        barrel_solid(&straight_barrel(), (0.2, 0.7), tol),
-        tol,
-    );
-    let zs: Vec<f64> = wall.vertex_points().map(|(_, p)| p.z).collect();
-    let lo = zs.iter().copied().fold(f64::MAX, f64::min);
-    let hi = zs.iter().copied().fold(f64::MIN, f64::max);
-    for z in [lo, 0.5 * (lo + hi), hi] {
-        let plane = topo::test_support::split_plane(Point3::new(0.0, 0.0, z), Vec3::unit_z(), tol);
-        let got = split(&wall, &plane, tol).map(|_| ());
-        assert!(
-            matches!(
-                got,
-                Err(SplitError::Reduce(
-                    SplitReduceError::CurvedBooleanUnsupported { .. }
-                        | SplitReduceError::CurvedEdgeUnsupported { .. }
-                ))
-            ),
-            "{z}: {got:?}"
-        );
-    }
-}

@@ -4,8 +4,8 @@ kind: issue
 title: the census drops what a curved edge pair's reading refused once it found one meeting
 status: open
 opened: 2026-12-23
-priority: P3
-cost: C
+priority: P2
+cost: M
 refs: [tier3-never-checks-a-planar-loop-is-simple, a-census-meeting-decided-before-a-refusal-still-forwards-the-refusals-escalations]
 ---
 
@@ -24,14 +24,38 @@ so the body refuses all the same. A pair with a record is confirmed at
 the found meeting, and a second place in band, which may be a crossing,
 passes tier 3′ unreported. On one planar face tier 3's self-meeting arm
 now refuses such a second place (`loop_crossing`); on two faces nothing
-does. No body reaching it is known.
+does.
+
+**Two line edges reach it too**, where they lie on different plane records
+(`lines_meeting`, `crates/topo/src/census.rs`). Two sides `y = 0` and one
+leaving at `0.1` radians from a corner 25 ε short of the first's, crossing
+halfway: the table places the crossing, then refuses the end 1.2 ε off the
+other side, and pass 5 hears of the crossing alone. In 214 readings of this
+kind, on bodies undeclared or with the two faces declared a contact, the
+vertex passes read that end and the body stays undecided
+(`shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided`).
+That is another pass's reading, and not this one's.
+
+**A body reaches it and validates clean.** The table has a second refusal,
+`MeetRead::Stretch`: an end rests within ε of the other edge, and the
+crossing lies in that end's stretch and not within the zero of the end. No
+end is then in the gap, so no vertex pass escalates. PR 10658's review found
+it: 1,288 of the 23,636 dropped refusals it read are of this kind, and three
+bodies validate clean with one, once their contacts are recorded. A pose, at
+ε = 1e-9: a side `y = z = 0`, and a second edge at `1.065e-2` radians that
+crosses it at `0.968` of an overlap 2,709 ε long, `0.205` ε off it. C5
+(`crates/geom-brep/README.md`, "Two curves") says that such a stretch
+escalates, so what is owed is an undecided body. The chain that read these
+pairs before reads them clean too.
 
 Owed: `interior_meeting` hands the flag on, and a caller whose pair is
 recorded refuses unless the two edges stand apart past the found meeting.
 `geom_brep::curve_pair::apart_past_ends` asks that of an end two edges
-share; asked past a meeting inside both, it is the reading owed. First a
-row that reaches it: two arcs that cross once and near each other again
-elsewhere, recorded.
+share; asked past a meeting inside both, it is the reading owed where the refused
+place is another. Where it is the found meeting's own stretch, as in the pose
+above, the refusal is owed as it stands. First
+rows that reach it: the pose above, recorded, and two arcs that cross once
+and near each other again elsewhere, recorded.
 
 `crates/sweep/src/loft/stacking.rs`, `arc_pair_meets`, reads `found` and
 drops the fault too, and says why at `clearance`: an undecided arc pair

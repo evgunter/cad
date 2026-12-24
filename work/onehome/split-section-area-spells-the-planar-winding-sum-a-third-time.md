@@ -123,12 +123,8 @@ spellings above:
 - `certify_section_area` is gone, its centre-levered conic term and its
   skipped carriers with it. The split's join asks topology alone what a
   section bounds, and `section_loops::loop_sense` asks the reader which way
-  its loops turn. A spline or spiric section edge is still refused
-  (`RunEdgeCarrierUnsupported`), for a reason that is not this sum: nothing
-  decides whether two outlines with such an edge are apart
-  (`splitting::section_loops::outlines_disjoint`;
-  `work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`
-  is the same gap in check 9).
+  its loops turn. So a
+  section with a spline or spiric edge is read as any other is.
 - The sweep's contact cap had one more, over a sampled polygon
   (`blend::open::contact`'s `loop_turn`). It is gone, and asks the reader.
 - `chart_region`'s sums are over a sampled chart polygon. What they decide
