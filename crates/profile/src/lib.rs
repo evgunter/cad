@@ -158,6 +158,8 @@ mod stride;
 // `seg`'s randomized pair sweep, in a module of its own so the per-file test
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
+mod plane_first_check;
+#[cfg(test)]
 mod seg_reach_fuzz;
 pub mod structure;
 mod sugar;

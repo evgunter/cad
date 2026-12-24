@@ -72,6 +72,7 @@ proptest = { workspace = true }
 # dry-run: it lowers validated arc segments onto `geom` Circle
 # carriers; geom is acyclic here (it does not depend on profile).
 geom = { path = "../geom", features = ["test-support"] }
+geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }
 
 # ONE test binary for the whole suite (see tests/all.rs). Each extra test
 # target cost ~1.9 s of codegen+link on the 2-vCPU CI runner.
