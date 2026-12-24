@@ -5,7 +5,7 @@ title: one_curve answers two curves of an ellipse and its twin where its roundin
 status: open
 opened: 2026-12-24
 priority: P2
-cost: S
+cost: M
 parent: site-rounding-charges-owed-a-re-posing
 ---
 
