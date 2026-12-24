@@ -233,7 +233,7 @@ use geom_core::{
     NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3, WorkAllowance,
 };
 
-use crate::attach::Rechart;
+use crate::attach::{Rechart, Redescription};
 use crate::body::Body;
 use crate::chart_groups::ChartGroups;
 use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, SolidKey, VertexKey};
@@ -1390,7 +1390,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "the offset carries the line where two flat faces meet across a curved face, \
                  which gives the body a new edge and splits those faces, and this offset keeps \
-                 the body's faces and edges as they were. Recourse: choose an offset that \
+                 the body's faces and edges. Recourse: choose an offset that \
                  leaves that line on the side of the curved face it started on"
             ),
             Self::TogetherConicArc { conic, .. } => write!(
@@ -2643,9 +2643,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             chart.faces,
         )?);
     }
-    let specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = plans
+    let specs: Vec<(EdgeKey, Redescription<T>)> = plans
         .into_iter()
-        .map(|plan| (plan.edge, plan.spec))
+        .map(|plan| (plan.edge, Redescription::TakesCurve(plan.spec)))
         .collect();
     // The edges this call rewrites. A vertex neither of whose edges is
     // one of them stands as the operand stated it, and is not this
@@ -4168,8 +4168,9 @@ pub(crate) fn translate_mapped<T: Real>(
 }
 
 /// `faces` onto one fresh chart, `slot`, each keeping the material
-/// side it has now: an offset moves a chart along its own normal, so
-/// the side the material lies on does not change.
+/// side it has now. The chart in `slot` is the old one moved, and its
+/// normal moved with it (an offset leaves the normal, a draft turns it
+/// with the wall), so the material stays on the same side of it.
 pub(crate) fn offset_rechart<T: Real>(
     body: &Body<T>,
     slot: SurfaceSlot<T>,
@@ -4201,7 +4202,7 @@ pub(crate) fn move_points_then_rechart<T: Decide + crate::props::AtRestPolicy>(
     work: &mut Body<T>,
     moved: &[(Vec<VertexKey>, Point3<T>)],
     charts: Vec<Rechart<T>>,
-    specs: &[(EdgeKey, EdgeCurveSpec<T>)],
+    specs: &[(EdgeKey, Redescription<T>)],
     tol: Tol,
 ) -> Result<(), ReplaceFaceError<T>> {
     for (vertices, point) in moved {
