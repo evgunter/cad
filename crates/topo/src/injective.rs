@@ -63815,7 +63815,11 @@ mod presentation_rows {
         let got = present_plane(&piece, &[shared], &[], band());
         let wrong = match &got {
             Ok(Presentation::Of(q)) => match &q.zero {
-                Zero::Curve(side, _) => misread(poly, q.x, q.y, *side),
+                Zero::Curve(side, _) => {
+                    let on = Seen::of(q);
+                    let poly: Vec<_> = poly.iter().map(|&p| on.at(p)).collect();
+                    misread(&poly, q.x, q.y, *side)
+                }
                 _ => None,
             },
             _ => None,
@@ -63934,6 +63938,7 @@ mod presentation_rows {
         match present_plane(&piece, &[shared], &[], band()) {
             Ok(Presentation::Of(q)) => match &q.zero {
                 Zero::Curve(side, c) if c.past.is_none() && c.run.is_none() => Some(Claim {
+                    on: Seen::of(q.as_ref()),
                     x: q.x,
                     y: q.y,
                     side: *side,
@@ -63944,12 +63949,74 @@ mod presentation_rows {
         }
     }
 
+    /// **The coordinates a presentation of [`floor`]'s chart is read in**: the
+    /// stored chart's, or those of the chart turned for a corner
+    /// ([`super::turned`]), whose axes are square and of unit length.
+    #[derive(Clone, Copy, Debug)]
+    struct Seen {
+        o: (f64, f64),
+        a: (f64, f64),
+        b: (f64, f64),
+    }
+
+    impl Seen {
+        fn of(p: &Presented<'_>) -> Self {
+            let pair = |[x, y]: [Interval; 2]| (mid(x), mid(y));
+            match p.map {
+                Map::Chart => Self {
+                    o: (0.0, 0.0),
+                    a: (1.0, 0.0),
+                    b: (0.0, 1.0),
+                },
+                Map::Affine { o, a, b } => {
+                    let on = Self {
+                        o: pair(o),
+                        a: pair(a),
+                        b: pair(b),
+                    };
+                    let square = on.a.0 * on.b.0 + on.a.1 * on.b.1;
+                    let turn = on.a.0 * on.b.1 - on.a.1 * on.b.0;
+                    assert!(square.abs() < 1e-12 && (turn - 1.0).abs() < 1e-12, "{on:?}");
+                    on
+                }
+            }
+        }
+
+        /// Whether it is the stored chart's.
+        fn stored(&self) -> bool {
+            self.a == (1.0, 0.0) && self.o == (0.0, 0.0)
+        }
+
+        /// The stored chart's point, in these.
+        fn at(&self, (u, v): (f64, f64)) -> (f64, f64) {
+            let (x, y) = (u - self.o.0, v - self.o.1);
+            (x * self.a.0 + y * self.a.1, x * self.b.0 + y * self.b.1)
+        }
+
+        /// The rectangle in these about the stored chart's `cell`.
+        fn about(&self, (u, v): ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
+            if self.stored() {
+                return (u, v);
+            }
+            let all = [(u.0, v.0), (u.0, v.1), (u.1, v.0), (u.1, v.1)].map(|p| self.at(p));
+            let over = |x: fn(&(f64, f64)) -> f64| {
+                let each = || all.iter().map(x);
+                (
+                    each().fold(f64::INFINITY, f64::min),
+                    each().fold(f64::NEG_INFINITY, f64::max),
+                )
+            };
+            (over(|p| p.0), over(|p| p.1))
+        }
+    }
+
     /// What a presentation of the shared conic read alone claims: the
     /// face's part of the cell lies in `x × y`, past the conic's run
     /// continued through the vertex, a graph over the axis `side` does not
     /// name, on the side `side` names.
     #[derive(Clone, Copy, Debug)]
     struct Claim {
+        on: Seen,
         x: (f64, f64),
         y: (f64, f64),
         side: Side,
@@ -63989,6 +64056,11 @@ mod presentation_rows {
         shared: usize,
         claim: Claim,
     ) -> Option<String> {
+        // The model in the coordinates the claim is made in. A turned chart's
+        // reading is of the rectangle there about the cell, all of it.
+        let on = claim.on;
+        let poly: Vec<_> = poly.iter().map(|&p| on.at(p)).collect();
+        let cell = on.about(cell);
         let area: f64 = (0..poly.len())
             .map(|i| {
                 let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
@@ -64007,7 +64079,10 @@ mod presentation_rows {
         let ((u0, u1), (v0, v1)) = cell;
         let in_cell = |(x, y): (f64, f64)| u0 <= x && x <= u1 && v0 <= y && y <= v1;
         let (cx, cy) = (claim.x, claim.y);
-        if !(cx.0 <= u0 && u1 <= cx.1 && cy.0 <= v0 && v1 <= cy.1) {
+        // The hull is of floats, and the claim's rectangle of enclosures.
+        let slack = if on.stored() { 0.0 } else { 1e-14 };
+        let holds = |c: (f64, f64), lo: f64, hi: f64| c.0 <= lo + slack && hi <= c.1 + slack;
+        if !(holds(cx, u0, u1) && holds(cy, v0, v1)) {
             return Some(format!("the cell {cell:?} is not in the claim's {claim:?}"));
         }
         // The axis the run is a graph along, and the face's side of it.
@@ -64025,14 +64100,15 @@ mod presentation_rows {
             ((u0, u1), (v0, v1))
         };
         let delta = 1e-4 * (u1 - u0).min(v1 - v0);
-        let upper = |t: f64| (1.0 - re + re * t.cos(), re * t.sin());
+        let upper = |t: f64| on.at((1.0 - re + re * t.cos(), re * t.sin()));
+        let next = |t: f64| on.at(o.at(t));
         let (run_at, run_speed): (&dyn Fn(f64) -> (f64, f64), f64) = if shared == 0 {
             (&upper, re)
         } else {
-            (&|t| o.at(t), o.a.max(o.b))
+            (&next, o.a.max(o.b))
         };
         // The run, walked from the vertex (`t = 0` on both conics).
-        let vertex = (1.0, 0.0);
+        let vertex = on.at((1.0, 0.0));
         let dt = delta / run_speed;
         let mut g = vec![(col(vertex), alg(vertex))];
         let mut ways = [0.0; 2];
@@ -64064,7 +64140,7 @@ mod presentation_rows {
         };
         let depth = |p: (f64, f64)| -beyond * (alg(p) - g_at(col(p)));
         // Pass 1: the loop's edges near the cell.
-        let edge_end = o.at(o.sweep);
+        let edge_end = next(o.sweep);
         let far = upper(core::f64::consts::PI);
         let line = |s: f64| {
             (
@@ -64077,7 +64153,7 @@ mod presentation_rows {
         type Traced<'f> = (&'f dyn Fn(f64) -> (f64, f64), (f64, f64), f64);
         let edges: [Traced<'_>; 3] = [
             (&upper, (0.0, core::f64::consts::PI), re),
-            (&|t| o.at(t), (0.0, o.sweep), o.a.max(o.b)),
+            (&next, (0.0, o.sweep), o.a.max(o.b)),
             (&line, (0.0, 1.0), line_len),
         ];
         let dist = |(x, y): (f64, f64)| {
@@ -64408,7 +64484,7 @@ mod presentation_rows {
             (-0.8, -0.6),
         ];
         let mut rng = test_utils::fuzz::start("corners_of_two_conics");
-        let (mut faces, mut presented, mut bad) = (0, 0, Vec::new());
+        let (mut faces, mut presented, mut turned, mut bad) = (0, 0, 0, Vec::new());
         for _ in 0..test_utils::fuzz::scaled(FACES) {
             let re = [1.0, 0.5, 2.0, 0.75][rng.below(4)];
             let a = rng.log_uniform(0.05, 2.0);
@@ -64438,6 +64514,7 @@ mod presentation_rows {
                     // The shared conic read alone is a superset: no point of
                     // the face in the cell across it continued.
                     let wrong = if let Some(claim) = alone_on_two_conics(&boundary, cell, shared) {
+                        turned += usize::from(!claim.on.stored());
                         face_across_read(&poly, re, &o, cell, shared, claim)
                     } else {
                         wrong
@@ -64450,7 +64527,11 @@ mod presentation_rows {
                 }
             }
         }
-        println!("[fuzz] corners_of_two_conics: {faces} faces, {presented} cells presented");
+        println!(
+            "[fuzz] corners_of_two_conics: {faces} faces, {presented} cells presented, \
+             {turned} by one conic in a turned chart"
+        );
+        assert!(turned > 0, "a corner is read in a turned chart");
         assert!(
             bad.is_empty(),
             "{} presentations misread their face: {:#?} ({})",

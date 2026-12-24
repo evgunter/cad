@@ -163,9 +163,9 @@ fn plane_frame(surface: &Surface<Interval>) -> Option<&geom::Frame<Interval>> {
 /// Where the turned chart reads nothing either, the stored chart's answer
 /// stands, unless it is that the part is stuck at a vertex. That says that no
 /// cell holding the vertex is read, at any depth, and it is said of the stored
-/// axes. It stands where the vertex has no turn, or this cell holds it alone
-/// and the turned chart says the same. Else a smaller cell may be read over the
-/// turned axis, and this one is only not read here.
+/// axes. It stands where the vertex has no turn, or the chart turned for it
+/// says the same of it. Else a smaller cell may be read over the turned axis,
+/// and this one is only not read here.
 pub(super) fn present<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
@@ -174,31 +174,44 @@ pub(super) fn present<'a>(
     unread: Unpresented,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
-    let turns =
-        |v| plane_frame(piece.surface).and_then(|frame| turn(frame, piece.boundary, walls, v));
-    let asked = match piece.local.vertices.as_slice() {
-        [v] => turns(*v).map(|turn| {
-            let read = over(piece, (*v, turn), near_edges, near_vertices, band);
-            (*v, read)
-        }),
+    let turned = |v: VertexKey| {
+        let turn = turn(plane_frame(piece.surface)?, piece.boundary, walls, v)?;
+        Some(over(piece, (v, turn), near_edges, near_vertices, band))
+    };
+    let alone = match piece.local.vertices.as_slice() {
+        [v] => turned(*v).map(|read| (*v, read)),
         _ => None,
     };
-    let stuck_at = match asked {
+    let asked = match alone {
         Some((_, Ok(read))) => return Ok(read),
-        Some((v, Err(Unpresented::Structural(_)))) => Some(v),
-        Some((_, Err(Unpresented::Local(_) | Unpresented::Collapsed(_)))) | None => None,
+        Some((v, Err(unread))) => Some((v, unread)),
+        None => None,
     };
     let Unpresented::Structural(Stuck::Vertices(vs)) = &unread else {
         return Err(unread);
     };
-    let stands = vs
-        .iter()
-        .all(|&v| stuck_at == Some(v) || turns(v).is_none());
-    Err(if stands {
+    let stuck_too = |v: VertexKey| match &asked {
+        Some((at, unread)) if *at == v => stuck_at(unread, piece, v),
+        _ => match turned(v) {
+            Some(Err(unread)) => stuck_at(&unread, piece, v),
+            Some(Ok(_)) => false,
+            None => true,
+        },
+    };
+    Err(if vs.iter().all(|&v| stuck_too(v)) {
         unread
     } else {
         Unpresented::Local(None)
     })
+}
+
+/// Whether `unread`, of `piece`'s part, says that no cell holding `v` is read,
+/// at any depth.
+fn stuck_at(unread: &Unpresented, piece: &Piece<'_>, v: VertexKey) -> bool {
+    match unread {
+        Unpresented::Structural(stuck) => stuck.vertices(piece).contains(&v),
+        Unpresented::Local(_) | Unpresented::Collapsed(_) => false,
+    }
 }
 
 /// [`present`], over the axis `turn` for the corner at `v`, whatever the axis.
@@ -215,7 +228,11 @@ fn over<'a>(
     };
     let axis = frame.u_ref() * turn.c + frame.v_ref() * turn.s;
     let surface = Surface::Plane {
-        frame: geom::Frame::new(frame.origin(), frame.axis(), axis),
+        frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+            frame.origin(),
+            frame.axis_unit(),
+            axis,
+        )),
     };
     // The turned rectangle about the cell: the hull of its corners.
     let corners = [
