@@ -233,8 +233,8 @@ a split.
   key. Three consumers ask three things of a site, each its own map: a
   node's ray the sectors, a site on its section the section, a germ's foot
   the join.
-- `PoseRefusal::InBand` is done: its rung was the typed fact already, and
-  its reading is a `PoseMargin`, built in the pose module only.
+- `curve_face::PoseRefusal::InBand` is done: its rung was the typed fact
+  already, and its reading is a `PoseMargin`, which geom-brep builds.
 - `census::WedgeRefusal` is done. `Inside` holds the wedge's own reading,
   its names out of `CensusRead` as `LineWedgeRead`, and `Undecided` a
   `WedgeMargin`, filled in the census's module only, from the refusal of the
@@ -256,7 +256,7 @@ a split.
   margin says which it is about (`SectionQuestion`: the axes' parallelism,
   or the pose), and the join matches that. It reads as its `Indeterminate`,
   so a reader that asks one question is unchanged. What stays open: the
-  public `From<PoseRefusal>` and its kin still take a refusal whose
+  public `From<pair_section::PoseRefusal>` and its kin still take a refusal whose
   `Indeterminate` any crate can fill, and `SectionError::ApexStandOff`
   holds a bare one that no Boolean site raises.
 
