@@ -529,7 +529,7 @@ const RUN_STATIONS: usize = 8;
 /// distance, and a long one is handed on.
 ///
 /// Most parts stand far enough off the trim for their own distance to clear
-/// every stop of every piece, a comparison each ([`Reach`]'s `apart`). Where
+/// every stop of every piece, a comparison each ([`Near`]'s `apart`). Where
 /// it does not, a stop farther off than the piece is long costs one more, and
 /// any other a near run.
 fn by_feet(
