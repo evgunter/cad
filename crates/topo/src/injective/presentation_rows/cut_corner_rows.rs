@@ -1555,18 +1555,14 @@ mod on_an_edge {
     /// which is otherwise read whole, its zero run on past the vertex along
     /// its own arc. This is the row that holds [`departure`] to the cut: the
     /// smaller faces of the rows above are read from their line, and it
-    /// certifies them without. At ε = 1e-6 it certifies this pair without too,
-    /// and below 1e-11 the numbers stand off each other by their own rounding
-    /// at 350 m and the body is refused where it is built, so it is not asked.
+    /// certifies them without. At ε = 1e-6 it certifies this pair without too.
+    ///
+    /// At the least ε it is not certified, and the row holds it to why: the
+    /// cap's arc, 437.5 m in radius, ends in the plane's chart in a box a few
+    /// 1e-12 m across, too wide for two such ends to be told within ε of each
+    /// other, so the cap's corner is not cut.
     #[test]
     fn the_refused_pair_of_the_azimuth_split_is_certified() {
-        if Tol::witness().eps() < 1e-11 {
-            test_utils::vacuity::stood_down(
-                "the azimuth split's refused pair",
-                "its numbers round past this ε, so the pair is not asked",
-            );
-            return;
-        }
         let [f, g] = as_the_body_stores_them();
         let local = both_rims_and_vertex_1();
         let none = FacePoses::default();
@@ -1584,9 +1580,21 @@ mod on_an_edge {
             (-160.894_374_118_849_16, -160.894_067_214_940_5),
             (294.514_282_940_277_6, 294.514_844_682_763_96),
         );
+        let arms = cut_arms(&x, vertex(1), band()).unwrap();
+        let arc = arms.iter().find(|a| a.leg.is_some()).unwrap();
+        let wide = |c: Interval| c.ends().map(|e| e.hi() - e.lo()).unwrap();
+        // The width of the distance between two such ends.
+        let told_within_eps = 2.0 * (wide(arc.corner[0]) + wide(arc.corner[1])) < band().zero();
+        assert_eq!(
+            present_cut_on_an_edge(&x, 1, vertex(1), band()).is_ok(),
+            told_within_eps,
+            "{:?}",
+            arc.corner
+        );
         for (x, y, e) in [(&x, &y, (1, 0)), (&y, &x, (0, 1))] {
             let told = departure(x, y, &near(e), band(), true, (&none, &none));
-            assert!(matches!(told, Outcome::Certified { .. }), "{told:?}");
+            let certified = matches!(told, Outcome::Certified { .. });
+            assert_eq!(certified, told_within_eps, "{told:?}");
         }
     }
 }
