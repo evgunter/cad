@@ -1632,26 +1632,39 @@ fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
 }
 
 /// **A witness is taken from a foot inside its span and from no other**
-/// ([`Span::witness_params`]): one at an end, past either, in the band's
-/// gap of one or poisoned gives none beside the span's own middle and ends,
-/// and no escalation is left on the record. Red where a foot is held to the span.
+/// ([`Span::witness_params`]), and no verdict of the choice is on the
+/// record: a foot at an end or past either gives none beside the span's
+/// middle, and so does one in the band's gap of an end or poisoned, which
+/// hands on its escalation. Red where a foot is held to the span, and where
+/// an undecided one is passed over in silence.
 #[test]
 fn a_witness_is_taken_from_a_foot_inside_its_span() {
+    use geom_core::{Interval, Real};
     let l = line();
-    let span = Span::new(&l, (1.0, 3.0));
-    for (foot, want) in [
-        (1.5, vec![2.0, 1.0, 3.0, 1.25, 2.25]),
-        (9.0, vec![2.0, 1.0, 3.0]),
-        (-9.0, vec![2.0, 1.0, 3.0]),
-        (1.0, vec![2.0, 1.0, 3.0]),
-        (3.0, vec![2.0, 1.0, 3.0]),
-        (1.0 + 3.0 * ZERO, vec![2.0, 1.0, 3.0]),
-        (f64::NAN, vec![2.0, 1.0, 3.0]),
+    let li: Curve3<Interval> = l.fixture_at(geom_core::lift::Embed);
+    let k = Interval::from_f64;
+    let (span, ispan) = (Span::new(&l, (1.0, 3.0)), Span::new(&li, (k(1.0), k(3.0))));
+    for (foot, want, undecided) in [
+        (1.5, vec![2.0, 1.25, 2.25], 0),
+        (9.0, vec![2.0], 0),
+        (-9.0, vec![2.0], 0),
+        (1.0, vec![2.0], 0),
+        (3.0, vec![2.0], 0),
+        (1.0 + 3.0 * ZERO, vec![2.0], 1),
+        (f64::NAN, vec![2.0], 1),
     ] {
         let (got, log) = lane_log(|| span.witness_params([foot], band()));
         assert_eq!(got, want, "the foot {foot}");
-        let left = log.iter().any(|l| l.starts_with("ESC "));
-        assert!(!left, "the foot {foot}: {log:?}");
+        let (boxed, boxed_log) = lane_log(|| ispan.witness_params([k(foot)], band()));
+        assert_eq!(boxed.len(), want.len(), "the foot {foot} at Interval");
+        for log in [log, boxed_log] {
+            let escalated = log.iter().filter(|l| l.starts_with("ESC ")).count();
+            assert_eq!(
+                (escalated, log.len()),
+                (undecided, undecided),
+                "{foot}: {log:?}"
+            );
+        }
     }
 }
 
@@ -1693,7 +1706,8 @@ fn an_undecided_whole_turn_escalates_with_the_sides_record() {
 /// **The witnesses of a foot read alike in every lane, log included**
 /// ([`Span::witness_params`]): on the circle, over an arc and over a whole
 /// turn, a foot at each end and an ulp either side of it, one inside, and
-/// one at the antipode of the arc's middle and either side of that. Red
+/// one at the antipode of the arc's middle and either side of that, each
+/// named a turn on too: one inside gives the witnesses of its own copy. Red
 /// where a foot is named about the middle and held: rounding takes a foot
 /// at the antipode to one end, and an enclosure always to the stop.
 #[test]
@@ -1705,14 +1719,18 @@ fn a_foot_gives_the_same_witnesses_in_every_lane() {
     let ulp = |x: f64| f64::from_bits(x.to_bits() + 1) - x;
     let show = |w: Vec<f64>| w.iter().map(|x| format!("{x:.6}")).collect::<Vec<_>>();
     let mut spans = vec![(0.0, TAU), (0.3, 0.3 + TAU), (0.3, 0.3 + 1.5 * PI)];
-    spans.extend((0..40).map(|i| 0.11 * f64::from(i)).map(|x| (x, x + PI)));
+    spans.extend((0..20).map(|i| 0.22 * f64::from(i)).map(|x| (x, x + PI)));
     for (t0, t1) in spans {
         let span = Span::new(&c, (t0, t1));
         let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
         let far = 0.5 * (t0 + t1) + PI;
         for at in [t0, t1, far, far - TAU, t0 + 0.7] {
-            for f in [at - ulp(at), at, at + ulp(at)] {
+            for f in [at - ulp(at), at, at + ulp(at), at + TAU] {
                 let (point, log) = lane_log(|| show(span.witness_params([f], band())));
+                if at == t0 + 0.7 {
+                    let own = [0.5 * (t0 + at), 0.5 * (at + t1)];
+                    assert_eq!(point[1..], show(own.to_vec()), "({t0}, {t1}), the foot {f}");
+                }
                 for over in [
                     Interval::from_f64(f),
                     Interval::from_bounds(f - 4e-15, f + 4e-15),

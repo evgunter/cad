@@ -2772,6 +2772,25 @@ Flagged, NOT fixed here (dispositions):
   under `pm_census_ef_wall_over`. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
+- **F63** (added by BOXFINISH's foot-reading unit)
+  `geom-brep/src/curve_pair/span.rs` `Span::witness_params`: a foot's
+  place on its span (`Span::place_param`: its chord to each end, then its
+  side of each, in metres), which chooses the points a shared run is read
+  at. Lengths, so their margins fit dimensionally. What keeps them off the
+  logged doors is WHAT they decide.
+  - Decided, the place adds two points or none. Each point is read on both
+    spans on the log, and a run is one read inside both.
+  - Undecided, it adds none, and **its escalation is handed on**: another
+    member may add two, so the record rests on it. The answer does not,
+    since an overlap no point is found in refuses by its ends.
+  - Logged, a chord that is an identity at the pair's own reading of an end
+    and none at the foot would be a verdict at `f64` and nothing over a box.
+
+  **Carried as `k_stats::unlogged_but_escalations("F63", ..)`**. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `geom-brep` `a_witness_is_taken_from_a_foot_inside_its_span` and
+  `a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

@@ -58,7 +58,7 @@ answer rests on the copy there.
   from the start (`Span::on_turn`).
 - `Span::witness_params` keeps main's naming about the middle. Named as
   the end rule names a root, it parted 113 two-arc meets at the ends
-  (PR 9336's review). Its antipode tie is the residue, filed as
+  (PR 9336's review). Its antipode tie, gone since PR 10372, was filed as
   `work/boxfinish/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`.
 - `topo`'s `face_reading` carries one apex meeting per joined end.
 - F31 states it for the end rule and its readers' extents, and names

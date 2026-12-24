@@ -1,0 +1,149 @@
+//! Two spans of one circle ([`meet`]), read over a symbolic box and against
+//! the arcs' own overlap.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use core::f64::consts::{PI, TAU};
+
+use geom::{Curve3, StoresFoot};
+use geom_core::sym::{ParamSymbol, with_session_retry};
+use geom_core::{Band, Interval, Point3, Size, Sym, SymBudget, SymRetry, SymRules, Vec3};
+use test_utils::fuzz;
+
+use super::{Meetings, Span, meet};
+
+fn band() -> Band {
+    Band::new(1e-9, 1e-8).unwrap()
+}
+
+/// The circle of radius `r` about `(0, 0.25, 0)`, its zero turned by `x`,
+/// about `+z` or `−z`.
+fn rim<T: StoresFoot>(r: T, x: f64, down: bool) -> Curve3<T> {
+    let k = T::from_f64;
+    Curve3::circle(
+        Point3::new(k(0.0), k(0.25), k(0.0)),
+        Vec3::new(k(0.0), k(0.0), k(if down { -1.0 } else { 1.0 })),
+        Size::fixture(r),
+        Vec3::new(k(x.cos()), k(x.sin()), k(0.0)),
+    )
+}
+
+/// What `meet` answers and logs of the arcs `a` and `b` of the rim of
+/// radius `r`: its answer, its verdicts, and whether it left an escalation.
+fn read<T: StoresFoot>(
+    r: T,
+    a: (f64, f64),
+    b: (f64, f64),
+) -> (Option<(bool, usize)>, Vec<String>, bool) {
+    let c = rim(r, 0.0, false);
+    let at = |(lo, hi): (f64, f64)| Span::new(&c, (T::from_f64(lo), T::from_f64(hi)));
+    let bracket = geom_core::k_stats::Bracket::open();
+    let met = meet(&at(a), &at(b), band());
+    let rec = bracket.finish();
+    let verdicts = rec.verdicts.iter();
+    (
+        met.ok().map(|m| (m.shares_a_run(), m.points.len())),
+        verdicts
+            .map(|v| format!("{}:{:?}", v.predicate, v.sign))
+            .collect(),
+        !rec.escalations.is_empty(),
+    )
+}
+
+/// **Two lanes that part leave an escalation to refine on.** Two arcs of one
+/// rim share a vertex, the rim's radius over `0.5 ± w` m. The vertex's own
+/// reading is an identity and decides at every width, but the foot's chord to
+/// the end is none: at `f64` it reads zero, and over the box its place is
+/// undecided from about 7 µm. The box answers and logs as `f64` does, or
+/// leaves an escalation, which bisects the leaf where a silent parting would
+/// refuse it. Red where the escalation of a foot's place is superseded.
+#[test]
+fn a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence() {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let mut silent = Vec::new();
+    let (a, b) = ((-1.0, 1.0), (-2.0, -1.0));
+    let point = read::<f64>(0.5, a, b);
+    let (mut alike, mut left) = (0, 0);
+    for i in 0..48 {
+        let w = 1e-7 * 10f64.powf(0.1 * f64::from(i));
+        let (lo, hi) = (0.5 - w, 0.5 + w);
+        let over = || {
+            let r = Interval::from_bounds(lo, hi);
+            read::<Sym<Interval>>(Sym::param_over(ParamSymbol::new(1), r, lo, hi), a, b)
+        };
+        let over = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), over).0;
+        let same = (&over.0, &over.1) == (&point.0, &point.1);
+        alike += usize::from(same && !over.2);
+        left += usize::from(over.2);
+        if !same && !over.2 {
+            silent.push(format!("{w:e} m each way"));
+        }
+    }
+    assert!(
+        alike > 0 && left > 0,
+        "{alike} alike, {left} left undecided"
+    );
+    assert!(silent.is_empty(), "parted in silence: {silent:#?}");
+}
+
+/// **Two arcs of one circle are a run where they overlap and none where they
+/// do not**: half and whole turns, arcs past half a turn, two shared
+/// stretches, an end opposite the other's middle, either sense and either
+/// naming, by the arcs' own overlap. Poses with two ends in the band's gap of
+/// each other, or an overlap too short to be read inside, are left out. Red
+/// where no witness is taken from a foot.
+#[test]
+fn two_arcs_of_one_circle_are_a_run_where_they_overlap() {
+    let mut rng = fuzz::start("two_arcs_of_one_circle_are_a_run_where_they_overlap");
+    let edge = 2.3 * band().escalate();
+    let (mut runs, mut none) = (0, 0);
+    for draw in 0..fuzz::scaled(140) {
+        let r = rng.log_uniform(0.3, 10.0);
+        let mut length = || match rng.below(5) {
+            0 => TAU,
+            1 => TAU - rng.log_uniform(1e-6, 1.0),
+            2 => PI,
+            3 => rng.range(3.2, 6.2),
+            _ => rng.log_uniform(1e-6, 3.0),
+        };
+        let (la, lb) = (length(), length());
+        let a0 = rng.range(-3.0, 3.0);
+        let from = [0.0, la, -lb, 0.5 * la, 0.5 * la + PI, la - lb][rng.below(6)];
+        let b0 = a0 + from + [0.0, rng.range(-1.0, 1.0)][rng.below(2)];
+        let ends = [a0, a0 + la].map(|x| [b0, b0 + lb].map(|y| (x - y + PI).rem_euclid(TAU) - PI));
+        let gap = |d: f64| (0.9 * band().zero()..edge).contains(&(d.abs() * r));
+        if ends.into_iter().flatten().any(gap) || [TAU - la, TAU - lb].into_iter().any(gap) {
+            continue;
+        }
+        let overlap = (-3..=3)
+            .map(|k| f64::from(k) * TAU)
+            .map(|s| (a0 + la).min(b0 + lb + s) - a0.max(b0 + s))
+            .fold(f64::MIN, f64::max);
+        if (band().zero()..edge).contains(&(overlap * r)) {
+            continue;
+        }
+        let want = overlap * r > edge;
+        let (turned, down) = (rng.range(-1.0, 1.0), rng.below(2) == 1);
+        let (c, d) = (rim(r, 0.0, false), rim(r, turned, down));
+        let over = if down {
+            (turned - b0 - lb, turned - b0)
+        } else {
+            (b0 - turned, b0 + lb - turned)
+        };
+        let (a, b) = (Span::new(&c, (a0, a0 + la)), Span::new(&d, over));
+        for (p, q) in [(&a, &b), (&b, &a)] {
+            let met = meet(p, q, band());
+            assert_eq!(
+                met.as_ref().ok().map(Meetings::shares_a_run),
+                Some(want),
+                "draw {draw}: {a0} for {la}, {b0} for {lb}, radius {r}: {met:?}; {}",
+                fuzz::replay()
+            );
+        }
+        *(if want { &mut runs } else { &mut none }) += 1;
+    }
+    assert!(runs > 0 && none > 0, "{runs} runs and {none} without");
+}

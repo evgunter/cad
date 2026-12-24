@@ -196,9 +196,9 @@ pub struct Meetings<T: geom_core::Real> {
     /// `Some` where the pose read the carriers as one curve, or the walk
     /// read two spans of one spline sharing parameters: the spans'
     /// meeting is then the shared run of that curve. `points` are the
-    /// run's witnesses that read on both spans. Where the spans share no
-    /// run of the curve ([`Self::shares_a_run`]) they are the ends that
-    /// meet, or none.
+    /// ends that meet and then the run's witnesses that read on both spans.
+    /// Where the spans share no run of the curve ([`Self::shares_a_run`])
+    /// they are the ends that meet, or none.
     pub shared: Option<Sense>,
     /// The meetings at a point, each read on both spans and each the one
     /// meeting of its stretch: a candidate nearer a found meeting than
@@ -523,14 +523,16 @@ fn closed<T: geom::StoresFoot>(
     })?;
     match pose {
         Pose::Coincident { sense, witnesses } => {
-            let mut run = Found::default();
+            // The witnesses are read past the ends that meet, whose rings
+            // answer for a point beside one. An end left undecided refuses
+            // where no run is found; a run is one whatever that end is.
+            let undecided_ends = core::mem::take(&mut found.held);
             for c in witnesses {
-                run.read(a, b, c, band);
+                found.read(a, b, c, band);
             }
-            if a_run(Some(sense), &run.points) {
-                return run.finish(a, b, Some(sense), band);
+            if !a_run(Some(sense), &found.points) {
+                found.held.extend(undecided_ends);
             }
-            found.join((a, b), run, band);
             found.finish(a, b, Some(sense), band)
         }
         Pose::Tangent(c) => {
@@ -1069,25 +1071,6 @@ impl<T: Decide> Found<T> {
         }
     }
 
-    /// **The witnesses' reading joined to the ends'**, where it found no
-    /// run. Every overlap of two spans of one curve ends at ends of theirs, so
-    /// the ends list both ends of one too short to be read inside, where the
-    /// witnesses may name one of them alone. A witness read first could stand
-    /// up to the zero inside an overlap, and its ring reach the far end of one
-    /// longer than the escalation. One left undecided is held here.
-    fn join(&mut self, (a, b): (&Span<'_, T>, &Span<'_, T>), witnesses: Self, band: Band)
-    where
-        T: geom::StoresFoot,
-    {
-        self.held.extend(witnesses.held);
-        for m in witnesses.points {
-            // Read as meetings already, tangents and all.
-            let own = (m.point, Root::Own);
-            let sides = || Ok::<_, MeetFault>(Some((m.on_a, m.on_b)));
-            self.offer((a, b), own, sides, band);
-        }
-    }
-
     /// **The answer**: a refusal held at a point in no meeting's ring, or
     /// in one left open, refuses, carrying the meetings; and, but along a
     /// shared run, two meetings in one stretch escalate (`stretches`).
@@ -1586,3 +1569,5 @@ mod stand_rows;
 mod thin_far_rows;
 #[cfg(test)]
 mod touch_spread_rows;
+#[cfg(test)]
+mod two_arc_rows;

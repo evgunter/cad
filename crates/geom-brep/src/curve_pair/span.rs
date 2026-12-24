@@ -1063,43 +1063,37 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// **The parameters a shared run of this span and another is read
-    /// at**: this span's middle, its two ends, and halfway between each of
-    /// those and each of `feet` that lies inside it ([`Self::place_param`]),
-    /// the feet on this carrier of the other span's ends.
+    /// at**: this span's middle, and halfway from each of its ends to each
+    /// of `feet`, the feet on this carrier of the other span's ends, that
+    /// lies inside it ([`Self::place_param`]). The pair has read both
+    /// spans' ends already, and their rings answer for a point beside one.
     ///
-    /// **An overlap of positive length holds one inside it**, read on this
-    /// span or on the other. It ends at ends of this span and at feet inside
-    /// it. `[t0, foot]` and `[foot, t1]` have their halfway points; an
-    /// overlap between two feet is all of the other span, and one between
-    /// `t0` and `t1` all of this one, and their middles are read. A foot at
-    /// an end of this span bounds what that end bounds. They find a run and
-    /// no more: an overlap too short to be read inside, its ends within the
-    /// band of each other, is read by its ends (`Found::finish`).
+    /// By the length of the overlap, which runs between ends of this span
+    /// and feet inside it:
+    /// - past two escalations, one of these on either span is inside both:
+    ///   the halfway point where one end of this span bounds it, and a
+    ///   span's middle where it is all of that span;
+    /// - up to one, there is none, and its ends are one meeting;
+    /// - between, the halfway point is in the gap of both ends, and refuses.
     ///
-    /// **The ends are there for a halfway point beside one.** A foot just
-    /// inside this span is just past an end of the other, and halfway to it
-    /// lies in the band's gap of both. That is no second meeting, and the
-    /// end's own ring says so. They are read whatever the feet are: a foot
-    /// past the span is held to neither, so no naming of it shows.
-    ///
-    /// **No answer rests on a foot whose place is undecided**, so it gives
-    /// none and its escalation is superseded. It is the foot of an end that
-    /// the pair has read on this span. A run found is one whatever that end
-    /// is. Where none is found, that end is undecided and refuses, or is
-    /// a meeting, and an overlap from it to another refuses as two meetings
-    /// in one stretch.
+    /// **A foot's place is a choice of which points to read**, so its
+    /// verdicts are off the record. The list rests on it: one left
+    /// undecided, or poisoned, gives none, and hands its escalation on.
     ///
     /// An endless span has its middle alone, since an ended one's overlap
     /// with it is that span.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped (ledger row F63): which points a shared run is read at, no verdict a reading; an undecided place hands on its escalation"
+    )]
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>, band: Band) -> Vec<T> {
-        let mid = geom::mid_param(self.t0, self.t1);
+        let mut ts = vec![geom::mid_param(self.t0, self.t1)];
         if !self.ended {
-            return vec![mid];
+            return ts;
         }
-        let mut ts = vec![mid, self.t0, self.t1];
         for t in feet {
-            let place = k_stats::step(
-                "a run that a foot in the band's gap would witness is read by its ends",
+            let place = k_stats::unlogged_but_escalations(
+                "F63",
                 || self.place_param(t, band),
                 Result::is_err,
             );
