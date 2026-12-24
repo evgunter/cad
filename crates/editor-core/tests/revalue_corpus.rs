@@ -115,6 +115,10 @@ enum Move {
     InStep,
 }
 
+/// How many steps of each question nothing read, for the questions that
+/// have any.
+type Unread = BTreeMap<&'static str, usize>;
+
 /// What one document's comparison found.
 #[derive(Default, Debug)]
 struct Found {
@@ -158,10 +162,13 @@ struct Found {
     /// The decisions on no node's record ([`Decision::off_record`]),
     /// paired and re-valued question by question ([`steps`]).
     off_record: usize,
-    /// The `p0` build's decisions off the record that nothing read: past
-    /// the builds' parting, or past the first of a question's that differs,
-    /// and matched by none of `p1`'s ([`matched`]).
-    unread: usize,
+    /// The `p0` build's decisions off the record before the builds part that
+    /// nothing read, by the question they are steps of ([`Question::name`]):
+    /// past the first that differs, and matched by none of `p1`'s
+    /// ([`matched`]).
+    unread: Unread,
+    /// Those past the builds' parting, which nothing reads.
+    past: usize,
     /// The escalations the `p0` build's nodes hold on their records: a
     /// scope whose verdicts are unlogged hands its escalations to the
     /// node where it refused, and this is where the row sees them.
@@ -381,23 +388,34 @@ fn compare_decisions(
     // What follows the last shared choice of two builds that part is read
     // on two routes.
     let shared = common + usize::from(!parts);
-    for (q0, q1) in s0.iter().zip(&s1).take(shared) {
-        let checked = q0.iter().zip(q1).take_while(|((a, _), (b, _))| a == b);
-        // Past two questions of other names no later pair is known to be
-        // one question.
-        let asked = checked
-            .flat_map(|((_, a), (_, b))| a.iter().zip(b).take_while(|(a, b)| a.0.name == b.0.name));
-        for ((_, a), (_, b)) in asked {
-            let paired = in_step(a, b);
-            let turned = (a.iter().zip(b).take(paired)).position(|(a, b)| a.sign != b.sign);
-            let read = turned.map_or(paired, |k| k + 1);
-            tally(&mut off, a, b, read, env0, env);
-            off.compared += matched(&a[read..], &b[read..], env);
+    for (k, q0) in s0.iter().enumerate() {
+        let taken =
+            |steps: &[(Question, Vec<Decision>)]| steps.iter().map(|q| q.1.len()).sum::<usize>();
+        if k >= shared {
+            found.past += q0.iter().map(|(_, asked)| taken(asked)).sum::<usize>();
+            continue;
+        }
+        // The questions the two builds share: past two checks, or two
+        // questions, of other names no later pair is known to be one.
+        let checked = q0.iter().zip(&s1[k]).take_while(|((a, _), (b, _))| a == b);
+        let asked: Vec<_> = checked
+            .flat_map(|((_, a), (_, b))| a.iter().zip(b).take_while(|(a, b)| a.0.name == b.0.name))
+            .collect();
+        for (question, a) in q0.iter().flat_map(|(_, asked)| asked) {
+            let shared = asked.iter().find(|((q, _), _)| q == question);
+            let read = shared.map_or(0, |(_, (_, b))| {
+                let paired = in_step(a, b);
+                let turned = (a.iter().zip(b).take(paired)).position(|(a, b)| a.sign != b.sign);
+                let read = turned.map_or(paired, |k| k + 1);
+                tally(&mut off, a, b, read, env0, env);
+                read + matched(&a[read..], &b[read..], env)
+            });
+            found.off_record += read;
+            if read < a.len() {
+                *found.unread.entry(question.name).or_default() += a.len() - read;
+            }
         }
     }
-    found.off_record = off.compared;
-    let taken = p0.iter().filter(|d| d.off_record.is_some()).count();
-    found.unread = taken - off.compared;
     found.drifted += off.drifted;
     found.laundered.extend(off.laundered);
     Some(found)
@@ -505,6 +523,38 @@ fn tally(
     }
 }
 
+/// A row's pins of the steps nothing read ([`Found::unread`]), one for each
+/// question that leaves any at some ε. What a laundering among a question's
+/// steps would be missed in is what its pin counts.
+type Pinned<'a> = &'a [(&'a str, PerRow)];
+
+/// Holds `found` to the row's pins, naming each question whose count moved.
+///
+/// # Panics
+///
+/// Where one did.
+fn hold_unread(name: &str, found: &Found, pins: Pinned<'_>) {
+    let pin = |question: &str| {
+        let pin = pins.iter().find(|(q, _)| *q == question);
+        pin.map_or(0, |(_, count)| count.here(name))
+    };
+    let names: BTreeSet<&str> = (pins.iter().map(|(q, _)| *q))
+        .chain(found.unread.keys().copied())
+        .collect();
+    let moved: Vec<String> = (names.into_iter())
+        .map(|q| (q, pin(q), found.unread.get(q).copied().unwrap_or(0)))
+        .filter(|(_, pinned, now)| pinned != now)
+        .map(|(q, pinned, now)| format!("{q}: {pinned} pinned, {now} now"))
+        .collect();
+    assert!(
+        moved.is_empty(),
+        "{name}: the steps left unread moved in these questions, each named by its ledger row or \
+         by the key of what its attempts answer: {moved:?}. Either that question takes another \
+         route now, and the pin follows it, or a computed value re-enters as a constant among its \
+         steps ({found:?})"
+    );
+}
+
 /// The two builds of `doc` compared under `mode` as far as `until` says.
 fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until) -> Option<Found> {
     let vars = continuous_vars(doc);
@@ -550,9 +600,8 @@ struct Owes<'a> {
     /// matches `p1`'s bits or not as [`step`], and so ε, moves); an
     /// unnamed one fails.
     after: &'a [Predicate],
-    /// How many of the steps off the record nothing read
-    /// ([`Found::unread`]): what a laundering among them would be missed in.
-    unread: PerRow,
+    /// The steps off the record nothing read.
+    unread: Pinned<'a>,
 }
 
 /// `file`, from the repository's root.
@@ -632,12 +681,7 @@ fn holds(name: &str, mode: Move, floor: usize, owes: Owes<'_>) {
          with different signs, under {unnamed:?}, which the row does not name — a laundering, or \
          two margins decided under one name; read which with REVALUE_DETAIL=1 ({found:?})"
     );
-    assert_eq!(
-        found.unread,
-        owes.unread.here(name),
-        "{name}: the steps off the record left unread are not the pinned count: a question took \
-         another route, or takes one no longer ({found:?})"
-    );
+    hold_unread(name, &found, owes.unread);
 }
 
 /// A count pinned per ε row, each field named for the ε it holds at
@@ -678,14 +722,14 @@ impl PerRow {
 /// `turned` that flips, though the builds may still agree by name past
 /// it. The floor counts the choices' margins
 /// that moved: the checks align apart ([`streams`]). Past it the row says
-/// nothing, which the document's in-step row covers, and `unread` counts the
-/// steps there too: about half of `plate_param`'s, and three in five of
+/// nothing, which the document's in-step row covers, and `past` counts the
+/// steps there, about half of `plate_param`'s and three in five of
 /// `boss_union`'s.
 ///
 /// The builds take the same decisions at every ε row, so `in_step` (the
-/// decisions compared before the parting), `checks` (the checks paired) and
-/// `steps` (all the `p0` build takes off the record) are one pin for every
-/// row. How many steps nothing read is not ([`Found::unread`]), since which
+/// decisions compared before the parting), `checks` (the checks paired),
+/// `steps` and `past` (those the `p0` build takes off the record before the
+/// parting and past it) are one pin for every row. How many steps nothing read is not ([`Found::unread`]), since which
 /// of them turn on a rounding is a matter of the step's own bits. How many margins move is not: a
 /// margin keeps its bits under the `100·ε` step at one ε and changes
 /// them at another, both residuals at rounding level (a carrier on its
@@ -694,8 +738,8 @@ impl PerRow {
 /// floored per row.
 fn holds_until_parting(
     name: &str,
-    [in_step, checks, steps]: [usize; 3],
-    (moved, unread): (PerRow, PerRow),
+    [in_step, checks, steps, past]: [usize; 4],
+    (moved, unread): (PerRow, Pinned<'_>),
     owed: &[(Predicate, &str)],
     (turned, parting): (Option<Predicate>, Predicate),
     item: &str,
@@ -725,17 +769,14 @@ fn holds_until_parting(
         [
             found.compared,
             found.checks,
-            found.off_record + found.unread
+            found.off_record + found.unread.values().sum::<usize>(),
+            found.past
         ],
-        [in_step, checks, steps],
-        "{name}: [decisions in step before the parting, checks paired, steps off the record] are \
-         not the pinned ones, which hold at every ε row ({found:?})"
+        [in_step, checks, steps, past],
+        "{name}: [decisions in step before the parting, checks paired, steps off the record \
+         before it, and past it] are not the pinned ones, which hold at every ε row ({found:?})"
     );
-    assert_eq!(
-        found.unread,
-        unread.here(name),
-        "{name}: the steps off the record left unread are not the pinned count ({found:?})"
-    );
+    hold_unread(name, &found, unread);
     assert!(
         found.moved >= floor,
         "{name}: {} margins moved and re-valued before the parting, under the floor of {floor} \
@@ -767,64 +808,25 @@ fn holds_until_parting(
 /// `plate_param` under the apart move, to the zero it parts at. The last
 /// decision in step is an `EntersRead::Enters` that reads exactly 0 at the
 /// nominal and a side at `p1`, after which `p0` reads its tie by the
-/// second order and `p1` does not. Until a point's rays left the record
-/// (PR 9850) it parted earlier, at the ray-schedule gate's exact zero
-/// (`topo::LoopRead::PolygonArm`), which is now no choice of the build. Before
-/// that, its parting came later when the least turn lost its
-/// identity shortcut: an identity chart decides its pole verdict and
-/// conditioning, in step at both builds. It came 3 sooner when a chart's
-/// spin was set from its frames at `Sym`, which decides no renormalized
-/// axis. Validation stopped reading an adjacent line pair's
-/// shared vertex (`profile::seg`'s `line_line`): the four corners, on
-/// both builds, lost 16 each of `profile::Gate::ChordSide`, `profile::Gate::LineSpan` and
-/// `profile::Gate::ContactAtSharedVertex`, so 48 fewer decisions are compared
-/// before the parting, at every ε row. The checks paired do not move.
-/// Fewer of the margins moved and re-valued: at the default ε 1994 ->
-/// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
-/// -> 1951). The 1e-12 row cleared its floor (since the least ε moved
-/// to 1.37e-12 it reads 2128 moved, floor 2127; the boss 1721, floor 1720). Then the cylinder's
-/// cross-section reading went through its axial class gate (PR 9136),
-/// which decides an exact rim it used to skip: 16 more
-/// `geom_brep::ChartClass::CylinderAxial` decisions in step, each pairing one
-/// check, at every ε row.
-/// Each edge's certification then asks the session box of the edge
-/// first, one `geom_brep::SessionBoxRead::Reach` per certified edge, each read in the
-/// stream (choice or check) of the step that certifies it: 78 more
-/// decisions and as many checks come before the parting: measured with
-/// the ask off and on in one binary, `3267 → 3345` compared and
-/// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
-/// with PR 9136's axial gate,
-/// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
-/// The session box's doors then asked each carrier's stored extent
-/// (`geom_brep::SessionBoxRead::StoredReach`): 106 of the decisions compared are its,
-/// and the checks rose by 88, at every ε row.
-/// Then an edge's limb on a plane stopped asking its distance bound
-/// (`geom_brep::SectionLimbRead::HullSup`, PR 10346: 72 fewer), and more
-/// of a run's ends are read as points (`geom_brep::EndRunRead::At`, PR
-/// 9793: 22 more), at every ε row.
+/// second order and `p1` does not.
 ///
-/// Among the checks are 20 of the reader of a loop's turn, for the
-/// sixteen loops tier 3 asks it of: one each, and a second for the four
-/// that run clockwise (`topo`'s `loop_winding::turn`).
-///
-/// A question's steps have a count of their own ([`steps`]), and are not
-/// among the decisions in step.
+/// Among the decisions in step are the certification's asks of the session
+/// box, of each edge and of each carrier's stored extent
+/// (`geom_brep::SessionBoxRead`), and among the checks the reader of a
+/// loop's turn: one for each loop tier 3 asks it of, and a second for each
+/// that runs clockwise (`topo`'s `loop_winding::turn`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [4016, 3527, 5074],
+        [4016, 3527, 2457, 2617],
         (
             PerRow {
                 at_1e6: 2828,
                 at_1e9: 2846,
                 at_least: 2835,
             },
-            PerRow {
-                at_1e6: 2653,
-                at_1e9: 2653,
-                at_least: 2653,
-            },
+            &[],
         ),
         &[],
         (
@@ -840,64 +842,25 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// mate, not the identity bundle, so it runs its map at `p0` as at `p1`
 /// (FORK-REST), and the two builds visit the separating axes in one
 /// order where `p0`'s exactly axis-aligned faces used to merge them
-/// (the owed item's `topo::SeparatingRead::Gap` swap). Its parting came later, as
-/// `plate_param`'s did, when the least turn lost its identity shortcut.
-/// Then validation stopped reading an adjacent line pair's shared vertex
-/// (`profile::seg`'s `line_line`): its four corners, on both
-/// builds, ask 24 fewer decisions before the parting, at
-/// every ε row; the checks paired do not move. Then the cylinder's
-/// cross-section reading went through its axial class gate (PR 9136),
-/// which decides an exact rim it used to skip: 12 more
-/// `geom_brep::ChartClass::CylinderAxial` decisions in step, each pairing one
-/// check, at every ε row. Then the within-band reader read a span
-/// against its surface's stored frame only within the frame's reach
-/// (PR 9167): 6 more `geom_brep::EdgeFacePose::StoredFrameReach` decisions in step,
-/// pairing no check, at every ε row.
-/// Each edge's certification then asks the session box of the edge
-/// first: 51 more decisions in step and 42 more checks before the
-/// parting, measured as `plate_param`'s is above (`2575 → 2626`
-/// compared, `4042 → 4084` checks, the ask off and on in one binary; the
-/// ask off reads main's pin). The two counters move apart because each
-/// edge's ask is one `geom_brep::SessionBoxRead::Reach` decision, read in the stream
-/// (choice or check) of the step that certifies the edge: measured, 51 of
-/// the boss's asks before the parting are choices and 42 checks, where
-/// the plate's split 78 and 78. The doors then asked each carrier's
-/// stored extent (`geom_brep::SessionBoxRead::StoredReach`): 65 of the decisions
-/// compared are its, and the checks rose by 67, at every ε row.
-///
-/// Six more compared since PR 10043 (`3013 → 3019`): the boss's circle is
-/// drawn as three arcs, and a loop of three asks whether the corner
-/// opposite each edge lies on it, for an arc its circle's side and its
-/// span (`profile::Gate::CircleSide` and `ArcSpan`, three each).
+/// (the owed item's `topo::SeparatingRead::Gap` swap).
 ///
 /// The nominal's axis-aligned faces are one axis each way and the moved
 /// ones, tilted, are kept (`topo`'s `separating::face_axes`, F61), so the two
-/// builds read other axes from the first merge that turns (PR 10046). A
+/// builds read other axes from the first merge that turns. A
 /// merge is off the record, which goes on in step past it to where one build
 /// asks for a chart incidence and the other does not.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
-    // The counts and floors are this row's since a point's rays left the
-    // record (PR 9850): the rays' steps are checks now, and no choice.
-    // Before, the floor was 1462 until a point's distance from a wall read the rationalized
-    // gap (1450: twelve margins that moved are the zero form now) and
-    // the boss's arc stored its radius as its turn's literal times the
-    // signed radius, read along its recorded radial (1406: forty-four
-    // more).
     holds_until_parting(
         "boss_union",
-        [2534, 3931, 7544],
+        [2534, 3931, 2926, 4618],
         (
             PerRow {
                 at_1e6: 1710,
                 at_1e9: 1705,
                 at_least: 1740,
             },
-            PerRow {
-                at_1e6: 4622,
-                at_1e9: 4652,
-                at_least: 4626,
-            },
+            &[],
         ),
         &[],
         (None, geom_brep::ChartIncidence::Cylinder.erased()),
@@ -926,7 +889,7 @@ macro_rules! rows {
                     laundered: &[$($owed),*],
                     flips: &[$($($flip),*)?],
                     after: &[$($($after),*)?],
-                    unread: PerRow::default(),
+                    unread: &[],
                 },
             );
         }
@@ -947,8 +910,8 @@ rows! {
 /// its map and decide its transform and unit norms alike (were `p0` to
 /// snap it at rest, the builds would part at `topo::PoseQueryRead::UnitNorm`).
 ///
-/// Pinned red at the default ε. Since the arc-held ellipse's parameter
-/// was anchored at zero (PR 9159), a `geom_core::PeriodRow::NearMark` reads a
+/// Pinned red at the default ε. The arc-held ellipse's parameter is
+/// anchored at zero, so a `geom_core::PeriodRow::NearMark` reads a
 /// margin of exactly 0 at the nominal, and the apart move reads it one
 /// rounding positive (4.4e-16). It is a step off the record, so the builds
 /// take the same decisions past it. But they walk another copy of the
@@ -956,11 +919,6 @@ rows! {
 /// most, which the row cannot tell from a laundering. At 1e-6 and 1e-12 the
 /// move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
-/// The count includes the session box's ask of each certified edge and of
-/// each carrier's stored extent: 2501 compared. Which
-/// way a loop turns is no choice among them: its reader records the
-/// answer, and here only what its attempts read, as checks (`topo`'s
-/// `loop_winding::turn`).
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -981,11 +939,7 @@ fn revalue_cut_cylinder() {
                 Move::Apart,
                 1302,
                 Owes {
-                    unread: PerRow {
-                        at_1e6: 9,
-                        at_1e9: 234,
-                        at_least: 27,
-                    },
+                    unread: &[],
                     ..Owes::default()
                 },
             );
@@ -1009,21 +963,15 @@ fn revalue_boss_union() {
         Move::InStep,
         3236,
         Owes {
-            unread: PerRow {
-                at_1e6: 59,
-                at_1e9: 54,
-                at_least: 52,
-            },
+            unread: &[],
             ..Owes::default()
         },
     );
 }
 
-/// Apart, a pinned red, and a main red before it was pinned: a census of
-/// the loft's edge pairs reads two edges as exactly parallel at the
-/// nominal (margin `0.0`), so the apart move flips it at decision 242 of
-/// 1539 and the row compares in step — at the merge bases of the PR that
-/// pinned it (#6341) as with it
+/// Apart, a pinned red: a census of the loft's edge pairs reads two edges as exactly parallel at the
+/// nominal (margin `0.0`), so the apart move flips it and the row compares
+/// in step
 /// (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
 #[test]
 fn revalue_loft_prism() {
@@ -1042,8 +990,7 @@ fn revalue_loft_prism() {
 
 /// Apart, a pinned red: a point-in-solid plane test the union of the
 /// family decides reads a margin of exactly 0 at the nominal, so the
-/// builds part after decision 6956 of 22250 and the row compares in step
-/// at every ε
+/// builds part there and the row compares in step at every ε
 /// (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
 #[test]
 fn revalue_heat_sink_fins() {
@@ -1104,12 +1051,13 @@ fn revalue_census() {
             checks,
             off_record,
             unread,
+            past,
             on_record,
         } = &found;
         eprintln!(
             "{} ({:.1?}) {mode:?}: compared {compared}, moved {moved}, drifted {drifted}, opaque {opaque}, escalated {escalated}, \
              laundered {laundered:?}, after_flip {after_flip:?}, flips {flips:?}, parted {parted:?}, \
-             checks {checks}, off_record {off_record}, unread {unread}, on_record {on_record}",
+             checks {checks}, off_record {off_record}, unread {unread:?}, past {past}, on_record {on_record}",
             cd.name,
             t.elapsed()
         );
@@ -1290,8 +1238,8 @@ fn an_unlogged_laundering_is_caught_and_its_route_parts_nothing() {
     );
     assert!(found.flips.is_empty(), "{found:?}");
     assert_eq!(
-        (found.off_record, found.unread),
-        (3, 1),
+        (found.off_record, &found.unread),
+        (3, &Unread::from([("a test row", 1)])),
         "past where the two routes part, the last is read and the tail is not"
     );
     assert_eq!(
@@ -1413,7 +1361,11 @@ fn a_step_past_a_check_the_other_build_did_not_take_is_left_unread() {
         })
     })
     .expect("no choice, so none that parts");
-    assert_eq!((found.off_record, found.unread), (1, 1), "{found:?}");
+    assert_eq!(
+        (found.off_record, &found.unread),
+        (1, &Unread::from([("a test row", 1)])),
+        "{found:?}"
+    );
     assert!(found.laundered.is_empty(), "{found:?}");
 }
 
