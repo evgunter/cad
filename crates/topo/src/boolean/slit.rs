@@ -1264,7 +1264,8 @@ impl ClosedStrut {
 /// # Errors
 ///
 /// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a strut has both
-/// ends free in a face that is no plane ([`crate::strut::StrutRefusal::Curved`]);
+/// ends free in a face that is no plane, or its free end where the face's
+/// chart is singular ([`crate::strut::StrutRefusal::Curved`]);
 /// [`BooleanError::SlitFaceClosesMidSlit`] where a stretch does not part
 /// its loop into a ring of the slit ([`part_mid_slit`]);
 /// [`BooleanError::JoinDesync`] where a strut with both ends free is its
@@ -1276,6 +1277,7 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Vec<ClosedStrut>, BooleanError> {
     let one_face = |body: &Body<T>, edge: EdgeKey| body.both_sides_face(edge).flatten();
+    let band = Band::linear(tol)?;
     let mut closed = Vec::new();
     loop {
         let open: Vec<(EdgeKey, FaceKey)> = candidates
@@ -1293,16 +1295,16 @@ pub(super) fn close_struts<T: Decide + crate::props::AtRestPolicy>(
             closed.push(ClosedStrut::Parted { face, edge });
             continue;
         };
-        let plan = body
-            .plan_strut_prune(face, toward_free)
-            .map_err(|refusal| match refusal {
-                crate::strut::StrutRefusal::Curved => {
-                    BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
-                }
-                crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
-                    what: "a strut the zip kept with both ends free is its face's outline",
-                },
-            })?;
+        let plan =
+            body.plan_strut_prune(face, toward_free, band)
+                .map_err(|refusal| match refusal {
+                    crate::strut::StrutRefusal::Curved => {
+                        BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
+                    }
+                    crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
+                        what: "a strut the zip kept with both ends free is its face's outline",
+                    },
+                })?;
         let vertices = body.prune_strut(&plan, tol)?;
         closed.push(ClosedStrut::Pruned {
             face,
@@ -1518,16 +1520,16 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
             .find_map(|&edge| body.toward_free_end(edge).map(|t| (edge, t)))
         {
             let face = one_face(edge);
-            let plan =
-                body.plan_strut_prune(face, toward_free)
-                    .map_err(|refusal| match refusal {
-                        crate::strut::StrutRefusal::Curved => {
-                            BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
-                        }
-                        crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
-                            what: "a chart cut's piece with both ends free is its face's outline",
-                        },
-                    })?;
+            let plan = body
+                .plan_strut_prune(face, toward_free, band)
+                .map_err(|refusal| match refusal {
+                    crate::strut::StrutRefusal::Curved => {
+                        BooleanError::CurvedFaceClosesAcrossSlit { face, edge }
+                    }
+                    crate::strut::StrutRefusal::LoneOutline => BooleanError::JoinDesync {
+                        what: "a chart cut's piece with both ends free is its face's outline",
+                    },
+                })?;
             let vertices = body.prune_strut(&plan, tol)?;
             closed.push(ClosedStrut::Pruned {
                 face,

@@ -23,11 +23,15 @@
 //! A delete is planned, then run ([`Body::plan_strut_prune`],
 //! [`Body::prune_strut`]): the plan only reads, so a door can re-check
 //! what it proved between the two. A strut with one free end goes from any
-//! face, since `kev` mints nothing. One with both ends free goes from a
-//! planar face alone: the bridge `mekr` mints is a line chord, which lies
-//! in a plane's face and in no curved one's.
+//! face, since `kev` mints nothing, unless that end is where the face's
+//! chart is singular (a sphere's pole, a cone's apex, a spline net's
+//! collapsed side): a face over such a point holds it at a vertex, and the
+//! strut is what puts one there. One with both ends free goes from a planar
+//! face alone: the bridge `mekr` mints is a line chord, which lies in a
+//! plane's face and in no curved one's.
 
-use geom_core::Tol;
+use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
+use geom_core::{Band, Tol};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
@@ -51,8 +55,9 @@ pub(crate) struct StrutPrune {
 /// Why [`Body::plan_strut_prune`] does not delete a strut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StrutRefusal {
-    /// Both ends are free and the face is not a plane, where the lone
-    /// ring's bridge does not lie.
+    /// The face is not a plane, and the strut's free end is on a singular
+    /// point of its chart, or not decided off one; or both ends are free,
+    /// and the lone ring's bridge does not lie in the face.
     Curved,
     /// Both ends are free and the strut is the face's outline: the face
     /// would be left with a lone vertex for its outline, which bounds no
@@ -99,9 +104,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// # Errors
     ///
-    /// Where both ends are free: [`StrutRefusal::LoneOutline`] where the
-    /// strut is `face`'s outline, [`StrutRefusal::Curved`] where `face` is
-    /// not a plane.
+    /// [`StrutRefusal::Curved`] where the free end is not decided off every
+    /// singular point of `face`'s chart at `band`. Where both ends are free:
+    /// [`StrutRefusal::LoneOutline`] where the strut is `face`'s outline,
+    /// [`StrutRefusal::Curved`] where `face` is not a plane.
     ///
     /// # Panics
     ///
@@ -112,6 +118,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         &self,
         face: FaceKey,
         toward_free: HalfEdgeKey,
+        band: Band,
     ) -> Result<StrutPrune, StrutRefusal> {
         let view = self.proven_face(face);
         let toward = proven(&self.half_edges, toward_free, EntityId::HalfEdge);
@@ -120,6 +127,15 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             unreachable!("strut half {toward_free:?} resolved above, and a live half has an end")
         });
         let lone = self.strut_tip(toward_free).then_some((other_end, ring));
+        if let Ok(surface) = view.surface() {
+            let tip = self.linked_vertex_point(free, EntityId::HalfEdge(toward_free), "end");
+            let off = singular_points(surface)
+                .into_iter()
+                .all(|(_, point)| vertex_at_singular_point(tip, point, band) == Ok(false));
+            if !off {
+                return Err(StrutRefusal::Curved);
+            }
+        }
         if lone.is_some() {
             if ring == view.record().outer {
                 return Err(StrutRefusal::LoneOutline);

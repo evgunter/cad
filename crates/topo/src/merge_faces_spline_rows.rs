@@ -19,6 +19,7 @@ use super::{MergeCoplanarError, simply_connected};
 use crate::Body;
 use crate::construction::{FaceSurface, MefSite, MevSite, Rechart};
 use crate::entity::{FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
+use crate::strut::StrutRefusal;
 use crate::test_support_closed_wall::{barrel, barrel_solid, rim};
 use crate::test_support_fixtures::dome;
 use crate::test_support_notched_dome::{
@@ -584,4 +585,61 @@ fn a_wall_whose_sides_meet_at_one_end_merges_whole() {
     let (u, v) = (wall.knot_values_u().clone(), wall.knot_values_v().clone());
     let net = NurbsSurface::new(u, v, control, weights).unwrap();
     assert_merged(cut_wall(&net, Closed::PlanesFromOneFoot, tol), tol);
+}
+
+/// **A strut that ends where its face's chart collapses stays**: the face
+/// needs a vertex there. From a cone's rim to its apex, on a net whose first
+/// row is the apex, the strut is refused; one along the rim, its free end a
+/// regular point, is planned.
+#[test]
+fn a_strut_to_a_collapsed_side_is_not_pruned() {
+    let tol = Tol::witness();
+    let net = slit_cone();
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(net.eval(0.5, 0.0), FaceSense::ALONG).unwrap();
+    let wall = FaceSurface::New {
+        surface: Surface::Nurbs(Arc::new(net.clone())),
+        sense: FaceSense::ALONG,
+    };
+    let key = body.set_face_surface(seed.face, wall).unwrap();
+    let up = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(
+            key,
+            Pcurve::iso_column(0.5, (0.0, 1.0), (0.0, 1.0)),
+        ),
+        carrier: Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(
+                net.knot_values_v().clone(),
+                [0.0, 0.5, 1.0].map(|v| net.eval(0.5, v)).to_vec(),
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        )),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let up = body.mev(lone, net.eval(0.5, 1.0), up, tol).unwrap();
+    let along = MevSite::Fan {
+        he1: up.he_minus,
+        he2: up.he_minus,
+    };
+    let along = body
+        .mev(
+            along,
+            net.eval(1.0, 1.0),
+            rim(&net, key, (0.5, 1.0), 1.0),
+            tol,
+        )
+        .unwrap();
+    let band = Band::linear(tol).unwrap();
+    let planned = |edge| {
+        let toward = body.toward_free_end(edge).expect("a strut");
+        body.plan_strut_prune(seed.face, toward, band)
+            .map(|plan| plan.free)
+    };
+    assert_eq!(planned(up.edge), Err(StrutRefusal::Curved), "to the apex");
+    assert_eq!(planned(along.edge), Ok(along.vertex), "along the rim");
 }

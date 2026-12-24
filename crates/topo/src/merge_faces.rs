@@ -3364,16 +3364,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     .map(|toward| (edge_key, toward))
             });
             if let Some((edge_key, toward_free)) = strut {
-                let plan =
-                    self.plan_strut_prune(rep, toward_free)
-                        .map_err(|refusal| match refusal {
-                            crate::strut::StrutRefusal::Curved => {
-                                MergeCoplanarError::PeriodClosure { edge: edge_key }
-                            }
-                            crate::strut::StrutRefusal::LoneOutline => {
-                                MergeCoplanarError::UnsupportedConfiguration { edge: edge_key }
-                            }
-                        })?;
+                let plan = self
+                    .plan_strut_prune(rep, toward_free, band)
+                    .map_err(|refusal| match refusal {
+                        crate::strut::StrutRefusal::Curved => {
+                            MergeCoplanarError::PeriodClosure { edge: edge_key }
+                        }
+                        crate::strut::StrutRefusal::LoneOutline => {
+                            MergeCoplanarError::UnsupportedConfiguration { edge: edge_key }
+                        }
+                    })?;
                 #[cfg(test)]
                 tear_before_kev(self, toward_free, edge_key);
                 let deleted = self.prune_strut(&plan, tol)?;
