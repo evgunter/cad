@@ -441,7 +441,7 @@ which is what actually moves the number.
 | intersect/conic_arc.rs (`ConicBranch::arc`) | pn_conic_window_on | a window end's distance from the branch's point at its height | m | OK (new in OFFSET conic arc) |
 | intersect/conic_arc.rs (`ConicBranch::arc`) | pn_conic_window_span | the distance between the window's two minted ends | m | OK (new in OFFSET conic arc) |
 | intersect.rs `plane_torus_section` | pt_axis_in_plane / pt_axis_plane_gap (and `pt_axis_plane_gap_floor`) / pt_axis_normal / pt_cap_gap (and `pt_cap_gap_floor`) | sin×extent; the stand-off `n·(q − c)`, summed with the meridian circles' lean `r·(a·n)` (`decide_across`): each circle stands at most that sum off the plane, at any extent; sin×(R + r); r − the depth `d/(a·n)` of the plane's crossing of the axis (independent of where its origin is stored), summed with sin×(R + r) (`decide_across`): each circle is minted at that crossing and stands at most sin×(R + r) off the plane | m | OK |
-| intersect.rs `cone_cylinder_section` | coc_aperture_sin / coc_aperture_cos / coc_axes_parallel / coc_coaxial / coc_coaxial_floor | sin α×extent; cos α×extent; sin×extent (extent the region's far side from the apex); the apex's distance from the cylinder's axis plus the swing, and less it for the floor (`decide_across`), the swing the most that distance moves over the region's window along the cone's axis, run out to each listed circle's station (`separation_swing`), plus R·sin² of the axes' angle | m | OK — the family prefix is `coc_`, not `cc_`: `cc_*` is cylinder×cylinder's glob two rows above and would over-match. The two aperture clauses are a division guard and a convention clause, not conditioning questions. Which circles are listed is no decision (`NO-DECISION` at the site) |
+| intersect.rs `cone_cylinder_section` | coc_aperture_sin / coc_aperture_cos / coc_axes_parallel / coc_coaxial / coc_coaxial_floor | sin α×extent; cos α×extent; sin×extent (extent the region's far side from the apex); the apex's distance from the cylinder's axis plus the swing, and less it for the floor (`decide_across`), the swing the most that distance moves over the region's window along the cone's axis, run out to each listed circle's station (`separation_swing`), plus R·sin² of the axes' angle | m | OK — the family prefix is `coc_`, not `cc_`: `cc_*` is cylinder×cylinder's glob two rows above and would over-match. The two aperture clauses are a division guard and a convention clause, not conditioning questions. Which circles are listed is no decision (flagged row F72) |
 | edge_nurbs.rs (`plane_nurbs_limbs`, the transversality hook on `chart_image`'s interior samples; through `dihedral::decide_reported`) | plane_nurbs_transversality | `sin θ` of the plane's normal against the wall's `du × dv` (`normal_angle_sine`, both normalised), levered by `ssi::point_arm`'s `extent / max(1, κ·extent)` = min(extent, 1/κ), κ the wall's largest principal curvature at the foot (1/m) | m | OK (levered door; `ssi_transversality`'s comparand at the plane × NURBS lane's own samples. The reported minimum is `plane_nurbs_transversality_reported`, a `gate_measured` name outside this table) |
 | edge_nurbs.rs (`curved_nurbs_limbs`, the same hook in `residual_nurbs_limbs`; through `dihedral::decide_reported`) | curved_nurbs_transversality | `sin θ` of the partner's gradient at the wall's foot (a sphere's, cylinder's or torus's `implicit_gradient`) against the wall's `du × dv` (`normal_angle_sine`, both normalised), levered by `ssi::point_arm`'s `extent / max(1, κ·extent)` = min(extent, 1/κ), κ the larger of the partner's largest normal curvature and the wall's largest principal curvature at the foot (1/m) | m | OK (levered door; `ssi_transversality`'s comparand, as the 1×2 trace reads it, at the curved-partner × NURBS lane's own samples. The reported minimum is `curved_nurbs_transversality_reported`, a `gate_measured` name outside this table) |
 | dihedral_side.rs (`spline_normal`, a spline face's foot of a shared edge's point; through `dihedral::decide_magnitude_reported`) | dihedral_side_foot | `‖S(u*, v*) − p‖`, the projection's own distance at `T` | m | OK (a nonnegative length on the magnitude door: zero puts the point on the spline face, positive refuses it off the face. The side itself is decided by `enters_material` over the folded arm) |
@@ -699,8 +699,8 @@ which is what actually moves the number.
 | census.rs:812/831 | pm_census_confirm_* | distances / residuals | m | OK |
 | census.rs (`edge_vertex_at`, from the edge-on-face and collinear-overlap bound backings) | pm_census_bound_end | `s` and `len − s`: a bound's position along the edge's unit direction from `v0`, and its distance from `v1` (`len` the chord length the direction was normalised by) | m | OK |
 | census.rs (`any_boundary_vertex_at`) | pm_census_bound_vertex | `‖p_w − q‖`, a boundary vertex's distance from the bound's point (`Margin::norm3`) | m | OK |
-| census.rs (`faces_as`, asked by `touch_shares` and `ray_pair`) | CensusRead::TouchNormal | `n̂ₓ·n̂ − ½` and `−n̂ₓ·n̂ − ½`, a face's outward normal against the normal of the plane a touch on it is read about, each proved on its sign (`k_stats::prove`): a cosine that is `±1` on a flat carrier, so no length and no lever; neither proved, the touch is not in the face's own plane and is not read | – | OK |
-| census/curved.rs (`touch_holding`) | CensusRead::InTouchArc | how far inside a touch's arc the point's parameter on either edge is (`Parting::inside_first_by`), each proved on its sign (`k_stats::prove`): the arc's ends stand past the band's escalation, so a point read on both edges is well to one side of either | the edge's parameter | OK: a proof, against no band, so its unit is the carrier's own |
+| touch_arc.rs (`faces_as`: `shares` for the census's touches and the overlap door's, and the census's `ray_pair`) | TouchArcRead::Normal | `n̂ₓ·n̂ − ½` and `−n̂ₓ·n̂ − ½`, a face's outward normal against the normal of the plane a touch on it is read about, each proved on its sign (`k_stats::prove`): a cosine that is `±1` on a flat carrier, so no length and no lever; neither proved, the touch is not in the face's own plane and is not read | – | OK |
+| touch_arc.rs (`holding`: the same readers) | TouchArcRead::InArc | how far inside a touch's arc the point's parameter on either edge is (`Parting::inside_first_by`), proved on its sign (`k_stats::prove`): the arc's ends stand past the band's escalation, so a point read on both edges is well to one side of either | the edge's parameter | OK: a proof, against no band, so its unit is the carrier's own |
 | census.rs (`ray_pair`) | CensusRead::RaysAlike | `−d̂ₓ·d̂_y`, the unit directions in which two edges leave a point, proved on its sign (`k_stats::proved`): a pair that leaves opposite ways is read by its tangents, and only one that leaves the same way asks for a touch | – | OK: near `±1` wherever the answer matters, since a pair at an angle is read by its tangents either way |
 | merge_faces.rs (`merged_outline_ring`, through `Body::planar_loop_winding`) | LoopTurnRead, as above | the same reading of each loop of the merged face | as above | OK (F4) |
 | splitting/section_loops.rs (`loop_sense`) and chord_join.rs (`loop_holds_outer`), through `Body::planar_loop_winding` | LoopTurnRead, as above | the same reading, of a section loop and of a one-site loop's two sides | as above | OK (F4) |
@@ -2517,7 +2517,8 @@ Flagged, NOT fixed here (dispositions):
   `loop_crossing_rows::a_run_beside_an_end_in_band`.
 
   **A corner's touch is asked of the two carriers whole**
-  (`census/curved.rs` `about`, through `curve_pair::at_an_angle` and
+  (`touch_arc.rs` `about`, asked by the census's corners and by the overlap
+  door beside a touch that its pass did not find, through `curve_pair::at_an_angle` and
   `curve_pair::carriers_meet`), in a scope of its own on the same terms. The
   route is `meet`'s, and the escalations are forwarded only where neither
   reading decided the point, so that the corner is left unread.
@@ -3072,6 +3073,44 @@ Flagged, NOT fixed here (dispositions):
   `k_stats::tests::a_clear_candidate_leaves_no_record_and_any_other_stays_whole`;
   `editor-core`
   `a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through`.
+
+- **F72** (added by ONECOPY's easy-rows unit)
+  `geom_brep::SectionChoice` — `geom-brep/src/pair_section.rs`: seven
+  picks of a closed-form section's reading, none of which an answer rests
+  on.
+  - `Listing` (`cylinders::placement`), `GeneratorSpan`
+    (`plane_cone.rs`) and `CircleReach` (`intersect.rs`
+    `cone_cylinder_section`): what to list against the region, each a
+    length on the run's band. A component listed past the region is on
+    both surfaces all the same, and is flagged cut; one dropped is read
+    clear of the region by more than the band's escalation.
+  - `ApexTurn`: which way an apex's second ruling is turned, by the sine
+    of two rulings that the pose has decided apart.
+  - `ApexAbove`: the label on the sectors about an apex, which no reader
+    reads (`SectionNode::above`).
+  - `ApexRuling`: which of those two rulings an arc's azimuth is nearer,
+    by the difference of two cosines.
+  - `ApexNappe`: which nappe an arc's witness, a point of the arc inside
+    its span, is on, a length on the run's band. In the band the section
+    refuses (`SectionError::Unaccounted`), so a tie is no answer.
+
+  The three with no length are read for their sign alone. Logged, an
+  undecided pick would leave an escalation beside a section that was
+  read. **Carried as `k_stats::choose_at(.., "F72", band)`** for the
+  lengths and `k_stats::choose(.., "F72")` for the rest. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F73** (added by ONECOPY's easy-rows unit)
+  `geom_brep::PointOrder::Coordinate` — `geom-brep/src/props/mod.rs`
+  `first_by_coordinates`: which of two stored points comes first by its
+  coordinates in turn, each difference read for its sign alone. It picks
+  the vertex that a shell is read about and the point that a torus loop
+  is read from, and either candidate gives the same volume. An order an
+  enclosure leaves open is handed back as `None`, and the reader then
+  picks by its own rule. Logged, it would leave an escalation there
+  beside a volume that does not rest on it. **Carried as
+  `k_stats::unlogged("F73", ..)`**, F31's compound form. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

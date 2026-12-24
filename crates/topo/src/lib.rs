@@ -1763,6 +1763,7 @@ mod role_battery_tests;
 #[cfg(test)]
 mod tier3_tests;
 pub(crate) mod torus_region;
+pub(crate) mod touch_arc;
 pub mod transform;
 #[cfg(test)]
 mod turn_rows;
@@ -1774,8 +1775,6 @@ pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,
 };
 mod rest_facts;
-#[cfg(any(test, feature = "test-support"))]
-pub use rest_facts::KeptRun;
 pub use rest_facts::{EdgeClass, Geometric, HeldResidual, TiedVertex, Tier3Facts};
 mod wedge_reach;
 pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
@@ -2068,6 +2067,7 @@ pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;
 pub use torus_region::TorusRegionRead;
+pub use touch_arc::TouchArcRead;
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;
 pub use validate::AtRestRead;

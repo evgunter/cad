@@ -330,9 +330,7 @@ use std::collections::BTreeSet;
 use crate::live::NAMES_ONLY_LIVE;
 use crate::ray_walk::AttemptRefusal as _;
 use bvh::{Aabb, Bvh};
-use geom_brep::curve_pair::{
-    Flank, Hit, MeetFault, MeetKind, MeetingKind, Parting, Span as CarrierSpan,
-};
+use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, MeetingKind, Parting, Span as CarrierSpan};
 use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, CandidateRead, Ended, Magnitude, Pick, Says, SearchSite,
     choose_at, mark_search, read_candidate,
@@ -357,6 +355,7 @@ use crate::geometry::PointKey;
 use crate::live::proven;
 use crate::solid_contain::SolidContainment;
 use crate::sweep_trace::SweepPairs;
+use crate::touch_arc::{self, Facing, Halves, TouchUnsaid};
 
 use crate::link::{
     CurvedUnread, FaceSector, Germ, Hold, Link, Planar, TouchUnread, TouchVerdict, rest,
@@ -483,10 +482,6 @@ geom_core::decisions! {
         BackstopContainment,
         /// Two faces of one axis overlap along it.
         AlignedAxialOverlap,
-        /// A face faces the way the plane of a touch on it is read about.
-        TouchNormal,
-        /// A point of an edge is within the arc of a touch.
-        InTouchArc,
         /// Two edges leave a point the same way, or opposite ways.
         RaysAlike,
     }
@@ -2354,14 +2349,14 @@ impl<T: Decide> Runs<T> {
 
     /// The curve and the point on it; `None` for an edge with no certified
     /// curve.
-    fn course(self, body: &Body<T>) -> Option<curved::Course<T>> {
+    fn course(self, body: &Body<T>) -> Option<touch_arc::Course<T>> {
         Some(match self {
             Self::Edge(e, at) => {
                 let curve = body.edge(e)?.certified()?;
                 let (curve, span) = crate::straight_edge::carrier_read(body, e, curve);
-                curved::Course { curve, span, at }
+                touch_arc::Course { curve, span, at }
             }
-            Self::Line(q, dir) => curved::Course {
+            Self::Line(q, dir) => touch_arc::Course {
                 curve: geom::Curve3::line(q, dir),
                 span: (-T::one(), T::one()),
                 at: T::zero(),
@@ -2471,7 +2466,7 @@ impl<T: Decide> Corner<T> {
 /// **How `y` leaves a corner's point beside `x`**, past what their tangents
 /// say: which side of `x` it is on about `axis`, where the two leave the same
 /// way and the point is within the arc of a touch of their curves
-/// ([`curved::about`]).
+/// ([`touch_arc::about`]).
 ///
 /// Two curves that touch stand in the band of each other over an arc, and the
 /// angle between their tangents within it runs from nothing to about `√(2zκ)`
@@ -2516,52 +2511,29 @@ fn ray_pair<T: geom::StoresFoot>(
     let (Some(on_x), Some(on_y)) = (x.runs.course(body), y.runs.course(body)) else {
         return RayPair::Refused;
     };
-    match curved::about(&on_x, &on_y, band) {
-        curved::About::Tangents => RayPair::Unread,
-        curved::About::Undecided => RayPair::Refused,
-        curved::About::Along(sense) => {
+    match touch_arc::about(&on_x, &on_y, band) {
+        touch_arc::About::Tangents => RayPair::Unread,
+        touch_arc::About::Undecided => RayPair::Refused,
+        touch_arc::About::Along(sense) => {
             if (x.ahead == y.ahead) == (sense == geom_brep::curve_pair::Sense::Same) {
                 RayPair::Along
             } else {
                 RayPair::Unread
             }
         }
-        curved::About::Touch(parting) => {
+        touch_arc::About::Touch(parting) => {
             if (x.ahead == y.ahead) != parting.alike() {
                 return RayPair::Unread;
             }
-            let Some(along) = faces_as(axis, parting.normal) else {
+            let Some(along) = touch_arc::faces_as(axis, parting.normal) else {
                 return RayPair::Refused;
             };
-            RayPair::Ordered(if left_of(parting.of_first, x.ahead == along) {
+            RayPair::Ordered(if touch_arc::left_of(parting.of_first, x.ahead == along) {
                 Sign::Positive
             } else {
                 Sign::Negative
             })
         }
-    }
-}
-
-/// Whether a flank of a curve is to the left of a ray along it, `with`
-/// whether the ray and the normal the flank is about are both the curve's and
-/// the reader's own, or both the other way.
-fn left_of(flank: Flank, with: bool) -> bool {
-    (flank == Flank::Left) == with
-}
-
-/// Whether `axis` is `normal`, or its opposite (`false`): the one sign of a
-/// number that is `±1` where the two are normals of one plane
-/// (`CensusRead::TouchNormal`), proved past `½`. `None` where they are not.
-fn faces_as<T: Decide>(axis: Vec3<T>, normal: Vec3<T>) -> Option<bool> {
-    let cosine = axis.normalize().dot(normal);
-    let past = |cosine: T| {
-        let excess = Margin::sign_of(cosine - T::from_f64(0.5));
-        geom_core::k_stats::proved(CensusRead::TouchNormal, excess, "the other way is asked")
-    };
-    if past(cosine) {
-        Some(true)
-    } else {
-        past(-cosine).then_some(false)
     }
 }
 
@@ -2721,8 +2693,9 @@ fn face_cone<T: geom::StoresFoot>(
     match at {
         FaceContainment::In => Ok(Cone::Full),
         FaceContainment::OnEdge(e) => {
-            let Some(plus) = half_of(body, f, e)? else {
-                return Ok(Cone::Full);
+            let plus = match Halves::of((body, f, e)).ok_or(Unread::Unbuilt)? {
+                Halves::Both => return Ok(Cone::Full),
+                half => half == Halves::Plus,
             };
             // A straight edge's departure from the point is the edge's
             // own direction, the snapshot's, not a unit tangent
@@ -3050,18 +3023,6 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **How two faces on one carrier face each other**: the relative
-/// sense two faces' cones are read with ([`cones_meet`]), the second
-/// face's corner read about the first's outward normal as given where
-/// they face the same way and reversed where they face opposite ways.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Facing {
-    /// The same way (an overlap of two solids, a flush pair).
-    Same,
-    /// Opposite ways (a rest, or two faces of one solid on one record).
-    Opposite,
-}
-
 impl Facing {
     /// Two faces of one surface record, by their senses on it.
     fn of_senses(a: geom_brep::FaceSense, b: geom_brep::FaceSense) -> Self {
@@ -3069,7 +3030,8 @@ impl Facing {
     }
 
     /// The second face's corner read about the first face's outward
-    /// normal.
+    /// normal: as given where they face the same way, and reversed where
+    /// they face opposite ways.
     fn read<T: Decide>(self, c: Corner<T>) -> Corner<T> {
         match self {
             Self::Same => c,
@@ -3120,27 +3082,6 @@ impl<T: Real> Spot<T> {
     }
 }
 
-/// Which half of edge `e` bounds `f`: the plus one (`true`), the minus one,
-/// or both (`None`), a seam the face lies on both sides of.
-fn half_of<T: Real>(body: &Body<T>, f: FaceKey, e: EdgeKey) -> Result<Option<bool>, Unread> {
-    let face_of = |he| {
-        body.half_edges
-            .get(he)
-            .and_then(|h| body.loops.get(h.parent_loop))
-            .map(|l| l.face)
-    };
-    let edge = body.edges.get(e).ok_or(Unread::Unbuilt)?;
-    match (
-        face_of(edge.he_plus) == Some(f),
-        face_of(edge.he_minus) == Some(f),
-    ) {
-        (true, true) => Ok(None),
-        (true, false) => Ok(Some(true)),
-        (false, true) => Ok(Some(false)),
-        (false, false) => Err(Unread::Unbuilt),
-    }
-}
-
 /// **Whether two faces' materials meet about a touch at `spot`**, placed
 /// `at` on each face, on one carrier:
 ///
@@ -3180,28 +3121,15 @@ fn materials_meet<T: geom::StoresFoot>(
     }
 }
 
-/// **Whether two faces share material about a touch of their edges**, read
-/// off which side of each edge the other runs on (`parting`), which the
-/// meeting decided. No length is measured and no point of the touch is
-/// read, so the answer is one at every size of the edges and wherever in
-/// its arc the touch was reported.
-///
-/// Each face fills one side of its own edge. The faces share material
-/// exactly where one edge runs in the other's face: the second on the first
-/// face's side of the first edge, or the first on the second face's side of
-/// the second. Two faces on one side of the edges are the one or the other,
-/// a kiss is neither, and two that overlap in a crescent either side of the
-/// touch are both. A face on both sides of its edge fills the whole plane.
-///
-/// `axis` is `x`'s outward normal, and `facing` turns it to `y`'s. On a flat
-/// carrier it is the normal of the plane that the touch is read about, one
-/// way or the other ([`faces_as`]).
+/// **Whether two faces share material about a touch of their edges**
+/// ([`touch_arc::shares`]), the first edge the first face's and the second
+/// the second's. `axis` is `x`'s outward normal, and `facing` turns it to
+/// `y`'s.
 ///
 /// # Errors
 ///
-/// [`ConesUnread::Unbuilt`] where the plane of the touch is not the faces'
-/// tangent plane, as two sections of a curved carrier by one plane across
-/// it, or a face was placed on another edge than the one that meets.
+/// [`ConesUnread::Unbuilt`] where the touch is not read, or a face was placed
+/// on another edge than the one that meets.
 fn touch_shares<T: Decide>(
     body: &Body<T>,
     [(x, at_x), (y, at_y)]: [(FaceKey, FaceContainment); 2],
@@ -3213,19 +3141,8 @@ fn touch_shares<T: Decide>(
     if at_x != FaceContainment::OnEdge(ea) || at_y != FaceContainment::OnEdge(eb) {
         return Err(ConesUnread::Unbuilt);
     }
-    let unbuilt = |_: Unread| ConesUnread::Unbuilt;
-    let (Some(plus_x), Some(plus_y)) = (
-        half_of(body, x, ea).map_err(unbuilt)?,
-        half_of(body, y, eb).map_err(unbuilt)?,
-    ) else {
-        return Ok(true);
-    };
-    let x_along = faces_as(axis, parting.normal).ok_or(ConesUnread::Unbuilt)?;
-    let y_along = x_along == (facing == Facing::Same);
-    // A face lies to the left of its half-edge about its own normal
-    // (`stands::inward`), and the plus half runs as the carrier does.
-    Ok(left_of(parting.of_first, x_along == plus_x)
-        || left_of(parting.of_second, y_along == plus_y))
+    let sides = [(body, x, ea), (body, y, eb)];
+    touch_arc::shares(sides, parting, axis, facing).map_err(ConesUnread::from)
 }
 
 /// Whether the edges' tangents at a point are known to say how they run by it
@@ -3251,6 +3168,15 @@ enum ConesUnread {
     /// A reading that is not built: a cone [`face_cone`] does not read, or a
     /// touch out of the faces' own plane.
     Unbuilt,
+}
+
+impl From<TouchUnsaid> for ConesUnread {
+    fn from(why: TouchUnsaid) -> Self {
+        match why {
+            TouchUnsaid::Undecided => Self::Undecided,
+            TouchUnsaid::Unbuilt => Self::Unbuilt,
+        }
+    }
 }
 
 /// **Whether two faces' materials meet about `q`**, a point of both
@@ -16709,7 +16635,14 @@ fn meeting_found(
 /// A probe of [`planar_interiors_meet`]: a vertex of one face against
 /// the other, or an edge of each.
 enum PlanarProbe<'g, T: Real> {
-    Corner(&'g FaceGeo<T>, &'g FaceGeo<T>, VertexKey),
+    /// `x`'s vertex `v` against `y`, their cones read about `axis`, `x`'s
+    /// own outward normal.
+    Corner {
+        x: &'g FaceGeo<T>,
+        axis: Vec3<T>,
+        y: &'g FaceGeo<T>,
+        v: VertexKey,
+    },
     Sides(&'g EdgeGeo<T>, &'g EdgeGeo<T>),
 }
 
@@ -16740,22 +16673,25 @@ fn planar_interiors_meet<T: geom_brep::ScalarLanes>(
     if !(fa.polygon && fb.polygon) {
         return Err(InteriorsUnread::Unbuilt);
     }
-    let axis = crate::face_normal::face_outward_normal(body, fa.key)
-        .ok_or(InteriorsUnread::Unbuilt)?
-        .vec();
+    let outward = |f: &FaceGeo<T>| {
+        crate::face_normal::face_outward_normal(body, f.key)
+            .map(|n| n.vec())
+            .ok_or(InteriorsUnread::Unbuilt)
+    };
+    let (out_a, out_b) = (outward(fa)?, outward(fb)?);
     let mut read = Vec::new();
-    let corners = [(fa, fb), (fb, fa)].into_iter().flat_map(|(x, y)| {
-        x.boundary
-            .iter()
-            .map(move |&v| PlanarProbe::Corner(x, y, v))
-    });
+    let corners = [(fa, out_a, fb), (fb, out_b, fa)]
+        .into_iter()
+        .flat_map(|(x, axis, y)| {
+            (x.boundary.iter()).map(move |&v| PlanarProbe::Corner { x, axis, y, v })
+        });
     let sides = geo.sides_of(fa.key).flat_map(|ea| {
         geo.sides_of(fb.key)
             .map(move |eb| PlanarProbe::Sides(ea, eb))
     });
     search_meeting(corners.chain(sides), |probe| {
         meeting_rung(match probe {
-            PlanarProbe::Corner(x, y, v) => {
+            PlanarProbe::Corner { x, axis, y, v } => {
                 let Some(&p) = geo.vmap.get(&v) else {
                     return Rung::Aborts(Err(InteriorsUnread::Unbuilt));
                 };
@@ -18801,6 +18737,46 @@ mod tests {
             Ok(false),
             "touching along an edge: apart"
         );
+    }
+
+    /// **Two coplanar faces facing opposite ways are read alike from
+    /// either side.** The top of one block and the bottom of another, both
+    /// at `z = 0`. Where they share a stretch of an edge and no interior,
+    /// each block on its own side of it, they read apart; where the two are
+    /// one square, every corner on a corner, they read as
+    /// meeting. Red where a corner of the second face is read about the
+    /// first's normal: both cones are then their complements, and two
+    /// complements share a sector.
+    #[test]
+    fn planar_interiors_meet_reads_opposite_faces_about_the_face_asked_first() {
+        let tol = Tol::witness();
+        let block = |(x0, y0, x1, y1): (f64, f64, f64, f64), z: (f64, f64)| {
+            let ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+            crate::test_support_fixtures::prism_z::<f64>(&ring, z.0, z.1, tol)
+        };
+        let low = block((-1.0, -1.0, 1.0, 0.0), (-1.0, 0.0));
+        for (what, high, meet) in [
+            ("abutting along an edge", (0.5, 0.0, 1.5, 0.3), false),
+            ("abutting at a corner", (1.0, 0.0, 2.0, 1.0), false),
+            ("one square", (-1.0, -1.0, 1.0, 0.0), true),
+        ] {
+            let high = block(high, (0.0, 1.0));
+            let mut body = low.body.clone();
+            let keys = crate::graft_disjoint_all_keyed(&mut body, &high.body).unwrap();
+            let geo = snapshot(&body);
+            let top = planar_face(&geo, low.top_face).expect("a planar top");
+            let bottom = keys.face(high.bottom_face).unwrap();
+            let bottom = planar_face(&geo, bottom).expect("a planar bottom");
+            for (x, y) in [(top, bottom), (bottom, top)] {
+                let read = planar_interiors_meet(&body, &geo, x, y, Facing::Opposite, band());
+                assert_eq!(
+                    read,
+                    Ok(meet),
+                    "{what}, the top first: {}",
+                    x.key == top.key
+                );
+            }
+        }
     }
 
     /// **A touch the census cannot place is refused, never absorbed.**
@@ -27749,7 +27725,7 @@ mod same_solid_tangent_lines {
 /// circles of radius `r` closed by their chords.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
-mod arc_interiors {
+pub(crate) mod arc_interiors {
     use super::*;
     use crate::euler::{FaceSurface, MefSite, MevSite};
     use core::f64::consts::PI;
@@ -27762,7 +27738,7 @@ mod arc_interiors {
 
     /// The frame: a centre off the origin, the plane's normal and `u`
     /// off the axes, and `v = normal × u`.
-    fn frame() -> (Point3<f64>, Vec3<f64>, Vec3<f64>, Vec3<f64>) {
+    pub(crate) fn frame() -> (Point3<f64>, Vec3<f64>, Vec3<f64>, Vec3<f64>) {
         let n = Vec3::new(0.3, 0.5, 0.81).normalize();
         let u = n.cross(Vec3::new(0.2, -0.9, 0.4)).normalize();
         (Point3::new(0.7, -1.3, 2.1), n, u, n.cross(u))
@@ -27771,7 +27747,12 @@ mod arc_interiors {
     /// The piece of the circle of radius `r` about `center` over
     /// `[t0, t1]`, closed by its chord, as a lamina of its own: its face
     /// whose loop runs counter-clockwise about its outward normal, `−n`.
-    fn add_piece(body: &mut Body<f64>, center: Point3<f64>, r: f64, span: (f64, f64)) -> FaceKey {
+    pub(crate) fn add_piece(
+        body: &mut Body<f64>,
+        center: Point3<f64>,
+        r: f64,
+        span: (f64, f64),
+    ) -> FaceKey {
         let (_, n, u, _) = frame();
         let circle = Curve3::circle(center, n, geom_core::Size::fixture(r), u);
         let wall = geom::Frame::new(center, n, u);
@@ -27781,7 +27762,7 @@ mod arc_interiors {
     /// [`add_piece`] for the conic `circle`: where the frame's plane cuts
     /// the cylinder of radius `r` about `wall`'s axis, or, with no wall, by
     /// its image in the plane.
-    fn add_piece_on(
+    pub(crate) fn add_piece_on(
         body: &mut Body<f64>,
         circle: Curve3<f64>,
         wall: Option<(geom::Frame<f64>, f64)>,
@@ -28271,12 +28252,12 @@ mod arc_interiors {
     }
 
     /// Edge `e` as a corner's point at `at` of its curve runs along it.
-    fn course(body: &Body<f64>, e: EdgeKey, at: f64) -> curved::Course<f64> {
+    fn course(body: &Body<f64>, e: EdgeKey, at: f64) -> touch_arc::Course<f64> {
         Runs::Edge(e, at).course(body).unwrap()
     }
 
     /// **A touch answers for the points of its arc and for no others**
-    /// ([`curved::about`]): a kiss, asked at a point of the first arc
+    /// ([`touch_arc::about`]): a kiss, asked at a point of the first arc
     /// where the two are `0.9ε` apart, either side, and at one a tenth of a
     /// radian off, which its tangents read. The tip of a thin ellipse that a
     /// chord crosses twice in one ring says nothing. Red where a touch
@@ -28293,11 +28274,11 @@ mod arc_interiors {
         for (off, touch) in [(-arc, true), (arc, true), (-0.1, false), (0.1, false)] {
             let at = [0.5 * PI + off, 1.5 * PI - off / 0.4];
             let [a, b] = [0, 1].map(|i| course(&body, edges[i], at[i]));
-            let said = curved::about(&a, &b, band());
+            let said = touch_arc::about(&a, &b, band());
             let as_asked = match said {
-                curved::About::Touch(_) => touch,
-                curved::About::Tangents => !touch,
-                curved::About::Along(_) | curved::About::Undecided => false,
+                touch_arc::About::Touch(_) => touch,
+                touch_arc::About::Tangents => !touch,
+                touch_arc::About::Along(_) | touch_arc::About::Undecided => false,
             };
             assert!(as_asked, "{off:e} off: {said:?}");
         }
@@ -28312,12 +28293,12 @@ mod arc_interiors {
             course(&body, arc_of(&body, tip), 0.0),
             course(&body, chord, line.dir.get().dot(u).abs()),
         ];
-        let said = curved::about(&on[0], &on[1], band());
-        assert!(matches!(said, curved::About::Undecided), "{said:?}");
+        let said = touch_arc::about(&on[0], &on[1], band());
+        assert!(matches!(said, touch_arc::About::Undecided), "{said:?}");
     }
 
     /// **A point that a touch's arc may hold is unread**
-    /// ([`curved::touch_holding`]): a kiss alone holds its own pair and not
+    /// ([`touch_arc::holding`]): a kiss alone holds its own pair and not
     /// one a tenth off. The second is unread where the list of meetings is cut
     /// short, since the touch that holds it may be missing, and one at an
     /// arc's very end is unread, since neither side is proved. An arc that
@@ -28340,11 +28321,12 @@ mod arc_interiors {
         };
         parting.ends[1].0 = 1.75;
         let holds = |at: (f64, f64), settled: bool| {
-            curved::touch_holding(&met, settled, at, (None, None)).map(|m| m.is_some())
+            let on = [(at.0, None), (at.1, None)];
+            touch_arc::holding(met.iter().map(|m| m.kind), settled, &on).map(|m| m.is_some())
         };
         let touch = (0.5 * PI, 1.5 * PI);
         let off = (2.0, 4.0);
-        let unread = Err(curved::Unplaced);
+        let unread = Err(TouchUnsaid::Undecided);
         assert_eq!([holds(touch, true), holds(touch, false)], [Ok(true); 2]);
         assert_eq!([holds(off, true), holds(off, false)], [Ok(false), unread]);
         assert_eq!(holds((1.75, 4.0), true), unread, "at the arc's end");

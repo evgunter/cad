@@ -60,11 +60,28 @@ the same arc is not known; OVOID's
 same six for one circle inside the other read shared, and neither moves with
 `δ`.
 
+**An edge's middle beside such an end reads the same way** (run on
+`atrest/overlap-midpoint-in-an-arc`, 2026-12-24, default ε). The same two
+circles, `r = 0.4`. The first arc is split `0.5` arcs past the touch, and the
+second runs 1.2 radians either side of its middle, which stands `0.3` arcs
+past the touch on the same side (an arc is the reach `√(2·0.9ε/(1/r + 1))`).
+`census::meets_at`, asked at that middle, says `Ok(true)`, where with no split
+it says `Ok(false)`. So it does with the split at `0.9`, `−0.2` or `−0.9` arcs
+and the middle at `0.3`, `0.6` or `−0.4`; with the middle at the touch itself
+it says `Ok(false)`. `curved::interior_meetings` drops a meeting at an end, so
+`touch_answers` finds no touch, and `cones_meet` reads the tangents. It is a
+probe of `shared_interior_witness`; `arc_interiors_meet` said `Ok(false)` in
+all of these, since none of its pieces has its middle there. The overlap door
+refuses beside such an end (`touch_arc::reads`), and the census can ask that
+in place of `touch_arc::says` once its list keeps those meetings.
+
+**Done when**, too, `meets_at` at that middle does not read shared.
+
 ## Closed
 
 Every corner that the census reads of two faces on one carrier asks each pair
 of its edges for the touch whose arc holds the point (`census::ray_pair`,
-`census::curved::about`), and takes the side that the touch says. `AtEnd` does
+`touch_arc::about`), and takes the side that the touch says. `AtEnd` does
 not carry the arc: a touch past an edge's end is no meeting of the spans at
 all, so the two carriers are met whole (`curve_pair::carriers_meet`).
 
@@ -73,6 +90,9 @@ each edge cut there, are
 `an_edge_that_stops_in_a_touchs_arc_answers_as_the_touch`. Lines and ellipses
 are `an_end_in_an_arc_answers_as_the_touch_on_every_closed_kind`. The same
 defect was in the reading of a line contact, and is mended with it.
+The middle beside a split is
+`a_middle_beside_a_split_in_the_arc_answers_as_the_touch`, and the overlap
+door answers there too.
 
 Left:
 

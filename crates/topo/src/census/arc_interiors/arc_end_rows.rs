@@ -10,6 +10,7 @@
 test_utils::gated_to![
     "crates/topo/src/census.rs",
     "crates/topo/src/census/curved.rs",
+    "crates/topo/src/touch_arc.rs",
     "crates/topo/src/validate.rs",
     "crates/geom-brep/src/curve_pair.rs",
     "crates/geom-brep/src/curve_pair/",
@@ -302,48 +303,42 @@ fn two_edges_that_stop_in_a_touchs_arc_answer_as_the_touch() {
     }
 }
 
-/// **A middle in a touch's arc answers as the touch does where an edge ends
-/// in the arc too**: the small arc stops `0.9ε` past the touch, and the unit
-/// arc's own middle is in the arc beside that end, on the part of it that the
-/// small one runs along. The middle is a point of both edges and no end of
-/// either. Red where it is read by its tangents, as it is where the end's
-/// meeting stands for the touch and none is found.
+/// **A middle in a touch's arc answers as the touch does where the other edge
+/// is split in the arc too**: the unit arc in two, split `split` arcs off the
+/// touch, and a small arc that kisses it or lies inside it, its own middle
+/// `middle` arcs off. The middle is a point of both edges and no end of
+/// either, and the meeting of the two is one at the split. Red where it is read
+/// by its tangents, as it is where the edges' own meetings are asked for the
+/// touch.
 #[test]
-fn a_middle_beside_an_end_in_the_arc_answers_as_the_touch() {
-    for (unit, small, arc) in small_by_unit() {
-        for (end, ahead) in [(arc, false), (-arc, true)] {
-            for part in [0.7, 0.3, -0.3, -0.7] {
+fn a_middle_beside_a_split_in_the_arc_answers_as_the_touch() {
+    let (c, n, u, v) = frame();
+    let (r, size) = (0.4, geom_core::Size::fixture);
+    for (up, touch, bend, share) in [
+        (1.0 + r, 1.5 * PI, 1.0 / r + 1.0, false),
+        (1.0 - r, 0.5 * PI, 1.0 / r - 1.0, true),
+    ] {
+        let arc = (2.0 * 0.9 * Tol::witness().eps() / bend).sqrt();
+        for split in [0.5, 0.9, -0.2, -0.9] {
+            for middle in [0.3, 0.6, -0.4, 0.0] {
+                let unit = Curve3::circle(c, n, size(1.0), u);
+                let at = 0.5 * PI - split * arc;
                 let mut body = Body::<f64>::new();
-                let mid = end * part;
-                let fa = unit.add(&mut body, (None, None));
-                let ends = if ahead {
-                    (Some(end), None)
-                } else {
-                    (None, Some(end))
-                };
-                let fb = small.add(&mut body, ends);
+                let fa = add_two_arcs(
+                    &mut body,
+                    [(unit.clone(), (0.3, at)), (unit, (at, PI - 0.3))],
+                );
+                // The way along `u` that the small one's angle rises.
+                let mid = touch + (touch.sin() * -middle * arc) / r;
+                let fb = add_piece(&mut body, c + v * up, r, (mid - 1.2, mid + 1.2));
                 let geo = snapshot(&body);
-                let on = FaceContainment::OnEdge(arc_of(&body, fa));
-                for facing_first in [true, false] {
-                    let q = if facing_first { unit } else { small }.point(mid);
-                    let (x, y, at) = if facing_first {
-                        (fa, fb, on)
-                    } else {
-                        (fb, fa, FaceContainment::OnEdge(arc_of(&body, fb)))
-                    };
-                    let mut read = Vec::new();
-                    let said = meets_at(
-                        &body,
-                        &geo,
-                        (x, at),
-                        (y, Facing::Same),
-                        q,
-                        band(),
-                        &mut read,
-                    );
-                    let what = format!("{small:?}, the end {end:e}, the middle {mid:e}");
-                    assert_eq!(said, Ok(small.below), "{what}: {read:?}");
-                }
+                let probe = FaceContainment::OnEdge(arc_of(&body, fb));
+                let q = Curve3::circle(c + v * up, n, size(r), u).eval(mid);
+                let mut read = Vec::new();
+                let on = (fb, probe);
+                let said = meets_at(&body, &geo, on, (fa, Facing::Same), q, band(), &mut read);
+                let what = format!("inside {share}, split {split}, middle {middle}");
+                assert_eq!(said, Ok(share), "{what}: {read:?}");
             }
         }
     }
@@ -739,7 +734,7 @@ fn a_spline_by_a_touch_is_unread_at_an_end_in_its_arc() {
     let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
     let points = [(-1.0, 1.0), (0.0, -1.0), (1.0, 1.0)].map(|(x, y)| top + u * x + v * y);
     let net = geom::NurbsCurve3::new(knots.unwrap(), points.to_vec(), vec![1.0; 3]).unwrap();
-    let spline = curved::Course {
+    let spline = touch_arc::Course {
         curve: Curve3::Nurbs(std::sync::Arc::new(net)),
         span: (0.0, 1.0),
         at: 0.5,
@@ -749,36 +744,36 @@ fn a_spline_by_a_touch_is_unread_at_an_end_in_its_arc() {
     let arc = (2.0 * 0.9 * Tol::witness().eps() / 3.0).sqrt();
     for x in [-arc, 0.0, arc] {
         for span in [(0.5 * PI - x, PI), (0.3, 0.5 * PI - x)] {
-            let ended = curved::Course {
+            let ended = touch_arc::Course {
                 curve: circle.clone(),
                 span,
                 at: 0.5 * PI - x,
             };
-            let by = curved::Course {
+            let by = touch_arc::Course {
                 curve: spline.curve.clone(),
                 span: spline.span,
                 at: 0.5 + 0.5 * x,
             };
             for (a, b) in [(&ended, &by), (&by, &ended)] {
-                let said = curved::about(a, b, band());
+                let said = touch_arc::about(a, b, band());
                 assert!(
-                    matches!(said, curved::About::Undecided),
+                    matches!(said, touch_arc::About::Undecided),
                     "{x:e}, {span:?}: {said:?}"
                 );
             }
         }
     }
     // A line through the crossing at `x = 1/2`.
-    let line = curved::Course {
+    let line = touch_arc::Course {
         curve: Curve3::line(top + v * 0.25, geom_core::UnitVec3::squared(u)),
         span: (-1.0, 0.5),
         at: 0.5,
     };
-    let by = curved::Course {
+    let by = touch_arc::Course {
         curve: spline.curve.clone(),
         span: spline.span,
         at: 0.75,
     };
-    let said = curved::about(&line, &by, band());
-    assert!(matches!(said, curved::About::Tangents), "{said:?}");
+    let said = touch_arc::about(&line, &by, band());
+    assert!(matches!(said, touch_arc::About::Tangents), "{said:?}");
 }

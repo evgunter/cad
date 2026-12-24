@@ -2279,6 +2279,84 @@ fn a_place_and_an_end_are_recorded_whole() {
     );
 }
 
+/// **A box that reads the stop where its member reads the start says so.**
+/// On a span `1.5ε` long, a box over `0.8ε` to `1.2ε` from the start is
+/// within the zero of the stop and undecided of the start, and its member
+/// at `0.8ε` is within the zero of both (`Span::end_rule`). Each reader
+/// leaves the start's chord undecided on the log beside the box's answer.
+/// Red where one drops it: a leaf would then certify an end its member does
+/// not read.
+#[test]
+fn a_box_at_two_near_ends_leaves_the_starts_chord_on_the_log() {
+    use geom_core::{Interval, Real};
+    fn ends<T: geom_core::Decide + geom::StoresFoot>(
+        [line, circle]: [&Curve3<T>; 2],
+        [stop, at]: [T; 2],
+    ) -> Vec<(&'static str, Option<SpanEnd>, usize)> {
+        let end = |place| match place {
+            Place::End(end) => Some(end),
+            Place::Inside | Place::Past => None,
+        };
+        let half = |x: T| x * T::from_f64(0.5);
+        let span = Span::new(line, (T::zero(), stop));
+        let q = line.eval(at);
+        let escalations = |log: Vec<String>| log.iter().filter(|l| l.starts_with("ESC")).count();
+        let (read, read_log) = lane_log(|| span.read(q, at, band()));
+        let (place, place_log) = lane_log(|| span.place(q, at, band()));
+        let (param, param_log) = lane_log(|| span.place_param(at, band()));
+        let (root, root_log) = lane_log(|| span.place_root(at, |_, _| RunReading::Off, band()));
+        // The circle's radius is 2, so half the arc is its parameter.
+        let (near, near_log) =
+            lane_log(|| nearest(circle, (T::zero(), half(stop)), circle.eval(half(at))));
+        vec![
+            (
+                "read",
+                match read {
+                    Ok(super::Reading::End(end)) => Some(end),
+                    _ => None,
+                },
+                escalations(read_log),
+            ),
+            ("place", place.ok().and_then(end), escalations(place_log)),
+            (
+                "place_param",
+                param.ok().and_then(end),
+                escalations(param_log),
+            ),
+            (
+                "place_root",
+                match root {
+                    Ok(super::RootPlace::End(end)) => Some(end),
+                    _ => None,
+                },
+                escalations(root_log),
+            ),
+            (
+                "place_nearest",
+                near.ok().and_then(end),
+                escalations(near_log),
+            ),
+        ]
+    }
+    let (line, circle) = (line(), circle());
+    for (reader, end, undecided) in ends([&line, &circle], [1.5 * ZERO, 0.8 * ZERO]) {
+        assert_eq!(
+            (end, undecided),
+            (Some(SpanEnd::Start), 0),
+            "the member's {reader}"
+        );
+    }
+    let (line, circle) = (
+        line.fixture_at::<Interval>(geom_core::lift::Embed),
+        circle.fixture_at::<Interval>(geom_core::lift::Embed),
+    );
+    let over = Interval::from_bounds(0.8 * ZERO, 1.2 * ZERO);
+    for (reader, end, undecided) in ends([&line, &circle], [Interval::from_f64(1.5 * ZERO), over]) {
+        assert_eq!(end, Some(SpanEnd::Stop), "the box's {reader}");
+        assert!(undecided > 0, "the box's {reader} leaves nothing undecided");
+    }
+}
+
 /// **A span's restarted parameter is said to be one.** Two branches 0.2
 /// apart, read from a seed on the wrong one. Red where the record drops
 /// it.

@@ -231,6 +231,8 @@ mod nary;
 mod node;
 mod ops;
 mod overlap;
+#[cfg(test)]
+mod overlap_touch_rows;
 mod point_touch;
 pub(crate) mod section_cert;
 mod section_table;
@@ -759,6 +761,15 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
+        use crate::touch_arc::TouchArcRead as R;
+        return Some(match read {
+            R::InArc => "whether a point of an edge of the body is within the arc of a touch",
+            R::Normal => {
+                "whether a face of the body faces the way the plane of a touch on it is read about"
+            }
+        });
+    }
+    if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::boolean::overlap::OverlapRead as R;
         return Some(match read {
             R::CutOrder => "where along an edge its meetings with a face's boundary lie",
@@ -1021,11 +1032,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::AlignedAxialOverlap => {
                 "whether two faces of the body on one cylinder overlap along its axis"
             }
-            R::InTouchArc => "whether a point of an edge of the body is within the arc of a touch",
             R::RaysAlike => "whether two edges of the body leave a point the same way",
-            R::TouchNormal => {
-                "whether a face of the body faces the way the plane of a touch on it is read about"
-            }
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {

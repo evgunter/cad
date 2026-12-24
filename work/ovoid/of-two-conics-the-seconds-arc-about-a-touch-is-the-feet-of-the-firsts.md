@@ -27,7 +27,7 @@ clear:
   length. For two circles the second's ends stood inside the band beside one
   of up to `41ε`, and places within `ε` were left out up to `11.6ε`.
 
-**What reads it.** `census::touch_answers` places a midpoint in the arc or
+**What reads it.** `touch_arc::holding` places a midpoint in the arc or
 out of it. One that is wrongly out is read by its tangents, and the kiss
 reads as shared material: `face_interiors_meet` says `Ok(true)` and the
 census `SameSideInterference`. It is loud, and refuses a right body.

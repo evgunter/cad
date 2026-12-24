@@ -27,8 +27,8 @@
 
 use geom::Curve3;
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Parting,
-    Sense, Span, SpanEnd,
+    Hit, MeetFault, MeetKind, MeetRefusal, MeetUnread, Meeting, MeetingKind, Meetings, Span,
+    SpanEnd,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Real, Sign};
 
@@ -752,119 +752,6 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
         },
         |(_, open)| open.is_some(),
     )
-}
-
-/// **A curve as it runs by a corner's point**: its carrier over its span, and
-/// the point's parameter on it. The span is a spline's whole extent; any other
-/// carrier is read past it ([`about`]).
-pub(super) struct Course<T: Real> {
-    pub(super) curve: Curve3<T>,
-    pub(super) span: (T, T),
-    pub(super) at: T,
-}
-
-/// What two curves do about a point of both ([`about`]).
-#[derive(Clone, Copy, Debug)]
-pub(super) enum About<T: Real> {
-    /// No touch's arc holds the point, so the curves' tangents there say
-    /// which side of each the other is on.
-    Tangents,
-    /// It is in the arc of this touch, which says the sides.
-    Touch(Parting<T>),
-    /// The two run along one curve there.
-    Along(Sense),
-    /// No reading decided which.
-    Undecided,
-}
-
-/// **What `a` and `b` do about a point of both**, read past the ends of
-/// either: a touch's arc is the carriers', and an edge can stop anywhere in
-/// it. So where the two are not proved at an angle
-/// ([`geom_brep::curve_pair::at_an_angle`]), the touches of the whole carriers
-/// are asked whether one's arc holds the point ([`touch_holding`]).
-///
-/// Off the verdict log as [`meet_unlogged`] is, its escalations on it where
-/// nothing was decided.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; its escalations are the node's cue only where no reading decided the point"
-)]
-pub(super) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Band) -> About<T> {
-    use geom_brep::curve_pair::{at_an_angle, carriers_meet};
-    let (sa, sb) = (Span::new(&a.curve, a.span), Span::new(&b.curve, b.span));
-    let read = || {
-        if at_an_angle(&sa, &sb, (a.at, b.at), band) {
-            return About::Tangents;
-        }
-        let rounds = (a.curve.period(), b.curve.period());
-        let whole = carriers_meet((&sa, a.at), (&sb, b.at), band);
-        let (points, settled) = match &whole {
-            Ok(met) => match met.shared {
-                Some(sense) if met.shares_a_run() => return About::Along(sense),
-                _ => (&met.points, met.undecided.is_none()),
-            },
-            Err(refused) => (&refused.found, false),
-        };
-        match touch_holding(points, settled, (a.at, b.at), rounds) {
-            Ok(Some(parting)) => About::Touch(parting),
-            Ok(None) => About::Tangents,
-            Err(Unplaced) => About::Undecided,
-        }
-    };
-    geom_core::k_stats::unlogged_but_escalations("F54", read, |read| {
-        matches!(read, About::Undecided)
-    })
-}
-
-/// No touch's arc is decided to hold a point, and one may ([`touch_holding`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Unplaced;
-
-/// **The touch whose arc holds the pair `(s, t)`**, a point of both curves at
-/// its parameter on each, among `met`, the meetings of the two, `settled`
-/// where they are all of them; `rounds` the two periods. `None` where the
-/// point is decided out of every touch's arc.
-///
-/// The place is a sign and claims no length (`CensusRead::InTouchArc`): an arc
-/// ends where the curves stand past the band's escalation, so a point read on
-/// both is well within it or well out. It is within where either parameter is
-/// between that curve's ends of the arc, and out where both are out.
-///
-/// # Errors
-///
-/// [`Unplaced`]: the list is cut short, a meeting is undecided or at an end of
-/// a span, or a box of a parameter lies over an arc's end.
-pub(super) fn touch_holding<T: Decide>(
-    met: &[Meeting<T>],
-    settled: bool,
-    (s, t): (T, T),
-    (round_a, round_b): (
-        Option<geom_core::period::Period<T>>,
-        Option<geom_core::period::Period<T>>,
-    ),
-) -> Result<Option<Parting<T>>, Unplaced> {
-    let proved = |by: T| {
-        let by = Margin::sign_of(by);
-        geom_core::k_stats::proved(super::CensusRead::InTouchArc, by, "the other side is asked")
-    };
-    let mut open = !settled;
-    for m in met {
-        match m.kind {
-            MeetingKind::Touch { parting } => {
-                let inside = [
-                    parting.inside_first_by(s, round_a),
-                    parting.swapped().inside_first_by(t, round_b),
-                ];
-                if inside.iter().any(|&by| proved(by)) {
-                    return Ok(Some(parting));
-                }
-                open |= !inside.iter().all(|&by| proved(-by));
-            }
-            MeetingKind::Undecided | MeetingKind::AtEnd => open = true,
-            MeetingKind::Crossing | MeetingKind::Along => {}
-        }
-    }
-    if open { Err(Unplaced) } else { Ok(None) }
 }
 
 /// How two edges stand to each other off the points they share

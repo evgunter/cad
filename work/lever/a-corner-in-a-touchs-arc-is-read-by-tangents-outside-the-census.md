@@ -21,7 +21,9 @@ touch says it runs beside. These readers do, for two edges of two faces at one
 vertex, or a vertex on an edge:
 
 - **`star::corner::corner_holds`**, asked by the cut's fate (`fate.rs`), the
-  slit (`slit.rs`) and the overlap (`overlap.rs`, `corners_meet`). It reads a
+  slit (`slit.rs`) and the overlap (`overlap.rs`, `corners_meet`, where a
+  piece's middle is at a vertex of the other face; inside an edge it asks
+  `touch_arc::reads`). It reads a
   bound one order down only where the two directions tie.
 - **`splitting::section_cones`**, through `validate::wedge_holds_named`.
 - **`link.rs`**, whose directions at a point inside an edge are the edge's
@@ -32,7 +34,7 @@ vertex, or a vertex on an edge:
 corners at one vertex.
 
 **What a fix can use.** The census asks the whole carriers for the touch
-(`curve_pair::carriers_meet`), and hands the order to
+(`touch_arc::about`), and hands the order to
 `validate::wedge_holds_tied` (`census::ray_pair`). PR 10741 gives most of the
 readers above another reading, `edge_side`, which walks out from the point to
 where the edge first stands clear. By its module text that answers such an
