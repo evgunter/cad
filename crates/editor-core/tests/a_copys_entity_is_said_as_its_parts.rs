@@ -653,3 +653,477 @@ fn an_inline_moves_a_copys_names_and_not_the_hosts() {
         "the copy's: {painted:?}"
     );
 }
+
+/// Rows of the second review of PR 10367 (review B): the refactors and
+/// the unsited repair over documents whose ids collide.
+mod review_b {
+    use super::*;
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    /// Every node of `doc` that failed in a fresh run, with why.
+    fn failures(doc: &ProfileDoc, opts: &EvalOptions) -> Vec<(RecipeNodeId, String)> {
+        let run = fixture::run(doc, opts);
+        doc.ids()
+            .into_iter()
+            .filter_map(|id| Some((id, run.node_error(id)?.kind.to_string())))
+            .collect()
+    }
+
+    /// The bodies whose paint a fresh run of `doc` lost.
+    fn lost(doc: &ProfileDoc, opts: &EvalOptions) -> usize {
+        fixture::run(doc, opts).appearance.losses.len()
+    }
+
+    /// A face of `on`'s body that its feature carried in from a cap.
+    fn carried_cap(doc: &ProfileDoc, opts: &EvalOptions, on: RecipeNodeId) -> StableName {
+        fixture::run(doc, opts)
+            .table_at(on)
+            .unwrap()
+            .iter()
+            .map(|(name, _)| name.clone())
+            .find(|name| {
+                name.kind == EntityKind::Face
+                    && matches!(name.path.as_slice(), [RoleSeg::From { of, .. }]
+                        if matches!(of.path.as_slice(), [RoleSeg::Cap(CapEnd::End)]))
+            })
+            .unwrap()
+    }
+
+    /// A host holding a copy of a pin, worked on: a fillet on the copy,
+    /// one over it, one on the host's own block, and paint on the host's
+    /// cap, the copy's cap and (`carried`) the copy's cap as the fillet
+    /// carries it. The host's ids are the pin's where `alike`.
+    fn worked_as(alike: bool, carried: bool) -> (ProfileDoc, [RecipeNodeId; 5], PartStore) {
+        let mut store = PartStore::new();
+        let (pin, _) = block("said-pin", "the pin's block");
+        let part = store.insert(pin, Tol::witness());
+        let (host, plate) = if alike {
+            block("said-host", "the plate")
+        } else {
+            let doc = ProfileDoc::empty(DocumentId::derive("said-host"), Tol::witness());
+            let (doc, profile) = on_frame(
+                doc,
+                [0.0, 0.0, 0.0],
+                [1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                vec![square(0.0, 0.0, 0.75)],
+            );
+            let (doc, body) = insert(
+                doc,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: len(1.0),
+                },
+            );
+            (labelled(place(doc, body).0, body, "the plate"), body)
+        };
+        let (host, copy) = with_copy(host, part, "pin 1");
+        let opts = with_resolver(store.clone());
+        let edge = upright(&host, &opts, copy);
+        let own = upright(&host, &opts, plate);
+        assert_eq!(edge == own, alike, "the premise: the ids collide or not");
+        let paints = [
+            paint(&host, plate, &end_cap(plate)),
+            paint(&host, copy, &end_cap(edge.node)),
+        ];
+        let (doc, _) = edited(host, paints);
+        let (doc, on_copy) = rounded(doc, copy, vec![edge]);
+        let over_name = carried_upright(&doc, &opts, on_copy);
+        let (mut doc, over) = rounded(doc, on_copy, vec![over_name]);
+        if carried {
+            let face = carried_cap(&doc, &opts, on_copy);
+            let more = [paint(&doc, on_copy, &face)];
+            doc = edited(doc, more).0;
+        }
+        let (doc, on_plate) = rounded(doc, plate, vec![own]);
+        assert_eq!(failures(&doc, &opts), [], "the premise");
+        assert_eq!(lost(&doc, &opts), 0, "the premise");
+        (doc, [plate, copy, on_copy, over, on_plate], store)
+    }
+
+    /// [`worked_as`], the ids alike and every paint on.
+    fn worked() -> (ProfileDoc, [RecipeNodeId; 5], PartStore) {
+        worked_as(true, true)
+    }
+
+    /// **An inline keeps a fillet over a fillet on the copy, whatever the
+    /// host's ids**: the premise of the row below, in a host that shares
+    /// no id with the part.
+    #[test]
+    fn an_inline_keeps_a_fillet_over_a_fillet_where_no_id_is_shared() {
+        let (doc, [_, copy, ..], store) = worked_as(false, false);
+        let opts = with_resolver(store.clone());
+        let resolver = Arc::new(store) as Arc<dyn editor_core::PartResolver>;
+        let done = editor_core::inline(&doc, copy, &resolver, Tol::witness()).unwrap();
+        assert_eq!(failures(&done.doc, &opts), []);
+        assert_eq!(lost(&done.doc, &opts), 0);
+    }
+
+    /// **And paint on a face the fillet carried in**, in the same host.
+    #[test]
+    fn an_inline_keeps_paint_on_a_carried_face_where_no_id_is_shared() {
+        let (doc, [_, copy, _, over, _], store) = worked_as(false, true);
+        let opts = with_resolver(store.clone());
+        let (doc, _) = deleted(doc, over);
+        let resolver = Arc::new(store) as Arc<dyn editor_core::PartResolver>;
+        let done = editor_core::inline(&doc, copy, &resolver, Tol::witness()).unwrap();
+        assert_eq!(failures(&done.doc, &opts), []);
+        assert_eq!(lost(&done.doc, &opts), 0);
+    }
+
+    /// **And where the ids are alike**, the fillet over the fillet left
+    /// out.
+    #[test]
+    fn an_inline_keeps_paint_on_a_carried_face() {
+        let (doc, [_, copy, _, over, _], store) = worked();
+        let opts = with_resolver(store.clone());
+        let (doc, _) = deleted(doc, over);
+        let keys = doc.appearance().len();
+        let resolver = Arc::new(store) as Arc<dyn editor_core::PartResolver>;
+        let done = editor_core::inline(&doc, copy, &resolver, Tol::witness()).unwrap();
+        assert_eq!(failures(&done.doc, &opts), []);
+        assert_eq!(lost(&done.doc, &opts), 0);
+        assert_eq!(done.doc.appearance().len(), keys);
+    }
+
+    /// **An inline keeps what was built on the copy, at every depth**: the
+    /// fillet over the fillet reads a name holding the part's inside the
+    /// host's, and paint sits on a face the fillet carried in.
+    #[test]
+    fn an_inline_keeps_a_fillet_over_a_fillet_and_paint_on_what_it_carried() {
+        let (doc, [_, copy, ..], store) = worked();
+        let opts = with_resolver(store.clone());
+        let keys = doc.appearance().len();
+        let resolver = Arc::new(store) as Arc<dyn editor_core::PartResolver>;
+        let done = editor_core::inline(&doc, copy, &resolver, Tol::witness()).unwrap();
+        assert_eq!(failures(&done.doc, &opts), []);
+        assert_eq!(done.doc.appearance().len(), keys);
+        assert_eq!(lost(&done.doc, &opts), 0);
+        assert_eq!(fixture::without_anonymous(&done.maintenance), []);
+    }
+
+    /// **The delete of the host's feature, saved and opened**: every
+    /// feature on the copy builds and no paint on it is lost.
+    #[test]
+    fn a_delete_saved_and_opened_keeps_all_that_is_on_the_copy() {
+        let (doc, [plate, _, on_copy, over, _], store) = worked();
+        let opts = with_resolver(store);
+        let (doc, notices) = deleted(doc, plate);
+        let said: Vec<String> = notices.iter().map(|n| format!("{n:?}")).collect();
+        assert_eq!(notices.len(), 1, "the plate's paint alone: {said:?}");
+        let text = editor_core::persist::save(&doc, Tol::witness()).unwrap();
+        let opened = editor_core::persist::load(&text, Tol::witness()).unwrap();
+        for fillet in [on_copy, over] {
+            assert_eq!(failure(&opened, &opts, fillet), None);
+        }
+        assert_eq!(lost(&opened, &opts), 1, "the plate's paint alone");
+    }
+
+    /// **An unsited repair of the host's name moves the host's paint and
+    /// leaves the copy's**, spelled alike.
+    #[test]
+    fn an_unsited_rebind_moves_the_hosts_paint_alone() {
+        let (doc, [plate, copy, ..], _) = worked();
+        let cap = end_cap(plate);
+        let start = StableName {
+            kind: EntityKind::Face,
+            node: plate,
+            path: vec![RoleSeg::Cap(CapEnd::Start)],
+        };
+        let (doc, _) = edited(
+            doc,
+            [DocEdit::Rebind {
+                body: None,
+                from: cap.clone(),
+                to: start.clone(),
+            }],
+        );
+        let at = |node| doc.output(node, 0).unwrap();
+        let keys: BTreeSet<_> = doc
+            .appearance()
+            .keys()
+            .map(|key| (key.at, key.name.clone()))
+            .collect();
+        assert!(keys.contains(&(at(plate), start)), "the host's moved");
+        assert!(keys.contains(&(at(copy), cap)), "the copy's stayed");
+    }
+
+    /// **A sited repair on the copy takes a part's name once the host's
+    /// feature spelled alike is deleted.**
+    #[test]
+    fn a_sited_rebind_on_the_copy_outlives_the_hosts_feature() {
+        let (doc, [plate, copy, on_copy, ..], store) = worked();
+        let opts = with_resolver(store);
+        let other = fixture::run(&doc, &opts)
+            .table_at(copy)
+            .unwrap()
+            .iter()
+            .map(|(name, _)| name.clone())
+            .filter(|name| {
+                name.kind == EntityKind::Edge && matches!(name.path[0], RoleSeg::LateralEdge(_))
+            })
+            .nth(2)
+            .unwrap();
+        let from = upright(&doc, &opts, copy);
+        let (doc, _) = deleted(doc, plate);
+        let body = doc.output(copy, 0).unwrap();
+        let (doc, notices) = edited(
+            doc,
+            [DocEdit::Rebind {
+                body: Some(body),
+                from,
+                to: other,
+            }],
+        );
+        assert_eq!(notices, []);
+        assert_eq!(failure(&doc, &opts, on_copy), None);
+    }
+
+    /// **Two copies of one part: inlining one leaves the other's names**,
+    /// which are spelled as the first's and as the host's.
+    #[test]
+    fn an_inline_of_one_copy_leaves_the_other_copys_names() {
+        let (doc, [plate, copy, _, over, _], mut store) = worked_as(true, false);
+        let (doc, _) = deleted(doc, over);
+        let (pin, _) = block("said-pin", "the pin's block");
+        let part = store.insert(pin, Tol::witness());
+        let (doc, twin) = with_copy(doc, part, "pin 2");
+        let opts = with_resolver(store.clone());
+        let edge = upright(&doc, &opts, twin);
+        let cap = end_cap(plate);
+        let more = [paint(&doc, twin, &cap)];
+        let (doc, _) = edited(doc, more);
+        let (doc, on_twin) = rounded(doc, twin, vec![edge.clone()]);
+        assert_eq!(failures(&doc, &opts), [], "the premise");
+        let keys = doc.appearance().len();
+        let resolver = Arc::new(store) as Arc<dyn editor_core::PartResolver>;
+        let done = editor_core::inline(&doc, copy, &resolver, Tol::witness()).unwrap();
+        assert_eq!(failures(&done.doc, &opts), []);
+        assert_eq!(lost(&done.doc, &opts), 0);
+        assert_eq!(done.doc.appearance().len(), keys);
+        let select = done
+            .doc
+            .node(on_twin)
+            .and_then(|_| done.doc.upstream(on_twin).first().copied());
+        assert_eq!(select, Some(twin), "the twin's fillet reads the twin");
+        let twin_body = done.doc.output(twin, 0).unwrap();
+        assert!(
+            done.doc
+                .appearance()
+                .keys()
+                .any(|key| key.at == twin_body && key.name == cap),
+            "the twin's paint is as it was"
+        );
+        // And the other one after it.
+        let again = editor_core::inline(&done.doc, twin, &resolver, Tol::witness()).unwrap();
+        assert_eq!(failures(&again.doc, &opts), []);
+        assert_eq!(lost(&again.doc, &opts), 0);
+        assert_eq!(again.doc.appearance().len(), keys);
+    }
+
+    /// **A split that takes the copy and what is on it, then an inline of
+    /// the new part, and of the copy inside it**: each step builds, and
+    /// no paint is lost.
+    #[test]
+    fn a_split_of_the_copy_then_inlines_give_back_what_was_there() {
+        let (doc, [_, copy, on_copy, over, _], mut store) = worked_as(true, false);
+        let keys = doc.appearance().len();
+        let cut: BTreeSet<RecipeNodeId> = [copy, on_copy, over].into();
+        let resolver = Arc::new(store.clone()) as Arc<dyn editor_core::PartResolver>;
+        let out = editor_core::split(
+            &doc,
+            &cut,
+            DocumentId::derive("review-b-cut"),
+            Tol::witness(),
+            Some(&resolver),
+            &editor_core::Stop::default(),
+        )
+        .unwrap();
+        store.insert(out.part.clone(), Tol::witness());
+        let opts = with_resolver(store.clone());
+        assert_eq!(failures(&out.part, &opts), [], "the part");
+        assert_eq!(failures(&out.remainder, &opts), [], "the remainder");
+        assert_eq!(lost(&out.remainder, &opts), 0);
+        assert_eq!(lost(&out.part, &opts), 0);
+        assert_eq!(
+            out.remainder.appearance().len() + out.part.appearance().len(),
+            keys,
+            "every paint is in one of the two"
+        );
+        let resolver = Arc::new(store) as Arc<dyn editor_core::PartResolver>;
+        let back = editor_core::inline(&out.remainder, out.instance, &resolver, Tol::witness())
+            .unwrap()
+            .doc;
+        assert_eq!(failures(&back, &opts), [], "inlined");
+        assert_eq!(lost(&back, &opts), 0);
+        assert_eq!(back.appearance().len(), keys);
+        let inner = back
+            .ids()
+            .into_iter()
+            .find(|&id| matches!(back.node(id), Some(Node::InstantiatePart { .. })))
+            .unwrap();
+        let flat = editor_core::inline(&back, inner, &resolver, Tol::witness())
+            .unwrap()
+            .doc;
+        assert_eq!(failures(&flat, &opts), [], "inlined twice");
+        assert_eq!(lost(&flat, &opts), 0);
+        assert_eq!(flat.appearance().len(), keys);
+    }
+
+    /// **A split that takes the host's own block and its fillet** leaves
+    /// the copy's names, spelled alike, where they were.
+    #[test]
+    fn a_split_of_the_hosts_block_leaves_the_copys_names() {
+        let (doc, [plate, _, on_copy, over, on_plate], mut store) = worked();
+        let keys = doc.appearance().len();
+        let mut cut: BTreeSet<RecipeNodeId> = [plate, on_plate].into();
+        cut.extend(doc.ids().into_iter().filter(|&id| {
+            matches!(doc.node(id), Some(Node::Place { .. })) && doc.upstream(id).contains(&plate)
+        }));
+        let mut above = doc.upstream(plate);
+        while let Some(id) = above.pop() {
+            if cut.insert(id) {
+                above.extend(doc.upstream(id));
+            }
+        }
+        let resolver = Arc::new(store.clone()) as Arc<dyn editor_core::PartResolver>;
+        let out = editor_core::split(
+            &doc,
+            &cut,
+            DocumentId::derive("review-b-cut-host"),
+            Tol::witness(),
+            Some(&resolver),
+            &editor_core::Stop::default(),
+        );
+        let out = match out {
+            Ok(out) => out,
+            Err(refusal) => panic!("refused: {refusal}"),
+        };
+        store.insert(out.part.clone(), Tol::witness());
+        let opts = with_resolver(store);
+        assert_eq!(failures(&out.remainder, &opts), [], "the remainder");
+        for fillet in [on_copy, over] {
+            assert_eq!(failure(&out.remainder, &opts, fillet), None);
+        }
+        assert_eq!(lost(&out.remainder, &opts), 0);
+        assert_eq!(lost(&out.part, &opts), 0);
+        assert_eq!(
+            out.remainder.appearance().len() + out.part.appearance().len(),
+            keys
+        );
+    }
+
+    /// A host whose ids are a pin's, holding a copy of an assembly that
+    /// holds the pin beside a block of its own, with a fillet on an edge
+    /// of each and paint on a cap of each, read at the assembly's copy:
+    /// the host, the copy, the two fillets, and the store.
+    fn nested() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2], PartStore) {
+        let mut store = PartStore::new();
+        let (pin, _) = block("said-pin", "the pin's block");
+        let part = store.insert(pin, Tol::witness());
+        let inner = ProfileDoc::empty(DocumentId::derive("nested-inner"), Tol::witness());
+        let (inner, profile) = on_frame(
+            inner,
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            vec![square(3.0, 0.0, 0.5)],
+        );
+        let (inner, body) = insert(
+            inner,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(1.0),
+            },
+        );
+        let inner = labelled(place(inner, body).0, body, "the plate");
+        let (inner, held) = with_copy(inner, part, "pin 1");
+        let opts = with_resolver(store.clone());
+        let inner = fixture::assemble_world_copies(fixture::pinned(inner, held, &opts));
+        let assembly = store.insert(inner, Tol::witness());
+        let (host, own) = block("said-host", "the table");
+        let (host, copy) = with_copy(host, assembly, "assembly 1");
+        let opts = with_resolver(store.clone());
+        let host = fixture::pinned(host, copy, &opts);
+        let run = fixture::run(&host, &opts);
+        let names: Vec<(StableName, String)> = run
+            .table_at(copy)
+            .unwrap()
+            .iter()
+            .map(|(name, _)| (name.clone(), said(&host, &run, copy, name)))
+            .collect();
+        let of = |kind: EntityKind, pins: bool, role: &str| {
+            names
+                .iter()
+                .find(|(name, said)| {
+                    name.kind == kind && said.contains("pin 1") == pins && said.contains(role)
+                })
+                .unwrap_or_else(|| panic!("no {kind:?} {role}: {names:#?}"))
+                .0
+                .clone()
+        };
+        let caps = [
+            of(EntityKind::Face, true, "the end cap"),
+            of(EntityKind::Face, false, "the end cap"),
+        ];
+        assert!(
+            caps.iter().all(|cap| !names.is_empty() && cap.node != own),
+            "the premise: read at the copy, each is under the assembly's gather"
+        );
+        let paints = [paint(&host, copy, &caps[0]), paint(&host, copy, &caps[1])];
+        let (doc, _) = edited(host, paints);
+        let (doc, on_pin) = rounded(
+            doc,
+            copy,
+            vec![of(EntityKind::Edge, true, "the lateral edge")],
+        );
+        let (doc, on_plate) = rounded(
+            doc,
+            copy,
+            vec![of(EntityKind::Edge, false, "the lateral edge")],
+        );
+        assert_eq!(failures(&doc, &opts), [], "the premise");
+        assert_eq!(lost(&doc, &opts), 0, "the premise");
+        (doc, copy, [on_pin, on_plate], store)
+    }
+
+    /// **An inline of a copy that holds a copy**: a fillet on the inner
+    /// part's edge and one on the assembly's own, and paint on a cap of
+    /// each, are there after it. The host's ids are the inner part's.
+    #[test]
+    fn an_inline_of_a_copy_of_a_copy_keeps_what_is_on_it() {
+        let (doc, copy, _, store) = nested();
+        let opts = with_resolver(store.clone());
+        let resolver = Arc::new(store) as Arc<dyn editor_core::PartResolver>;
+        let once = editor_core::inline(&doc, copy, &resolver, Tol::witness())
+            .unwrap()
+            .doc;
+        assert_eq!(failures(&once, &opts), [], "inlined once");
+        assert_eq!(lost(&once, &opts), 0, "inlined once");
+        assert_eq!(once.appearance().len(), 2);
+    }
+
+    /// **And the copy inside it, inlined after**: the same four are there
+    /// still.
+    #[test]
+    fn an_inline_of_a_copy_of_a_copy_then_of_the_inner_copy() {
+        let (doc, copy, _, store) = nested();
+        let opts = with_resolver(store.clone());
+        let resolver = Arc::new(store) as Arc<dyn editor_core::PartResolver>;
+        let once = editor_core::inline(&doc, copy, &resolver, Tol::witness())
+            .unwrap()
+            .doc;
+        let inner = once
+            .ids()
+            .into_iter()
+            .find(|&id| matches!(once.node(id), Some(Node::InstantiatePart { .. })))
+            .unwrap();
+        let twice = editor_core::inline(&once, inner, &resolver, Tol::witness())
+            .unwrap()
+            .doc;
+        assert_eq!(failures(&twice, &opts), [], "inlined twice");
+        assert_eq!(lost(&twice, &opts), 0, "inlined twice");
+        assert_eq!(twice.appearance().len(), 2);
+    }
+}
