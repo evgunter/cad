@@ -420,9 +420,6 @@ lost. That is the whole test. (Ev, in chat, 2026-09-20.)
   - **take on the other program as well**, where no orchestrator holds
     it: set that program `active`, and say in its log who has it. It
     then hands that program back like its own.
-
-  A note in either log, or a `dispatched` status on an item left where
-  it was, is neither.
 - **A rides-along is its own file**, with `rides_with:` naming its
   carrier. Closing the carrier does not close the passenger; lint
   refuses a live passenger on a closed carrier.
