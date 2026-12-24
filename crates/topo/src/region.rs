@@ -652,12 +652,11 @@ pub(crate) fn joined_as_alone<D: Paths<f64>>(
     contains: impl Fn(Point3<f64>, &[Placed<f64>]) -> Result<Option<bool>, RegionRefusal>,
     band: Band,
 ) -> usize {
-    let place = |&at: &Point3<f64>| match contains(at, &[]) {
-        Ok(Some(side)) => Placed {
-            at,
-            side: Strict::of_inside(side),
-        },
-        other => panic!("{what}: {at:?} is placed alone, not {other:?}"),
+    let place = |&at: &Point3<f64>| {
+        let got = contains(at, &[]);
+        assert!(matches!(got, Ok(Some(_))), "{what}: {at:?} alone: {got:?}");
+        let side = Strict::of_inside(got == Ok(Some(true)));
+        Placed { at, side }
     };
     let alone: Vec<_> = points.iter().map(place).collect();
     let mut joined = 0;
