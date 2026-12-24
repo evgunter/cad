@@ -198,16 +198,27 @@
 //!   `clearance::past_line`): a row whose stored end lies past the line of
 //!   its neighbour in the loop, off their vertex, is read up to that line in
 //!   the face's extent, so a cell just past the line is [`Sheets::Missed`]
-//!   and the row's few points there go unread. The edge's curve over the
-//!   piece left out is within ε of the vertex's stored point, its farthest
-//!   point decided zero at the question's band whatever the carrier; a piece
-//!   that reaches farther is not left out. What the extent leaves out is the
-//!   row's points, and those are bound to the curve by the row's envelope
-//!   (`pcurve_envelope`, ε, tier 3's as above). So they are within `2ε` of
-//!   the vertex, inside the `4ε` this concession already grants between two
-//!   rows' readings of one: nothing is added to it. The extent alone reads
-//!   less of the row. Its image, its clips and its zero are what they were,
-//!   so a cell on the face's side of the line reads it as before.
+//!   and the row's few points there go unread. Two parts bound how far
+//!   those are from the vertex, `2ε` in all: **the edge's curve over the
+//!   piece left out, ε** of the vertex's stored point, measured, its
+//!   farthest point decided zero at the question's band whatever the
+//!   carrier (a piece that reaches farther is not left out); and **the
+//!   row's points, ε** of that curve at the same parameter, by the row's
+//!   envelope (`geom_brep::EnvelopeRead::Envelope`), which tier 3 checks as
+//!   above. They are the two parts of either row's half of the `4ε`, so
+//!   nothing is added to it.
+//!
+//!   Nor is it spent twice at one joint. A row's end is past its
+//!   neighbour's line, short of it, or meets it, and only the first is read
+//!   here: an end that is short is extended to the meet, as above, and one
+//!   that meets it is `clearance::extent_of`'s corner. And where the joint's
+//!   other readers read a cell of the same vertex, what each leaves out is
+//!   measured from the vertex and not from what another left out, so the
+//!   distances do not add.
+//!
+//!   The extent alone reads less of the row. Its image, its clips and its
+//!   zero are what they were, so a cell on the face's side of the line reads
+//!   it as before.
 //!
 //!   **The bound is the body's, not this module's.** A row is stored
 //!   only where its mint certified it, and a body at rest has had every

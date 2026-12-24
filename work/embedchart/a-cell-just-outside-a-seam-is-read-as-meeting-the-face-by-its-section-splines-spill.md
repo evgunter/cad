@@ -69,10 +69,10 @@ the joint (`Lift::joint_point`).
 
 ## What the unit does
 
-Such a row is read up to the line in the face's extent (`past_line`,
-`Boundary::chart_extent`), where its rate on the axis has one sign over its
-last thousandth, the rest of it lies wholly on the line's near side, and the
-piece left out is at the vertex: its farthest point from the vertex's stored
-point, in metres, is decided zero at the band. The three pairs above are then
-`Embedded` in 63, 36 and 31 splits, and the 7-face body whole; the pieces left
-out reach `4.7e-13` and `2.0e-11` m from their vertices.
+Such a row is read up to the line in the face's extent (`clearance::past_line`,
+`Boundary::chart_extent`): the shortest piece whose removal leaves the rest of
+the row, by its box, wholly on the line's near side is left out, where it is
+at the vertex. That is, its farthest point from the vertex's stored point, in
+metres, is decided zero at the band. Each piece is decided by itself.
+
+MEASURED
