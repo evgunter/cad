@@ -544,7 +544,7 @@ fn a_stretch_is_read_across_the_seam() {
             on_a: on(angle.rem_euclid(core::f64::consts::TAU)),
             on_b: on(r * angle.sin()),
         };
-        super::stretches(&endless, &b, &[at(half), at(-half)], band())
+        super::stretches(&endless, &b, (&[at(half), at(-half)], &[0, 1]), band())
     };
     assert!(
         matches!(read(1e-5, r), Err(MeetFault::Escalated(_))),

@@ -3,22 +3,22 @@
 //! clockwise about its normal, every reading levered as a distance, and
 //! every tie the caller's.
 
+use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Sign, Vec3};
 
 use super::Leaned;
 
-/// K name: a germ's side of the direction an order is read from,
-/// `n̂·(ĝ × ê)` levered at the shorter reach a reading of it uses and the
-/// smaller lean (metres): its distance there from `ê`'s line.
-pub(crate) const GERM_SIDE: &str = "germ_side";
-
-/// K name: two germs in one half-turn, `n̂·(ĝ₀ × ĝ₁)` levered at their
-/// arm and the smaller lean (metres). A decided zero is the caller's tie.
-pub(crate) const GERM_ORDER: &str = "germ_order";
-
-/// K name: two directions a side reads on one line, their cosine levered
-/// at the arm (metres): along each other or opposite.
-pub(crate) const GERM_SENSE: &str = "germ_sense";
+geom_core::decisions! {
+    /// How germs are ordered about a direction.
+    pub enum GermOrderRead {
+        /// Which half-turn a germ is in.
+        Side,
+        /// Which of two germs in one half-turn comes first.
+        Order,
+        /// Two directions on one line point one way.
+        Sense,
+    }
+}
 
 /// Why the order refuses ([`before`], [`germ_order`]); each verb maps it
 /// into its own error.
@@ -56,7 +56,7 @@ pub(crate) fn leaned<T: geom_core::Real>(x: T, (l0, l1): (T, T)) -> T {
 }
 
 /// Whether two directions read parallel point the same way (`true`) or
-/// opposite ways, their cosine levered at `arm` ([`GERM_SENSE`]). A
+/// opposite ways, their cosine levered at `arm` (`GermOrderRead::Sense`). A
 /// decided zero is returned with its margin, as the in-band reading is:
 /// both say the arm is too short to tell.
 ///
@@ -69,12 +69,13 @@ pub(crate) fn same_sense<T: Decide>(
     arm: Lever<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    crate::validate::decide_nonzero(GERM_SENSE, Margin::levered(u.dot(v), arm), band)
+    crate::validate::decide_nonzero(GermOrderRead::Sense, Margin::levered(u.dot(v), arm), band)
         .map(|sign| sign == NonzeroSign::Positive)
+        .map_err(Escalation::erased)
 }
 
 /// Which of the order's readings an [`order_sine`] is: a germ's side of another
-/// ([`GERM_SIDE`]) or two germs' turn in one half-turn ([`GERM_ORDER`]).
+/// (`germ_side`) or two germs' turn in one half-turn (`germ_order`).
 #[derive(Clone, Copy)]
 enum Reading {
     Side,
@@ -100,17 +101,19 @@ fn order_sine<T: Decide>(
         arm,
     );
     let decided = match reading {
-        Reading::Side => crate::validate::decide_nonzero(GERM_SIDE, leaned, band),
-        Reading::Order => crate::validate::decide_nonzero(GERM_ORDER, leaned, band),
+        Reading::Side => crate::validate::decide_nonzero(GermOrderRead::Side, leaned, band),
+        Reading::Order => crate::validate::decide_nonzero(GermOrderRead::Order, leaned, band),
     };
     match decided {
         Ok(sign) => Ok(Ok(sign)),
-        Err(diag) if diag.margin.rejected_sign() == Some(Sign::Zero) => Ok(Err(diag)),
-        Err(diag) => Err(OrderFault::Coincident(diag)),
+        Err(diag) if diag.source().margin.rejected_sign() == Some(Sign::Zero) => {
+            Ok(Err(diag.erased()))
+        }
+        Err(diag) => Err(OrderFault::Coincident(diag.erased())),
     }
 }
 
-/// Where germ `h` lies from germ `g` about the normal ([`GERM_SIDE`]).
+/// Where germ `h` lies from germ `g` about the normal (`germ_side`).
 enum Place {
     /// Off `g`'s line: the sign of `(g × h)·n`.
     Off(NonzeroSign),
@@ -120,7 +123,7 @@ enum Place {
     Opposite,
 }
 
-/// [`order_sine`] under [`GERM_SIDE`], a zero placed by its sense.
+/// [`order_sine`] under `germ_side`, a zero placed by its sense.
 fn place<T: Decide>(
     gh: (Leaned<T>, Leaned<T>),
     normal: Vec3<T>,
@@ -150,7 +153,7 @@ pub(crate) enum Turn {
 }
 
 /// **How `g₁` turns from `g₀` about `normal`** ([`order_sine`] under
-/// [`GERM_ORDER`]). Two germs it puts on one line are the caller's tie
+/// `germ_order`). Two germs it puts on one line are the caller's tie
 /// ([`Turn::Along`]).
 ///
 /// # Errors
@@ -174,9 +177,9 @@ pub(crate) fn turn<T: Decide>(
 /// from `e`**, the order's one comparison.
 ///
 /// Each germ is first placed in its half-turn by its side of `e`,
-/// `(g × e)·n` ([`GERM_SIDE`], levered at `e`'s `reach`): the near
+/// `(g × e)·n` (`germ_side`, levered at `e`'s `reach`): the near
 /// half-turn `[0, π)` reads positive, the far one `[π, 2π)` negative, and
-/// a germ on `e`'s line is placed by its sense ([`GERM_SENSE`]: along
+/// a germ on `e`'s line is placed by its sense (`GermOrderRead::Sense`: along
 /// `e`, angle 0, near; against it, π, far). A germ in the near half-turn
 /// comes first. Within one half-turn the earlier germ is the one the
 /// other follows clockwise, `(g₀ × g₁)·n < 0` ([`turn`], at `arm`).
