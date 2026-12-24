@@ -1,8 +1,9 @@
 //! **A solid whose spline wall closes, asked whether it is embedded**
 //! (`topo::clearance::embedded` on `topo::test_support::barrel_solid_closed_in`).
-//! A face across its wall's seam, or beside it, is read in the one lap of the
-//! wall's cover it lies in, on the net the volume is read on, so the seam's
-//! two sides are one place and no pair asks how far apart they are.
+//! A face across its wall's seam is read in the one lap of the wall's cover it
+//! lies in, on the net the volume is read on, and one beside the seam stops
+//! short of its other side: the seam's two sides are one place, and no pair
+//! asks how far apart they are.
 //!
 //! The two faces of one wall meet smoothly along the generators that cut it,
 //! and the pair of them is refused there
@@ -199,6 +200,32 @@ fn a_closed_wall_that_crosses_itself_beside_its_seam_is_read_crossing() {
             assert!(
                 0.9 < at[0] && at[0] < 0.96 && 1.04 < at[1] && at[1] < 1.1,
                 "{axis:?}, period {period}: {at:?}"
+            );
+        }
+    }
+}
+
+/// The columns of a wall that turns a corner at its closing line, about 77°
+/// at mid-height, and crosses itself nowhere.
+const CORNERED: [(usize, (f64, f64)); 2] = [(1, (0.4, -0.8)), (16, (0.4, 0.8))];
+
+/// **A face that ends on a corner its wall turns at the seam is embedded**,
+/// on either side of it: the wall is cut along the seam, so the corner is
+/// the two faces' edge and lies inside neither.
+///
+/// *Breaks if* a face beside the seam is read past it: the corner then runs
+/// along the face's edge inside its window, where no cell across it is one to
+/// one, and two points of it a part of ε apart read `Crosses`.
+#[test]
+fn a_face_beside_a_corner_at_the_seam_is_embedded() {
+    for axis in AXES {
+        let body = solid(&barrel_moved(1.0, &CORNERED), axis, (0.0, 0.5));
+        for wall in walls(&body).0 {
+            let what = format!("{axis:?}: {wall:?}");
+            assert_eq!(
+                asked(&what, &body, vec![wall]),
+                Embedding::Embedded,
+                "{what}"
             );
         }
     }

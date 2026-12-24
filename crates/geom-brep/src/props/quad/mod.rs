@@ -80,7 +80,7 @@ mod trimmed;
 pub use area::boundary_chord_perimeter_lo;
 
 pub use super::trig::trig_at_limit;
-pub use cover::{LapInCover, lap_in_cover, trim_in_cover};
+pub use cover::{FaceInCover, face_in_cover, trim_in_cover};
 pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
 #[cfg(any(test, feature = "test-support"))]

@@ -87,10 +87,11 @@
 //! same way, except where the face is the whole patch
 //! (`iso_bounded_domain`): there the window is exact, its cells read
 //! `Inside` and its stations are admitted with neither door asked
-//! (`Region::Whole`). A face across or beside the seam of a closed spline
-//! chart has the one lap of the chart's cover it lies in for its window, on
-//! the net its volume is read on
-//! ([`geom_brep::props::quad::lap_in_cover`]).
+//! (`Region::Whole`). A face across the seam of a closed spline chart has
+//! the one lap of the chart's cover it lies in for its window, on the net its
+//! volume is read on, and one beside the seam the part of its domain that
+//! stops short of the seam's other side
+//! ([`geom_brep::props::quad::face_in_cover`]).
 //!
 //! So the window's looseness runs one way, and it is the safe way for a
 //! defect gate. `Holds` covers strictly more than the faces and is therefore
@@ -188,6 +189,7 @@ use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
 use geom_brep::descent::{Descent, Stop};
+use geom_brep::props::quad::{FaceInCover, face_in_cover};
 use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::decision::Escalation;
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
@@ -1111,7 +1113,7 @@ impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
     /// has no admitted window.
     ///
     /// `band` is the question's: a spline chart closed in it is read in
-    /// its cover ([`geom_brep::props::quad::lap_in_cover`]), and no other
+    /// its cover ([`geom_brep::props::quad::face_in_cover`]), and no other
     /// carrier's window reads it.
     pub fn windows(&self, which: Which, band: Band) -> Result<Windows<'b, T>, EngineRefusal> {
         self.windows_at(which, None, band)
@@ -6277,12 +6279,14 @@ fn measured_allowance<T: geom_core::Certifies>(
 ///   analytic face's window is ([`Region::Trimmed`]). Where the chart
 ///   closes in a channel and the face crosses or touches its seam, the
 ///   domain holds the seam at both its ends, two places a lap apart that
-///   are one. The window is then the one lap of the chart's cover the
-///   face's lifted loops lie in
-///   ([`geom_brep::props::quad::lap_in_cover`]): the wall once, its ends as
+///   are one. The window is then read off the face's lifted loops
+///   ([`geom_brep::props::quad::face_in_cover`]). A face across the seam has
+///   the one lap of the chart's cover it lies in: the wall once, its ends as
 ///   far off the face as they can be, on the net the volume reads. A face
-///   over more than a lap, one on a net that does not repeat, and one with a
-///   ring in no one decided lap ([`ring_decks`]) are refused.
+///   beside the seam has its domain up to the middle of what it leaves of it.
+///   A face over more than a lap, one across the seam of a net that does not
+///   repeat, and one with a ring in no one decided lap ([`ring_decks`]) are
+///   refused.
 /// - **An approximated face** is its fit, a NURBS face, and takes the
 ///   NURBS window.
 ///
@@ -6347,18 +6351,12 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     // those.
     // cover-reader: refuses — a torus, sheet or cylinder face's chart window, the span its boundary's chart images cover in each channel its carrier reads, widened by its chord slack and read only on the loop's bounded side, each channel the whole turn (the sheet's v the apex-to-apex range) where it spans a period or does not certify: a wider window is still a superset of the face, so it never grants a pair, and only adds cells off the face, which near the axis of a near-horn tube, near an apex, or past a cylinder's ruling at the turn's end no reading parts; a narrower one would leave part of the face outside its window
     let chart = || crate::cover::bounded_chart_window(body, face, allowance);
-    // A closed spline chart's net over the lap the face lies in, and that
-    // lap; `None` where the chart's own knot domain is it.
-    let lap = |stored: &Surface<T>| {
-        let (Some(chart), [Some(u), Some(v)]) = (stored.spline_chart(), boundary.loops) else {
-            return Ok(None);
-        };
+    // A closed spline chart's window, and its net past the seam; `None`
+    // where the window is the chart's own knot domain.
+    let in_cover = |stored: &Surface<T>| match (stored.spline_chart(), boundary.loops) {
         // An outer loop that winds bounds no part of the cover.
-        if !boundary.closes {
-            return Ok(None);
-        }
-        let lap = geom_brep::props::quad::lap_in_cover(chart, [u, v], band)?;
-        Ok(lap.map(|lap| (lap.net, lap.window)))
+        (Some(chart), [Some(u), Some(v)]) if boundary.closes => face_in_cover(chart, [u, v], band),
+        _ => Ok(None),
     };
     let mut lapped = false;
     let mut cap = None;
@@ -6456,12 +6454,17 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             {
                 (domain.0, domain.1, Region::Whole)
             }
-            Ok(domain) => match lap(stored) {
+            Ok(domain) => match in_cover(stored) {
                 Err(carrier) => return unsupported(carrier),
                 Ok(None) => superset(domain.0, domain.1),
-                Ok(Some((net, [u, v]))) => {
-                    lapped = true;
-                    charted = Surface::Nurbs(std::sync::Arc::new(net));
+                Ok(Some(FaceInCover {
+                    net,
+                    window: [u, v],
+                })) => {
+                    if let Some(net) = net {
+                        lapped = true;
+                        charted = Surface::Nurbs(std::sync::Arc::new(net));
+                    }
                     superset(u, v)
                 }
             },
@@ -6481,12 +6484,13 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             // already read.
             let moved = crate::transform::surface_at(&motion, stored)
                 .ok()
-                .and_then(|moved| match lapped.then(|| lap(&moved)) {
-                    None => carrier_lifted(&moved),
-                    Some(net) => {
-                        let (net, window) = net.ok()??;
-                        (window == [u, v]).then(|| Surface::Nurbs(std::sync::Arc::new(net)))
+                .and_then(|moved| {
+                    if !lapped {
+                        return carrier_lifted(&moved);
                     }
+                    let FaceInCover { net, window } = in_cover(&moved).ok()??;
+                    let net = net.filter(|_| window == [u, v])?;
+                    Some(Surface::Nurbs(std::sync::Arc::new(net)))
                 });
             let Some(moved) = moved else {
                 return unsupported(
