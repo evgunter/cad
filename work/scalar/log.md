@@ -2323,3 +2323,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PRs 10061 and 10065 landed at 00:17Z**, before PR 10129 could: its last check on main as of 23:58Z was still running (green: 10,190 fast tests of `geom`, `geom-brep` and `topo`). Two files conflict, and the author makes the merge.
 - Each open lane is told: PR 10104 takes its last merge now, and does not wait for 10129; PRs 10159 and 10173 merge main once within their fix passes; the loop's reader after 10104; PR 10241 stays frozen for its review.
 - 2026-12-23 (GREEN, lane B, PR 10240) Filed `the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097` (P2, M): since PR 10097 the 345 wedge's edge witness at ε 1e-6 builds three of six runs (its parent built six). Pinned red at main's reading in `near_tangent_pierce_poses`.
+
+## 2026-12-24 00:30Z: PR 10241's first review, and its fix pass
+
+- **PR 10241's first review** (59 minutes): not mergeable as it is. The factor, the ranking, the caches, the counters and the at-rest check held. **One MAJOR**: a fit that has no finite bound yet when its cap stops it is refused as the kernel's limit, though the share of its chart without a bound was still falling (728 cells of 1,196 at `d = 1e-8`; twice the work answers). `Descent` knows one measure, and seven units build on it.
+- **Ruled**: a round's progress is the share of the question with no bound yet, and then the bound; the stall keeps reading finite bounds alone, so that no fit moves. Where nothing had closed when the work ran out (`1e-9`, which four times the work answers, and `1e-12`, which 32 times does not) the clause's own sentence decides: a search that cannot tell the two apart says the limit. That refusal carries its token, and stops saying that no refinement could help.
+- Also taken: a refusal crosses no work factor and an answer crosses any, in one rule for both stores; Python's `work_factor` refuses a bool; a nested ladder's cap has a row.
+- The second reviewer reads the whole unit on the head that comes out of the fix pass.
