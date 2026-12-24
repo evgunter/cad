@@ -55,9 +55,12 @@ either curve. This is derived and not tested.
 
 - Read the winding beside such a meeting. Rows: the voids as a touch,
   and two lobes overlapping in horns as a crossing.
-- Keep the reading callable from `census`. Tier 3′'s link asks the same
-  question of a pinched floor
-  (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`),
-  and EMBEDGATE will use this reading rather than write a second.
+- Tier 3′'s link reads a pinched floor by a reading of its own
+  (`census::tangent_sectors`, `link::ends_at_other`), since it asks less. It
+  takes each pass's own side of its edge and asks which edge the face meets
+  first, and it never asks how often the face covers the regions beside the
+  point: a face whose parts there do not make one material does not close,
+  or refuses, in the link. The arm has one face and no link to refuse in, so
+  it needs the winding.
 - EMBEDGATE's tangent tie also needs `tied_vertex::leaving_inside`, which
   is only on this branch. Landing it ahead of the arm would unblock that.
