@@ -6188,7 +6188,11 @@ pub(crate) mod rest {
         open: impl Iterator<Item = Dir<T>>,
         rd: Reading<T>,
     ) -> Vec<super::FaceSector<T, Dir<T>>> {
-        let on = |m, r: Dir<T>, x: Dir<T>| super::on_ray(p, m, r, x, rd.into());
+        // Each on the plane of `m` and along the other: a ray off it, drawn
+        // onto it, may run along a bound that it is no ray of.
+        let on = |m, r: Dir<T>, x: Dir<T>| {
+            super::on_ray(p, m, r, x, rd.into()) && super::on_ray(p, m, x, r, rd.into())
+        };
         let plane = |s: &super::FaceSector<T, Dir<T>>| {
             let tangent = s.face.tangent.filter(|t| t.plane_exact)?;
             Some((tangent.carrier?, s.face.sense))

@@ -126,7 +126,7 @@ fn read<T: Decide>(
     pieces: Vec<TangentPiece<T>>,
     touch: Option<[usize; 2]>,
 ) -> TouchVerdict {
-    let faces: [FaceKey; 8] = keys();
+    let faces: [FaceKey; 16] = keys();
     let named = faces[..pieces.len()].to_vec();
     let along = Dir::to_far(p, p + v(0.0, 0.0, 1.0)).expect("a metre");
     let touches: Vec<_> = touch
@@ -332,6 +332,39 @@ fn an_open_end_off_the_record_refuses<T: Decide>() {
     }
 }
 
+/// **Two sheets are joined at the open end's rays and not at their
+/// shadows**: two hollows deep in the plate, each clear of the line, the
+/// floor and the other. One face of each has for its last edge what one of
+/// the end's rays, along `+x` and `−x`, makes when it is drawn onto that
+/// face's plane. The end rests as it does without them. Red where a ray is
+/// read along a bound of a plane it does not lie in.
+fn hollows_in_the_rays_shadows_change_nothing<T: Decide>() {
+    for p in apexes::<T>() {
+        let (edges, on) = (added::<EdgeKey, 6>(), added::<SurfaceKey, 6>());
+        // `(±1, −1, 1)` is `±x` less its part along `(±2, 1, −1)`, the normal
+        // of the plane it makes with the ray before it. Each is its
+        // hollow's second ray, the last of the face it makes with the first.
+        let right = [(1.0, -1.5, 0.5), (1.0, -1.0, 1.0), (0.2, -1.0, 1.0)];
+        let left = [(-1.0, -0.5, 1.5), (-1.0, -1.0, 1.0), (-0.2, -1.0, 1.0)];
+        let mut pieces = Vec::new();
+        for (n, rays) in [right, left].into_iter().enumerate() {
+            let rays = rays.map(|(x, y, z)| v::<T>(x, y, z));
+            for k in 0..3 {
+                let (d, e) = (rays[k], rays[(k + 1) % 3]);
+                let ends = [
+                    edge(edges[3 * n + k], 0.0),
+                    edge(edges[3 * n + (k + 1) % 3], 0.0),
+                ];
+                let side = plane(p, d.cross(e).normalize(), d.normalize());
+                pieces.push(corner(p, side, (d, e), ends, on[3 * n + k]));
+            }
+        }
+        pieces.extend(stand(p, 0.0, true));
+        let got = read(p, pieces, Some([6, 8]));
+        assert!(rests(&got), "{got:?}");
+    }
+}
+
 macro_rules! at_both {
     ($($name:ident)*) => {
         mod at_f64 {
@@ -351,4 +384,5 @@ at_both! {
     a_groove_across_the_open_end_refuses
     a_blade_with_no_thickness_on_the_line_refuses
     an_open_end_off_the_record_refuses
+    hollows_in_the_rays_shadows_change_nothing
 }
