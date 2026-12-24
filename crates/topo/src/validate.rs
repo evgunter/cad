@@ -12404,7 +12404,11 @@ fn spans_meet<T: geom::StoresFoot>(
     o: &RingEdge<'_, T>,
     band: Band,
 ) -> RingOuterVerdict {
-    met_contact(r, o, crate::census::meet_unlogged(&r.span, &o.span, band))
+    met_contact(
+        r,
+        o,
+        crate::census::meet_unlogged(&r.span, &o.span, crate::census::MeetingAsked::Whether, band),
+    )
 }
 
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
@@ -12421,6 +12425,7 @@ fn met_contact<T: geom::StoresFoot>(
                 shared: refusal.shared,
                 points: refusal.found,
                 beside: refusal.beside,
+                undecided: Some(refusal.fault),
             };
             (met, Some(refusal.fault))
         }
@@ -19570,14 +19575,13 @@ mod tests {
             let ring_loop = f.rings[0];
             let first = loop_cycle_of(&body, ring_loop).unwrap()[0];
             let rp = vertex_point(&body, body.get_half_edge(first).unwrap().start).unwrap();
+            let corners: Vec<_> = loop_cycle_of(&body, outer_loop)
+                .unwrap()
+                .into_iter()
+                .map(|he| vertex_point(&body, body.get_half_edge(he).unwrap().start).unwrap())
+                .collect();
             assert_eq!(
-                crate::containment::point_in_vertex_polygon(
-                    body.area_cycle(outer_loop).expect("a cycle"),
-                    normal,
-                    rp,
-                    band
-                )
-                .unwrap(),
+                crate::containment::polygon_walk(outer_loop, &corners, normal, rp, band).unwrap(),
                 crate::LoopContainment::Out,
                 "{name}: the polygon through the vertices places the ring outside"
             );
@@ -20341,6 +20345,7 @@ mod tests {
                     shared: run,
                     points: Vec::new(),
                     beside: beside(),
+                    undecided: None,
                 }),
             ),
         ] {
