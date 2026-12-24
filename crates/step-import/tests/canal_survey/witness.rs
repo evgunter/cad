@@ -12,7 +12,11 @@ pub fn tol() -> Tol {
 }
 
 /// A one-segment circle rod of radius `r` about `plane`'s normal, `h` long.
-pub fn rod<T: Decide + AtRestPolicy + Bounds>(plane: SketchPlane<T>, r: f64, h: f64) -> T::Finished {
+pub fn rod<T: Decide + AtRestPolicy + Bounds>(
+    plane: SketchPlane<T>,
+    r: f64,
+    h: f64,
+) -> T::Finished {
     let f = T::from_f64;
     let circle = RawLoop::new([(
         Point2::new(f(r), f(0.0)),
@@ -25,7 +29,10 @@ pub fn rod<T: Decide + AtRestPolicy + Bounds>(plane: SketchPlane<T>, r: f64, h: 
     let profile = Profile::new(plane, vec![circle]).validate(tol()).unwrap();
     let body = extrude(
         &profile,
-        Extrusion::Distance { depth: f(h), side: ExtrudeSide::Along },
+        Extrusion::Distance {
+            depth: f(h),
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()
@@ -53,7 +60,11 @@ pub fn faces_of<T: Real>(b: &Body<T>, e: EdgeKey) -> Vec<topo::FaceKey> {
     let edge = b.get_edge(e).unwrap();
     [edge.he_plus, edge.he_minus]
         .into_iter()
-        .map(|h| b.get_loop(b.get_half_edge(h).unwrap().parent_loop).unwrap().face)
+        .map(|h| {
+            b.get_loop(b.get_half_edge(h).unwrap().parent_loop)
+                .unwrap()
+                .face
+        })
         .collect()
 }
 
@@ -74,7 +85,11 @@ pub fn describe_name<T: Real>(d: &EdgeDescription<T>) -> String {
 }
 
 pub fn pcurve_name<T: Real>(p: &geom_brep::Pcurve<T>) -> String {
-    format!("{p:?}").split(['(', ' ', '{']).next().unwrap().into()
+    format!("{p:?}")
+        .split(['(', ' ', '{'])
+        .next()
+        .unwrap()
+        .into()
 }
 
 pub fn dump<T: Real>(what: &str, b: &Body<T>) {
@@ -91,7 +106,9 @@ pub fn dump<T: Real>(what: &str, b: &Body<T>) {
             .map(|f| kind(b.face_surface(*f).unwrap()))
             .collect();
         let (v0, v1) = b.edge_vertices(e).unwrap();
-        let c = b.get_curve_geom(edge.curve).and_then(topo::CurveGeom::certified);
+        let c = b
+            .get_curve_geom(edge.curve)
+            .and_then(topo::CurveGeom::certified);
         let (d, k, iv) = c.map_or(("?".into(), "?".into(), String::new()), |c| {
             (
                 describe_name(c.description()),
@@ -103,7 +120,11 @@ pub fn dump<T: Real>(what: &str, b: &Body<T>) {
             .iter()
             .map(|h| b.pcurve(*h).map_or("-".into(), |r| pcurve_name(r.pcurve())))
             .collect();
-        println!("  {e:?} {} | {k} | {d} | closed={} | rows {rows:?} | t {iv}", kinds.join("x"), v0 == v1);
+        println!(
+            "  {e:?} {} | {k} | {d} | closed={} | rows {rows:?} | t {iv}",
+            kinds.join("x"),
+            v0 == v1
+        );
     }
 }
 
@@ -112,24 +133,37 @@ pub fn cyl_cyl<T: Real>(b: &Body<T>) -> Vec<EdgeKey> {
         .filter(|(e, _)| {
             let f = faces_of(b, *e);
             let s = |i: usize| b.get_face(f[i]).unwrap().surface;
-            s(0) != s(1) && f.iter().all(|f| kind(b.face_surface(*f).unwrap()) == "Cylinder")
+            s(0) != s(1)
+                && f.iter()
+                    .all(|f| kind(b.face_surface(*f).unwrap()) == "Cylinder")
         })
         .map(|(e, _)| e)
         .collect()
 }
 
-pub fn tee<T: Decide + AtRestPolicy + Bounds>() -> Result<topo::BooleanResult<T>, topo::BooleanError> {
+pub fn tee<T: Decide + AtRestPolicy + Bounds>() -> Result<topo::BooleanResult<T>, topo::BooleanError>
+{
     let f = T::from_f64;
-    let run = rod::<T>(SketchPlane::xy_at(Point3::new(f(0.0), f(0.0), f(-0.040))), 0.010, 0.080);
+    let run = rod::<T>(
+        SketchPlane::xy_at(Point3::new(f(0.0), f(0.0), f(-0.040))),
+        0.010,
+        0.080,
+    );
     let branch = rod::<T>(SketchPlane::yz(), 0.006, 0.040);
     topo::union(&run, &branch, tol())
 }
 
-pub fn shaft<T: Decide + AtRestPolicy + Bounds>() -> Result<topo::BooleanResult<T>, topo::BooleanError> {
+pub fn shaft<T: Decide + AtRestPolicy + Bounds>()
+-> Result<topo::BooleanResult<T>, topo::BooleanError> {
     let f = T::from_f64;
-    let run = rod::<T>(SketchPlane::xy_at(Point3::new(f(0.0), f(0.0), f(-0.040))), 0.010, 0.080);
+    let run = rod::<T>(
+        SketchPlane::xy_at(Point3::new(f(0.0), f(0.0), f(-0.040))),
+        0.010,
+        0.080,
+    );
     let yz = SketchPlane::<T>::yz();
-    let back = geom_core::RigidMotion::translation(geom_core::Vec3::new(f(-0.020), f(0.0), f(0.0))).unwrap();
+    let back = geom_core::RigidMotion::translation(geom_core::Vec3::new(f(-0.020), f(0.0), f(0.0)))
+        .unwrap();
     let hole = topo::transform_rigid(&*rod::<T>(yz, 0.003, 0.040), &back).unwrap();
     let hole = topo::test_support::finished("hole", hole, tol());
     topo::subtract(&run, &hole, tol())
@@ -161,12 +195,20 @@ fn blend(what: &str, b: &topo::AtRestBody<f64>, meets: &[EdgeKey], size: f64, fi
     } else {
         sweep::chamfer::chamfer_edges(b, meets, size, tol()).map(|_| ())
     };
-    println!("[{what}] {} edge(s): {:?} in {:?}", meets.len(), r.as_ref().map_err(|e| (e.to_string(), format!("{:?}", e.error))), t.elapsed());
+    println!(
+        "[{what}] {} edge(s): {:?} in {:?}",
+        meets.len(),
+        r.as_ref()
+            .map_err(|e| (e.to_string(), format!("{:?}", e.error))),
+        t.elapsed()
+    );
 }
 
 #[test]
 fn witness_tee_f64() {
-    let Some(b) = report::<f64>("tee f64", tee) else { return };
+    let Some(b) = report::<f64>("tee f64", tee) else {
+        return;
+    };
     dump("tee f64", &b);
     let all: Vec<EdgeKey> = b.edges().map(|(e, _)| e).collect();
     blend("tee, every edge, 1 mm", &b, &all, 0.001, true);
@@ -177,12 +219,20 @@ fn witness_tee_f64() {
 
 #[test]
 fn witness_shaft_f64() {
-    let Some(b) = report::<f64>("shaft f64", shaft) else { return };
+    let Some(b) = report::<f64>("shaft f64", shaft) else {
+        return;
+    };
     dump("shaft f64", &b);
     let rims = cyl_cyl(&b);
     blend("shaft, two rims, chamfer 0.5 mm", &b, &rims, 0.0005, false);
     blend("shaft, two rims, fillet 0.5 mm", &b, &rims, 0.0005, true);
-    blend("shaft, one rim, chamfer 0.5 mm", &b, &rims[..1], 0.0005, false);
+    blend(
+        "shaft, one rim, chamfer 0.5 mm",
+        &b,
+        &rims[..1],
+        0.0005,
+        false,
+    );
 }
 
 #[test]

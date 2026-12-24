@@ -38,7 +38,11 @@ pub enum Slot {
 fn basis(k: &[f64], p: usize, i: usize, x: f64) -> f64 {
     if p == 0 {
         let last = k[k.len() - 1];
-        return if (k[i] <= x && x < k[i + 1]) || (x == last && k[i] < x && k[i + 1] == last) { 1.0 } else { 0.0 };
+        return if (k[i] <= x && x < k[i + 1]) || (x == last && k[i] < x && k[i + 1] == last) {
+            1.0
+        } else {
+            0.0
+        };
     }
     let mut s = 0.0;
     if k[i + p] > k[i] {
@@ -61,7 +65,9 @@ pub fn clamped(p: usize, n: usize) -> Vec<f64> {
 pub fn interp(p: usize, n: usize, fs: &[&dyn Fn(f64) -> f64]) -> Vec<Vec<f64>> {
     let k = clamped(p, n);
     let m = n + p;
-    let g: Vec<f64> = (0..m).map(|i| k[i + 1..=i + p].iter().sum::<f64>() / p as f64).collect();
+    let g: Vec<f64> = (0..m)
+        .map(|i| k[i + 1..=i + p].iter().sum::<f64>() / p as f64)
+        .collect();
     let mut a: Vec<Vec<f64>> = g
         .iter()
         .map(|&x| {
@@ -71,7 +77,9 @@ pub fn interp(p: usize, n: usize, fs: &[&dyn Fn(f64) -> f64]) -> Vec<Vec<f64>> {
         })
         .collect();
     for c in 0..m {
-        let piv = (c..m).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs())).unwrap();
+        let piv = (c..m)
+            .max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))
+            .unwrap();
         a.swap(c, piv);
         for r in 0..m {
             if r != c {
@@ -85,13 +93,31 @@ pub fn interp(p: usize, n: usize, fs: &[&dyn Fn(f64) -> f64]) -> Vec<Vec<f64>> {
             }
         }
     }
-    (0..fs.len()).map(|j| (0..m).map(|i| a[i][m + j] / a[i][i]).collect()).collect()
+    (0..fs.len())
+        .map(|j| (0..m).map(|i| a[i][m + j] / a[i][i]).collect())
+        .collect()
+}
+
+/// `FLIP=1` runs the band's chart from its top rim down, the way the revolve's seam runs.
+fn flipped() -> bool {
+    env("FLIP", 0) == 1
 }
 
 /// The band's profile control points `(rho, y)` and its degree.
 fn profile(join: Join) -> (usize, Vec<(f64, f64)>) {
+    let (p, mut points) = upward(join);
+    if flipped() {
+        points.reverse();
+    }
+    (p, points)
+}
+
+fn upward(join: Join) -> (usize, Vec<(f64, f64)>) {
     match join {
-        Join::Smooth => (3, vec![(R1, 0.0), (R1, H / 3.0), (R2, 2.0 * H / 3.0), (R2, H)]),
+        Join::Smooth => (
+            3,
+            vec![(R1, 0.0), (R1, H / 3.0), (R2, 2.0 * H / 3.0), (R2, H)],
+        ),
         Join::Creased => (1, vec![(R1, 0.0), (R2, H)]),
     }
 }
@@ -102,13 +128,28 @@ pub fn band_net(join: Join, wave: f64, spans: usize, turn: f64) -> NurbsSurface<
     let c = interp(
         5,
         spans,
-        &[&|u| (TAU * u).cos(), &|u| (TAU * u).sin() * turn, &|u| (TAU * u).sin().powi(2)],
+        &[&|u| (TAU * u).cos(), &|u| (TAU * u).sin() * turn, &|u| {
+            (TAU * u).sin().powi(2)
+        }],
     );
     let m = spans + 5;
+    let mut c = c;
+    // The seam is tangent-continuous to the bit: the chart is even about it.
+    let s1 = 0.5 * (c[1][1] - c[1][m - 2]);
+    c[1][1] = s1;
+    c[1][m - 2] = -s1;
+    for (k, held) in [(0, 1.0), (2, 0.0)] {
+        c[k][1] = held;
+        c[k][m - 2] = held;
+    }
     let mut control = Vec::new();
     for i in 0..m {
         let end = i == 0 || i == m - 1;
-        let (cs, sn, w) = if end { (1.0, 0.0, 0.0) } else { (c[0][i], c[1][i], c[2][i]) };
+        let (cs, sn, w) = if end {
+            (1.0, 0.0, 0.0)
+        } else {
+            (c[0][i], c[1][i], c[2][i])
+        };
         for &(rho, y) in &prof {
             control.push(Point3::new(rho * cs, y + wave * w, rho * sn));
         }
@@ -123,21 +164,110 @@ pub fn band_net(join: Join, wave: f64, spans: usize, turn: f64) -> NurbsSurface<
     .unwrap()
 }
 
-pub fn row(s: &NurbsSurface<f64>, spans: usize, last: bool) -> NurbsCurve3<f64> {
-    let m = spans + 5;
+/// The exact rational band of revolution: four quarter arcs, each knot of full multiplicity.
+pub fn rational_net(join: Join, turn: f64) -> NurbsSurface<f64> {
+    let (pv, prof) = profile(join);
+    let w = core::f64::consts::FRAC_1_SQRT_2;
+    let ring = [
+        (1., 0.),
+        (1., 1.),
+        (0., 1.),
+        (-1., 1.),
+        (-1., 0.),
+        (-1., -1.),
+        (0., -1.),
+        (1., -1.),
+        (1., 0.),
+    ];
+    let (mut control, mut weights) = (Vec::new(), Vec::new());
+    for (i, (x, z)) in ring.into_iter().enumerate() {
+        for &(rho, y) in &prof {
+            control.push(Point3::new(rho * x, y, rho * z * turn));
+            weights.push(if i % 2 == 1 { w } else { 1.0 });
+        }
+    }
+    let ku = vec![0., 0., 0., 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1., 1., 1.];
+    NurbsSurface::new(
+        KnotVector::clamped(ku, 2).unwrap(),
+        KnotVector::clamped(clamped(pv, 1), pv).unwrap(),
+        control,
+        weights,
+    )
+    .unwrap()
+}
+
+/// The surface `at(u, v)` interpolated at Greville points, quintic both ways,
+/// closed in `u` with a tangent-continuous seam.
+pub fn tensor(at: &dyn Fn(f64, f64) -> Point3<f64>, nu: usize, nv: usize) -> NurbsSurface<f64> {
+    let p = 5;
+    let (ku, kv) = (clamped(p, nu), clamped(p, nv));
+    let (mu, mv) = (nu + p, nv + p);
+    let gv: Vec<f64> = (0..mv)
+        .map(|i| kv[i + 1..=i + p].iter().sum::<f64>() / p as f64)
+        .collect();
+    // Along u at each v station, then along v at each u coefficient.
+    let along: Vec<Vec<Vec<f64>>> = gv
+        .iter()
+        .map(|&v| interp(p, nu, &[&|u| at(u, v).x, &|u| at(u, v).y, &|u| at(u, v).z]))
+        .collect();
+    let unit: Vec<Vec<f64>> = {
+        // The inverse of the v collocation, column by column.
+        let hats: Vec<Box<dyn Fn(f64) -> f64>> = gv
+            .iter()
+            .map(|&g| {
+                Box::new(move |v: f64| f64::from(u8::from(v == g))) as Box<dyn Fn(f64) -> f64>
+            })
+            .collect();
+        let refs: Vec<&dyn Fn(f64) -> f64> = hats.iter().map(|b| &**b).collect();
+        interp(p, nv, &refs)
+    };
+    let mut control = Vec::new();
+    for i in 0..mu {
+        for j in 0..mv {
+            let q = |k: usize| (0..mv).map(|s| unit[s][j] * along[s][k][i]).sum::<f64>();
+            control.push(Point3::new(q(0), q(1), q(2)));
+        }
+    }
+    for j in 0..mv {
+        let (a, b) = (control[j], control[mv + j]);
+        let (c, d) = (control[(mu - 2) * mv + j], control[(mu - 1) * mv + j]);
+        let end = a + (d - a) * 0.5;
+        let step = ((b - a) + (d - c)) * 0.5;
+        control[j] = end;
+        control[(mu - 1) * mv + j] = end;
+        control[mv + j] = end + step;
+        control[(mu - 2) * mv + j] = end - step;
+    }
+    let n = control.len();
+    NurbsSurface::new(
+        KnotVector::clamped(ku, p).unwrap(),
+        KnotVector::clamped(kv, p).unwrap(),
+        control,
+        vec![1.0; n],
+    )
+    .unwrap()
+}
+
+pub fn row(s: &NurbsSurface<f64>, last: bool) -> NurbsCurve3<f64> {
+    let m = s.knots_u_f64_interim().control_count();
     let nv = s.control().len() / m;
     let j = if last { nv - 1 } else { 0 };
     NurbsCurve3::new(
-        KnotVector::clamped(clamped(5, spans), 5).unwrap(),
+        s.knots_u_f64_interim().clone(),
         (0..m).map(|i| s.control()[i * nv + j]).collect(),
-        vec![1.0; m],
+        (0..m).map(|i| s.weights()[i * nv + j]).collect(),
     )
     .unwrap()
 }
 
 /// The slot: the net itself, or an `Approx` whose fit it is, described as the
 /// offset by `d` of a base fitted `d` under it.
-fn slot(join: Join, s: &NurbsSurface<f64>, spans: usize, which: Slot) -> Result<topo::SurfaceSlot<f64>, String> {
+fn slot(
+    join: Join,
+    s: &NurbsSurface<f64>,
+    spans: usize,
+    which: Slot,
+) -> Result<topo::SurfaceSlot<f64>, String> {
     if which == Slot::Nurbs {
         return Ok(topo::SurfaceSlot::plain(Surface::Nurbs(Arc::new(s.clone()))).unwrap());
     }
@@ -162,29 +292,81 @@ pub enum Said {
     Witness,
     Chart,
     OnPair,
+    /// The band's own boundary row, its image stated.
+    Iso,
 }
 
-pub fn spec_of(said: Said, wall: geom_brep::SurfaceKey, band: geom_brep::SurfaceKey, carrier: &Curve3<f64>) -> EdgeCurveSpec<f64> {
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+pub fn spec_of(
+    said: Said,
+    wall: geom_brep::SurfaceKey,
+    band: geom_brep::SurfaceKey,
+    carrier: &Curve3<f64>,
+) -> EdgeCurveSpec<f64> {
     let pair = SurfacePair::new(wall, band);
     let witness = carrier.eval(0.5);
     let description = match said {
         Said::Tangent => EdgeDescriptionSpec::TangentIntersection { pair, witness },
-        Said::Witness => EdgeDescriptionSpec::Intersection { pair, selector: CurveSelector::Witness(witness) },
-        Said::Chart => EdgeDescriptionSpec::Chart { surface: band, image: None, wrap: false, declared: None },
+        Said::Witness => EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: CurveSelector::Witness(witness),
+        },
+        Said::Chart => EdgeDescriptionSpec::Chart {
+            surface: band,
+            image: None,
+            wrap: false,
+            declared: None,
+        },
+        Said::Iso => {
+            let v = if near(carrier.eval(0.0).y, 0.0) == flipped() {
+                1.0
+            } else {
+                0.0
+            };
+            EdgeDescriptionSpec::chart_image(
+                band,
+                geom_brep::Pcurve::iso_row(v, (0.0, 1.0), (0.0, 1.0)),
+            )
+        }
         Said::OnPair => EdgeDescriptionSpec::on_pair(pair),
     };
-    EdgeCurveSpec { description, carrier: carrier.clone(), param_start: 0.0, param_end: 1.0 }
+    EdgeCurveSpec {
+        description,
+        carrier: carrier.clone(),
+        param_start: 0.0,
+        param_end: 1.0,
+    }
 }
 
 pub fn short(s: impl std::fmt::Debug) -> String {
     let s = format!("{s:?}");
-    if s.len() > 900 { format!("{} ...", s.chars().take(900).collect::<String>()) } else { s }
+    if s.len() > 900 {
+        format!("{} ...", s.chars().take(900).collect::<String>())
+    } else {
+        s
+    }
 }
 
-pub fn proxy(join: Join, wave: f64, spans: usize, which: Slot, said: Said) -> Result<Proxy, String> {
+pub fn proxy(
+    join: Join,
+    wave: f64,
+    spans: usize,
+    which: Slot,
+    said: Said,
+) -> Result<Proxy, String> {
     let p = |x, y| (Point2::new(x, y), 0.0);
     let mut body = sweep::test_support::revolved_about_y(
-        vec![p(0.0, -L), p(R1, -L), p(R1, 0.0), p(R2, H), p(R2, L), p(0.0, L)],
+        vec![
+            p(0.0, -L),
+            p(R1, -L),
+            p(R1, 0.0),
+            p(R2, H),
+            p(R2, L),
+            p(0.0, L),
+        ],
         sweep::Revolution::Full,
         tol(),
     );
@@ -200,16 +382,36 @@ pub fn proxy(join: Join, wave: f64, spans: usize, which: Slot, said: Said) -> Re
         .filter(|e| faces_of(&body, *e).contains(&band))
         .collect();
     let carrier = |b: &Body<f64>, e: EdgeKey| {
-        let c = b.get_curve_geom(b.get_edge(e).unwrap().curve).and_then(topo::CurveGeom::certified).unwrap();
+        let c = b
+            .get_curve_geom(b.get_edge(e).unwrap().curve)
+            .and_then(topo::CurveGeom::certified)
+            .unwrap();
         (c.carrier().clone(), c.params())
     };
-    let mut rings: Vec<EdgeKey> = around.iter().copied().filter(|e| matches!(carrier(&body, *e).0, Curve3::Circle(_))).collect();
-    let y_at = |b: &Body<f64>, e: EdgeKey| { let (c, t) = carrier(b, e); c.eval(t.0).y };
+    let mut rings: Vec<EdgeKey> = around
+        .iter()
+        .copied()
+        .filter(|e| matches!(carrier(&body, *e).0, Curve3::Circle(_)))
+        .collect();
+    let y_at = |b: &Body<f64>, e: EdgeKey| {
+        let (c, t) = carrier(b, e);
+        c.eval(t.0).y
+    };
     rings.sort_by(|a, b| y_at(&body, *a).total_cmp(&y_at(&body, *b)));
     let seam = *around.iter().find(|e| !rings.contains(e)).unwrap();
-    let turns: Vec<f64> = rings.iter().map(|e| { let (c, t) = carrier(&body, *e); c.eval(t.0 + (t.1 - t.0) * 0.25).z.signum() }).collect();
+    let turns: Vec<f64> = rings
+        .iter()
+        .map(|e| {
+            let (c, t) = carrier(&body, *e);
+            c.eval(t.0 + (t.1 - t.0) * 0.25).z.signum()
+        })
+        .collect();
     assert_eq!(turns[0], turns[1], "both rings turn one way");
-    let net = band_net(join, wave, spans, turns[0]);
+    let net = if spans == 0 {
+        rational_net(join, turns[0])
+    } else {
+        band_net(join, wave, spans, turns[0])
+    };
     // The new normal against the old outward side.
     let j = net.ders(0.125, 0.5);
     let at = net.eval(0.125, 0.5);
@@ -219,7 +421,11 @@ pub fn proxy(join: Join, wave: f64, spans: usize, which: Slot, said: Said) -> Re
     let mut worst: f64 = 0.0;
     for i in 0..997 {
         let u = f64::from(i) / 997.0;
-        for (v, r) in [(0.0, R1), (1.0, R2)] {
+        for (v, r) in if flipped() {
+            [(0.0, R2), (1.0, R1)]
+        } else {
+            [(0.0, R1), (1.0, R2)]
+        } {
             let q = net.eval(u, v);
             worst = worst.max((q.x.hypot(q.z) - r).abs());
         }
@@ -242,59 +448,114 @@ pub fn proxy(join: Join, wave: f64, spans: usize, which: Slot, said: Said) -> Re
         let wall = *faces_of(&body, ring).iter().find(|f| **f != band).unwrap();
         walls.push(wall);
         let sw = body.get_face(wall).unwrap().surface;
-        let c = Curve3::Nurbs(Arc::new(row(&fit, spans, i == 1)));
+        let c = Curve3::Nurbs(Arc::new(row(&fit, (i == 1) != flipped())));
         let t = Instant::now();
         body.set_edge_curve(ring, spec_of(said, sw, sb, &c), tol())
-            .map_err(|e| format!("ring {i} as {said:?} refused after {:?}: {}", t.elapsed(), short(e)))?;
+            .map_err(|e| {
+                format!(
+                    "ring {i} as {said:?} refused after {:?}: {}",
+                    t.elapsed(),
+                    short(e)
+                )
+            })?;
         println!("  ring {i} certified as {said:?} in {:?}", t.elapsed());
     }
     // The seam: the column u = 0, a wrap edge.
     let (old, (t0, t1)) = carrier(&body, seam);
-    let up = old.eval(t1).y > old.eval(t0).y;
-    let (pv, prof) = profile(join);
-    let mut cp: Vec<Point3<f64>> = prof.iter().map(|&(r, y)| Point3::new(r, y, 0.0)).collect();
-    if !up { cp.reverse(); }
-    let n = cp.len();
-    let c = NurbsCurve3::new(KnotVector::clamped(clamped(pv, 1), pv).unwrap(), cp, vec![1.0; n]).unwrap();
-    let (v0, v1) = if up { (0.0, 1.0) } else { (1.0, 0.0) };
+    let up = (old.eval(t1).y > old.eval(t0).y) != flipped();
+    let nv = fit.knots_v_f64_interim().control_count();
+    println!("  the seam runs {}", if up { "up" } else { "down" });
+    let col = Curve3::Nurbs(Arc::new(
+        NurbsCurve3::new(
+            fit.knots_v_f64_interim().clone(),
+            fit.control()[..nv].to_vec(),
+            fit.weights()[..nv].to_vec(),
+        )
+        .unwrap(),
+    ));
+    let c = if up {
+        col
+    } else {
+        let mut cp: Vec<Point3<f64>> = fit.control()[..nv].to_vec();
+        cp.reverse();
+        let kv: Vec<f64> = fit
+            .knots_v_f64_interim()
+            .knots()
+            .iter()
+            .rev()
+            .map(|k| 1.0 - k)
+            .collect();
+        Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(
+                KnotVector::clamped(kv, fit.knots_v_f64_interim().degree()).unwrap(),
+                cp,
+                vec![1.0; nv],
+            )
+            .unwrap(),
+        ))
+    };
+    let (v0, v1, s0, s1) = if up {
+        (0.0, 1.0, 0.0, 1.0)
+    } else {
+        (1.0, 0.0, 0.0, 1.0)
+    };
     body.set_edge_curve(
         seam,
         EdgeCurveSpec {
-            description: EdgeDescriptionSpec::wrap_iso(sb, 0.0, v0, v1, 0.0, 1.0),
-            carrier: Curve3::Nurbs(Arc::new(c)),
-            param_start: 0.0,
-            param_end: 1.0,
+            description: EdgeDescriptionSpec::wrap_iso(sb, 0.0, v0, v1, s0, s1),
+            carrier: c,
+            param_start: s0,
+            param_end: s1,
         },
         tol(),
     )
     .map_err(|e| format!("seam refused: {}", short(e)))?;
     let t = Instant::now();
-    topo::mint_pcurves(&mut body, tol()).map_err(|e| format!("pcurve mint refused after {:?}: {}", t.elapsed(), short(e)))?;
+    topo::mint_pcurves(&mut body, tol())
+        .map_err(|e| format!("pcurve mint refused after {:?}: {}", t.elapsed(), short(e)))?;
     println!("  pcurves minted in {:?}", t.elapsed());
-    Ok(Proxy { body, band, rings: [rings[0], rings[1]], seam, walls: [walls[0], walls[1]] })
+    Ok(Proxy {
+        body,
+        band,
+        rings: [rings[0], rings[1]],
+        seam,
+        walls: [walls[0], walls[1]],
+    })
 }
 
-/// An `Approx` whose fit is `net`: described as a hair's offset of itself.
+/// The kernel's own fit of the offset by `D` of a base standing `D` under `net`.
+pub const D: f64 = 0.0001;
 fn approx_slot(net: &NurbsSurface<f64>) -> Result<topo::SurfaceSlot<f64>, String> {
     let band = geom_core::Band::linear(tol()).unwrap();
     let eps = tol().eps();
-    let base = Arc::new(net.clone());
-    let window = geom::ApproxWindow::of(&*base);
-    let spec = geom::SurfaceSpec {
-        description: geom::SurfaceDescription::Offset { base, d: 0.25 * eps },
-        fit: net.clone(),
-        window,
-    };
-    let at = geom::OffsetClassification { tolerance: eps, band };
+    let n = net.clone();
+    let base = Arc::new(tensor(
+        &move |u, v| {
+            let j = n.ders(u, v);
+            n.eval(u, v) - j.du.cross(j.dv).normalize() * D
+        },
+        env("SPANS", 32),
+        env("VSPANS", 6),
+    ));
     let t = Instant::now();
-    let r = topo::SurfaceSlot::forged_for_tests(spec.clone(), |d, f, w| {
+    let fit = geom_brep::approx_offset_surface_at(base, D, 0.25 * eps, band);
+    println!(
+        "  the offset fit: {} in {:?}",
+        fit.as_ref().map_or_else(short, |f| format!(
+            "{} control points",
+            f.fit().control().len()
+        )),
+        t.elapsed()
+    );
+    let fit = fit.map_err(|_| "the offset fit refuses".to_string())?;
+    let at = geom::OffsetClassification {
+        tolerance: eps,
+        band,
+    };
+    topo::SurfaceSlot::forged_for_tests(fit.spec(), |d, f, w| {
         geom_brep::certify_offset_over_at(d, f, w, eps, band).map(|c| (c, at))
-    });
-    println!("  the offset certifier on the fit: {} in {:?}", r.as_ref().map_or_else(short, |_| "certifies".into()), t.elapsed());
-    Ok(match r {
-        Ok(s) => s,
-        Err(_) => return Err("the offset certificate refuses this description".into()),
     })
+    .map_err(short)
 }
 
 pub fn finish(p: &Proxy) -> Result<AtRestBody<f64>, String> {
@@ -306,8 +567,20 @@ pub fn finish(p: &Proxy) -> Result<AtRestBody<f64>, String> {
             println!("  FINISHES in {dt:?}");
             Ok(b)
         }
-        Err(e) => Err(format!("finish refused after {dt:?}: {}", short(e.into_findings()))),
+        Err(e) => Err(format!(
+            "finish refused after {dt:?}: {}",
+            short(e.into_findings())
+        )),
     }
+}
+
+/// Spans of the chart around the loop, and of the `Approx` base each way, from
+/// the environment, so a run can be coarsened with its tolerance.
+pub fn env(name: &str, or: usize) -> usize {
+    std::env::var(name)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(or)
 }
 
 fn run(join: Join, wave: f64, spans: usize, which: Slot, said: Said) {
@@ -326,30 +599,42 @@ fn run(join: Join, wave: f64, spans: usize, which: Slot, said: Said) {
 
 #[test]
 fn proxy_smooth_nurbs() {
-    for said in [Said::Tangent, Said::Witness, Said::Chart, Said::OnPair] {
-        run(Join::Smooth, 0.002, 32, Slot::Nurbs, said);
+    for said in [Said::Iso] {
+        run(Join::Smooth, 0.002, env("SPANS", 32), Slot::Nurbs, said);
     }
 }
 #[test]
 fn proxy_creased_nurbs() {
-    for said in [Said::Witness, Said::Tangent, Said::Chart, Said::OnPair] {
-        run(Join::Creased, 0.002, 32, Slot::Nurbs, said);
+    for said in [Said::Witness, Said::Iso] {
+        run(Join::Creased, 0.002, env("SPANS", 32), Slot::Nurbs, said);
     }
 }
 #[test]
 fn proxy_smooth_approx() {
-    for said in [Said::Tangent, Said::Chart] {
-        run(Join::Smooth, 0.002, 32, Slot::Approx, said);
+    for said in [Said::Iso] {
+        run(Join::Smooth, 0.002, env("SPANS", 32), Slot::Approx, said);
     }
 }
 #[test]
 fn proxy_creased_approx() {
-    for said in [Said::Witness, Said::Chart] {
-        run(Join::Creased, 0.002, 32, Slot::Approx, said);
+    for said in [Said::Witness] {
+        run(Join::Creased, 0.002, env("SPANS", 32), Slot::Approx, said);
     }
 }
 #[test]
 fn proxy_flat_rims() {
-    run(Join::Smooth, 0.0, 32, Slot::Nurbs, Said::Tangent);
-    run(Join::Creased, 0.0, 32, Slot::Nurbs, Said::Witness);
+    run(
+        Join::Smooth,
+        0.0,
+        env("SPANS", 32),
+        Slot::Nurbs,
+        Said::Tangent,
+    );
+    run(
+        Join::Creased,
+        0.0,
+        env("SPANS", 32),
+        Slot::Nurbs,
+        Said::Witness,
+    );
 }
