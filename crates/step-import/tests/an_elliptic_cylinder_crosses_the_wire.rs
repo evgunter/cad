@@ -295,12 +295,12 @@ fn an_extruded_conic_imports_as_the_wall_it_sweeps() {
     }
 }
 
-/// An ellipse within ε of round sweeps a circular cylinder, and one past
-/// the band an elliptic one; neither refuses.
+/// An ellipse within half of ε of round sweeps a circular cylinder, and one
+/// nearer the band or past it an elliptic one; none refuses.
 #[test]
 fn an_extruded_ellipse_takes_its_form_by_the_kernels_reading() {
     let eps = Tol::witness().eps();
-    for (gap, round) in [(0.5, true), (50.0, false)] {
+    for (gap, round) in [(0.4, true), (1.0, false), (50.0, false)] {
         let post = Post {
             a: 2.0,
             b: 2.0 + gap * eps,

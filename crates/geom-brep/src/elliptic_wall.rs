@@ -340,6 +340,10 @@ pub(crate) fn wall_reading<T: Decide>(
 /// elliptic one the stretch of its section's shorter axis to the longer,
 /// so the circular wall's radius is the longer semi-axis.
 ///
+/// An elliptic wall's image stands on the world's axes, in the
+/// coordinates of the wall's own frame: stretched where it stands, the
+/// rounding of the coordinate that grows would enter the other two.
+///
 /// The map keeps the chart: `(u, v)` names one point and its image. It
 /// keeps incidence, which side of a curve a point is on, rulings and plane
 /// sections, and neither distance nor angle. Its inverse shrinks, so **no
@@ -348,13 +352,21 @@ pub(crate) fn wall_reading<T: Decide>(
 /// may be nearer here, so a coincidence is read on the wall itself.
 #[derive(Clone, Copy, Debug)]
 pub struct RoundWall<T: Real> {
+    /// The image's frame.
     pub(crate) frame: Frame<T>,
     pub(crate) radius: T,
-    /// The factors along `u_ref` and `axis × u_ref`; `None` on a circular
-    /// cylinder, whose forms are read as they stand.
-    pub(crate) stretch: Option<(T, T)>,
+    /// `None` on a circular cylinder, whose forms are read as they stand.
+    pub(crate) stretch: Option<Stretch<T>>,
     /// The radius's witness, the image cylinder's own.
     size: geom::Radius<T>,
+}
+
+/// An elliptic wall's own frame, and the factors that its section grows by
+/// along `u_ref` and `v_ref`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Stretch<T: Real> {
+    own: Frame<T>,
+    along: (T, T),
 }
 
 impl<T: Real> RoundWall<T> {
@@ -371,9 +383,12 @@ impl<T: Real> RoundWall<T> {
                 let size = section.greatest_radius();
                 let radius = size.get();
                 Some(Self {
-                    frame,
+                    frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius,
-                    stretch: Some((radius / section.semi_u(), radius / section.semi_v())),
+                    stretch: Some(Stretch {
+                        own: frame,
+                        along: (radius / section.semi_u(), radius / section.semi_v()),
+                    }),
                     size,
                 })
             }
@@ -381,7 +396,7 @@ impl<T: Real> RoundWall<T> {
         }
     }
 
-    /// The image cylinder, on the wall's own frame.
+    /// The image cylinder.
     pub fn cylinder(&self) -> Surface<T> {
         Surface::Cylinder {
             frame: self.frame,
@@ -391,32 +406,33 @@ impl<T: Real> RoundWall<T> {
 
     /// A displacement, mapped.
     pub fn vector(&self, v: Vec3<T>) -> Vec3<T> {
-        let Some((along_u, along_v)) = self.stretch else {
+        let Some(Stretch { own, along }) = self.stretch else {
             return v;
         };
-        let (e_u, e_v) = (self.frame.u_ref(), self.frame.v_ref());
-        let grown = |e: Vec3<T>, by: T| e * (v.dot(e) * (by - T::one()));
-        v + grown(e_u, along_u) + grown(e_v, along_v)
+        Vec3::new(
+            v.dot(own.u_ref()) * along.0,
+            v.dot(own.v_ref()) * along.1,
+            v.dot(own.axis()),
+        )
     }
 
     /// A point, mapped.
     pub fn point(&self, p: Point3<T>) -> Point3<T> {
-        if self.stretch.is_none() {
-            return p;
+        match self.stretch {
+            None => p,
+            Some(Stretch { own, .. }) => Point3::origin() + self.vector(p - own.origin()),
         }
-        let origin = self.frame.origin();
-        origin + self.vector(p - origin)
     }
 
     /// The point whose image is `p`.
     pub fn preimage(&self, p: Point3<T>) -> Point3<T> {
-        let Some((along_u, along_v)) = self.stretch else {
+        let Some(Stretch { own, along }) = self.stretch else {
             return p;
         };
-        let (e_u, e_v) = (self.frame.u_ref(), self.frame.v_ref());
-        let v = p - self.frame.origin();
-        let shrunk = |e: Vec3<T>, by: T| e * (v.dot(e) * (T::one() / by - T::one()));
-        p + shrunk(e_u, along_u) + shrunk(e_v, along_v)
+        own.origin()
+            + own.u_ref() * (p.x / along.0)
+            + own.v_ref() * (p.y / along.1)
+            + own.axis() * p.z
     }
 }
 
@@ -438,7 +454,9 @@ impl<T: Decide> RoundWall<T> {
         }
         let axis = self.frame.axis();
         if let Curve3::Line(line) = curve {
-            return Some(Curve3::line(self.point(line.origin), line.dir));
+            // A ruling keeps its own speed.
+            let dir = geom_core::UnitVec3::held(self.vector(line.dir.get()));
+            return Some(Curve3::line(self.point(line.origin), dir));
         }
         let (a, b) = curve.conic()?.semi_diameters();
         let (a, b) = (self.vector(a), self.vector(b));

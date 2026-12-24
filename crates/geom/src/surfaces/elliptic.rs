@@ -31,7 +31,7 @@ geom_core::decisions! {
     /// [`Surface::over_ellipse`] reads it.
     pub enum CylinderForm {
         /// Whether a circular cylinder stands in for the wall: the margin
-        /// is the difference of the semi-axes, meters.
+        /// is twice the difference of the semi-axes, meters.
         Round,
     }
 }
@@ -167,7 +167,11 @@ impl<T: Real> SectionAxes<T> {
 /// ([`Surface::over_ellipse`]). In band and undecided it does not.
 fn reads_round<T: Decide>(apart: T, band: Band) -> bool {
     matches!(
-        decide(CylinderForm::Round, Margin::of(apart), band),
+        decide(
+            CylinderForm::Round,
+            Margin::of(apart * T::from_f64(2.0)),
+            band
+        ),
         Ok(Sign::Zero)
     )
 }
@@ -178,10 +182,10 @@ impl<T: Decide> Surface<T> {
     /// `u_ref` and `semi_v` along `v_ref`. The one door that states one,
     /// for every producer.
     ///
-    /// **The form.** Where the difference of the semi-axes reads Zero the
-    /// wall is stored as the circular cylinder of their mean radius `m`,
-    /// on the same frame. It stands in for the wall to within ε in both
-    /// things its edges read:
+    /// **The form.** Where twice the difference of the semi-axes reads Zero
+    /// the wall is stored as the circular cylinder of their mean radius
+    /// `m`, on the same frame. It stands in for the wall to within half of
+    /// ε in both things its edges read:
     ///
     /// - every wall point lies within `|a − b|/2` of it, and at the
     ///   parameter it has on the wall it is off by exactly that much, so
@@ -189,6 +193,10 @@ impl<T: Decide> Surface<T> {
     /// - its normal is turned from the wall's by an angle of sine at most
     ///   `|a² − b²|/(a² + b²)`, which at the lever `m` is at most
     ///   `|a − b|`, so a plane tangent to the wall is tangent to it.
+    ///
+    /// The other half is the joint's own: a stand-in that spent all of ε
+    /// would leave a tangent plane's rounding to put a smooth joint in the
+    /// band.
     ///
     /// Everywhere else, in band and undecided included, the wall is
     /// stored as [`Surface::EllipticCylinder`], which is exact at any
@@ -322,8 +330,8 @@ mod tests {
         }
     }
 
-    /// **The door never refuses for being nearly round**: within ε it
-    /// stores the mean circle, and in band and past it the ellipse as
+    /// **The door never refuses for being nearly round**: to within half
+    /// of ε it stores the mean circle, and in band and past it the ellipse as
     /// given, whichever semi-axis is the longer. A semi-axis that is no
     /// length refuses as a radius does.
     ///
@@ -335,12 +343,14 @@ mod tests {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         for sign in [1.0, -1.0] {
-            let gap = sign * 0.999 * b.zero();
+            let gap = sign * 0.499 * b.zero();
             let Ok(Surface::Cylinder { radius, .. }) = over(1.0 + gap, 1.0) else {
-                panic!("a section within ε of round is stored as a circle")
+                panic!("a section within half of ε of round is stored as a circle")
             };
             assert!((radius.get() - (1.0 + gap / 2.0)).abs() <= 4.0 * f64::EPSILON);
-            for gap in [mid, 2.0 * b.escalate(), 0.5] {
+            // Half of ε apart, where a stand-in would still be within ε, to
+            // far past the band.
+            for gap in [0.75 * b.zero(), b.zero(), mid, 2.0 * b.escalate(), 0.5] {
                 let (a, c) = (1.0 + sign * gap, 1.0);
                 assert_eq!(elliptic(&over(a, c).unwrap()), Some((a, c)), "gap {gap}");
             }
@@ -443,8 +453,8 @@ mod tests {
 
     /// **What the stand-in is off by**, at the widest section it stands
     /// in for: a wall point and the stand-in's at one parameter, and the
-    /// two normals at the lever of its radius, both within ε round the
-    /// whole turn.
+    /// two normals at the lever of its radius, within a quarter and a half
+    /// of ε round the whole turn.
     ///
     /// Mutant: a stand-in of radius `a`, off by `|a − b|`.
     #[test]
@@ -452,7 +462,7 @@ mod tests {
         let eps = band().zero();
         // Both ends of the scale a wall this near its band has.
         for b in [1.0, 40.0 * eps] {
-            let a = b + 0.999 * eps;
+            let a = b + 0.499 * eps;
             let round = over(a, b).unwrap();
             let Surface::Cylinder { radius, .. } = round else {
                 panic!("within ε of round")
@@ -464,10 +474,10 @@ mod tests {
             for i in 0..64 {
                 let u = f64::from(i) * core::f64::consts::TAU / 64.0;
                 let gap = wall.eval(u, 0.0).distance(round.eval(u, 0.0));
-                assert!(gap <= 0.5 * eps + 1e-15, "off by {gap:e} at {u}");
+                assert!(gap <= 0.25 * eps + 1e-15, "off by {gap:e} at {u}");
                 let p = wall.eval(u, 0.0) - Point3::origin();
                 let turn = wall.normal(u, 0.0).cross(p.normalize()).norm();
-                assert!(turn * radius.get() <= eps, "turned {turn:e} at {u}");
+                assert!(turn * radius.get() <= 0.5 * eps, "turned {turn:e} at {u}");
             }
         }
     }

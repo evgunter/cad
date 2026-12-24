@@ -322,20 +322,32 @@ fn a_rim_a_ruling_and_a_smooth_joint_certify() {
     }
 }
 
-/// **At the edge of the round range the stand-in's edges are still the
-/// wall's**: a wall whose semi-axes differ by just under ε is stored as
-/// the circular cylinder of their mean, and there the rim the section was
-/// swept from certifies, and a flat wall tangent to the exact one joins it
-/// smoothly at every place round the turn.
+/// **At the edge of the round range the stored wall's edges are the
+/// section's**: a wall whose semi-axes differ by just under half of ε is
+/// stored as the circular cylinder of their mean, and one just under ε as
+/// the elliptic one. On both the rim the section was swept from
+/// certifies, and a flat wall tangent to the exact one, as each long side
+/// of an obround is, joins it smoothly at every place round the turn.
 ///
-/// Mutant: a stand-in of either semi-axis.
+/// Mutants: a stand-in of either semi-axis; one taken up to all of ε,
+/// whose joint a rounding puts in the band.
 #[test]
 fn the_stand_in_keeps_every_rim_and_every_smooth_joint() {
-    for r in [0.01, 1.0, 50.0] {
-        let (a, b) = (r + 0.999 * eps(), r);
+    let radii = [0.01, 1.0, 50.0];
+    let edges = [
+        (0.5 * eps(), SurfaceKind::Cylinder),
+        (eps(), SurfaceKind::EllipticCylinder),
+    ];
+    for (r, (gap, kind)) in radii.into_iter().flat_map(|r| edges.map(|e| (r, e))) {
+        // The last float whose gap from `r` is under `gap`.
+        let mut a: f64 = r + gap;
+        while a - r >= gap {
+            a = a.next_down();
+        }
+        let b = r;
         let round = Surface::over_ellipse(frame(), a, b, geom_core::SizeRole::Given, band())
             .expect("a wall");
-        assert_eq!(round.kind(), SurfaceKind::Cylinder);
+        assert_eq!(round.kind(), kind, "r = {r}, {gap:e} apart");
         let exact = wall::<f64>(a, b);
         let cap = plane(0.0, 0.0, 0.0);
         let Surface::EllipticCylinder { frame: f, section } = exact else {
