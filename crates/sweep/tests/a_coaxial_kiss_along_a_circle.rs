@@ -656,14 +656,11 @@ fn a_hair_off_the_circle_answers_one_kind_in_both_orders() {
                     }
                     (3.0, _) => assert!(
                         matches!(
-                            got,
-                            Err(topo::BooleanError::Escalated {
-                                decision: topo::BooleanDecision::Coincidence(
-                                    topo::Coincide::TangentLocus,
-                                    _
-                                ),
-                                ..
-                            })
+                            got.as_ref().err().and_then(topo::BooleanError::escalated),
+                            Some((
+                                topo::BooleanDecision::Coincidence(topo::Coincide::TangentLocus, _),
+                                _
+                            ))
                         ),
                         "{label}: escalates on the coaxial pose, got {got:?}"
                     ),
@@ -771,7 +768,7 @@ fn refuses_by_its_order(
     turned: bool,
 ) -> bool {
     use topo::BooleanError::{CurvedPierceEscalated, CurvedPierceUnsupported};
-    let fine = tol().eps() <= 1e-12;
+    let fine = tol().eps() <= test_utils::least_eps();
     match (op.starts_with('A'), got) {
         (true, Err(CurvedPierceEscalated { .. }))
         | (false, Err(CurvedPierceUnsupported { .. })) => true,
@@ -1329,12 +1326,13 @@ fn answers(name: &str, a: &Body<f64>, b: &Body<f64>, turned: bool) -> Option<usi
     records.first().copied()
 }
 
-/// The entry of `[default, 1e-6, 1e-12]` for the run's ε.
-fn per_eps([at_default, at_1e_6, at_1e_12]: [&[usize]; 3]) -> &[usize] {
-    match Tol::witness().eps() {
-        eps if eps > 1e-12 && eps < 1e-6 => at_default,
-        eps if eps >= 1e-6 => at_1e_6,
-        _ => at_1e_12,
+/// The entry of `[default, 1e-6, least]` for the run's ε row
+/// ([`test_utils::eps_row`]); any other ε reads the default's.
+fn per_eps([at_default, at_1e_6, at_least]: [&[usize]; 3]) -> &[usize] {
+    match test_utils::eps_row(Tol::witness().eps()).as_str() {
+        "1e-6" => at_1e_6,
+        "least" => at_least,
+        _ => at_default,
     }
 }
 

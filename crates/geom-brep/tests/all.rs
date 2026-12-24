@@ -54,6 +54,8 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "a_cap_reached.rs"]
+mod a_cap_reached;
 #[path = "a_coaxial_pair_touches_along_its_meridians_tangent_points.rs"]
 mod a_coaxial_pair_touches_along_its_meridians_tangent_points;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
@@ -121,6 +123,8 @@ mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
 
+#[path = "a_cone_face_reads_no_datum_at_a_lever.rs"]
+mod a_cone_face_reads_no_datum_at_a_lever;
 #[path = "a_cylinder_face_reads_no_datum_at_a_lever.rs"]
 mod a_cylinder_face_reads_no_datum_at_a_lever;
 #[path = "axis_rows_read_as_one_sum.rs"]

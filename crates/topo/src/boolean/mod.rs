@@ -90,20 +90,20 @@ pub use face_reading::FaceReadingRead;
 pub use fan::FanRead;
 pub use insert::InsertRead;
 pub use join::GermJoinRead;
-pub use node::NodeRead;
+pub use node::{NodeRead, NodeUnraisedRead};
 pub use ops::BooleanOpsRead;
 pub use ops::interior_cuts::InteriorCutRead;
 pub use overlap::OverlapRead;
 pub use point_touch::PairTouchRead;
 pub use recl::ReclassifyRead;
 pub use reduce::ReduceRead;
-pub use reduce::factored_crossing::FactoredCrossingRead;
+pub use reduce::factored_crossing::{CrossingsApartRead, FactoredCrossingRead};
 pub use section_cert::SectionCertRead;
 pub use sectors::SectorPairRead;
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
 pub use trace::TraceRead;
-pub use vtxfac::VertexGlueRead;
+pub use vtxfac::{VertexGlueRead, VertexGlueUnraisedRead};
 pub use zip::ZipRead;
 
 geom_core::decisions! {
@@ -438,6 +438,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::Reach => "whether a body lies inside the session box",
             R::Point => "whether a point of a body lies past the session box",
+            R::StoredReach => {
+                "whether a carrier's stored extent lies in the box the rounding reach reads"
+            }
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -685,7 +688,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         return Some(match read {
             R::PlaneSide | R::EndOnPartner => Coincide::VertexOnCurvedFace.subject(),
             R::InBisector => Coincide::EdgeOnCurvedFace.subject(),
-            R::CrossingsApart => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -704,17 +706,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::boolean::vtxfac::VertexGlueRead as R;
+        use crate::boolean::vtxfac::VertexGlueUnraisedRead as R;
         return Some(match read {
             R::HeldCarrierDatum => {
                 "whether a face lies on the carrier of a face its pierce point's vertex bounds"
             }
-            R::NodeCapLine
-            | R::NodeEdgeSector
-            | R::NodeRimWedge
-            | R::GermLine
-            | R::HeldPierceCurved
-            | R::PierceApexPlane => return None,
+            R::PierceApexPlane => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -999,7 +996,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::DiscCarrier | R::ArcEndVertex | R::CurvedCarrier => {
                 BooleanDecision::CONTAINMENT_UNNAMED.subject()
             }
-            R::Vertex
+            R::PlaneCarrier
+            | R::Vertex
             | R::EdgeLength
             | R::Edge
             | R::EdgeSide
@@ -6065,6 +6063,31 @@ impl BooleanError {
             Self::Escalated { decision, diag } => Some((*decision, *diag)),
             _ => None,
         }
+    }
+
+    /// The raise of a coincidence's reading: which coincidence is the
+    /// reading's own ([`refusal_routes::CoincidenceQuestion`]), and `read`
+    /// is what the site read of the pair's declaration ahead of it, `None`
+    /// where the site takes no declaration.
+    pub(in crate::boolean) fn with_read<D: refusal_routes::CoincidenceQuestion>(
+        escalation: geom_core::Escalation<D>,
+        read: Option<DeclarationRead>,
+    ) -> Self {
+        Self::coincidence(
+            escalation.decision().coincidence(),
+            read.unwrap_or(DeclarationRead::Moot),
+            escalation.erased(),
+        )
+    }
+
+    /// A refusal escalated on `diag` under the question `decision`, for a
+    /// row that compares or renders one without running the operation that
+    /// raises it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn escalated_on(decision: BooleanDecision, diag: Indeterminate) -> Self {
+        Self::Escalated { decision, diag }
     }
 
     /// An escalation of the coincidence `which` between parts of the two
