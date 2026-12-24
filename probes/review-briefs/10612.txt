@@ -1,0 +1,20 @@
+Review evgunter/cad PR 10612 (a Rust B-rep CAD kernel), frozen head cd0c724887868febf5e557aa2d7a246ffd07f5be (`git fetch origin refs/pull/10612/head`), base `main`: `git diff d2f0fc20d6b1cffb6f7676e33337e42b242c5ea5...cd0c724887868febf5e557aa2d7a246ffd07f5be`. Check out that exact commit. Don't read the commit log. You are its one reviewer.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (from origin/main; it is the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/10612 --jq .body`); then in `crates/topo/src` `cell_region.rs` `station_region`, `witness`, `place`; `spline_region.rs` `spline_chart_placement`; `spline_trim.rs` `ChartBands` and the trim's certified error; `contain.rs` `curved_face_placement`; and every caller of `station_region`.
+
+Background. `station_region` says whether a face holds a point of its chart. On a spline face it asked the point door with a point of space, and where the wall passes through itself another sheet answered. Now a spline face's station is placed in its chart first. Its callers use it to admit the two stations of a coincidence, so a wrong `In` tells a valid face that it crosses itself, and a wrong `Out` loses a true crossing.
+
+Falsify:
+1. **No station the face holds is now read `Out`**: near the trim, at a corner, on a hole's rim, on a face across a closed chart's seam with the station named a lap off, at a collapsed side, on an edge used twice. A lost crossing is the worst fault here.
+2. **What each return means.** `Ok(None)` ends the question while `Err` falls through to the point door: is that split right in each case, or does a station that was placed before now go unread?
+3. **Within the band of the trim** the point door still answers, so another sheet can still answer there. The doc calls that harmless. Is it, for a station in the band of the trim and a second sheet well inside the face?
+4. **Error of the trim's image**: is the trim's own error (its image against the edge in space) held in the band asked, or can a station outside by the chart be inside by the edge?
+5. **The other readers of a chart point by its place in space** the body lists: are they as it says? Does any that it "didn't trace" have the same fault?
+6. **The rows**: red on main as said; the must-refuse row still refuses for the right reason; the fixture's solid is valid by a check of its own. One is slow-listed: why?
+7. Cost at each caller; docs and body say what is true.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the base before you count it: main has many known ones (`work/green/`).
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r10612-*`. Put all scratch tests in one build and switch mutants at run time. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is one message under 1,000 words, headed "Review report, PR 10612". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
