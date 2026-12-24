@@ -80,7 +80,7 @@ mod tests {
     use geom_core::k_stats::Bracket;
 
     /// The predicates `work` decides, in order.
-    fn decided<R>(work: impl FnOnce() -> R) -> Vec<&'static str> {
+    fn decided<R>(work: impl FnOnce() -> R) -> Vec<geom_core::Predicate> {
         let bracket = Bracket::open();
         work();
         let recorded = bracket.finish();
@@ -100,7 +100,7 @@ mod tests {
         assert_eq!(body.proven_face(cap).half_edges().len(), 2);
         let ball = decided(|| face_ball(&body, cap, band));
         let shows = *ball.first().expect("the premise: a reading shows");
-        let count = |log: &[&str]| log.iter().filter(|&&p| p == shows).count();
+        let count = |log: &[geom_core::Predicate]| log.iter().filter(|&&p| p == shows).count();
         let check = decided(|| crate::merge_faces::unmerged_pairs(&body, band, tol));
         let scan = decided(|| body.merge_coplanar_faces_unjoined(tol).unwrap());
         for (what, sweep) in [("check 12", check), ("the merge scan", scan)] {
