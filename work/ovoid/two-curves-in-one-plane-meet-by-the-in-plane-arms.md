@@ -140,3 +140,4 @@ the first code under PR 7290's clause, and a refactor of the pose's
 line × conic arm that every reader of `meet` runs.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+- 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/planar/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".

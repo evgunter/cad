@@ -2,9 +2,11 @@
 id: a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point
 kind: issue
 title: A touch's crossing-or-touch and its sides are re-decided from tangents at its one point
-status: open
+status: dispatched
 opened: 2026-11-16
 priority: P0
+cost: H
+branch: ovoid/meeting-kind
 ---
 
 Found by PR 6570's reader audit (answering Ev, 2026-11-10: "double check that all the ways it's being used are sound even when geometry varies by eps"), on main `0be17a13e`.
@@ -36,3 +38,20 @@ meeting. The kind on `curve_pair::Meeting` and this row's readers stay
 one change here; PLANAR builds nothing of it.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
+- 2026-12-24 — Claimed by OVOID from ONECOPY, id kept, and priced H: the kind on `Meeting` and every reader named above are one change here.
+
+## Corrected at dispatch (2026-12-24)
+
+- The citations above are from 2026-11-16, and their line numbers are
+  stale. Find each reader by name, and take the reader audit again.
+- **SCALAR's PR 10129 has merged since.** Each candidate already says
+  what it is, from the reading that found it (`Root`, in
+  `crates/geom-brep/src/curve_pair/`: a crossing, a contact, a pair that
+  no reading decided at an angle, a walk's witness beside a root). Start
+  there, so that the kind on a `Meeting` is not a second classification.
+  What a meeting says where no reading decided is part of this unit.
+- C5 now states the rule: "Whether the curves cross there is decided
+  once, with the meeting" (`crates/geom-brep/README.md`, "Two curves").
+
+Review: **dual**, letter H. A wrong kind flips a parity or hides a
+contact without a word, and every reader of `meet` stands on it.

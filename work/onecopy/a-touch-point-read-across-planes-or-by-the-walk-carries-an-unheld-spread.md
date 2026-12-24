@@ -20,4 +20,4 @@ Readers that read the curves' tangents at the point rest on it: `ring_path::spli
 
 **Done when**: each path computes its point's spread and holds it to the band as `pose::spread_held` does (`curve_pair_pose_touch_spread`, or a row of its own), escalating in the gap, and pins show both a held and an escalating case at an admitted scale.
 
-Not in scope: re-deciding crossing or side-ness from tangents at the point, which is layer 2: `work/onecopy/a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point.md`.
+Not in scope: re-deciding crossing or side-ness from tangents at the point, which is layer 2: `work/ovoid/a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point.md`.
