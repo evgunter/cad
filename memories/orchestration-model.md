@@ -48,7 +48,8 @@ A shared machine holds as many lanes as its memory and disk do, so give
 it the lanes that read, review or make small fixes, and keep long test
 suites on a machine of their own. The lanes on it follow
 [[agent-lane-operations]]: one large compile at a time, and a finished
-lane's build directory deleted at once.
+lane's build directory deleted at once. Say in each brief that other
+agents share the machine.
 
 It follows that you:
 
