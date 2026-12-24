@@ -381,7 +381,7 @@ fn more() {
         }).sum::<f64>()
     };
     for (r, off) in [(0.006, 0.012), (0.006, 0.009), (0.006, 0.0135), (0.006, 0.0045), (0.010, 0.012), (0.010, 0.004), (0.003, 0.0105), (0.006, 0.0141)] {
-        for (seams, spin, spin_big) in [("off", FRAC_PI_2, 0.0), ("quarter", 0.0, FRAC_PI_2), ("turned", 0.8, 0.5)] {
+        for (seams, spin, spin_big) in [("clear", 0.0, 0.0), ("off", FRAC_PI_2, 0.0), ("quarter", 0.0, FRAC_PI_2), ("turned", 0.8, 0.5)] {
             for what in ['+', '&', '-'] { for t in [0.001, 0.0002] {
                 let label = format!("logs {what} r{r} off{off} {seams} t{t}");
                 if !wants(&label) { continue; }
@@ -401,7 +401,7 @@ fn more() {
     }
     // One loop with a waist: off just past the radii's difference, so its two sides pass close.
     for (r, off) in [(0.006, 0.0041), (0.006, 0.00401), (0.0095, 0.0006), (0.0095, 0.00051), (0.010, 0.0002), (0.010, 0.0008)] {
-        for (seams, spin, spin_big) in [("off", FRAC_PI_2, 0.0), ("quarter", 0.0, FRAC_PI_2), ("turned", 0.8, 0.5)] { for t in [0.001, 0.003] {
+        for (seams, spin, spin_big) in [("clear", 0.0, 0.0), ("off", FRAC_PI_2, 0.0), ("quarter", 0.0, FRAC_PI_2), ("turned", 0.8, 0.5)] { for t in [0.001, 0.003] {
             let label = format!("waist r{r} off{off} {seams} t{t}");
             if !wants(&label) { continue; }
             let big = moved(&rod(0.010, -0.04, 0.04, How::Prism), &rot(Vec3::unit_z(), spin_big));
