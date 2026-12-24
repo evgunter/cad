@@ -118,7 +118,9 @@ no tube is needed (`intersect::tube_bounds`).
   plane is affine, so no point between the ends stands further off than
   the further end. Over a box each end's height is an identity of its own,
   where the height at a free parameter puts the line's start and its slope
-  in one, whose coefficients pass the symbolic tier's cap sooner.
+  in one, whose coefficients pass the symbolic tier's cap sooner. Each end
+  is read in certification arithmetic at every scalar, since at `f64` a
+  plain product at kilometre scale rounds past a band of 1e-12.
 - **A refusal is typed, and nothing is retried.** The certificate halves
   its spans until one rule stops it (`descent`), and the refusal says
   what stopped it.

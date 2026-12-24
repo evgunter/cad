@@ -4862,8 +4862,9 @@ mod tests {
     /// 204). Each row reads [`analytic_edge_limbs`] at `Sym<Interval>`
     /// over the box `a ∈ [0.5, 1.5]`, the parameter bracketed in the
     /// session as a drive mints it, and returns the limb's result with
-    /// limb 2's decisions (`SectionLimbRead::HullSup` and `SectionLimbRead::HullValue`) as the
-    /// recorder saw them.
+    /// its decisions (limb 2's, `SectionLimbRead::HullSup` and
+    /// `SectionLimbRead::HullValue`, and a line's ends',
+    /// `WithinBandRead::LineEnd`) as the recorder saw them.
     fn over_the_box(
         edge: impl FnOnce(SymI) -> Result<(), AnalyticRung3Refusal>,
     ) -> (
@@ -4892,6 +4893,7 @@ mod tests {
                 [
                     SectionLimbRead::HullSup.key(),
                     SectionLimbRead::HullValue.key(),
+                    crate::WithinBandRead::LineEnd.key(),
                 ]
                 .contains(&d.predicate)
             })
@@ -4930,12 +4932,11 @@ mod tests {
     /// the carrier and the floor both sit at height `a` for `a` over a
     /// metre, and the composite, reading each over the box, puts the
     /// line about a metre off its floor — the enclosure does not clear,
-    /// so the numeric channel cannot decide it. The free-parameter
-    /// residual `(p(t) − o)·n = a − a` is the zero form, so limb 2
-    /// decides `Zero` against each operand on its first decision, the
-    /// symbolic tier's, and nothing else is asked of it. Red where the
-    /// limb lifts the carrier out of the scalar before deciding, or
-    /// reads the stall as a kernel limit.
+    /// so the numeric channel cannot decide it. The height of each end
+    /// over the floor, `a − a`, is the zero form, so both ends decide
+    /// `Zero` against each operand, the symbolic tier's, and nothing
+    /// else is asked. Red where the ends are lifted out of the scalar
+    /// before deciding.
     #[test]
     fn a_parameter_derived_line_on_its_plane_certifies_the_box_in_one_leaf() {
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
@@ -4959,11 +4960,8 @@ mod tests {
                 .iter()
                 .map(|d| (d.predicate, d.sign, d.proven))
                 .collect::<Vec<_>>(),
-            vec![
-                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
-                (SectionLimbRead::HullSup.key(), Some(Sign::Zero), true),
-            ],
-            "one decision per operand, each a theorem"
+            vec![(crate::WithinBandRead::LineEnd.key(), Some(Sign::Zero), true); 4],
+            "one decision per end and operand, each a theorem"
         );
     }
 
@@ -5131,8 +5129,8 @@ mod tests {
 
     /// **Both ends of a line are asked.** The line crosses the plane at its
     /// origin at every member of the box, where its height is wide only as
-    /// numbers, and leaves it by `1e-10` a metre: over 1 m it lies in the
-    /// plane, and at 50 m it is `5e-9` off, past the band's zero, whichever
+    /// numbers, and leaves it by `1e-10` a metre: over 9 m it lies in the
+    /// plane, and at 11 m it is `1.1e-9` off, past the band's zero, whichever
     /// end that is. Red with either end left out ([`crate::within_band`]'s
     /// first stage).
     #[test]
@@ -5155,8 +5153,8 @@ mod tests {
             result
         };
         assert_eq!(along(0.0, (0.0, 50.0)), Ok(()));
-        assert_eq!(along(1e-10, (0.0, 1.0)), Ok(()));
-        for run in [(0.0, 50.0), (-50.0, 0.0)] {
+        assert_eq!(along(1e-10, (0.0, 9.0)), Ok(()));
+        for run in [(0.0, 11.0), (-11.0, 0.0)] {
             let far = along(1e-10, run);
             assert!(
                 matches!(far, Err(AnalyticRung3Refusal::Stalled { .. })),
