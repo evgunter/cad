@@ -25,9 +25,14 @@ now under ε, so the pair builds. With the pin taken off, K first:
 
 Each refusal is `EdgeCarrierUnsupported { cause: Uncrossable { carrier:
 Spline } }` on one face of the ∩: a limit, and no point is answered wrong.
-The bodies pass tier 3. The row stopped at the first run that fails, so ∖
-and the runs with K second are not read. ∪ and ∩ alone took 2,076 s and
-2,164 s.
+The bodies pass tier 3. ∪ and ∩ alone took 2,076 s and 2,164 s.
+
+**All six runs of the rod along z** were then read, by a copy of the row that
+counts these refusals and goes on. Every volume is right and no point is
+answered wrong. K second, ∪ and ∖ answer all 315 points. K first ∩, K first ∖
+and K second ∩ each answer 130, all outside both operands, and refuse 185,
+some of them outside the body. The rod at 0.6 was read for the two runs above
+only.
 
 **Both rows stand down at the least ε** for that time
 (`stands_down_at_the_least_eps`), and hold at 1e-9 and 1e-6 as before. The
