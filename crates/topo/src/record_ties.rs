@@ -4683,7 +4683,8 @@ fn the_sides_along_a_ruling_are_read_at_the_gate() {
     use crate::ValidationError as E;
     let crossing = |f: &E| matches!(f, E::FaceThroughEdgeWedge { .. });
     let undecided = |f: &E| matches!(f, E::BoundaryCrossesItselfUndecided { .. });
-    let cases: [(&str, [[f64; 3]; 2], &dyn Fn(&E) -> bool); 3] = [
+    type Case<'a> = (&'a str, [[f64; 3]; 2], &'a dyn Fn(&E) -> bool);
+    let cases: [Case<'_>; 3] = [
         (
             "one face in",
             [[0.3, -0.1, 0.0], [-0.3, 0.1, 0.0]],

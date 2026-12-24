@@ -551,7 +551,7 @@ fn crosses_at_first_order<T: crate::props::AtRestPolicy>(
 ///
 /// [`SlitUnread::Undecided`] where a cut between the cells does not read,
 /// or where whether a name lies at a bound is in band and would change the
-/// pick. [`SlitUnread::Kind`] with:
+/// pick, or whether a vertex does at one no name lies at. [`SlitUnread::Kind`] with:
 ///
 /// - [`UnreadTie::EdgeFaceOffPlanes`] where the snapshot holds `e` as no
 ///   line, or `f` is neither a plane nor a cylinder;
@@ -612,32 +612,41 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
         };
         // Whether the bound is a vertex, of the edge or of the face's rim.
         let at_a_vertex = || match at {
-            BoundAt::Vertex => true,
-            BoundAt::Crossing(_) => false,
+            BoundAt::Vertex => Ok(true),
+            BoundAt::Crossing(_) => Ok(false),
             BoundAt::Unsaid => {
                 let own = <[VertexKey; 2]>::from(crate::query::edge_ends(body, e));
                 let rim = body.face(f).into_iter().flat_map(|f| f.boundary());
+                let bound = line.p0 + line.dir.get() * s;
+                let mut cause = Vec::new();
+                let mut at_bound = |v: VertexKey| {
+                    let off = Margin::norm3(*geo.vmap.get(&v)? - bound);
+                    super::gap_is_zero_as(super::CensusRead::BoundVertex, off, band, &mut cause)
+                };
                 let mut all = own.into_iter().chain(rim.map(|m| m.vertex()));
-                all.any(|v| {
-                    geo.vmap.get(&v).is_some_and(|&p| {
-                        let off = Margin::norm3(p - (line.p0 + line.dir.get() * s));
-                        super::decide(super::CensusRead::BoundVertex, off, band) == Ok(Sign::Zero)
-                    })
-                })
+                if all.any(|v| at_bound(v) == Some(true)) {
+                    Ok(true)
+                } else if cause.is_empty() {
+                    Ok(false)
+                } else {
+                    Err(SlitUnread::Undecided(cause))
+                }
             }
         };
         let unnamed = || {
-            if at_a_vertex() {
-                UnreadTie::EdgeFaceEndUnrecorded
-            } else {
-                UnreadTie::EdgeFaceAcrossRim
-            }
+            at_a_vertex().map(|vertex| {
+                if vertex {
+                    UnreadTie::EdgeFaceEndUnrecorded
+                } else {
+                    UnreadTie::EdgeFaceAcrossRim
+                }
+            })
         };
         Err(SlitUnread::Kind(match end {
-            Some(TiePoint::Meeting(i)) if !at_the_crossing(i) => unnamed(),
+            Some(TiePoint::Meeting(i)) if !at_the_crossing(i) => unnamed()?,
             Some(end) => return Ok(end),
             None if !here.is_empty() => UnreadTie::EdgeFace,
-            None => unnamed(),
+            None => unnamed()?,
         }))
     };
     let ends = [end_at(lo)?, end_at(hi)?];
