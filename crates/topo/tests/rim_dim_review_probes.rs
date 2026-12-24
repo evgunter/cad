@@ -170,7 +170,7 @@ fn silent_fixed_predicates_scale_linearly() {
         (topo::SplitJoinRead::SectionArea.erased(), true),
         (topo::GermOrderRead::Order.erased(), false),
     ] {
-        match (mm.get(pred), m.get(pred)) {
+        match (mm.get(&pred), m.get(&pred)) {
             (Some(a), Some(b)) => {
                 assert_eq!(a.len(), b.len(), "{pred} count mismatch");
                 let mut worst: f64 = 0.0;

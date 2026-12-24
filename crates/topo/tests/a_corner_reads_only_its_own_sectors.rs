@@ -296,7 +296,7 @@ fn the_corners_offer_executes() {
         ("generic_corner_six_runs", None),
         (
             "hinged_corner_six_runs",
-            Some(topo::ContainRead::Edge.erased()),
+            Some(topo::ContainRead::Edge.key()),
         ),
     ] {
         let first = run(&format!("{module}::{row}"), design);

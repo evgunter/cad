@@ -462,7 +462,7 @@ impl BlendDecision {
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
             | Self::TurnFeet
-            | Self::CarrierFrame => self.key(),
+            | Self::CarrierFrame => self.erased(),
         }
     }
 
@@ -659,7 +659,7 @@ impl BlendDecision {
     /// `sin θ · arm` it re-quotes under `geom_brep::WedgeRead::PairingWedge`
     /// (`geom_brep::Tangency::pairing`). A smaller tolerance
     /// decides that one positive, and reads the edge as a crease.
-    fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(geom_core::Predicate, SizedPass)> {
+    fn sized_on(self, arm: &RefusedArm<'_>) -> Option<(&'static str, SizedPass)> {
         match (self, arm) {
             (Self::MaterialSide, RefusedArm::Undecided(source))
                 if source.predicate == Some(geom_brep::WedgeRead::PairingWedge.erased()) =>

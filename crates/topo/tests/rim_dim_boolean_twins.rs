@@ -71,16 +71,16 @@ use topo::{BooleanResult, subtract};
 /// docs record what retired them), and F2's ray-caster denominators
 /// until they were levered by the selection's reach. These bricks have no curved wall, so the wall arm's two rungs
 /// are pinned by `sweep`'s `ray_wall_margin_twins`, on a pipe.
-const KNOWN_NONLINEAR: &[geom_core::Predicate] = &[
+const KNOWN_NONLINEAR: &[&str] = &[
     // A length against the fixed session-box extent, not the model's
     // geometry (`docs/predicate-dimension-audit.md` note N10).
-    geom_brep::SessionBoxRead::Reach.erased(),
+    geom_brep::SessionBoxRead::Reach.key(),
     // A known defect, listed until its fix: the cosine of two unit
     // directions (a carrier's normal at a vertex and the face's outward
     // normal), read against the length band unlevered, 1 at both scales
     // (`work/scalar/authored-and-derived-directions-decide-a-unitless-norm-against-the-length-band.md`).
     // Its fix takes it off this list.
-    topo::SectorPairRead::DepartureSense.erased(),
+    topo::SectorPairRead::DepartureSense.key(),
 ];
 
 /// Predicates whose DECISION COUNT may differ between the twins.
@@ -90,7 +90,7 @@ const KNOWN_NONLINEAR: &[geom_core::Predicate] = &[
 /// its name (module docs). With the bypass routed through the funnel,
 /// every predicate's twin counts must match, and a mismatch is a
 /// finding.
-const KNOWN_SCALE_DEPENDENT_COUNTS: &[&str] = &[];
+const KNOWN_SCALE_DEPENDENT_COUNTS: &[geom_core::Predicate] = &[];
 
 fn box_at<F: Fn(f64) -> f64>(
     s: &F,
@@ -163,11 +163,11 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
         "the twins must fire the same predicate set"
     );
     let mut nonconforming: Vec<String> = Vec::new();
-    for (pred, mm_list) in &mm {
-        let m_list = &m[pred];
+    for (&pred, mm_list) in &mm {
+        let m_list = &m[&pred];
         if mm_list.len() != m_list.len() {
             assert!(
-                KNOWN_SCALE_DEPENDENT_COUNTS.contains(pred),
+                KNOWN_SCALE_DEPENDENT_COUNTS.contains(&pred),
                 "{pred}: the twins decided different numbers of times \
                  ({} vs {}) and the predicate is not a documented \
                  search-lane loop",
@@ -245,11 +245,11 @@ fn boolean_margin_streams_scale_linearly_with_the_model() {
         topo::SolidPointRead::Denom.erased(),
     ] {
         assert!(
-            mm.contains_key(fixed),
+            mm.contains_key(&fixed),
             "{fixed}: expected to fire in the twin booleans (pin vacuous)"
         );
         assert!(
-            mm[fixed]
+            mm[&fixed]
                 .iter()
                 .any(|s| !s.reads_sign_only() && s.margin != 0.0),
             "{fixed}: expected a nonzero margin to pin the metering"
