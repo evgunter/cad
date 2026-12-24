@@ -55,11 +55,25 @@ now builds the arc neck.
 
 ## Also on a rounded box
 
-A 60 × 40 × 30 block with two bottom edges that meet rounded at 4, shelled
-closed at 2, refuses here at `Interval`, enclosure `[0, 3.0e-8]` at ε = 1e-9.
-The root is a line's on a cylinder: the trimline `y = 2, z = 4` on the
-other round's offset (radius 2, axis `x = 4, z = 4`). Every input is a point
-interval, and the Newton in `offset_derive::analytic_root` ends on
-`[-28.00000003, -27.99999997]`, a width near the square root of the
-arithmetic's. A line on a cylinder has a closed form that divides by no
-iterate.
+A 60 × 40 × 30 block with some edges rounded at 4, shelled closed at 2,
+refuses here at `Interval` wherever two rounds meet in a mitre. At ε = 1e-9:
+
+| edges rounded | enclosure |
+|---|---|
+| two bottom edges that meet; three bottom edges | `[0, 2.4e-7]` |
+| all four bottom edges | `[0, 2.2e-7]` |
+| all four top edges | `[0, 7.2e-8]` |
+| a vertical edge and one bottom edge that meets it | `[0, 4.7e-9]` |
+
+One edge alone builds there, and so do the four vertical with the four bottom
+edges, whose corners are balls and not mitres.
+
+The root is an edge's on the other round's offset cylinder, by the Newton in
+`offset_derive::analytic_root`. Every input is a point interval, and the
+iterate ends at a width near the square root of the arithmetic's. A line on a
+cylinder has a closed form that divides by no iterate.
+
+The decision asks whether the root's distance from the cylinder is zero, so
+it settles only where the whole enclosure lies within the band's zero: at
+ε = 1e-9 its upper end has to be at most 1e-9, which is five to 240 times
+under what is read, and at 1e-12 a thousand times more.

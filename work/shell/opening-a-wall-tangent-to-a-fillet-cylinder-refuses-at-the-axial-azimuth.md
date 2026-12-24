@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-06
 priority: P0
 cost: H
-branch: shell/rounded-box
+branch: shell/tangent-rim
 ---
 
 
