@@ -3872,7 +3872,6 @@ mod tests {
     /// Red where either bound is one product alone, whichever it is.
     #[test]
     fn a_weighted_sum_holds_every_reach_between_its_bounds() {
-        test_utils::gated_to!["crates/geom-brep/src/extent.rs"];
         let mut r = test_utils::fuzz::start("extent_weighted_reaches");
         for i in 0..test_utils::fuzz::scaled(2000) {
             let mut reach = || {
