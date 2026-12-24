@@ -103,7 +103,7 @@ fn past_the_line(by: f64) -> impl FnOnce(&mut injective::Boundary) {
 #[test]
 fn two_faces_of_one_wall_are_certified_beside_their_line() {
     let (a, b) = beside(0.02);
-    assert_eq!(read(a, b, |_| {}).0, true);
+    assert!(read(a, b, |_| {}).0);
 }
 
 /// **Two faces that overlap past their line are not certified**, by 3 ε or
