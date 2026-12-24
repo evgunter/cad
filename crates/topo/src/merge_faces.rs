@@ -151,7 +151,7 @@ impl MergedGroup {
 /// mints carries no such promise and none is claimed for it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SkippedMerge {
-    /// The faces the record is about: a group's faces in group
+    /// The faces the record is about: a group's live faces in group
     /// order, or every live face on either surface of a glued pair in
     /// face-arena order. Never empty for a kernel-minted
     /// record.
@@ -179,7 +179,8 @@ pub struct MergeCoplanarOutcome {
     /// boolean's own merge, which joins in its output stage.
     pub joins: Vec<crate::boolean::EdgeJoin>,
     /// Curved groups left unmerged as outside the inventory, with the
-    /// refusal that stopped each; a planar group never lands here (it
+    /// refusal that stopped each, less the faces absorbed across a wrap
+    /// edge inside one (those are in [`Self::groups`]); a planar group never lands here (it
     /// refuses the call). Non-empty needs no declaration: a curved run
     /// that would close its chart's full period is recorded here
     /// through either entry point.
@@ -2228,6 +2229,10 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// tier-2 gate, so a recorded skip leaves the run exactly as it
     /// was — never a partial commit, and the unglued curved adjacency
     /// persists in the cut-carrying form the operands already carried.
+    /// The parts of a skipped run that a wrap edge divides are then
+    /// staged each as a group of its own (`wrap_parts`), so
+    /// a cut an operand's face does not need once it is open goes, and
+    /// the author's cuts stay.
     ///
     /// The door ends with the join ([`Body::join_edges`](crate::construction::Construct::join_edges), recorded in
     /// [`MergeCoplanarOutcome::joins`]), so the body it leaves has
@@ -2561,19 +2566,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     // own — the group is recorded as skipped and the
                     // trial thrown away — and the state a refusal
                     // leaves behind was never this door's to certify.
-                    let mut trial = (*surgery).clone();
-                    let staged = {
-                        let mut scope = trial.begin_surgery();
-                        scope.rechart_survivor(rep, description);
-                        scope.merge_group(rep, &rest, kind, tol).and_then(|group| {
-                            scope
-                                .close_gated("merge_coplanar_faces")
-                                .map(|()| group)
-                                .map_err(|errors| MergeCoplanarError::GroupNotClosed { errors })
-                        })
-                    };
+                    let staged = surgery.staged_group(rep, &rest, description, kind, tol);
                     match staged {
-                        Ok(group) => {
+                        Ok((trial, group)) => {
                             surgery.adopt(trial);
                             outcome.groups.push(group);
                         }
@@ -2584,10 +2579,33 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                             if !GroupRegime::RecordsASkip.records(&reason) {
                                 return Err(reason);
                             }
-                            outcome.skipped.push(SkippedMerge {
-                                faces: core::iter::once(rep).chain(rest).collect(),
-                                reason,
-                            });
+                            // The run stays, and the parts of it that a
+                            // wrap edge divides glue each on its own.
+                            let mut faces: Vec<FaceKey> =
+                                core::iter::once(rep).chain(rest).collect();
+                            for (seed, members) in surgery.wrap_parts(&faces) {
+                                let part: BTreeSet<FaceKey> = core::iter::once(seed)
+                                    .chain(members.iter().copied())
+                                    .collect();
+                                let (rep, rest) =
+                                    surgery.outermost_survivor(seed, members, &neighbors);
+                                let description = surgery.kept_description(&part);
+                                match surgery.staged_group(rep, &rest, description, kind, tol) {
+                                    Ok((trial, group)) => {
+                                        surgery.adopt(trial);
+                                        faces.retain(|f| !group.absorbed.contains(f));
+                                        outcome.groups.push(group);
+                                    }
+                                    // The run's own record stands for
+                                    // its parts.
+                                    Err(reason) => {
+                                        if !GroupRegime::RecordsASkip.records(&reason) {
+                                            return Err(reason);
+                                        }
+                                    }
+                                }
+                            }
+                            outcome.skipped.push(SkippedMerge { faces, reason });
                         }
                     }
                 }
@@ -2654,6 +2672,81 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         outcome.joins = joined(&mut work)?;
         self.adopt(work);
         Ok(outcome)
+    }
+
+    /// One curved run's merge on a clone of its own, through its own
+    /// tier-2 gate: the merged clone and its record, or the refusal,
+    /// `self` untouched.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::merge_group`]; [`MergeCoplanarError::GroupNotClosed`]
+    /// where the gate refuses the clone.
+    fn staged_group(
+        &self,
+        rep: FaceKey,
+        rest: &[FaceKey],
+        description: (SurfaceKey, bool),
+        kind: MergeKind,
+        tol: Tol,
+    ) -> Result<(Self, MergedGroup), MergeCoplanarError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        let mut trial = self.clone();
+        let group = {
+            let mut scope = trial.begin_surgery();
+            scope.rechart_survivor(rep, description);
+            let group = scope.merge_group(rep, rest, kind, tol)?;
+            scope
+                .close_gated("merge_coplanar_faces")
+                .map_err(|errors| MergeCoplanarError::GroupNotClosed { errors })?;
+            group
+        };
+        Ok((trial, group))
+    }
+
+    /// **The parts of a skipped run that its wrap edges divide**: the
+    /// faces of `run` connected across wrap edges
+    /// ([`crate::validate::wraps`]), each part of two faces or more as
+    /// its first face and the rest, in `run`'s order.
+    ///
+    /// A wrap edge is one face's seam, both its halves on that face, so
+    /// one between two faces is left by a cut that opened the face it
+    /// closed: no reader needs it and it is no author's cut between two
+    /// walls (`docs/DESIGN.md`, `[topology.conventions]`). The cuts an
+    /// author wrote on a closed wall carry no such mark, and stay with
+    /// the run.
+    fn wrap_parts(&self, run: &[FaceKey]) -> Vec<(FaceKey, Vec<FaceKey>)> {
+        let mut across: BTreeMap<FaceKey, Vec<FaceKey>> = BTreeMap::new();
+        for (edge, plus, minus) in self.adjacent_pairs() {
+            if run.contains(&plus.face)
+                && run.contains(&minus.face)
+                && crate::validate::wraps(self, edge)
+            {
+                across.entry(plus.face).or_default().push(minus.face);
+                across.entry(minus.face).or_default().push(plus.face);
+            }
+        }
+        let mut seen: BTreeSet<FaceKey> = BTreeSet::new();
+        let mut parts = Vec::new();
+        for &seed in run {
+            if !across.contains_key(&seed) || !seen.insert(seed) {
+                continue;
+            }
+            let mut members = Vec::new();
+            let mut pending = vec![seed];
+            while let Some(f) = pending.pop() {
+                for &n in across.get(&f).into_iter().flatten() {
+                    if seen.insert(n) {
+                        members.push(n);
+                        pending.push(n);
+                    }
+                }
+            }
+            parts.push((seed, members));
+        }
+        parts
     }
 
     /// The other half of `edge`, resolved — the re-checks' shared

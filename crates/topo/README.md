@@ -553,7 +553,8 @@ promises. Here is how each is checked.
   that stopped half way (`JoinableVertexAtRest`,
   `MergeableFacesAtRest`). One that cannot be decided refuses too. The
   period cut of a curved wall stays, and so does a curved run that the
-  merge records as skipped. Two faces on splines are asked what any two
+  merge records as skipped, but for a wrap edge that a cut leaves between
+  two pieces of the face it closed, which the merge glues across. Two faces on splines are asked what any two
   are: whether one record that one of them wears holds both
   ([coincidence.door]). *Today's means*: one does where the two control
   nets, on one basis up to reversing, swapping or rescaling the
