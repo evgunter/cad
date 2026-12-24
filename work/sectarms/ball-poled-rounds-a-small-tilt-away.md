@@ -25,3 +25,11 @@ rows.
 The helper turns by `atan2(|y × pole|, y · pole)` and leaves the ball alone
 only where the cross product is zero. The row is
 `a_poled_ball_is_turned_by_the_tilt_it_is_given`.
+
+## The other callers
+
+Every other row in a file that calls `ball_poled` was run at 1e-9 (the 19
+files of `sweep`, and `mesh`'s `reach_probes`) with the old turn recorded
+beside the new one wherever the two differed by more than `1e-15`. They
+differed in `a_rod_through_a_lofted_wall`'s tilted rows only, so no other row
+had been testing an untilted ball. `ball_poled_y` turns nothing.

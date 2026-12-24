@@ -2953,7 +2953,7 @@ failure-output = "immediate-final"
 # time, ε 1e-6):
 #  0.4 to 40 s  sweep::all a_rod_through_a_lofted_wall, every row
 # A ball with its poles on a wall (local, opt 2, four at a time, 1e-9):
-#  2.4 to 445 s  sweep::all a_rod_through_a_lofted_wall, the `a_ball_with_its_poles_*` rows
+#  2.0 to 299 s  sweep::all a_rod_through_a_lofted_wall, the `a_ball_with_its_poles_*` rows
 # An end on a ball's pole (this box, opt-level 1, alone):
 #  0.28 s  geom-brep pcurve_cache::pole_end_rows::a_net_ending_at_a_spheres_pole_certifies_at_every_scalar
 #  0.55 s  geom-brep pcurve_cache::pole_end_rows::a_pole_ended_nets_speed_bound_holds_up_to_the_pole

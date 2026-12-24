@@ -34,6 +34,14 @@ At ε 5e-10 the reading passes, and so do radius 0.2 at every ε above and
 The same ball on a round post of radius 1 passes it at 1e-6, 1e-9,
 5e-10 and 1e-12.
 
+Raised to `(1.25, 0.03, 0.5)`, the ball of radius 0.3 refuses alike at 1e-9
+and builds at 1e-6, in every op and order (PR 10689). The margin is about ε
+at every ε, so which side of the band's edge it lands on is rounding. Both
+poses are the row
+`a_larger_ball_with_its_poles_on_a_barrels_wall_builds_or_is_undecided`
+(`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`), which admits either
+answer.
+
 ## Cause: inferred, not instrumented
 
 The margin follows ε, so it is not rounding. An edge of the ball that
