@@ -117,7 +117,9 @@
 //!
 //! A refusal maps by name: a tangency the reading reports (the march's
 //! transversality, a graze of a side, a side held tangent) is a pinch
-//! named by its decision, an escalation is the value's escalation, and
+//! named by its decision, an escalation is the value's escalation, a cap
+//! that ran out (the search's cells, an arc's image) is that cap
+//! ([`SectionError::Spent`]), and
 //! any other refusal, an accounting that did not close among them, is
 //! [`SectionError::Unaccounted`], carrying its cause; but a reading with
 //! decided points handed in that does not account for the components
