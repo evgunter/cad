@@ -2461,7 +2461,33 @@ fn composite_piece(
                 .then_some((vk, vk1))
         })
         .flatten();
+    // PROBE: `LOFT_PROBE_EDGE` reads a chord along the chart's last or first
+    // `v` row on that span's own polynomial where its bracket pokes out of the
+    // knot domain by rounding alone.
+    let located = located.or_else(|| {
+        std::env::var_os("LOFT_PROBE_EDGE")?;
+        if !(p < m && m < q) || in_gap {
+            return None;
+        }
+        let lm = chord.ell(pt(m));
+        let (vk, vk1) = cell_of(vbreaks, mid(lm));
+        let e = lm.ends()?;
+        let tol = 1e-14 * (vbreaks[vbreaks.len() - 1] - vbreaks[0]);
+        ((vk == vbreaks[0] || e.lo() >= vk)
+            && (vk1 == vbreaks[vbreaks.len() - 1] || e.hi() <= vk1)
+            && e.lo() >= vk - tol
+            && e.hi() <= vk1 + tol)
+            .then_some((vk, vk1))
+    });
     let Some(cell) = located else {
+        if std::env::var_os("LOFT_PROBE_PADS").is_some() {
+            eprintln!(
+                "    column bound: piece u [{p:e}, {q:e}] of chord {:?} to {:?}, l at its middle {:?}, in gap {in_gap}",
+                chord.a,
+                chord.b,
+                chord.ell(pt(m)).ends(),
+            );
+        }
         let over_u = Collapse::Over(ParamRange::certified(Interval::hull(pi, qi))?);
         let col = Collapse::Over(ParamRange::certified(Interval::hull(v0, band))?);
         let f = integrand.f(over_u, col);
