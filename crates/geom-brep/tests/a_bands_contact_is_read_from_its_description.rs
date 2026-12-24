@@ -9,6 +9,9 @@
 //! turn by hundreds of times what the wedge resolves. So a reader that
 //! measures finds a crease where the ball touches, and each row here tells
 //! a class that was read from one that was measured.
+//!
+//! The last rows ask the same of the bands that the kernel fits between
+//! two cylinders.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -233,14 +236,21 @@ impl Beside {
         self.wedge([FaceSense::ALONG; 2], (0.0, RUN), true)
     }
 
-    fn certify(&self, off: f64, (t0, t1): (f64, f64)) -> Result<EdgeCurve<f64>, CertifyError> {
-        let carrier = match row_of(self.foot) {
-            Curve3::Line(_) if off != 0.0 => Curve3::line(
-                row_of(self.foot).eval(0.0) + Vec3::new(off, 0.0, off),
-                geom_core::UnitVec3::exact_y(),
-            ),
-            row => row,
-        };
+    fn certify(&self, off: f64, span: (f64, f64)) -> Result<EdgeCurve<f64>, CertifyError> {
+        let carrier = Curve3::line(
+            row_of(self.foot).eval(0.0) + Vec3::new(off, 0.0, off),
+            geom_core::UnitVec3::exact_y(),
+        );
+        self.certify_on(&carrier, span, reach())
+    }
+
+    /// The band's row certified over `carrier`.
+    fn certify_on(
+        &self,
+        carrier: &Curve3<f64>,
+        (t0, t1): (f64, f64),
+        reach: geom_brep::ReachBounds<'_, f64>,
+    ) -> Result<EdgeCurve<f64>, CertifyError> {
         EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Intersection {
@@ -259,7 +269,7 @@ impl Beside {
                     .cloned()
                     .ok_or(geom_brep::SurfaceMiss::Stale)
             },
-            reach(),
+            reach,
             band(),
             NurbsLane::certified(),
         )
@@ -631,4 +641,125 @@ fn a_remapped_row_keeps_its_band_and_its_foot() {
             BandRow::new(new, want, BlendFoot::Second)
         );
     }
+}
+
+/// Two cylinders about `z` and `x` of radii `big` and `small`.
+fn crossing((big, small): (f64, f64)) -> [Surface<f64>; 2] {
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    [(z, x, big), (x, z, small)].map(|(axis, u_ref, radius)| Surface::Cylinder {
+        frame: geom::Frame::new(origin, axis, u_ref),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+    })
+}
+
+/// The kernel's own band all round where [`crossing`]'s cylinders meet on
+/// the side `x > 0`, standing on their `sides`.
+fn fitted(form: BlendForm, radii: (f64, f64), sides: [NormalSide; 2], length: f64) -> Surface<f64> {
+    let [a, b] = crossing(radii);
+    let out = |k: usize| match (form, sides[k]) {
+        (BlendForm::Chamfer, _) => 0.0,
+        (BlendForm::Ball, NormalSide::Along) => length,
+        (BlendForm::Ball, NormalSide::Against) => -length,
+    };
+    let start = Point3::new(radii.0 + out(0), 0.0, radii.1 + out(1));
+    let support = |surface, side| BlendSupport { surface, side };
+    let description = BlendDescription {
+        form,
+        supports: [support(a, sides[0]), support(b, sides[1])],
+        length,
+        witness: start,
+    };
+    let stretch = geom_brep::SpineStretch {
+        start,
+        along: Vec3::new(0.0, 1.0, 0.0),
+        end: geom_brep::StretchEnd::Closes,
+    };
+    let spec = geom_brep::OffsetFitLane::fit()
+        .fit_blend_spec(Arc::new(description), stretch, geom_core::Tol::witness())
+        .unwrap_or_else(|e| panic!("{form:?}: {e:?}"));
+    Surface::Approx(Arc::new(ApproxSurface::new(spec)))
+}
+
+/// **The kernel's own bands read as their descriptions say**, on both feet,
+/// over the whole closed edge and over a piece of it: a ball on a tee and
+/// in the mouth of a cross-hole touches, a chamfer there crosses. Each
+/// row certifies on the cylinder it names, and beside that cylinder under
+/// another frame the description says nothing.
+#[test]
+fn a_fitted_bands_edges_read_as_described() {
+    use NormalSide::{Against, Along};
+    let (tee, hole) = ((0.010, 0.006), (0.010, 0.003));
+    for (form, radii, sides, length) in [
+        (BlendForm::Ball, tee, [Along, Along], 0.001),
+        (BlendForm::Ball, hole, [Against, Along], 0.0005),
+        (BlendForm::Chamfer, hole, [Against, Along], 0.0005),
+    ] {
+        let band_surface = fitted(form, radii, sides, length);
+        let fit = band_surface.approx().unwrap().fit().clone();
+        for (foot, support) in [BlendFoot::First, BlendFoot::Second]
+            .into_iter()
+            .zip(crossing(radii))
+        {
+            let edge = Beside::of(band_surface.clone(), foot, support.clone());
+            let row = geom_brep::nurbs_iso::boundary_iso_v(&fit, foot == BlendFoot::Second);
+            let row = Curve3::Nurbs(Arc::new(row.unwrap()));
+            let v = foot.index() as f64;
+            let jet = fit.ders(0.0, v);
+            let up =
+                geom_brep::implicit_outward_normal(&support, FaceSense::ALONG, fit.eval(0.0, v));
+            // The band's face looks the way the support's does.
+            let sense = FaceSense::of_same_sense(jet.du.cross(jet.dv).dot(up.vec()) > 0.0);
+            for span in [(0.0, 1.0), (0.2, 0.45)] {
+                let face = |k, sense| SideFace {
+                    surface: &edge.arena[k],
+                    sense,
+                };
+                let walk = WedgeWalk::along_edge(
+                    face(edge.band, sense),
+                    face(edge.across, FaceSense::ALONG),
+                    &row,
+                    span.0,
+                    span.1,
+                )
+                .on_charts(Some(SideImage::of_edge(foot.image())), None)
+                .bounded_by(Some(NurbsLane::certified()))
+                .described_by(edge.described());
+                let read = edge_wedge_over(&walk, small_reach(), band());
+                let as_described = match form {
+                    BlendForm::Ball => matches!(
+                        read,
+                        WedgeVerdict::Seam {
+                            bend: Bend::Determinate,
+                            ..
+                        }
+                    ),
+                    BlendForm::Chamfer => matches!(read, WedgeVerdict::Crease { .. }),
+                };
+                assert!(
+                    as_described,
+                    "{form:?} {radii:?} {foot:?} {span:?}: {read:?}"
+                );
+                edge.certify_on(&row, span, small_reach())
+                    .unwrap_or_else(|e| panic!("{form:?} {radii:?} {foot:?} {span:?}: {e}"));
+            }
+            let Surface::Cylinder { frame, radius } = support else {
+                panic!("a cylinder")
+            };
+            let turned = Surface::Cylinder {
+                frame: frame.quarter_turned(),
+                radius,
+            };
+            assert!(
+                Beside::of(band_surface.clone(), foot, turned)
+                    .described()
+                    .is_none()
+            );
+        }
+    }
+}
+
+/// The reach of a body a few centimetres long.
+fn small_reach() -> geom_brep::ReachBounds<'static, f64> {
+    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(0.05))
 }
