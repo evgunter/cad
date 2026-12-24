@@ -2824,7 +2824,12 @@ impl<T: SpanLocate> Locus<T> {
             Self::About(around) => about(around, p),
             Self::Circle(around, circle) => {
                 let read = about(around, p);
-                match read.structure_ends().map(geom_core::Ends::pair) {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "domain: a choice between two sound readings, right at any ends"
+                )]
+                let ends = read.unasked_ends();
+                match ends {
                     Some((lo, hi)) if hi > lo && hi > 2.0 * lo => off_circle(circle, p),
                     _ => read,
                 }

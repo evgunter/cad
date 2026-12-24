@@ -57,7 +57,7 @@
 
 use crate::extent::bent_run_lever;
 use geom_core::k_stats::{decide_reported, detached, splice, splice_superseded};
-use geom_core::{Band, Decide, Decided, Ends, Escalation, Lever, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Decided, Escalation, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use crate::dihedral::{DIHEDRAL_WEDGE_ROWS, FaceJet, Station, WedgeRead};
 use crate::reach::ReachBounds;
@@ -119,16 +119,16 @@ impl<T: Decide> AcrossBend<T> {
         let read = Self::of(k1, k2 * n1.dot(n2).unit_sign(), sin);
         // An enclosure too wide to read a face's bend from its gradient:
         // the greatest it bends any way, off its stored sizes, is less.
-        let Some((_, hi)) = read
-            .above
-            .structure_ends()
-            .map(Ends::pair)
-            .filter(|(lo, hi)| hi > lo)
-        else {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "domain: a choice between two sound readings, right at any ends"
+        )]
+        let ends = |x: T| x.unasked_ends();
+        let Some((_, hi)) = ends(read.above).filter(|(lo, hi)| hi > lo) else {
             return read;
         };
         let any = Self::any_way([f1, f2], p);
-        match any.above.structure_ends().map(Ends::pair) {
+        match ends(any.above) {
             Some((_, most)) if hi > 2.0 * most => any,
             _ => read,
         }
@@ -185,7 +185,12 @@ fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
 pub(crate) fn sine<T: Decide>(n1: Vec3<T>, n2: Vec3<T>) -> T {
     let magnitudes = n1.norm() * n2.norm();
     let sin = n1.cross(n2).norm() / magnitudes;
-    if !sin.structure_ends().is_some_and(|ends| ends.hi() > 2.0) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "domain: a choice between two sound readings, right at any ends"
+    )]
+    let ends = sin.unasked_ends();
+    if !ends.is_some_and(|(_, hi)| hi > 2.0) {
         return sin;
     }
     let one = T::one();
