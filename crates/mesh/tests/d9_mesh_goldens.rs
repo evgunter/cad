@@ -73,9 +73,11 @@
 //!   most 3.3e-16 m.
 //! - trimmed on NURBS: `loft_prism` (walls of degree 1×2) and
 //!   `swept_elbow` (1×3), the described-NURBS lane with its
-//!   hull-derived certificate and its correction;
-//!   `pinned_wedge` and `corner_pinned_through_three`, walls with a
-//!   collapsed side, which the lane walks through its vertex. A
+//!   hull-derived certificate and its correction (two walls of each; the
+//!   other two are planes);
+//!   `corner_pinned_through_three`, walls with a collapsed side, which the
+//!   lane walks through its vertex. `pinned_wedge` is the loft that comes
+//!   out with planes alone. A
 //!   `Surface::Approx` face shares the `Nurbs` dispatch arm and the
 //!   same lane, on its fit, so these rows cover its code path; what no
 //!   fixture in this crate carries is a body that reaches it through
@@ -390,11 +392,13 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "wide_barred_wall",
         [0x1db3_e932_f2c5_847b, 0xe7b0_9df8_c210_8a33],
     ),
-    ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
-    // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
+    // Re-taken when a loft's flat wall became a plane: two of its four walls.
+    ("loft_prism", [0xcb5c_38d4_cb72_e9ee, 0x18f2_aa83_536d_693b]),
+    // Re-taken when a loft's flat wall became a plane: every wall, so the mesh
+    // is the wedge itself at both δ.
     (
         "pinned_wedge",
-        [0xfba5_609f_dc2b_9c4a, 0x8c4e_63f5_1bb8_b49a],
+        [0x2ac0_da91_fa7e_b9d3, 0x2ac0_da91_fa7e_b9d3],
     ),
     // δ 0.01 re-taken after PR 9073 decided the planar chart frame, δ 0.03 after PR 9006's
     // cross form: positions identical, triangles re-chosen or re-ordered.
@@ -402,9 +406,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "corner_pinned_through_three",
         [0xaaf6_85ab_7476_fc55, 0xac62_5795_58e1_3fb5],
     ),
+    // Re-taken when a loft's flat wall became a plane: its two walls in the
+    // bend's plane.
     (
         "swept_elbow",
-        [0xca97_2f70_8e56_d5a9, 0xe8f8_263b_c340_6dd9],
+        [0x37e5_bb9f_b0c6_8f91, 0x0c23_d382_271a_411b],
     ),
     (
         "filleted_hole_three_arcs",

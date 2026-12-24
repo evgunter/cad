@@ -53,8 +53,8 @@
 # stays ON the exact 9e9.
 #
 # RE-PINNED when a loft's flat wall became a plane: the two flat walls
-# are measured in closed form, so the pad fell by 1.44x
-# (1.02e-5 -> 7.11e-6 mm^3) and the midpoint stays ON the exact 9e9.
+# are measured in closed form, so the pad fell by 1.53x
+# (1.09e-5 -> 7.11e-6 mm^3) and the midpoint stays ON the exact 9e9.
 KERNEL_SOLIDS=1
 KERNEL_SHELLS=1
 KERNEL_FACES=6

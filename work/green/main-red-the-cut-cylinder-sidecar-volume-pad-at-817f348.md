@@ -26,3 +26,12 @@ reads, which is how it stayed out of sight.
 
 Found by ONEROUND (lane `frame-rotation`, PR 9006); the branch reads the
 same 1405.8347308498753.
+
+## 2026-12-24 (SECTARMS)
+
+At main `d27a14b18` the row names five fixtures: `cut_cylinder`
+(1405.834728925489), `boss_union` (`KERNEL_VOLUME_MM3` 16471238898.038467
+where 16471238898.038471 is pinned) and the three lofts. The branch that
+stores a loft's flat wall as a plane re-pins the lofts, whose bodies it
+changes; `cut_cylinder` and `boss_union` stay red, with the same two
+numbers there as on main.

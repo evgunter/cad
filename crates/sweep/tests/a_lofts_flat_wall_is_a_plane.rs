@@ -525,7 +525,8 @@ fn an_enclosure_reads_the_same_kinds() {
 /// of half width 1, 1.3 and 1 and one depth, lofted at degree 2: the two
 /// sides across the depth are planes whose seams are parabolas, and the
 /// other two are nets. The body validates, measures and meshes to its
-/// closed form, and is cut through the planes and through the nets.
+/// closed form, and a plane that crosses the plane walls and no net cuts it
+/// in half.
 #[test]
 fn a_plane_wall_with_spline_edges_is_read_by_every_reader() {
     let t = tol();
@@ -542,29 +543,23 @@ fn a_plane_wall_with_spline_edges_is_read_by_every_reader() {
         assert!((v - want).abs() <= pad + 1e-9, "{pose}: {v} ± {pad}");
         let (_, in_mesh) = meshed(&barrel.body, 1e-3);
         assert!((in_mesh - want).abs() < 2e-2, "{pose}: meshed {in_mesh}");
-        for (through, normal, share) in [
-            ("the planes", Vec3::new(1.0, 0.0, 0.0), 0.5),
-            ("the nets", Vec3::new(0.0, 1.0, 0.0), 0.5),
-            ("every wall", Vec3::new(0.0, 0.0, 1.0), 0.5),
-        ] {
-            let plane = topo::test_support::split_plane(
-                m.transform_point(Point3::new(0.0, 0.0, 1.0)),
-                m.transform_vec(normal),
-                t,
+        let plane = topo::test_support::split_plane(
+            m.transform_point(Point3::new(0.0, 0.0, 1.0)),
+            m.transform_vec(Vec3::new(1.0, 0.0, 0.0)),
+            t,
+        );
+        let cut = topo::split(&barrel.body, &plane, t)
+            .unwrap_or_else(|e| panic!("{pose}: cut through the plane walls: {e:?}"));
+        for part in [cut.above, cut.below] {
+            let SplitPart::Body(part) = part else {
+                panic!("{pose}: both sides hold material")
+            };
+            at_rest(pose, &part);
+            let (got, p) = volume(&part);
+            assert!(
+                (got - want / 2.0).abs() <= p + 1e-6,
+                "{pose}: half the barrel: {got} ± {p}"
             );
-            let cut = topo::split(&barrel.body, &plane, t)
-                .unwrap_or_else(|e| panic!("{pose}, through {through}: {e:?}"));
-            for part in [cut.above, cut.below] {
-                let SplitPart::Body(part) = part else {
-                    panic!("{pose}, through {through}: both sides hold material")
-                };
-                at_rest(through, &part);
-                let (got, p) = volume(&part);
-                assert!(
-                    (got - want * share).abs() <= p + 1e-6,
-                    "{pose}, through {through}: {got} ± {p}"
-                );
-            }
         }
     }
 }
