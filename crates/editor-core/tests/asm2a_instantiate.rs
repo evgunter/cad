@@ -345,6 +345,28 @@ fn a_node_the_record_refused_inside_a_part_is_refused_at_the_dual_inside_it() {
             || matches!(&fault, PartFault::PartProductFailed { node, .. } if *node == extrude),
         "the part's later node never ran: {fault:?}"
     );
+    // The refusal crosses no work factor, though every node of the record's
+    // own document stands.
+    let more = EvalOptions {
+        allowance: geom_core::test_support::work_factor(2),
+        ..opts.clone()
+    };
+    let mispaired = editor_core::evaluate_recorded::<geom_core::Dual64>(
+        &doc,
+        None,
+        &record,
+        &cancel,
+        &more,
+        Tol::witness(),
+    );
+    assert!(
+        matches!(
+            crate::fixture::own_failure(&mispaired, ids[0]).map(|e| &e.kind),
+            Some(NodeErrorKind::RecordMispaired(RecordMispairing::Options))
+        ),
+        "{:?}",
+        mispaired.stand(ids[0])
+    );
 }
 
 /// **An instance of a part the record holds no build of is refused
