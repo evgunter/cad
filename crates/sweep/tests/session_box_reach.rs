@@ -256,7 +256,7 @@ fn a_torus_whose_bulge_no_edge_rides_is_refused_past_the_box() {
     let turn = geom_core::RigidMotion::rotation(
         geom_core::UnitVec3::new(
             Vec3::new(0.0, 1.0, 0.0),
-            "y",
+            geom_core::test_support::StandIn::Reading,
             geom_core::Band::linear(tol).unwrap(),
         )
         .unwrap(),
@@ -361,7 +361,12 @@ fn door_class(
 
 /// A unit direction.
 fn unit(v: Vec3<f64>, tol: Tol) -> geom_core::UnitVec3<f64> {
-    geom_core::UnitVec3::new(v, "a row's axis", geom_core::Band::linear(tol).unwrap()).unwrap()
+    geom_core::UnitVec3::new(
+        v,
+        geom_core::test_support::StandIn::Reading,
+        geom_core::Band::linear(tol).unwrap(),
+    )
+    .unwrap()
 }
 
 /// **A torus tilted however little off a world axis is refused past the

@@ -2796,21 +2796,24 @@ fn a_fillet_cannot_be_a_loops_closing_corner() {
         ProgramStep::ContinueTo(ProgramTarget::Start),
     ] {
         let doc = ProfileDoc::empty_derived("segment-radii-closing-fillet", tol());
-        let attempt = doc.apply(
-            &editor_core::DocEdit::InsertNode {
-                node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![head(closer.clone())],
-                    ids: Vec::new(),
-                    on: None,
-                })),
-                fresh: Vec::new(),
-            },
-            tol(),
+        let (doc, id) = insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops: vec![head(closer.clone())],
+                ids: Vec::new(),
+                on: None,
+            }),
         );
+        let ev = run(&doc);
+        let kind = fixture::own_failure(&ev, id).map(|e| &e.kind);
         assert!(
-            attempt.is_err(),
-            "a fillet whose arrival is the loop closer is refused, so there is no \
-             closing-fillet position a per-edge pairing would have to answer for"
+            matches!(
+                kind,
+                Some(editor_core::NodeErrorKind::ProfileReplay { error, .. })
+                    if error.raised_at() == 6 && !error.is_unfinished()
+            ),
+            "a fillet whose arrival is the loop closer is refused at the closer, so there is \
+             no closing-fillet position a per-edge pairing would have to answer for: {kind:?}"
         );
     }
 }

@@ -4,7 +4,7 @@ kind: issue
 title: fn census and fn volume are copied verbatim across the sweep suites
 status: open
 opened: 2026-11-29
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -35,3 +35,5 @@ The fix is one home in `sweep::test_support`, or reuse of
 `pinned_volume`, with the closed-form-inventory assertion kept as an
 explicit variant. The question for whoever takes it is whether
 `volume_pad == 0` is part of the helper or a separate check.
+
+- 2026-12-24 — P4, from P3: it is duplication in test helpers, with no wrong answer behind it (`work/README.md`, Priority: P4).

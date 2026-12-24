@@ -2,8 +2,9 @@
 id: forwarded-carriers-render-a-builders-repair-on-kernel-input
 kind: issue
 title: forwarded fit/spline carriers whose input the kernel supplied render a builder's repair labelled as a Recourse (step-import, ssi, skin, pcurve, compose)
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 ---
 
 
@@ -55,3 +56,7 @@ file), with the carrier kept in the variant's `Debug`, as
 `pcurve:`) at the same time.
 
 Moved from `work/issues/` to `work/encl/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+A holder keeps a refusal of kernel-built input as `geom_core::spline::Built` (`crates/geom-core/src/spline/built.rs`), whose `Display` is the refused fact without the builder's recourse, and ends it at its own door. `SkinError`, `PcurveError`, `ComposeError` and `StepImportError::WallColumnStructure` all do so, and `SsiError::Fit` renders a sentence of its own. Whether a kernel-defect ending is the right one at each site is `a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids`.

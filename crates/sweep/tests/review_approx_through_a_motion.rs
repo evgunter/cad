@@ -24,7 +24,12 @@ use crate::common::approx::{box_with_approx_cap, box_with_spline_cap};
 fn an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "a skew axis", band).unwrap();
+    let axis = UnitVec3::new(
+        Vec3::new(1.0, -2.0, 0.5),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
     let m = RigidMotion::translation(Vec3::new(7.0, -3.0, 4.0))
         .unwrap()
         .compose(RigidMotion::rotation(axis, 0.9).unwrap())

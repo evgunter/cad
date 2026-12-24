@@ -2451,15 +2451,17 @@ impl FindingFamily {
     }
 
     /// The family's one recourse, where it is one sentence whatever the
-    /// finding; `None` where the family is one decision whose ending
-    /// reads the finding's verdict and margin, or (the session box) where
+    /// finding, the same at every run door and the file's at the import
+    /// door, and nothing of a door's where it is read at none; `None`
+    /// also where the family is one decision whose ending reads the finding's verdict and margin, or (the session box) where
     /// a member's recourse is its cause's.
     #[must_use]
-    pub const fn recourse(self) -> Option<&'static str> {
+    pub fn recourse(self, at: Option<geom_brep::recourse::ReadAt>) -> Option<&'static str> {
         match self {
             Self::Tolerance => Some(crate::validate::TOLERANCE),
             Self::Structure | Self::Scaffolding | Self::Description => {
-                Some(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
+                // reads-at: at_rest — a finding is about a body at rest
+                geom_brep::recourse::at_rest(at).map(geom_brep::recourse::defect_ending)
             }
             Self::SessionBox
             | Self::Certificate
@@ -2728,7 +2730,7 @@ mod tests {
                 "{predicate}: its decision, reason and cause"
             );
             let recourse = got.unwrap().recourse();
-            let own = finding.to_string();
+            let own = finding.render(geom_brep::recourse::Reading::AtRest);
             assert!(
                 own.ends_with(recourse.as_ref()) && recourse.starts_with("Recourse"),
                 "{predicate}: the finding's own recourse {recourse:?}, in {own:?}"
@@ -3156,6 +3158,10 @@ pub(crate) mod standing_tests {
         ),
         ("Budget", "a measurement given less than one reading"),
         ("EmptyContains", "a measurement asked of an empty range"),
+        (
+            "NegativeTolerance",
+            "a claim on a volume given a negative tolerance",
+        ),
         (
             "CarrierTilt",
             "a declaration whose carriers are decided apart",
