@@ -60,11 +60,23 @@ pub enum TangentLocus<T: Real> {
     },
 }
 
+crate::door_margin::door_margin! {
+    /// What a tangent locus left undecided ([`TangentLocusError::Escalated`]).
+    LocusMargin
+}
+
+impl TangentLocusError {
+    /// An undecided reading of whether, and where, two surfaces touch.
+    const fn undecided(reading: Indeterminate) -> Self {
+        Self::Escalated(LocusMargin::of(reading))
+    }
+}
+
 /// Typed refusal of [`tangent_locus`] (closed enum, D3 style).
 #[derive(Debug)]
 pub enum TangentLocusError {
     /// A margin landed in the sliver band.
-    Escalated(Indeterminate),
+    Escalated(LocusMargin),
     /// The pair is definitely NOT tangent: `apart` distinguishes the
     /// definite-clearance side from the definite-crossing side. On
     /// `LocusRead::FaceClear` ([`tangent_locus_of_faces`]) it is the
@@ -439,7 +451,7 @@ fn plane_cylinder_locus<T: Decide>(
             }));
         }
     };
-    match ruled_section(pc, frame, parallel, band).map_err(TangentLocusError::Escalated)? {
+    match ruled_section(pc, frame, parallel, band).map_err(TangentLocusError::undecided)? {
         Some(RuledSection::TangentLine { line, gap }) => Ok(TangentLocus::Line { line, gap }),
         Some(RuledSection::ParallelLines { gap: decided, .. }) => {
             Err(TangentLocusError::NotTangent {
@@ -474,7 +486,7 @@ fn cylinders_locus<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<TangentLocus<T>, TangentLocusError> {
-    let escalate = TangentLocusError::Escalated;
+    let escalate = TangentLocusError::undecided;
     let (line1, line2) = lines;
     let a1 = line1.dir;
     // Each tangency below is one only with the axes parallel, so its
@@ -787,7 +799,7 @@ fn definite_over_in_band(
         None => {
             geom_core::k_stats::splice(axis_log);
             drop(gap_log);
-            TangentLocusError::Escalated(diag)
+            TangentLocusError::undecided(diag)
         }
     }
 }

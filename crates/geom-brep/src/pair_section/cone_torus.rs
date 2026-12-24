@@ -164,7 +164,7 @@ impl From<ConeTorusRefusal> for SectionError {
                 pair: "cone×torus",
                 why: APEX_RULING,
             },
-            ConeTorusRefusal::Undecided { diag, .. } => Self::Escalated(diag),
+            ConeTorusRefusal::Undecided { diag, .. } => Self::undecided_on(diag),
         }
     }
 }
@@ -394,7 +394,9 @@ pub(super) fn coaxial_touches<T: Decide>(
     };
     match axes(ring, cone_axis, band) {
         AxisPose::Coaxial { .. } => {}
-        AxisPose::Undecided(diag) => return Err(SectionError::Escalated(diag)),
+        AxisPose::Undecided(diag) => {
+            return Err(SectionError::Escalated(crate::SectionMargin::pose(diag)));
+        }
         AxisPose::Parallel { .. } | AxisPose::Other => return Ok(none()),
     }
     let below = lever(cone_axis.origin, ring.ball());

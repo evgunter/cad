@@ -553,14 +553,32 @@ promises. Here is how each is checked.
 
 **How the wedge at an edge is read (tier 3).**
 
-- **Two faces part only where no move within the band could take the
-  edge off either face, or turn their surfaces tangent beside it.** So
-  the reading is how far apart they get over the room that both have,
-  the shorter face's run `R` across the edge, by angle and curvature
-  together: `max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²)`. A crease is
-  clear of the band by that length, and a tangency within it. *Not yet*:
-  check 4 reads the farther face's run, and the angle alone
-  (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
+- **An edge is legal where its two faces part** past the band, somewhere
+  within the run that both have, on the side where the material puts
+  them ([topology.tiers]). The outward normals at the edge say which
+  case it is.
+  - *They agree*: the faces run on to opposite sides of the edge, so they
+    part at any angle, curvature and width, and nothing more is asked.
+  - *They oppose*: one face stands over the other, with a thin blade of
+    material or a thin slit between. Its thickness is what is asked.
+    Today's means: over the shorter face's run `R`, the greatest of
+    `sin θ·s + ½κ·s²` for `0 ≤ s ≤ R` is past the band, with `κ`
+    positive where the sheets bend apart, and nowhere there does one
+    sheet pass the other by more than ε.
+- **Whether the edge is a crease or a tangency is asked only by a reader
+  that needs it**, such as a fillet. It is a crease where no move within
+  the band could take the edge off either face, or turn their surfaces
+  tangent beside it. Today's means is how far apart the surfaces get over
+  the same run, bending toward each other at worst:
+  `max over 0 ≤ s ≤ R of (sin θ·s − ½|κ_rel|·s²)`. A crease is past the
+  band by that length. An edge that is not, and has no certificate as a
+  tangency (`crates/geom-brep/README.md`, C7), is undecided, and the
+  reader refuses.
+- *Not yet*, for both: check 4 asks every edge for the class, at the
+  farther face's run and by the angle alone, and refuses one that it
+  cannot decide
+  (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`,
+  `work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
   `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It

@@ -2677,6 +2677,10 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
+/// The parent face of an edge that was glued tangent with another, and the
+/// curve it was glued along.
+type GluedLocus<T> = (FaceKey, geom::Curve3<T>);
+
 /// **An edge read against the curve a parent face of it was glued tangent
 /// with `face` along** ([`super::GluedPairs::tangent_locus`]), as two
 /// curves ([`geom_brep::curve_pair::meet`]). The two carriers meet on that
@@ -2695,7 +2699,7 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     declared: &super::GluedPairs<T>,
     band: Band,
-) -> Result<(LocusMeetings<T>, Option<(FaceKey, geom::Curve3<T>)>), BooleanError> {
+) -> Result<(LocusMeetings<T>, Option<GluedLocus<T>>), BooleanError> {
     let view = x.proven_edge(edge_key);
     let glued = covering_parents(x, x_is, view.record(), face, declared).find_map(|(f, _)| {
         let locus = declared.tangent_locus(x_is, f, x_is.other(), face)?;
@@ -6920,7 +6924,10 @@ enum WhyReading {
     /// A pose rung read in its zero band: a graze the class cannot call.
     ZeroBand,
     /// A pose rung read in its escalation gap.
-    PoseGap(geom_brep::curve_face::PoseRung, geom_core::Indeterminate),
+    PoseGap(
+        geom_brep::curve_face::PoseRung,
+        geom_brep::curve_face::PoseMargin,
+    ),
     /// A method's sign or touch read in band.
     MethodSign(geom_core::Indeterminate),
     /// A tangency, or a span reading zero along it, the method could not
@@ -7001,7 +7008,7 @@ fn crossing_refused<T: Decide>(
         WhyReading::Fault(what) => Err(BooleanError::ClassificationInvariant { what }),
         WhyReading::AtApex => Ok(SpanVerdict::AtApex),
         WhyReading::PoseGap(rung, diag) => {
-            escalate(crossing_decision(line, surface, Some(rung)), diag)
+            escalate(crossing_decision(line, surface, Some(rung)), diag.reading())
         }
         WhyReading::MethodSign(diag) => escalate(crossing_decision(line, surface, None), diag),
         WhyReading::ZeroBand | WhyReading::MethodTangency | WhyReading::Limit => {
@@ -7054,7 +7061,7 @@ pub(super) fn plane_refusal(
         return Some(BooleanError::ClassificationInvariant { what });
     }
     match why {
-        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(coincidence(diag)),
+        CrossWhy::Pose(PoseRefusal::InBand { diag, .. }) => Some(coincidence(diag.reading())),
         CrossWhy::Pose(
             PoseRefusal::Meter { .. } | PoseRefusal::KernelLimit(_) | PoseRefusal::Unbuilt(_),
         ) => None,
@@ -7176,7 +7183,7 @@ fn covered_posture<T: Decide>(answer: &CrossAnswer<T>, line: bool) -> CoveredPos
                 return CoveredPosture::Frontier;
             }
             if let Some(diag) = readings.iter().find_map(|r| match r {
-                WhyReading::PoseGap(_, diag) => Some(*diag),
+                WhyReading::PoseGap(_, diag) => Some(diag.reading()),
                 _ => None,
             }) {
                 return CoveredPosture::InBand(diag);
