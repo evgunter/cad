@@ -469,7 +469,8 @@ pub struct Band {
 impl crate::scalar_map::HoldsNoScalar for Band {}
 
 /// **A width the run's tolerance fixes**: a band's zero or its
-/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the
+/// escalation ([`Band::zero_width`], [`Band::escalate_width`]), the box
+/// it scales ([`Band::stored_extent_width`]), the
 /// run's ε ([`BandWidth::of_eps`]), or a combination of those with
 /// numbers the source wrote. The door a band enters a scalar by
 /// (the crate README, DL5.2). By type it is made only of a [`Band`]
@@ -868,6 +869,17 @@ impl Band {
     #[must_use]
     pub fn escalate_width(self) -> BandWidth {
         BandWidth(self.escalate)
+    }
+
+    /// **The half-extent of the box a carrier's stored extent is asked
+    /// against** at this band's `(ε, K)`
+    /// ([`crate::tolerance::stored_extent_bound`], the one formula), as a
+    /// width: a length the band alone fixes, so a margin against it is a
+    /// function of the extent alone at every scalar ([`BandWidth::at`]),
+    /// as one against the session box is ([`Lever::session_box`]).
+    #[must_use]
+    pub fn stored_extent_width(self) -> BandWidth {
+        BandWidth(crate::tolerance::stored_extent_bound(self.zero, self.k()))
     }
 
     /// **The band read about a point known only within `pad` metres** of
