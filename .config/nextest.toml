@@ -27,7 +27,10 @@ fail-fast = false
 # name, panic and seed land in junit.xml, which scripts/nextest-failures.py
 # turns into annotations and a step summary: a session reads the job log only
 # through its last 5000 lines, and one run prints ~14 000 PASS lines.
-failure-output = "immediate-final"
+failure-output = "immediate"
+success-output = "immediate"
+status-level = "none"
+final-status-level = "none"
 # A lofted barrel cut in two and its halves united in both orders, and a half
 # against bricks flush with its cut (this box, opt 0, alone):
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses
