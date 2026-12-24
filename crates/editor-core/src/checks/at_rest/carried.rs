@@ -367,9 +367,9 @@ impl crate::spoken::Say for CarriedAtRestFinding {
         say!(
             f,
             crate::spoken::Said(&self.route, by),
-            " reports what its own census could not look at, in ",
+            " reports what its own census of ",
             part.read(self.read),
-            ": ",
+            " could not look at: ",
             crate::spoken::Said(&self.finding, part)
         )
     }

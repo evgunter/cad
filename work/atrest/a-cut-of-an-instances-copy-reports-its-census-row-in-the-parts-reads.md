@@ -63,3 +63,12 @@ All of these hold, each pinned by a row:
   it or the finding says where it can be quieted (the part);
 - its recourse words name an act the host can take;
 - pncad-py projects `CopyRef::node` and `CopyRef::through`.
+
+## 2026-12-24: an overlap is now reported twice too
+
+An overlap between the part's pieces under a cut was reported once, by the
+cut. The host now reads the part's findings off every value
+(`checks::at_rest::carried_findings`), so the part's own finding is
+reported beside the cut's, as the coincidence above is. The same happens
+in one document for a cut over a `⊔`, whose own census is checked whether
+or not the product reads it.

@@ -295,7 +295,7 @@ fn what_a_part_could_not_look_at_is_reported_as_the_parts() {
     );
     let line = findings[0].to_string();
     assert!(
-        line.contains("reports what its own census could not look at"),
+        line.contains("reports what its own census of ") && line.contains(" could not look at: "),
         "the sentence sends the author to the part: {line}"
     );
 }
