@@ -56,12 +56,18 @@
 //! lies past the first.
 //!
 //! **A stop just past the size asked for.** The growth goes on past that
-//! size by the band's escalation half-width and no farther, ten times the
-//! tolerance. A stop within that much is handed on with its margin, which
-//! the caller classifies as it does any length: in band it escalates, and
-//! within the tolerance it is a stop. A stop farther past than that refuses
-//! nothing, since a layer that it breaks is tried again thinner, and none
-//! has to reach from under the size asked for to the last.
+//! size by the band's escalation half-width, ten times the tolerance today,
+//! and no farther. A stop within that much is handed on with its margin,
+//! which the caller classifies as it does any length. A stop past that is
+//! not reported, and the layers go on in ordinary steps, so that the size
+//! asked for is not reached for in one with what lies past it. But layers
+//! thin towards a stop, and one that is very near can leave the growth
+//! *undecided* short of the size asked for, though the blend is sound. At a
+//! fine tolerance that was seen with the stop a ten-thousandth of the size
+//! away, and not with it three ten-thousandths away. Within a hundredth the
+//! rows `a_cap_and_a_cone_stop_the_ball_at_their_closed_forms` and
+//! `crossing_cylinders_are_decided_down_to_a_shallow_angle` hold that the
+//! blend grows.
 //!
 //! **A flat** fills the same strip by its setback, station by station, with
 //! its two feet for the ball's two contacts. It stops where a support
