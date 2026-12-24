@@ -26666,11 +26666,125 @@ fn first_order(
     {
         return outcome;
     }
+    if let Some(corner) = parted_edge_by_edge(x, y, near, (&qxs, &qys), extent, band) {
+        return Outcome::Certified { corner };
+    }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
         refine,
     }
+}
+
+/// **Two plane faces near more than one shared edge, parted one edge at a
+/// time.** Each piece of one face rests on one shared edge; the whole
+/// partner is presented again against that edge and its shared ends
+/// alone, and each of its pieces is parted from the piece
+/// ([`pieces_parted`], on that edge alone). Either face may be the one
+/// read in pieces. `None` where neither way parts them, else whether a
+/// piece was read at a corner.
+///
+/// **What it reads.** Two faces in one plane, one filling a corner of the
+/// other: two edges of the filled corner are shared, so the one plane
+/// [`planes_through`] offers a pair near both, the plane of the two lines,
+/// holds both faces and signs neither. No one line parts them, as one of
+/// them turns more than half way round the corner.
+///
+/// **Why it is sound.** The pieces of a face together hold its part of the
+/// cell, and a presentation of the partner holds the partner's part of its
+/// cell, against whatever it is presented, up to the module's ε
+/// concessions. So a common point of the two parts lies in some piece and
+/// in some piece of the partner as presented against that piece's edge.
+/// That pair is signed apart, so the point is on both zero sets, and so on
+/// the edge: the piece's zero is that edge's side, on the edge
+/// ([`Along::on_edges`]), a point of the edge or its end. The edge is one
+/// the pair shares, its ends with it.
+///
+/// - *Every piece is accounted for.* One that rests on no shared edge, on
+///   two, or on an edge's line run on past it is not read, and the pair is
+///   not parted. Neither is a pair with a face not presented here.
+/// - *Nothing is conceded past the edge's end.* The partner's zero is held
+///   to the same edge and its ends: a side of it run on past an end
+///   ([`Zero::Past`]) is read only against a zero on the shared cell
+///   ([`past_read`]), which the piece's is.
+/// - *The edge is one edge.* Where a record ties two edges, each face's
+///   side is zero as a side on the edge they are named by, wherever its own
+///   lies. So the two faces' own points at each end are decided one point
+///   at the band, as the record says of them, and the two sides are within
+///   ε of each other all along. Without it the filling corner moved over
+///   the other face, its edges still named as tied, is parted here, and no
+///   other pair of the solid's faces need find it.
+/// - *What is conceded is conceded once.* Each piece pair is certified
+///   under its own separator, with that reading's own concession, a slab
+///   within ε of the separator at a corner. A common point left unread
+///   lies in one pair's slab, and no two pairs' are added.
+/// - *The partner's other shared edge is still its rim.* It is presented
+///   from every line edge its cell holds, near or not
+///   ([`present_plane`]).
+///
+/// **Planes alone.** The pieces of a curved face are read on its chart,
+/// where a side may lie on an edge by the chart and not by its line; no
+/// such pair has been read this way.
+fn parted_edge_by_edge(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    (qxs, qys): (&[&Presented<'_>], &[&Presented<'_>]),
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> Option<bool> {
+    let plane = |p: &Piece<'_>| matches!(p.surface, Surface::Plane { .. });
+    if near.edges.len() < 2 || !plane(x) || !plane(y) {
+        return None;
+    }
+    let unposed = FacePoses::default();
+    let unposed = Poses::none(&unposed);
+    // The one shared edge `q` rests on, with its shared ends.
+    let own = |q: &Presented<'_>| -> Option<Near> {
+        let Zero::Side(_, along) = &q.zero else {
+            return None;
+        };
+        let ([key], true) = (along.edges.as_slice(), along.on_edges) else {
+            return None;
+        };
+        let mut on = near.edges.iter().filter_map(|&(i, j)| {
+            let rim = x.boundary.edges.get(i)?;
+            (rim.key == *key).then_some(((i, j), rim))
+        });
+        let (Some((edge, rim)), None) = (on.next(), on.next()) else {
+            return None;
+        };
+        let one_point = |v: &VertexKey| {
+            let at = |p: &Piece<'_>| p.boundary.vertices.get(v).copied();
+            at(x)
+                .zip(at(y))
+                .is_some_and(|(p, q)| is_zero((p - q).norm(), band))
+        };
+        if !rim.ends.iter().all(one_point) {
+            return None;
+        }
+        let ends = near.vertices.iter().filter(|v| rim.ends.contains(v));
+        Some(Near {
+            edges: vec![edge],
+            vertices: ends.copied().collect(),
+        })
+    };
+    let by_edge = |which: Which| -> Option<bool> {
+        let first = matches!(which, Which::First);
+        let (mine, other) = if first { (qxs, y) } else { (qys, x) };
+        let cornered = each_piece(mine, |q| {
+            let one = own(q)?;
+            let theirs = present(other, &one.side(first), &one.vertices, band, &unposed).ok()?;
+            let theirs = theirs.pieces();
+            every_piece(&theirs, |r| {
+                let (a, b) = if first { (q, r) } else { (r, q) };
+                pieces_parted(x, y, &one, a, b, extent, band)
+            })
+            .then(|| q.corner || theirs.iter().any(|r| r.corner))
+        })?;
+        Some(cornered.contains(&true))
+    };
+    by_edge(Which::First).or_else(|| by_edge(Which::Second))
 }
 
 /// **What a pencil's reading at the node `v` makes of the pair**, `None`
@@ -70969,6 +71083,8 @@ mod presentation_rows {
     mod corner_on_its_edge_rows;
     #[cfg(test)]
     mod cut_corner_rows;
+    #[cfg(test)]
+    mod filled_corner_rows;
     #[cfg(test)]
     mod shared_run_rows;
     #[cfg(test)]

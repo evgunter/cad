@@ -2280,6 +2280,10 @@ failure-output = "immediate-final"
 # asked of the question), on the hosted gate of PR 9341 at eps 1e-6, the
 # parallel pass (0.29 s at the default eps and at 1e-12):
 #    2.1 s   topo record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold
+# A notch's corner filled in its face's plane: ten bodies embedded and 38
+# moved over the face, each asked; and eight unions through the gate:
+#   11.6 s   topo record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there (this box, opt 1, alone)
+#    1.1 s   topo record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes (this box, opt 1, alone)
 # The circle cut's drum rows (a drum and a part grafted as one solid,
 # asked of the question tied and untied; this box, ci profile, alone):
 #    0.57 s  topo record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_embedded
@@ -3161,6 +3165,7 @@ not (
   (binary_id(topo) & (test(=record_ties::an_answer_given_beside_a_tie_is_not_carried_to_a_body_without_it) | test(=record_ties::an_answer_given_beside_a_tie_is_not_carried_at_interval) | test(=record_ties::an_answer_given_beside_a_crossing_tie_is_not_carried_to_a_body_without_it))) |
   (binary_id(topo) & test(=record_ties::a_vertex_tied_inside_a_face_is_read_where_it_rests_and_nowhere_else)) |
   (binary_id(topo) & test(=record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold)) |
+  (binary_id(topo) & (test(=record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there) | test(=record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes))) |
   (binary_id(topo) & test(=record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_embedded)) |
   (binary_id(topo) & test(=record_ties::a_vertex_resting_on_a_drums_rim_is_shared_and_only_there)) |
   (binary_id(topo) & test(=record_ties::a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim)) |
