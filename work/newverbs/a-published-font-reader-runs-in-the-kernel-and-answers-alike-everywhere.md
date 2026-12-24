@@ -2,12 +2,14 @@
 id: a-published-font-reader-runs-in-the-kernel-and-answers-alike-everywhere
 kind: unit
 title: A published font reader, named by its hash, turns a font and a string into outlines, the same on every machine
-status: review
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: H
 parent: a-word-cannot-be-engraved-or-embossed
 branch: newverbs/font-reader
+closed: 2026-12-24
+pr: 10295
 ---
 
 The design is `docs/DESIGN.md` `[variables.text]`, whose *today's means*
@@ -73,3 +75,8 @@ Any of these stops the unit and comes back to the orchestrator:
 **Review: dual; letter H.** The call can never change once a reader is
 published. The experiment is `analysis/font-reader/` on the branch
 `analysis/newverbs-figures`.
+
+## Closed
+
+PR 10295. The host is `crates/text-outlines/README.md`, and the call that a
+reader answers is `font-readers/CALL.md`, which says what a reader cannot see.

@@ -7,7 +7,7 @@ opened: 2026-12-24
 priority: P0
 cost: H
 parent: a-word-cannot-be-engraved-or-embossed
-blocked_on: [a-published-font-reader-runs-in-the-kernel-and-answers-alike-everywhere, a-word-sketched-as-one-profile-refuses-multiple-outer-loops]
+blocked_on: [a-word-sketched-as-one-profile-refuses-multiple-outer-loops]
 ---
 
 `docs/DESIGN.md` `[variables.text]` and `[variables.kinds]`, and the
