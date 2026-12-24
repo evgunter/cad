@@ -21,8 +21,7 @@
 //! the types decide which, not the caller — and [`frame_status`]'s
 //! ranking over a frame's news. **The toolbar
 //! badge for the landed product** ([`product_badge`]) and the rest of
-//! the badge family beside it. **The draft a refused batch leaves
-//! behind** ([`retype_draft`]).
+//! the badge family beside it.
 //! **What a folded event stream amounts to**
 //! ([`folded_is_a_camera_event`], [`fold_status`]), **what a frame says
 //! about work outstanding** ([`progress`]), and **where a file dialog
@@ -233,7 +232,7 @@ use std::path::Path;
 use pncad::document::{
     CheckEvidence, CheckFinding, CheckId, ChecksReport, CopyRef, Doc, DocumentId, Evaluation,
     FindingSubject, Maintenance, NamedCell, Overlap, ProductError, ProductErrorKind,
-    ProfileProgram, RecipeNodeId, Run, Said, Sentence, SlotId, Speaker, VarId,
+    ProfileProgram, RecipeNodeId, Run, Said, Sentence, Speaker, VarId,
 };
 use pncad::prelude::{EntityKind, StableName};
 use pncad::quantity::LengthUnit;
@@ -826,6 +825,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::SetVariableUnit { .. }
         | SessionOp::SetVariableText { .. }
         | SessionOp::DeclareVar { .. }
+        | SessionOp::DeclareInto { .. }
         | SessionOp::RenameVar { .. }
         | SessionOp::DeleteVar { .. }
         | SessionOp::BeginGesture { .. }
@@ -1109,7 +1109,7 @@ pub fn refusal_speaker<'d>(ops: &[SessionOp], doc: &'d Doc<ProfileProgram>) -> S
 /// labels, one per notice — is the better answer and is not this
 /// function's to give: it needs a value that carries several
 /// subjects, and
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`
 /// owns that fork. Until then the line is one string, and one string
 /// needs a mark.
 ///
@@ -1192,7 +1192,7 @@ pub fn frame_status_untargeted(
 /// line is about `Document`, which has no [`StatusUpdate::Expire`]
 /// issuer ([`SUBJECTS_WITH_AN_EXPIRY_ISSUER`]), so the camera event
 /// that would have retired the camera half no longer can. That is
-/// `work/vnews/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
+/// `work/chrome/one-line-one-subject-loses-a-mixed-frames-expiry.md`,
 /// which owns the fork; this function is the rule it is a consequence
 /// of, and the rule is unchanged.
 fn joined_subject(notices: &[Message]) -> Subject {
@@ -2254,7 +2254,14 @@ impl std::fmt::Display for StartupNotice {
 
 /// **What startup had to say**, and `None` when it had nothing.
 ///
-/// [`Subject::Preferences`]. **Typed by source, not by sentence**: the
+/// [`Subject::Preferences`], for the whole line: a [`Message`] has one
+/// subject, and this line is the settings file's but for
+/// [`StartupNotice::LaunchDirUnreadable`]. That arm is no preference, and
+/// takes the line's subject because nothing in a run retires it: the
+/// launch directory is read once, at startup. Whoever makes a write of the
+/// settings file expire this subject splits that arm out first.
+///
+/// **Typed by source, not by sentence**: the
 /// door takes [`StartupNotice`]s, so every sentence through it arrives
 /// as one of startup's source types, rendered by that type's own
 /// `Display`, and gets this subject and this [`Retold`]. The arms are
@@ -4064,28 +4071,6 @@ pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> 
     }
 }
 
-/// The expression draft a batch whose text was refused should hand back
-/// ([`Refusal::keeps_text`]).
-///
-/// The chrome clears the expression field the moment Set is clicked —
-/// a draft is transient state and a committed one leaves nothing
-/// behind. But a refusal of the text means nothing was committed, and
-/// for the unknown-variable case the offer above sends the user off to
-/// create the variable first: coming back to an empty field would
-/// make acting on the offer cost the very text that raised it. So a
-/// batch refused so restores the draft — the slot the text was
-/// aimed at and the text itself, read from the batch's own op.
-pub fn retype_draft(
-    ops: &[SessionOp],
-    refusal: Option<&Refusal>,
-) -> Option<(RecipeNodeId, SlotId, String)> {
-    refusal.filter(|refusal| refusal.keeps_text())?;
-    ops.iter().rev().find_map(|op| match op {
-        SessionOp::SetSlotExpression { node, slot, text } => Some((*node, *slot, text.clone())),
-        _ => None,
-    })
-}
-
 /// **Whether a folded event stream is a camera event at all**: it
 /// applied a camera operation, refused one, or both — a fold stops at
 /// its first refusal and keeps what it applied before it
@@ -4166,6 +4151,7 @@ mod tests {
             constructions: Vec::new(),
             replay: editor_core::coincide::Unreplayed::Refused,
             axes: None,
+            untried: Vec::new(),
         };
         ChecksReport {
             document: doc.id(),

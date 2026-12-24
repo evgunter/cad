@@ -85,7 +85,7 @@ fn the_counterclockwise_wedge_shells_to_its_closed_form_wall() {
         topo::finish(topo::Built::of(wedge(true)), tol).expect("the wedge is a finished body");
     let shelled = shell(&operand, t, tol).expect("the counterclockwise wedge shells");
     let volume = mass_properties(
-        &topo::test_support::finished("the measured body", shelled.body.clone(), tol),
+        &shelled.body,
         tol,
         topo::test_support::pinned_resolution(tol),
     )

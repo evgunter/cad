@@ -311,7 +311,7 @@ geom_core::decisions! {
 /// lines, zero where they coincide or meet. A coaxial row is said by it
 /// only where the reading takes the parallel arm: the rule decides the
 /// two cells' axes parallel at the measure's own site
-/// (`carrier_cyl_axis_parallel`, levered by the faces' reach), so a
+/// (`geom_brep::CarrierEqRead::CylAxisParallel`, levered by the faces' reach), so a
 /// `Distance = 0` over two axes that only meet quiets no coaxial row.
 /// The kernel records a coaxial row only over axes it decided one, so
 /// this costs a document nothing; after an edit that tilts the axes
@@ -381,7 +381,7 @@ where
 /// members of one family (an assertion reading both reads them by
 /// indexed reads, which the rule matches no cell by), a family some
 /// member of which does not read zero. Such a row's finding never
-/// refuses (CHECKS DS6), and its recourse names the construction alone.
+/// refuses (CHECKS DS6), and its recourse offers no assertion.
 pub(crate) fn quieting<P, T>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
@@ -827,7 +827,7 @@ fn pose_kind<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **Whether two cells' axes read parallel**, at the site and lever the
-/// measure's own two-axes arm decides them (`carrier_cyl_axis_parallel`):
+/// measure's own two-axes arm decides them (`geom_brep::CarrierEqRead::CylAxisParallel`):
 /// the reading a coaxial row is said by. `None` where an axis does not
 /// read or the decision escalates.
 fn axes_parallel<T: topo::AtRestPolicy + crate::mate::SolveScalar>(

@@ -252,7 +252,10 @@ something pass. Which kind of failure it is is always plain:
 - an **input** never panics: it gets a typed error that names the
   failing check, the entity and the recourse;
 - **valid input the kernel has not built yet** gets a typed refusal
-  whose standing is `Refusal::Unbuilt`, naming its blocker.
+  whose standing is `Refusal::Unbuilt`, naming its blocker;
+- a **question still open when its allowed work ran out** gets a typed
+  refusal that names the cap it reached, and says nothing against the
+  input ([failure]).
 
 The conventions that keep this are [failure] and [tolerance.recourse].
 
@@ -411,9 +414,11 @@ topology never branches on `T`.
   price ([determinism]).
 - **An `Interval` encloses the true value, or says that it does not.**
   An operation that left its domain marks its result, and a marked value
-  is `Indeterminate`, never a decision. `Bounds` says only that a type
-  carries a bracket; `CertifiedEnclosure` says that the bracket
-  certifies.
+  is `Indeterminate`, never a decision. Reading a value's ends asks
+  whether it was defined on its whole box: `Bounds` answers the ends or
+  a refusal, at every scalar, and a marked value's ends are read only
+  where the site says why ([unrepresentable]). `CertifiedEnclosure` says
+  which scalars may certify.
 - **A `Dual` transports a tangent and certifies nothing**, so it does
   not implement `CertifiedEnclosure`, and nothing at a dual is finished:
   a finish there gates the base values ([topology.tiers], DUAL-DESIGN
@@ -629,6 +634,8 @@ offers only what its decision and verdict make true:
   the value the margin gives. It is never offered where the sign is
   already certain, or where only Zero passes, since no smaller ε helps
   there.
+- *Allow more work*: where a cap was reached ([failure]). It gives up
+  nothing that the run asked for.
 - *Loosen the tolerance*: this gives up correctness the run asked for,
   so it is offered only by a limit of the kernel's own approximation
   that nothing else would answer, as a last resort, and says that the
@@ -712,13 +719,14 @@ call; there is no default.
   drops what it reads on certified error, and asks no band of its own.
 - **The budget bounds refinement, not the reading.** It is a multiple of
   reading the measured surface once, which any answer costs, so no
-  budget refuses that. The kernel's own questions each state a fixed
-  constant. What a measurement spends depends on what it asks and on the
-  geometry, never on how its surface is cut into faces or how finely a
-  trim curve was fitted.
+  budget refuses that. The kernel's own questions each state a constant,
+  times the call's work factor. What a measurement spends depends on what
+  it asks and on the geometry, never on how its surface is cut into faces
+  or how finely a trim curve was fitted.
 - **It returns the narrowest enclosure reached and why it stopped.** A
-  deciding predicate still undecided at the budget is the one quadrature
-  refusal, and carries the enclosure.
+  deciding predicate still undecided there is the one quadrature
+  refusal, which carries the enclosure. Where the budget stopped it while
+  refinement still paid, that refusal is a cap reached ([failure]).
 
 **A margin is a length, by signature.** `[tolerance.margins]` ε is a
 length, so whatever is held against it is one too. Its doors make that
@@ -767,7 +775,12 @@ body, and what cannot be adopted fails there, typed ([import]). So an
 imported body is never distinguishable from a native one: anything
 import admits is a state some native construction could reach.
 Conversely, a file the kernel exports from a finished body imports, at
-the tolerance the body was built at, to a body within ε of it.
+the tolerance the body was built at, to a body within ε of it. *Not
+yet:* a staircase of steps each under ε
+(`work/importgate/a-kernel-built-staircase-of-sub-eps-steps-does-not-re-import.md`),
+and a prism folded just past the band
+(`work/importgate/an-extruded-prism-folded-just-past-the-band-does-not-re-import.md`),
+refuse.
 
 **ε belongs to the document.** A document records the ε it was authored
 under, the application pins the run's ε to it, and an assembly whose
@@ -806,8 +819,11 @@ tiers".
   its records (tier 3′). Where more than two sheets meet on a line, the
   material decides the edges, one for each creased sector of material.
   Splitting a touching result into separate bodies would be silent, so
-  only an operation the user invokes may do it. Radial-edge topology is
-  added only if sheet or wire bodies demand it.
+  only an operation the user invokes may do it. A surface with a boundary
+  would need an edge with one face, and surfaces joined three to an edge
+  an edge with more than two (radial-edge topology). Neither is
+  represented, and each is added only if something needs it that is not a
+  set of a solid's own faces.
 - **Topology is built only by the Euler operators.**
   `[topology.operators]` A small closed set of primitives that provably
   preserve the Euler–Poincaré invariant is the only public construction
@@ -826,6 +842,20 @@ tiers".
   never by a numeric compare or a default. Every "which way is out"
   consumer reads the signed normal. Reversal is therefore exact
   structure: `revert ∘ revert` is bit-identical at every scalar.
+- **Which way a loop turns is read wherever no movement of its points by
+  less than ε could reverse it, and nowhere else.** What the loop runs
+  back along is left out first: an edge that it runs both ways, or two
+  edges that the operation holds as one place. A loop with nothing left
+  encloses nothing, and any order it needs is the record's. *Today's
+  means* is the reading of a shell's role ([coincidence.booleans]): off a
+  ray in the face's surface aimed at one of the loop's edges, and where
+  no ray reads, off the certified sign of its area, widened by what such
+  a movement can change as a claim on a volume is ([tolerance.measure]).
+  Where neither reads, the reading refuses, naming two edges that the
+  movement could bring together. It does not ask how thin the loop is:
+  the finished body's pairs are asked that ([topology.census]). *Not
+  yet:* the turn is read off the loop's mean width
+  (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
 promises, and holds the tier before it.
@@ -2002,10 +2032,33 @@ the source as a defect to remove. A check that fails on the kernel's own
 result reports a bug even though some input triggered it.
 
 **Every traversal is bounded: never a hang.** A kernel question that
-refines until it resolves states one fixed bound on its work, in its own
-unit, named on its design page, and its refusal reads that bound
-([tolerance.measure]). Caps on what it holds or how fine it reads may
-stand beside that bound.
+refines until it resolves states one bound on its work, its **cap**, in
+its own unit, named on its design page ([tolerance.measure]). Bounds on
+what it holds or how fine it reads may stand beside it. A question that
+ends neither answered nor with its reading wholly in the band says which
+of two things stopped it:
+
+- **A cap was reached**: the allowed work ran out while refining still
+  narrowed the question, so more work may answer it. The refusal names
+  the cap and carries what was reached.
+- **Refining had stopped narrowing it**, so more work would not help.
+  This is a limit of the kernel's own approximation
+  ([tolerance.recourse]). A search that cannot tell the two apart says
+  this one.
+
+**A cap decides whether there is an answer, never which.** Nothing is
+built from what a capped search had reached, and nothing is built
+differently because it was capped. So raising a cap can turn a refusal
+into an answer or narrow an enclosure, and can do nothing else. A bound
+whose spending picks a value, a route or a construction is part of the
+construction, and is no cap. For the same reason a question may be
+refused for what others spent before it, so questions may draw on one
+shared cap. Today's means: each cap is a constant of its own question,
+times one work factor, which the call states and the document does not
+record.
+*Not yet:* the code has neither the refusal nor the factor, and in a few
+places a spent bound starts another construction
+(`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 
 **Every public mutation path preserves tier 1, checked at every
 observable boundary**, which is what makes "no known panic" hold on a
@@ -2030,6 +2083,7 @@ swallowed.
 | 3 | **Value-domain degeneracy** | poison: NaN / empty |
 | 4 | **Kernel bug**, observable in a branch | `unreachable!` |
 | 5 | **Kernel bug**, detectable only by re-derivation | `debug_assert` |
+| 6 | Reachable by input, **still open when its allowed work ran out** | typed error, standing `Refusal::Capped` |
 
 - **Row 0 is a question, not a class**, and a state filed under any
   other row owes the reason row 0 did not apply. The answer is yes when
@@ -2072,6 +2126,9 @@ swallowed.
   such assertion documents its calibration in-file (the population
   measured and the margin observed), so that a firing one reads as
   evidence.
+- **Row 6 is not row 2**: the way through is built, and more work takes
+  it. However high a cap is, some input reaches it, so the row never
+  empties.
 - **At the Python boundary**, `pncad-py` validates anything the Python
   layer can trigger into a typed error before the kernel call, so
   nothing a caller passes reaches a kernel panic.

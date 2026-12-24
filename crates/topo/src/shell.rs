@@ -367,13 +367,14 @@
 //! build ([`ShellError::Escalated`]) — the glue is a write, and
 //! building on a gap the predicate layer could not certify is the
 //! guess D4 forbids. Through THIS verb that arm is door-shielded:
-//! `shell_thickness` has already decided the wall certifiably
+//! `ShellRead::Thickness` has already decided the wall certifiably
 //! positive and every rim the arm below builds is that wall wide, so
 //! no fixture of this verb reaches it. It is there for the at-rest
 //! bodies OTHER producers hand the same predicate, which is where
 //! check 9 does its work.
 
 use geom_core::UnitVec3;
+use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, gate_measured};
 use geom_core::ladder::{
     Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
@@ -397,6 +398,54 @@ use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 
+geom_core::decisions! {
+    /// What a shelling reads of its opened faces.
+    pub enum ShellRead {
+        /// A chart has a lever.
+        ChartLever,
+        /// A boundary winds once round the chart.
+        ChartWinds,
+        /// A band's two boundaries are in order.
+        BandCornersOrdered,
+        /// A seam has a length.
+        SeamStretch,
+        /// The wall has a thickness.
+        Thickness,
+        /// One rim is inside the other.
+        RimNesting,
+        /// Two walls' footprints are apart.
+        FootprintSeparation,
+        /// Two splits of a moved wall's arc are in order.
+        WallArcSplit,
+        /// A piece's ball reaches the line.
+        WallBallReach,
+        /// A piece's ball is wide.
+        WallBallRadius,
+        /// Two moved walls' boxes are apart.
+        MovedWallsApart,
+        /// Two walls have an extent.
+        WallsExtent,
+        /// Two walls drift apart by less than the thickness.
+        WallsAntiparallel,
+        /// Two walls' normals are opposed.
+        WallsAntiparallelCosine,
+        /// Two walls leave room between their offsets.
+        WallClearance,
+        /// Two moved walls have an extent.
+        MovedWallsExtent,
+        /// Two moved walls' planes cross.
+        MovedWallsTransversal,
+        /// A piece is left beside a joint.
+        MovedWallsBesideJoint,
+        /// Two moved walls overlap along their line.
+        MovedWallsOverlap,
+        /// Which side of the line a point is on.
+        MovedWallSide,
+        /// Which of two crossings comes first along the line.
+        MovedWallOrder,
+    }
+}
+
 /// **Why a wall thickness builds no thin solid**: the one mint's refusal,
 /// or the band's verdict on a size.
 #[derive(Clone, Debug, PartialEq)]
@@ -405,12 +454,12 @@ pub enum ThicknessRefusal {
     /// a negative, NaN or an unbounded value, told as given.
     Size(geom_core::SizeRefusal),
     /// The thickness is a size the band does not decide positive
-    /// (`shell_thickness`).
+    /// (`ShellRead::Thickness`).
     Band(ThicknessVerdict),
 }
 
 /// **The band's verdict on a minted thickness, when not positive.** A
-/// minted size is above zero somewhere, so `shell_thickness` never
+/// minted size is above zero somewhere, so `ShellRead::Thickness` never
 /// decides it negative: what is left is zero or no decision.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ThicknessVerdict {
@@ -432,7 +481,7 @@ pub enum ShellError<T: Real> {
         error: BandError,
     },
     /// The wall thickness is no size, or a size the band does not
-    /// certify positive (`shell_thickness`): a zero or negative wall is
+    /// certify positive (`ShellRead::Thickness`): a zero or negative wall is
     /// not a thin solid, an unbounded one moves no face, and the
     /// ambiguity band escalates rather than guessing.
     Thickness {
@@ -1682,12 +1731,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         thickness,
         refusal: ThicknessRefusal::Size(refusal),
     })?;
-    let verdict = match decide("shell_thickness", Margin::of(size.get()), band) {
+    let verdict = match decide(ShellRead::Thickness, Margin::of(size.get()), band) {
         Ok(Sign::Positive) => None,
         Ok(Sign::Zero) => Some(ThicknessVerdict::Zero),
-        Err(why) => Some(ThicknessVerdict::Undecided(why)),
+        Err(why) => Some(ThicknessVerdict::Undecided(why.erased())),
         Ok(Sign::Negative) => unreachable!(
-            "shell_thickness decided a minted size negative: the mint admits only a size \
+            "topo::ShellRead::Thickness decided a minted size negative: the mint admits only a size \
              above zero somewhere"
         ),
     };
@@ -2384,7 +2433,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         // the glue is a write, and building on a gap the predicate
         // layer could not certify is exactly the guess D4 forbids.
         // **On the way in through this verb the band is door-shielded**
-        // — `shell_thickness` has already decided the wall certifiably
+        // — `ShellRead::Thickness` has already decided the wall certifiably
         // positive and every rim it builds is that wall wide — so the
         // escalation arm is not reachable from `shell_open`'s own
         // fixtures. It is here for the bodies OTHER producers hand the
@@ -3068,7 +3117,8 @@ fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate
     // Any vertex on the axis answers, whatever another read.
     // any-climb: pin — a_vertex_on_the_axis_answers_past_one_in_band_of_it
     let on_axis = climb(Answering::Any, levers, |&lever| {
-        let sign = decide("shell_chart_lever", Margin::of(lever), band);
+        let sign =
+            decide(ShellRead::ChartLever, Margin::of(lever), band).map_err(Escalation::erased);
         Rung::of_reading(sign.map(|sign| (sign != Sign::Positive).then_some(())))
     });
     Ok(on_axis.into_reading()?.is_some())
@@ -3125,12 +3175,12 @@ fn turn_of<T: Decide>(
     // Once round is `±τ` and a cycle that comes back is `0`: the
     // margin is the distance from half a turn, in metres.
     let past_half = (turn.abs() - T::pi()) * lever;
-    decide("shell_chart_winds", Margin::of(past_half), band)
+    decide(ShellRead::ChartWinds, Margin::of(past_half), band)
         .map(|sign| match sign {
             Sign::Positive => Turn::Once,
             Sign::Zero | Sign::Negative => Turn::Back,
         })
-        .map_err(TurnUnread::Undecided)
+        .map_err(|unread| TurnUnread::Undecided(unread.erased()))
 }
 
 /// Whether the chart `faces` wear WRAPS its period: some cycle of their
@@ -3693,11 +3743,13 @@ fn band_between_boundaries<T: Decide + crate::props::AtRestPolicy>(
         // Each corner inside, the order is one more gap, metered alike.
         let scale = (q_end - q_start).norm() / (reach.param_end - reach.param_start);
         let sign = decide(
-            "shell_band_corners_ordered",
+            ShellRead::BandCornersOrdered,
             Margin::of((s_end - s_start) * scale),
             band,
         )
-        .map_err(|source| ShellError::Escalated { source })?;
+        .map_err(|source| ShellError::Escalated {
+            source: source.erased(),
+        })?;
         if sign != Sign::Positive {
             return Err(not_expressible(
                 "the cavity counterpart's corners lie on the designated chart's seam in the \
@@ -3874,7 +3926,7 @@ fn guest_corner<T: Real>(
 /// span reading ([`geom_brep::curve_pair::Span::place_param`]), inside
 /// and at no end. Both band surgeries place a counterpart corner on a
 /// seam through it; the two-boundary band then asks one more question of
-/// its two corners, their order (`shell_band_corners_ordered`), which a
+/// its two corners, their order (`ShellRead::BandCornersOrdered`), which a
 /// pole's seam, holding one corner, has no use for.
 fn strictly_inside<T: Decide>(
     stretch: &geom_brep::EdgeCurveSpec<T>,
@@ -3922,8 +3974,11 @@ fn along<T: Decide>(
             return Ok(None);
         };
         let speed = geom_core::InfSpeed::new((to - from).norm() / (b - a).abs());
-        let sign = decide("shell_seam_stretch", Margin::metered(b - a, speed), band)
-            .map_err(|source| ShellError::Escalated { source })?;
+        let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, speed), band).map_err(
+            |source| ShellError::Escalated {
+                source: source.erased(),
+            },
+        )?;
         Ok((sign == Sign::Positive).then_some((a, b)))
     };
     let forward = curve.carrier().clone();
@@ -4211,7 +4266,7 @@ mod pcurve_finding_endings {
         let cause = geom_core::Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("pcurve_loop_v_stretch"),
+            predicate: Some(crate::pcurves::PcurveJointRead::VStretch.key()),
             terminal_sliver: false,
         };
         for (finding, defect) in [
@@ -4467,7 +4522,9 @@ fn is_inner_of_concentric_pair<T: Decide>(
     let (inner, outer) = read.split_at(inner.len());
     let centre = centroid_of(&[inner, outer]);
     let gap = mean_radius(outer, centre) - mean_radius(inner, centre);
-    Ok(decide("shell_rim_nesting", Margin::of(gap), band)? == Sign::Positive)
+    Ok(decide(ShellRead::RimNesting, Margin::of(gap), band)
+        .map_err(geom_core::decision::Escalation::erased)?
+        == Sign::Positive)
 }
 
 /// Point runs read into `surface`'s chart, laid flat in metres: a
@@ -4502,7 +4559,10 @@ fn chart_read<T: Decide>(
         return Ok(Some(Vec::new()));
     };
     let lever = chart.radial(first);
-    if decide("shell_chart_lever", Margin::of(lever), band)? != Sign::Positive {
+    if decide(ShellRead::ChartLever, Margin::of(lever), band)
+        .map_err(geom_core::decision::Escalation::erased)?
+        != Sign::Positive
+    {
         return Ok(None);
     }
     let (tau, v_lever) = (T::tau(), chart.v_lever());
@@ -4545,7 +4605,7 @@ fn chart_read<T: Decide>(
             // whichever branch the floor rounds to, a whole period across
             // the flat picture (moving the centroid with it), and the
             // nesting decision reads that placement. Only
-            // `shell_rim_nesting`'s radii read the shift, numerically at
+            // `ShellRead::RimNesting`'s radii read the shift, numerically at
             // `Sym`, never as an identity.
             Some(at) => tau * ((at - mean) / tau + T::from_f64(0.5)).floor(),
         };
@@ -4859,7 +4919,7 @@ fn wall_clearance<T: Decide>(
             // below `√(2ε)`. A pair outside both is read on the cavity
             // by `moved_walls_cross`.
             let lever = gate_measured(
-                "shell_walls_extent",
+                ShellRead::WallsExtent,
                 a.reach + b.reach + (b.origin - a.origin).norm(),
                 band,
             )
@@ -4867,7 +4927,7 @@ fn wall_clearance<T: Decide>(
             let drift = (a.normal + b.normal).norm() * lever;
             let within_a_wall = !matches!(
                 decide(
-                    "shell_walls_antiparallel",
+                    ShellRead::WallsAntiparallel,
                     Margin::of(drift - thickness),
                     band,
                 ),
@@ -4876,7 +4936,7 @@ fn wall_clearance<T: Decide>(
             let antiparallel_cosine = || {
                 matches!(
                     decide(
-                        "shell_walls_antiparallel_cosine",
+                        ShellRead::WallsAntiparallelCosine,
                         Margin::of(-(a.normal.dot(b.normal)) - T::one()),
                         band,
                     ),
@@ -4900,12 +4960,13 @@ fn wall_clearance<T: Decide>(
             // admits is not measured as parallel.
             let gap = geom::plane_offset(a.origin, a.normal, b.origin).abs();
             match decide(
-                "shell_wall_clearance",
+                ShellRead::WallClearance,
                 Margin::of(gap - drift - two_t),
                 band,
             )
-            .map_err(|source| ShellError::Escalated { source })?
-            {
+            .map_err(|source| ShellError::Escalated {
+                source: source.erased(),
+            })? {
                 Sign::Positive => {}
                 Sign::Zero | Sign::Negative => {
                     return Err(ShellError::WallClearance {
@@ -5230,10 +5291,10 @@ fn footprints_may_overlap<T: Decide>(
     // Disjoint iff definitely separated on either axis.
     let separated = |(alo, ahi): (T, T), (blo, bhi): (T, T)| {
         matches!(
-            decide("shell_footprint_separation", Margin::of(blo - ahi), band),
+            decide(ShellRead::FootprintSeparation, Margin::of(blo - ahi), band),
             Ok(Sign::Positive)
         ) || matches!(
-            decide("shell_footprint_separation", Margin::of(alo - bhi), band),
+            decide(ShellRead::FootprintSeparation, Margin::of(alo - bhi), band),
             Ok(Sign::Positive)
         )
     };
@@ -5332,15 +5393,17 @@ fn walls_cross<T: Decide>(
 ) -> Result<Option<T>, Indeterminate> {
     let cross = a.normal.cross(b.normal);
     let lever = gate_measured(
-        "shell_moved_walls_extent",
+        ShellRead::MovedWallsExtent,
         (a.hi - a.lo).norm() + (b.hi - b.lo).norm() + (b.lo - a.lo).norm(),
         band,
     )?;
     match decide(
-        "shell_moved_walls_transversal",
+        ShellRead::MovedWallsTransversal,
         Margin::of(cross.norm() * lever),
         band,
-    )? {
+    )
+    .map_err(geom_core::decision::Escalation::erased)?
+    {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Ok(None),
     }
@@ -5396,7 +5459,7 @@ fn walls_cross<T: Decide>(
                     for piece in [(lo, hi.min(e_lo)), (lo.max(e_hi), hi)] {
                         if !matches!(
                             decide(
-                                "shell_moved_walls_beside_joint",
+                                ShellRead::MovedWallsBesideJoint,
                                 Margin::of(piece.1 - piece.0),
                                 band
                             ),
@@ -5419,7 +5482,7 @@ fn walls_cross<T: Decide>(
     climb(Answering::Any, pieces, |(lo, hi)| {
         let overlap = hi - lo;
         Rung::decide(
-            "shell_moved_walls_overlap",
+            ShellRead::MovedWallsOverlap,
             Margin::of(overlap),
             band,
             |d| (d.sign != Sign::Negative).then(|| overlap.max(T::zero())),
@@ -5584,14 +5647,14 @@ impl<T: Decide> MovedWall<T> {
                 return Ok(s);
             }
             let read = decide(
-                "shell_moved_wall_side",
+                ShellRead::MovedWallSide,
                 Margin::of((p - line.origin).dot(m)),
                 band,
             );
             let Some(v) = v else {
                 return Ok(read.map_or(zero_up, up));
             };
-            let s = up(read?);
+            let s = up(read.map_err(geom_core::decision::Escalation::erased)?);
             sides.push((v, s));
             Ok::<bool, Indeterminate>(s)
         };
@@ -5616,7 +5679,9 @@ impl<T: Decide> MovedWall<T> {
                 let height = conic.height_along(line.origin, m);
                 let phi = height.crest();
                 // The extreme nearer `L` read through the belly, to its
-                // own digits, so a crossing near it keeps its half-chord's.
+                // own digits, so a crossing near it keeps its half-chord's;
+                // met with the height's own reach as `geom-brep`'s
+                // `nearer_by_belly` meets it, and for its reason.
                 let (lo, hi) = height.extremes();
                 let crest_nearer = hi.abs() - lo.abs();
                 let reach =
@@ -5636,7 +5701,7 @@ impl<T: Decide> MovedWall<T> {
                 let r = conic.speed_hi();
                 let before = |x: T, y: T| {
                     matches!(
-                        decide("shell_moved_wall_arc_split", Margin::of((y - x) * r), band),
+                        decide(ShellRead::WallArcSplit, Margin::of((y - x) * r), band),
                         Ok(Sign::Positive)
                     )
                 };
@@ -5645,10 +5710,11 @@ impl<T: Decide> MovedWall<T> {
                     if before(from.0, split) {
                         let p = at(split);
                         let s = up(decide(
-                            "shell_moved_wall_side",
+                            ShellRead::MovedWallSide,
                             Margin::of((p - line.origin).dot(m)),
                             band,
-                        )?);
+                        )
+                        .map_err(geom_core::decision::Escalation::erased)?);
                         ends.push((split, s));
                     }
                     split = split + T::pi();
@@ -5690,12 +5756,12 @@ impl<T: Decide> MovedWall<T> {
                     let (along, perp) = line.height_and_distance(c);
                     // Undecided reaches: the read only grows the set.
                     if !matches!(
-                        decide("shell_moved_wall_ball_reach", Margin::of(rho - perp), band),
+                        decide(ShellRead::WallBallReach, Margin::of(rho - perp), band),
                         Ok(Sign::Negative)
                     ) {
                         let half = ((rho - perp) * (rho + perp)).max(T::zero()).sqrt();
                         let wide = matches!(
-                            decide("shell_moved_wall_ball_radius", Margin::of(rho), band),
+                            decide(ShellRead::WallBallRadius, Margin::of(rho), band),
                             Ok(Sign::Positive)
                         );
                         if wide && splits < ARC_SPLIT_BUDGET {
@@ -5731,11 +5797,11 @@ impl<T: Decide> MovedWall<T> {
         for i in 0..crossings.len() {
             let cmp = |&a: &usize, &b: &usize| {
                 decide(
-                    "shell_moved_wall_order",
+                    ShellRead::MovedWallOrder,
                     Margin::of(crossings[a] - crossings[b]),
                     band,
                 )
-                .map_err(Undecided::of)
+                .map_err(|e| Undecided::of(e.erased()))
             };
             let least = argmin_decided(i..crossings.len(), cmp, FreeOf::Band)
                 .map_err(|unpicked| {
@@ -5894,7 +5960,7 @@ const ARC_SPLIT_BUDGET: usize = 1024;
 fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
     let apart = |gap: T| {
         matches!(
-            decide("shell_moved_walls_apart", Margin::of(gap), band),
+            decide(ShellRead::MovedWallsApart, Margin::of(gap), band),
             Ok(Sign::Positive)
         )
     };

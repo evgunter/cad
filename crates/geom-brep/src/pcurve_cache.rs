@@ -146,7 +146,7 @@
 //! per-sample unwrapping is a bug") is generalized here by making the
 //! wrong unwrap **unrepresentable** — a τ jump cannot be expressed. The
 //! row's azimuth spans at most one period because its carrier's
-//! interval does (the edge certificate's `interval_span_winding`,
+//! interval does (the edge certificate's `IntervalSpan::Winding`,
 //! [`crate::CertifyError::WindingExceeded`]) and its windings are at
 //! most one per carrier period.
 //!
@@ -173,6 +173,10 @@
 //! store at all; until they land, a stored pcurve is exercised by its
 //! certification and by nothing else.
 
+pub use closed_bound::ClosedBoundRead;
+pub use projected::ProjectedRead;
+pub use spline_incidence::SplineChartRead;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
@@ -200,6 +204,224 @@ use crate::recourse::{
 };
 use crate::ssi::{SsiDecision, SsiLimb};
 use geom_core::ladder::{IdentityLadder, read_identity};
+
+geom_core::decisions! {
+    /// Whether a carrier, or a point, lies on a face's chart, one
+    /// decision per kind of chart.
+    pub enum ChartIncidence {
+        /// A spline carrier, sampled over its span.
+        Spline,
+        /// A point against a spline chart.
+        SplinePoint,
+        /// A point against an analytic chart.
+        Point,
+        /// A carrier against an approximate offset chart.
+        Approx,
+        /// A carrier against a NURBS chart.
+        Nurbs,
+        /// A conic against a sphere.
+        Sphere,
+        /// A conic against a torus.
+        Torus,
+        /// A conic against a sheet of a spindle torus.
+        Spindle,
+        /// A conic against a cylinder.
+        Cylinder,
+        /// A conic against a plane.
+        Plane,
+        /// A conic against a cone.
+        Cone,
+        /// A line against its chart, at its farthest over the span.
+        Line,
+    }
+}
+
+geom_core::decisions! {
+    /// What makes a circle on a torus one of its Villarceau circles, and
+    /// how it runs.
+    pub enum VillarceauRead {
+        /// The centre stands the minor radius off the torus's axis.
+        Offset,
+        /// The centre lies in the equator's plane.
+        Equator,
+        /// The circle's plane passes through the torus's centre.
+        Plane,
+        /// The circle's plane is tilted as a bitangent plane is.
+        Tilt,
+        /// The circle's radius is the major radius.
+        Radius,
+        /// The circle climbs the tube with or against its azimuth.
+        TubeRate,
+    }
+}
+
+geom_core::decisions! {
+    /// Which class of chart image a line or a conic takes on an analytic
+    /// chart, and the image's own readings.
+    pub enum ChartClass {
+        /// On a cylinder, the carrier's radial part moves.
+        RadialMoving,
+        /// A conic turns with or against the chart's frame.
+        Orientation,
+        /// A line is the ruling its anchor names.
+        ConeRuling,
+        /// Which nappe a ruling's origin lies on.
+        ConeNappe,
+        /// A circle's plane is square to the cone's axis.
+        ConeAxial,
+        /// A circle is centred on the cone's axis.
+        ConeCentered,
+        /// A circle's plane is square to the polar axis.
+        SphereAxial,
+        /// A circle is centred on the polar axis.
+        SphereCentered,
+        /// A circle's plane holds the polar axis and the sphere's
+        /// centre.
+        SphereMeridian,
+        /// A meridian's start is off the pole.
+        SpherePoleFrame,
+        /// A meridian climbs or falls at its start.
+        SpherePolarRate,
+        /// A frame axis tells which side of the polar axis a meridian
+        /// starts on.
+        SphereMeridianFrame,
+        /// The side of the polar axis a meridian's fixed azimuth lies
+        /// on.
+        SphereMeridianSide,
+        /// A circle's plane is square to the torus's axis.
+        TorusAxial,
+        /// A circle is centred on the torus's axis.
+        TorusCentered,
+        /// A circle's plane holds the torus's axis.
+        TorusMeridian,
+        /// A meridian circle runs with or against the tube angle.
+        TorusMeridionalRate,
+        /// A circle is a cross-section of the cylinder.
+        CylinderAxial,
+    }
+}
+
+geom_core::decisions! {
+    /// Where a chart image stands on its chart, and what a certified one
+    /// covers.
+    pub enum PlacementRead {
+        /// A copy of the image is the one the kernel stores.
+        ChartPlacement,
+        /// A certified span holds the span asked about, step by step.
+        SpanCovered,
+    }
+}
+
+geom_core::decisions! {
+    /// What an iso-line or iso-arc image states of its carrier and of the
+    /// chart line it runs along.
+    pub enum IsoImageRead {
+        /// The turn a chart column's arc weight states is no zero
+        /// turn.
+        ArcWeight,
+        /// The edge's span lies in the image's arc.
+        ArcSpan,
+        /// The arc row's turn picks its branch.
+        ArcBranch,
+        /// The arc row runs with or against its carrier.
+        ArcRowDirection,
+        /// The fixed channel sits on a boundary of the chart's
+        /// domain.
+        Boundary,
+        /// The moving `v` channel moves over the span.
+        AxisV,
+        /// The moving `u` channel moves over the span.
+        AxisU,
+        /// The fixed channel lies inside the chart's domain.
+        Domain,
+        /// The image runs the column forward or back.
+        SeamSense,
+    }
+}
+
+geom_core::decisions! {
+    /// Whether a spline chart's net closes on itself.
+    pub enum ChartClosure {
+        /// The two `u` boundary columns are one.
+        UClosed,
+        /// The two `v` boundary rows are one.
+        VClosed,
+    }
+}
+
+geom_core::decisions! {
+    /// What a spiric image states of its carrier and of the torus whose
+    /// chart holds it.
+    pub enum SpiricImageRead {
+        /// The image's copy of the major radius is the carrier's.
+        Major,
+        /// The image's copy of the minor radius is the carrier's.
+        Minor,
+        /// The image's copy of the plane's offset is the carrier's.
+        Offset,
+        /// The wall image's sense is `±1`.
+        Sense,
+        /// The chart's torus is centred where the carrier's is.
+        ChartCenter,
+        /// The chart's major radius is the carrier's.
+        ChartMajor,
+        /// The chart's minor radius is the carrier's.
+        ChartMinor,
+        /// The chart's axis is parallel to the carrier's.
+        ChartTilt,
+        /// The chart's torus is the other of the two that hold the
+        /// section.
+        ChartOther,
+        /// A minted image's chart axis is parallel to the carrier's.
+        ChartAxis,
+        /// A minted image's chart is centred where the carrier's
+        /// torus is.
+        MintCenter,
+    }
+}
+
+geom_core::decisions! {
+    /// What a focal-section image states of its carrier.
+    pub enum FocalSectionRead {
+        /// The section runs with or against the chart's azimuth.
+        Sense,
+        /// `1 − |β|`: the true-anomaly map is free of its cut.
+        Beta,
+        /// The tube angle's rate is a whole turn.
+        TubeRate,
+    }
+}
+
+geom_core::decisions! {
+    /// Check 4 of a pcurve certificate: the envelope between the carrier
+    /// and its image.
+    pub enum EnvelopeRead {
+        /// One term fits the band on its own, which names the term a
+        /// refused envelope failed by.
+        Term,
+        /// The whole envelope is zero.
+        Envelope,
+        /// The term a refused envelope names has no twin that ties
+        /// it.
+        FidelityTwin,
+        /// A net's bound decided apart from zero on both sides of its
+        /// limit.
+        NetBoundStraddle,
+        /// The carrier's distance from its mapped image at a station.
+        MapResidual,
+    }
+}
+
+geom_core::decisions! {
+    /// Check 2 of a pcurve certificate: the edge's parameter interval,
+    /// metered into metres.
+    pub enum PcurveInterval {
+        /// The interval has a positive speed to be metered at.
+        Meter,
+        /// The interval runs forward.
+        Forward,
+    }
+}
 
 /// **One chart coordinate of a harmonic image** ([`Pcurve::Harmonic`]).
 ///
@@ -762,7 +984,7 @@ pub enum Pcurve<T: Real> {
         /// covering part of the row, such as a split rim's child, keeps
         /// the row's arc). Always POSITIVE on a certified cache — check
         /// 2 refuses a non-forward interval and a span outside the arc
-        /// (`pcurve_iso_arc_span`) — so the map's own sign cancellation
+        /// (`IsoImageRead::ArcSpan`) — so the map's own sign cancellation
         /// (variant docs) never has a sign to carry.
         angle: T,
         /// Sub-arc breakpoints on `τ ∈ [0, 1]`: a uniform clamped
@@ -978,7 +1200,7 @@ pub enum SpiricImage<T: Real> {
     /// `c + n·d + m·f + a·(r sin t)` has radial part `μ·n·d + m·f` of
     /// length `R + r cos t`, and height `a·(r sin t)`. With `A = σ·a`
     /// (`σ = sense = ±1`, decided at the mint by
-    /// `pcurve_spiric_chart_axis`) the height gives `v = σ·t`, and the
+    /// `SpiricImageRead::ChartAxis`) the height gives `v = σ·t`, and the
     /// +90° direction from `μ·n` is `A × μn = σμ·m`, so the radial part
     /// has azimuth `φ_{μn} + σμ·atan2(f, d)`. So ONE sign `σ` rides
     /// both channels, the azimuth's opposed on the mirror, and the only
@@ -1112,8 +1334,8 @@ fn iso_arc_g<T: SpanLocate>(t: T, t0: T, angle: T, breaks: &KnotVector, ends: &[
 /// has no bracket or the clipped span is empty: the caller reads the
 /// whole net.
 fn net_span_box<T: SpanLocate>(image: &NurbsCurve2<T>, t0: T, t1: T) -> Option<ChartWindow<T>> {
-    let (a, _) = t0.structure_bracket()?;
-    let (_, b) = t1.structure_bracket()?;
+    let (a, _) = t0.structure_ends().map(geom_core::Ends::pair)?;
+    let (_, b) = t1.structure_ends().map(geom_core::Ends::pair)?;
     let (lo, hi) = image.domain();
     let range = geom_core::spline::ParamRange::new(a.max(lo), b.min(hi))?;
     point_hull(projected::image_controls_over(image, range)?)
@@ -1860,6 +2082,34 @@ impl<T: Real> Pcurve<T> {
         })
     }
 
+    /// **This image as the mint places it**: the image of `carrier` over
+    /// `[t0, t1]` on `surface` ([`chart_pcurve_over`]), in the principal
+    /// window (C4), read off the same singular ends this one is: a row
+    /// off a pole end is derived off that end, at the parameter the row
+    /// stores, and one off apex ends off those. What check 4 reads a
+    /// stored row's placement against, and what a map that moves an
+    /// image out of its window restates it as.
+    ///
+    /// # Errors
+    ///
+    /// As [`chart_pcurve`].
+    pub fn placed_again(
+        &self,
+        carrier: &Curve3<T>,
+        span: (T, T),
+        surface: &Surface<T>,
+        band: Band,
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: Decide,
+    {
+        let ends = match self {
+            Self::Projected(image) => image.ends_read(),
+            _ => projected::EndsRead::Stated(SingularEnds::default()),
+        };
+        chart_image(carrier, Some(span), ends, surface, band)
+    }
+
     /// The same image under the chart reflection `(u, v) ↦ (u, −v)`,
     /// for every variant that HAS one (the section below names the one
     /// that does not) —
@@ -1876,7 +2126,7 @@ impl<T: Real> Pcurve<T> {
     /// **Why a certificate of the source is a certificate of the
     /// result** — stated once, here; the doors that carry one across
     /// ([`crate::PcurveCache::mirrored_v`],
-    /// [`crate::EdgeCurve::with_chart_v_mirrored`]) point back rather
+    /// [`crate::EdgeCurve::with_charts_v_mirrored`]) point back rather
     /// than restate. A certificate is a record of metred NORMS —
     /// sampled residuals `|S(P(tᵢ)) − C(tᵢ)|`, an envelope over the
     /// span, on the fitted lane a hull sup-norm — and stores nothing in
@@ -2031,7 +2281,7 @@ impl<T: SpanLocate> Pcurve<T> {
     /// projected one), it is a [`Pcurve::Fitted`] fit, which nothing
     /// maps, or its scaled knots collapse.
     pub fn stretched(&self, k: T) -> Result<Self, Unstretched> {
-        let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
+        let zero = |x: T| x.point_value() == Some(0.0);
         let channel = |c: &Channel<T>| match *c {
             Channel::Angle { phase, winding: 0 } => Ok(Channel::Angle { phase, winding: 0 }),
             Channel::Free { c, a, b, l } if zero(a) && zero(b) => {
@@ -2999,7 +3249,7 @@ pub enum PcurveCertifyError {
     /// A projected image's tube angle definitely sweeps more than one
     /// period on a torus chart. Only the projected lane emits it: the
     /// focal-section and spiric-wall lanes leave a span past a period to
-    /// the edge certificate's `interval_span_winding`.
+    /// the edge certificate's `IntervalSpan::Winding`.
     TubePeriodExceeded,
     /// A stated image definitely misses its carrier at a point the
     /// bound's search located off the schedule
@@ -3784,7 +4034,7 @@ pub enum EnvelopeStatement {
     ///
     /// The terms combine as `EnvelopeTerms::total` (every slot added,
     /// the two channel fidelities as legs where the chart is
-    /// orthogonal) and are decided once as `pcurve_envelope`; a
+    /// orthogonal) and are decided once as `EnvelopeRead::Envelope`; a
     /// refusal names the first term that is over the band on its own
     /// ([`EnvelopeTerm`]). `envelope_lemma_fuzz` sweeps every arm: the
     /// total dominates the sampled residual of carriers and images moved
@@ -4146,21 +4396,17 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
 /// interval is not the edge's.
 fn certified_lower(v: geom_core::Interval, ok: bool) -> f64 {
     use geom_core::Bounds;
-    if ok && v.is_certified() {
-        v.lo()
-    } else {
-        f64::NAN
-    }
+    v.ends()
+        .filter(|_| ok)
+        .map_or(f64::NAN, geom_core::Ends::lo)
 }
 
 /// [`certified_lower`]'s upper end.
 fn certified_upper(v: geom_core::Interval, ok: bool) -> f64 {
     use geom_core::Bounds;
-    if ok && v.is_certified() {
-        v.hi()
-    } else {
-        f64::NAN
-    }
+    v.ends()
+        .filter(|_| ok)
+        .map_or(f64::NAN, geom_core::Ends::hi)
 }
 
 /// Whether a control of `n` whose support meets `(a, b)` does not
@@ -4204,6 +4450,20 @@ pub(crate) enum Parts {
     ByTurn,
 }
 
+/// A Bézier part's control points and weights, in order.
+type Controls = Vec<(geom_core::Vec3<geom_core::Interval>, geom_core::Interval)>;
+
+/// The least and the greatest end of `xs`, `(∞, −∞)` over none; `None`
+/// where one does not certify.
+fn ends_hull(xs: impl IntoIterator<Item = geom_core::Interval>) -> Option<(f64, f64)> {
+    use geom_core::Bounds as _;
+    xs.into_iter()
+        .try_fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            let x = x.ends()?;
+            Some((lo.min(x.lo()), hi.max(x.hi())))
+        })
+}
+
 impl Parts {
     /// The memo keys' one spelling of the rule.
     fn key(self) -> u64 {
@@ -4213,46 +4473,54 @@ impl Parts {
         }
     }
 
-    /// The parts of the knot span `(a, b)` of `net` on a chart of `form`.
+    /// The parts of the knot span `(a, b)` of `net` on a chart of `form`,
+    /// `whole` the span's own controls ([`projected::piece_controls`] over
+    /// it), which its one-part reading reads.
     fn of(
         self,
         net: &NurbsCurve3<geom_core::Interval>,
         form: &CanonicalSurface,
         (a, b): (f64, f64),
+        whole: impl FnOnce() -> Controls,
     ) -> usize {
         use geom_core::Bounds;
         let most = projected::INCIDENCE_CUTS;
         match (self, form) {
             (Self::Each(n), _) => n,
             (Self::ByTurn, CanonicalSurface::Plane) => 1,
-            (Self::ByTurn, _) => crate::props::taylor::pieces_where(
-                (a, b),
-                most,
-                |p, q| {
-                    geom_core::spline::ParamRange::new(p, q)
-                        .map(|piece| projected::piece_controls(net, piece))
-                },
-                |controls, _, _| {
-                    let Some(controls) = controls.as_ref().filter(|c| !c.is_empty()) else {
-                        return false;
-                    };
-                    let (axis, ..) = projected::part_floors(controls);
-                    let extent =
-                        |at: fn(&geom_core::Vec3<geom_core::Interval>) -> geom_core::Interval| {
-                            let (lo, hi) = controls
-                                .iter()
-                                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (c, _)| {
-                                    (lo.min(at(c).lo()), hi.max(at(c).hi()))
-                                });
-                            hi - lo
+            (Self::ByTurn, _) => {
+                let whole = whole();
+                crate::props::taylor::pieces_where(
+                    (a, b),
+                    most,
+                    |p, q| {
+                        if (p, q) == (a, b) {
+                            return Some(Cow::Borrowed(whole.as_slice()));
+                        }
+                        geom_core::spline::ParamRange::new(p, q)
+                            .map(|piece| Cow::Owned(projected::piece_controls(net, piece)))
+                    },
+                    |controls, _, _| {
+                        let Some(controls) = controls.as_ref().filter(|c| !c.is_empty()) else {
+                            return false;
                         };
-                    let size = libm::hypot(
-                        libm::hypot(extent(|c| c.x), extent(|c| c.y)),
-                        extent(|c| c.z),
-                    );
-                    size <= crate::props::taylor::PIECE_TURN * axis.lo()
-                },
-            ),
+                        let (axis, ..) = projected::part_floors(controls);
+                        let extent = |at: fn(
+                            &geom_core::Vec3<geom_core::Interval>,
+                        ) -> geom_core::Interval| {
+                            ends_hull(controls.iter().map(|(c, _)| at(c)))
+                                .map_or(f64::NAN, |(lo, hi)| hi - lo)
+                        };
+                        let size = libm::hypot(
+                            libm::hypot(extent(|c| c.x), extent(|c| c.y)),
+                            extent(|c| c.z),
+                        );
+                        axis.ends().is_some_and(|axis| {
+                            size <= crate::props::taylor::PIECE_TURN * axis.lo()
+                        })
+                    },
+                )
+            }
         }
     }
 }
@@ -4345,7 +4613,7 @@ fn spans_of(
         parts,
         cuts,
     } = *input;
-    use geom_core::spline::compose::{CurveCertData, canonical_composite};
+    use geom_core::spline::compose::ComposedCurve;
     use projected::SpanHull;
     let refuse = |why| PcurveCertifyError::ImageMismatch {
         image: PcurveKind::Projected,
@@ -4356,34 +4624,32 @@ fn spans_of(
     // span cut into equal parts, and at `cuts`: the Bernstein hull over a
     // part is tighter than over the whole span (its excess falls as the
     // part's square). The parts are cut in the composite's own ring
-    // (`CurveCertData::with_breaks`), not by refining the net through an
+    // (`ComposedCurve::cut`), not by refining the net through an
     // `f64` plan, which would re-round its controls and weights into a
     // neighbouring curve's. Each part reads the smaller of its own bound
     // and its span's, both bounds on `|f|` over the part; its floors are
-    // read off its own controls (`projected::piece_controls`, whose
-    // ratios are formed in the scalar).
+    // read off its own controls. A part is restricted once: its controls,
+    // the composite and the whole span's schedule read the same rows
+    // (`ComposedSpans`), and a span read in one part is its own.
     let all_certified = twin_net
         .control()
         .iter()
         .all(|c| c.x.is_certified() && c.y.is_certified() && c.z.is_certified());
     let coords = twin_net.certified_coords();
-    let data = CurveCertData::new(knots, weights, &coords)
-        .map_err(|_| refuse("the re-derived net's certification data is malformed"))?;
-    let composite_of = |data: &CurveCertData<'_>| {
-        canonical_composite(data, form)
-            .map_err(|_| refuse("the canonical composite refused the re-derived net"))
-    };
-    let whole = composite_of(&data)?;
+    let curve = ComposedCurve::new(knots, weights, &coords, form)
+        .map_err(|_| refuse("the canonical composite refused the re-derived net"))?;
+    let whole = curve.spans();
     let (whole_breaks, whole_sup, whole_f) = (
-        whole.num.breaks().to_vec(),
-        whole.span_sup_bounds(),
-        whole.span_bounds(),
+        whole.form().num.breaks(),
+        whole.form().span_sup_bounds(),
+        whole.form().span_bounds(),
     );
     let runs: Vec<f64> = knots.breakpoints().collect();
     let mut all_cuts: Vec<f64> = runs
         .windows(2)
-        .flat_map(|w| {
-            let per_span = parts.of(twin_net, form, (w[0], w[1]));
+        .enumerate()
+        .flat_map(|(i, w)| {
+            let per_span = parts.of(twin_net, form, (w[0], w[1]), || whole.controls(i));
             (1..per_span).map(move |j| {
                 #[allow(clippy::cast_precision_loss)]
                 let f = j as f64 / per_span as f64;
@@ -4394,14 +4660,11 @@ fn spans_of(
         .collect();
     all_cuts.sort_by(f64::total_cmp);
     all_cuts.dedup();
-    let cut = if all_cuts.is_empty() {
-        None
-    } else {
-        Some(composite_of(&data.clone().with_breaks(&all_cuts))?)
-    };
-    let composite = cut.as_ref().unwrap_or(&whole);
+    let cut = (!all_cuts.is_empty()).then(|| curve.cut(&all_cuts));
+    let read = cut.as_ref().unwrap_or(whole);
+    let composite = read.form();
     let (breaks, part_sup, part_f, values) = (
-        composite.num.breaks().to_vec(),
+        composite.num.breaks(),
         composite.span_sup_bounds(),
         composite.span_bounds(),
         composite.break_values(),
@@ -4414,24 +4677,9 @@ fn spans_of(
         .enumerate()
         .map(|(j, part)| {
             let range = (breaks[j], breaks[j + 1]);
-            let held = holding_span(&whole_breaks, range);
+            let held = holding_span(whole_breaks, range);
             let whole = held.map_or(f64::NAN, |i| whole_sup[i]);
-            // The breaks are a knot vector's, so a part's ends are
-            // ordered numbers; a pair that is not names no part, and its
-            // hull is the uncertified one.
-            let Some(piece) = geom_core::spline::ParamRange::new(range.0, range.1) else {
-                return SpanHull {
-                    range,
-                    f_sup: f64::NAN,
-                    rho_lo: f64::NAN,
-                    rho_hi: f64::NAN,
-                    z: (f64::NAN, f64::NAN),
-                    meters: f64::NAN,
-                    floors: (0.0, 0.0),
-                    signed: (f64::NAN, f64::NAN),
-                };
-            };
-            let controls = projected::piece_controls(twin_net, piece);
+            let controls = read.controls(j);
             let (rho, far, z) = projected::part_reach(&controls);
             let ok = all_certified || !uncertified(twin_net, range);
             let f_sup = if ok { part.min(whole) } else { f64::NAN };
@@ -4691,7 +4939,7 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
         if let Surface::Spindle { frame, sheet, .. } = *surface {
             let minor_radius = sheet.minor_radius();
             let (center, axis) = (frame.origin(), frame.axis());
-            let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
+            let mid = |x: T| x.middle().unwrap_or(f64::NAN);
             let on_axis = |t: T| {
                 let d = carrier.eval(t) - center;
                 let rho2 = mid(d.dot(d)) - mid(d.dot(axis).powi(2)) / mid(axis.dot(axis));
@@ -4897,10 +5145,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// is read first with each knot span in the parts its own geometry
 /// needs ([`Parts::ByTurn`]); that reading is the limb's where it
 /// clears the band, and anything else goes to the rounds, every span in
-/// [`projected::INCIDENCE_CUTS`] parts. A first reading of either kind
-/// that clears but whose decision on the parts then escalates or
-/// refuses is set aside for the rounds: the decisions it took stay on
-/// the trail, and the rounds take them again.
+/// [`projected::INCIDENCE_CUTS`] parts. No reading decides on its parts
+/// at the scalar, so one set aside leaves nothing on the trail.
 ///
 /// The reading carries the size of the net it stopped on
 /// ([`projected::NetSize`]): the carrier's own enclosure width there,
@@ -4927,7 +5173,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     surface: &Surface<T>,
     locus: Limb2Locus,
     band: Band,
-) -> Result<projected::OffsetRead<T>, PcurveCertifyError> {
+) -> Result<projected::OffsetRead, PcurveCertifyError> {
     let net = Limb2Net::of(carrier, window, surface, locus, band)?;
     let Limb2Net {
         locus,
@@ -4947,16 +5193,9 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     let key = core::cell::LazyCell::new(|| limb2_memo::Key::of(&operands, window, band));
     // A curved closed form is read first on its dyadic spans, each
     // enclosed alone (`limb2_quick`); a reading that clears is the
-    // limb's, and anything else goes to the rounds below. Its parts
-    // all clear, so `offset_cleared`'s decisions (the window's ends
-    // located, a cone's or torus's lever per part) are taken only on a
-    // reading about to pass; where a lever then refuses, the rounds
-    // take those decisions again, so the trail shows them twice. Check
-    // 4's first reading sets its decisions aside instead
-    // (`projected::run_projected_checks`); this one's are
-    // `work/pcert/limb-2s-set-aside-first-reading-leaves-its-decisions-on-the-trail.md`.
+    // limb's, and anything else goes to the rounds below.
     let cleared = |(hull, size)| {
-        projected::offset_cleared(hull, size, window, locus, twin, band)
+        projected::offset_cleared(hull, size, window, band)
             .ok()
             .flatten()
     };
@@ -4977,18 +5216,16 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
         .and_then(cleared),
         _ => None,
     });
-    let mut read = match quick {
-        Some(read) => read,
+    match quick {
+        Some(read) => Ok(read),
         None => {
             // The rounds read through limb 2's memo (`limb2_memo`): a
             // round is a pure function of the key's inputs, its parts and
             // its cuts.
             let hull = |cuts: &[f64]| limb2_memo::read(&key, per_span, cuts, || round_hull(cuts));
-            projected::offset_rounds(hull, window, locus, twin, band)?
+            projected::offset_rounds(hull, window, band)
         }
-    };
-    read.upper = read.offset.upper();
-    Ok(read)
+    }
 }
 
 /// **Limb 2's round memo**: one round of the composite
@@ -5631,13 +5868,7 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         }
         FittedChart::Patch(surface, class) => {
             let window = |lane: &[geom_core::Interval]| {
-                lane.iter()
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
-                        (
-                            lo.min(geom_core::Bounds::lo(*c)),
-                            hi.max(geom_core::Bounds::hi(*c)),
-                        )
-                    })
+                ends_hull(lane.iter().copied()).unwrap_or((f64::NAN, f64::NAN))
             };
             let chart = geom_core::scalar_map::Reads::read_brackets(surface);
             held = patch::patch(
@@ -5693,7 +5924,10 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
         }
         None => 0.0,
     };
-    hull_limb(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)
+    let bound = hull_limb::<T>(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)?;
+    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — fitted_lane: a
+    //   fitted image's envelope, a hull bound held as T in PcurveCertificate::envelope
+    Ok(T::from_computed(bound))
 }
 
 /// The hull limb's refusal, reduced to the parts this module's closed
@@ -6850,7 +7084,7 @@ impl<T: Decide> PcurveCache<T> {
     /// 2. **Interval**: `t₁ − t₀` is definitely forward, metered
     ///    through the carrier's own rate. The image's angles span at
     ///    most one period because the carrier's interval does (the edge
-    ///    certificate's `interval_span_winding`); a spline net's
+    ///    certificate's `IntervalSpan::Winding`); a spline net's
     ///    projected image, whose parameter is no angle, has its own
     ///    period gate here.
     /// 3. **Schedule**: `|S(P(tᵢ)) − C(tᵢ)| ≤ ε` at the
@@ -7943,7 +8177,7 @@ mod span_rate_rows {
 ///
 /// # Errors
 ///
-/// [`Indeterminate`] under `pcurve_interval_meter`: carrying the
+/// [`Indeterminate`] under `PcurveInterval::Meter`: carrying the
 /// decided margin when the subtended length is decided non-positive,
 /// and the classifier's own escalation when it is in band or poison.
 fn param_rate_gate<T: Decide>(
@@ -7958,11 +8192,8 @@ fn param_rate_gate<T: Decide>(
         }
         _ => T::one(),
     };
-    geom_core::k_stats::decide_positive(
-        "pcurve_interval_meter",
-        Margin::metered(extent, rate),
-        band,
-    )?;
+    geom_core::k_stats::decide_positive(PcurveInterval::Meter, Margin::metered(extent, rate), band)
+        .map_err(geom_core::decision::Escalation::erased)?;
     Ok(rate)
 }
 
@@ -7985,9 +8216,9 @@ enum Record {
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F20): the Harmonic row's cross-check at the driver's point witness"
 )]
-fn check_residual_as<T: Decide>(
+fn check_residual_as<N: geom_core::decision::Names, T: Decide>(
     record: Record,
-    name: &'static str,
+    name: N,
     check: PcurveCheck,
     sample: u32,
     residual: Margin<T>,
@@ -8010,7 +8241,7 @@ fn check_residual_as<T: Decide>(
         Err(cause) => Err(PcurveCertifyError::Escalated {
             check: general(check),
             sample,
-            cause,
+            cause: N::erase(cause),
         }),
     }
 }
@@ -8138,8 +8369,8 @@ fn run_harmonic_checks<T: Decide>(
         sample: 0,
         cause,
     };
-    match decide("pcurve_interval_forward", Margin::metered(span, rate), band)
-        .map_err(span_escalated)?
+    match decide(PcurveInterval::Forward, Margin::metered(span, rate), band)
+        .map_err(|e| span_escalated(e.erased()))?
     {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(PcurveCertifyError::IntervalNotForward),
@@ -8310,7 +8541,7 @@ struct EnvelopeTerms<T: Real>([T; EnvelopeTerm::ALL.len()], FidelityLegs);
 
 /// Which name of the placed image a stored row is: the derivation's own,
 /// or on a sphere its involution twin `(u + π, π − v)`. The projected
-/// lane decides it once, as structure (`pcurve_projected_v_sign`), and
+/// lane decides it once, as structure (`ProjectedRead::VSign`), and
 /// returns it beside its terms; [`placement_terms`] takes it from there.
 /// The focal-section and spiric lanes live on no sphere and name the
 /// derivation's own.
@@ -8363,11 +8594,7 @@ impl<T: Decide> EnvelopeTerms<T> {
     fn first_over(&self, band: Band) -> Option<EnvelopeTerm> {
         EnvelopeTerm::ALL.into_iter().find(|&term| {
             !matches!(
-                decide(
-                    "pcurve_envelope_term",
-                    Margin::of(self.0[term.slot()]),
-                    band
-                ),
+                decide(EnvelopeRead::Term, Margin::of(self.0[term.slot()]), band),
                 Ok(Sign::Zero)
             )
         })
@@ -8529,7 +8756,7 @@ pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<
     // Squared once, as `orthonormal_chart` squares the stated frame, and
     // then held.
     let (origin, axis) = (stated.origin(), stated.square().axis);
-    let size = |x: T| geom_core::mid_param(x.lo(), x.hi()).abs();
+    let size = |x: T| x.middle().unwrap_or(f64::NAN).abs();
     let (ax, ay, az) = (size(axis.x), size(axis.y), size(axis.z));
     let (zero, one) = (T::zero(), T::one());
     let basis = if ax <= ay && ax <= az {
@@ -9235,7 +9462,7 @@ pub use geom_core::period::{BranchMiss, WalkStop};
 /// On a sphere a point has two names, `P_d` and its involution twin
 /// `(u + π, π − v)`, half a period apart in `u`; the row is read against
 /// the `name` its lane decided as structure (the projected lane's
-/// `pcurve_projected_v_sign`: the twin negates the second channel's
+/// `ProjectedRead::VSign`: the twin negates the second channel's
 /// sign), never the nearer by offset, which would let a copy a whole
 /// period off read as the twin half a period away. On a
 /// plane no channel is an angle and there is no lifted copy to read:
@@ -9257,14 +9484,7 @@ fn placement_terms<T: Decide>(
         return Ok((T::zero(), T::zero()));
     }
     let (arm_u, arm_v) = chart_sup_arms_at(surface, &stored.chart_box(t0, t1));
-    // A row read off a pole end is placed against the image derived off
-    // that same end, at the parameter the row stores, and a row read off
-    // apex ends against the image derived off those same ends.
-    let ends = match stored {
-        Pcurve::Projected(image) => image.ends_read(),
-        _ => projected::EndsRead::Stated(SingularEnds::default()),
-    };
-    let derived = chart_image(carrier, Some((t0, t1)), ends, surface, band)?;
+    let derived = stored.placed_again(carrier, (t0, t1), surface, band)?;
     let at = stored.eval(t0);
     let past_half = |d: T, period: Option<Period<T>>| match period {
         Some(p) => (d.abs() - p.half()).max(T::zero()),
@@ -9278,7 +9498,7 @@ fn placement_terms<T: Decide>(
         )
     };
     // The row is read against the name its lane decided it is; only the
-    // projected lane on a sphere names a twin (`pcurve_projected_v_sign`).
+    // projected lane on a sphere names a twin (`ProjectedRead::VSign`).
     let named = match name {
         ImageName::Derived => derived,
         ImageName::Twin => {
@@ -9295,7 +9515,7 @@ fn placement_terms<T: Decide>(
 }
 
 /// **Check 4's verdict**, the one spelling every lane decides its
-/// envelope through (`pcurve_envelope`): `Zero` certifies; anything else
+/// envelope through (`EnvelopeRead::Envelope`): `Zero` certifies; anything else
 /// refuses, or escalates, at the check `named` names — the envelope term
 /// over the band alone where the lane keeps its terms apart (the harmonic
 /// and projected lanes, [`EnvelopeTerms::first_over`]), its placement
@@ -9308,7 +9528,7 @@ fn envelope_verdict<T: Decide>(
     band: Band,
     named: impl FnOnce() -> PcurveCheck,
 ) -> Result<(), PcurveCertifyError> {
-    match decide("pcurve_envelope", Margin::of(envelope), band) {
+    match decide(EnvelopeRead::Envelope, Margin::of(envelope), band) {
         Ok(Sign::Zero) => Ok(()),
         refused => {
             let check = general(named());
@@ -9316,7 +9536,7 @@ fn envelope_verdict<T: Decide>(
                 Err(cause) => PcurveCertifyError::Escalated {
                     check,
                     sample: 0,
-                    cause,
+                    cause: cause.erased(),
                 },
                 Ok(_) => PcurveCertifyError::ResidualExceeded { check, sample: 0 },
             })
@@ -9330,7 +9550,7 @@ fn envelope_verdict<T: Decide>(
 fn placement_check<T: Decide>((fu, fv): (T, T), band: Band, fallback: PcurveCheck) -> PcurveCheck {
     let over = |x: T| {
         !matches!(
-            decide("pcurve_envelope_term", Margin::of(x), band),
+            decide(EnvelopeRead::Term, Margin::of(x), band),
             Ok(Sign::Zero)
         )
     };
@@ -9353,7 +9573,7 @@ fn placement_check<T: Decide>((fu, fv): (T, T), band: Band, fallback: PcurveChec
 /// involution twin `(u + π, π − v)`, and the stored image is measured
 /// against the name its structure says it is: on a meridian its
 /// windings, on a parallel the sign of its azimuth offset's cosine
-/// (`pcurve_fidelity_twin`).
+/// (`EnvelopeRead::FidelityTwin`).
 fn fidelity<T: Decide>(
     (su, sv): (Channel<T>, Channel<T>),
     (du, dv): (Channel<T>, Channel<T>),
@@ -9392,7 +9612,7 @@ fn fidelity<T: Decide>(
     // winds (a meridian), the windings say which name the row is, as
     // structure: the twin's polar winding is the derivation's negated.
     // Where it does not (a parallel), which name is nearer is one sign,
-    // the cosine of the azimuth offset `Δ` (`pcurve_fidelity_twin`):
+    // the cosine of the azimuth offset `Δ` (`EnvelopeRead::FidelityTwin`):
     // positive, the row is `P_d`; negative, its twin. The cosine is
     // metered at the azimuth's rate (metres per radian), and its unit holds
     // there: `|cos Δ|` lies between `(2/π)·d` and `d`, `d` the angular
@@ -9416,7 +9636,7 @@ fn fidelity<T: Decide>(
     let twin = match named_twin {
         Some(twin) => twin,
         None if sphere => match decide(
-            "pcurve_fidelity_twin",
+            EnvelopeRead::FidelityTwin,
             Margin::metered_sup((p0.x - q0.x).cos(), arm_u),
             band,
         ) {
@@ -9426,7 +9646,7 @@ fn fidelity<T: Decide>(
                 return Err(PcurveCertifyError::Escalated {
                     check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
                     sample: 0,
-                    cause,
+                    cause: cause.erased(),
                 });
             }
         },
@@ -9524,11 +9744,11 @@ pub(super) fn focal_section_identity<T: Decide>(
         residue: image.sense.abs() - T::one(),
     };
     match decide(
-        "pcurve_focal_section_sense",
+        FocalSectionRead::Sense,
         Margin::metered_sup(sense.residue, SupSpeed::new(arm)),
         band,
     )
-    .map_err(esc(PcurveCheck::ImageIdentity))?
+    .map_err(|e| esc(PcurveCheck::ImageIdentity)(e.erased()))?
     {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => {
@@ -9542,11 +9762,11 @@ pub(super) fn focal_section_identity<T: Decide>(
     // `|β|` about `(1, 0)`: the map is cut-free exactly where it is
     // positive, whatever its size, so its sign alone is read.
     match decide(
-        "pcurve_focal_section_beta",
+        FocalSectionRead::Beta,
         Margin::sign_of(T::one() - image.beta.abs()),
         Band::enclosure_sign(),
     )
-    .map_err(esc(PcurveCheck::ImageIdentity))?
+    .map_err(|e| esc(PcurveCheck::ImageIdentity)(e.erased()))?
     {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => {
@@ -9570,11 +9790,11 @@ pub(super) fn focal_section_identity<T: Decide>(
             residue: vl.abs() - T::one(),
         };
         match decide(
-            "pcurve_focal_section_tube_rate",
+            FocalSectionRead::TubeRate,
             Margin::metered_sup(rate.residue, SupSpeed::new(r)),
             band,
         )
-        .map_err(esc(PcurveCheck::ImageIdentity))?
+        .map_err(|e| esc(PcurveCheck::ImageIdentity)(e.erased()))?
         {
             Sign::Zero => tube_rate = Some(rate),
             Sign::Positive | Sign::Negative => {
@@ -9608,15 +9828,15 @@ pub(super) struct FocalIdentity<T> {
 /// 1. **Lane**: the chart is a cone or a torus and the carrier the conic
 ///    that instance images — an [`geom::Curve3::Ellipse`] on a cone, a
 ///    [`geom::Curve3::Circle`] on a torus; `sense` is a unit sign
-///    (`pcurve_focal_section_sense`, metered at the chart's azimuth
+///    (`FocalSectionRead::Sense`, metered at the chart's azimuth
 ///    rate), `β` is definitely inside `(−1, 1)`
-///    (`pcurve_focal_section_beta`) — the premise of the cut-free
+///    (`FocalSectionRead::Beta`) — the premise of the cut-free
 ///    azimuth — and on a torus `vl` is a unit sign
-///    (`pcurve_focal_section_tube_rate`, metered at `r`).
+///    (`FocalSectionRead::TubeRate`, metered at `r`).
 /// 2. **Interval**: `t₁ − t₀` definitely forward, metered through the
 ///    carrier's rate. No period gate: the carrier (an ellipse, a
 ///    circle) has its interval held to one period by the edge
-///    certificate (`interval_span_winding`), and the image's azimuth
+///    certificate (`IntervalSpan::Winding`), and the image's azimuth
 ///    advances monotonically one turn per carrier period (the true
 ///    anomaly's), its tube angle at the unit rate check 1 decides, so
 ///    neither spans more than one period where the carrier does not.
@@ -9676,8 +9896,8 @@ fn run_focal_section_checks<T: Decide>(
     // ---- Check 2: the parameter interval, metered into metres. ----
     let rate = span_rate(carrier, t0, t1);
     let span = t1 - t0;
-    match decide("pcurve_interval_forward", Margin::metered(span, rate), band)
-        .map_err(esc(PcurveCheck::ParamSpan))?
+    match decide(PcurveInterval::Forward, Margin::metered(span, rate), band)
+        .map_err(|e| esc(PcurveCheck::ParamSpan)(e.erased()))?
     {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(PcurveCertifyError::IntervalNotForward),
@@ -10019,9 +10239,9 @@ pub(super) fn spiric_copies<T: Decide>(
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
     for (name, diff) in [
-        ("pcurve_spiric_major", major - c_major),
-        ("pcurve_spiric_minor", minor - c_minor),
-        ("pcurve_spiric_offset", offset - c_offset),
+        (SpiricImageRead::Major.key(), major - c_major),
+        (SpiricImageRead::Minor.key(), minor - c_minor),
+        (SpiricImageRead::Offset.key(), offset - c_offset),
     ] {
         match decide(name, Margin::of(diff), band).map_err(|cause| {
             PcurveCertifyError::Escalated {
@@ -10064,14 +10284,14 @@ pub(super) fn spiric_sense<T: Decide>(
 ) -> Result<UnitDecided<T>, PcurveCertifyError> {
     let residue = sense.abs() - T::one();
     match decide(
-        "pcurve_spiric_sense",
+        SpiricImageRead::Sense,
         Margin::metered_sup(residue, SupSpeed::new(azimuth_lever(surface, reach))),
         band,
     )
     .map_err(|cause| PcurveCertifyError::Escalated {
         check: PcurveCheck::ImageIdentity,
         sample: 0,
-        cause,
+        cause: cause.erased(),
     })? {
         Sign::Zero => Ok(UnitDecided {
             value: sense,
@@ -10092,15 +10312,15 @@ pub(super) fn spiric_sense<T: Decide>(
 ///    the one its image kind lives on ([`SpiricImage::Cap`] on a plane,
 ///    [`SpiricImage::Wall`] on a torus, and nothing else — a spiric
 ///    lies on no cylinder, cone or sphere); the image's three stored
-///    scalars are the CARRIER's (`pcurve_spiric_major`,
-///    `pcurve_spiric_minor`, `pcurve_spiric_offset`, each a metre
+///    scalars are the CARRIER's (`SpiricImageRead::Major`,
+///    `SpiricImageRead::Minor`, `SpiricImageRead::Offset`, each a metre
 ///    comparand required Zero), a wall's `sense` is a unit sign
-///    (`pcurve_spiric_sense`, metered at the chart's azimuth rate),
+///    (`SpiricImageRead::Sense`, metered at the chart's azimuth rate),
 ///    and — for a wall — the CHART is the torus its [`WallTorus`] tag
 ///    names, the carrier's own or its mirror through the cutting plane
-///    (`pcurve_spiric_chart_center`, `_chart_major`, `_chart_minor`,
+///    (`SpiricImageRead::ChartCenter`, `_chart_major`, `_chart_minor`,
 ///    `_chart_tilt`; a chart that is the OTHER of the two tori is
-///    read by `pcurve_spiric_chart_other` and refused as a mismatched
+///    read by `SpiricImageRead::ChartOther` and refused as a mismatched
 ///    image), which is the premise the identity maps through.
 ///    Every one of those gates is BANDED, not bit-equal: `Sign::Zero`
 ///    admits `|Δ| ≤ ε` and escalates above it. Whatever they admit
@@ -10229,10 +10449,19 @@ fn run_spiric_checks_as<T: Decide>(
             let sin_tilt = s_axis.cross(a_c).norm();
             let d_center = s_center - torus_center(torus);
             let gates = [
-                ("pcurve_spiric_chart_center", Margin::norm3(d_center)),
-                ("pcurve_spiric_chart_major", Margin::of(s_major - r_major)),
-                ("pcurve_spiric_chart_minor", Margin::of(s_minor - r_minor)),
-                ("pcurve_spiric_chart_tilt", Margin::levered(sin_tilt, arm)),
+                (SpiricImageRead::ChartCenter.key(), Margin::norm3(d_center)),
+                (
+                    SpiricImageRead::ChartMajor.key(),
+                    Margin::of(s_major - r_major),
+                ),
+                (
+                    SpiricImageRead::ChartMinor.key(),
+                    Margin::of(s_minor - r_minor),
+                ),
+                (
+                    SpiricImageRead::ChartTilt.key(),
+                    Margin::levered(sin_tilt, arm),
+                ),
             ];
             // Read as an identity ladder (`geom_core::ladder`): a gate
             // decided apart answers past an earlier in-band one.
@@ -10263,7 +10492,7 @@ fn run_spiric_checks_as<T: Decide>(
                     let data = gates
                         .into_iter()
                         .skip(1)
-                        .chain([("pcurve_spiric_chart_other", Margin::norm3(d_other))]);
+                        .chain([(SpiricImageRead::ChartOther.key(), Margin::norm3(d_other))]);
                     return Err(match read_identity(data, band) {
                         IdentityLadder::Zero(_) => PcurveCertifyError::ImageMismatch {
                             image: PcurveKind::Spiric,
@@ -10294,11 +10523,11 @@ fn run_spiric_checks_as<T: Decide>(
     // ---- Check 2: the parameter interval, metered into metres. ----
     let rate = param_rate(carrier);
     let span = t1 - t0;
-    match decide("pcurve_interval_forward", Margin::metered(span, rate), band).map_err(|cause| {
+    match decide(PcurveInterval::Forward, Margin::metered(span, rate), band).map_err(|cause| {
         PcurveCertifyError::Escalated {
             check: PcurveCheck::ParamSpan,
             sample: 0,
-            cause,
+            cause: cause.erased(),
         }
     })? {
         Sign::Positive => {}
@@ -10306,7 +10535,7 @@ fn run_spiric_checks_as<T: Decide>(
     }
     // No period gate on a wall image: its carrier (a spiric) has its
     // interval held to one period by the edge certificate
-    // (`interval_span_winding`); the minor angle moves at the unit
+    // (`IntervalSpan::Winding`); the minor angle moves at the unit
     // `sense` check 1 decides, so it spans what the carrier does, and
     // the azimuth `u0 + μ·sense·atan2(f, d)` swings under `π` over the
     // whole period (`f > 0` over the two-oval regime).
@@ -10526,8 +10755,8 @@ pub fn chart_stretch_sup<T: Real>(
 
 /// **Whether a spline net closes in `channel`**: every control point of
 /// its first boundary row (column) is decided at zero distance from the
-/// matching one of its last, at `band` (`pcurve_chart_u_closed`,
-/// `pcurve_chart_v_closed`). One rule for both channels and every
+/// matching one of its last, at `band` (`ChartClosure::UClosed`,
+/// `ChartClosure::VClosed`). One rule for both channels and every
 /// reader, so a chart's periods and the channels its images may leave
 /// the knot rectangle in cannot drift apart.
 ///
@@ -10545,11 +10774,11 @@ pub fn spline_net_closes<T: Decide>(
     let control = payload.control();
     let (name, pairs): (_, Vec<(usize, usize)>) = match channel {
         crate::ChartAxis::U if nu >= 2 && nv > 0 => (
-            "pcurve_chart_u_closed",
+            ChartClosure::UClosed.key(),
             (0..nv).map(|iv| (iv, (nu - 1) * nv + iv)).collect(),
         ),
         crate::ChartAxis::V if nv >= 2 && nu > 0 => (
-            "pcurve_chart_v_closed",
+            ChartClosure::VClosed.key(),
             (0..nu).map(|iu| (iu * nv, iu * nv + nv - 1)).collect(),
         ),
         crate::ChartAxis::U | crate::ChartAxis::V => return false,
@@ -10842,7 +11071,7 @@ fn schedule_residuals<T: Decide>(
         let on_carrier = carrier.eval(t);
         check_residual_as(
             record,
-            "pcurve_map_residual",
+            EnvelopeRead::MapResidual,
             PcurveCheck::MapResidual,
             i,
             Margin::of(mapped.distance(on_carrier)),
@@ -10855,7 +11084,7 @@ fn schedule_residuals<T: Decide>(
 
 /// **An escape's positive part**: `max(gap, 0)`, the one home of the
 /// one-sided containment gates in this file (the iso rows'
-/// `pcurve_iso_domain`).
+/// `IsoImageRead::Domain`).
 /// Containment is one-sided: a box or a parameter inside its bound by
 /// any amount is contained, and the clearance between two conservative
 /// boxes is nothing built, so only the escape is decided against the
@@ -10994,8 +11223,8 @@ fn fitted_defects<T: Decide>(
         cause,
     };
     let rate = param_rate_gate(carrier, band).map_err(span_escalated)?;
-    match decide("pcurve_interval_forward", Margin::metered(span, rate), band)
-        .map_err(span_escalated)?
+    match decide(PcurveInterval::Forward, Margin::metered(span, rate), band)
+        .map_err(|e| span_escalated(e.erased()))?
     {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(PcurveCertifyError::IntervalNotForward),
@@ -11170,7 +11399,7 @@ pub(crate) fn arc_rim_turn<T: Decide>(
     band: Band,
 ) -> Option<T> {
     let w = arc_rim_ratio(column)?;
-    match decide("pcurve_iso_arc_weight", Margin::of(T::one() - w), band) {
+    match decide(IsoImageRead::ArcWeight, Margin::of(T::one() - w), band) {
         Ok(Sign::Positive) => {}
         Ok(Sign::Zero | Sign::Negative) | Err(_) => return None,
     }
@@ -11189,10 +11418,10 @@ pub fn iso_arc_spans(breaks: &KnotVector) -> usize {
 /// chart parameter `g` is the arc's own monotone map, not clamped.
 pub(crate) fn iso_arc_inside<T: SpanLocate>((t0, t1): (T, T), start: T, angle: T) -> bool {
     match (
-        t0.structure_bracket(),
-        t1.structure_bracket(),
-        start.structure_bracket(),
-        (start + angle).structure_bracket(),
+        t0.structure_ends().map(geom_core::Ends::pair),
+        t1.structure_ends().map(geom_core::Ends::pair),
+        start.structure_ends().map(geom_core::Ends::pair),
+        (start + angle).structure_ends().map(geom_core::Ends::pair),
     ) {
         (Some((a, _)), Some((_, b)), Some((_, s0)), Some((s1, _))) => a >= s0 && b <= s1,
         _ => false,
@@ -11280,14 +11509,14 @@ fn run_iso_arc_checks<T: Decide>(
     // cannot be poison, which is why no meter gate stands here.
     let span = t1 - t0;
     match decide(
-        "pcurve_interval_forward",
+        PcurveInterval::Forward,
         Margin::metered(span, param_rate(carrier)),
         band,
     )
     .map_err(|cause| PcurveCertifyError::Escalated {
         check: PcurveCheck::ParamSpan,
         sample: 0,
-        cause,
+        cause: cause.erased(),
     })? {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(PcurveCertifyError::IntervalNotForward),
@@ -11304,11 +11533,11 @@ fn run_iso_arc_checks<T: Decide>(
     let mut slack_span = T::zero();
     for room in [t0 - at0, at0 + angle - t1] {
         slack_span = slack_span.max(rate.to_meters(escape(-room)));
-        match decide("pcurve_iso_arc_span", Margin::metered(room, rate), band).map_err(|cause| {
+        match decide(IsoImageRead::ArcSpan, Margin::metered(room, rate), band).map_err(|cause| {
             PcurveCertifyError::Escalated {
                 check: PcurveCheck::ParamSpan,
                 sample: 0,
-                cause,
+                cause: cause.erased(),
             }
         })? {
             Sign::Positive | Sign::Zero => {}
@@ -11431,11 +11660,11 @@ fn run_iso_arc_checks<T: Decide>(
         knot_dev = knot_dev.max((*a - *b).abs());
     }
     match decide(
-        "pcurve_iso_boundary",
+        IsoImageRead::Boundary,
         Margin::metered_sup(knot_dev, stretch_u),
         band,
     )
-    .map_err(&esc)?
+    .map_err(|e| esc(e.erased()))?
     {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => {
@@ -11511,11 +11740,11 @@ fn run_iso_arc_checks<T: Decide>(
     }
     for (_, margin) in weights {
         match decide(
-            "pcurve_iso_boundary",
+            IsoImageRead::Boundary,
             Margin::metered(margin, InfSpeed::new(radius)),
             band,
         )
-        .map_err(&esc)?
+        .map_err(|e| esc(e.erased()))?
         {
             Sign::Zero => {}
             Sign::Positive | Sign::Negative => {
@@ -11669,24 +11898,24 @@ fn side_of<T: Decide>(
     esc: &impl Fn(Indeterminate) -> PcurveCertifyError,
 ) -> Result<Option<(bool, T)>, PcurveCertifyError> {
     if let Sign::Zero = decide(
-        "pcurve_iso_boundary",
+        IsoImageRead::Boundary,
         // span-end-gap: chart-domain — the chart coordinate against its domain's low end, metered
         // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - lo, arm),
         band,
     )
-    .map_err(esc)?
+    .map_err(|e| esc(e.erased()))?
     {
         return Ok(Some((false, arm.to_meters((w - lo).abs()) + drift)));
     }
     if let Sign::Zero = decide(
-        "pcurve_iso_boundary",
+        IsoImageRead::Boundary,
         // span-end-gap: chart-domain — the chart coordinate against its domain's high end, metered
         // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - hi, arm),
         band,
     )
-    .map_err(esc)?
+    .map_err(|e| esc(e.erased()))?
     {
         return Ok(Some((true, arm.to_meters((w - hi).abs()) + drift)));
     }
@@ -11742,8 +11971,8 @@ fn run_iso_checks<T: Decide>(
         cause,
     };
     let rate = param_rate_gate(carrier, band).map_err(span_escalated)?;
-    match decide("pcurve_interval_forward", Margin::metered(span, rate), band)
-        .map_err(span_escalated)?
+    match decide(PcurveInterval::Forward, Margin::metered(span, rate), band)
+        .map_err(|e| span_escalated(e.erased()))?
     {
         Sign::Positive => {}
         Sign::Zero | Sign::Negative => return Err(PcurveCertifyError::IntervalNotForward),
@@ -11776,17 +12005,17 @@ fn run_iso_checks<T: Decide>(
     // through its own stretch, is decided past the band.
     let moves = match line.axis {
         crate::ssi::ChartAxis::U => decide(
-            "pcurve_iso_axis_v",
+            IsoImageRead::AxisV,
             Margin::metered_sup(rate.abs() * span, stretch_v),
             band,
         ),
         crate::ssi::ChartAxis::V => decide(
-            "pcurve_iso_axis_u",
+            IsoImageRead::AxisU,
             Margin::metered_sup(rate.abs() * span, stretch_u),
             band,
         ),
     };
-    if let Sign::Zero = moves.map_err(esc)? {
+    if let Sign::Zero = moves.map_err(|e| esc(e.erased()))? {
         return Err(PcurveCertifyError::IsoUnsupported {
             what: "a DEGENERATE iso line (its moving chart channel does not definitely \
                    move over the span)",
@@ -11862,11 +12091,11 @@ fn traversed_column<T: Decide>(
                 // used, refused typed.
                 let outside = escape((cu0 - u_start).max(u_start - cu1));
                 match decide(
-                    "pcurve_iso_domain",
+                    IsoImageRead::Domain,
                     Margin::metered_sup(outside, stretch_u),
                     band,
                 )
-                .map_err(esc)?
+                .map_err(|e| esc(e.erased()))?
                 {
                     Sign::Zero => {}
                     Sign::Positive | Sign::Negative => {
@@ -11976,11 +12205,11 @@ fn seam_envelope<T: Decide>(
         let (d0, d1) = b.knot_values().domain();
         let over = escape((d0 - v_at_0.min(v_at_1)).max(v_at_0.max(v_at_1) - d1));
         match decide(
-            "pcurve_iso_domain",
+            IsoImageRead::Domain,
             Margin::metered_sup(over, stretch_v),
             band,
         )
-        .map_err(esc)?
+        .map_err(|e| esc(e.erased()))?
         {
             Sign::Zero => {}
             Sign::Positive | Sign::Negative => {
@@ -12029,11 +12258,11 @@ fn seam_envelope<T: Decide>(
     // of its knots — and is compared against the traversed row
     // read backwards.
     let backward = match decide(
-        "pcurve_iso_seam_sense",
+        IsoImageRead::SeamSense,
         Margin::metered_sup(rate * span, stretch_v),
         band,
     )
-    .map_err(esc)?
+    .map_err(|e| esc(e.erased()))?
     {
         Sign::Positive => false,
         Sign::Negative => true,
@@ -12115,11 +12344,11 @@ fn seam_envelope<T: Decide>(
             .max(t1 - d1),
     );
     match decide(
-        "pcurve_iso_domain",
+        IsoImageRead::Domain,
         Margin::metered_sup(over, stretch_v),
         band,
     )
-    .map_err(esc)?
+    .map_err(|e| esc(e.erased()))?
     {
         Sign::Zero => {}
         Sign::Positive | Sign::Negative => {
@@ -12362,7 +12591,7 @@ impl<T: Decide> Placement<T> {
         }
         let centre = window.centre::<T>();
         match Period::angle().decide(
-            "pcurve_chart_placement",
+            PlacementRead::ChartPlacement,
             at - centre,
             |g| Margin::metered(g, InfSpeed::new(lever)),
             band,
@@ -13012,7 +13241,7 @@ pub fn incidence_ended_unwitnessed<T: Decide, R, E>(
 fn covers<T: Decide>((c0, c1): (T, T), (a0, a1): (T, T)) -> bool {
     [(a0, c0), (a1, a0), (c1, a1)].into_iter().all(|(s, t)| {
         matches!(
-            geom_core::k_stats::param_order("pcurve_span_covered", s, t),
+            geom_core::k_stats::param_order(PlacementRead::SpanCovered, s, t),
             Ok(Sign::Positive | Sign::Zero)
         )
     })
@@ -13198,7 +13427,7 @@ fn net_sampled_incidence<T: Decide>(
 ) -> Result<Incidence, PcurveCertifyError> {
     let span = span.unwrap_or_else(|| net.knot_values().domain());
     incidence_over_span_as(
-        "pcurve_spline_chart_incident",
+        ChartIncidence::Spline,
         surface,
         span,
         |t| net.eval(t),
@@ -13243,7 +13472,7 @@ pub(crate) fn read_net_bound<T: Decide>(
         (T, T),
         &Surface<T>,
         Band,
-    ) -> Result<projected::OffsetRead<T>, PcurveCertifyError>,
+    ) -> Result<projected::OffsetRead, PcurveCertifyError>,
 ) -> Result<(), PcurveCertifyError> {
     debug_assert!(
         surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs,
@@ -13268,7 +13497,7 @@ pub(crate) fn read_net_bound<T: Decide>(
 /// **What [`read_net_bound`] ends a refusal of limb 2 as**: a measured
 /// miss off the chart; anything limb 2 decided in band, its escalation;
 /// an upper bound that does not clear, or no certified bound at all, a
-/// straddle of the band (`pcurve_net_bound_straddle`), since an upper
+/// straddle of the band (`EnvelopeRead::NetBoundStraddle`), since an upper
 /// bound shows no miss and the sampled read showed none; a carrier with
 /// no certified net (its data not finite), unreadable. "No bound" is
 /// read as the largest finite bound, so the straddle's margin is a
@@ -13287,14 +13516,14 @@ fn net_bound_refusal<T: Decide>(
         let bound = if bound.is_finite() { bound } else { f64::MAX };
         let decided = |x: f64| {
             geom_core::k_stats::decide_reported(
-                "pcurve_net_bound_straddle",
+                EnvelopeRead::NetBoundStraddle,
                 Margin::<T>::bound(x),
                 band,
             )
         };
         match (decided(0.0), decided(bound)) {
             (Ok(lower), Ok(upper)) => {
-                geom_core::k_stats::straddle("pcurve_net_bound_straddle", lower, upper, band)
+                geom_core::k_stats::straddle(EnvelopeRead::NetBoundStraddle, lower, upper, band)
             }
             (Err(cause), _) | (_, Err(cause)) => cause,
         }
@@ -13307,8 +13536,8 @@ fn net_bound_refusal<T: Decide>(
             .with_margin(OffMargin::Past(margin), surface, carrier);
         }
         R::Stalled { cause, .. } | R::Escalated { cause, .. } => cause,
-        R::KernelLimit { bound, .. } => unshown(bound),
-        R::NoOffsetBound { .. } => unshown(f64::MAX),
+        R::KernelLimit { bound, .. } => unshown(bound).erased(),
+        R::NoOffsetBound { .. } => unshown(f64::MAX).erased(),
         R::CarrierEnclosure(_) => spline_incidence::unreadable(band),
         R::NoTubeEnclosure { .. }
         | R::PastReach { .. }
@@ -13355,7 +13584,7 @@ pub enum IsoFamilyRefusal {
     /// The chart image's derivation refused ([`chart_pcurve`]'s).
     Image(PcurveCertifyError),
     /// The cylinder arm's class reading was in the band
-    /// (`pcurve_chart_radial_moving`): a ruling or a moving carrier,
+    /// (`ChartClass::RadialMoving`): a ruling or a moving carrier,
     /// undecided. The mint takes the general lane there (D3), which lies
     /// on no family, so the family is the question. Its sentence is the
     /// question ([`ISO_FAMILY_CLAUSE`]) and the payload, with no ending;
@@ -13363,14 +13592,6 @@ pub enum IsoFamilyRefusal {
     /// sentence on the same clause.
     Undecided(Indeterminate),
 }
-
-/// The cylinder arm's ruling reading: whether the carrier's radial part
-/// moves.
-const RADIAL_MOVING: &str = "pcurve_chart_radial_moving";
-
-/// The cone arm's ruling reading: whether a line is the generator its
-/// anchor names ([`ruling_miss`]).
-const CONE_RULING: &str = "pcurve_cone_chart_ruling";
 
 /// What the chart-class reading of [`chart_iso_family`] asks of an
 /// edge, after "whether": the one spelling of that question.
@@ -13428,7 +13649,11 @@ pub fn chart_iso_family<T: Decide>(
         Err(Underived::General {
             undecided: Some(cause),
             ..
-        }) if matches!(cause.predicate, Some(RADIAL_MOVING | CONE_RULING)) => {
+        }) if matches!(
+            cause.decided::<ChartClass>(),
+            Some(ChartClass::RadialMoving | ChartClass::ConeRuling)
+        ) =>
+        {
             return Err(IsoFamilyRefusal::Undecided(cause));
         }
         // A carrier shown none of the chart's classes where the pair has
@@ -13506,12 +13731,12 @@ fn derive_class<T: Decide>(
 
 /// A class gate: [`decide`], its Zero noted in `zero`, the larger of
 /// the two kept ([`IsoReading::zero`]).
-fn class_gate<T: Decide>(
-    name: &'static str,
+fn class_gate<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     margin: Margin<T>,
     band: Band,
     zero: &mut Option<geom_core::MarginDiag>,
-) -> Result<Sign, Indeterminate> {
+) -> Result<Sign, N::Escalation> {
     let decided = geom_core::k_stats::decide_reported(name, margin, band)?;
     if decided.sign == Sign::Zero {
         *zero = geom_core::MarginDiag::worst_of(*zero, Some(decided.margin));
@@ -13616,7 +13841,7 @@ fn derive_class_zero<T: Decide>(
                 }
                 _ => Margin::of(radial_amplitude(&form, axis)),
             };
-            let reading = class_gate(RADIAL_MOVING, moving, band, zero);
+            let reading = class_gate(ChartClass::RadialMoving, moving, band, zero);
             #[cfg(test)]
             let reading = match reading {
                 Err(_) if mutants::radial_fold() => Ok(Sign::Zero),
@@ -13647,7 +13872,7 @@ fn derive_class_zero<T: Decide>(
                 // A ruling not shown is D3's lane choice: in band, the
                 // general lane; and definite, too, for a line, whose only
                 // class here is the ruling.
-                Err(cause) => Err(incidence::general_lane(shown, Some(cause))),
+                Err(cause) => Err(incidence::general_lane(shown, Some(cause.erased()))),
                 Ok(Sign::Positive | Sign::Negative) if matches!(carrier, Curve3::Line(_)) => {
                     Err(incidence::general_lane(shown, None))
                 }
@@ -13663,7 +13888,7 @@ fn derive_class_zero<T: Decide>(
                     // it takes the general lane, as on the cone.
                     let orient = a_r.cross(b_r).dot(axis);
                     let sense = match decide(
-                        "pcurve_chart_orientation",
+                        ChartClass::Orientation,
                         Margin::over_lever(orient, radius.get()),
                         band,
                     ) {
@@ -13671,7 +13896,7 @@ fn derive_class_zero<T: Decide>(
                         Ok(Sign::Negative) => Turning::Backward,
                         Ok(Sign::Zero) => return Err(incidence::general_lane(shown, None)),
                         Err(cause) => {
-                            return Err(incidence::general_lane(shown, Some(cause)));
+                            return Err(incidence::general_lane(shown, Some(cause.erased())));
                         }
                     };
                     let beta = sense.winding();
@@ -13743,19 +13968,19 @@ fn derive_class_zero<T: Decide>(
                     // direction at every point of a ruling through the
                     // apex, so where the parameter starts moves nothing.
                     let (r_ref, h_sign, anchored) =
-                        match decide("pcurve_cone_chart_nappe", Margin::of(h0), band)
-                            .map_err(incidence::undecided(shown))?
+                        match decide(ChartClass::ConeNappe, Margin::of(h0), band)
+                            .map_err(|e| incidence::undecided(shown)(e.erased()))?
                         {
                             Sign::Positive => (radial(w), Nappe::Pos, true),
                             Sign::Negative => (radial(w), Nappe::Neg, true),
                             Sign::Zero => {
                                 match geom_core::k_stats::decide_flagged_reported(
-                                    "pcurve_cone_chart_nappe",
+                                    ChartClass::ConeNappe,
                                     hs,
                                     band,
                                     "F13",
                                 )
-                                .map_err(incidence::undecided(shown))?
+                                .map_err(|e| incidence::undecided(shown)(e.erased()))?
                                 {
                                     Decided {
                                         sign: Sign::Positive,
@@ -13800,7 +14025,7 @@ fn derive_class_zero<T: Decide>(
                     // choice): shown, the generator's closed form; in band
                     // or definite, the general lane.
                     let reading = class_gate(
-                        CONE_RULING,
+                        ChartClass::ConeRuling,
                         ruling_miss(
                             &geom::Line { origin, dir },
                             place.span,
@@ -13817,7 +14042,9 @@ fn derive_class_zero<T: Decide>(
                     };
                     match reading {
                         Ok(Sign::Zero) => {}
-                        Err(cause) => return Err(incidence::general_lane(shown, Some(cause))),
+                        Err(cause) => {
+                            return Err(incidence::general_lane(shown, Some(cause.erased())));
+                        }
                         Ok(Sign::Positive | Sign::Negative) => {
                             return Err(incidence::general_lane(shown, None));
                         }
@@ -13866,16 +14093,16 @@ fn derive_class_zero<T: Decide>(
                     let radial = |v: Vec3<T>| v - axis * v.dot(axis);
                     let w_r = radial(center - apex);
                     let rim = match class_gate(
-                        "pcurve_cone_chart_axial",
+                        ChartClass::ConeAxial,
                         Margin::of(harmonic_sup_scalar(aa, ba)),
                         band,
                         zero,
                     )
-                    .map_err(incidence::undecided(shown))?
+                    .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     {
                         Sign::Zero => {
-                            class_gate("pcurve_cone_chart_centered", Margin::norm3(w_r), band, zero)
-                                .map_err(incidence::undecided(shown))?
+                            class_gate(ChartClass::ConeCentered, Margin::norm3(w_r), band, zero)
+                                .map_err(|e| incidence::undecided(shown)(e.erased()))?
                         }
                         tilted @ (Sign::Positive | Sign::Negative) => tilted,
                     };
@@ -13893,11 +14120,11 @@ fn derive_class_zero<T: Decide>(
                     // as the ruling arm, decided on the height.
                     let h = (center - apex).dot(axis);
                     let nappe = match geom_core::k_stats::decide_reported(
-                        "pcurve_cone_chart_nappe",
+                        ChartClass::ConeNappe,
                         Margin::of(h),
                         band,
                     )
-                    .map_err(incidence::undecided(shown))?
+                    .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     {
                         Decided {
                             sign: Sign::Positive,
@@ -13937,11 +14164,11 @@ fn derive_class_zero<T: Decide>(
                     let v0 = rim_slant(h, rho, half_angle.get(), nappe);
                     let beta = winding_of(
                         decide(
-                            "pcurve_chart_orientation",
+                            ChartClass::Orientation,
                             Margin::over_lever(orient, rho),
                             band,
                         )
-                        .map_err(incidence::undecided(shown))?,
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?,
                     );
                     let alpha = place.phase(
                         Along::Azimuth,
@@ -13994,7 +14221,7 @@ fn derive_class_zero<T: Decide>(
                     // among them: an ellipse at the apex height refuses
                     // there, as reaching past it.
                     let ns: T = match decide(
-                        "pcurve_cone_chart_nappe",
+                        ChartClass::ConeNappe,
                         Margin::of(height.at(frame.phase)),
                         band,
                     )
@@ -14045,11 +14272,11 @@ fn derive_class_zero<T: Decide>(
                     let beta = ecc / (T::one() + ratio);
                     let orient = along.perp_dot(across) * minor;
                     let sense = match geom_core::k_stats::decide_reported(
-                        "pcurve_chart_orientation",
+                        ChartClass::Orientation,
                         Margin::over_lever(orient, run),
                         band,
                     )
-                    .map_err(incidence::undecided(shown))?
+                    .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     .sign
                     .nonzero()
                     {
@@ -14141,12 +14368,12 @@ fn derive_class_zero<T: Decide>(
             // Which class: does the carrier plane contain the polar
             // axis' direction? (Metered in meters at the chart radius.)
             match class_gate(
-                "pcurve_sphere_chart_axial",
+                ChartClass::SphereAxial,
                 Margin::of(harmonic_sup_scalar(aa, ba)),
                 band,
                 zero,
             )
-            .map_err(incidence::undecided(shown))?
+            .map_err(|e| incidence::undecided(shown)(e.erased()))?
             {
                 Sign::Zero => {
                     // POLAR-circle class: a,b ⊥ axis, and the centre on
@@ -14156,13 +14383,8 @@ fn derive_class_zero<T: Decide>(
                     // circle's radius `ρ` and this one at its height
                     // `h`, so near a pole an on-sphere circle tilted
                     // inside the first band fails the second.
-                    match class_gate(
-                        "pcurve_sphere_chart_centered",
-                        Margin::norm3(w_r),
-                        band,
-                        zero,
-                    )
-                    .map_err(incidence::undecided(shown))?
+                    match class_gate(ChartClass::SphereCentered, Margin::norm3(w_r), band, zero)
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     {
                         Sign::Zero => {}
                         Sign::Positive | Sign::Negative => {
@@ -14172,11 +14394,11 @@ fn derive_class_zero<T: Decide>(
                     let orient = a_r.cross(b_r).dot(axis);
                     let beta = winding_of(
                         decide(
-                            "pcurve_chart_orientation",
+                            ChartClass::Orientation,
                             Margin::over_lever(orient, radius.get()),
                             band,
                         )
-                        .map_err(incidence::undecided(shown))?,
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?,
                     );
                     let alpha = place.phase(
                         Along::Azimuth,
@@ -14203,12 +14425,12 @@ fn derive_class_zero<T: Decide>(
                     // on the sphere or off it, which the incidence
                     // test decides.
                     let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), radius.get());
-                    let meridian = class_gate("pcurve_sphere_chart_meridian", coax, band, zero)
-                        .map_err(incidence::undecided(shown))?;
+                    let meridian = class_gate(ChartClass::SphereMeridian, coax, band, zero)
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?;
                     let centred = match meridian {
                         Sign::Zero => {
-                            class_gate("pcurve_sphere_chart_centered", Margin::norm3(w), band, zero)
-                                .map_err(incidence::undecided(shown))?
+                            class_gate(ChartClass::SphereCentered, Margin::norm3(w), band, zero)
+                                .map_err(|e| incidence::undecided(shown)(e.erased()))?
                         }
                         Sign::Positive | Sign::Negative => meridian,
                     };
@@ -14222,13 +14444,12 @@ fn derive_class_zero<T: Decide>(
                     // (placed below, once σ is known), and the constant
                     // azimuth direction d̂ read off whichever radial part
                     // is structurally nonzero.
-                    let use_a =
-                        match decide("pcurve_sphere_chart_pole_frame", Margin::norm3(a_r), band)
-                            .map_err(incidence::undecided(shown))?
-                        {
-                            Sign::Positive | Sign::Negative => true,
-                            Sign::Zero => false,
-                        };
+                    let use_a = match decide(ChartClass::SpherePoleFrame, Margin::norm3(a_r), band)
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?
+                    {
+                        Sign::Positive | Sign::Negative => true,
+                        Sign::Zero => false,
+                    };
                     let d_hat = sphere_meridian_direction(&form, axis, !use_a);
                     // σ: the polar rate at t = 0 is v′(0) = σ, and
                     // e′(0)·axis = ba, with e·axis = r·sin v ⇒
@@ -14241,11 +14462,11 @@ fn derive_class_zero<T: Decide>(
                         T::zero() - b_r.dot(d_hat) * aa / radius.get()
                     };
                     let sigma_sign = match geom_core::k_stats::decide_reported(
-                        "pcurve_sphere_chart_polar_rate",
+                        ChartClass::SpherePolarRate,
                         Margin::of(sigma_margin),
                         band,
                     )
-                    .map_err(incidence::undecided(shown))?
+                    .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     {
                         Decided {
                             sign: sign @ (Sign::Positive | Sign::Negative),
@@ -14284,7 +14505,7 @@ fn derive_class_zero<T: Decide>(
                         [u_ref, cv],
                         |along| {
                             geom_core::ladder::Rung::decide(
-                                "pcurve_sphere_chart_meridian_frame",
+                                ChartClass::SphereMeridianFrame,
                                 Margin::levered(
                                     d_hat.dot(along),
                                     crate::uniform_curvature_arm(surface),
@@ -14309,7 +14530,7 @@ fn derive_class_zero<T: Decide>(
                     };
                     let other = matches!(
                         decide(
-                            "pcurve_sphere_chart_meridian_side",
+                            ChartClass::SphereMeridianSide,
                             Margin::of(at_mid.dot(chart_side)),
                             band,
                         ),
@@ -14402,12 +14623,12 @@ fn derive_class_zero<T: Decide>(
             // Which family: carrier plane ⊥ the axis? (Metres — the
             // axial parts of a and b are displacements.)
             match class_gate(
-                "pcurve_torus_chart_axial",
+                ChartClass::TorusAxial,
                 Margin::of(harmonic_sup_scalar(aa, ba)),
                 band,
                 zero,
             )
-            .map_err(incidence::undecided(shown))?
+            .map_err(|e| incidence::undecided(shown)(e.erased()))?
             {
                 Sign::Zero => {
                     // PARALLEL: centred on the axis, checked. Failing it,
@@ -14416,13 +14637,8 @@ fn derive_class_zero<T: Decide>(
                     // centre offset `δ` leaves the torus only by
                     // `δ²/2r`, so a definite offset can sit on the
                     // chart within the band. The incidence test decides.
-                    match class_gate(
-                        "pcurve_torus_chart_centered",
-                        Margin::norm3(w_r),
-                        band,
-                        zero,
-                    )
-                    .map_err(incidence::undecided(shown))?
+                    match class_gate(ChartClass::TorusCentered, Margin::norm3(w_r), band, zero)
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     {
                         Sign::Zero => {}
                         Sign::Positive | Sign::Negative => return oblique(shown),
@@ -14431,11 +14647,11 @@ fn derive_class_zero<T: Decide>(
                     let orient = a_r.cross(b_r).dot(axis);
                     let beta = winding_of(
                         decide(
-                            "pcurve_chart_orientation",
+                            ChartClass::Orientation,
                             Margin::over_lever(orient, rho),
                             band,
                         )
-                        .map_err(incidence::undecided(shown))?,
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?,
                     );
                     let alpha = place.phase(
                         Along::Azimuth,
@@ -14471,8 +14687,8 @@ fn derive_class_zero<T: Decide>(
                     // certified by the residual schedule; the first is
                     // the class gate.
                     let coax = Margin::over_lever(form.a.cross(form.b).dot(axis), minor_radius);
-                    match class_gate("pcurve_torus_chart_meridian", coax, band, zero)
-                        .map_err(incidence::undecided(shown))?
+                    match class_gate(ChartClass::TorusMeridian, coax, band, zero)
+                        .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     {
                         Sign::Zero => {}
                         // Oblique circles DO lie on a torus (the
@@ -14506,11 +14722,11 @@ fn derive_class_zero<T: Decide>(
                     let a_rad = a_r.dot(rad);
                     let tube = Azimuth::of(aa, a_rad);
                     let sigma = match geom_core::k_stats::decide_reported(
-                        "pcurve_torus_chart_meridional_rate",
+                        ChartClass::TorusMeridionalRate,
                         Margin::over_lever(ba * a_rad - b_r.dot(rad) * aa, tube.length()),
                         band,
                     )
-                    .map_err(incidence::undecided(shown))?
+                    .map_err(|e| incidence::undecided(shown)(e.erased()))?
                     {
                         Decided {
                             sign: sign @ (Sign::Positive | Sign::Negative),
@@ -14592,8 +14808,8 @@ enum Axial {
 
 /// **A moving carrier's axial `cos t` and `sin t` terms on a cylinder's
 /// chart**, `(a, b)`, and what the class gate
-/// `pcurve_cylinder_chart_axial` read of their sup ([`class_gate`], its
-/// Zero noted in `zero`): the cone arm's `pcurve_cone_chart_axial` read
+/// `ChartClass::CylinderAxial` read of their sup ([`class_gate`], its
+/// Zero noted in `zero`): the cone arm's `ChartClass::ConeAxial` read
 /// on the cylinder, at every scalar. A cross-section's are written zero;
 /// an oblique section's are as given.
 ///
@@ -14614,11 +14830,12 @@ fn cylinder_rim_axial<T: Decide>(
     zero: &mut Option<geom_core::MarginDiag>,
 ) -> Result<(T, T, Axial), Indeterminate> {
     let sign = class_gate(
-        "pcurve_cylinder_chart_axial",
+        ChartClass::CylinderAxial,
         Margin::of(harmonic_sup_scalar(a, b)),
         band,
         zero,
-    )?;
+    )
+    .map_err(geom_core::decision::Escalation::erased)?;
     Ok(match sign {
         Sign::Positive | Sign::Negative => (a, b, Axial::Tilted),
         Sign::Zero if geom_core::is_exact_zero(a) && geom_core::is_exact_zero(b) => {
@@ -15129,11 +15346,31 @@ fn identity_escalated(cause: Indeterminate) -> PcurveCertifyError {
     }
 }
 
+/// The side `part`, a direction's part along a unit tangent, turns at the
+/// lever `arm`, decided under `name`: its magnitude past the band, then
+/// its sign.
+///
+/// # Errors
+///
+/// `name`'s escalation where either reading is in band or poison.
+fn decided_sense<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    part: T,
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<T, N::Escalation> {
+    geom_core::k_stats::decide_positive(name, Margin::levered(part.abs(), arm), band)?;
+    // A part whose magnitude decided positive decides a side, so the
+    // gate's rejection of Zero is never reached.
+    geom_core::k_stats::decide_nonzero(name, Margin::levered(part, arm), band)
+        .map(geom_core::NonzeroSign::unit)
+}
+
 /// A circle on a torus chart that is neither a parallel nor a meridian:
 /// a Villarceau circle, imaged as a [`Pcurve::FocalSection`], or no
 /// circle of the torus.
 ///
-/// **Incidence** ([`chart_incidence`], `pcurve_torus_chart_incident`):
+/// **Incidence** ([`chart_incidence`], `ChartIncidence::Torus`):
 /// a sampled point definitely off the torus refuses the circle as off
 /// it; otherwise it is not shown off, and the gates decide its class.
 ///
@@ -15160,8 +15397,8 @@ fn identity_escalated(cause: Indeterminate) -> PcurveCertifyError {
 /// centre), on the outer equator, so `t0` is its carrier parameter,
 /// `u0` its chart azimuth and `v0 = −vl·t0` puts the tube angle `0`
 /// there. `vl` and `sense` are the signs of the carrier's tangent there,
-/// `R·(n × d̂)`, along the axis (`pcurve_torus_villarceau_tube_rate`,
-/// `±r`) and along the azimuth (`pcurve_chart_orientation`,
+/// `R·(n × d̂)`, along the axis (`VillarceauRead::TubeRate`,
+/// `±r`) and along the azimuth (`ChartClass::Orientation`,
 /// `±√(R² − r²)`), each levered at `R`; each magnitude is first decided
 /// positive, which fails only where the tube `r`, or `√(R² − r²)`, is at
 /// the band's scale (the comment at `decided_sense`).
@@ -15215,17 +15452,14 @@ fn torus_oblique_circle<T: Decide>(
     }
     .offset(c);
     let gates = [
-        ("pcurve_torus_villarceau_offset", Margin::of(w_r.norm() - r)),
+        (VillarceauRead::Offset.key(), Margin::of(w_r.norm() - r)),
+        (VillarceauRead::Equator.key(), Margin::of(w.dot(axis.get()))),
+        (VillarceauRead::Plane.key(), Margin::of(n.dot(w))),
         (
-            "pcurve_torus_villarceau_equator",
-            Margin::of(w.dot(axis.get())),
-        ),
-        ("pcurve_torus_villarceau_plane", Margin::of(n.dot(w))),
-        (
-            "pcurve_torus_villarceau_tilt",
+            VillarceauRead::Tilt.key(),
             Margin::levered(n.cross(axis.get()).norm() - r / big, arm),
         ),
-        ("pcurve_torus_villarceau_radius", Margin::of(radius - big)),
+        (VillarceauRead::Radius.key(), Margin::of(radius - big)),
     ];
     // Read as an identity ladder (`geom_core::ladder`), the spiric chart's
     // rule: a gate decided apart answers past an earlier in-band one.
@@ -15276,13 +15510,13 @@ fn torus_oblique_circle<T: Decide>(
     // The tangent's two parts, levered at the circle's radius (`R`, by
     // `_radius`), are `R·sin θ` (`r` on a Villarceau circle) and
     // `R·cos θ` (`√(R² − r²)`), `θ` the plane's tilt. The router reaches here by two routes:
-    // - Both class gates apart. `pcurve_torus_chart_axial` read the
+    // - Both class gates apart. `ChartClass::TorusAxial` read the
     //   tube-rate part's own number, `R·sin θ`, apart.
-    //   `pcurve_torus_chart_meridian` read `(a × b)·e / r = (R/r)·R·cos θ`
+    //   `ChartClass::TorusMeridian` read `(a × b)·e / r = (R/r)·R·cos θ`
     //   apart. `R·cos θ` at the band's scale forces `R − r ≤ (K·ε)²/2R`,
     //   where `R/r` is one to below rounding, so the readings agree.
     // - The parallel arm: `_axial` Zero (`R·sin θ ≤ ε`) and
-    //   `pcurve_torus_chart_centered` apart (`‖w_r‖ ≥ K·ε`). Passing the
+    //   `ChartClass::TorusCentered` apart (`‖w_r‖ ≥ K·ε`). Passing the
     //   gates above then needs `‖w_r‖ ≤ r + ε` (`_offset`) and
     //   `r ≤ R·sin θ + ε` (`_tilt`), so `‖w_r‖ ≤ 3·ε`: this route reaches
     //   here only at `K ≤ 3`, up to rounding, and there the tube-rate part
@@ -15303,18 +15537,16 @@ fn torus_oblique_circle<T: Decide>(
     // (check 4's re-read of a class in band ends `ChartClass` too,
     // `check_4_class_rows`).
     let reread = |cause| incidence::class_escalated(shown, cause);
-    let decided_sense = |name, along: Vec3<T>| -> Result<T, PcurveCertifyError> {
-        let part = tangent.dot(along);
-        geom_core::k_stats::decide_positive(name, Margin::levered(part.abs(), arm), band)
-            .map_err(reread)?;
-        // A part whose magnitude decided positive decides a side, so the
-        // gate's rejection of Zero is never reached.
-        geom_core::k_stats::decide_nonzero(name, Margin::levered(part, arm), band)
-            .map(geom_core::NonzeroSign::unit)
-            .map_err(reread)
-    };
-    let vl = decided_sense("pcurve_torus_villarceau_tube_rate", axis.get())?;
-    let sense = decided_sense("pcurve_chart_orientation", axis.get().cross(d))?;
+    let part = |along: Vec3<T>| tangent.dot(along);
+    let vl = decided_sense(VillarceauRead::TubeRate, part(axis.get()), arm, band)
+        .map_err(|e| reread(e.erased()))?;
+    let sense = decided_sense(
+        ChartClass::Orientation,
+        part(axis.get().cross(d)),
+        arm,
+        band,
+    )
+    .map_err(|e| reread(e.erased()))?;
     let Some(form) = carrier_harmonic(carrier) else {
         unreachable!("carrier_harmonic: a circle has its harmonic form")
     };
@@ -15418,8 +15650,8 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
 /// # Errors
 ///
 /// As [`incidence_over_span_as`].
-fn chart_incidence<T: Decide>(
-    name: &'static str,
+fn chart_incidence<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     turn: (T, T),
@@ -15435,8 +15667,8 @@ fn chart_incidence<T: Decide>(
 /// # Errors
 ///
 /// As [`incidence_at`].
-fn incidence_over_span_as<T: Decide>(
-    name: &'static str,
+fn incidence_over_span_as<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     surface: &Surface<T>,
     span: (T, T),
     at: impl Fn(T) -> Point3<T>,
@@ -15465,8 +15697,8 @@ fn incidence_over_span_as<T: Decide>(
 /// [`PcurveCertifyError::Incidence`] read in band
 /// ([`IncidenceRead::Undecided`]) when the distance lands in the sliver
 /// band, or is poisoned.
-fn incidence_at<T: Decide>(
-    name: &'static str,
+fn incidence_at<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     surface: &Surface<T>,
     ts: impl IntoIterator<Item = T>,
     at: impl Fn(T) -> Point3<T>,
@@ -15489,8 +15721,8 @@ fn incidence_at<T: Decide>(
 /// # Errors
 ///
 /// As [`incidence_at`].
-fn incidence_read_at<T: Decide>(
-    name: &'static str,
+fn incidence_read_at<N: geom_core::decision::Names, T: Decide>(
+    name: N,
     surface: &Surface<T>,
     ts: impl IntoIterator<Item = T>,
     at: impl Fn(T) -> Point3<T>,
@@ -15499,7 +15731,7 @@ fn incidence_read_at<T: Decide>(
 ) -> Result<Result<(T, Decided), geom_core::MarginDiag>, PcurveCertifyError> {
     let charged = charged_distance(surface, ts, at, slack, band);
     match geom_core::k_stats::decide_reported(name, Margin::of(charged), band)
-        .map_err(incidence_escalated)?
+        .map_err(|e| incidence_escalated(N::erase(e)))?
     {
         Decided {
             sign: Sign::Positive,
@@ -15786,7 +16018,7 @@ mod incidence {
             }
             return Ok(
                 match super::spline_incidence::spline_point_incidence_as(
-                    "pcurve_spline_point_incident",
+                    crate::pcurve_cache::ChartIncidence::SplinePoint,
                     chart,
                     point,
                     band,
@@ -15802,7 +16034,7 @@ mod incidence {
             None => (surface.clone(), T::zero()),
         };
         Ok(super::incidence_read_at(
-            "pcurve_point_chart_incident",
+            crate::pcurve_cache::ChartIncidence::Point,
             &moved,
             super::sample_schedule((T::zero(), T::zero())),
             |_| geom_core::Point3::origin(),
@@ -15846,8 +16078,8 @@ mod incidence {
         // whatever the carrier ([`super::spline_incidence`]).
         if let Some(chart) = surface.spline_chart() {
             let name = match surface {
-                Surface::Approx(_) => "pcurve_approx_chart_incident",
-                _ => "pcurve_nurbs_chart_incident",
+                Surface::Approx(_) => crate::pcurve_cache::ChartIncidence::Approx.key(),
+                _ => crate::pcurve_cache::ChartIncidence::Nurbs.key(),
             };
             return match super::spline_incidence::spline_incidence_as(
                 name, chart, carrier, place.span, band,
@@ -15870,11 +16102,6 @@ mod incidence {
             });
         // The chart's incidence row per surface, spelled where the census
         // reads it.
-        const SPHERE_INCIDENT: &str = "pcurve_sphere_chart_incident";
-        const TORUS_INCIDENT: &str = "pcurve_torus_chart_incident";
-        const SPINDLE_INCIDENT: &str = "pcurve_spindle_chart_incident";
-        const CYLINDER_INCIDENT: &str = "pcurve_cylinder_chart_incident";
-        const PLANE_INCIDENT: &str = "pcurve_plane_chart_incident";
         let (name, off_why) = match (carrier, surface) {
             (Curve3::Circle(..) | Curve3::Ellipse(..), Surface::Cone { .. }) => {
                 let turn = if place.edge_only {
@@ -15890,22 +16117,26 @@ mod incidence {
                     .map(Some);
             }
             (_, Surface::Sphere { .. }) => (
-                SPHERE_INCIDENT,
+                crate::pcurve_cache::ChartIncidence::Sphere.key(),
                 "the carrier's points are not at the sphere's radius from its centre",
             ),
-            (_, Surface::Torus { .. }) => (TORUS_INCIDENT, super::TORUS_OFF),
+            (_, Surface::Torus { .. }) => (
+                crate::pcurve_cache::ChartIncidence::Torus.key(),
+                super::TORUS_OFF,
+            ),
             (_, Surface::Spindle { .. }) => (
-                SPINDLE_INCIDENT,
+                crate::pcurve_cache::ChartIncidence::Spindle.key(),
                 "the carrier's points are not on the spindle sheet's revolved circle (their \
                  distance from it at a sample is past the band)",
             ),
             (_, Surface::Cylinder { .. }) => (
-                CYLINDER_INCIDENT,
+                crate::pcurve_cache::ChartIncidence::Cylinder.key(),
                 "the carrier's points are not at the cylinder's radius from its axis",
             ),
-            (_, Surface::Plane { .. }) => {
-                (PLANE_INCIDENT, "the carrier's points are not on the plane")
-            }
+            (_, Surface::Plane { .. }) => (
+                crate::pcurve_cache::ChartIncidence::Plane.key(),
+                "the carrier's points are not on the plane",
+            ),
             _ => unreachable!(
                 "incident: a spline carrier on an analytic chart takes its own test \
                  (`net_sampled_incidence`)"
@@ -15941,7 +16172,7 @@ mod incidence {
             unreachable!("line_incidence: the line arm reads a line")
         };
         super::incidence_read_at(
-            "pcurve_line_chart_incident",
+            crate::pcurve_cache::ChartIncidence::Line,
             surface,
             line_params(line, surface, span),
             |t| carrier.eval(t),
@@ -16071,14 +16302,14 @@ fn incidence_escalated(cause: Indeterminate) -> PcurveCertifyError {
 ///
 /// **Torus wall.** Two decisions ([`SpiricImage::Wall`]'s derivation).
 /// `sense = σ`, the sign of the cosine of the chart axis against the
-/// carrier's (`pcurve_spiric_chart_axis`): `+1` when they agree, `−1`
+/// carrier's (`SpiricImageRead::ChartAxis`): `+1` when they agree, `−1`
 /// when they oppose. The incidence test has read the whole oval on the
 /// chart by then, and a torus that holds the oval has its axis parallel
 /// to the carrier's, so the cosine is `±1` and only its sign is read; an
 /// exact zero refuses — a torus whose axis is perpendicular to the
 /// carrier's holds no oval of it ([`spiric_off_own_chart`]). `torus`, which of the two tori
 /// holding the oval the chart is: [`WallTorus::Own`] when its centre is
-/// the carrier's (`pcurve_spiric_mint_center`), else
+/// the carrier's (`SpiricImageRead::MintCenter`), else
 /// [`WallTorus::Mirror`] — check 1 then gates the centre against
 /// [`WallTorus::center`] of the tag, so a chart that is neither torus
 /// refuses there. `u₀` is one `atan2` of `μ·n` in the chart frame;
@@ -16171,14 +16402,14 @@ fn spiric_chart_pcurve<T: Decide>(
                 .refusal(surface, carrier)
             };
             let sigma = decide(
-                "pcurve_spiric_chart_axis",
+                SpiricImageRead::ChartAxis,
                 Margin::sign_of(chart_axis.dot(axis)),
                 Band::enclosure_sign(),
             )
             .map_err(|cause| {
                 // No claim that the axes are perpendicular, and no lever
                 // makes the read decide (the defect ending).
-                spiric_off_own_chart(if cause.margin.is_invalid() {
+                spiric_off_own_chart(if cause.source().margin.is_invalid() {
                     "the chart torus's axis could not be read against the carrier's (its \
                      reading was poisoned)"
                 } else {
@@ -16191,11 +16422,11 @@ fn spiric_chart_pcurve<T: Decide>(
             .ok_or_else(perpendicular)?
             .unit::<T>();
             let torus = match decide(
-                "pcurve_spiric_mint_center",
+                SpiricImageRead::MintCenter,
                 Margin::norm3(chart_center - WallTorus::Own.center(center, n, offset)),
                 band,
             )
-            .map_err(incidence_escalated)?
+            .map_err(|e| incidence_escalated(e.erased()))?
             {
                 Sign::Zero => WallTorus::Own,
                 Sign::Positive | Sign::Negative => WallTorus::Mirror,
@@ -16249,7 +16480,7 @@ fn spiric_chart_pcurve<T: Decide>(
 ///
 /// Its lowest point's height from the apex, the larger of its height's
 /// least and its depth's least ([`geom::ConicPoly::extremes`], read from
-/// the point the conic stores), is decided first (`pcurve_cone_chart_nappe`): a conic that reaches the
+/// the point the conic stores), is decided first (`ChartClass::ConeNappe`): a conic that reaches the
 /// apex's height leaves its nappe, and the apex plane meets the cone only
 /// at the apex, so no circle or ellipse on the cone does.
 ///
@@ -16289,9 +16520,10 @@ fn cone_conic_incidence<T: Decide>(
         "the conic's lowest point is not shown away from the apex's height, where the apex \
          plane meets the cone only at the apex",
     );
-    match geom_core::k_stats::decide_reported("pcurve_cone_chart_nappe", Margin::of(z_min), band)
-        .map_err(|cause| near_apex.with_margin(OffMargin::InBand(cause.margin), surface, carrier))?
-    {
+    match geom_core::k_stats::decide_reported(ChartClass::ConeNappe, Margin::of(z_min), band)
+        .map_err(|cause| {
+            near_apex.with_margin(OffMargin::InBand(cause.source().margin), surface, carrier)
+        })? {
         Decided {
             sign: Sign::Positive,
             ..
@@ -16313,14 +16545,7 @@ fn cone_conic_incidence<T: Decide>(
             return Err(near_apex.with_margin(OffMargin::InBand(margin), surface, carrier));
         }
     }
-    match chart_incidence(
-        "pcurve_cone_chart_incident",
-        carrier,
-        surface,
-        turn,
-        slack,
-        band,
-    )? {
+    match chart_incidence(ChartIncidence::Cone, carrier, surface, turn, slack, band)? {
         Incidence::On => Ok(()),
         Incidence::Off(margin) => Err(OffChart(
             "the conic's points are not on the cone (its distance from the cone at a sample is \
@@ -16435,6 +16660,9 @@ mod iso_arc_weight_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_search;
 mod lifted;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod limb_bound_rows;
 mod line_incidence;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -16615,7 +16843,7 @@ mod tests {
     /// `Interval`:
     /// - `Δ = π/2 + 3·zero/r`: the levered cosine sits in the band, so the
     ///   twin read escalates at the azimuth's term, naming
-    ///   `pcurve_fidelity_twin`, rather than guess a name;
+    ///   `EnvelopeRead::FidelityTwin`, rather than guess a name;
     /// - `Δ = π/2`: decided `Zero` on the half-way mark, read as `P_d`
     ///   (D9), and the quarter turn refuses as the azimuth's term;
     /// - `Δ = π`: the twin's azimuth, `v` left as it is, so the row is the
@@ -16682,7 +16910,7 @@ mod tests {
             matches!(
                 interval,
                 Err(PcurveCertifyError::Escalated { check, ref cause, .. })
-                    if check == azimuth && cause.predicate == Some("pcurve_fidelity_twin")
+                    if check == azimuth && cause.predicate == Some(EnvelopeRead::FidelityTwin.key())
             ),
             "in band, Interval: {interval:?}"
         );
@@ -16808,7 +17036,8 @@ mod tests {
     /// of the image's is a miss; the near ends may cross by rounding.
     #[test]
     fn the_harmonic_span_box_encloses_its_image_at_interval() {
-        use geom_core::{Bounds, Interval};
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
         for row in &SPAN_BOX_ROWS {
             let (pcurve, t0, t1) = harmonic_row::<Interval>(row);
             let b = pcurve.chart_box(t0, t1);
@@ -16846,7 +17075,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("pcurve_azimuth_period"),
+            predicate: Some(ProjectedRead::AzimuthPeriod.key()),
             terminal_sliver: false,
         };
         assert_eq!(
@@ -18066,7 +18295,7 @@ mod tests {
                 Indeterminate {
                     margin,
                     band: Band::new(1e-9, 1e-8).unwrap(),
-                    predicate: Some("pcurve_torus_chart_incident"),
+                    predicate: Some(ChartIncidence::Torus.key()),
                     terminal_sliver: false,
                 },
             ))
@@ -18142,7 +18371,7 @@ mod tests {
         let cause = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band,
-            predicate: Some("pcurve_cone_chart_incident"),
+            predicate: Some(ChartIncidence::Cone.key()),
             terminal_sliver: false,
         };
         let m = MarginDiag::value(4e-10);
@@ -18255,7 +18484,7 @@ mod tests {
         let cause = param_rate_gate(&carrier, band())
             .expect_err("a poison meter cannot license a metered span");
         assert!(cause.margin.is_invalid());
-        assert_eq!(cause.predicate, Some("pcurve_interval_meter"));
+        assert_eq!(cause.predicate, Some(PcurveInterval::Meter.key()));
         // A HEALTHY net of the same shape licenses its span, so the
         // refusal above is the meter's, not the lane's.
         let ok_knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
@@ -18282,7 +18511,7 @@ mod tests {
             cause: Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("pcurve_azimuth_period"),
+                predicate: Some(ProjectedRead::AzimuthPeriod.key()),
                 terminal_sliver: false,
             },
         };
@@ -18303,7 +18532,7 @@ mod tests {
         let cause = Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("ssi_hull_sup_chart"),
+            predicate: Some(crate::SectionLimbRead::HullSupChart.key()),
             terminal_sliver: false,
         };
         for margin in [cause.margin, geom_core::MarginDiag::INVALID] {
@@ -18653,7 +18882,7 @@ mod tests {
             let theorem = |c: &NurbsCurve3<S>| {
                 let margin = arc_rim_weight(c, theta, spans).margin;
                 let d = geom_core::k_stats::decide_reported(
-                    "pcurve_iso_boundary",
+                    IsoImageRead::Boundary,
                     Margin::metered(margin, InfSpeed::new(S::from_f64(1.5))),
                     band(),
                 )
@@ -19015,7 +19244,7 @@ mod iso_family {
         let refusal = IsoFamilyRefusal::Undecided(geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-8),
             band: Band::new(1e-9, 1e-6).expect("a band"),
-            predicate: Some("pcurve_chart_radial_moving"),
+            predicate: Some(crate::pcurve_cache::ChartClass::RadialMoving.key()),
             terminal_sliver: false,
         });
         assert_eq!(
@@ -19238,7 +19467,7 @@ mod check_4_class_rows {
         let cause = geom_core::Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some("pcurve_torus_chart_axial"),
+            predicate: Some(crate::pcurve_cache::ChartClass::TorusAxial.key()),
             terminal_sliver: false,
         };
         let undecided = PcurveCertifyError::Escalated {
@@ -19297,7 +19526,7 @@ mod limb2_memo_rows {
     use super::projected::Locus;
     use super::{Parts, PcurveCertifyError, limb2_memo, limb2_offset_sup, span_memo};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Bounds, Point3, Real, Vec3};
+    use geom_core::{Band, Point3, Real, Vec3};
 
     /// The wall a micron inside the rim: limb 2's first reading does
     /// not clear it, so its rounds, which the memo serves, decide.
@@ -19332,7 +19561,13 @@ mod limb2_memo_rows {
         use geom_core::spline::SpanLocate as _;
         let x = geom_core::Interval::from_bounds(-1.0, 2.0 * hi * hi);
         let x = x.sqrt().clip_to(lo, hi);
-        assert!(!x.is_certified() && (Bounds::lo(x), Bounds::hi(x)) == (lo, hi));
+        assert!(
+            !x.is_certified()
+                && (
+                    geom_core::test_support::RawEnds::lo(x),
+                    geom_core::test_support::RawEnds::hi(x)
+                ) == (lo, hi)
+        );
         x
     }
 
@@ -19459,13 +19694,16 @@ mod limb2_memo_rows {
                 cuts,
             };
             let knots = n.knot_values().runs().flat_map(|(k, m)| {
-                core::iter::repeat_n(k.certified_bracket().map_or(f64::NAN, |(lo, _)| lo), m)
+                core::iter::repeat_n(
+                    k.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo),
+                    m,
+                )
             });
             let knots = KnotVector::clamped(knots.collect(), n.knot_values().degree()).unwrap();
             let weights: Vec<f64> = n
                 .weights()
                 .iter()
-                .map(|w| w.certified_bracket().map_or(f64::NAN, |(lo, _)| lo))
+                .map(|w| w.certified_bracket().map_or(f64::NAN, geom_core::Ends::lo))
                 .collect();
             let channel = (&knots, &weights[..]);
             let computed = core::cell::Cell::new(false);
@@ -19712,7 +19950,7 @@ mod limb2_memo_rows {
                 )
                 .unwrap();
                 (
-                    read.upper.to_bits(),
+                    read.upper().to_bits(),
                     read.size.width.to_bits(),
                     read.size.extent.to_bits(),
                 )
@@ -19735,7 +19973,7 @@ mod limb2_memo_rows {
         assert_eq!(
             sym,
             (
-                r.upper.to_bits(),
+                r.upper().to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
             ),
@@ -19830,10 +20068,10 @@ mod limb2_memo_rows {
         assert!(apart, "two frames that state the same and read apart");
     }
 
-    /// **An uncertified scalar is keyed with its ends**, which the rounds
-    /// read: a window's end and a spline's weight, each read after another
-    /// that does not certify either. Red under a key that writes every
-    /// uncertified scalar as one word.
+    /// **An uncertified scalar is keyed with its ends**: two write two keys,
+    /// and a window's end and a spline's weight, each read after another
+    /// that does not certify either, read what they read alone. Red under a
+    /// key that writes every uncertified scalar as one word.
     #[test]
     fn two_uncertified_scalars_share_no_round() {
         use geom_core::scalar_map::Included;
@@ -19844,20 +20082,37 @@ mod limb2_memo_rows {
             by_rounds(|| limb2_offset_sup(c, window, &s, super::Limb2Locus::Face, band))
         };
         let window = |hi: f64| read(&c, (lift(0.2), uncertified(hi, hi)));
-        let apart = differ_and_do_not_share("window", || window(2.9), || window(0.5));
-        assert!(apart, "the two windows read apart");
+        differ_and_do_not_share("window", || window(2.9), || window(0.5));
+        let written = |x: f64| {
+            let mut words = crate::memo::Words::new();
+            words.scalars(&[uncertified(x, x)]);
+            words
+        };
+        assert_ne!(written(2.9), written(0.5), "two scalars, two keys");
         let spline = |weight: f64| {
             let control = [1.5, 4.0, 1.5, 1.5, 1.5];
             let control = control.map(|x| Point3::new(lift(x), lift(0.0), lift(0.5)));
             let mut weights = vec![lift(1.0); 5];
-            weights[1] = uncertified(weight, weight);
+            // The mint refuses an uncertified weight, so a walk puts it in.
+            let stand_in = 3.0;
+            weights[1] = lift(stand_in);
             let on = geom_core::spline::Knots::from(knots(DOUBLE_KNOT)).included();
-            let net = geom::NurbsCurve3::new(on, control.to_vec(), weights);
-            let c = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+            let net = geom::NurbsCurve3::new(on, control.to_vec(), weights).unwrap();
+            let net = net.fixture_at(|x: geom_core::Interval| {
+                if geom_core::test_support::RawEnds::lo(x) == stand_in {
+                    uncertified(weight, weight)
+                } else {
+                    x
+                }
+            });
+            assert!(
+                !net.weights()[1].is_certified(),
+                "the weight is uncertified"
+            );
+            let c = Curve3::Nurbs(std::sync::Arc::new(net));
             read(&c, (lift(0.0), lift(1.0)))
         };
-        let apart = differ_and_do_not_share("weight", || spline(2.0), || spline(1.0));
-        assert!(apart, "the two weights read apart");
+        differ_and_do_not_share("weight", || spline(2.0), || spline(1.0));
     }
 
     /// The words of the round over `window` against `locus` in `parts`
@@ -20224,14 +20479,12 @@ mod limb2_quick_rows {
     }
 
     /// The reading's bits, `f64` fields included.
-    fn bits<T: core::fmt::Debug>(
-        read: &Result<projected::OffsetRead<T>, super::PcurveCertifyError>,
-    ) -> String {
+    fn bits(read: &Result<projected::OffsetRead, super::PcurveCertifyError>) -> String {
         match read {
             Ok(r) => format!(
                 "{:?} {:x} {:x} {:x}",
                 r.offset,
-                r.upper.to_bits(),
+                r.upper().to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
             ),
@@ -20348,7 +20601,7 @@ mod limb2_quick_rows {
                 )
                 .unwrap();
                 (
-                    r.upper.to_bits(),
+                    r.upper().to_bits(),
                     r.size.width.to_bits(),
                     r.size.extent.to_bits(),
                 )
@@ -20371,7 +20624,7 @@ mod limb2_quick_rows {
         assert_eq!(
             sym,
             (
-                r.upper.to_bits(),
+                r.upper().to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
             ),
@@ -20422,7 +20675,7 @@ mod limb2_quick_rows {
             )
             .unwrap();
             assert!(
-                matches!(read.offset, projected::Offset::Bound(..)) && read.upper <= band.zero(),
+                matches!(read.offset, projected::Offset::Bound(..)) && read.upper() <= band.zero(),
                 "{:?}: the spiric clears: {:?}",
                 operand.kind(),
                 read.offset
@@ -20652,7 +20905,8 @@ mod cylinder_rim_rows {
     use super::{Axial, cylinder_rim_axial};
     use geom_core::interval::Interval;
     use geom_core::predicate::Band;
-    use geom_core::{Bounds, Decide, Tol};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Decide, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness tolerance has a band")
@@ -20975,7 +21229,8 @@ mod row_support_rows {
     /// one value. Red under a comparison of the bounds alone.
     #[test]
     fn an_interval_of_another_decoration_is_not_the_same_value() {
-        use geom_core::{Bounds as _, Interval, Real};
+        use geom_core::test_support::RawEnds as _;
+        use geom_core::{Interval, Real};
         let clamped = Interval::from_bounds(-1.0, 4.0).sqrt();
         let plain = Interval::from_bounds(0.0, 2.0);
         assert!(plain.same_value(plain), "itself");

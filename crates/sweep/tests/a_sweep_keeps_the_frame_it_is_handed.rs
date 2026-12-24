@@ -32,6 +32,7 @@ use core::ops::Deref;
 
 use geom::{Curve3, Surface};
 use geom_core::sym::with_session;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{
     Bounds, Decide, Interval, ParamSymbol, Point2, Point3, Real, RigidMotion, Sym, SymBudget, Tol,
     UnitVec3, Vec2, Vec3,
@@ -1073,7 +1074,7 @@ fn a_vector_slabs_walls_hold_the_vector_and_face_out_of_the_material() {
 /// both).
 ///
 /// Red where a strut's direction is the vector over its boxed length
-/// (the box then refuses at the strut's `carrier_endpoint_end`), and
+/// (the box then refuses at the strut's `geom_brep::CertifyRead::EndpointEnd`), and
 /// where a wall or a strut widens past the truth.
 #[test]
 fn a_holed_slab_along_a_boxed_vector_holds_every_members_walls_and_struts() {
@@ -1385,7 +1386,7 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// ruling), whose adjacency scan reads the turn's pairs: four numeric
 /// decisions more, all on the partial washer, 489 / 616. A cylinder's
 /// rim is then read on the chart's axial class gate whatever its axial
-/// terms (`pcurve_cylinder_chart_axial`), where terms exactly zero
+/// terms (`geom_brep::ChartClass::CylinderAxial`), where terms exactly zero
 /// skipped the decision, so the family a rim lies on stands on the
 /// gate's Zero: eight readings on each washer's rims, each a theorem,
 /// 535 / 466 and 497 / 616. Each edge's certification then asks the
@@ -1489,7 +1490,7 @@ fn a_disc_on_a_turned_plane_refuses_at_check_3_over_the_box() {
         turned_disc(Interval::from_bounds(lo, hi)).expect_err("the Interval disc refuses")
     );
     assert!(
-        plain.contains("carrier_endpoint_start"),
+        plain.contains(geom_brep::CertifyRead::EndpointStart.key()),
         "at Interval it refuses at check 3's start pin: {plain}"
     );
     in_session(|| {
@@ -1498,7 +1499,7 @@ fn a_disc_on_a_turned_plane_refuses_at_check_3_over_the_box() {
             turned_disc(boxed(0x9f2, lo, hi)).expect_err("the Sym<Interval> disc refuses")
         );
         assert!(
-            sym.contains("carrier_endpoint_end"),
+            sym.contains(geom_brep::CertifyRead::EndpointEnd.key()),
             "at Sym<Interval> it refuses at check 3's end pin: {sym}"
         );
     });

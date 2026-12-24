@@ -80,3 +80,13 @@ boolean door silently. Check 10's straddling shell, by contrast, refuses
 `ResultInvalid`. The two subjects (a solid's total and a shell's role)
 should take the same arm. This row's fix should cover check 7's case
 too, or name it as a sibling.
+
+## A curved sliver 11 to 30 bands deep (near-tangent-line lane, 2026-12-23)
+
+**Body, ε 1e-9:** a cylinder of radius 1 m about `z`, and a block with a re-entrant corner whose edge leans 0.0175 (or 0.1, as a sine) off the axis and passes 11 ε inside the wall. The block runs from 5 cm below the edge's crossing of the wall to where the edge stands 0.3 ε, or 50 ε, off it.
+
+**Answers:** `cylinder ∖ block` ends `ResultInvalid { NotFinished { ShellRoleUndecided { SignUnresolved { limit: Quadrature } } } }`. The union, the intersection and `block ∖ cylinder` build. With the edge 30 ε inside, all four build.
+
+**What it is:** a refusal of what looks like a sound result, not an invalid result caught. The cut leaves a sliver between the re-entrant corner and the wall, a shell of its own 11 ε deep, and its volume's sign is not resolved by the quadrature. No finding says the shell is wrong. Whether its certified `V/A` lies in the band, so that the door owes `Escalated`, or straddles the band's edge, was not measured.
+
+Found by the review of the near-tangent-line unit. It answers alike on that unit's merge base `44f3cb90ad`, so it is main's. The probe is `zz_review_bodies` in `review/near-tangent-line/probe/a_drafted_edge_trimmed_past_its_touch.rs` on `oneround/review-near-tangent-line-38c8fbbe`.

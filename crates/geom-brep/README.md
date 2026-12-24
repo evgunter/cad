@@ -116,8 +116,12 @@ no tube is needed (`intersect::tube_bounds`).
   what stopped it.
 - **The proof at rest is the proof that was first made.** A validator
   that certifies an edge again runs the same functions on the stored
-  carrier and gets the same answer. So nothing that only a search knew
-  may be needed.
+  carrier, over the span first proved, and gets the same answer. So
+  nothing that only a search knew may be needed.
+- **A proof over a span is a proof over each piece of it** (O5). Limb 2
+  holds at every point. For limb 3, the surfaces meet in one arc in the
+  boxes of the tube that cover the piece, and it is part of the one arc
+  proved for the whole.
 - **Whether a carrier can be certified belongs to the scalar's type.**
   Making an edge works at any scalar that decides. Certifying it is a
   separate function, which a scalar without that arithmetic cannot call.
@@ -431,10 +435,11 @@ The fourth has one question and one answer, for every reader:
   between, the boundary point belongs to another crossing. Where the
   span is shown to meet no part of the boundary so, the crossing's own
   point says which side it is on. Where neither is shown, or two such
-  points are decided apart, the reading refuses. Today `Stored::near`
-  gives the part of the span to read, `Stored::until` decides what lies
-  in between, and `stored_beside` gives the point's parameter the
-  tangent of the equation that it solves.
+  points are decided apart, the reading refuses. Today
+  `Stored::part_about` gives the part of the span to read,
+  `Stored::until` decides what lies in between, and `stored_beside`
+  gives the point's parameter the tangent of the equation that it
+  solves.
 - **A surface with no signed distance is given none.** A point is on a
   spline by a certified foot, and off it by a lower bound on its
   distance.
@@ -647,9 +652,11 @@ So certification arithmetic itself never relies on a library's sine.
 
 - **It runs on `geom_core::Interval`**, the same type as the evaluation
   scalar. It is always compiled, and no build has a copyleft dependency.
-- **A bracket that may not certify still has ordinary endpoints.** So a
-  consumer asks for the refusal by name (`is_certified`), and the
-  certification doors refuse the bracket whatever its endpoints say.
+- **A bracket that may not certify still has ordinary endpoints.** So the
+  read of its ends answers the refusal: `Bounds::ends` gives the ends of
+  a value that certifies and nothing otherwise, and the certification
+  doors refuse the bracket whatever its endpoints say. The one read that
+  does not ask (`unasked_ends`) carries its reason at each use.
 - **Certification code cannot reach evaluation's operations by
   mistake.** The doors are the `Certification` trait's, sealed to
   `Interval`. A file that imports it has no `Real` in its production
@@ -659,7 +666,7 @@ So certification arithmetic itself never relies on a library's sine.
   lane's scalar is evaluation, and still can. A value crosses from an
   evaluation lane through one function, `Interval::from_certified`,
   which carries its verdict along.
-- Such code reads brackets through `Bounds`, and asks for admission
+- Such code reads ends through `Bounds::ends`, and asks for admission
   through `CertifiedEnclosure`.
 
 **C10 — The box tree may only drop pairs that cannot meet.** Then every
@@ -841,7 +848,7 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
   surface that crosses itself.
 - **A cone always has an offset**, since none of its numbers
   degenerates. Whether the *face* reaches the moved apex is asked by the
-  one who holds the face (`offset_apex_window`), and so is which way
+  one who holds the face (`ReplaceFaceRead::ApexWindow`), and so is which way
   "outward" turns the distance on a cone's other nappe
   (`offset_nappe::face_nappe`).
 - **A NURBS refuses** `NotClosedUnderOffset`, and goes to O2.
@@ -917,11 +924,42 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). The closed shell is made first. Then the
-cavity's side of each chosen face is moved back out to that face, and
-the pair becomes one ring, in which the wall's thickness shows. The
-result is as closed as any body. What opens is the shape, and not the
-topology.
+*Opened* (`shell_open`). **A shell is the walls of the faces that are
+kept.** An opened face is one that has none, so what an opening looks
+like follows from what a wall is:
+
+- **The wall of a set of faces** is those faces thickened by `t` along
+  their inward normals. At an edge between two of them it is found again
+  where the moved surfaces meet, as in the closed shell. At an edge that
+  only one of them has, it ends on that face's normals there: square.
+- **`shell(B, t, open)` is the wall of the faces of `B` that are not
+  opened.** With none opened, that is the closed shell.
+
+An opened face is not read at all, so nothing asks whether two faces meet
+smoothly, or at what angle:
+
+- The rim is always at right angles to its wall. It lies in the opened
+  face only where the two faces meet at 90°. Where a mouth narrows, its
+  inner edge lies below the opened face, and where a mouth widens, above
+  it, outside `B`. A flat rim is a second step, a cut by a plane.
+- Where two walls that lean differently meet at the rim, their ends stand
+  at different heights, and a small face along the joint between the two
+  closes the step.
+- An edge between two opened faces bounds no wall, and is gone from the
+  result.
+
+**One routine makes a set of faces thick**, and shell is its caller. Any
+other operation that thickens faces calls the same one. The result is as
+closed as any body. What opens is the shape, and not the topology.
+
+*Not yet*: the square end. The cavity is made closed first, and the
+opened face's side of it is moved back out to that face, so every rim
+lies in the opened face, one that has no such rim refuses, and an opened
+face still needs an offset of its own. An opening of several faces that
+share an edge refuses too. A square end along an edge that is neither
+straight nor a circle, and one that would run into another part of the
+body, will refuse at first
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, two parallel planar walls closer than `2t`
@@ -943,14 +981,23 @@ two fits that are tangent along their edge, and a concave crease between
 two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
 
-**O5 — A certificate is read only where the data it was made from is the
-same.** It is a fact about exact data, its *support*. One that the
-kernel derived in this process is read wherever that support is bit for
-bit the same. Everywhere else it is derived again, by the routine that
-first made it (`OffsetFitLane::recertify`). None is read from outside
-the process: a document stores its recipe, and an import derives its
-own. This is the rule for faces and for edges alike. A scalar with no
-fitting lane refuses `ApproxLaneUnsupported`.
+**O5 — A certificate is read only for what it proves.** It is a fact
+about exact data, its *support*, and one about a curve is proved over a
+span of it. One that the kernel derived in this process is read wherever
+its support is bit for bit the same, and for any piece of that span,
+since what holds at every point of a curve holds at every point of a
+piece of it. So it may stand where proving the piece alone would stop at
+a limit of the kernel, and it never claims more than was proved. What is
+about the piece's own ends or size is asked of the piece. Everywhere
+else a certificate is derived again, by the routine that first made it
+(`OffsetFitLane::recertify`). None is read from outside the process: a
+document stores its recipe, and an import derives its own. This is the
+rule for faces and for edges alike. A scalar with no fitting lane
+refuses `ApproxLaneUnsupported`.
+
+- *Not yet*: an edge cut from a proved curve is proved again over its
+  own span
+  (`work/sect/a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span.md`).
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.
