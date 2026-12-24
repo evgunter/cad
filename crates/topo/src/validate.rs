@@ -19915,7 +19915,7 @@ mod tests {
                     let (a, b) = edge_endpoints(body, he).unwrap();
                     [[a, b], [b, a]]
                         .iter()
-                        .any(|run| run.iter().zip(&ends).all(|(p, q)| (*p - *q).norm() == 0.0))
+                        .any(|run| run.iter().zip(&ends).all(|(p, q)| p.equals_exactly(*q)))
                 })
                 .map(|he| body.get_half_edge(he).unwrap().edge)
                 .expect("the side is in the loop")
