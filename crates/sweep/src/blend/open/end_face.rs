@@ -1,9 +1,9 @@
-//! **The cut-off** — how a straight band ENDS at a vertex where the
+//! **The cut-off** — how a band ENDS at a vertex where the
 //! request names its edge alone: in the end face's plane section of it
 //! (the battery's `BandEnd::CutOff`). Both open
-//! bands end this way, the ruled band at each of its caps and the
+//! bands end this way, the ruled band at each of its caps, and the
 //! planar band at each end the request does not close with a corner
-//! patch, so the end's plan, its two carve steps and the region it takes
+//! patch, whether its last link is straight or about a circular rim, so the end's plan, its two carve steps and the region it takes
 //! from the end face live here once.
 //!
 //! At the old vertex `V` the two edges other than the band's own are the
@@ -14,7 +14,10 @@
 //! plane–plane fillet, the ruled band) an arc about the spine's
 //! crossing, of a circle of the band's radius where the spine is
 //! perpendicular to `C` and of an ellipse where it is oblique — the
-//! kind `BlendDecision::CapTransverse` picked ([`EndSection`]).
+//! kind `BlendDecision::CapTransverse` picked ([`EndSection`]). A band
+//! about a circular rim ends in a face that holds the rim's axis: a
+//! torus in the ball's circle there, a frustum in the chord along its
+//! generator.
 //!
 //! The carve, per end:
 //!

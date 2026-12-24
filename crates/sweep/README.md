@@ -367,7 +367,7 @@ taper to nothing. The ball cap is the presumptive first when a consumer
 comes. How each end is chosen, and any setback, are left for that
 design.
 
-## Where a straight band ends, and where it turns
+## Where a band ends, and where it turns
 
 **A band ends where it meets the face it runs into**, and the request
 decides which face that is. At a vertex of three edges between planes:
@@ -399,6 +399,8 @@ decides which face that is. At a vertex of three edges between planes:
 - **A band about a circular rim**, a torus or a frustum, is cut off
   where the end face holds the rim's axis, as a revolve's cut face does:
   the section there is the ball's circle, or the frustum's generator.
+  A face that misses the axis by a hair holds it where the section
+  stands within the tolerance of the face, however far off the axis is.
   Any other plane cuts it in a curve with no stored carrier, and refuses
   `ObliqueEndFace`. Such a band meets no neighbour in a mitre or a patch
   (`work/band/a-round-rim-ends-at-no-mitre-and-no-patch.md`).

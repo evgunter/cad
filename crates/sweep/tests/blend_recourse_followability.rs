@@ -1049,11 +1049,13 @@ fn the_spine_kind_recourse_names_an_analytic_pair_that_builds() {
 
 /// **`CHAMFER_ARM_RECOURSE` — "chamfer edges whose two supports are
 /// both planes, or where a cylinder meets a plane square to its axis,
-/// round a whole rim or between the lines of a rounded outline".**
+/// round a whole rim, along an arc of one between flat faces through its
+/// axis, or between the lines of a rounded outline".**
 ///
 /// The dome's equator is plane–sphere: the ruled strip has no arm over
-/// it. The requests the sentence names are the cube, a post's top rim
-/// and a rounded outline's top, and each chamfers.
+/// it. The requests the sentence names are the cube, a post's top rim,
+/// a quarter post's top arc and a rounded outline's top, and each
+/// chamfers.
 #[test]
 fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
     let d = keyed::dome(1.0, tol());
@@ -1087,6 +1089,13 @@ fn the_chamfer_arm_recourse_names_a_plane_plane_pair_that_chamfers() {
     );
     chamfers(&post.body, &post.cap_rim(0, Cap::Top), 0.1, "a whole rim");
     let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
+    let quarter = crate::band_open_mixed_chain::outline::<f64>(
+        &[(1.0, 0.0, q), (0.0, 1.0, 0.0), (0.0, 0.0, 0.0)],
+        0.0,
+        0.5,
+    );
+    let arc = crate::band_open_mixed_chain::edges_at(&quarter, 0.5, |x, y| x > 0.1 && y > 0.1);
+    chamfers(&quarter, &arc, 0.1, "an arc of a rim");
     let rounded = prism(
         vec![
             (Point2::new(0.3, 0.0), 0.0),

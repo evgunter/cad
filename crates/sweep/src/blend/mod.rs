@@ -359,11 +359,14 @@ geom_core::decisions! {
         /// `BlendDecision::CornerIndependence`: a uniform trivalent corner's three
         /// support normals are independent.
         CornerIndependence,
-        /// `BlendDecision::CapTransverse`: the kind a cylinder band's plane end
-        /// face — a ruled link's cap, or a plane–plane fillet's cut-off —
-        /// cuts from it: a circle at zero, where the face is perpendicular
-        /// to its spine, an ellipse at a definite departure. It escalates
-        /// in band.
+        /// `BlendDecision::CapTransverse`: the kind a band's plane end face cuts from it.
+        /// From a cylinder band — a ruled link's cap, or a plane–plane
+        /// fillet's cut-off — a circle at zero, where the face is
+        /// perpendicular to its spine, an ellipse at a definite
+        /// departure. From a band about a circular rim the ball's circle
+        /// or a frustum's generator at zero, where the face holds the
+        /// rim's axis, and nothing at a definite departure
+        /// ([`UnbuiltEnd::ObliqueEndFace`]). It escalates in band.
         CapTransverse,
         /// `BlendDecision::CutOffFeet`: two cut-offs at the two ends of one rim
         /// put their feet on it in order and definitely apart, so the
@@ -528,7 +531,8 @@ impl BlendDecision {
             Self::CapTransverse => {
                 "whether a band's plane end face is perpendicular to its spine, cutting a \
                  circle from it, or tilted off it, cutting an ellipse from a cylinder band (the \
-                 margin is the sine of the tilt, levered at a straight link's length, or at \
+                 margin is the sine of the tilt, levered at a straight link's length or \
+                 its ball's radius, or at \
                  the end section's reach from the vertex of a round edge)"
             }
             Self::CutOffFeet => {
@@ -1694,8 +1698,8 @@ pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder or co
 /// surface, and the plane–sphere pair the fillet offers is not an
 /// alternative here.
 pub const CHAMFER_ARM_RECOURSE: &str = "chamfer edges whose two supports are both planes, or where a cylinder \
-     meets a plane square to its axis, round a whole rim or between the lines of a rounded \
-     outline; the chamfer over other curved supports is not implemented";
+     meets a plane square to its axis, round a whole rim, along an arc of one between flat faces \
+     through its axis, or between the lines of a rounded outline; the chamfer over other curved supports is not implemented";
 
 /// **The recourse a line contact's unbuilt band names**
 /// ([`BlendError::ContactUnbuilt`]).

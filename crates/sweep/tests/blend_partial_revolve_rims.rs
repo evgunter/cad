@@ -11,7 +11,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{PI, SQRT_2, TAU};
+use core::f64::consts::{FRAC_PI_2, PI, SQRT_2, TAU};
 
 use crate::band_closed_mixed_chain_shapes::Tightest;
 use crate::band_open_mixed_chain::{
@@ -191,6 +191,41 @@ const DOME: Meridian = &[
 ];
 const EQUATOR: usize = 1;
 
+/// A drum under a dome: `BROW` is convex between cylinder and sphere.
+const DRUM: Meridian = &[
+    (0.2, 0.0, 0.0),
+    (0.8, 0.0, 0.0),
+    (0.8, 0.6, 0.183503419072274),
+    (0.2, 0.9797958971132712, 0.0),
+];
+const BROW: usize = 2;
+
+/// A ball with a stem: `COLLAR` is concave between sphere and cylinder.
+const STEMMED: Meridian = &[
+    (0.2, -0.9797958971132712, 0.7324581443993798),
+    (0.4, 0.916515138991168, 0.0),
+    (0.4, 2.0, 0.0),
+    (0.2, 2.0, 0.0),
+];
+const COLLAR: usize = 1;
+
+/// A ball under a cone: `THROAT` is concave between them.
+const FUNNELED: Meridian = &[
+    (0.2, -0.9797958971132712, 0.6468865743941347),
+    (0.6, 0.8, 0.0),
+    (0.4, 2.0, 0.0),
+    (0.2, 2.0, 0.0),
+];
+const THROAT: usize = 1;
+
+/// Two balls: `NAPE` is concave between them.
+const SNOWMAN: Meridian = &[
+    (0.2, -0.9797958971132712, 0.550510257216822),
+    (0.8, 0.6, 0.550510257216822),
+    (0.2, 2.179795897113271, 0.0),
+];
+const NAPE: usize = 1;
+
 fn kinds<T: Scalar>(sweeps: &[f64]) {
     let fillet = |what: &str, m, v, r| row::<T>(what, Verb::Fillet, m, &[v], r, sweeps);
     fillet("the neck, cone and cylinder, concave", FLARED, NECK, 0.1);
@@ -212,6 +247,20 @@ fn kinds<T: Scalar>(sweeps: &[f64]) {
     fillet("the waist, two cones, concave", CONES, WAIST, 0.1);
     fillet("the belt, two cones, convex", CONES, BELT, 0.1);
     fillet("the dome's equator, sphere and plane", DOME, EQUATOR, 0.1);
+    fillet("the brow, cylinder and sphere, convex", DRUM, BROW, 0.1);
+    fillet(
+        "the collar, sphere and cylinder, concave",
+        STEMMED,
+        COLLAR,
+        0.1,
+    );
+    fillet(
+        "the throat, sphere and cone, concave",
+        FUNNELED,
+        THROAT,
+        0.1,
+    );
+    fillet("the nape, two spheres, concave", SNOWMAN, NAPE, 0.1);
 }
 
 /// **Every arm about an axis, convex and concave, through every
@@ -671,4 +720,281 @@ fn a_short_edges_leaning_end_decides_at_the_balls_radius() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.concat());
+}
+
+/// What a blend of size `r` along the convex arc of radius 1 through
+/// `angle` removes (Pappus).
+fn removes(verb: Verb, r: f64, angle: f64) -> f64 {
+    let (area, inset) = match verb {
+        Verb::Fillet => section(r),
+        Verb::Chamfer => (0.5 * r * r, r / 3.0),
+    };
+    area * angle * (1.0 - inset)
+}
+
+/// Blend the one arc `arc` of radius 1 of `body` as [`carved`] does, and
+/// hold what it removes to Pappus's.
+fn carved_by_pappus(what: &str, verbs: &[Verb], body: &Body<f64>, arc: &[EdgeKey], angle: f64) {
+    assert_eq!(arc.len(), 1, "{what}: the arc");
+    for &verb in verbs {
+        let what = format!("{what}, {verb:?}");
+        let out = carved(&what, verb, body, arc, 0.1);
+        let ((v0, w0), (v1, w1)) = (volume(body), volume(&out.body));
+        assert!(w0 + w1 < 1e-6, "{what}: the enclosure is a claim");
+        assert!(
+            (v0 - v1 - removes(verb, 0.1, angle)).abs() <= w0 + w1 + 1e-11,
+            "{what}: removed {}",
+            v0 - v1
+        );
+    }
+}
+
+/// The annular sector `r0 ≤ r ≤ r1` between two angles, from `z0` up `h`;
+/// at `r0 = 0`, the pie.
+fn sector((r0, r1): (f64, f64), (a, b): (f64, f64), z0: f64, h: f64) -> Body<f64> {
+    let q = ((b - a) / 4.0).tan();
+    let at = |r: f64, t: f64, q: f64| (r * t.cos(), r * t.sin(), q);
+    let outer = [at(r1, a, q), at(r1, b, 0.0)];
+    let inner: &[(f64, f64, f64)] = if r0 > 0.0 {
+        &[at(r0, b, -q), at(r0, a, 0.0)]
+    } else {
+        &[(0.0, 0.0, 0.0)]
+    };
+    outline(&[&outer, inner].concat(), z0, h)
+}
+
+/// The arcs of radius `r` about the z axis at height `z`.
+fn arcs(body: &Body<f64>, z: f64, r: f64) -> Vec<EdgeKey> {
+    topo::query::all_edges(body)
+        .into_iter()
+        .filter(|&e| {
+            body.get_curve_geom(body.get_edge(e).unwrap().curve)
+                .and_then(|g| g.certified())
+                .and_then(|c| c.carrier().as_circle())
+                .is_some_and(|c| {
+                    let o = c.frame().origin();
+                    o.x.hypot(o.y) < 1e-6 && (o.z - z).abs() < 1e-9 && (c.radius() - r).abs() < 1e-6
+                })
+        })
+        .collect()
+}
+
+/// **Every piece of a long arc is metered**: an arc of 4.5 radians is
+/// read in two wedges, and a void in the band under either refuses. The
+/// void touches no support, so only the reach sees it.
+#[test]
+fn a_void_under_either_half_of_a_long_arc_refuses() {
+    let pie = sector((0.0, 1.0), (0.0, 4.5), 0.0, 0.5);
+    let side = (0.98, 0.99);
+    let high = (0.48, 0.49);
+    let low = (-0.005, 0.005);
+    for (what, x, y) in [
+        ("in the first piece", low, side),
+        ("in the second piece", (-side.1, -side.0), low),
+    ] {
+        let body = less(pie.clone(), cuboid(x, y, high));
+        let arc = arcs(&body, 0.5, 1.0);
+        assert_eq!(arc.len(), 1, "{what}: the arc");
+        for verb in [Verb::Fillet, Verb::Chamfer] {
+            let got = blend(verb, &body, &arc, 0.1).map(|_| ());
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::FaceClearance { .. } | BlendError::WhollyInside { .. })
+                ),
+                "{what}, {verb:?}: got {got:?}"
+            );
+        }
+    }
+}
+
+/// **An arc on a hole's rim**: a tongue of plate standing in a hole, its
+/// round tip between two walls through the tip's axis. The edges at the
+/// arc's ends lie on a ring of the plate's top, not its outer cycle.
+#[test]
+fn a_tongues_round_tip_in_a_hole_blends() {
+    use topo::boolean::BooleanOp;
+    let block = cuboid((-2.0, 2.0), (-2.0, 2.0), (0.0, 0.5));
+    let hole = sector((0.5, 1.5), (0.0, 3.0), -0.5, 1.5);
+    let tongue = sector((0.4, 1.0), (0.5, 2.5), 0.0, 0.5);
+    let body = keyed::realized(BooleanOp::Union, &less(block, hole), &tongue, tol())
+        .body
+        .clone();
+    carved_by_pappus(
+        "the tongue's tip",
+        &[Verb::Fillet, Verb::Chamfer],
+        &body,
+        &arcs(&body, 0.5, 1.0),
+        2.0,
+    );
+}
+
+/// **A sound body is never called unsound**: every edge of a pie-shaped
+/// plate, and the three edges at one end of its arc, are requests the
+/// blend does not build, and the refusal is of the request.
+#[test]
+fn a_pies_every_edge_refuses_the_request_and_not_the_body() {
+    let body = sector((0.0, 1.0), (0.0, FRAC_PI_2), 0.0, 0.5);
+    let (at, _) = body.edge_vertices(arcs(&body, 0.5, 1.0)[0]).unwrap();
+    let every = topo::query::all_edges(&body);
+    let fan: Vec<EdgeKey> = every
+        .iter()
+        .copied()
+        .filter(|&e| {
+            let (s, t) = body.edge_vertices(e).unwrap();
+            s == at || t == at
+        })
+        .collect();
+    assert_eq!(fan.len(), 3, "the arc's end is a corner of three edges");
+    for (what, edges) in [("every edge", every), ("one corner", fan)] {
+        let got = blend(Verb::Fillet, &body, &edges, 0.05).map(|_| ());
+        assert!(
+            matches!(got, Err(BlendError::UnsupportedChain { .. })),
+            "{what}: got {got:?}"
+        );
+    }
+}
+
+/// **A corner typed to a few decimals ends its fillet**: rounded
+/// coordinates put the wall some nanometres off the arc's axis, which the
+/// section does not feel. Where the tolerance is finer than the typing,
+/// the refusal is the end face's, and not a kernel defect at the finish.
+#[test]
+#[allow(clippy::approx_constant, clippy::unreadable_literal)] // the typed decimals are the case.
+fn a_corner_typed_to_a_few_decimals_is_decided_at_its_end_face() {
+    use sweep::blend::BlendDecision;
+    let eighth = (PI / 16.0).tan();
+    for (what, scale, (x, y), bulge) in [
+        (
+            "a 20 mm pie to a micron of its radius",
+            0.01,
+            (0.707107, 0.707107),
+            eighth,
+        ),
+        ("an eighth of a disc", 1.0, (0.70710678, 0.70710678), eighth),
+        ("a quarter disc's bulge", 1.0, (0.0, 1.0), 0.41421356),
+        (
+            "a sixth of a disc",
+            1.0,
+            (0.5, 0.8660254),
+            (PI / 12.0).tan(),
+        ),
+    ] {
+        let body = outline::<f64>(
+            &[
+                (0.0, 0.0, 0.0),
+                (scale, 0.0, bulge),
+                (x * scale, y * scale, 0.0),
+            ],
+            0.0,
+            0.5 * scale,
+        );
+        let arc = edges_at(&body, 0.5 * scale, |x, y| x.hypot(y) > 0.6 * scale);
+        assert_eq!(arc.len(), 1, "{what}: the arc");
+        for verb in [Verb::Fillet, Verb::Chamfer] {
+            let got = blend(verb, &body, &arc, 0.1 * scale).map(|_| ());
+            let held = match &got {
+                Ok(()) => true,
+                Err(BlendError::Escalated { decision, .. }) => {
+                    tol().eps() < 1e-9 && *decision == BlendDecision::CapTransverse
+                }
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::ObliqueEndFace { .. })) => {
+                    tol().eps() < 1e-9
+                }
+                Err(_) => false,
+            };
+            assert!(held, "{what}, {verb:?}: got {got:?}");
+        }
+    }
+}
+
+/// **A hole in a curved support stays on it**: a half-round boss with a
+/// slot through its wall. A slot clear of the strip blends to Pappus's
+/// volume, and one reaching `0.02` into it refuses at a clearance meter.
+#[test]
+fn a_half_round_boss_with_a_slot_in_its_wall_blends() {
+    for (z, clear) in [(0.78, true), (0.82, false)] {
+        let body = less(
+            half_round(),
+            cuboid((-0.1, 0.1), (0.5, 1.5), (z - 0.1, z + 0.1)),
+        );
+        let arc = arcs(&body, 1.0, 1.0);
+        if clear {
+            carved_by_pappus(
+                "the slotted boss",
+                &[Verb::Fillet, Verb::Chamfer],
+                &body,
+                &arc,
+                PI,
+            );
+            continue;
+        }
+        for verb in [Verb::Fillet, Verb::Chamfer] {
+            let got = blend(verb, &body, &arc, 0.1).map(|_| ());
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::FaceClearance { .. }
+                        | BlendError::FaceClearanceUncertified { .. }
+                        | BlendError::RingClearance { .. })
+                ),
+                "{verb:?}: got {got:?}"
+            );
+        }
+    }
+}
+
+/// **A drilled boss**: the hole's ring on the wall is a curve and no line
+/// or circle.
+#[test]
+fn a_half_round_boss_with_a_drilled_wall_blends() {
+    use geom_core::{Point3, RigidMotion};
+    use profile::{SketchPlane, test_support::bulge_loop};
+    let plane = SketchPlane::from_frame(RigidMotion::axes_zx(Point3::new(0.0, 0.5, 0.0)));
+    let circle = bulge_loop(vec![
+        (Point2::new(0.4, 0.0), 1.0),
+        (Point2::new(0.6, 0.0), 1.0),
+    ]);
+    let drill = sweep::test_support::extruded(plane, vec![circle], 1.0, tol());
+    let body = less(half_round(), drill);
+    carved_by_pappus(
+        "the drilled boss",
+        &[Verb::Fillet],
+        &body,
+        &arcs(&body, 1.0, 1.0),
+        PI,
+    );
+}
+
+/// **A slot in a ball's wall**, above the ball's rim with a plane.
+#[test]
+fn a_slotted_domes_equator_fillets() {
+    let part = revolved::<f64>(DOME, Revolution::Partial(-2.0));
+    let slotted = less(part.body, cuboid((-0.1, 0.1), (0.4, 0.5), (0.5, 2.0)));
+    let rims = |body: &Body<f64>| -> Vec<EdgeKey> {
+        topo::query::all_edges(body)
+            .into_iter()
+            .filter(|&e| {
+                body.get_curve_geom(body.get_edge(e).unwrap().curve)
+                    .and_then(|g| g.certified())
+                    .and_then(|c| c.carrier().as_circle())
+                    .is_some_and(|c| c.radius() > 0.95 && c.axis().y.abs() > 0.9)
+            })
+            .collect()
+    };
+    let plain = revolved::<f64>(DOME, Revolution::Partial(-2.0)).body;
+    let taken = |body: &Body<f64>| {
+        let rim = rims(body);
+        assert_eq!(rim.len(), 1, "the equator");
+        let out = carved("the slotted dome", Verb::Fillet, body, &rim, 0.1);
+        let ((v0, w0), (v1, w1)) = (volume(body), volume(&out.body));
+        (v0 - v1, w0 + w1)
+    };
+    let ((a, pa), (b, pb)) = (taken(&slotted), taken(&plain));
+    assert!((a - b).abs() <= pa + pb + 1e-11, "slotted {a}, plain {b}");
+}
+
+/// Half a disc of radius 1, `z ∈ [0, 1]`.
+fn half_round() -> Body<f64> {
+    outline(&[(1.0, 0.0, 1.0), (-1.0, 0.0, 0.0)], 0.0, 1.0)
 }

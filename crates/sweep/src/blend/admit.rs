@@ -644,18 +644,12 @@ pub(super) struct PlannedStation<T: Real> {
     pub(super) on: Vec<(FaceKey, Foot<T>, StationKind)>,
 }
 
-/// The refusal for a torus or frustum link's curved support that carries
-/// a ring: the carve takes its strip between two splits of its outer
-/// boundary and reads no ring of it.
-pub(super) const CURVED_SUPPORT_WITH_A_RING: &str = "a torus link's curved support carries a \
-     ring of its own, which the open carve does not take";
-
 /// **A support face's requested boundary**: every requested edge in its
 /// cycles, each ending at two stations, and every station a planned
 /// corner or junction that counts this face among its supports,
 /// or a planned cut-off or turn whose band this face supports. The face
-/// is a plane, or a ring-free curved support of torus and frustum links:
-/// every station a junction mate's or a cut-off's foot, which lies on the
+/// is a plane, or a curved support of torus and frustum links: every
+/// station a junction mate's or a cut-off's foot, which lies on the
 /// face's own boundary, so no strut crosses it.
 ///
 /// The blank phase carves such a face LOCALLY — one strip per requested
@@ -692,8 +686,7 @@ impl<T: Decide> RequestedBoundary<T> {
     /// walk, or a requested edge ends at a vertex that is not exactly
     /// one planned station of this face; [`BlendError::UnsupportedGeometry`]
     /// when the face is not a plane and a station of it stands off its
-    /// boundary ([`CORNER_SUPPORT_NOT_PLANAR`]), or carries a ring
-    /// ([`CURVED_SUPPORT_WITH_A_RING`]).
+    /// boundary ([`CORNER_SUPPORT_NOT_PLANAR`]).
     pub(super) fn admit(
         body: &Body<T>,
         face: FaceKey,

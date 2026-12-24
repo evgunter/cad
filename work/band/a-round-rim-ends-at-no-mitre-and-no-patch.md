@@ -10,11 +10,13 @@ cost: H
 
 A band about a circular rim, a torus or a chamfer's frustum, is cut off in
 an end face that holds the rim's axis (`crates/sweep/README.md`, "Where a
-straight band ends, and where it turns"). Its other ends refuse:
+band ends, and where it turns"). Its other ends refuse:
 
 - **A second requested edge at its end.** A half-disc plate's whole top rim,
   arc and diameter, is the everyday case, and so is a pie-shaped pocket's
-  floor. Both edges build alone. Together they refuse
+  floor. The arc
+  builds alone. The straight edge does not, since it ends against the
+  arc's wall, a curved end face (below). Together they refuse
   `ChainNotG1`, a definite turn at a curved link, and with all three edges
   of a corner `UnsupportedChain` (`admit::open_link`). The two
   fillets, a torus and a cylinder, lie in the bisecting plane only to first
