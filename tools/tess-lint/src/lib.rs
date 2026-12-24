@@ -3334,7 +3334,7 @@ mod tests {
         // pairing's voice, saying nothing about a roster the gate
         // joins on.
         const REFUSED: &str = "chart: \"hessian\" is not one of \
-                               plane, cylinder, cone, sphere, torus, spindle, nurbs, approx \
+                               plane, cylinder, cone, sphere, spheroid, torus, spindle, nurbs, approx \
                                (sweep drift?)";
         for (text, line) in [
             (with_field(&scene(100, 2.5e1), CHART, "hessian"), 3),
