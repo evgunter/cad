@@ -5,6 +5,7 @@ title: the join reads a NaN margin at a vertex between two collinear LINE edges 
 status: closed
 opened: 2026-10-29
 closed: 2026-12-24
+pr: 10296
 priority: P0
 cost: M
 ---
