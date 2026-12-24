@@ -4297,10 +4297,17 @@ mod tests {
     #[test]
     fn a_cover_records_the_piece_closest_to_the_band() {
         let within = 0.1 * band().zero();
-        for (lean, name) in [(1.0, ContactRead::Crossing), (within, ContactRead::Touch)] {
-            // The closest call on the first span, and on the second. The
+        // The spans meet at the middle lean, so a touch's greatest is at a
+        // far end: at the middle, both spans would reach it.
+        let crossed = [[1.0, 1.0, 0.5], [0.5, 1.0, 1.0]];
+        let touched = [[1.0, 0.5, 0.5], [0.5, 0.5, 1.0]].map(|lean| lean.map(|z| z * within));
+        for (leans, name) in [
+            (crossed, ContactRead::Crossing),
+            (touched, ContactRead::Touch),
+        ] {
+            // The closest call on one span, and on the other. The
             // verdict's record is the last decision: nothing follows it.
-            for lean in [[lean, lean, 0.5 * lean], [0.5 * lean, lean, lean]] {
+            for lean in leans {
                 let run = || {
                     read_strips::<geom_core::Sym<f64>>(
                         [0.0, 0.5, 1.0],

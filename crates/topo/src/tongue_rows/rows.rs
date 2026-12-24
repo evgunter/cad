@@ -765,18 +765,27 @@ fn a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded() {
     );
 }
 
-/// **The fast gate's guard on the routing and the strip at a corner**:
-/// the far-corner row's setting `t = 0.1`, `y0 = 0.1`, `xt = 1.5`, as
-/// built, the far corner a band short (9ε) and a band past (11ε). Red if
-/// a routed pair is certified without being asked, or if a grown
-/// rectangle drops the cell it was grown from.
-#[test]
-fn the_far_corner_a_band_short_is_refused_and_a_band_past_is_embedded() {
+/// The far-corner row's setting `t = 0.1`, `y0 = 0.1`, `xt = 1.5`, as
+/// built, read at one `gap`.
+fn the_corner_as_built_holds_at(gap: f64) {
     let ((t, y0), xt) = (CORNER[1], CORNER_XT[1]);
-    for gap in [CORNER_GAP[1], CORNER_GAP[2]] {
-        let got = the_pair_asked(&the_far_corner(t, y0, gap, xt, AS_BUILT));
-        assert_the_far_corner(t, y0, gap, xt, "as built", &got);
-    }
+    let got = the_pair_asked(&the_far_corner(t, y0, gap, xt, AS_BUILT));
+    assert_the_far_corner(t, y0, gap, xt, "as built", &got);
+}
+
+/// **The routing and the strip at a corner**: the far corner a band
+/// short (9ε) is refused. Red if a routed pair is certified without being
+/// asked, or if a grown rectangle drops the cell it was grown from.
+#[test]
+fn the_far_corner_a_band_short_is_refused() {
+    the_corner_as_built_holds_at(CORNER_GAP[1]);
+}
+
+/// **The fast gate's half of the row above**: the far corner a band past
+/// (11ε) is embedded.
+#[test]
+fn the_far_corner_a_band_past_is_embedded() {
+    the_corner_as_built_holds_at(CORNER_GAP[2]);
 }
 
 /// The dip row's settings: `(t, y0, d, g)`.
