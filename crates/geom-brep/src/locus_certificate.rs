@@ -19,11 +19,14 @@
 //! hold a piece of the one arc proved for the whole. So a chord of a
 //! carried section component reads the component's, and a split child its
 //! parent's. What is about the piece's own ends or size is asked of the
-//! piece, by the edge door's other checks.
+//! piece, by the edge door's other checks, and on a spline wall by the
+//! edge's crossing angle over its own extent, read through the images the
+//! certificate holds ([`LocusCertificate::of_spline_edge`]).
 //!
 //! **What it covers is decided here, never on a door's word**
 //! ([`LocusCertificate::covers`]): the carrier and each surface by content
-//! ([`Curve3::same_content_by`], [`Surface::shares_content_by`]), each
+//! ([`Curve3::same_content_by`], [`Surface::shares_content_by`], a spline
+//! side by its chart's own values), each
 //! value through [`Real::same_value`], the interval by containment of its
 //! outer ends, and the band exactly. `same_value` is the knob: a scalar
 //! whose values are never the same (a dual, `Sym`, `Probe`) reads no
@@ -34,7 +37,8 @@
 //!
 //! **Only a proof makes one.** Its fields are private, and each
 //! constructor runs the limbs on the curve it then holds: the edge door's
-//! ([`LocusCertificate::of_edge`]) and a search's
+//! ([`LocusCertificate::of_edge`], and on a spline wall
+//! [`LocusCertificate::of_spline_edge`]) and a search's
 //! ([`LocusCertificate::searched`]).
 //!
 //! **The agreement pin.** In every test build — this crate's, and every
@@ -57,13 +61,13 @@
 
 use std::sync::Arc;
 
-use geom::{Curve3, NurbsCurve3, Surface};
+use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
-use geom_core::{CertifiedBounds, Certifies, Real, Witness};
+use geom_core::{CertifiedBounds, Certifies, Lever, Real, Witness};
 
 use crate::certify::{NurbsLane, reading_of};
-use crate::edge_nurbs::AnalyticRung3Refusal;
+use crate::edge_nurbs::{AnalyticRung3Refusal, ChartImages, PlaneNurbsRefusal, Run, SplinePair};
 use crate::ssi::SsiError;
 use crate::ssi::certify::{
     Lane, Limbs, Located, Refused, SsiCertificate, SsiTube, certify_branch, certify_located,
@@ -91,9 +95,8 @@ struct Proof<T: Real> {
     span: (T, T),
     pair: [Surface<T>; 2],
     band: Band,
-    /// The search that proved it; `None` where the edge door did
-    /// ([`NurbsLane::analytic_limbs`]), whose limbs return no number.
-    search: Option<Search>,
+    /// What proved it, with what that proof reads past its support.
+    by: Prover<T>,
     /// The decisions the limbs recorded, which a read replays.
     recorded: Replayable,
     /// Whether the pin has proved this certificate again.
@@ -101,14 +104,33 @@ struct Proof<T: Real> {
     proved_again: std::sync::OnceLock<()>,
 }
 
-/// What a search's proof holds past its support.
-#[derive(Clone, Copy, Debug)]
-struct Search {
-    /// What its limbs left.
-    limbs: SsiCertificate,
-    /// The region an ℝ³ march's limb 3 was cut to; `None` for a chart
-    /// search's, cut to the knot rectangle its pair states.
-    region: Option<SearchRegion>,
+/// What proved a certificate, and what the proof holds past its support:
+/// enough to run it again without the door or the search it came from.
+#[derive(Clone, Debug)]
+enum Prover<T: Real> {
+    /// The edge door, between two analytic surfaces
+    /// ([`NurbsLane::analytic_limbs`]), whose limbs return no number.
+    Door,
+    /// An ℝ³ march of two analytic surfaces.
+    March {
+        /// What its limbs left.
+        limbs: SsiCertificate,
+        /// What its limb 3 was cut to.
+        region: SearchRegion,
+    },
+    /// The limbs on a pair with a spline side, a chart search's or the
+    /// edge door's: one proof
+    /// ([`crate::ssi::certify::certify_branch`]), cut to the knot
+    /// rectangle its pair states.
+    Charts {
+        /// What its limbs left.
+        limbs: SsiCertificate,
+        /// The images its limbs read the carrier through, one a chart of
+        /// the pair in its order.
+        images: ChartImages,
+        /// The extent its tube was levered by.
+        extent: T,
+    },
 }
 
 /// **The region an ℝ³ march's limb 3 was cut to**: the march's box, and
@@ -148,6 +170,7 @@ impl<T: Real> LocusCertificate<T> {
             && n(&ours.pair) == n(&theirs.pair)
             && ours.band == theirs.band
             && format!("{:?}", self.limbs()) == format!("{:?}", other.limbs())
+            && format!("{:?}", self.images()) == format!("{:?}", other.images())
             && ours.recorded == theirs.recorded
     }
 }
@@ -158,7 +181,7 @@ impl<T: Real> LocusCertificate<T> {
         span: (T, T),
         pair: [Surface<T>; 2],
         band: Band,
-        search: Option<Search>,
+        by: Prover<T>,
         recorded: Replayable,
     ) -> Self {
         Self(Arc::new(Proof {
@@ -166,7 +189,7 @@ impl<T: Real> LocusCertificate<T> {
             span,
             pair,
             band,
-            search,
+            by,
             recorded,
             #[cfg(any(test, feature = "read-pins-testing"))]
             proved_again: std::sync::OnceLock::new(),
@@ -191,11 +214,23 @@ impl<T: Real> LocusCertificate<T> {
         self.0.band
     }
 
-    /// What a search's limbs left; `None` where the edge door proved it,
-    /// whose limbs return no number.
+    /// What its limbs left; `None` where the edge door proved it between
+    /// two analytic surfaces, whose limbs return no number.
     #[must_use]
     pub fn limbs(&self) -> Option<&SsiCertificate> {
-        self.0.search.as_ref().map(|search| &search.limbs)
+        match &self.0.by {
+            Prover::Door => None,
+            Prover::March { limbs, .. } | Prover::Charts { limbs, .. } => Some(limbs),
+        }
+    }
+
+    /// The images its limbs read the carrier through, on a pair with a
+    /// spline side.
+    fn images(&self) -> Option<&ChartImages> {
+        match &self.0.by {
+            Prover::Door | Prover::March { .. } => None,
+            Prover::Charts { images, .. } => Some(images),
+        }
     }
 
     /// The two surfaces of its support, in its order.
@@ -204,16 +239,30 @@ impl<T: Real> LocusCertificate<T> {
         &self.0.pair
     }
 
-    /// Whether a search proved it against a whole double cone, which is
-    /// more than the nappe a face's cone is: an edge owes the nearer
-    /// claim, so it reads no such certificate.
+    /// Whether a march proved it against a whole double cone, which is
+    /// more than the nappe the edge door's limb 2 reads between two
+    /// analytic surfaces: such an edge owes the nearer claim, so it reads
+    /// no such certificate. On a spline wall the door's limbs are a
+    /// search's and read the double cone too, so one stands for the other.
     fn reads_both_nappes(&self) -> bool {
-        self.0.search.is_some()
+        matches!(self.0.by, Prover::March { .. })
             && self
                 .0
                 .pair
                 .iter()
                 .any(|s| matches!(s, Surface::Cone { .. }))
+    }
+}
+
+/// Whether two surfaces are one to a proof's limbs: an analytic one by its
+/// content, and a spline side by its chart's values, which are all the
+/// limbs read of it (an approximating surface's is its fit's chart).
+fn one_surface<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
+    let one_chart = |x: &NurbsSurface<T>, y: &NurbsSurface<T>| x.same_values(y, T::same_value);
+    match (a.spline_chart(), b.spline_chart()) {
+        (Some(x), Some(y)) => one_chart(x, y),
+        (None, None) => a.shares_content_by(b, T::same_value),
+        _ => false,
     }
 }
 
@@ -225,8 +274,8 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
     /// order, since what it proves of them names no first; and the band is
     /// its own exactly.
     ///
-    /// A search's certificate against a cone answers no: its limb 2 reads
-    /// the double cone, and an edge's the one nappe its face lies on.
+    /// A march's certificate against a cone answers no: its limb 2 reads
+    /// the double cone, and the edge door's the one nappe its face lies on.
     #[must_use]
     pub fn covers(
         &self,
@@ -236,11 +285,11 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
         band: Band,
     ) -> bool {
         let [h1, h2] = &self.0.pair;
-        let same = |a: &Surface<T>, b: &Surface<T>| a.shares_content_by(b, T::same_value);
+        let same = one_surface;
         self.0.band == band
-            && (same(h1, s1) && same(h2, s2) || same(h1, s2) && same(h2, s1))
             && !self.reads_both_nappes()
             && self.covers_curve(carrier, params)
+            && (same(h1, s1) && same(h2, s2) || same(h1, s2) && same(h2, s1))
     }
 
     /// **Whether `params` of `carrier` is a piece of what was proved**:
@@ -260,12 +309,16 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
     /// interval past the turn is no piece of what was proved.
     #[must_use]
     pub fn covers_curve(&self, carrier: &Curve3<T>, params: (T, T)) -> bool {
+        self.run_of(carrier, params).is_some()
+    }
+
+    /// Which way `params` of `carrier` runs along [`Self::carrier`], where
+    /// it is a piece of what was proved ([`Self::covers_curve`]).
+    fn run_of(&self, carrier: &Curve3<T>, params: (T, T)) -> Option<Run> {
         // The interval as stated, its start's low end to its end's high one:
         // `outer_ends` covers it in either order, so it says nothing of
         // which way it runs. An end that does not certify bounds nothing.
-        let Some((from, to)) = params.0.ends().zip(params.1.ends()) else {
-            return false;
-        };
+        let (from, to) = params.0.ends().zip(params.1.ends())?;
         let stated = (from.lo(), to.hi());
         // At an enclosure the proved span bounds the interval by the turn
         // (`Self::proved_over`).
@@ -274,18 +327,21 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
             _ => stated.0 < stated.1,
         };
         if !read {
-            return false;
+            return None;
         }
         let (lo, hi) = crate::carrier_net::outer_ends(params);
         let held = &self.0.carrier;
         if held.same_content_by(carrier, T::same_value) {
-            return self.proved_over((lo, hi));
+            return self.proved_over((lo, hi)).then_some(Run::Forward);
         }
-        held.reversed().same_content_by(carrier, T::same_value) && self.proved_over((-hi, -lo))
+        (held.reversed().same_content_by(carrier, T::same_value) && self.proved_over((-hi, -lo)))
+            .then_some(Run::Back)
     }
 
     /// Whether the interval `[lo, hi]` of [`Self::carrier`] is a piece of
-    /// what was proved ([`Self::covers_curve`]).
+    /// what was proved ([`Self::covers_curve`]). A proof read through chart
+    /// images holds them over the span proved alone, so an interval past a
+    /// loop's base turn is no piece of one.
     fn proved_over(&self, (lo, hi): (f64, f64)) -> bool {
         let (p0, p1) = crate::carrier_net::outer_ends(self.0.span);
         let inside = p0 <= lo && hi <= p1;
@@ -298,7 +354,7 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
                 let (w0, w1) = turn.view_window();
                 let (o0, o1) = crate::carrier_net::outer_ends((b0, b1));
                 let whole = p0 <= o0 && o1 <= p1;
-                inside || whole && w0 <= lo && hi <= w1
+                inside || whole && self.images().is_none() && w0 <= lo && hi <= w1
             }
             Witness::Exact => {
                 let (s0, s1) = self.0.span;
@@ -335,7 +391,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
             k_stats::run_replayable(|| lane.analytic_limbs(read, params, a, b, band));
         proved.map(|()| {
             let pair = pair.map(Surface::clone);
-            Self::of(stored.clone(), params, pair, band, None, recorded)
+            Self::of(stored.clone(), params, pair, band, Prover::Door, recorded)
         })
     }
 
@@ -348,7 +404,7 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
             span,
             pair,
             band,
-            search,
+            by,
             ..
         } = &*self.0;
         let view = match reading_of(carrier, *span) {
@@ -356,23 +412,19 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
             Err(e) => return Some(format!("{e:?}")),
         };
         let read = view.as_ref().unwrap_or(carrier);
-        match search {
-            None => lane
+        match by {
+            Prover::Door => lane
                 .analytic_limbs(read, *span, &pair[0], &pair[1], *band)
                 .err()
                 .map(|e| format!("{e:?}")),
-            Some(Search {
-                region: Some(region),
-                ..
-            }) => self
+            Prover::March { region, .. } => self
                 .limbs_over(region, read)
                 .err()
                 .map(|e| format!("{e:?}")),
-            // Its pair holds a spline wall, and an edge between two
-            // analytic surfaces covers no such pair.
-            Some(Search { region: None, .. }) => {
-                Some("a chart search's, which no analytic pair's edge reads".to_owned())
-            }
+            Prover::Charts { images, extent, .. } => lane
+                .spline_limbs(read, *span, sides(pair), images, *extent, *band)
+                .err()
+                .map(|e| format!("{e:?}")),
         }
     }
 
@@ -426,6 +478,82 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
     }
 }
 
+/// The pair of a proof its limbs read through chart images: a spline side
+/// is what makes one.
+fn sides<T: Real>([a, b]: &[Surface<T>; 2]) -> SplinePair<'_, T> {
+    SplinePair::of([a, b]).unwrap_or_else(|| unreachable!("a chart proof's pair has a chart"))
+}
+
+// bounds: limbs — C2, a certificate's constructors run the limbs on the curve they hold
+impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
+    /// **An edge's locus certificate on a spline wall**: the first of
+    /// `held` that covers the edge, or one its door's limbs prove
+    /// ([`read_or_derive`]), as [`Self::of_edge`].
+    ///
+    /// **What is the edge's own is asked of it here, whichever is read**:
+    /// the angle its surfaces cross at over its own `params`, levered at
+    /// its own `extent` ([`crate::edge_nurbs::spline_crossing`]), at the
+    /// feet of the images the certificate holds. It is asked before the
+    /// limbs are read or run, so an edge that does not cross refuses on
+    /// that angle.
+    ///
+    /// **A proof made here is a function of its support alone**: over the
+    /// whole of a net, however short the piece of it the edge is, and with
+    /// its tube levered by that whole's extent. So every piece reads it.
+    ///
+    /// # Errors
+    ///
+    /// The crossing's refusal, and where nothing held covers the edge the
+    /// images' and the limbs'.
+    pub(crate) fn of_spline_edge(
+        held: &[&Self],
+        (stored, read): (&Curve3<T>, &Curve3<T>),
+        params: (T, T),
+        pair: [&Surface<T>; 2],
+        extent: Lever<T>,
+        band: Band,
+        lane: NurbsLane<T>,
+    ) -> Result<Self, PlaneNurbsRefusal> {
+        // A record that states nothing here is no read ([`read_or_derive`]),
+        // so its images are not read either.
+        let found = held
+            .iter()
+            .filter(|c| c.0.recorded.here().is_some() && c.covers(stored, params, pair, band))
+            .find_map(|c| Some((*c, c.images()?, c.run_of(stored, params)?)));
+        if let Some((certificate, images, run)) = found {
+            let sides = sides(&certificate.0.pair);
+            lane.spline_crossing((params, run), sides, images, extent, band)?;
+        }
+        read_or_derive(
+            Certified::Locus,
+            found.map(|(certificate, ..)| Held::locus(certificate)),
+            || {
+                let [a, b] = pair;
+                let sides = SplinePair::of([a, b]).ok_or(PlaneNurbsRefusal::WrongLane {
+                    expected: "a pair with a spline side",
+                })?;
+                let span = match stored {
+                    Curve3::Nurbs(net) => net.knot_values().domain(),
+                    _ => params,
+                };
+                let whole = crate::edge_extent_inf(read, span.0, span.1).length();
+                let ((images, recorded), limbs) =
+                    lane.spline_door(read, span, sides, whole, band, &|images| {
+                        lane.spline_crossing((params, Run::Forward), sides, images, extent, band)
+                    })?;
+                let by = Prover::Charts {
+                    limbs,
+                    images,
+                    extent: whole,
+                };
+                let pair = pair.map(Surface::clone);
+                Ok(Self::of(stored.clone(), span, pair, band, by, recorded))
+            },
+            |held| held.prove_again(lane),
+        )
+    }
+}
+
 impl LocusCertificate<f64> {
     /// **A search's certificate of the `carrier` it fitted**, over the
     /// carrier's whole domain (a loop's base turn): the three limbs on its
@@ -444,29 +572,50 @@ impl LocusCertificate<f64> {
         let net = net_over(&carrier, span);
         let nurbs =
             |s: &crate::ssi::ChartedNurbs<'_, f64>| Surface::Nurbs(Arc::new(s.surface().clone()));
-        let (pair, region) = match &lane {
+        /// What a search hands its limbs past the carrier and the pair.
+        enum Past {
+            Region(SearchRegion),
+            Images(ChartImages),
+        }
+        let (pair, past) = match &lane {
             Lane::Spatial { pair: (a, b), slab } => (
                 [(*a).clone(), (*b).clone()],
-                Some(SearchRegion {
+                Past::Region(SearchRegion {
                     slab: *slab,
                     extent,
                 }),
             ),
-            Lane::Chart { partner, wall, .. } => ([(*partner).clone(), nurbs(wall)], None),
-            Lane::Pair { a, b, .. } => ([nurbs(a), nurbs(b)], None),
+            Lane::Chart {
+                partner,
+                wall,
+                pcurve,
+            } => (
+                [(*partner).clone(), nurbs(wall)],
+                Past::Images(vec![(*pcurve).clone()]),
+            ),
+            Lane::Pair {
+                a,
+                b,
+                pcurve_a,
+                pcurve_b,
+            } => (
+                [nurbs(a), nurbs(b)],
+                Past::Images(vec![(*pcurve_a).clone(), (*pcurve_b).clone()]),
+            ),
             Lane::AtRest { .. } => unreachable!("a search names the region it is cut to"),
         };
         let (proved, recorded) =
             k_stats::run_replayable(|| certify_located(&net, lane, extent, band, Limbs::All));
         let limbs = proved?;
-        Ok(Self::of(
-            carrier,
-            span,
-            pair,
-            band,
-            Some(Search { limbs, region }),
-            recorded,
-        ))
+        let by = match past {
+            Past::Region(region) => Prover::March { limbs, region },
+            Past::Images(images) => Prover::Charts {
+                limbs,
+                images,
+                extent,
+            },
+        };
+        Ok(Self::of(carrier, span, pair, band, by, recorded))
     }
 
     /// The clamped net the limbs were proved on: the carrier over its
@@ -486,12 +635,14 @@ impl LocusCertificate<f64> {
             span,
             pair: [a, b],
             band,
-            search,
+            by,
             recorded,
             ..
         } = &*self.0;
-        let Search { limbs, region } = (*search)?;
-        let SearchRegion { slab, extent } = region?;
+        let &Prover::March { limbs, region } = by else {
+            return None;
+        };
+        let SearchRegion { slab, extent } = region;
         let SsiTube::Spatial { radius, nodes, .. } = limbs.tube else {
             return None;
         };
@@ -515,7 +666,7 @@ impl LocusCertificate<f64> {
             *span,
             [a.clone(), b.clone()],
             *band,
-            Some(Search { limbs, region }),
+            Prover::March { limbs, region },
             recorded.clone(),
         ))
     }
@@ -545,7 +696,7 @@ pub(crate) fn net_over(carrier: &Curve3<f64>, span: (f64, f64)) -> Arc<NurbsCurv
 impl<T: Real> LocusCertificate<T> {
     /// **A row's stand-in**: a certificate of `carrier` over `span`
     /// between `pair` at `band` that no limbs ran for, for a row on what a
-    /// certificate covers. The door's where `limbs` is `None`, a search's
+    /// certificate covers. The door's where `limbs` is `None`, a march's
     /// that left them otherwise.
     pub(crate) fn stand_in(
         carrier: Curve3<T>,
@@ -554,12 +705,15 @@ impl<T: Real> LocusCertificate<T> {
         band: Band,
         limbs: Option<SsiCertificate>,
     ) -> Self {
-        let search = limbs.map(|limbs| Search {
+        let by = limbs.map_or(Prover::Door, |limbs| Prover::March {
             limbs,
-            region: None,
+            region: SearchRegion {
+                slab: Box3::around(geom_core::Point3::origin(), 1.0),
+                extent: 1.0,
+            },
         });
         let pair = pair.map(Surface::clone);
-        Self::of(carrier, span, pair, band, search, Replayable::default())
+        Self::of(carrier, span, pair, band, by, Replayable::default())
     }
 }
 
@@ -714,7 +868,7 @@ mod tests {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Interval, Point3, Real, Sym, Vec3};
 
-    use super::{Box3, Lane, LocusCertificate};
+    use super::{Box3, Lane, LocusCertificate, Prover};
     use crate::ssi::{SsiCertificate, SsiTube};
 
     fn band() -> Band {
@@ -1115,16 +1269,20 @@ mod tests {
                 .map_err(|refused| refused.error)
                 .unwrap();
         for held in [&marched, &marched.narrowed().unwrap()] {
-            let region = held.0.search.unwrap().region.unwrap();
+            let Prover::March { region, .. } = held.0.by else {
+                panic!("a march's");
+            };
             assert_eq!(region.extent, extent);
             assert_eq!(format!("{:?}", region.slab), format!("{slab:?}"));
         }
-        let search = marched.0.search.unwrap();
+        let Prover::March { limbs, region } = marched.0.by else {
+            panic!("a march's");
+        };
         let read = Curve3::Nurbs(marched.net());
-        let again = marched.limbs_over(&search.region.unwrap(), &read);
+        let again = marched.limbs_over(&region, &read);
         assert_eq!(
             format!("{:?}", again.unwrap()),
-            format!("{:?}", search.limbs),
+            format!("{limbs:?}"),
             "the proof run again over the held region"
         );
     }

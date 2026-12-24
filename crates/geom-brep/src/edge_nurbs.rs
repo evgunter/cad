@@ -107,7 +107,8 @@ use crate::certify::{CERT_SAMPLES, CertCheck, certified_ends};
 use crate::recourse::{Decision, ReadAt, Refused, RefusedArm};
 use crate::ssi::enclose::CellGrid;
 use crate::ssi::{
-    ChartSpeedRefusal, OneArcRefusal, PointLever, SsiError, SsiLimb, SsiOperand, SsiTube,
+    ChartSpeedRefusal, OneArcRefusal, PointLever, SsiCertificate, SsiError, SsiLimb, SsiOperand,
+    SsiTube,
 };
 
 geom_core::decisions! {
@@ -1145,11 +1146,9 @@ pub fn curved_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     residual_nurbs_limbs(carrier, params, partner, wall, extent, band)
 }
 
-/// **The residual × NURBS lanes' one door**, the function the edge
-/// certificate injects ([`crate::certify::NurbsLane`]): `partner`'s
-/// residual and `wall`'s chart, for a plane ([`plane_nurbs_limbs`]) or a
-/// sphere, cylinder, cone or torus ([`curved_nurbs_limbs`]). [`Partner`] is
-/// where the two differ.
+/// **The residual × NURBS lanes' one body** ([`plane_nurbs_limbs`],
+/// [`curved_nurbs_limbs`]): [`spline_edge_limbs`] of `partner` beside
+/// `wall`'s chart. [`Partner`] is where the two differ.
 ///
 /// # Errors
 ///
@@ -1157,7 +1156,7 @@ pub fn curved_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 /// otherwise as its two doors.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane: the body the two twins share at
 // plane_nurbs_limbs' bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review
-pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
     partner: &Surface<T>,
@@ -1165,60 +1164,294 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<PlaneNurbsLimbs<T>, PlaneNurbsRefusal> {
-    let Some(read) = Partner::of(partner) else {
-        return Err(PlaneNurbsRefusal::WrongLane {
-            expected: "a plane, sphere, cylinder, cone or torus as the analytic operand",
-        });
-    };
-    // The wall's chart speeds minted at the door: a wall constant along
-    // an axis, or with no finite speed bound along one, has no chart a
-    // length in metres can cross into, and the image below would only
-    // meet that as a foot point or a sine that cannot be stated. The
-    // certificate's limb 3 reads the chart on its own cells and, where
-    // those refuse, on its grid (`ChartedNurbs::certificate_grid`), as a
-    // trace's does.
-    let wall_op = SsiOperand::nurbs(wall).map_err(refusal)?;
+    spline_edge_limbs(
+        carrier,
+        params,
+        SplinePair::Residual { partner, wall },
+        extent,
+        band,
+    )
+}
 
-    // ---- The wall's image of the carrier, and the normal angle. ----
-    // The transversality sweep reads the image at the fixed schedule.
-    let mut min_sin = T::from_f64(f64::MAX);
-    let per_sample = |i: u32, foot: Point2<f64>| {
-        // Transversality at the INTERIOR samples only: an endpoint is
-        // shared with the neighbouring edges, where a vanishing angle
-        // is a vertex fact rather than this edge's — the analytic
-        // `Intersection` arm's own convention, kept verbatim.
-        if i == 0 || i == PXN_FIT_SAMPLES - 1 {
-            return Ok(());
+/// **A pair with a spline side, as the spline lanes read it**: one chart
+/// beside an analytic partner, or two charts.
+#[derive(Clone, Copy)]
+pub(crate) enum SplinePair<'a, T: Real> {
+    /// A plane, sphere, cylinder, cone or torus beside a chart.
+    Residual {
+        /// The analytic side.
+        partner: &'a Surface<T>,
+        /// The spline side's chart.
+        wall: &'a NurbsSurface<T>,
+    },
+    /// Two charts.
+    Charts {
+        /// The first chart.
+        a: &'a NurbsSurface<T>,
+        /// The second chart.
+        b: &'a NurbsSurface<T>,
+    },
+}
+
+impl<'a, T: Real> SplinePair<'a, T> {
+    /// `pair` as the lanes read it, an analytic side first; `None` where
+    /// neither side has a chart.
+    pub(crate) fn of([s1, s2]: [&'a Surface<T>; 2]) -> Option<Self> {
+        match (s1.spline_chart(), s2.spline_chart()) {
+            (None, Some(wall)) => Some(Self::Residual { partner: s1, wall }),
+            (Some(wall), None) => Some(Self::Residual { partner: s2, wall }),
+            (Some(a), Some(b)) => Some(Self::Charts { a, b }),
+            (None, None) => None,
         }
-        let (u, v) = measured_foot(foot);
-        let jet = wall.ders(u, v);
-        let ((partner_normal, wall_normal), kappa) = read.at_foot(&jet);
-        let sin_theta = normal_angle_sine(partner_normal, wall_normal);
-        let (arm, reach) = crate::ssi::point_arm(kappa, extent);
-        let margin = geom_core::Margin::levered(sin_theta, arm);
-        match read.decide_sample(margin, band) {
-            Ok(decided) => {
-                if let Some(verdict) = Refused::of(decided, band) {
-                    return Err(PlaneNurbsRefusal::NotTransverse {
-                        sample: i,
-                        lever: PointLever::of(reach.ends().map_or(f64::NAN, Ends::lo)),
-                        verdict,
+    }
+
+    /// The pair's charts, in the order [`ChartImages`] lists their images.
+    fn charts(self) -> impl Iterator<Item = &'a NurbsSurface<T>> {
+        let (first, second) = match self {
+            Self::Residual { wall, .. } => (wall, None),
+            Self::Charts { a, b } => (a, Some(b)),
+        };
+        core::iter::once(first).chain(second)
+    }
+}
+
+/// **The images a spline pair's limbs read their carrier through**: the
+/// carrier's on each of the pair's charts, in the pair's order
+/// ([`SplinePair::charts`]). Each is a proposal the limbs admit.
+pub(crate) type ChartImages = Vec<NurbsCurve2<f64>>;
+
+/// **An edge's limbs on a spline pair, in one call**: the images of its
+/// carrier, its crossing angle over `params` ([`spline_crossing`]), and
+/// C2's limbs over the span its images are on ([`spline_limbs`]), the two
+/// levered by one `extent`.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: the composition of its three parts, at
+// plane_nurbs_limbs' bound
+fn spline_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    pair: SplinePair<'_, T>,
+    extent: geom_core::Lever<T>,
+    band: Band,
+) -> Result<PlaneNurbsLimbs<T>, PlaneNurbsRefusal> {
+    let least = core::cell::Cell::new(T::zero());
+    let (_, cert) = spline_door(carrier, params, pair, extent.length(), band, &|images| {
+        let sine = spline_crossing((params, Run::Forward), pair, images, extent, band)?;
+        least.set(sine);
+        Ok(sine)
+    })?;
+    Ok(PlaneNurbsLimbs {
+        on_locus_max: cert.on_locus_max,
+        hull_sup: cert.hull_sup,
+        tube: cert.tube,
+        tube_transversality: cert.tube_transversality,
+        tube_boxes: cert.tube_boxes,
+        min_sin_theta: least.get(),
+    })
+}
+
+/// **C2's limbs proved at a door that holds no image of the carrier**:
+/// the images derived over the carrier's span
+/// ([`crate::carrier_net::carrier_span`]), what the caller asks `through`
+/// them, and the limbs on them, levered by `extent`. The images it proved
+/// on come back with the limbs.
+///
+/// `through` runs before the limbs, so that an edge whose surfaces do not
+/// cross where it runs refuses on its own angle and not on what the tube
+/// makes of it. What the limbs decide is recorded under the `Replayable`
+/// returned; what `through` decides is not in it.
+///
+/// # Errors
+///
+/// The chart speeds' refusal, an image's, `through`'s and the limbs', in
+/// that order.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: the images and the limbs on them, at
+// plane_nurbs_limbs' bound
+pub(crate) fn spline_door<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    pair: SplinePair<'_, T>,
+    extent: T,
+    band: Band,
+    through: crate::certify::Through<'_, T>,
+) -> Result<crate::certify::SplineProof, PlaneNurbsRefusal> {
+    let sides = Sides::of(pair)?;
+    let images = match pair {
+        // An image that misses past its cap reads the partner's limbs
+        // first, by the one rule.
+        SplinePair::Residual { partner, wall } => {
+            vec![chart_image(carrier, params, (wall, Some(partner)), band)?]
+        }
+        // On one list of spans, which the two-chart tube pairs.
+        SplinePair::Charts { a, b } => {
+            let (a, b) = crate::carrier_image::carrier_images(carrier, params, (a, b), band)
+                .map_err(crate::carrier_image::ImageRefusal::into_lane)?;
+            vec![a, b]
+        }
+    };
+    through(&images)?;
+    let (limbs, recorded) = geom_core::k_stats::run_replayable(|| {
+        limbs_on(&sides, carrier, params, pair, &images, extent, band)
+    });
+    Ok(((images, recorded), limbs?))
+}
+
+/// **C2's three limbs of `carrier` on a spline pair, read through
+/// `images`**, over the carrier's span: limbs 1 and 2 against both sides
+/// and limb 3's chart tube, levered by `extent`. The door's proof
+/// ([`spline_door`]) run on images already in hand.
+///
+/// # Errors
+///
+/// The chart speeds' refusal and the limbs'.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: the limbs on images in hand, at
+// plane_nurbs_limbs' bound
+pub(crate) fn spline_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    pair: SplinePair<'_, T>,
+    images: &ChartImages,
+    extent: T,
+    band: Band,
+) -> Result<SsiCertificate, PlaneNurbsRefusal> {
+    limbs_on(
+        &Sides::of(pair)?,
+        carrier,
+        params,
+        pair,
+        images,
+        extent,
+        band,
+    )
+}
+
+/// A spline pair's two sides as the rung-3 door takes them, each chart
+/// with its speeds minted: a wall constant along an axis, or with no
+/// finite speed bound along one, has no chart a length in metres can cross
+/// into, and an image would only meet that as a foot point or a sine that
+/// cannot be stated. Limb 3 reads each chart on its own cells and, where
+/// those refuse, on its grid (`ChartedNurbs::certificate_grid`), as a
+/// trace's does.
+struct Sides<'a, T: geom_core::CertifiedBounds>([SsiOperand<'a, T>; 2]);
+
+impl<'a, T: geom_core::CertifiedBounds> Sides<'a, T> {
+    fn of(pair: SplinePair<'a, T>) -> Result<Self, PlaneNurbsRefusal> {
+        let chart = |s| SsiOperand::nurbs(s).map_err(refusal);
+        Ok(Self(match pair {
+            SplinePair::Residual { partner, wall } => {
+                if Partner::of(partner).is_none() {
+                    return Err(PlaneNurbsRefusal::WrongLane {
+                        expected: "a plane, sphere, cylinder, cone or torus as the analytic operand",
                     });
                 }
+                [SsiOperand::Analytic(partner), chart(wall)?]
             }
-            Err(cause) => {
-                return Err(PlaneNurbsRefusal::TransversalityEscalated { sample: i, cause });
-            }
+            SplinePair::Charts { a, b } => [chart(a)?, chart(b)?],
+        }))
+    }
+}
+
+/// [`spline_limbs`] on the sides in hand: the images enter `T` through the
+/// net entry ([`geom_core::solved::admit_net`]), and the limbs are what
+/// admits them.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: the limbs that admit the images, at
+// plane_nurbs_limbs' bound
+fn limbs_on<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    Sides([side_a, side_b]): &Sides<'_, T>,
+    carrier: &Curve3<T>,
+    params: (T, T),
+    pair: SplinePair<'_, T>,
+    images: &ChartImages,
+    extent: T,
+    band: Band,
+) -> Result<SsiCertificate, PlaneNurbsRefusal> {
+    use crate::ssi::certify::{Lane, Limbs, Refused, certify_branch};
+    match (pair, images.as_slice()) {
+        (SplinePair::Residual { .. }, [image]) => {
+            let (_, cert) = geom_core::solved::admit_net(image, enter::<T, _>, |held| {
+                let lane = Lane::AtRest {
+                    a: side_a,
+                    b: side_b,
+                    pcurve_a: None,
+                    pcurve_b: Some(T::admitted(held)),
+                };
+                let mut at = Refused::default();
+                certify_branch(carrier, params, lane, extent, band, Limbs::All, &mut at)
+                    .map_err(refusal)
+            })?
+            .into_parts();
+            Ok(cert)
         }
+        (SplinePair::Charts { a, b }, [image_a, image_b]) => pair_limbs(
+            (carrier, params),
+            [(a, side_a, image_a), (b, side_b, image_b)],
+            extent,
+            band,
+        ),
+        _ => unreachable!("one image a chart ([`ChartImages`])"),
+    }
+}
+
+/// Which way an edge runs along the carrier its images are of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Run {
+    /// The edge's parameter is the carrier's.
+    Forward,
+    /// The edge is on the carrier run back
+    /// ([`Curve3::reversed`]): its parameter is the carrier's negated.
+    Back,
+}
+
+/// **An edge's crossing angle over its own extent**, read on `images` of
+/// a carrier the edge is a piece of: at each interior station of the
+/// [`PXN_FIT_SAMPLES`] schedule over the edge's `params`, the sine of the
+/// angle between the pair's normals at the images' feet, levered at the
+/// lesser of `extent` (the edge's own) and the surfaces' curvature radius
+/// there, decided definitely transverse. The least sine, gated.
+///
+/// An end is shared with the neighbouring edges, where a vanishing angle
+/// is a vertex fact and not this edge's: the analytic `Intersection`
+/// arm's own convention. The feet are read, and nothing here places the
+/// carrier on its surfaces: the limbs do ([`spline_limbs`]).
+///
+/// # Errors
+///
+/// [`PlaneNurbsRefusal::NotTransverse`] at a station decided otherwise,
+/// [`PlaneNurbsRefusal::TransversalityEscalated`] at one in band, and
+/// [`PlaneNurbsRefusal::ReportedTransversalityPoisoned`].
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: the edge's angle at its images' feet,
+// at plane_nurbs_limbs' bound
+pub(crate) fn spline_crossing<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    (params, run): ((T, T), Run),
+    pair: SplinePair<'_, T>,
+    images: &ChartImages,
+    extent: geom_core::Lever<T>,
+    band: Band,
+) -> Result<T, PlaneNurbsRefusal> {
+    let feet: Vec<_> = pair
+        .charts()
+        .zip(images)
+        .map(|(wall, image)| schedule_feet((params, run), (wall, image), band))
+        .collect();
+    let mut min_sin = T::from_f64(f64::MAX);
+    for i in 1..PXN_FIT_SAMPLES - 1 {
+        let at = |side: usize| measured_foot(feet[side][i as usize]);
+        let sin_theta = match pair {
+            SplinePair::Residual { partner, wall } => {
+                let Some(read) = Partner::of(partner) else {
+                    unreachable!("a lane's sides have a partner the lane reads ([`Sides::of`])");
+                };
+                foot_transversality(read, (wall, at(0)), extent, i, band)?
+            }
+            SplinePair::Charts { a, b } => {
+                feet_transversality((a, at(0)), (b, at(1)), extent, i, band)
+                    .map_err(FeetRefusal::lane)?
+            }
+        };
         // `Real::min` PROPAGATES poison (unlike `f64::min`, which
         // returns the non-NaN operand), so a poisoned sine cannot
         // be dropped out of this fold — it reaches the guard below.
         min_sin = min_sin.min(sin_theta);
-        Ok(())
-    };
-    // An image that misses past its cap reads the partner's limbs first,
-    // by the one rule.
-    let pcurve = chart_image(carrier, params, (wall, Some(partner)), band, per_sample)?;
+    }
     // FAIL LOUD on a poisoned aggregate. A NaN sine cannot reach here
     // today — the per-sample `decide` above escalates on its levered
     // margin first — but the reported transversality must not depend on
@@ -1226,39 +1459,47 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
     // that ever survives the fold refuses TYPED, carrying the
     // `Invalid` diagnostic, instead of riding out as a reported number
     // no caller can tell from a measurement.
-    let min_sin = read
-        .reported(min_sin, band)
-        .map_err(PlaneNurbsRefusal::ReportedTransversalityPoisoned)?;
+    match pair {
+        SplinePair::Residual { partner, .. } => match Partner::of(partner) {
+            Some(read) => read.reported(min_sin, band),
+            None => unreachable!("the samples above read the partner"),
+        },
+        SplinePair::Charts { .. } => {
+            geom_core::k_stats::gate_measured(NurbsTransversality::PairReported, min_sin, band)
+        }
+    }
+    .map_err(PlaneNurbsRefusal::ReportedTransversalityPoisoned)
+}
 
-    // ---- The rung-3 door: all three limbs, both operands, the fitted
-    // image admitted by them. ----
-    let (_, cert) = geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
-        let pcurve = T::admitted(held);
-        crate::ssi::certify::certify_branch(
-            carrier,
-            params,
-            crate::ssi::certify::Lane::AtRest {
-                a: &SsiOperand::Analytic(partner),
-                b: &wall_op,
-                pcurve_a: None,
-                pcurve_b: Some(pcurve),
-            },
-            extent.length(),
-            band,
-            crate::ssi::certify::Limbs::All,
-            &mut crate::ssi::certify::Refused::default(),
-        )
-        .map_err(refusal)
-    })?
-    .into_parts();
-    Ok(PlaneNurbsLimbs {
-        on_locus_max: cert.on_locus_max,
-        hull_sup: cert.hull_sup,
-        tube: cert.tube,
-        tube_transversality: cert.tube_transversality,
-        tube_boxes: cert.tube_boxes,
-        min_sin_theta: min_sin,
-    })
+/// **A partner and a wall definitely transverse at sample `i`'s foot**:
+/// the sine of the angle between the partner's normal and the wall's at
+/// `(u, v)`, levered over the larger curvature at an edge of `extent`,
+/// decided. The sine where it is definite.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: one sample's angle, its refusal's lever
+// read at its low end, at plane_nurbs_limbs' bound
+fn foot_transversality<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    read: Partner<'_, T>,
+    (wall, (u, v)): (&NurbsSurface<T>, (T, T)),
+    extent: geom_core::Lever<T>,
+    i: u32,
+    band: Band,
+) -> Result<T, PlaneNurbsRefusal> {
+    let jet = wall.ders(u, v);
+    let ((partner_normal, wall_normal), kappa) = read.at_foot(&jet);
+    let sin_theta = normal_angle_sine(partner_normal, wall_normal);
+    let (arm, reach) = crate::ssi::point_arm(kappa, extent);
+    let margin = geom_core::Margin::levered(sin_theta, arm);
+    match read.decide_sample(margin, band) {
+        Ok(decided) => match Refused::of(decided, band) {
+            Some(verdict) => Err(PlaneNurbsRefusal::NotTransverse {
+                sample: i,
+                lever: PointLever::of(reach.ends().map_or(f64::NAN, Ends::lo)),
+                verdict,
+            }),
+            None => Ok(sin_theta),
+        },
+        Err(cause) => Err(PlaneNurbsRefusal::TransversalityEscalated { sample: i, cause }),
+    }
 }
 
 /// The plane × NURBS lanes' partner: a plane.
@@ -1272,8 +1513,6 @@ fn plane_partner<T: Real>(plane: &Surface<T>) -> Result<(), PlaneNurbsRefusal> {
 }
 
 impl geom_core::solved::net_certificate_roster::Listed for PlaneNurbsIncidence {}
-
-impl<T: Real> geom_core::solved::net_certificate_roster::Listed for PlaneNurbsLimbs<T> {}
 
 /// A row image's limbs 1 and 2 ([`crate::PcurveCertificate::limbs`]) at
 /// their brackets' upper ends, NaN where one does not certify.
@@ -1782,36 +2021,34 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     }
     // The carrier's fitted chart image alone: the wall's grid and chart
     // speeds are the tube's, which incidence does not ask.
-    let fitted = chart_image(carrier, params, (chart, Some(plane)), band, |_, _| Ok(())).and_then(
-        |pcurve| {
-            geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
-                let pcurve = T::admitted(held);
-                #[cfg(test)]
-                if crate::pcurve_cache::mutants::net_entry_unchecked() {
-                    return Ok(PlaneNurbsIncidence {
-                        on_locus_max: 0.0,
-                        hull_sup: 0.0,
-                    });
-                }
-                crate::ssi::certify::incidence_limbs(
-                    carrier,
-                    params,
-                    &[
-                        IncidenceOperand::Analytic(plane),
-                        IncidenceOperand::Chart(chart, pcurve),
-                    ],
-                    band,
-                    &mut crate::ssi::certify::Refused::default(),
-                )
-                .map(|(on_locus_max, hull_sup)| PlaneNurbsIncidence {
-                    on_locus_max,
-                    hull_sup,
-                })
-                .map_err(refusal)
+    let fitted = chart_image(carrier, params, (chart, Some(plane)), band).and_then(|pcurve| {
+        geom_core::solved::admit_net(&pcurve, enter::<T, _>, |held| {
+            let pcurve = T::admitted(held);
+            #[cfg(test)]
+            if crate::pcurve_cache::mutants::net_entry_unchecked() {
+                return Ok(PlaneNurbsIncidence {
+                    on_locus_max: 0.0,
+                    hull_sup: 0.0,
+                });
+            }
+            crate::ssi::certify::incidence_limbs(
+                carrier,
+                params,
+                &[
+                    IncidenceOperand::Analytic(plane),
+                    IncidenceOperand::Chart(chart, pcurve),
+                ],
+                band,
+                &mut crate::ssi::certify::Refused::default(),
+            )
+            .map(|(on_locus_max, hull_sup)| PlaneNurbsIncidence {
+                on_locus_max,
+                hull_sup,
             })
-            .map(|admitted| *admitted.bound())
-        },
-    );
+            .map_err(refusal)
+        })
+        .map(|admitted| *admitted.bound())
+    });
     fitted.map_err(|e| after_exact(e, exact.as_ref().and_then(ExactRim::refused)))
 }
 
@@ -1933,35 +2170,22 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     extent: geom_core::Lever<T>,
     band: Band,
 ) -> Result<PlaneNurbsLimbs<T>, PlaneNurbsRefusal> {
-    // Each chart is read as the plane lane's wall is: its own cells,
-    // then the certificate's grid.
-    let op_a = SsiOperand::nurbs(a).map_err(refusal)?;
-    let op_b = SsiOperand::nurbs(b).map_err(refusal)?;
-    // The two images on one list of spans, which the two-chart tube pairs.
-    let (pcurve_a, pcurve_b) = crate::carrier_image::carrier_images(carrier, params, (a, b), band)
-        .map_err(crate::carrier_image::ImageRefusal::into_lane)?;
-    let (feet_a, feet_b) = (
-        schedule_feet(carrier, params, (a, &pcurve_a), band),
-        schedule_feet(carrier, params, (b, &pcurve_b), band),
-    );
-    let mut min_sin = T::from_f64(f64::MAX);
-    // Interior samples only, as the plane lane reads them.
-    for i in 1..PXN_FIT_SAMPLES - 1 {
-        let sin_theta = feet_transversality(
-            (a, measured_foot(feet_a[i as usize])),
-            (b, measured_foot(feet_b[i as usize])),
-            extent,
-            i,
-            band,
-        )
-        .map_err(FeetRefusal::lane)?;
-        min_sin = min_sin.min(sin_theta);
-    }
-    let min_sin =
-        geom_core::k_stats::gate_measured(NurbsTransversality::PairReported, min_sin, band)
-            .map_err(PlaneNurbsRefusal::ReportedTransversalityPoisoned)?;
+    spline_edge_limbs(carrier, params, SplinePair::Charts { a, b }, extent, band)
+}
+
+/// The two-chart limbs ([`nurbs_pair_limbs`]'s docs) on each chart's
+/// side and fitted image, admitted together.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: the two charts' limbs, at
+// nurbs_pair_limbs' bound
+fn pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    (carrier, params): (&Curve3<T>, (T, T)),
+    [(a, op_a, image_a), (b, op_b, image_b)]: [(&NurbsSurface<T>, &SsiOperand<'_, T>, &NurbsCurve2<f64>);
+        2],
+    extent: T,
+    band: Band,
+) -> Result<SsiCertificate, PlaneNurbsRefusal> {
     // The two fitted images, admitted together by the limbs below.
-    let pair = (pcurve_a, pcurve_b);
+    let pair = (image_a.clone(), image_b.clone());
     let enter_pair = |(image_a, image_b): &(NurbsCurve2<f64>, NurbsCurve2<f64>),
                       lift: &NetLift<'_, T>| {
         #[cfg(test)]
@@ -2016,12 +2240,12 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             carrier,
             params,
             crate::ssi::certify::Lane::AtRest {
-                a: &op_a,
-                b: &op_b,
+                a: op_a,
+                b: op_b,
                 pcurve_a: Some(tube_image(&exact_a, pcurve_a)),
                 pcurve_b: Some(tube_image(&exact_b, pcurve_b)),
             },
-            extent.length(),
+            extent,
             band,
             crate::ssi::certify::Limbs::Tube,
             &mut crate::ssi::certify::Refused::default(),
@@ -2031,13 +2255,10 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
         // boundary row, and limb 3's tube about it refuses `AlongSide`
         // above. Its row is at this function's level (`net_entry_rows`).
         tube_about_admitted([&exact_a, &exact_b])?;
-        Ok(PlaneNurbsLimbs {
+        Ok(SsiCertificate {
             on_locus_max,
             hull_sup,
-            tube: cert.tube,
-            tube_transversality: cert.tube_transversality,
-            tube_boxes: cert.tube_boxes,
-            min_sin_theta: min_sin,
+            ..cert
         })
     })?
     .into_parts();
@@ -3465,11 +3686,6 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// through the net entry ([`geom_core::solved::admit_net`]) and bounds
 /// `sup_t |S(P(t)) − C(t)|` over the whole span there (module docs).
 ///
-/// `per_sample` is a hook run at every sample of the D9-fixed
-/// [`PXN_FIT_SAMPLES`] schedule in order, with the sample index and the
-/// image's chart point there; it is where the edge lanes put their
-/// transversality sweep. The mint passes a hook that does nothing.
-///
 /// # Errors
 ///
 /// [`PlaneNurbsRefusal::CarrierDomain`] when the carrier's domain is not
@@ -3482,22 +3698,20 @@ impl core::fmt::Display for AnalyticRung3Refusal {
 /// miss; [`PlaneNurbsRefusal::WallImage`] where the image stopped, with
 /// the carrier's parameter and the length it turned on: the carrier off
 /// the wall past the band, or several sheets of the wall within the band
-/// of it ([`crate::WallImageStop`]); or whatever `per_sample` returns. Beside a `partner`, what the partner's limbs
+/// of it ([`crate::WallImageStop`]). Beside a `partner`, what the partner's limbs
 /// refuse of the carrier stands before a miss or a carrier off the wall.
 // bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
-pub(crate) fn chart_image<T, F>(
+pub(crate) fn chart_image<T>(
     carrier: &Curve3<T>,
     params: (T, T),
     (wall, partner): (&NurbsSurface<T>, Option<&Surface<T>>),
     band: Band,
-    mut per_sample: F,
 ) -> Result<NurbsCurve2<f64>, PlaneNurbsRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
-    F: FnMut(u32, Point2<f64>) -> Result<(), PlaneNurbsRefusal>,
 {
     use crate::carrier_image::ImageRefusal;
-    let image = crate::carrier_image::carrier_image(carrier, params, wall, band).map_err(|e| {
+    crate::carrier_image::carrier_image(carrier, params, wall, band).map_err(|e| {
         match (e, partner) {
             // Beside an analytic partner, the image's own reading (a miss
             // past the cap, a foot off the wall) stands behind what the
@@ -3515,31 +3729,32 @@ where
             }
             (e, _) => e.into_lane(),
         }
-    })?;
-    for (i, foot) in (0..).zip(schedule_feet(carrier, params, (wall, &image), band)) {
-        per_sample(i, foot)?;
-    }
-    Ok(image)
+    })
 }
 
 /// An image's chart points at the [`PXN_FIT_SAMPLES`] schedule over the
-/// carrier's span, the ends read where the carrier holds them, each named
-/// in the wall's knot domain where the image runs past a seam
-/// ([`crate::chart_cover::laps`]).
+/// edge's own `params`, run along the image's carrier as `run` says, the
+/// ends read where the edge holds them, each named in the wall's knot
+/// domain where the image runs past a seam ([`crate::chart_cover::laps`]).
 // bounds: edge-lane — M7-8, the declare-and-check edge lane: the image's chart points at the fixed
 // schedule, at chart_image's bound; reads each held station's middle and decides nothing
 fn schedule_feet<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
-    carrier: &Curve3<T>,
-    params: (T, T),
+    (params, run): ((T, T), Run),
     (wall, image): (&NurbsSurface<T>, &NurbsCurve2<f64>),
     band: Band,
 ) -> Vec<Point2<f64>> {
-    let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
-    let at = |x: T| x.middle().unwrap_or(f64::NAN);
+    let domain = crate::carrier_net::outer_ends(params);
+    let at = |x: T| {
+        let t = x.middle().unwrap_or(f64::NAN);
+        match run {
+            Run::Forward => t,
+            Run::Back => -t,
+        }
+    };
     let feet = (0..PXN_FIT_SAMPLES).map(|i| {
         image.eval(at(crate::certify::held_station(
             domain,
-            ends,
+            params,
             i,
             PXN_FIT_SAMPLES,
         )))
