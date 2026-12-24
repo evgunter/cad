@@ -243,7 +243,7 @@ fn half_plane<T: Decide>(
     })?;
     let (carrier, t0, t1) = carrier_of(body, seam)?;
     let on = carrier.mid_point(t0, t1);
-    let dir = axis.dir.vec();
+    let dir = axis.dir.get();
     let out = on - axis.origin;
     let radial = out - dir * out.dot(dir);
     let frame = frame_along(axis.origin, dir.cross(radial), dir, band).map_err(

@@ -30,7 +30,7 @@
 //! slit's own descriptions are the caller's, once the band wears its
 //! surface.
 
-use geom_core::{Bounds, Decide, Point3, Real, Size, Tol};
+use geom_core::{Bounds, Decide, Point3, Real, RigidMotion, Size, Tol, UnitVec3};
 use topo::construction::{Construct, FaceSurface, MefCreated, MefSite, MekrSite};
 use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 
@@ -41,7 +41,7 @@ use super::junction::{self, strut_foot};
 use super::naming::{BlendNaming, RimSide};
 use super::surgery::{
     ExpectedSource, SourceFaces, SplitFragments, disagrees, flank, halves_of, loop_of_half, op,
-    point_of, retire_fragment, unbuilt_chain, unresolved,
+    point_of, retire_fragment, unresolved,
 };
 
 /// The supports' places: the host's, then the mate's.
@@ -348,7 +348,7 @@ fn along<T: Decide>(
     if !closed {
         return Ok(EdgeCurveSpec::line_between(from, to));
     }
-    let centre = from - Vec3::unit_x() * size.get();
+    let centre = from - UnitVec3::<T>::exact_x().get() * size.get();
     let frame = geom::Frame::of_motion(&RigidMotion::axes_xy(centre));
     EdgeCurveSpec::arc_of_circle(
         geom::Curve3::Circle(geom::Circle::new(frame, size)),

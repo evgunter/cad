@@ -224,7 +224,7 @@ use geom_brep::{
 use geom_core::k_stats::TestSite;
 use geom_core::period::Within;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
-use topo::construction::{FaceSurface, MefSite, MekrSite};
+use topo::construction::{FaceSurface, MefSite};
 use topo::{
     Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, ShellKey, SurfaceKey, VertexKey,
 };
@@ -5203,36 +5203,6 @@ fn trim_spec<T: Decide>(
             "a rim band's trimline is not a circle, so it has no arc between its feet",
         )
     })
-}
-
-/// One `mef` for one support's trim: the arc of `curve` over `window`
-/// between the two feet, or, at the one foot a rim the charts did not
-/// split has, the whole trim circle from that foot round to it. The
-/// carrier is the rim's own frame scaled to the trimline ([`scaled`]),
-/// so the arc's azimuths are inherited rather than reconstructed; the
-/// description pass restates it as the tangential contact locus once
-/// the band's torus exists.
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
-// only where ring_clearance and the piece meters do, as selections (DL5(b))
-#[allow(clippy::too_many_arguments)]
-fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
-    body: &mut Body<T>,
-    he1: HalfEdgeKey,
-    he2: HalfEdgeKey,
-    curve: &Curve3<T>,
-    window: (T, T),
-    rim_edge: EdgeKey,
-    site: &'static str,
-    tol: Tol,
-) -> Result<topo::construction::MefCreated, BlendError> {
-    let spec = trim_spec(curve, window, rim_edge)?;
-    body.mef(
-        MefSite::Chords { he1, he2 },
-        spec,
-        FaceSurface::Inherit,
-        tol,
-    )
-    .map_err(|e| op(site, e))
 }
 
 /// The two `(half-edge, start vertex)` rows a chord runs between.
