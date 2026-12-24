@@ -184,11 +184,11 @@ fn span(b: &ParamBox) -> (f64, f64) {
 /// when that row closes. With the door shut: in 2 leaves (1 split) and 4
 /// (3 splits), none refused. Every side read at these widths answers on
 /// its first aim, so this row pins the drive and not the door's route
-/// (the next row reads that). Red where an answering attempt's
-/// escalations are dropped (the reader door's mutant M6: fewer splits
-/// with the door shut), since a leaf whose answering ray read past an
-/// edge in band bisects; and with the read door shut in the shipped drive
-/// (more leaves where it is open).
+/// (the next row reads that). Red where a ray reads what its count never
+/// reaches (more leaves with the door shut), since a leaf whose answering
+/// ray keeps an escalation bisects; and with the read door shut in the
+/// shipped drive. No answer here keeps one: dropping an answering
+/// attempt's escalations (the reader door's mutant M6) moves no count.
 #[test]
 fn a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk() {
     for (door, half, certified, parted, splits) in [
@@ -223,9 +223,8 @@ fn a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk() {
 /// least one side read in the drive answered on an aim after its first
 /// (the door watch), so the row cannot go vacuous, in 18 leaves (17
 /// splits; 2 of 137 side reads on a later aim), every member across each
-/// building the witness's part. Red where an answering
-/// attempt's escalations are dropped (the reader door's M6: fewer
-/// leaves). The reader door's M1 and M5, an abandoned attempt's steps
+/// building the witness's part. No answer here keeps an
+/// escalation (the reader door's M6 moves no count). The reader door's M1 and M5, an abandoned attempt's steps
 /// reaching the record, leave it green at this pin: main's crossing walk
 /// bisects these leaves where their escalations would. A rerouted box's
 /// record against its witness's is `topo`'s
@@ -233,10 +232,9 @@ fn a_tilted_cut_at_narrow_widths_certifies_or_parts_at_the_pair_walk() {
 /// under both.
 ///
 /// With the read door open (the shipped drive) the read door decides the
-/// first aim's ray where the interval reading left it undecided: 3 leaves
-/// certify, every member across each building the witness's part, and 2
-/// (3 at ε 1e-6) are refused `Parted` at the subtract's glue query, no
-/// decision turned. That parting is the pair walk's
+/// first aim's ray where the interval reading left it undecided: no leaf
+/// certifies, and 2 (3 at ε 1e-6) are refused `Parted` at the subtract's
+/// glue query, no decision turned. That parting is the pair walk's
 /// (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`),
 /// shown since check 7 decides the subtract's volume over a box; before,
 /// the box certified whole in 12 leaves (11 splits), and it goes back
@@ -253,9 +251,9 @@ fn a_tilted_cut_read_on_a_later_aim_certifies_shut_and_parts_with_the_door_open(
         (false, 18, 0, 17),
         (
             true,
-            3,
+            0,
             if at_1e_6 { 3 } else { 2 },
-            if at_1e_6 { 5 } else { 4 },
+            if at_1e_6 { 2 } else { 1 },
         ),
     ] {
         let (v, reads, later) = side_reads(|| driven(half, door));

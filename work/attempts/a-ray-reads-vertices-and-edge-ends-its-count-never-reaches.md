@@ -2,11 +2,13 @@
 id: a-ray-reads-vertices-and-edge-ends-its-count-never-reaches
 kind: issue
 title: a ray reads vertices and edge ends its count never reaches
-status: parked
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [a-one-sided-test-inside-a-search-logs-an-escalation-the-search-answers-past]
+pr: 10525
+branch: attempts/on-demand
 ---
 
 
@@ -52,3 +54,27 @@ So this unit is the one that moves the tilted cut's leaf counts; its
 acceptance adds those two counts.
 
 - 2026-12-20 — moved from BOXFINISH to ATTEMPTS by the track split (BOXFINISH log, 2026-12-20).
+
+## Closed (2026-12-24, PR 10525)
+
+A vertex, and the place where an edge's line passes the ray short of being
+inside both its ends, waits on the ray (`solid_contain::Waiting`) and is
+read where the count reaches it (`ray_walk::Crossings::first_count_as`,
+whose doc states when a cluster is formed and why the count is the same).
+An edge passed behind the ray's start is dropped before its gap is asked.
+
+The acceptance row is `topo`'s
+`a_vertex_undecided_past_the_counts_turn_leaves_the_witness_record`. The
+tilted cut with the read door shut, before and after: ± 0.025, 4 leaves and
+2; ± 0.05, 8 and 4; ± 0.2, 58 and 18. As predicted. No answer of those
+drives keeps an escalation.
+
+**With the read door open the same drives certify less until the pair walk's
+row closes** (`the-booleans-pair-walk-leaves-its-route-on-the-record-so-a-decided-leaf-parts`).
+Fewer leaves are split before the subtract, so wider ones reach it and
+are refused `Parted` there, which nothing splits. At ± 0.2 the drive
+certified 3 leaves and refused 2, and now certifies none and refuses 2 that
+cover the box.
+
+What is still read for the whole ray, past the count's turn as well:
+`a-face-or-edge-a-ray-meets-past-its-counts-turn-still-sets-the-ray-aside`.

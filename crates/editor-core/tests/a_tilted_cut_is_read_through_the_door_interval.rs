@@ -229,14 +229,14 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     parted.sort_by(|a, b| a.0.total_cmp(&b.0));
     let pinned: Vec<(f64, f64)> = if eps.to_bits() == 1e-6f64.to_bits() {
         vec![
-            (-0.4, -0.3),
-            (-0.1, 0.0),
+            (-0.4, -0.2),
+            (-0.2, 0.0),
             (0.0, 0.1),
             (0.1, 0.2),
             (0.2, 0.3),
         ]
     } else {
-        vec![(-0.4, -0.3), (-0.1, 0.0), (0.0, 0.2), (0.2, 0.3)]
+        vec![(-0.4, -0.2), (-0.2, 0.0), (0.0, 0.2), (0.2, 0.3)]
     };
     let close = |a: &[(f64, f64)], b: &[(f64, f64)]| {
         a.len() == b.len()
@@ -292,8 +292,8 @@ fn parted_at_the_subtract(v: &ParamBoxVerdict, half: f64) -> Vec<(f64, f64)> {
 /// drive compares such a leaf with the witness and refuses it `Parted`:
 /// the pair walk's parting, owned by
 /// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
-/// Per width, (certified, parted): ± 0.05 (0, 1), ± 0.1 (0, 2), ± 0.2
-/// (3, 2), and (3, 3) at ε 1e-6. While check 7 left that volume
+/// Per width, (certified, parted): ± 0.05 (0, 1), ± 0.1 (0, 1), ± 0.2
+/// (0, 2), and (0, 3) at ε 1e-6. While check 7 left that volume
 /// undecided, the drive bisected these leaves and certified the cut whole
 /// in 3, 6 and 12; the counts go back there when the pair walk's row
 /// closes. Red where a leaf parts anywhere but the subtract, is refused
@@ -303,8 +303,8 @@ fn where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_t
     let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
     for (half, certified, parted) in [
         (0.05, 0, 1),
-        (0.1, 0, 2),
-        (0.2, 3, if at_1e_6 { 3 } else { 2 }),
+        (0.1, 0, 1),
+        (0.2, 0, if at_1e_6 { 3 } else { 2 }),
     ] {
         let v = driven(half, 256);
         let at_the_subtract = parted_at_the_subtract(&v, half);
