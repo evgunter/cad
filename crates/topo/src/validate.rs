@@ -3169,8 +3169,8 @@ impl fmt::Display for CensusContact {
 /// at one point as one shared vertex, a vertex inside a plane or cylinder face, or
 /// inside an edge it can cut (a line or a circle whose faces are planes,
 /// or cylinders on which it is a coordinate line), as one shared vertex
-/// with the point it rests on, two line edges end to end on one segment
-/// as one shared edge, two line edges between planar faces along part of
+/// with the point it rests on, two edges end to end on one segment, or on
+/// one stretch of a curve, as one shared edge, two line edges between planar faces along part of
 /// one line as one shared edge over the span they share, and two edges
 /// it can cut, meeting at a point a record names and crossing there at
 /// first order or parting one order down, as one shared vertex there.
@@ -3219,7 +3219,8 @@ pub enum UnreadTie {
     EdgeMeetingTangent,
     /// A point meeting of two edges where either is tied end
     /// to end, along a span or as a slit: the edge is read as pieces of a
-    /// class, and is not cut at the point.
+    /// class, and is not cut at the point, unless a slit of it ends there
+    /// and its other slits lie off the point.
     EdgeMeetingOnTiedEdge,
     /// Two line edges along part of one line whose records name more than
     /// two ends of the span they share: no reading of one span. Two
@@ -3243,9 +3244,13 @@ pub enum UnreadTie {
     /// end to another edge: the edge is read as one with the other, and is
     /// not cut.
     EdgeSpanOnTiedEdge,
-    /// Two edges along one curve.
+    /// Two edges along one curve, either of them curved, that are not shown
+    /// to run between the same two ends over one stretch of it: they share a
+    /// part of a run, or are two whole rings on two vertices, or their ends
+    /// lie together and no record or key joins them, or which way one runs
+    /// against the other does not read.
     EdgeCurve,
-    /// Two line edges end to end that the class of tied edges names as
+    /// Two edges end to end that the class of tied edges names as
     /// one, but no record of their own states: a tie is never inferred
     /// from two others.
     EdgeUnrecordedPair,
@@ -3264,7 +3269,7 @@ pub enum UnreadTie {
     EdgeFaceEndUnrecorded,
     /// A line edge along part of a planar face's interior whose overlap
     /// ends where it crosses an edge of the face's boundary, a point
-    /// inside both that no record names as a vertex.
+    /// inside both, with no record of the two edges meeting there.
     EdgeFaceAcrossRim,
     /// A line edge along part of a planar face's interior, a piece of
     /// which another tie already names as one with another edge's (end to
@@ -3298,7 +3303,7 @@ impl UnreadTie {
                 "a point meeting of two edges not shown to cross, nor to part to second order both ways"
             }
             Self::EdgeMeetingOnTiedEdge => {
-                "a point meeting of two edges where an edge is already tied to another"
+                "a point meeting of two edges where an edge is tied to another or lies in a face"
             }
             Self::EdgeSpan => {
                 "two edges along part of one line whose records name more than two ends of it"
@@ -3313,15 +3318,19 @@ impl UnreadTie {
             Self::EdgeSpanOnTiedEdge => {
                 "two edges along part of one line where an edge is tied end to end to another"
             }
-            Self::EdgeCurve => "two edges along one curve",
-            Self::EdgeUnrecordedPair => "two edges on one segment that no record of their own ties",
+            Self::EdgeCurve => {
+                "two edges along one curve whose ends are not shown to be the same two"
+            }
+            Self::EdgeUnrecordedPair => {
+                "two edges on one segment or arc that no record of their own ties"
+            }
             Self::EdgeFace => "an edge on a face that is not one overlap",
             Self::EdgeFaceOffPlanes => {
                 "an edge on a face where the edge is no line between planar faces or the face is curved"
             }
             Self::EdgeFaceEndUnrecorded => "an edge on a face where no record names an end of it",
             Self::EdgeFaceAcrossRim => {
-                "an edge on a face crossing the face's boundary inside an edge"
+                "an edge on a face where no record names its crossing of the face's boundary"
             }
             Self::EdgeFaceOnTiedEdge => {
                 "an edge on a face where a piece of it there is already tied to another edge"
@@ -13270,6 +13279,48 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         Ok(finished)
     }
 
+    /// **What the gate reads of `body` on `records`, tier 3's findings set
+    /// aside** ([`crate::test_support::asked_on_records`]): what confirming
+    /// the records and reading their sides refuses, and the embedding
+    /// question's verdict over every pair of `faces`, the ties kept as
+    /// [`Self::read_ties`] keeps them.
+    ///
+    /// # Errors
+    ///
+    /// A record the question reads as no tie.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn asked_on_records(
+        body: &Body<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: &crate::boolean::ContactRecords,
+        facts: &crate::Tier3Facts<T>,
+        faces: Vec<FaceKey>,
+        band: Band,
+    ) -> Result<(Vec<ValidationError>, crate::clearance::Embedding), Vec<crate::UnreadTie>>
+    where
+        T: geom_core::Certifies + geom_brep::ScalarLanes,
+    {
+        let region = Some(CertifiedLanes::<T>::held().region);
+        let read = crate::census::confirm_only(body, records, band, region);
+        let mut facts = facts.clone();
+        let crate::census::SelfTies { unread, sides, .. } =
+            Self::keep_ties(body, records, &read, &mut facts, band);
+        if !unread.is_empty() {
+            return Err(unread.into_iter().map(|(_, _, why)| why).collect());
+        }
+        let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
+        let budgets = crate::clearance::GATE_BUDGETS;
+        let verdict = crate::clearance::embedded_at_rest(
+            &of,
+            faces,
+            crate::clearance::Asked::Every,
+            band,
+            budgets,
+        )
+        .verdict;
+        Ok((read.refused.into_iter().chain(sides).collect(), verdict))
+    }
+
     /// **Tier 3′'s ties** (`[topology.tiers]`, the finished body): the
     /// ties the confirmed `records` make inside each solid, kept in
     /// `facts` for the injectivity question to read
@@ -13289,13 +13340,25 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         facts: &mut crate::Tier3Facts<T>,
         band: Band,
     ) -> Result<std::collections::BTreeMap<SolidKey, ValidationError>, Vec<ValidationError>> {
-        let crate::census::SelfTies {
-            ties,
-            unread,
-            sides,
-        } = crate::census::self_ties(body, records, !read.no_lane.is_empty(), band);
-        facts.keep_record_ties(body, ties, band);
+        let crate::census::SelfTies { unread, sides, .. } =
+            Self::keep_ties(body, records, read, facts, band);
         tie_refusals(sides, unread)
+    }
+
+    /// **Tier 3′'s ties kept in `facts`**, and what is left of their reading:
+    /// the records no tie reads and what the sides refuse, the ties taken out.
+    /// The gate and [`Self::asked_on_records`] both keep them by this.
+    fn keep_ties(
+        body: &Body<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: &crate::boolean::ContactRecords,
+        read: &crate::census::Confirmation,
+        facts: &mut crate::Tier3Facts<T>,
+        band: Band,
+    ) -> crate::census::SelfTies<T> {
+        let mut read = crate::census::self_ties(body, records, !read.no_lane.is_empty(), band);
+        facts.keep_record_ties(body, std::mem::take(&mut read.ties), band);
+        read
     }
 
     /// **The at-rest gate's embedding question** (`[topology.tiers]`),
@@ -13308,7 +13371,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     ///
     /// **A solid's ties are read as shared** ([`crate::Tier3Facts`]'s
     /// record ties): two vertices a record ties are one shared vertex,
-    /// two line edges it ties end to end one shared edge, and both faces
+    /// two edges it ties end to end one shared edge, and both faces
     /// are examined everywhere off the tie. A solid holding a record of a
     /// kind the question has no reading for is not asked, and refuses
     /// (`unread`, [`ValidationError::SelfContactUnread`]); one holding a
@@ -19888,7 +19951,7 @@ mod tests {
             .iter()
             .find(|(_, f)| f.rings.len() + 1 == loops.len())
             .map(|(k, f)| {
-                let keys: Vec<LoopKey> = [f.outer].into_iter().chain(f.rings.clone()).collect();
+                let keys: Vec<LoopKey> = f.loop_keys().collect();
                 (k, f.surface, keys)
             })
             .unwrap();

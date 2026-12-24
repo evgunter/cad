@@ -735,12 +735,19 @@ of both faces:
   cavity, has the vertex untied, and the question refuses.
 - **Two line edges between planar faces** are one edge over the span that
   they share. Each is cut where the other ends inside it.
+- **Two arcs of one curve** are one edge where they run over the same
+  stretch of it between the same two ends, whichever way each runs. Any
+  other overlap along one curve refuses. Their sides are read at a point
+  inside both and at each end; between those points the question alone
+  decides.
 - **A line edge along a planar face's interior** is a slit of that face:
   a rim on no loop, used once each way. An edge that lies in the face
   over more than one cell refuses. Each end is a vertex inside the face, a
-  corner of the face, or a vertex resting inside an edge of its rim, and it
-  has to be where the edge enters the face. A point where the edge only
-  touches the rim ends no slit, and is read by its own tie. An edge may be a
+  corner of the face, a vertex resting inside an edge of its rim, or the
+  recorded point where the edge crosses one, and it has to be where the
+  edge enters the face. A point where the edge only touches the rim ends no
+  slit, and is read by its own tie. A crossing elsewhere on the edge, inside
+  a slit of it or away from every slit, refuses. An edge may be a
   slit along one part and tied to another edge along the next, since each
   piece is named by one tie. A piece in both refuses, whether or not the
   other edge has a record of its own on the face, where it would lie too. A
