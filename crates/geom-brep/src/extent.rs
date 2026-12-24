@@ -3805,8 +3805,8 @@ mod tests {
     /// a weight boxed above zero, below it, about it and at it, beside a
     /// second ray's, both bounds of each member's sum lie in the box's, and
     /// so does its far side wherever the box has one. A seed that varies,
-    /// so a search for a counterexample. Red where `weighted` takes either
-    /// bound by one product alone, or drops a term whose weight may vanish.
+    /// so a search for a counterexample. Red where `weighted` drops a term
+    /// whose weight may vanish, or refuses it.
     #[test]
     fn a_boxed_weights_sum_holds_every_members() {
         use geom_core::{Interval, test_support::RawEnds as _};
@@ -3860,6 +3860,53 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    /// **A weighted sum's bounds hold the sum at every reach they stand
+    /// for**: two rays, each reaching some length drawn between its two
+    /// bounds, the first at a drawn weight of either sign, tiny or zero.
+    /// The sum over the drawn lengths lies between the least and the
+    /// greatest, and where it is positive throughout so does the far side.
+    /// Red where either bound is one product alone, whichever it is.
+    #[test]
+    fn a_weighted_sum_holds_every_reach_between_its_bounds() {
+        test_utils::gated_to!["crates/geom-brep/src/extent.rs"];
+        let mut r = test_utils::fuzz::start("extent_weighted_reaches");
+        for i in 0..test_utils::fuzz::scaled(2000) {
+            let mut reach = || {
+                let below = r.log_uniform(1e-3, 1e3);
+                let above = below * r.range(1.0, 3.0);
+                (below, above, below + (above - below) * r.unit())
+            };
+            let (a, b) = (reach(), reach());
+            let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let w = match i % 5 {
+                0 => 0.0,
+                1 => sign * r.log_uniform(1e-18, 1e-6),
+                _ => sign * r.range(0.0, 2.0),
+            };
+            let sum = Spread::<f64>::of_reach(reach_between(a.0, a.1))
+                .weighted(w)
+                .plus(Spread::of_reach(reach_between(b.0, b.1)));
+            let own = w / a.2 + 1.0 / b.2;
+            // The rounding of the two quotients and their sum.
+            let slack = 1e-14 * (w.abs() / a.0 + 1.0 / b.0);
+            let (least, most) = (sum.at(LeverSide::Above), sum.at(LeverSide::Below));
+            assert!(
+                least - slack <= own && own <= most + slack,
+                "{own} at {w} over {a:?} and {b:?}: {sum:?}; {}",
+                test_utils::fuzz::replay()
+            );
+            match sum.far_side(1.0) {
+                Some(far) => assert!(
+                    far.below().length() * (own - slack) <= 1.0 + 1e-14
+                        && 1.0 <= far.above().length() * (own + slack) + 1e-14,
+                    "the far side {far:?} of {own}; {}",
+                    test_utils::fuzz::replay()
+                ),
+                None => assert!(least <= 0.0, "a positive sum has a far side: {sum:?}"),
             }
         }
     }

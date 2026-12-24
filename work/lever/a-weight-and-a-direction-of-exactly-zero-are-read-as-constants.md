@@ -22,9 +22,9 @@ another margin than the build there decides (EX2, and the header of
 
 **What is not known.** No `revalue` row reads either today, and neither was
 driven: they are found by reading, in the sweep for the contact reader's
-`Norms::magnitude`, which had the same shape and did part a row. In both a
-weight's sign is also asked (`structure_ascends`), so the arms taken either
-side of zero differ too, and the exact zero is one case of three.
+`Norms::magnitude`, which had the same shape and did part a row. In `of_dirs`
+whether `lesser` is nonzero is asked too (`structure_nonzero`), so the exact
+zero is one case of three.
 
 **A cure that fits the contact reader's case.** Where the two arms agree at
 zero, the choice is `Real::select_le_zero`, which the expression holds.

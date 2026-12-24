@@ -2969,7 +2969,7 @@ fn covering_parents<'a, T: crate::props::AtRestPolicy>(
     .filter_map(move |f| Some((f, declared.cover(x_is, f, x_is.other(), face)?)))
 }
 
-/// **The window past the `end` of `edge`, at `p`, that lies on a
+/// **The window past the `end` of `edge`, at its point `p`, that lies on a
 /// junction's rim**: where a parent face `P` of `edge` and `face` were
 /// glued a junction on a rim (both end on it, leaving it on opposite
 /// sides), and the end is decided on that rim inside the stretch the
@@ -2978,10 +2978,11 @@ fn covering_parents<'a, T: crate::props::AtRestPolicy>(
 /// `None` where no such junction holds the end, or the carrier lies on the
 /// surface.
 ///
-/// Which end `p` is at is the caller's to say, from the vertex it read `p`
-/// at: the carrier's parameter runs from the edge's first vertex to its
-/// second ([`Body::edge_vertices`]). A closed edge is so read past each of
-/// its ends, `p` the point of both.
+/// The end is the caller's to name, and its point `p` is read off the edge
+/// here: the carrier runs from the edge's first vertex to its second
+/// ([`crate::entity::Edge`]). A closed edge is so read past each of its
+/// ends, which are one point, and where it has no window it says so by a
+/// gap of its own ([`super::JunctionEndGap::Closed`]).
 ///
 /// # Errors
 ///
@@ -2995,11 +2996,27 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     span: (T, T),
-    (end, p): (geom_brep::curve_face::end_root::SpanEnd, Point3<T>),
+    end: geom_brep::curve_face::end_root::SpanEnd,
     declared: &super::GluedPairs<T>,
     band: Band,
 ) -> Result<Option<geom_brep::curve_face::end_root::EndWindow<T>>, BooleanError> {
+    use geom_brep::curve_face::end_root::SpanEnd;
+    let ((first, p0), (last, p1)) = edge_ends(x, edge_key)?;
+    let p = match end {
+        SpanEnd::Start => p0,
+        SpanEnd::End => p1,
+    };
     let refused = |why| match why {
+        // One end of a closed edge leaves the rim the other way from the
+        // other, so turning the parts opens no window.
+        JunctionEndUnsettled::Gap(super::JunctionEndGap::Window) if first == last => {
+            BooleanError::JunctionEndUnread {
+                operand: x_is,
+                face,
+                edge: edge_key,
+                gap: super::JunctionEndGap::Closed,
+            }
+        }
         JunctionEndUnsettled::Gap(gap) => BooleanError::JunctionEndUnread {
             operand: x_is,
             face,
@@ -3787,10 +3804,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Result<CurvedEvent<T>, BooleanError> {
     use geom_brep::curve_face::end_root::SpanEnd;
     let (edge_key, edge) = (view.key(), view.record());
-    // `u` is at the span's start and `v` at its end: an edge's carrier runs
-    // from its first vertex to its second ([`crate::entity::Edge`]).
     let ((u, pu), (v, pv)) = edge_ends(x, edge_key)?;
-    let [first, last] = [(SpanEnd::Start, pu), (SpanEnd::End, pv)];
     let surface = y.proven_face(face).expect_described().clone();
     let pierce_unread = |trim| BooleanError::CurvedPierceUnsupported {
         operand: x_is,
@@ -4325,21 +4339,27 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         (Sign::Zero, Sign::Positive | Sign::Negative)
         | (Sign::Positive | Sign::Negative, Sign::Zero) => {
             let (t0, t1) = curve.params();
-            let at = if s1 == Sign::Zero { first } else { last };
+            // `u` is at the span's start and `v` at its end: an edge's
+            // carrier runs from its first vertex to its second.
+            let end = if s1 == Sign::Zero {
+                SpanEnd::Start
+            } else {
+                SpanEnd::End
+            };
             let window = junction_window(
                 (x, x_is, edge_key, edge),
                 (y, face),
                 &surface,
                 curve.carrier(),
                 (t0, t1),
-                at,
+                end,
                 declared,
                 band,
             )?;
             let verdict = match window {
                 Some(w) if w.whole => SpanVerdict::NoInterior,
                 Some(w) => {
-                    let (a, b) = past_the_window((t0, t1), at.0, w.at);
+                    let (a, b) = past_the_window((t0, t1), end, w.at);
                     match wall_crossing(
                         y,
                         face,
@@ -4471,19 +4491,19 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // doors' span; both ends, the stretch between the windows. A
             // closed edge has both its ends at one point, and a window past
             // each.
-            let window = |at| {
+            let window = |end| {
                 junction_window(
                     (x, x_is, edge_key, edge),
                     (y, face),
                     &surface,
                     curve.carrier(),
                     (t0, t1),
-                    at,
+                    end,
                     declared,
                     band,
                 )
             };
-            let (wu, wv) = (window(first)?, window(last)?);
+            let (wu, wv) = (window(SpanEnd::Start)?, window(SpanEnd::End)?);
             let span = (wu.map_or(t0, |w| w.at), wv.map_or(t1, |w| w.at));
             let crossed = |(a, b): (T, T)| {
                 wall_crossing(
@@ -11765,8 +11785,11 @@ mod junction_end_rows {
     /// ball about the rim's centre glued all round it, asked past its first
     /// vertex and past its last, which are one. No window at either, and no
     /// refusal, at `f64` and at `Interval`, by the same readings. Red where
-    /// which end `p` is at is read off the two ends' distances from it:
-    /// over an enclosure both hold zero.
+    /// which end the junction is at is read off the two ends' distances from
+    /// it: over an enclosure both hold zero. A closed edge that runs through
+    /// the rim instead refuses as one ([`JunctionEndGap::Closed`]).
+    ///
+    /// [`JunctionEndGap::Closed`]: super::super::JunctionEndGap::Closed
     #[test]
     fn a_closed_rim_lies_on_the_other_face_at_each_of_its_ends() {
         fn asked<T: Decide + crate::props::AtRestPolicy>() -> Vec<geom_core::k_stats::Verdict> {
@@ -11787,7 +11810,7 @@ mod junction_end_rows {
                         .then(|| (k, e.clone(), *circle, c.params()))
                 })
                 .expect("the drum's top rim");
-            let ((u, pu), (v, pv)) = edge_ends(&drum, key).unwrap();
+            let ((u, _), (v, _)) = edge_ends(&drum, key).unwrap();
             assert_eq!(u, v, "the rim is closed");
             let wall = [edge.he_plus, edge.he_minus]
                 .into_iter()
@@ -11816,20 +11839,58 @@ mod junction_end_rows {
                 },
             );
             let log = geom_core::k_stats::Bracket::open();
-            for at in [(SpanEnd::Start, pu), (SpanEnd::End, pv)] {
+            for end in [SpanEnd::Start, SpanEnd::End] {
                 let got = junction_window(
                     (&drum, Operand::A, key, &edge),
                     (&drum, wall),
                     &ball,
                     &geom::Curve3::Circle(circle),
                     span,
-                    at,
+                    end,
                     &declared,
                     band(),
                 );
-                assert!(matches!(got, Ok(None)), "{:?}: {got:?}", at.0);
+                assert!(matches!(got, Ok(None)), "{end:?}: {got:?}");
             }
             let read = log.finish();
+            // A closed edge through the rim: a circle of half its radius
+            // through its vertex, leant so that it crosses it there. No turn
+            // of the parts opens a window past both its ends, and the
+            // refusal says so.
+            let at = circle.frame().origin() + circle.frame().u_ref() * circle.radius();
+            let (axis, u) = (circle.axis(), circle.frame().u_ref());
+            let lean = (axis + axis.cross(u) * T::from_f64(0.5)).normalize();
+            let through = geom::Curve3::circle(
+                at - u * (circle.radius() * T::from_f64(0.5)),
+                lean,
+                geom_core::Size::fixture(circle.radius() * T::from_f64(0.5)),
+                u,
+            );
+            let got = [SpanEnd::Start, SpanEnd::End]
+                .into_iter()
+                .try_for_each(|end| {
+                    junction_window(
+                        (&drum, Operand::A, key, &edge),
+                        (&drum, wall),
+                        &ball,
+                        &through,
+                        span,
+                        end,
+                        &declared,
+                        band(),
+                    )
+                    .map(|_| ())
+                });
+            assert!(
+                matches!(
+                    got,
+                    Err(BooleanError::JunctionEndUnread {
+                        gap: super::super::JunctionEndGap::Closed,
+                        ..
+                    })
+                ),
+                "a closed edge through the rim: {got:?}"
+            );
             assert!(read.escalations.is_empty(), "{:?}", read.escalations);
             read.verdicts
         }
