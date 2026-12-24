@@ -278,7 +278,7 @@ pub fn not_yet(arm: RefusedArm<'_>, at: impl Into<ReadAt>) -> String {
 /// [`Refusal::InBand`]; the last resort, or a narrower box,
 /// [`Refusal::Unsettled`]; no way through yet [`Refusal::Limit`]
 /// (row 2, until the ladder carries its own arm,
-/// `work/onecopy/row-2-is-a-typed-standing-in-code.md`), as is a lever
+/// `work/standing/row-2-is-a-typed-standing-in-code.md`), as is a lever
 /// whose margin could not be read ([`geom_core::ladder::Kept::of`]); and
 /// a defect ending [`Aborts`].
 pub type Standing = Result<Refusal, Aborts>;

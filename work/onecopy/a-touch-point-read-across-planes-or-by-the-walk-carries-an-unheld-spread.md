@@ -5,6 +5,7 @@ title: A touch point read across planes or by the walk carries an unheld spread
 status: open
 opened: 2026-11-10
 priority: P1
+cost: H
 ---
 
 Found by the review of PR 6768 (`onecopy/touch-point-spread`), which holds the **coplanar** touches to the band (`work/onecopy/touch-point-spread.md`). Two more paths report a touch's one point, and nothing holds how far two readings of it can lie apart.
