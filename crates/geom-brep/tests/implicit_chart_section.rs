@@ -13,9 +13,8 @@
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::ssi::BranchEnd;
-use geom_brep::{
-    ChartAxis, ImplicitSection, ReachBound, SectionReading, SsiDomain, SsiError, SsiOutcome,
-};
+use geom_brep::ssi::{OneArcRefusal, RefineStop};
+use geom_brep::{ChartAxis, ImplicitSection, SectionReading, SsiDomain, SsiError, SsiOutcome};
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
 
@@ -114,11 +113,11 @@ fn on_both(partner: &Surface<f64>, wall: &NurbsSurface<f64>, out: &SsiOutcome, w
             "{what} branch {k}: a pcurve on the partner"
         );
         let pc = b.pcurve_b.as_ref().expect("the wall's pcurve");
-        let (t0, t1) = b.params;
+        let (t0, t1) = b.params();
         let (mut off_partner, mut off_wall) = (0.0_f64, 0.0_f64);
         for i in 0..=200 {
             let t = t0 + (t1 - t0) * f64::from(i) / 200.0;
-            let p = b.carrier.eval(t);
+            let p = b.carrier().eval(t);
             off_partner = off_partner.max(geom_brep::implicit_residual(partner, p).abs());
             let uv = pc.eval(t);
             off_wall = off_wall.max(wall.eval(uv.x, uv.y).distance(p));
@@ -163,7 +162,7 @@ fn a_sphere_cuts_the_strip_in_two_arcs_across_it() {
             assert_eq!(end.side.fixed, ChartAxis::U, "an end on a u side: {end:?}");
         }
         assert_ne!(from.side.end, to.side.end, "the arc runs across the strip");
-        sides.push(b.carrier.eval(b.params.0).x.signum());
+        sides.push(b.carrier().eval(b.params().0).x.signum());
     }
     assert!(
         sides[0] * sides[1] < 0.0,
@@ -214,12 +213,15 @@ fn a_cylinder_cuts_a_bumped_plate_in_one_loop() {
         out.branches[0].end
     );
     on_both(&c, &w, &out, "cylinder × plate");
-    let Curve3::Nurbs(n) = &out.branches[0].carrier else {
-        panic!("a fitted carrier");
-    };
-    let rho = n
-        .control()
-        .iter()
+    // A loop has no start (C11): its carrier is periodic.
+    let carrier = out.branches[0].carrier();
+    assert!(
+        matches!(carrier, Curve3::Periodic(_)),
+        "a loop's fitted carrier"
+    );
+    let (t0, t1) = out.branches[0].params();
+    let rho = (0..64)
+        .map(|k| carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0))
         .map(|p| (p.x.hypot(p.y) - 0.5).abs())
         .fold(0.0, f64::max);
     assert!(rho < 0.05, "the loop rides the cylinder: {rho}");
@@ -240,7 +242,7 @@ fn a_torus_cuts_a_flat_plate_in_two_loops() {
         .iter()
         .map(|b| {
             assert!(matches!(b.end, BranchEnd::Closed), "{:?}", b.end);
-            let p = b.carrier.eval(b.params.0);
+            let p = b.carrier().eval(b.params().0);
             p.x.hypot(p.y)
         })
         .collect();
@@ -268,7 +270,7 @@ fn branch_at_answers_the_arc_its_seed_settles_on() {
     else {
         panic!("a branch, not a region");
     };
-    let at = b.carrier.eval(b.params.0);
+    let at = b.carrier().eval(b.params().0);
     assert!(at.x > 0.5, "the arc at x > 0: {at:?}");
     let out = section.all().expect("every branch");
     assert_eq!(out.branches.len(), 2, "the two arcs");
@@ -289,7 +291,7 @@ fn a_large_sphere_cuts_the_strip_in_two_arcs() {
     assert_eq!(out.branches.len(), 2, "two arcs");
     on_both(&s, &w, &out, "large sphere × strip");
     for b in &out.branches {
-        let x = b.carrier.eval(b.params.0).x.abs();
+        let x = b.carrier().eval(b.params().0).x.abs();
         assert!(
             (1.5..2.0).contains(&x),
             "an arc near an end of the strip: {x}"
@@ -305,15 +307,14 @@ fn a_large_sphere_cuts_the_strip_in_two_arcs() {
 /// with no divisor (its hull over-reads the fit's deviation twenty
 /// thousand fold, past the band).
 ///
-/// Where `f64` at the sphere's own reach cannot settle a state well
+/// Where `f64` at the sphere's own reach cannot read the section well
 /// inside ε (at ε = 1e-12, the spacing of floats near 10⁴ is 1.8e-12),
-/// the reading refuses when it first marches, naming the partner's
-/// reach: the wall's points stand 10⁴ m from the sphere's centre
-/// wherever the scene is placed, so moving it is no recourse. It
-/// certifies wherever ε is at least 1e-9. Red against the tolerance read
-/// on the wall's coordinates alone (the march then refuses mid-trace,
-/// unable to settle a step), and against the partner's reach reported as
-/// the domain's.
+/// the section refuses: the wall's points stand 10⁴ m from the sphere's
+/// centre wherever the scene is placed, so no anchor brings them nearer.
+/// Either the tube is left undecided as one arc, or limb 2 reads the form
+/// at its rounding however many samples the carrier takes (19 to 21
+/// spacings of floats near 10⁸ over the divisor, about 1.5e-11 m) until
+/// the branch's steps are spent. It certifies wherever ε is at least 1e-9.
 #[test]
 fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
     let r = 1.0e4;
@@ -324,21 +325,282 @@ fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
             assert_eq!(out.branches.len(), 2, "two arcs");
             on_both(&s, &w, &out, "very large sphere × strip");
         }
-        Err(SsiError::SettlingUnresolvable(why)) if eps() < 1e-9 => {
-            assert_eq!(
-                why.bound,
-                ReachBound::Partner,
-                "the partner's reach binds: {why:?}"
-            );
+        Err(SsiError::TubeNotOneArc {
+            cause: OneArcRefusal::Undecided(_) | OneArcRefusal::EndUndecided { .. },
+            ..
+        })
+        | Err(SsiError::RefinementExhausted {
+            stop: RefineStop::StepBudget { .. },
+            ..
+        }) if eps() < 1e-9 => {}
+        Err(e) => panic!("the section at ε {:e}: {e:?}", eps()),
+    }
+}
+
+/// The offset the folded strip and its cutting plane are moved by: far
+/// out on every axis, inside the session box.
+fn far() -> Vec3<f64> {
+    Vec3::new(300.1, -520.7, 700.3)
+}
+
+/// The domain [`domain`] gives, centred on `(0, 0, 0.3)` moved by `o`.
+fn domain_about(o: Vec3<f64>) -> SsiDomain {
+    SsiDomain {
+        center: Point3::new(0.0, 0.0, 0.3) + o,
+        ..domain()
+    }
+}
+
+/// The plane `z = 0.35` moved by `o`, its frame standing on `at`: it
+/// cuts the strip moved by `o`, `z = 0.3 + 0.05x²`, in the two lines
+/// `x = ±1`.
+fn level_plane(o: Vec3<f64>, at: Point3<f64>) -> Surface<f64> {
+    let at = Point3::new(at.x, at.y, 0.35 + o.z);
+    Surface::Plane {
+        frame: geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x()),
+    }
+}
+
+/// How many components `pair_section` lists for `partner` and `wall`
+/// read whole, each a fitted carrier that holds; the refusal, printed,
+/// otherwise.
+fn pair_section_components(
+    partner: &Surface<f64>,
+    wall: &NurbsSurface<f64>,
+    center: Point3<f64>,
+    band: geom_core::Band,
+) -> Result<usize, String> {
+    use geom_brep::{ClassCarrier, Components, ExtentBall, SectionRead, SsiLane};
+    let s = Surface::Nurbs(std::sync::Arc::new(wall.clone()));
+    let ball = ExtentBall::fixture(center, 3.0);
+    let read = geom_brep::pair_section(partner, &s, Some(ball), Some(SsiLane::marched()), band)
+        .map_err(|e| format!("classified: {e:?}"))?;
+    let SectionRead::Built(section) = read else {
+        return Err("read elsewhere".into());
+    };
+    let whole = section
+        .read_whole(Some(SsiLane::marched()), band)
+        .map_err(|e| format!("read whole: {e:?}"))?;
+    match whole.components() {
+        Components::Counted(listed) => {
+            for c in listed {
+                match &c.carrier {
+                    ClassCarrier::Fitted(f) => {
+                        f.as_ref().as_ref().map_err(|e| format!("a fit: {e:?}"))?;
+                    }
+                    other => return Err(format!("not fitted: {other:?}")),
+                }
+            }
+            Ok(listed.len())
+        }
+        other => Err(format!("not counted: {other:?}")),
+    }
+}
+
+/// **A plane across the far folded strip certifies at every door, read
+/// about the pair's own point.** The plane `z = 0.35` across the strip,
+/// both moved by `(300.1, −520.7, 700.3)`, at each admitted ε
+/// (`crate::shared::tol::ADMITTED_EPS`): `plane_nurbs_ssi` and
+/// `pair_section` read whole each certify the two lines, the reading at a
+/// seed on each line ([`ImplicitSection::read_about`]) certifies that
+/// line, and each branch lies on both moved surfaces. They
+/// certify read in world coordinates too, so this row holds the answer and
+/// not the re-posing. The section read whole on the
+/// world operands is no door of these: only its march is read about the
+/// anchor, and its one-arc walk refuses here
+/// (`work/ssiarith/the-implicit-section-read-whole-certifies-a-far-pair-in-world-coordinates.md`).
+/// At 5e-12 both readings certify.
+#[test]
+fn a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point() {
+    let o = far();
+    let wall = strip().map_points(|q| q + o);
+    let plane = level_plane(o, Point3::new(0.0, 0.0, 0.0) + o);
+    let d = domain_about(o);
+    for eps in crate::shared::tol::ADMITTED_EPS {
+        let band = geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+        let what = format!("ε {eps:e}");
+        let on_both = |b: &geom_brep::SsiBranch, which: &str| {
+            for t in [0.1, 0.5, 0.9] {
+                let q = b
+                    .carrier()
+                    .eval(b.params().0 + (b.params().1 - b.params().0) * t);
+                let on_plane = geom_brep::implicit_residual(&plane, q).abs();
+                let on_wall = wall.project(q).best.expect("the foot").distance;
+                assert!(
+                    on_plane <= 2.0 * eps && on_wall <= 2.0 * eps,
+                    "{what}: {which} at {t}: {on_plane:e} off the plane, {on_wall:e} off the wall"
+                );
+            }
+        };
+        let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band)
+            .unwrap_or_else(|e| panic!("{what}: plane_nurbs_ssi: {e:?}"));
+        assert_eq!(door.branches.len(), 2, "{what}: plane_nurbs_ssi");
+        for (k, b) in door.branches.iter().enumerate() {
+            on_both(b, &format!("plane_nurbs_ssi's branch {k}"));
+        }
+        for x in [-1.0, 1.0] {
+            let seed = Point3::new(x, 0.0, 0.35) + o;
+            match ImplicitSection::read_about(
+                &plane,
+                (&wall, geom_brep::ChartedNurbs::mint),
+                d,
+                band,
+                seed,
+            ) {
+                Ok(Ok(geom_brep::SectionAt::Branch(b))) => {
+                    on_both(&b, &format!("the reading at x = {x}"));
+                }
+                other => panic!("{what}: the reading at x = {x}: {other:?}"),
+            }
+        }
+        assert_eq!(
+            pair_section_components(&plane, &wall, d.center, band),
+            Ok(2),
+            "{what}: pair_section"
+        );
+    }
+}
+
+/// **A far plane's origin is re-posed with its wall at every door.** The
+/// plane `z = 0.35` across the far strip, its frame standing on
+/// `x = −400.3`, 700 m across zero from the wall: each door reads the
+/// pair about the anchor of the wall's net and the plane's origin, so
+/// `x` is read about zero, and certifies the two lines: at the run's ε
+/// through `plane_nurbs_ssi`, the reading at a seed
+/// ([`ImplicitSection::read_about`]) and `pair_section`, and at 1e-9
+/// through the section read whole. Read about
+/// the wall's net alone, `x` would be read about 298.1, and the origin's
+/// subtraction rounds (checked below), which the re-posing refuses as a
+/// kernel bug: red under a door that hands the anchor no partner.
+#[test]
+fn a_far_planes_origin_is_re_posed_with_its_wall_at_every_door() {
+    let o = far();
+    let origin_x = -400.3;
+    let wall = strip().map_points(|q| q + o);
+    let plane = level_plane(o, Point3::new(origin_x, o.y, 0.0));
+    let x0 = wall
+        .control()
+        .iter()
+        .map(|p| p.x)
+        .fold(f64::INFINITY, f64::min);
+    assert_ne!(
+        geom_core::exact::two_sum(origin_x, -x0).1,
+        0.0,
+        "about the wall's own x, {x0:e}, the origin's x rounds"
+    );
+    let d = domain_about(o);
+    let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band())
+        .unwrap_or_else(|e| panic!("plane_nurbs_ssi: {e:?}"));
+    assert_eq!(door.branches.len(), 2, "plane_nurbs_ssi");
+    // The section read whole re-poses its march alone and certifies on
+    // the world operands, which refuse the one-arc walk at the least ε
+    // (`work/ssiarith/the-implicit-section-read-whole-certifies-a-far-pair-in-world-coordinates.md`);
+    // its re-posing reads the origin at any ε, so it is read at 1e-9.
+    let read = whole_at(&plane, &wall, d);
+    assert_eq!(read.branches.len(), 2, "the section read whole");
+    let seed = Point3::new(1.0, 0.0, 0.35) + o;
+    match ImplicitSection::read_about(
+        &plane,
+        (&wall, geom_brep::ChartedNurbs::mint),
+        d,
+        band(),
+        seed,
+    ) {
+        Ok(Ok(geom_brep::SectionAt::Branch(b))) => {
+            let q = b.carrier().eval(0.5 * (b.params().0 + b.params().1));
             assert!(
-                why.reach >= r,
-                "the wall's distance from the centre: {why:?}"
-            );
-            assert!(
-                why.settle > 0.5 * why.tolerance,
-                "refused only where it cannot settle inside ε: {why:?}"
+                geom_brep::implicit_residual(&plane, q).abs() <= 2.0 * eps(),
+                "the branch at the seed lies on the plane"
             );
         }
-        Err(e) => panic!("the section at ε {:e}: {e:?}", eps()),
+        other => panic!("the reading at the seed: {other:?}"),
+    }
+    assert_eq!(
+        pair_section_components(&plane, &wall, d.center, band()),
+        Ok(2),
+        "pair_section"
+    );
+}
+
+/// The section of `partner` and `wall` over `d`, read whole at ε 1e-9.
+fn whole_at(partner: &Surface<f64>, wall: &NurbsSurface<f64>, d: SsiDomain) -> SsiOutcome {
+    let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
+    ImplicitSection::of(partner, wall, d, band)
+        .and_then(|s| s.all())
+        .unwrap_or_else(|e| panic!("the section read whole: {e:?}"))
+}
+
+/// **A far plane whose origin has a coordinate that is not finite is
+/// refused typed at every door, before it is read.** The plane `z = 0.35`
+/// across the far strip, its frame's origin with one axis, or two, replaced
+/// by NaN, `+inf` or `−inf`: the anchor reads each such axis about zero and
+/// the strip's other axes about points of their own, nothing is subtracted
+/// on a poisoned axis, and `plane_nurbs_ssi`, the section and the reading
+/// at a seed each refuse the operand (`SsiError::OperandNotFinite`), where
+/// a re-posing that checked a poisoned axis would panic. `pair_section`
+/// refuses it as a degenerate operand too, except a plane whose origin is
+/// infinite along its own normal (`z`) and finite elsewhere, which it
+/// answers with no section and which this row leaves out
+/// (`work/green/pair-section-answers-no-section-for-a-plane-whose-origin-is-infinite-along-its-normal.md`).
+#[test]
+fn a_far_plane_with_an_origin_coordinate_not_finite_is_refused_typed_at_every_door() {
+    let o = far();
+    let wall = strip().map_points(|q| q + o);
+    let d = domain_about(o);
+    let at = Point3::new(0.0, 0.0, 0.35) + o;
+    let bad = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
+    let mut cases: Vec<Vec<(usize, f64)>> = (0..3)
+        .flat_map(|axis| bad.map(|b| vec![(axis, b)]))
+        .collect();
+    for (a1, a2) in [(0, 1), (0, 2), (1, 2)] {
+        for b1 in bad {
+            for b2 in bad {
+                cases.push(vec![(a1, b1), (a2, b2)]);
+            }
+        }
+    }
+    for poison in cases {
+        let mut origin = at.to_array();
+        for &(axis, b) in &poison {
+            origin[axis] = b;
+        }
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::from_array(origin), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let what = format!("origin {origin:?}");
+        let not_finite =
+            |r: &Result<_, SsiError>| matches!(r, Err(SsiError::OperandNotFinite { .. }));
+        let door = geom_brep::ssi::plane_nurbs_ssi(&plane, &wall, d, band());
+        assert!(not_finite(&door), "{what}: plane_nurbs_ssi: {door:?}");
+        let read = ImplicitSection::of(&plane, &wall, d, band()).and_then(|s| s.all());
+        assert!(
+            not_finite(&read),
+            "{what}: the section read whole: {read:?}"
+        );
+        let seed = Point3::new(1.0, 0.0, 0.35) + o;
+        let at_seed = ImplicitSection::read_about(
+            &plane,
+            (&wall, geom_brep::ChartedNurbs::mint),
+            d,
+            band(),
+            seed,
+        );
+        assert!(
+            matches!(
+                at_seed,
+                Err(SsiError::OperandNotFinite { .. }) | Ok(Err(SsiError::OperandNotFinite { .. }))
+            ),
+            "{what}: the reading at the seed: {at_seed:?}"
+        );
+        // Infinite along the normal alone: the filed issue above.
+        let along_normal_only = poison.len() == 1 && poison[0].0 == 2 && poison[0].1.is_infinite();
+        if !along_normal_only {
+            let pair = pair_section_components(&plane, &wall, d.center, band());
+            assert!(
+                pair.as_ref()
+                    .is_err_and(|e| e.contains("DegenerateOperand")),
+                "{what}: pair_section refuses a degenerate operand: {pair:?}"
+            );
+        }
     }
 }

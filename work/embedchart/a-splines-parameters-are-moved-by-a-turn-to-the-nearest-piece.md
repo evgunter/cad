@@ -2,8 +2,9 @@
 id: a-splines-parameters-are-moved-by-a-turn-to-the-nearest-piece
 kind: issue
 title: Params::of_curve marks every curve zero periodic, so a spline's parameters can be moved by 2 pi to the nearest piece
-status: open
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
 ---
 
 
@@ -30,3 +31,7 @@ curve's own); `under_graph` itself does not.
 `periodic` only where the carrier is a conic, whose parameter is an angle.
 Say first whether a spline zero can stand π from the piece: the edge's
 carrier would have to run over more than π of parameter.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-spline-curve-zero-not-read-across-a-join-repeats-by-a-turn`
+
+`a-spline-curve-zero-not-read-across-a-join-repeats-by-a-turn` now carries this finding, its evidence and what its fix needs.

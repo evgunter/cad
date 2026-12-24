@@ -51,6 +51,7 @@ all_classes! {
     PathSweep,
     MissingInput,
     UnresolvedRead,
+    AxisPiece,
     SelectResolve,
     ToleranceConflict,
     ParamBox,
@@ -89,6 +90,8 @@ all_classes! {
     FoldStep,
     Shell,
     ShellLaneUnsupported,
+    Draft,
+    DraftLaneUnsupported,
     WitnessBifurcation,
     PartNoResolver,
     PartNotHeld,
@@ -279,6 +282,13 @@ fn witness(class: C, tol: Tol) -> K {
             slot: crate::OperandSlot::Target,
             var: crate::VarId::new(3, 3),
         },
+        C::AxisPiece => K::AxisPiece {
+            piece: crate::DrawnPiece {
+                step: crate::StepId::new(3, 3),
+                role: crate::names::PieceRole::Leg,
+                member: Vec::new(),
+            },
+        },
         C::SelectResolve => K::SelectResolve {
             slot: crate::OperandSlot::Selection,
             var: crate::VarId::new(3, 3),
@@ -408,6 +418,11 @@ fn witness(class: C, tol: Tol) -> K {
             refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
         })),
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
+        C::Draft => K::Draft {
+            error: Box::new(topo::DraftError::NoWalls),
+            site: super::super::Site::of(Vec::new()),
+        },
+        C::DraftLaneUnsupported => K::DraftLaneUnsupported { scalar: "dual" },
         C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
             kind: crate::witness::BifurcationKind::FoldProximity,
             margin: crate::witness::BranchMarginEvidence {

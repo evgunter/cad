@@ -5,6 +5,7 @@ title: A trim's certified error, as placement reads it, is the locus band's zero
 status: open
 opened: 2026-12-20
 priority: P2
+cost: E
 ---
 
 Found by the placement unit (`placement-decides-at-the-trims-certified-error-in-both-steps`, PR 9642), from its loose-trim row.
@@ -25,7 +26,7 @@ The row `cell_region::margin_rows::a_trim_off_its_locus_by_less_than_its_error_i
 - `Trim::of` would read the face's operand's bound instead of `band().zero()`.
 - `max_residual` is not that number: it folds sampled residuals, and the analytic limbs are deliberately not folded into it.
 
-**A line edge needs its end residuals beside it.** The point door reads a line edge as the chord between its two vertices (`containment::LoopEdge::Chord`, `contain::on_segment`), not as its carrier. The chord lies within the greater of the edge's two end residuals of the carrier. So placement's error for a line is the carrier's miss plus those end residuals (`StopError::of`, which adds `max_residual` at its upper end).
+**A line edge needs its end residuals beside it.** The point door reads a line edge as the chord between its two vertices (`containment::LoopEdge::Straight`, `ray_walk::on_segment_margin`), not as its carrier. The chord lies within the greater of the edge's two end residuals of the carrier. So placement's error for a line is the carrier's miss plus those end residuals (`StopError::of`, which adds `max_residual` at its upper end).
 
 Carrying limb 2's measured miss in place of the locus zero is sound for a line edge only if the arc stop still adds the end residuals. A line's miss can be far below ε while its vertices stand up to ε off its carrier. The measured miss alone would then undercount the chord's error.
 

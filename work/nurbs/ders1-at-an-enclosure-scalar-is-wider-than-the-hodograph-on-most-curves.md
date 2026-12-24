@@ -5,6 +5,7 @@ title: NurbsCurve::ders1 at an enclosure scalar is wider than the same derivativ
 status: open
 opened: 2026-11-14
 priority: P2
+cost: M
 ---
 
 

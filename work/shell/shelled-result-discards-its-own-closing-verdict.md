@@ -2,8 +2,9 @@
 id: shelled-result-discards-its-own-closing-verdict
 kind: issue
 title: Shelled::body is a Body: the verb validates its result and discards the verdict, where the Boolean's result keeps it
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-24
 priority: P3
 cost: E
 ---
@@ -29,3 +30,9 @@ same `validate_geometric`), and follow the type through `verbs::run_shell`'s
 ruling.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`Shelled::body` is `T::Finished` (`crates/topo/src/shell.rs`): the
+shell hands back the finished body, with the verdict that its closing
+gate reached.

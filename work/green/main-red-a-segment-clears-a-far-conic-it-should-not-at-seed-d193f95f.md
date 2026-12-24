@@ -4,6 +4,8 @@ kind: issue
 title: main red (fuzz): a_segment_clears_a_far_centred_conic_only_where_it_is_clear finds one wrong clear at 1e6 m, seed 0xd193f95fb126ce25
 status: open
 opened: 2026-12-23
+priority: P2
+cost: E
 ---
 
 
@@ -27,3 +29,5 @@ reader it goes through.
 The one wrong clear has not been looked at: whether its exact belly stands
 just past the band's zero, so that it is the same dropped touch, or the
 reader is wrong there.
+
+**A second seed** (ONEROUND's orchestrator, 2026-12-24): `CAD_FUZZ_SEED=0x77e04c7c28f54efa CAD_FUZZ_EFFORT=1`, met by the slow set of PR 9031 and red on main `a21e4c18c03` alone with the same counts: `[(1e4, (0, 0, 497)), (1e5, (0, 0, 479)), (1e6, (16, 15, 721))]`. One wrong clear past the touches again, and again at 1e6 m alone.

@@ -55,3 +55,10 @@ Closed by PR 5758 (2026-10-26, "nothing is ranked", Ev's ruling on PR 5705). One
 WIRE measured 34 budget points against 30, so this P3 row moved by `git mv` (id and body unchanged) to WIRE's second tail. No code cites its path. Signed (WIRE orchestrator).
 
 Moved from WIREREST to BORDERS on 2026-11-20, by `git mv`, when WIREREST merged into BORDERS: WIREREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BORDERS carries.
+
+- 2026-12-24 — (ONECOPY) K = 1.5 is no longer admitted: a run's K is
+  strictly above 2 (`ks-admitted-floor-rises-above-2`). Both remaining
+  causes need K ≤ 2: the sliver's gap is 2ε, and
+  `an_arc_a_few_tolerances_long_escalates_its_way` compares stretches
+  half an escalate band apart, `K/2` zero bands. The row can close once
+  both are run at an admitted K near 2.

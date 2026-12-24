@@ -23,7 +23,7 @@
 
 use super::resting::Rests;
 use super::{Session, SymId, SymNode, SymOp, intern, mint};
-use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, MarginDiag};
 use crate::real::{Real, StoredHarmonic};
 use crate::spline::SpanLocate;
 
@@ -61,6 +61,32 @@ pub struct Sym<T> {
     value: T,
     node: SymId,
     rests: Rests,
+    number_of: NumberOf,
+}
+
+/// **Which real a value's number is a reading of.** Every other value's
+/// number and node are two readings of one real, and what meets, checks or
+/// compares them rests on that. [`crate::Decide::free_identity`] makes the
+/// one pair that is not: its number bounds a real, and its node is an
+/// expression whose vanishing would prove that real zero. As an enclosure
+/// the node then says nothing of the number: a bound `[0, a]` on `|h|`
+/// beside `h` over `[−a, 0]` shares 0 alone with it, and neither is 0.
+///
+/// The state is the door's mark and no reading of the expression, so an
+/// identity that never uses its free variable, or whose variable cancels,
+/// is marked as any other.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NumberOf {
+    /// Its node's.
+    ItsNode,
+    /// Another, which is zero where the node is: the margin as
+    /// `free_identity` returned it. Past the number, a zero the identity
+    /// test proves settles it, and nothing else read off the node does.
+    ZeroWithItsNode,
+    /// Another, of which the node says nothing: computed from a margin
+    /// `free_identity` returned. With `m` bounding `|h|` beside `h`,
+    /// `m − h` has the zero form and is `2|h|`. The number alone is read.
+    Unrelated,
 }
 
 /// **Which posed reading a [`SymOp::Reading`] node is**: its payload.
@@ -86,6 +112,20 @@ pub(super) enum Posed {
     AxisRadialZ = 8,
     /// [`Real::axis_foot`]'s standing off the cylinder.
     AxisOffset = 9,
+    /// [`Real::cone_foot`]'s offset along the first axis, over `at`,
+    /// `by`, `apex`, `k` and `half_angle` (thirteen operands).
+    ConeRadialX = 14,
+    /// [`Real::cone_foot`]'s offset along the second axis.
+    ConeRadialY = 15,
+    /// [`Real::cone_foot`]'s offset along the third axis.
+    ConeRadialZ = 16,
+    /// [`Real::cone_foot`]'s height from the apex.
+    ConeHeight = 17,
+    /// [`Real::cone_foot`]'s standing off the cone.
+    ConeOffset = 18,
+    /// [`Real::tube_stand`], over `at`, `o`, `k`, `rho`, `major` and
+    /// `minor` (twelve operands).
+    TubeStand = 19,
 }
 
 impl Posed {
@@ -100,6 +140,12 @@ impl Posed {
             Self::AxisRadialY,
             Self::AxisRadialZ,
             Self::AxisOffset,
+            Self::ConeRadialX,
+            Self::ConeRadialY,
+            Self::ConeRadialZ,
+            Self::ConeHeight,
+            Self::ConeOffset,
+            Self::TubeStand,
         ]
         .into_iter()
         .find(|p| *p as u64 == payload)
@@ -135,7 +181,12 @@ fn pair<T: Real>(entry: Pair, x: &[T]) -> [T; 2] {
 /// which is no number.
 pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
     Some(match op {
-        SymOp::Param | SymOp::Opaque | SymOp::Place | SymOp::Free | SymOp::Hull | SymOp::Group => {
+        SymOp::Param
+        | SymOp::Opaque
+        | SymOp::Numbered(_)
+        | SymOp::Free
+        | SymOp::Hull
+        | SymOp::Group => {
             return None;
         }
         // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — none of the four: a Lit
@@ -181,6 +232,15 @@ pub(super) fn number<T: Real>(op: SymOp, payload: u64, x: &[T]) -> Option<T> {
             Posed::AxisRadialY => foot(x).radial[1],
             Posed::AxisRadialZ => foot(x).radial[2],
             Posed::AxisOffset => foot(x).offset,
+            Posed::ConeRadialX => cone_foot(x).radial[0],
+            Posed::ConeRadialY => cone_foot(x).radial[1],
+            Posed::ConeRadialZ => cone_foot(x).radial[2],
+            Posed::ConeHeight => cone_foot(x).height,
+            Posed::ConeOffset => cone_foot(x).offset,
+            Posed::TubeStand => {
+                let (at, o, k) = dot_of(x);
+                T::tube_stand(x[9], at, o, k, x[10], x[11])
+            }
         },
     })
 }
@@ -206,6 +266,11 @@ fn foot_operands<X: Copy>(at: [X; 3], by: [X; 3], o: [X; 3], k: [X; 3], r: X) ->
 fn foot<T: Real>(x: &[T]) -> crate::AxisFoot<T> {
     let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
     T::axis_foot(v(0), v(3), v(6), v(9), x[12])
+}
+
+fn cone_foot<T: Real>(x: &[T]) -> crate::ConeFoot<T> {
+    let v = |i: usize| [x[i], x[i + 1], x[i + 2]];
+    T::cone_foot(v(0), v(3), v(6), v(9), x[12])
 }
 
 fn belly_operands<X: Copy>(curve: StoredHarmonic<X>, o: [X; 3], n: [X; 3]) -> [X; 19] {
@@ -300,7 +365,8 @@ fn group(ids: &[SymId]) -> SymId {
 }
 
 impl<T: Copy> Sym<T> {
-    /// The number: this value's node evaluated at `T`.
+    /// The number: this value's node evaluated at `T`, or the bound a
+    /// [`crate::Decide::free_identity`] margin carries beside its identity.
     #[must_use]
     pub fn value(self) -> T {
         self.value
@@ -309,7 +375,8 @@ impl<T: Copy> Sym<T> {
     /// **The number, for the symbolic module's own arithmetic**: every
     /// operation makes its number from its operands' ([`number`]), and
     /// every trait the scalar implements (`Real`, `Bounds`, `SpanLocate`,
-    /// `Decide`) reads it, so `sym` reads it everywhere. It is
+    /// `Decide`) reads it, so `sym` reads it everywhere. Which real it is
+    /// a reading of is [`NumberOf`]'s to say. It is
     /// [`Sym::value`] under a module-private name because the lint that
     /// holds `Sym::value` outside the module (`clippy.toml`, a class and a
     /// reason at each use) would otherwise stand on every line of the
@@ -337,6 +404,19 @@ impl<T> Sym<T> {
         self.rests
     }
 
+    /// **Whether the number bounds another real than the node's**
+    /// ([`NumberOf`]), so that no enclosure of the node is met with it,
+    /// checked against it or compared to it.
+    pub(super) fn bounds_another_real(self) -> bool {
+        self.number_of != NumberOf::ItsNode
+    }
+
+    /// **Whether the node's vanishing proves the number's real zero**
+    /// ([`NumberOf`]).
+    pub(super) fn zero_with_its_node(self) -> bool {
+        self.number_of != NumberOf::Unrelated
+    }
+
     /// **A place** ([`crate::Real::from_place`]): `value` is the place
     /// `x` at the lane scalar, and the node carries `x` and a name of its
     /// own, minted as [`Self::opaque`] mints one, so two places are two
@@ -344,13 +424,28 @@ impl<T> Sym<T> {
     #[must_use]
     pub(super) fn place(value: T, x: f64) -> Self {
         let (scope, ordinal) = mint::take();
-        let node = SymNode::place(scope, ordinal, x);
+        let node = SymNode::numbered(super::Numbered::Place, scope, ordinal, x);
         #[cfg(feature = "sym-profile-testing")]
-        super::profile::record_place(node.place_indet());
+        super::profile::record_place(node.numbered_indet());
         Self {
             value,
             node: intern(node),
             rests: Rests::NONE,
+            number_of: NumberOf::ItsNode,
+        }
+    }
+
+    /// **A margin's bound** ([`crate::Real::from_bound`]): `value` is the
+    /// bound `x` at the lane scalar, named as [`Self::place`] names a
+    /// place, so two bounds are two unknowns whatever their numbers.
+    #[must_use]
+    pub(super) fn bound(value: T, x: f64) -> Self {
+        let (scope, ordinal) = mint::take();
+        Self {
+            value,
+            node: intern(SymNode::numbered(super::Numbered::Bound, scope, ordinal, x)),
+            rests: Rests::NONE,
+            number_of: NumberOf::ItsNode,
         }
     }
 
@@ -387,6 +482,7 @@ impl<T> Sym<T> {
             value,
             node: intern(SymNode::opaque(scope, ordinal)),
             rests: Rests::NONE,
+            number_of: NumberOf::ItsNode,
         }
     }
 
@@ -415,6 +511,7 @@ impl<T> Sym<T> {
                 kids: [SymId::UNRECORDED; 3],
             }),
             rests: Rests::NONE,
+            number_of: NumberOf::ItsNode,
         }
     }
 
@@ -428,6 +525,7 @@ impl<T> Sym<T> {
                 kids: [SymId::UNRECORDED; 3],
             }),
             rests: Rests::NONE,
+            number_of: NumberOf::ItsNode,
         }
     }
 }
@@ -441,6 +539,16 @@ impl<T: Real> Sym<T> {
             value: self.value.without_tangent(),
             node: self.node,
             rests: self.rests,
+            number_of: self.number_of,
+        }
+    }
+
+    /// [`NumberOf`] a value computed from `operands`.
+    fn computed_from(operands: &[Self]) -> NumberOf {
+        if operands.iter().any(|x| x.bounds_another_real()) {
+            NumberOf::Unrelated
+        } else {
+            NumberOf::ItsNode
         }
     }
 
@@ -452,6 +560,7 @@ impl<T: Real> Sym<T> {
             value,
             node: intern(node),
             rests: operands.iter().fold(Rests::NONE, |all, x| all.and(x.rests)),
+            number_of: Self::computed_from(operands),
         }
     }
 
@@ -559,6 +668,51 @@ impl<T: Real> Sym<T> {
         }
     }
 
+    /// [`Real::cone_foot`]: five readings over the plain formulas, all
+    /// numbered by one call.
+    pub(super) fn posed_cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
+        let operands = foot_operands(at, by, apex, k, half_angle);
+        let values = cone_foot(&operands.map(|x| x.value));
+        let read = |posed: Posed, plain: Self, value: T| {
+            Self::minted(
+                Self::reading_node(posed, plain, &operands),
+                value,
+                &operands,
+            )
+        };
+        crate::ConeFoot {
+            radial: [
+                read(Posed::ConeRadialX, plain.radial[0], values.radial[0]),
+                read(Posed::ConeRadialY, plain.radial[1], values.radial[1]),
+                read(Posed::ConeRadialZ, plain.radial[2], values.radial[2]),
+            ],
+            height: read(Posed::ConeHeight, plain.height, values.height),
+            offset: read(Posed::ConeOffset, plain.offset, values.offset),
+        }
+    }
+
+    /// [`Real::tube_stand`]: a reading over the plain formula.
+    pub(super) fn posed_tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        let plain = crate::real::plain_tube_stand(rho, at, o, k, major, minor);
+        let [a, b, c, d, e, f, g, h, i] = dot_operands(at, o, k);
+        let operands = [a, b, c, d, e, f, g, h, i, rho, major, minor];
+        Self::reading(Posed::TubeStand, plain, &operands)
+    }
+
     /// **A posed reading**: the node of `posed` over the plain formula's
     /// `plain`, numbered by [`number`] over `operands`.
     fn reading(posed: Posed, plain: Self, operands: &[Self]) -> Self {
@@ -604,7 +758,7 @@ impl<T: Real> Sym<T> {
     /// it is built the number is narrowed by it, so the meet rests on
     /// what either reading does.
     pub(super) fn meeting(first: Self, second: impl FnOnce() -> Self) -> Self {
-        let mut rests = first.rests;
+        let (mut rests, mut number_of) = (first.rests, first.number_of);
         let value = T::meet_readings(first.value, || {
             let before = mint::place();
             let second = second();
@@ -613,12 +767,14 @@ impl<T: Real> Sym<T> {
                 "meet_readings: the second reading minted a name"
             );
             rests = rests.and(second.rests);
+            number_of = Self::computed_from(&[first, second]);
             second.value
         });
         Self {
             value,
             node: first.node,
             rests,
+            number_of,
         }
     }
 
@@ -627,8 +783,8 @@ impl<T: Real> Sym<T> {
     /// free variable ([`SymOp::Free`]) minted at the value the caller
     /// reads the carrier at; the identity's own number is discarded,
     /// because the margin's reading is the caller's and not the
-    /// identity's evaluation over the box
-    /// (`work/sym/free-identity-is-two-expressions-in-one-scalar.md`).
+    /// identity's evaluation over the box ([`NumberOf`])
+    /// (`work/decide/register-equal-and-free-identity-are-answered-by-every-scalar.md`).
     fn identity_over_free(self, identity: impl FnOnce(&dyn Fn(Self) -> Self) -> Self) -> Self {
         let free = |at: Self| Self::free(at.value);
         let identity = identity(&free);
@@ -636,6 +792,11 @@ impl<T: Real> Sym<T> {
             value: self.value,
             node: identity.node,
             rests: self.rests.and(identity.rests),
+            number_of: if identity.bounds_another_real() {
+                NumberOf::Unrelated
+            } else {
+                NumberOf::ZeroWithItsNode
+            },
         }
     }
 }
@@ -643,10 +804,10 @@ impl<T: Real> Sym<T> {
 impl<T: Decide> Sym<T> {
     /// The decision, kept by the re-valuation recorder where one is
     /// installed.
-    fn decide_noted(self, asks: super::Asks, band: Band) -> Result<Decided, Indeterminate> {
+    fn decide_noted(self, asks: super::Asks, against: Against) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
-        let noted = super::revalue::note(self.node(), self.own_number(), asks);
-        let decided = self.decide_sign(asks, band);
+        let noted = super::revalue::note(self, asks);
+        let decided = self.decide_sign(asks, against);
         #[cfg(feature = "sym-revalue-testing")]
         super::revalue::settle(noted, &decided);
         decided
@@ -738,14 +899,19 @@ impl<T: Decide> Sym<T> {
 /// **A bound over a stretch is asked less, and in its own order**, to
 /// the same verdict ([`Decide::hull_bound_within`]).
 ///
+/// **A margin whose number bounds another real than its node's**
+/// ([`NumberOf`]) is read by its number, and past that by the identity
+/// test alone, and only as [`Decide::free_identity`] returned it: a value
+/// computed from one is read by its number and nothing more.
+///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {
-    fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.decide_noted(super::Asks::Value, band)
+    fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::Value, against.into())
     }
 
-    fn hull_bound_within(self, band: Band) -> Result<Decided, Indeterminate> {
-        self.decide_noted(super::Asks::HullBound, band)
+    fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        self.decide_noted(super::Asks::HullBound, against.into())
     }
 
     /// The named exception [`Sym::identity_over_free`], the limb identity.

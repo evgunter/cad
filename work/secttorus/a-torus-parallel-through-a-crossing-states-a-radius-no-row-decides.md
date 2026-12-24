@@ -2,8 +2,9 @@
 id: a-torus-parallel-through-a-crossing-states-a-radius-no-row-decides
 kind: issue
 title: A torus parallel through a crossing or a tangent foot states p.x as its radius, a sum no row decides
-status: open
+status: closed
 opened: 2026-11-26
+closed: 2026-12-24
 priority: P3
 cost: E
 refs: [conic-constructions-from-computed-sizes-unaudited, 7658]
@@ -63,3 +64,7 @@ and a sphere. Such a radius is decided once, where its surface is
 minted (`geom::Radius`, under a row of `geom::rows::RadiusMint`), and
 no section arm reads its sign. What this file says of those names is
 the state before that; what it says of a torus's tube or ring stands.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`Ring::parallel` takes a `geom_core::Size`, and both crossing callers mint it through `intersect::section_size`, which refuses a non-positive radius typed (`SectionError::Size`). The `Circle::new` panic this row names cannot be reached. No row decides the sum with its rounding, as the callers' docs say: where the rounding passes `R − r` the size refuses, and elsewhere it moves the radius by rounding alone.

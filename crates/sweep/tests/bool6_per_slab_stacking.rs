@@ -242,7 +242,7 @@ fn an_ambiguous_middle_slab_escalates_carrying_its_pair() {
             assert_eq!(slab, 1, "the escalation must carry the ambiguous pair");
             assert_eq!(
                 source.predicate,
-                Some(sweep::LoftRead::CornerPinned.key()),
+                Some(sweep::LoftRead::CornerPinned.erased()),
                 "and name the predicate that could not decide"
             );
         }
@@ -408,7 +408,7 @@ fn a_far_section_edge_on_refuses_and_one_in_band_escalates() {
             assert_eq!(slab, 0, "the escalation carries slab 0");
             assert_eq!(
                 source.predicate,
-                Some(sweep::LoftRead::Stacking.key()),
+                Some(sweep::LoftRead::Stacking.erased()),
                 "and the predicate"
             );
         }

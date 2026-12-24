@@ -2,8 +2,9 @@
 id: cone-axial-window-widens-a-seamed-frustum-to-its-apex
 kind: issue
 title: splitting::rules::cone_axial_window widens a seamed frustum wall to its apex (its 'holds the apex' rule is each loop's azimuth window under three quarters of a turn), a second rule beside clearance's winds_nowhere
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -30,3 +31,7 @@ consumer (clearance). The fix moves it to a home both read, and
 on a seamed frustum whose axial range stops short of the apex.
 `work/shell/cone-v-window-misses-an-apex-held-inside-the-face.md`
 wants the same reading in `replace_face`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`cone_axial_window` and `face_loop_azimuth_windows` are gone. `cone_window` in `crates/topo/src/boolean/join.rs` answers the face's own cover (`cover::face_cover`), which does not reach an apex the frustum does not hold.

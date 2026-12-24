@@ -412,7 +412,12 @@ fn a_general_torus_pose_is_read_from_its_march() {
             );
             // Closeness: the witness lies on the carrier, within its
             // certified limb-2 bound of each surface.
-            let sup = k.certificate.as_ref().expect("a fitted loop").hull_sup;
+            let sup = k
+                .certificate()
+                .expect("a fitted loop")
+                .limbs()
+                .unwrap()
+                .hull_sup;
             for surface in [&donut(), &partner] {
                 let d = metric_distance(surface, w);
                 assert!(
@@ -441,6 +446,38 @@ fn a_general_torus_pose_is_read_from_its_march() {
         certify_section_pair(&unmarched, false, band(), |_| Sheet::Not, at(None, None)),
         Err(Refusal::NoLane("f64"))
     );
+    // A count whose sweep ran out of its cap refuses as the cap, and
+    // no tangency: it read no margin.
+    let cap = geom_core::work::Cap::new(
+        &geom_core::work::Counted {
+            name: "a_rows_cells",
+            unit: "cells",
+        },
+        8,
+    );
+    let out = geom_core::work::Allowed::fixed(cap).ran_out(8);
+    let spent = of_pair_section::<f64>(&Err(geom_brep::SectionError::Spent(out)), band(), |_| {
+        panic!("a refused section is not marched")
+    });
+    assert_eq!(
+        certify_section_pair(&spent, false, band(), |_| Sheet::Not, at(None, None)),
+        Err(Refusal::Spent(out))
+    );
+    // So does one whose march ran out of a cap, where any other refusal of
+    // the march is a march that refused.
+    let marched = |stop| {
+        of_carried::<f64>(Err(&geom_brep::CarryError::Refused(
+            geom_brep::CarryRefusal::March(geom_brep::SsiError::WallImage(stop)),
+        )))
+    };
+    assert!(matches!(
+        marched(geom_brep::WallImageStop::Spent(out)),
+        Section::Spent(cap) if cap == out
+    ));
+    assert!(matches!(
+        marched(geom_brep::WallImageStop::AmbiguousBranch { t: 0.0, apart: 1.0 }),
+        Section::Unmarched
+    ));
     // About `(1, 0, 0)` the second core passes `(3, 0, 0)` and
     // `(−1, 0, 0)`, each a unit from the first core along a common normal:
     // the tubes touch there, a tangency the critical gap decides.
@@ -542,8 +579,7 @@ fn intractable_poses_refuse_on_reach() {
 /// So along every ray from the axis the cone starts above the bump and
 /// crosses it once: one loop, about the axis, reaching no side of the
 /// bump, whose corners the cone passes under. The loop is essential on the
-/// cone, which a spline pair's arm does not read, so it claims it on
-/// neither (module docs, "an arm that does not read it claims none").
+/// cone, and claimed on it alone.
 #[test]
 fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
     let angle = 0.4;
@@ -551,9 +587,17 @@ fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
         frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
         half_angle: geom::HalfAngle::fixture(angle),
     };
-    for (what, s) in [
-        ("the cone and the bump", classify(&cone, &bump())),
-        ("the bump and the cone", classify(&bump(), &cone)),
+    for (what, s, essential) in [
+        (
+            "the cone and the bump",
+            classify(&cone, &bump()),
+            (true, false),
+        ),
+        (
+            "the bump and the cone",
+            classify(&bump(), &cone),
+            (false, true),
+        ),
     ] {
         let Section::Components { parts, single } = &s else {
             panic!("{what}: {s:?}")
@@ -565,7 +609,11 @@ fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
             *single && !part.unbounded && part.reaches.is_none(),
             "{what}: {s:?}"
         );
-        assert!(!part.essential_f && !part.essential_g, "{what}: {s:?}");
+        assert_eq!(
+            (part.essential_f, part.essential_g),
+            essential,
+            "{what}: {s:?}"
+        );
         let w = part.witness.expect("a loop has its witness");
         let off_cone = w.x.hypot(w.y) * angle.cos() - (3.0 - w.z) * angle.sin();
         let off_bump = w.z - 18.0 * (0.25 - w.x * w.x / 16.0) * (0.25 - w.y * w.y / 16.0);
@@ -1853,7 +1901,8 @@ fn a_far_origin_does_not_move_a_pins_offset() {
         | Section::Unordered(_)
         | Section::Intractable
         | Section::NoLane(_)
-        | Section::Unmarched => {
+        | Section::Unmarched
+        | Section::Spent(_) => {
             assert!(
                 !test_utils::kernel_limit::at_row(eps, &[geom_core::tolerance::DEFAULT_EPS]),
                 "the parallel reading refused at the default ε: {s:?}"
@@ -2660,10 +2709,7 @@ fn torus_iso(
 /// **One face of the ring torus `(R, r)` bounded by iso arcs through
 /// the chart corners**, in order ([`chain_sheet`]): the torus face a
 /// boolean mints where parallels and meridians cut the tube.
-pub(in crate::boolean) fn torus_sheet(
-    ring: (f64, f64),
-    corners: &[(f64, f64)],
-) -> (Body<f64>, FaceKey) {
+pub(crate) fn torus_sheet(ring: (f64, f64), corners: &[(f64, f64)]) -> (Body<f64>, FaceKey) {
     chain_sheet(
         torus(p(0.0, 0.0, 0.0), ring.0, ring.1),
         torus_at(ring, corners[0]),

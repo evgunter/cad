@@ -1,12 +1,12 @@
 ---
 id: pick-priority-filter-vocabulary
 kind: issue
-title: Pick-priority has no filter vocabulary - a tool states which entity kinds it takes, and only the placement editor's case is served
+title: The user cannot say which kinds of entity a click may take, and is not told which kinds an open tool takes
 status: deferred
 opened: 2026-08-31
 refs: [1407]
 priority: P3
-cost: D
+cost: M
 ---
 
 ## From GitHub issue 1379
@@ -162,3 +162,7 @@ says in as many words that a deferred row's ratification is prose,
 enforced by review. What lint does enforce is that the row carries no
 `blocked_on` — a row waiting on a named trigger is `parked`, and the two
 statuses stay distinct.
+
+## The tools' half has landed (2026-12-24, tracker clean-up)
+
+Every tool states the kinds it takes (`ToolKind::pick_kinds`, `crates/viewer/src/tools.rs`, over `PickKinds`). What stays deferred is what GQ7 defers: a filter the person sets, and what the picture says about the one in force.

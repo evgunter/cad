@@ -2,8 +2,9 @@
 id: lane-prefixed-k-names-outside-their-lane
 kind: issue
 title: "[topo.homes] K names that carry a caller's lane prefix are decided outside that lane: split_ring_*, bool_pierce_normal_*, bool_ring_run_winding, bool_chord_side, bool_curved_contain_carrier"
-status: open
+status: closed
 opened: 2026-11-03
+closed: 2026-12-24
 priority: P4
 cost: M
 ---
@@ -60,3 +61,7 @@ and `wrap_rims` are deleted with their names: `bool_sphere_iso_{meridian,
 rim}`, `bool_sphere_trim_{antipode, latitude, period, pole_end,
 pole_interior}` and `bool_wrap_rim` are retired (`docs/K-REPORT.md`), so
 eight fewer names remain here.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Every K name is now `<crate>::<Enum>::<Variant>`, the enum declared by the deciding module (`work/ciw/census-decided-names-are-a-closed-type.md`, PRs 10061 and 10065). The root modules listed here each declare theirs (`RingPathRead`, `LoopWindingRead`, `BoundSideRead`, `FaceNormalRead`, `ContainRead`, `SphereRegionRead`), and no `"bool_…"` or `"split_…"` literal reaches a door in `crates/topo/src`.

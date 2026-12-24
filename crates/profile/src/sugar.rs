@@ -533,10 +533,8 @@ pub(crate) enum ArcTrimRefusal<T: Real> {
     /// the escalation answers only where no other corner of the pair
     /// builds.
     OverrunUndecided(Escalation),
-    /// The band could not be formed. Not ε alone: this arm carries
-    /// [`Band::linear`]'s two, which need a near-`f64::MAX` ε or a
-    /// subnormal one with a K near 1 — stated with their conditions at
-    /// that constructor, and not restated here.
+    /// The band could not be formed, on the conditions
+    /// [`Band::linear`] states.
     Band(BandError),
 }
 

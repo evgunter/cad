@@ -640,8 +640,15 @@ def oversized_round_loft_refusal():
 # The unmet-resolution row's child: a 64 m tapered round loft at the
 # eps its parent sets, its pinned measurement and a deciding predicate run
 # out on the same walls, reported as JSON.
+def _least_eps():
+    """The least eps the tree's rows run at, named once in `.config/least-eps`."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "..", "..", ".config", "least-eps"), encoding="utf-8") as f:
+        return f.read().strip()
+
+
 _UNMET_RESOLUTION = """
-import json, math
+import json, math, os
 from pncad import Doc, Settle, ValidationError, circle_split, m, rad
 from test_validate import stacked_loft
 
@@ -653,7 +660,7 @@ body = stacked_loft(
     64.0,
     lambda t: circle_split((0.0 * m, 0.0 * m), (r0 * (1 - t) + r1 * t) * m, 2, 0.0 * rad),
 )
-meas = body.mass_properties(Settle.resolution(1.28e-10 * m).within(64.0))
+meas = body.mass_properties(Settle.resolution(1024.0 * float(os.environ["CAD_TOLERANCE_EPS"]) / 8.0 * m).within(64.0))
 e = meas.enclosure
 said = {
     "frustum": math.pi * 64.0 * (r0 ** 2 + r0 * r1 + r1 ** 2) / 3.0,
@@ -662,7 +669,7 @@ said = {
     "bracket": [e.volume - e.volume_pad, e.volume + e.volume_pad],
 }
 try:
-    body.mass_properties(Settle.at_most(e.volume).within(64.0))
+    body.mass_properties(Settle.at_most(e.volume, 0.0).within(64.0))
 except ValidationError as r:
     said["refusal"] = r.measure_refusal
     said["refusal_stop"] = r.stop
@@ -751,10 +758,10 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
         is all check 7 reads) and still stop short of a resolution: a
         rational wall stops at the budget, its removable width still
         dominant there. The reporting target is `1024 * eps`, a LENGTH that
-        shrinks with the run's tolerance; at eps = 1e-12 the 64 m tapered
-        tube (the largest the session box holds there) meets that target
+        shrinks with the run's tolerance; at the least eps a run admits
+        (`.config/least-eps`) the 64 m tapered tube meets that target
         since its walls are quarter turns, so the row asks for an eighth
-        of it, 1.28e-10 m, where it stops (at the default eps only a part
+        of it, `128 * eps`, where it stops (at the default eps only a part
         far past the session box does). The resolution is a property of
         today's meter, as the sweep crate's `TUBE` scale is: a change to
         the quadrature or to how a wall is cut moves it. The door answers the bracket it reached, with the stop
@@ -770,7 +777,7 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
             timeout=600,
             check=False,
             cwd=os.path.dirname(os.path.abspath(__file__)),
-            env={**os.environ, "CAD_TOLERANCE_EPS": "1e-12"},
+            env={**os.environ, "CAD_TOLERANCE_EPS": _least_eps()},
         )
         self.assertEqual(child.returncode, 0, child.stderr[-3000:])
         said = json.loads(child.stdout)
@@ -818,14 +825,52 @@ class TestSettle(unittest.TestCase):
     def test_a_relation_settles_on_either_side(self):
         cube = self.cube()
         for settle, holds in [
-            (Settle.at_most(2.0), True),
-            (Settle.at_most(0.5), False),
-            (Settle.at_least(0.5), True),
-            (Settle.at_least(2.0), False),
+            (Settle.at_most(2.0, 0.0), True),
+            (Settle.at_most(0.5, 0.0), False),
+            (Settle.at_least(0.5, 0.0), True),
+            (Settle.at_least(2.0, 0.0), False),
         ]:
             with self.subTest(settle=repr(settle)):
                 measured = cube.mass_properties(settle.within(BUDGET))
                 self.assertEqual((measured.stop, measured.verdict), ("settled", holds))
+
+    def test_a_claim_at_the_volume_itself_is_told_the_tolerance_it_needs(self):
+        """At its own volume the cube's claim is undetermined, since a move
+        of the faces by less than eps changes it either way: 6 m^2 at
+        1e-9 m, and a little round the edges. The refusal carries the
+        tolerance that settles it, and the claim restated with it holds."""
+        cube = self.cube()
+        with self.assertRaises(ValidationError) as refused:
+            cube.mass_properties(Settle.at_most(1.0, 0.0).within(BUDGET))
+        error = refused.exception
+        self.assertEqual(error.measure_refusal, "undetermined")
+        self.assertAlmostEqual(error.tolerance, 6e-9, delta=1e-13)
+        self.assertAlmostEqual(error.change, 6e-9, delta=1e-13)
+        self.assertIsNone(error.eps, "no smaller eps moves a volume off its own bound")
+        self.assertIn("give the claim a tolerance of at least", str(error))
+        again = cube.mass_properties(Settle.at_most(1.0, error.tolerance).within(BUDGET))
+        self.assertEqual((again.stop, again.verdict), ("settled", True))
+        # Short of the bound by half of what such a move changes: a finer
+        # eps decides it.
+        with self.assertRaises(ValidationError) as refused:
+            cube.mass_properties(Settle.contains(0.5, 1.0 + 3e-9).within(BUDGET))
+        error = refused.exception
+        self.assertEqual(error.measure_refusal, "undetermined")
+        self.assertAlmostEqual(error.eps, 5e-10, delta=1e-15)
+        self.assertEqual(error.range[0], 0.5)
+        self.assertGreater(error.range[1], 1.0 + 3e-9)
+
+    def test_a_negative_tolerance_is_refused(self):
+        with self.assertRaises(ValidationError) as refused:
+            self.cube().mass_properties(Settle.at_most(2.0, -1e-9).within(BUDGET))
+        self.assertEqual(refused.exception.measure_refusal, "negative_tolerance")
+
+    def test_a_tolerance_that_is_no_number_is_refused(self):
+        nan = float("nan")
+        for claim in (Settle.at_most(2.0, nan), Settle.at_least(0.5, nan)):
+            with self.subTest(claim=repr(claim)), self.assertRaises(ValidationError) as refused:
+                self.cube().mass_properties(claim.within(BUDGET))
+            self.assertEqual(refused.exception.measure_refusal, "poisoned")
 
     def test_a_containment_holds_where_the_closed_form_lies(self):
         cube = self.cube()
@@ -858,8 +903,8 @@ class TestSettle(unittest.TestCase):
         names = {"Settle": Settle, "m": m}
         for question in (
             Settle.sign().within(4.0),
-            Settle.at_most(1e-10).within(inf),
-            Settle.at_least(-inf).within(nan),
+            Settle.at_most(1e-10, 1e-13).within(inf),
+            Settle.at_least(-inf, nan).within(nan),
             Settle.contains(0.5, nan).within(65536.0),
             Settle.resolution(1e-6 * m).within(1.0),
         ):

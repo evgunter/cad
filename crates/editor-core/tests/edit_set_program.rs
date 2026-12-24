@@ -2309,6 +2309,7 @@ fn drawable_roles<S: std::fmt::Debug>(lp: &LoopProgram<S>) -> Vec<Vec<PieceRole>
             .collect(),
         LoopProgram::CircleSplit { n, .. } => vec![(0..*n).map(PieceRole::Piece).collect()],
         LoopProgram::Circle { .. } => panic!("the sweep authors no circle"),
+        LoopProgram::Ellipse { .. } => panic!("the sweep authors no ellipse"),
         LoopProgram::Rectangle { .. } => panic!("the sweep authors no rectangle"),
         LoopProgram::Each { .. } => panic!("the sweep authors no block"),
     }
@@ -2334,8 +2335,12 @@ impl Through {
             },
             Self::Revolve => Node::Revolve {
                 profile: profile.into(),
-                axis_through: [len(0.0), len(0.0)],
-                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                axis: editor_core::Pose2Def::moved(
+                    editor_core::SketchAxis::X,
+                    [len(0.0), len(0.0)],
+                    Formula::turn_over(4).expect("a quarter turn"),
+                )
+                .into(),
                 angle: ang(std::f64::consts::FRAC_PI_2),
             },
         }

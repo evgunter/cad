@@ -230,10 +230,10 @@ use geom_core::scalar_map::resting_on;
 use geom_core::{
     Affine3, Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate,
     KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, MarginDiag,
-    NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3,
+    NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3, WorkAllowance,
 };
 
-use crate::attach::Rechart;
+use crate::attach::{Rechart, Redescription};
 use crate::body::Body;
 use crate::chart_groups::ChartGroups;
 use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, SolidKey, VertexKey};
@@ -299,10 +299,8 @@ pub enum ReplaceFaceError<T: Real> {
     /// The run's tolerance admits no linear band, so no margined
     /// predicate on the face-replacement doors has a verdict to give.
     /// [`replace_faces_offset`] derives its band at the door from the
-    /// tolerance witness alone; this is that derivation's refusal. Both
-    /// of `Band::linear`'s arms reach it from a tolerance the run's
-    /// validator admits (an ε within a factor K of `f64::MAX`, or a
-    /// subnormal ε with K near 1).
+    /// tolerance witness alone; this is that derivation's refusal. An
+    /// admitted run reaches it at an ε within a factor K of `f64::MAX`.
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     Band {
@@ -995,6 +993,17 @@ pub enum ReplaceFaceError<T: Real> {
 }
 
 impl<T: Real> ReplaceFaceError<T> {
+    /// **The cap this refusal reached**, or `None` where more work is
+    /// not what it lacks: what a caller reads to allow more and ask
+    /// again.
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self.refusal() {
+            Ok(geom_core::ladder::Refusal::Capped(capped)) => Some(capped),
+            _ => None,
+        }
+    }
+
     /// [`Self::refusal`], for a row outside this crate that pins a refusal's standing.
     #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     #[doc(hidden)]
@@ -1018,7 +1027,8 @@ impl<T: Real> ReplaceFaceError<T> {
     /// `[sizes]` Q6): a corner past the range
     /// ([`VertexBeyondRange`](Self::VertexBeyondRange)), an offset radius
     /// past it, and a section's size refusal, which takes its own
-    /// standing. Exhaustive with no catch-all arm, so an
+    /// standing; and but for a fit that reached a cap
+    /// ([`geom_brep::OffsetFitError::capped`]). Exhaustive with no catch-all arm, so an
     /// added variant states its standing here before it compiles.
     ///
     /// # Errors
@@ -1043,9 +1053,18 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. }
             | Self::TogetherAxialMeetingLine { .. } => Ok(geom_core::ladder::Refusal::Limit),
+            // A march or an image that reached a cap of the kernel's: a
+            // limit of its work, and no arm not built.
+            Self::EdgeSection {
+                verdict:
+                    crate::offset_derive::SectionVerdict::Ssi(e)
+                    | crate::offset_derive::SectionVerdict::FromMiddle(e),
+                ..
+            } if e.ran_out().is_some() => Ok(geom_core::ladder::Refusal::Unsettled),
             // An over-range offset is a limit (DESIGN `[sizes]` Q6): the
             // offset's radius past the range, and a section's size past
-            // it, take the inner refusal's own standing. Every other
+            // it, take the inner refusal's own standing, as a section's
+            // sweep out of cells does. Every other
             // offset and section refusal mixes classes and aborts below.
             Self::Offset {
                 error:
@@ -1059,7 +1078,8 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::EdgeSection {
                 verdict:
                     crate::offset_derive::SectionVerdict::Closed(
-                        refused @ geom_brep::SectionError::Size { .. },
+                        refused @ (geom_brep::SectionError::Size { .. }
+                        | geom_brep::SectionError::Spent(_)),
                     ),
                 ..
             } => refused.refusal(),
@@ -1069,6 +1089,12 @@ impl<T: Real> ReplaceFaceError<T> {
                 verdict: crate::offset_derive::CornerVerdict::Undecided { source },
                 ..
             } => Ok(geom_core::ladder::Refusal::Margin(*source)),
+            // A fit whose cap was reached is that cap; every other fit
+            // refusal mixes classes and aborts below.
+            Self::Fit { error, .. } => match error.capped() {
+                Some(capped) => Ok(geom_core::ladder::Refusal::Capped(capped)),
+                None => Err(geom_core::ladder::Aborts),
+            },
             Self::Band { .. }
             | Self::StaleFace { .. }
             | Self::SharedSurfaceKey { .. }
@@ -1094,7 +1120,6 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::TogetherEdgeDisagreement { .. }
             | Self::ResultNotClosed { .. }
             | Self::Offset { .. }
-            | Self::Fit { .. }
             | Self::IsoRow { .. }
             | Self::EdgeSection { .. }
             | Self::CornerSection { .. }
@@ -1375,7 +1400,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 f,
                 "the offset carries the line where two flat faces meet across a curved face, \
                  which gives the body a new edge and splits those faces, and this offset keeps \
-                 the body's faces and edges as they were. Recourse: choose an offset that \
+                 the body's faces and edges. Recourse: choose an offset that \
                  leaves that line on the side of the curved face it started on"
             ),
             Self::TogetherConicArc { conic, .. } => write!(
@@ -1823,6 +1848,9 @@ struct EdgePlan<T: Real> {
 /// the run's ε_precision and meters at the band it derives from the
 /// same witness. The boundary re-derivation reads the same band.
 ///
+/// `allowance` is what the call lets a fit's refinement spend
+/// ([`WorkAllowance`]). It moves nothing in a body that comes back.
+///
 /// The body is **untouched on every `Err`**: the mint, the refusals and
 /// the whole boundary plan are decided read-only, the mutation runs on
 /// a clone, and the clone is adopted only after it validates at tier 2
@@ -1848,8 +1876,9 @@ pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
-    replace_faces_offset(body, &[face], d, tol)
+    replace_faces_offset(body, &[face], d, tol, allowance)
 }
 
 /// [`replace_face_offset`] for a CHART: every face carrying one surface
@@ -1894,9 +1923,10 @@ pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     faces: &[FaceKey],
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Result<OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
-    let joins = replace_faces_offset_staged(body, faces, d, tol, true)?;
+    let joins = replace_faces_offset_staged(body, faces, d, tol, allowance, true)?;
     Ok(OffsetOutcome::of(source, joins))
 }
 
@@ -1921,11 +1951,12 @@ pub fn offset_edge_plans_for_tests<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(
     EdgeKey,
     Result<Option<ReplaceFaceError<T>>, ReplaceFaceError<T>>,
 )> {
-    planned_edges(body, face, d, tol)
+    planned_edges(body, face, d, tol, allowance)
         .into_iter()
         .map(|(edge, plan)| (edge, plan.map(|p| p.refused)))
         .collect()
@@ -1947,8 +1978,9 @@ pub fn offset_edge_specs_for_tests<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(EdgeKey, Result<EdgeCurveSpec<T>, ReplaceFaceError<T>>)> {
-    planned_edges(body, face, d, tol)
+    planned_edges(body, face, d, tol, allowance)
         .into_iter()
         .map(|(edge, plan)| (edge, plan.map(|p| p.spec)))
         .collect()
@@ -1972,11 +2004,12 @@ pub fn offset_charts_edge_plans_for_tests<T: Decide + crate::props::AtRestPolicy
     body: &Body<T>,
     moves: &[(&[FaceKey], T)],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(
     EdgeKey,
     Result<Option<ReplaceFaceError<T>>, ReplaceFaceError<T>>,
 )> {
-    planned_charts(body, moves, tol)
+    planned_charts(body, moves, tol, allowance)
         .into_iter()
         .map(|(edge, plan)| (edge, plan.map(|p| p.refused)))
         .collect()
@@ -1989,8 +2022,9 @@ fn planned_edges<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(EdgeKey, Result<EdgePlan<T>, ReplaceFaceError<T>>)> {
-    planned_charts(body, &[(&[face], d)], tol)
+    planned_charts(body, &[(&[face], d)], tol, allowance)
 }
 
 #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
@@ -1999,6 +2033,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     moves: &[(&[FaceKey], T)],
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(EdgeKey, Result<EdgePlan<T>, ReplaceFaceError<T>>)> {
     let band = Band::linear(tol).expect("the witness band");
     let charts: Vec<MovedChart<'_, T>> = moves
@@ -2018,6 +2053,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 d,
                 band,
                 tol,
+                allowance,
                 <T as crate::props::AtRestPolicy>::offset_fit_lane(),
             )
             .unwrap_or_else(|e| panic!("the offset mints: {e}"));
@@ -2082,6 +2118,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
 ) -> Vec<(EdgeKey, Curve3<T>, T)> {
     let band = Band::linear(tol).expect("the witness band");
     let view = body.proven_face(face);
@@ -2093,6 +2130,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
         d,
         band,
         tol,
+        allowance,
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     )
     .unwrap_or_else(|e| panic!("the offset mints: {e}"));
@@ -2231,12 +2269,13 @@ pub(crate) fn replace_faces_offset_staged<T: Decide + crate::props::AtRestPolicy
     faces: &[FaceKey],
     d: T,
     tol: Tol,
+    allowance: WorkAllowance,
     join: bool,
 ) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
     // The one band every decision classifies at, derived from the same
     // witness the fit door reads.
     let band = Band::linear(tol).map_err(|error| ReplaceFaceError::Band { error })?;
-    offset_charts_staged(body, &[(faces, d)], band, tol, join)
+    offset_charts_staged(body, &[(faces, d)], band, tol, allowance, join)
 }
 
 /// One chart the door moves, resolved and minted before anything is
@@ -2327,6 +2366,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     moves: &[(&[FaceKey], T)],
     band: Band,
     tol: Tol,
+    allowance: WorkAllowance,
     join: bool,
 ) -> Result<Vec<crate::boolean::EdgeJoin>, ReplaceFaceError<T>> {
     // ---- Decide: the groups. ----
@@ -2417,6 +2457,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             d,
             band,
             tol,
+            allowance,
             <T as crate::props::AtRestPolicy>::offset_fit_lane(),
         )?;
 
@@ -2612,9 +2653,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             chart.faces,
         )?);
     }
-    let specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = plans
+    let specs: Vec<(EdgeKey, Redescription<T>)> = plans
         .into_iter()
-        .map(|plan| (plan.edge, plan.spec))
+        .map(|plan| (plan.edge, Redescription::TakesCurve(plan.spec)))
         .collect();
     // The edges this call rewrites. A vertex neither of whose edges is
     // one of them stands as the operand stated it, and is not this
@@ -2699,6 +2740,7 @@ fn mint_offset<T: Decide>(
     d: T,
     band: Band,
     tol: Tol,
+    allowance: WorkAllowance,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
 ) -> Result<crate::geometry::Described<T>, ReplaceFaceError<T>> {
     if let Surface::Nurbs(base) = old {
@@ -2709,7 +2751,9 @@ fn mint_offset<T: Decide>(
             });
         };
         let fit = |error| ReplaceFaceError::Fit { face, error };
-        let spec = lane.fit_spec(Arc::clone(base), d, tol).map_err(fit)?;
+        let spec = lane
+            .fit_spec(Arc::clone(base), d, tol, allowance)
+            .map_err(fit)?;
         let slot = crate::geometry::Described::certify_by(spec, |description, net, window| {
             lane.minted(description, net, window, tol)
         })
@@ -3356,12 +3400,20 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         let reach = region_reach(edge, crate::cover::arc_cover(&carrier, (t0, t1)))?;
         let posed = pose_route(new_surface, other_surface, &reach, band).map_err(
             |e| match e {
-                geom_brep::SectionError::Escalated(source)
-                | geom_brep::SectionError::ApexStandOff(source) => {
+                geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+                    source: margin.reading(),
+                },
+                geom_brep::SectionError::ApexStandOff(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
-                // `route_pose` returns only an escalation or a
-                // dispatch naming the wrong arm or seat — this
+                spent @ geom_brep::SectionError::Spent(_) => ReplaceFaceError::EdgeSection {
+                    edge,
+                    kind,
+                    other_kind,
+                    verdict: crate::offset_derive::SectionVerdict::Closed(spent),
+                },
+                // `route_pose` returns only an escalation, a sweep out
+                // of cells or a dispatch naming the wrong arm or seat — this
                 // kernel's own bug, not the body's (its `# Errors`);
                 // every other variant is answered inside it and
                 // never returned.
@@ -3378,7 +3430,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                 | geom_brep::SectionError::NoMarch { .. }
                 | geom_brep::SectionError::Unaccounted { .. }
                 | geom_brep::SectionError::Spiric(_)) => unreachable!(
-                    "{edge:?}: `route_pose` answers only an escalation, a torus refusal or a misdispatch, and \
+                    "{edge:?}: `route_pose` answers only an escalation, a spent sweep, a torus refusal or a misdispatch, and \
                  returned {other:?}"
                 ),
             },
@@ -3894,10 +3946,13 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     // pose, over the edge's region.
     let region = region?;
     let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(source)
-        | geom_brep::SectionError::ApexStandOff(source) => {
+        geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+            source: margin.reading(),
+        },
+        geom_brep::SectionError::ApexStandOff(source) => {
             ReplaceFaceError::Escalated { source }
         }
+        spent @ geom_brep::SectionError::Spent(_) => refused(SectionVerdict::Closed(spent)),
         // As at `neighbour_section`: every other variant is answered
         // inside `route_pose` and never returned.
         other @ (geom_brep::SectionError::WrongLane { .. }
@@ -3913,7 +3968,7 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
                 | geom_brep::SectionError::NoMarch { .. }
                 | geom_brep::SectionError::Unaccounted { .. }
                 | geom_brep::SectionError::Spiric(_)) => unreachable!(
-            "{edge:?}: `route_pose` answers only an escalation, a torus refusal or a misdispatch, and returned \
+            "{edge:?}: `route_pose` answers only an escalation, a spent sweep, a torus refusal or a misdispatch, and returned \
              {other:?}"
         ),
     })?;
@@ -4134,8 +4189,9 @@ pub(crate) fn translate_mapped<T: Real>(
 }
 
 /// `faces` onto one fresh chart, `slot`, each keeping the material
-/// side it has now: an offset moves a chart along its own normal, so
-/// the side the material lies on does not change.
+/// side it has now. The chart in `slot` is the old one moved, and its
+/// normal moved with it (an offset leaves the normal, a draft turns it
+/// with the wall), so the material stays on the same side of it.
 pub(crate) fn offset_rechart<T: Real>(
     body: &Body<T>,
     slot: SurfaceSlot<T>,
@@ -4167,7 +4223,7 @@ pub(crate) fn move_points_then_rechart<T: Decide + crate::props::AtRestPolicy>(
     work: &mut Body<T>,
     moved: &[(Vec<VertexKey>, Point3<T>)],
     charts: Vec<Rechart<T>>,
-    specs: &[(EdgeKey, EdgeCurveSpec<T>)],
+    specs: &[(EdgeKey, Redescription<T>)],
     tol: Tol,
 ) -> Result<(), ReplaceFaceError<T>> {
     for (vertices, point) in moved {
@@ -4610,10 +4666,15 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                 )?
             }
             // An image is asked the same, between the edge's faces.
-            chart @ EdgeDescriptionSpec::Chart { wrap: false, .. } => body
-                .reask_chart_on(edge, &carrier, (t0, t1), band)
-                .map_err(|refusal| crate::offset_restate::pair_refusal(edge, refusal))?
-                .unwrap_or(chart),
+            chart @ EdgeDescriptionSpec::Chart { wrap: false, .. } => Body::reask_chart_on(
+                &crate::wedge_reach::FacePoints::of(body),
+                edge,
+                &carrier,
+                (t0, t1),
+                band,
+            )
+            .map_err(|refusal| crate::offset_restate::pair_refusal(edge, refusal))?
+            .unwrap_or(chart),
             other @ (EdgeDescriptionSpec::Chart { .. } | EdgeDescriptionSpec::Scaffold(_)) => other,
         };
         // A line or a clamped spline has no turn to choose, so a span
@@ -5805,9 +5866,9 @@ fn pair_over_its_span<T: Decide>(
             what: "the plane meets the cone in a line pair over the old edge but not over \
                    the new one",
         })),
-        Err(geom_brep::SectionError::Escalated(source)) => {
-            Err(ReplaceFaceError::Escalated { source })
-        }
+        Err(geom_brep::SectionError::Escalated(margin)) => Err(ReplaceFaceError::Escalated {
+            source: margin.reading(),
+        }),
         Err(e) => Err(refused(crate::offset_derive::SectionVerdict::Closed(e))),
     }
 }
@@ -5914,7 +5975,16 @@ mod offset_fit_door_rows {
         let band = Band::linear(tol).unwrap();
         let (_, face) = crate::fixtures::approx_faced_body::<f64>();
         let base = Surface::Nurbs(Arc::new(crate::fixtures::bowed_patch()));
-        mint_offset(face, &base, 0.05, band, tol, door).map(crate::SurfaceSlot::of)
+        mint_offset(
+            face,
+            &base,
+            0.05,
+            band,
+            tol,
+            geom_core::WorkAllowance::ONE,
+            door,
+        )
+        .map(crate::SurfaceSlot::of)
     }
 
     /// **No door: the mint refuses**, naming the face and the scalar it
@@ -7086,7 +7156,7 @@ mod torn_body_rows {
         let (mut body, face) = cube();
         let stale = FaceKey::default();
         assert!(matches!(
-            replace_faces_offset(&mut body, &[face, stale], 0.1, tol),
+            replace_faces_offset(&mut body, &[face, stale], 0.1, tol, geom_core::WorkAllowance::ONE),
             Err(ReplaceFaceError::StaleFace { face }) if face == stale
         ));
     }
@@ -7105,7 +7175,7 @@ mod torn_body_rows {
             "replace_faces_offset",
             &mut body,
             &[&premise, crate::live::NAMES_ONLY_LIVE],
-            |b| replace_faces_offset(b, &[face], 0.1, tol),
+            |b| replace_faces_offset(b, &[face], 0.1, tol, geom_core::WorkAllowance::ONE),
         );
     }
 
@@ -7121,7 +7191,7 @@ mod torn_body_rows {
             GeomRef::Surface(dead)
         );
         assert_torn_op_panics("replace_faces_offset", &mut body, &[&premise], |b| {
-            replace_faces_offset(b, &[face], 0.1, tol)
+            replace_faces_offset(b, &[face], 0.1, tol, geom_core::WorkAllowance::ONE)
         });
     }
 
@@ -7138,7 +7208,7 @@ mod torn_body_rows {
             "replace_faces_offset",
             &mut body,
             &["loop walk from", crate::body::WALKS_CLOSE],
-            |b| replace_faces_offset(b, &[face], 0.1, tol),
+            |b| replace_faces_offset(b, &[face], 0.1, tol, geom_core::WorkAllowance::ONE),
         );
     }
 
@@ -7296,13 +7366,14 @@ mod pair_over_its_span_rows {
         else {
             panic!("the old edge's span, clear of the start, is served the pair");
         };
-        let Curve3::Line(geom::Line { dir, .. }) = l1 else {
+        let Curve3::Line(line) = l1 else {
             unreachable!("a line of the pair")
         };
-        let to = 1.0 / dir.get().z;
+        let apex = line.param(Point3::origin());
+        let to = apex + 1.0 / line.dir.get().z;
         for (label, from, kept) in [
-            ("from twice the start", 2.0 * start, true),
-            ("from the apex", 0.0, false),
+            ("from twice the start", apex + 2.0 * start, true),
+            ("from the apex", apex, false),
         ] {
             let mut plan = EdgePlan {
                 edge: EdgeKey::default(),
@@ -7376,9 +7447,10 @@ mod pair_over_its_span_rows {
             else {
                 panic!("δ = {delta:e}: a span clear of the apex is served the pair");
             };
-            let Curve3::Line(geom::Line { dir, .. }) = l1 else {
+            let Curve3::Line(line) = l1 else {
                 unreachable!("a line of the pair")
             };
+            let apex = line.param(Point3::origin());
             let mut plan = EdgePlan {
                 edge: EdgeKey::default(),
                 spec: EdgeCurveSpec {
@@ -7387,8 +7459,8 @@ mod pair_over_its_span_rows {
                         selector: geom_brep::CurveSelector::Witness(Point3::origin()),
                     },
                     carrier: l1.clone(),
-                    param_start: 0.0,
-                    param_end: 1.0 / dir.get().z,
+                    param_start: apex,
+                    param_end: apex + 1.0 / line.dir.get().z,
                 },
                 start: VertexKey::default(),
                 end: VertexKey::default(),

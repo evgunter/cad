@@ -375,7 +375,7 @@ fn edit(doc: &ProfileDoc, n: usize, rng: &mut Rng) -> Option<Edit> {
         },
         _ => {
             let node = pick(&nodes, rng)?;
-            let slots = doc.node(node)?.slots();
+            let slots = doc.node(node)?.own_slots();
             Edit::SetStructuralParam {
                 node,
                 slot: *slots.get(rng.below(slots.len().max(1)))?,

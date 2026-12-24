@@ -2,8 +2,9 @@
 id: path-sweeps-exhaust-memory-at-sym-interval
 kind: issue
 title: five path sweeps exhaust a 12 GB cap at Sym<Interval>, on main and with station frames minted at the scalar alike
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -28,3 +29,7 @@ At 256 terms and degree 32 the ribbon and the helix finish, in 32 s and 44 s. Bo
 **Owed.** Find what grows: form expansion inside the budget, the DAG, or a per-decision cache. Then make a session's memory bounded by the budget, so a body that cannot be certified symbolically refuses or freezes rather than aborting the process.
 
 The probe that measured this is `crates/sweep/tests/skin_turn_probe.rs` at commit `c9ea79bf` on `onehome/skin-turn`. It is an ignored test: `PROBE_ROW=<name> CAD_TOLERANCE_EPS=<eps>` selects a row, and `PROBE_TERMS` sets the budget.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-sym-session-bounds-what-it-holds-by-cache-and-ceiling-not-reach`
+
+One change would do both; what this row asks for is carried under its own heading in `a-sym-session-bounds-what-it-holds-by-cache-and-ceiling-not-reach`.

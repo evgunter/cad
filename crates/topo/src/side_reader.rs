@@ -169,20 +169,19 @@ pub(crate) enum MarkKind {
 /// Why an aimed ray read nothing ([`SetAside`]).
 ///
 /// **NOT carried to the façade's curated list, and that is a
-/// decision rather than an omission** (`scripts/payload-rung-sweep.py`
-/// names this rung; the disposition table cites this paragraph as its
-/// home). A Rust caller can already name and match it — `pncad`
-/// re-exports `topo` whole — and the Python door says which refusal it
-/// rides in (`orientation_undecided`, a shell's `corner`) and carries
-/// its sentence, which names each ray set aside and why. Publishing it
+/// decision rather than an omission.** No refusal on those lists holds
+/// it directly, so `scripts/payload-rung-sweep.py` does not name it. A
+/// Rust caller can already name and match it — `pncad` re-exports `topo`
+/// whole — and the Python door says which refusal it rides in
+/// (`orientation_undecided`) and carries its sentence, which names each
+/// ray set aside and why. Publishing it
 /// owes the CUR3 property row
 /// `carried_refusal_payloads_are_matchable_through_the_prelude` and a
 /// Python word per arm, both the façade crate's to write.
 ///
 /// **The falsifier is a Python caller who must tell a corner from
 /// a crossing in band of a face's boundary** without reading the
-/// sentence. When the façade carries the reading, delete this paragraph
-/// and the disposition row with it.
+/// sentence. When the façade carries the reading, delete this paragraph.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SetAsideWhy {
     /// It passes within the band of a vertex, and reads nothing (D10,
@@ -683,19 +682,18 @@ const AIM_TURN: (geom_core::Lit, geom_core::Lit) = (
 /// A refusal about the body: a face that does not walk, or whose plane
 /// or in-face walk refuses other than in band.
 pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: AttemptRefusal>(
-    body: &Body<T>,
-    sel: &SolidFaces,
+    sel: &SolidFaces<'_, T>,
     band: Band,
     volume: impl FnOnce() -> Result<Strict, V>,
 ) -> Result<Result<Strict, SideUnread<V>>, PointInSolidError> {
     use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn_after};
     // Each face's geometry is read once for every attempt, and in a check
     // scope: a face's chart can only make the reader refuse.
-    let (geos, limit) = match geom_core::k_stats::checking(|| face_geos(body, sel, band)) {
+    let (geos, limit) = match geom_core::k_stats::checking(|| face_geos(sel, band)) {
         Ok(geos) => (geos, None),
         Err(limit) => (Vec::new(), Some(limit)),
     };
-    let faces = sel.faces();
+    let (body, faces) = (sel.body(), sel.faces());
     // The volume is the last attempt.
     let attempts = (0..geos.len())
         .map(Attempt::Face)
@@ -806,8 +804,7 @@ enum Kept<V> {
 /// and a face whose geometry refuses refuses every ray that reaches it,
 /// so no ray is cast and that face is the limit.
 fn face_geos<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    sel: &SolidFaces,
+    sel: &SolidFaces<'_, T>,
     band: Band,
 ) -> Result<Vec<(FaceKey, FaceGeo<T>)>, SetAside> {
     let limit = |face, e| SetAside {
@@ -815,7 +812,7 @@ fn face_geos<T: geom_brep::ScalarLanes>(
         aim: None,
         why: SetAsideWhy::Limit(e),
     };
-    let faces = sel.faces();
+    let (body, faces) = (sel.body(), sel.faces());
     if let Some((face, e)) = faces
         .iter()
         .find_map(|&face| uncrossable(body, face).map(|e| (face, e)))
@@ -861,21 +858,18 @@ enum Rays {
 /// one loop.
 #[cfg(any(test, feature = "test-support"))]
 fn cast_aims<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    sel: &SolidFaces,
+    sel: &SolidFaces<'_, T>,
     band: Band,
 ) -> Result<Rays, PointInSolidError> {
-    Ok(
-        match side_at_infinity(body, sel, band, || Err(VolumeUnasked))? {
-            Ok(side) => Rays::Side(side),
-            // reader_door: assertion — the probes' report of the rays (test-support), read as text
-            Err(SideUnread::InBand(pair)) => Rays::InBand(pair),
-            // reader_door: assertion — the probes' report of the rays (test-support), read as text
-            Err(SideUnread::Fallback {
-                aimed, set_aside, ..
-            }) => Rays::Unread { aimed, set_aside },
-        },
-    )
+    Ok(match side_at_infinity(sel, band, || Err(VolumeUnasked))? {
+        Ok(side) => Rays::Side(side),
+        // reader_door: assertion — the probes' report of the rays (test-support), read as text
+        Err(SideUnread::InBand(pair)) => Rays::InBand(pair),
+        // reader_door: assertion — the probes' report of the rays (test-support), read as text
+        Err(SideUnread::Fallback {
+            aimed, set_aside, ..
+        }) => Rays::Unread { aimed, set_aside },
+    })
 }
 
 /// What one aimed ray reads ([`aimed_ray`]).
@@ -1025,7 +1019,7 @@ pub(crate) fn aimed_rays_report<T: geom_brep::ScalarLanes>(
 ) -> Vec<String> {
     body.solids()
         .map(|(solid, _)| match SolidFaces::of(body, solid) {
-            Ok(sel) => format!("{:?}", cast_aims(body, &sel, band)),
+            Ok(sel) => format!("{:?}", cast_aims(&sel, band)),
             Err(e) => format!("no selection: {e:?}"),
         })
         .collect()
@@ -1039,12 +1033,7 @@ pub(crate) fn shell_aims_report<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Vec<String> {
     body.shells()
-        .map(|(shell, _)| {
-            format!(
-                "{:?}",
-                cast_aims(body, &SolidFaces::of_shell(body, shell), band)
-            )
-        })
+        .map(|(shell, _)| format!("{:?}", cast_aims(&SolidFaces::of_shell(body, shell), band)))
         .collect()
 }
 
@@ -1408,7 +1397,7 @@ mod pre_filter_tests {
             crate::SurfaceSlot::plain(geom::test_support::unit_patch()).expect("a plain chart");
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let bracket = Bracket::open();
-        let read = side_at_infinity(&body, &sel, band, || Err::<Strict, _>(VolumeUnasked));
+        let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
         // Nothing read, and nothing undecided: the reader refuses, the
         // same at every member, and records no answer and no escalation;
         // what is on the frame is the faces' charts, read before any
@@ -1458,7 +1447,7 @@ mod pre_filter_tests {
             crate::SurfaceSlot::plain(geom::test_support::unit_patch()).expect("a plain chart");
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let at = |x: f64| {
-            crate::solid_contain::point_in_solid_faces(&body, &sel, Point3::new(x, x, x), band, tol)
+            crate::solid_contain::point_in_solid_faces(&sel, Point3::new(x, x, x), band, tol)
         };
         assert_eq!(
             at(9.0),
@@ -1510,7 +1499,7 @@ mod pre_filter_tests {
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
 
         let bracket = Bracket::open();
-        let read = side_at_infinity(&body, &sel, band, || -> Result<Strict, VolumeUnasked> {
+        let read = side_at_infinity(&sel, band, || -> Result<Strict, VolumeUnasked> {
             panic!("the volume is read only where no aim decides")
         });
         let log = bracket.finish();

@@ -155,12 +155,12 @@ fn a_thin_ellipses_foot_reads_the_distance_not_its_unit_image() {
     );
 }
 
-/// **A foot's record holds the admission of the foot that is kept, and of
-/// no other** ([`Curve3::foot_within`]): points beside the seam of an
-/// interval of a whole turn, each searched from its seed and from both
-/// ends. Red where a search that lost leaves its admission.
+/// **A foot's record holds none of its searches' admissions**, the kept
+/// one's or a lost one's ([`Curve3::foot_within`]): points beside the seam
+/// of an interval of a whole turn, each searched from its seed and from both
+/// ends.
 #[test]
-fn a_kept_foots_record_holds_one_admission() {
+fn a_foot_searched_from_its_ends_records_no_admission() {
     let c = ellipse(3.0, 0.5);
     let mut held = 0;
     for start in (0..60).map(|i| 0.05 + 0.1 * f64::from(i)) {
@@ -169,11 +169,7 @@ fn a_kept_foots_record_holds_one_admission() {
         let (foot, verdicts, escalations) =
             recorded(|| c.foot_within(q, span, start + 1.0, band()));
         let admitted = matches!(foot.held, super::Held::Admitted(_));
-        assert_eq!(
-            verdicts.len(),
-            usize::from(admitted),
-            "{start}: {verdicts:?}"
-        );
+        assert!(verdicts.is_empty(), "{start}: {verdicts:?}");
         assert!(escalations.is_empty(), "{start}: {escalations:?}");
         held += usize::from(admitted);
     }
@@ -317,8 +313,8 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 /// it never says `On` at the far branch:
 ///
 /// - ±0.05 and ±1e-3: an escalation, the walk stopping at the first
-///   piece about the point that does not clear: one descent, a reading a
-///   level, where walking every such piece to the budget refused;
+///   piece about the point that does not clear, where walking every such
+///   piece to the budget refused;
 /// - ±1e-6: an escalation in the band (`Escalated(InBand)`), the
 ///   driver's cue to refine;
 /// - ±1e-11: `On` at the near branch, `t ≈ 0.08`.
@@ -344,26 +340,24 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     );
     for r in [0.05, 1e-3] {
         let (read, rec) = detached(|| ci.on_carrier(boxed(p, r), seed, band()));
-        let walk = rec
-            .recorded()
-            .escalations
-            .iter()
-            .filter(|e| e.predicate() == CarrierRead::Piece.erased())
-            .count();
         assert_eq!(
             name(read),
             "escalated",
-            "±{r}: the near piece escalates: {read:?} walk {walk}"
+            "±{r}: the near piece escalates: {read:?}"
         );
-        assert!(
-            walk <= 64,
-            "±{r}: the walk stops at its first near piece, one escalation a level: {walk}"
+        let left = &rec.recorded().escalations;
+        assert_eq!(
+            left.len(),
+            1,
+            "±{r}: the question's, and no level's: {left:?}"
         );
     }
     assert!(
         matches!(
             ci.on_carrier(boxed(p, 1e-6), seed, band()),
-            Err(CarrierRefusal::Escalated(CarrierEscalation::InBand(_)))
+            Err(CarrierRefusal::Escalated(
+                CarrierEscalation::Gap(_) | CarrierEscalation::InBand(_)
+            ))
         ),
         "±1e-6: the certificate escalates in the band"
     );
@@ -1441,9 +1435,9 @@ fn a_point_on_a_closed_kind_reads_on_over_a_box() {
 }
 
 /// **A point at a spline's held end reads on over a box**: the end is the
-/// model's own parameter, so its gap is read alone as a closed form's is,
-/// and where the net moves with the point it is zero at every member. Red
-/// if only a line's and a circle's foot is read alone.
+/// model's own parameter, with no reach as a closed form's has none, and
+/// where the net moves with the point its gap is zero at every member. Red
+/// if its gap is read under a bound that is an unknown over the box.
 #[test]
 fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
     use geom_core::sym::with_session;
@@ -1479,6 +1473,92 @@ fn a_point_at_a_held_spline_end_reads_on_over_a_box() {
             let want = if off == 0.0 { "on" } else { "off" };
             assert_eq!(got, want, "off {off:e}, box ±{w:e}");
         }
+    }
+}
+
+/// A line and a circle turned by an angle, each with a point of its own
+/// turned with it, the point's gap to the carrier read at `S`.
+fn turned_gap<S: geom_core::Decide + super::StoresFoot>(
+    circle: bool,
+    turn: S,
+) -> Result<OnCarrier<S>, super::CarrierRefusal> {
+    let (s, c) = turn.sin_cos();
+    let f = S::from_f64;
+    let (x, z) = (Vec3::new(c, s, f(0.0)), Vec3::new(f(0.0), f(0.0), f(1.0)));
+    let origin = Point3::new(f(0.0), f(0.0), f(0.0));
+    let (carrier, near) = if circle {
+        (
+            Curve3::circle(origin, z, geom_core::Size::fixture(f(0.5)), x),
+            f(0.0),
+        )
+    } else {
+        (
+            Curve3::line(
+                origin,
+                geom_core::UnitVec3::new(x, geom_core::test_support::StandIn::Reading, band())
+                    .unwrap(),
+            ),
+            f(0.5),
+        )
+    };
+    carrier.on_carrier(origin + x * f(0.5), near, band())
+}
+
+/// **A point turned with its line or circle reads on over a wide turn**:
+/// the gap is zero by `sin² + cos² = 1`, which the identity test proves at
+/// any width and an enclosure of the gap does not. Red where the closed
+/// foot's gap is read under a bound of zero: a circle's escalates from a
+/// turn of ±1e-4.
+#[test]
+fn a_point_turned_with_its_carrier_reads_on_over_a_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 64,
+    };
+    let mut got = Vec::new();
+    for circle in [false, true] {
+        for w in [1e-9, 1e-6, 1e-4, 1e-2, 1e-1] {
+            let read = with_session(budget, || {
+                let turn = Sym::param_over(
+                    ParamSymbol::new(test_utils::symbol_id("carrier_turn")),
+                    Interval::from_bounds(0.3 - w, 0.3 + w),
+                    0.3 - w,
+                    0.3 + w,
+                );
+                name(turned_gap(circle, turn))
+            })
+            .0;
+            got.push((circle, w, read));
+        }
+    }
+    assert!(got.iter().all(|(_, _, read)| *read == "on"), "{got:?}");
+}
+
+/// **A closed foot's gap at rest is proven where it is zero in the
+/// symbols**: a deferring session at `Sym<f64>`, as the coincidence door
+/// runs one, discharges it. Red where the closed foot's gap is read under
+/// a bound of zero, over which nothing is proven.
+#[test]
+#[allow(clippy::panic)]
+fn a_closed_foots_gap_discharges_in_a_deferring_session() {
+    use geom_core::sym::deferred::{discharge_or_why, with_deferred_session};
+    use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 64,
+    };
+    for circle in [false, true] {
+        let got = with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), || {
+            let turn = Sym::<f64>::param(ParamSymbol::new(test_utils::symbol_id("turn")), 0.3);
+            match turned_gap(circle, turn) {
+                Ok(OnCarrier::On { margin, .. }) => discharge_or_why(margin),
+                other => panic!("on its carrier at f64: {other:?}"),
+            }
+        })
+        .0;
+        assert_eq!(got, Ok(()), "circle: {circle}");
     }
 }
 
@@ -1668,6 +1748,27 @@ fn a_restart_does_not_run_back_past_its_piece() {
     assert!(!from(0.08 + step), "the foot is behind the start");
 }
 
+/// **A restart that ends at the carrier's held end is taken, and hands on
+/// no reach** ([`Curve3::restart`]): a point half a zero past the
+/// hairpin's far end, settled from a piece just before it. The end is the
+/// model's own parameter, so nothing admitted it, and its gap certifies
+/// it. Red where a restart is taken only at a foot with a reach.
+#[test]
+fn a_restart_that_ends_at_the_carriers_end_is_taken() {
+    let (c, _) = hairpin(0.2);
+    let (step, out) = (
+        5.0 * ZERO / c.deriv(1.0).norm(),
+        c.deriv(1.0).normalize() * (0.5 * ZERO),
+    );
+    let p = c.eval(1.0) + out;
+    let got = c.restart(p, piece(&c, p, (1.0 - 2.0 * step, 1.0 - step)), band());
+    assert!(
+        matches!(got, Some((t, _, super::FootReach(None))) if t == 1.0),
+        "{:?}",
+        got.map(|(t, margin, super::FootReach(reach))| (t, margin, reach))
+    );
+}
+
 /// **A restart is taken where the carrier turns by up to a quarter on the
 /// way** ([`Curve3::one_way`]): on an ellipse near a circle, a point a
 /// fifth of a radian past its piece's start is taken, and one three tenths
@@ -1766,6 +1867,115 @@ fn the_search_for_a_foot_leaves_nothing_on_the_record() {
             let seed = Interval::from_bounds(t + 0.01, t + 0.01);
             let (_, boxed, _) = recorded(|| ci.on_carrier(boxed(q, 0.0), seed, band()));
             assert_eq!(boxed, want, "{:?}, {bands} zeros, a box", c.kind());
+        }
+    }
+}
+
+/// **What a foot's search leaves on the record is what its caller asked
+/// for**. A foot sought as a place ([`Curve3::foot`],
+/// [`Curve3::foot_within`], [`Curve3::seek_foot`]) leaves nothing, and one
+/// asked for as the answer ([`Curve3::settle_foot`]) that a foot was found,
+/// once: on an ellipse, a spiric oval and a spline, at `f64` and over a box
+/// of no width, and where the span's end is the foot as where a foot inside
+/// it is. Red where an admission or a held end's proof is on the record.
+#[test]
+fn a_foot_sought_as_a_place_records_nothing_and_one_asked_for_that_it_was_found() {
+    use geom_core::Interval;
+    fn at<T: crate::StoresFoot>(c: &Curve3<f64>, t: f64, what: &str) {
+        let ct: Curve3<T> = c.fixture_at(geom_core::lift::Embed);
+        let f = T::from_f64;
+        let q = c.eval(t).map(f);
+        let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let nothing = (vec![], vec![]);
+        let found = (
+            vec![(FootRead::Found.erased(), geom_core::Sign::Zero)],
+            vec![],
+        );
+        let log = |work: &dyn Fn()| {
+            let ((), verdicts, escalations) = recorded(work);
+            (verdicts, escalations)
+        };
+        // The foot stands inside the first span, and past the second's stop.
+        for (span, end) in [((t - 0.2, t + 0.2), false), ((t - 0.2, t - 0.1), true)] {
+            let label = format!("{what}, at {t} over {span:?}");
+            let (lo, hi) = (f(span.0), f(span.1));
+            let near = f(0.5 * (span.0 + span.1));
+            let whole = log(&|| {
+                let _ = ct.foot(q, near, band());
+            });
+            assert_eq!(whole, nothing, "{label}: the whole carrier's");
+            let held = log(&|| {
+                let _ = ct.foot_within(q, (lo, hi), near, band());
+            });
+            assert_eq!(held, nothing, "{label}: held to the span");
+            let hold = Some((lo, hi));
+            let sought = log(&|| {
+                let foot = ct.seek_foot(q, near, hold, band(), reach);
+                assert!(foot.is_ok(), "{label}: {foot:?}");
+            });
+            assert_eq!(sought, nothing, "{label}: sought");
+            let settled = log(&|| {
+                let foot = ct.settle_foot(q, near, hold, band(), reach);
+                let at_end = matches!(foot, Ok(crate::one_foot::Settled::End(_)));
+                assert!(foot.is_ok() && at_end == end, "{label}: {foot:?}");
+            });
+            assert_eq!(settled, found, "{label}: settled");
+        }
+    }
+    for (c, t) in [(ellipse(3.0, 1.0), 1.2), (spiric(), 0.8), (spline(), 0.35)] {
+        at::<f64>(&c, t, &format!("{:?} at f64", c.kind()));
+        at::<Interval>(&c, t, &format!("{:?} over a box", c.kind()));
+    }
+}
+
+/// **A gap is an upper bound on the distance, and the walk says from below**
+/// ([`super::Foot::gap`], [`Curve3::clear_by_or`]). A point just off an
+/// ellipse's centre along its major axis is searched to a farthest point,
+/// whose gap is twice the distance; asked of a ball a tenth short of the
+/// distance the ellipse is clear, and a tenth past it a parameter comes back
+/// where the ellipse is in the ball, or within the band's escalation of it.
+/// A line and a circle answer in closed
+/// form alike. A settled foot refused at the farthest point leaves nothing
+/// on the record. Red where a closed form's distance is not read.
+#[test]
+fn a_carrier_is_clear_of_a_ball_short_of_its_distance() {
+    let c = ellipse(2.0, 1.0);
+    let q = c.eval(0.0) + Vec3::unit_x() * (0.01 - 2.0);
+    let far = c.foot(q, 0.0, band());
+    assert!(far.unsettled().is_some() && far.gap() > 1.9, "{far:?}");
+    let (refused, verdicts, escalations) = recorded(|| {
+        c.settle_foot(
+            q,
+            0.0,
+            None,
+            band(),
+            geom_core::tolerance::SESSION_BOX_EXTENT,
+        )
+    });
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(
+        verdicts.is_empty() && escalations.is_empty(),
+        "{verdicts:?}"
+    );
+    let line = Curve3::line(q + Vec3::unit_y(), crate::stated_direction(Vec3::unit_x()));
+    let round = Curve3::circle(
+        q + Vec3::unit_z() * 0.8,
+        Vec3::unit_z(),
+        geom_core::Size::fixture(0.6),
+        Vec3::unit_x(),
+    );
+    for (c, near) in [(c, true), (line, false), (round, false)] {
+        let read = |radius: f64| c.clear_by_or(q, None, radius, band(), |t| t).unwrap();
+        assert_eq!(read(0.9), (super::Clearance::Clear, None), "{:?}", c.kind());
+        let (past, kept) = read(1.1);
+        assert!(
+            matches!(past, super::Clearance::Near(_)),
+            "{:?}: {past:?}",
+            c.kind()
+        );
+        assert_eq!(kept.is_some(), near, "{:?}", c.kind());
+        if let Some(t) = kept {
+            assert!((c.eval(t) - q).norm() < 1.1 + 12.0 * ZERO, "{t}");
         }
     }
 }
@@ -1926,4 +2136,147 @@ fn a_loops_restart_that_leaves_its_piece_is_no_answer() {
         }
     }
     assert!(taken.is_empty(), "{taken:#?}");
+}
+
+/// **A walk's record is its answer, whatever pieces it took**: a point and
+/// a box about it, cleared over a span through pieces their own (the box's
+/// reach is wider), leave one verdict each, the same one; and a walk that
+/// stops leaves the reading of the piece it stopped at and no other's.
+#[test]
+fn a_walks_record_is_its_answer_and_none_of_its_pieces() {
+    use geom_core::{Interval, Real, Sign, k_stats::detached};
+    let c = ellipse(2.0, 1.0);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let out = |by: f64| c.eval(0.7) + normal(&c, 0.7) * by;
+    let span = (0.0, 1.5);
+    let boxed_span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
+    let clear = out(0.01);
+    let mut answers = Vec::new();
+    for (row, radius) in [
+        (CarrierRead::PieceClear, None),
+        (CarrierRead::PieceClearBy, Some(1e-3)),
+    ] {
+        let (at, point) = detached(|| match radius {
+            None => c.clear_of(clear, span, band()),
+            Some(r) => c.clear_by(clear, span, r, band()),
+        });
+        let (over, wide) = detached(|| match radius {
+            None => ci.clear_of(boxed(clear, 2e-3), boxed_span, band()),
+            Some(r) => ci.clear_by(
+                boxed(clear, 2e-3),
+                boxed_span,
+                Interval::from_f64(r),
+                band(),
+            ),
+        });
+        assert!(matches!(at, Ok(super::Clearance::Clear)), "{at:?}");
+        assert!(matches!(over, Ok(super::Clearance::Clear)), "{over:?}");
+        assert_eq!(point.recorded(), wide.recorded(), "one answer, one record");
+        answers.extend(
+            point
+                .recorded()
+                .verdicts
+                .iter()
+                .map(|v| (v.predicate, v.sign)),
+        );
+        assert_eq!(answers.last(), Some(&(row.erased(), Sign::Positive)));
+    }
+    assert_eq!(answers.len(), 2);
+
+    let (near, rec) = detached(|| ci.clear_of(boxed(out(0.0), 1e-3), boxed_span, band()));
+    let Ok(super::Clearance::Near(Err(stopped))) = near else {
+        panic!("a box about a point of the span is not placed: {near:?}");
+    };
+    assert_eq!(rec.recorded().verdicts, []);
+    let kept: Vec<_> = rec
+        .recorded()
+        .escalations
+        .iter()
+        .map(|e| e.source)
+        .collect();
+    assert_eq!(
+        kept,
+        [stopped],
+        "the piece the walk stopped at, and no other"
+    );
+}
+
+/// **A walk that runs out over a span known only to a width leaves what it
+/// ran out on**: its pieces' reach never narrows below the ends' width, so
+/// no piece is shown clear or within the band, and a narrower box reads it.
+#[test]
+fn a_walk_that_ran_out_on_undecided_pieces_leaves_one() {
+    use geom_core::{Interval, k_stats::detached};
+    let c = ellipse(2.0, 1.0);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+    let q = c.eval(0.7);
+    for w in [1e-9, 1e-8, 1e-7, 1e-6, 1e-3] {
+        let end = |t: f64| Interval::from_bounds(t - w, t + w);
+        let (got, rec) = detached(|| ci.clear_of(boxed(q, 0.0), (end(0.1), end(1.5)), band()));
+        let r = rec.recorded();
+        assert!(
+            got.is_ok() || !r.escalations.is_empty(),
+            "±{w}: {got:?}, and nothing undecided on the record"
+        );
+    }
+}
+
+/// Fuzz: a box's `Clear` is every member's, with one record.
+#[test]
+fn a_boxs_clearance_is_every_members() {
+    use geom_core::{Interval, k_stats::detached};
+    let mut s = 0x1234_5678_9abc_def1u64;
+    let mut unit = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let on = |x: f64| Interval::from_bounds(x, x);
+    let mut clear = 0;
+    for c in [ellipse(2.0, 1.0), spline(), spiric()] {
+        let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
+        for _ in 0..150 {
+            let (a, b) = (unit() * 0.5, 0.5 + unit() * 0.5);
+            let t = unit();
+            let by = [2e-9, 9e-9, 1.2e-8, 5e-8, 1e-3][(unit() * 5.0) as usize] * (0.5 + unit());
+            let q = c.eval(t) + normal(&c, t) * by;
+            let r = by * [0.01, 0.3, 1.0][(unit() * 3.0) as usize];
+            let radius = by * unit() * 0.9;
+            let ball = unit() < 0.5;
+            let (over, rec) = detached(|| {
+                let span = (on(a), on(b));
+                if ball {
+                    ci.clear_by(boxed(q, r), span, on(radius), band())
+                } else {
+                    ci.clear_of(boxed(q, r), span, band())
+                }
+            });
+            for _ in 0..4 {
+                let mut d = || (2.0 * unit() - 1.0) * r;
+                let p = q + Vec3::new(d(), d(), d());
+                let (own, at) = detached(|| {
+                    if ball {
+                        c.clear_by(p, (a, b), radius, band())
+                    } else {
+                        c.clear_of(p, (a, b), band())
+                    }
+                });
+                if rec.recorded() == at.recorded() {
+                    let same = matches!(
+                        (&over, &own),
+                        (Ok(super::Clearance::Clear), Ok(super::Clearance::Clear))
+                            | (Ok(super::Clearance::Near(_)), Ok(super::Clearance::Near(_)))
+                    );
+                    assert!(same, "{over:?} against {own:?}");
+                }
+                if matches!(over, Ok(super::Clearance::Clear)) {
+                    clear += 1;
+                    assert!(matches!(own, Ok(super::Clearance::Clear)), "{own:?}");
+                    assert_eq!(rec.recorded(), at.recorded());
+                }
+            }
+        }
+    }
+    assert!(clear > 100, "{clear}");
 }

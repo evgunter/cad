@@ -4,6 +4,8 @@ kind: issue
 title: profile: path_junction_turn ends lever-only on the same sin φ·arm margin the two corner turns end Sized on
 status: open
 opened: 2026-11-06
+cost: E
+priority: P3
 ---
 
 
@@ -52,3 +54,5 @@ alone. Making it `Sized` means its undecided ending gains
 "or, if this size is intended, tighten the tolerance below X". The
 definite arm would not change, since a reading decided Zero names no
 size to tighten below.
+
+**2026-12-24, tracker clean-up.** Banded P3, cost E: a refusal's recourse, still followable.

@@ -16,11 +16,12 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use editor_core::UnitSym;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, Dimension, DocEdit, DocumentId, EvalOptions,
     Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeErrorKind,
     ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, SitedRef, SlotId,
-    SplitHalf, StableName, ValuePayload, VarName, apply, evaluate,
+    SplitHalf, StableName, ValuePayload, VarName, apply,
 };
 use fixture::{ang, len};
 use geom_core::{Point3, Tol};
@@ -1095,7 +1096,7 @@ fn a_measure_carries_no_slot_and_an_assertion_its_bound() {
     let (doc, measure, assertion) = plate_with_web();
     for (id, slots) in [(measure, vec![]), (assertion, vec![SlotId::Bound])] {
         let node = doc.node(id).expect("live");
-        assert_eq!(node.slots(), slots, "node {id:?}");
+        assert_eq!(node.own_slots(), slots, "node {id:?}");
         assert!(node.expr(SlotId::Distance).is_none());
     }
 }

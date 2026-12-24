@@ -1,7 +1,7 @@
 ---
 id: half-angle-ladder-escalates-in-its-own-metric
 kind: issue
-title: The half-angle ladder no longer answers but still escalates, in its tau metric, configurations the subdivision would certify
+title: The cone's half-angle ladder no longer answers but still escalates, in its tau metric, configurations the subdivision would certify
 status: open
 opened: 2026-10-02
 priority: P2

@@ -3,8 +3,8 @@
 //! legal cylinder and torus walls in the frame at `(30, −110, 200)` about
 //! the axis `(1, 1, 1)/√3`, each rim or parallel in 1 to 200 arcs.
 //!
-//! - Every wall measures its closed form above ε = 1e-12. At ε = 1e-12
-//!   each that does not is pinned to the refusal it measures, typed by
+//! - Every wall measures its closed form above the least ε. At the
+//!   least ε (`.config/least-eps`) each that does not is pinned to the refusal it measures, typed by
 //!   its predicate and citing the row that holds it ([`PINS`]); the
 //!   200-arc walls are a row of their own, for their cost.
 //! - A hand-built wall whose rim does not turn as its ends say refuses
@@ -175,7 +175,7 @@ const BESIDE: &str =
 /// The row that holds the `f64` rounding of many arcs, summed.
 const ROUNDING: &str = "work/nearpoint/a-legal-far-wall-of-many-arcs-refuses-its-whole-turn-at-f64-on-summed-rounding.md";
 
-/// What a wall answers at ε = 1e-12 where it does not measure.
+/// What a wall answers at the least ε where it does not measure.
 #[derive(Clone, Copy, Debug)]
 enum Pin {
     /// Escalates on the predicate, held by the row.
@@ -184,7 +184,8 @@ enum Pin {
     Winds(&'static str),
 }
 
-/// Every wall that does not measure at ε = 1e-12, by its label and the
+/// Every wall that does not measure at the least ε (re-measured there:
+/// five walls pinned at 1e-12 measure at 1.37e-12), by its label and the
 /// scalar, `"f64"` or `"interval"`.
 const PINS: &[(&str, &str, Pin)] = &[
     (
@@ -198,19 +199,9 @@ const PINS: &[(&str, &str, Pin)] = &[
         Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
     ),
     (
-        "cylinder patch r 990, 40 arcs",
-        "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
-    ),
-    (
         "cylinder patch r 990, 200 arcs",
         "f64",
         Pin::Winds(ROUNDING),
-    ),
-    (
-        "torus patch major 100, 200 arcs",
-        "f64",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
     ),
     (
         "torus patch major 300, 200 arcs",
@@ -220,22 +211,12 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "torus patch major 600, 200 arcs",
         "f64",
-        Pin::Winds(ROUNDING),
-    ),
-    (
-        "torus patch major 990, 40 arcs",
-        "f64",
         Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), ROUNDING),
     ),
     (
         "torus patch major 990, 200 arcs",
         "f64",
         Pin::Winds(ROUNDING),
-    ),
-    (
-        "cylinder patch r 50, 6 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 50, 40 arcs",
@@ -263,11 +244,6 @@ const PINS: &[(&str, &str, Pin)] = &[
         Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
-        "cylinder patch r 410, 1 arcs",
-        "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
-    ),
-    (
         "cylinder patch r 410, 6 arcs",
         "interval",
         Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
@@ -285,22 +261,22 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "cylinder patch r 990, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "cylinder patch r 990, 6 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "cylinder patch r 990, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "cylinder patch r 990, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::MeridianRead::OnSurface.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
     ),
     (
         "torus patch major 100, 6 arcs",
@@ -330,17 +306,17 @@ const PINS: &[(&str, &str, Pin)] = &[
     (
         "torus patch major 300, 40 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "torus patch major 300, 200 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "torus patch major 600, 1 arcs",
         "interval",
-        Pin::Escalates(geom_brep::ChartLoopRead::JunctionClosed.erased(), BESIDE),
+        Pin::Escalates(geom_brep::ChartLoopRead::LoopWhole.erased(), CARRIED),
     ),
     (
         "torus patch major 600, 6 arcs",
@@ -381,13 +357,13 @@ const PINS: &[(&str, &str, Pin)] = &[
 
 /// The ladder's walls of `arcs` arcs a rim (and, with `bands`, the
 /// whole-rim cylinder bands), each measuring its closed form or at
-/// ε = 1e-12 refusing as [`PINS`] records; then every pin whose label
+/// the least ε refusing as [`PINS`] records; then every pin whose label
 /// `pinned` selects names a wall it read, so a wall that starts to
 /// measure turns its pin red as surely as one that starts to refuse.
 fn ladder(arcs: &[usize], bands: bool, pinned: impl Fn(&str) -> bool) {
     fn rows<T: Decide + Mid>(arcs: &[usize], bands: bool, scalar: &str, seen: &mut Vec<String>) {
         let mut check = |got: Result<f64, PropsError>, want: f64, what: String| {
-            let pin = (eps() <= 1e-12)
+            let pin = (eps() <= test_utils::least_eps())
                 .then(|| PINS.iter().find(|(w, s, _)| *w == what && *s == scalar))
                 .flatten();
             seen.push(format!("{what} at {scalar}"));
@@ -521,7 +497,7 @@ fn a_hand_built_far_wall_whose_rim_disagrees_refuses_before_its_turns() {
                 Err(PropsError::NotIsoRectangle { what }) => Some(("NotIsoRectangle", *what)),
                 Err(PropsError::SpanUncertified { what }) => Some(("SpanUncertified", *what)),
                 Err(PropsError::Escalated { cause, .. }) => {
-                    cause.predicate.map(|p| ("Escalated", p))
+                    cause.predicate.map(|p| ("Escalated", p.name()))
                 }
                 Err(PropsError::ChartLoopOpen) => Some(("ChartLoopOpen", "")),
                 _ => None,

@@ -366,8 +366,8 @@ fn owed(shape: Shape, chains: &Chains) -> Option<(Owed, ClosedLoops)> {
             continue;
         }
         match read_loop(steps, tol) {
-            Ok((lp, _)) if shape.block && at == 0 => closed.extend([(at, lp.clone()), (at, lp)]),
-            Ok((lp, _)) => closed.push((at, lp)),
+            Ok((lp, ..)) if shape.block && at == 0 => closed.extend([(at, lp.clone()), (at, lp)]),
+            Ok((lp, ..)) => closed.push((at, lp)),
             Err(refused) => short.push((at, refused)),
         }
     }
@@ -694,7 +694,7 @@ fn made_whole(path: bool, steps: &[Written]) -> Vec<Written> {
 /// Whether the loop `whole` replays to is valid alone.
 fn stands(whole: &[Step<f64>]) -> bool {
     let tol = Tol::witness();
-    let (lp, _) = read_loop(whole, tol).expect("the chain closes");
+    let (lp, ..) = read_loop(whole, tol).expect("the chain closes");
     ConstructedProfile::new(SketchPlane::xy(), vec![lp])
         .validate(tol)
         .is_ok()

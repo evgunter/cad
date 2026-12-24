@@ -92,7 +92,7 @@ fn a_seam_in_the_band_takes_its_general_image<
         let (carrier, (t0, t1), surface) = edge_on_wall(&lifted, h);
         assert!(
             geom_brep::probe_pick(
-                topo::PcurveMintRead::WallSeam.key(),
+                topo::PcurveMintRead::WallSeam,
                 &carrier,
                 (t0, t1 - t0),
                 &surface,

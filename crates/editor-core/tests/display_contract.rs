@@ -296,7 +296,7 @@ fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
 
 test_utils::f6_variants! {
     /// `NodeStanding`'s census — see [`NODE_PICK_ERROR`].
-    const NODE_STANDING: NodeStanding = [NotEvaluated, NotInDocument, Members, Failed, Poisoned];
+    const NODE_STANDING: NodeStanding = [NotInDocument, Members, Failed, Poisoned];
 }
 
 /// The standing names itself — the node, its state, where the repair
@@ -306,10 +306,6 @@ test_utils::f6_variants! {
 fn node_standing_display_names_its_content_and_no_door() {
     let node = RecipeNodeId::new(0, tagged(6));
     let cases = [
-        (
-            NodeStanding::NotEvaluated { node },
-            vec!["node 000000000006", "no result", "canceled", "re-evaluate"],
-        ),
         (
             NodeStanding::NotInDocument { node },
             vec!["node 000000000006", "not a node of the document"],
@@ -469,6 +465,7 @@ fn select_refusal_is_exhaustive(e: &SelectRefusal) {
         SelectRefusal::InBand { .. }
         | SelectRefusal::TiedDisagrees { .. }
         | SelectRefusal::Unreadable { .. }
+        | SelectRefusal::LeanUnread { .. }
         | SelectRefusal::NotAPlane { .. }
         | SelectRefusal::FaceUnresolved { .. }
         | SelectRefusal::NotALength { .. }
@@ -493,6 +490,7 @@ const SELECT_REFUSAL: test_utils::f6::VariantCensus<SelectRefusal> =
             "InBand",
             "TiedDisagrees",
             "Unreadable",
+            "LeanUnread",
             "NotAPlane",
             "FaceUnresolved",
             "NotALength",
@@ -553,6 +551,13 @@ fn select_refusal_display_names_its_content_not_its_struct() {
                 error: InterrogateError::WholeBody,
             },
             vec!["the end cap", "node 000000000007", "whole body"],
+        ),
+        (
+            SelectRefusal::LeanUnread {
+                name: Box::new(face_name()),
+                error: editor_core::LeanUnread::Kind(geom::SurfaceKind::Nurbs),
+            },
+            vec!["the end cap", "node 000000000007", "leans is not bounded"],
         ),
         (
             SelectRefusal::NotAPlane {
@@ -1010,6 +1015,8 @@ test_utils::f6_variants! {
         SelectionShape,
         SelectionBody,
         PoseShape,
+        LineShape,
+        AxisLine,
         ReadCycle,
         WitnessSite,
         WitnessOnMissingNode,
@@ -1184,6 +1191,27 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 fault: editor_core::pose::PoseFault::DoubleFlip,
             },
             vec!["is not a pose a door writes", "flips a flip"],
+        ),
+        (
+            SnapshotError::LineShape {
+                var: editor_core::SpokenVar::new(editor_core::VarId::new(0, 7), None),
+                fault: editor_core::LineFault::Unminted {
+                    step: editor_core::StepId::new(0, 8),
+                },
+            },
+            vec!["is not a line of a profile a door writes", "mint log"],
+        ),
+        (
+            SnapshotError::AxisLine {
+                node: held(5, "Revolve"),
+                fault: editor_core::LineFault::OtherCoordinates {
+                    of: editor_core::RecipeNodeId::new(0, 6),
+                },
+            },
+            vec![
+                "Revolve 000000000005 cannot turn about its line",
+                "not in the coordinates of the profile being turned",
+            ],
         ),
         (
             SnapshotError::ReadCycle { at: absent(9) },
@@ -1454,7 +1482,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 value: 0.0,
                 k: geom_core::tolerance::DEFAULT_K,
             },
-            vec!["recorded ε", "is not admissible", "at least 1.97e-13 m"],
+            vec!["recorded ε", "is not admissible", "at least 1.37e-12 m"],
         ),
         (
             SnapshotError::ConstraintNotMinted {
@@ -2784,7 +2812,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
         arg: StepArg::CenterX,
     };
     let scalar_slot = SlotId::Radius;
-    let component_slot = SlotId::Origin(editor_core::Axis3::X);
+    let component_slot = SlotId::AxisLine(editor_core::LineMove::SlideX);
     let banned = [
         test_utils::f6::variant_identifier(&profile_slot),
         test_utils::f6::variant_identifier(&StepArg::CenterX),
@@ -2811,7 +2839,7 @@ fn a_slot_refusal_addresses_its_slot_in_the_slot_vocabulary() {
         (
             component_slot,
             Dimension::Scalar,
-            &["slot origin x", "got a scalar"][..],
+            &["slot axis slide x", "got a scalar"][..],
         ),
     ] {
         assert_f6(
@@ -2880,6 +2908,7 @@ test_utils::f6_variants! {
         StrandedSelection,
         StrandedAppearance,
         StrandedRead,
+        StrandedAxis,
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
@@ -2976,6 +3005,22 @@ fn maintenance_display_says_what_the_edit_did() {
                 "Fillet 000000000005's target reads #0:0000000000070000",
                 "this edit deleted with its operation",
                 "until the target reads a live value",
+            ],
+        ),
+        (
+            Maintenance::StrandedAxis {
+                node: held(5, "Revolve"),
+                of: held(7, "Profile"),
+                piece: editor_core::DrawnPiece {
+                    step: editor_core::StepId::new(0, 8),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+            },
+            vec![
+                "Revolve 000000000005's axis runs along a leg that this edit took from \
+                 Profile 000000000007",
+                "refuses until its axis is another line",
             ],
         ),
         (

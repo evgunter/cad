@@ -155,8 +155,9 @@ matched vertices' gap, which is a distance and is taken off as an area.
    straddles zero and refuses. That is the general question of PR 9892,
    on hold. Ev's comment there prefers a well-posed form trusted at
    `f64`, which the distance is.
-2. **A volume against a user's bound.** `settle::relation_step` and
-   `contains_step` hold `(bound − V)/A` against the band. This is not the
+2. **A volume against a user's bound.** (Settled on PR 10110: the claim
+   states its own tolerance, and neither site divides by the area.)
+   `settle::relation_step` and `contains_step` held `(bound − V)/A` against the band. This is not the
    sign of a region, and the quotient is a mean displacement of the whole
    boundary, not a point's. `[intrinsic.epsilon]` says that it decides
    nothing. `[tolerance.measure]` says that a relation refines until it
@@ -332,3 +333,13 @@ A tie (`PierceRingRecord::ties`) holds two germs' order at one vertex. It says n
 - `a-shells-role-inside-an-operation-falls-to-its-volume-where-two-faces-touch`: the reader of a shell's role may owe, inside an operation, the condition that the loop's reader has here;
 - `whether-two-faces-share-an-area-is-held-against-epsilon-as-a-mean-width`: `chart_region_area`;
 - `a-section-strip-thinner-than-epsilon-ends-the-boolean-as-a-defect`.
+
+## The reader on a plane, measured (2026-12-23)
+
+`crates/topo/src/loop_winding/turn.rs` reads the turn behind `loop_winding`'s planar doors, for the ring runs, `loop_holds_outer`, `merged_outline_ring`, the splitter's `loop_sense`, check 6 on a plane and the fate cut. Of unit 3, `certify_section_area`, the sweep's `loop_turn` and `contact`, and check 6's silence where a turn is not read still stand.
+
+Counted once, at `ed2ecfdbd8f`, by an instrument that is not in the tree: every loop that the fast suites of `topo` and `profile` read at ε 1e-9, by the old mean width and by the new reader. Of 53,245 readings 178 refused, none was read the other way, and 157 were read that the mean width held in band. Of the 178, 170 have no point ε off every edge, 5 cross themselves, and 3 are seen edge-on, on a face planted across its loop. The area alone reads every loop that the reader reads there. The point is for thin tails and wedges, which the suites' own bodies do not hold.
+
+An equilateral triangle of side 3.4ε refuses: its centre is 0.98ε from its edges, so a movement within ε takes its turn away (`turn.rs`, "What is asked"). The points moved are all of the loop's and not its corners alone, so an edge may bend.
+
+What is refused beyond the rule is a loop whose point the search misses (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).

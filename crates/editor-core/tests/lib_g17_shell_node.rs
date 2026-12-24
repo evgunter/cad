@@ -39,9 +39,10 @@ use crate::fixture;
 use editor_core::AuthoredNode;
 
 use corpus::{body_of, cup, eval, failures, vessel};
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, DocEdit, EntityKind, EvalOptions, EvalOutcome, Node, NodeErrorKind, PersistError,
-    ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate, load, save,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Node, NodeErrorKind, PersistError, ProfileDoc,
+    RecipeNodeId, RoleSeg, SlotId, StableName, apply, load, save,
 };
 use geom_core::{Dual64, Tol};
 use topo::ShellError;
@@ -114,7 +115,6 @@ fn the_cup_evaluates_green_and_is_exactly_its_closed_form() {
     let ev = eval::<f64>(&d.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "cup:\n{}", bad.join("\n"));
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     assert_eq!(ev.order.len(), d.len());
 
     let body = body_of(&ev, d.result.expect("the cup is the head"));
@@ -140,7 +140,6 @@ fn both_documents_evaluate_green_at_the_interval_scalar() {
     let ev = eval::<geom_core::Interval>(&d.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "cup (interval):\n{}", bad.join("\n"));
-    assert_eq!(ev.outcome, EvalOutcome::Completed);
     let v = vessel::document();
     let ev = eval::<geom_core::Interval>(&v.doc);
     let bad = failures(&ev);
@@ -498,7 +497,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
             "a selected name failed to resolve: the side wall over piece 7 of the profile \
              step {step} of node {blank} no longer resolves in this evaluation: the recorded \
              reference disagrees with the recipe as it stands on the derivation path (node \
-             {blank}'s payload differs). Recourse: rebind it"
+             {blank}'s definition differs). Recourse: rebind it"
         )
     );
 
@@ -611,8 +610,13 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
         vec![b.clone(), a.clone()],
         "order kept, first occurrence kept"
     );
-    assert_eq!(node.selected_names(), vec![&b, &a]);
-    assert_eq!(node.slots(), vec![SlotId::ShellThickness]);
+    let names: Vec<_> = node
+        .selected_names()
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect();
+    assert_eq!(names, vec![&b, &a]);
+    assert_eq!(node.own_slots(), vec![SlotId::ShellThickness]);
     assert_eq!(
         SlotId::ShellThickness.dimension(),
         Some(editor_core::Dimension::Length)

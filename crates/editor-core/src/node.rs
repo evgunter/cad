@@ -43,6 +43,7 @@ macro_rules! name_free_node {
             | $crate::node::Node::Fillet { .. }
             | $crate::node::Node::Chamfer { .. }
             | $crate::node::Node::Shell { .. }
+            | $crate::node::Node::Draft { .. }
             | $crate::node::Node::Split { .. }
             | $crate::node::Node::Mirror { .. }
             | $crate::node::Node::Subtract { .. }
@@ -242,7 +243,8 @@ pub enum StepArg {
     /// That point's y.
     PointY,
     /// A leg target's x (`line_to`, `arc_to`'s endpoint-full modes,
-    /// `tangent_arc_to`, `arc_onto` — the `Point` target form).
+    /// `ellipse_to`, `tangent_arc_to`, `arc_onto` — the `Point` target
+    /// form).
     TargetX,
     /// That target's y.
     TargetY,
@@ -251,11 +253,13 @@ pub enum StepArg {
     /// That through-point's y.
     ViaY,
     /// A carrier centre's x (the `Center` mode, `circle`,
-    /// `circle_split`), or a `rectangle`'s centre's.
+    /// `circle_split`), an ellipse's, or a `rectangle`'s centre's.
     CenterX,
     /// That centre's y.
     CenterY,
-    /// A `toward` director's x component (Scalar — ratio only).
+    /// A `toward` director's x component (Scalar — ratio only), or an
+    /// ellipse's direction's, the same: `ellipse_to`'s `along`, or
+    /// `ellipse`'s.
     DirX,
     /// That director's y component.
     DirY,
@@ -311,6 +315,12 @@ pub enum StepArg {
     ArcLenVal2,
     /// The arrival spec's bulge.
     Bulge2,
+    /// An `ellipse_to`'s stretch factor (Scalar).
+    Stretch,
+    /// An `ellipse`'s semi-axis along its direction.
+    SemiAlong,
+    /// An `ellipse`'s semi-axis across its direction.
+    SemiAcross,
     /// A `rectangle`'s extent along x.
     Width,
     /// A `rectangle`'s extent along y.
@@ -361,6 +371,9 @@ impl StepArg {
             Self::SweepVal2 => "arrival sweep",
             Self::ArcLenVal2 => "arrival arc length",
             Self::Bulge2 => "arrival bulge",
+            Self::Stretch => "stretch",
+            Self::SemiAlong => "semi-axis along",
+            Self::SemiAcross => "semi-axis across",
             Self::Width => "width",
             Self::Height => "height",
             Self::Index => "index",
@@ -369,7 +382,7 @@ impl StepArg {
 
     /// The dimension an expression in this role must have (V2's table:
     /// coordinates/lengths/radii Length; angle/turn/phase Angle;
-    /// bulge and director components Scalar — ratio only).
+    /// bulge, director components and stretch Scalar — ratio only).
     pub fn dimension(self) -> Dimension {
         match self {
             Self::PointX
@@ -392,12 +405,16 @@ impl StepArg {
             | Self::Target2Y
             | Self::CarrierRadius2
             | Self::ArcLenVal2
+            | Self::SemiAlong
+            | Self::SemiAcross
             | Self::Width
             | Self::Height => Dimension::Length,
             Self::AngleVal | Self::TurnVal | Self::Phase | Self::SweepVal | Self::SweepVal2 => {
                 Dimension::Angle
             }
-            Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 => Dimension::Scalar,
+            Self::DirX | Self::DirY | Self::Bulge | Self::Bulge2 | Self::Stretch => {
+                Dimension::Scalar
+            }
             Self::Index => Dimension::Count,
         }
     }
@@ -446,6 +463,9 @@ impl StepArg {
             | Self::SweepVal2
             | Self::ArcLenVal2
             | Self::Bulge2
+            | Self::Stretch
+            | Self::SemiAlong
+            | Self::SemiAcross
             | Self::Width
             | Self::Height
             | Self::Index => false,
@@ -462,9 +482,6 @@ impl StepArg {
 )]
 #[serde(deny_unknown_fields)]
 pub enum SlotId {
-    /// A revolve's axis point component, in its profile's 2-D
-    /// coordinates (Length).
-    Origin(Axis3),
     /// An extrude's distance (Length).
     Distance,
     /// A fillet's constant blend radius (Length).
@@ -482,11 +499,16 @@ pub enum SlotId {
     /// rolling ball's radius nor a setback along a support, and a
     /// panel that spelled it as either would be lying about it.
     ShellThickness,
+    /// The angle a draft leaves each wall at with the pull (Angle):
+    /// positive turns the wall's outward normal toward the pull.
+    DraftAngle,
     /// A revolve's sweep angle (Angle).
     RevolveAngle,
-    /// A revolve's axis heading: the angle of its axis line from the
-    /// profile's x axis, about the profile's normal (Angle).
-    AxisHeading,
+    /// A move of the line a revolve turns about, where that is one of
+    /// its profile's axes moved ([`crate::Pose2Def::Moved`]). The number
+    /// is the line's own, held by the variable the revolve reads, and
+    /// addressed at the revolve reading it ([`crate::Doc::slots`]).
+    AxisLine(crate::pose2::LineMove),
     /// A tube's MAJOR radius — the spine circle's radius, from the
     /// spine centre to the tube's own centreline (Length).
     ///
@@ -558,8 +580,7 @@ pub enum SlotId {
     VDegree,
     /// A path sweep's heading: the direction in the profile's plane,
     /// from the profile's x axis about its normal, of the path's left,
-    /// the side a counterclockwise turn bends toward (Angle), read as
-    /// [`SlotId::AxisHeading`] is.
+    /// the side a counterclockwise turn bends toward (Angle).
     Heading,
     /// An OPERAND field (D10: an operand is a read): the slot holds a
     /// read of a variable of [`crate::OperandSlot::kind`]'s kind, written
@@ -597,70 +618,6 @@ pub enum SlotId {
         /// Which of the step's arguments.
         arg: StepArg,
     },
-}
-
-/// A slot family whose members are the three COMPONENTS of one
-/// 3-vector — the vector-valued half of [`SlotId`], named once here so
-/// that a consumer wanting to treat `Origin(X)`, `Origin(Y)` and
-/// `Origin(Z)` as one quantity does not have to re-derive which
-/// variants those are.
-///
-/// **The reason this lives in the node vocabulary and not in a panel.**
-/// "These three slots are one vector" is a fact about the slot
-/// vocabulary (D5), on the same footing as [`SlotId::dimension`] and
-/// [`SlotId::is_structural`]: every component of a family shares a
-/// dimension, and the family is what an editor, a binding, or a
-/// recorded macro means when it says "the origin". A consumer that
-/// matched on `SlotId` itself would answer the question correctly
-/// today and then silently under-cover the next vector slot added; the
-/// exhaustive match in [`SlotId::component`] makes that addition a
-/// compile error instead.
-///
-/// **Nothing enumerates the families, and that is the design.** A
-/// consumer reaches a family from a slot ([`SlotId::component`]) and
-/// its slots back from the family ([`VectorSlot::slot`]); the one site
-/// that groups by family — the properties panel's `group_rows`
-/// (`crates/viewer/src/props.rs`) — walks the slots a node actually
-/// lists, so a family added here is grouped there without an edit. An
-/// array of every variant would not be a census of this declaration
-/// either: a family added to the enum reds [`VectorSlot::slot`] and
-/// [`VectorSlot::label`] and nothing else, so such a list compiles
-/// unchanged one family short of the enum it claims to hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum VectorSlot {
-    /// A revolve's axis point ([`SlotId::Origin`]).
-    Origin,
-}
-
-impl VectorSlot {
-    /// This family's slot for one axis — the inverse of
-    /// [`SlotId::component`], and total.
-    pub fn slot(self, axis: Axis3) -> SlotId {
-        match self {
-            Self::Origin => SlotId::Origin(axis),
-        }
-    }
-
-    /// The family as a prose noun — the one spelling a user-facing
-    /// rendering uses.
-    pub fn label(self) -> String {
-        match self {
-            Self::Origin => "origin".to_owned(),
-        }
-    }
-
-    /// The dimension every component of this family carries.
-    ///
-    /// Answered through [`SlotId::dimension`] rather than restated, so
-    /// the family cannot come to disagree with its own slots: the three
-    /// components share a dimension by construction (each family maps
-    /// to one `SlotId` arm, and that arm's dimension does not depend on
-    /// the axis).
-    pub fn dimension(self) -> Dimension {
-        self.slot(Axis3::X)
-            .dimension()
-            .unwrap_or_else(|| unreachable!("a vector family's components are scalar slots"))
-    }
 }
 
 /// **What dimension a node's slot takes in a document**
@@ -726,8 +683,7 @@ impl SlotId {
     /// slot, that one included.
     pub fn dimension(self) -> Option<Dimension> {
         Some(match self {
-            Self::Origin(_)
-            | Self::Distance
+            Self::Distance
             | Self::Radius
             | Self::ChamferDistance
             | Self::ShellThickness
@@ -735,10 +691,11 @@ impl SlotId {
             | Self::TubeMinorRadius
             | Self::TubeWall => Dimension::Length,
             Self::RevolveAngle
-            | Self::AxisHeading
+            | Self::DraftAngle
             | Self::Heading
             | Self::TubeWindowStart
             | Self::TubeWindowEnd => Dimension::Angle,
+            Self::AxisLine(moved) => moved.dimension(),
             Self::VDegree | Self::Index { .. } => Dimension::Count,
             Self::StationSlide { .. } => Dimension::Length,
             Self::StationSpin { .. } => Dimension::Angle,
@@ -801,23 +758,19 @@ impl SlotId {
     /// A prose label — the one spelling a user-facing rendering uses,
     /// so a slot never reaches a reader as `Debug`.
     ///
-    /// It exists for the same reason [`Axis3::label`] and
-    /// [`VectorSlot::label`] do, and it is the outermost of the three:
-    /// a component reads as its family plus its axis, and a profile
-    /// slot as its address plus its role. A panel that spelled these
+    /// It exists for the same reason [`Axis3::label`] does: a profile
+    /// slot reads as its address plus its role. A panel that spelled these
     /// itself would be a second naming of the vocabulary, drifting from
     /// it silently.
     pub fn label(self) -> String {
-        if let Some((family, axis)) = self.component() {
-            return format!("{} {}", family.label(), axis.label());
-        }
         match self {
             Self::Distance => "distance".to_owned(),
             Self::Radius => "radius".to_owned(),
             Self::ChamferDistance => "chamfer distance".to_owned(),
             Self::ShellThickness => "shell thickness".to_owned(),
+            Self::DraftAngle => "draft angle".to_owned(),
             Self::RevolveAngle => "revolve angle".to_owned(),
-            Self::AxisHeading => "axis heading".to_owned(),
+            Self::AxisLine(moved) => moved.label().to_owned(),
             Self::TubeMajorRadius => "tube major radius".to_owned(),
             Self::TubeMinorRadius => "tube minor radius".to_owned(),
             Self::TubeWindowStart => "tube window start".to_owned(),
@@ -839,45 +792,6 @@ impl SlotId {
             Self::ValueSpin { .. } => String::from("spin value"),
             Self::ClearanceBound(end) => format!("{} bound", end.label()),
             Self::Bound => String::from("bound"),
-            // Every component variant answered above.
-            Self::Origin(_) => self.component().map_or_else(
-                || String::from("component"),
-                |(family, axis)| format!("{} {}", family.label(), axis.label()),
-            ),
-        }
-    }
-
-    /// The 3-vector family this slot is a component of, and which
-    /// component — `None` for a scalar slot.
-    ///
-    /// The match is EXHAUSTIVE on purpose (see [`VectorSlot`]): a slot
-    /// variant added to this enum has to answer here, so a new vector
-    /// family cannot reach a consumer as three unrelated scalars.
-    pub fn component(self) -> Option<(VectorSlot, Axis3)> {
-        match self {
-            Self::Origin(axis) => Some((VectorSlot::Origin, axis)),
-            Self::Distance
-            | Self::Radius
-            | Self::ChamferDistance
-            | Self::ShellThickness
-            | Self::RevolveAngle
-            | Self::AxisHeading
-            | Self::TubeMajorRadius
-            | Self::TubeMinorRadius
-            | Self::TubeWindowStart
-            | Self::TubeWindowEnd
-            | Self::TubeWall
-            | Self::VDegree
-            | Self::Heading
-            | Self::Operand(_)
-            | Self::Index { .. }
-            | Self::Profile { .. }
-            | Self::StationSlide { .. }
-            | Self::StationSpin { .. }
-            | Self::ValueSlide { .. }
-            | Self::ValueSpin { .. }
-            | Self::ClearanceBound(_)
-            | Self::Bound => None,
         }
     }
 
@@ -885,6 +799,18 @@ impl SlotId {
     /// value carries.
     pub fn is_value(self) -> bool {
         matches!(self, Self::ValueSlide { .. } | Self::ValueSpin { .. })
+    }
+}
+
+impl SlotId {
+    /// The word that agrees with the slot's label as a sentence's subject
+    /// ([`crate::OperandSlot::agree`]).
+    #[must_use]
+    pub fn agree(self, one: &'static str, many: &'static str) -> &'static str {
+        match self {
+            Self::Operand(seat) => seat.agree(one, many),
+            _ => one,
+        }
     }
 }
 
@@ -1252,7 +1178,7 @@ pub fn payload_expr<P, S: Slot>(node: &Node<P, S>) -> Option<&S> {
 /// carrier's expressions, read by `$exprs` of its claim, passed through
 /// `$wrap`, and every other node bound to `$rest` and answered by
 /// `$other` (its slot rows, or nothing). One text, so the
-/// readers [`payload_expr`], [`Node::exprs`] and [`Node::exprs_mut`] cannot
+/// readers [`payload_expr`], [`Node::own_exprs`] and [`Node::own_exprs_mut`] cannot
 /// come to disagree about which node carries an expression outside its
 /// slots.
 macro_rules! expr_table {
@@ -1270,6 +1196,7 @@ macro_rules! expr_table {
             | Node::Fillet { .. }
             | Node::Chamfer { .. }
             | Node::Shell { .. }
+            | Node::Draft { .. }
             | Node::Split { .. }
             | Node::Mirror { .. }
             | Node::Subtract { .. }
@@ -1552,12 +1479,12 @@ impl core::fmt::Display for ListFault {
 /// edit doors before they lower. A stored slot holds a variable, and a
 /// variable of another kind is the read walks' fault (VR4).
 ///
-/// The domain is [`Node::slots`], which is EVERY node kind: a profile
+/// The domain is [`Node::own_slots`], which is EVERY node kind: a profile
 /// program's step arguments, an extrude's distance, a value's number
 /// and a pattern's count are the same question asked of
 /// different addresses.
 /// ONE fact, so a struct: the dimensions disagree. A slot
-/// [`Node::slots`] names and [`Node::expr`] cannot answer for is not a
+/// [`Node::own_slots`] names and [`Node::expr`] cannot answer for is not a
 /// property of the document at all — it is a disagreement between two
 /// matches in this module, which [`Node::formula_dimension_fault`]
 /// asserts against at the site rather than routing to a door as a
@@ -1640,8 +1567,8 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// A programmatic sketch, carried opaquely (F4; never re-modeled).
     Profile(P),
     /// **A path** (D10 `[variables.kinds]`, `Path`): a planar open
-    /// chain of line and arc legs, written in the PATHS steps with no
-    /// closing step, its numbers read only against each other. It
+    /// chain of line, arc and ellipse arc legs, written in the PATHS
+    /// steps with no closing step, its numbers read only against each other. It
     /// holds the profile's payload, held to one chain drawn on no frame
     /// ([`crate::program::ProfilePayload::path_fault`]), and replays it as a
     /// path (`profile::replay_open`).
@@ -1663,30 +1590,28 @@ pub enum Node<P, S: Slot = crate::VarId> {
     },
     /// Revolve an upstream profile about an axis in its own plane.
     ///
-    /// # The axis is written in the profile's own plane
+    /// # The axis is a line of the profile
     ///
-    /// The axis of revolution is a line in the profile's 2-D axes,
-    /// through a point at two lengths and along a heading, and its lift
-    /// to 3-D is the node's `axis` output. A revolve's axis has to lie in
-    /// the profile's plane, and a 3-D axis would make that a coincidence
-    /// the evaluator checks, a tolerance decision on a direction
-    /// residual that classifies a tilt in-plane at one model scale and
-    /// not another (the audit's F15 row). Two lengths and an angle in
-    /// the plane cannot leave it, and a heading cannot be a zero
-    /// direction: both errors are unrepresentable rather than checked,
-    /// and every axis a revolve could legally take is expressible here.
+    /// The revolve turns its profile about one line of it, an `Axis2`
+    /// read: the line along one of its straight pieces, which follows
+    /// the piece, or its x or y axis moved ([`crate::Pose2Def`]). Its
+    /// lift to 3-D is the node's `axis` output. A revolve's axis has to
+    /// lie in the profile's plane, and a 3-D axis would make that a
+    /// coincidence the evaluator checks, a tolerance decision on a
+    /// direction residual that classifies a tilt in-plane at one model
+    /// scale and not another (the audit's F15 row). A line of the
+    /// profile cannot leave the plane and has no zero direction: both
+    /// errors are unrepresentable rather than checked.
+    ///
+    /// The revolve holds no number for its axis. The angle is signed, so
+    /// the way it turns is stored once: a negative angle turns the other
+    /// way.
     Revolve {
         /// The profile node revolved.
         profile: S::Read,
-        /// A point on the axis, in the profile's 2-D coordinates —
-        /// Length, [`SlotId::Origin`]`(X | Y)`. There is no `Z` slot:
-        /// the third coordinate of a point in a plane is not a number
-        /// somebody may type.
-        axis_through: [S; 2],
-        /// The axis's heading from the profile's x axis, about its
-        /// normal — Angle, [`SlotId::AxisHeading`]: `0` is along x and
-        /// `turn/4` along y.
-        axis_heading: S,
+        /// The line it turns about, a line of `profile`
+        /// ([`crate::OperandSlot::AxisLine`]).
+        axis: S::Read,
         /// Sweep angle ([`SlotId::RevolveAngle`]).
         angle: S,
     },
@@ -1897,6 +1822,37 @@ pub enum Node<P, S: Slot = crate::VarId> {
         /// The faces opened into rims: one `Faces` read
         /// ([`crate::OperandSlot::Open`]).
         open: S::Read,
+    },
+    /// **Tilt plane walls of a body away from a pull direction**
+    /// (`docs/DRAFT-DESIGN.md`): each wall turns about the line it meets
+    /// the neutral plane in, to `angle` with the pull.
+    ///
+    /// The op is the verb seat's `verbs::Draft` over
+    /// `topo::draft_faces`. The angle is the wall's own with the pull
+    /// afterwards, whatever lean it had. Every check is the kernel's,
+    /// carried unaltered as [`crate::eval::NodeErrorKind::Draft`], an
+    /// empty selection among them; the node never passes its input body
+    /// through.
+    ///
+    /// `walls` reads one `Faces` variable, whose body is the one
+    /// drafted. The neutral plane and the pull are read in that body's
+    /// space, as a split's tool is. Every face, edge and vertex keeps its
+    /// name (DR5): the draft moves cells and makes none.
+    Draft {
+        /// The walls turned: one `Faces` read
+        /// ([`crate::OperandSlot::Walls`]).
+        walls: S::Read,
+        /// The plane whose section of the part stays fixed: a `Plane`
+        /// read, or a frame's coordinate plane read through its role.
+        /// Its normal may point either way.
+        neutral: crate::pose::RoleRead<S::Read>,
+        /// The direction the part is pulled out of its mould in: a
+        /// `Direction` or an `Axis` read, or a plane's normal or a
+        /// frame's axis read through its role.
+        pull: crate::pose::RoleRead<S::Read>,
+        /// The angle each wall makes with the pull
+        /// ([`SlotId::DraftAngle`], Angle).
+        angle: S,
     },
     /// Split a target body by a tool.
     Split {
@@ -2140,34 +2096,6 @@ impl Axis3 {
     }
 }
 
-/// The rows of a vector of expressions stored in [`Axis3::ALL`] order:
-/// component `ax` carries the slot `$slot(ax)`, for any family `$slot`
-/// names — a variant, or a closure over a placement step's index. A pair authored in a
-/// sketch frame's 2-D coordinates yields `X` and `Y` alone, because a
-/// point in a plane has two components and `Z` names none of them.
-/// [`axis_arity`] holds the vector to two or three components, so the
-/// zip cannot drop one.
-macro_rules! axis_rows {
-    ($slot:expr, $v:expr, $out:expr) => {{
-        let v = $v;
-        axis_arity(&*v);
-        for (ax, e) in Axis3::ALL.into_iter().zip(v) {
-            $out.push(($slot(ax), e));
-        }
-    }};
-}
-
-/// Compiles for an array of two or three components and nothing else:
-/// the vectors [`axis_rows`] pairs with [`Axis3::ALL`].
-const fn axis_arity<E, const N: usize>(_: &[E; N]) {
-    const {
-        assert!(
-            N == 2 || N == 3,
-            "an axis vector has two or three components"
-        )
-    }
-}
-
 /// The rows both tube kinds share: the reference direction, the two
 /// radii, then whatever the window carries ([`window_rows`]). The
 /// hollow kind appends its wall after them.
@@ -2228,7 +2156,7 @@ fn station_label<R, S>(then: &[LoftSection<R, S>], section: usize, step: usize) 
 /// expressions carries, in enumeration order** — the node's own field
 /// order, deterministic.
 ///
-/// The one declaration [`Node::slots`], [`Node::expr`] and
+/// The one declaration [`Node::own_slots`], [`Node::expr`] and
 /// [`Node::expr_mut`] read, through [`row_readers`], so a slot the
 /// enumeration lists is a slot the addressing answers for, and the
 /// shared and exclusive borrows reach the same field. `$rows` names the
@@ -2277,19 +2205,19 @@ macro_rules! node_rows {
                 selection: _,
             } => $out.push((S::ChamferDistance, distance)),
             Node::Shell { thickness, open: _ } => $out.push((S::ShellThickness, thickness)),
-            // X and Y only: the profile's plane supplies the third
-            // coordinate, and a slot for it would be a number nobody
-            // may set.
+            Node::Draft {
+                walls: _,
+                neutral: _,
+                pull: _,
+                angle,
+            } => $out.push((S::DraftAngle, angle)),
+            // A moved axis's numbers are the line's, not the node's
+            // (`Doc::slots`).
             Node::Revolve {
                 profile: _,
-                axis_through,
-                axis_heading,
+                axis: _,
                 angle,
-            } => {
-                axis_rows!(S::Origin, axis_through, $out);
-                $out.push((S::AxisHeading, axis_heading));
-                $out.push((S::RevolveAngle, angle));
-            }
+            } => $out.push((S::RevolveAngle, angle)),
             Node::Tube {
                 major_radius,
                 minor_radius,
@@ -2375,15 +2303,29 @@ macro_rules! node_rows {
 }
 
 impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
-    row_readers!(pub(crate) node_rows -> SlotId, S);
+    row_readers!(node_rows -> SlotId, S);
 
-    /// The expression slots this node actually carries, deterministic
-    /// order — the domain of [`Node::expr`]. Profile nodes enumerate
+    /// **The slot rows of this node's own fields.** Partial for a
+    /// revolve, whose line holds its numbers in a variable's definition:
+    /// what a live node carries is [`crate::Doc::slots`]'s to answer.
+    pub(crate) fn own_rows(&self) -> Vec<(SlotId, &S)> {
+        self.rows()
+    }
+
+    /// [`Self::own_rows`], exclusive.
+    pub(crate) fn own_rows_mut(&mut self) -> Vec<(SlotId, &mut S)> {
+        self.rows_mut()
+    }
+
+    /// The expression slots of this node's own fields, deterministic
+    /// order — the domain of [`Node::expr`]. Partial for a live node,
+    /// whose slots [`crate::Doc::slots`] lists: a revolve's line holds
+    /// its numbers in a variable's definition. Profile nodes enumerate
     /// their PROGRAM's slots (LIB-SWITCH §4c behavior delta 3: the
     /// formerly slot-free payload now carries one slot per continuous
     /// step argument), through the payload's own [`crate::program::ProfilePayload`]
     /// rows.
-    pub fn slots(&self) -> Vec<SlotId> {
+    pub fn own_slots(&self) -> Vec<SlotId> {
         self.rows().into_iter().map(|(slot, _)| slot).collect()
     }
 
@@ -2436,12 +2378,13 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
         find_row(self.rows_mut(), slot)
     }
 
-    /// **Every expression this node carries**: its slot rows, and a
+    /// **Every expression this node's own fields carry**: its slot rows, and a
     /// payload carrier's payload ahead of them ([`payload_expr`]) — the one walk
     /// the edit door lowers and checks, a document's read queries ask,
-    /// and a split or an inline re-points readers through.
-    ///
-    pub(crate) fn exprs(&self) -> Vec<&S> {
+    /// and a split or an inline re-points readers through. The numbers of
+    /// a pose or a line it reads are not among them: a reader of the
+    /// document asks [`crate::Doc::node_exprs`].
+    pub(crate) fn own_exprs(&self) -> Vec<&S> {
         expr_table!(self, exprs, core::convert::identity, rest => rest
             .rows()
             .into_iter()
@@ -2449,9 +2392,9 @@ impl<P: crate::program::SlotPayload<S>, S: Slot> Node<P, S> {
             .collect())
     }
 
-    /// [`Node::exprs`], exclusive: the same expressions in the same
+    /// [`Node::own_exprs`], exclusive: the same expressions in the same
     /// order.
-    pub(crate) fn exprs_mut(&mut self) -> Vec<&mut S> {
+    pub(crate) fn own_exprs_mut(&mut self) -> Vec<&mut S> {
         expr_table!(self, exprs_mut, core::convert::identity, rest => rest
             .rows_mut()
             .into_iter()
@@ -2519,10 +2462,9 @@ impl<P> Node<P> {
             } => vec![(O::Profile, *profile)],
             Node::Revolve {
                 profile,
-                axis_through: _,
-                axis_heading: _,
+                axis,
                 angle: _,
-            } => vec![(O::Profile, *profile)],
+            } => vec![(O::Profile, *profile), (O::AxisLine, *axis)],
             Node::Tube { .. } | Node::HollowTube { .. } => Vec::new(),
             Node::Loft {
                 first,
@@ -2548,6 +2490,16 @@ impl<P> Node<P> {
                 selection,
             } => vec![(O::Selection, *selection)],
             Node::Shell { thickness: _, open } => vec![(O::Open, *open)],
+            Node::Draft {
+                walls,
+                neutral,
+                pull,
+                angle: _,
+            } => vec![
+                (O::Walls, *walls),
+                (O::Neutral, neutral.read),
+                (O::Pull, pull.read),
+            ],
             Node::Measure { primitive } => {
                 let verb = primitive.kind();
                 (0u8..)
@@ -2625,10 +2577,9 @@ impl<P> Node<P> {
             } => vec![(O::Profile, profile)],
             Node::Revolve {
                 profile,
-                axis_through: _,
-                axis_heading: _,
+                axis,
                 angle: _,
-            } => vec![(O::Profile, profile)],
+            } => vec![(O::Profile, profile), (O::AxisLine, axis)],
             Node::Tube { .. } | Node::HollowTube { .. } => Vec::new(),
             Node::Loft {
                 first,
@@ -2654,6 +2605,16 @@ impl<P> Node<P> {
                 selection,
             } => vec![(O::Selection, selection)],
             Node::Shell { thickness: _, open } => vec![(O::Open, open)],
+            Node::Draft {
+                walls,
+                neutral,
+                pull,
+                angle: _,
+            } => vec![
+                (O::Walls, walls),
+                (O::Neutral, &mut neutral.read),
+                (O::Pull, &mut pull.read),
+            ],
             Node::Measure { primitive } => {
                 let verb = primitive.kind();
                 (0u8..)
@@ -3045,6 +3006,7 @@ impl<P, S: Slot> Node<P, S> {
             Self::Fillet { .. }
             | Self::Chamfer { .. }
             | Self::Shell { .. }
+            | Self::Draft { .. }
             | Self::Mirror { .. }
             | Self::Subtract { .. }
             | Self::Union { .. }
@@ -3088,13 +3050,11 @@ impl<P, S: Slot> Node<P, S> {
             },
             Node::Revolve {
                 profile,
-                axis_through,
-                axis_heading,
+                axis,
                 angle,
             } => Node::Revolve {
                 profile: read(O::Profile, profile)?,
-                axis_through: map_array(axis_through, f)?,
-                axis_heading: f(axis_heading)?,
+                axis: read(O::AxisLine, axis)?,
                 angle: f(angle)?,
             },
             Node::Tube {
@@ -3155,6 +3115,17 @@ impl<P, S: Slot> Node<P, S> {
             Node::Shell { thickness, open } => Node::Shell {
                 thickness: f(thickness)?,
                 open: read(O::Open, open)?,
+            },
+            Node::Draft {
+                walls,
+                neutral,
+                pull,
+                angle,
+            } => Node::Draft {
+                walls: read(O::Walls, walls)?,
+                neutral: neutral.try_map(|neutral| read(O::Neutral, neutral))?,
+                pull: pull.try_map(|pull| read(O::Pull, pull))?,
+                angle: f(angle)?,
             },
             Node::Split { target, tool } => Node::Split {
                 target: target.try_map(O::Target, f, read)?,
@@ -3249,6 +3220,7 @@ impl<P, S: Slot> Node<P, S> {
             | Node::Fillet { .. }
             | Node::Chamfer { .. }
             | Node::Shell { .. }
+            | Node::Draft { .. }
             | Node::InstantiatePart { .. }
             | Node::Datum { .. }
             | Node::World
@@ -3361,6 +3333,9 @@ impl<P, S: Slot> Node<P, S> {
         match self {
             Node::Split { tool, .. } => vec![(O::Tool, tool.role)],
             Node::Mirror { plane, .. } => vec![(O::Plane, plane.role)],
+            Node::Draft { neutral, pull, .. } => {
+                vec![(O::Neutral, neutral.role), (O::Pull, pull.role)]
+            }
             node if let Some(constraints) = node.bundle() => constraints
                 .iter()
                 .flat_map(|c| match &c.kind {
@@ -3396,6 +3371,8 @@ impl<P, S: Slot> Node<P, S> {
         match (self, seat) {
             (Node::Split { tool, .. }, O::Tool) => Some(&mut tool.role),
             (Node::Mirror { plane, .. }, O::Plane) => Some(&mut plane.role),
+            (Node::Draft { neutral, .. }, O::Neutral) => Some(&mut neutral.role),
+            (Node::Draft { pull, .. }, O::Pull) => Some(&mut pull.role),
             (
                 node,
                 O::Along { constraint } | O::About { constraint } | O::Side { constraint, .. },
@@ -3460,7 +3437,8 @@ impl<P: crate::program::ProfilePayload> Node<P> {
     /// caller rebuilding a document checks the first and compares the
     /// ids for the second. An anonymous selection or pose an operand
     /// reads is written as the definition it is
-    /// ([`crate::Operand::Select`], [`crate::Operand::Pose`]).
+    /// ([`crate::Operand::Select`], [`crate::Operand::Pose`],
+    /// [`crate::Operand::Pose2`]).
     #[must_use]
     pub fn written(&self, doc: &crate::Doc<P>) -> Node<P::Authored, crate::Formula> {
         self.authored_with(
@@ -3715,6 +3693,7 @@ impl<P, S: Slot> Node<P, S> {
             (Node::Fillet { .. }, O::Selection) => "fillet",
             (Node::Chamfer { .. }, O::Selection) => "chamfer",
             (Node::Shell { .. }, O::Open) => "shell",
+            (Node::Draft { .. }, O::Walls) => "draft",
             (Node::Measure { .. }, O::Measured(..)) => "measure",
             (Node::Assertion(_), O::Cleared(..)) => "clearance",
             (node, O::Side { .. }) if node.bundle().is_some() => "constraint",
@@ -3846,14 +3825,15 @@ impl<P> Node<P, crate::Formula> {
 
     /// **The names this authored node's selection seats author**
     /// ([`crate::Operand::Select`]): what the edit door mints selections
-    /// of, in seat order.
-    pub fn selected_names(&self) -> Vec<&StableName>
+    /// of, in seat order, each with the body it is read in.
+    pub fn selected_names(&self) -> Vec<(&crate::BodyRead<crate::Formula>, &StableName)>
     where
         P: crate::program::SlotPayload<crate::Formula>,
     {
         let seats: Vec<&crate::Operand> = match self {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => vec![selection],
             Node::Shell { open, .. } => vec![open],
+            Node::Draft { walls, .. } => vec![walls],
             Node::Measure { primitive } => primitive.refs(),
             Node::Assertion(crate::measure::Claim::Clearance { a, b, .. }) => vec![a, b],
             // A drawn profile's traced faces.
@@ -3933,6 +3913,27 @@ impl<P> Node<P, crate::Formula> {
         }
     }
 
+    /// Builds a [`Node::Draft`] over the selection of `walls` in the body
+    /// `target` reads, each name's first occurrence kept
+    /// ([`crate::var::Select::canonical`]).
+    pub fn draft(
+        target: impl Into<crate::BodyRead<crate::Formula>>,
+        walls: Vec<StableName>,
+        neutral: impl Into<crate::pose::RoleRead<crate::Operand>>,
+        pull: impl Into<crate::pose::RoleRead<crate::Operand>>,
+        angle: crate::Formula,
+    ) -> Self {
+        Node::Draft {
+            walls: crate::Operand::select(
+                target,
+                crate::var::Select::canonical(crate::VarKind::Faces, walls),
+            ),
+            neutral: neutral.into(),
+            pull: pull.into(),
+            angle,
+        }
+    }
+
     /// Builds a [`Node::Mirror`]: the body `body` reads, reflected across
     /// the plane `plane` reads. A symmetric part is the union of a body
     /// and its mirror across one of its own faces.
@@ -3993,7 +3994,7 @@ where
         }
         // Equal payloads have identical slot sets; compare each
         // slot's literal bits (slots() order is deterministic).
-        self.slots()
+        self.own_slots()
             .into_iter()
             .all(|slot| match (self.expr(slot), other.expr(slot)) {
                 (Some(a), Some(b)) => a.bit_eq(b),

@@ -54,7 +54,9 @@ use geom_core::interval::certified_hi;
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
-pub(super) use geom_brep::curve_face::carrier_distance::{MedialDistance, distance, reach};
+pub(super) use geom_brep::curve_face::carrier_distance::{
+    MedialDistance, distance, foot, reach, reach_over,
+};
 
 use super::BooleanDecision;
 use super::BooleanError;
@@ -198,9 +200,10 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
         // every root: by the span's end rule, its run read on the surface.
         // A run that joins it to an end is carried as one, so the trim's
         // guard below reads it like any other.
-        use geom_brep::curve_pair::RootPlace;
-        let on =
-            |_, run| geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band);
+        use geom_brep::curve_pair::{RootPlace, RootUnplaced};
+        let on = |_, run| {
+            geom_brep::curve_face::carrier_distance::run_reading(surface, carrier, run, band)
+        };
         let (t0, t1) = span.params();
         let on_span: Vec<_> = match span.place_root(apex.at, on, band) {
             Ok(RootPlace::Inside) => vec![OnSpan::Inside],
@@ -214,7 +217,18 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 })
                 .collect(),
             Ok(RootPlace::Past) => Vec::new(),
-            Err(diag) => {
+            // The apex's place turns on a run read neither on nor off:
+            // a window over the run, as `cross` refuses such a root.
+            Err(RootUnplaced::Run(diag, run)) => {
+                return Ok(FaceCrossings::Refused(Undecided {
+                    window: (run.0.without_tangent(), run.1.without_tangent()),
+                    why: CrossWhy::Method {
+                        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
+                        fault: geom_brep::curve_face::carrier_distance::uncertified_fault(diag),
+                    },
+                }));
+            }
+            Err(RootUnplaced::Band(diag)) => {
                 return Err(BooleanError::Escalated {
                     decision: BooleanDecision::Crossing(
                         geom_brep::edge_crossing::CrossingDecision::OnEdge,
@@ -507,10 +521,10 @@ struct OnMember<T: Real> {
 /// told the crossing apart from the end.
 ///
 /// The list needs no entry for an edge the span runs along
-/// (`curve_pair::Meetings::shared`). The two are then one carrier within
-/// the band, and the crossing's point is on it: on the edge, where
-/// [`trim_side`] has already answered, or past an end of the edge, whose
-/// vertex the span meets on the way.
+/// (`curve_pair::Meetings::shared`). The two are then within the zero of
+/// each other wherever they lie beside each other, so the crossing's
+/// point is on the edge, where [`trim_side`] has already answered, or past
+/// an end of the edge, whose vertex the span meets on the way.
 ///
 /// # Errors
 ///
@@ -676,7 +690,7 @@ fn boundary_near<'y, T: Decide + Bounds>(
         span.carrier(),
         geom_brep::curve_face::ascending(span.params()),
     );
-    let speed = geom::carrier_speed::speed_range(carrier).1;
+    let speed = geom::carrier_speed::speed_sup(carrier);
     let centre = carrier.eval(geom::mid_param(run.0, run.1));
     let radius = geom_core::bisect::reach(speed, run);
     let (mut edges, mut lone) = (Vec::new(), Vec::new());
@@ -957,7 +971,8 @@ fn ball_clear_at<T: Decide, S: Decide>(
 /// holds every point of the run or none, so the span's end and the root
 /// the run joins to it stand on one side of the trim, and the end
 /// vertex's own placement reads both. `false` on a carrier with no
-/// distance and foot here.
+/// distance and foot here, and where the ball is not decided inside the
+/// carrier's reach over the run ([`reach_over`]), as beside a cone's apex.
 ///
 /// # Errors
 ///
@@ -985,19 +1000,21 @@ fn run_clear_of_boundary<T: Decide>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let (surface, carrier) = (surface.value_view(), carrier.value_view());
-    let Some(rho) = reach(&surface) else {
+    let Some(rho) = reach_over(&surface, &carrier, (lo, hi), band) else {
         return Ok(false);
     };
-    let Some((dist, foot, _)) = distance(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
+    let Some((dist, foot, _)) = foot(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
         return Ok(false);
     };
-    let speed = geom::carrier_speed::speed_range(&carrier).1;
+    let speed = geom::carrier_speed::speed_sup(&carrier);
     let radius = geom_core::bisect::reach(speed, (lo, hi))
         + dist.abs()
         + band.escalate_width().at::<T::Value>();
     let pad = crate::boxes::sweep_pad(band);
     // The ball's box past the edge's on one side: its near face, less the
     // ball's own pad, beyond the edge box's far face.
+    // `past` is a position, and no bound that shrinks with the box
+    // (`geom_core::Allowance`).
     let apart = |gap: T::Value, past: f64| {
         matches!(
             geom_core::k_stats::decide(

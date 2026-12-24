@@ -427,7 +427,7 @@ fn refused_exactly(error: geom_brep::CertifyError) -> BooleanError {
 /// kernel's defect.
 #[test]
 fn an_undescribed_edges_ending_blames_what_was_measured() {
-    let ending = |check| uncertified(check).to_string();
+    let ending = |check| uncertified(check).render(geom_brep::recourse::Reading::Build);
     let angle = ending(geom_brep::CertCheck::Transversality);
     assert!(angle.contains("cross at a clearer angle"), "{angle}");
     let bound = ending(geom_brep::CertCheck::TransversalityTube);
@@ -449,6 +449,7 @@ fn an_undescribed_edges_ending_blames_what_was_measured() {
 #[test]
 fn a_refusal_that_measures_no_miss_blames_no_exact_carrier() {
     use geom_brep::{AnalyticRung3Refusal, CertifyError, HullStop};
+    let said = |error: &BooleanError| error.render(geom_brep::recourse::Reading::Build);
     let limit = refused_exactly(CertifyError::AnalyticRung3(
         AnalyticRung3Refusal::KernelLimit {
             operand: geom::SurfaceKind::Torus,
@@ -460,10 +461,8 @@ fn a_refusal_that_measures_no_miss_blames_no_exact_carrier() {
         },
     ));
     assert!(
-        limit.to_string().contains("stopped lowering the bound")
-            && limit
-                .to_string()
-                .ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
+        said(&limit).contains("stopped lowering the bound")
+            && said(&limit).ends_with(geom_core::KERNEL_LIMIT_RECOURSE),
         "{limit}"
     );
     assert_eq!(limit.refusal(), Ok(Refusal::Unsettled));
@@ -473,16 +472,41 @@ fn a_refusal_that_measures_no_miss_blames_no_exact_carrier() {
         gap: geom_brep::LaneGap::Unwritten,
     });
     assert!(
-        unwritten.to_string().ends_with(geom_core::NOT_YET_ENDING),
+        said(&unwritten).ends_with(geom_core::NOT_YET_ENDING),
         "{unwritten}"
     );
     assert_eq!(unwritten.refusal(), Ok(Refusal::Limit));
     let walk = refused_exactly(CertifyError::Unimplemented);
     assert!(
-        walk.to_string().ends_with(geom_core::KERNEL_DEFECT_ENDING),
+        said(&walk).ends_with(geom_core::KERNEL_DEFECT_ENDING),
         "{walk}"
     );
     assert_eq!(walk.refusal(), Err(geom_core::ladder::Aborts));
+}
+
+/// **The Boolean arms an import's join reaches name the file at the import
+/// door**, by the rule the at-rest gate's findings are held to there
+/// (`test_support_samples::doors::DoorTexts::problems`).
+#[test]
+fn an_imports_join_refusals_name_the_file() {
+    let mut texts = Vec::new();
+    crate::test_support_samples::doors::read(
+        "join",
+        [
+            BooleanError::JoinDesync { what: "w" },
+            BooleanError::EdgeUndescribed {
+                edge: EdgeKey::default(),
+                failure: crate::merge_faces::EdgeDescribeFailure::Intersection,
+                cause: None,
+                fitted: false,
+            },
+        ],
+        &mut texts,
+    );
+    for read in &texts {
+        assert_eq!(read.problems(), Vec::<String>::new());
+        assert!(read.names_the_file(), "{}: {}", read.label, read.file);
+    }
 }
 
 fn in_face(gap: super::slit::EdgeInFaceGap) -> BooleanError {

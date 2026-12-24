@@ -2,8 +2,9 @@
 id: geom-brep-error-enums-with-no-ending-door
 kind: issue
 title: geom-brep: five error enums have neither an ending door nor an inline recourse on most arms; whether each reaches a surface that shows it is untraced
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-24
 ---
 
 (SSI implementer, from the second pass of the §5 sweep in PR "SSI: every
@@ -38,3 +39,7 @@ The repair depends on the answer: an ending door like
 `SsiError::ending`, or a note on the variant saying who ends it.
 
 Moved from `work/issues/` to `work/encl/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `certify-error-arms-with-no-ending-at-a-build-or-an-adoption`
+
+Four of the five enums are settled: `SectionError` and `PropsError` end each arm themselves, `PcurveError` ends each arm in its `Display`, and `newell_plane` is behind `test-support`, so `NewellError` reaches no reader. One arm is left, `IsoRowError::WeightsNotSeparable`, and it is on the survivor.

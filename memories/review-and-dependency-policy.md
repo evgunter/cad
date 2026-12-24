@@ -15,7 +15,7 @@ toolchain or CI commands is the equivalent.
 **A reviewer runs what only a reviewer would**: probes, comparisons with
 the merge base, planted faults, rows that CI does not run. The brief
 names those runs. The existing suites are the gate's, and running them
-again is the same check twice ([[local-battery-scope]]).
+again is the same check twice (`docs/prompts/ci-and-merging.md`).
 
 **So a verdict rests on the gate, and checking that the gate ran is part
 of the review.** "Conditional on green" is a claim about a run. Look the

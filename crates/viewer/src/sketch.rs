@@ -59,8 +59,8 @@ use pncad::document::{
     StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceSense, ValuePayload, WrittenLoop,
     WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
-use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
-use pncad::profile::path::prefix::{Drawn, Short, leaving_arcs};
+use pncad::geom_core::{Point2, Point3, Tell, Tol, Vec2};
+use pncad::profile::path::prefix::{Curved, Drawn, Short, leaving_arcs};
 use pncad::profile::path::program::{FilletConstruction, replay_drawn_recording};
 use pncad::profile::path::words::Order;
 use pncad::profile::{
@@ -100,6 +100,13 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
         Verb::LineTo => Step::LineTo(target),
         Verb::ContinueTo => Step::ContinueTo(target),
         Verb::ArcTo => Step::ArcTo(arc),
+        Verb::EllipseTo => Step::EllipseTo {
+            c: Point2::origin(),
+            along: Vec2::new(1.0, 0.0),
+            factor: 2.0,
+            winding: ArcSweep::Ccw,
+            target,
+        },
         Verb::TangentArcTo => Step::TangentArcTo(target),
         Verb::ArcOnto => Step::ArcOnto(target),
         Verb::Fillet => Step::Fillet { radius: 0.001 },
@@ -127,6 +134,12 @@ pub fn fresh_step(verb: Verb) -> Step<f64> {
             radius: 0.01,
             n: 4,
             phase: 0.0,
+        },
+        Verb::Ellipse => Step::Ellipse {
+            centre: Point2::origin(),
+            along: Vec2::new(1.0, 0.0),
+            a: 0.01,
+            b: 0.005,
         },
         Verb::Rectangle => Step::Rectangle {
             centre: Point2::origin(),
@@ -330,6 +343,7 @@ impl HeldStep {
             // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`).
             whole @ (LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
+            | LoopProgram::Ellipse { .. }
             | LoopProgram::Rectangle { .. }
             | LoopProgram::Each { .. }) => vec![Self(whole.clone())],
         }
@@ -347,6 +361,7 @@ impl HeldStep {
             Self(
                 whole @ (LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. }
                 | LoopProgram::Each { .. }),
             ),
@@ -360,6 +375,7 @@ impl HeldStep {
                 LoopProgram::Chain(steps) => chain.extend(steps.iter().cloned()),
                 LoopProgram::Circle { .. }
                 | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
                 | LoopProgram::Rectangle { .. }
                 | LoopProgram::Each { .. } => {
                     return Err(RecordedProgramError::CarrierInChain);
@@ -407,7 +423,7 @@ impl HeldStep {
     #[must_use]
     pub fn args(&self) -> Vec<(StepArg, Formula)> {
         let node = self.node();
-        node.slots()
+        node.own_slots()
             .into_iter()
             .filter_map(|slot| match slot {
                 SlotId::Profile { arg, .. } => Some((arg, node.expr(slot)?.clone())),
@@ -480,7 +496,7 @@ impl HeldStep {
     pub fn rebased(&self, was: &Self, now: &Self) -> Self {
         let (old, new) = (was.node(), now.node());
         let mut held = self.node();
-        for slot in held.slots() {
+        for slot in held.own_slots() {
             let (Some(old), Some(new)) = (old.expr(slot), new.expr(slot)) else {
                 continue;
             };
@@ -488,7 +504,7 @@ impl HeldStep {
                 continue;
             };
             let Some(formula) = held.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             if written_as(formula, old) {
                 *formula = new.clone();
@@ -529,12 +545,12 @@ impl HeldStep {
             return Err(HeldStepFault::Pen);
         }
         let mut node = self.node();
-        for slot in node.slots() {
+        for slot in node.own_slots() {
             let SlotId::Profile { arg, .. } = slot else {
                 continue;
             };
             let Some(formula) = node.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             if formula.literal_or_zero().is_none() {
                 let value = reading(arg).ok_or(HeldStepFault::Unread(arg))?;
@@ -582,7 +598,7 @@ impl HeldStep {
                 .or_else(|| noted(arg))
         };
         let mut now = Self::fresh(step, notation, &shown)?.node();
-        for slot in now.slots() {
+        for slot in now.own_slots() {
             let SlotId::Profile { arg, .. } = slot else {
                 continue;
             };
@@ -590,7 +606,7 @@ impl HeldStep {
                 continue;
             };
             let Some(new) = now.expr_mut(slot) else {
-                unreachable!("`Node::slots` is the domain of `Node::expr_mut`")
+                unreachable!("`Node::own_slots` is the domain of `Node::expr_mut`")
             };
             let kept = old.literal_or_zero().is_none_or(|value| {
                 new.literal_or_zero().map(f64::to_bits) == Some(value.to_bits())
@@ -729,7 +745,7 @@ pub fn programs_written_as(a: &ProfileProgram<Formula>, b: &ProfileProgram<Formu
         return false;
     }
     let (a, b) = (Node::Profile(a.clone()), Node::Profile(b.clone()));
-    a.slots()
+    a.own_slots()
         .into_iter()
         .all(|slot| match (a.expr(slot), b.expr(slot)) {
             (Some(a), Some(b)) => written_as(a, b),
@@ -752,6 +768,7 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
     match step {
         ProgramStep::LineTo(target)
         | ProgramStep::ContinueTo(target)
+        | ProgramStep::EllipseTo { target, .. }
         | ProgramStep::TangentArcTo(target)
         | ProgramStep::ArcOnto(target) => vec![target],
         ProgramStep::ArcTo(spec)
@@ -830,7 +847,7 @@ pub fn held_program(
     // a row; here it refuses.
     let held = Node::Profile(program.clone());
     let unwritten: Vec<SlotId> = held
-        .slots()
+        .own_slots()
         .into_iter()
         .filter(|slot| held.expr(*slot).is_none())
         .collect();
@@ -2557,20 +2574,9 @@ fn revolve_axis(
     // The axis and the drawing both stand in the profile's space, the
     // drawing on the frame the profile is drawn on ([`drawn_plane`]).
     let (foot, dir) = (line.foot(), line.dir().get());
-    // The span of the profile's points along the axis, and a margin.
-    let (lo, hi) = drawn
-        .loops
-        .iter()
-        .flat_map(|lp| lp.points.iter().copied())
-        .map(|[x, y]| (drawn.plane.to_world(Point2::new(x, y)) - foot).dot(dir))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
-            (lo.min(t), hi.max(t))
-        });
-    if lo > hi {
+    let Some([tail, head]) = beside(&drawn, foot, dir) else {
         return Vec::new();
-    }
-    let margin = 0.15 * (hi - lo);
-    let [tail, head] = [foot + dir * (lo - margin), foot + dir * (hi + margin)];
+    };
     // The tail, the head, and the tail stood off along the plane's
     // normal: three points each drawing carries as it carries the
     // profile's outline, the normal read back off the carried pair.
@@ -2598,10 +2604,82 @@ fn revolve_axis(
         .collect()
 }
 
+/// **The stretch of the line through `foot` along the unit `dir` that is
+/// drawn beside `drawn`**: the span of its points along the line, and a
+/// margin past each end. `None` for a drawing with no points.
+fn beside(
+    drawn: &CommittedProfile,
+    foot: Point3<f64>,
+    dir: pncad::geom_core::Vec3<f64>,
+) -> Option<[Point3<f64>; 2]> {
+    let (lo, hi) = drawn
+        .loops
+        .iter()
+        .flat_map(|lp| lp.points.iter().copied())
+        .map(|[x, y]| (drawn.plane.to_world(Point2::new(x, y)) - foot).dot(dir))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+            (lo.min(t), hi.max(t))
+        });
+    let margin = 0.15 * (hi - lo);
+    (lo <= hi).then(|| [foot + dir * (lo - margin), foot + dir * (hi + margin)])
+}
+
+/// **The lines of `profile` as an axis pick draws them**: at each place
+/// the picture shows the profile, a polyline a line, in the order
+/// [`crate::axispick::candidates`] lists them — each piece of the
+/// validated value, then its x and its y axis, drawn beside it
+/// ([`beside`]). Carried as the outline is, and drawn though the profile
+/// or its space is hidden: they are what is being picked. Empty for a
+/// profile with no value.
+#[must_use]
+pub fn profile_lines(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    profile: RecipeNodeId,
+    display: &crate::display::DisplayView,
+    chord: f64,
+) -> Vec<Vec<Vec<Point3<f64>>>> {
+    let Some(Ok(drawn)) = drawing(doc, evaluation, chord, profile) else {
+        return Vec::new();
+    };
+    if !matches!(drawn.kind, OutlineDrawing::Profile) {
+        return Vec::new();
+    }
+    let mut lines: Vec<Vec<Point3<f64>>> = drawn
+        .loops
+        .iter()
+        .flat_map(|lp| (0..lp.vertices.len()).map(|leg| leg_points(lp, leg)))
+        .map(|leg| {
+            leg.into_iter()
+                .map(|[x, y]| drawn.plane.to_world(Point2::new(x, y)))
+                .collect()
+        })
+        .collect();
+    let frame = drawn.plane.frame();
+    for dir in [frame.u(), frame.v()] {
+        lines.push(beside(&drawn, frame.origin(), dir.get()).map_or_else(Vec::new, Vec::from));
+    }
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
+    shown_placings(doc, evaluation, &shown, doc.node_space(profile))
+        .into_iter()
+        .map(|(space, copy, placing)| {
+            let map = display.outline_map(crate::display::FrameKey::drawn(space, profile), copy);
+            let carry = |p: Point3<f64>| {
+                let p = placing.transform_point(p);
+                map.map_or(p, |map| map.transform_point(p))
+            };
+            lines
+                .iter()
+                .map(|line| line.iter().map(|&p| carry(p)).collect())
+                .collect()
+        })
+        .collect()
+}
+
 /// **A revolve's angle as it evaluates** under the document's
 /// variables ([`crate::props::formula_row`]), radians; `None` where it
 /// has no one value.
-fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
+pub(crate) fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
     let expr = doc.slot_expansion(revolve, SlotId::RevolveAngle)?;
     let row = crate::props::formula_row(
         doc,
@@ -2715,7 +2793,10 @@ fn drawing(
         .map(|lp| {
             let arcs = lp.segments().iter().map(|s| match s.kind {
                 pncad::profile::SegmentKind::Line { .. } => None,
-                pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                pncad::profile::SegmentKind::Arc { arc, .. } => Some(Curved::Arc(arc)),
+                pncad::profile::SegmentKind::Ellipse { ellipse, .. } => {
+                    Some(Curved::Ellipse(ellipse))
+                }
             });
             flatten(lp.vertices(), arcs, chord)
                 .map(|(points, vertices)| PreviewLoop::unmapped(points, vertices, LoopEnd::Closed))
@@ -2748,10 +2829,10 @@ pub struct StandIn {
     /// drew, or its anchor where it drew none: [`StandIn::points`]).
     /// Empty where the refusal names no place the loops draw.
     pub lit: Vec<Vec<[f64; 2]>>,
-    /// Every arc of the loops drawn, on the same frame: what bounds the
+    /// Every arc and ellipse arc of the loops drawn, on the same frame: what bounds the
     /// drawing's reach from above beside its points
     /// (`crate::display`'s free-move box).
-    pub arcs: Vec<Arc2<f64>>,
+    pub arcs: Vec<Curved>,
 }
 
 impl StandIn {
@@ -3161,6 +3242,7 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::Line(_)
         | Step::LineTo(_)
         | Step::ContinueTo(_)
+        | Step::EllipseTo { .. }
         | Step::TangentArcTo(_)
         | Step::ArcOnto(_)
         | Step::Fillet { .. }
@@ -3168,6 +3250,7 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => {}
     }
     step
@@ -3186,9 +3269,12 @@ enum LegPlace {
 /// arrival's roles, which `fillet corner onto arc` uses for its one leg.
 fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
     match verb {
-        Verb::LineTo | Verb::ContinueTo | Verb::ArcTo | Verb::TangentArcTo | Verb::ArcOnto => {
-            &[(LegPlace::Ends, false)]
-        }
+        Verb::LineTo
+        | Verb::ContinueTo
+        | Verb::ArcTo
+        | Verb::EllipseTo
+        | Verb::TangentArcTo
+        | Verb::ArcOnto => &[(LegPlace::Ends, false)],
         Verb::FilletArc => &[(LegPlace::Ends, true)],
         Verb::ArcFillet => &[(LegPlace::Opens, false)],
         Verb::ArcFilletArc => &[(LegPlace::Opens, false), (LegPlace::Ends, true)],
@@ -3204,6 +3290,7 @@ fn leg_places(verb: Verb) -> &'static [(LegPlace, bool)] {
         | Verb::CloseTo
         | Verb::Circle
         | Verb::CircleSplit
+        | Verb::Ellipse
         | Verb::Rectangle => &[],
     }
 }
@@ -3266,17 +3353,19 @@ fn shared_role(was: Verb, now: Verb, arg: StepArg) -> Option<StepArg> {
     Some(if second == arrival { arg } else { twin })
 }
 
-/// **What a step's leg is written as**: a target alone, or an arc spec.
+/// **What a step's leg is written as**: a target alone, an arc spec, or
+/// an ellipse arc's way round and target.
 #[derive(Clone, Copy, Debug)]
 enum Leg {
     To(Target<f64>),
     Arc(ArcData<f64>),
+    Ellipse(ArcSweep, Target<f64>),
 }
 
 impl Leg {
     fn end(self) -> Option<Target<f64>> {
         match self {
-            Self::To(at) => Some(at),
+            Self::To(at) | Self::Ellipse(_, at) => Some(at),
             Self::Arc(spec) => spec.target().copied(),
         }
     }
@@ -3284,7 +3373,7 @@ impl Leg {
     /// Its arc's mode, and the form its end is written in.
     fn form(self) -> (Option<ArcMode>, Option<TargetKind>) {
         let mode = match self {
-            Self::To(_) => None,
+            Self::To(_) | Self::Ellipse(..) => None,
             Self::Arc(spec) => Some(spec.mode()),
         };
         (mode, self.end().map(|end| end.kind()))
@@ -3300,9 +3389,19 @@ impl Leg {
                 | ArcData::ArcLen { side, .. },
             ) => return Some(side),
             Self::Arc(ArcData::Bulge { b, .. }) => b >= 0.0,
-            Self::Arc(ArcData::Center { winding, .. }) => winding == ArcSweep::Ccw,
+            Self::Arc(ArcData::Center { winding, .. }) | Self::Ellipse(winding, _) => {
+                winding == ArcSweep::Ccw
+            }
         };
         Some(if left { ArcSide::Left } else { ArcSide::Right })
+    }
+}
+
+/// The way round a centre that bends to `side`.
+fn winding_to(side: ArcSide) -> ArcSweep {
+    match side {
+        ArcSide::Left => ArcSweep::Ccw,
+        ArcSide::Right => ArcSweep::Cw,
     }
 }
 
@@ -3315,9 +3414,7 @@ fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
         | ArcData::Sweep { side: at, .. }
         | ArcData::ArcLen { side: at, .. } => *at = side,
         ArcData::Bulge { b, .. } => *b = if left { b.abs() } else { -b.abs() },
-        ArcData::Center { winding, .. } => {
-            *winding = if left { ArcSweep::Ccw } else { ArcSweep::Cw };
-        }
+        ArcData::Center { winding, .. } => *winding = winding_to(side),
         ArcData::Via { .. } => {}
     }
 }
@@ -3328,6 +3425,9 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         Step::LineTo(at) | Step::ContinueTo(at) | Step::TangentArcTo(at) | Step::ArcOnto(at) => {
             [Some(Leg::To(at)), None]
         }
+        Step::EllipseTo {
+            winding, target, ..
+        } => [Some(Leg::Ellipse(winding, target)), None],
         Step::ArcTo(arc)
         | Step::FilletArc { spec: arc, .. }
         | Step::ArcFillet { spec: arc, .. } => [Some(Leg::Arc(arc)), None],
@@ -3344,6 +3444,7 @@ fn legs(step: &Step<f64>) -> [Option<Leg>; 2] {
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => [None, None],
     }
 }
@@ -3396,6 +3497,11 @@ impl<'a> Shared<'a> {
                 turn(0, spec);
                 turn(1, spec2);
             }
+            Step::EllipseTo { winding, .. } => {
+                if let Some(side) = legs[0].and_then(Leg::turns) {
+                    *winding = winding_to(side);
+                }
+            }
             // No arc to turn.
             Step::At(_)
             | Step::Angle(_)
@@ -3413,6 +3519,7 @@ impl<'a> Shared<'a> {
             | Step::CloseTo
             | Step::Circle { .. }
             | Step::CircleSplit { .. }
+            | Step::Ellipse { .. }
             | Step::Rectangle { .. } => {}
         }
         now
@@ -3438,7 +3545,7 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         let end = leg.end().map(|end| end.kind());
         let mode = match leg {
             Leg::Arc(was) => was.mode(),
-            Leg::To(_) => spec.mode(),
+            Leg::To(_) | Leg::Ellipse(..) => spec.mode(),
         };
         let taken = (forms.admits(mode, end).then_some((mode, end)))
             .or_else(|| forms.forms().iter().copied().find(|&(_, at)| at == end));
@@ -3450,9 +3557,11 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         }
     };
     match &mut step {
-        Step::LineTo(at) | Step::ContinueTo(at) | Step::TangentArcTo(at) | Step::ArcOnto(at) => {
-            to(at);
-        }
+        Step::LineTo(at)
+        | Step::ContinueTo(at)
+        | Step::EllipseTo { target: at, .. }
+        | Step::TangentArcTo(at)
+        | Step::ArcOnto(at) => to(at),
         Step::ArcTo(spec) | Step::FilletArc { spec, .. } | Step::ArcFillet { spec, .. } => {
             arc(0, spec);
         }
@@ -3473,6 +3582,7 @@ fn fresh_step_from(verb: Verb, state: Option<TipState>, was: &Step<f64>) -> Step
         | Step::CloseTo
         | Step::Circle { .. }
         | Step::CircleSplit { .. }
+        | Step::Ellipse { .. }
         | Step::Rectangle { .. } => {}
     }
     step
@@ -3788,6 +3898,9 @@ struct Site {
     pen: Option<[f64; 2]>,
     /// The direction a leg leaves the pen along, unit length.
     heading: Option<[f64; 2]>,
+    /// Whether a step bound that direction, rather than the leg before
+    /// arriving along it.
+    bound: bool,
     /// The end of the leg after the row: the first step after it that
     /// moves the pen, or the chain's start where the loop closes first.
     next: Option<[f64; 2]>,
@@ -3866,6 +3979,10 @@ impl Site {
             heading: here
                 .and_then(|(_, heading)| heading)
                 .and_then(|ray| unit([ray.get().x, ray.get().y])),
+            bound: matches!(
+                tip_state_at(before, before.len(), tol),
+                Some(TipState::DirectedPlain | TipState::DirectedIncoming)
+            ),
             next: next.flatten(),
             start,
             ccw: area >= 0.0,
@@ -3956,6 +4073,16 @@ impl Site {
             }
             target
         };
+        // A centre midway from the pen to the end: a half circle's, and
+        // a half ellipse's whatever its stretch.
+        let middle = |target: [f64; 2]| {
+            let [x, y] = self.pen();
+            [
+                pncad::geom::mid_param(x, target[0]),
+                pncad::geom::mid_param(y, target[1]),
+            ]
+        };
+        let around = winding_to(side);
         let spec = |nth: usize, spec: &mut ArcData<f64>| match spec {
             ArcData::Radius { r, side: s } => {
                 *r = size;
@@ -3983,14 +4110,8 @@ impl Site {
                 target: at,
                 winding,
             } => {
-                let target = point(nth, at);
-                let [x, y] = self.pen();
-                let middle = [
-                    pncad::geom::mid_param(x, target[0]),
-                    pncad::geom::mid_param(y, target[1]),
-                ];
-                *c = self.landing(grid, middle);
-                *winding = if left { ArcSweep::Ccw } else { ArcSweep::Cw };
+                *c = self.landing(grid, middle(point(nth, at)));
+                *winding = around;
             }
         };
         let corner = grid.size(placing.share * self.corner());
@@ -4028,6 +4149,24 @@ impl Site {
             }
             Step::FarEndTo(at) => *at = self.landing(grid, target),
             Step::ArcTo(arc) => spec(0, arc),
+            Step::EllipseTo {
+                c,
+                along,
+                winding,
+                target: at,
+                ..
+            } => {
+                // Off the grid, whose nearest point would put the end off
+                // the ellipse.
+                *c = Point2::from_array(middle(point(0, at)));
+                *winding = around;
+                // A bound direction is the one the arc has to leave along,
+                // and a half ellipse stretched along it does where its end
+                // stands square to it.
+                if let Some([dx, dy]) = self.heading.filter(|_| self.bound) {
+                    *along = Vec2::new(dx, dy);
+                }
+            }
             Step::Fillet { radius } => *radius = corner,
             Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {
                 *radius = corner;
@@ -4045,6 +4184,11 @@ impl Site {
             Step::Circle { centre, radius } | Step::CircleSplit { centre, radius, .. } => {
                 *centre = grid.point(self.centre);
                 *radius = grid.size(0.5 * placing.share * self.room);
+            }
+            Step::Ellipse { centre, a, b, .. } => {
+                *centre = grid.point(self.centre);
+                *a = grid.size(0.5 * placing.share * self.room);
+                *b = 0.5 * *a;
             }
             Step::Rectangle {
                 centre,
@@ -4234,6 +4378,15 @@ fn drawable(point: [f64; 2]) -> bool {
     point[0].is_finite() && point[1].is_finite()
 }
 
+/// The chords `curve` takes to sag less than `chord` ([`arc_points`]).
+/// An ellipse arc is a unit circle's arc stretched, and a stretch
+/// carries a chord to a chord and lengthens no sagitta past its
+/// greater factor, so an ellipse arc is asked for at its greater
+/// semi-axis.
+fn chords_of(curve: Curved, chord: f64) -> Option<usize> {
+    arc_points(curve.reach(), curve.sweep(), chord)
+}
+
 /// One loop, or an open path, as a polyline: every vertex, with each
 /// arc segment subdivided finely enough that it sags less than `chord`.
 ///
@@ -4241,8 +4394,10 @@ fn drawable(point: [f64; 2]) -> bool {
 /// vertex's the closing one, or none at an open path's tip — `None` for
 /// a line, the stored carrier and sweep for an arc — so this reads the
 /// loop exactly as the kernel stores it, and every point along an arc is
-/// the kernel's own evaluation of it ([`Arc2::point_from`] from the
-/// segment's start vertex).
+/// the kernel's own evaluation of it
+/// ([`Arc2::point_from`](pncad::geom_core::Arc2::point_from),
+/// [`Ellipse2::point_from`](pncad::geom_core::Ellipse2::point_from), from
+/// the segment's start vertex).
 ///
 /// # Errors
 ///
@@ -4255,7 +4410,7 @@ fn drawable(point: [f64; 2]) -> bool {
 /// along.
 fn flatten(
     vertices: &[Point2<f64>],
-    arcs: impl IntoIterator<Item = Option<Arc2<f64>>>,
+    arcs: impl IntoIterator<Item = Option<Curved>>,
     chord: f64,
 ) -> Result<(Vec<[f64; 2]>, Vec<usize>), usize> {
     let mut out: Vec<[f64; 2]> = Vec::with_capacity(vertices.len());
@@ -4293,8 +4448,7 @@ fn flatten(
         // orders of magnitude from the origin and a radius to match sum
         // past the top of the range on the far side of the arc, with
         // every value here finite.
-        let Some(count) =
-            arc_points(arc.radius, arc.sweep, chord).filter(|_| drawable(arc.centre.to_array()))
+        let Some(count) = (chords_of(arc, chord)).filter(|_| drawable(arc.centre().to_array()))
         else {
             return Err(index);
         };
@@ -4575,6 +4729,15 @@ mod tests {
                 }],
             ),
             (
+                "ellipse",
+                vec![Step::Ellipse {
+                    centre: p(0.0, 0.0),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
+                    a: 0.02,
+                    b: 0.01,
+                }],
+            ),
+            (
                 "rectangle",
                 vec![Step::Rectangle {
                     centre: p(0.0, 0.0),
@@ -4769,6 +4932,15 @@ mod tests {
                     radius: 0.01,
                     n: 5,
                     phase: 0.3,
+                }],
+            ),
+            (
+                "ellipse",
+                vec![Step::Ellipse {
+                    centre: p(0.0, 0.0),
+                    along: pncad::geom_core::Vec2::new(3.0, 4.0),
+                    a: 0.02,
+                    b: 0.01,
                 }],
             ),
             (
@@ -5084,6 +5256,12 @@ mod tests {
             matches!(whole, Step::Rectangle { centre: c, .. } if c.equals_exactly(centre)),
             "{whole:?}"
         );
+        let oval = picked(circle, Verb::Ellipse, &[]);
+        assert!(
+            matches!(oval, Step::Ellipse { centre: c, a, b, .. }
+                if c.equals_exactly(centre) && a > b && b > 0.0),
+            "{oval:?}"
+        );
         let ends = |step: &Step<f64>| super::legs(step).map(|leg| leg.and_then(super::Leg::end));
         for (was, verb) in [
             (Step::LineTo(end), Verb::ContinueTo),
@@ -5168,11 +5346,13 @@ mod tests {
             Step::Line(0.01),
             Step::LineTo(Target::Start),
         ];
+        let declared = [&square[..3], &[Step::Tangent]].concat();
         type Site<'a> = (&'a str, &'a [Step<f64>], &'a [Step<f64>]);
-        let sites: [Site<'_>; 5] = [
+        let sites: [Site<'_>; 6] = [
             ("an empty loop", &[], &[]),
             ("after a lone at", &square[..1], &[]),
             ("an open end", &square[..3], &[]),
+            ("after a declared joint", &declared, &[]),
             ("between legs", &square[..2], &square[2..]),
             ("before a turn", &turned[..2], &turned[2..]),
         ];
@@ -5215,6 +5395,21 @@ mod tests {
                     super::admits_at(left, next.verb()).is_ok()
                 });
                 let standing = Standing::of(&with, tol, 1.0e-4);
+                // No loop with an ellipse arc beside another leg validates
+                // yet (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`),
+                // and that is all that is refused of this one.
+                if verb == Verb::EllipseTo && !after.is_empty() {
+                    let lp = super::replay(&with, tol)
+                        .unwrap_or_else(|e| panic!("{name}: the leg draws: {e:?}"));
+                    let unbuilt =
+                        super::ConstructedProfile::new(SketchPlane::xy(), vec![lp.clone()])
+                            .validate(tol);
+                    assert!(
+                        matches!(unbuilt, Err(ProfileError::EllipsePairUnbuilt { .. })),
+                        "{name}: {unbuilt:?}"
+                    );
+                    continue;
+                }
                 if typed && standing != Standing::Clean && standing > without {
                     refused.push(format!("{name}: {verb} as {step:?} ({standing:?})"));
                 }
@@ -5356,6 +5551,56 @@ mod tests {
         // All three pairs. A set of three has three of them, and
         // checking the two adjacent ones leaves this one unread.
         assert_ne!(floor, cap, "the floor and the cap");
+    }
+
+    /// **An ellipse arc is drawn along itself**: a leg of the loop that
+    /// starts at its vertex and is met by the next one, each chord
+    /// sagging less than asked at the sharp end as at the flat, in either
+    /// sense, and a whole one closing on its one vertex.
+    ///
+    /// Red where the arc is drawn as its chord, on the circle of a
+    /// semi-axis, or at the lesser semi-axis's count.
+    #[test]
+    fn an_ellipse_arc_is_drawn_along_itself() {
+        use super::{Curved, flatten};
+        use core::f64::consts::TAU;
+        use pncad::geom_core::{Ellipse2, UnitVec2};
+        let chord = 1.0e-3;
+        for (from, sweep) in [(0.4, 2.0), (0.4, -2.0), (1.0, TAU), (1.0, -TAU)] {
+            let e = Ellipse2 {
+                centre: Point2::new(0.5, -2.0),
+                principal: UnitVec2::of_angle(0.3),
+                semi_u: 0.1,
+                semi_v: 1.0,
+                sweep,
+            };
+            let at = |anomaly: f64| e.on_phase(UnitVec2::of_angle(anomaly));
+            let (a, b) = (at(from), at(from + sweep));
+            let whole = sweep.abs() == TAU;
+            let (vertices, legs) = if whole {
+                (vec![a], vec![Some(Curved::Ellipse(e))])
+            } else {
+                (vec![a, b], vec![Some(Curved::Ellipse(e)), None])
+            };
+            let (points, marks) = flatten(&vertices, legs, chord).expect("an ellipse arc draws");
+            let last = if whole { points.len() } else { marks[1] };
+            let mut drawn = points[..last].to_vec();
+            drawn.push(b.to_array());
+            let steps = drawn.len() - 1;
+            assert!((8..200).contains(&steps), "sweep {sweep}: {steps} chords");
+            for (k, pair) in drawn.windows(2).enumerate() {
+                #[allow(clippy::cast_precision_loss)]
+                let on = |s: f64| at(from + sweep * (k as f64 + s) / steps as f64);
+                let ([x0, y0], [x1, y1]) = (pair[0], pair[1]);
+                let miss = (on(0.0) - Point2::new(x0, y0)).norm();
+                assert!(miss < 1e-13, "sweep {sweep}, point {k}: {miss:e} off");
+                let along = pncad::geom_core::Vec2::new(x1 - x0, y1 - y0);
+                for s in [0.25, 0.5, 0.75] {
+                    let sag = (on(s) - Point2::new(x0, y0)).perp_dot(along).abs() / along.norm();
+                    assert!(sag < chord, "sweep {sweep}, chord {k}: sags {sag:e}");
+                }
+            }
+        }
     }
 
     /// **The cap is reached at an ordinary δ, and what it costs is

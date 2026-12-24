@@ -50,6 +50,8 @@ mod mcplate;
 mod projectbox;
 #[path = "review_blend2_r1_probes.rs"]
 mod review_blend2_r1_probes;
+#[path = "rim_tangent_loft.rs"]
+mod rim_tangent_loft;
 #[path = "scene_body_delta.rs"]
 mod scene_body_delta;
 #[path = "skinned.rs"]

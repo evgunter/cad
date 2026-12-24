@@ -1,7 +1,7 @@
 ---
 id: python-slot-words-stop-short-of-a-step-index
 kind: issue
-title: pncad-py: the slot words placement_step and profile carry no integer, so Python cannot write at a later placement step's slot or a profile program slot
+title: A Python slot is one word, so slots with an index or a step (profile, member, section, index) cannot be written
 status: open
 opened: 2026-09-30
 priority: P3
@@ -40,3 +40,15 @@ Carry the integers beside the word rather than inside it: a door that takes
 One design for both words.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Merged from `python-set-param-reaches-no-list-member` (2026-12-24)
+
+`SlotId::Operand(Member(i))` and `Section(i)`: Rust's `SetParam` re-points one member of a union or one section of a loft, and Python's `set_param` refuses the words `member` and `section`, so only `set_members` moves one, by rewriting the list. The refusal payload already carries `index` for these. Either `set_param` takes the index beside the word, or the Rust door stops offering a single-entry write.
+
+## Merged from `python-cannot-re-point-an-indexed-reads-index` (2026-12-24)
+
+`SlotId::Index { seat, k }`: an indexed read's index is a `Count` slot that the ordinary door writes in Rust. Python has no word that says which seat's index is meant, so re-pointing one means re-authoring the read. The spelling needs the seat and the position.
+
+## Where it stands (2026-12-24, tracker clean-up)
+
+`placement_step` went with `Node.transform`. The words that stop short today are `profile`, `member`, `section` and `index`. One structured slot argument (the word with its integers) covers them.

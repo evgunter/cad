@@ -2628,7 +2628,7 @@ pub fn base_alone_reads_a_shell<T: geom_core::Decide + crate::props::AtRestPolic
     merged.merge_all_solids().expect("the solids merge");
     let no_ray = |shell| {
         matches!(
-            side_at_infinity(&merged, &SolidFaces::of_shell(&merged, shell), band, || {
+            side_at_infinity(&SolidFaces::of_shell(&merged, shell), band, || {
                 Err::<crate::stands::Strict, _>(crate::side_reader::VolumeUnasked)
             }),
             Ok(Err(SideUnread::Fallback { .. }))
@@ -2967,6 +2967,50 @@ fn bezier_arc_image(mx: f64, h: f64) -> geom_brep::Pcurve<f64> {
 /// A planar sheet in `z = 0` bounded by [`bezier_arc`] and the chord
 /// back, built fresh-keyed: the sheet, and its arc edge.
 pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
+    let chord_back = |plane| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart(plane),
+        carrier: Curve3::line(
+            Point3::new(2.0, 0.0, 0.0),
+            geom::stated_direction(Vec3::new(-1.0, 0.0, 0.0)),
+        ),
+        param_start: 0.0,
+        param_end: 2.0,
+    };
+    arc_sheet((mx, h), |e| (e.he_minus, e.he_plus), chord_back, tol)
+}
+
+/// A planar sheet in `z = 0` bounded by [`bezier_arc`] at `h` and at `−h`,
+/// both edges running from `(0, 0, 0)` to `(2, 0, 0)`: no edge but a spline
+/// ends at either vertex, and each vertex is the same end of both.
+pub fn bezier_lens_sheet(mx: f64, h: f64, tol: Tol) -> Body<f64> {
+    let below = |plane| bezier_arc_spec(plane, (mx, -h));
+    arc_sheet((mx, h), |e| (e.he_plus, e.he_minus), below, tol).0
+}
+
+/// [`bezier_arc`] as an edge of the plane `z = 0`, its image stated.
+fn bezier_arc_spec(plane: crate::geometry::SurfaceKey, (mx, h): (f64, f64)) -> EdgeCurveSpec<f64> {
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Chart {
+            surface: plane,
+            image: Some(Box::new(bezier_arc_image(mx, h))),
+            wrap: false,
+            declared: None,
+        },
+        carrier: bezier_arc(mx, h),
+        param_start: 0.0,
+        param_end: 1.0,
+    }
+}
+
+/// The sheet in `z = 0` of [`bezier_arc`]`(mx, h)` and the edge `close`,
+/// run from the first of the halves `ends` picks to the second, and the
+/// arc's edge.
+fn arc_sheet(
+    (mx, h): (f64, f64),
+    ends: impl FnOnce(&MevCreated) -> (HalfEdgeKey, HalfEdgeKey),
+    close: impl FnOnce(crate::geometry::SurfaceKey) -> EdgeCurveSpec<f64>,
+    tol: Tol,
+) -> (Body<f64>, EdgeKey) {
     let mut body = fresh_keyed_body::<f64>();
     let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0));
     let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
@@ -2987,31 +3031,14 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
                 r#loop: seed.r#loop,
             },
             p1,
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::Chart {
-                    surface: plane,
-                    image: Some(Box::new(bezier_arc_image(mx, h))),
-                    wrap: false,
-                    declared: None,
-                },
-                carrier: bezier_arc(mx, h),
-                param_start: 0.0,
-                param_end: 1.0,
-            },
+            bezier_arc_spec(plane, (mx, h)),
             tol,
         )
         .unwrap();
+    let (he1, he2) = ends(&e);
     body.mef(
-        MefSite::Chords {
-            he1: e.he_minus,
-            he2: e.he_plus,
-        },
-        EdgeCurveSpec {
-            description: EdgeDescriptionSpec::chart(plane),
-            carrier: Curve3::line(p1, geom::stated_direction(Vec3::new(-1.0, 0.0, 0.0))),
-            param_start: 0.0,
-            param_end: 2.0,
-        },
+        MefSite::Chords { he1, he2 },
+        close(plane),
         FaceSurface::Shared {
             key: plane,
             sense: geom_brep::FaceSense::ALONG,
@@ -3021,6 +3048,53 @@ pub fn bezier_arc_sheet(mx: f64, h: f64, tol: Tol) -> (Body<f64>, EdgeKey) {
     .unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     (body, e.edge)
+}
+
+/// Redraws `edge`, a chord from the origin to `(2, 0, 0)` on a face in
+/// `z = 0`, along [`bezier_arc`], that face re-charted from the origin
+/// along `x` (its sense kept).
+///
+/// # Panics
+///
+/// Where the arc does not certify on it.
+// pcurve-posture: Neither — `set_face_surface` and `set_edge_curve`, each on that entry's terms
+// tier1: survives — a test-support fixture builder: writes through the two entries above, which
+// declare the tier-1 postcondition themselves
+pub fn draw_on_bezier_arc(body: &mut Body<f64>, edge: EdgeKey, mx: f64, h: f64, tol: Tol) {
+    let he = body.get_edge(edge).unwrap().he_plus;
+    let face = body.face_of_half_edge(he).unwrap();
+    let at = body.get_face(face).unwrap();
+    let (sense, normal) = (at.sense, body.get_surface(at.surface).unwrap().clone());
+    let Surface::Plane { frame } = normal else {
+        unreachable!("a planar face")
+    };
+    let chart = body
+        .set_face_surface(
+            face,
+            FaceSurface::New {
+                surface: Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), frame.axis(), Vec3::unit_x()),
+                },
+                sense,
+            },
+        )
+        .unwrap();
+    body.set_edge_curve(
+        edge,
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Chart {
+                surface: chart,
+                image: Some(Box::new(bezier_arc_image(mx, h))),
+                wrap: false,
+                declared: None,
+            },
+            carrier: bezier_arc(mx, h),
+            param_start: 0.0,
+            param_end: 1.0,
+        },
+        tol,
+    )
+    .unwrap();
 }
 
 /// A planar cap in the plane `x = offset`, bounded by one spiric arc
@@ -3174,6 +3248,21 @@ fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
     geom::NurbsSurface::new(ku, kv, control, vec![1.0; 12]).unwrap()
 }
 
+/// A biquadratic net over the unit square at `z = 1`, its middle control
+/// point `rise` over it.
+#[cfg(test)]
+pub(crate) fn raised_top(rise: f64) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = (0..9)
+        .map(|k| {
+            let z = if k == 4 { 1.0 + rise } else { 1.0 };
+            geom_core::Point3::new(f64::from(k / 3) / 2.0, f64::from(k % 3) / 2.0, z)
+        })
+        .collect();
+    geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 9]).unwrap()
+}
+
 /// The unit cube with its top on `top`, a net whose boundary rows lie on
 /// the cube's top edges, minted, and the top face.
 #[cfg(test)]
@@ -3206,15 +3295,12 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
                 .get_loop(body.get_half_edge(mate).unwrap().parent_loop)
                 .unwrap()
                 .face;
-            let point = |he| {
-                let v = body.get_half_edge(he).unwrap().start;
-                *body.get_point(body.get_vertex(v).unwrap().point).unwrap()
-            };
-            let mut spec =
-                geom_brep::EdgeCurveSpec::line_between(point(edge.he_plus), point(edge.he_minus));
-            spec.description =
+            let in_side =
                 geom_brep::EdgeDescriptionSpec::chart(body.get_face(side).unwrap().surface);
-            (h.edge, spec)
+            (
+                h.edge,
+                crate::construction::Redescription::KeepsCurve(in_side),
+            )
         })
         .collect();
     body.lifting_rechart_refusals_for_tests(|b| {
@@ -3231,6 +3317,44 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
     .unwrap();
     crate::pcurves::mint_pcurves(&mut body, geom_core::Tol::witness()).unwrap();
     (body, cube.top_face)
+}
+
+/// **Two blocks driven through each other, their tops on one plane
+/// record**: a plus seen from above, whose tops' edges cross at four points.
+/// Two solids at rest each by itself.
+///
+/// # Panics
+///
+/// Where the graft or the shared record refuses.
+#[allow(clippy::expect_used)]
+pub fn crossed_blocks_on_one_top(tol: Tol) -> Body<f64> {
+    use crate::one_record::{Wearer, mint};
+    let block = |[(x0, x1), (y0, y1)]: [(f64, f64); 2]| {
+        prism_z::<f64>(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], 0.0, 1.0, tol)
+    };
+    let (one, two) = (
+        block([(0.0, 3.0), (1.0, 2.0)]),
+        block([(1.0, 2.0), (0.0, 3.0)]),
+    );
+    let mut body = one.body;
+    let keys = crate::graft_disjoint_all_keyed(&mut body, &two.body).expect("the graft");
+    let tops = [one.top_face, keys.face(two.top_face).expect("its top")];
+    let class = tops.map(|face| {
+        let record = body.proven_face(face).record();
+        Wearer {
+            record: record.surface,
+            face,
+            facing: record.sense.same_sense(),
+            moves: core::iter::once(face).collect(),
+        }
+    });
+    let band = Band::linear(tol).expect("a band");
+    let token = mint(&body, &class, band)
+        .expect("one plane holds both")
+        .expect("two records");
+    body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
+        .expect("the shared record");
+    body
 }
 
 /// **Two unit cubes meeting along one vertical edge**, each cube's edge

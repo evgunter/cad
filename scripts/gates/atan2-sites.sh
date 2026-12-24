@@ -43,8 +43,10 @@
 #                 (surgery's `ArcReads::arc_past`)
 #   user          an angle the user states or reads (the expression
 #                 language's atan2, a mate's angles, a measure, a sketch)
-#   awaits-6443   `topo::rim_wedge`, rewritten by ONEDOOR's
-#                 PR 6443 (stage 3 of the placement decision)
+#   awaits-6443   `topo::rim_wedge`'s reads. ONEDOOR's PR 6443, which
+#                 they waited on, has merged; they move, and the class
+#                 goes, with
+#                 `work/kindstructs/frame-azimuth-waits-on-the-frame-module.md`
 #
 # THE MARKER is read by `site_markers.py`: on the call's line or above
 # it in the same statement, the nearest one wins, so one marker covers

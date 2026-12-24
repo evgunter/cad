@@ -34,10 +34,11 @@
 //!   [`Pose::Through`]: the pose's datum, which a consumer reads before
 //!   any meeting.
 
-use crate::curve_face::carrier_distance::EndRunRead;
 use geom::Conic;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_nonzero, straddle};
+use geom_core::k_stats::{
+    self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
+};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
 };
@@ -45,7 +46,7 @@ use geom_core::{
 use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
-use crate::curve_pair::Span;
+use crate::curve_pair::{RootUnplaced, Span};
 use crate::within_band::{BandReading, BandRefusal};
 
 geom_core::decisions! {
@@ -287,8 +288,8 @@ pub enum PoseRefusal {
     InBand {
         /// The rung.
         rung: PoseRung,
-        /// Its diagnostics.
-        diag: Indeterminate,
+        /// Its reading.
+        diag: PoseMargin,
     },
     /// A meter the rung reads refused: the reading's own error is not
     /// definitely inside the band. No margin says how far it was.
@@ -311,10 +312,18 @@ pub enum PoseRefusal {
     Fault(&'static str),
 }
 
+crate::door_margin::door_margin! {
+    /// **The reading a pose rung left in band** ([`PoseRefusal::InBand`]).
+    PoseMargin
+}
+
 impl PoseRefusal {
     /// A rung's escalation.
     pub(super) const fn in_band(rung: PoseRung) -> impl Fn(Indeterminate) -> Self {
-        move |diag| Self::InBand { rung, diag }
+        move |diag| Self::InBand {
+            rung,
+            diag: PoseMargin::of(diag),
+        }
     }
 
     /// Whether a rung read in its zero band where the class needs it
@@ -350,12 +359,12 @@ fn zero_band<N: geom_core::decision::Names>(
 ) -> PoseRefusal {
     PoseRefusal::InBand {
         rung,
-        diag: N::erase(geom_core::k_stats::gate_rejection(
+        diag: PoseMargin::of(N::erase(geom_core::k_stats::gate_rejection(
             name,
             decided,
             band,
             geom_core::SizedPass::NonZero,
-        )),
+        ))),
     }
 }
 
@@ -407,9 +416,7 @@ pub fn pose<T: ScalarLanes>(
             Door::ConicQuadric => conic_quadric(span, surface, band),
             Door::ConicTorus => conic_torus(span, surface, band).map_err(Refused::from),
             Door::SpiricPlane => spiric_plane(span, surface, band).map_err(Refused::from),
-            // A spline span is read by its method alone: no pose is
-            // decided ahead of the composite's pieces.
-            Door::SplineComposite => Ok(Pose::Isolated(Form(Formed::SplineComposite))),
+            Door::SplineComposite => Ok(spline_composite(span, surface, band)),
             // A line against a spline chart is read by its method alone
             // (`super::line_patch`): no pose is decided ahead of its cells.
             Door::SplineFace if matches!(carrier, geom::Curve3::Line(_)) => {
@@ -641,7 +648,7 @@ impl Constant {
         match self {
             Self::Apart => Ok(Pose::Apart),
             Self::Lies(_) => on_surface(span, surface, band),
-            Self::Straddle(diag) => Err(PoseRefusal::InBand { rung, diag }),
+            Self::Straddle(diag) => Err(PoseRefusal::in_band(rung)(diag)),
         }
     }
 }
@@ -670,10 +677,7 @@ pub(super) fn within<T: ScalarLanes>(
     ) {
         Ok(BandReading::Within { margin }) => Ok(Some(margin)),
         Ok(BandReading::Off { .. }) => Ok(None),
-        Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::InBand {
-            rung: PoseRung::WithinBand,
-            diag,
-        }),
+        Err(BandRefusal::Gap(diag)) => Err(PoseRefusal::in_band(PoseRung::WithinBand)(diag)),
         Err(BandRefusal::Limit(limit)) => Err(PoseRefusal::KernelLimit(limit)),
     }
 }
@@ -913,9 +917,8 @@ fn graze_window<T: Decide>(
 ///
 /// [`PoseRung::Kappa`] in band: the root's place against an end, or the
 /// overlap, in the gap or in the zero band, or the place turning on a run
-/// read in the gap; its meter (`EndRunRead::Budget`)
-/// where it turns on a run read uncertified with no diagnosis: its budget
-/// spent with no point read in the gap, or a point with no distance.
+/// read in the gap; its meter where it turns on a run not certified
+/// within its budget ([`super::carrier_distance::uncertified`]).
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
@@ -924,19 +927,21 @@ fn reaches<T: Decide>(
 ) -> Result<Result<Reaching<T>, Pose<T>>, PoseRefusal> {
     let in_band = PoseRefusal::in_band(PoseRung::Kappa);
     let reach = graze_reach(&g, band);
-    // The end rule, its runs read three ways (`super::cross::place_by_runs`):
-    // a root whose place turns on a run the band neither certifies nor
-    // decides off refuses, as one whose chord to an end is in the gap.
-    let place = super::cross::place_by_runs(span, g.at, on, band).map_err(|why| match why {
-        super::cross::PlaceWhy::End(diag) | super::cross::PlaceWhy::Unjoined(Some(diag), _) => {
-            in_band(diag)
-        }
-        super::cross::PlaceWhy::Unjoined(None, _) => PoseRefusal::Meter {
-            rung: PoseRung::Kappa,
-            row: EndRunRead::Budget.erased(),
-        },
-        _ => PoseRefusal::Fault("the end rule placed a root by a reading it does not make"),
-    })?;
+    // The end rule, its runs read three ways (`Span::place_root`): a root
+    // whose place turns on a run the band neither certifies nor decides
+    // off refuses, as one whose chord to an end is in the gap.
+    let place = span
+        .place_root(g.at, |_, run| on(run), band)
+        .map_err(|why| match why {
+            RootUnplaced::Band(diag) => in_band(diag),
+            RootUnplaced::Run(diag, _) => super::carrier_distance::uncertified(diag).map_or_else(
+                |row| PoseRefusal::Meter {
+                    rung: PoseRung::Kappa,
+                    row,
+                },
+                &in_band,
+            ),
+        })?;
     if matches!(place, crate::curve_pair::RootPlace::Past) {
         // The reach's overlap with the span, `h + r − |at − m|` where it
         // is partial (`m`, `h` the span's middle and half-length): largest
@@ -947,7 +952,7 @@ fn reaches<T: Decide>(
         let overlap = t1.min(reach.1) - t0.max(reach.0);
         return match geom_core::k_stats::decide_reported(
             EdgeFacePose::GrazeReach,
-            Margin::metered(overlap, span.speeds().0),
+            Margin::metered(overlap, span.speed_inf()),
             band,
         ) {
             Ok(read) if read.sign == Sign::Positive => Ok(Ok(Reaching(g, reach))),
@@ -1005,6 +1010,92 @@ fn curvature<T: Decide>(
         arc: (g.at - half, g.at + half),
         reach,
     }))
+}
+
+// ------------------------------------------------------------- spline
+
+/// **A spline span against an analytic face**
+/// ([`Door::SplineComposite`]): in a plane where its cover is
+/// ([`lies_in_plane`]), and otherwise its method's to read, piece by piece.
+fn spline_composite<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Pose<T> {
+    let in_plane = match *surface {
+        geom::Surface::Plane { frame, .. } => {
+            lies_in_plane(span, (frame.origin(), frame.axis()), band)
+        }
+        _ => None,
+    };
+    in_plane.map_or(Pose::Isolated(Form(Formed::SplineComposite)), Pose::Lies)
+}
+
+geom_core::decisions! {
+    /// Whether a spline's span lies in a plane, read off its cover
+    /// ([`lies_in_plane`]).
+    enum SplinePlaneRead {
+        /// The question.
+        InPlane,
+        /// Its one reading: the cover's farthest support stands off the
+        /// plane.
+        Cover,
+    }
+}
+
+/// The answer of [`lies_in_plane`]'s question, the one it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct InPlane;
+
+impl Answer for InPlane {
+    fn says(self) -> Says {
+        Says {
+            sign: Sign::Zero,
+            beside: [None, None],
+        }
+    }
+
+    /// The margin it was decided by.
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// **Whether `span` lies in the plane `(origin, n)`, by its cover**: the
+/// margin it was decided by, `None` where the cover does not show it.
+///
+/// **Why the cover decides it.** Every point of the span is in its cover
+/// ([`geom::Curve3::cover_over`]: a spline's net met with its pieces'),
+/// so none stands off the plane by more than the cover's farthest support
+/// does. The converse does not hold (a net may stand off a plane its curve
+/// comes near), so a cover that is not decided within the band's zero
+/// claims nothing, and refuses nothing of its own.
+fn lies_in_plane<T: Decide>(
+    span: &Span<'_, T>,
+    (origin, n): (Point3<T>, geom_core::Vec3<T>),
+    band: Band,
+) -> Option<MarginDiag> {
+    let (t0, t1) = span.params();
+    let cover = span
+        .carrier()
+        .cover_over(geom::cover::ParamWindow::new(t0, t1))
+        .ok()?;
+    let (least, most) = cover.range_along(origin, n);
+    let farthest = least.abs().max(most.abs());
+    k_stats::ask(
+        SplinePlaneRead::InPlane,
+        || {
+            let read = k_stats::decide_reported(SplinePlaneRead::Cover, Margin::of(farthest), band)
+                .map_err(|e| AttemptEnd::Undecided(e.erased()))?;
+            match read.sign {
+                Sign::Zero => Ok(Answered::with(InPlane, read.margin)),
+                Sign::Positive | Sign::Negative => Err(AttemptEnd::Unread),
+            }
+        },
+        |&ending| ending,
+    )
+    .ok()?
+    .value
 }
 
 // ------------------------------------------------------------- plane
@@ -1283,7 +1374,7 @@ fn spiric_plane<T: ScalarLanes>(
         geom::SpiricReader::CurveFace.sites(),
         band,
     )
-    .map_err(PoseRefusal::in_band(PoseRung::SpiricRegime))?
+    .map_err(|why| PoseRefusal::in_band(PoseRung::SpiricRegime)(why.erased()))?
     {
         geom::SpiricRegime::TwoOvals => {}
         regime @ (geom::SpiricRegime::ThroughAxis | geom::SpiricRegime::PastInnerEquator) => {
@@ -1303,13 +1394,15 @@ fn spiric_plane<T: ScalarLanes>(
                 .map_err(|e| in_band(e.erased()))?;
             return Err(PoseRefusal::InBand {
                 rung: PoseRung::SpiricRegime,
-                diag: geom_core::k_stats::gate_rejection(
-                    name,
-                    read,
-                    band,
-                    geom_core::SizedPass::Positive,
-                )
-                .erased(),
+                diag: PoseMargin::of(
+                    geom_core::k_stats::gate_rejection(
+                        name,
+                        read,
+                        band,
+                        geom_core::SizedPass::Positive,
+                    )
+                    .erased(),
+                ),
             });
         }
     }
@@ -1523,7 +1616,7 @@ impl<T: Decide> LineQuadric<T> {
             at,
             form: Rounded::exact(value),
             bend,
-            speed: span.speeds().1.get(),
+            speed: span.speed_sup().get(),
             // The wall's or the sphere's radius.
             scale: radius,
             harmonic: false,
@@ -1954,7 +2047,7 @@ pub(super) fn line_cone_read<T: Decide>(
                 )),
                 Err(diag) => Err(PoseRefusal::InBand {
                     rung: PoseRung::Discriminant,
-                    diag: diag.erased(),
+                    diag: PoseMargin::of(diag.erased()),
                 }),
             };
             Ok(ConeRead::Graze {
@@ -1994,9 +2087,14 @@ fn line_cone<T: ScalarLanes>(
         ConeRead::ApexUndecided { at, reach, why } => {
             // A line along a generator has no quadratic: its spread is no
             // length, and its window the whole span.
-            let reach = reach + super::escalation_reach(span, band);
             let window = geom_core::is_finite_length(reach)
-                .then(|| local(span, (at - reach, at + reach), band))
+                .then(|| {
+                    local(
+                        span,
+                        super::widened(span, (at - reach, at + reach), band),
+                        band,
+                    )
+                })
                 .flatten();
             return Err(Refused { why, window });
         }
@@ -2075,7 +2173,7 @@ pub(crate) enum QuadricHarmonics<T: Real> {
     /// second harmonic is zero by kind.
     First(super::circle_roots::FirstHarmonic<T>),
     /// The form the lane choice reads ([`lane_first_as`]), and on a cone
-    /// its floor on `|res|/|F|`.
+    /// its floor on `|F|/|res|`.
     Lane {
         h: crate::ConicForm<T>,
         cone: Option<T>,
@@ -2127,8 +2225,8 @@ pub(crate) fn quadric_harmonics<T: Decide>(
     })
 }
 
-/// A circle against a sphere's first harmonic, its frame's error charged
-/// to both extremes: [`conic_quadric`]'s zero lane there.
+/// A circle against a sphere's first harmonic: [`conic_quadric`]'s zero
+/// lane there.
 fn sphere_first<T: Decide>(
     circle: &geom::Circle<T>,
     center: Point3<T>,
@@ -2136,9 +2234,8 @@ fn sphere_first<T: Decide>(
 ) -> super::circle_roots::FirstHarmonic<T> {
     let h = crate::circle_sphere_harmonic(circle, center, radius);
     super::circle_roots::FirstHarmonic {
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        lo: h.lo.with_charge(h.frame_error),
-        hi: h.hi.with_charge(h.frame_error),
+        lo: h.lo,
+        hi: h.hi,
         cos_part: h.e_u,
         sin_part: h.e_v,
         phase_noise: h.phase_error,
@@ -2201,7 +2298,7 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
 /// records nothing: either lane is
 /// sound on either reading (the forced-ladder row,
 /// `conic_quadric::ladder_lane_fuzz`). `cone` is the cone's floor on
-/// `|res|/|F|` where `F` is a cone's form.
+/// `|F|/|res|` where `F` is a cone's form.
 fn lane<T: ScalarLanes>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
@@ -2440,7 +2537,7 @@ fn first_harmonic<T: ScalarLanes>(
                 )),
                 Err(diag) => Err(PoseRefusal::InBand {
                     rung: PoseRung::Extreme,
-                    diag: diag.erased(),
+                    diag: PoseMargin::of(diag.erased()),
                 }),
             }
         });
@@ -2513,7 +2610,7 @@ fn conic_apex<T: Decide>(
         }))),
         Err(diag) => Err(PoseRefusal::InBand {
             rung: PoseRung::ApexSpread,
-            diag: diag.erased(),
+            diag: PoseMargin::of(diag.erased()),
         }),
         Ok(Sign::Positive | Sign::Negative) => Err(PoseRefusal::Meter {
             rung: PoseRung::ApexSpread,

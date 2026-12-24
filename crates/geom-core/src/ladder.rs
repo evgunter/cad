@@ -12,8 +12,9 @@
 //!   is kept ([`Rung::InBand`], [`Rung::Blocked`]). Which decision answers
 //!   is the reader's: "decided apart" for an identity, "decided within"
 //!   for a search over candidates. A banded reading becomes a rung
-//!   through [`Rung::decide`], the one place a margin is read, so no
-//!   ladder reads a non-finite margin as a definite answer.
+//!   through [`Rung::asked`], which keeps the reading's own escalation, or
+//!   [`Rung::decide`], its erasure. Every margin is read in one place, so
+//!   no ladder reads a non-finite margin as a definite answer.
 //! - [`read_identity`] is the **identity ladder**, the ladder over banded
 //!   data each required `Zero` for two descriptions to be one, so any
 //!   datum decided apart answers. [`data_beneath_sum`] reads its data,
@@ -27,7 +28,8 @@
 //!   that differ are its answer, past any kept rung; the agreement stands
 //!   only where every rung decided.
 //! - [`Evidence`] is **the one ranking of what a ladder kept** when nothing
-//!   answered: a limit no tolerance moves ahead of an in-band reading.
+//!   answered: a cap reached, then a limit no tolerance moves, ahead of an
+//!   in-band reading.
 //! - [`Refusal`] is **a refusal's standing**, stated by its own type: a
 //!   type that never refuses the whole query returns `Refusal`, a rung by
 //!   itself ([`Refusal::rung`]) and kept by itself ([`Evidence::keep`]);
@@ -50,7 +52,8 @@
 //! ladder's difference supersedes its kept rungs the same way. Every run
 //! is spliced in rung order.
 
-use crate::decision::Names;
+use crate::decision::{Decision, Escalation, Names};
+use crate::descent::Capped;
 use crate::k_stats::{
     Detached, Magnitude, decide_magnitude_reported, decide_reported, detached, splice,
     splice_superseded,
@@ -89,6 +92,9 @@ pub enum Rung<A, E> {
     /// other kept reading, so a margin in band, which says how far the
     /// question is from deciding, is the refusal ahead of it.
     Unsettled(E),
+    /// The reading reached a cap ([`Refusal::Capped`]): kept, and ranked ahead of every other
+    /// kept reading ([`Evidence`]).
+    Capped(E),
 }
 
 /// A reading a band did not decide, as what it is ([`Rung::InBand`],
@@ -112,6 +118,11 @@ impl Kept<Indeterminate> {
             Self::InBand(cause)
         }
     }
+}
+
+/// [`Kept::of`] for a door's typed escalation, kept as the family's own.
+fn kept_as<N: Names>(cause: N::Escalation) -> Kept<N::Escalation> {
+    Kept::of(N::erase(cause)).map(|_| cause)
 }
 
 /// **What a refusal a ladder's reader met is to the ladder**: the one
@@ -149,7 +160,8 @@ impl Kept<Indeterminate> {
 ///   it carries one, kept in band where a tighter tolerance may decide
 ///   it, and a limit otherwise.
 ///
-/// Row 2 (valid input, unbuilt) is a limit, and row 4 (a kernel fault)
+/// Row 2 (valid input, unbuilt) is a limit, row 6 (still open when its
+/// allowed work ran out) is a cap reached, and row 4 (a kernel fault)
 /// aborts. Row 3's poison flows through values: where it reaches a
 /// decision, that refusal is 1(b) where input causes it and row 4 where
 /// none can. A payload that mixes classes aborts until it is split.
@@ -166,6 +178,10 @@ pub enum Refusal {
     Limit,
     /// Band-dependent with no margin ([`Rung::Unsettled`]).
     Unsettled,
+    /// **A cap was reached** ([`crate::descent`], "A cap reached"): the
+    /// one standing a caller may answer by raising its
+    /// [`crate::WorkAllowance`] and asking again.
+    Capped(Capped),
 }
 
 /// **The ending a rendering of a standing composes**
@@ -183,6 +199,8 @@ pub enum Ending {
     KernelLimit,
     /// No way through yet ([`crate::NOT_YET_ENDING`]).
     NotYet,
+    /// Allowing more work ([`Capped::lever`]).
+    MoreWork(Capped),
 }
 
 impl Ending {
@@ -196,6 +214,7 @@ impl Ending {
             Self::Move => Refusal::InBand,
             Self::KernelLimit => Refusal::Unsettled,
             Self::NotYet => Refusal::Limit,
+            Self::MoreWork(capped) => Refusal::Capped(capped),
         }
     }
 
@@ -207,8 +226,17 @@ impl Ending {
             Self::Move => crate::MOVE_RECOURSE.into(),
             Self::KernelLimit => crate::KERNEL_LIMIT_RECOURSE.into(),
             Self::NotYet => crate::NOT_YET_ENDING.into(),
+            Self::MoreWork(capped) => format!("Recourse: {}", capped.lever()).into(),
         }
     }
+}
+
+/// What a kept refusal is ranked as ([`Refusal::kind`]).
+enum Kind {
+    InBand,
+    Blocked,
+    Unsettled,
+    Capped,
 }
 
 /// A refusal of the whole query ([`Refusal`]'s docs): the ladder stops
@@ -226,7 +254,9 @@ impl Refusal {
     /// - one a coarser band or a budget may settle, the kernel limit's
     ///   lever ([`Ending::KernelLimit`]);
     /// - a valid input the kernel does not read yet (row 2), no way
-    ///   through yet ([`Ending::NotYet`]).
+    ///   through yet ([`Ending::NotYet`]);
+    /// - a cap reached (row 6), allowing more work
+    ///   ([`Ending::MoreWork`]).
     ///
     /// An abort has no ending here: its caller names its answer.
     #[must_use]
@@ -236,6 +266,7 @@ impl Refusal {
             Self::InBand => Ending::Move,
             Self::Unsettled => Ending::KernelLimit,
             Self::Limit => Ending::NotYet,
+            Self::Capped(capped) => Ending::MoreWork(capped),
         }
     }
 
@@ -265,17 +296,25 @@ impl Refusal {
 
     /// The rung a reading refused with `e` stands as: kept by its kind.
     pub fn rung<A, E>(self, e: E) -> Rung<A, E> {
-        self.kept(e).map_or_else(Rung::Unsettled, Rung::from)
+        match self.kind() {
+            Kind::InBand => Rung::InBand(e),
+            Kind::Blocked => Rung::Blocked(e),
+            Kind::Unsettled => Rung::Unsettled(e),
+            Kind::Capped => Rung::Capped(e),
+        }
     }
 
-    /// The one table of a refusal's kind: `e` kept in band or as a
-    /// limit, or `Err(e)` where it is unsettled.
-    fn kept<E>(self, e: E) -> Result<Kept<E>, E> {
+    /// The one table of a refusal's kind.
+    fn kind(self) -> Kind {
         match self {
-            Self::Margin(cause) => Ok(Kept::of(cause).map(|_| e)),
-            Self::InBand => Ok(Kept::InBand(e)),
-            Self::Limit => Ok(Kept::Blocked(e)),
-            Self::Unsettled => Err(e),
+            Self::Margin(cause) => match Kept::of(cause) {
+                Kept::InBand(_) => Kind::InBand,
+                Kept::Blocked(_) => Kind::Blocked,
+            },
+            Self::InBand => Kind::InBand,
+            Self::Limit => Kind::Blocked,
+            Self::Unsettled => Kind::Unsettled,
+            Self::Capped(_) => Kind::Capped,
         }
     }
 }
@@ -318,7 +357,7 @@ impl<A, E> From<Kept<E>> for Rung<A, E> {
     }
 }
 
-/// **One banded reading**, the one place a ladder's margin is read:
+/// **One banded reading**, as every ladder reads its margin:
 /// `margin` decided on `band` under `name`, or what the band left it
 /// ([`Kept::of`]). A margin that is not finite reads no sign: it is
 /// decided as its residual `x − x`, which is poison, so ±∞ is kept as a
@@ -332,22 +371,35 @@ pub fn decided<T: Decide, N: Names>(
     margin: Margin<T>,
     band: Band,
 ) -> Result<Decided, Kept<Indeterminate>> {
-    banded(margin, |m| decide_reported(name, m, band).map_err(N::erase))
+    decided_as(name, margin, band).map_err(|kept| kept.map(N::erase))
 }
 
-/// `margin` read by `read`, the non-finite rule ([`decided`]) applied
-/// first: `margin` where it is finite, else its residual; and what the
-/// band left it, kept ([`Kept::of`]).
-fn banded<T: Decide, R>(
+/// [`decided`], what the band left kept as `name`'s own escalation.
+fn decided_as<T: Decide, N: Names>(
+    name: N,
     margin: Margin<T>,
-    read: impl FnOnce(Margin<T>) -> Result<R, Indeterminate>,
-) -> Result<R, Kept<Indeterminate>> {
-    let margin = if crate::is_finite_length(margin.value()) {
+    band: Band,
+) -> Result<Decided, Kept<N::Escalation>> {
+    decide_reported(name, readable(margin), band).map_err(kept_as::<N>)
+}
+
+/// The non-finite rule ([`decided`]): `margin` where it is finite, else
+/// its residual.
+fn readable<T: Decide>(margin: Margin<T>) -> Margin<T> {
+    if crate::is_finite_length(margin.value()) {
         margin
     } else {
         Margin::of(margin.value() - margin.value())
-    };
-    read(margin).map_err(Kept::of)
+    }
+}
+
+impl<A, D: Decision> Rung<A, Escalation<D>> {
+    /// [`Rung::of_reading`] for a reading that carries its family's
+    /// escalation, which the rung keeps.
+    #[must_use]
+    pub fn of_asked(reading: Result<Option<A>, Escalation<D>>) -> Self {
+        Self::of_option(reading, |cause| kept_as::<D>(cause).into())
+    }
 }
 
 impl<A> Rung<A, Indeterminate> {
@@ -360,10 +412,8 @@ impl<A> Rung<A, Indeterminate> {
         band: Band,
         answer: impl FnOnce(Decided) -> Option<A>,
     ) -> Self {
-        match decided(name, margin, band) {
-            Ok(decided) => answer(decided).map_or(Self::Passes, Self::Answers),
-            Err(kept) => kept.into(),
-        }
+        Rung::asked(name, margin, band, answer)
+            .map_kept(|cause| crate::decision::erased_as(name, cause))
     }
 
     /// [`Self::decide`] for a quantity nonnegative by construction (a
@@ -376,11 +426,9 @@ impl<A> Rung<A, Indeterminate> {
         band: Band,
         answer: impl FnOnce(Magnitude, MarginDiag) -> Option<A>,
     ) -> Self {
-        match banded(margin, |m| {
-            decide_magnitude_reported(name, m, band).map_err(N::erase)
-        }) {
+        match decide_magnitude_reported(name, readable(margin), band).map_err(N::erase) {
             Ok((magnitude, at)) => answer(magnitude, at).map_or(Self::Passes, Self::Answers),
-            Err(kept) => kept.into(),
+            Err(cause) => Self::kept(cause),
         }
     }
 
@@ -402,6 +450,21 @@ impl<A> Rung<A, Indeterminate> {
 }
 
 impl<A, E> Rung<A, E> {
+    /// [`Rung::decide`], keeping what the band did not decide as `name`'s
+    /// own escalation, so the ladder's refusal still says which decision
+    /// it was.
+    pub fn asked<T: Decide, N: Names<Escalation = E>>(
+        name: N,
+        margin: Margin<T>,
+        band: Band,
+        answer: impl FnOnce(Decided) -> Option<A>,
+    ) -> Self {
+        match decided_as(name, margin, band) {
+            Ok(decided) => answer(decided).map_or(Self::Passes, Self::Answers),
+            Err(kept) => kept.into(),
+        }
+    }
+
     /// **A reading of an `Option` as its rung**, the one door for it:
     /// `Some(a)` answers `a`, `None` passes, and a refusal stands as
     /// `refused` says. [`Self::of_reading`] and [`Rung::answers`] read
@@ -426,6 +489,7 @@ impl<A, E> Rung<A, E> {
             Self::InBand(e) => Rung::InBand(f(e)),
             Self::Blocked(e) => Rung::Blocked(f(e)),
             Self::Unsettled(e) => Rung::Unsettled(f(e)),
+            Self::Capped(e) => Rung::Capped(f(e)),
         }
     }
 }
@@ -717,6 +781,10 @@ impl<E> Held<E> {
                 self.kept.unsettled(e);
                 (true, None)
             }
+            Rung::Capped(e) => {
+                self.kept.capped(e);
+                (true, None)
+            }
         };
         self.runs.push((log, kept));
         answer
@@ -903,7 +971,7 @@ pub fn climb_differing<I, A, E>(
 /// not — the answering datum's sign, and the data's joint margin where
 /// the identity holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum IdentityLadder {
+pub enum IdentityLadder<E> {
     /// A datum decided past the band: the identity does not hold. `at` is
     /// its index in the data, `decided` its reading.
     Apart {
@@ -920,17 +988,18 @@ pub enum IdentityLadder {
     Zero(Option<MarginDiag>),
     /// No datum decided past the band and one did not decide: the first
     /// that cannot be read (its margin poisoned), else the first in band.
-    Undecided(Indeterminate),
+    /// It carries its datum's own escalation.
+    Undecided(E),
 }
 
-impl IdentityLadder {
+impl<E> IdentityLadder<E> {
     /// The identity as a yes-or-no reading: `true` where every datum
     /// decided `Zero`, `false` where one decided apart.
     ///
     /// # Errors
     ///
     /// The kept reading, where none decided apart and one did not decide.
-    pub fn holds(self) -> Result<bool, Indeterminate> {
+    pub fn holds(self) -> Result<bool, E> {
         match self {
             Self::Apart { .. } => Ok(false),
             Self::Zero(_) => Ok(true),
@@ -950,10 +1019,10 @@ impl IdentityLadder {
 pub fn read_identity<T: Decide, N: Names>(
     data: impl IntoIterator<Item = (N, Margin<T>)>,
     band: Band,
-) -> IdentityLadder {
+) -> IdentityLadder<N::Escalation> {
     let mut joint: Option<MarginDiag> = None;
     let climbed = climb(Answering::Any, data, |(name, margin)| {
-        Rung::decide(name, margin, band, |decided| match decided.sign {
+        Rung::asked(name, margin, band, |decided| match decided.sign {
             Sign::Positive | Sign::Negative => Some(decided),
             Sign::Zero => {
                 joint = Some(joint.map_or(decided.margin, |first| first.jointly(decided.margin)));
@@ -1017,18 +1086,22 @@ pub fn data_beneath_sum<N: Names>(
 /// answered — a ladder's rungs ([`climb`]), and any other run of readings
 /// that keeps refusals while it looks for one that decides:
 ///
-/// 1. the first blocked reading — a limit no tolerance moves, true of
+/// 1. the first reading whose allowed work ran out ([`Rung::Capped`]):
+///    the question is still open there, and allowing more work is the one
+///    recourse that changes nothing in the model or the tolerance;
+/// 2. else the first blocked reading — a limit no tolerance moves, true of
 ///    every reading it stopped whatever the band, and its own recourse is
 ///    the one that frees those readings;
-/// 2. else the first in-band reading — a margin a tighter tolerance would
+/// 3. else the first in-band reading — a margin a tighter tolerance would
 ///    decide, carried with its value. It is not ranked first because the
 ///    reading it stopped went no further: a tighter tolerance may decide
 ///    it and still leave it to meet the limit;
-/// 3. else the first unsettled reading ([`Rung::Unsettled`]): it carries
+/// 4. else the first unsettled reading ([`Rung::Unsettled`]): it carries
 ///    no margin, and the band moves it;
-/// 4. else neither, and the caller says what that means.
+/// 5. else neither, and the caller says what that means.
 #[derive(Debug)]
 pub struct Evidence<E> {
+    capped: Option<E>,
     blocked: Option<E>,
     in_band: Option<E>,
     unsettled: Option<E>,
@@ -1037,9 +1110,11 @@ pub struct Evidence<E> {
 /// [`Evidence`]'s verdict.
 #[derive(Debug)]
 pub enum Ranked<E> {
-    /// The first limit met.
+    /// The first cap reached.
+    Capped(E),
+    /// No cap reached; the first limit met.
     Blocked(E),
-    /// No limit met; the first in-band reading.
+    /// No cap and no limit; the first in-band reading.
     InBand(E),
     /// Neither a limit nor a margin in band; the first unsettled reading.
     Unsettled(E),
@@ -1050,6 +1125,7 @@ pub enum Ranked<E> {
 impl<E> Default for Evidence<E> {
     fn default() -> Self {
         Self {
+            capped: None,
             blocked: None,
             in_band: None,
             unsettled: None,
@@ -1058,6 +1134,12 @@ impl<E> Default for Evidence<E> {
 }
 
 impl<E> Evidence<E> {
+    /// Keeps `e` as a reading whose allowed work ran out
+    /// ([`Rung::Capped`]), if it is the first.
+    pub fn capped(&mut self, e: E) {
+        self.capped.get_or_insert(e);
+    }
+
     /// Keeps `e` as a limit met, if it is the first.
     pub fn blocked(&mut self, e: E) {
         self.blocked.get_or_insert(e);
@@ -1073,10 +1155,11 @@ impl<E> Evidence<E> {
     /// readings outside a climb, which no reading of answers (the cuts a
     /// later search reads its candidates off).
     pub fn keep(&mut self, refusal: Refusal, e: E) {
-        match refusal.kept(e) {
-            Ok(Kept::InBand(e)) => self.in_band(e),
-            Ok(Kept::Blocked(e)) => self.blocked(e),
-            Err(e) => self.unsettled(e),
+        match refusal.kind() {
+            Kind::InBand => self.in_band(e),
+            Kind::Blocked => self.blocked(e),
+            Kind::Unsettled => self.unsettled(e),
+            Kind::Capped => self.capped(e),
         }
     }
 
@@ -1107,6 +1190,7 @@ impl<E> Evidence<E> {
     #[must_use]
     pub fn then(self, later: Self) -> Self {
         Self {
+            capped: self.capped.or(later.capped),
             blocked: self.blocked.or(later.blocked),
             in_band: self.in_band.or(later.in_band),
             unsettled: self.unsettled.or(later.unsettled),
@@ -1117,14 +1201,18 @@ impl<E> Evidence<E> {
     /// [`Ranked::Neither`].
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.blocked.is_none() && self.in_band.is_none() && self.unsettled.is_none()
+        self.capped.is_none()
+            && self.blocked.is_none()
+            && self.in_band.is_none()
+            && self.unsettled.is_none()
     }
 
-    /// Whether a limit was kept: [`Self::ranked`] reads
-    /// [`Ranked::Blocked`].
+    /// Whether a limit or a reached cap was kept: [`Self::ranked`] reads
+    /// [`Ranked::Blocked`] or [`Ranked::Capped`], the two a tolerance
+    /// does not move.
     #[must_use]
-    pub const fn met_a_limit(&self) -> bool {
-        self.blocked.is_some()
+    pub const fn met_a_limit_or_cap(&self) -> bool {
+        self.capped.is_some() || self.blocked.is_some()
     }
 
     /// The refusal the ranking names, of whatever kind; `None` where
@@ -1132,7 +1220,9 @@ impl<E> Evidence<E> {
     #[must_use]
     pub fn refusal(self) -> Option<E> {
         match self.ranked() {
-            Ranked::Blocked(e) | Ranked::InBand(e) | Ranked::Unsettled(e) => Some(e),
+            Ranked::Capped(e) | Ranked::Blocked(e) | Ranked::InBand(e) | Ranked::Unsettled(e) => {
+                Some(e)
+            }
             Ranked::Neither => None,
         }
     }
@@ -1143,6 +1233,7 @@ impl<E> Evidence<E> {
     #[must_use]
     pub fn into_rung<A>(self) -> Rung<A, E> {
         match self.ranked() {
+            Ranked::Capped(e) => Rung::Capped(e),
             Ranked::Blocked(e) => Rung::Blocked(e),
             Ranked::InBand(e) => Rung::InBand(e),
             Ranked::Unsettled(e) => Rung::Unsettled(e),
@@ -1153,11 +1244,12 @@ impl<E> Evidence<E> {
     /// The one ranking (the type's docs).
     #[must_use]
     pub fn ranked(self) -> Ranked<E> {
-        match (self.blocked, self.in_band, self.unsettled) {
-            (Some(e), _, _) => Ranked::Blocked(e),
-            (None, Some(e), _) => Ranked::InBand(e),
-            (None, None, Some(e)) => Ranked::Unsettled(e),
-            (None, None, None) => Ranked::Neither,
+        match (self.capped, self.blocked, self.in_band, self.unsettled) {
+            (Some(e), _, _, _) => Ranked::Capped(e),
+            (None, Some(e), _, _) => Ranked::Blocked(e),
+            (None, None, Some(e), _) => Ranked::InBand(e),
+            (None, None, None, Some(e)) => Ranked::Unsettled(e),
+            (None, None, None, None) => Ranked::Neither,
         }
     }
 }
@@ -1274,15 +1366,11 @@ impl<E> Undecided<E> {
 
 /// **Whether an undecided reading lies inside the band**: a point
 /// margin, or an enclosure wholly inside one sliver band
-/// ([`Indeterminate::terminal_sliver`]). An enclosure straddling the
-/// band's edge, or a poisoned margin, is not.
+/// ([`Indeterminate::in_band`]). An enclosure straddling the band's edge,
+/// or a poisoned margin, is not.
 #[must_use]
 pub fn in_band(diag: &Indeterminate) -> bool {
-    match diag.margin.kind() {
-        crate::MarginKind::Value => true,
-        crate::MarginKind::Enclosure => diag.terminal_sliver,
-        crate::MarginKind::Invalid => false,
-    }
+    diag.in_band()
 }
 
 /// **Why [`argmin_decided`] picked no minimum.**
@@ -1477,7 +1565,13 @@ mod tests {
     }
 
     /// The identity ladder over `data`, recorded.
-    fn read(data: &[(LadderAsked, f64)]) -> (IdentityLadder, Vec<Predicate>, Vec<Predicate>) {
+    fn read(
+        data: &[(LadderAsked, f64)],
+    ) -> (
+        IdentityLadder<crate::Escalation<LadderAsked>>,
+        Vec<Predicate>,
+        Vec<Predicate>,
+    ) {
         recorded(|| read_identity(data.iter().map(|&(n, m)| (n, Margin::of(m))), band()))
     }
 
@@ -1627,6 +1721,14 @@ mod tests {
         in_band.in_band("in band");
         assert_eq!(in_band.into_rung::<()>(), Rung::InBand("in band"));
         e.blocked("limit");
+        let mut capped = Evidence::default();
+        capped.blocked("limit");
+        capped.capped("capped");
+        assert_eq!(
+            capped.into_rung::<()>(),
+            Rung::Capped("capped"),
+            "a cap stays a cap through a nested ladder"
+        );
         assert_eq!(e.into_rung::<()>(), Rung::Blocked("limit"));
         let mut unsettled = Evidence::default();
         unsettled.unsettled("unsettled");
@@ -1959,7 +2061,7 @@ mod tests {
         let IdentityLadder::Undecided(cause) = got else {
             panic!("undecided: {got:?}")
         };
-        assert_eq!(cause.predicate, Some(LadderAsked::B.erased()));
+        assert_eq!(cause.decision(), LadderAsked::B);
         assert_eq!(verdicts, [LadderAsked::A.erased(), LadderAsked::C.erased()]);
         assert_eq!(escalations, [LadderAsked::B.erased()]);
     }
@@ -2003,8 +2105,8 @@ mod tests {
             let IdentityLadder::Undecided(cause) = got else {
                 panic!("{poison}: undecided: {got:?}")
             };
-            assert_eq!(cause.predicate, Some(LadderAsked::B.erased()), "{poison}");
-            assert!(cause.margin.is_invalid(), "{poison}: {cause:?}");
+            assert_eq!(cause.decision(), LadderAsked::B, "{poison}");
+            assert!(cause.source().margin.is_invalid(), "{poison}: {cause:?}");
         }
     }
 
@@ -2150,6 +2252,7 @@ mod tests {
             Ranked::Blocked(e) => (1, e),
             Ranked::InBand(e) => (2, e),
             Ranked::Unsettled(e) => (4, e),
+            Ranked::Capped(e) => (5, e),
             Ranked::Neither => (3, 0),
         };
         let mut a = Evidence::default();
@@ -2173,6 +2276,51 @@ mod tests {
         e.in_band(1);
         e.blocked(4);
         assert_eq!(rank(e), (1, 3), "the first limit");
+    }
+
+    /// **A cap reached ranks first**, ahead of a limit, an in-band
+    /// reading and an unsettled one, whatever order they were met in,
+    /// through each of the three doors that keep it, and ends on allowing
+    /// more work.
+    #[test]
+    fn a_cap_reached_ranks_first_and_ends_on_more_work() {
+        use super::{Ending, Refusal};
+        use crate::work::{Cap, Counted};
+        let cap = Cap::new(
+            &Counted {
+                name: "a_cap",
+                unit: "steps",
+            },
+            8,
+        );
+        let capped = crate::test_support::sample_capped_for_a_refusals_text(cap, 1, 8);
+        let standing = Refusal::Capped(capped);
+
+        let mut e = Evidence::default();
+        e.keep(Refusal::Unsettled, "unsettled");
+        e.keep(Refusal::Limit, "limit");
+        e.keep(Refusal::InBand, "in band");
+        assert!(e.met_a_limit_or_cap());
+        let mut later = Evidence::default();
+        later.keep(standing, "capped");
+        assert!(later.met_a_limit_or_cap() && !later.is_empty());
+        assert_eq!(e.then(later).refusal(), Some("capped"));
+
+        // The ladder's own keeping, ahead of the limit it met first.
+        let rungs = [
+            Refusal::Limit.rung("limit"),
+            standing.rung("capped").map_kept(|e| e),
+            Refusal::InBand.rung("in band"),
+        ];
+        let read = climb::<_, (), _>(Answering::Any, rungs, |r| r);
+        assert!(matches!(read, Climb::Undecided("capped")), "{read:?}");
+
+        assert_eq!(standing.recourse(), Ending::MoreWork(capped));
+        assert_eq!(standing.recourse().standing(), standing);
+        assert_eq!(
+            standing.recourse().render(),
+            "Recourse: allow more work, with a work factor above 1"
+        );
     }
 
     /// A decided comparison over named candidates, read off `table`'s

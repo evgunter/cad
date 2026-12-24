@@ -5,7 +5,7 @@ title: A redo re-lands an edit's DM7 maintenance without reporting it, where the
 status: open
 opened: 2026-09-24
 priority: P3
-cost: D
+cost: M
 ---
 
 

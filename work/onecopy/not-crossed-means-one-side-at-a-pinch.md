@@ -1,11 +1,11 @@
 ---
 id: not-crossed-means-one-side-at-a-pinch
 kind: issue
-title: the construction sites' 'not crossed, so one side' premise is the division's (measured, none disagrees on a valid body); its checked form waits on [ev] 6592's Alike
+title: The construction sites' 'not crossed, so one side' premise wants stating at each site, and two comments still wait on the dropped `Alike`
 status: open
 opened: 2026-11-09
-priority: P3
-cost: E
+priority: P4
+cost: C
 ---
 
 
@@ -180,3 +180,7 @@ each construction site named above states the premise and names the
 division as its gate (`crates/topo/src/chord_join.rs:4710` does, for the side
 ladders), then close. `crates/topo/src/chart_region.rs:3990` still says
 "pending 6592's `Alike`" and wants the same correction.
+
+- 2026-12-24 (tracker clean-up): P4 and C, from P3 and E. What is left is
+  prose: the sites' premises, and the two comments that still wait on
+  6592's `Alike` (`chart_region.rs`, `link.rs`).
