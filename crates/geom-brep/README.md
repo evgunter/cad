@@ -114,11 +114,12 @@ no tube is needed (`intersect::tube_bounds`).
   parameters it is *undecided*, and the caller divides the box (E6). For
   the same reason an enclosure that holds zero proves no bound, and is
   never read as a margin of zero.
-- **A line against a plane is asked at its two ends.** Its height over the
-  plane is affine, so no point between the ends stands further off than
-  the further end. Each end is read in certification arithmetic at every
-  scalar. An end that does not pass proves nothing yet, and goes on to the
-  reader's later stages.
+- **A line against a plane is asked at its two ends, and nowhere else.**
+  Its height over the plane is affine, so no point between the ends stands
+  further off than the further end. *Within*, *off* and every refusal are
+  read there, in certification arithmetic at every scalar. An end past the
+  band decides alone. Where the ends decide nothing, the refusal names the
+  end that no smaller box can decide, before one that a smaller box might.
 - **A refusal is typed, and nothing is retried.** The certificate halves
   its spans until one rule stops it (`descent`), and the refusal says
   what stopped it.
