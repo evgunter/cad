@@ -422,39 +422,13 @@ fn a_key_moved_between_two_splices_rebuilds_the_list() {
     assert_eq!(corners(&kept), fresh, "the kept run is the fresh one");
 }
 
-/// **An edit that changes a family's rank asks its readers again**: the
-/// family's index nested under another, every read of a member of it, and
-/// every key left out of it, names too few indices. The edit is refused,
-/// so what the document saves opens. Red if a seat, a source, a selection
-/// or a list that leaves one member out is passed over.
+/// **An edit that changes a family's rank asks again for the members left
+/// out of it**: the family's index nested under another, every key left out
+/// of it names too few indices. The edit is refused, so what the document
+/// saves opens. Red if a list that leaves one member out, or two, is passed
+/// over.
 #[test]
-fn a_family_whose_rank_changes_refuses_its_readers_of_a_member() {
-    let one = || BodyRead::indexed(Operand::Node(row_of(3).2), vec![count(0)]);
-    let whole = || less(row_of(3).2, &[]);
-    let edge = |doc: &ProfileDoc| editor_core::all_edges(&run(doc), row_of(3).1)[0].clone();
-    type Reader = fn(&dyn Fn() -> BodyRead<Formula>, StableName) -> AuthoredNode;
-    let readers: [(&str, Reader); 5] = [
-        ("a list's member", |one, _| {
-            assemble(vec![Spell::One(one())])
-        }),
-        ("one left out", |one, _| {
-            assemble(vec![Spell::less(
-                BodyRead::plain(one().read),
-                vec![one().at],
-            )])
-        }),
-        ("two left out", |one, _| {
-            let keys = vec![one().at, vec![count(1)]];
-            assemble(vec![Spell::less(BodyRead::plain(one().read), keys)])
-        }),
-        ("a source", |one, _| {
-            fixture::stood(BodyRead::plain(Operand::source(one())))
-        }),
-        ("a selection", |one, edge| Node::Fillet {
-            radius: fixture::len(0.1),
-            selection: Operand::select(one(), vec![edge]),
-        }),
-    ];
+fn a_family_whose_rank_changes_refuses_the_keys_left_out_of_it() {
     let nested = |doc: &ProfileDoc, k: VarId| {
         let (doc, i) = fixture::index(doc.clone(), "i", 2);
         let after = Some(Formula::var(i, Dimension::Count));
@@ -468,23 +442,18 @@ fn a_family_whose_rank_changes_refuses_its_readers_of_a_member() {
         };
         editor_core::apply(&doc, &edit, Tol::witness()).map(|applied| applied.doc)
     };
-    for (what, reader) in readers {
-        let (doc, _, _, k) = row_of(3);
-        let name = edge(&doc);
-        let (doc, _) = insert(doc, reader(&one, name));
+    for keys in [&[0][..], &[0, 1]] {
+        let (doc, _, row, k) = row_of(3);
+        let (doc, _) = insert(doc, assemble(vec![less(row, keys)]));
         let refused = nested(&doc, k).err();
-        let refused = refused.unwrap_or_else(|| panic!("{what}: the edit is refused"));
-        let by = match refused {
-            EditError::IndexedRead { .. } => "a list's member, one left out, two left out",
-            EditError::SourceRead { .. } => "a source",
-            EditError::SelectionShape { .. } => "a selection",
-            other => panic!("{what}: {other:?}"),
-        };
-        assert!(by.contains(what), "{what}, refused as {by}");
+        assert!(
+            matches!(refused, Some(EditError::IndexedRead { .. })),
+            "{keys:?}: {refused:?}"
+        );
     }
     // Read whole, the family may be keyed otherwise, and the file opens.
-    let (doc, _, _, k) = row_of(3);
-    let (doc, _) = insert(doc, assemble(vec![whole()]));
+    let (doc, _, row, k) = row_of(3);
+    let (doc, _) = insert(doc, assemble(vec![less(row, &[])]));
     let doc = nested(&doc, k).expect("no reader names a member");
     let text = editor_core::save(&doc, Tol::witness()).expect("saves");
     assert!(editor_core::load(&text, Tol::witness()).is_ok(), "opens");

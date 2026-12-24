@@ -1569,10 +1569,10 @@ when it goes, nothing is said, unless a person has moved the part since.
   to the result, however the list spells it. A family of which one member
   was read stays, less that member, beside the result, and stays so when
   each of its members has been read in turn: it then shows nothing, and a
-  member that a larger count adds is in the list. Every other entry stays as it was written, and
-  no member that was not read is dropped. A family added to the product
-  after a member of it was used joins less that member too, so the order
-  of the two does not matter.
+  member that a larger count adds is in the list. Every other entry stays
+  as it was written, and no member that was not read is dropped. A family
+  added to the product after a member of it was used joins less that
+  member too, so the order of the two does not matter.
   - **The result takes the place of the first operand that the product
     shows**, the body cut counted first; where the product shows none, of
     the first operand that any list shows. The other operands' entries go,
