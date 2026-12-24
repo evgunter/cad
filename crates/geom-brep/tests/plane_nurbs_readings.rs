@@ -174,8 +174,9 @@ fn one_loop() -> Read {
 type Fixture = (String, Surface<f64>, NurbsSurface<f64>, SsiDomain, Read);
 
 /// **Each fixture reads the section the plane's ℝ⁴ lane read**, the
-/// one move excepted (module docs). The far wall at 520 m refuses by its
-/// scale where ε is too fine for its coordinates (1e-12), as it did; the
+/// one move excepted (module docs). The far wall reads its rim at 520 m
+/// at every ε, read about a point of its own (it refused by its
+/// coordinates' reach at 1e-12 before its door re-posed it); the
 /// bent-path flat wall refuses its side as possibly tangent at 1e-9 and
 /// 1e-6, as it did, and at 1e-12 refuses limb 3's one-arc proof short of
 /// the carrier's end. Red against a plane partner whose form, exclusion,
@@ -223,17 +224,12 @@ fn the_plane_reads_the_section_its_lane_read() {
         ));
     }
     for x in [20.0, 60.0, 500.0, 520.0] {
-        let want = if x > 510.0 && fine {
-            Read::Refused("SettlingUnresolvable".into())
-        } else {
-            rim("U")
-        };
         fixtures.push((
             format!("far wall at {x} m"),
             cutting_plane(x),
             wall_from_cols(CERTIFIABLE.map(|(u, v)| (u + x, v))),
             wall_domain(),
-            want,
+            rim("U"),
         ));
     }
     fixtures.push((

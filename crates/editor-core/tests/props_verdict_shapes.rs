@@ -35,8 +35,9 @@ use std::sync::Arc;
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, EvalOptions, Evaluation, ProfileDoc, RecipeNodeId, evaluate, resolve::VerdictFlip,
+    CancelToken, EvalOptions, Evaluation, ProfileDoc, RecipeNodeId, resolve::VerdictFlip,
     resolve::VerdictVector, resolve::diff_verdicts,
 };
 use fixture::on_frame;
