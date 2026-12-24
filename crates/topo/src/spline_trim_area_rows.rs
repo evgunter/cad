@@ -650,7 +650,7 @@ fn an_enclosures_tile_reads_its_elements_floor_and_its_speeds_ceilings() {
         v: (0.0, 1.0),
     };
     let inf = geom_brep::chart_stretch_inf(&cells[0].surface().unwrap());
-    let bracket = |x: Interval| x.structure_bracket().unwrap();
+    let bracket = |x: Interval| x.unasked_ends().unwrap();
     let ((e_lo, e_hi), (u_lo, u_hi), (v_lo, v_hi)) = (
         bracket(inf.area_inf),
         bracket(inf.sup_u),

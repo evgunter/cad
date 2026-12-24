@@ -120,7 +120,7 @@ fn a_hyperbolic_arc_lies_on_both_surfaces() {
             println!(
                 "[measured] hyperbola side {side} window ({y0}, {y1}): {} spans, worst \
                  residual {worst:e} at scale {scale}, ends {ends:e}",
-                curve.weights().len() / 2
+                curve.weights().len() - 2
             );
             assert!(
                 worst <= 32.0 * f64::EPSILON * scale && ends <= 8.0 * f64::EPSILON * scale,
@@ -213,86 +213,96 @@ fn a_seed_names_its_own_nappes_branch_on_either_lean() {
     }
 }
 
-/// **Each span's weight is the closed form's, `cosh` of half its
-/// hyperbolic span, and the arc is one span to the weight
-/// [`SPAN_WEIGHT_MAX`] and halved past it.**
+/// **An arc of any length is one `C¹` carrier whose spans each weigh at
+/// most [`SPAN_WEIGHT_MAX`], on knots no pose moves.**
 /// On the plane `x = d` the hyperbola is `y = d·sinh t`, so a window's
-/// hyperbolic span is `asinh(y₁/d) − asinh(y₀/d)`; halving it `k` times
-/// for the least `k` that brings `cosh(span/2^(k+1))` to it or under
-/// gives `2^k` spans of that weight. `NurbsCurve3::new` takes the
-/// weights above 1. Each span's mid-parameter point, the one point the
-/// weight places, is on the cone.
+/// ends stand `ρ = exp|asinh(y₁/d) − asinh(y₀/d)|` apart in `e^t`: the arc
+/// has the least `n` spans with `ρ < 4ⁿ`, on the knots `0, 1, 5, 21, …`,
+/// each inner one simple. The ends' own weights and each span's are read
+/// against that closed form: the whole arc's end weights stand `ρ`
+/// apart, and a span's three homogeneous Bézier weights `(a, m, b)` give
+/// `m/√(ab)`, over 1 on a hyperbola. A window and its reverse take one
+/// form.
 #[test]
-fn the_weight_is_the_closed_forms() {
+fn an_arc_of_any_length_is_smooth_and_evenly_weighted() {
     let alpha = core::f64::consts::FRAC_PI_6;
-    let d = 0.3;
-    let section = open(alpha, Point3::new(d, 0.0, 0.0), Vec3::unit_x());
-    let branch = section
-        .branch_at(Point3::new(d, 0.0, 2.0), band())
-        .expect("a branch");
-    for (y0, y1) in [
-        (0.1, 0.2),
-        (-0.5, 0.8),
-        (-0.01, 6.0),
-        (-40.0, 30.0),
-        (-400.0, 700.0),
+    for (d, (y0, y1)) in [
+        (0.3, (0.1, 0.2)),
+        (0.3, (-0.5, 0.8)),
+        (0.3, (6.0, -0.01)),
+        (0.3, (-40.0, 30.0)),
+        (0.3, (700.0, -400.0)),
+        (1e-3, (-1.0, 1.0)),
+        (1e-6, (-1.0, 1.0)),
+        (1e-6, (1.0, 0.25)),
     ] {
-        let arc = branch
-            .arc(
-                vertical_point(alpha, d, y0, 1.0),
-                vertical_point(alpha, d, y1, 1.0),
-                band(),
-            )
+        let (q, n) = (Point3::new(d, 0.0, 0.0), Vec3::unit_x());
+        let (from, to) = (
+            vertical_point(alpha, d, y0, 1.0),
+            vertical_point(alpha, d, y1, 1.0),
+        );
+        let arc = open(alpha, q, n)
+            .branch_at(from, band())
+            .expect("a branch")
+            .arc(from, to, band())
             .expect("an arc");
         let curve = nurbs(&arc);
-        let span = (y1 / d).asinh() - (y0 / d).asinh();
-        let mut spans = 1_u32;
-        while (span / f64::from(2 * spans)).cosh() > SPAN_WEIGHT_MAX {
-            spans *= 2;
+        let label = format!("d {d:e} ({y0}, {y1})");
+        let t = |y: f64| (y / d).asinh();
+        let rho = (t(y1) - t(y0)).abs().exp();
+        let mut spans = 1;
+        while rho >= 4.0_f64.powi(spans) {
+            spans += 1;
         }
-        let want = (span / f64::from(2 * spans)).cosh();
-        let weights = curve.weights();
+        let spans = spans as usize;
+        let mut breaks = vec![0.0];
+        for i in 0..spans {
+            breaks.push(4.0 * breaks[i] + 1.0);
+        }
+        let flat: Vec<f64> = [0.0; 2]
+            .into_iter()
+            .chain(breaks.iter().copied())
+            .chain([breaks[spans]; 2])
+            .collect();
         assert_eq!(
-            weights.len(),
-            2 * spans as usize + 1,
-            "({y0}, {y1}): span count"
+            curve.knot_values().values(),
+            &flat[..],
+            "{label}: the knots"
         );
-        let worst_w = weights
-            .iter()
-            .skip(1)
-            .step_by(2)
-            .map(|w| (w - want).abs() / want)
-            .fold(0.0, f64::max);
-        println!("[measured] window ({y0}, {y1}): weight relative error {worst_w:e}");
-        for (i, w) in weights.iter().enumerate() {
-            let expected = if i % 2 == 1 { want } else { 1.0 };
-            assert!(
-                (w - expected).abs() <= 8.0 * f64::EPSILON * expected,
-                "({y0}, {y1}) weight {i}: {w} against the closed form {expected}"
-            );
-        }
+        let w = curve.weights();
+        assert_eq!(w.len(), spans + 2, "{label}: one control a span and two");
         assert!(
-            want > 1.0 && want <= SPAN_WEIGHT_MAX,
-            "({y0}, {y1}): {want}"
+            (w[spans + 1] / w[0] - rho).abs() <= 1e-12 * rho,
+            "{label}: the ends' weights {} and {} against ρ {rho}",
+            w[0],
+            w[spans + 1]
         );
-        let control = curve.control();
-        for s in 0..spans as usize {
-            let (p0, p1, p2) = (control[2 * s], control[2 * s + 1], control[2 * s + 2]);
-            let mid = Point3::origin()
-                + ((p0 - Point3::origin())
-                    + (p1 - Point3::origin()) * (2.0 * want)
-                    + (p2 - Point3::origin()))
-                    / (2.0 + 2.0 * want);
-            let scale = (p0 - Point3::origin())
-                .norm()
-                .max((p2 - Point3::origin()).norm());
+        // A quadratic's weight at a knot is the weight function's own
+        // value there, linear on the hyperbola in the knot.
+        let at = |k: f64| 1.0 + k * (rho - 1.0) / breaks[spans];
+        for i in 0..spans {
+            let shared = w[i + 1] / (at(breaks[i]) * at(breaks[i + 1])).sqrt();
             assert!(
-                off_cone(alpha, mid) <= 16.0 * f64::EPSILON * scale,
-                "({y0}, {y1}) span {s}: the weighted midpoint stands {:e} off the cone",
-                off_cone(alpha, mid)
+                shared > 1.0 && shared <= SPAN_WEIGHT_MAX * (1.0 + 1e-12),
+                "{label} span {i}: weight {shared}"
             );
         }
-        println!("[measured] window ({y0}, {y1}): {spans} spans of weight {want}");
+        let scale = (from - Point3::origin())
+            .norm()
+            .max((to - Point3::origin()).norm());
+        let worst = breaks
+            .windows(2)
+            .flat_map(|b| (0..=16).map(move |i| b[0] + (b[1] - b[0]) * f64::from(i) / 16.0))
+            .map(|u| {
+                let p = curve.eval(u);
+                off_cone(alpha, p).max((p - q).dot(n).abs())
+            })
+            .fold(0.0, f64::max);
+        println!("[measured] {label}: {spans} spans, ρ {rho:e}, worst residual {worst:e}");
+        assert!(
+            worst <= 32.0 * f64::EPSILON * scale,
+            "{label}: worst residual {worst:e} at scale {scale}"
+        );
     }
 }
 
@@ -409,8 +419,10 @@ fn limb_two_certifies_the_arc_and_the_sections_bounds_retire_the_tube() {
 /// needle cone, symmetric about its vertex and turning nearly a half
 /// turn, the farthest pair of points is the vertex and an end, not the
 /// two ends: the chord is under a fifth of the diameter. The bound from
-/// below (`edge_extent_inf`) reads the vertex as the arc's middle and
-/// comes within a thousandth of the diameter; the bound from above
+/// below (`edge_extent_inf`) reads sixteen even steps of the parameter,
+/// which runs evenly along the far limb, so its first step stands at most
+/// a sixteenth of that limb from the vertex and it comes within a
+/// sixteenth of the diameter; the bound from above
 /// (`edge_extent_sup`, the control net's farthest pair) stays over it. A lever from below that
 /// stopped at the chord would let a margin Positive at the diameter
 /// read a definite Zero.
@@ -462,7 +474,7 @@ fn the_extent_on_a_steep_arc() {
             "α {alpha}: the bound from below {inf} exceeds the diameter {diameter}"
         );
         assert!(
-            inf >= diameter * 0.999,
+            inf >= diameter * (15.0 / 16.0),
             "α {alpha}: the bound from below {inf} is short of the diameter {diameter} \
              (the chord is {chord})"
         );
@@ -581,7 +593,7 @@ fn an_arc_is_the_sections_own_points_near_the_parabola() {
              ends {ends:.3} of the budget, points {points:.3}",
             -reach,
             0.8 * reach,
-            curve.weights().len() / 2
+            curve.weights().len() - 2
         );
         assert!(
             ends <= 1.0 && points <= 1.0,

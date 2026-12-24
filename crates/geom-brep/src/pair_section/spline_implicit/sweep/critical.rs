@@ -46,6 +46,7 @@
 //! `φ` at a crossing of two ([`at_crossing`]).
 
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::k_stats::Magnitude;
 use geom_core::{Band, Bounds, Interval, MarginDiag, Vec3};
 
@@ -174,7 +175,9 @@ pub(super) fn along_line(
         phi.frame_vector(d),
     );
     let norm = |w: Vec3<Interval>| {
-        Interval::point(Certification::sqrt(w.x.sqr() + w.y.sqr() + w.z.sqr()).hi())
+        Interval::point(certified_hi(Certification::sqrt(
+            w.x.sqr() + w.y.sqr() + w.z.sqr(),
+        )))
     };
     (metres, super::sine(g, norm(g), d, norm(d)))
 }
@@ -239,9 +242,10 @@ pub(super) fn decide(
         Isolated::Decided(d) => d,
     };
     let b = d.last;
+    let side = |i: Interval| (certified_lo(i), certified_hi(i));
     let rect = |b: [Interval; 2]| UvRect {
-        u: (b[0].lo(), b[0].hi()),
-        v: (b[1].lo(), b[1].hi()),
+        u: side(b[0]),
+        v: side(b[1]),
     };
     let at = (mid(b[0]), mid(b[1]));
     if known.iter().any(|k| rect(b).contained_in(k.region)) {
@@ -303,14 +307,22 @@ fn region(
     last: [Interval; 2],
     piece: UvRect,
 ) -> [Interval; 2] {
-    let narrowest = 0.5 * (last[0].hi() - last[0].lo()).max(last[1].hi() - last[1].lo());
+    let narrowest = 0.5 * max_bound(last[0].width(), last[1].width());
     let mut half = REGION_SHARE * (piece.u.1 - piece.u.0).min(piece.v.1 - piece.v.0);
     for _ in 0..REGION_ROUNDS {
-        if half < narrowest {
+        // Not below: a box that does not certify has no width to stop at.
+        if matches!(
+            half.partial_cmp(&narrowest),
+            None | Some(core::cmp::Ordering::Less)
+        ) {
             break;
         }
         let (u, v) = ((at.0 - half, at.0 + half), (at.1 - half, at.1 + half));
-        let holds = |s: Interval, l: Interval| s.lo() <= l.lo() && l.hi() <= s.hi();
+        let holds = |s: Interval, l: Interval| {
+            s.ends()
+                .zip(l.ends())
+                .is_some_and(|(s, l)| s.lo() <= l.lo() && l.hi() <= s.hi())
+        };
         if u.0 > piece.u.0
             && u.1 < piece.u.1
             && v.0 > piece.v.0
@@ -378,14 +390,7 @@ fn node_frame(
     // NaN (which `listed` refuses, `NODE_BOX`) unless every coordinate of
     // `S(b)` certifies: the rational net's point divides by its weight sum.
     let coords = [jet.point.x, jet.point.y, jet.point.z];
-    let width = if coords.iter().all(|i| i.is_certified()) {
-        coords
-            .map(|i| i.hi() - i.lo())
-            .into_iter()
-            .fold(0.0, f64::max)
-    } else {
-        f64::NAN
-    };
+    let width = coords.iter().map(|i| i.width()).fold(0.0, max_bound);
     Some(NodeFrame {
         point,
         normal: f64_unit(n),

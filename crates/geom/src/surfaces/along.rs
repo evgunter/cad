@@ -78,8 +78,7 @@ impl Surface<Interval> {
         );
         let harmonic = |p: Interval, q: Interval| {
             let (lo, hi) = window.extent(zero, p, q);
-            (lo.is_certified() && hi.is_certified())
-                .then(|| Interval::from_bounds(lo.lo(), hi.hi()))
+            Some(Interval::from_bounds(lo.ends()?.lo(), hi.ends()?.hi()))
         };
         // `(R(u), T(u), z)` over the window.
         let legs = |frame: &Frame<Interval>| {
@@ -151,7 +150,8 @@ mod tests {
 
     use core::f64::consts::TAU;
 
-    use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real, Tol, Vec3};
     use test_utils::fuzz::{self, Rng};
 
     use crate::{Frame, HalfAngle, Radius, RingTorus, SpindleSheet, Surface};

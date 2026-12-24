@@ -90,8 +90,8 @@
 //!   short of the oval's side of the plane's trace;
 //! - a spline: the certified piece walk ([`geom_core::bisect`]) over the
 //!   whole domain. A piece is cleared when its middle point's distance
-//!   less its reach (its half-span times the carrier's greatest speed,
-//!   [`crate::carrier_speed`]) decides positive (`CarrierRead::PieceClear`).
+//!   less its reach (its half-span times the greatest speed over the
+//!   knot spans it meets, [`crate::carrier_speed`]) decides positive (`CarrierRead::PieceClear`).
 //!   The point is off only where every piece clears, so the walk stops
 //!   at the first piece that does not clear with its reach within the
 //!   band (`CarrierRead::Piece`): no later piece can make it off. A
@@ -759,7 +759,9 @@ pub struct PieceRead<T> {
 impl<T: Decide> Curve3<T> {
     /// **The point-against-span piece walk**: `(t0, t1)` halved depth
     /// first ([`geom_core::bisect`]), each piece read against `q` as
-    /// [`PieceRead`], with `hi` a bound on the carrier's speed. A point's
+    /// [`PieceRead`], with `hi` a bound on the carrier's speed; on a
+    /// clamped spline a piece's reach is read at the lesser of `hi` and
+    /// the bound over the knot spans it meets. A point's
     /// distance from an interval of a line or a circle is closed-form
     /// ([`Self::distance_within`]); the walk is for what that does not
     /// answer, a kind with no closed form or a question other than the
@@ -776,8 +778,15 @@ impl<T: Decide> Curve3<T> {
         hi: SupSpeed<T>,
         mut visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
+        let spans = match self {
+            Curve3::Nurbs(n) => Some(n.speed_spans()),
+            _ => None,
+        };
         bisect([(t0, t1)], |(a, b)| {
             let mid = crate::mid_param(a, b);
+            let hi = spans.as_ref().map_or(hi, |spans| {
+                SupSpeed::new(hi.get().min(spans.over((a, b)).1))
+            });
             let read = PieceRead {
                 span: (a, b),
                 mid,
@@ -1067,11 +1076,7 @@ impl<T: Decide> Curve3<T> {
         let view = self.value_view();
         let value = |x: T| x.without_tangent();
         let qv = Point3::new(value(q.x), value(q.y), value(q.z));
-        let place = |x: T| {
-            value(x)
-                .structure_bracket()
-                .map_or(f64::NAN, geom_core::bracket_mid)
-        };
+        let place = |x: T| value(x).middle().unwrap_or(f64::NAN);
         let hold_at = hold.map(|(lo, hi)| (place(lo), place(hi)));
         let at_end = hold.map(|(lo, hi)| {
             let view = &view;
@@ -1546,13 +1551,13 @@ pub fn level_clearance<T: Decide>((f, (gx, gy)): (T, (T, T)), small: T) -> T {
 /// straddles an end returns the end, which does not enclose what
 /// `max`/`min` would have given: sound, since an iterate held this way
 /// certifies nothing (a pair polish's, `curve_pair::polish`).
-/// An `x` reaching both ends returns the higher one. A bracket that is poison falls back to that
+/// An `x` reaching both ends returns the higher one. A value that does not certify falls back to that
 /// `max`/`min`, as do two ends whose brackets overlap.
 pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
     let (Some(xb), Some(lb), Some(hb)) = (
-        x.structure_bracket(),
-        lo.structure_bracket(),
-        hi.structure_bracket(),
+        x.structure_ends().map(geom_core::Ends::pair),
+        lo.structure_ends().map(geom_core::Ends::pair),
+        hi.structure_ends().map(geom_core::Ends::pair),
     ) else {
         return x.max(lo.min(hi)).min(lo.max(hi));
     };
@@ -1589,12 +1594,12 @@ fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
 /// equally near. It is chosen, not solved, and certifies nothing
 /// (`Foot::nearest` is `None` there).
 fn at_a_point<T: Decide>(t: T) -> T {
-    match t.structure_bracket() {
-        Some((lo, hi)) if t.point_value().is_none() => {
+    match t.middle() {
+        Some(middle) if t.point_value().is_none() => {
             // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — at_a_point: an
             //   undefined angle's chosen parameter at an enclosure scalar, a place OnCarrier::On
             //   hands on as its t
-            T::from_computed(crate::mid_param(lo, hi))
+            T::from_computed(middle)
         }
         _ => t,
     }

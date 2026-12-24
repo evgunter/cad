@@ -522,7 +522,7 @@ fn an_elliptic_edges_direction_reads_at_its_certified_parameter_or_refuses_as_it
         );
     }
     rows::<f64>("f64", |x| x);
-    rows::<geom_core::Interval>("Interval", geom_core::Bounds::hi);
+    rows::<geom_core::Interval>("Interval", geom_core::test_support::RawEnds::hi);
 }
 
 /// The arc of the circle about `center` of unit axis `axis` and radius
