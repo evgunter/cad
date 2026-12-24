@@ -7,7 +7,6 @@ opened: 2026-12-23
 priority: P0
 cost: H
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open, opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth, opening-a-tangent-dome-ties-at-the-lift, shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue]
-design: true
 ---
 
 ## What is owed
