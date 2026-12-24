@@ -1049,6 +1049,32 @@ pub(crate) fn near_is_free(
 pub(crate) fn clears_every_stop(
     piece: &NearPiece,
     boundary: &[BoundaryStop],
+    reach: Reach,
+    band: Band,
+) -> bool {
+    if !meas::on("NEARCHECK") {
+        return clears_as_mode(piece, boundary, reach, band);
+    }
+    let (old, _) = geom_core::k_stats::detached(|| {
+        meas::FORCE.with(|f| f.set(Some(0)));
+        clears_as_mode(piece, boundary, reach, band)
+    });
+    meas::FORCE.with(|f| f.set(Some(2)));
+    let new = clears_as_mode(piece, boundary, reach, band);
+    meas::FORCE.with(|f| f.set(None));
+    use std::io::Write as _;
+    let line = if old == new {
+        format!("SAME {new}\n")
+    } else {
+        format!("DIFF old {old} new {new} {reach:?} {piece:?} test {:?}\n", std::thread::current().name())
+    };
+    let _ = std::fs::OpenOptions::new().create(true).append(true).open(std::env::var("NEARCHECK").unwrap()).unwrap().write_all(line.as_bytes());
+    new
+}
+
+fn clears_as_mode(
+    piece: &NearPiece,
+    boundary: &[BoundaryStop],
     Reach {
         within,
         apart,
@@ -1137,7 +1163,8 @@ pub(crate) mod meas {
     std::thread_local! { static MM: std::cell::Cell<M> = std::cell::Cell::new(M::default()); }
     pub(crate) fn add(f: impl FnOnce(&mut M)) { MM.with(|c| { let mut m = c.get(); f(&mut m); c.set(m); }) }
     pub(crate) fn take() -> M { MM.with(|c| c.replace(M::default())) }
-    pub(crate) fn mode() -> u32 { static X: std::sync::OnceLock<u32> = std::sync::OnceLock::new(); *X.get_or_init(|| std::env::var("NEARMODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) }
+    std::thread_local! { pub(crate) static FORCE: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) }; }
+    pub(crate) fn mode() -> u32 { if let Some(m) = FORCE.with(std::cell::Cell::get) { return m; } static X: std::sync::OnceLock<u32> = std::sync::OnceLock::new(); *X.get_or_init(|| std::env::var("NEARMODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) }
     pub(crate) fn on(k: &str) -> bool { std::env::var_os(k).is_some() }
     pub(crate) struct Steps(pub(crate) std::time::Instant);
     impl Drop for Steps { fn drop(&mut self) { let s = self.0.elapsed().as_secs_f64(); add(|m| m.steps += s); } }
