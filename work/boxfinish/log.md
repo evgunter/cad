@@ -6298,3 +6298,16 @@ Both causes are in `curve_pair`'s router for two lines. (1) The screen reads the
 - **The picks unit found a live `f64` defect** (ledger row F36): a hollowed frustum with a base of radius 1 refuses on main where its top radius is 0.15 or less. Cured on its branch. F52 is not reachable today.
 - **The flush union's turned blocks do not certify** (0.3 and 1.1 rad), on main either. A P1 row comes with that unit's PR. A corner on the far side was lost by PR 10373 and comes back with it.
 - PR 10845 merged: a dead doc link in the viewer that kept `doc-gate.sh` red.
+
+## 2026-12-24 21:47Z: the clip is in; three PRs read and compiling together; a P0 row from SMOOTH
+
+- **PR 10861 merged** (a9718084338), the window clip, on my own read. The new window holds the old one by the two lines of `held_to`: each end is moved only towards the span, and never past `reach`.
+- **Read and waiting on one compile with main**: PR 10738 at 8e25424aa4 (an edge against a plane, reviewed at b739c2110f; the delta since is the review's fixes, `PlaneRun` as a name of its own, and one height for the pose and the ends), PR 10827 (the two `editor-core` pins that PR 10267 moved, and an own-pairs row that did not bite), and PR 10862 (a cover halves a whole round or none). Their hosted reds are main's: the two rows that 10827 repairs, and SHELL's curved dumbbell at 1e-6.
+- **The second flake has another cause.** `two_copies_read_the_class_of_their_leave_directions` stays red at its five seeds on PR 10862. Its lane is looking for the reading that parts.
+- **P0 from SMOOTH**, `main-red-a-boxed-lofts-two-copies-escalate-four-contacts-the-nominal-does-not`: dispatched to the lane of PR 10738, ahead of its loft survey. Slow set, so no gate saw it.
+- **Half ball on a rod**: its page is agreed. Four causes, three PRs: a look ahead that asks more than it needs; the cull and "apart?" of two decided ends; the edge against the rim's circle with the departure from the cover's side, stacked on PRs 10838 and 10819.
+- **Two arcs' run by its length**: agreed. The run is `min(2hA, 2hB, hA + hB - |d|)`, read in three answers; an undecided one refuses under its own name, and nothing falls back to today's witnesses.
+- **Picks off the record**: ONECOPY brought seven new ones in. Three were wrong over a box and are cured on that branch. The one that shows: `GeneratorSpan` lets a leaf list two spans where a member has four.
+- **Flush union**: 1,600 drawn models, 1,292 certify on both sides and none is lost. The draws held no two bodies in contact, so they say nothing of that case.
+- **Census heights**: bodies 31 to 60 ε apart certify whole, where none did; over 2 to 60 ε, 60% do.
+- PR 10099 is still open. Three notes to RESTFRONT since 19:50Z, none for us.
