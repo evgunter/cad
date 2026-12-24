@@ -1402,6 +1402,28 @@ use one_run::{StraightRun, straight_run};
 /// loop runs along that edge.
 pub(crate) type Step = (usize, bool);
 
+/// **One visit a face's loops make at a vertex**: the step that arrives at
+/// `at` and the one that leaves it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Visit {
+    at: VertexKey,
+    steps: [Step; 2],
+}
+
+impl Visit {
+    /// The end of the edge `ei`, both of whose ends are at the vertex, that
+    /// this visit passes: the end the edge runs to where it arrives, and the
+    /// one it runs from where it leaves. `None` where it does both or neither.
+    fn end_of(&self, ei: usize) -> Option<End> {
+        let [arrives, leaves] = self.steps.map(|(i, plus)| (i == ei).then_some(plus));
+        match (arrives, leaves) {
+            (Some(plus), None) => Some(End::leaving(!plus)),
+            (None, Some(plus)) => Some(End::leaving(plus)),
+            _ => None,
+        }
+    }
+}
+
 /// **The walks of a face's loops**, each loop's rows in its own order.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Walk {
@@ -1409,6 +1431,9 @@ pub(crate) struct Walk {
     pub(crate) outer: Vec<Step>,
     /// Each ring's rows; a ring with no edge is not listed.
     pub(crate) rings: Vec<Vec<Step>>,
+    /// **The one visit of these walks the boundary is read as a part of**
+    /// ([`Boundary::with_visit`]); `None` for the face's own boundary.
+    pub(crate) visit: Option<Visit>,
 }
 
 impl Walk {
@@ -1447,6 +1472,84 @@ impl Boundary {
             .filter(|(step, _)| arrives(step))
             .map(|(&step, &next)| (step, next))
             .collect()
+    }
+
+    /// **The visits the face's loops make at `v`, each use of `edges` there
+    /// made by exactly one of them**: the one reader of a vertex a face
+    /// passes more than once, or a slit ends at, for a plane's sectors
+    /// ([`present_plane`]) and a chart's parts ([`parts_by_use`]).
+    ///
+    /// `edges` are the cell's edges that end at `v`, less the slits the pair
+    /// does not share. **A slit among them** ([`on_no_loop`]) is on no walk.
+    /// Where the loops make one visit it is read as two: from the edge the
+    /// visit arrives on to the slit, and from the slit to the edge it leaves
+    /// on, the slit's two uses. At more visits than one it is not read. A
+    /// null edge from `v` to `v` is a stop there and no edge of the visit.
+    ///
+    /// `None` where the walks are not known, or a use is passed by no visit
+    /// or by two: the face's fact, the same in every cell holding `v`.
+    fn visits_of(&self, edges: &[usize], v: VertexKey) -> Option<Vec<[Step; 2]>> {
+        let mut visits = Vec::new();
+        for rows in self.walk.as_ref()?.loops() {
+            let placed = |&(i, _): &Step| {
+                let null = |r: &Rim| r.arc.is_none() && r.ends == [v, v];
+                !self.edges.get(i).is_some_and(null)
+            };
+            let rows: Vec<Step> = rows.iter().copied().filter(placed).collect();
+            visits.extend(self.visits(&rows, v).into_iter().map(|(i, j)| [i, j]));
+        }
+        let slit = edges.iter().find(|&&i| on_no_loop(self, self.edges[i].key));
+        if let (&[[arrive, leave]], Some(&i)) = (visits.as_slice(), slit) {
+            let along_slit = self.edges.get(i).is_some_and(|r| r.ends[0] == v);
+            visits = vec![[arrive, (i, along_slit)], [(i, !along_slit), leave]];
+        }
+        let held: BTreeSet<Step> = visits.iter().flatten().copied().collect();
+        let uses: Vec<Step> = edges
+            .iter()
+            .filter_map(|&i| Some((i, self.edges.get(i)?)))
+            .flat_map(|(i, r)| {
+                // An edge with both ends at `v` is passed twice by a use.
+                let ends = r.ends.iter().filter(|&&w| w == v).count();
+                r.uses
+                    .iter()
+                    .flat_map(move |u| std::iter::repeat_n((i, u.plus), ends))
+            })
+            .collect();
+        let once = 2 * visits.len() == uses.len() && held == uses.iter().copied().collect();
+        once.then_some(visits)
+    }
+
+    /// **This boundary as one visit at `v` has it** ([`Visit`]): the edges
+    /// of its two steps, each with the uses the steps make of it.
+    fn with_visit(&self, visit: Visit) -> Self {
+        let mut own = self.clone();
+        for (i, e) in own.edges.iter_mut().enumerate() {
+            if visit.steps.iter().any(|&(j, _)| j == i) {
+                e.uses.retain(|u| visit.steps.contains(&(i, u.plus)));
+            }
+        }
+        own.walk = own.walk.map(|walk| Walk {
+            visit: Some(visit),
+            ..walk
+        });
+        own
+    }
+
+    /// The visit this boundary is a part of, if it is one.
+    fn part_of(&self) -> Option<Visit> {
+        self.walk.as_ref()?.visit
+    }
+
+    /// **The end of the edge `ei` at `v`** ([`End::of`]): of an edge with
+    /// both ends there, a full circle, in a visit's part, the end the visit
+    /// passes. The other end is another visit's. `None` where the visit
+    /// passes both, or `v` is neither.
+    fn end_at(&self, ei: usize, v: VertexKey) -> Option<End> {
+        let e = self.edges.get(ei)?;
+        match self.part_of() {
+            Some(visit) if visit.at == v && e.ends == [v, v] => visit.end_of(ei),
+            _ => End::of(e, v),
+        }
     }
 
     /// [`Walk::alone`] of the face's walk.
@@ -5444,6 +5547,38 @@ impl Zero {
             Self::Curve(_, c) => on(&c.along),
         }
     }
+
+    /// The sides of a rectangle this lies along: one, a corner's two, or
+    /// none for every other zero.
+    fn sides_along(&mut self) -> impl Iterator<Item = &mut Along> {
+        let (a, b) = match self {
+            Self::Side(_, a) => (Some(a), None),
+            Self::Corner((_, a), (_, b)) => (Some(a), Some(b)),
+            _ => (None, None),
+        };
+        a.into_iter().chain(b)
+    }
+
+    /// This zero's side on `edge` alone named as the use `plus` of it
+    /// ([`Along::side`]). A side merged of several edges is not named, and is
+    /// held to the turn of its name's one class ([`turns_beside`]): a check
+    /// more, which can only refuse.
+    fn beside(&mut self, edge: EdgeKey, plus: bool) {
+        for a in self.sides_along().filter(|a| a.edges == [edge]) {
+            a.side = Some(plus);
+        }
+    }
+
+    /// Which use of `edge` this lies along, where it names one
+    /// ([`Along::side`]).
+    fn use_of(&self, edge: EdgeKey) -> Option<bool> {
+        let on = |a: &Along| a.side.filter(|_| a.edges.contains(&edge));
+        match self {
+            Self::Side(_, a) => on(a),
+            Self::Corner((_, a), (_, b)) => on(a).or_else(|| on(b)),
+            _ => None,
+        }
+    }
 }
 
 /// **The cells a zero side or curve lies on**: the edges along it, by
@@ -6095,10 +6230,11 @@ enum Presentation<'a> {
     /// two pieces in one too, to [`present_notch`] alone, which
     /// unwraps it: no caller of [`present`] sees a notch.
     Pair(Box<Presented<'a>>, Box<Presented<'a>>),
-    /// A plane face's parts, each read alone ([`present_plane`]): its
-    /// sectors at a vertex its loops pass more than once or a shared slit
-    /// ends at, each a two-line corner; or its two sides along an edge it
-    /// lies on both sides of.
+    /// A face's parts, each read alone, beside an edge it lies on both
+    /// sides of or at a vertex its loops pass more than once: a plane's
+    /// ([`present_plane`]), its two sides along the edge or its sectors at
+    /// the vertex, each a two-line corner; or a chart's
+    /// ([`present_two_sides`]).
     Sectors(Vec<Presented<'a>>),
 }
 
@@ -8339,7 +8475,8 @@ fn chart_slack(values: &[f64]) -> f64 {
 
 /// **Whether the face lies on both sides of an edge**: it holds it twice,
 /// once each side. A chart's seam, which is no boundary; on a plane, two of
-/// its edges tied into one name, or a slit.
+/// its edges tied into one name, or a slit; on a chart, a slit or two of its
+/// edges tied into one name as well ([`on_both_sides`]).
 fn seam(e: &Rim) -> bool {
     e.uses.len() > 1
 }
@@ -9726,7 +9863,504 @@ fn present_chart<'a>(
     near_vertices: &[VertexKey],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
+    let rims = on_both_sides(piece, near_edges);
+    if !rims.is_empty() {
+        return present_two_sides(piece, &rims, near_edges, near_vertices, band);
+    }
     present_chart_in(piece, near_edges, near_vertices, band, false)
+}
+
+/// **The near rims the face lies on both sides of**, holding each twice: a slit,
+/// a name standing for two of the face's edges tied end to end ([`Sides`]),
+/// or a chart's own seam where the pair shares it, tied to the partner's
+/// edge. The partner meets the face along a line in the middle of the cell,
+/// a zero no one rectangle has, so the two sides are read apart
+/// ([`present_two_sides`]). An edge held twice that the pair does not share
+/// is left out ([`analytic_seam`]).
+fn on_both_sides(piece: &Piece<'_>, near_edges: &[usize]) -> Vec<usize> {
+    let twice = |i: &usize| {
+        let edge = piece.boundary.edges.get(*i);
+        edge.is_some_and(|e| analytic_seam(piece, e))
+    };
+    let local = piece.local.edges.iter().copied();
+    local
+        .filter(|i| near_edges.contains(i) && twice(i))
+        .collect()
+}
+
+/// **Which of `rims` a cell is read beside** ([`present_two_sides`]): one whose
+/// line the cell holds, which it is cut at, else the first; and whether the
+/// cell holds its line.
+///
+/// A cell that holds the lines of two is cut at one. About a point the chart
+/// collapses the other's line is then in a sector's way, which is `Local`
+/// ([`sector_on_its_side`]). Off the rims' ends the other is left in the middle
+/// of a part, as a rim held twice that the pair does not share is.
+fn rim_to_cut_at(
+    piece: &Piece<'_>,
+    rims: &[usize],
+    sheet: [Sheet; 2],
+    near_edges: &[usize],
+) -> Option<(usize, bool)> {
+    // Off the line is off it by more than a rounding: a cell that holds a
+    // regular vertex holds the line of every rim there, and either use may read
+    // it a rounding past the cell's side. A rim with no line read may be in the
+    // cell, and cut at says why.
+    let held = |i: usize| {
+        let edge = piece.boundary.edges.get(i);
+        let mut uses = edge.into_iter().flat_map(|e| &e.uses);
+        uses.any(|u| match line_of_use(piece, (i, u), sheet, near_edges) {
+            Ok((iso, _, at)) => {
+                let (lo, hi) = iso.held.of((piece.u, piece.v));
+                in_span(at, (lo - few_ulps(lo), hi + few_ulps(hi)))
+            }
+            Err(_) => true,
+        })
+    };
+    let held = rims.iter().copied().find(|&i| held(i));
+    held.map(|i| (i, true))
+        .or_else(|| rims.first().map(|&i| (i, false)))
+}
+
+/// Whether the line `at` is not decided off the span `(lo, hi)`.
+fn in_span(at: Interval, (lo, hi): (f64, f64)) -> bool {
+    certified_hi(at) >= lo && certified_lo(at) <= hi
+}
+
+/// Whether two readings of a held value are apart by no more than a rounding
+/// ([`few_ulps`]).
+fn rounds_to_one(a: Interval, b: Interval) -> bool {
+    let at = hull(a, b);
+    certified_hi(at) - certified_lo(at) <= few_ulps(certified_hi(at))
+}
+
+/// **A chart cell at a rim the face lies on both sides of, as several
+/// parts** (`rims`, [`on_both_sides`]; a plane's are [`present_plane`]'s
+/// sectors): the cell cut along one rim's line ([`rim_to_cut_at`]), a part for
+/// each use of it, bounded there by that use alone and naming it
+/// ([`Along::side`]), so that each is held to its own edge's turn
+/// ([`turns_beside`]). At an end of the rim there is a part for each visit the
+/// face's loops make there ([`parts_by_use`]).
+///
+/// **The parts hold the face's part of the cell**, which is all a certificate
+/// asks of them, as it asks every part ([`every_piece`]).
+///
+/// - **Off the rim's ends** the face is on the side of the line each use says,
+///   so in one of the two cuts, each made outward to the line's enclosure.
+/// - **At an end `v`** the face is the visits' sectors. For each visit take the
+///   region on the face's side of its two edges, as if they were all the
+///   boundary. Each use at `v` is one visit's ([`Boundary::visits_of`]), so the
+///   regions' boundaries add up to the face's there, and how many regions hold
+///   a point, less one where the face does, is one number over the whole cell.
+///   About `v` it is not negative. So every point of the face in the cell is
+///   in some region, whatever curves the edges are.
+/// - **A part is a reading of its visit's region**, by the readers' own
+///   argument for a corner of two edges. Another visit's edge does not bound
+///   it, and is out of the part's cell ([`UsePart`]). An edge that comes back
+///   into the cell is refused for the visit that passes it
+///   ([`sides_are_the_faces`], [`leaves_line`], [`leaves_curve`]). An edge that
+///   does not end at `v` is in every part.
+/// - **A part is cut to its use's side of the rim only where its sector lies
+///   there** ([`sector_on_its_side`]). A sector over half a turn does not, and
+///   nothing in the cut would say so. At a point the chart collapses every edge
+///   leaves the same way, and there the line of the visit's other edge says how
+///   far round the sector goes; one that holds none of the cell is no part
+///   ([`misses`]).
+/// - **The two cuts have to cover the cell between them**, or it is `Local`:
+///   what lies between is in no part. They do where the rim's two uses are
+///   placed on one copy of its line ([`line_of_both`]). In a cell a whole turn
+///   wide they may be placed a turn apart.
+///
+/// Where the rim stops within the cell, the face goes on across the line past
+/// its end, into the other cut: the side is then open ([`Clip::open`]) and no
+/// zero read by membership. Another rim held twice bounds, at `v`, the part of
+/// each visit that passes it.
+fn present_two_sides<'a>(
+    piece: &Piece<'a>,
+    rims: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let b = piece.boundary;
+    let cell = (piece.u, piece.v);
+    let sheet = match sheets(piece.surface, b, cell, band)? {
+        Sheets::On(s) => s,
+        Sheets::Missed => return Ok(Presentation::Vacuous),
+    };
+    let Some((ei, held)) = rim_to_cut_at(piece, rims, sheet, near_edges) else {
+        return Err(Unpresented::Local(None));
+    };
+    let mut parts: Vec<Presented<'a>> = Vec::new();
+    // Where the cut on the rim's high side starts, and the low one's ends.
+    let (mut from, mut to) = (f64::NEG_INFINITY, f64::INFINITY);
+    for UsePart { own, local, cut_at } in parts_by_use(piece, (ei, held), near_edges)? {
+        if own.part_of().is_some_and(|visit| misses(piece, visit)) {
+            continue;
+        }
+        let rect = if cut_at {
+            let Some(u) = own.edges.get(ei).and_then(|e| e.uses.first()) else {
+                return Err(Unpresented::Local(None));
+            };
+            let (iso, sigma, line) = line_of_use(piece, (ei, u), sheet, near_edges)?;
+            if let Some(visit) = own.part_of() {
+                let rim = (iso, sigma, line);
+                sector_on_its_side(piece, visit, (ei, u.plus), rim, sheet, near_edges)?;
+            }
+            let (lo, hi) = iso.held.of(cell);
+            let cut = if sigma > 0.0 {
+                from = certified_lo(line);
+                (lo.max(from), hi)
+            } else {
+                to = certified_hi(line);
+                (lo, hi.min(to))
+            };
+            if cut.0 >= cut.1 {
+                continue;
+            }
+            match iso.held {
+                Axis::U => (cut, piece.v),
+                Axis::V => (piece.u, cut),
+            }
+        } else {
+            cell
+        };
+        let part = Piece {
+            boundary: &own,
+            ..piece.grown(rect, &local, piece.ball)
+        };
+        let read = present_chart_in(&part, near_edges, near_vertices, band, false)?;
+        // The part names its use of every edge the face lies on both sides of.
+        let of_both = b.edges.iter().zip(&own.edges).filter(|(e, _)| seam(e));
+        let named: Vec<(EdgeKey, bool)> = of_both
+            .filter_map(|(e, own)| match own.uses.as_slice() {
+                [u] => Some((e.key, u.plus)),
+                _ => None,
+            })
+            .collect();
+        parts.extend(
+            rebind(read, piece.surface)
+                .into_pieces()
+                .into_iter()
+                .map(|mut q| {
+                    for &(edge, plus) in &named {
+                        q.zero.beside(edge, plus);
+                    }
+                    q
+                }),
+        );
+    }
+    if from > to {
+        return Err(Unpresented::Local(None));
+    }
+    Ok(match parts.len() {
+        0 => Presentation::Vacuous,
+        1 => Presentation::Of(Box::new(parts.remove(0))),
+        _ => Presentation::Sectors(parts),
+    })
+}
+
+/// One of [`present_two_sides`]'s parts: the face's boundary as the visit has
+/// it, the cell's edges and vertices that bound it, and whether it is cut along
+/// the rim, of which it then keeps one use.
+///
+/// **The other visits' edges are out of `local` and still in `own`**, with
+/// their arcs. A reader that takes the cell's edges afresh over a rectangle it
+/// grew ([`Local::of`], as [`present_curved`] and [`reach_holds_only`] do)
+/// finds them again, and takes one held once for a wall of its region. That
+/// only refuses: a wall more is one more edge to be read beside the corner,
+/// clear of the side the region is not on, and no point leaves the part for it.
+struct UsePart {
+    own: Boundary,
+    local: Local,
+    cut_at: bool,
+}
+
+/// **The one line a rim held twice lies on, as both its uses read it**: the
+/// hull of the two values the uses hold it at, where those are apart by no
+/// more than a rounding ([`few_ulps`]). Two edges tied into one name have
+/// each their own row, and the rows of one line may round apart. Cut at its
+/// own use's value alone, a part would stop short of the other's. The hull is
+/// each part's value of the line from then on: what cuts it, and what it names
+/// as its side.
+///
+/// `None` where the uses hold no one axis, or stand further apart: a turn, on
+/// a face that goes all the way round.
+fn line_of_both(rim: &Rim) -> Option<Interval> {
+    let [a, b] = rim.uses.as_slice() else {
+        return None;
+    };
+    let (a, b) = (a.iso?, b.iso?);
+    (a.held == b.held && rounds_to_one(a.at, b.at)).then(|| hull(a.at, b.at))
+}
+
+/// **The parts [`present_two_sides`] reads a cell as** beside the rim `ei`.
+///
+/// Off the rim's ends, one for each use, with the rest of the face's
+/// boundary. At one end `v`, one for each visit the loops make there
+/// ([`Boundary::with_visit`]), bounded by the visit's own edges and those
+/// that do not end at `v`, and two for the visit at the rim's tip, which
+/// passes both its uses.
+///
+/// **A cell that holds `v` and not the rim's line** (`held`) is about a point
+/// the chart collapses, and is not cut. Every point of it off `v` is on one
+/// side of that line, so a visit's region meets it as if the rim were not
+/// there: its other edge bounds the region in the cell, or nothing does. The
+/// part reads the rim as a line beside the cell, and is no smaller for it. A
+/// cut is for the zero along the rim, and neither this cell nor any part of it
+/// holds one.
+///
+/// # Errors
+///
+/// As a plane's sectors ([`present_plane`]): `Structural` at an end whose
+/// visits are not read, and `Local` in a cell that holds both ends.
+fn parts_by_use(
+    piece: &Piece<'_>,
+    (ei, held): (usize, bool),
+    near_edges: &[usize],
+) -> Result<Vec<UsePart>, Unpresented> {
+    let b = piece.boundary;
+    let Some(rim) = b.edges.get(ei) else {
+        return Err(Unpresented::Local(None));
+    };
+    let line = line_of_both(rim);
+    let one_use = |own: &Boundary, local: &Local, plus: bool| {
+        let mut own = own.clone();
+        own.edges[ei].uses.retain(|u| u.plus == plus);
+        for iso in own.edges[ei].uses.iter_mut().filter_map(|u| u.iso.as_mut()) {
+            iso.at = line.unwrap_or(iso.at);
+        }
+        UsePart {
+            own,
+            local: local.clone(),
+            cut_at: true,
+        }
+    };
+    let mut at = (piece.local.vertices.iter().copied()).filter(|v| rim.ends.contains(v));
+    let v = match (at.next(), at.next()) {
+        (None, _) => {
+            return Ok([true, false]
+                .map(|plus| one_use(b, piece.local, plus))
+                .into());
+        }
+        (Some(v), None) => v,
+        _ => return Err(Unpresented::Local(None)),
+    };
+    let ends_at = |i: &usize| b.edges.get(*i).is_some_and(|e| e.ends.contains(&v));
+    let edges: Vec<usize> = (piece.local.edges.iter().copied())
+        .filter(|i| ends_at(i) && b.edges[*i].arc.is_some())
+        .filter(|i| near_edges.contains(i) || !on_no_loop(b, b.edges[*i].key))
+        .collect();
+    let visits = b
+        .visits_of(&edges, v)
+        .ok_or(Unpresented::Structural(Stuck::at(v)))?;
+    let mut parts = Vec::new();
+    for steps in visits {
+        let own = b.with_visit(Visit { at: v, steps });
+        let local = Local {
+            edges: (piece.local.edges.iter().copied())
+                .filter(|i| !ends_at(i) || steps.iter().any(|(j, _)| j == i))
+                .collect(),
+            vertices: piece.local.vertices.clone(),
+        };
+        let mut uses = [true, false]
+            .into_iter()
+            .filter(|&plus| held && steps.contains(&(ei, plus)))
+            .peekable();
+        if uses.peek().is_none() {
+            parts.push(UsePart {
+                own,
+                local,
+                cut_at: false,
+            });
+            continue;
+        }
+        parts.extend(uses.map(|plus| one_use(&own, &local, plus)));
+    }
+    Ok(parts)
+}
+
+/// The use a visit's step makes of its edge, its coordinate line, and which
+/// way it leaves the visit's vertex along the axis that line runs on. `None`
+/// where the edge is a curve in the chart, or its direction does not read.
+///
+/// The way is a direction along the axis and no more: two edges that leave the
+/// same way are on one line at a regular vertex, and at a point the chart
+/// collapses each is on its own.
+fn leaves(b: &Boundary, visit: Visit, k: usize) -> Option<(&Use, Iso, f64)> {
+    let (i, plus) = visit.steps[k];
+    let u = b.edges.get(i)?.uses.iter().find(|u| u.plus == plus)?;
+    let iso = u.iso?;
+    let along = forward(u, iso)? * if plus { 1.0 } else { -1.0 };
+    Some((u, iso, if k == 0 { -along } else { along }))
+}
+
+/// **Decides that the sector of `visit` lies on the side of the rim `ei`'s
+/// line that the use `plus` says**, from the visit's other edge, which bounds
+/// the sector's far side: the sector starts along the rim onto that side
+/// ([`face_side`]) and turns one way to the other edge.
+///
+/// - **An edge across the rim's axis** leaves the vertex to one side of the
+///   line. To the sector's own side, the sector is a quarter turn; to the
+///   other, three quarters, half of it across the line.
+/// - **An edge along the line**, leaving the vertex the other way, ends the
+///   sector at half a turn.
+/// - **At a point the chart collapses** (a pole, an apex) every edge leaves
+///   the same way, each at its own azimuth, and the sector runs from the
+///   rim's round to the other's. It comes back into the cell across the
+///   rim's line only past the other edge's, so it lies on its side unless
+///   that line is in the cell on the other.
+/// - **Both steps the rim's own**: at its tip each side has a part, and a
+///   circle passed straight through is its own line on.
+///
+/// # Errors
+///
+/// `Local` where the other edge's line is in the cell apart from the rim's, as
+/// it is at a collapsed point: a smaller cell holds one of the two.
+/// `Structural` where the sector is not on its side at any depth: three
+/// quarters round, or two edges on one line that leave the same way; and where
+/// the other edge is a curve in the chart, which is not read.
+fn sector_on_its_side(
+    piece: &Piece<'_>,
+    visit: Visit,
+    (ei, plus): (usize, bool),
+    (iso, sigma, line): (Iso, f64, Interval),
+    sheet: [Sheet; 2],
+    near_edges: &[usize],
+) -> Result<(), Unpresented> {
+    let b = piece.boundary;
+    let stuck = Err(Unpresented::Structural(Stuck::at(visit.at)));
+    let Some(own) = visit.steps.iter().position(|&s| s == (ei, plus)) else {
+        return stuck;
+    };
+    let other_edge = visit.steps[1 - own].0;
+    if other_edge == ei {
+        return Ok(());
+    }
+    let (Some((_, _, rim)), Some((u, other, away))) =
+        (leaves(b, visit, own), leaves(b, visit, 1 - own))
+    else {
+        return stuck;
+    };
+    let on_its_side = if other.held == iso.held {
+        away * rim < 0.0
+    } else {
+        away * sigma > 0.0
+    };
+    if on_its_side {
+        return Ok(());
+    }
+    if other.held != iso.held {
+        return stuck;
+    }
+    let (_, _, far) = line_of_use(piece, (other_edge, u), sheet, near_edges)?;
+    if rounds_to_one(far, line) {
+        return stuck;
+    }
+    let beyond = if sigma > 0.0 {
+        certified_lo(far) > certified_hi(line)
+    } else {
+        certified_hi(far) < certified_lo(line)
+    };
+    if beyond || !in_span(far, iso.held.of((piece.u, piece.v))) {
+        return Ok(());
+    }
+    Err(Unpresented::Local(None))
+}
+
+/// **Whether the sector of `visit` at a point the chart collapses holds none
+/// of the cell.** There the visit's two edges are coordinate lines that leave
+/// the same way, so the sector is a stretch of azimuth, from the line with the
+/// face above it up to the one with the face below. A cell that holds neither
+/// line is in that stretch or out of it: in where the last line below the
+/// cell, by whole turns, is the one the stretch starts at.
+///
+/// **This leaves a part out, so it answers yes only where every side is
+/// decided**, and what is not decided is read on as a part:
+///
+/// - each line is certified off the cell, which is at most half a turn wide, so
+///   that the copy next below it is one copy;
+/// - the two are apart by more than the roundings of a turn. A ruling's two
+///   uses may read it apart by one, and two sectors that ordered the same two
+///   lines by it could each leave out a cell the other holds;
+/// - both edges run on past the cell, so that each is the sector's side all
+///   along it. A cell on the far side of the point, on a cone's other nappe,
+///   holds the point alone of the face.
+///
+/// Without it a sector beside the cell and not in it is `Local` at every
+/// depth: it has a line on each side of the cell, and neither touches it.
+fn misses(piece: &Piece<'_>, visit: Visit) -> bool {
+    let b = piece.boundary;
+    let at_a_collapse = b
+        .facts
+        .as_ref()
+        .is_some_and(|f| f.singular.contains(&visit.at));
+    let (true, Some(first), Some(second)) =
+        (at_a_collapse, leaves(b, visit, 0), leaves(b, visit, 1))
+    else {
+        return false;
+    };
+    let held = first.1.held;
+    if second.1.held != held || !periodic(piece.surface, held) {
+        return false;
+    }
+    let cell = (piece.u, piece.v);
+    let ((lo, hi), along) = (held.of(cell), held.other().of(cell));
+    if hi - lo > 0.5 * TURN {
+        return false;
+    }
+    // The copy of an edge's line next below the cell, and whether the face is
+    // above it.
+    let below = |(u, iso, away): (&Use, Iso, f64)| {
+        let [p, q] = u.image?.map(|p| iso.moving(p));
+        let runs_past = if away > 0.0 {
+            max_bound(certified_lo(p), certified_lo(q)) >= along.1
+        } else {
+            min_bound(certified_hi(p), certified_hi(q)) <= along.0
+        };
+        let near = wrap(iso.at, geom::mid_param(lo, hi));
+        if !runs_past || !near.is_certified() || in_span(near, (lo, hi)) {
+            return None;
+        }
+        let at = if certified_lo(near) > hi {
+            near + turns(-1.0)
+        } else {
+            near
+        };
+        Some((face_side(u, iso, b.orientation())? > 0.0, at))
+    };
+    let (Some((up, one)), Some((other_up, other))) = (below(first), below(second)) else {
+        return false;
+    };
+    let (start, end) = match (up, other_up) {
+        (true, false) => (one, other),
+        (false, true) => (other, one),
+        _ => return false,
+    };
+    certified_lo(end) - certified_hi(start) > few_ulps(TURN)
+}
+
+/// **The use `u` of the edge `ei` as the line it bounds the face by in
+/// `piece`'s cell**: its coordinate line, the sign of its held axis the face
+/// lies on, and the line placed ([`placed_line`]). The one spelling of what
+/// each way it can fail to read says of the cell.
+fn line_of_use(
+    piece: &Piece<'_>,
+    (ei, u): (usize, &Use),
+    sheet: [Sheet; 2],
+    near_edges: &[usize],
+) -> Result<(Iso, f64, Interval), Unpresented> {
+    let b = piece.boundary;
+    let iso = u.iso.ok_or_else(|| unread(ei, near_edges))?;
+    let span = iso.held.of((piece.u, piece.v));
+    match placed_line(piece.surface, u, iso, b.orientation(), sheet, span) {
+        Ok((sigma, line)) => Ok((iso, sigma, line)),
+        Err(Unplaced::NoSide) => Err(unread(ei, near_edges)),
+        // A line on a periodic axis whose sheet is unknown has no place, at
+        // any depth.
+        Err(Unplaced::NoSheet) => Err(Unpresented::Structural(Stuck::Edge(ei))),
+        Err(Unplaced::Uncertified) => Err(Unpresented::Local(None)),
+    }
 }
 
 /// [`present_chart`], in the stored chart or, `posed`, in a pose of a
@@ -9827,19 +10461,9 @@ fn present_chart_in<'a>(
                 }
                 continue;
             }
-            let (sigma, line) =
-                match placed_line(piece.surface, u, iso, b.orientation(), sheet, (lo, hi)) {
-                    Ok(placed) => placed,
-                    Err(Unplaced::NoSide) => return Err(unread(ei, near_edges)),
-                    // A line on a periodic axis whose sheet is unknown has
-                    // no place, at any depth.
-                    Err(Unplaced::NoSheet) => {
-                        return Err(Unpresented::Structural(Stuck::Edge(ei)));
-                    }
-                    // Every read below, and the merge's folds, see only a
-                    // certified line.
-                    Err(Unplaced::Uncertified) => return Err(Unpresented::Local(None)),
-                };
+            // Every read below, and the merge's folds, see only a certified
+            // line.
+            let (_, sigma, line) = line_of_use(piece, (ei, u), sheet, near_edges)?;
             let side = Side::of(iso.held, sigma > 0.0);
             // A cell past the line on its face side by no more than
             // [`few_ulps`] lies outside it: the touch's ε concession.
@@ -10229,7 +10853,9 @@ fn posed_sphere(
 /// pose reads is then a line or circle's, which is what
 /// [`Along::under_graph`]'s reading of a side with no parameters rests on.
 /// A seam's two uses are lifted alike: a seam of the stored chart is no
-/// boundary of the face in any chart, and [`present_chart`] passes it by.
+/// boundary of the face in any chart, and [`present_chart_in`] passes it by.
+/// So does a pose's reading beside a rim the face holds twice and shares: its
+/// sides are read in the stored chart alone ([`present_two_sides`]).
 fn posed_use(surface: &Surface<Interval>, rim: &Rim, u: &Use, band: Band) -> Use {
     let none = Use {
         plus: u.plus,
@@ -11428,7 +12054,7 @@ fn convex(b: &Boundary, c: &Clip, d: &Clip) -> bool {
         let e = b.edges.get(ei)?;
         let u = e.uses.first()?;
         let forward = forward(u, u.iso?)?;
-        Some(forward * End::of(e, v)?.away())
+        Some(forward * b.end_at(ei, v)?.away())
     };
     // EVERY corner the two clips make must be convex. No corner: the two
     // lines cross where neither edge reaches, which the cover has already
@@ -12580,44 +13206,27 @@ fn present_plane<'a>(
     // A sector one of whose corners refuses is not dropped: the face is
     // refused with it.
     //
-    // **A slit the pair shares, ending at `vtx`**, is on no walk. Where the
-    // loops make one visit it is read as two: from the edge the visit
-    // arrives on to the slit, and from the slit to the edge it leaves on,
-    // the slit's two uses. Going round from the leaving edge to the slit
-    // and on from the slit to the arriving one passes every heading of the
-    // visit's sector whichever way the slit points, so the two hold the
-    // face's part of the cell and where the slit lies is not asked. At
-    // more visits than one it is not read.
+    // **Each visit's sector** ([`Boundary::visits_of`]). A slit the pair
+    // shares that ends at `vtx` cuts the one visit there in two. Going round
+    // from the leaving edge to the slit and on from the slit to the arriving
+    // one passes every heading of the visit's sector whichever way the slit
+    // points, so the two hold the face's part of the cell and where the slit
+    // lies is not asked.
     //
     // A face with no walk, or a vertex whose edges the loops do not pass
     // as two a visit, each use once, is the face's fact, the same in every
     // cell holding `vtx`: `Structural`.
     let sectors = |vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         let stuck = || Unpresented::Structural(Stuck::at(vtx));
-        let walk = b.walk.as_ref().ok_or_else(stuck)?;
-        let visits: Vec<_> = walk.loops().flat_map(|rows| b.visits(rows, vtx)).collect();
-        // A shared slit ending here cuts the one visit in two.
-        let slit = edges.iter().find(|&&i| on_no_loop(b, b.edges[i].key));
-        let visits = match (visits.as_slice(), slit) {
-            (&[(arrive, leave)], Some(&i)) => {
-                let along_slit = b.edges.get(i).is_some_and(|r| r.ends[0] == vtx);
-                vec![(arrive, (i, along_slit)), ((i, !along_slit), leave)]
-            }
-            _ => visits,
-        };
-        // Every use of an edge the cell holds, each made by one visit.
-        let held: BTreeSet<Step> = visits.iter().flat_map(|&(i, j)| [i, j]).collect();
-        let uses: Vec<Step> = edges
-            .iter()
-            .filter_map(|&i| Some((i, b.edges.get(i)?)))
-            .flat_map(|(i, r)| r.uses.iter().map(move |u| (i, u.plus)))
-            .collect();
-        if 2 * visits.len() != uses.len() || held != uses.iter().copied().collect() {
+        // A full circle is in two visits by one end each, which no plane
+        // reading of a corner tells apart.
+        if edges.iter().any(|&i| b.edges.get(i).is_some_and(closed)) {
             return Err(stuck());
         }
+        let visits = b.visits_of(&edges, vtx).ok_or_else(stuck)?;
         let read: Vec<_> = visits
             .into_iter()
-            .map(|(arrive, leave)| pieces(arrive, leave, vtx))
+            .map(|[arrive, leave]| pieces(arrive, leave, vtx))
             .collect();
         if let Some(Err(e)) = read
             .iter()
@@ -18850,7 +19459,8 @@ fn present_line_corner<'a>(
             band,
         )?;
     } else {
-        let end = End::of(o, c.vertex).ok_or(Unpresented::Local(None))?;
+        let end = b.end_at(c.other, c.vertex);
+        let end = end.ok_or(Unpresented::Local(None))?;
         leaves_line(
             c.vertex,
             &walked,
@@ -28324,10 +28934,7 @@ fn turns_beside(
 ) -> Vec<(EdgeKey, Option<crate::EdgeClass>)> {
     let facts = of.boundary.facts.as_ref();
     let own = |edge: EdgeKey| -> Option<EdgeKey> {
-        let Zero::Side(_, a) = &p.zero else {
-            return None;
-        };
-        let plus = a.side.filter(|_| a.edges.contains(&edge))?;
+        let plus = p.zero.use_of(edge)?;
         facts?.sides.get(&(edge, plus)).copied()
     };
     classes
@@ -28379,7 +28986,9 @@ fn stuck(
             }
             _ => None,
         },
-        // A plane's pieces: none's zero is a curve.
+        // A plane's pieces: none's zero is a curve. One of a chart's sides
+        // of a rim may be ([`present_two_sides`]), beside a curved wall: read
+        // as not stuck, its cells are split on, which only costs work.
         Ok(Presentation::Pair(..) | Presentation::Sectors(_) | Presentation::Vacuous) => None,
         Err(Unpresented::Local(_) | Unpresented::Collapsed(_)) => None,
     }
@@ -36804,18 +37413,21 @@ mod presentation_rows {
             b.walk = Some(Walk {
                 outer: visits.remove(0),
                 rings: visits,
+                ..Walk::default()
             });
         }),
         ("one ring", |b| {
             b.walk = Some(Walk {
                 outer: Vec::new(),
                 rings: vec![visits_of(b).concat()],
+                ..Walk::default()
             });
         }),
         ("a ring a visit", |b| {
             b.walk = Some(Walk {
                 outer: Vec::new(),
                 rings: visits_of(b),
+                ..Walk::default()
             });
         }),
     ];
@@ -36983,6 +37595,7 @@ mod presentation_rows {
                 b.walk = Some(Walk {
                     outer: v[..2].concat(),
                     rings: vec![v[0].clone()],
+                    ..Walk::default()
                 });
             }),
             ("a walk against its uses", &WITNESS, |b| {
@@ -37547,6 +38160,7 @@ mod presentation_rows {
         f.1.walk = Some(Walk {
             outer: visits[0].clone(),
             rings: vec![visits[1].iter().rev().map(|&(i, p)| (i, !p)).collect()],
+            ..Walk::default()
         });
         let two = both_rims_and_vertex_1();
         assert!(
@@ -71782,6 +72396,1716 @@ mod presentation_rows {
             !matches!(got, Outcome::Certified { .. }),
             "the faces meet along the ruling at u = π: {got:?}"
         );
+    }
+
+    /// **A cone face with a rim it lies on both sides of is read as its two
+    /// sides, each held to its own edge's turn** ([`present_two_sides`]). The
+    /// face of the 45° cone `Φ(u, v) = v·(cos u, sin u, 1)/√2` over
+    /// `u ∈ [−1, 1]`, `v ∈ [0, 1]`, its ruling `u = 0` a name for two of its
+    /// edges tied end to end, 40 behind the use the side `u > 0` makes and 41
+    /// behind the other's. The partner is the wall `y = 0` outside the cone
+    /// from that ruling on, of outward normal `+y`, and holds edge 40 or edge
+    /// 41. The side `u > 0` stands outside it, a concave turn, and the other
+    /// behind it, a convex one.
+    ///
+    /// Each wall is certified, at the apex and along the ruling clear of it,
+    /// in both orders, whatever the other side's class. **It must refuse,
+    /// `TurnContradicted`, where the class of the edge it holds is turned
+    /// over, and where the two sides are swapped**, each named by the other's
+    /// edge. It must not certify a face that lies on either side of the
+    /// ruling on the cone itself.
+    ///
+    /// Red if the ruling is read as no boundary, a side is held to the
+    /// other's turn or to none, or one side alone is read.
+    #[test]
+    fn a_cone_with_a_rim_on_both_sides_is_held_to_each_sides_own_turn() {
+        use crate::EdgeClass::Crease;
+        use geom_brep::Convexity::{Concave, Convex};
+        let s2 = core::f64::consts::FRAC_1_SQRT_2;
+        let turned = |c| if c == Concave { Convex } else { Concave };
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let on_cone = |u: f64| origin() + v3(u.cos() * s2, u.sin() * s2, s2);
+        let line = |a: Point3<Interval>, b: Point3<Interval>| {
+            let (dir, len) = geom_core::UnitVec3::chord(b - a);
+            Some(RunEdge::new(Curve3::line(a, dir), (iv0(0.0), len)))
+        };
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(origin(), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0)),
+        };
+        // `above` is the class of the edge the side `u > 0` lies on.
+        let cone_face = |above, below, swapped: bool| {
+            let ruling = |n: u64, to: u64, u: f64, plus: bool| {
+                let mut r = rim(n, [1, to], Axis::U, u, (u, 0.0), (u, 1.0));
+                r.arc = line(origin(), on_cone(u));
+                r.uses[0].plus = plus;
+                r
+            };
+            let arc = |n: u64, ends: [u64; 2], u: (f64, f64)| {
+                let mut r = rim(n, ends, Axis::V, 1.0, (u.0, 1.0), (u.1, 1.0));
+                r.arc = Some(RunEdge::new(
+                    Curve3::circle(
+                        origin() + v3(0.0, 0.0, s2),
+                        v3(0.0, 0.0, 1.0),
+                        geom_core::Size::fixture(iv0(s2)),
+                        v3(1.0, 0.0, 0.0),
+                    ),
+                    (iv0(u.0), iv0(u.1)),
+                ));
+                r.uses[0].plus = false;
+                r
+            };
+            let mut tied = ruling(9, 2, 0.0, true);
+            let mut back = tied.uses[0].clone();
+            back.plus = false;
+            tied.uses.push(back);
+            let b = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges: vec![
+                    tied,
+                    ruling(11, 3, 1.0, true),
+                    ruling(13, 4, -1.0, false),
+                    arc(12, [2, 3], (0.0, 1.0)),
+                    arc(14, [4, 2], (-1.0, 0.0)),
+                ],
+                vertices: BTreeMap::from([
+                    (vertex(1), origin()),
+                    (vertex(2), on_cone(0.0)),
+                    (vertex(3), on_cone(1.0)),
+                    (vertex(4), on_cone(-1.0)),
+                ]),
+                extent: Some([(-1.0, 1.0), (0.0, 1.0)]),
+                walk: Some(Walk {
+                    outer: vec![(1, true), (3, false), (0, false)],
+                    rings: vec![vec![(0, true), (4, false), (2, false)]],
+                    ..Walk::default()
+                }),
+                ..Boundary::default()
+            };
+            let mut b = b
+                .with_runs()
+                .with_vertex_runs(&[vertex(1)])
+                .with_singular(&[vertex(1)])
+                .with_class(edge(40), Crease(above))
+                .with_class(edge(41), Crease(below));
+            let facts = b.facts.get_or_insert_with(Facts::default);
+            facts.owns.insert(edge(9), [edge(40), edge(41)].into());
+            facts.sides.insert((edge(9), swapped), edge(40));
+            facts.sides.insert((edge(9), !swapped), edge(41));
+            b
+        };
+        let wall = |own: u64| {
+            let far = origin() + v3(1.0, 0.0, 0.0);
+            let side = |n: u64, ends: [u64; 2], a, b, plus| Rim {
+                key: edge(n),
+                arc: line(a, b),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            };
+            // Charted `(z, x)`, outside the cone is on the ruling's left.
+            let mut b = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges: vec![
+                    side(9, [1, 2], origin(), on_cone(0.0), true),
+                    side(21, [2, 5], on_cone(0.0), far, true),
+                    side(22, [5, 1], far, origin(), true),
+                ],
+                vertices: BTreeMap::from([
+                    (vertex(1), origin()),
+                    (vertex(2), on_cone(0.0)),
+                    (vertex(5), far),
+                ]),
+                ..Boundary::default()
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(1)]);
+            let facts = b.facts.get_or_insert_with(Facts::default);
+            facts.owns.insert(edge(9), [edge(own)].into());
+            b
+        };
+        // A partner's surface, its boundary and the edges of it at the apex.
+        type Partner<'a> = (&'a Surface<Interval>, &'a Boundary, Vec<usize>);
+        let ask =
+            |(c, u): (&Boundary, (f64, f64)), (s, w, at_a): Partner<'_>, cells: [ChartRect; 2]| {
+                let at_apex = |edges: Vec<usize>| Local {
+                    edges,
+                    vertices: vec![vertex(1)],
+                };
+                let along = Local {
+                    edges: vec![0],
+                    vertices: vec![],
+                };
+                let (lc, lw) = (at_apex(vec![0, 1, 2]), at_apex(at_a));
+                let [at, off] = cells;
+                let mut out = Vec::new();
+                for (what, (lc, lw), v, (z, x), vertices) in [
+                    ("at the apex", (&lc, &lw), (0.0, 1e-3), at, vec![vertex(1)]),
+                    (
+                        "along the ruling",
+                        (&along, &along),
+                        (0.499, 0.501),
+                        off,
+                        vec![],
+                    ),
+                ] {
+                    let piece = |n: u64, surface, boundary, u, v, local| Piece {
+                        toward: None,
+                        face: face(n),
+                        surface,
+                        whole: false,
+                        boundary,
+                        u,
+                        v,
+                        local,
+                        ball: Ball::holding(origin(), origin()),
+                    };
+                    for first in [true, false] {
+                        let (n, m) = if first { (1, 2) } else { (2, 1) };
+                        let x_ = piece(n, &cone, c, u, v, lc);
+                        let y_ = piece(m, s, w, z, x, lw);
+                        let near = Near {
+                            edges: vec![(0, 0)],
+                            vertices: vertices.clone(),
+                        };
+                        let got = if first {
+                            certify_pair(&x_, &y_, &near, band())
+                        } else {
+                            certify_pair(&y_, &x_, &near, band())
+                        };
+                        out.push((what, first, got));
+                    }
+                }
+                out
+            };
+        let mid = 0.5 * s2;
+        let near = |x: f64| (x - 1e-3, x + 1e-3);
+        let across = (-1e-2, 1e-2);
+        let beside_wall_in = |c: &Boundary, u: (f64, f64), own: u64| {
+            let w = wall(own);
+            ask(
+                (c, u),
+                (&plane, &w, vec![0, 2]),
+                [(near(0.0), near(0.0)), (near(mid), near(mid))],
+            )
+        };
+        let beside_wall = |c: &Boundary, own: u64| beside_wall_in(c, across, own);
+        let contradicted = |got: &Outcome| {
+            matches!(got, Outcome::Refuse(EngineRefusal::TurnContradicted { edge: e, .. })
+                if *e == edge(9))
+        };
+        for (own, held, other) in [(40, Concave, Convex), (41, Convex, Concave)] {
+            let classed = |held, other, swapped| {
+                if own == 40 {
+                    cone_face(held, other, swapped)
+                } else {
+                    cone_face(other, held, swapped)
+                }
+            };
+            for other in [other, turned(other)] {
+                for (what, first, got) in beside_wall(&classed(held, other, false), own) {
+                    assert!(
+                        matches!(got, Outcome::Certified { .. }),
+                        "edge {own}, the other side {other:?}, {what}, cone first {first}: {got:?}"
+                    );
+                }
+                for (what, first, got) in beside_wall(&classed(turned(held), other, false), own) {
+                    assert!(
+                        contradicted(&got),
+                        "edge {own} turned over, {what}, cone first {first}: {got:?}"
+                    );
+                }
+                for (what, first, got) in beside_wall(&classed(held, other, true), own) {
+                    assert!(
+                        contradicted(&got),
+                        "edge {own}, the sides swapped, {what}, cone first {first}: {got:?}"
+                    );
+                }
+            }
+        }
+        // A cell wholly on one side of the ruling and short of it holds that
+        // side alone.
+        let c = cone_face(Concave, Convex, false);
+        for (own, u) in [(40, (4e-3, 1e-2)), (41, (-1e-2, -4e-3))] {
+            for (what, first, got) in beside_wall_in(&c, u, own) {
+                assert!(
+                    matches!(got, Outcome::Certified { .. }),
+                    "edge {own}, a cell over {u:?}, {what}, cone first {first}: {got:?}"
+                );
+            }
+        }
+        // The face over the side `u < 0` alone, or `u > 0`, on the same cone.
+        for (kept, plus, u) in [([2, 4], true, (-1e-2, 0.0)), ([1, 3], false, (0.0, 1e-2))] {
+            let mut half = c.clone();
+            half.edges = [0, kept[0], kept[1]].map(|i| c.edges[i].clone()).into();
+            half.edges[0].uses.retain(|r| r.plus == plus);
+            let facts = half.facts.get_or_insert_with(Facts::default);
+            facts.sides.clear();
+            facts.classes.clear();
+            let cells = [(u, (0.0, 1e-3)), (u, (0.499, 0.501))];
+            for (what, first, got) in ask((&c, across), (&cone, &half, vec![0]), cells) {
+                assert!(
+                    !matches!(got, Outcome::Certified { .. }),
+                    "a face on the side {u:?}, {what}, cone first {first}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **A slit up to a cone's whole-turn rim has a corner with it on either
+    /// side** ([`Boundary::with_visit`]): the 45° cone's cap `v ≤ 1`, its rim one closed
+    /// circle from vertex 2 round to it, and the ruling `u = 1` from the apex
+    /// to vertex 2 used both ways, a name for two edges. The cell at vertex 2
+    /// is read as its two sides, each a rectangle on its own side of the
+    /// ruling whose zero names that side's use. The rim is in both visits
+    /// there, by one end each. Red if a visit's part keeps the rim's other
+    /// end: one side is then not read in any cell there.
+    #[test]
+    fn a_slit_up_to_a_cones_closed_rim_has_a_corner_on_either_side() {
+        let s2 = core::f64::consts::FRAC_1_SQRT_2;
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let root = origin() + v3(1f64.cos() * s2, 1f64.sin() * s2, s2);
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+        };
+        let (dir, len) = geom_core::UnitVec3::chord(root - origin());
+        let mut slit = rim(9, [1, 2], Axis::U, 1.0, (1.0, 0.0), (1.0, 1.0));
+        slit.arc = Some(RunEdge::new(Curve3::line(origin(), dir), (iv0(0.0), len)));
+        let mut back = slit.uses[0].clone();
+        back.plus = false;
+        slit.uses.push(back);
+        let mut circle = rim(12, [2, 2], Axis::V, 1.0, (1.0, 1.0), (1.0 + TURN, 1.0));
+        circle.arc = Some(RunEdge::new(
+            Curve3::circle(
+                origin() + v3(0.0, 0.0, s2),
+                v3(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(iv0(s2)),
+                v3(1.0, 0.0, 0.0),
+            ),
+            (iv0(1.0), iv0(1.0 + TURN)),
+        ));
+        circle.uses[0].plus = false;
+        let mut b = Boundary {
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![slit, circle],
+            vertices: BTreeMap::from([(vertex(1), origin()), (vertex(2), root)]),
+            extent: Some([(1.0, 1.0 + TURN), (0.0, 1.0)]),
+            walk: Some(Walk::ringless(vec![(0, true), (1, false), (0, false)])),
+            ..Boundary::default()
+        };
+        let facts = b.facts.get_or_insert_with(Facts::default);
+        facts.owns.insert(edge(9), [edge(40), edge(41)].into());
+        facts.sides.insert((edge(9), false), edge(40));
+        facts.sides.insert((edge(9), true), edge(41));
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(2)],
+        };
+        let piece = Piece {
+            toward: None,
+            face: face(1),
+            surface: &cone,
+            whole: false,
+            boundary: &b,
+            u: (0.99, 1.01),
+            v: (0.99, 1.0),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let read = present_chart(&piece, &[0], &[vertex(2)], band())
+            .unwrap_or_else(|e| panic!("the cell at the slit's root is presented: {e:?}"));
+        let mut sides: Vec<_> = read
+            .pieces()
+            .iter()
+            .map(|q| (q.zero.use_of(edge(9)), q.x))
+            .collect();
+        sides.sort_by(|a, b| a.1.0.total_cmp(&b.1.0));
+        assert_eq!(
+            sides,
+            [(Some(true), (0.99, 1.0)), (Some(false), (1.0, 1.01))],
+            "the two sides, each named by its use"
+        );
+    }
+
+    /// The curve `v = 1 + rise·sin u` of the unit cylinder from vertex 2 at
+    /// `(0, 1)` to vertex 5 at `u = 1`, edge 23, used once.
+    fn harmonic_line(rise: f64) -> Rim {
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        Rim {
+            key: edge(23),
+            arc: Some(RunEdge::new(
+                Curve3::ellipse(
+                    origin() + v3(0.0, 0.0, 1.0),
+                    v3(0.0, -rise, 1.0),
+                    geom_core::Size::fixture(iv0(1.0)),
+                    geom_core::Size::fixture(iv0(rise.hypot(1.0))),
+                    v3(1.0, 0.0, 0.0),
+                )
+                .expect("the section `z = 1 + rise·y`"),
+                (iv0(0.0), iv0(1.0)),
+            )),
+            ends: [2, 5].map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: Some(ChartCurve::harmonic_for_tests(Harmonic {
+                    p0: [iv0(0.0), iv0(1.0)],
+                    pa: [iv0(0.0); 2],
+                    pb: [iv0(0.0), iv0(rise)],
+                    pl: [iv0(1.0), iv0(0.0)],
+                })),
+            }],
+            ..Rim::bare()
+        }
+    }
+
+    /// **At a tied edge's end, every visit the face's loops make there is
+    /// read, and by its own two edges** ([`parts_by_use`]). The unit
+    /// cylinder about `V = (1, 0, 1)`, chart `(u, v)`: the ruling `u = 0`
+    /// below `V` a name for two of the face's edges, the face on both sides
+    /// of it below the rim `v = 1`. The partner is the wall `y = 0` outside
+    /// the cylinder, on that ruling, whose own rim runs straight on past `V`
+    /// up the line `u = 0`.
+    ///
+    /// Certified, in both orders, where the face stays below the rim: two
+    /// visits at `V`. **It must not certify where the face is past the other
+    /// visit's arc as well**, against the line the partner runs up, which no
+    /// tie states:
+    ///
+    /// - with a third visit above the arc at `u > 0`, an edge the face has
+    ///   both sides of: a visit that does not pass the tied edge;
+    /// - with no arc at `u > 0`, the face running on up beside the line: one
+    ///   visit's arc, `u < 0`, is not the other's;
+    /// - with the arc at `u > 0` alone, held twice, and the face all round `V`:
+    ///   one visit goes three quarters round, and what a cut to its side of the
+    ///   ruling loses is the quadrant above the arc. The arc sloped, and a slope
+    ///   above the arc, lose what is above the slope.
+    ///
+    /// The last three also in a cell with the ruling on its side, whose cut to
+    /// the ruling's other side is empty. **There the pair is certified if a
+    /// sector's side is not decided first** ([`sector_on_its_side`]), in both
+    /// orders, though the wall crosses the face. In the cell about `V` it is
+    /// refused without that too.
+    ///
+    /// Red if the first is read by the visits that pass the tied edge alone.
+    #[test]
+    fn every_visit_at_a_tied_edges_end_is_read_by_its_own_edges() {
+        use crate::EdgeClass::Crease;
+        use geom_brep::Convexity::{Concave, Convex};
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Past {
+            Nothing,
+            AboveTheArc,
+            NoArc,
+            Around,
+            /// As `Around`, the arc sloped up from `V`.
+            AroundASlope,
+            /// As `Around`, a slope above the arc besides.
+            AroundBoth,
+        }
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let on = |u: f64, v: f64| origin() + v3(u.cos(), u.sin(), v);
+        let line = |a: Point3<Interval>, b: Point3<Interval>| {
+            let (dir, len) = geom_core::UnitVec3::chord(b - a);
+            Some(RunEdge::new(Curve3::line(a, dir), (iv0(0.0), len)))
+        };
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(origin(), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0)),
+        };
+        // An edge from `a` to `b` in the chart, used the ways `uses` say.
+        let side = |n: u64, ends: [u64; 2], a: (f64, f64), b: (f64, f64), uses: &[bool]| {
+            let up = a.0 == b.0;
+            let (held, at) = if up { (Axis::U, a.0) } else { (Axis::V, a.1) };
+            let mut r = rim(n, ends, held, at, a, b);
+            r.arc = if up {
+                line(on(a.0, a.1), on(b.0, b.1))
+            } else {
+                Some(RunEdge::new(
+                    Curve3::circle(
+                        origin() + v3(0.0, 0.0, at),
+                        v3(0.0, 0.0, 1.0),
+                        geom_core::Size::fixture(iv0(1.0)),
+                        v3(1.0, 0.0, 0.0),
+                    ),
+                    (iv0(a.0), iv0(b.0)),
+                ))
+            };
+            let one = r.uses.remove(0);
+            r.uses = uses
+                .iter()
+                .map(|&plus| Use {
+                    plus,
+                    ..one.clone()
+                })
+                .collect();
+            r
+        };
+        // From `V` up to `(1, 1.5)`: `v = 1 + rise·sin u`.
+        let rise = 0.5 / f64::sin(1.0);
+        let slope = |uses: &[bool]| {
+            let mut r = harmonic_line(rise);
+            let one = r.uses.remove(0);
+            r.uses = uses
+                .iter()
+                .map(|&plus| Use {
+                    plus,
+                    ..one.clone()
+                })
+                .collect();
+            r
+        };
+        let face_past = |past: Past| {
+            let (left, foot, right) = ((-1.0, 1.0), (0.0, 1.0), (1.0, 1.0));
+            let mut edges = vec![
+                side(9, [1, 2], (0.0, 0.0), foot, &[true, false]),
+                side(14, [4, 2], left, foot, &[false]),
+                side(16, [8, 4], (-1.0, 0.0), left, &[false]),
+                side(17, [8, 1], (-1.0, 0.0), (0.0, 0.0), &[true]),
+                side(18, [1, 9], (0.0, 0.0), (1.0, 0.0), &[true]),
+                side(11, [9, 3], (1.0, 0.0), right, &[true]),
+            ];
+            let mut loops = vec![vec![(0, true), (1, false), (2, false), (3, true)]];
+            let up_to = if past == Past::Nothing { 1.0 } else { 2.0 };
+            // Above `v = 1`, at `u > 0`.
+            let above = [
+                side(15, [2, 6], foot, (0.0, 2.0), &[false]),
+                side(19, [3, 7], right, (1.0, 2.0), &[true]),
+                side(20, [6, 7], (0.0, 2.0), (1.0, 2.0), &[false]),
+            ];
+            let arc = |uses: &[bool]| side(12, [2, 3], foot, right, uses);
+            match past {
+                Past::Nothing => {
+                    edges.push(arc(&[false]));
+                    loops.push(vec![(4, true), (5, true), (6, false), (0, false)]);
+                }
+                Past::AboveTheArc => {
+                    edges.push(arc(&[true, false]));
+                    edges.extend(above);
+                    loops.push(vec![(4, true), (5, true), (6, false), (0, false)]);
+                    loops.push(vec![(6, true), (8, true), (9, false), (7, false)]);
+                }
+                Past::Around => {
+                    edges.remove(1);
+                    edges.push(arc(&[true, false]));
+                    edges.extend([
+                        side(19, [3, 7], right, (1.0, 2.0), &[true]),
+                        side(20, [13, 7], (-1.0, 2.0), (1.0, 2.0), &[false]),
+                        side(22, [8, 13], (-1.0, 0.0), (-1.0, 2.0), &[false]),
+                    ]);
+                    edges.remove(1);
+                    loops = vec![
+                        vec![
+                            (0, true),
+                            (4, true),
+                            (5, true),
+                            (6, false),
+                            (7, false),
+                            (1, true),
+                        ],
+                        vec![(2, true), (3, true), (4, false), (0, false)],
+                    ];
+                }
+                Past::AroundASlope | Past::AroundBoth => {
+                    // The ruling, the outer edges round from its foot, and what
+                    // leaves `V` to the right.
+                    let both = past == Past::AroundBoth;
+                    let low = if both { right } else { (1.0, 1.5) };
+                    edges = vec![
+                        side(9, [1, 2], (0.0, 0.0), foot, &[true, false]),
+                        side(18, [1, 9], (0.0, 0.0), (1.0, 0.0), &[true]),
+                        side(11, [9, if both { 3 } else { 5 }], (1.0, 0.0), low, &[true]),
+                        slope(&[true, false]),
+                        side(19, [5, 7], (1.0, 1.5), (1.0, 2.0), &[true]),
+                        side(20, [13, 7], (-1.0, 2.0), (1.0, 2.0), &[false]),
+                        side(22, [8, 13], (-1.0, 0.0), (-1.0, 2.0), &[false]),
+                        side(17, [8, 1], (-1.0, 0.0), (0.0, 0.0), &[true]),
+                    ];
+                    let first = if both { 8 } else { 3 };
+                    loops = vec![
+                        vec![
+                            (0, true),
+                            (3, true),
+                            (4, true),
+                            (5, false),
+                            (6, false),
+                            (7, true),
+                        ],
+                        vec![(1, true), (2, true), (first, false), (0, false)],
+                    ];
+                    if both {
+                        edges.push(arc(&[true, false]));
+                        edges.push(side(21, [3, 5], right, (1.0, 1.5), &[true]));
+                        loops.push(vec![(8, true), (9, true), (3, false)]);
+                    }
+                }
+                Past::NoArc => {
+                    edges.extend(above);
+                    loops.push(vec![
+                        (4, true),
+                        (5, true),
+                        (7, true),
+                        (8, false),
+                        (6, false),
+                        (0, false),
+                    ]);
+                }
+            }
+            let outer = loops.remove(0);
+            let corners = [
+                (1, 0.0, 0.0),
+                (2, 0.0, 1.0),
+                (3, 1.0, 1.0),
+                (4, -1.0, 1.0),
+                (5, 1.0, 1.5),
+                (6, 0.0, 2.0),
+                (7, 1.0, 2.0),
+                (8, -1.0, 0.0),
+                (9, 1.0, 0.0),
+                (13, -1.0, 2.0),
+            ];
+            let mut b = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges,
+                vertices: corners.map(|(n, u, v)| (vertex(n), on(u, v))).into(),
+                extent: Some([(-1.0, 1.0), (0.0, up_to)]),
+                walk: Some(Walk {
+                    outer,
+                    rings: loops,
+                    ..Walk::default()
+                }),
+                ..Boundary::default()
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(2)])
+            .with_class(edge(40), Crease(Concave))
+            .with_class(edge(41), Crease(Convex));
+            let facts = b.facts.get_or_insert_with(Facts::default);
+            facts.owns.insert(edge(9), [edge(40), edge(41)].into());
+            facts.sides.insert((edge(9), false), edge(40));
+            facts.sides.insert((edge(9), true), edge(41));
+            b
+        };
+        // Charted `(z, x)`: up the line from vertex 1 through `V`, and round.
+        let wall = {
+            let out = |z: f64| origin() + v3(2.0, 0.0, z);
+            let ends = [on(0.0, 0.0), on(0.0, 1.0), on(0.0, 2.0), out(2.0), out(0.0)];
+            let names = [1, 2, 10, 11, 12];
+            let edges = [9, 31, 32, 33, 34].iter().enumerate().map(|(i, &n)| Rim {
+                key: edge(n),
+                arc: line(ends[i], ends[(i + 1) % 5]),
+                ends: [names[i], names[(i + 1) % 5]].map(vertex),
+                uses: vec![Use {
+                    plus: true,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            });
+            let mut b = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges: edges.collect(),
+                vertices: (names.map(vertex).into_iter().zip(ends)).collect(),
+                walk: Some(Walk::ringless((0..5).map(|i| (i, true)).collect())),
+                ..Boundary::default()
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(2)]);
+            let facts = b.facts.get_or_insert_with(Facts::default);
+            facts.owns.insert(edge(9), [edge(40)].into());
+            b
+        };
+        for (past, u) in [
+            (Past::Nothing, (-1e-3, 1e-3)),
+            (Past::AboveTheArc, (-1e-3, 1e-3)),
+            (Past::NoArc, (-1e-3, 1e-3)),
+            (Past::Around, (-1e-3, 1e-3)),
+            (Past::Around, (0.0, 0.02)),
+            (Past::AroundASlope, (-1e-3, 1e-3)),
+            (Past::AroundASlope, (0.0, 0.02)),
+            (Past::AroundBoth, (-1e-3, 1e-3)),
+            (Past::AroundBoth, (0.0, 0.02)),
+        ] {
+            let b = face_past(past);
+            let at_v = |b: &Boundary| Local {
+                edges: (0..b.edges.len())
+                    .filter(|&i| b.edges[i].ends.contains(&vertex(2)))
+                    .collect(),
+                vertices: vec![vertex(2)],
+            };
+            let (lb, lw) = (at_v(&b), at_v(&wall));
+            let near = |x: f64| (x - 1e-3, x + 1e-3);
+            let piece = |n: u64, surface, boundary, u, v, local| Piece {
+                toward: None,
+                face: face(n),
+                surface,
+                whole: false,
+                boundary,
+                u,
+                v,
+                local,
+                ball: Ball::holding(on(0.0, 1.0), on(0.0, 1.0)),
+            };
+            for first in [true, false] {
+                let (n, m) = if first { (1, 2) } else { (2, 1) };
+                let x = piece(n, &cylinder, &b, u, near(1.0), &lb);
+                let y = piece(m, &plane, &wall, near(1.0), near(1.0), &lw);
+                let shared = Near {
+                    edges: vec![(0, 0)],
+                    vertices: vec![vertex(2)],
+                };
+                let got = if first {
+                    certify_pair(&x, &y, &shared, band())
+                } else {
+                    certify_pair(&y, &x, &shared, band())
+                };
+                assert_eq!(
+                    matches!(got, Outcome::Certified { .. }),
+                    past == Past::Nothing,
+                    "{past:?}, over {u:?}, the cylinder first {first}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// The unit cylinder about the axis `z`, its chart `(azimuth, height)`.
+    fn unit_cylinder() -> Surface<Interval> {
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        Surface::Cylinder {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
+        }
+    }
+
+    /// A coordinate line of [`unit_cylinder`] from `a` to `b`, from vertex
+    /// `ends[0]` to `ends[1]`, with a use for each of `uses`.
+    fn line_on_cylinder(n: u64, ends: [u64; 2], [a, b]: [(f64, f64); 2], uses: &[bool]) -> Rim {
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let on = |(u, v): (f64, f64)| origin() + v3(u.cos(), u.sin(), v);
+        let up = a.0 == b.0;
+        let (held, at) = if up { (Axis::U, a.0) } else { (Axis::V, a.1) };
+        let mut r = rim(n, ends, held, at, a, b);
+        r.arc = Some(if up {
+            let (dir, len) = geom_core::UnitVec3::chord(on(b) - on(a));
+            RunEdge::new(Curve3::line(on(a), dir), (iv0(0.0), len))
+        } else {
+            let way = if a.0 < b.0 { 1.0 } else { -1.0 };
+            RunEdge::new(
+                Curve3::circle(
+                    origin() + v3(0.0, 0.0, at),
+                    v3(0.0, 0.0, way),
+                    geom_core::Size::fixture(iv0(1.0)),
+                    v3(1.0, 0.0, 0.0),
+                ),
+                (iv0(way * a.0), iv0(way * b.0)),
+            )
+        });
+        let one = r.uses.remove(0);
+        let with = |&plus: &bool| Use {
+            plus,
+            ..one.clone()
+        };
+        r.uses = uses.iter().map(with).collect();
+        r
+    }
+
+    /// **No way that lines can meet at the end of a rim held twice loses any
+    /// of the face** ([`present_two_sides`]). About `V`, the four rays a
+    /// cylinder's coordinate lines leave it by bound four quadrants, each
+    /// face or not. A ray between two of the face's is an edge held twice or
+    /// no edge, and one between the face and none an edge held once. Every
+    /// such layout with a given ray held twice and shared, for each ray, with
+    /// the face on either side of its loops, in three cells about `V`.
+    ///
+    /// Each quadrant of the face the cell holds is in some part, or the cell
+    /// is refused. It is refused in just the layouts where a visit that
+    /// passes the shared ray goes three quarters round, which one cut to that
+    /// ray's side would lose a quadrant of; and the cell with `V` at its
+    /// corner may be split, where a visit's sector is none of it. At the
+    /// rim's tip, whose one visit
+    /// goes the whole way round, there are two parts, each its own side.
+    ///
+    /// Red if a sector's side is taken and not decided, if a visit that does
+    /// not pass the shared ray is left out, or if the cell is not cut.
+    #[test]
+    fn no_layout_of_lines_at_a_twice_held_rims_end_loses_a_quadrant() {
+        let cylinder = unit_cylinder();
+        let foot = (0.0, 1.0);
+        // The ray `k` quarter turns from `+u`, and the quadrant after it.
+        let far = |k: usize| [(1.0, 1.0), (0.0, 2.0), (-1.0, 1.0), (0.0, 0.0)][k];
+        let inside = |k: usize| [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)][k];
+        let cells = [
+            ((-1e-3, 1e-3), (1.0 - 1e-3, 1.0 + 1e-3)),
+            ((-3e-4, 1e-3), (1.0 - 1e-3, 1.0 + 2e-4)),
+            ((0.0, 1e-3), (1.0 - 1e-3, 1.0)),
+        ];
+        let mut layouts = 0;
+        for shared in 0..4 {
+            for bits in 0..256_u32 {
+                let ray = |k: usize| bits >> (k % 4) & 1 == 1;
+                let faced = |k: usize| bits >> (4 + k % 4) & 1 == 1;
+                let fits = |k: usize| match (faced(k + 3), faced(k)) {
+                    (true, true) => true,
+                    (false, false) => !ray(k),
+                    _ => ray(k),
+                };
+                let twice = |k: usize| ray(k) && faced(k) && faced(k + 3);
+                if !(0..4).all(fits) || !twice(shared) {
+                    continue;
+                }
+                // Each visit's sector: the ray it starts at and its quarters.
+                let sectors: Vec<(usize, usize)> = (0..4)
+                    .filter(|&k| ray(k) && faced(k))
+                    .map(|k| (k, (1..=4).find(|n| ray(k + n)).expect("the ray itself")))
+                    .collect();
+                for sense in [geom_brep::FaceSense::ALONG, geom_brep::FaceSense::AGAINST] {
+                    layouts += 1;
+                    let rays: Vec<usize> = (0..4).filter(|&k| ray(k)).collect();
+                    let index = |k: usize| rays.iter().position(|&r| r == k % 4).expect("a ray");
+                    // The face on a loop's left, or on its right.
+                    let visits: Vec<[Step; 2]> = sectors
+                        .iter()
+                        .map(|&(k, n)| match sense {
+                            geom_brep::FaceSense::ALONG => {
+                                [(index(k), true), (index(k + n), false)]
+                            }
+                            _ => [(index(k + n), true), (index(k), false)],
+                        })
+                        .collect();
+                    let edges = rays.iter().enumerate().map(|(i, &k)| {
+                        let uses = [true, false].into_iter();
+                        let made = |&plus: &bool| visits.iter().flatten().any(|&s| s == (i, plus));
+                        let uses: Vec<bool> = uses.filter(made).collect();
+                        let n = 10 + k as u64;
+                        line_on_cylinder(n, [2, n], [foot, far(k)], &uses)
+                    });
+                    let side = |low: usize, high: usize| {
+                        let any = |of: [usize; 2]| of.iter().any(|&k| faced(k));
+                        let of = |axis: usize, up: bool| match (axis, up) {
+                            (0, true) => any([0, 3]),
+                            (0, false) => any([1, 2]),
+                            (_, true) => any([0, 1]),
+                            (_, false) => any([2, 3]),
+                        };
+                        (of(low, false), of(high, true))
+                    };
+                    let reach = |axis: usize, at: f64| {
+                        let (low, high) = side(axis, axis);
+                        (at - f64::from(low), at + f64::from(high))
+                    };
+                    let mut b = Boundary {
+                        sense,
+                        edges: edges.collect(),
+                        extent: Some([reach(0, 0.0), reach(1, 1.0)]),
+                        walk: Some(Walk {
+                            outer: visits[0].to_vec(),
+                            rings: visits[1..].iter().map(|v| v.to_vec()).collect(),
+                            ..Walk::default()
+                        }),
+                        ..Boundary::default()
+                    };
+                    let on = |(u, v): (f64, f64)| {
+                        origin() + Vec3::new(iv0(f64::cos(u)), iv0(f64::sin(u)), iv0(v))
+                    };
+                    b.vertices.insert(vertex(2), on(foot));
+                    for &k in &rays {
+                        b.vertices.insert(vertex(10 + k as u64), on(far(k)));
+                    }
+                    let b = b.with_runs().with_vertex_runs(&[vertex(2)]);
+                    let local = Local {
+                        edges: (0..rays.len()).collect(),
+                        vertices: vec![vertex(2)],
+                    };
+                    let passes = |&(k, n): &(usize, usize)| k == shared || (k + n) % 4 == shared;
+                    let over = sectors.iter().any(|s| s.1 == 3 && passes(s));
+                    for (u, v) in cells {
+                        let piece = Piece {
+                            toward: None,
+                            face: face(1),
+                            surface: &cylinder,
+                            whole: false,
+                            boundary: &b,
+                            u,
+                            v,
+                            local: &local,
+                            ball: Ball::holding(on(foot), on(foot)),
+                        };
+                        let what =
+                            format!("ray {shared} of {rays:?}, {sectors:?}, {sense:?}, {u:?}");
+                        let read = present_chart(&piece, &[index(shared)], &[vertex(2)], band());
+                        let read = match read {
+                            Ok(read) => read,
+                            Err(why) => {
+                                let at_corner = u.0 == 0.0;
+                                let local = matches!(why, Unpresented::Local(_));
+                                assert!(over || (at_corner && local), "{what}: {why:?}");
+                                continue;
+                            }
+                        };
+                        assert!(!over, "{what}: read");
+                        let parts = read.pieces();
+                        for k in (0..4).filter(|&k| faced(k)) {
+                            let (du, dv) = inside(k);
+                            let p = (du * 1e-4, 1.0 + dv * 1e-4);
+                            let within = |(lo, hi): (f64, f64), x: f64| lo <= x && x <= hi;
+                            if !(within(u, p.0) && within(v, p.1)) {
+                                continue;
+                            }
+                            assert!(
+                                parts.iter().any(|q| within(q.x, p.0) && within(q.y, p.1)),
+                                "{what}: the quadrant {k} is in no part"
+                            );
+                        }
+                        if sectors == [(shared, 4)] && u.0 < 0.0 {
+                            let held = |q: &&Presented<'_>| if shared % 2 == 0 { q.y } else { q.x };
+                            let at = if shared % 2 == 0 { 1.0 } else { 0.0 };
+                            let sides: Vec<_> = parts.iter().map(held).collect();
+                            let one = |(lo, hi): (f64, f64)| lo >= at - 1e-12 || hi <= at + 1e-12;
+                            assert!(
+                                sides.len() == 2 && sides.iter().all(|&s| one(s)),
+                                "{what}: {sides:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            layouts, 104,
+            "13 layouts for each ray and side of the loops"
+        );
+    }
+
+    /// **A visit that does not pass the rim, between edges that are curves**
+    /// ([`present_two_sides`]). About `V` on the unit cylinder: the rim down
+    /// from it, held twice, the coordinate lines right and left of it, and
+    /// above them the curve `v = 1 + 3 sin u`, which leaves up and to the
+    /// right and comes down beside `V` again, near `u = 3`.
+    ///
+    /// - The face all round `V`, each edge held twice: four visits, two of
+    ///   them beside the curve and not the rim. In a cell about `V` every
+    ///   point near it is in a part. In one that the curve comes back into
+    ///   the cell is `Local`: a visit's own edge is held to leave its corner
+    ///   and not return ([`leaves_line`]).
+    /// - The face below the two lines, and above the curve and its mirror
+    ///   image: a visit between two curves, beside edges that bound the face
+    ///   once. Its corner's reader finds those in reach ([`reach_holds_only`])
+    ///   and refuses, `Local`.
+    #[test]
+    fn a_visit_between_curves_past_a_rim_held_twice_is_read_or_refused() {
+        let cylinder = unit_cylinder();
+        let foot = (0.0, 1.0);
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let on =
+            |(u, v): (f64, f64)| origin() + Vec3::new(iv0(f64::cos(u)), iv0(f64::sin(u)), iv0(v));
+        let curve = |n: u64, way: f64, uses: &[bool]| {
+            let image = ChartCurve::harmonic_for_tests(Harmonic {
+                p0: [iv0(0.0), iv0(1.0)],
+                pa: [iv0(0.0); 2],
+                pb: [iv0(0.0), iv0(3.0)],
+                pl: [iv0(way), iv0(0.0)],
+            });
+            Rim {
+                key: edge(n),
+                arc: Some(RunEdge::new(
+                    Curve3::ellipse(
+                        origin() + v3(0.0, 0.0, 1.0),
+                        v3(0.0, -3.0, way),
+                        geom_core::Size::fixture(iv0(1.0)),
+                        geom_core::Size::fixture(iv0(10.0_f64.sqrt())),
+                        v3(1.0, 0.0, 0.0),
+                    )
+                    .expect("the section `z = 1 + 3·way·y`"),
+                    (iv0(0.0), iv0(3.05)),
+                )),
+                ends: [vertex(2), vertex(n)],
+                uses: uses
+                    .iter()
+                    .map(|&plus| Use {
+                        plus,
+                        image: None,
+                        iso: None,
+                        curve: Some(image.clone()),
+                    })
+                    .collect(),
+                ..Rim::bare()
+            }
+        };
+        let straight =
+            |n: u64, to: (f64, f64), uses: &[bool]| line_on_cylinder(n, [2, n], [foot, to], uses);
+        let both = [true, false];
+        // Each ring leaves `V` by its first edge and comes back by the next.
+        let ring = |out: usize, back: usize| vec![(out, true), (back, false)];
+        let face_of = |edges: Vec<Rim>, rings: Vec<Vec<Step>>| {
+            let mut b = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges,
+                extent: Some([(-3.1, 3.1), (0.0, 4.0)]),
+                walk: Some(Walk {
+                    outer: rings[0].clone(),
+                    rings: rings[1..].to_vec(),
+                    ..Walk::default()
+                }),
+                ..Boundary::default()
+            };
+            let end = (3.05, 1.0 + 3.0 * 3.05_f64.sin());
+            for (n, p) in [
+                (2, foot),
+                (9, (0.0, 0.0)),
+                (11, (3.1, 1.0)),
+                (12, end),
+                (13, (-3.1, 1.0)),
+                (14, (-end.0, end.1)),
+            ] {
+                b.vertices.insert(vertex(n), on(p));
+            }
+            b.with_runs().with_vertex_runs(&[vertex(2)])
+        };
+        let all_round = face_of(
+            vec![
+                straight(9, (0.0, 0.0), &both),
+                straight(11, (3.1, 1.0), &both),
+                curve(12, 1.0, &both),
+                straight(13, (-3.1, 1.0), &both),
+            ],
+            vec![ring(0, 1), ring(1, 2), ring(2, 3), ring(3, 0)],
+        );
+        let once = face_of(
+            vec![
+                straight(9, (0.0, 0.0), &both),
+                straight(11, (3.1, 1.0), &[false]),
+                curve(12, 1.0, &[true]),
+                curve(14, -1.0, &[false]),
+                straight(13, (-3.1, 1.0), &[true]),
+            ],
+            vec![ring(0, 1), ring(2, 3), ring(4, 0)],
+        );
+        let read = |b: &Boundary, u: (f64, f64), v: (f64, f64)| {
+            let local = Local {
+                edges: (0..b.edges.len()).collect(),
+                vertices: vec![vertex(2)],
+            };
+            let piece = Piece {
+                toward: None,
+                face: face(1),
+                surface: &cylinder,
+                whole: false,
+                boundary: b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(on(foot), on(foot)),
+            };
+            let holds = |q: &Presented<'_>, p: (f64, f64)| {
+                let (x, y) = match q.map {
+                    Map::Chart => p,
+                    Map::Affine { o, a, b } => {
+                        let [o, a, b] = [o, a, b].map(|w| w.map(mid));
+                        let (du, dv) = (p.0 - o[0], p.1 - o[1]);
+                        let det = a[0] * b[1] - a[1] * b[0];
+                        ((du * b[1] - dv * b[0]) / det, (a[0] * dv - a[1] * du) / det)
+                    }
+                };
+                q.x.0 <= x && x <= q.x.1 && q.y.0 <= y && y <= q.y.1
+            };
+            present_chart(&piece, &[0], &[vertex(2)], band()).map(|read| {
+                let parts = read.pieces();
+                let round = (0..64).map(|k| f64::from(k) * TURN / 64.0);
+                let lost: Vec<f64> = round
+                    .filter(|a| {
+                        let p = (1e-4 * a.cos(), 1.0 + 1e-4 * a.sin());
+                        !parts.iter().any(|q| holds(q, p))
+                    })
+                    .collect();
+                (parts.len(), lost)
+            })
+        };
+        let near = ((-1e-3, 1e-3), (1.0 - 1e-3, 1.0 + 1e-3));
+        assert_eq!(
+            read(&all_round, near.0, near.1).expect("read about `V`"),
+            (4, Vec::new())
+        );
+        let wide = read(&all_round, (-0.2, 3.0), (0.9, 1.5));
+        assert!(matches!(wide, Err(Unpresented::Local(_))), "{wide:?}");
+        let past = read(&once, near.0, near.1);
+        assert!(matches!(past, Err(Unpresented::Local(_))), "{past:?}");
+    }
+
+    /// **Two edges tied on one ruling, whose rows round apart, lose nothing
+    /// between them** ([`line_of_both`]): the bore's two cells either side of
+    /// its keel's ruling in sweep's
+    /// `a_keel_on_a_bores_ruling::the_slit_form_holds_its_closed_form`, whose
+    /// two uses read the ruling an ulp apart, each with the face beyond the
+    /// other's. Every point of either cell is in a part, the ulp between the
+    /// two included. So too in the cells beside the ruling's end, which hold it
+    /// though one use reads it past the cell's side.
+    ///
+    /// Red if each part is cut at its own use's value: the cells are then
+    /// `Local`, by the rule that the cuts cover the cell, at every depth.
+    #[test]
+    fn a_ruling_whose_two_uses_round_apart_is_one_line() {
+        let cylinder = unit_cylinder();
+        let low = core::f64::consts::FRAC_PI_2;
+        let high = low.next_up();
+        let mut ruling = line_on_cylinder(9, [1, 2], [(low, -4.0), (low, 0.0)], &[true, false]);
+        // The use with the face at `u` above its line reads the line the higher.
+        for u in ruling.uses.iter_mut().filter(|u| !u.plus) {
+            u.iso = u.iso.map(|iso| Iso {
+                at: iv0(high),
+                ..iso
+            });
+        }
+        let on = |u: f64, v: f64| origin() + Vec3::new(iv0(f64::cos(u)), iv0(f64::sin(u)), iv0(v));
+        // The face either side of the ruling, below its end `V` and the arcs
+        // that leave it there.
+        let arc =
+            |n: u64, to: f64, plus| line_on_cylinder(n, [2, n], [(low, 0.0), (to, 0.0)], &[plus]);
+        let ends = [(2, low), (11, low + 1.0), (12, low - 1.0)];
+        let b = Boundary {
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![ruling, arc(11, low + 1.0, false), arc(12, low - 1.0, true)],
+            vertices: ends.map(|(n, u)| (vertex(n), on(u, 0.0))).into(),
+            extent: Some([(low - 1.0, low + 1.0), (-4.0, 0.0)]),
+            walk: Some(Walk {
+                outer: vec![(1, false), (0, false)],
+                rings: vec![vec![(0, true), (2, true)]],
+                ..Walk::default()
+            }),
+            ..Boundary::default()
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(2)]);
+        let local = |at_v: bool| Local {
+            edges: if at_v { vec![0, 1, 2] } else { vec![0] },
+            vertices: at_v.then_some(vertex(2)).into_iter().collect(),
+        };
+        for (u, at_v) in [
+            ((0.785_398_163_397_447_5, low), false),
+            ((low, 2.356_194_490_192_345_7), false),
+            ((low - 1e-2, low), true),
+            ((low, low + 1e-2), true),
+        ] {
+            let local = local(at_v);
+            let v = if at_v { (-1e-2, 1e-2) } else { (-3.0, -2.0) };
+            let piece = Piece {
+                toward: None,
+                face: face(1),
+                surface: &cylinder,
+                whole: false,
+                boundary: &b,
+                u,
+                v,
+                local: &local,
+                ball: Ball::holding(on(low, v.0), on(low, v.1)),
+            };
+            let read = present_chart(&piece, &[0], &local.vertices, band())
+                .unwrap_or_else(|e| panic!("{u:?}: {e:?}"));
+            let parts = read.pieces();
+            for p in [u.0, geom::mid_param(u.0, u.1), low, high, u.1] {
+                assert!(
+                    p < u.0 || p > u.1 || parts.iter().any(|q| q.x.0 <= p && p <= q.x.1),
+                    "{u:?}: {p} is in no part"
+                );
+            }
+        }
+    }
+
+    /// **Where a rim held twice is not read as its sides**
+    /// ([`present_two_sides`]), each a cell that must not come out empty,
+    /// since an empty one certifies against any partner:
+    ///
+    /// - a cell exactly one turn wide with the ruling at both its sides, a
+    ///   turn apart, where each use's cut has no width: `Local`, and a cell
+    ///   half as wide is read;
+    /// - a cell that holds both the rim's ends: `Local`;
+    /// - a cell at one end of a face whose walks are not known, or pass a use
+    ///   there twice: `Structural`.
+    #[test]
+    fn a_rim_held_twice_is_never_read_empty_where_its_sides_are_not_read() {
+        let cylinder = unit_cylinder();
+        for a in [0.0, 0.7, -2.0, 3.0] {
+            let turn = |back: f64| {
+                let mut seam = line_on_cylinder(9, [1, 2], [(a, 0.0), (a, 1.0)], &[true, false]);
+                seam.uses[0].iso = seam.uses[0].iso.map(|iso| Iso {
+                    at: iso.at + Interval::from_bounds(back, back),
+                    ..iso
+                });
+                seam
+            };
+            for back in [0.0, TURN] {
+                let b = Boundary {
+                    sense: geom_brep::FaceSense::ALONG,
+                    edges: vec![turn(back)],
+                    extent: Some([(a, a + TURN), (0.0, 1.0)]),
+                    ..Boundary::default()
+                }
+                .with_runs();
+                let local = Local {
+                    edges: vec![0],
+                    vertices: Vec::new(),
+                };
+                let read = |u: (f64, f64)| {
+                    let piece = Piece {
+                        toward: None,
+                        face: face(1),
+                        surface: &cylinder,
+                        whole: false,
+                        boundary: &b,
+                        u,
+                        v: (0.4, 0.6),
+                        local: &local,
+                        ball: Ball::holding(origin(), origin()),
+                    };
+                    present_chart(&piece, &[0], &[], band())
+                };
+                let whole = read((a, a + TURN));
+                assert!(
+                    !matches!(whole, Ok(Presentation::Vacuous)),
+                    "a turn from {a}, the use {back} on: empty"
+                );
+                let half = read((a, a + 0.5 * TURN));
+                assert!(
+                    matches!(&half, Ok(p) if !p.pieces().is_empty()),
+                    "half a turn from {a}: {:?}",
+                    half.err()
+                );
+            }
+        }
+        let on = |u: f64, v: f64| origin() + Vec3::new(iv0(u.cos()), iv0(u.sin()), iv0(v));
+        let slit = |walk: Option<Walk>| {
+            let mut b = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges: vec![line_on_cylinder(
+                    9,
+                    [1, 2],
+                    [(0.0, 0.5), (0.0, 0.6)],
+                    &[true, false],
+                )],
+                extent: Some([(-1.0, 1.0), (0.0, 1.0)]),
+                walk,
+                ..Boundary::default()
+            };
+            b.vertices.insert(vertex(1), on(0.0, 0.5));
+            b.vertices.insert(vertex(2), on(0.0, 0.6));
+            b.with_runs().with_vertex_runs(&[vertex(1), vertex(2)])
+        };
+        let once = || Walk::ringless(vec![(0, true), (0, false)]);
+        let twice = Walk {
+            rings: vec![once().outer],
+            ..once()
+        };
+        for (what, walk, v, ends, want) in [
+            ("both ends", Some(once()), (0.4, 0.7), vec![1, 2], "Local"),
+            ("one end", Some(once()), (0.55, 0.65), vec![2], "read"),
+            ("no walk", None, (0.55, 0.65), vec![2], "Structural"),
+            (
+                "a use twice",
+                Some(twice),
+                (0.55, 0.65),
+                vec![2],
+                "Structural",
+            ),
+        ] {
+            let b = slit(walk);
+            let vertices: Vec<_> = ends.into_iter().map(vertex).collect();
+            let local = Local {
+                edges: vec![0],
+                vertices: vertices.clone(),
+            };
+            let piece = Piece {
+                toward: None,
+                face: face(1),
+                surface: &cylinder,
+                whole: false,
+                boundary: &b,
+                u: (-1e-2, 1e-2),
+                v,
+                local: &local,
+                ball: Ball::holding(on(0.0, 0.5), on(0.0, 0.6)),
+            };
+            let got = match present_chart(&piece, &[0], &vertices, band()) {
+                Ok(p) if p.pieces().len() == 2 => "read",
+                Ok(_) => "not two sides",
+                Err(Unpresented::Local(_)) => "Local",
+                Err(Unpresented::Structural(_)) => "Structural",
+                Err(Unpresented::Collapsed(_)) => "Collapsed",
+            };
+            assert_eq!(got, want, "{what}");
+        }
+    }
+
+    /// **At a cone's apex a sector is cut to a ruling's side only where its
+    /// other ruling is not in the cell across it** ([`sector_on_its_side`]).
+    /// The 45° cone, its face all round the apex, two of its rulings held
+    /// twice: `u = 0`, which the pair shares, and `u = other`. Every ruling
+    /// leaves the apex the same way, so no heading tells how far round the
+    /// sector from `0` goes: it comes back into the cell across `u = 0`,
+    /// past the other ruling where that one is in the cell.
+    ///
+    /// With the other ruling out of the cell every point of the cell is in a
+    /// part. With it in the cell, on either side, the cell is `Local`: a
+    /// smaller one holds one ruling of the two. Red if the other ruling's line
+    /// is not asked: the sliver past it is lost.
+    #[test]
+    fn a_sector_nearly_all_round_a_cones_apex_loses_no_sliver() {
+        let s2 = core::f64::consts::FRAC_1_SQRT_2;
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let on = |u: f64| origin() + v3(u.cos() * s2, u.sin() * s2, s2);
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+        };
+        for (other, in_the_cell) in [(-5e-3, true), (5e-3, true), (-0.5, false), (2.0, false)] {
+            let ruling = |n: u64, to: u64, u: f64| {
+                let mut r = rim(n, [1, to], Axis::U, u, (u, 0.0), (u, 1.0));
+                let (dir, len) = geom_core::UnitVec3::chord(on(u) - origin());
+                r.arc = Some(RunEdge::new(Curve3::line(origin(), dir), (iv0(0.0), len)));
+                let back = Use {
+                    plus: false,
+                    ..r.uses[0].clone()
+                };
+                r.uses.push(back);
+                r
+            };
+            // From the shared ruling up to the other, and on round to it.
+            let b = Boundary {
+                sense: geom_brep::FaceSense::ALONG,
+                edges: vec![ruling(9, 2, 0.0), ruling(11, 3, other)],
+                vertices: BTreeMap::from([
+                    (vertex(1), origin()),
+                    (vertex(2), on(0.0)),
+                    (vertex(3), on(other)),
+                ]),
+                extent: Some([(0.0, TURN), (0.0, 1.0)]),
+                walk: Some(Walk {
+                    outer: vec![(0, false), (1, true)],
+                    rings: vec![vec![(1, false), (0, true)]],
+                    ..Walk::default()
+                }),
+                ..Boundary::default()
+            }
+            .with_runs()
+            .with_vertex_runs(&[vertex(1)])
+            .with_singular(&[vertex(1)]);
+            let local = Local {
+                edges: vec![0, 1],
+                vertices: vec![vertex(1)],
+            };
+            let piece = Piece {
+                toward: None,
+                face: face(1),
+                surface: &cone,
+                whole: false,
+                boundary: &b,
+                u: (-1e-2, 1e-2),
+                v: (0.0, 1e-3),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let read = present_chart(&piece, &[0], &[vertex(1)], band());
+            if in_the_cell {
+                assert!(
+                    matches!(read, Err(Unpresented::Local(_))),
+                    "the other ruling at {other}: {:?}",
+                    read.map(|p| p.pieces().iter().map(|q| q.x).collect::<Vec<_>>())
+                );
+                continue;
+            }
+            let read = read.unwrap_or_else(|e| panic!("the other ruling at {other}: {e:?}"));
+            for u in [-7.5e-3, -2.5e-3, 2.5e-3, 7.5e-3] {
+                let holds = |q: &&Presented<'_>| q.x.0 <= u && u <= q.x.1;
+                assert!(
+                    read.pieces().iter().any(holds),
+                    "the other ruling at {other}: {u} is in no part"
+                );
+            }
+        }
+    }
+
+    /// **A cone face with several rulings to its apex, held twice each, is read
+    /// in every cell about the apex that holds the line of one at most**
+    /// ([`rim_to_cut_at`], [`misses`]): the 45° cone, its face all round, two
+    /// rulings and three, two of them a few ulps apart in either order or not,
+    /// one of them shared, or two, or all; in cells about each, between them,
+    /// and beside one by two ulps. Every point of a cell read is in a part. A
+    /// cell that is `Local`, as one that holds two rulings' lines is, is read in
+    /// four halvings at most. Only a cell that holds two a few ulps apart, or
+    /// has them a few ulps past its side, is refused at every depth.
+    ///
+    /// Red if the cell is cut at the first shared ruling, in the cell or not,
+    /// and if a sector that holds none of the cell is asked of its lines: the
+    /// cells beside it are then refused, at every depth.
+    #[test]
+    fn a_cone_with_several_slits_to_its_apex_is_read_beside_each() {
+        let cone = apex_cone();
+        // The third a few ulps past the second, and before it.
+        let by = |n: usize| (0..n).fold(0.3_f64, |u, _| u.next_up());
+        let before = (0..3).fold(0.3_f64, |u, _| u.next_down());
+        for rulings in [
+            vec![0.0, 0.3],
+            vec![0.0, 0.3, 2.0],
+            vec![0.0, 2.0, 4.0],
+            vec![0.0, 0.3, by(1)],
+            vec![0.0, 0.3, by(3)],
+            vec![0.0, 0.3, before],
+            vec![0.3, by(1)],
+        ] {
+            let b = slit_cone(&rulings);
+            let local = local_at_the_apex(&b);
+            let near_to = |u: &f64| rulings.iter().filter(|r| (*r - u).abs() < 1e-9).count();
+            for shared in 1..1_usize << rulings.len() {
+                let near: Vec<usize> = (0..rulings.len())
+                    .filter(|&i| shared >> i & 1 == 1)
+                    .collect();
+                let cells = [
+                    (-0.05, 0.05),
+                    (0.25, 0.35),
+                    (0.1, 0.2),
+                    (0.35, 0.45),
+                    (1.95, 2.05),
+                    (3.0, 3.1),
+                    (5.0, 5.1),
+                    (-0.05, 0.4),
+                    (0.3_f64.next_up().next_up(), 0.35),
+                    (0.25, 0.3_f64.next_down().next_down()),
+                ];
+                let mut todo: Vec<_> = cells.iter().map(|&cell| (cell, 0)).collect();
+                while let Some(((lo, hi), depth)) = todo.pop() {
+                    let piece = at_the_apex(&cone, &b, (&local, (lo, hi)));
+                    let read = present_chart(&piece, &near, &[vertex(1)], band());
+                    let in_cell = |u: &&f64| (lo - 1e-14..=hi + 1e-14).contains(*u);
+                    let one_of_two = rulings.iter().filter(in_cell).any(|u| near_to(u) > 1);
+                    let what = format!("{rulings:?}, shared {near:?}, the cell ({lo}, {hi})");
+                    let read = match read {
+                        Err(_) if one_of_two => continue,
+                        Err(Unpresented::Local(_)) if depth < 4 => {
+                            let m = geom::mid_param(lo, hi);
+                            todo.extend([((lo, m), depth + 1), ((m, hi), depth + 1)]);
+                            continue;
+                        }
+                        read => read.unwrap_or_else(|e| panic!("{what}: {e:?}")),
+                    };
+                    for k in 0..=20 {
+                        let u = lo + (hi - lo) * f64::from(k) / 20.0;
+                        let holds = |q: &&Presented<'_>| q.x.0 <= u && u <= q.x.1;
+                        assert!(read.pieces().iter().any(holds), "{what}: {u} is in no part");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A slit to a cone's apex whose two uses read its ruling an ulp apart
+    /// leaves out none of the face** ([`misses`]): the one visit goes the whole
+    /// way round, from the ruling to itself. By the two values alone it would
+    /// be a sector an ulp wide, or all but that, by which is the higher. In a
+    /// cell off the ruling, on either side, every point is in a part.
+    ///
+    /// Red if two lines a rounding apart are taken in the order of their values.
+    #[test]
+    fn a_slit_to_an_apex_read_an_ulp_apart_by_its_uses_leaves_out_no_sector() {
+        let cone = apex_cone();
+        for higher in [true, false] {
+            let mut b = slit_cone(&[0.3]);
+            for u in b.edges[0].uses.iter_mut().filter(|u| u.plus == higher) {
+                u.iso = u.iso.map(|iso| Iso {
+                    at: iv0(0.3_f64.next_up()),
+                    ..iso
+                });
+            }
+            let local = local_at_the_apex(&b);
+            for (lo, hi) in [(0.1, 0.2), (0.4, 0.5), (3.0, 3.1)] {
+                let piece = at_the_apex(&cone, &b, (&local, (lo, hi)));
+                let read = present_chart(&piece, &[0], &[vertex(1)], band()).expect("read");
+                for u in [lo, geom::mid_param(lo, hi), hi] {
+                    let holds = |q: &&Presented<'_>| q.x.0 <= u && u <= q.x.1;
+                    assert!(
+                        read.pieces().iter().any(holds),
+                        "the use {higher} the higher: {u} is in no part"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **The same face and one flat partner on two of its rulings**, the
+    /// triangle that spans them, inside the cone: certified in the cells about
+    /// each ruling, whichever of the two the cone's boundary lists first.
+    ///
+    /// Red about the second if the cell is cut at the first.
+    #[test]
+    fn a_flat_face_on_two_slits_of_a_cone_is_parted_about_each() {
+        let cone = apex_cone();
+        let (plane, flat) = flat_from_the_apex(ruling_end(0.0), ruling_end(0.3));
+        let mut flat = classed_beside_slits(flat);
+        let facts = flat.facts.get_or_insert_with(Facts::default);
+        facts.owns.insert(edge(9), [edge(40)].into());
+        facts.owns.insert(edge(11), [edge(43)].into());
+        for order in [[0.0, 0.3], [0.3, 0.0]] {
+            let b = with_slit_sides(slit_cone(&order));
+            let local = local_at_the_apex(&b);
+            for (lo, hi) in [(-0.05, 0.05), (0.25, 0.35)] {
+                let x = at_the_apex(&cone, &b, (&local, (lo, hi)));
+                let ly = Local {
+                    edges: vec![0, 2],
+                    vertices: vec![vertex(1)],
+                };
+                let y = flat_at_the_apex(&plane, &flat, &ly);
+                let at = |n: u64| b.edges.iter().position(|e| e.key == edge(n)).expect("held");
+                let shared = Near {
+                    edges: vec![(at(9), 0), (at(11), 2)],
+                    vertices: vec![vertex(1)],
+                };
+                let got = certify_pair(&x, &y, &shared, band());
+                assert!(
+                    matches!(got, Outcome::Certified { .. }),
+                    "{order:?}, the cell ({lo}, {hi}): {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **A face that crosses a slit cone beside one of its rulings is never
+    /// certified there** ([`misses`] leaves a sector out of a cell, and must not
+    /// leave out the one the crossing is in): the flat face on the ruling
+    /// `u = 0` that runs out through the cone a milliradian either side of the
+    /// ruling at `0.3`, untied there. In the cell from two ulps off that ruling
+    /// to past the crossing, in either order, with one ruling at `0.3`, and with
+    /// two a few ulps apart in either order.
+    ///
+    /// Red if the sector that holds the cell is the one left out.
+    #[test]
+    fn a_face_crossing_a_slit_cone_beside_a_ruling_is_not_certified() {
+        let cone = apex_cone();
+        let near = 0.3_f64;
+        let steps = |n: usize, way: fn(f64) -> f64| (0..n).fold(near, |u, _| way(u));
+        for rulings in [
+            vec![0.0, near],
+            vec![0.0, near, steps(1, f64::next_up)],
+            vec![0.0, near, steps(3, f64::next_up)],
+            vec![0.0, near, steps(3, f64::next_down)],
+        ] {
+            let b = with_slit_sides(slit_cone(&rulings));
+            let local = local_at_the_apex(&b);
+            for (x, cell) in [
+                (near + 1e-3, (steps(5, f64::next_up), near + 2e-3)),
+                (near - 1e-3, (near - 2e-3, steps(5, f64::next_down))),
+            ] {
+                let (d0, d1) = (ruling_end(0.0), ruling_end(x));
+                let (plane, flat) = flat_from_the_apex(d0, d1 + (d1 - d0));
+                let mut flat = classed_beside_slits(flat);
+                let facts = flat.facts.get_or_insert_with(Facts::default);
+                facts.owns.insert(edge(9), [edge(40)].into());
+                let ly = Local {
+                    edges: vec![0, 2],
+                    vertices: vec![vertex(1)],
+                };
+                let own = at_the_apex(&cone, &b, (&local, cell));
+                let other = flat_at_the_apex(&plane, &flat, &ly);
+                let shared = Near {
+                    edges: vec![(0, 0)],
+                    vertices: vec![vertex(1)],
+                };
+                for first in [true, false] {
+                    let got = if first {
+                        certify_pair(&own, &other, &shared, band())
+                    } else {
+                        certify_pair(&other, &own, &shared, band())
+                    };
+                    assert!(
+                        !matches!(got, Outcome::Certified { .. }),
+                        "{rulings:?}, crossing at {x} in {cell:?}, first {first}: {got:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// `b` with the classes of the edges beside [`slit_cone`]'s rulings `0` and
+    /// `0.3` where a flat face inside the cone joins them.
+    fn classed_beside_slits(b: Boundary) -> Boundary {
+        use crate::EdgeClass::Crease;
+        use geom_brep::Convexity::{Concave, Convex};
+        [(40, Convex), (41, Concave), (42, Concave), (43, Convex)]
+            .iter()
+            .fold(b, |b, &(n, c)| b.with_class(edge(n), Crease(c)))
+    }
+
+    /// [`slit_cone`]'s face with each side of its rulings `0` and `0.3` an edge
+    /// of its own.
+    fn with_slit_sides(b: Boundary) -> Boundary {
+        let mut b = classed_beside_slits(b);
+        let facts = b.facts.get_or_insert_with(Facts::default);
+        for (n, low, high) in [(9, 40, 41), (11, 42, 43)] {
+            facts.owns.insert(edge(n), [edge(low), edge(high)].into());
+            facts.sides.insert((edge(n), false), edge(low));
+            facts.sides.insert((edge(n), true), edge(high));
+        }
+        b
+    }
+
+    /// The cell of a flat face about the apex.
+    fn flat_at_the_apex<'a>(
+        surface: &'a Surface<Interval>,
+        boundary: &'a Boundary,
+        local: &'a Local,
+    ) -> Piece<'a> {
+        Piece {
+            toward: None,
+            face: face(2),
+            surface,
+            whole: false,
+            boundary,
+            u: (-1e-3, 1e-3),
+            v: (-1e-3, 1e-3),
+            local,
+            ball: Ball::holding(origin(), origin()),
+        }
+    }
+
+    /// The triangle from the apex, vertex 1, to its points at `one` (edge 9)
+    /// and `other` (edge 11) from there, and its plane.
+    fn flat_from_the_apex(
+        one: Vec3<Interval>,
+        other: Vec3<Interval>,
+    ) -> (Surface<Interval>, Boundary) {
+        let normal = one.cross(other);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(origin(), normal.normalize(), one.normalize()),
+        };
+        let bare = |n: u64, ends: [u64; 2], from: Point3<Interval>, to: Point3<Interval>, plus| {
+            let (dir, len) = geom_core::UnitVec3::chord(to - from);
+            Rim {
+                key: edge(n),
+                arc: Some(RunEdge::new(Curve3::line(from, dir), (iv0(0.0), len))),
+                ends: ends.map(vertex),
+                uses: vec![Use {
+                    plus,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                }],
+                ..Rim::bare()
+            }
+        };
+        let (p, q) = (origin() + one, origin() + other);
+        let flat = Boundary {
+            sense: geom_brep::FaceSense::ALONG,
+            edges: vec![
+                bare(9, [1, 9], origin(), p, true),
+                bare(30, [9, 11], p, q, true),
+                bare(11, [1, 11], origin(), q, false),
+            ],
+            vertices: BTreeMap::from([(vertex(1), origin()), (vertex(9), p), (vertex(11), q)]),
+            walk: Some(Walk::ringless(vec![(0, true), (1, true), (2, false)])),
+            ..Boundary::default()
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)]);
+        (plane, flat)
+    }
+
+    /// A cell of [`slit_cone`]'s face over `u`, from the apex up.
+    fn at_the_apex<'a>(
+        cone: &'a Surface<Interval>,
+        b: &'a Boundary,
+        (local, u): (&'a Local, (f64, f64)),
+    ) -> Piece<'a> {
+        Piece {
+            toward: None,
+            face: face(1),
+            surface: cone,
+            whole: false,
+            boundary: b,
+            u,
+            v: (0.0, 1e-3),
+            local,
+            ball: Ball::holding(origin(), origin()),
+        }
+    }
+
+    /// Every edge of `b`, and the apex.
+    fn local_at_the_apex(b: &Boundary) -> Local {
+        Local {
+            edges: (0..b.edges.len()).collect(),
+            vertices: vec![vertex(1)],
+        }
+    }
+
+    /// The 45° cone about `z`, its apex at the origin.
+    fn apex_cone() -> Surface<Interval> {
+        let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        Surface::Cone {
+            frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            half_angle: geom::HalfAngle::fixture(iv0(core::f64::consts::FRAC_PI_4)),
+        }
+    }
+
+    /// [`apex_cone`]'s unit ruling at `u`, from the apex.
+    fn ruling_end(u: f64) -> Vec3<Interval> {
+        let s2 = core::f64::consts::FRAC_1_SQRT_2;
+        Vec3::new(iv0(u.cos() * s2), iv0(u.sin() * s2), iv0(s2))
+    }
+
+    /// **[`apex_cone`]'s face all round the apex, vertex 1, its `rulings` held
+    /// twice each**, in the order given: a visit from each to the next one up.
+    /// The ruling at `0` is edge 9, at `0.3` edge 11, any other 20 on.
+    fn slit_cone(rulings: &[f64]) -> Boundary {
+        let key = |i: usize| match rulings[i] {
+            0.0 => 9,
+            0.3 => 11,
+            _ => 20 + i as u64,
+        };
+        let ruling = |i: usize| {
+            let u = rulings[i];
+            let mut r = rim(key(i), [1, 100 + key(i)], Axis::U, u, (u, 0.0), (u, 1.0));
+            let (dir, len) = geom_core::UnitVec3::chord(ruling_end(u));
+            r.arc = Some(RunEdge::new(Curve3::line(origin(), dir), (iv0(0.0), len)));
+            let back = Use {
+                plus: false,
+                ..r.uses[0].clone()
+            };
+            r.uses.push(back);
+            r
+        };
+        let mut up: Vec<usize> = (0..rulings.len()).collect();
+        up.sort_by(|&i, &j| rulings[i].total_cmp(&rulings[j]));
+        let next = |k: usize| up[(k + 1) % up.len()];
+        // On the cone's chart the face is right of a ruling run up it.
+        let mut loops: Vec<Vec<Step>> = (0..up.len())
+            .map(|k| vec![(up[k], false), (next(k), true)])
+            .collect();
+        let ends =
+            (0..rulings.len()).map(|i| (vertex(100 + key(i)), origin() + ruling_end(rulings[i])));
+        Boundary {
+            sense: geom_brep::FaceSense::ALONG,
+            edges: (0..rulings.len()).map(ruling).collect(),
+            vertices: ends.chain([(vertex(1), origin())]).collect(),
+            extent: Some([(0.0, TURN), (0.0, 1.0)]),
+            walk: Some(Walk {
+                outer: loops.remove(0),
+                rings: loops,
+                ..Walk::default()
+            }),
+            ..Boundary::default()
+        }
+        .with_runs()
+        .with_vertex_runs(&[vertex(1)])
+        .with_singular(&[vertex(1)])
     }
 
     /// **The one-shared-vertex arm reads a corner at its vertex by its

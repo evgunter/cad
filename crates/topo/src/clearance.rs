@@ -8482,6 +8482,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             Some(injective::Walk {
                 outer: rows(&outer)?,
                 rings: rings.iter().map(rows).collect::<Option<_>>()?,
+                visit: None,
             })
         })()
         .filter(|w| !(w.outer.is_empty() && w.rings.is_empty()));
@@ -19603,7 +19604,7 @@ mod walk_rows {
             plant_ring_face(&mut prism.body, at, &rim, tol);
         }
         let top = boundary_for_rows(&prism.body, prism.top_face).unwrap();
-        let injective::Walk { outer, rings } = top.walk.as_ref().unwrap();
+        let injective::Walk { outer, rings, .. } = top.walk.as_ref().unwrap();
         let mut sizes: Vec<_> = rings.iter().map(Vec::len).collect();
         sizes.sort_unstable();
         assert_eq!((outer.len(), sizes), (4, vec![3, 5]), "every loop");
