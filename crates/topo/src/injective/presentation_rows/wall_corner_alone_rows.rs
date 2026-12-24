@@ -3,10 +3,10 @@
 //!
 //! A wall's image is a curve round the tube that a plane along the torus's axis
 //! cuts, `u = turn + atan2(f(t), off)`, `v = t` ([`Cut`]). It never turns back
-//! in `v`. In `u` it turns back at the two equators. It has an image only where
-//! the plane passes inside the inner equator, `off < 1.5` here: past that the
-//! section is one oval, and at its tip it runs along the parallel the plane
-//! touches.
+//! in `v`. In `u` it turns back at the two equators. Its rate is read only where
+//! the plane passes inside the inner equator, `off < 1.5` here, and the corner
+//! rests on that: past it the section is one oval, whose chart point is still
+//! boxed, and at its tip it runs along the parallel the plane touches.
 
 use core::f64::consts::PI;
 
@@ -134,23 +134,83 @@ impl Corner {
             ],
             geom_brep::FaceSense::ALONG,
         );
-        b.extent = Some([(at.0 - 0.9, at.0 + 0.9), (at.1 - 0.9, at.1 + 0.9)]);
+        let wide = along.max(over) + 0.5;
+        b.extent = Some([(at.0 - wide, at.0 + wide), (at.1 - wide, at.1 + wide)]);
         b
     }
 
+    /// [`Self::face`], its sense the one that puts it on the convex side.
+    pub(super) fn face_convex(self) -> Boundary {
+        let mut b = self.face();
+        b.sense = geom_brep::FaceSense::of_same_sense(self.turns() < PI);
+        b
+    }
+
+    /// Whether the wall comes back over the line itself, which bounds no face.
+    fn crosses_itself(self) -> bool {
+        let at = self.at();
+        let away = |k: i32| {
+            let t = self.t + self.wall * self.runs.1 * f64::from(k) / 64.0;
+            let off = (self.cut.azimuth(t) - at.0) * self.wall;
+            ((t - self.t).abs() < self.runs.0).then_some(off > 0.0)
+        };
+        matches!(self.kept, Kept::Meridian)
+            && self.line == self.wall
+            && (2..=64).any(|k| away(k).is_some_and(|side| Some(side) != away(1)))
+    }
+
     /// Whether the chart point is on [`Self::face`], within the two edges'
-    /// reach of the vertex.
+    /// reach of the vertex: the segment to it from a point of the face close to
+    /// the vertex, on the middle of the corner's angle, crosses the two edges an
+    /// even number of times. So a wall that comes back past the line's
+    /// continuation is read as it lies.
     fn holds(self, (u, v): (f64, f64)) -> bool {
         let at = self.at();
-        let left = match self.kept {
-            Kept::Parallel => (v - at.1) * self.line,
-            Kept::Meridian => (at.0 - u) * self.line,
+        let (su, sv) = (2.0 + 0.5 * self.t.cos(), 0.5);
+        let half = 0.5 * self.turns();
+        let from = {
+            let line = match self.kept {
+                Kept::Parallel => (self.line, 0.0),
+                Kept::Meridian => (0.0, self.line),
+            };
+            let (sin, cos) = half.sin_cos();
+            let by = 1e-5 * self.runs.0.min(self.runs.1) * sin;
+            (
+                at.0 + by * (line.0 * cos - line.1 * sin) / su,
+                at.1 + by * (line.1 * cos + line.0 * sin) / sv,
+            )
         };
-        let beside = (v - at.1) * self.wall > 0.0;
-        // The face is on the wall's right, going away from the vertex.
-        let right = (u - self.cut.azimuth(v)) * self.wall > 0.0;
-        let acute = matches!(self.kept, Kept::Meridian) && self.line == self.wall;
-        left > 0.0 && if beside { right } else { !acute }
+        let (du, dv) = (u - from.0, v - from.1);
+        let across_line = match self.kept {
+            Kept::Parallel => {
+                (v > at.1) != (from.1 > at.1) && {
+                    let along = (from.0 + du * (at.1 - from.1) / dv - at.0) * self.line;
+                    0.0 < along && along < self.runs.0
+                }
+            }
+            Kept::Meridian => {
+                (u > at.0) != (from.0 > at.0) && {
+                    let along = (from.1 + dv * (at.0 - from.0) / du - at.1) * self.line;
+                    0.0 < along && along < self.runs.0
+                }
+            }
+        };
+        // Over the wall's own `v` the segment crosses it an odd number of times
+        // where its two ends there stand on two sides of it.
+        let end = self.t + self.wall * self.runs.1;
+        let (low, high) = (self.t.min(end), self.t.max(end));
+        let across_wall = if dv == 0.0 {
+            low < v && v < high && (u > self.cut.azimuth(v)) != (from.0 > self.cut.azimuth(v))
+        } else {
+            let (a, b) = ((low - from.1) / dv, (high - from.1) / dv);
+            let (a, b) = (a.min(b).max(0.0), a.max(b).min(1.0));
+            let right = |s: f64| {
+                let t = (from.1 + s * dv).clamp(low, high);
+                from.0 + s * du > self.cut.azimuth(t)
+            };
+            a < b && right(a) != right(b)
+        };
+        across_line == across_wall
     }
 }
 
@@ -226,8 +286,14 @@ fn a_line_and_a_wall_at_a_vertex_alone_are_a_quadrant_where_convex() {
 /// from `t = −0.3`, under the outer equator, it leaves its meridian by a sixth
 /// of a radian, turns at the equator and is back at the meridian at `0.3`,
 /// where its arc stops a hair short. The cells that stop short of the turn read
-/// the corner; one that reaches over it does not, and is left to be split. Red
-/// if the face is put on the line's other side.
+/// the corner; one that reaches over it does not, and is left to be split.
+///
+/// And a wall that comes back past the line's **continuation**, inside the cell
+/// and with no end of either edge in reach: a plane a hair inside the inner
+/// equator, `off = 1.49985`, the wall leaving up from `0.02` short of the inner
+/// equator and the meridian down. Cells of `0.041` to `0.08` hold the return and
+/// are not read; cells well short of the turn are. Red if the face is put on the line's
+/// other side, or, by the second, if the wall's rate is read at the vertex alone.
 #[test]
 fn a_wall_that_turns_back_in_the_cell_is_not_read_there() {
     let cut = Cut {
@@ -253,6 +319,40 @@ fn a_wall_that_turns_back_in_the_cell_is_not_read_there() {
         if !read {
             assert_eq!(got.err(), Some(Unpresented::Local(None)), "a cell {size}");
         }
+    }
+    let c = comes_back();
+    let (back, up) = (c.cut.azimuth(PI + 0.021), c.cut.azimuth(PI - 0.01));
+    assert!((back - c.at().0) * (up - c.at().0) < 0.0, "it comes back");
+    let b = c.face_convex();
+    for (size, read) in [
+        (1e-5, true),
+        (1e-4, true),
+        (0.041, false),
+        (0.06, false),
+        (0.08, false),
+    ] {
+        let got = alone(&b, c.at(), size);
+        assert_eq!(is_quadrant(&got), read, "a cell {size}: {:?}", got.err());
+        if !read {
+            assert_eq!(got.err(), Some(Unpresented::Local(None)), "a cell {size}");
+        }
+    }
+}
+
+/// A corner whose wall leaves up its tube from just short of the inner equator,
+/// turns there and comes back past the continuation of the meridian, which leaves
+/// down: no end of either edge is near.
+pub(super) fn comes_back() -> Corner {
+    Corner {
+        cut: Cut {
+            turn: 0.4,
+            off: 1.49985,
+        },
+        t: PI - 0.02,
+        kept: Kept::Meridian,
+        line: -1.0,
+        wall: 1.0,
+        runs: (1.0, 2.0),
     }
 }
 
@@ -299,25 +399,39 @@ fn a_plane_past_the_inner_equator_has_no_corner_read() {
 
 /// **The quadrant holds the face's part of the cell** (a counterexample
 /// search: the seed varies and is logged, the count rides `CAD_FUZZ_EFFORT`):
-/// random convex corners, the plane from near the axis to near the inner
-/// equator, and a random cell about the vertex up to the edges'
-/// own length. Every sampled point of a presented cell that is on the face
-/// ([`Corner::holds`]) lies in the presented rectangle. A share of the cells is
-/// presented and holds points, so that a corner read by nothing does not pass.
+/// random convex corners, the plane from near the axis to a hair inside the inner
+/// equator, half of the corners close to an equator, where the wall turns, their
+/// walls up to 2 rad long and so coming back past the line's continuation; and a
+/// random cell about the vertex up to the edges' own length. Every sampled point
+/// of a presented cell that is on the face ([`Corner::holds`]) lies in the
+/// presented rectangle. A corner whose wall comes back over the line itself bounds
+/// no face, and is the one kind left out. A share of the cells is presented and
+/// holds points, so that a corner read by nothing does not pass.
 #[test]
 fn a_wall_corners_quadrant_holds_the_faces_part_of_its_cell() {
     let mut rng = test_utils::fuzz::start("wall_corner_quadrant");
     let s = ring(2.0);
     let local = at_the_corner();
-    let (mut convex, mut read, mut held) = (0_u32, 0_u32, 0_u32);
+    let (mut convex, mut read, mut held, mut back) = (0_u32, 0_u32, 0_u32, 0_u32);
     for case in 0..test_utils::fuzz::scaled(500) {
         let way = |x: f64| if x < 0.5 { 1.0 } else { -1.0 };
+        let close = case % 4 >= 2;
+        let equator = if rng.unit() < 0.5 { 0.0 } else { PI };
         let c = Corner {
             cut: Cut {
                 turn: rng.range(-6.0, 6.0),
-                off: way(rng.unit()) * rng.range(0.01, 1.49),
+                off: way(rng.unit())
+                    * if close {
+                        1.5 - 10f64.powf(rng.range(-4.0, -1.0))
+                    } else {
+                        rng.range(0.01, 1.49)
+                    },
             },
-            t: rng.range(-3.0, 3.0),
+            t: if close {
+                equator + way(rng.unit()) * 10f64.powf(rng.range(-3.0, -0.5))
+            } else {
+                rng.range(-3.0, 3.0)
+            },
             kept: if case % 2 == 0 {
                 Kept::Parallel
             } else {
@@ -325,19 +439,18 @@ fn a_wall_corners_quadrant_holds_the_faces_part_of_its_cell() {
             },
             line: way(rng.unit()),
             wall: way(rng.unit()),
-            runs: (rng.range(0.05, 0.5), rng.range(0.05, 0.5)),
+            runs: (
+                rng.range(0.05, 1.0),
+                rng.range(0.05, if close { 2.0 } else { 0.5 }),
+            ),
         };
-        let at = c.at();
-        let end = c.t + c.wall * c.runs.1;
-        // The whole arc on the oval, and off its own meridian past the vertex.
-        let arc = |k: i32| c.t + (end - c.t) * f64::from(k) / 64.0;
-        let side = (c.cut.azimuth(arc(1)) - at.0).signum();
-        let whole = (0..=64).all(|k| c.cut.half_chord(arc(k)) > 1e-3)
-            && (1..=64).all(|k| (c.cut.azimuth(arc(k)) - at.0) * side > 0.0);
-        if !whole || c.turns() >= PI {
+        if c.turns() >= PI || c.crosses_itself() {
             continue;
         }
         convex += 1;
+        let at = c.at();
+        let arc = |k: i32| c.cut.azimuth(c.t + c.wall * c.runs.1 * f64::from(k) / 64.0);
+        back += u32::from((2..=64).any(|k| (arc(k) - at.0) * (arc(1) - at.0) < 0.0));
         let size = 10f64.powf(rng.range(-4.0, 0.0)) * c.runs.0.min(c.runs.1);
         let mut span = |c: f64| {
             let (lo, hi) = (rng.range(-1.0, 0.3), rng.range(-0.3, 1.0));
@@ -350,50 +463,35 @@ fn a_wall_corners_quadrant_holds_the_faces_part_of_its_cell() {
             continue;
         };
         read += 1;
-        let Map::Affine { o, a, b: bv } = q.map else {
-            panic!("a quadrant's map is affine");
-        };
-        let (o, a, bv) = (o.map(mid), a.map(mid), bv.map(mid));
-        let det = a[0] * bv[1] - a[1] * bv[0];
         let on =
             |(lo, hi): (f64, f64), k: i32, n: i32| lo + (hi - lo) * f64::from(k) / f64::from(n);
         let grid =
             (0..=12).flat_map(|i| (0..=12).map(move |j| (on(cell.0, i, 12), on(cell.1, j, 12))));
-        // Just inside the wall, where a face bulges past the leaned side.
-        let beside = (0..=48).map(|j| {
+        // Either side of the wall, where a face bulges past the leaned side.
+        let beside = (0..=48).flat_map(|j| {
             let v = on(cell.1, j, 48);
-            (c.cut.azimuth(v) + 1e-9 * c.wall, v)
+            [-1e-9, 1e-9].map(|off| (c.cut.azimuth(v) + off, v))
         });
         for (u, v) in grid.chain(beside) {
-            let inside = cell.0.0 <= u && u <= cell.0.1;
-            if !(inside && c.holds((u, v))) {
+            if !(cell.0.0 <= u && u <= cell.0.1 && c.holds((u, v))) {
                 continue;
             }
             held += 1;
             // The cell may stand whole turns off the corner's own sheet.
-            let turned = |x: f64| x - TURN * (x / TURN).round();
-            let w = [turned(u - o[0]), turned(v - o[1])];
-            let (x, y) = (
-                (w[0] * bv[1] - w[1] * bv[0]) / det,
-                (a[0] * w[1] - a[1] * w[0]) / det,
-            );
-            let slack = 1e-9 * (1.0 + q.x.1.abs().max(q.y.1.abs()));
+            let past = q.past_affine((u, v), true);
             assert!(
-                x >= q.x.0 - slack
-                    && x <= q.x.1 + slack
-                    && y >= q.y.0 - slack
-                    && y <= q.y.1 + slack,
-                "case {case} {c:?}: the face's ({u}, {v}) reads ({x}, {y}) off {:?} x {:?} ({})",
+                past <= 1e-9 * (1.0 + q.x.1.abs().max(q.y.1.abs())),
+                "case {case} {c:?}: the face's ({u}, {v}) stands {past} off {:?} x {:?} ({})",
                 q.x,
                 q.y,
                 test_utils::fuzz::replay()
             );
         }
     }
-    println!("convex {convex}, presented {read}, points held {held}");
+    println!("convex {convex}, coming back {back}, presented {read}, points held {held}");
     assert!(
-        read >= convex / 4 && held >= 10 * read,
-        "of {convex} convex corners {read} presented, {held} points held ({})",
+        read >= convex / 4 && held >= 10 * read && back >= convex / 40,
+        "of {convex} convex corners {back} come back, {read} presented, {held} points held ({})",
         test_utils::fuzz::replay()
     );
 }
@@ -404,8 +502,12 @@ fn a_wall_corners_quadrant_holds_the_faces_part_of_its_cell() {
 /// that shares the parallel's direction, the one that shares the wall's, and a
 /// copy of itself, it does not; nor against a face whose own wall, of another
 /// plane through the vertex, runs just inside this one's, by a hundredth of a
-/// radian or by a half, so that the two cross just past the corner. In either
-/// order. Red if a quadrant is read on the wrong side of an edge.
+/// radian or by a tenth, so that the two cross just past the corner. At an equator
+/// every wall leaves straight up the tube, whatever its plane, so none can be
+/// turned round there: two of other planes are asked, which touch the first's at
+/// the vertex and part from it, or cross into it, at second order, and none is
+/// certified. In either order. Red if a quadrant is read on the wrong side of an
+/// edge.
 #[test]
 fn two_wall_corners_at_a_vertex_alone_certify_only_where_apart() {
     let (s, local) = (ring(2.0), at_the_corner());
@@ -414,7 +516,7 @@ fn two_wall_corners_at_a_vertex_alone_certify_only_where_apart() {
         vertices: vec![vertex(1)],
     };
     let ready = |c: Corner| {
-        let mut b = c.face().with_runs().with_vertex_runs(&[vertex(1)]);
+        let mut b = c.face();
         b.sense = geom_brep::FaceSense::of_same_sense(c.turns() < PI);
         b
     };
@@ -473,6 +575,15 @@ fn two_wall_corners_at_a_vertex_alone_certify_only_where_apart() {
                 let (cut, gap) = over(by);
                 assert!(gap < 1e-9, "a plane {by} round, off {off}: {gap}");
                 others.push((of(cut, -1.0, 1.0), false, "crossing just past the corner"));
+            }
+        } else {
+            for off in [0.3, -0.7, 1.4] {
+                let turned = Cut { turn: 0.0, off };
+                let cut = Cut {
+                    turn: at.0 - turned.azimuth(t),
+                    off,
+                };
+                others.push((of(cut, -1.0, 1.0), false, "touching at the equator"));
             }
         }
         for (other, parted, what) in others {
