@@ -174,3 +174,10 @@ Run by the on-demand lane on a local merge of PRs 10503 (95f4a40c05) and 10525 (
 - **PR 10525 (vertices on demand)** reviewed, APPROVE-WITH-FIXES, eleven items sent. The count held everywhere. Its waiting is *not* what lowers the tilted cut's leaves: by a mutant, that is the order in which an edge's gap is asked.
 - **`point_in_solid` answers In 1.5 m outside an L-prism** at ε 1.37e-12, f64, the parent too: a first ray 6e-6 rad off an edge reads as meeting it. The review ran without PR 10643. The on-demand lane runs it on main first and traces it; if main is wrong it goes ahead of everything here.
 - Ledger row F66 is 10502's. BOXFINISH's PR 10267 has another F66 and was asked, on the PR, to take F67.
+
+## 2026-12-24 15:51 UTC — P0: a point outside a solid reads In, at the default ε
+
+Traced by the on-demand lane on main 8c8754a71a. A ray that runs nearly along a straight edge (1e-8 to 3e-5 rad) and passes it 11 to 200 ε off counts as meeting it: 5 wrong of 7,279 points at ε 1e-9, 1 of 8,000 at the least ε, all In for Out. `edge_meets` decides the lower end of the lines' gap and takes "not past the band" for "met"; near parallel the gap's rounding charge is wide. **A lower bound shows an edge passed, and never met.** PR 10643 fixed the same on curved edges this morning, and neither its review nor I asked for the straight one.
+
+- Fix on its own PR, `attempts/line-edge-met` from main, ahead of every other unit: met only where the upper end is within the band, else the ray is set aside. In trial it leaves no wrong side and no refused point.
+- PR 10504 reads the same lower end and takes the rule when it merges main. PR 10525 waits behind it.
