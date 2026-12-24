@@ -2707,6 +2707,10 @@ pub(super) fn germ_locus<T: crate::props::AtRestPolicy>(
                         what: "a circle or ellipse edge's carrier does not repeat",
                     })
             }
+            // Reading a spline edge here lets a union finish past a corner
+            // that slow spline edges bound; what its face then holds is
+            // `work/sectarms/a-window-on-a-span-with-no-least-speed-is-dropped.md`'s
+            // question, pinned by `holdings_rows`.
             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
                 Err(BooleanError::EdgeCarrierUnsupported {
                     operand: along.on,
