@@ -23,7 +23,7 @@ a foot's search (F55); the point that a ring is placed by (F59,
 `pcurves_rings.rs` `reference_point`); the directions two faces are parted
 along (F61, `separating.rs`); what steers a volume's walk (F63); an
 arrival's own pairs (F69); a clear candidate (F71); and `topo::draft`'s two
-under `DraftRead::FeatureSide`. `pcurve_cache.rs` (F47), `clearance.rs`
+(F73). `pcurve_cache.rs` (F47), `clearance.rs`
 (F41) and `props.rs` (F48) hold readings off the log, and which of them
 choose is to be read too. The list is a search for the door's name in
 `crates/*/src`, and does not see a scope opened through another function.

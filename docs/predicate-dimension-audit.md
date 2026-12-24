@@ -3268,3 +3268,15 @@ Notes (verified honest, kept for the design conversation):
   stored point reaches. The model-scale twin suites
   (`topo`'s `rim_dim_boolean_twins`) list both in `KNOWN_NONLINEAR`,
   citing this note.
+- **F73** (added by BOXFINISH's picks off the record, for a draft's wall)
+  `topo/src/draft.rs` `Wall::turned_over`, under
+  `DraftRead::FeatureSide`: which drafted wall turned over a point that did
+  not move, on the sides of the wall's two planes that the point is on and
+  the way out along them, each a length in metres. The pass is refused
+  before it is asked, and it names a wall in that refusal; what it cannot
+  decide names none. So nothing that a leaf certifies rests on it, and
+  logged, it would leave an escalation beside a refusal that is decided.
+
+  **Carried as `k_stats::unlogged("F73", ..)`**, the sides and then the
+  face that holds the point. Not a `decide_flagged` site;
+  `LEDGER_FLAGGED_SITES` does not move.

@@ -2050,7 +2050,7 @@ pub fn respell<T: Decide, A: MarginTerms>(
     margin: Margin<T, A>,
     ledger_row: &'static str,
 ) -> Pick {
-    picked(name, margin, ledger_row, Band::least())
+    pick_off_the_record(name, margin, ledger_row, Band::least())
 }
 
 /// **A choice that steers a search** (where to halve, where to start,
@@ -2070,7 +2070,7 @@ pub fn steer<T: Decide, A: MarginTerms>(
     margin: Margin<T, A>,
     ledger_row: &'static str,
 ) -> Pick {
-    picked(name, margin, ledger_row, Band::least())
+    pick_off_the_record(name, margin, ledger_row, Band::least())
 }
 
 /// [`steer`] on a band the caller names, for an order that is read on
@@ -2082,7 +2082,7 @@ pub fn steer_at<T: Decide, A: MarginTerms>(
     ledger_row: &'static str,
     band: Band,
 ) -> Pick {
-    picked(name, margin, ledger_row, band)
+    pick_off_the_record(name, margin, ledger_row, band)
 }
 
 /// The one classification of a pick off the record.
@@ -2090,7 +2090,7 @@ pub fn steer_at<T: Decide, A: MarginTerms>(
     clippy::disallowed_methods,
     reason = "reader door, home: a pick's classification, outside the log on the condition at `Pick`, which its ledger row argues"
 )]
-fn picked<T: Decide, A: MarginTerms>(
+fn pick_off_the_record<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
     row: &'static str,
