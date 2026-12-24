@@ -197,8 +197,7 @@ escalation of the family that decided it.
   `Span::place_root`,
   and `ApartAxes::posed`, which takes its caller's name as text.
 - geom: `Curve3::on_carrier`'s refusal.
-- topo's root: `TangentVerdict::InBand`, the rim routing's wedge
-  (`classify_shared_rim`, raised as `Rim`),
+- topo's root: `TangentVerdict::InBand`,
   `BoundSideFault` (and `VertexRefusal::Side`, which
   carries it) and `ReadFault`,
   `link::Unread`,
