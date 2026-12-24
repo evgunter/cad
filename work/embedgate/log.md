@@ -2100,3 +2100,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 11:18Z **PR 10466 costs the spline census test nothing:** 3,602.5 s of CPU against 3,602.3 at the merge base, side by side on a quiet machine. The cone test has no verdict on either build yet; both stop at two hours.
 
 2026-12-24 11:22Z **PR 10452 held, out of the review queue, and 10463 behind it.** Its thin tube passes on today's main without it, so what it still buys is one cone body and the apex notch, and it opens the known strip gap (P1) to more cells. It goes to review once `embedgate/overrun-strip` has closed that gap, after PR 10210. **Part C (thin tori)** holds its table on the real code without 10452, cut tubes too, and comes first in that lane.
+
+2026-12-24 11:28Z **The slab is closed as a P3 row:** no body freed; two questions that spent the budget and refused now refuse at once. **The strip pencil:** its unit rows pass at three ε (one fixture being fixed); the full cap test hasn't run with the fix yet, so all that's shown is the one re-posed cap, before the fix.
