@@ -79,11 +79,16 @@ limbs.** An edge says which curve of the pair it is in one of two ways
 
 *Named by structure.* The curve is known in advance, such as the side of
 a swept wall. It was picked by construction, so nothing about finding it
-needs proof. What is certified is that it lies on each surface, by its
-image there. Whether the two walls cross or touch along it is no part of
-that (DESIGN `[edges]`). A row that reaches a cone's apex refuses. *Not
-yet*: a row whose walls are not decided to do one or the other refuses
-too (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
+needs proof. What is certified is that it lies on each surface within ε,
+by its image there, at every parameter of the edge. Whether the two walls
+cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
+that about the edge, and does not compare the walls' own copies of it
+with each other. *Not yet* for an arc rim of two walls: C7 reads it off
+their copies, which have to be one row number for number
+([row](../../work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md)).
+A row that reaches a cone's apex refuses. *Not yet*: a row whose walls
+are not decided to do one or the other refuses too
+(`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
 
 A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.
@@ -141,11 +146,16 @@ no tube is needed (`intersect::tube_bounds`).
   parameters it is *undecided*, and the caller divides the box (E6). For
   the same reason an enclosure that holds zero proves no bound, and is
   never read as a margin of zero.
-- **A line against a plane is asked at its two ends.** Its height over the
-  plane is affine, so no point between the ends stands further off than
-  the further end. Each end is read in certification arithmetic at every
-  scalar. An end that does not pass proves nothing yet, and goes on to the
-  reader's later stages.
+- **A line against a plane is asked at its two ends, and nowhere else.**
+  At each member its height over the plane is affine, so no point between
+  the ends stands further off than the further end. *Within*, *off* and
+  every refusal are read there, in certification arithmetic at every
+  scalar. An end past the band decides alone. Where the ends decide
+  nothing, the refusal is final, one that no smaller box cures, only where
+  neither end can be past the band on a smaller box. Over a box the further end may
+  change from member to member. So a line that is *off* only at a point
+  between its ends may be refused over the whole box, and be answered over
+  a part of it.
 - **A refusal is typed, and nothing is retried.** The certificate halves
   its spans until one rule stops it (`descent`), and the refusal says
   what stopped it.
@@ -213,8 +223,18 @@ accounting of the whole domain shows that none was missed.
 - **What is searched is always bounded**, and never by a face's outline.
   A spline's own rectangle bounds it. Two analytic surfaces are searched
   in a ball that holds their whole section where the pose gives one, cut
-  by one region for the whole operation. So two faces on one carrier get
-  one answer. *Not yet*: the box a caller hands to the search in space
+  by the region that the pair's faces can share in the operation: every
+  point where a face on one carrier can meet a face on the other, taken
+  over all of those faces together. So two faces on one carrier get one
+  answer, and a point that none of the pair's faces reaches, such as the
+  apex of a frustum's cone, is not read. *Today's means*: the region is
+  the hull of where the covers of each of the pair's face pairs meet,
+  padded by the band, and it is held as a cover. A cone reads it as a
+  window along its axis from its apex, and a pose levered over a ball
+  reads the cover's ball. *Not yet*: every pair is read over one ball
+  for the whole operation
+  (`work/sectcone/the-plane-cone-value-reads-a-virtual-apex-pair-over-the-region-not-the-face.md`).
+  *Not yet*: the box a caller hands to the search in space
   can still cut a branch
   (`work/ssiedge/ssi-r3-slab-is-not-geometry.md`).
 - **A branch is closed, or ends on that boundary, or ends at a node**
@@ -224,8 +244,12 @@ accounting of the whole domain shows that none was missed.
   picked. The side is reported as a region in which the section is known
   to lie, and the accounting takes it as such. Between two splines this
   is so only for a shared row or corner that the caller names, and any
-  other refuses. A section that is tangent to a side refuses, and names
-  the side.
+  other refuses. What the section does beside a named row is proved, and
+  not assumed: the walls cross there at an angle, or they leave the row to
+  opposite sides of a plane, so that each solution is on it to ε. The
+  second holds where the walls run on smoothly into one another
+  (`src/ssi/apart.rs`). A section that is tangent to a side refuses, and
+  names the side.
 - **More samples go only where the certificate asked for them.** When
   limb 1 or 2 refuses, it names the spans it refused, and those are
   halved. If halving does not help, the certificate's refusal stands,
@@ -391,6 +415,9 @@ arcs meet.
   - A component that reaches the edge of a spline's rectangle is not
     inside the face, where each side that it reaches is an edge of the
     face.
+  - Two spline walls are read with what their faces share handed in from
+    the topology: each edge that runs along a side of both, or the stretch
+    of it that does, and each corner.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where
@@ -504,10 +531,14 @@ only what the last one left open:
 
 The fourth has one question and one answer, for every reader:
 
-- **`pose` says how the curve stands to the surface**: in it, apart from
+- **`pose` says how the span stands to the surface**: in it, apart from
   it, touching it, through a point where the surface has no tangent
   plane, or meeting it at separate points. In the band it escalates. No
   reader decides this for itself.
+- **A span that is certainly on the surface from end to end lies in it**,
+  whatever its curve does beyond the span. That is one meeting, the whole
+  span, and a root inside it is not another. The span is split where it
+  meets the face's boundary, and each piece is in the face or out of it.
 - **`cross` places the meetings.** Where it cannot decide, it returns
   what it found, and the *windows* of the span that it could not settle,
   each with its reason. So a problem in one place does not hide an
@@ -516,8 +547,9 @@ The fourth has one question and one answer, for every reader:
 - **The end rule: an end owns what is joined to it.** A root that is
   linked to one end of the span by a run that is certainly on the
   surface all along is that end's meeting, however far off it was found.
-  A root so linked to both ends belongs to neither. Otherwise one touch
-  near a vertex would be counted twice.
+  Otherwise one touch near a vertex would be counted twice. On a closed
+  curve, a root in the gap that the span leaves can be linked to both
+  ends through the gap, and then it is the meeting of each.
 - **An end in the band's gap owns no meeting.** An end the band reads in
   its gap, neither on the other object nor decided off it, owns no
   meeting: it is owed a meeting that holds it or lies within the band's
@@ -541,10 +573,10 @@ The fourth has one question and one answer, for every reader:
   points are decided apart, the reading refuses. This holds of a root
   that the end rule gives to an end as of any other, so the boundary is
   read before the end rule: where the span meets a member of the face's
-  boundary on the run between such a root and its end, apart from the
-  end, it meets that member there and is split there, and each piece's
-  end owns what its own run joins. Which side of the boundary the root
-  falls on changes nothing. Today `Stored::part_about` gives the part of
+  boundary on the stretch by which such an end is on the surface, apart
+  from the end, it meets that member there and is split there, and each
+  piece is read as a span of its own. Where on that stretch the root
+  stands changes nothing. Today `Stored::part_about` gives the part of
   the span to read, `Stored::until` decides what lies in between, and
   `stored_beside` gives the point's parameter the tangent of the
   equation that it solves.
@@ -558,6 +590,11 @@ The fourth has one question and one answer, for every reader:
   (`work/reachhold/spiric-operand-edges-reopen-with-their-first-producer.md`),
   and any span against a spindle face
   (`work/spiricarm/a-spindle-sheet-has-no-section-with-anything.md`);
+- a span on the surface from end to end is read as lying in it for a line
+  on a plane and a circle on a torus. For the other pairs it still comes
+  back as a crossing or a refusal, and a boundary meeting past the root is
+  not read
+  (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`);
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
@@ -666,16 +703,47 @@ reader.
 - **A crease is an open condition**, so a bound can carry it. The sine
   of the dihedral is clear of zero at a point, and a bound on how far
   the normals and the tangent can turn carries that across a stretch.
+- **Each face is compared with the edge, and never with the other face's
+  copy of it.** The edge is one curve by topology ([intrinsic.absolute]),
+  and each face holds it within ε, at the edge's own parameter (C2). How
+  the faces meet is the angle between the directions in which they leave
+  the edge, seen along the edge's own tangent. A copy that strays from
+  the edge within ε leaves a gap and no angle, so it is not read as one,
+  and whether two stored copies agree decides nothing. Every reading of
+  the class reads this angle, a station's too. *Not yet*: a face's copy
+  of a spline edge is certified only in the edge's own knots and weights,
+  so a face that writes the edge in others has no image to be read along
+  (`work/embedsmooth/a-spline-edges-copy-in-other-knots-or-weights-is-refused-by-its-image-certificate.md`).
+  *Not yet*: a face whose image of the edge is no iso line of its chart is
+  read by its own normal
+  (`work/embedsmooth/a-face-whose-image-of-the-edge-is-no-iso-line-is-read-by-its-own-normal.md`).
+  *Not yet*: a line or a spline edge whose face stores no certified image
+  of it has its class from the stations and the turn bound alone, so a
+  smooth join there goes unread
+  (`work/embedsmooth/a-face-that-stores-no-image-of-the-edge-has-its-smooth-join-unread.md`).
+  *Not yet*: over the whole of an arc rim two walls are
+  read off their own copies of it, which have to be one row number for
+  number
+  (`work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
+  *Not yet*: the turn
+  bound, the last of the methods below, carries the sign of the stored
+  charts' normals between the stations
+  (`work/embedsmooth/the-turn-bound-carries-the-stored-charts-normals-not-the-angle-about-the-edge.md`).
 - **A tangency is a closed condition**, so no bound on a rate can carry
-  it. It is proved only where the faces' cross product along the curve
-  vanishes identically, and is compared at points that both faces hold
-  exactly by construction.
+  it from a point. It is proved only by a bound that holds that angle
+  within the band over the whole edge. *Not yet*: along a curve that was
+  found numerically there is no method for the bound, and the edge goes
+  unread
+  (`work/embedsmooth/a-tangency-along-a-found-curve-has-no-method-and-goes-unread.md`).
 - **A crease's sign is a claim about distance, not about every point.**
   Along the edge the faces part past the band on the crease's side, and
   nowhere do they lean the other way by more than ε. Within the band the
   two sides are not told apart ([tolerance.epsilon]), so a lean of less
   than ε against the crease contradicts nothing, however far along the
   edge it lasts. A lean decided past the band does.
+  *Not yet*: the angle is levered over the faces' whole reach, so a wall
+  that bends back within the band can read as a crease
+  (`work/restfront/a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease.md`).
 - **An edge's ends are its vertices, and not part of it.** Where the
   faces close toward an end, so that the end is not decided past the
   band, it is read at the next order. What the lower orders carry
@@ -690,6 +758,10 @@ reader.
   leaves the class undecided, which refuses the reader of the class and
   not the body (DESIGN `[edges]`; *not yet*,
   `work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
+  What of the edge is decided to lie within ε of an end, measured along
+  the edge from that end, is the vertex's: a wall's breakpoint there cuts
+  off nothing that is read, and a lean that lasts no farther than that
+  counts neither for the crease nor against it.
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has
@@ -1177,11 +1249,31 @@ and a cavity that crosses itself (`CavityCrosses`).
   certify enough valid shells at `f64`
   (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 
+*Crossing curved walls.* The edge between two analytic walls whose section
+has no closed form follows the marched section of the moved pair, off the
+section value's one carry: the component that continues the old edge, read
+at three points of it, runs as it ran about the two surfaces. Points that
+name different components, or two equally near, refuse. A corner on that pair
+alone lands on their moved section, and at its node where the walls are
+tangent there. The march runs at `f64` alone, and another scalar refuses by
+name (`NurbsLaneUnsupported`). *Not yet*: a torus wall whose edges keep a
+sketch record
+(`work/shell/a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall.md`),
+a corner of three curved walls
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
+offset that slides a wall's seam past another corner, off the loop, or into
+another edge of its face
+(`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
+The last is read on the moved body: every edge that a chart-by-chart move
+wrote, against every other edge of its two faces, and two that meet
+anywhere but at a corner they share refuse (`MovedEdgesMeet`).
+
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).
 Where the fit's own boundary moves with its neighbour, the edge is that
 row of the new fit. A section that leaves the fit's window refuses. *Not
-yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`),
+yet*: a fit beside a curved analytic face (`NeighborPairUnroutable`,
+`work/shell/a-spline-wall-beside-a-curved-analytic-wall-does-not-offset.md`),
 two fits that are tangent along their edge, and a concave crease between
 two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
