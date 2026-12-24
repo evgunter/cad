@@ -25,6 +25,8 @@ that.
 
 ## Closed
 
-The exact inner rules read their columns the same way
-(`net::grid_column`). `a_columns_u_collapse_is_taken_once_for_its_nodes`
-counts the lines collapsed.
+Where `u` is a point, the exact inner rules collapse each grid in `u` once
+for the column (`net::grid_column`). A remainder reads `u` as a box, where
+that order is wider, so there each node keeps the `v`-first order and reads
+each grid once, where the rational rule read some three times.
+`a_columns_nodes_read_each_grid_once` counts both.

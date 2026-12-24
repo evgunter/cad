@@ -2187,7 +2187,7 @@ impl<'a> PolyIntegrand<'a> {
     }
 
     /// `(∫ f, ∫ f_u, ∫ f_uu)` over `[v₀, top]` at `u` by the inner rule
-    /// `wv`, its grids collapsed in `u` once for the column.
+    /// `wv`, each grid read once at a node ([`Self::uu_vectors`]).
     fn column_partials(
         &self,
         u: Collapse<'_>,
@@ -2195,9 +2195,8 @@ impl<'a> PolyIntegrand<'a> {
         column: &Column,
         top: Interval,
     ) -> [Interval; 3] {
-        let at = grid_column(self.uu_grids(), u);
         column_integrals(wv, column, top, &|cv| {
-            let vecs = at(cv);
+            let vecs = self.uu_vectors(u, cv);
             let [s, su, sv, suu, suv, ..] = vecs;
             [
                 dot(&s, &cross(&su, &sv)),
@@ -2216,8 +2215,13 @@ impl<'a> PolyIntegrand<'a> {
         flux_slopes(self.s, self.su, self.sv, &self.k, u, v)
     }
 
-    /// What [`flux_uu_of`] reads: `[S, S_u, S_v, S_uu, S_uv, S_uuu, S_uuv]`.
-    fn uu_grids(&self) -> [Option<&PatchGrid>; 7] {
+    /// What [`flux_uu_of`] reads, `[S, S_u, S_v, S_uu, S_uv, S_uuu,
+    /// S_uuv]`, at one collapse pair, `v` first: a remainder reads it with
+    /// `u` a piece's box, and a box collapsed in `u` first
+    /// ([`grid_column`]) gives each column of the net a width of its own,
+    /// which the `v` collapse adds up, where the rows collapsed in `v`
+    /// first meet the box once.
+    fn uu_vectors(&self, u: Collapse<'_>, v: Collapse<'_>) -> [RVec3; 7] {
         let k = &self.k;
         [
             Some(self.s),
@@ -2228,6 +2232,7 @@ impl<'a> PolyIntegrand<'a> {
             k.suuu.as_ref(),
             k.suuv.as_ref(),
         ]
+        .map(|g| grid_vec(g, u, v))
     }
 }
 
@@ -2257,8 +2262,9 @@ impl PieceIntegrand for PolyIntegrand<'_> {
         u: Collapse<'_>,
         top: Interval,
     ) -> Interval {
-        let at = grid_column(self.uu_grids(), u);
-        column_integral(inner.nc, column, top, &|cv| flux_uu_of(at(cv)))
+        column_integral(inner.nc, column, top, &|cv| {
+            flux_uu_of(self.uu_vectors(u, cv))
+        })
     }
 
     fn slopes(&self, u: Collapse<'_>, v: Collapse<'_>) -> (Interval, Interval) {
@@ -8032,15 +8038,14 @@ mod tests {
         )
     }
 
-    /// **A column collapses its grids in `u` once, however many `v` nodes
-    /// it reads**, counted in lines collapsed and no clock: two legs more
-    /// cost their nodes' `v` collapses, and the `u` collapse of the one
-    /// column of the net that each leg is the first to read, for `∫ f` and
-    /// for `∫ f_uu`, on a polynomial chart and on a rational one whose weights
-    /// are constant along `v`. Red where a node collapses the span's `u`
-    /// rows again, and where the slopes read a grid twice.
+    /// **A column's nodes read each grid once, and `∫ f`'s share one `u`
+    /// collapse**, counted in lines collapsed and no clock, by what two
+    /// legs more cost, on a polynomial chart and on a rational one whose
+    /// weights are constant along `v`. Red where `∫ f`'s nodes collapse the
+    /// span's `u` rows again, and where a node of `∫ f_uu`, or the slopes,
+    /// read a grid twice.
     #[test]
-    fn a_columns_u_collapse_is_taken_once_for_its_nodes() {
+    fn a_columns_nodes_read_each_grid_once() {
         let interior = [0.25, 0.5, 0.75];
         for (what, weights) in [("polynomial", [1.0; 3]), ("rational", [1.0, 3.0, 1.0])] {
             let chart = curved_rational((2, 2), (&[], &interior), &|i, _| weights[i]);
@@ -8075,12 +8080,19 @@ mod tests {
                     assert!(value.is_certified(), "{what}: {value:?}");
                 })
             };
-            // `[S, S_u, S_v]`, and of `f_uu`'s seven those a biquadratic
-            // has: `S_uuu` is zero.
-            for (second, grids) in [(false, 3), (true, 6)] {
+            // `∫ f` reads `[S, S_u, S_v]`: a `v` collapse of each a node,
+            // and the `u` collapse of each leg's new column of the net.
+            // `∫ f_uu` reads `v` first, each of `[S, S_u, S_v, S_uu, S_uv,
+            // S_uuv]` once a node: its `u` rows, and one collapse of those
+            // (`S_uuu` is zero on a biquadratic).
+            let node = 3 * (4 + 3 + 4 + 2 + 3 + 2);
+            for (second, legs) in [
+                (false, 2 * (nc.len() + 1) * 3 * 3),
+                (true, 2 * nc.len() * node),
+            ] {
                 assert_eq!(
                     lines(2, second) - lines(0, second),
-                    2 * (nc.len() + 1) * grids * 3,
+                    legs,
                     "{what}, f_uu {second}: two legs more"
                 );
             }
