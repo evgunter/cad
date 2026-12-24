@@ -856,7 +856,10 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
         let kept = rejoin(doc, kept);
         // A `⊔` left holding one family whole for the product slot alone,
         // and written once a deleted node it lists was there: no list
-        // stood in the slot before that.
+        // stood in the slot before that. A list that is the older of the
+        // two was the person's own, and without this check adding a fillet
+        // to a member it lists and deleting it again would delete the list
+        // too, with its name and what is said of it.
         let written_for_it = || {
             node.operand_rows()
                 .iter()

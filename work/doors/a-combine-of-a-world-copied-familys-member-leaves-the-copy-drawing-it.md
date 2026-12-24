@@ -108,4 +108,6 @@ undo does. Putting the member back by the product's door is on
 or shelled from the window; the picture draws the result once and every
 other member where it stood; the count goes up and down with the right
 members in the product; a pick of another member still resolves; and a
-delete gives back the document as it was.
+delete of the fillet, the chamfer or the shell gives back the document as it
+was. A combine that is deleted leaves the others in the product and its
+member outside it (`REFERENCES.md` DM6).
