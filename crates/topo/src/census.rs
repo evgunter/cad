@@ -8224,7 +8224,7 @@ fn both_enclose<T: Real>([lo_a, hi_a]: [T; 2], [lo_b, hi_b]: [T; 2]) -> [T; 2] {
 /// The point of `ea`'s line nearest `eb`'s, for a reader that has two edges
 /// known to cross and no reading of where: the touch analysis of a crossing
 /// named by its edges alone ([`TouchSite::EdgeCross`]), and
-/// [`segment_cross_point`]. A reader that has the crossing
+/// `segment_cross_point`. A reader that has the crossing
 /// ([`Meeting::Cross`]) takes its point from it.
 fn ee_cross_point<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
     ee_lines_closest(ea, eb).point
