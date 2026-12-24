@@ -1,5 +1,6 @@
 //! The seams a landing is built across — where a document
-//! becomes a result DAG, where the display budget prices that result
+//! becomes a result DAG and its product is gathered and checked
+//! ([`ProductRead`]), where the display budget prices that result
 //! to choose the δ it is drawn at, where the DAG becomes the pick
 //! index the viewport draws and picks against, where the landing's
 //! checks report gets the coincidence door's answer at rest
@@ -127,8 +128,9 @@ use pncad::analysis::{
     RangeSearch, RangeSeed, clearances_at_nominal, range,
 };
 use pncad::document::{
-    CancelToken, Doc, DoorFindings, DoorJob, EvalOptions, EvalOutcome, Evaluation, PartResolver,
-    ProfileProgram, Stop, coincide, evaluate,
+    CancelToken, ChecksConfig, ChecksError, ChecksReport, Doc, DoorFindings, DoorJob, EvalOptions,
+    EvalOutcome, Evaluation, PartResolver, ProductError, ProfileProgram, Stop, Subject, coincide,
+    evaluate, product_recorded, run_checks_at_rest_on,
 };
 use pncad::geom_core::Tol;
 use pncad::select::PickMemo;
@@ -197,19 +199,120 @@ impl Seed {
 }
 
 /// A finished run.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct EvalDone {
     /// The generation the request carried.
     pub generation: Generation,
     /// The result DAG, shared rather than cloned: the panels, the
     /// scene and the memo all read the same value.
     pub evaluation: Arc<Evaluation<f64>>,
+    /// What the run's product is and what the checks at rest found of
+    /// it; `None` where the run stopped before it had read both.
+    pub product: Option<ProductRead>,
 }
 
 impl EvalDone {
-    /// Whether this run reached every scheduled node.
+    /// **The run's answer to `generation`**: `evaluation`, and what is
+    /// read off it before it lands ([`ProductRead::of`]).
+    pub fn of(
+        generation: Generation,
+        doc: &Doc<ProfileProgram>,
+        evaluation: Arc<Evaluation<f64>>,
+        cancel: &CancelToken,
+        tol: Tol,
+    ) -> Self {
+        let product = ProductRead::of(doc, &evaluation, cancel, tol);
+        Self {
+            generation,
+            evaluation,
+            product,
+        }
+    }
+
+    /// Whether this run reached every scheduled node and read its
+    /// product: the runs that land.
     pub fn completed(&self) -> bool {
-        self.evaluation.outcome == EvalOutcome::Completed
+        self.product.is_some()
+    }
+}
+
+/// **The last stage of a run**: the document's product, gathered once,
+/// and the checks at rest over it. It runs where the evaluation runs, so
+/// the window's thread takes the answers and computes none, and the run
+/// lands whole.
+///
+/// One gather feeds every reader: the product's own verdict reads its
+/// refusal, the checks borrow it, and the body is kept for the display
+/// fit.
+#[derive(Debug)]
+pub struct ProductRead {
+    /// **The product's body**, in the world's coordinates
+    /// ([`crate::scene::product_in_world`]), or why the document has
+    /// none.
+    pub body: Result<Arc<AtRestBody<f64>>, ProductError>,
+    /// The checks at rest over it, and the coincidence door's job where a
+    /// row asks for one, or the registry's own refusal; `None` where the
+    /// product gives the registry no subject.
+    pub checks: Option<Result<(ChecksReport, Option<DoorJob>), ChecksError>>,
+}
+
+impl ProductRead {
+    /// Reads the product of `evaluation`, a run of `doc`; `None` where
+    /// the run did not complete, or `cancel` was raised. The token is
+    /// looked at before the gather, between it and the checks, and after
+    /// them: neither can be stopped part-way, and what either decided is
+    /// kept with the values it is about, so the run that replaces this
+    /// one does not decide it again.
+    fn of(
+        doc: &Doc<ProfileProgram>,
+        evaluation: &Evaluation<f64>,
+        cancel: &CancelToken,
+        tol: Tol,
+    ) -> Option<Self> {
+        let go_on = || (!cancel.is_canceled()).then_some(());
+        if evaluation.outcome != EvalOutcome::Completed {
+            return None;
+        }
+        go_on()?;
+        // It REPORTS: a document with findings still draws, and a product
+        // whose copies interpenetrate renders a picture that looks almost
+        // right, which the finding alone says it is not.
+        let check = |subject: Subject<'_, f64>| {
+            // standing-read: admitted — the registry's refusal is kept beside the report, and
+            // drawn as its own words
+            run_checks_at_rest_on(doc, evaluation, subject, &ChecksConfig::default(), tol)
+        };
+        // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
+        // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
+        // its standing
+        let read = match product_recorded(doc, evaluation, tol) {
+            Ok(product) => {
+                go_on()?;
+                let checks = check(Subject::Product(&product));
+                Self {
+                    // Composed by the scene's door, never kept in the
+                    // gather's computing frame.
+                    body: crate::scene::product_in_world(product, tol).map(Arc::new),
+                    checks: Some(checks),
+                }
+            }
+            Err(fault) => {
+                // A refusal that reads as an absence is the one the
+                // registry still runs over, on the subject that says so.
+                // Every other refusal leaves the report absent, which is
+                // "not checked".
+                let checks = fault
+                    .kind()
+                    .means_no_body()
+                    .then(|| check(Subject::EmptyProduct));
+                Self {
+                    body: Err(fault),
+                    checks,
+                }
+            }
+        };
+        go_on()?;
+        Some(read)
     }
 }
 
@@ -273,11 +376,7 @@ pub(crate) fn options(resolver: &Option<Arc<dyn PartResolver>>) -> EvalOptions {
 /// `Evaluation::prior_refused`. This function does not re-check it:
 /// the kernel's check is the authority, and the run that refused its
 /// prior replaces it here.
-fn run_once(
-    request: &EvalRequest,
-    prior: &mut Option<PriorRun>,
-    cancel: &CancelToken,
-) -> Arc<Evaluation<f64>> {
+fn run_once(request: &EvalRequest, prior: &mut Option<PriorRun>, cancel: &CancelToken) -> EvalDone {
     let seeded = request
         .seed
         .as_ref()
@@ -294,7 +393,13 @@ fn run_once(
     *prior = Some(PriorRun {
         evaluation: Arc::clone(&evaluation),
     });
-    evaluation
+    EvalDone::of(
+        request.generation,
+        &request.doc,
+        evaluation,
+        cancel,
+        request.tol,
+    )
 }
 
 /// The seam with no thread behind it: `submit` records the request and
@@ -336,11 +441,7 @@ impl EvalService for InlineEvaluator {
 
     fn poll(&mut self) -> Option<EvalDone> {
         let request = self.pending.take()?;
-        let evaluation = run_once(&request, &mut self.prior, &self.cancel);
-        Some(EvalDone {
-            generation: request.generation,
-            evaluation,
-        })
+        Some(run_once(&request, &mut self.prior, &self.cancel))
     }
 
     fn busy(&self) -> bool {
@@ -1691,13 +1792,7 @@ mod threaded {
                 Worker::Evaluation,
                 "viewer-eval",
                 None::<PriorRun>,
-                |prior, job: EvalJob| {
-                    let evaluation = run_once(&job.request, prior, &job.cancel);
-                    EvalDone {
-                        generation: job.request.generation,
-                        evaluation,
-                    }
-                },
+                |prior, job: EvalJob| run_once(&job.request, prior, &job.cancel),
             )?;
             Ok(Self {
                 inner,
@@ -2394,5 +2489,76 @@ mod threaded {
                 "an orderly shutdown drops the job that will never be sent"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod last_stage {
+    #![allow(clippy::expect_used)]
+
+    use pncad::document::{
+        CancelToken, ContentPin, DocRef, DocumentId, EvalOutcome, Node, Operand, PartResolver,
+        ProfileDoc, ResolveFailure, ResolveFault, VarId,
+    };
+    use pncad::geom_core::Tol;
+    use std::sync::Arc;
+
+    use super::{EvalRequest, run_once};
+    use crate::generation::Generation;
+    use crate::test_support::{insert_into, rectangle};
+
+    /// Holds no part, and raises the run's own token when asked for one.
+    #[derive(Debug)]
+    struct StopsTheRun(CancelToken);
+
+    impl PartResolver for StopsTheRun {
+        fn resolve(&self, _: &DocRef, _: Tol) -> Result<ProfileDoc, ResolveFailure> {
+            self.0.cancel();
+            Err(ResolveFailure::new(ResolveFault::Unresolved, "no part"))
+        }
+    }
+
+    /// **A run stopped after its last node, before its checks, answers no
+    /// product and hands its nodes on**: the token is raised by the last
+    /// node evaluated, so the evaluation completes and its product is
+    /// never read. Red if the stage before the checks looks at no token,
+    /// or if a run keeps its nodes only once it has checked them.
+    #[test]
+    fn a_run_stopped_before_its_checks_hands_its_nodes_on() {
+        let tol = Tol::witness();
+        let mut doc = ProfileDoc::empty(DocumentId::derive("last-stage"), tol);
+        insert_into(&mut doc, rectangle([0.0, 0.0], 0.01, 0.01), tol);
+        insert_into(
+            &mut doc,
+            Node::instantiate_part(
+                DocRef {
+                    id: DocumentId::derive("last-stage-part"),
+                    pin: ContentPin::of_bytes(b"last-stage-part"),
+                },
+                Operand::Var(VarId::WORLD),
+                pncad::document::stand().bundle(),
+            ),
+            tol,
+        );
+        let request = |generation, stop: &CancelToken| EvalRequest {
+            generation,
+            doc: doc.clone(),
+            tol,
+            resolver: Some(Arc::new(StopsTheRun(stop.clone()))),
+            seed: None,
+        };
+        let mut prior = None;
+        let stop = CancelToken::new();
+        let stopped = run_once(&request(Generation::FIRST, &stop), &mut prior, &stop);
+        assert_eq!(stopped.evaluation.outcome, EvalOutcome::Completed);
+        assert!(stopped.product.is_none(), "nothing was gathered or checked");
+
+        let next = run_once(
+            &request(Generation::FIRST.next(), &CancelToken::new()),
+            &mut prior,
+            &CancelToken::new(),
+        );
+        assert!(next.completed());
+        assert!(next.evaluation.reused > 0, "the profile was served");
     }
 }

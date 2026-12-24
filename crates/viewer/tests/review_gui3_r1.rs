@@ -26,8 +26,8 @@
 
 use pncad::document::AuthoredNode;
 use pncad::document::{
-    Dimension, Doc, DocEdit, EvalOutcome, Formula, FreeVar, LoopProgram, Node, ProfileProgram,
-    RecipeNodeId, SlotId, VarName,
+    CancelToken, Dimension, Doc, DocEdit, EvalOutcome, Formula, FreeVar, LoopProgram, Node,
+    ProfileProgram, RecipeNodeId, SlotId, VarName,
 };
 use pncad::geom_core::Tol;
 
@@ -234,12 +234,20 @@ fn r1_a_result_from_a_future_generation_does_not_land() {
         .evaluation_arc()
         .expect("the first result landed")
         .clone();
+    let answers = session
+        .landed_pair()
+        .expect("the first result landed")
+        .0
+        .clone();
     let future = session.generation().next().next();
     assert_eq!(
-        session.land(EvalDone {
-            generation: future,
-            evaluation: landed,
-        }),
+        session.land(EvalDone::of(
+            future,
+            &answers,
+            landed,
+            &CancelToken::new(),
+            tol
+        )),
         Landing::Stale,
         "only the current generation lands"
     );

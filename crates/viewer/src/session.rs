@@ -57,11 +57,11 @@ use std::sync::Arc;
 
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
-    CheckId, ChecksConfig, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc,
-    DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue,
-    FreeVar, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
+    CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
+    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
+    HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
     PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
-    Subject, VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
+    VarId, VarName, apply, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -1131,7 +1131,8 @@ impl<'a> Current<'a> {
 ///
 /// **These move together or not at all.** Each is a statement about
 /// ONE (document, evaluation) pair, taken from that pair's single
-/// gather in [`DocSession::land`] or, for an answer the landing owes,
+/// gather, which the run made before it landed
+/// ([`crate::evalseam::ProductRead`]), or, for an answer the landing owes,
 /// settled into it later under its generation ([`DocSession::settle`]);
 /// one field of this value read beside
 /// another run's would describe a run that never happened. As one
@@ -1278,11 +1279,10 @@ struct Gathered {
     /// The at-rest badge for this pair ([`DocSession::at_rest`]);
     /// `None` where [`AtRestBadge`] says none is taken.
     at_rest: Option<AtRestBadge>,
-    /// **The aggregate the landing's own gather produced**, in the
+    /// **The aggregate the run's own gather produced**, in the
     /// world's coordinates ([`crate::scene::product_in_world`]), kept so
     /// that a consumer which needs the product does not gather it a
-    /// second time ([`DocSession::landed_body`]). Written once, by
-    /// `land`.
+    /// second time ([`DocSession::landed_body`]).
     ///
     /// `viewer/tests/landing_gathers.rs` counts the gathers of every
     /// path that must not pay one, so a change that made
@@ -2808,86 +2808,16 @@ impl DocSession {
             self.exhausted = Some(out);
             return Landing::Exhausted(out);
         }
-        if !done.completed() {
+        let Some(ProductRead { body, checks }) = done.product else {
             return Landing::Canceled;
-        }
+        };
         // The run resolved against the folder as it is now, which may be
         // later than the read: where it contradicts the read, the read is
         // stale, and is taken again before anything is read off it.
         if contradicts_the_read(&self.store, &self.requested_doc, &done.evaluation) {
             self.reread_store(None);
         }
-        // **ONE gather, feeding all four of the landing's consumers.**
-        // Computed HERE because here is the one place a result becomes
-        // the session's, so it cannot be run twice or skipped — and
-        // ONCE: the product's own verdict reads the refusal, the
-        // registry BORROWS the product, the at-rest badge reads the
-        // registry's report, and the SESSION keeps the body for the
-        // display fit ([`Gathered::body`]).
         let doc: &Doc<ProfileProgram> = &self.requested_doc;
-        let cfg = ChecksConfig::default();
-        // standing-read: admitted — the landing keeps the typed refusal (`product_fault`), and
-        // `frame::badge_site` sends a placement's refusal to its node's row, so no surface draws
-        // its standing
-        let (gather, checks) = match product_recorded(doc, &done.evaluation, self.tol) {
-            Ok(product) => {
-                // The advisory registry. It REPORTS — a document with
-                // findings still draws, which is the whole point of
-                // running it on the draw path: a product whose copies
-                // interpenetrate renders a picture that looks almost
-                // right, and the finding is the only thing that says
-                // otherwise. A refusal of the registry itself leaves
-                // no report rather than a clean one: "not checked" is
-                // not "checked and fine".
-                // standing-read: admitted — the registry's refusal is dropped (`.ok()`), never
-                // drawn
-                let checks = run_checks_at_rest_on(
-                    doc,
-                    &done.evaluation,
-                    Subject::Product(&product),
-                    &cfg,
-                    self.tol,
-                );
-                let at_rest = checks
-                    .as_ref()
-                    .ok()
-                    .map(|(report, _)| AtRestBadge::of(report));
-                // Kept as the picture draws it: in the world, composed
-                // by the scene's door, never in the gather's computing
-                // frame.
-                let gather =
-                    crate::scene::product_in_world(product, self.tol).map(|body| Gathered {
-                        at_rest,
-                        body: Arc::new(body),
-                    });
-                (gather, Some(checks))
-            }
-            Err(fault) => {
-                // **The product's own verdict.** The gather is the only
-                // thing that answers "is this document's product well
-                // formed", so every class of refusal is kept here; which
-                // channel reports which is `frame::badge_site`'s. There
-                // is no product to read, so no at-rest badge is taken.
-                //
-                // A refusal that `ProductErrorKind::means_no_body`
-                // reads as an absence is the one the registry still
-                // runs over, on the subject that says so. Every other
-                // refusal leaves the report absent, which is "not
-                // checked".
-                let checks = fault.kind().means_no_body().then(|| {
-                    // standing-read: admitted — the no-body subject's registry run; dropped the
-                    // same way
-                    run_checks_at_rest_on(
-                        doc,
-                        &done.evaluation,
-                        Subject::EmptyProduct,
-                        &cfg,
-                        self.tol,
-                    )
-                });
-                (Err(fault), checks)
-            }
-        };
         // Only a document that instantiates a part has a part to name.
         let names_parts = instantiates_a_part(doc);
         // **The door runs at rest**: the report reads it pending until
@@ -2902,6 +2832,10 @@ impl DocSession {
             None => (None, None),
         };
         let (checks, door) = checks.map_or((None, None), |(report, door)| (Some(report), door));
+        let gather = body.map(|body| Gathered {
+            at_rest: checks.as_ref().map(AtRestBadge::of),
+            body,
+        });
         if let Some(job) = door {
             self.door.submit(DoorRequest {
                 generation: done.generation,

@@ -130,6 +130,11 @@ fn a_stale_result_is_discarded_by_generation() {
     let (doc, _profile, _extrude) = common::parametric_plate(tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
+    let answers = session
+        .landed_pair()
+        .expect("the first result landed")
+        .0
+        .clone();
     let landed = Arc::clone(session.evaluation_arc().expect("the first result landed"));
 
     // Move the session two documents on, then hand it a result for
@@ -142,21 +147,59 @@ fn a_stale_result_is_discarded_by_generation() {
     });
     let current = session.generation();
     assert_eq!(
-        session.land(EvalDone {
-            generation: Generation::FIRST,
-            evaluation: Arc::clone(&landed),
-        }),
+        session.land(EvalDone::of(
+            Generation::FIRST,
+            &answers,
+            Arc::clone(&landed),
+            &CancelToken::new(),
+            tol
+        )),
         Landing::Stale
     );
     assert!(session.busy(), "a discarded result does not clear busy");
     assert_eq!(
-        session.land(EvalDone {
-            generation: current,
-            evaluation: landed,
-        }),
+        session.land(EvalDone::of(
+            current,
+            &answers,
+            landed,
+            &CancelToken::new(),
+            tol
+        )),
         Landing::Landed
     );
     assert!(!session.busy());
+}
+
+/// **A run stopped while it reads its product lands nothing**, though
+/// every node of it was reached: the token is raised after the last node
+/// and before the checks. Red if a landing asks the evaluation's outcome
+/// alone.
+#[test]
+fn a_run_stopped_in_its_last_stage_lands_nothing() {
+    let tol = Tol::witness();
+    let (doc, _profile, _extrude) = common::parametric_plate(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    session.perform(SessionOp::SetVariable {
+        var: common::thickness_var(session.committed_doc()),
+        value: SlotValue::Continuous(0.010),
+    });
+    let shown = session.landed_generation();
+    let edited = session.committed_doc().clone();
+    let evaluation = Arc::new(evaluate::<f64>(
+        &edited,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    ));
+    let stop = CancelToken::new();
+    stop.cancel();
+    let done = EvalDone::of(session.generation(), &edited, evaluation, &stop, tol);
+    assert_eq!(done.evaluation.outcome, EvalOutcome::Completed);
+    assert!(!done.completed(), "its product was not read");
+    assert_eq!(session.land(done), Landing::Canceled);
+    assert_eq!(session.landed_generation(), shown, "the picture stands");
 }
 
 /// **A canceled run never becomes the picture.**

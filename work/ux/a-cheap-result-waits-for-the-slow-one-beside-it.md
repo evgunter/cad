@@ -42,6 +42,11 @@ running:
 - **The product** is every copy together, so it has no value until the slow one has: no gather, no
   at-rest answer and no export. The badge would have to say it is pending, as it does for the
   coincidence door.
+- **The checks after the picture.** A run gathers the product and checks it before it lands
+  (`evalseam::ProductRead`), so the picture waits for both: up to 0.9 s, once, when a slow body is
+  new, and about 0.1 s at each edit where two bodies overlap. To draw first and check after is
+  this row's too, since landing in parts is what it is about: the at-rest badge would need a
+  pending form, and an answer that takes a millisecond must not flicker through it.
 - **The tree and the forms** read one evaluation. A node that has not run yet reads the same today
   as one the run was cancelled before.
 - **Order**: the schedule runs in levels, so an unrelated cheap node in a later level waits for a

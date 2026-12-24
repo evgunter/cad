@@ -33,8 +33,8 @@ test_utils::gated_to![
 use std::sync::Arc;
 
 use pncad::document::{
-    Dimension, Doc, DocEdit, EvalOutcome, Formula, FreeVar, Node, ProfileProgram, RecipeNodeId,
-    SlotId, VarName,
+    CancelToken, Dimension, Doc, DocEdit, EvalOutcome, Formula, FreeVar, Node, ProfileProgram,
+    RecipeNodeId, SlotId, VarName,
 };
 use pncad::geom_core::Tol;
 
@@ -722,6 +722,11 @@ fn a_backlog_of_results_drains_in_one_pump_and_only_the_current_one_lands() {
     let (doc, extrude, _moved) = slab(tol);
     let mut session = DocSession::inline(doc, tol);
     session.pump();
+    let answers = session
+        .landed_pair()
+        .expect("the first result landed")
+        .0
+        .clone();
     let stale = Arc::clone(session.evaluation_arc().expect("the first result landed"));
 
     session.perform(SessionOp::SetSlot {
@@ -733,17 +738,23 @@ fn a_backlog_of_results_drains_in_one_pump_and_only_the_current_one_lands() {
     // Three answers arrive at once; two of them are for documents the
     // session has moved past.
     assert_eq!(
-        session.land(viewer::evalseam::EvalDone {
-            generation: Generation::FIRST,
-            evaluation: Arc::clone(&stale),
-        }),
+        session.land(viewer::evalseam::EvalDone::of(
+            Generation::FIRST,
+            &answers,
+            Arc::clone(&stale),
+            &CancelToken::new(),
+            tol
+        )),
         Landing::Stale
     );
     assert_eq!(
-        session.land(viewer::evalseam::EvalDone {
-            generation: current.next().next(),
-            evaluation: Arc::clone(&stale),
-        }),
+        session.land(viewer::evalseam::EvalDone::of(
+            current.next().next(),
+            &answers,
+            Arc::clone(&stale),
+            &CancelToken::new(),
+            tol
+        )),
         Landing::Stale,
         "a result from the FUTURE is not the current document either"
     );
