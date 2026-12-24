@@ -1001,10 +1001,7 @@ impl<T: Decide> ConicArc<T> {
                 ends: [carrier.eval(span.0), carrier.eval(span.1)],
                 span,
             })),
-            Err(k_stats::Refused {
-                refusal: TurnUndecided { diag, on, .. },
-                ..
-            }) => Err(ConicArcError::Escalated(ReadEscalation {
+            Err(TurnUndecided { diag, on, .. }) => Err(ConicArcError::Escalated(ReadEscalation {
                 escalation: match on {
                     TurnRow::Turn => Escalation::Margin,
                     TurnRow::Straddle => Escalation::Straddle,
