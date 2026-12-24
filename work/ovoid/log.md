@@ -35,3 +35,27 @@ conditions and the refusal at the band take more than reading.
 
 The critical path after them is PLANAR's: unit 4 waits on four P0 rows
 in a line there, and PLANAR has no orchestrator.
+
+## 2026-12-24 — the planar reader's units move here
+
+Ev, in chat: move the PLANAR units that the ovoid waits on, unless they
+conflict with what stays. They do not: the units left there (check 9,
+the census, the ray walks) read what these build, and wait on them. The
+differential also waits on ONECOPY's touch kind. No branch or PR had
+taken it up, and that program's own last work was in November, so it is
+claimed here too.
+
+Dispatched at once, each in a cloud session of its own:
+`a-pose-proves-two-spans-apart-from-their-covers` (**dual**, H, as
+specified: a wrong "apart" passes a body without a word) and the touch
+kind (**dual**, H: a wrong kind flips a parity).
+
+**A shorter road to unit 4, to weigh when the plane instance lands.**
+`seg` has no ellipse reader, so nothing there needs a differential for
+one. Pairs that hold an ellipse could go through the instance as soon as
+it and the kind exist, with lines and arcs staying on `seg` until the
+differential agrees. The mint would then wait on two planar units and
+not four. The cost is a pair pass with two readers in the meantime, one
+for each kind of pair.
+- 2026-12-24 — ONECOPY had no orchestrator, and is `ready` again (Ev, in chat). So the touch kind's claim displaces nobody.
+- 2026-12-24 — (ONECOPY orchestrator) **Two lanes of ours start beside yours in `curve_pair`.** `onecopy/walk-touch-spread` holds the spread of a touch placed across planes (`pose.rs`, `Polish::closest`) or by the walk (`walk.rs`) to the band, as `spread_held` does for the coplanar ones: some touches will escalate that did not. `onecopy/census-line-pairs` moves census pass 5's line pairs on different planes onto `meet`'s `LineLine` arm, and changes nothing in it that we know of yet. Both read your `spans-apart` and touch-kind branches first, and stack on them where they are coupled. Also: the surface kinds' struct sweep left us for a new program, KINDSTRUCTS (`ready`), which must agree its order with your spheroid unit.
