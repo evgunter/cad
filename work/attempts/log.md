@@ -54,3 +54,9 @@ NOT-MERGEABLE-AS-IS, one MAJOR, demonstrated and taken: `BranchUnfound` refuses 
 PR 10504, frozen at b4c2cdbec1, dual, a concurrent pair. The draw is on `analysis/opus-first/attempts-1224`. The reason for the tier: it changes what the solid's rays count as a crossing, and adds a deciding door.
 
 The row's prediction held on main: a cut whose top face's ray leaves 5 ε beside an edge is refused, and certifies on the branch in one leaf. The part of the row that asks the gap only after the two filters is filed and not built: with the filters logging as today it is worse, and it needs one-sided's door. The alternative was to stack this PR on one-sided; I let it wait, since the reorder is small and the head is ready. The lane goes on with `a-curved-edge-met-in-band-keeps-its-carriers-escalation-beside-the-answer`.
+
+## 2026-12-24 12:41 UTC — the other readers in turn are in review
+
+PR 10613, stacked on the pose router (PR 10567), frozen at a1e43d1116, single full review. Four questions in `topo` record their answer once. `first_road` is cut into a row of its own, since its cost in leaves needs a measurement. The unit's row stays open while sites that other units cure carry its id; I re-home those when the other units land.
+
+Ladders part 1: one of the pair's two reports is in. The findings go to the lane as one adjudicated list when the second is.
