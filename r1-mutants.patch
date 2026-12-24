@@ -1,0 +1,166 @@
+diff --git a/crates/geom-brep/src/intersect/conic_arc.rs b/crates/geom-brep/src/intersect/conic_arc.rs
+index 4d6706da2..56b4b7ddd 100644
+--- a/crates/geom-brep/src/intersect/conic_arc.rs
++++ b/crates/geom-brep/src/intersect/conic_arc.rs
+@@ -426,6 +426,7 @@ impl<T: Decide> OpenConicSection<T> {
+         self.branches()
+             .into_iter()
+             .filter_map(|b| Some((b.vertex(), b.arc_over(region, band)?)))
++            .take(if std::env::var("R1_MUT").is_ok_and(|v| v == "drop_second") { 1 } else { 9 })
+             .collect()
+     }
+ 
+@@ -575,7 +576,7 @@ impl<T: Real> ConicBranch<T> {
+             let x = T::zero() - self.l * (s0 - one) * (s1 - one) / (two * self.k * sum);
+             let eta = self.conjugate() * (s0 * s1 - one) / sum;
+             control.push(self.frame.origin() + self.frame.u_ref() * x + self.frame.v_ref() * eta);
+-            weights.push((g0 + g1) / two);
++            weights.push((g0 + g1) / two * T::from_f64(if std::env::var("R1_MUT").is_ok_and(|v| v == "arc_weight") { 1.0001 } else { 1.0 }));
+         }
+         control.push(self.hyperbolic_point(e1));
+         weights.push(one + growth);
+@@ -643,21 +644,22 @@ impl<T: Decide> ConicBranch<T> {
+         let centre = region.center();
+         let (x, y) = self.frame.in_plane(centre);
+         let off = (centre - self.frame.origin()).dot(self.frame.axis());
+-        let reach = region.radius() + (pad + pad + pad);
++        let reach = region.radius() + if std::env::var("R1_MUT").is_ok_and(|v| v == "no_pad") { T::zero() } else { pad + pad + pad };
+         let disc = reach.powi(2) - off.powi(2);
+         let r = disc.max(T::zero()).sqrt();
+         // copysign-mint: asked — which way the branch opens along û, signed by its own L as its
+         // points are ([`Self::point`])
+         let depth = x * self.l.unit_sign() + r;
+-        if clear(depth) {
++        if clear(depth) && !std::env::var("R1_MUT").is_ok_and(|v| v == "never_drop") {
+             return None;
+         }
+         let depth = depth.max(T::zero());
+         let half = (self.l.abs() * depth - self.k * depth.powi(2)).sqrt() / self.cos2.sqrt();
+         let (lo, hi) = ((y - r).max(T::zero() - half), (y + r).min(half));
+-        if clear(hi - lo) {
++        if clear(hi - lo) && !std::env::var("R1_MUT").is_ok_and(|v| v == "never_drop") {
+             return None;
+         }
++        let (lo, hi) = if std::env::var("R1_MUT").is_ok_and(|v| v == "arc_short") { (lo * T::from_f64(0.9), hi * T::from_f64(0.9)) } else { (lo, hi) };
+         Some(self.arc(self.at_height(lo), self.at_height(hi), band))
+     }
+ 
+@@ -726,6 +728,11 @@ impl<T: Decide> ConicBranch<T> {
+             .map_err(|e| ConicArcError::Carrier(Built::new(e)))?;
+         let curve = NurbsCurve3::new(knots, control, weights)
+             .map_err(|e| ConicArcError::Carrier(Built::new(e)))?;
++        let curve = if std::env::var("R1_MUT").as_deref() == Ok("fine") {
++            let mut ks = vec![0.0f64]; for _ in 0..last { ks.push(ks[ks.len() - 1] * 4.0 + 1.0); }
++            let add: Vec<f64> = ks.windows(2).flat_map(|w| (1..8).map(move |j| w[0] + (w[1] - w[0]) * f64::from(j) / 8.0)).collect();
++            curve.refine_knots(&add).unwrap()
++        } else { curve };
+         Ok(Curve3::Nurbs(std::sync::Arc::new(curve)))
+     }
+ }
+diff --git a/crates/geom/src/curves/nurbs.rs b/crates/geom/src/curves/nurbs.rs
+index 2a32963dc..735b35b3e 100644
+--- a/crates/geom/src/curves/nurbs.rs
++++ b/crates/geom/src/curves/nurbs.rs
+@@ -216,7 +216,8 @@ impl<T: SpanLocate> SpeedSpans<T> {
+             .iter()
+             .filter(|(lo, hi, ..)| !(proved_at_or_below(*hi, a) || proved_at_or_below(b, *lo)))
+             .map(|&(.., inf, sup)| (inf, sup))
+-            .reduce(|(i, s), (j, t)| (i.min(j), s.max(t)))
++            .reduce(|(i, s), (j, t)| if std::env::var("R1_MUT").is_ok_and(|v| v == "speed_wrong") { (i.max(j), s.min(t)) } else { (i.min(j), s.max(t)) })
++            .filter(|_| !std::env::var("R1_MUT").is_ok_and(|v| v == "speed_whole"))
+             .unwrap_or(self.whole)
+     }
+ }
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index efe8da29c..17b895ead 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -6177,7 +6177,7 @@ impl ChordJoiner {
+                         // about the paths, so the point-in-face door is
+                         // asked, and the paths' escalation stands only
+                         // where that door does not decide either.
+-                        Err(banded @ JoinError::Escalated { .. }) => {
++                        Err(banded @ JoinError::Escalated { .. }) if !std::env::var("R1_MUT").is_ok_and(|v| v == "ring_noband") => {
+                             match ring_in_run(body, ring, newf, self.band) {
+                                 Ok(Some(true)) => RingSide::In,
+                                 Ok(Some(false)) => RingSide::Out,
+@@ -6214,6 +6214,7 @@ impl ChordJoiner {
+                 RingSide::OnRun if is_pierce_ring(body, ring)? => {
+                     self.pending.insert(ring, ());
+                 }
++                RingSide::Undecided if std::env::var("R1_MUT").is_ok_and(|v| v == "ring_noundecided") => return Err(JoinError::RingHomingAmbiguous { ring }),
+                 RingSide::Undecided => match ring_in_run(body, ring, newf, self.band)? {
+                     Some(true) => body.ring_move_minting(ring, newf, tol)?,
+                     Some(false) => {}
+@@ -6336,10 +6337,10 @@ fn ring_in_run<T: geom_brep::ScalarLanes>(
+         return Ok(None);
+     }
+     let mut escalated = None;
+-    for p in loop_points(body, ring)? {
++    for p in loop_points(body, ring)?.into_iter().take(if std::env::var("R1_MUT").is_ok_and(|v| v == "ring_first") { 1 } else { usize::MAX }) {
+         let held = crate::held::Held::constructed(p, "a vertex of a ring of this face");
+         match crate::contain::placement_on_carrier(body, newf, held, band) {
+-            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => return Ok(Some(true)),
++            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => return Ok(Some(!std::env::var("R1_MUT").is_ok_and(|v| v == "ring_flip"))),
+             Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => {
+                 return Ok(Some(false));
+             }
+@@ -8095,6 +8096,45 @@ mod pending_ring_tests {
+         }
+     }
+ 
++    /// Review probe: the door is asked of `newf` after an earlier ring of
++    /// the same division has moved into it.
++    #[test]
++    fn r1_a_second_ring_is_read_beside_a_moved_one() {
++        let band = Band::linear(tol()).unwrap();
++        let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
++        for (what, kind) in [("nothing", 0), ("a strut", 1), ("a lone vertex", 2), ("a chain", 3)] {
++            let mut body = Body::<f64>::new();
++            let [sheet, holder] = [(0.2, 1.4), (3.0, 4.0)].map(|azimuths| {
++                crate::test_support_fixtures::cyl_wall_sheet(
++                    &mut body,
++                    crate::test_support_fixtures::CylFrame::canonical(1.0),
++                    azimuths,
++                    (0.0, 1.0),
++                    tol(),
++                )
++            });
++            crate::test_support_fixtures::set_sheet_sense(&mut body, sheet, geom_brep::FaceSense::ALONG, tol());
++            match kind {
++                0 => {}
++                1 => { pierce_ring(&mut body, sheet, at(0.5, 0.5), 1); }
++                2 => { empty_ring(&mut body, sheet, at(0.5, 0.5)); }
++                _ => {
++                    let r = empty_ring(&mut body, sheet, at(0.5, 0.3));
++                    body.mev(MevSite::Lone { r#loop: r }, at(0.5, 0.7), EdgeCurveSpec::line_between(at(0.5, 0.3), at(0.5, 0.7)), tol()).unwrap();
++                }
++            }
++            for (u, want) in [(0.8, "in"), (2.5, "out")] {
++                let (ring, _) = pierce_ring(&mut body, holder, at(u, 0.5), 1);
++                let got = super::ring_in_run(&body, ring, sheet, band);
++                println!("R1 newf already holds {what}; ring {want}: {got:?}");
++            }
++            // a joined chain asked, as the PR now does
++            let ring = empty_ring(&mut body, holder, at(0.9, 0.2));
++            body.mev(MevSite::Lone { r#loop: ring }, at(0.9, 0.6), EdgeCurveSpec::line_between(at(0.9, 0.2), at(0.9, 0.6)), tol()).unwrap();
++            println!("R1 newf already holds {what}; joined ring in: {:?}", super::ring_in_run(&body, ring, sheet, band));
++        }
++    }
++
+     /// **A pending ring is moved only by its own join**: a later
+     /// division that reads it strictly inside its run is a kernel defect
+     /// and refuses as one ([`ChordJoiner::rehome_rings`]), rather than
+diff --git a/crates/topo/src/ring_path.rs b/crates/topo/src/ring_path.rs
+index f595d4df7..b61be2e69 100644
+--- a/crates/topo/src/ring_path.rs
++++ b/crates/topo/src/ring_path.rs
+@@ -1195,7 +1195,7 @@ impl<T: Decide> SplineArc<T> {
+     ) -> Option<Self> {
+         // A marched or fitted component holds its runs or its boxes, and
+         // a closed form neither ([`geom_brep::CarriedComponent`]).
+-        let closed_form = component.runs.is_empty() && component.boxes.is_empty();
++        let closed_form = (component.runs.is_empty() && component.boxes.is_empty() && !std::env::var("R1_MUT").is_ok_and(|v| v == "no_closed_form")) || std::env::var("R1_MUT").is_ok_and(|v| v == "any_component");
+         (component.certificate.is_some() || closed_form)
+             .then(|| Self::spline(carrier, params))
+             .flatten()

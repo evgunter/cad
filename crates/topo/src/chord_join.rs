@@ -8095,6 +8095,45 @@ mod pending_ring_tests {
         }
     }
 
+    /// Review probe: the door is asked of `newf` after an earlier ring of
+    /// the same division has moved into it.
+    #[test]
+    fn r1_a_second_ring_is_read_beside_a_moved_one() {
+        let band = Band::linear(tol()).unwrap();
+        let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
+        for (what, kind) in [("nothing", 0), ("a strut", 1), ("a lone vertex", 2), ("a chain", 3)] {
+            let mut body = Body::<f64>::new();
+            let [sheet, holder] = [(0.2, 1.4), (3.0, 4.0)].map(|azimuths| {
+                crate::test_support_fixtures::cyl_wall_sheet(
+                    &mut body,
+                    crate::test_support_fixtures::CylFrame::canonical(1.0),
+                    azimuths,
+                    (0.0, 1.0),
+                    tol(),
+                )
+            });
+            crate::test_support_fixtures::set_sheet_sense(&mut body, sheet, geom_brep::FaceSense::ALONG, tol());
+            match kind {
+                0 => {}
+                1 => { pierce_ring(&mut body, sheet, at(0.5, 0.5), 1); }
+                2 => { empty_ring(&mut body, sheet, at(0.5, 0.5)); }
+                _ => {
+                    let r = empty_ring(&mut body, sheet, at(0.5, 0.3));
+                    body.mev(MevSite::Lone { r#loop: r }, at(0.5, 0.7), EdgeCurveSpec::line_between(at(0.5, 0.3), at(0.5, 0.7)), tol()).unwrap();
+                }
+            }
+            for (u, want) in [(0.8, "in"), (2.5, "out")] {
+                let (ring, _) = pierce_ring(&mut body, holder, at(u, 0.5), 1);
+                let got = super::ring_in_run(&body, ring, sheet, band);
+                println!("R1 newf already holds {what}; ring {want}: {got:?}");
+            }
+            // a joined chain asked, as the PR now does
+            let ring = empty_ring(&mut body, holder, at(0.9, 0.2));
+            body.mev(MevSite::Lone { r#loop: ring }, at(0.9, 0.6), EdgeCurveSpec::line_between(at(0.9, 0.2), at(0.9, 0.6)), tol()).unwrap();
+            println!("R1 newf already holds {what}; joined ring in: {:?}", super::ring_in_run(&body, ring, sheet, band));
+        }
+    }
+
     /// **A pending ring is moved only by its own join**: a later
     /// division that reads it strictly inside its run is a kernel defect
     /// and refuses as one ([`ChordJoiner::rehome_rings`]), rather than
