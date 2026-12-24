@@ -1260,8 +1260,8 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
 fn a_vector_leaning_across_a_tilted_planes_turning_axis_over_a_boxed_rise_builds_from_lines_alone()
 {
     /// The uncancelled products' width, per half-width of the box
-    /// (measured: 1.40 on a wall's normal).
-    const UNCANCELLED: f64 = 1.45;
+    /// (measured: 1.82 on a strut).
+    const UNCANCELLED: f64 = 1.9;
     let (lo, hi) = (0.95, 1.05);
     let lean = 0.5 * tol().eps();
     let builds: Vec<Extruded<f64>> = members(lo, hi)

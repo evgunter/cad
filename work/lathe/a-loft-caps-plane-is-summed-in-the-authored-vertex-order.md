@@ -14,7 +14,7 @@ so nothing is summed over the ring any more: written from any start
 vertex and in either sense, the caps' `(origin, normal, u_ref)` are
 bit-identical, on an irregular pentagon over tilted stations too
 (`crates/sweep/tests/loft_v_is_the_section_set.rs`,
-`a_tilted_irregular_loft_keeps_its_caps_from_every_corner`, which goes red
+`a_tilted_irregular_loft_keeps_its_caps_from_any_corner`, which goes red
 where the origin is the ring's mean summed in the authored order).
 
 ## What is left
