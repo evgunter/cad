@@ -1,6 +1,7 @@
-//! **A plane along a spline wall's image of an edge** ([`super`]): walls
+//! **A carrier along a spline wall's image of an edge** ([`super`]): walls
 //! that are graphs `z = f(x, y)` over the unit square, trimmed along
-//! `y = ½ − bend·x²`, where `f` is written down, against the plane `z = 0`.
+//! `y = ½ − bend·x²`, where `f` is written down, against the plane `z = 0`,
+//! or a curved carrier it touches along the edge ([`Kind`]).
 //! The wall keeps `y` above the edge.
 
 use geom_core::spline::{KnotVector, Knots};
@@ -177,9 +178,81 @@ impl Asked {
         poses().map(|pose| {
             let (surface, boundary, plane) = self.built(&pose);
             let p = self.presented(&surface);
-            departs(&plane, &p, &boundary, band()).map(|d| match d {
-                Departs::At(side) | Departs::Clear(side) => side,
-            })
+            side(departs(&plane, &p, &boundary, band()))
+        })
+    }
+
+    /// The side the wall is read leaving `kind`'s carrier to, in each pose.
+    fn read_off(&self, kind: Kind) -> [Option<Sign>; 2] {
+        poses().map(|pose| {
+            let (surface, boundary, _) = self.built(&pose);
+            let p = self.presented(&surface);
+            side(departs(
+                &kind.carrier(self.lift, &pose),
+                &p,
+                &boundary,
+                band(),
+            ))
+        })
+    }
+}
+
+fn side(d: Option<Departs>) -> Option<Sign> {
+    d.map(|d| match d {
+        Departs::At(side) | Departs::Clear(side) => side,
+    })
+}
+
+/// **A curved carrier under the edge `y = ½, z = 0`**, of radius 1 where it has
+/// one: it touches the plane `z = 0` at the edge's start, and its outer side is
+/// up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// The edge is a ruling.
+    Cylinder,
+    /// The edge is a ruling, half a right angle off the axis.
+    Cone,
+    /// The edge is a tangent at the crown circle, two off the axis: it leaves
+    /// the torus by the fourth power of its length.
+    Torus,
+    /// The edge is a tangent: it leaves the sphere by `x²/2`.
+    Sphere,
+}
+
+impl Kind {
+    const ALL: [Self; 4] = [Self::Cylinder, Self::Cone, Self::Torus, Self::Sphere];
+
+    /// The carrier, raised `lift` along `z`.
+    fn carrier(self, lift: f64, pose: &Affine3<f64>) -> Psi {
+        let point =
+            |x: f64, y: f64, z: f64| pose.transform_point(Point3::new(x, y, z + lift)).map(at);
+        let unit = |x: f64, z: f64| {
+            geom_core::UnitVec3::checked(pose.transform_vec(Vec3::new(x, 0.0, z)).map(at))
+        };
+        let half = core::f64::consts::FRAC_1_SQRT_2;
+        Psi::Carrier(match self {
+            Self::Cylinder => Implicit::Cylinder {
+                o: point(0.0, 0.5, -1.0),
+                axis: unit(1.0, 0.0),
+                r: at(1.0),
+            },
+            Self::Cone => Implicit::Cone {
+                apex: point(-1.0, 0.5, 0.0),
+                axis: unit(half, -half),
+                cos: at(half),
+                sin: at(half),
+                nappe: at(1.0),
+            },
+            Self::Torus => Implicit::Torus {
+                c: point(0.0, -1.5, -1.0),
+                axis: unit(0.0, 1.0),
+                major: at(2.0),
+                minor: at(1.0),
+            },
+            Self::Sphere => Implicit::Sphere {
+                c: point(0.0, 0.5, -1.0),
+                r: at(1.0),
+            },
         })
     }
 }
@@ -435,13 +508,72 @@ fn the_plane_and_the_images_own_error_are_conceded_one_eps_together() {
     }
 }
 
+/// **A wall is read leaving a carrier of any kind that holds its edge**, over
+/// a short cell, and the carrier is conceded what a plane is: raised or sunk by
+/// less than ε it is read, and by more it is not. Red if a kind is not read, if
+/// its value along the image is not read, or if it is conceded more than ε.
+#[test]
+fn a_wall_leaves_a_curved_carrier_that_holds_its_image_of_the_edge() {
+    let zero = band().zero();
+    for kind in Kind::ALL {
+        // A twentieth of ε of the sphere's own departure.
+        let asked = |lift: f64| Asked {
+            lift: lift * zero,
+            x: (0.1 * zero).sqrt(),
+            ..Asked::of(0.0)
+        };
+        for (lift, want) in [
+            (0.0, ABOVE),
+            (0.9, ABOVE),
+            (-0.9, ABOVE),
+            (1.1, UNREAD),
+            (-1.1, UNREAD),
+        ] {
+            assert_eq!(asked(lift).read_off(kind), want, "{kind:?} by {lift} ε");
+        }
+    }
+}
+
+/// **A carrier that the wall's image leaves within the cell by more than ε is
+/// not read**: a sphere the edge is tangent to, over a cell where it has left
+/// by nine tenths of ε, and by eleven. Red if the carrier is read at points
+/// where it holds the image alone, or if its rate along the image is not read.
+#[test]
+fn a_sphere_the_image_leaves_is_read_only_within_eps() {
+    for (share, want) in [(0.9, ABOVE), (1.1, UNREAD)] {
+        let asked = Asked {
+            x: (2.0 * share * band().zero()).sqrt(),
+            ..Asked::of(0.0)
+        };
+        assert_eq!(asked.read_off(Kind::Sphere), want, "left by {share} ε");
+    }
+}
+
+/// **The image's own error and a curved carrier's distance share one ε.** Red
+/// if each is held within ε alone.
+#[test]
+fn a_curved_carrier_and_the_images_own_error_are_conceded_one_eps_together() {
+    let zero = band().zero();
+    for kind in Kind::ALL {
+        for (share, want) in [(0.45, ABOVE), (0.55, UNREAD)] {
+            let asked = Asked {
+                lift: share * zero,
+                moved: share * zero,
+                x: (0.02 * zero).sqrt(),
+                ..Asked::of(0.0)
+            };
+            assert_eq!(asked.read_off(kind), want, "{kind:?}, {share} ε each");
+        }
+    }
+}
+
 /// **What is not read, nor exempted** ([`may_read`]): the curve run on past a
 /// vertex, or along the next edge, whose far part is not this edge's; a side at a
 /// vertex and along two edges; a wall in no chart of its own, and a face that is
-/// no spline; and a carrier that is no plane. An edge the boundary does not hold
+/// no spline; and the shared edge's graph, which has no closed form. An edge the boundary does not hold
 /// is not read. Red for each condition dropped.
 #[test]
-fn only_a_plane_along_the_edge_itself_is_read() {
+fn only_a_carrier_along_the_edge_itself_is_read() {
     let asked = Asked::of(0.0);
     let (surface, boundary, plane) = asked.built(&Affine3::identity());
     let cylinder = Surface::Cylinder {
@@ -457,7 +589,7 @@ fn only_a_plane_along_the_edge_itself_is_read() {
         let mut p = asked.presented(&surface);
         change(&mut p);
         let read = departs(psi, &p, &boundary, band()).is_some();
-        (read, may_read(psi, &p))
+        (read, may_read(psi, &p, &boundary, key(1), band()))
     };
     let curved = |change: &dyn Fn(&mut Curved)| {
         asks(&plane, &|p| {
@@ -500,23 +632,29 @@ fn only_a_plane_along_the_edge_itself_is_read() {
         cache: Cache::default(),
         origin: None,
     };
-    assert!(!may_read(&plane, &off), "a cylinder is not exempt");
+    assert!(
+        !may_read(&plane, &off, &boundary, key(1), band()),
+        "a cylinder is not exempt"
+    );
     let read = departs(&plane, &off, &boundary, band());
     assert!(read.is_none(), "a cylinder is not read");
-    let sphere = Psi::Carrier(Implicit::Sphere {
-        c: Point3::new(at(0.5), at(0.5), at(1.0)),
-        r: at(1.0),
-    });
-    assert_eq!(asks(&sphere, &|_| ()), NEITHER, "a sphere");
+    let graph = Psi::Graph {
+        m: Vec3::new(at(0.0), at(0.0), at(1.0)),
+        t: Vec3::new(at(1.0), at(0.0), at(0.0)),
+        slope: at(0.0),
+        piece: (0.0, 1.0),
+        root: Point3::new(at(0.5), at(0.5), at(0.0)),
+        run: None,
+    };
+    assert_eq!(asks(&graph, &|_| ()), NEITHER, "the edge's graph");
 }
 
-/// **A wall met along a row is not stuck where a plane may sign it**
+/// **A wall met along a row is not stuck where a carrier may sign it**
 /// ([`unsigned_by_row`]): beside a part stuck at the edge's vertex the wall
-/// is typed stuck there with no carrier, or a sphere's, and not with a
-/// plane's, which a smaller cell may read. Red if the plane is not exempt,
-/// or any carrier is.
+/// is typed stuck there with no carrier, and not with a plane's or a sphere's,
+/// which a smaller cell may read. Red if either is not exempt.
 #[test]
-fn a_wall_a_plane_may_sign_is_not_stuck_beside_a_stuck_part() {
+fn a_wall_a_carrier_may_sign_is_not_stuck_beside_a_stuck_part() {
     let asked = Asked::of(0.0);
     let (surface, boundary, plane) = asked.built(&Affine3::identity());
     let local = Local {
@@ -539,8 +677,55 @@ fn a_wall_a_plane_may_sign_is_not_stuck_beside_a_stuck_part() {
         c: Point3::new(at(0.5), at(0.5), at(1.0)),
         r: at(1.0),
     });
-    let stuck = |psi| unsigned_by_row(&piece, &read, &[key(1)], psi);
+    let stuck = |psi| unsigned_by_row(&piece, &read, &[key(1)], psi, band());
     assert_eq!(stuck(None), vec![key(1)], "no carrier");
-    assert_eq!(stuck(Some(&sphere)), vec![key(1)], "a sphere");
+    assert!(stuck(Some(&sphere)).is_empty(), "a sphere");
     assert!(stuck(Some(&plane)).is_empty(), "a plane");
+}
+
+/// **The exemption ends where the wall's image is certified off the carrier at
+/// the vertex** ([`may_read`]): no smaller cell there is read, so the pair is
+/// refused at once. Asked of each kind of carrier, either way off, and at the
+/// edge's far end, which the sphere has left by then and the ruling's cylinder
+/// has not. Red if the exemption is kept past ε, or dropped within it, or if the
+/// wrong end is asked.
+#[test]
+fn a_wall_off_the_carrier_at_the_vertex_is_not_exempt() {
+    let zero = band().zero();
+    let exempt = |kind: Kind, lift: f64, moved: f64, v| {
+        poses().map(|pose| {
+            let asked = Asked {
+                moved: moved * zero,
+                ..Asked::of(0.0)
+            };
+            let (surface, boundary, _) = asked.built(&pose);
+            let p = asked.presented(&surface);
+            let carrier = kind.carrier(lift * zero, &pose);
+            may_read(&carrier, &p, &boundary, v, band())
+        })
+    };
+    for kind in Kind::ALL {
+        for (lift, moved, want) in [
+            (0.0, 0.0, true),
+            (0.9, 0.0, true),
+            (-0.9, 0.0, true),
+            (0.0, 0.9, true),
+            (20.0, 0.0, false),
+            (-20.0, 0.0, false),
+            (0.0, 20.0, false),
+        ] {
+            let got = exempt(kind, lift, moved, key(1));
+            assert_eq!(got, [want; 2], "{kind:?}, {lift} ε off, {moved} ε aside");
+        }
+    }
+    assert_eq!(
+        exempt(Kind::Sphere, 0.0, 0.0, key(2)),
+        [false; 2],
+        "far end"
+    );
+    assert_eq!(
+        exempt(Kind::Cylinder, 0.0, 0.0, key(2)),
+        [true; 2],
+        "ruling"
+    );
 }

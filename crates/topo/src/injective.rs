@@ -5725,7 +5725,7 @@ impl<'a> Presented<'a> {
     /// **The side read by its chart curve's enclosures alone**
     /// ([`Form::Row`]), where the zero is one: no separator's value is read
     /// along it in a closed form, so the carrier arm signs a piece it bounds
-    /// only for a plane against a spline wall ([`wall_row`]).
+    /// only where its face is a spline wall ([`wall_row`]).
     fn row(&self) -> Option<&Curved> {
         match &self.zero {
             Zero::Curve(_, c) if matches!(c.form, Form::Row(_)) => Some(c),
@@ -12640,8 +12640,8 @@ enum Form {
     },
     /// A chart curve read by its enclosures alone: no separator's value
     /// is read along it in a closed form ([`Curved::psi`] is `None`), so the
-    /// carrier arm signs a side it bounds only where the carrier is a plane
-    /// and the face a spline wall ([`wall_row`]), and a plane or the graph
+    /// carrier arm signs a side it bounds only where the face is a spline
+    /// wall ([`wall_row`]), and a plane or the graph
     /// signs it by membership. Which rows these are is [`ChartCurve::enclosed_on`]'s,
     /// less those [`Form::of`] reads first: a spiric's cap on its plane
     /// is a [`Form::Cap`], and a `Row` only where [`CapImage::of`]
@@ -24843,8 +24843,8 @@ fn first_order(
             // on its own zero set, which is all the arm proves. A spline
             // wall may meet the edge along a chart curve with no closed form
             // ([`Form::Row`]), which `sign_on` reads no carrier along: there
-            // a carrier that is a plane is held to the wall's image of the
-            // edge by a bound on it ([`wall_row`]).
+            // the carrier is held to the wall's image of the edge by a bound
+            // on it ([`wall_row`]).
             let signed = |p: &Presented<'_>| {
                 sign_on(&psi, None, p, None, band)
                     .or_else(|| wall_row::departs(&psi, p, of.boundary, band))
@@ -24934,7 +24934,7 @@ fn first_order(
         // sign it by: a smaller cell may be signed.
         let psi = signing_carrier(carried, of, band);
         let mut vs = unsigned_against(p, edges, &near.vertices, &at, psi.is_some(), band);
-        for v in unsigned_by_row(p, read, &at, psi.as_ref()) {
+        for v in unsigned_by_row(p, read, &at, psi.as_ref(), band) {
             if !vs.contains(&v) {
                 vs.push(v);
             }
@@ -25779,9 +25779,10 @@ fn signs_run(surface: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) -
 ///
 /// Why such a part is unsigned is [`unsigned_against`]'s argument: the
 /// partner's carrier is the one arm left, and it signs no side a row
-/// bounds, but where it is a plane and the face a spline wall ([`wall_row`]):
-/// `psi`, the carrier the arm has, exempts such a side, which a smaller cell
-/// may read. For any other side the locus rests on two things that are read off
+/// bounds, but where the face is a spline wall ([`wall_row`]):
+/// `psi`, the carrier the arm has, exempts such a side at a vertex where the
+/// wall's image of the edge is not certified off it, which a smaller cell may
+/// read ([`wall_row::may_read`]). For any other side the locus rests on two things that are read off
 /// the code, not shown: that no smaller cell is signed by the partner's carrier
 /// along a row, and that every smaller cell holding the vertex is read along
 /// that edge's row again, or not at all, as the row is a fact of the edge's
@@ -25793,6 +25794,7 @@ fn unsigned_by_row(
     read: &Result<Presentation<'_>, Unpresented>,
     at: &[VertexKey],
     psi: Option<&Psi>,
+    band: Band,
 ) -> Vec<VertexKey> {
     let Ok(read) = read else {
         return Vec::new();
@@ -25800,23 +25802,19 @@ fn unsigned_by_row(
     if sphere_of(piece.surface).is_some() {
         return Vec::new();
     }
-    let rows: Vec<EdgeKey> = read
-        .pieces()
-        .iter()
-        .filter(|q| !psi.is_some_and(|psi| wall_row::may_read(psi, q)))
-        .filter_map(|q| q.row())
-        .filter(|c| c.run.is_none())
-        .flat_map(|c| c.along.edges.iter().copied())
-        .collect();
+    let b = piece.boundary;
+    let ends_at =
+        |e: &EdgeKey, v: VertexKey| b.edges.iter().any(|r| r.key == *e && r.ends.contains(&v));
+    let pieces = read.pieces();
     at.iter()
         .copied()
         .filter(|&v| piece.holds(v))
-        .filter(|v| {
-            piece
-                .boundary
-                .edges
-                .iter()
-                .any(|e| e.ends.contains(v) && rows.contains(&e.key))
+        .filter(|&v| {
+            pieces.iter().any(|q| {
+                q.row()
+                    .is_some_and(|c| c.run.is_none() && c.along.edges.iter().any(|e| ends_at(e, v)))
+                    && !psi.is_some_and(|psi| wall_row::may_read(psi, q, b, v, band))
+            })
         })
         .collect()
 }
@@ -42501,7 +42499,7 @@ mod presentation_rows {
             local: &typed,
             ..piece
         };
-        (unsigned_by_row(&typed, &got, at, None), seen)
+        (unsigned_by_row(&typed, &got, at, None, band()), seen)
     }
 
     /// **A row read alone is unsigned against a partner stuck at its
