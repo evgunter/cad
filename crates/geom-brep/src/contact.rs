@@ -100,8 +100,11 @@ geom_core::decisions! {
         RowOnPlane,
         /// Which way a spline wall's row runs.
         RowWay,
-        /// Where a knot of the row lies against the edge's span.
+        /// That the edge runs past the band along the row.
         RowSpan,
+        /// Whether a stretch of a knot span at an end of the edge is read,
+        /// a choice ([`kept`]).
+        RowSpanKept,
         /// A row, and each chart that leaves it, has a direction over a
         /// knot span: how far each runs.
         RowRegular,
@@ -1796,10 +1799,19 @@ struct Homogeneous<T> {
 }
 
 impl<T: Real> Homogeneous<T> {
-    /// A spline's row over a stretch of one knot span. `None` past the
-    /// degree a product is exact at.
-    fn of((x, q): (BVec<T>, Bern<T>)) -> Option<Self> {
-        let d = row_derivative(&x, &q)?;
+    /// A spline's row over a whole knot span. `None` past the degree a
+    /// product is exact at.
+    fn of(row: (BVec<T>, Bern<T>)) -> Option<Self> {
+        Self::over(row, SpanPart::WHOLE)
+    }
+
+    /// A spline's row, given over a whole knot span, over `part` of it, `d`
+    /// along the carrier's own direction by a positive multiple
+    /// ([`SpanPart`]).
+    fn over(row: (BVec<T>, Bern<T>), part: SpanPart<T>) -> Option<Self> {
+        let cut = RowCut::of(row, part);
+        let d = cut.derivative()?;
+        let RowCut { a: x, w: q, .. } = cut;
         Some(Self { x, q, d })
     }
 }
@@ -1888,19 +1900,69 @@ fn span_row<T: Decide>(
     Some(([channel(0)?, channel(1)?, channel(2)?], channel(3)?))
 }
 
-/// `row`, over a whole knot span, over `(xa, xb)` of it.
-fn row_part<T: Real>((a, w): &(BVec<T>, Bern<T>), (xa, xb): (T, T)) -> (BVec<T>, Bern<T>) {
-    let cut = |b: &Bern<T>| b.split_at(xb).0.split_at(xa / xb).1;
-    (a.clone().map(|c| cut(&c)), cut(w))
+/// **The part of a knot span an edge covers**, from and to, as fractions of
+/// the span; `None` where that end is the span's own knot. There nothing is
+/// cut: a cut at the end itself is the form again, but in an enclosure each
+/// of its steps rounds outward.
+#[derive(Clone, Copy, Debug)]
+struct SpanPart<T>((Option<T>, Option<T>));
+
+impl<T: Real> SpanPart<T> {
+    /// The whole span.
+    const WHOLE: Self = Self((None, None));
+
+    /// Whether the edge covers the whole span.
+    fn is_whole(self) -> bool {
+        matches!(self.0, (None, None))
+    }
+
+    /// A form over the whole span, over this part of it.
+    fn cut(self, b: Bern<T>) -> Bern<T> {
+        let (xa, xb) = self.0;
+        let b = match xb {
+            Some(xb) => b.split_at(xb).0,
+            None => b,
+        };
+        match xa {
+            Some(xa) => b.split_at(xb.map_or(xa, |xb| xa / xb)).1,
+            None => b,
+        }
+    }
 }
 
-/// The numerator of a homogeneous row's derivative over its weight
-/// squared.
-fn row_derivative<T: Real>(a: &BVec<T>, w: &Bern<T>) -> Option<BVec<T>> {
-    Some(bvec_minus(
-        &bvec_times(&a.clone().map(|c| c.derivative()), w)?,
-        &bvec_times(a, &w.derivative())?,
-    ))
+/// **A homogeneous row over a part of a knot span**: its numerator `a` and
+/// weight `w`, and their derivatives in the whole span's own parameter.
+///
+/// Each derivative is taken over the whole span and then cut: the difference
+/// of a short stretch's own ends is mostly their rounding, which its length
+/// divides. And each is cut before any product is formed of it: a cut widens
+/// an enclosure at each degree of the form, and a product's is the sum of
+/// its factors'.
+struct RowCut<T> {
+    a: BVec<T>,
+    w: Bern<T>,
+    da: BVec<T>,
+    dw: Bern<T>,
+}
+
+impl<T: Real> RowCut<T> {
+    fn of((a, w): (BVec<T>, Bern<T>), part: SpanPart<T>) -> Self {
+        let (da, dw) = (a.clone().map(|c| c.derivative()), w.derivative());
+        Self {
+            a: a.map(|c| part.cut(c)),
+            w: part.cut(w),
+            da: da.map(|c| part.cut(c)),
+            dw: part.cut(dw),
+        }
+    }
+
+    /// The numerator of the row's derivative over its weight squared.
+    fn derivative(&self) -> Option<BVec<T>> {
+        Some(bvec_minus(
+            &bvec_times(&self.da, &self.w)?,
+            &bvec_times(&self.a, &self.dw)?,
+        ))
+    }
 }
 
 /// **How long the row runs from `u0` to `u1` over each knot span, from
@@ -1919,62 +1981,76 @@ fn runs_over<T: Real>(breaks: &[T], speeds: &[T], (u0, u1): (T, T)) -> Vec<T> {
         .collect()
 }
 
+/// **Whether a stretch `x` metres long at an end of the edge is read for
+/// itself**: everywhere but where it is shown within the band. A choice
+/// ([`geom_core::k_stats::choose`], ledger row F68), since both answers are
+/// sound where it is ([`spans_within`]); a tie reads it.
+fn kept<T: Decide>(x: T, band: Band) -> bool {
+    use geom_core::k_stats::Pick;
+    let over = Margin::of(x - band.zero_width().at());
+    match geom_core::k_stats::choose(ContactRead::RowSpanKept, over, "F68") {
+        Pick::Positive | Pick::Tie => true,
+        Pick::Negative => false,
+    }
+}
+
 /// **The knot spans the edge `[ua, ub]` is read over**, first and last, and
 /// where in each of those two it is read from and to, as fractions of the
-/// span (`0` and `1` at its knots). Two lengths along the row place it: a
+/// span (`None` at its knots). Two lengths along the row place it: a
 /// span is left out where the edge runs within the band from its own end to
 /// the span's far knot, and is read from its near knot where what of it lies
 /// outside the edge is within the band. Both are bounds from above
 /// ([`runs_over`]), so nothing longer than the band is left out or added.
 ///
+/// **A length not shown within the band is read as it stands** ([`kept`]).
+/// A knot is no feature of the row, and where the edge ends beside one is
+/// no question of its faces: reading a short stretch can hide no turn of
+/// theirs, and leaving one out can hide only what lies within the band of
+/// the edge's end.
+///
 /// # Errors
 ///
-/// A length in band ([`ContactRead::RowSpan`]), which a bound far above its
-/// length can be; and an edge every span of which is left out.
+/// An edge not decided to run past the band along the row
+/// ([`ContactRead::RowSpan`]), and one every span of which is left out.
 fn spans_within<T: Decide>(
     breaks: &[T],
     speeds: &[T],
     (ua, ub): (T, T),
     band: Band,
-) -> Result<[(usize, T); 2], Indeterminate> {
+) -> Result<[(usize, Option<T>); 2], Indeterminate> {
     use geom_core::Sign;
-    let past = |x: T| {
-        crate::dihedral::decide(ContactRead::RowSpan, Margin::of(x), band)
-            .map(|sign| sign == Sign::Positive)
-            .map_err(Escalation::erased)
-    };
+    let unread = || crate::dihedral_side::unread(ContactRead::RowSpan, band);
     let inside = runs_over(breaks, speeds, (ua, ub));
+    let whole = inside.iter().fold(T::zero(), |sum, &x| sum + x);
+    if crate::dihedral::decide(ContactRead::RowSpan, Margin::of(whole), band)
+        .map_err(Escalation::erased)?
+        != Sign::Positive
+    {
+        return Err(unread());
+    }
     // The first span, in `order`, that the edge runs past the band to.
     let reached = |order: &mut dyn Iterator<Item = usize>| {
         let mut run = T::zero();
         for j in order {
             run = run + inside[j];
-            if past(run)? {
+            if kept(run, band) {
                 return Ok(j);
             }
         }
-        Err(crate::dihedral_side::unread(ContactRead::RowSpan, band))
+        Err(unread())
     };
     let first = reached(&mut (0..inside.len()))?;
     let last = reached(&mut (0..inside.len()).rev())?;
     if first > last {
-        return Err(crate::dihedral_side::unread(ContactRead::RowSpan, band));
+        return Err(unread());
     }
     // How much of span `j`, a parameter, lies outside the edge before `ua`
     // and after `ub`.
     let before = |j: usize| (ua - breaks[j]).max(T::zero());
     let after = |j: usize| (breaks[j + 1] - ub).max(T::zero());
     let fraction = |j: usize, x: T| x / (breaks[j + 1] - breaks[j]);
-    let start = if past(before(first) * speeds[first])? {
-        fraction(first, before(first))
-    } else {
-        T::zero()
-    };
-    let end = if past(after(last) * speeds[last])? {
-        fraction(last, ub - breaks[last])
-    } else {
-        T::one()
-    };
+    let start = kept(before(first) * speeds[first], band).then(|| fraction(first, before(first)));
+    let end = kept(after(last) * speeds[last], band).then(|| fraction(last, ub - breaks[last]));
     Ok([(first, start), (last, end)])
 }
 
@@ -1995,7 +2071,7 @@ struct RowSpans<T> {
 struct EnteredSpan<T> {
     index: usize,
     last: usize,
-    part: (T, T),
+    part: SpanPart<T>,
     from: T,
     to: T,
 }
@@ -2033,14 +2109,14 @@ impl<T: Decide> RowSpans<T> {
         Ok((first..=last)
             .map(|index| {
                 let (b0, b1) = (self.breaks[index], self.breaks[index + 1]);
-                let xa = if index == first { start } else { T::zero() };
-                let xb = if index == last { end } else { T::one() };
+                let xa = start.filter(|_| index == first);
+                let xb = end.filter(|_| index == last);
                 EnteredSpan {
                     index,
                     last: self.last[index],
-                    part: (xa, xb),
-                    from: b0 + (b1 - b0) * xa,
-                    to: b0 + (b1 - b0) * xb,
+                    part: SpanPart((xa, xb)),
+                    from: xa.map_or(b0, |xa| b0 + (b1 - b0) * xa),
+                    to: xb.map_or(b1, |xb| b0 + (b1 - b0) * xb),
                 }
             })
             .collect())
@@ -2075,7 +2151,7 @@ fn nurbs_pieces<T: Decide>(
         .into_iter()
         .map(|span| {
             let row = span_row(knots, &net, span.last)?;
-            let h = Homogeneous::of(row_part(&row, span.part))?;
+            let h = Homogeneous::over(row, span.part)?;
             Some((h, ParamMap::Affine(span.from, span.to)))
         })
         .collect())
@@ -2740,23 +2816,28 @@ fn net_pieces<T: Decide>(
     };
     let mut pieces = Vec::new();
     for span in spans.entered((ua, ub), band)? {
-        // A net row over the edge's part of the span.
-        let read = |net: &[[T; 4]]| {
-            span_row(knots, net, span.last)
-                .map(|row| row_part(&row, span.part))
-                .ok_or_else(unread)
-        };
-        let ((a0, w0), (a1, w1)) = (read(&plus_rows[0])?, read(&plus_rows[1])?);
-        let minus_rows = match &across_side {
-            Across::Rows([r0, r1]) => Some((read(r0)?, read(r1)?)),
+        // A net row over the whole span, and over the edge's part of it.
+        let read = |net: &[[T; 4]]| span_row(knots, net, span.last).ok_or_else(unread);
+        let whole = [read(&plus_rows[0])?, read(&plus_rows[1])?];
+        let whole_minus = match &across_side {
+            Across::Rows([r0, r1]) => Some([read(r0)?, read(r1)?]),
             Across::Normal(..) => None,
         };
+        let over = |part: SpanPart<T>| {
+            let cut = |row: &(BVec<T>, Bern<T>)| RowCut::of(row.clone(), part);
+            (
+                [cut(&whole[0]), cut(&whole[1])],
+                whole_minus.as_ref().map(|m| [cut(&m[0]), cut(&m[1])]),
+            )
+        };
+        let rows = over(span.part);
         if let Across::Normal(normal, origin) = &across_side {
             // The row on the plane: its distance `(a − w·o)·n / w`,
             // bounded over the span by its numerator's hull over the
             // least weight.
-            let off = bvec_dot_const(&bvec_minus(&a0, &bvec_along(*origin, &w0)), *normal);
-            let ((lo, hi), (least, _)) = (off.hull(), w0.hull());
+            let row = &rows.0[0];
+            let off = bvec_dot_const(&bvec_minus(&row.a, &bvec_along(*origin, &row.w)), *normal);
+            let ((lo, hi), (least, _)) = (off.hull(), row.w.hull());
             let gap = lo.abs().max(hi.abs()) / least;
             let gap = Margin::of(gap).hull_bound();
             // question-mark: not-a-search — every span of the row must lie on the plane.
@@ -2768,21 +2849,21 @@ fn net_pieces<T: Decide>(
             }
         }
         // The span's forms, `None` past the degree a product is exact at.
-        let formed = || -> Option<Forms<T>> {
-            let bn = bvec_minus(
-                &bvec_times(&a0.clone().map(|c| c.derivative()), &w0)?,
-                &bvec_times(&a0, &w0.derivative())?,
-            );
-            let across = |row0: &BVec<T>, wt0: &Bern<T>, row1: &BVec<T>, wt1: &Bern<T>| {
-                Some(bvec_minus(&bvec_times(row1, wt0)?, &bvec_times(row0, wt1)?))
+        let formed = |(plus, minus): &([RowCut<T>; 2], Option<[RowCut<T>; 2]>)| {
+            let bn = plus[0].derivative()?;
+            let across = |[r0, r1]: &[RowCut<T>; 2]| {
+                Some(bvec_minus(
+                    &bvec_times(&r1.a, &r0.w)?,
+                    &bvec_times(&r0.a, &r1.w)?,
+                ))
             };
-            let dp = across(&a0, &w0, &a1, &w1)?;
+            let dp = across(plus)?;
             let cp = bvec_cross(&bn, &dp)?;
             let tangent = bvec_dot(&bn, &bn)?;
             let normal = bvec_dot(&cp, &cp)?;
-            Some(match (&across_side, &minus_rows) {
-                (Across::Rows(_), Some(((m0, v0), (m1, v1)))) => {
-                    let dm = across(m0, v0, m1, v1)?;
+            Some(match (&across_side, minus) {
+                (Across::Rows(_), Some(minus)) => {
+                    let dm = across(minus)?;
                     let cm = bvec_cross(&bn, &dm)?;
                     let other = bvec_dot(&cm, &cm)?;
                     Forms {
@@ -2805,20 +2886,23 @@ fn net_pieces<T: Decide>(
                 },
             })
         };
-        let Forms {
-            sine,
-            up,
-            down,
-            tangent,
-            normals,
-        } = formed().ok_or_else(unread)?;
+        let part = formed(&rows).ok_or_else(unread)?;
+        // Asked of the span whole: a polynomial is identically zero on a
+        // part of it only where it is on all of it.
+        let regular = |f: &Forms<T>| Regular::decide(&f.tangent, &f.normals, &whole[0].1, band);
+        let regular = if span.part.is_whole() {
+            regular(&part)
+        } else {
+            regular(&formed(&over(SpanPart::WHOLE)).ok_or_else(unread)?)
+        };
+        let Forms { sine, up, down, .. } = part;
         let sine = if flip { sine.scaled(-T::one()) } else { sine };
         pieces.push(Piece::first(
             u32::try_from(span.index).unwrap_or(u32::MAX),
             run.map((span.from, span.to)),
             sine,
             (up, down),
-            Regular::decide(&tangent, &normals, &w0, band),
+            regular,
         ));
     }
     Ok(pieces)
@@ -4846,6 +4930,48 @@ mod tests {
         cases::<geom_core::Dual64>();
     }
 
+    /// **A touch along part of a knot span is read as along all of it**, in
+    /// an enclosure too: a cylinder wall beside the one that runs on below
+    /// it, over edges that end inside their one span. Red at the least ε
+    /// where a product of the rows is cut to the edge's part, and not its
+    /// factors: each degree cut widens the enclosure of a zero sine.
+    #[test]
+    fn a_touch_along_part_of_an_arc_row_is_read() {
+        fn cases<T: Decide + Debug>() {
+            let (up, below) = (ring::<T>((1.0, 1.0)), ring::<T>((1.0, -1.0)));
+            let carrier = circle(0.0, 1.0);
+            let arm = geom_core::test_support::fixture_lever(T::one());
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            };
+            let whole = (T::zero(), T::one());
+            let image = |s: &Surface<T>| {
+                crate::edge_nurbs::pick_arc_rim(&carrier, whole, s, band())
+                    .unwrap()
+                    .expect("the rim is a row of the ring")
+            };
+            let (a, b) = (image(&up), image(&below));
+            for ends in [(0.0, 1.0), (0.0, 0.5), (0.25, 1.0), (0.1, 0.9)] {
+                let span = (c(ends.0), c(ends.1));
+                let got = contact_over(
+                    [(&up, Some(&a)), (&below, Some(&b))],
+                    &carrier,
+                    span,
+                    arms,
+                    band(),
+                );
+                assert!(
+                    got.as_ref().is_some_and(touching),
+                    "{}, over {ends:?}: {got:?}",
+                    T::NAME
+                );
+            }
+        }
+        cases::<f64>();
+        cases::<Interval>();
+    }
+
     /// **An arc rim's sub-arc map is read back as it is stated**
     /// ([`crate::pcurve_cache::iso_arc_g`]): over each sub-arc of a map with
     /// unequal end weights, walked either way, the carrier's parameter
@@ -4994,6 +5120,80 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+
+    /// **What an edge leaves of a knot span at its end hides nothing longer
+    /// than ε.** An edge that ends `k` ε of metres past a knot, at either
+    /// end, reads a crease that runs one way as a crossing at every `k`:
+    /// where the edge ends beside a knot is no fact about its faces. Red
+    /// where a length in the band's gap is refused.
+    ///
+    /// Where the row's own knot span is `k` ε long and the crease turns in
+    /// it, no one class is read once it is past ε. Under ε it is left out,
+    /// and the turn it hides is within ε of the edge's end, where the
+    /// vertex stands. Red where a stretch past ε is left out.
+    #[test]
+    fn an_end_span_a_few_eps_long_is_read_as_it_runs() {
+        fn case<T: Decide + Debug>() {
+            let flat = off(1.0, [0.0; 3]);
+            for k in [0.5, 1.5, 3.0, 9.0, 30.0] {
+                let sliver = k * band().zero();
+                for ends in [(0.0, 1.0 + sliver), (1.0 - sliver, 1.75)] {
+                    let row = Row::of(&[0.0, 1.0, 2.0], &[0.0, 1.0, 2.0], ends);
+                    let steady = row.read::<T>([&flat, &off(-1.0, [0.5; 3])]);
+                    assert!(crossing(&steady), "{k} ε past the knot: {steady:?}");
+                }
+                for (x, turn) in [
+                    ([0.0, 1.0, 1.0 + sliver], [0.5, 0.5, -0.5]),
+                    ([0.0, sliver, 1.0 + sliver], [-0.5, 0.5, 0.5]),
+                ] {
+                    let row = Row::of(&x, &x, (x[0], x[2]));
+                    let turns = row.read::<T>([&flat, &off(-1.0, turn)]);
+                    assert_eq!(
+                        matches!(turns, Ok(Contact::Crossing(_) | Contact::Touching)),
+                        k < 1.0,
+                        "a turn in the last {k} ε: {turns:?}"
+                    );
+                }
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
+    }
+
+    /// **A spline carrier's tangent on an end piece a few ε long is the
+    /// carrier's**: the piece is cut from its knot span's derivative row, whose
+    /// digits do not go with its length. Red where the point's row is cut
+    /// first: its derivative is then the difference of points a few ε apart,
+    /// a metre and more from the origin.
+    #[test]
+    fn a_carriers_tangent_on_a_few_eps_long_end_piece_keeps_its_digits() {
+        let curve = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0], 2)
+                .unwrap(),
+            [
+                [3.0, 1.0, 7.0],
+                [3.5, 1.2, 7.1],
+                [4.1, 0.7, 7.9],
+                [4.3, 1.9, 8.3],
+            ]
+            .map(|[x, y, z]| Point3::new(x, y, z))
+            .to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap();
+        for k in [3.0, 30.0] {
+            let end = 1.0 + k * band().zero();
+            let pieces = nurbs_pieces(&curve, (0.0, end), band()).unwrap().unwrap();
+            assert_eq!(pieces.len(), 2, "{k} ε past the knot");
+            let d = pieces[1].0.d.clone().map(|c| c.0[0]);
+            let got = Vec3::new(d[0], d[1], d[2]).normalize();
+            let off = (got - curve.deriv(1.0).normalize()).norm();
+            assert!(
+                off < 1e-13,
+                "{k} ε past the knot, the tangent is off by {off:e}"
+            );
+        }
     }
 
     /// **A wall that leans over a span short in the parameter touches
@@ -5231,9 +5431,9 @@ mod tests {
     /// **The spans an edge runs over are found by length**: an edge that
     /// ends within the band past a knot stops at the knot, and one that
     /// ends a metre past it reads the span past it, at one difference of
-    /// parameters; an end span within the band is left out, and one in
-    /// band, or two that are together, escalate; and so does an edge whose
-    /// every span is left out.
+    /// parameters; an end span within the band is left out, and one a
+    /// little past it is read, as are two that are past it together; and an
+    /// edge that is not past the band in all escalates.
     #[test]
     fn an_edges_spans_are_found_by_length() {
         let e = band().zero();
@@ -5247,18 +5447,33 @@ mod tests {
             Ok([0, 1])
         );
         assert_eq!(read(&knots, &[1.0, 0.5 * e], (0.0, 2.0)), Ok([0, 0]));
-        assert!(read(&knots, &[1.0, 3.0 * e], (0.0, 2.0)).is_err());
+        for past in [1.1, 3.0, 9.0, 11.0] {
+            assert_eq!(read(&knots, &[1.0, past * e], (0.0, 2.0)), Ok([0, 1]));
+            assert_eq!(read(&knots, &[past * e, 1.0], (0.0, 2.0)), Ok([0, 1]));
+        }
+        assert!(read(&knots, &[3.0 * e, 1.0], (0.0, 1.0)).is_err());
         assert!(read(&knots, &[0.5 * e, 0.25 * e], (0.0, 2.0)).is_err());
         // Two spans each within the band are no sliver together: what is
         // left out is measured to the edge's end, not span by span.
         let four = [0.0, 1.0, 2.0, 3.0];
-        assert!(read(&four, &[1.0, 0.9 * e, 0.9 * e], (0.0, 3.0)).is_err());
-        assert!(read(&four, &[0.9 * e, 0.9 * e, 1.0], (0.0, 3.0)).is_err());
+        assert_eq!(
+            read(&four, &[1.0, 0.9 * e, 0.9 * e], (0.0, 3.0)),
+            Ok([0, 1])
+        );
+        assert_eq!(
+            read(&four, &[0.9 * e, 0.9 * e, 1.0], (0.0, 3.0)),
+            Ok([1, 2])
+        );
         // The cut of an edge that ends inside a span is where it ends, and
         // no piece runs past a knot its end is within the band of.
         let at = |ends| spans_within(&knots, &[1.0, 1.0], ends, band()).unwrap();
-        assert_eq!(at((0.25, 1.5)), [(0, 0.25), (1, 0.5)]);
-        assert_eq!(at((1.0 - 0.5 * e, 2.0)), [(1, 0.0), (1, 1.0)]);
-        assert_eq!(at((0.0, 1.0 + 0.5 * e)), [(0, 0.0), (0, 1.0)]);
+        assert_eq!(at((0.25, 1.5)), [(0, Some(0.25)), (1, Some(0.5))]);
+        assert_eq!(at((1.0 - 0.5 * e, 2.0)), [(1, None), (1, None)]);
+        assert_eq!(at((0.0, 1.0 + 0.5 * e)), [(0, None), (0, None)]);
+        // One a little past the band of it is read to where the edge ends.
+        let [(first, _), (last, to)] = at((0.0, 1.0 + 3.0 * e));
+        assert_eq!((first, last), (0, 1));
+        let to = to.expect("read to where the edge ends");
+        assert!((to - 3.0 * e).abs() < 1e-3 * e, "{to:e}");
     }
 }
