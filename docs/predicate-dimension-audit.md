@@ -2463,7 +2463,8 @@ Flagged, NOT fixed here (dispositions):
   `geom_brep::curve_pair::meet` takes where the census reads two
   spans' meetings: `topo/src/census/curved.rs` `meet_unlogged_past`,
   topo's one door to `meet` off the log. Tier 3's self-meeting arm
-  (`topo/src/loop_crossing.rs`, check 9) calls it directly; every other
+  (`topo/src/loop_crossing.rs`, check 9) and the shared rim's crossings
+  (`topo/src/rim_wedge.rs`) call it directly; every other
   caller goes through `meet_unlogged`: check 9's reading of two loops of
   one planar face (`topo/src/validate.rs` `spans_meet`, arm 6), and the
   census's, which are the curved edge–edge
@@ -2540,6 +2541,13 @@ Flagged, NOT fixed here (dispositions):
   with the meeting's), or everywhere where they share no point, the
   refusal is no finding, and no answer rests on it. Anywhere else it is
   the finding `LoopSelfMeetingUndecided`, and its escalations stay.
+
+  **A face's edge against a shared rim** (`topo/src/rim_wedge.rs`
+  `crossings`) reads the same way, sharing no point: a refusal of two that
+  stand apart everywhere is no finding. What the meetings steer is on the
+  log: each is a cut of the rim, and every piece between two cuts is read by
+  its order, its length and what each face holds of it, under names of their
+  own. So a leaf with a cut its witness lacks parts from it there.
 
   The margins and their dimensions are `curve_pair`'s own rows.
   **Carried as `k_stats::unlogged_but_escalations("F54", ..)`** given

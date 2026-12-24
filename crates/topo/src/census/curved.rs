@@ -647,7 +647,8 @@ type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
 /// two spans, in the plane of the normal beside `ends`, stand apart past
 /// the ends `ends` they share, everywhere
 /// where they share none ([`geom_brep::curve_pair::apart_past_ends`],
-/// not asked where `ends` is `None`). Its escalations are on the log only
+/// not asked where `ends` is `None`). Two that share none need lie in no one
+/// plane: the normal is then a direction to measure across alone. Its escalations are on the log only
 /// where it does: a reader whose corner arm reads a shared end (tier 3's
 /// loop arm, `crate::loop_crossing`) rests no answer on a refusal about
 /// that end alone, so it is no cue to refine.

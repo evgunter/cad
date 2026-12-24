@@ -1057,9 +1057,10 @@ pub(crate) fn circle_is_rim<T: Decide>(
 }
 
 /// **Where an edge meets the rim strictly inside itself**, as any two
-/// edges' meetings are read ([`geom_brep::curve_pair::meet`]), the rim a
-/// span of its whole turn. `None` where the meeting reader reached a limit
-/// of its own ([`geom_brep::curve_pair::MeetKind::Unread`]).
+/// edges' meetings are read ([`crate::census::meet_unlogged_past`]), the rim
+/// a span of its whole turn: `None` where the reader reached a limit of its
+/// own ([`geom_brep::curve_pair::MeetKind::Unread`]). Where it refuses and the
+/// two are shown to stand apart everywhere, they do not meet.
 ///
 /// A meeting at an end of the edge is left to its reader: an end on the
 /// rim is read by its own distance ([`on_rim`]). One at the rim's seam,
@@ -1073,14 +1074,17 @@ fn crossings<T: geom::StoresFoot>(
     rim: Rim<T>,
     band: Band,
 ) -> Result<Option<Vec<Point3<T>>>, RimUnread> {
-    use geom_brep::curve_pair::{Hit, MeetKind, Span, meet};
+    use geom_brep::curve_pair::{Hit, MeetKind, Meeting, Span};
     let whole = rim.circle();
-    let met = match meet(
+    let (met, unread) = crate::census::meet_unlogged_past(
         &Span::new(curve.carrier(), curve.params()),
         &Span::new(&whole, Locus::<T>::period()),
+        Some((&[], rim.axis().get())),
         band,
-    ) {
+    );
+    let met = match met {
         Ok(met) => met,
+        Err(_) if !unread => return Ok(Some(Vec::new())),
         Err(refusal) => {
             return match refusal.fault.kind() {
                 MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Err(diag.into()),
@@ -1089,17 +1093,12 @@ fn crossings<T: geom::StoresFoot>(
             };
         }
     };
-    let inside = |m: &geom_brep::curve_pair::Meeting<T>| match m.on_a {
+    let inside = |m: &Meeting<T>| match m.on_a {
         Hit::On { .. } => Some(m.point),
         Hit::End(_) => None,
     };
-    Ok(Some(
-        met.points
-            .iter()
-            .chain(&*met.beside)
-            .filter_map(inside)
-            .collect(),
-    ))
+    let all = met.points.iter().chain(&*met.beside);
+    Ok(Some(all.filter_map(inside).collect()))
 }
 
 /// Whether a boundary curve rides `rim`: a circle decided the rim's own.
