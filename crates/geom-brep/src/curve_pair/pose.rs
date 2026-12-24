@@ -1994,18 +1994,24 @@ fn line_conic<T: geom::StoresFoot>(
     })
 }
 
+/// A reading taken with its record held apart, for its caller to splice
+/// or to drop.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: spliced where the reading answers ([`first_road`]) and dropped where another is taken in its place, or where it is taken again ([`decides_one_curve`])"
+)]
+fn apart_from_the_log<R>(read: impl FnOnce() -> R) -> (R, geom_core::k_stats::Detached) {
+    geom_core::k_stats::detached(read)
+}
+
 /// **A reading tried before a longer one that answers without it**,
 /// whether it reads `answer`: its record spliced where it does, and
 /// dropped whole where it does not, its verdict too, so an abandoned
 /// reading leaves nothing on the log beside the longer one's. The symbolic
 /// tier's counts of the abandoned reading stay on the node: `detached`
 /// frames the log alone, as `k_stats::trial` does not.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: whether a found meeting is all of them, and whether two spans stand apart: spliced where it answers, dropped where the pose reads on instead"
-)]
 fn first_road(answer: Sign, read: impl FnOnce() -> Result<Sign, geom_core::Indeterminate>) -> bool {
-    let (got, record) = geom_core::k_stats::detached(read);
+    let (got, record) = apart_from_the_log(read);
     // An undecided `got` is read as no answer here, a comparison of a bound
     // name that `scripts/gates/reader-door-catches.sh` does not see.
     let answers = got == Ok(answer);
@@ -2305,13 +2311,8 @@ fn spans_apart<T: geom::StoresFoot>(
 /// leaves it that answer. The look leaves nothing on the log: where it is
 /// one curve that reading is taken again, on the log, and where it is not
 /// the stage answers from its own bounds or the readings after it answer.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: which of two readings to take first, dropped whichever way it reads, and read again where it is the one that answers"
-)]
 fn decides_one_curve<T: Decide>(ka: &dyn Conic<T>, kb: &dyn Conic<T>, band: Band) -> bool {
-    let (one, _) = geom_core::k_stats::detached(|| one_curve(ka, kb, band));
-    matches!(one, Ok(true))
+    matches!(apart_from_the_log(|| one_curve(ka, kb, band)).0, Ok(true))
 }
 
 /// Two conics, `a` the one parametrized in one plane (module docs).
