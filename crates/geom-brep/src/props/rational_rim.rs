@@ -87,7 +87,7 @@ enum SpanForms {
     /// Each as the Bernstein rows of its Taylor coefficients on the span
     /// ([`TaylorRows`]), read anywhere in it by a sum of basis values,
     /// whose rounding grows with the degree and not with a power of it.
-    Bernstein([TaylorRows; 4]),
+    Bernstein(Box<[TaylorRows; 4]>),
 }
 
 impl SpanForms {
@@ -97,7 +97,7 @@ impl SpanForms {
         if rows[3].len() <= POWER_DEGREE_MAX + 1 {
             Self::Power(rows.map(centred_power))
         } else {
-            Self::Bernstein(rows.map(taylor_rows))
+            Self::Bernstein(Box::new(rows.map(taylor_rows)))
         }
     }
 }

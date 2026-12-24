@@ -1494,7 +1494,7 @@ mod rows {
                     _ if i == at + 1 => second,
                     _ => 0.0,
                 })
-                .map(Real::from_f64) // from_f64: the row's own exact coefficients, -1, 0 and 1
+                .map(|x| Interval::from_bounds(x, x))
                 .collect(),
         };
         for (m, n) in [(30, 29), (57, 6), (64, 63)] {

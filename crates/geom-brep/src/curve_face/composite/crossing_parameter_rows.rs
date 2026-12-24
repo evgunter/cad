@@ -629,9 +629,9 @@ fn a_composite_past_the_range_is_refused_and_never_clear() {
     let (a, b) = (cubic.eval(0.0), cubic.eval(1.0));
     for degree in [129, 200, 254, 300] {
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(segment(degree, a, b)));
-        let refused = cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band())
-            .map(|found| found.meetings)
-            .expect_err("a composite past the range answers nothing");
+        let Err(refused) = cross(&Span::new(&carrier, (0.0, 1.0)), &ring, band()) else {
+            panic!("degree {degree}: a composite past the range answers nothing");
+        };
         assert!(
             refused.windows.iter().all(|w| matches!(
                 w.why,

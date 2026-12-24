@@ -1060,7 +1060,7 @@ fn rational_cells(
 ///
 /// [`PatchBoundError::NonPositiveWeight`], [`PatchBoundError::DegreeCostly`].
 fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundError> {
-    let (u, v) = (n.knots_u_f64_interim(), n.knots_v_f64_interim());
+    let (u, v) = (n.knot_values_u(), n.knot_values_v());
     if u.degree().max(v.degree()) > RATIONAL_DEGREE_MAX {
         return Err(PatchBoundError::DegreeCostly);
     }
@@ -1510,7 +1510,7 @@ pub(crate) mod tests {
         };
         assert!(cells(&weights).is_ok());
         weights[7] = 1.5;
-        assert_eq!(cells(&weights).unwrap_err(), PatchBoundError::DegreeCostly);
+        assert_eq!(cells(&weights).err(), Some(PatchBoundError::DegreeCostly));
         assert!(
             PatchBoundError::DegreeCostly
                 .note()

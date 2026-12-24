@@ -3110,13 +3110,13 @@ mod tests {
                 .area_over(Some(cu), [Some(cv)])
                 .expect("the cut's area")[..]
             else {
-                panic!("one cut, one part")
+                unreachable!("one cut, one part")
             };
             let flux = whole
                 .flux_second_over(Some(cu), [Some(cv)])
                 .expect("the cut's flux");
             let [(fuu, fvv)] = &flux[..] else {
-                panic!("one cut, one part")
+                unreachable!("one cut, one part")
             };
             // `∂_u^i ∂_v^j` of `A = Σ B w P` and `W = Σ B w` at `(x, y)`.
             let at = |x: f64, y: f64| {
