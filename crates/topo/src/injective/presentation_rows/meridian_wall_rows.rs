@@ -175,9 +175,11 @@ fn a_wall_tangent_to_its_meridian_is_not_read_as_leaving_it() {
 /// it, where its arc stops a hair short. Cells that stop short of the turn read
 /// the corner; one that reaches over it is left to be split. And a wall that comes
 /// back past the **continuation** of the meridian ([`comes_back`]), with no end of
-/// either edge near: cells that hold the return are not read, from either edge.
-/// Red if the corner is read from either edge by nothing, or if only the wall's
-/// piece at the vertex is asked.
+/// either edge near. The meridian does not read cells that hold the return. The
+/// wall does: it runs one way in `v` past its turn, so it is one graph over `v`
+/// still, and the face lies on one side of it in every column. Red if the corner is
+/// read from either edge by nothing, or if the meridian asks only the wall's piece
+/// at the vertex.
 #[test]
 fn a_wall_that_turns_back_over_its_meridian_is_not_read_there() {
     let cut = Cut {
@@ -213,8 +215,13 @@ fn a_wall_that_turns_back_over_its_meridian_is_not_read_there() {
     let c = comes_back();
     let b = c.face_convex();
     for shared in [MERIDIAN, WALL] {
-        for (size, reads) in [(1e-5, true), (1e-4, true), (0.041, false), (0.08, false)] {
+        for (size, holds_return) in [(1e-5, false), (1e-4, false), (0.041, true), (0.08, true)] {
+            let reads = !holds_return || shared == WALL;
             let got = read(&b, shared, about(c.at(), size));
+            if let (true, Ok(Presentation::Of(q))) = (holds_return, &got) {
+                let over_v = matches!(q.zero, Zero::Curve(Side::XLo | Side::XHi, _));
+                assert!(over_v, "a graph over v: {:?}", q.zero);
+            }
             let what = format!("coming back, shared {shared}, a cell {size}");
             assert_eq!(cornered(&got), reads, "{what}: {:?}", got.as_ref().err());
             if !reads {
@@ -240,7 +247,7 @@ fn a_meridian_corners_reading_holds_the_faces_part_of_its_cell() {
     let mut rng = test_utils::fuzz::start("meridian_wall_corner");
     let (mut convex, mut held) = (0_u32, [0_u32; 2]);
     let mut presented = [0_u32; 2];
-    for case in 0..test_utils::fuzz::scaled(40) {
+    for case in 0..test_utils::fuzz::scaled(80) {
         let way = |x: f64| if x < 0.5 { 1.0 } else { -1.0 };
         let close = case % 2 == 1;
         let equator = if rng.unit() < 0.5 { 0.0 } else { PI };
@@ -326,14 +333,23 @@ fn a_meridian_corners_reading_holds_the_faces_part_of_its_cell() {
                         } else {
                             c.cut.azimuth(v)
                         };
-                        let up = c.cut.slope(v).signum();
+                        // Over `u` the curve is the wall between two equators,
+                        // the two about its arc's middle in the cell: past one
+                        // the closed form has turned back, and is not the zero.
+                        let end = c.t + c.wall * c.runs.1;
+                        let mid = 0.5
+                            * (cell.1.0.clamp(at.1.min(end), at.1.max(end))
+                                + cell.1.1.clamp(at.1.min(end), at.1.max(end)));
+                        let below = PI * (mid / PI).floor();
+                        let up = c.cut.slope(mid).signum();
+                        let g_over_u = c.cut.azimuth(v.clamp(below, below + PI));
                         match side {
                             Side::XLo => u - g,
                             Side::XHi => g - u,
-                            // Above the curve, a graph over `u`, is at lower
-                            // azimuth than it where it rises.
-                            Side::YLo => (g - u) * up,
-                            Side::YHi => (u - g) * up,
+                            // Above the curve is at lower azimuth than it where
+                            // it rises.
+                            Side::YLo => (g_over_u - u) * up,
+                            Side::YHi => (u - g_over_u) * up,
                         }
                     }
                     other => panic!("case {case} {c:?}: {other:?}"),
