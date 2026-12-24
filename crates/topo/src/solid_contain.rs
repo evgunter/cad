@@ -612,6 +612,8 @@ impl PointInSolidError {
                 &crate::props::MassPropsError::BaseUncopied {
                     source: source.clone(),
                 },
+                // reads-at: at_rest — the validator's reading of a refused copy is at rest
+                geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::AtRest),
             )
             .standing;
         }
@@ -833,9 +835,12 @@ impl PointInSolidError {
             Self::BaseUncopied { source, .. } => write!(
                 f,
                 "cannot tell what is inside the solid: {}",
-                crate::props::MassPropsError::BaseUncopied {
-                    source: source.clone()
-                }
+                geom_brep::recourse::read_at(
+                    &crate::props::MassPropsError::BaseUncopied {
+                        source: source.clone()
+                    },
+                    at
+                )
             ),
             Self::VolumeUncertified => write!(
                 f,
@@ -1359,7 +1364,7 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         }
         let Some(dir) = self
             .anchor
-            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis.key(), band).ok())
+            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis, band).ok())
         else {
             return false;
         };
@@ -3433,11 +3438,13 @@ impl RayFault<PointInSolidError> {
         use geom_core::k_stats::AttemptEnd;
         use ray_walk::AttemptRefusal;
         match self {
-            Self::InBand(PointInSolidError::Escalated { face, mut diag }) => {
-                diag.terminal_sliver = false;
-                Self::InBand(PointInSolidError::Escalated { face, diag })
+            Self::InBand(PointInSolidError::Escalated { face, diag }) => {
+                Self::InBand(PointInSolidError::Escalated {
+                    face,
+                    diag: diag.beside_unsettled(),
+                })
             }
-            Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.terminal_sliver) => {
+            Self::InBand(e) if matches!(e.ending(), AttemptEnd::Undecided(diag) if diag.encloses_in_band()) => {
                 Self::Unsettled
             }
             fault => fault,
@@ -4937,6 +4944,8 @@ fn volume_refusal(
         | M::ResolutionFinerThanEps { .. }
         | M::Budget { .. }
         | M::EmptyContains
+        | M::NegativeTolerance { .. }
+        | M::Undetermined { .. }
         | M::Poisoned { .. }
         | M::Undecided { .. } => PointInSolidError::VolumeUncertified,
     }
@@ -4958,7 +4967,7 @@ fn unread_refusal(unread: &crate::props::RoleUnread, first: FaceKey) -> PointInS
 /// The side-at-infinity decision's name, which its escalation carries;
 /// the side reader's door keeps its attempts, this one among them, off
 /// the record.
-const AT_INFINITY: &str = SolidPointRead::AtInfinityEnclosure.key();
+const AT_INFINITY: geom_core::Predicate = SolidPointRead::AtInfinityEnclosure.erased();
 
 /// **A face holding the point answers past a face read in band**
 /// ([`point_in_faces`]'s pre-pass climbs its faces): `OnBoundary` is the
@@ -5011,7 +5020,7 @@ mod boundary_pre_pass_climbs {
             diag: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).expect("a valid band"),
-                predicate: Some(crate::solid_contain::SolidPointRead::OnPlane.key()),
+                predicate: Some(crate::solid_contain::SolidPointRead::OnPlane.erased()),
                 terminal_sliver: false,
             },
         }
@@ -5075,10 +5084,6 @@ mod census_probe_ranking {
         )
     }
 
-    fn what(e: &PointInSolidError) -> &'static str {
-        Undecided::of_point_in_solid(e).what()
-    }
-
     #[test]
     fn an_abort_stops_the_probe_and_a_limit_outranks_in_band() {
         let gone = || PointInSolidError::NoSuchSolid {
@@ -5086,7 +5091,7 @@ mod census_probe_ranking {
         };
         assert_eq!(
             probe(vec![Err(gone()), Ok(SolidContainment::In)], &[]),
-            Probe::Refused(what(&gone())),
+            Probe::Refused(Undecided::of_point_in_solid(&gone())),
             "a solid that is not there refuses the whole query: no later vertex is read"
         );
         assert_eq!(
@@ -5097,7 +5102,9 @@ mod census_probe_ranking {
                 ],
                 &[]
             ),
-            Probe::Refused(what(&PointInSolidError::ZeroVolumeBody)),
+            Probe::Refused(Undecided::of_point_in_solid(
+                &PointInSolidError::ZeroVolumeBody
+            )),
             "a limit outranks an in-band refusal read before it"
         );
         let (first, _) = keys();
@@ -5120,7 +5127,9 @@ mod census_probe_ranking {
                 ],
                 &[]
             ),
-            Probe::Refused(what(&PointInSolidError::RayExhausted)),
+            Probe::Refused(Undecided::of_point_in_solid(
+                &PointInSolidError::RayExhausted
+            )),
             "with no vertex inside, the kept refusal refuses"
         );
         let answered = [(
@@ -5152,7 +5161,7 @@ mod infinity_name_rows {
     /// `PLUS_V_SIGN`.
     #[test]
     fn the_side_at_infinitys_volume_is_decided_under_its_own_name() {
-        fn names<T: Decide + crate::props::AtRestPolicy>() -> Vec<&'static str> {
+        fn names<T: Decide + crate::props::AtRestPolicy>() -> Vec<geom_core::Predicate> {
             let tol = Tol::witness();
             let band = Band::linear(tol).unwrap();
             let body =
@@ -5370,7 +5379,7 @@ mod per_solid_entry_tests {
                 !matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().key())
+                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
                 ),
                 "cubes {m}ε apart: the ray refuses on a pair, {got:?}"
             );
@@ -5487,7 +5496,7 @@ mod per_solid_entry_tests {
                 let pair = matches!(
                     &got,
                     Err(RayFault::InBand(PointInSolidError::Escalated { diag, .. }))
-                        if diag.predicate == Some(SCHEDULE_ROWS.order().key())
+                        if diag.predicate == Some(SCHEDULE_ROWS.order().erased())
                 );
                 assert!(
                     !pair && !matches!(got, Ok(Some(Strict::Out))),
@@ -5798,7 +5807,7 @@ mod escalated_ending_rows {
             let diag = Indeterminate {
                 margin,
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some(RuledRegionRead::Cross.key()),
+                predicate: Some(RuledRegionRead::Cross.erased()),
                 terminal_sliver: false,
             };
             let contfp = ContainError::Escalated {
@@ -6334,7 +6343,12 @@ mod spline_crossing_rows {
         // Across it, off the crest, the same wall is crossed once.
         let across = geom::Ray::new(
             Point3::new(0.0, 0.3, 1.1),
-            geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "row", band).unwrap(),
+            geom_core::UnitVec3::new(
+                Vec3::new(1.0, 0.0, 0.0),
+                geom_core::test_support::StandIn::Reading,
+                band,
+            )
+            .unwrap(),
         );
         let got = spline_crossings(&across, &wall(), 5.0, band, FaceKey::default());
         assert!(
@@ -6354,7 +6368,12 @@ mod spline_crossing_rows {
         use geom_core::Dual64;
         let band = Band::new(1e-9, 1e-6).unwrap();
         let lift = Dual64::constant;
-        let dir = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "row", band).unwrap();
+        let dir = geom_core::UnitVec3::new(
+            Vec3::new(1.0, 0.0, 0.0),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let base = spline_crossings(
             &geom::Ray::new(Point3::new(0.0, 0.3, 1.1), dir),
             &wall(),
@@ -6366,8 +6385,12 @@ mod spline_crossing_rows {
         let dual = spline_crossings(
             &geom::Ray::new(
                 Point3::new(lift(0.0), lift(0.3), lift(1.1)),
-                geom_core::UnitVec3::new(Vec3::new(lift(1.0), lift(0.0), lift(0.0)), "row", band)
-                    .unwrap(),
+                geom_core::UnitVec3::new(
+                    Vec3::new(lift(1.0), lift(0.0), lift(0.0)),
+                    geom_core::test_support::StandIn::Reading,
+                    band,
+                )
+                .unwrap(),
             ),
             &wall().fixture_at(geom_core::lift::Stated(&lift)),
             lift(5.0),
@@ -6422,7 +6445,13 @@ mod spline_crossing_rows {
             0.6 * zero + 0.4 * escalate,
             0.4 * zero + 0.6 * escalate,
         );
-        let diag = decide("test_sliver", Margin::of(at), band).unwrap_err();
+        let diag = decide(
+            geom_core::test_support::StandIn::Reading,
+            Margin::of(at),
+            band,
+        )
+        .map_err(geom_core::Escalation::erased)
+        .unwrap_err();
         assert!(diag.terminal_sliver, "{diag:?}");
         let face = FaceKey::default();
         let terminal = |fault: RayFault<PointInSolidError>| match fault {
