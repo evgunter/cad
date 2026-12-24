@@ -195,8 +195,8 @@ impl<T: Decide> AcrossBend<T> {
 }
 
 /// The lever the sine is metered over at the run `run`: `R·g(q)`
-/// (module docs). Where the sine may be zero, `q = x / sin θ`,
-/// `x = |κ_rel|·R`, is not read, and `g` is
+/// (module docs). Where the sine may be zero, or is one number,
+/// `q = x / sin θ`, `x = |κ_rel|·R`, is not read, and `g` is
 /// `(sin θ − ½·min(x, sin θ)) / max(x, sin θ)`, the same value with the
 /// sine read twice, held to the `[0, 1]` it lies in.
 ///
@@ -223,7 +223,11 @@ fn lever_over<T: Decide>(sin: T, bend: T, run: Lever<T>) -> Option<Lever<T>> {
     {
         return Some(run);
     }
-    let kept = if sin.structure_positive() {
+    // An enclosure is read tighter with the sine once. One number is read
+    // one way whether or not it is zero, so a symbolic margin is one
+    // expression of its variables at every value of them.
+    let encloses = sin.point_value().is_none() || turn.point_value().is_none();
+    let kept = if encloses && sin.structure_positive() {
         let q = turn / sin;
         (one - q.min(one) / two) / q.max(one)
     } else {
@@ -479,6 +483,41 @@ mod rows {
                 );
                 assert!(rests_or_why(Rests::of_all(&on)).is_ok(), "{name}");
             });
+        }
+    }
+
+    /// **A parting is one expression of the sine and the bend, whichever
+    /// of them is zero or the greater.** A build with the faces smooth and
+    /// one with them turned decide the same node, so what the first proves
+    /// is said of the second. Red where the way the lever is read is
+    /// chosen by whether the sine's number is positive.
+    #[test]
+    fn a_parting_is_one_expression_at_every_sine() {
+        use geom_core::sym::deferred::with_deferred_session;
+        use geom_core::sym::revalue::record;
+        use geom_core::{ParamSymbol, Sym, SymBudget, SymRetry, SymRules};
+        type S = Sym<f64>;
+        let budget = SymBudget {
+            max_terms: 512,
+            max_degree: 128,
+        };
+        let decided = |sin: f64| {
+            let ((), decisions) = record(|| {
+                with_deferred_session(budget, SymRules::shipped(), SymRetry::none(), || {
+                    let p = |name, v| S::param(ParamSymbol::new(test_utils::symbol_id(name)), v);
+                    let _ = at_run(
+                        p("sin", sin),
+                        p("bend", 2.0),
+                        fixture_lever(S::one()),
+                        band(),
+                    );
+                });
+            });
+            decisions[0].node
+        };
+        let smooth = decided(0.0);
+        for sin in [1e-16, 1e-3, 0.9] {
+            assert_eq!(decided(sin), smooth, "at a sine of {sin:e}");
         }
     }
 

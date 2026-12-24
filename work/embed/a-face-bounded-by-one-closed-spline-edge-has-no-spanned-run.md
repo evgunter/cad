@@ -120,4 +120,18 @@ with the switch.
 **PRs 8537 and 8634 take the run out of the certificate**, which is what the
 last column stands in for: a switch on `embedgate/budget-runs-measure`
 (`PROTO_NOLEVER`) that skips `parts`' test, not a run of those branches. The
-rod's test pins today's refusal of that pose, and turns with them.
+rod's test pinned today's refusal of that pose, and has turned (below).
+
+## The second body holds (RESTFRONT, 2026-12-24)
+
+PR 10099 reads the run of a face whose one loop goes round one whole conic,
+however many arcs it is cut into, as the conic's radius
+(`EdgeReach::spanned_run`, `crates/topo/src/wedge_reach.rs`), and the
+question's extent takes it. The sector rod's caps are such faces:
+
+| body | extent before | verdict before | extent now | verdict now |
+|---|---:|---|---:|---|
+| the 100° sector of a rod of radius 1e-6, a hundred units out | 5.6e-15 m | `Budget { Pairs }` | 1e-6 m | `Embedded`, 7 splits, at both scalars |
+
+The first body's one edge is a closed spline and no conic, so that rule does
+not read it, and it is this row's still.

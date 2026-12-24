@@ -48,3 +48,7 @@ Pinned, so a move is seen, by
 ## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
 
 Evidence only; the status is EMBEDWALK's. With the walk's depth floor read per cell on area (`clearance::at_floor`), `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`'s 100° rod of radius `1e-6` a hundred units out no longer refuses its cap against its wall on `Departure`. It spends the pair budget on that cap and wall, at both scalars: 65,527 splits at the default ε (hosted probes 48719401928 and 48724574109) and at `1e-12` (48719039110). PR 8930 re-pins the leg so.
+
+## 2026-12-24 — the 100° sector is embedded (BOXFINISH, for PR 10099)
+
+Evidence only; the status is EMBEDWALK's. A cap bounded by arcs of one circle now runs the circle's radius from them (`topo::wedge_reach`'s `spanned_run`), where its own boundary read `5.6e-15`. The 100° rod of radius `1e-6` a hundred units out is `Embedded` in 7 splits at both scalars at the default ε, and the row pins it so. With that rule switched off it spends the pair budget as before (hosted probe 51564312046). The whole rod and the 170° sector of this row were not measured again.
