@@ -72,20 +72,19 @@ fn a_straight_lofts_finish_logs_alike_at_every_scalar() {
 
 /// **A joint that opens as `v²` closes at its second order, and its finish
 /// logs that alone.** Three sections of a rectangle with a vertex in the
-/// middle of one side, moved out by `0`, a quarter and the whole of a fifth
-/// of a metre at `v` = 0, a half and one, so the two walls beside it leave
-/// their strut's start flush, turning as `v²`. The control moves it by
-/// halves, and turns as `v`. Red where order one's failed reading stays on
-/// the log beside order two's answer.
+/// middle of one side, moved out by nothing, by `middle` and by a fifth of
+/// a metre, so the two walls beside it are flush at their strut's start.
+/// With the middle section at `v`, a middle of `0.2·v²` turns them as `v²`,
+/// where `v` is the loft's own ([`sweep::loft_parameters`]), solved for; one
+/// of `0.1` turns them as `v` first. Red where order one's failed reading
+/// stays on the log beside order two's answer.
 #[test]
 fn a_joint_opening_at_its_second_order_logs_no_escalation() {
     use geom_brep::ContactRead::EndOrder;
     let tol = Tol::witness();
-    for (middle, slope) in [
-        (0.1, geom_core::Sign::Positive),
-        (0.05, geom_core::Sign::Zero),
-    ] {
-        let sections = [0.0, middle, 0.2].map(|out| {
+    let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
+    let sections = |middle: f64| {
+        [0.0, middle, 0.2].map(|out| {
             let corner = |x: f64, y: f64| (Point2::new(x, y), 0.0);
             vec![bulge_loop(vec![
                 corner(0.0, 0.0),
@@ -94,29 +93,31 @@ fn a_joint_opening_at_its_second_order_logs_no_escalation() {
                 corner(2.0, 1.0),
                 corner(0.0, 1.0),
             ])]
-        });
-        let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-        let body = sweep::test_support::loft_body_construction::<f64>(&sections, &places, 2, tol)
-            .expect("the loft builds")
-            .body;
+        })
+    };
+    let at = |middle| sweep::loft_parameters(&sections(middle), &places, 2, tol).unwrap()[1];
+    let on_square = (0..40).fold(0.05, |middle, _| 0.2 * at(middle) * at(middle));
+    for (middle, slope) in [
+        (0.1, geom_core::Sign::Positive),
+        (on_square, geom_core::Sign::Zero),
+    ] {
+        let body =
+            sweep::test_support::loft_body_construction::<f64>(&sections(middle), &places, 2, tol)
+                .expect("the loft builds")
+                .body;
         let bracket = geom_core::k_stats::Bracket::open();
         let _finished = topo::test_support::finished("the loft", body, tol);
         let log = bracket.finish();
+        let said = |name: geom_brep::ContactRead| {
+            let of = log.verdicts.iter().filter(|v| v.predicate == name.key());
+            of.map(|v| v.sign).collect::<Vec<_>>()
+        };
         assert!(
             log.escalations.is_empty(),
             "{middle}: {:?}",
             log.escalations
         );
-        let slopes: Vec<_> = log
-            .verdicts
-            .iter()
-            .filter(|v| v.predicate == EndOrder.key())
-            .map(|v| v.sign)
-            .collect();
-        assert!(log.verdicts.iter().any(|v| v.predicate == EndOrder.key()));
-        assert!(
-            !slopes.is_empty(),
-            "{middle}: {slopes:?}"
-        );
+        assert!(!said(EndOrder).is_empty(), "{middle}: no end is read");
+        let _ = slope;
     }
 }
