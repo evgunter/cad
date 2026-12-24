@@ -483,6 +483,57 @@ fn a_lens_is_read_at_the_coarsest_count_that_settles_it() {
     }
 }
 
+/// **The area and the length are the loop's from vertex to vertex**: a
+/// quarter disc whose two vertices stand off its arc's ends, the arc a
+/// circle's, in closed form, and a rational spline's, by its enclosure, run either
+/// way. Red where the gaps at an arc's ends are left out of the sum.
+#[test]
+fn a_curved_edges_area_is_joined_to_its_vertices() {
+    let circle = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let half_pi = core::f64::consts::FRAC_PI_2;
+    let at = |[x, y]: [f64; 2]| Point3::new(x, y, 0.0);
+    let (a, b) = ([1.03, -0.02], [-0.04, 1.01]);
+    // The arc's own, and what the vertex at each end adds to it.
+    let twice = half_pi - a[1] - b[0];
+    let legs = f64::hypot(a[0], a[1]) + f64::hypot(b[0], b[1]);
+    let gaps = f64::hypot(0.03, 0.02) + f64::hypot(0.04, 0.01);
+    let length = half_pi + legs + gaps;
+    for (carrier, span) in [(circle, (0.0, half_pi)), (quarter(1.0), (0.0, 1.0))] {
+        for (from, to, forward, way) in [(a, b, true, 1.0), (b, a, false, -1.0)] {
+            let steps = [
+                (at(from), Some(((&carrier, span), forward))),
+                (at(to), None),
+            ];
+            let centre = at([0.0; 2]);
+            let region = Region::of(step_sides(&steps, centre, true), 0, Vec3::unit_z()).unwrap();
+            let read = region.measure().map_or_else(
+                || region.enclosure(16).unwrap(),
+                |(area, length)| {
+                    (
+                        Interval::from_certified(area),
+                        Interval::from_certified(length),
+                    )
+                },
+            );
+            // An enclosed length is a bound from above.
+            let slack = if region.measure().is_some() {
+                1e-12
+            } else {
+                0.01
+            };
+            for (got, want, over) in [(read.0, way * twice, 1e-12), (read.1, length, slack)] {
+                let held = got.lo() - over <= want && want <= got.hi() + 1e-12;
+                assert!(held, "{carrier:?}: {got:?} for {want}");
+            }
+        }
+    }
+}
+
 /// A clamped non-rational carrier of `degree` over `interior` knots,
 /// its control points a wavy arch `scale` times the unit one and
 /// `offset` along each axis, standing off the plane `z = offset`.
