@@ -7,9 +7,13 @@
 //! (`Corner::convexity`, `Tangency::pairing`) and `normals_alignment`
 //! are crate-private to `geom_brep`, so the compiler keeps those out;
 //! this row pins the rest. The blend's production code calls the door
-//! once, reading the side as a choice (`topo::edge_wedge`, never a door
-//! that takes the fold's roles and could record its sign as a check),
-//! spells no other wedge read (a class, a gradient or normal
+//! in two places, each reading the side as a choice (`topo::edge_wedge`,
+//! never a door that takes the fold's roles and could record its sign as
+//! a check): `battery::resolve_link`, for the link it builds, and
+//! `grown::footing`, for an edge that no arm covers and the requested
+//! edges its ball rolls on into. The second cannot be handed the first's
+//! reading, since the battery stops at the first link it refuses and has
+//! not read the edges after it. The blend spells no other wedge read (a class, a gradient or normal
 //! alignment, a jet, a material curvature, a walk or a station minted by
 //! hand), and reads its faces' outward normals at exactly the three
 //! sites that read the ARM's geometry (`battery::outward` and the
@@ -77,7 +81,7 @@ fn the_blend_composes_no_wedge_of_its_own() {
         // A scope that records the blend's sign and end as checks.
         "checking(",
     ];
-    let mut door = 0;
+    let mut doors = Vec::new();
     let mut normals = 0;
     let files = test_utils::source::rust_sources(&dir);
     assert!(files.len() > 5, "the blend's sources are found: {files:?}");
@@ -91,12 +95,19 @@ fn the_blend_composes_no_wedge_of_its_own() {
                 file.display()
             );
         }
-        door += source.matches("edge_wedge(").count();
+        let calls = source.matches("edge_wedge(").count();
+        if calls > 0 {
+            let name = file.file_name().unwrap().to_string_lossy().into_owned();
+            doors.push((name, calls));
+        }
         normals += source.matches("implicit_outward_normal(").count();
     }
+    doors.sort();
     assert_eq!(
-        door, 1,
-        "the blend asks the edge's wedge door once, reading its side"
+        doors,
+        [("battery.rs".to_owned(), 1), ("grown.rs".to_owned(), 1)],
+        "the blend asks the edge's wedge door, reading its side, for a link and for an edge \
+         that no arm covers"
     );
     assert_eq!(
         normals, 4,
