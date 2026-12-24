@@ -5,7 +5,7 @@ title: A run from an end to a crossing over a C0 knot of its edge spends its bud
 status: open
 opened: 2026-12-24
 priority: P3
-cost: S
+cost: E
 ---
 
 An edge of degree 1 with a knot, straight across it, starts 0.5 ε under a
