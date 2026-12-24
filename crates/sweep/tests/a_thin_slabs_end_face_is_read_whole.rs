@@ -19,10 +19,11 @@
 //! turned frame, at every `ε` row. The others are the finished as-built
 //! slab turned, because a door refuses the turned extrusion at some row:
 //! - at the band's edge, the extrude door: the height in the turned frame
-//!   rounds to `9.999999999999998e-12` at `ε = 1e-12` and `f64`, under the
-//!   band, and its enclosure straddles the band at `Interval` at every
-//!   `ε`. Where the door does build it, at `f64` and the two other `ε`
-//!   rows, [`a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one`]
+//!   is the band to a rounding, which at `f64` lands under it at some `ε`
+//!   (at `1e-12`, `9.999999999999998e-12`), and its enclosure straddles
+//!   the band at `Interval` at every `ε`. Where the door does build it at
+//!   `f64`,
+//!   [`a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one`]
 //!   asks it;
 //! - past the band at `Interval`, the finish, which does not decide the
 //!   sign of its volume (the row
@@ -506,21 +507,28 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval() {
 /// **A slab at the band's edge extruded in the turned frame reads as the
 /// one turned after it is finished**: the front wall and the top cap refuse
 /// at the band's edge, and each slant pair is embedded, though nothing moved
-/// the body. At `ε = 1e-12` the extrude door refuses this height, rounded
-/// under the band.
+/// the body. The height is `Kε` turned, so the digits of `ε` alone say on
+/// which side of the band it rounds: where it rounds under, the extrude door
+/// refuses it, and the row holds that refusal to a rounding of the band.
 #[test]
 fn a_slab_extruded_turned_at_the_bands_edge_refuses_as_the_turned_one() {
     let slab = SLABS[0];
     let faces = Slab::of(slab);
     let built = placed!(f64, |x: f64| x, (slab.0, slab.1), Pose::ExtrudedTurned);
-    if Tol::witness().eps() <= test_utils::least_eps() {
-        assert!(
-            matches!(built, Err(ExtrudeError::ExtrusionEscalated { .. })),
-            "the height is refused in the band"
-        );
-        return;
-    }
-    let body = built.expect("it extrudes");
+    let body = match built {
+        Ok(body) => body,
+        Err(ExtrudeError::ExtrusionEscalated { source }) => {
+            let edge = Tol::witness().k() * Tol::witness().eps();
+            let height = source.margin.diagnostic_f64_for_error_text().value();
+            let height = height.expect("an f64 height is a point");
+            assert!(
+                height < edge && edge - height <= 4.0 * f64::EPSILON * edge,
+                "the door refuses a height only a rounding under the band's edge {edge:e}: {height:e}"
+            );
+            return;
+        }
+        Err(e) => panic!("it extrudes, or its height rounds under the band: {e:?}"),
+    };
     assert_eq!(links!(body), faces.links, "a face keeps its key");
     let verdict = asked!(body, faces.front_and_top());
     assert_eq!(reads(&faces, &verdict), Some(Reads::BandGap), "{verdict:?}");
