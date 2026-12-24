@@ -464,11 +464,9 @@ fn bite_overlap() -> f64 {
 /// **A cone against an oblique cylinder rides its carried section.** The
 /// cone's wall (apex `(0, 1, 0)`, axis `−y`, `α = π/4`) against the
 /// bite's rod (axis `x` through `(y, z) = (0.45, 0.8)`, radius `0.3`) is
-/// classified and carried on the section value, its loop marched, and the
-/// bite's cap plane cuts the cone in a hyperbola. P1, the bite, builds
-/// every op at its volume ([`bite_overlap`]); P2, the bite with P2a's
-/// brick beside it as a second lump, builds `∩` at the sum of the two
-/// overlaps.
+/// classified and carried on the section value, its loop marched. The
+/// bite's cap plane cuts the cone in a hyperbola, and the rows after this
+/// one build each op at its volume ([`bite_overlap`]).
 #[test]
 fn the_bite_rides_the_carried_cone_cylinder_section() {
     let tol = Tol::witness();
@@ -498,29 +496,56 @@ fn the_bite_rides_the_carried_cone_cylinder_section() {
         !carried.components().is_empty(),
         "the cone × cylinder section carries its loop"
     );
+}
+
+/// The preview cone with `b` under `op`, held to `want`'s volume.
+fn a_bite_builds(
+    b: &AtRestBody<f64>,
+    want: f64,
+    op: fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>,
+) {
+    let tol = Tol::witness();
     let (c, _) = cone(None);
-    let (v_bite, v_ab) = (0.3 * PI, bite_overlap());
-    let builds = |what: &str, got, want: f64| {
-        let line = crate::common::differential::outcome(got, want, tol);
-        assert!(line.starts_with("OK SOUND"), "{what}: {line}");
-    };
-    for ((op, got), want) in
-        every_op(&c, &bite())
-            .into_iter()
-            .zip([V + v_bite - v_ab, v_ab, V - v_ab, v_bite - v_ab])
-    {
-        builds(&format!("P1, {op}"), got, want);
-    }
+    let line = crate::common::differential::outcome_of(op(&c, b, tol), want, tol, (&c, b));
+    assert!(line.starts_with("OK SOUND"), "{line}");
+}
+
+/// P1, the bite, under `∪`.
+#[test]
+fn the_bite_builds_its_union() {
+    a_bite_builds(&bite(), V + 0.3 * PI - bite_overlap(), topo::union);
+}
+
+/// P1 under `∩`.
+#[test]
+fn the_bite_builds_its_intersection() {
+    a_bite_builds(&bite(), bite_overlap(), topo::intersect);
+}
+
+/// P1 under cone ∖ bite.
+#[test]
+fn the_cone_less_the_bite_builds() {
+    a_bite_builds(&bite(), V - bite_overlap(), topo::subtract);
+}
+
+/// P1 under bite ∖ cone, the operands' order turned.
+#[test]
+fn the_bite_less_the_cone_builds() {
+    let turned = |c: &AtRestBody<f64>, b: &AtRestBody<f64>, tol| topo::subtract(b, c, tol);
+    a_bite_builds(&bite(), 0.3 * PI - bite_overlap(), turned);
+}
+
+/// P2, the bite with a pin beside it as a second lump, under `∩`: the
+/// two overlaps' sum.
+#[test]
+fn a_bite_of_two_lumps_builds_its_intersection() {
+    let tol = Tol::witness();
     let (pin, _) = boxed((-0.7, -0.5), (-0.3, 0.1), (-0.1, 0.1));
     let bite_and_pin = match topo::union(&bite(), &pin, tol) {
         Ok(BooleanResult::Body(bb)) => bb.body,
         other => panic!("the bite and the pin, apart: {other:?}"),
     };
-    builds(
-        "P2, ∩",
-        topo::intersect(&c, &bite_and_pin, tol),
-        v_ab + 0.004,
-    );
+    a_bite_builds(&bite_and_pin, bite_overlap() + 0.004, topo::intersect);
 }
 
 /// **A plane tangent along a generator refuses, and a sector lying on
