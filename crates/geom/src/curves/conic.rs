@@ -180,7 +180,7 @@
 //!   the curves the two sets of stored numbers state are one point set,
 //!   decided in exact arithmetic ([`Statement`]), and
 //!   [`Conic::restates`] where one is the other's exact negation, over
-//!   constants, or [`Conic::restates_by`] by a caller's equality;
+//!   constants, or [`Conic::same_locus_by`] by a caller's equality;
 //! - **one's level along the other's position**, read as a sign pattern.
 //!
 //! [`speed_floor`]: crate::carrier_speed::speed_floor
@@ -564,14 +564,14 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         self.statement().restated_as(&other.statement())
     }
 
-    /// [`Self::restates`] with each value read by `same`, as
-    /// [`Self::same_content_by`] reads it: one locus as the two are stated,
-    /// where `same` answers only for one real.
-    fn restates_by(&self, other: &dyn Conic<T>, same: &dyn Fn(T, T) -> bool) -> bool {
-        let (own, other) = (self.statement(), other.statement());
-        own.restatements()
-            .iter()
-            .any(|stated| stated.same_content_by(&other, same))
+    /// **Whether this conic and `other` are stated as one locus, in either
+    /// sense, each value read by `same`** as [`Self::same_content_by`] reads
+    /// it, which answers only for one real: two circles by their stored
+    /// centre, axis and radius, since where a circle's seam lies is no part
+    /// of its locus, and any other pair by [`Self::restates`]' four
+    /// statements.
+    fn same_locus_by(&self, other: &dyn Conic<T>, same: &dyn Fn(T, T) -> bool) -> bool {
+        self.statement().same_locus_by(&other.statement(), same)
     }
 
     /// **Whether this conic and `other` are one locus, in either sense,

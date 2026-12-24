@@ -1056,13 +1056,12 @@ fn turns_ahead<T: Decide>(own: &dyn Conic<T>, conic: &dyn Conic<T>) -> Option<bo
     (-turn).structure_positive().then_some(false)
 }
 
-/// **Whether two conics are stated as one locus**, either's seam a half turn
-/// on or run back ([`Conic::restates_by`]), each number the same real as the
-/// other's: one point at a scalar that holds one, or one expression. Two
-/// enclosures wider than a point that carry no expression are not read as
-/// one.
+/// **Whether two conics are stated as one locus** in either sense
+/// ([`Conic::same_locus_by`]), each number the same real as the other's: one
+/// point at a scalar that holds one, or one expression. Two enclosures wider
+/// than a point that carry no expression are not read as one.
 fn stated_as_one<T: Decide>(a: &dyn Conic<T>, b: &dyn Conic<T>) -> bool {
-    a.restates_by(b, &|x, y| {
+    a.same_locus_by(b, &|x, y| {
         let point = x.point_value();
         (point.is_some() && point == y.point_value())
             || (x - y)

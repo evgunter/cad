@@ -194,9 +194,9 @@ fn a_lens_is_no_disc() {
 /// rims is a torus, which a plane can meet in two circles: every arc of a
 /// cap's rim states the one circle, the seam of one half a turn on. So they
 /// do on a frame turned off the axes with sizes that round, at `f64` and,
-/// the tube's radius over a box, at `Sym<Interval>`: one datum moved whole
-/// makes both arcs. Red (a run of 0) where only a quadric past the rim
-/// raises a cap.
+/// the tube's radius over a box, at `Sym<Interval>`. Red (a run of 0) where
+/// only a quadric past the rim raises a cap, and without end on the turned
+/// frame over the box where the arcs' seams are compared too.
 #[test]
 fn a_bends_caps_run_the_tubes_radius() {
     fn at<T: Decide + topo::AtRestPolicy + geom_brep::ScalarLanes>(minor: T, half: f64) {
