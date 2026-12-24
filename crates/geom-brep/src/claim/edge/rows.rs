@@ -496,6 +496,29 @@ fn a_wide_corner_of_a_short_edge_is_apart_where_its_end_is_past_the_band() {
     }
 }
 
+/// **Two halves of one small circle are apart** down to a radius just past
+/// the band: the end of a run a radius long
+/// stands a radius off the other half.
+#[test]
+fn two_halves_of_a_small_circle_are_apart() {
+    let read_at = |radius: f64| {
+        let ahead = arc(0.0, 1.0 / radius, 3.0 * radius);
+        let (start, end) = ahead.params;
+        let behind = EdgeRun {
+            params: (start - (end - start), start),
+            from: SpanEnd::Stop,
+            ..ahead.clone()
+        };
+        read(&ahead, &behind)
+    };
+    let past = band().escalate();
+    assert!(matches!(read_at(1.1 * past), Ok(EdgeSide::Apart)));
+    assert!(matches!(
+        read_at(0.9 * past),
+        Err(EdgeSideRefusal::InBand(_))
+    ));
+}
+
 /// **A spline edge that curls back under a straight tangent**: at a clear
 /// angle it reads the side it leaves on, and not where it ends.
 #[test]

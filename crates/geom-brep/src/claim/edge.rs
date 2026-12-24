@@ -632,37 +632,38 @@ fn foot_on<V: StoresFoot<Value = V>>(
 }
 
 /// **Two edges leaving 60° or more apart, shown clear of the point.** Over
-/// a run of `s` metres on which its curvature is at most `κ ≤ 1/(2s)`, an
+/// a run of `s` metres on which its curvature is at most `κ ≤ 1/s`, an
 /// edge's chords from the point lie within `κs/2` of its tangent there, an
 /// angle, and the chord to its end is at least `s·(1 − (κs)²/24)` long. So
 /// where the tangents stand `θ` apart and `x = (κ + κ′)s/2`, the end of each
-/// run stands at least `s·sin(θ − x)` off the other's run, less a
-/// ninety-sixth, the sine read as `cos x` past a right angle. The run is
-/// halved until that is decided past the band. Neither edge is read past its
-/// run, where it may come back.
+/// run stands at least `s·sin(θ − x)` off the other's run, or `s` where
+/// `θ − x` is past a right angle, less a twenty-fourth. The run is halved
+/// until that is decided past the band. Neither edge is read past its run,
+/// where it may come back.
 fn apart<V: Decide>(edges: &[EdgeRun<V>; 2], band: Band) -> Result<EdgeSide<V>, EdgeSideRefusal> {
     let straight_for = |edge: &EdgeRun<V>, share: u64| {
         let end = edge.param(share);
         let chord = (edge.carrier.eval(end) - edge.start()).norm();
         let bend = bend_over(&edge.carrier, edge.cut(share).params);
-        // `min(chord, 1/(2·bend))`, with no quotient by a zero bend.
-        (chord / V::one().max(V::integer(2) * bend * chord), bend)
+        // `min(chord, 1/bend)`, with no quotient by a zero bend.
+        (chord / V::one().max(bend * chord), bend)
     };
     let [a, b] = edges.each_ref().map(|e| e.heading(e.outward().0));
     let cosine = a.dot(b);
-    let (sine, cosine) = if at_least(V::zero(), cosine) {
-        (V::one(), V::zero())
-    } else {
-        (a.cross(b).norm(), cosine)
-    };
+    let sine = a.cross(b).norm();
     let past = band.escalate_width().at::<V>();
     let mut most = None;
     for halving in 0..HALVINGS {
         let [(a, bend), (b, other)] = edges.each_ref().map(|e| straight_for(e, SHARES >> halving));
         let run = a.min(b);
         let x = (bend + other) * run * half();
-        let clear = run * (sine * x.cos() - cosine * x.sin());
-        let clear = clear - clear / V::integer(96);
+        let square = at_least(V::zero(), cosine * x.cos() + sine * x.sin());
+        let clear = if square {
+            run
+        } else {
+            run * (sine * x.cos() - cosine * x.sin())
+        };
+        let clear = clear - clear / V::integer(24);
         if !geom_core::is_finite_length(clear) {
             continue;
         }
