@@ -714,7 +714,7 @@ mod tests {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Interval, Point3, Real, Sym, Vec3};
 
-    use super::LocusCertificate;
+    use super::{Box3, Lane, LocusCertificate};
     use crate::ssi::{SsiCertificate, SsiTube};
 
     fn band() -> Band {
@@ -1091,42 +1091,41 @@ mod tests {
     }
 
     /// **A marched certificate holds the region its search used**: the
-    /// slab and the extent stated to the door, each apart from the other
-    /// and from what the pair alone would give, kept through the narrow
-    /// rung, and enough to run the proof again to the same numbers. Red
-    /// under another extent stored or read, and under another box stored.
+    /// slab and the extent its constructor was handed, each apart from
+    /// what the curve alone would give, kept through the narrow rung, and
+    /// enough to run the proof again to the same numbers. The curve is a
+    /// ruling, whose tube is a few boxes. Red under another extent stored
+    /// or read, and under another box stored.
     #[test]
     fn a_marched_certificate_holds_its_searchs_box_and_extent() {
-        let ball = Surface::Sphere {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        let upright = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
         };
-        let rod = cylinder(0.5);
-        let domain = crate::ssi::SsiDomain {
-            center: Point3::new(0.125, 0.0, 1.0),
-            half_extent: 0.75,
-            extent: 0.4,
-            floor_scale: 1.0,
+        let rod = cylinder(1.0);
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ends = [-0.25, 0.25].map(|z| Point3::new(1.0, 0.0, z));
+        let ruling = NurbsCurve3::new(kv, ends.to_vec(), vec![1.0, 1.0]).unwrap();
+        let (slab, extent) = (Box3::around(Point3::new(0.875, 0.0, 0.125), 0.5), 0.4);
+        let lane = Lane::Spatial {
+            pair: (&upright, &rod),
+            slab,
         };
-        let found = crate::ssi::cylinder_sphere_ssi(&rod, &ball, domain, band()).unwrap();
-        assert!(!found.branches.is_empty(), "the rod leaves the ball");
-        for branch in &found.branches {
-            let narrowed = branch.locus().narrowed().unwrap();
-            for held in [branch.locus(), &narrowed] {
-                let search = held.0.search.unwrap();
-                let region = search.region.unwrap();
-                assert_eq!(region.extent, domain.extent);
-                assert_eq!(format!("{:?}", region.slab), format!("{:?}", domain.slab()));
-            }
-            let search = branch.locus().0.search.unwrap();
-            let read = Curve3::Nurbs(branch.locus().net());
-            let again = branch.locus().limbs_over(&search.region.unwrap(), &read);
-            assert_eq!(
-                format!("{:?}", again.unwrap()),
-                format!("{:?}", search.limbs),
-                "the proof run again over the held region"
-            );
+        let marched =
+            LocusCertificate::searched(Curve3::Nurbs(Arc::new(ruling)), lane, extent, band())
+                .unwrap_or_else(|refused| panic!("{:?}", refused.error));
+        for held in [&marched, &marched.narrowed().unwrap()] {
+            let region = held.0.search.unwrap().region.unwrap();
+            assert_eq!(region.extent, extent);
+            assert_eq!(format!("{:?}", region.slab), format!("{slab:?}"));
         }
+        let search = marched.0.search.unwrap();
+        let read = Curve3::Nurbs(marched.net());
+        let again = marched.limbs_over(&search.region.unwrap(), &read);
+        assert_eq!(
+            format!("{:?}", again.unwrap()),
+            format!("{:?}", search.limbs),
+            "the proof run again over the held region"
+        );
     }
 
     /// **Nothing is read at `Sym`**: the same support, the same `Arc`
