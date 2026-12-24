@@ -65,9 +65,9 @@ fn which_fixed_predicates_fire_in_the_twin_configs() {
     topo::validate_pseudomanifold(&rb.body, &topo::ContactRecords::default(), Tol::witness())
         .expect("census");
     // The F4 fix (see rim_dim_boolean_twins module docs) retired this
-    // configuration's in-band refusal on coarse ε rows: the winding is
-    // metered to its mean width, so the mm pocket subtract computes at
-    // every ε. The signature tolerance this printer carried is gone
+    // configuration's in-band refusal on coarse ε rows: which way a
+    // loop turns is read wherever ε cannot reverse it, so the mm pocket
+    // subtract computes at every ε. The signature tolerance this printer carried is gone
     // with it — a refusal here is now a finding.
     subtract(&a2, &b2, Tol::witness()).expect("pocket subtract");
     let mut counts: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();

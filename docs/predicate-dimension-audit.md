@@ -771,7 +771,7 @@ which is what actually moves the number.
 | chord_join.rs (`arc_leaving`) | chord_arc_leave_section_aligned | where `chord_arc_leave_section` reads Zero: the split datum's unit direction against the unit tangent (the cosine between them), levered by the semi-major axis, as `chord_arc_leave_germ` is; Zero names the broken invariant, a sign the graze | m | OK (REACH) |
 | chord_join.rs:1411 | split_conic_inplane_mid | plane residual at midpoint | m | OK |
 | chord_join.rs (`chart_island_winding`) | split_ring_closure_ruling | `n·â` (cosine), levered at the radius | m | OK |
-| chord_join.rs (`chart_island_winding`) | bool_ring_run_winding (wall chart) | `2·R·A_chart / P`, `P` an upper bound in metres (`R·\|Δu\|` plus axial variation per piece) | m | OK (the planar arm's F4 comparand on the wall's chart) |
+| chord_join.rs (`chart_island_winding`) | bool_ring_run_winding (wall chart) | `2·R·A_chart / P`, `P` an upper bound in metres (`R·\|Δu\|` plus axial variation per piece) | m | OK (F4's mean width, on the wall's chart) |
 | ring_path.rs (`CarrierPath::lean`, read by `chord_join`'s `path_island_winding`) | split_ring_path_lean | `−a·(N × t)/‖N × t‖` (the cosine between a path's arrival and the closing chord's left normal), levered at `Quadric::lever` (the sphere's radius, the radius of the cone's parallel through the chord's midpoint, or the smaller of the torus's tube radius and its parallel's there), or on a spline wall the arm the path states (`IsoPiece::reach`: the chord of the iso piece it arrives along, no longer than that curve's radius of curvature where it stops) | m | OK (TANG; SECTARMS) |
 | ring_path.rs (`Quadric::off_apex`) | split_ring_path_off_apex | a point's distance from a cone's or a torus's axis, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
 | ring_path.rs (`Quadric::paths`) | split_ring_path_span | `‖â × b̂‖` (the sine between a sphere path's ends), levered at the sphere's radius, shrunk toward zero by the reading's resolution (its points' spread about its own first point; `ring_path::resolution`) (`charge`, `resolution`) | m | OK (TANG) |
@@ -1089,13 +1089,15 @@ speculative — each row below states what it measured):
     sign alone settles which.
   - `LoopTurnRead::Area`: twice the signed area, less twice what a movement
     by less than ε can change it by, `ε·P + π·ε²` for each edge left out;
-    or, where it is not past that, less a disc of radius ε, since the area
-    has to agree with the points found. An area against an area, for its sign alone. The length
+    or, where it is not past that, less twice a disc of radius ε, since the
+    area has to agree with the points found. An area against an area, for
+    its sign alone. The length
     `P` is an upper bound of each curved edge's over its own stretch
     (`geom::carrier_speed::length_hi`, and `props::spiric_length_bound`
     for a spiric); an over-large one can only make the area refuse.
   - `LoopTurnRead::Gap`: the distance between the two edges that a refusal
-    names, in metres on the run's band.
+    names, or from the deepest point found to its nearest edge, in metres
+    on the run's band.
 
   A chart's winding (`chart_island_winding`, `spline_trim::chart_side`)
   is still a mean width under `bool_ring_run_winding`
@@ -2757,7 +2759,8 @@ Flagged, NOT fixed here (dispositions):
 
 - **F63** (added by SCALAR's planar loop reader)
   `topo/src/loop_winding/turn.rs`, four choices of the reader of a
-  loop's turn, each for its sign alone: where the search for a point goes
+  loop's turn, each for its sign alone: where the search for a point goes,
+  and which of the points found are held to the reading
   (`LoopTurnRead::Search`, the difference of two distances, or an angle
   less half a turn), whether a piece of a curved edge
   is cut again (`LoopTurnRead::Piece`, a clearance less ε or a length less a
@@ -2766,9 +2769,9 @@ Flagged, NOT fixed here (dispositions):
   read at (`LoopTurnRead::EnclosureRefine`, an area less an area). What
   keeps them off the logged doors is that no answer rests on one. A
   point found is read by `LoopTurnRead::Clearance` and
-  `LoopTurnRead::Winding`, however it was found. The pieces kept are held to ε together by `LoopTurnRead::Clearance`; every
-  count's enclosure holds the one area, which `LoopTurnRead::Area` decides;
-  and any pair is a true pair, whose distance `LoopTurnRead::Gap` reads.
+  `LoopTurnRead::Winding`, however it was found. The pieces kept are held
+  to ε together by `LoopTurnRead::Clearance`; every count's enclosure
+  holds the one area, which `LoopTurnRead::Area` decides; and any pair is a true pair, whose distance `LoopTurnRead::Gap` reads.
   Logged, a wide piece would leave an escalation beside a turn that its
   halves read. **Carried as `k_stats::choose(.., "F63")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row:

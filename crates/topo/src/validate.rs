@@ -1683,7 +1683,7 @@ pub enum ValidationError {
     /// The comparison is **combinatorial** — two exact ±1s, no
     /// comparand, no new margin: the derived side reuses the flux
     /// lanes' already-length-metered named decides, and on a spline chart
-    /// the planar winding's (`LoopWindingRead::RingRun`). Posture inherited
+    /// the chart's own winding (`LoopWindingRead::RingRun`). Posture inherited
     /// from check 7: only a DEFINITE disagreement refuses; an
     /// escalated/degenerate/out-of-inventory derivation is exempt.
     ///

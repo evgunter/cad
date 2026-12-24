@@ -591,7 +591,7 @@ pub enum JoinError {
     LoopTurn {
         /// The face carrying the loop.
         face: FaceKey,
-        /// The two edges that come together, and how near.
+        /// Why, and how near.
         unread: crate::LoopTurnUnread,
     },
     /// **Every path a ring's side was asked of on a curved face is
@@ -739,6 +739,9 @@ impl JoinError {
             | Self::SectionEndEscalated { diag, .. }
             | Self::TangentChordEscalated { diag, .. }
             | Self::TangentChordBendEscalated { diag, .. } => Ok(Refusal::Margin(*diag)),
+            Self::LoopTurn { unread, .. } if unread.why == crate::LoopTurnWhy::Crosses => {
+                Err(Aborts)
+            }
             Self::LoopTurn { unread, .. } => Ok(Refusal::Margin(unread.gap)),
             Self::SectionUnwalked(why) => Ok(why.refusal()),
             Self::RingHoming(why) => why.refusal(),
@@ -948,7 +951,7 @@ impl JoinError {
                     diag.ending(JOIN_RECOURSE)
                 )
             ),
-            Self::LoopTurn { unread, .. } => unread.written(at).fmt(f),
+            Self::LoopTurn { unread, .. } => unread.written(None, at).fmt(f),
             // A fault ([`Self::refusal`]): the reduction admits no pose that
             // reaches it, so its ending is the kernel's, not a lever.
             Self::DegenerateSection { .. } => write!(
@@ -4067,7 +4070,7 @@ fn ring_island_unread<T: Real>(face: FaceKey, surface: &geom::Surface<T>) -> Joi
 /// The chart sign is the winding about `+r̂`, and the face's sense bit
 /// turns it into the winding about the outward normal.
 ///
-/// The margin is the planar arm's mean width `2A/P` (F4): `A` in m²
+/// The margin is the mean width `2A/P` (F4): `A` in m²
 /// (`R·A_chart`) and `P` an upper bound on the boundary length in
 /// metres (`R·|Δu|` plus the axial variation, per piece).
 ///

@@ -177,7 +177,7 @@ pub enum SectionError<T: Real> {
     WindingUndecided {
         /// A corner of the polygon.
         corner: Point3<T>,
-        /// The two edges of the polygon that come together, and how near.
+        /// Why its turn is not read, and how near.
         unread: Option<crate::LoopTurnUnread>,
     },
     /// A hole of the section no outline is decided to enclose
@@ -218,15 +218,7 @@ impl<T: Real> SectionError<T> {
             Self::WindingUndecided {
                 unread: Some(unread),
                 ..
-            } => write!(
-                f,
-                "{}",
-                unread.gap.undecided(
-                    "whether a polygon of the section is an outline or a hole where two of its \
-                     edges come near each other",
-                    unread.gap.lever_ending(SECTION_PLANE_RECOURSE),
-                )
-            ),
+            } => write!(f, "{}", unread.written(Some(SECTION_PLANE_RECOURSE), at)),
             Self::WindingUndecided { unread: None, .. } => write!(
                 f,
                 "whether a polygon of the section is an outline or a hole cannot be read: it \
@@ -600,14 +592,6 @@ mod winding_ending {
 
     use super::SectionError;
 
-    fn unread(gap: Indeterminate) -> crate::LoopTurnUnread {
-        crate::LoopTurnUnread {
-            edges: [crate::LoopTurnEdge::Closing; 2],
-            gap,
-            crosses: false,
-        }
-    }
-
     /// **An undecided section winding ends in the section's lever
     /// alone**, as its unreadable sibling does: no tolerance on a read
     /// margin, the unreadable-margin note on poison.
@@ -617,14 +601,14 @@ mod winding_ending {
         let read = 3e-9_f64.sign_within(band).unwrap_err();
         let text = SectionError::<f64>::WindingUndecided {
             corner: Point3::origin(),
-            unread: Some(unread(read)),
+            unread: Some(crate::LoopTurnUnread::fixture(read)),
         }
         .render(geom_brep::recourse::Reading::Build);
         assert_eq!(
             text,
             format!(
-                "whether a polygon of the section is an outline or a hole where two of its \
-                 edges come near each other is undecided: {}. \
+                "which way a loop of a face turns where two of its edges come near each other \
+                 is undecided: {}. \
                  Recourse: move the section plane",
                 read.payload()
             )
@@ -635,7 +619,7 @@ mod winding_ending {
         };
         let text = SectionError::<f64>::WindingUndecided {
             corner: Point3::origin(),
-            unread: Some(unread(poisoned)),
+            unread: Some(crate::LoopTurnUnread::fixture(poisoned)),
         }
         .render(geom_brep::recourse::Reading::Build);
         assert!(

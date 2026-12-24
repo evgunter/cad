@@ -121,9 +121,9 @@ fn margins_at(scale: f64) -> Streams {
     topo::validate_pseudomanifold(&rb.body, &topo::ContactRecords::default(), Tol::witness())
         .expect("corner census");
     // The pocket is the configuration whose mm twin refused in-band on
-    // F4's area comparand at ε = 1e-6; with the winding metered to a
-    // mean width it computes at every ε row, so ANY refusal here is now
-    // a finding.
+    // F4's area comparand at ε = 1e-6. Which way a loop turns is read
+    // wherever ε cannot reverse it, so it computes at every ε row, and ANY
+    // refusal here is a finding.
     match subtract(&a2, &b2, Tol::witness()) {
         Ok(BooleanResult::Body(_)) => {}
         Ok(other) => panic!("pocket: expected a body, got {other:?}"),

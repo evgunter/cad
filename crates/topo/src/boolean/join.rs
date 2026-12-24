@@ -6807,51 +6807,33 @@ mod edge_foot_rows {
 }
 
 /// **What a ring run whose turn is not read refuses as**: its two edges,
-/// or, where it crosses itself, the kernel's own check.
+/// or, where it crosses itself, the kernel's own defect.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod self_check_rows {
-    use super::super::{BooleanDecision, BooleanError, SelfCheck};
+    use super::super::{BooleanDecision, BooleanError};
     use geom_core::{Band, Decide as _, Indeterminate, KERNEL_DEFECT_ENDING, Point3, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
 
-    fn assert_defect(err: &BooleanError, check: SelfCheck, predicate: &str) {
-        assert!(
-            matches!(
-                err,
-                BooleanError::Escalated { decision: BooleanDecision::SelfCheck(c), diag }
-                    if *c == check && diag.predicate == Some(predicate)
-            ),
-            "{check:?}: {err:?}"
-        );
-        assert!(
-            err.render(geom_brep::recourse::Reading::Build)
-                .ends_with(KERNEL_DEFECT_ENDING),
-            "{check:?}: {err_at}",
-            err_at = err.render(geom_brep::recourse::Reading::Build)
-        );
-    }
-
-    /// A loop that crosses itself is the kernel's own.
+    /// A loop that crosses itself ends as the kernel's own defect.
     #[test]
-    fn a_ring_run_that_crosses_itself_is_the_kernels_own_check() {
+    fn a_ring_run_that_crosses_itself_is_the_kernels_own() {
         let gap = 3e-9_f64.sign_within(Band::new(1e-9, 1e-8).unwrap());
         let unread = crate::LoopTurnUnread {
-            edges: [crate::LoopTurnEdge::Closing; 2],
+            why: crate::LoopTurnWhy::Crosses,
             gap: Indeterminate {
                 predicate: Some(crate::LoopTurnRead::Turn.key()),
                 ..gap.unwrap_err()
             },
-            crosses: true,
         };
         let err = super::super::loop_turn_refused(unread);
-        assert_defect(
-            &err,
-            SelfCheck::RingWinding,
-            crate::LoopTurnRead::Turn.key(),
+        let text = err.render(geom_brep::recourse::Reading::Build);
+        assert!(
+            text.contains("crosses itself") && text.ends_with(KERNEL_DEFECT_ENDING),
+            "{text}"
         );
     }
 
@@ -6897,10 +6879,10 @@ mod self_check_rows {
             matches!(
                 err,
                 BooleanError::Escalated {
-                    decision: BooleanDecision::LoopTurn(
+                    decision: BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together(
                         [crate::LoopTurnEdge::Edge(_), crate::LoopTurnEdge::Closing]
                             | [crate::LoopTurnEdge::Closing, crate::LoopTurnEdge::Edge(_)]
-                    ),
+                    )),
                     ..
                 }
             ),
@@ -7073,8 +7055,7 @@ fn over(body: &Body<f64>) -> BooleanReduction<f64> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod folded_run_rows {
     use super::super::{
-        BooleanDecision, BooleanError, BooleanReduction, Operand, PierceRingRecord, SelfCheck,
-        SlitFaceGap,
+        BooleanDecision, BooleanError, BooleanReduction, Operand, PierceRingRecord, SlitFaceGap,
     };
     use super::{RingClosure, RoleLane, Twins, choose_roles, over};
     use crate::chord_join::SegmentCurve;
@@ -7333,12 +7314,10 @@ mod folded_run_rows {
     /// or, where `crosses`, the kernel's own.
     fn unread(r: &Result<Halves, BooleanError>, crosses: bool) -> bool {
         match r {
-            Err(BooleanError::Escalated { decision, .. }) if crosses => {
-                *decision == BooleanDecision::SelfCheck(SelfCheck::RingWinding)
-            }
-            Err(BooleanError::Escalated { decision, .. }) => {
-                matches!(decision, BooleanDecision::LoopTurn(_))
-            }
+            Err(BooleanError::Escalated {
+                decision: BooleanDecision::LoopTurn(why),
+                ..
+            }) => crosses == (*why == crate::LoopTurnWhy::Crosses),
             _ => false,
         }
     }

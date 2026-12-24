@@ -2099,10 +2099,10 @@ mod tests {
             matches!(
                 err,
                 CutError::Refused(BooleanError::Escalated {
-                    decision: BooleanDecision::LoopTurn([
+                    decision: BooleanDecision::LoopTurn(crate::LoopTurnWhy::Together([
                         crate::LoopTurnEdge::Closing,
                         crate::LoopTurnEdge::Closing,
-                    ]),
+                    ])),
                     ..
                 })
             ),

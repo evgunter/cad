@@ -44,7 +44,7 @@
 //!
 //! An edge that the loop runs both ways bounds nothing, whoever minted
 //! it, and is dropped before anything is measured; so is a null-edge
-//! scaffold, whose two ends are copies of one point. A loop with nothing
+//! scaffold where its two ends are copies of one point. A loop with nothing
 //! left encloses nothing ([`LoopWinding::EnclosesNothing`]), and any
 //! order it needs is the operation's record's.
 //!
@@ -414,8 +414,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     }
 
     /// **What is left of the walk `halves`** (module docs): each edge it
-    /// runs once and that has a curve, as it runs it, and how many edges
-    /// it runs both ways.
+    /// runs once, as it runs it, and how many it runs both ways.
     fn sides_of(&self, halves: &[HalfEdgeKey]) -> (Vec<Side<'_, T>>, usize) {
         let edge_of =
             |he: HalfEdgeKey| crate::live::proven(&self.half_edges, he, EntityId::HalfEdge).edge;
@@ -435,17 +434,22 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     EntityId::Edge(hd.edge)
                 )
             });
-            let Some(curve) = edge.certified() else {
-                continue;
-            };
             if runs[&hd.edge] > 1 {
+                continue;
+            }
+            let end = self.half_end(he);
+            let point_of = |v| crate::live::proven(&self.vertices, v, EntityId::Vertex).point;
+            let curve = edge.certified();
+            // Its chord where they are not one point, so that the sides left
+            // are always closed curves.
+            if curve.is_none() && point_of(hd.start) == point_of(end) {
                 continue;
             }
             sides.push(Side {
                 name: LoopTurnEdge::Edge(hd.edge),
                 from: self.linked_vertex_point(hd.start, EntityId::HalfEdge(he), "start"),
-                to: self.linked_vertex_point(self.half_end(he), EntityId::HalfEdge(he), "end"),
-                curve: Some(((curve.carrier(), curve.params()), claim.plus)),
+                to: self.linked_vertex_point(end, EntityId::HalfEdge(he), "end"),
+                curve: curve.map(|c| ((c.carrier(), c.params()), claim.plus)),
             });
         }
         (sides, runs.values().filter(|&&n| n > 1).count())

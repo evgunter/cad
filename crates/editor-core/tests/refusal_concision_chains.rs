@@ -489,11 +489,7 @@ mod payloads {
 
     /// A loop whose turn is not read, its two edges [`diag`] apart.
     pub(super) fn loop_turn() -> topo::LoopTurnUnread {
-        topo::LoopTurnUnread {
-            edges: [topo::LoopTurnEdge::Closing; 2],
-            gap: diag(),
-            crosses: false,
-        }
+        topo::LoopTurnUnread::fixture(diag())
     }
 
     /// [`diag`] under a predicate name a door raises it with.

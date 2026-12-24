@@ -847,18 +847,19 @@ tiers".
   back along is left out first: an edge that it runs both ways, or two
   edges that the operation holds as one place. A loop with nothing left
   encloses nothing, and any order it needs is the record's. *Today's
-  means* is a point that the loop winds round and that every edge of it
-  stands ε or farther from, looked for by stepping across the loop from
-  its edges; and where none is found, the certified sign of its area,
-  where that area is more than ε times the loop's length. Of a loop that
-  does not cross itself, such a point exists just where no such movement
-  reverses the turn. Where neither reads, the reading refuses, naming
-  two edges that the movement could bring together. It does not ask how
-  thin the loop is: the finished body's pairs are asked that
-  ([topology.census]). *Not yet:* on a curved face's chart the turn is
-  read off the loop's mean width; `certify_section_area` and the sweep's
-  `loop_turn` keep copies of the sum; and check 6 passes a loop whose
-  turn is not read
+  means* is the certified sign of its area, where that is more than such a
+  movement can change; and where it is not, a point that the loop winds
+  round and that every edge of it stands ε or farther from, searched for
+  from its edges. Of a loop that does not cross itself, such a point
+  exists just where no such movement reverses the turn. Where neither
+  reads, the reading refuses, naming two edges that the movement could
+  bring together. It does not ask how thin the loop is: the finished
+  body's pairs are asked that ([topology.census]). *Not yet:* the search
+  misses such a point in some thin loops, which are then refused
+  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
+  on a curved face's chart the turn is read off the loop's mean width;
+  `certify_section_area` and the sweep's `loop_turn` keep copies of the
+  sum; and check 6 passes a loop whose turn is not read
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it

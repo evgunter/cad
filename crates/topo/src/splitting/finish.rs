@@ -1427,7 +1427,7 @@ pub enum SplitFinishError {
     SectionWindingUndecided {
         /// The null face the section loop bounds.
         face: FaceKey,
-        /// The two edges of the loop that come together, and how near.
+        /// Why its turn is not read, and how near.
         unread: Option<crate::LoopTurnUnread>,
     },
     /// The plane is tangent to a curved face along the section's
@@ -1845,12 +1845,7 @@ impl SplitFinishError {
                 unread: Some(unread),
                 ..
             } => unread
-                .gap
-                .undecided(
-                    "which side of a cut face is material where two of its edges come near \
-                     each other",
-                    unread.gap.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE),
-                )
+                .written(Some(super::SPLIT_COINCIDENCE_RECOURSE), at)
                 .fmt(f),
             Self::SectionWindingUndecided { unread: None, .. } => write!(
                 f,
@@ -3723,11 +3718,7 @@ mod escalation_endings {
                 },
                 SplitFinishError::SectionWindingUndecided {
                     face: FaceKey::default(),
-                    unread: Some(crate::LoopTurnUnread {
-                        edges: [crate::LoopTurnEdge::Closing; 2],
-                        gap: diag,
-                        crosses: false,
-                    }),
+                    unread: Some(crate::LoopTurnUnread::fixture(diag)),
                 },
             ] {
                 let text = refusal.render(geom_brep::recourse::Reading::Build);

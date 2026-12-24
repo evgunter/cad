@@ -58,7 +58,7 @@ use crate::euler::EulerOpError;
 use crate::face_normal::{face_outward_normal, face_plane};
 use crate::geometry::SurfaceKey;
 use crate::live::{BoundaryMember, linked, proven};
-use crate::loop_winding::{LoopWinding, turn};
+use crate::loop_winding::LoopWinding;
 use crate::pcurves::{RingPlaceRead, RingPlacementError};
 use crate::validate::{ValidationError, validate_closed};
 use geom_brep::{CarrierEqError, PlaneRung};
@@ -1320,9 +1320,9 @@ pub enum MergeDecision {
     /// two.
     NeighbourCoincidence,
     /// Which way a loop of the merged face turns about its normal,
-    /// which decides the outline among its loops: the two edges of it
-    /// that come together ([`crate::LoopTurnUnread`]).
-    LoopTurn([crate::LoopTurnEdge; 2]),
+    /// which decides the outline among its loops, and why that is not read
+    /// ([`crate::LoopTurnUnread`]).
+    LoopTurn(crate::LoopTurnWhy),
 }
 
 impl MergeDecision {
@@ -1335,20 +1335,19 @@ impl MergeDecision {
             Self::NeighbourCoincidence => {
                 "whether the two faces either side of an edge lie on one surface"
             }
-            Self::LoopTurn(_) => turn::TURN_SUBJECT,
+            Self::LoopTurn(why) => why.subject(),
         }
     }
 
     /// The one ending an escalation of this decision carries, read at
     /// `at`.
     fn ending(self, diag: &Indeterminate, at: geom_brep::recourse::ReadAt) -> String {
-        let arm = RefusedArm::Undecided(diag);
         match self {
             Self::Neighbours(rung) => {
                 crate::boolean::BooleanDecision::Neighbours(rung).recourse(diag)
             }
             Self::NeighbourCoincidence => crate::boolean::refusal_routes::neighbour_ending(diag),
-            Self::LoopTurn(_) => turn::TURN_GAP.recourse(arm, at),
+            Self::LoopTurn(why) => why.ending(diag, None, at),
         }
     }
 }
@@ -3507,14 +3506,16 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     ///
     /// # Errors
     ///
-    /// When no loop is the unique outline, the verdict that left none,
-    /// in this order:
+    /// A face has one outline, so the one loop read as positive is it,
+    /// whatever another is not read as. When no loop is the unique outline,
+    /// the verdict that left none, in this order:
     ///
-    /// - a loop whose turn is not read: [`MergeCoplanarError::Escalated`]
-    ///   ([`MergeDecision::LoopTurn`]), since it may be the outline;
     /// - several positive windings:
     ///   [`MergeCoplanarError::MergedFaceRoleAmbiguous`]
     ///   ([`OutlineVerdict::SeveralPositive`]);
+    /// - no positive winding and a loop whose turn is not read:
+    ///   [`MergeCoplanarError::Escalated`] ([`MergeDecision::LoopTurn`]),
+    ///   since it may be the outline;
     /// - no positive winding and a loop the kernel does not wind, which
     ///   counts as not positive: [`OutlineVerdict::UnsupportedWinding`];
     /// - otherwise every loop is negative or encloses nothing:
@@ -3545,16 +3546,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // winding and a loop that encloses nothing are not positive and
         // name nothing.
         let mut positive: Vec<(Option<usize>, LoopKey)> = Vec::new();
-        let mut unsupported = None;
+        let (mut unread, mut unsupported) = (None, None);
         let slots = survivor.loops().map(|(lk, _, role)| (role.ring(), lk));
         for (slot, l) in slots {
             match self.planar_loop_winding(l, normal, band) {
                 LoopWinding::Wound(Ok(NonzeroSign::Positive)) => positive.push((slot, l)),
-                LoopWinding::Wound(Err(unread)) => {
-                    return Err(MergeCoplanarError::Escalated {
-                        decision: MergeDecision::LoopTurn(unread.edges),
-                        diag: unread.gap,
-                    });
+                LoopWinding::Wound(Err(why)) => {
+                    unread.get_or_insert(why);
                 }
                 LoopWinding::Wound(Ok(NonzeroSign::Negative)) | LoopWinding::EnclosesNothing => {}
                 LoopWinding::Unsupported(_) => {
@@ -3562,13 +3560,19 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 }
             }
         }
-        let verdict = match (&positive[..], unsupported) {
-            (&[(slot, _)], _) => return Ok(slot),
-            ([_, _, ..], _) => OutlineVerdict::SeveralPositive {
+        let verdict = match (&positive[..], unread, unsupported) {
+            (&[(slot, _)], _, _) => return Ok(slot),
+            ([_, _, ..], _, _) => OutlineVerdict::SeveralPositive {
                 loops: positive.iter().map(|&(_, l)| l).collect(),
             },
-            ([], Some(r#loop)) => OutlineVerdict::UnsupportedWinding { r#loop },
-            ([], None) => OutlineVerdict::AllNegative,
+            ([], Some(crate::LoopTurnUnread { why, gap: diag }), _) => {
+                return Err(MergeCoplanarError::Escalated {
+                    decision: MergeDecision::LoopTurn(why),
+                    diag,
+                });
+            }
+            ([], None, Some(r#loop)) => OutlineVerdict::UnsupportedWinding { r#loop },
+            ([], None, None) => OutlineVerdict::AllNegative,
         };
         Err(MergeCoplanarError::MergedFaceRoleAmbiguous { face, verdict })
     }
@@ -5980,6 +5984,51 @@ pub(crate) mod winding_arm_tests {
         assert_eq!(inverted, Vec::from_iter(over));
     }
 
+    /// **The one loop that turns as an outline is the outline, whatever a
+    /// thinner ring reads**: a triangle with a triangular hole `h` ε high,
+    /// whose turn a movement could reverse. Beside an outline that turns
+    /// the other way the same hole may be the outline, so it refuses.
+    #[test]
+    fn an_unread_ring_refuses_only_where_no_loop_is_the_outline() {
+        let tol = Tol::witness();
+        let eps = band(tol).zero();
+        for h in [0.5, 0.9, 1.5] {
+            for ccw in [true, false] {
+                let mut corners = [
+                    Point3::new(0.0, 0.0, 0.0),
+                    Point3::new(4.0, 0.0, 0.0),
+                    Point3::new(0.0, 4.0, 0.0),
+                ];
+                if !ccw {
+                    corners.swap(1, 2);
+                }
+                let mut body = Body::<f64>::new();
+                let (outer, _, _) = tri_into(&mut body, corners, tol);
+                let rim = [
+                    Point3::new(0.5, 1.0, 0.0),
+                    Point3::new(1.0, 1.0 + h * eps, 0.0),
+                    Point3::new(1.5, 1.0, 0.0),
+                ];
+                let (ring, _, _) = tri_into(&mut body, rim, tol);
+                let face = body.get_loop(outer).unwrap().face;
+                body.faces.get_mut(face).unwrap().rings = vec![ring];
+                let read = body.merged_outline_ring(face, tol);
+                if ccw {
+                    assert!(matches!(read, Ok(None)), "{h}: {read:?}");
+                } else {
+                    let unread = matches!(
+                        read,
+                        Err(MergeCoplanarError::Escalated {
+                            decision: MergeDecision::LoopTurn(_),
+                            ..
+                        })
+                    );
+                    assert!(unread, "{h}: {read:?}");
+                }
+            }
+        }
+    }
+
     /// The refusal-shape guard every outline ending passes: one
     /// recourse, no stage prefix, no subjectless escalation, and no
     /// offer of a declaration the merge cannot take.
@@ -6020,7 +6069,7 @@ pub(crate) mod winding_arm_tests {
                 .expect_err("a face whose one loop is not read has no outline");
             let log = bracket.finish();
             let MergeCoplanarError::Escalated {
-                decision: MergeDecision::LoopTurn([one, other]),
+                decision: MergeDecision::LoopTurn(crate::LoopTurnWhy::Together([one, other])),
                 diag,
             } = &err
             else {
@@ -6044,7 +6093,7 @@ pub(crate) mod winding_arm_tests {
                     "which way a loop of a face turns where two of its edges come near each \
                      other is undecided: margin "
                 ) && text.contains("lies within the zero band")
-                    && text.contains(turn::TURN_GAP.lever),
+                    && text.contains(crate::loop_winding::turn::TURN_GAP.lever),
                 "{text}"
             );
             let gap = h / (1.0 + h * h).sqrt();
@@ -6526,7 +6575,10 @@ pub(crate) mod winding_arm_tests {
             );
             let back = closed(opens, opens, false).0;
             assert!(
-                matches!(&back, Ok(LoopWinding::Wound(Err(unread))) if !unread.crosses),
+                matches!(
+                    &back,
+                    Ok(LoopWinding::Wound(Err(unread))) if unread.why != crate::LoopTurnWhy::Crosses
+                ),
                 "a semicircle closed by itself run back turns no way: {back:?}"
             );
         }

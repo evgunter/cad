@@ -7,33 +7,23 @@
 //! The turn is read wherever no movement of the loop's points by less
 //! than ε could reverse it. Of a loop that does not cross itself, that is
 //! wherever it winds round **a point `q` that stands ε or farther from
-//! every edge**:
+//! every edge**. With one, a movement by less than ε never carries the
+//! loop over `q`, so the moved loop winds round `q` as this one does. That
+//! holds of any closed curve, however it meets itself.
 //!
-//! - *With one, the turn holds.* A movement by less than ε never carries
-//!   the loop over `q`, so the moved loop winds round `q` as this one
-//!   does. That holds of any closed curve, whatever its edges are and
-//!   however it meets itself.
-//! - *With none, it does not.* Every point of the loop is touched, on the
-//!   inner side, by a largest disc that stays inside: at a corner that
-//!   points inwards by one for each direction between its two edges'
-//!   normals, and at one that points outwards by the disc of no radius.
-//!   Each of them has a radius below ε. Send every point to the centre of
-//!   its disc. The centres are the region's medial axis, which is a tree
-//!   since the region has no hole, and a closed curve on a tree bounds
-//!   nothing: the turn is gone, by a movement of less than ε. A hair
-//!   farther, the two sides of each branch have changed places.
+//! With none, the turn can be lost. Send every point of the loop, edges
+//! bending as they must, to the centre of the largest disc that touches it
+//! there from the inner side: none goes as far as ε, and the region is
+//! swept over once, so the loop is left winding round nothing. A hair
+//! farther it turns the other way, or, where the centres' line branches,
+//! crosses itself with no point left that it winds round the old way.
 //!
 //! # How it is read
 //!
-//! The readings are tried in turn ([`geom_core::k_stats::read_in_turn`]),
-//! and the node's record holds the turn once, under
-//! [`LoopTurnRead::Turn`].
+//! In two attempts ([`geom_core::k_stats::read_in_turn`]); the node's
+//! record holds the turn once, under [`LoopTurnRead::Turn`].
 //!
-//! 1. **A point beside an edge** ([`Region::turn_beside`]): half way from
-//!    an edge's middle to the nearest other edge, on either side. The
-//!    first few edges are looked from before the area is asked, and the
-//!    others after it.
-//! 2. **The area** ([`Region::turn_of_area`]). A loop with no such point
+//! 1. **The area** ([`Region::turn_of_area`]). A loop with no such point
 //!    lies, on its inner side, wholly within ε of itself. The pieces that
 //!    it cuts the plane into are simply connected, since a loop is
 //!    connected, and what lies within ε of the border of such a piece on
@@ -43,10 +33,8 @@
 //!    point is there. Leaving out an edge that is run both ways may part
 //!    the loop into several cycles, and each past the first adds up to
 //!    `π·ε²`.
-//! 3. **A point searched for** ([`Region::deepest`]).
-//!
-//! How a point was found is no part of the proof, so finding it decides
-//! nothing.
+//! 2. **A point searched for** ([`Region::search`]). How it was found is no
+//!    part of the proof, so finding it decides nothing.
 //!
 //! # What a loop is held to
 //!
@@ -55,27 +43,23 @@
 //! ([`super`]). The area rests on it, since a spiral of many turns has
 //! more area than `ε·P` within ε of itself.
 //!
-//! In a figure of eight, points in the two lobes read opposite turns. So
-//! a point is believed at once only where the area, with its sign, is
-//! past what a movement can change. Else every other point found has to
-//! say the same ([`Region::turn_said`]), and the area no less than the
-//! disc about the point. The area alone cannot vouch for it there: two
-//! lobes that cancel leave its rounding, which is past a disc of ε. A
-//! loop that fails this has no one turn, and [`LoopTurnUnread::crosses`]
-//! says so.
+//! In a figure of eight, points in the two lobes read opposite turns, and
+//! the area is the lobes' difference. So the search looks for a point
+//! wound round either way, every one found has to say the same, and the
+//! area no less than the disc about it. A loop that fails this has no one
+//! turn ([`LoopTurnWhy::Crosses`]).
 //!
 //! # What is refused
 //!
-//! Everything else ([`LoopTurnUnread`]), naming two edges and how far
-//! apart they are. Beside the loops that a movement can turn over, that
-//! is a loop whose point the search does not find, which is thinner than
-//! 2ε in the mean, since its area does not read.
-
-use core::cell::RefCell;
+//! Everything else ([`LoopTurnUnread`]): beside the loops that a movement
+//! can turn over, a loop whose point the search does not find.
+//!
+//! *Not yet*: a search that misses none
+//! (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`).
 
 use geom::Curve3;
 use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
-use geom_brep::recourse::{RefusedArm, RefusedSide, SizedDecision};
+use geom_brep::recourse::{ReadAt, RefusedArm, RefusedSide, SizedDecision, defect_ending};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{AttemptEnd, Ended, Pick, checking, choose, read_in_turn};
 use geom_core::{
@@ -101,7 +85,8 @@ geom_core::decisions! {
         /// Whether the area is past what a movement can change, or past a
         /// clear point's own.
         Area,
-        /// How far apart the two edges that a refusal names are.
+        /// How far apart the two edges that a refusal names are, or how
+        /// far off every edge the deepest point found stands.
         Gap,
         /// Where the search for a point goes.
         Search,
@@ -128,42 +113,35 @@ const FINEST_PIECE: Lit = lit!(1.0 / 64.0);
 /// is no longer its `f64`, and a parameter has no more bits to cut.
 const MOST_PIECES: u64 = 1 << 52;
 
-/// From how many edges a point is looked for before the area is asked:
-/// the area costs less than a loop's worth of points, and reads almost
-/// every loop that the first of them do not.
-const LOOKED_FIRST: usize = 16;
-
-/// From how many edges a point is looked for in all, and a refusal's two
-/// edges are, spread evenly over a loop of more. Each look measures every
-/// edge, so a loop that nothing reads costs this many times its edges, and
-/// not their square.
+/// From how many edges a point is looked for, and a refusal's two edges
+/// are, spread evenly over a loop of more. Each look measures every edge,
+/// so a loop that nothing reads costs this many times its edges, and not
+/// their square.
 const LOOKED: usize = 256;
 
-/// The middle of an edge.
-const MIDDLE: Lit = lit!(0.5);
+/// The chords that the search reads a curved edge as.
+const CHORDS: usize = 16;
 
-/// The places on an edge that a disc is grown at once neither the points
-/// beside the edges nor the area have read the turn, as shares of the
-/// edge.
-const PLACES: [Lit; 4] = [lit!(0.125), lit!(0.375), lit!(0.625), lit!(0.875)];
+/// The middle of an edge, in shares of [`CHORDS`].
+const MIDDLE: usize = CHORDS / 2;
+
+/// The places on an edge that a disc is grown at, in the same shares.
+const PLACES: [usize; 7] = [2, 4, 6, 8, 10, 12, 14];
 
 /// How often such a disc is grown: each time by half of what its centre
 /// still has beyond its radius.
 const GROWN: usize = 6;
 
 /// On how many edges it is grown: the ones with the most room beside them.
+/// One of them suffices wherever a point half way from a straight edge's
+/// middle to the nearest other edge stands clear.
 const GROWN_ON: usize = 16;
 
-/// From how many centres a point is moved on to where it stands farther
-/// from every edge, and how often its step is halved there.
+/// From how many centres, of each turn, a point is moved on to where it
+/// stands farther from every edge, and how often its step is halved there.
 const CLIMBS: usize = 4;
 /// See [`CLIMBS`].
 const HALVED: usize = 24;
-
-/// The chords a curved edge is read as while a point beside another edge
-/// is looked for, where its carrier has no closed distance. The point is
-/// scratch, so the count is a means.
-const SCRATCH_CHORDS: u32 = 16;
 
 /// One edge of a loop as a refusal names it ([`LoopTurnUnread`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -175,28 +153,36 @@ pub enum LoopTurnEdge {
     Closing,
 }
 
-/// **A loop whose turn is not read**: a movement of its points by less
-/// than the tolerance could reverse it, or comes near enough to that
-/// ([`self`]). It names two edges that such a movement could bring
-/// together.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LoopTurnUnread {
-    /// The two edges; one edge twice where the loop is that edge alone.
-    pub edges: [LoopTurnEdge; 2],
-    /// How far apart they stand, against the run's band.
-    pub gap: Indeterminate,
-    /// Whether some point ε off every edge has the loop round it one way
-    /// and the area the other: the loop crosses itself, so no tolerance
-    /// accounts for it.
-    pub crosses: bool,
+/// **Why a loop's turn is not read** ([`self`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoopTurnWhy {
+    /// Two of its edges stand so near each other that a movement by less
+    /// than the tolerance, or little more, could bring them together: one
+    /// edge twice where the loop is that edge alone.
+    Together([LoopTurnEdge; 2]),
+    /// No point inside it was found to stand clear of its edges, though
+    /// the edges that were looked from stand apart.
+    Thin,
+    /// It winds round one point one way and round another the other way,
+    /// or round one that its area denies: it crosses itself, so no
+    /// tolerance accounts for it.
+    Crosses,
 }
 
-/// What a refused turn could not decide, as a clause.
-pub(crate) const TURN_SUBJECT: &str =
-    "which way a loop of a face turns where two of its edges come near each other";
+/// **A loop whose turn is not read**: a movement of its points by less
+/// than the tolerance could reverse it, or comes near enough to that
+/// ([`self`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LoopTurnUnread {
+    /// Why.
+    pub why: LoopTurnWhy,
+    /// The two edges' distance; else how far from every edge the deepest
+    /// point found stands. Against the run's band.
+    pub gap: Indeterminate,
+}
 
-/// The turn's refusal, as a decision on the distance between the two
-/// edges it names: a tolerance that much smaller tells them apart.
+/// The decision on the distance between the two edges that a refusal
+/// names: a tolerance that much smaller tells them apart.
 pub(crate) const TURN_GAP: SizedDecision = SizedDecision {
     lever: "move those two edges clearly apart",
     size: "distance between them",
@@ -205,21 +191,70 @@ pub(crate) const TURN_GAP: SizedDecision = SizedDecision {
     no_size: None,
 };
 
+/// The lever of a loop refused as [`LoopTurnWhy::Thin`].
+pub(crate) const THIN_LEVER: &str =
+    "make the loop wider where it is thin, or tighten the tolerance";
+
+impl LoopTurnWhy {
+    /// What is undecided, as a clause: the one spelling, for every door.
+    #[must_use]
+    pub const fn subject(self) -> &'static str {
+        match self {
+            Self::Together(_) => {
+                "which way a loop of a face turns where two of its edges come near each other"
+            }
+            Self::Thin => {
+                "which way a loop of a face turns where no point inside it is found clear of \
+                 its edges"
+            }
+            Self::Crosses => "which way a loop of a face turns where it crosses itself",
+        }
+    }
+
+    /// The ending, read at `at`: a loop that crosses itself is a defect.
+    /// Of any other, `lever` is what the door's user can move, where that
+    /// is not the edges themselves.
+    pub(crate) fn ending(
+        self,
+        gap: &Indeterminate,
+        lever: Option<&'static str>,
+        at: ReadAt,
+    ) -> String {
+        match (self, lever) {
+            (Self::Crosses, _) => defect_ending(at).to_owned(),
+            (_, Some(lever)) => gap.lever_ending(lever),
+            (Self::Together(_), None) => TURN_GAP.recourse(RefusedArm::Undecided(gap), at),
+            (Self::Thin, None) => gap.lever_ending(THIN_LEVER),
+        }
+    }
+}
+
 impl LoopTurnUnread {
-    /// The refusal's sentence, read at `at`: what is undecided, the
-    /// distance, and the ending where it is read at a door.
+    /// The refusal's sentence, read at `at`, with the door's `lever`
+    /// ([`LoopTurnWhy::ending`]).
     pub(crate) fn written(
         &self,
-        at: Option<geom_brep::recourse::ReadAt>,
+        lever: Option<&'static str>,
+        at: Option<ReadAt>,
     ) -> impl core::fmt::Display + '_ {
-        let ending = at.map(|at| TURN_GAP.recourse(RefusedArm::Undecided(&self.gap), at));
+        let ending = at.map(|at| self.why.ending(&self.gap, lever, at));
         core::fmt::from_fn(move |f| {
             write!(
                 f,
                 "{}",
-                geom_brep::recourse::undecided_at(&self.gap, TURN_SUBJECT, ending.clone())
+                geom_brep::recourse::undecided_at(&self.gap, self.why.subject(), ending.clone())
             )
         })
+    }
+
+    /// Two edges `gap` apart, for the rows of the refusals that carry it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture(gap: Indeterminate) -> Self {
+        Self {
+            why: LoopTurnWhy::Together([LoopTurnEdge::Closing; 2]),
+            gap,
+        }
     }
 }
 
@@ -254,35 +289,44 @@ pub(crate) struct Region<'a, T: AtRestPolicy> {
     measured: Measured<T>,
 }
 
-/// What an attempt reads.
-enum Read {
-    Turn(NonzeroSign),
-    /// Nothing.
-    Unread,
-    /// Points' turns that do not agree with each other or with the area.
-    Crosses,
+/// A side as the search reads it: its [`CHORDS`] chords, as the loop runs
+/// them, or itself where it is straight. Taken once, since every point
+/// tried is measured against every side.
+struct Outline<'a, T: Real> {
+    side: &'a Side<'a, T>,
+    /// Its two ends and what lies between.
+    at: Vec<Point3<T>>,
+    /// A ball that holds its chords.
+    ball: (Point3<T>, T),
 }
 
-/// What an attempt that reads no turn says for the refusal.
-enum Report {
-    /// [`Read::Crosses`].
-    Crosses,
-    /// The two edges.
-    Near([LoopTurnEdge; 2], Indeterminate),
-}
+impl<'a, T: AtRestPolicy> Outline<'a, T> {
+    fn of(side: &'a Side<'a, T>) -> Self {
+        let mut at = vec![side.from];
+        if let Some(((carrier, (t0, t1)), forward)) = side.curve.filter(|_| !side.is_chord()) {
+            at.extend((1..CHORDS).map(|k| {
+                let k = if forward { k } else { CHORDS - k };
+                carrier.eval(T::station(t0, t1, k, CHORDS))
+            }));
+        }
+        at.push(side.to);
+        let centre = side.from.mid(side.to);
+        let reach = at.iter().map(|&p| (p - centre).norm());
+        let ball = (centre, reach.fold(T::zero(), T::max));
+        Self { side, at, ball }
+    }
 
-/// One attempt of the reader.
-enum Attempt<T: Real> {
-    /// A point beside the middle of the `.0`th of [`Region::looked`]'s
-    /// sides, to its left or its right.
-    Beside(usize, NonzeroSign),
-    Area,
-    /// A point as far from every edge as [`Region::deepest`] finds one.
-    Deep(Point3<T>),
-    /// The turn that every point found says.
-    Points,
-    /// Nothing read: the two edges, for the refusal.
-    Refusal,
+    /// The point `k` shares of [`CHORDS`] along it, and which way it runs
+    /// there.
+    fn place(&self, k: usize) -> (Point3<T>, Vec3<T>) {
+        if self.side.is_chord() {
+            let along = self.side.to - self.side.from;
+            let share = T::station(T::zero(), T::one(), k, CHORDS);
+            (self.side.from + along * share, along)
+        } else {
+            (self.at[k], self.at[k + 1] - self.at[k - 1])
+        }
+    }
 }
 
 impl<'a, T: AtRestPolicy> Region<'a, T> {
@@ -350,86 +394,58 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// **The turn** (module docs): `Positive` counterclockwise about the
     /// normal.
     pub(crate) fn turn(&self, band: Band) -> Result<NonzeroSign, LoopTurnUnread> {
-        // Scratch: what the points beside the edges leave for the attempts
-        // after them.
-        let rooms = RefCell::new(Vec::new());
-        let mut said = [false; 2];
-        let beside = |k| TURNS.map(|to| Attempt::Beside(k, to));
-        let looked = self.looked().count();
-        let first = looked.min(LOOKED_FIRST);
-        let attempts = (0..first)
-            .flat_map(beside)
-            .chain([Attempt::Area])
-            .chain((first..looked).flat_map(beside))
-            .chain(
-                core::iter::once(())
-                    .flat_map(|()| self.deepest(&rooms.borrow()))
-                    .map(Attempt::Deep),
-            )
-            .chain([Attempt::Points, Attempt::Refusal]);
+        enum Attempt {
+            Area,
+            Search,
+        }
         // Each attempt is a check: every point the loop winds round reads
-        // the one turn, so another sign in an attempt can only make it
-        // refuse (`crate::side_reader::SIDE` has the argument).
-        let read = read_in_turn(LoopTurnRead::Turn, attempts, |attempt| {
-            checking(|| {
-                let read = match attempt {
-                    Attempt::Beside(k, to) => {
-                        let mut rooms = rooms.borrow_mut();
-                        if k == rooms.len() {
-                            rooms.extend(self.looked().nth(k).map(|i| (self.room(i), i)));
+        // the one turn, so the two cannot answer differently
+        // (`crate::side_reader::SIDE` has the argument).
+        let read = read_in_turn(
+            LoopTurnRead::Turn,
+            [Attempt::Area, Attempt::Search],
+            |attempt| {
+                checking(|| {
+                    Ok::<_, core::convert::Infallible>(match attempt {
+                        Attempt::Area => match self.turn_of_area(band) {
+                            Ok(Some(turn)) => Ok(turn.into()),
+                            Ok(None) => Err(Ended {
+                                ending: AttemptEnd::Unread,
+                                report: None,
+                            }),
+                            Err(source) => Err(Ended {
+                                ending: AttemptEnd::Undecided(source),
+                                report: None,
+                            }),
+                        },
+                        Attempt::Search => {
+                            self.search(band).map(Into::into).map_err(|unread| Ended {
+                                ending: AttemptEnd::Undecided(unread.gap),
+                                report: Some(unread),
+                            })
                         }
-                        self.turn_beside(rooms[k], to, &mut said, band)
-                    }
-                    Attempt::Deep(q) => self.turn_about(q, &mut said, band),
-                    Attempt::Area => self.turn_of_area(band),
-                    Attempt::Points => self.turn_said(said, band),
-                    Attempt::Refusal => {
-                        let (edges, gap) = self.nearest(band);
-                        return Ok::<_, core::convert::Infallible>(Err(Ended {
-                            ending: AttemptEnd::Undecided(gap),
-                            report: Some(Report::Near(edges, gap)),
-                        }));
-                    }
-                };
-                Ok(match read {
-                    Ok(Read::Turn(turn)) => Ok(turn.into()),
-                    Ok(unread) => Err(Ended {
-                        ending: AttemptEnd::Unread,
-                        report: matches!(unread, Read::Crosses).then_some(Report::Crosses),
-                    }),
-                    Err(source) => Err(Ended {
-                        ending: AttemptEnd::Undecided(source),
-                        report: None,
-                    }),
+                    })
                 })
-            })
-        });
+            },
+        );
         let Ok(read) = read;
         read.map(|sign| {
             sign.nonzero()
                 .unwrap_or_else(|| unreachable!("an attempt answers a turn, never zero"))
         })
         .map_err(|unanswered| {
-            let (mut crosses, mut near) = (false, None);
             // reader_door: door — the refusal the last attempt states, where none answered
-            for (_, report) in unanswered.into_attempts() {
-                match report {
-                    Some(Report::Crosses) => crosses = true,
-                    Some(Report::Near(edges, gap)) => near = Some((edges, gap)),
-                    None => {}
-                }
-            }
-            let Some((edges, gap)) = near else {
-                unreachable!("the last attempt states the two edges")
+            let last = unanswered.into_attempts().into_iter().rev();
+            let Some(unread) = last.filter_map(|(_, report)| report).next() else {
+                unreachable!("the search states why it read nothing")
             };
             LoopTurnUnread {
-                edges,
                 // As the record names the escalation.
                 gap: Indeterminate {
                     predicate: Some(LoopTurnRead::Turn.key()),
-                    ..gap
+                    ..unread.gap
                 },
-                crosses,
+                ..unread
             }
         })
     }
@@ -454,53 +470,77 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         line.distance_within(origin + self.flat(q, a), (T::zero(), length))
     }
 
-    /// The point of side `i` at `share` of it, and a unit vector to the
-    /// left there of the way its curve runs, in the plane.
-    fn place(&self, i: usize, share: Lit) -> (Point3<T>, Vec3<T>) {
-        let side = &self.sides[i];
-        let share = T::lit(share);
-        let (at, along) = match side.curve {
-            None => {
-                let along = side.to - side.from;
-                (side.from + along * share, along)
-            }
-            Some(((carrier, (t0, t1)), _)) => {
-                let t = t0 + (t1 - t0) * share;
-                (carrier.eval(t), carrier.deriv(t))
-            }
-        };
-        (at, self.normal.cross(along).normalize())
-    }
-
-    /// How far `m` stands from `side`, for the choice of a point alone:
-    /// closed on a line and a circle, else read off its chords.
-    fn scratch_distance(&self, m: Point3<T>, side: &Side<'_, T>) -> T {
-        let Some(((carrier, span), _)) = side.curve.filter(|_| !side.is_chord()) else {
-            return self.off_chord(m, side.from, side.to);
-        };
-        if let Some(distance) = carrier.distance_within(m, span) {
+    /// How far `m` stands from a side: scratch, closed on a line and a
+    /// circle, else read off its chords.
+    fn from_side(&self, m: Point3<T>, outline: &Outline<'_, T>) -> T {
+        if let Some(((carrier, span), _)) = outline.side.curve
+            && !outline.side.is_chord()
+            && let Some(distance) = carrier.distance_within(m, span)
+        {
             return distance;
         }
-        let at = |k: u32| carrier.eval(T::station(span.0, span.1, k, SCRATCH_CHORDS));
-        (0..SCRATCH_CHORDS)
-            .map(|k| self.off_chord(m, at(k), at(k + 1)))
-            .fold(self.flat(side.from, m).norm(), T::min)
+        outline
+            .at
+            .windows(2)
+            .map(|c| self.off_chord(m, c[0], c[1]))
+            .reduce(T::min)
+            .unwrap_or_else(|| unreachable!("a side has a chord"))
     }
 
-    /// How far `m`, a point of side `i` or beside it, stands from the
-    /// other sides and from its own ends: scratch.
-    fn others(&self, i: usize, m: Point3<T>) -> T {
-        let side = &self.sides[i];
-        let ends = self
-            .flat(side.from, m)
-            .norm()
-            .min(self.flat(side.to, m).norm());
-        self.sides
-            .iter()
+    /// How far `m`, a point at or beside place `k` of a curved side, stands
+    /// from the chords of it that lie past the ones next to that place.
+    fn from_itself(&self, m: Point3<T>, outline: &Outline<'_, T>, k: usize) -> T {
+        outline
+            .at
+            .windows(2)
             .enumerate()
-            .filter(|&(k, _)| k != i)
-            .map(|(_, other)| self.scratch_distance(m, other))
-            .fold(ends, T::min)
+            .filter(|&(j, _)| j + 2 < k || k + 1 < j)
+            .map(|(_, c)| self.off_chord(m, c[0], c[1]))
+            .reduce(T::min)
+            .unwrap_or_else(|| unreachable!("a curved side has more chords than four"))
+    }
+
+    /// How far `m`, a point at or beside place `k` of side `i`, stands from
+    /// the rest of the loop: the other sides, the side's own ends, and what
+    /// of it is not next to that place.
+    fn others(&self, outlines: &[Outline<'_, T>], (i, k): (usize, usize), m: Point3<T>) -> T {
+        let own = &outlines[i];
+        let mut least = self
+            .flat(own.side.from, m)
+            .norm()
+            .min(self.flat(own.side.to, m).norm());
+        if !own.side.is_chord() {
+            least = least.min(self.from_itself(m, own, k));
+        }
+        let (before, after) = (&outlines[..i], &outlines[i + 1..]);
+        self.from_sides(m, before.iter().chain(after), least)
+    }
+
+    /// The least of `least` and how far `m` stands from each of `sides`.
+    fn from_sides<'o>(
+        &self,
+        m: Point3<T>,
+        sides: impl Iterator<Item = &'o Outline<'o, T>>,
+        least: T,
+    ) -> T
+    where
+        T: 'o,
+    {
+        sides.fold(least, |least, side| {
+            if self.is_past(side, m, least) {
+                least
+            } else {
+                least.min(self.from_side(m, side))
+            }
+        })
+    }
+
+    /// Whether a curved side is passed over, since all of its ball stands
+    /// farther from `m` than `least`. A straight one costs no more to
+    /// measure.
+    fn is_past(&self, side: &Outline<'_, T>, m: Point3<T>, least: T) -> bool {
+        let (centre, reach) = side.ball;
+        !side.side.is_chord() && more(self.flat(centre, m).norm() - reach, least)
     }
 
     /// The sides that a point is looked for from ([`LOOKED`]).
@@ -509,13 +549,47 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         (0..n).step_by(n.div_ceil(LOOKED))
     }
 
-    /// The room beside side `i`'s middle: scratch.
-    fn room(&self, i: usize) -> T {
-        self.others(i, self.place(i, MIDDLE).0)
+    /// **The turn, off a point searched for** (module docs).
+    fn search(&self, band: Band) -> Result<NonzeroSign, LoopTurnUnread> {
+        let outlines: Vec<_> = self.sides.iter().map(Outline::of).collect();
+        let deep = self.deepest(&outlines);
+        let thin = |gap| LoopTurnUnread {
+            why: LoopTurnWhy::Thin,
+            gap,
+        };
+        let mut said = Vec::new();
+        for &(_, q) in &deep {
+            said.extend(self.beside(q, band).map_err(thin)?);
+        }
+        if let Some(&turn) = said.first() {
+            let past = twice_disc(band);
+            let agrees = said.iter().all(|&other| other == turn)
+                && match &self.measured {
+                    &Measured::Closed(area, _) => turn_past(area, past, &[turn]),
+                    Measured::Enclosed(_, sum) => sum.turn_past(|_| twice_disc(band), &[turn]),
+                }
+                .map_err(thin)?
+                .is_some();
+            if agrees {
+                return Ok(turn);
+            }
+        }
+        let depth = deep.iter().map(|&(depth, _)| depth);
+        let depth = distance_reading(depth.fold(T::zero(), T::max), band);
+        Err(if said.is_empty() {
+            self.nearest(&outlines, band)
+                .unwrap_or_else(|| thin(depth.0))
+        } else {
+            LoopTurnUnread {
+                why: LoopTurnWhy::Crosses,
+                gap: depth.0,
+            }
+        })
     }
 
-    /// **Points as far from every edge as a short search finds them**
-    /// (module docs): scratch, on which no answer rests.
+    /// **Points as far from every edge as a short search finds them**, and
+    /// how far that is, with the loop round each one way or the other:
+    /// scratch, on which no answer rests.
     ///
     /// A disc that touches an edge from one side grows until it meets
     /// another. Where `q` is the centre of the one of radius `r`, the
@@ -526,36 +600,41 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// The centres that stand deepest are then moved on, by steps no
     /// longer than they stand deep, so none leaves the piece of the plane
     /// that it is in.
-    fn deepest(&self, rooms: &[(T, usize)]) -> Vec<Point3<T>> {
+    fn deepest(&self, outlines: &[Outline<'_, T>]) -> Vec<(T, Point3<T>)> {
         let depth = |q| {
-            let from = |side| self.scratch_distance(q, side);
-            self.sides
-                .iter()
-                .map(from)
-                .reduce(T::min)
-                .unwrap_or_else(|| unreachable!("a region has a side"))
+            let (first, rest) = outlines
+                .split_first()
+                .unwrap_or_else(|| unreachable!("a region has a side"));
+            self.from_sides(q, rest.iter(), self.from_side(q, first))
         };
+        let left = |along: Vec3<T>| self.normal.cross(along).normalize();
         let mut roomy = Vec::new();
-        for &room in rooms {
-            keep_most(&mut roomy, GROWN_ON, room);
+        for i in self.looked() {
+            let (mid, _) = outlines[i].place(MIDDLE);
+            let room = self.others(outlines, (i, MIDDLE), mid);
+            keep_most(&mut roomy, GROWN_ON, (room, i));
         }
-        let mut deep = Vec::new();
+        let mut deep = TURNS.map(|turn| (turn, Vec::new()));
         for &(_, i) in &roomy {
-            for share in PLACES {
-                let (at, left) = self.place(i, share);
+            for k in PLACES {
+                let (at, along) = outlines[i].place(k);
+                let left = left(along);
                 for to in TURNS {
                     let centre = |r: T| at + left * (r * to.unit());
                     let r = (0..GROWN).fold(T::zero(), |r, _| {
-                        (r + self.others(i, centre(r))) * T::lit(lit!(0.5))
+                        (r + self.others(outlines, (i, k), centre(r))) * T::lit(lit!(0.5))
                     });
                     let q = centre(r);
-                    if self.scratch_wound(q) {
-                        keep_most(&mut deep, CLIMBS, (depth(q), q));
+                    let wound = self.scratch_wound(outlines, q);
+                    for (turn, deep) in &mut deep {
+                        if more(wound * turn.unit(), T::pi()) {
+                            keep_most(deep, CLIMBS, (depth(q), q));
+                        }
                     }
                 }
             }
         }
-        let (_, x) = self.place(0, MIDDLE);
+        let x = left(outlines[0].place(MIDDLE).1);
         let y = self.normal.cross(x);
         let slant = T::lit(lit!(0.707));
         let ways = [
@@ -569,6 +648,7 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             (x - y) * slant,
         ];
         deep.into_iter()
+            .flat_map(|(_, deep)| deep)
             .map(|(mut deep, mut q)| {
                 let mut step = deep;
                 for _ in 0..HALVED {
@@ -585,87 +665,19 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                         step = step * T::lit(lit!(0.5));
                     }
                 }
-                q
+                (deep, q)
             })
             .collect()
     }
 
-    /// Whether the loop winds round `q`, off each curved edge's chords:
+    /// The angle that the loop's chords are seen under from `q`, summed:
     /// scratch.
-    fn scratch_wound(&self, q: Point3<T>) -> bool {
-        let angle = self
-            .sides
+    fn scratch_wound(&self, outlines: &[Outline<'_, T>], q: Point3<T>) -> T {
+        outlines
             .iter()
-            .map(|side| match side.curve.filter(|_| !side.is_chord()) {
-                None => self.seen(q, side.from, side.to),
-                Some(((carrier, span), forward)) => {
-                    let at = |k: u32| carrier.eval(T::station(span.0, span.1, k, SCRATCH_CHORDS));
-                    let swept = (0..SCRATCH_CHORDS)
-                        .map(|k| self.seen(q, at(k), at(k + 1)))
-                        .fold(T::zero(), |sum, angle| sum + angle);
-                    if forward { swept } else { -swept }
-                }
-            })
-            .fold(T::zero(), |sum, angle| sum + angle);
-        more(angle.abs(), T::pi())
-    }
-
-    /// **The turn, off a point beside side `i`'s middle** (module docs),
-    /// half way across the `room` beside it, to its left or its right.
-    fn turn_beside(
-        &self,
-        (room, i): (T, usize),
-        to: NonzeroSign,
-        said: &mut [bool; 2],
-        band: Band,
-    ) -> Result<Read, Indeterminate> {
-        let step = room * T::lit(lit!(0.5));
-        // The point stands no farther off than the edge that it is beside.
-        if !more(step, band.zero_width().at()) {
-            return Ok(Read::Unread);
-        }
-        let (mid, left) = self.place(i, MIDDLE);
-        self.turn_about(mid + left * (step * to.unit()), said, band)
-    }
-
-    /// The turn off the point `q`: the area vouches for it, or it is only
-    /// noted in `said`, by its place in [`TURNS`].
-    fn turn_about(
-        &self,
-        q: Point3<T>,
-        said: &mut [bool; 2],
-        band: Band,
-    ) -> Result<Read, Indeterminate> {
-        let Some(turn) = self.beside(q, band)? else {
-            return Ok(Read::Unread);
-        };
-        for (said, _) in said.iter_mut().zip(TURNS).filter(|&(_, t)| t == turn) {
-            *said = true;
-        }
-        Ok(match self.area_past(&[turn], band)? {
-            Some(turn) => Read::Turn(turn),
-            None => Read::Unread,
-        })
-    }
-
-    /// **The turn that every point found says** (module docs), where the
-    /// area does not deny it.
-    fn turn_said(&self, said: [bool; 2], band: Band) -> Result<Read, Indeterminate> {
-        let turn = match said {
-            [false, false] => return Ok(Read::Unread),
-            [true, true] => return Ok(Read::Crosses),
-            [true, false] => TURNS[0],
-            [false, true] => TURNS[1],
-        };
-        let disc = band.zero_width().at::<T>().powi(2) * T::lit(lit!(2.0));
-        let agrees = match &self.measured {
-            &Measured::Closed(area, _) => turn_past(area, disc, &[turn])?,
-            Measured::Enclosed(lane, sum) => {
-                let disc = lane.lift(disc);
-                sum.turn_past(|_| disc, &[turn])?
-            }
-        };
-        Ok(agrees.map_or(Read::Crosses, Read::Turn))
+            .flat_map(|side| side.at.windows(2))
+            .map(|c| self.seen(q, c[0], c[1]))
+            .fold(T::zero(), |sum, angle| sum + angle)
     }
 
     /// Which way the loop winds round `q`, `None` where some edge does not
@@ -677,6 +689,14 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
     /// to its ends add up to `L` at most, so from a `q` outside that it is
     /// seen under its chord's angle, and stands off `q` by at least half
     /// of what `q`'s two distances have over `L`.
+    ///
+    /// A side runs from vertex to vertex, and its carrier's ends stand off
+    /// those by what it was certified within. The chords that join them are
+    /// pieces too, so the sides summed are closed curves and the sum is a
+    /// whole number of turns.
+    ///
+    /// An edge left out of the region may stand nearer. Its two runs are
+    /// the one edge and move together, so what they add stays nothing.
     fn beside(&self, q: Point3<T>, band: Band) -> Result<Option<NonzeroSign>, Indeterminate> {
         let eps: T = band.zero_width().at();
         let finest: T = band.zero_width().times(FINEST_PIECE).at();
@@ -695,11 +715,25 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                 unreachable!("a side that is no chord has a curve")
             };
             let mut swept = T::zero();
+            let (first, last) = (carrier.eval(t0), carrier.eval(t1));
+            let (enters, leaves) = if forward {
+                (side.from, side.to)
+            } else {
+                (side.to, side.from)
+            };
+            for (a, b) in [(enters, first), (last, leaves)] {
+                let ends = self.flat(a, q).norm() + self.flat(b, q).norm();
+                nearer(
+                    &mut clear,
+                    (ends - self.flat(b, a).norm()) * T::lit(lit!(0.5)),
+                );
+                swept = swept + self.seen(q, a, b);
+            }
             // Piece `i` of `n` equal ones. A cut stands at an exact share of
             // the span, so an enclosure of its parameter is as wide as the
             // span's ends make it however often the edge is cut.
             let at = |i: u64, n: u64| T::station(t0, t1, i, n);
-            let mut pieces = vec![((0, 1), carrier.eval(t0), carrier.eval(t1))];
+            let mut pieces = vec![((0, 1), first, last)];
             while let Some(((i, n), a, b)) = pieces.pop() {
                 let length = piece_length(carrier, (at(i, n), at(i + 1, n)));
                 let ends = self.flat(a, q).norm() + self.flat(b, q).norm();
@@ -733,6 +767,11 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
             };
         }
         let clear = clear.unwrap_or_else(|| unreachable!("a region has a side"));
+        // A point not clear is passed over, not refused, so which are held
+        // to it is a choice.
+        if !more(clear, eps) {
+            return Ok(None);
+        }
         let stands_off = decide(
             LoopTurnRead::Clearance,
             Margin::sign_of(clear - eps),
@@ -744,72 +783,49 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         }
         // The winding is a whole number of turns, so past half a turn is
         // at least one.
-        let winds = |angle: T| {
-            decide(
-                LoopTurnRead::Winding,
-                Margin::sign_of(angle - T::pi()),
-                Band::enclosure_sign(),
-            )
-            .map(|sign| sign == Sign::Positive)
-            .map_err(Escalation::erased)
-        };
-        Ok(if winds(angle)? {
-            Some(NonzeroSign::Positive)
-        } else if winds(-angle)? {
-            Some(NonzeroSign::Negative)
-        } else {
-            None
-        })
+        for turn in TURNS {
+            let angle = angle * turn.unit();
+            if more(angle, T::pi()) {
+                let winds = decide(
+                    LoopTurnRead::Winding,
+                    Margin::sign_of(angle - T::pi()),
+                    Band::enclosure_sign(),
+                )
+                .map_err(Escalation::erased)?;
+                return Ok((winds == Sign::Positive).then_some(turn));
+            }
+        }
+        Ok(None)
     }
 
-    /// The one of `turns` whose signed area is past twice what a movement
-    /// by less than ε can change it by (module docs).
-    fn area_past(
-        &self,
-        turns: &[NonzeroSign],
-        band: Band,
-    ) -> Result<Option<NonzeroSign>, Indeterminate> {
+    /// **The turn, off the area** (module docs): the one whose signed area
+    /// is past twice what a movement by less than ε can change it by.
+    fn turn_of_area(&self, band: Band) -> Result<Option<NonzeroSign>, Indeterminate> {
         match &self.measured {
             &Measured::Closed(area, length) => {
-                turn_past(area, moved_area(length, self.dropped, band), turns)
+                turn_past(area, moved_area(length, self.dropped, band), &TURNS)
             }
             Measured::Enclosed(_, sum) => {
-                sum.turn_past(|length| moved_area(length, self.dropped, band), turns)
+                sum.turn_past(|length| moved_area(length, self.dropped, band), &TURNS)
             }
         }
     }
 
-    /// **The turn, off the area** (module docs).
-    fn turn_of_area(&self, band: Band) -> Result<Read, Indeterminate> {
-        Ok(self
-            .area_past(&TURNS, band)?
-            .map_or(Read::Unread, Read::Turn))
-    }
-
     /// How far apart a closed edge's own two sides stand, for a refusal:
-    /// the farthest a point of it has the chords not next to it.
-    fn breadth(&self, side: &Side<'_, T>) -> T {
-        let Some(((carrier, span), _)) = side.curve else {
-            return self.flat(side.from, side.to).norm();
-        };
-        let at = |k: u32| carrier.eval(T::station(span.0, span.1, k, SCRATCH_CHORDS));
-        (0..SCRATCH_CHORDS)
-            .map(|k| {
-                let p = at(k);
-                (2..SCRATCH_CHORDS - 2)
-                    .map(|far| (k + far) % SCRATCH_CHORDS)
-                    .map(|far| self.off_chord(p, at(far), at(far + 1)))
-                    .reduce(T::min)
-                    .unwrap_or_else(|| unreachable!("the count of chords is a constant past 4"))
-            })
-            .fold(T::zero(), T::max)
+    /// the nearest that a place on it has the rest of it.
+    fn breadth(&self, outline: &Outline<'_, T>) -> T {
+        PLACES
+            .into_iter()
+            .map(|k| self.from_itself(outline.at[k], outline, k))
+            .reduce(T::min)
+            .unwrap_or_else(|| unreachable!("the places are a non-empty constant"))
     }
 
-    /// **The two edges a refusal names**: of two that share no corner the
-    /// nearest, read from the middle of each that is looked from, else the two that stand
-    /// farthest apart there, since edges that share a corner always come
-    /// together.
-    fn nearest(&self, band: Band) -> ([LoopTurnEdge; 2], Indeterminate) {
+    /// **The two edges a refusal names**, where two stand together: of two
+    /// that share no corner the nearest, read from the middle of each that
+    /// is looked from, else the two that stand farthest apart there, since
+    /// edges that share a corner always come together.
+    fn nearest(&self, outlines: &[Outline<'_, T>], band: Band) -> Option<LoopTurnUnread> {
         let before = |a: T, b: T| {
             choose(LoopTurnRead::Nearer, Margin::sign_of(b - a), CHOICES) == Pick::Positive
         };
@@ -817,16 +833,22 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
         let mut apart: Option<(usize, usize, T)> = None;
         let mut meeting: Option<(usize, usize, T)> = None;
         for i in self.looked() {
-            let (mid, _) = self.place(i, MIDDLE);
+            let (mid, _) = outlines[i].place(MIDDLE);
             let mut near: Option<(usize, T)> = None;
             for k in (0..n).filter(|&k| k != i) {
-                let d = self.scratch_distance(mid, &self.sides[k]);
+                if near.is_some_and(|(_, least)| self.is_past(&outlines[k], mid, least)) {
+                    continue;
+                }
+                let d = self.from_side(mid, &outlines[k]);
                 if near.is_none_or(|(_, least)| before(d, least)) {
                     near = Some((k, d));
                 }
             }
             let Some((k, d)) = near else {
-                continue;
+                // The loop is this edge alone.
+                meeting =
+                    (!outlines[i].side.is_chord()).then(|| (i, i, self.breadth(&outlines[i])));
+                break;
             };
             if (i + 1) % n == k || (k + 1) % n == i {
                 if meeting.is_none_or(|(_, _, most)| before(most, d)) {
@@ -836,11 +858,16 @@ impl<'a, T: AtRestPolicy> Region<'a, T> {
                 apart = Some((i, k, d));
             }
         }
-        let (i, k, gap) = apart
-            .or(meeting)
-            .unwrap_or_else(|| (0, 0, self.breadth(&self.sides[0])));
-        let Err(gap) = gap_reading(gap, band);
-        ([self.sides[i].name, self.sides[k].name], gap)
+        [apart, meeting]
+            .into_iter()
+            .flatten()
+            .find_map(|(i, k, d)| {
+                let (gap, sign) = distance_reading(d, band);
+                (sign != Some(Sign::Positive)).then(|| LoopTurnUnread {
+                    why: LoopTurnWhy::Together([self.sides[i].name, self.sides[k].name]),
+                    gap,
+                })
+            })
     }
 }
 
@@ -869,16 +896,20 @@ fn piece_length<T: AtRestPolicy>(carrier: &Curve3<T>, (a, b): (T, T)) -> T {
     }
 }
 
-/// The distance `gap` between a refusal's two edges, as the reading that
-/// refuses: in band, or decided and rejected.
-fn gap_reading<T: Decide>(gap: T, band: Band) -> Result<core::convert::Infallible, Indeterminate> {
-    let decided = geom_core::k_stats::decide_reported(LoopTurnRead::Gap, Margin::of(gap), band)
-        .map_err(Escalation::erased)?;
-    let passes = match decided.sign {
-        Sign::Positive => geom_core::SizedPass::Zero,
-        Sign::Zero | Sign::Negative => geom_core::SizedPass::Positive,
-    };
-    Err(geom_core::k_stats::gate_rejection(LoopTurnRead::Gap, decided, band, passes).erased())
+/// The distance `d` as a refusal quotes it, and the sign it is decided at,
+/// where it is.
+fn distance_reading<T: Decide>(d: T, band: Band) -> (Indeterminate, Option<Sign>) {
+    match geom_core::k_stats::decide_reported(LoopTurnRead::Gap, Margin::of(d), band) {
+        Err(undecided) => (undecided.erased(), None),
+        Ok(decided) => {
+            let passes = match decided.sign {
+                Sign::Positive => SizedPass::Zero,
+                Sign::Zero | Sign::Negative => SizedPass::Positive,
+            };
+            let gate = geom_core::k_stats::gate_rejection(LoopTurnRead::Gap, decided, band, passes);
+            (gate.erased(), Some(decided.sign))
+        }
+    }
 }
 
 impl<T: Real> Side<'_, T> {
@@ -1016,6 +1047,12 @@ impl EnclosedSum {
 fn moved_area<S: Real>(length: S, dropped: usize, band: Band) -> S {
     let eps: S = band.zero_width().at();
     (length * eps + S::pi() * eps.powi(2) * S::integer(dropped)) * S::lit(lit!(2.0))
+}
+
+/// Twice the area of a disc of ε: a loop that winds one way round the
+/// centre of one that it stays out of holds as much.
+fn twice_disc<S: Real>(band: Band) -> S {
+    S::pi() * band.zero_width().at::<S>().powi(2) * S::lit(lit!(2.0))
 }
 
 /// A side as its area is summed: its start, its end and its curved term

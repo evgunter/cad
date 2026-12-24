@@ -2,7 +2,7 @@
 //! reads and refuses at each scale of ε, and its promise, that no movement
 //! by less than ε turns over a loop it reads.
 
-use super::turn::{LoopTurnEdge, LoopTurnRead};
+use super::turn::{LoopTurnEdge, LoopTurnRead, LoopTurnWhy};
 use super::*;
 use geom_core::k_stats::Bracket;
 use geom_core::lift::Stated;
@@ -247,8 +247,7 @@ fn read_shapes(e: f64) -> Vec<(&'static str, Loop)> {
 }
 
 /// A square of side 100 ε with a slit beside the middle of every edge, the
-/// slits' own among them: no edge's middle has ε of room, so the area
-/// alone, ten times what a movement can change, reads it.
+/// slits' own among them: no edge's middle has ε of room.
 fn slit_square(e: f64) -> Loop {
     let quarter = [
         [0.0, 0.0],
@@ -332,10 +331,13 @@ fn a_loop_a_movement_turns_over_refuses_naming_its_two_edges() {
                 } else {
                     edges.map(|k| named(n - 1 - k))
                 };
-                let same =
-                    |[p, q]: [LoopTurnEdge; 2]| unread.edges == [p, q] || unread.edges == [q, p];
-                assert!(same(want), "ε {e:e}: {name}: {unread:?}");
-                assert!(!unread.crosses, "ε {e:e}: {name}");
+                let [p, q] = want;
+                assert!(
+                    [[p, q], [q, p]]
+                        .map(LoopTurnWhy::Together)
+                        .contains(&unread.why),
+                    "ε {e:e}: {name}: {unread:?}"
+                );
                 assert_eq!(touching(&unread), gap == 0.0, "ε {e:e}: {name}: {unread:?}");
                 if i % 2 == 0 {
                     let geom_core::ErrorTextReading::Value(read) =
@@ -376,7 +378,10 @@ fn arcs_as_thin_as_a_movement_are_not_read_off_their_chords() {
             let LoopWinding::Wound(Err(unread)) = got else {
                 panic!("ε {e:e}: {got:?}");
             };
-            assert!(!unread.crosses, "ε {e:e}: {unread:?}");
+            assert!(
+                matches!(unread.why, LoopTurnWhy::Together(_)),
+                "ε {e:e}: {unread:?}"
+            );
             assert!(!touching(&unread), "ε {e:e}: {unread:?}");
         }
     }
@@ -393,15 +398,30 @@ fn a_figure_of_eight_is_refused_as_crossing_itself() {
         let LoopWinding::Wound(Err(unread)) = eight(right).read(1.0, band(1e-9)) else {
             panic!("{right}: read");
         };
-        assert!(unread.crosses, "{right}: {unread:?}");
+        assert_eq!(unread.why, LoopTurnWhy::Crosses, "{right}: {unread:?}");
     }
     // Two thin lobes, one a little the larger, so that the area has a sign.
     let e = 1e-9;
     let thin = polygon(&[[-1.0, 0.0], [1.0, 20.0 * e], [1.0, 0.0], [-1.0, 20.5 * e]]);
-    for shape in [&thin, &thin.back()] {
+    // A square with a tail that crosses over once: no point of the tail
+    // stands clear, and its area leaves less than a disc of the square's.
+    let tail = polygon(
+        &[
+            [-4.0, -2.0],
+            [0.0, -2.0],
+            [0.0, -0.05],
+            [70.0, 0.25],
+            [70.0, -0.25],
+            [0.0, 0.05],
+            [0.0, 2.0],
+            [-4.0, 2.0],
+        ]
+        .map(|p: P| p.map(|x| x * e)),
+    );
+    for shape in [&thin, &thin.back(), &tail, &tail.back()] {
         let read = shape.read(1.0, band(e));
         assert!(
-            matches!(read, LoopWinding::Wound(Err(unread)) if unread.crosses),
+            matches!(read, LoopWinding::Wound(Err(unread)) if unread.why == LoopTurnWhy::Crosses),
             "{read:?}"
         );
     }
@@ -737,9 +757,8 @@ fn an_edge_run_both_ways_is_no_part_of_the_turn() {
 }
 
 /// **A point is found where no edge's middle is beside it**: loops that
-/// have a point up to 2 ε off every edge, none of them past `ε·P` in area
-/// and none read half way across from the middle of an edge. Red where the
-/// search is dropped, or does not climb.
+/// have a point up to 2 ε off every edge, none of them past `ε·P` in area.
+/// Red where the search is dropped, or does not climb.
 #[test]
 fn a_thin_loop_is_read_off_a_point_that_is_searched_for() {
     let star = [
@@ -823,5 +842,198 @@ fn a_refused_triangle_is_turned_over_by_less_than_eps() {
             }
         }
         assert!(area(&corners) > 0.0 && area(&moved) < 0.0, "{corners:?}");
+    }
+}
+
+/// The sides of `corners`, a chord each.
+fn chords(corners: &[P]) -> Vec<Side<'static, f64>> {
+    let n = corners.len();
+    let side = |i: usize| Side {
+        name: named(i),
+        from: at3(corners[i]),
+        to: at3(corners[(i + 1) % n]),
+        curve: None,
+    };
+    (0..n).map(side).collect()
+}
+
+/// **Each cycle past the first is charged a disc of ε** ([`super::turn`],
+/// "How it is read"): a region with two holes no wider than a needle's
+/// point, whose edges to them are run both ways and left out. Every point
+/// of it stands within ε of its border or of a hole, and its area is past
+/// `ε·P` all the same.
+#[test]
+fn an_edge_left_out_is_charged_a_disc() {
+    // The union of two discs of 2 ε, their centres 1.2 ε apart, and shrunk
+    // until no point stands ε off.
+    let scale = 0.94;
+    let half = 0.6;
+    let open = f64::acos(half / 2.0);
+    let mut outer = Vec::new();
+    for (side, turn) in [(1.0, 0.0), (-1.0, core::f64::consts::PI)] {
+        for k in 0..96 {
+            let t = turn - (core::f64::consts::PI - open)
+                + 2.0 * (core::f64::consts::PI - open) * f64::from(k) / 96.0;
+            outer.push([scale * (side * half + 2.0 * t.cos()), scale * 2.0 * t.sin()]);
+        }
+    }
+    let mut sides = chords(&outer);
+    for x in [-half * scale, half * scale] {
+        let t = 1e-3;
+        sides.extend(chords(&[[x, 0.0], [x, t], [x + t, 0.0]]));
+    }
+    // It is a region whose area is past what one cycle is charged.
+    let one = Body::winding_of((sides.clone(), 0), Vec3::unit_z(), band(1.0));
+    assert_eq!(one, LoopWinding::Wound(Ok(NonzeroSign::Positive)));
+    let read = Body::winding_of((sides, 2), Vec3::unit_z(), band(1.0));
+    assert!(matches!(read, LoopWinding::Wound(Err(_))), "{read:?}");
+}
+
+/// **A pocket is looked for from more edges than a few**: a corridor of 200
+/// edges 0.3 ε wide, with one pocket 20 ε across at none of every
+/// thirteenth.
+#[test]
+fn a_pocket_among_many_edges_is_found() {
+    let e = 1e-9;
+    let (n, wide) = (100, 0.3 * e);
+    let x = |k: usize| k as f64 / f64::from(n);
+    let mut corners: Vec<P> = (0..=n as usize).map(|k| [x(k), 0.0]).collect();
+    for k in (0..=n as usize).rev() {
+        corners.push([x(k), wide]);
+        if k == 51 {
+            let left = 0.505;
+            corners.extend(
+                [[20.0, 0.0], [20.0, 20.0], [0.0, 20.0], [0.0, 0.0]]
+                    .map(|[u, v]| [left + u * e, wide + v * e]),
+            );
+        }
+    }
+    let first = corners.iter().position(|p| p[1] > 1.1 * wide).unwrap() - 1;
+    let step = corners.len().div_ceil(16);
+    assert!((first..first + 3).all(|k| k % step != 0), "{first} {step}");
+    assert_eq!(
+        polygon(&corners).read(1.0, band(e)),
+        LoopWinding::Wound(Ok(NonzeroSign::Positive))
+    );
+}
+
+/// **A curved edge runs from vertex to vertex, whatever its carrier's ends
+/// are off them**: a circle of 1.25 ε cut in twelve, each arc short of its
+/// vertices by a share of ε. The arcs alone are seen under less than half
+/// a turn from the centre.
+#[test]
+fn a_curved_edge_is_joined_to_its_vertices() {
+    for e in EPS {
+        let step = core::f64::consts::TAU / 12.0;
+        let r = 1.25 * e;
+        let circle = Curve3::circle(
+            at3([0.0, 0.0]),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        );
+        let shape = Loop(
+            (0..12)
+                .map(|k| {
+                    let t = f64::from(k) * step;
+                    let span = (t + 0.3 * step, t + 0.7 * step);
+                    let corner = [r * t.cos(), r * t.sin()];
+                    (corner, Some((circle.clone(), span, true)))
+                })
+                .collect(),
+        );
+        for (got, want) in answers(&shape, band(e)) {
+            assert_eq!(got, LoopWinding::Wound(Ok(want)), "ε {e:e}");
+        }
+    }
+}
+
+/// **A closed edge alone is measured against its own far side**: an ellipse
+/// 1 m by `b`, whose centre stands `b` off it, `b` from 1.05 ε up; and one
+/// of 0.9 ε is refused, naming that edge twice.
+#[test]
+fn a_thin_closed_edge_is_read_off_its_own_centre() {
+    for e in EPS {
+        let read = |b: f64| {
+            let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(at3([0.0, 0.0]), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(1.0),
+                geom_core::Size::fixture(b * e),
+            ));
+            let whole = (0.0, core::f64::consts::TAU);
+            Body::closed_curve_winding((&ellipse, whole), Vec3::unit_z(), band(e))
+        };
+        for b in [1.05, 1.2, 1.35, 1.6, 2.0] {
+            let turn = LoopWinding::Wound(Ok(NonzeroSign::Positive));
+            assert_eq!(read(b), turn, "ε {e:e}: {b} ε");
+        }
+        let thin = read(0.9);
+        let alone = LoopTurnWhy::Together([LoopTurnEdge::Closing; 2]);
+        assert!(
+            matches!(thin, LoopWinding::Wound(Err(unread)) if unread.why == alone),
+            "ε {e:e}: {thin:?}"
+        );
+    }
+}
+
+/// **What the search misses today**
+/// (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`):
+/// four corridors 1.9 ε wide that meet, where the middle stands 1.34 ε off
+/// every edge. The rule owes a reading. Whoever builds a search that misses
+/// none turns this row round.
+#[test]
+fn a_pocket_where_corridors_meet_is_not_found_yet() {
+    let (half, long) = (0.95, 4000.0);
+    let corners = [
+        [half, -half],
+        [long, -half],
+        [long, half],
+        [half, half],
+        [half, long],
+        [-half, long],
+        [-half, half],
+        [-long, half],
+        [-long, -half],
+        [-half, -half],
+        [-half, -long],
+        [half, -long],
+    ];
+    let clear = (0..12)
+        .map(|i| off([0.0, 0.0], corners[i], corners[(i + 1) % 12]))
+        .fold(f64::MAX, f64::min);
+    assert!(clear > 1.3, "{clear}");
+    let read = polygon(&corners).read(1.0, band(1.0));
+    assert!(matches!(read, LoopWinding::Wound(Err(_))), "{read:?}");
+}
+
+/// **Every door says why a turn is not read, in one spelling**: two edges
+/// that come near, a loop with no point clear of its edges though they
+/// stand apart, or one that crosses itself, which no user can move.
+#[test]
+fn each_reason_has_one_subject_and_its_own_ending() {
+    use geom_brep::recourse::{ReadAt, Reading};
+    let gap = geom_core::Decide::sign_within(3e-9_f64, band(1e-9)).unwrap_err();
+    let written = |why, lever| {
+        LoopTurnUnread { why, gap }
+            .written(lever, Some(ReadAt::Run(Reading::Build)))
+            .to_string()
+    };
+    let near = LoopTurnWhy::Together([LoopTurnEdge::Closing; 2]);
+    for (why, own) in [
+        (near, "Recourse: move those two edges clearly apart"),
+        (LoopTurnWhy::Thin, "Recourse: make the loop wider"),
+    ] {
+        assert!(written(why, None).contains(own), "{}", written(why, None));
+        let door = written(why, Some("move the plane"));
+        assert!(door.ends_with("Recourse: move the plane"), "{door}");
+        assert!(door.starts_with(why.subject()), "{door}");
+    }
+    for lever in [None, Some("move the plane")] {
+        let crosses = written(LoopTurnWhy::Crosses, lever);
+        assert!(
+            crosses.contains("crosses itself")
+                && crosses.ends_with(geom_core::KERNEL_DEFECT_ENDING),
+            "{crosses}"
+        );
     }
 }

@@ -517,7 +517,7 @@ mod zero_winding_row {
                 read,
                 Err(SenseFault::Undecided(Some(ref d)))
                     if d.gap.margin.rejected_sign() == Some(Sign::Zero)
-                        && d.edges[0] != d.edges[1]
+                        && matches!(d.why, crate::LoopTurnWhy::Together([a, b]) if a != b)
             ),
             "an unread turn's refusal states its two edges: {read:?}"
         );

@@ -1099,8 +1099,7 @@ const AREA_PIECES: usize = 1 << 12;
 /// **The side of a spline face its loops' traversal encodes**: the sign
 /// of their signed area in the face's chart, Green's `½∮(u dv − v du)`
 /// over every loop's chain ([`TrimChart::chain`]), metered to a lower
-/// bound on the region's mean width in metres and decided as the planar
-/// arm's winding is
+/// bound on the region's mean width in metres
 /// ([`crate::loop_winding::winding_refined`], `LoopWindingRead::RingRun`):
 /// a `Zero` there is a region thinner than the band, exempt. A loop that
 /// runs counterclockwise in `(u, v)` has its interior on the left about
