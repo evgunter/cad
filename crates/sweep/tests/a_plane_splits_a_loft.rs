@@ -137,13 +137,19 @@ impl Loft {
     /// The loft's volume on the side of the plane its normal points to,
     /// by the midpoint rule on each unit of height, the cut heights of a
     /// level plane a breakpoint.
-    fn above(self, (at, n): Plane) -> f64 {
+    fn above(self, plane: Plane) -> f64 {
+        self.above_between(plane, (0.0, 2.0))
+    }
+
+    /// [`Self::above`] between two heights.
+    fn above_between(self, (at, n): Plane, (from, to): (f64, f64)) -> f64 {
         const STEPS: u32 = 40_000;
         let level = n.x == 0.0 && n.y == 0.0;
-        let mut breaks = vec![0.0, 1.0, 2.0];
+        let mut breaks = vec![from, 1.0, to];
         if level {
             breaks.push(at.z);
         }
+        breaks.retain(|z| (from..=to).contains(z));
         breaks.sort_by(f64::total_cmp);
         breaks
             .windows(2)
@@ -208,6 +214,12 @@ fn halves(loft: Loft, plane: Plane) -> [AtRestBody<f64>; 2] {
     let got = split(&loft.body(), plane).unwrap_or_else(|e| panic!("{loft:?} {plane:?}: {e:?}"));
     let (at, n) = plane;
     let want = [loft.above(plane), loft.above((at, -n))];
+    held(&got, want, &format!("{loft:?} {plane:?}"))
+}
+
+/// Holds the two halves of a split to their volumes and to closed meshes:
+/// `[above, below]`.
+fn held(got: &SplitResult<f64>, want: [f64; 2], told: &str) -> [AtRestBody<f64>; 2] {
     let mut out = Vec::new();
     for (part, want) in [&got.above, &got.below].into_iter().zip(want) {
         let half = part.body().expect("the plane cuts the loft");
@@ -217,7 +229,7 @@ fn halves(loft: Loft, plane: Plane) -> [AtRestBody<f64>; 2] {
                 .enclosure;
         assert!(
             (volume.volume - want).abs() <= volume.volume_pad + 1e-7,
-            "{loft:?} {plane:?}: {} ± {:e}, and the clipped sections integrate to {want}",
+            "{told}: {} ± {:e}, and the clipped sections integrate to {want}",
             volume.volume,
             volume.volume_pad
         );
@@ -551,15 +563,36 @@ fn a_twisted_loft_cut_across_and_along_is_two_halves() {
     halves(TWISTED, ALONG);
 }
 
+/// **A cut that clips a belly** leaves on one side a piece of wall with two
+/// edges, an arc of the section and the stretch of the wall's own edge
+/// between its ends.
+#[test]
+fn a_cut_that_clips_a_belly_is_two_halves() {
+    let x = |c| (Point3::new(c, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+    halves(BARREL, x(1.1));
+    halves(ROUND, x(1.2));
+}
+
+/// **A half is cut again**, across the wall and the cap that the first cut
+/// left.
+#[test]
+fn a_half_is_cut_again_across_its_cap() {
+    let first = split(&BARREL.body(), ALONG).unwrap();
+    let above = first.above.body().expect("the plane cuts the loft");
+    let again = split(above, ACROSS).unwrap_or_else(|e| panic!("the second cut: {e:?}"));
+    let want = [(0.7, 2.0), (0.0, 0.7)].map(|z| BARREL.above_between(ALONG, z));
+    held(&again, want, "the half cut again");
+}
+
 /// **What still refuses, by name**, each as the boolean refuses the same
 /// cut:
 /// - a plane that holds a spline edge whole (the barrel's two corner edges
 ///   in `x + y = 0`), at a wall's side of the plane at the edge's end;
 /// - a plane whose section closes inside a wall, meeting none of its
-///   edges (a round loft near its belly), at the wall;
-/// - a cut that leaves a two-edged sliver of a wall, whose volume no lane
-///   reads (`x = 1.1`, between the barrel's ends and its belly), at the
-///   finish.
+///   edges (a round loft near its belly), at the wall.
+///
+/// And one that the boolean cuts: a plane through a notch's inner corner on
+/// a wall, at the finish.
 #[test]
 fn the_cuts_that_refuse_do_so_by_name() {
     let square = BARREL.body();
@@ -585,23 +618,6 @@ fn the_cuts_that_refuse_do_so_by_name() {
             }))
         ),
         "the section is a loop inside one wall: {:?}",
-        got.err()
-    );
-    let got = split(
-        &square,
-        (Point3::new(1.1, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
-    );
-    assert!(
-        matches!(
-            got,
-            Err(SplitError::Finish(
-                topo::splitting::SplitFinishError::ResultNotAtRest {
-                    side: topo::splitting::PlaneSide::Above,
-                    ..
-                }
-            ))
-        ),
-        "the plane leaves a two-edged sliver above: {:?}",
         got.err()
     );
     let notch = brick::<f64>((0.3, 3.0), (-3.0, 0.2), (1.5, 3.0), tol());
