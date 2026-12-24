@@ -5,7 +5,7 @@ title: The coincidence walk does not follow a source that reads a pick, so its r
 status: open
 opened: 2026-12-24
 priority: P2
-cost: S
+cost: E
 ---
 
 `coincide::construction` (`crates/editor-core/src/coincide.rs`, `walk`) asks
