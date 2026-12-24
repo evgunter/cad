@@ -193,9 +193,7 @@ one of the maps of `refusal_routes::Asked`, which pairs the two (3b). The
 readings those refusals hold are erased, so what they rest on is listed
 there too.
 
-One map reads a key: `Asked::of_collinear`, which tells a span past its
-charge from a line (`census::is_span_precision`). The census hands on the
-first of several readings its pass pushed.
+No map reads a key.
 
 **3a. A door that answers one thing from readings of several families**
 (`RimUnread`, `census::WedgeRefusal`, `SectionError`) fixes
