@@ -602,7 +602,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use profile::SegmentKind;
+    use crate::swept::SweptKind;
 
     /// **A tube escalation ends by its decision's kind.** The wall's
     /// three are lengths the caller chose, so their refusal offers the
@@ -663,7 +663,7 @@ mod tests {
             for reversed in [false, true] {
                 let (c, r) = (Point2::new(2.0_f64, 0.0), 0.75);
                 for (k, seg) in circle_traversal(c, r, turn, reversed).iter().enumerate() {
-                    let SegmentKind::Arc {
+                    let SweptKind::Arc {
                         radials: [rs, re], ..
                     } = seg.kind.get()
                     else {
@@ -694,7 +694,7 @@ mod tests {
         for turn in [ArcSweep::Ccw, ArcSweep::Cw] {
             for reversed in [false, true] {
                 for seg in circle_traversal(Point2::new(2.0_f64, 0.0), 1.0, turn, reversed) {
-                    let SegmentKind::Arc { arc, turn: t, .. } = seg.kind.get() else {
+                    let SweptKind::Arc { arc, turn: t, .. } = seg.kind.get() else {
                         panic!("a circle traversal is arcs");
                     };
                     let span = arc.angle_swept(t);

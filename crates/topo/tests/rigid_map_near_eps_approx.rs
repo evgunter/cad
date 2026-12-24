@@ -94,6 +94,7 @@ fn near_eps_face(d: f64) -> geom_brep::CertifiedOffset {
         d,
         ROUND_TARGET,
         Band::linear(tol).unwrap(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap();
     assert_eq!(
@@ -321,7 +322,10 @@ fn a_rigid_map_moves_a_face_minted_near_eps() {
             let record = moved.get_face(key).unwrap().surface;
             assert_eq!(
                 format!("{:?}", moved.surface_slot(record).unwrap().certificate()),
-                format!("{:?}", Some(face.certificate())),
+                format!(
+                    "{:?}",
+                    Some(geom::FitCertificate::Offset(*face.certificate()))
+                ),
                 "d = {d}, {name}: the certificate is carried"
             );
             lane.recertify(&after, tol).unwrap_or_else(|e| {

@@ -472,6 +472,7 @@ impl Guide {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use geom::{BlendDescription, BlendForm, BlendSupport, Frame, NormalSide, Radius, Surface};
     use geom_core::Tol;

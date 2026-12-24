@@ -167,7 +167,7 @@ impl<T: SpanLocate> Chord<T> {
             };
         };
         let line = Line { origin: p, dir };
-        let bulge = Some(cover.range_about(&Around::Line(line)).1);
+        let bulge = Some(cover.farthest_from(&Site::Line(line)));
         if runs_along(carrier, (t0, t1), dir) {
             return Self {
                 a: p,
@@ -179,7 +179,7 @@ impl<T: SpanLocate> Chord<T> {
         let u = line.dir.get();
         let (range_lo, range_hi) = cover_range_from(&cover, p, u);
         let long = (q - p).norm();
-        let reach = |from: Point3<T>| cover.range_about(&Around::Point(from)).1;
+        let reach = |from: Point3<T>| cover.farthest_from(&Site::Point(from));
         let lo = range_lo.max(long - reach(q));
         let hi = range_hi.min(reach(p));
         Self {
@@ -551,7 +551,7 @@ fn turned_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<(
 /// The low end of `x`'s bracket, for ordering; poison reads lowest. A
 /// clamped bracket's end is read: every value read so is a distance
 /// (`geom::cover::low_end` says when that is a reading).
-fn key_lo<T: SpanLocate>(x: T) -> f64 {
+pub(super) fn key_lo<T: SpanLocate>(x: T) -> f64 {
     #[expect(
         clippy::disallowed_methods,
         reason = "domain: a distance, whose true value every defined value brackets"
@@ -561,7 +561,7 @@ fn key_lo<T: SpanLocate>(x: T) -> f64 {
 }
 
 /// The high end of `x`'s bracket, for ordering; poison reads highest.
-fn key_hi<T: SpanLocate>(x: T) -> f64 {
+pub(super) fn key_hi<T: SpanLocate>(x: T) -> f64 {
     #[expect(
         clippy::disallowed_methods,
         reason = "domain: a distance, whose true value every defined value brackets"
@@ -872,8 +872,7 @@ impl<T: SpanLocate> NearRun<T> {
             Some(
                 cover
                     .as_ref()?
-                    .range_about(&Around::Circle(*circle.as_ref()?))
-                    .0,
+                    .nearest_about(&Around::Circle(*circle.as_ref()?)),
             )
         };
         [about(&from.whole, &to.round), about(&to.whole, &from.round)]

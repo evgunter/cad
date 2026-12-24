@@ -1659,8 +1659,12 @@ impl<T: Real> Curve3<T> {
     /// two spellings its docs name as one oval in opposite senses; a
     /// NURBS reverses its net onto its negated knots
     /// ([`NurbsCurve3::reversed`]); a periodic cubic is the same data
-    /// read back ([`PeriodicNurbs3::reversed`]). Total, and no arm
-    /// rounds.
+    /// read back ([`PeriodicNurbs3::reversed`]).
+    ///
+    /// Total, and no arm rounds a number it stores: applied twice it gives
+    /// the source, but for a `-0.0` knot or spiric offset, which comes back
+    /// `+0.0`. An evaluation does round, so the point read here at `t` and
+    /// the source's at `−t` can differ by about `1e-15` of the curve's size.
     #[must_use]
     pub fn reversed(&self) -> Self {
         match self.clone() {

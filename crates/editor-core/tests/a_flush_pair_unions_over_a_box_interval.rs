@@ -36,7 +36,9 @@ use crate::blocks::{block, block_on};
 use crate::fixture::{insert, step, value_slot};
 
 /// A node's record: each decision's name, sign and role, in order.
-fn record<T: Decide + topo::AtRestPolicy>(node: &NodeValue<T>) -> Vec<(&'static str, Sign, Role)> {
+fn record<T: Decide + topo::AtRestPolicy>(
+    node: &NodeValue<T>,
+) -> Vec<(geom_core::Predicate, Sign, Role)> {
     node.verdicts
         .iter()
         .map(|v| (v.predicate, v.sign, v.role))

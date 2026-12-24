@@ -2,11 +2,13 @@
 id: tier3-never-checks-a-planar-loop-is-simple
 kind: issue
 title: tier 3 never checks a planar loop is simple - a section face whose loop runs through its own vertex passes every tier
-status: dispatched
+status: closed
 opened: 2026-10-01
+closed: 2026-12-24
 priority: P1
 cost: M
 branch: restfront/loop-crossing
+pr: 9830
 ---
 
 
@@ -207,3 +209,12 @@ Acceptance and the Options above.
 
 Review tier: single FULL review. It is a new refusal on ordinary faces,
 where a wrong reading refuses valid bodies.
+
+## Closed (2026-12-24)
+
+PR 9830 built the spec: `crates/topo/src/loop_crossing.rs` on line, circle
+and ellipse edges, with the sector reading of the corner arm. A crossing
+refuses `LoopCrossesItself`, a touch goes to the at-rest gate, and what is
+not decided refuses `LoopSelfMeetingUndecided`. The residue has its own
+rows: `the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges` (P0)
+and `a-curved-faces-loop-that-crosses-itself-passes-tier-3`.

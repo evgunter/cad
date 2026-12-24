@@ -2,8 +2,10 @@
 id: a-swept-pipes-bend-refuses-to-re-import-where-it-leaves-tangent
 kind: issue
 title: A pipe with a bend, exported and imported again, refuses at the circle where the bend starts
-status: dispatched
+status: closed
 opened: 2026-12-23
+closed: 2026-12-24
+pr: 10467
 priority: P0
 cost: M
 branch: importgate/pipe-bends
@@ -96,3 +98,12 @@ no side, would serve it without a change to `tangent_locus`'s contract.
 
 The table's five bodies and the Klein bottle's loop re-import, each with
 its volume and its faces' kinds unchanged.
+
+## Closed by PR 10467 (2026-12-24)
+
+`geom_brep::shared_section_circle` builds the circle from the two walls and
+promises no side; import alone asks it, and states the edge as the row of
+both walls' charts that `path_sweep` states. The table's five bodies, a
+hollow pipe, the Klein bottle's loop and a second bend in any plane
+re-import with their volumes, at ε 1e-9, 1e-6 and 1e-12
+(`crates/step-import/tests/a_bent_pipe_round_trips.rs`).

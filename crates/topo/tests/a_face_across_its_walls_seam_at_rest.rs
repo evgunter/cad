@@ -11,7 +11,9 @@ use geom::NurbsSurface;
 use geom_brep::{ChartAxis, Pcurve};
 use geom_core::Tol;
 use topo::construction::Construct;
-use topo::test_support::{barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_volume};
+use topo::test_support::{
+    barrel, barrel_solid, barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume,
+};
 use topo::{Body, validate_geometric};
 
 fn tol() -> Tol {
@@ -100,6 +102,51 @@ fn a_face_of_iso_rows_across_its_walls_seam_has_its_volume() {
             let body = barrel_solid_split_on_the_seam(&barrel(1.0, 0.0), axis, cuts, tol());
             body_measures(body, cuts, 1e-12, 1e-12);
         }
+    }
+}
+
+/// **A face across the seam that holds a ring has its volume**, the ring
+/// before the seam, past it or over it, the wall closed in either channel:
+/// every loop is read on the one net, repeated past the seam. The window planted in the wall is a face of the
+/// wall as well, so the solid's volume is the barrel's, and its area too.
+///
+/// *Breaks if* the outline is read on the repeated net and the ring on the
+/// wall's own, or if the ring's rows are placed on another lap than its
+/// outline's.
+#[test]
+fn a_face_across_its_walls_seam_with_a_ring_has_its_volume() {
+    let wall = barrel(1.0, 0.0);
+    let whole = topo::test_support::finished("the barrel", tube(0.3, 0.95), tol());
+    let area = topo::test_support::pinned_volume("the barrel", &whole, tol()).surface_area;
+    for (axis, window) in [
+        (ChartAxis::U, (0.96, 0.985)),
+        (ChartAxis::U, (0.98, 1.03)),
+        (ChartAxis::U, (1.1, 1.2)),
+        (ChartAxis::V, (0.98, 1.03)),
+        (ChartAxis::V, (1.1, 1.2)),
+    ] {
+        let body = barrel_solid_windowed(&wall, axis, (0.3, 0.95), (window, (0.3, 0.7)), tol());
+        assert_eq!(body.faces().map(|(_, f)| f.rings.len()).sum::<usize>(), 1);
+        // Raw door: the window's face and its host are on one spline wall, whose join tier 3 leaves undecided (JoinUndecidedAtRest).
+        let read = topo::test_support::measure_unvalidated(
+            &body,
+            tol(),
+            topo::test_support::pinned_resolution(tol()),
+        )
+        .unwrap_or_else(|e| panic!("closed in {axis:?}, window {window:?}: {e:?}"))
+        .met()
+        .unwrap();
+        let off = (read.volume - barrel_volume()).abs();
+        assert!(
+            off <= read.volume_pad + 1e-12 && read.volume_pad < 1e-4,
+            "closed in {axis:?}, window {window:?}: {off:e} off, half-width {:e}",
+            read.volume_pad
+        );
+        let off = (read.surface_area - area).abs();
+        assert!(
+            off < 1e-3,
+            "closed in {axis:?}, window {window:?}: the area is {off:e} off"
+        );
     }
 }
 

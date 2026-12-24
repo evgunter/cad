@@ -1,0 +1,46 @@
+---
+id: a-nearly-round-ellipse-leg-is-stored-as-an-arc-where-one-stands-in
+kind: unit
+title: A nearly round ellipse leg is stored as an arc of a circle where one stands in for it, and refuses nowhere
+status: parked
+opened: 2026-12-24
+priority: P1
+cost: M
+blocked_on: [ellipse-to-draws-the-stretched-circle-from-a-point-tip]
+---
+
+Ev, PR 10422 (2026-12-24): a sketch's ellipse arc may be stretched by any
+factor, however close to 1. DESIGN `[verdicts.consumers]` lists the choice
+of form. PR 10355 and the `ellipse_to` unit were written before that and
+refuse near 1 (`EllipseNearCircle`). This unit is on top of both and takes
+the refusal out. It is one function, which the table and the verb both call.
+
+## What is true when it is done
+
+- No leg refuses for its stretch being slight. `factor = 1` and equal
+  semi-axes draw a circle's arc.
+- **A leg is stored as an arc of a circle where one stands in for it to
+  within ε, its ends and its joints included, and as an ellipse arc
+  everywhere else**, in band included. In detail, as weighed with the
+  segment's lane:
+  1. the ellipse's own facts are checked first, on the ellipse;
+  2. the joints of an ellipse leg are read once, on the ellipse's
+     tangents, and recorded;
+  3. the form is chosen per leg by one length: the greatest of its two
+     ends' distances off the circle, and `2g + t`, with `g` the difference
+     of the semi-axes and `t` the recorded turn at its smooth joints. Zero
+     takes the arc, whose radius is the mean of the semi-axes. A corner
+     near the band is also closed after the change of form;
+  4. the pass over pairs comes after, on the stored form.
+- A slider that takes the factor through 1 rebuilds at each value, with the
+  same number of pieces and the same names.
+
+## Check first
+
+How tier 3 takes an edge stored as smooth whose wedge reads in band. If it
+accepts one, reading the leg alone would do, without `t`, once the sweep
+no longer reads the wedge again.
+
+## Review
+
+Single (FULL), difficulty M.

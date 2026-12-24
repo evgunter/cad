@@ -5,8 +5,7 @@
 use crate::common::rim_tangent_loft::rim_tangent_loft;
 use demo_tour::klein::{ZTOP, meridian};
 use pncad::geom_core::Tol;
-use pncad::prelude::SurfaceKind;
-use pncad::topo::{BooleanError, BooleanOp, PairRefusalSite, Surface};
+use pncad::topo::{AtRestBody, BooleanError, BooleanResult, Surface};
 
 /// **What the loft is for**: a side of its outer wall starts on the
 /// neck's rim, leans off it by about 1.24°, and comes back to touch the
@@ -54,85 +53,96 @@ fn a_side_of_the_loft_leaves_the_rim_leaning_and_touches_the_cylinder_again_past
     );
 }
 
-/// Where the bulb ∪ the loft stops. At 1e-6 and 1e-9 it is joined and
-/// described, and stops at the guard that no section loop went unseen: the
-/// section of the neck's outer cylinder and a spline wall of the loft is
-/// not listed, since a side of the wall touches the cylinder past the
-/// neck's end
-/// (`work/sectarms/a-spline-wall-tangent-to-its-partner-at-a-corner-has-no-listed-section.md`).
-/// At 1e-12 one edge is not described: a quarter of the neck's inner rim,
-/// whose certificate cannot decide one arc beside the tangent end, where
-/// `f64`'s rounding over the sine there is wider than ε
-/// (`work/sectarms/a-tangent-rims-certificate-refuses-beside-the-node-at-1e-12.md`).
-fn union_stop(e: &BooleanError, tol: Tol) -> bool {
-    use pncad::geom_brep::{CertifyError, PlaneNurbsRefusal};
-    use pncad::topo::EulerOpError;
-    if tol.eps() > 1e-12 {
-        return guard_stop(e, BooleanOp::Union);
-    }
-    let BooleanError::EdgeUndescribed {
-        edge,
-        cause: Some(cause),
-        fitted: false,
-        ..
-    } = e
-    else {
-        return false;
-    };
-    format!("{edge:?}") == "EdgeKey(59v3)"
-        && matches!(
-            **cause,
-            EulerOpError::DescriptionUncertified {
-                error: CertifyError::PlaneNurbs(PlaneNurbsRefusal::TubeNotOneArc { .. }),
-                ..
-            }
+/// What the bulb and the loft share, as certified at ε 1e-9 (centre, pad),
+/// m³: `intersect` of the two, measured once on 2026-12-23.
+const SHARED: (f64, f64) = (0.004_039_279_9, 5.9e-8);
+
+/// Holds a join of the bulb and the loft to `solids` solids, to the volume
+/// of the operands `of` less [`SHARED`], and to its own mesh at δ, which is
+/// closed and wound.
+///
+/// # Panics
+///
+/// Where the join refuses, comes back empty or as another count of solids,
+/// does not mesh closed and wound, or misses either volume.
+fn joined_measures(
+    what: &str,
+    built: Result<BooleanResult<f64>, BooleanError>,
+    solids: usize,
+    of: &[&AtRestBody<f64>],
+    tol: Tol,
+) {
+    const DELTA: f64 = 1e-3;
+    let built = built.unwrap_or_else(|e| {
+        panic!(
+            "{what} built at ε {:e} when last measured, and refuses again ({e:?})",
+            tol.eps()
         )
+    });
+    let built = built
+        .body()
+        .unwrap_or_else(|| panic!("{what} came back EMPTY"));
+    let built = &built.body;
+    assert_eq!(built.solids().count(), solids, "{what}: its solids");
+    let measured = |body: &AtRestBody<f64>| {
+        pncad::topo::mass_properties(body, tol, demo_tour::printed())
+            .unwrap_or_else(|e| panic!("{what}: a volume refuses {e:?}"))
+            .enclosure
+    };
+    let (shared, held) = SHARED;
+    let (volume, pad) = of.iter().fold((-shared, held), |(volume, pad), body| {
+        let own = measured(body);
+        (volume + own.volume, pad + own.volume_pad)
+    });
+    let left = measured(built);
+    assert!(
+        (volume - left.volume).abs() <= pad + left.volume_pad,
+        "{what}: {} ± {:.1e} m³ misses its operands' {volume} ± {pad:.1e}",
+        left.volume,
+        left.volume_pad
+    );
+    let mesh = pncad::mesh::tessellate(built, DELTA, tol)
+        .unwrap_or_else(|e| panic!("{what} does not mesh at δ {DELTA:e}: {e:?}"));
+    pncad::mesh::validate::check_mesh(&mesh)
+        .unwrap_or_else(|e| panic!("{what}: its mesh is not closed: {e:?}"));
+    pncad::mesh::validate::check_winding(&mesh)
+        .unwrap_or_else(|e| panic!("{what}: its mesh has an unresolved triangle: {e:?}"));
+    pncad::mesh::validate::check_volume(&mesh, left.volume, left.surface_area, DELTA)
+        .unwrap_or_else(|e| panic!("{what}: its volume misses its mesh's: {e:?}"));
+    println!(
+        "{what}, at ε {:e}: {solids} solid(s), volume {:.7} ± {:.1e} m³, \
+         their mesh at δ {DELTA:e} {:.7}",
+        tol.eps(),
+        left.volume,
+        left.volume_pad,
+        pncad::mesh::validate::signed_volume(&mesh)
+    );
 }
 
-/// The interior-loop guard's stop, on the neck's cylinder and a spline wall
-/// of the loft.
-fn guard_stop(e: &BooleanError, op: BooleanOp) -> bool {
-    matches!(
-        e,
-        BooleanError::CurvedPairUnsupported {
-            op: Some(refused),
-            site: PairRefusalSite::InteriorLoopGuard,
-            kind: SurfaceKind::Cylinder,
-            other_kind: SurfaceKind::Nurbs,
-            ..
-        } if *refused == op
-    )
-}
-
-/// Where the bulb ∖ the loft stops, at every ε
-/// (`work/splice/the-interior-loop-guard-has-no-spline-by-curved-analytic-arm.md`):
-/// it is joined, described and sorted, and the interior-loop guard stops on
-/// the neck's cylinder and a spline wall of the loft, which touches that
-/// cylinder's carrier past the rim the neck's face ends at.
-fn subtract_stop(e: &BooleanError) -> bool {
-    guard_stop(e, BooleanOp::Subtract)
-}
-
-/// **The bulb's union with the loft**, pinned at its stop: a spline
-/// wall tangent to a cylinder along the rim they share, at one point of
-/// it, which touches the cylinder's surface again past the face.
+/// **The bulb's union with the loft**: a spline wall tangent to a cylinder
+/// along the rim they share, at one point of it, which touches the
+/// cylinder's surface again past the face. It is one solid, which holds the
+/// two less what they share. Red without the interior-loop guard asking
+/// about the two faces first.
 #[test]
-fn the_bulb_and_the_loft_stop_at_the_tangent_rim() {
+fn the_bulb_and_the_loft_join_at_the_tangent_rim() {
     let tol = Tol::witness();
     let bulb = demo_tour::klein::bottle::<f64>(tol).bulb;
     let loft = rim_tangent_loft::<f64>(tol);
-    let joined = pncad::topo::union(&bulb, &loft, tol).expect_err("the union stops");
-    assert!(union_stop(&joined, tol), "the union's stop: {joined:?}");
+    let joined = pncad::topo::union(&bulb, &loft, tol);
+    joined_measures("the bulb and the loft", joined, 1, &[&bulb, &loft], tol);
 }
 
-/// The other join of the pair above.
+/// The other join of the pair above: two solids, since the bulb is a thin
+/// wall and the loft a hollow tube, so the cut takes a ring out of the wall
+/// and leaves the disc inside the tube's bore loose.
 #[test]
-fn the_bulb_less_the_loft_stops_past_the_rim() {
+fn the_bulb_less_the_loft_is_cut_where_the_loft_passes_through_it() {
     let tol = Tol::witness();
     let bulb = demo_tour::klein::bottle::<f64>(tol).bulb;
     let loft = rim_tangent_loft::<f64>(tol);
-    let cut = pncad::topo::subtract(&bulb, &loft, tol).expect_err("the subtract stops");
-    assert!(subtract_stop(&cut), "the subtract's stop: {cut:?}");
+    let cut = pncad::topo::subtract(&bulb, &loft, tol);
+    joined_measures("the bulb less the loft", cut, 2, &[&bulb], tol);
 }
 
 /// **The loft is a good body**: tier 3 holds it, its mesh closes and holds

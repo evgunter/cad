@@ -2,16 +2,18 @@
 id: a-sketch-cannot-draw-a-whole-ellipse-or-run-smoothly-into-one
 kind: unit
 title: "ellipse(c, along, a, b) draws a whole ellipse as one loop, beside circle"
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
+branch: ovoid/whole-ellipse-verb
 refs: [an-ovoid-cannot-be-authored, ellipse-to-draws-the-stretched-circle-from-a-point-tip, the-egg-and-the-elliptic-prism-meet-the-bar]
 ---
 
-`docs/PATHS-DESIGN.md` section 2a, item 1, has the shape. No verb draws a
-whole ellipse today, although the profile format stores one as a single
-full turn at one vertex (PR 10355). As one leg from the entry back to
+`docs/PATHS-DESIGN.md` section 2a, item 1, has the shape. No one step
+draws a whole ellipse, although the profile format stores one as a single
+full turn at one vertex (PR 10355). Two halves joined by `.tangent()` do
+draw one, with two vertices (PR 10480). As one leg from the entry back to
 `Start` it is refused, because the tip and the target are one point
 (`order::a_closing_arc_leaves_its_entry`).
 

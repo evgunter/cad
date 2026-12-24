@@ -70,6 +70,9 @@ mod assembly_walk;
 mod assertion_tool;
 #[path = "blend_authoring.rs"]
 mod blend_authoring;
+#[cfg(feature = "app")]
+#[path = "blend_remedy.rs"]
+mod blend_remedy;
 #[path = "bundle_editor.rs"]
 mod bundle_editor;
 #[path = "camera_ops.rs"]
@@ -80,6 +83,8 @@ mod cascade_delete;
 mod certify_reads;
 #[path = "certify_reads_review.rs"]
 mod certify_reads_review;
+#[path = "checks_at_rest.rs"]
+mod checks_at_rest;
 #[path = "chrome_labels.rs"]
 mod chrome_labels;
 #[path = "clearance_consumer.rs"]
@@ -375,6 +380,8 @@ mod whole_rim_pick;
 test_utils::every_suite_file_is_aggregated!();
 #[path = "review_10254.rs"]
 mod review_10254;
+#[path = "review_10401.rs"]
+mod review_10401;
 #[path = "source_readers.rs"]
 mod source_readers;
 #[path = "spaces.rs"]

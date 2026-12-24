@@ -122,6 +122,16 @@ geom_core::decisions! {
     }
 }
 
+impl super::refusal_routes::OneQuestion for InsertRead {
+    fn question(self) -> BooleanDecision {
+        match self {
+            Self::MovedRay | Self::BesideFlush | Self::SharedCutOrder => {
+                BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
+            }
+        }
+    }
+}
+
 /// Output of one vertex-pair insertion.
 #[derive(Debug)]
 pub(super) struct InsertOut<T: geom_core::Real> {
@@ -407,9 +417,7 @@ fn moved_ray<T: geom_brep::ScalarLanes>(
         Margin::levered(m.dot(m_moved), a[moved.a].span()),
         band,
     )
-    .map_err(|diag| {
-        BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
-    })
+    .map_err(BooleanError::from)
 }
 
 /// **The record of a germ tangent to a bound of its sector**, read in
@@ -1951,9 +1959,6 @@ fn beside_order<T: Decide>(
             Margin::levered(n.dot(x), s.arm),
             band,
         )
-        .map_err(|diag| {
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
-        })
     };
     let flush = |b: [Vec3<T>; 2]| -> Result<Option<Vec3<T>>, BooleanError> {
         Ok(match [off(b[0])?, off(b[1])?] {
@@ -2008,12 +2013,12 @@ fn walks_after<T: Decide>(
     // start bound to its end bound as a planar sector's turn about its
     // normal does: `y` after `x` is the face's turn from `x`'s ruling to
     // `y`'s ([`crate::sector_face::ConeApex::turn`]).
-    let refuse = |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     match s.apex() {
-        Some(apex) => {
-            crate::validate::decide(InsertRead::SharedCutOrder, fan_turn(s, apex, x, y), band)
-                .map_err(|e| refuse(e.erased()))
-        }
+        Some(apex) => Ok(crate::validate::decide(
+            InsertRead::SharedCutOrder,
+            fan_turn(s, apex, x, y),
+            band,
+        )?),
         // The star's one sine of two germs' order.
         None => match crate::star::turn((x, y), s.tangent().vec(), s.arm, band)
             .map_err(super::sectors::order_fault)?
@@ -2642,9 +2647,7 @@ fn walk_faces_first<T: Decide>(
             band,
         )
         .map(|sign| sign == geom_core::NonzeroSign::Negative)
-        .map_err(|diag| {
-            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag.erased())
-        });
+        .map_err(BooleanError::from);
     }
     // The germs are read from the corner's arrival bound: the arrival
     // edge's departure from the vertex, which a germ leaving along a
