@@ -71,3 +71,6 @@ PR 10462's second read: t8 was refused a machine at 10:51Z and 10:53Z, so it was
 (Clock note: the times written above as 11:10Z and 11:18Z were estimates; both were before 11:05Z.)
 PR 10328: blind coding done (`pr-10328/coding.md`): tally 0, nine defects bilateral, five with a difference in severity. Unilateral A (R2, v1) 2 MINOR and 5 NOTE; unilateral B (R1, p5) 5 MINOR and 3 NOTE. Both cut short: excluded.
 PR 10553: d5 reported 11:04Z, APPROVE-WITH-FIXES 0/4/7 (1b481d9239). Fix pass sent 11:07Z.
+
+PR 10480: fix pass 09:04Z to 11:26Z, eb1a1345e5. d5's second read from 11:32Z.
+PR 10355: marked ready 11:06Z at 084047185f.
