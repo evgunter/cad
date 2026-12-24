@@ -5,6 +5,7 @@ title: A STEP round trip re-squares every placement, so a stored frame does not 
 status: closed
 opened: 2026-12-19
 closed: 2026-12-24
+pr: 10790
 ---
 
 
