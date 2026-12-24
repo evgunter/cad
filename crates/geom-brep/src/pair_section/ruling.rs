@@ -1506,7 +1506,7 @@ pub(crate) enum SweepRefusal {
 impl From<SweepRefusal> for crate::intersect::SectionError {
     fn from(e: SweepRefusal) -> Self {
         match e {
-            SweepRefusal::Escalated(diag) => Self::Escalated(diag),
+            SweepRefusal::Escalated(diag) => Self::undecided_on(diag),
             SweepRefusal::Inconsistent(cause) => Self::Unaccounted {
                 cause: cause.to_owned(),
             },
