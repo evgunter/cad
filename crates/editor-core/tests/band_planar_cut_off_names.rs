@@ -8,9 +8,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName, ValuePayload, evaluate, names::EntityKey, names::Entry,
+    StableName, ValuePayload, names::EntityKey, names::Entry,
 };
 use fixture::{insert, len, on_frame, table};
 use geom_core::{Point3, Tol};

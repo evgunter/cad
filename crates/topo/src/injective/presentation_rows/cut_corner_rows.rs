@@ -221,8 +221,7 @@ impl Face {
                 vertices,
                 ..Boundary::default()
             }
-            .with_runs()
-            .with_vertex_runs(&[vertex(1)]),
+            .with_tier_3_read(),
         )
     }
 }
@@ -331,7 +330,6 @@ impl Pair<'_> {
                 (Err(_), Err(_)) => Vec::new(),
             };
             let (px, py) = (pieces(0), pieces(1));
-            let extent = extent_of(x, y, near);
             let mut farthest = 0.0_f64;
             for p in common.iter().flat_map(|r| [r.from, r.to]) {
                 let mut read = 0;
@@ -343,7 +341,7 @@ impl Pair<'_> {
                         for (q, got) in others.iter().zip(reads) {
                             if in_cone(q, p) {
                                 read += 1;
-                                granted(q, got, 0.0, p, &self);
+                                granted(&psi, q, got, 0.0, p, &self);
                             }
                         }
                     }
@@ -353,7 +351,7 @@ impl Pair<'_> {
                     .flat_map(|qx| py.iter().map(move |qy| (*qx, *qy)))
                     .filter(|(qx, qy)| in_cone(qx, p) && in_cone(qy, p))
                 {
-                    read += parting_grants((x, y), near, (qx, qy), extent, p, &self);
+                    read += parting_grants((x, y), near, (qx, qy), p, &self);
                 }
                 assert!(
                     read > 0 || dot(p, p).sqrt() <= 1.000_001 * SQRT_2 * eps,
@@ -384,14 +382,33 @@ fn in_cone(q: &Presented<'_>, p: V) -> bool {
     cross(d, b) / cross(a, b) > -slack && cross(a, d) / cross(a, b) > -slack
 }
 
-/// Holds the common point `p`, at the depth `past` on the wrong side of a
-/// separator the piece `q` was `read` under, to what `q`'s corner lets it
+/// Holds the common point `p`, at the depth `past` on the wrong side of the
+/// separator `psi` the piece `q` was `read` under, to what `q`'s corner lets it
 /// be: no deeper than ε, and where it is on the wrong side, no farther from
 /// the corner than ε over the lesser departure sine.
-fn granted(q: &Presented<'_>, read: Departs, past: f64, p: V, what: &dyn core::fmt::Debug) {
+fn granted(
+    psi: &Psi,
+    q: &Presented<'_>,
+    read: Departs,
+    past: f64,
+    p: V,
+    what: &dyn core::fmt::Debug,
+) {
     let eps = Tol::witness().eps();
-    let Departs::At(_, sine) = read else {
-        panic!("a corner on the separator: {what:?}");
+    assert!(
+        matches!(read, Departs::At(_)),
+        "a corner on the separator: {what:?}"
+    );
+    // The sine each side leaves the separator at, read here: the certificate
+    // keeps its sign alone.
+    let sine = |s: Side| {
+        let rate = rate_on(psi, q, s.axis(), q.x, q.y);
+        (rate / (psi.gradient_norm() * q.leaving(s).norm())).abs()
+    };
+    let sine = match &q.zero {
+        Zero::Point(s, t, _) => sine(*s).min(sine(*t)),
+        Zero::Side(s, _) | Zero::Past(s, _) | Zero::Through(s, ..) => sine(*s),
+        other => panic!("a quadrant's zero, not {other:?}: {what:?}"),
     };
     let reach = mid((origin() + v3(p) - q.corner(Side::XLo, Side::YLo)).norm());
     assert!(past <= 1.000_001 * eps, "{past:e} deep: {what:?}");
@@ -407,13 +424,12 @@ fn parting_grants(
     (x, y): (&Piece<'_>, &Piece<'_>),
     near: &Near,
     (qx, qy): (&Presented<'_>, &Presented<'_>),
-    extent: Option<Lever<Interval>>,
     p: V,
     what: &dyn core::fmt::Debug,
 ) -> usize {
     planes_through(x, y, near, qx, qy)
         .into_iter()
-        .filter(|sep| read_apart(qx, qy, sep.clone(), extent, band()))
+        .filter(|sep| read_apart(qx, qy, sep.clone(), band()))
         .map(|(psi, on)| {
             let at_p = mid(psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm());
             for (q, other) in [(qx, qy), (qy, qx)] {
@@ -423,7 +439,7 @@ fn parting_grants(
                 } else {
                     at_p
                 };
-                granted(q, got, past, p, what);
+                granted(&psi, q, got, past, p, what);
             }
         })
         .count()
@@ -1068,7 +1084,7 @@ mod on_an_edge {
                 let near = near(e);
                 let read = |p, e| present(p, &[e], &near.vertices, band(), &poses);
                 let read = (&read(x, e.0), &read(y, e.1));
-                cut_apart(x, y, &near, read, extent_of(x, y, &near), band())
+                cut_apart(x, y, &near, read, band())
             })
         })
     }
@@ -1277,7 +1293,6 @@ mod on_an_edge {
         asked(faces, half, |x, y, e| {
             let v = vertex(1);
             let (near, alone) = (near(e), Near::alone(v));
-            let extent = extent_of(x, y, &near);
             let [cx, cy] =
                 [(x, e.0), (y, e.1)].map(|(p, i)| present_cut_on_an_edge(p, i, v, band()).unwrap());
             let mut farthest = 0.0_f64;
@@ -1294,7 +1309,7 @@ mod on_an_edge {
                         "past the line's end, in a piece along it: {faces:?}"
                     );
                     for near in [&near, &alone] {
-                        read += parting_grants((x, y), near, (qx, qy), extent, p, faces);
+                        read += parting_grants((x, y), near, (qx, qy), p, faces);
                     }
                 }
                 let past = dot(p, p).sqrt() / eps;
@@ -1455,7 +1470,7 @@ mod on_an_edge {
                 Curve3::circle(point(o), v3(axis), geom_core::Size::fixture(iv0(r)), v3(u));
             (circle, (iv0(0.0), iv0(end)))
         };
-        let face = |frame, arc: (Curve3<Interval>, _), key, up: bool, held, near: V| {
+        let face = |frame, arc: (Curve3<Interval>, _), key, up: bool, held| {
             let line = Rim {
                 stated: None,
                 key: edge(50),
@@ -1493,12 +1508,10 @@ mod on_an_edge {
                         (vertex(1), point(v)),
                         (vertex(150), point(far)),
                         (vertex(key + 100), start),
-                        (vertex(key + 200), point(near)),
                     ]),
                     ..Boundary::default()
                 }
-                .with_runs()
-                .with_vertex_runs(&[vertex(1)])
+                .with_tier_3_read()
                 .with_class(
                     edge(50),
                     crate::EdgeClass::Crease(geom_brep::Convexity::Convex),
@@ -1525,7 +1538,6 @@ mod on_an_edge {
                 10,
                 true,
                 Some(along_u),
-                [0.0, -116.506_382_497, 0.0],
             ),
             face(
                 frame([350.0, -175.0, 0.0], [0.0, 1.0, 0.0], X),
@@ -1533,7 +1545,6 @@ mod on_an_edge {
                 21,
                 false,
                 None,
-                [189.093_963_532_621_5, -175.0, 0.0],
             ),
         ]
     }

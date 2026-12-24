@@ -2,8 +2,7 @@
 id: a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box
 kind: issue
 title: A circle's closed foot goes through atan2 and back, so over a box a point on the circle reads its gap a second-order remainder off zero
-status: parked
-blocked_on: [a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them]
+status: open
 opened: 2026-12-23
 priority: P1
 cost: M
@@ -94,5 +93,6 @@ the direction. The rest are chart phases and the crests and roots of harmonics.
 `atan2` folds (`rule_d_folds_nothing_at_any_other_argument`,
 `r2_rule_d_folds_nothing_past_its_caps_or_at_other_shapes`).
 
-**Parked** until it finishes a document, behind
-`work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`.
+**The re-chart no longer stands in front of it** (2026-12-24): `work/topo/a-re-chart-keeps-a-restated-edges-rows-by-same-value-so-the-symbolic-scalar-drops-them`
+is closed, and the disc holds the `f64` record over ±1e-6 without this rule. The rule
+still finishes no document by itself: at ±1e-4 and up the ray test above is next.

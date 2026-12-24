@@ -65,7 +65,7 @@
 //! placement in band, a door's refusal) leaves the pair to arm 1's
 //! refusal.
 
-use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, UnitVec3};
 
 use crate::body::Body;
 use crate::boxes::sweep_pad;
@@ -207,7 +207,6 @@ fn standing<T: geom_brep::ScalarLanes>(
     ) {
         return false;
     }
-    let level = Vec3::new(origin.x, origin.y, origin.z).dot(n.get());
     let side = |p: Point3<T>| {
         decide(
             InPlaneRead::Side,
@@ -245,10 +244,10 @@ fn standing<T: geom_brep::ScalarLanes>(
         let Ok(cover) = edge_cover(body, e) else {
             return false;
         };
-        let (lo, hi) = cover.range_along(n.get());
+        let (lo, hi) = cover.range_along(origin, n.get());
         let gap = match sense {
-            Sign::Positive => lo - level,
-            _ => level - hi,
+            Sign::Positive => lo,
+            _ => T::zero() - hi,
         };
         matches!(
             decide(InPlaneRead::ArcSide, Margin::of(gap), band),
