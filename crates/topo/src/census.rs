@@ -15228,16 +15228,6 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
     interiors_meet(&ea, &eb, band, &mut errors).ok_or_else(|| escalation_pushed(errors))
 }
 
-/// The point of `a`'s line nearest `b`'s, for two segments whose lines
-/// are not parallel: where they cross, once they are decided to meet
-/// ([`ee_cross_point`]).
-pub(crate) fn segment_cross_point<T: Real>(
-    a: (Point3<T>, Point3<T>),
-    b: (Point3<T>, Point3<T>),
-) -> Point3<T> {
-    ee_cross_point(&segment(a), &segment(b))
-}
-
 /// **Door 1 of a recorded face pair at rest**: carrier identity and
 /// opposed senses through the `Rest` door, read as the glue door reads a
 /// pair (a margin decided Zero; in band escalates), with the margin that
