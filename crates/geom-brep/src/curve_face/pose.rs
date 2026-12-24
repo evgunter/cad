@@ -34,10 +34,11 @@
 //!   [`Pose::Through`]: the pose's datum, which a consumer reads before
 //!   any meeting.
 
-use crate::curve_face::carrier_distance::EndRunRead;
 use geom::Conic;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{decide, decide_nonzero, straddle};
+use geom_core::k_stats::{
+    self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
+};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
 };
@@ -45,7 +46,7 @@ use geom_core::{
 use super::carrier_distance::Run;
 use super::{Door, Route, Undecided, route};
 use crate::ScalarLanes;
-use crate::curve_pair::Span;
+use crate::curve_pair::{RootUnplaced, Span};
 use crate::within_band::{BandReading, BandRefusal};
 
 geom_core::decisions! {
@@ -296,7 +297,7 @@ pub enum PoseRefusal {
         /// The rung.
         rung: PoseRung,
         /// The meter's row.
-        row: &'static str,
+        row: geom_core::Predicate,
     },
     /// An arm the table has not built ([`Route::implemented`]), or one
     /// `cross` does not read yet ([`CONIC_OR_SPLINE_ON_A_SPLINE_FACE`]).
@@ -407,9 +408,7 @@ pub fn pose<T: ScalarLanes>(
             Door::ConicQuadric => conic_quadric(span, surface, band),
             Door::ConicTorus => conic_torus(span, surface, band).map_err(Refused::from),
             Door::SpiricPlane => spiric_plane(span, surface, band).map_err(Refused::from),
-            // A spline span is read by its method alone: no pose is
-            // decided ahead of the composite's pieces.
-            Door::SplineComposite => Ok(Pose::Isolated(Form(Formed::SplineComposite))),
+            Door::SplineComposite => Ok(spline_composite(span, surface, band)),
             // A line against a spline chart is read by its method alone
             // (`super::line_patch`): no pose is decided ahead of its cells.
             Door::SplineFace if matches!(carrier, geom::Curve3::Line(_)) => {
@@ -913,9 +912,8 @@ fn graze_window<T: Decide>(
 ///
 /// [`PoseRung::Kappa`] in band: the root's place against an end, or the
 /// overlap, in the gap or in the zero band, or the place turning on a run
-/// read in the gap; its meter (`EndRunRead::Budget`)
-/// where it turns on a run read uncertified with no diagnosis: its budget
-/// spent with no point read in the gap, or a point with no distance.
+/// read in the gap; its meter where it turns on a run not certified
+/// within its budget ([`super::carrier_distance::uncertified`]).
 fn reaches<T: Decide>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
@@ -924,19 +922,21 @@ fn reaches<T: Decide>(
 ) -> Result<Result<Reaching<T>, Pose<T>>, PoseRefusal> {
     let in_band = PoseRefusal::in_band(PoseRung::Kappa);
     let reach = graze_reach(&g, band);
-    // The end rule, its runs read three ways (`super::cross::place_by_runs`):
-    // a root whose place turns on a run the band neither certifies nor
-    // decides off refuses, as one whose chord to an end is in the gap.
-    let place = super::cross::place_by_runs(span, g.at, on, band).map_err(|why| match why {
-        super::cross::PlaceWhy::End(diag) | super::cross::PlaceWhy::Unjoined(Some(diag), _) => {
-            in_band(diag)
-        }
-        super::cross::PlaceWhy::Unjoined(None, _) => PoseRefusal::Meter {
-            rung: PoseRung::Kappa,
-            row: EndRunRead::Budget.key(),
-        },
-        _ => PoseRefusal::Fault("the end rule placed a root by a reading it does not make"),
-    })?;
+    // The end rule, its runs read three ways (`Span::place_root`): a root
+    // whose place turns on a run the band neither certifies nor decides
+    // off refuses, as one whose chord to an end is in the gap.
+    let place = span
+        .place_root(g.at, |_, run| on(run), band)
+        .map_err(|why| match why {
+            RootUnplaced::Band(diag) => in_band(diag),
+            RootUnplaced::Run(diag, _) => super::carrier_distance::uncertified(diag).map_or_else(
+                |row| PoseRefusal::Meter {
+                    rung: PoseRung::Kappa,
+                    row,
+                },
+                &in_band,
+            ),
+        })?;
     if matches!(place, crate::curve_pair::RootPlace::Past) {
         // The reach's overlap with the span, `h + r − |at − m|` where it
         // is partial (`m`, `h` the span's middle and half-length): largest
@@ -1005,6 +1005,93 @@ fn curvature<T: Decide>(
         arc: (g.at - half, g.at + half),
         reach,
     }))
+}
+
+// ------------------------------------------------------------- spline
+
+/// **A spline span against an analytic face**
+/// ([`Door::SplineComposite`]): in a plane where its cover is
+/// ([`lies_in_plane`]), and otherwise its method's to read, piece by piece.
+fn spline_composite<T: Decide>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Pose<T> {
+    let in_plane = match *surface {
+        geom::Surface::Plane { frame, .. } => {
+            lies_in_plane(span, (frame.origin(), frame.axis()), band)
+        }
+        _ => None,
+    };
+    in_plane.map_or(Pose::Isolated(Form(Formed::SplineComposite)), Pose::Lies)
+}
+
+geom_core::decisions! {
+    /// Whether a spline's span lies in a plane, read off its cover
+    /// ([`lies_in_plane`]).
+    enum SplinePlaneRead {
+        /// The question.
+        InPlane,
+        /// Its one reading: the cover's farthest support stands off the
+        /// plane.
+        Cover,
+    }
+}
+
+/// The answer of [`lies_in_plane`]'s question, the one it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct InPlane;
+
+impl Answer for InPlane {
+    fn says(self) -> Says {
+        Says {
+            sign: Sign::Zero,
+            beside: [None, None],
+        }
+    }
+
+    /// The margin it was decided by.
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// **Whether `span` lies in the plane `(origin, n)`, by its cover**: the
+/// margin it was decided by, `None` where the cover does not show it.
+///
+/// **Why the cover decides it.** Every point of the span is in its cover
+/// ([`geom::Curve3::cover_over`]: a spline's net met with its pieces'),
+/// so none stands off the plane by more than the cover's farthest support
+/// does. The converse does not hold (a net may stand off a plane its curve
+/// comes near), so a cover that is not decided within the band's zero
+/// claims nothing, and refuses nothing of its own.
+fn lies_in_plane<T: Decide>(
+    span: &Span<'_, T>,
+    (origin, n): (Point3<T>, geom_core::Vec3<T>),
+    band: Band,
+) -> Option<MarginDiag> {
+    let (t0, t1) = span.params();
+    let cover = span
+        .carrier()
+        .cover_over(geom::cover::ParamWindow::new(t0, t1))
+        .ok()?;
+    let (least, most) = cover.range_along(n);
+    let at = (origin - Point3::origin()).dot(n);
+    let farthest = (least - at).abs().max((most - at).abs());
+    k_stats::ask(
+        SplinePlaneRead::InPlane,
+        || {
+            let read = k_stats::decide_reported(SplinePlaneRead::Cover, Margin::of(farthest), band)
+                .map_err(|e| AttemptEnd::Undecided(e.erased()))?;
+            match read.sign {
+                Sign::Zero => Ok(Answered::with(InPlane, read.margin)),
+                Sign::Positive | Sign::Negative => Err(AttemptEnd::Unread),
+            }
+        },
+        |&ending| ending,
+    )
+    .ok()?
+    .value
 }
 
 // ------------------------------------------------------------- plane
@@ -1907,7 +1994,7 @@ pub(super) fn line_cone_read<T: Decide>(
             }),
             Ok(Sign::Positive | Sign::Negative) => Err(PoseRefusal::Meter {
                 rung: PoseRung::ApexSpread,
-                row: EdgeFacePose::ConeApexSpread.key(),
+                row: EdgeFacePose::ConeApexSpread.erased(),
             }),
         };
     }
@@ -2267,8 +2354,8 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
 ///
 /// [`PoseRung::Noise`]'s meter refused; a cone's reach past the band
 /// ([`PoseRung::Coaxial`]'s meter); [`PoseRung::Coaxial`] in band.
-pub(crate) fn harmonic_constant_as<T: Decide>(
-    names: (&'static str, &'static str, &'static str, &'static str),
+pub(crate) fn harmonic_constant_as<N: geom_core::Names, T: Decide>(
+    names: (N, N, N, N),
     h: &super::circle_roots::FirstHarmonic<T>,
     cone: Option<T>,
     band: Band,
@@ -2281,7 +2368,7 @@ pub(crate) fn harmonic_constant_as<T: Decide>(
         Ok(Sign::Positive) | Err(_) => {
             return Err(PoseRefusal::Meter {
                 rung: PoseRung::Noise,
-                row: noise_row,
+                row: noise_row.predicate(),
             });
         }
     }
@@ -2310,7 +2397,7 @@ pub(crate) fn harmonic_constant_as<T: Decide>(
                 }
                 Ok(_) | Err(_) => Err(PoseRefusal::Meter {
                     rung: PoseRung::Coaxial,
-                    row: reach_row,
+                    row: reach_row.predicate(),
                 }),
             }
         }
@@ -2346,10 +2433,10 @@ fn first_harmonic<T: ScalarLanes>(
 ) -> Result<Pose<T>, Refused<T>> {
     match harmonic_constant_as(
         (
-            EdgeFacePose::Noise.key(),
-            EdgeFacePose::Coaxial.key(),
-            EdgeFacePose::Constant.key(),
-            EdgeFacePose::ConeOnSurface.key(),
+            EdgeFacePose::Noise,
+            EdgeFacePose::Coaxial,
+            EdgeFacePose::Constant,
+            EdgeFacePose::ConeOnSurface,
         ),
         &h,
         cone,
@@ -2517,7 +2604,7 @@ fn conic_apex<T: Decide>(
         }),
         Ok(Sign::Positive | Sign::Negative) => Err(PoseRefusal::Meter {
             rung: PoseRung::ApexSpread,
-            row: EdgeFacePose::ConicApexSpread.key(),
+            row: EdgeFacePose::ConicApexSpread.erased(),
         }),
     }
 }
@@ -2591,10 +2678,10 @@ fn conic_torus<T: ScalarLanes>(
     };
     match circle_torus_shape_as(
         (
-            EdgeFacePose::TorusTilt.key(),
-            EdgeFacePose::TorusOffset.key(),
-            EdgeFacePose::TorusConstant.key(),
-            EdgeFacePose::Meridian.key(),
+            EdgeFacePose::TorusTilt,
+            EdgeFacePose::TorusOffset,
+            EdgeFacePose::TorusConstant,
+            EdgeFacePose::Meridian,
         ),
         &circle,
         surface,
@@ -2639,8 +2726,8 @@ pub(crate) enum CircleTorus<T: Real> {
 ///
 /// [`PoseRung::Coaxial`] or [`PoseRung::Meridian`] in band; a fault for
 /// a surface that is not a torus, or a length read negative.
-pub(crate) fn circle_torus_shape_as<T: Decide>(
-    names: (&'static str, &'static str, &'static str, &'static str),
+pub(crate) fn circle_torus_shape_as<N: geom_core::Names, T: Decide>(
+    names: (N, N, N, N),
     circle: &geom::Circle<T>,
     surface: &geom::Surface<T>,
     band: Band,
@@ -2659,7 +2746,7 @@ pub(crate) fn circle_torus_shape_as<T: Decide>(
         && tilted.sign == Sign::Zero
     {
         let centred = geom_core::k_stats::decide_reported(offset, Margin::of(axes.offset), band)
-            .map_err(PoseRefusal::in_band(PoseRung::Coaxial))?;
+            .map_err(|e| PoseRefusal::in_band(PoseRung::Coaxial)(N::erase(e)))?;
         return match centred.sign {
             // Coaxial: on the surface on the constant's two ends and the
             // tilt and offset that made it coaxial.
@@ -2686,7 +2773,7 @@ pub(crate) fn circle_torus_shape_as<T: Decide>(
         &axes,
     );
     let read = geom_core::k_stats::decide_reported(meridian, Margin::of(deviation), band)
-        .map_err(PoseRefusal::in_band(PoseRung::Meridian))?;
+        .map_err(|e| PoseRefusal::in_band(PoseRung::Meridian)(N::erase(e)))?;
     match read.sign {
         Sign::Zero => Ok(CircleTorus::Meridian(read.margin)),
         Sign::Positive => Ok(CircleTorus::Other),
@@ -2717,7 +2804,7 @@ fn torus_parallel<T: Decide>(
     let c =
         super::circle_torus::contours(circle, (major_radius, minor_radius), axes, span.params());
     let in_band = PoseRefusal::in_band(PoseRung::Contour);
-    let height = EdgeFacePose::TorusPlaneHeight.key();
+    let height = EdgeFacePose::TorusPlaneHeight;
     let graze = match crate::roots::spread_readings(
         EdgeFacePose::TorusPlaneHeight,
         c.depth,
@@ -2739,8 +2826,8 @@ fn torus_parallel<T: Decide>(
         )),
         Err(diag) => Some(in_band(diag.erased())),
     };
-    let residual = EdgeFacePose::ContourResidual.key();
-    let side = EdgeFacePose::ContourSide.key();
+    let residual = EdgeFacePose::ContourResidual;
+    let side = EdgeFacePose::ContourSide;
     let place = |theta: T, rho: T| -> Result<Band3, PoseRefusal> {
         let res = crate::implicit_residual(surface, circle.point_at(theta));
         let (below, above) =

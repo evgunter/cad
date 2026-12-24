@@ -94,8 +94,8 @@ fn runs_along<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), dir: UnitVec
 }
 
 /// **One piece of an edge read as a segment**: the chord between the
-/// carrier's points at the piece's ends, run on to the piece's cover's
-/// range along it where the piece may turn back ([`Chord::curved`]), with
+/// carrier's points at the piece's ends, run on to where the piece may reach
+/// along it where it may turn back ([`Chord::curved`]), with
 /// the piece's bulge off the chord's line. Every point of the piece is
 /// within `bulge` of the segment `a..b`: its foot on the chord's line lies
 /// between them, and it stands no farther off the line than the cover
@@ -146,12 +146,15 @@ impl<T: SpanLocate> Chord<T> {
     ///
     /// Where the piece runs one way along its chord ([`runs_along`]), its
     /// points' feet on the chord's line lie between its two ends', and the
-    /// segment is the chord itself, run on by nothing. Elsewhere the chord
-    /// is run on to the cover's range along it. That range is a
-    /// difference of supports read from the world's origin, so its
-    /// rounding is about the distance out times the direction's width,
-    /// which grows as the piece shrinks: far out, a piece short enough to
-    /// part two edges can be run on past the gap between them.
+    /// segment is the chord itself. Elsewhere the chord is run on to where
+    /// the piece may reach along it, the lesser of two bounds at either end:
+    /// - its cover's range along the chord, two supports read from the
+    ///   world's origin, whose rounding is about the distance out times the
+    ///   direction's width and grows as the piece shrinks;
+    /// - its cover's reach from each of its own two ends: a point within `R`
+    ///   of `p` lies no farther than `R` along any direction from it, and one
+    ///   within `R'` of `q` no more than `R'` short of it. Both are
+    ///   differences of points of the piece's own size.
     fn curved(carrier: &Curve3<T>, (t0, t1): (T, T), cover: Option<Cover<T>>) -> Self {
         let (p, q) = (carrier.eval(t0), carrier.eval(t1));
         let dir = UnitVec3::chord(q - p).0;
@@ -174,11 +177,14 @@ impl<T: SpanLocate> Chord<T> {
             };
         }
         let u = line.dir.get();
-        let base = (p - Point3::origin()).dot(u);
-        let (lo, hi) = cover.range_along(u);
+        let (range_lo, range_hi) = cover_range_from(&cover, p, u);
+        let long = (q - p).norm();
+        let reach = |from: Point3<T>| cover.range_about(&Around::Point(from)).1;
+        let lo = range_lo.max(long - reach(q));
+        let hi = range_hi.min(reach(p));
         Self {
-            a: line.at((lo - base).min(T::zero())),
-            b: line.at((hi - base).max((q - p).norm())),
+            a: line.at(lo.min(T::zero())),
+            b: line.at(hi.max(long)),
             dir,
             bulge,
         }
@@ -1108,6 +1114,32 @@ mod rows {
         ))
     }
 
+    /// A clamped cubic over `(0, 1)` of `spans` even spans, about a turn of
+    /// a circle of radius `r` rising by it: a boolean's section edge, whose
+    /// fit takes many.
+    fn many_spans(spans: u32, r: f64) -> Curve3<f64> {
+        let mut knots = vec![0.0; 4];
+        knots.extend((1..spans).map(|k| f64::from(k) / f64::from(spans)));
+        knots.extend([1.0; 4]);
+        let last = spans + 2;
+        let control: Vec<_> = (0..=last)
+            .map(|i| {
+                let x = f64::from(i) / f64::from(last);
+                let (sin, cos) = (6.0 * x).sin_cos();
+                p(r * cos, r * sin, r * x)
+            })
+            .collect();
+        let weights = vec![1.0; control.len()];
+        Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                geom_core::KnotVector::clamped(knots, 3).unwrap(),
+                control,
+                weights,
+            )
+            .unwrap(),
+        ))
+    }
+
     /// `run` cut until no cut is left or `most` are made, its low end
     /// after each cut no less than before it and every piece it cut with a
     /// direction: the last low end.
@@ -1514,22 +1546,26 @@ mod rows {
     /// **An edge is parted from its own curve run on, however far out it
     /// stands**: a stretch of a curve that ends `1.1e-8` short of the next
     /// stretch of the same curve, at the world's origin and one, a hundred
-    /// and ten thousand units out. The low end passes `1.02e-8` in under a
-    /// hundred cuts and stays under the gap. A spline is read to a hundred
-    /// units: its derivative over a span is read off its control points
-    /// where they stand, and ten thousand out its sign is not certified.
-    /// One spline is a single span and one has five: the sign certifies
-    /// only on a piece well under a knot spacing, so a spline of more
-    /// spans takes more cuts.
+    /// and ten thousand units out. The low end passes `1.02e-8` in a few
+    /// dozen cuts, half as many again as each case takes at the most, and
+    /// stays under the gap. The splines have one span, five, 60 and 400, the
+    /// last two as a boolean's section edge has: the sign of a spline's rate
+    /// along a chord certifies only on a piece well under a knot spacing, and
+    /// elsewhere the piece is held by how far it reaches from its own two
+    /// ends. The splines of 60 and 400 spans are read to a hundred units:
+    /// ten thousand out their points' rounding takes more than the bar
+    /// leaves.
     ///
     /// Cut on to where no cut is left, the low end never falls: what a
     /// cut proved is kept where the pieces at the cutter's floor read
     /// nothing.
     ///
-    /// Red where a piece that runs one way along its chord is run on by
-    /// its cover's range all the same: that range's rounding grows with
-    /// the distance out and as the piece shrinks, and at a hundred units
-    /// the low end reads zero at the cutter's floor. Red where a cut
+    /// Red where a piece is run on by its cover's range from the origin
+    /// alone: that range's rounding grows with the distance out and as the
+    /// piece shrinks, and the spline of 60 spans, a millimetre across and a
+    /// unit out, reads zero after a thousand cuts. Red where a piece is run
+    /// back by its reach from its far end and not by what that passes the
+    /// chord's length: the same spline takes twice the cuts. Red where a cut
     /// pair's low is not passed to its halves, and where a cut makes a half
     /// with no direction.
     #[test]
@@ -1549,11 +1585,27 @@ mod rows {
             geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
         )
         .unwrap();
-        for (what, curve, at, reach, farthest) in [
-            ("an ellipse", ellipse, 1.571, 1.5, 1e4),
-            ("a spiric oval", spiric, 0.8, 1.0, 1e4),
-            ("a spline", wave(0.0), 0.45, 0.3, 100.0),
-            ("a knotted spline", knotted(), 0.45, 0.3, 100.0),
+        for (what, curve, at, reach, farthest, most) in [
+            ("an ellipse", ellipse, 1.571, 1.5, 1e4, 40),
+            ("a spiric oval", spiric, 0.8, 1.0, 1e4, 120),
+            ("a spline", wave(0.0), 0.45, 0.3, 1e4, 33),
+            ("a knotted spline", knotted(), 0.45, 0.3, 1e4, 46),
+            (
+                "a small spline of 60 spans",
+                many_spans(60, 1e-3),
+                0.45,
+                0.3,
+                100.0,
+                24,
+            ),
+            (
+                "a spline of 400 spans",
+                many_spans(400, 0.7),
+                0.45,
+                0.3,
+                100.0,
+                39,
+            ),
         ] {
             for out in [0.0, 1.0, 100.0, 1e4]
                 .into_iter()
@@ -1571,7 +1623,7 @@ mod rows {
                 while run.cuts() < 200 && key_lo(run.low()) < 1.02e-8 && run.step() {}
                 let (low, cuts) = (key_lo(run.low()), run.cuts());
                 assert!(
-                    low >= 1.02e-8 && low <= gap * (1.0 + 1e-3) && cuts < 100,
+                    low >= 1.02e-8 && low <= gap * (1.0 + 1e-3) && cuts <= most,
                     "{what}, {out} out: {low:e} in {cuts} cuts"
                 );
                 let last = cut_to_the_floor(&mut run, 1024, || format!("{what}, {out} out"));

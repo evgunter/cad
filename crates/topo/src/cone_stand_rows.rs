@@ -432,3 +432,133 @@ fn an_edge_on_the_other_nappe_is_no_crossing() {
         }
     }
 }
+
+/// The patch of `pose`'s cone between its sections at [`LEVELS`] and two
+/// rulings, as a face of a body. The sections hold certificates as the
+/// cone's crossings with their planes, and the rulings, drawn, hold none.
+fn patch(pose: &Pose) -> (crate::Body<f64>, crate::FaceKey) {
+    use crate::construction::FaceSurface;
+    use crate::euler::{MefSite, MevSite};
+    use geom_brep::{EdgeCurveSpec, FaceSense};
+
+    let (tol, [low, high], (u0, u1)) = (geom_core::Tol::witness(), LEVELS, (-2.3, 2.95));
+    let mut body = crate::test_support_fixtures::fresh_keyed_body::<f64>();
+    let seed = body.mvfs(pose.point(low, u0), FaceSense::ALONG).unwrap();
+    let cone = body.add_surface(pose.face());
+    // A section from `u0` to `u1`, about its plane's normal.
+    let section = |body: &mut crate::Body<f64>, level: f64| {
+        let carrier = pose.section(level);
+        // Its centre and half-axes, off which an azimuth's parameter is read.
+        let centre = carrier.eval(0.0).mid(carrier.eval(PI));
+        let axes = [0.0, FRAC_PI_2].map(|t| carrier.eval(t) - centre);
+        let at = |u: f64| {
+            let w = pose.point(level, u) - centre;
+            let [x, y] = axes.map(|a| w.dot(a) / a.dot(a));
+            y.atan2(x)
+        };
+        let (t0, t1) = (at(u0), at(u1));
+        let frame = geom::Frame::new(
+            centre,
+            axes[0].cross(axes[1]).normalize(),
+            axes[0].normalize(),
+        );
+        let plane = body.add_surface(geom::Surface::Plane { frame });
+        EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(cone, plane),
+                selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5 * (t0 + t1))),
+            },
+            carrier,
+            param_start: t0,
+            param_end: t1,
+        }
+    };
+    let ruling = |u: f64, [from, to]: [f64; 2]| {
+        EdgeCurveSpec::line_between(pose.point(from, u), pose.point(to, u))
+    };
+    let lower = section(&mut body, low);
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let e1 = body.mev(lone, pose.point(low, u1), lower, tol).unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let e2 = body
+        .mev(
+            fan(e1.he_plus),
+            pose.point(high, u0),
+            ruling(u0, LEVELS),
+            tol,
+        )
+        .unwrap();
+    let upper = section(&mut body, high);
+    let e3 = body
+        .mev(fan(e2.he_minus), pose.point(high, u1), upper, tol)
+        .unwrap();
+    let ends = MefSite::Chords {
+        he1: e3.he_minus,
+        he2: e1.he_minus,
+    };
+    let shared = FaceSurface::Shared {
+        key: cone,
+        sense: FaceSense::ALONG,
+    };
+    let made = body
+        .mef(ends, ruling(u1, [high, low]), shared, tol)
+        .unwrap();
+    (body, made.face)
+}
+
+/// **A cell beside a section that stands off its cone is placed on its own
+/// side, on a face whose other edges hold no certificate**
+/// ([`crate::cell_region::cell_region`]). Such an edge's error is read off
+/// it, so the face is placed at that error and not at the run's band, and
+/// the door is asked of cells nearer the section than a parallel leg read
+/// across its own plane tells apart. Two things keep it right: the door
+/// asks the rulings first, and a parallel leg reads the section across the
+/// sphere square to the cone. Red where both are undone; either alone
+/// places these cells.
+#[test]
+fn a_cell_beside_a_section_off_its_cone_is_placed_on_its_side() {
+    use crate::cell_region::{CellRegion, cell_region};
+    let run = Band::linear(geom_core::Tol::witness()).unwrap();
+    let eps = run.zero();
+    let half = (1e-4 * eps).max(4e-15);
+    let still = Pose {
+        half_angle: 80_f64.to_radians(),
+        edges: Edges::Ellipses,
+        moved: 0.0,
+    };
+    let (mut body, face) = patch(&still);
+    for moved in [0.9 * eps, -0.9 * eps] {
+        let pose = Pose { moved, ..still };
+        let surface = crate::construction::FaceSurface::New {
+            surface: pose.face(),
+            sense: geom_brep::FaceSense::ALONG,
+        };
+        body.set_face_surface_unvouched_for_tests(face, surface)
+            .unwrap();
+        let certified = body
+            .edges()
+            .filter_map(|(key, _)| body.edge(key)?.certified())
+            .filter(|curve| curve.certificate().locus().is_some());
+        assert_eq!((body.edges().count(), certified.count()), (4, 2));
+        let sin = pose.half_angle.sin();
+        let place = |u: f64, v: f64| {
+            let w = half / (v * sin);
+            cell_region(&body, face, (u - w, u + w), (v - half, v + half), run)
+        };
+        // The loop's two faces hold the patch and the rest of the cone.
+        let inside = place(0.3, 2.0);
+        let outside = match inside {
+            CellRegion::Inside => CellRegion::Outside,
+            CellRegion::Outside => CellRegion::Inside,
+            CellRegion::Undecided => panic!("{pose:?}: the patch's middle is placed"),
+        };
+        let stations = pose.stations_at(LEVELS, bands(eps)[0], &[1.6], &[2.0, 5.0], 1.05);
+        assert_eq!(stations.len(), 8, "{pose:?}");
+        for ((u, v), within) in stations {
+            let want = if within { inside } else { outside };
+            assert_eq!(place(u, v), want, "{pose:?} at ({u}, {v})");
+        }
+    }
+}

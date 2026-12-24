@@ -87,8 +87,8 @@ use crate::tolerance::Tol;
 /// The seven arms are exactly the reachable combinations, so the
 /// impossible ones cannot be written down, and a call site reads one
 /// answer. The cost, stated: "was this refused?" is a two-arm match
-/// rather than a field read, and every registrant pays it by hand
-/// (`work/sym/sym-registration-flattens-two-axes`).
+/// rather than a field read, and [`SymRegistration::handle`] is the one
+/// place it is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SymRegistration {
     /// Recorded: from here on the two nodes denote one function of the
@@ -263,6 +263,16 @@ pub fn plain_difference_dot<T: Real>(q: [T; 3], o: [T; 3], n: [T; 3]) -> T {
     (q[0] - o[0]) * n[0] + (q[1] - o[1]) * n[1] + (q[2] - o[2]) * n[2]
 }
 
+/// Whether every nonzero input to [`Real::axis_foot`] is within
+/// `2^±100` and finite: [`crate::exact::axis_foot`]'s products of six
+/// inputs then neither overflow nor lose a residual below the normal
+/// range.
+#[must_use]
+pub(crate) fn axis_foot_in_range(points: [[f64; 3]; 4], r: f64) -> bool {
+    let ok = |x: f64| x == 0.0 || (2f64.powi(-100)..=2f64.powi(100)).contains(&x.abs());
+    points.iter().flatten().all(|&x| ok(x)) && ok(r)
+}
+
 /// **The plain formulas for a depressed quartic's `Δ` and
 /// `D = 64s − 16p²`**: the reading a scalar falls back to where its posed
 /// one ([`Real::quartic_sign_algebra`]) does not apply.
@@ -275,6 +285,34 @@ pub fn plain_quartic_sign_algebra<T: Real>(p: T, q_hat: T, s: T) -> [T; 2] {
         + T::from_f64(16.0) * p2.powi(2) * s
         - T::from_f64(4.0) * p2 * p * q2;
     [disc, T::from_f64(64.0) * s - T::from_f64(16.0) * p2]
+}
+
+/// **A point's offset from an axis and its standing off a cylinder
+/// about it** ([`Real::axis_foot`]).
+#[derive(Clone, Copy, Debug)]
+pub struct AxisFoot<T> {
+    /// The offset of the point from its foot on the axis.
+    pub radial: [T; 3],
+    /// The point's distance from the axis less the cylinder's radius:
+    /// positive outside the cylinder.
+    pub offset: T,
+}
+
+/// **The plain formulas for [`Real::axis_foot`]**: `w = (at − o) + by`
+/// rounded, its part along `k` subtracted, and the radius taken from the
+/// rounded length ([`radius_gap`]): the reading a scalar falls back to
+/// where its posed one does not apply.
+#[must_use]
+pub fn plain_axis_foot<T: Real>(at: [T; 3], by: [T; 3], o: [T; 3], k: [T; 3], r: T) -> AxisFoot<T> {
+    let w: [T; 3] = core::array::from_fn(|i| (at[i] - o[i]) + by[i]);
+    let big_k = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
+    let along = (w[0] * k[0] + w[1] * k[1] + w[2] * k[2]) / big_k;
+    let radial: [T; 3] = core::array::from_fn(|i| w[i] - along * k[i]);
+    let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+    AxisFoot {
+        radial,
+        offset: radius_gap(rho, r),
+    }
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
@@ -623,6 +661,21 @@ pub trait Real:
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
 
+    /// Embeds **a margin's bound** for the decision that reads it, which
+    /// forms the margin in `T` and drops it
+    /// ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
+    /// number for the whole box. Its value is [`Real::from_f64`]'s; at a
+    /// dual it is a constant, and at [`crate::Sym`] a node of its own
+    /// carrying the number: a read over the box takes it at that number,
+    /// while the identity test keeps it an unknown, so nothing is proved
+    /// over it. It is no place ([`Real::from_place`]): the code did not
+    /// choose where to evaluate, and no other choice was open.
+    ///
+    /// Only a margin's decision holds a [`HeldBound`](crate::predicate::HeldBound),
+    /// so nothing else can call it. Declared, never defaulted, like
+    /// [`Real::from_computed`].
+    fn from_bound(b: crate::predicate::HeldBound) -> Self;
+
     /// **What this scalar reads as in a sentence**: its value, its
     /// enclosure, or nothing ([`crate::told::Reading`]). The one
     /// projection a refusal payload takes of a scalar
@@ -722,7 +775,7 @@ pub trait Real:
     /// A plain enclosure answers (`Interval`, by the squaring's centered
     /// form), and a dual over one answers its base's enclosure on the
     /// value channel with the plain squaring's derivative on the tangent
-    /// (DUAL-DESIGN DL1). `None`, the default, is every other scalar's
+    /// (DUAL-DESIGN's opening). `None`, the default, is every other scalar's
     /// answer, and each squares by the plain formula: a point scalar
     /// (`f64`, a dual or form over it) has no box to enclose, and a form
     /// over an enclosure carries an expression the centered form does
@@ -825,6 +878,38 @@ pub trait Real:
     #[must_use]
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
 
+    /// **The offset of the point `at + by` from the axis through `o`
+    /// along `k`, and its standing off the cylinder of radius `r` about
+    /// that axis, posed so their digits are their own** ([`AxisFoot`]).
+    /// `k` need not be unit. Formed as written, the offset subtracts
+    /// the point's part along `k`, which is as long as `o` stands far
+    /// along the axis, and the standing subtracts `r` from a length of
+    /// the cylinder's size, so each would keep a rounding at the datum's
+    /// distance; `by` is kept apart from `at` so a point stated as a
+    /// stored corner plus a short offset is never rounded to one
+    /// absolute coordinate.
+    ///
+    /// **At a value scalar** the offset's components and the standing's
+    /// numerator are exact expansions ([`crate::exact::axis_foot`]),
+    /// each rounded once and divided by the rounded `|k|²` (and the
+    /// standing by its rounded denominator), so each is within a few `u`
+    /// of itself, relative to itself and not to the datum's distance,
+    /// where every nonzero input is within `2^±100`; outside that range,
+    /// or where an expansion is not finite, the plain formulas
+    /// ([`plain_axis_foot`]). **At an enclosure** stated at points the
+    /// same expansions are enclosed and divided in interval arithmetic;
+    /// anywhere else, the plain enclosure, which is sound. A scalar that
+    /// carries `T`'s value channel computes it through `T`'s own. There
+    /// is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> AxisFoot<Self>;
+
     /// **The `f64` this value states**, where it is a plain enclosure
     /// that is a certified point (its two ends one `f64`); `None` (the
     /// default) elsewhere: a point scalar's value is a rounding, not a
@@ -870,7 +955,9 @@ pub trait Real:
     /// - `Sym<T>`: the value is `T`'s meet of the two values and the
     ///   expression is `first`'s, so the symbolic run's value channel is
     ///   the plain run's; `second` is built only where `T` meets.
-    /// - `Dual<T>`: the default, `first` alone.
+    /// - `Dual<T>`: the value is `T`'s meet of the two values, so the
+    ///   dual's value channel is the plain run's, and the tangent is
+    ///   `first`'s, poisoned where the met value is.
     ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
@@ -880,8 +967,8 @@ pub trait Real:
     /// assertion and answers poison.
     ///
     /// **An uncertified reading poisons the meet**: at `Interval` (and so
-    /// at `Sym<Interval>`), if either reading is not certified the answer
-    /// is NaI, even where the other reading alone is a sound enclosure.
+    /// at `Sym<Interval>` and `Dual<Interval>`), if either reading is not
+    /// certified the answer is NaI, even where the other reading alone is a sound enclosure.
     /// A caller whose first reading can be uncertified where the second
     /// is not loses both (`work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`).
     ///
@@ -3147,6 +3234,34 @@ impl Real for f64 {
             .map_or([f64::NAN; 2], |parts| parts.map(|e| e.estimate()))
     }
 
+    /// The exact expansions, each rounded once, where every nonzero
+    /// input is within `2^±100`; the plain formulas elsewhere (the
+    /// trait's docs).
+    fn axis_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        r: Self,
+    ) -> AxisFoot<Self> {
+        let plain = || plain_axis_foot(at, by, o, k, r);
+        if !axis_foot_in_range([at, by, o, k], r) {
+            return plain();
+        }
+        let Some((radial, big_k, stand)) = crate::exact::axis_foot(at, by, o, k, r) else {
+            return plain();
+        };
+        let big_k = big_k.estimate();
+        let radial = radial.map(|e| e.estimate() / big_k);
+        let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+        let offset = stand.estimate() / (big_k * big_k * (rho + r));
+        if offset.is_finite() && radial.iter().all(|x| x.is_finite()) {
+            AxisFoot { radial, offset }
+        } else {
+            plain()
+        }
+    }
+
     /// The identity — every `f64` embeds as itself, exactly.
     fn from_f64(x: f64) -> Self {
         x
@@ -3158,6 +3273,10 @@ impl Real for f64 {
 
     fn from_place(x: f64) -> Self {
         x
+    }
+
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        b.get()
     }
 
     fn told_reading(&self) -> crate::told::Reading {

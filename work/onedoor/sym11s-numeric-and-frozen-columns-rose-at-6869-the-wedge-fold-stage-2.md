@@ -2,8 +2,9 @@
 id: sym11s-numeric-and-frozen-columns-rose-at-6869-the-wedge-fold-stage-2
 kind: issue
 title: sym11's numeric and frozen columns rose on all five documents at PR 6869 (the wedge fold, stage 2): decisions that moved, pinned unjudged
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -34,3 +35,7 @@ Reproduce: `cargo nextest run -p editor-core -E 'test(sym11_the_exact_channel_ne
 ## Witness pin (CIW, 2026-11-23)
 
 PR 7501 (`ciw/census-digest-goldens`) drops sym11's exact receipts but keeps this row's witness: `PAST_THE_CEILING`'s `frozen` ceiling and `symbolic` floor per document cite this row. A further fold that freezes more forms, or loses theorems, reds; the pin narrows once this row closes.
+
+## Closed (2026-12-24, tracker clean-up): merged into `sym11s-symbolic-column-fell-on-four-documents-with-the-rigid-motion-move`
+
+One table, one test and one question; the survivor already records this move among its bisects.

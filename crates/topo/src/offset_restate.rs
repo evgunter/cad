@@ -82,16 +82,16 @@ pub(crate) fn restate<T: geom_core::SpanLocate>(
     re_ask_chart: impl FnOnce() -> Result<Option<EdgeDescriptionSpec<T>>, ReplaceFaceError<T>>,
 ) -> Result<EdgeDescriptionSpec<T>, ReplaceFaceError<T>> {
     let declared = || authority.declared().map(&carried).transpose();
+    let pinned = |mut spec| {
+        repin(&mut spec, (carrier, t0, t1));
+        spec
+    };
     Ok(match description {
-        EdgeDescription::Intersection { pair, selector } => EdgeDescriptionSpec::Intersection {
-            pair,
-            selector: selector.repinned(carrier, t0, t1),
-        },
-        EdgeDescription::TangentIntersection { pair, .. } => {
-            EdgeDescriptionSpec::TangentIntersection {
-                pair,
-                witness: carrier.mid_point(t0, t1),
-            }
+        EdgeDescription::Intersection { pair, selector } => {
+            pinned(EdgeDescriptionSpec::Intersection { pair, selector })
+        }
+        EdgeDescription::TangentIntersection { pair, witness } => {
+            pinned(EdgeDescriptionSpec::TangentIntersection { pair, witness })
         }
         EdgeDescription::OnPair { .. } => re_ask(&declared)?,
         EdgeDescription::Chart(c) => match beside_moving(c.surface, sides) {
@@ -112,6 +112,26 @@ pub(crate) fn restate<T: geom_core::SpanLocate>(
         },
         EdgeDescription::Scaffold(m) => EdgeDescriptionSpec::Scaffold(carried(m)?),
     })
+}
+
+/// **An intrinsic description's witness follows its edge's range**: pinned
+/// to the middle of `carrier` over `(t0, t1)`, the one rule for a crossing's
+/// selector and a tangent pair's witness. The other forms hold none.
+pub(crate) fn repin<T: geom_core::SpanLocate>(
+    spec: &mut EdgeDescriptionSpec<T>,
+    (carrier, t0, t1): (&geom::Curve3<T>, T, T),
+) {
+    match spec {
+        EdgeDescriptionSpec::Intersection { selector, .. } => {
+            *selector = selector.repinned(carrier, t0, t1);
+        }
+        EdgeDescriptionSpec::TangentIntersection { witness, .. } => {
+            *witness = carrier.mid_point(t0, t1);
+        }
+        EdgeDescriptionSpec::OnPair { .. }
+        | EdgeDescriptionSpec::Chart { .. }
+        | EdgeDescriptionSpec::Scaffold(_) => {}
+    }
 }
 
 /// **An `OnPair` edge whose pair or extent a door changed**, re-asked

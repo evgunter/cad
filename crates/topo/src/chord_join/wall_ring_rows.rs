@@ -236,7 +236,7 @@ fn tilted_arc(
     let (carrier, t0, t1) = if u1 > u0 {
         (ellipse, u0, u1)
     } else {
-        (ellipse.reversed().unwrap(), -u0, -u1)
+        (ellipse.reversed(), -u0, -u1)
     };
     EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::Intersection {
@@ -436,7 +436,7 @@ fn section_spec(
 ) -> EdgeCurveSpec<f64> {
     let (t0, t1) = piece.domain();
     let (piece, t0, t1) = if back {
-        (geom_brep::reversed_column(&piece), -t1, -t0)
+        (piece.reversed(), -t1, -t0)
     } else {
         (piece, t0, t1)
     };
