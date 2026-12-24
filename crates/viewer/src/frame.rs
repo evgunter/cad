@@ -2723,6 +2723,10 @@ pub fn check_severity(finding: &CheckFinding) -> CheckSeverity {
     }
 }
 
+/// What [`checks_badge`] says while nothing is found and a check still
+/// runs.
+pub const CHECKS_PENDING: &str = "checks: pending";
+
 /// **How many requirements stand where** ([`crate::nodes::Judged`]), of
 /// those that are not met: what [`checks_badge`] counts ahead of the
 /// findings.
@@ -2807,6 +2811,10 @@ impl RequirementCount {
 /// not a finding, and nor is a requirement whose answer is owed: alone
 /// the badge says pending, and alongside anything counted it says more
 /// may come.
+///
+/// A landing's own checks run at rest too, and until they are in, every
+/// one of them is pending, so the badge says the same of them as of the
+/// coincidence door that follows them.
 pub fn checks_badge(
     report: Option<&ChecksReport>,
     refused: Option<&str>,
@@ -2837,7 +2845,7 @@ pub fn checks_badge(
     };
     let more = if pending { ", more pending" } else { "" };
     let words = match (found.is_empty(), unmade) {
-        (true, None) if pending => "checks: pending".to_owned(),
+        (true, None) if pending => CHECKS_PENDING.to_owned(),
         (true, None) => "checks: clear".to_owned(),
         (true, Some(unmade)) => format!("checks: {unmade}{more}"),
         (false, None) => format!("checks: {found}{more}"),
@@ -3768,7 +3776,7 @@ fn badge_site(kind: ProductErrorKind) -> BadgeSite {
 /// when there is nothing to say. Its nodes are said as `doc` holds
 /// them: the landed document the gather was taken of.
 ///
-/// The gather's verdict is a READ: computed once when a pair lands,
+/// The gather's verdict is a READ: computed once for a landed pair,
 /// held by the session, and consulted by a reader deciding what to do
 /// about the product on screen. It is not the outcome of anything the
 /// reader just did — the frame an Open lands on is exactly the frame

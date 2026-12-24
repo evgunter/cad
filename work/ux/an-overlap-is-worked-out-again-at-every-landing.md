@@ -1,7 +1,7 @@
 ---
 id: an-overlap-is-worked-out-again-at-every-landing
 kind: issue
-title: In a document where two bodies overlap, every edit's picture waits 0.1 s while the same overlap is worked out again
+title: In a document where two bodies overlap, the checks come in 0.1 s after every edit's picture while the same overlap is worked out again
 status: open
 opened: 2026-12-24
 priority: P3
@@ -10,9 +10,9 @@ priority: P3
 ## What a person sees
 
 A plate with holes, and a block that runs into it (release build, 4 cores, single runs, so to
-about a factor of two): every edit is drawn 113 to 128 ms after it is made, whatever it changed. 101 to
-120 ms of that is the checks at rest. The window does not freeze: the worker runs them, as the last
-stage of the run.
+about a factor of two): after every edit, whatever it changed, the checks badge says pending for
+0.1 s, and while the document is dragged it says so throughout. The picture does not wait, and the
+window does not freeze.
 
 ## Where it is
 

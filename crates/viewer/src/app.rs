@@ -432,6 +432,16 @@ fn button_width(ui: &egui::Ui, text: &str) -> f32 {
     galley.size().x + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x
 }
 
+/// **Room for what was drawn on a line since `from`**, at least `least`
+/// points of it and, while `holds`, no less than the `kept` it had: the
+/// rest is left empty. How wide it stands.
+fn keep_room(ui: &mut egui::Ui, from: f32, least: f32, kept: f32, holds: bool) -> f32 {
+    let drawn = ui.cursor().left() - from;
+    let wide = drawn.max(least).max(if holds { kept } else { 0.0 });
+    ui.add_space(wide - drawn);
+    wide
+}
+
 /// **One toolbar row: a rect `width` by `height`, whatever it holds**,
 /// its content laid left to right and centred on the line.
 ///
@@ -1146,6 +1156,27 @@ fn prover() -> Result<Box<dyn crate::evalseam::DoorService>, StartupError> {
     }
 }
 
+/// The check seam: [`prover`]'s shape over a landing's product and the
+/// checks at rest over it.
+///
+/// # Errors
+///
+/// [`StartupError::Worker`] if the OS refuses the thread; the wasm arm
+/// is infallible. Every landing's checks would otherwise read pending
+/// forever.
+fn checker() -> Result<Box<dyn crate::evalseam::CheckService>, StartupError> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        Ok(Box::new(
+            crate::evalseam::ThreadChecker::spawn().map_err(StartupError::Worker)?,
+        ))
+    }
+    #[cfg(target_family = "wasm")]
+    {
+        Ok(Box::new(crate::evalseam::InlineChecker::new()))
+    }
+}
+
 /// The certify seam: [`prover`]'s shape over a landing's clearance
 /// requirements at the certifying scalar.
 ///
@@ -1243,6 +1274,11 @@ pub(crate) struct DocumentDerived {
     /// document was read at says nothing about this one: it is a
     /// length, and the new document may be a different size.
     fit_delta: bool,
+    /// The landing the budget was last asked about; `None` once the user
+    /// has set δ. A landing is asked about before its product is known
+    /// to gather ([`crate::session::DocSession::fit_request`]), so one
+    /// that has none hands the ask back, for a later landing.
+    fit_asked: Option<crate::generation::Generation>,
     /// The budget's verdict, while the δ it chose is still the δ in
     /// force. `None` once the user has moved δ themselves
     /// ([`ViewerApp::set_delta`] clears it), because from there the
@@ -1256,6 +1292,10 @@ pub(crate) struct DocumentDerived {
     /// the same node and slot. Owed to the frame because the focus is
     /// egui's, reached through the context a frame hands in.
     release_focus: bool,
+    /// How wide the at-rest badge and the checks badge stood when the
+    /// landing's checks were last in: the room they keep while a newer
+    /// landing's are not, so that what comes after them stays.
+    checks_room: [f32; 2],
 }
 
 impl DocumentDerived {
@@ -1265,6 +1305,8 @@ impl DocumentDerived {
         Self {
             fit_camera: true,
             fit_delta: true,
+            fit_asked: None,
+            checks_room: [0.0; 2],
             budget_delta: None,
             release_focus: true,
         }
@@ -1492,6 +1534,7 @@ impl ViewerApp {
         egui_ctx.options_mut(|options| options.max_passes = crate::pane::hold::PASSES);
 
         let mut session = DocSession::new(document, tol, evaluator()?)
+            .with_checker(checker()?)
             .with_door(prover()?)
             .with_certifier(certifier()?)
             .with_trials(trier()?)
@@ -1588,6 +1631,13 @@ impl ViewerApp {
     /// typed refusal, and two opinions about that would be one too many.
     fn take_fit(&mut self) {
         while let Some(done) = self.fit.poll() {
+            // No product to price: a later landing may have one, and may
+            // be in already.
+            if matches!(done.fit, Err(crate::scene::SceneError::NoProduct(..)))
+                && self.derived.fit_asked == Some(done.generation)
+            {
+                self.derived.fit_delta = true;
+            }
             if Some(done.generation) != self.session.landed_generation()
                 || done.requested != self.delta
             {
@@ -1658,9 +1708,11 @@ impl ViewerApp {
         // the user types in the meantime disarms it
         // ([`ViewerApp::set_delta`]), so it stays a default.
         if self.derived.fit_delta
+            && self.derived.fit_asked != self.session.landed_generation()
             && let Some(request) = self.session.fit_request(self.delta)
         {
             self.derived.fit_delta = false;
+            self.derived.fit_asked = Some(request.generation);
             self.fit.submit(request);
         }
         // **The index seam answers here.** A build that finished is
@@ -2057,6 +2109,7 @@ impl ViewerApp {
         // difference between a default and a cap.
         self.derived.budget_delta = None;
         self.derived.fit_delta = false;
+        self.derived.fit_asked = None;
         self.sync_scene();
     }
 
@@ -3483,7 +3536,8 @@ impl ViewerApp {
         // a reader consults, so a badge** — the line beside it
         // carries what just happened and is cleared by the next
         // acting batch, while "the product on screen does not
-        // gather" is true until another pair lands.
+        // gather" is true until another pair lands. Nothing while
+        // the product is being gathered: the checks badge says so.
         //
         // Which faults reach it is `frame::badge_site`'s.
         let product_badge = self
@@ -3602,9 +3656,15 @@ impl ViewerApp {
         // The at-rest badge, when the session took one
         // (`DocSession::at_rest`): the verification verdict
         // living past the commit.
+        // Until the landing's checks are in, the checks badge alone says
+        // that they run, and this one's room stands empty.
+        let checking = self.session.checking();
+        let from = ui.cursor().left();
         if let Some(badge) = frame::at_rest_badge(self.session.at_rest()) {
             draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
         }
+        self.derived.checks_room[0] =
+            keep_room(ui, from, 0.0, self.derived.checks_room[0], checking);
         // The advisory checks. It REPORTS: the scene below is
         // drawn either way, because a product whose copies
         // interpenetrate renders a picture that looks almost
@@ -3620,9 +3680,16 @@ impl ViewerApp {
             .map(|(refusal, (doc, _))| crate::nodes::said_in(doc, &refusal.spoken(doc)));
         let requirements = frame::RequirementCount::of(&self.requirements);
         let checks = frame::checks_badge(self.session.checks(), refused.as_deref(), requirements);
+        let from = ui.cursor().left();
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
         }
+        // Never narrower than it stands while it is pending.
+        let said = crate::nodes::said_in(self.session.doc(), checks.said());
+        let short = button_width(ui, frame::CHECKS_PENDING) - button_width(ui, &said);
+        let pending = ui.cursor().left() - from + short.max(0.0);
+        self.derived.checks_room[1] =
+            keep_room(ui, from, pending, self.derived.checks_room[1], checking);
         // The product, standing beside the checks, quiet; the red
         // badge above stands in its place while the product is broken.
         // No wider than its empty form, so a long product is cut with an
@@ -3723,6 +3790,11 @@ impl ViewerApp {
         if self.session.proving() || self.session.certifying() || self.session.ranging() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        // The checks badge says pending until these are in, which for most
+        // documents is the next frame.
+        if self.session.checking() {
+            ui.ctx().request_repaint();
         }
         // A greyed control under the pointer waits for these, a few to a
         // job, so they are collected each frame.
@@ -15050,6 +15122,205 @@ mod properties_pane_tests {
             }
         }
         assert!(faults.is_empty(), "{}", faults.join("\n"));
+    }
+
+    /// A check seam that keeps the last job it was asked for until it is
+    /// let go, and then answers it as the inline one does.
+    #[derive(Clone, Default)]
+    struct Withheld(std::sync::Arc<std::sync::Mutex<WithheldJob>>);
+
+    #[derive(Default)]
+    struct WithheldJob {
+        asked: Option<crate::evalseam::CheckRequest>,
+        let_go: bool,
+    }
+
+    impl Withheld {
+        fn job(&self) -> std::sync::MutexGuard<'_, WithheldJob> {
+            self.0.lock().expect("an unpoisoned lock")
+        }
+    }
+
+    impl crate::evalseam::CheckService for Withheld {
+        fn submit(&mut self, request: crate::evalseam::CheckRequest) {
+            self.job().asked = Some(request);
+        }
+        fn poll(&mut self) -> Option<crate::evalseam::CheckDone> {
+            let mut job = self.job();
+            let request = if job.let_go { job.asked.take() } else { None };
+            let mut inline = crate::evalseam::InlineChecker::new();
+            inline.submit(request?);
+            inline.poll()
+        }
+        fn busy(&self) -> bool {
+            self.job().asked.is_some()
+        }
+    }
+
+    /// Two blocks that overlap 2 mm, the one overlap's finding in the
+    /// checks badge; the seam that checks them, holding from here on; and
+    /// the first block's extrude.
+    fn overlapping_and_withheld() -> (Driven, Withheld, RecipeNodeId) {
+        let withheld = Withheld::default();
+        withheld.job().let_go = true;
+        let mut first = None;
+        let mut driven = Driven::with_seams(Vec::new(), |app| {
+            let tol = pncad::tolerance::witness();
+            let mut doc = pncad::document::Doc::<pncad::document::ProfileProgram>::empty_derived(
+                "overlap-withheld",
+                tol,
+            );
+            for x in [0.0, 0.018] {
+                let section = crate::test_support::rectangle([x, 0.0], 0.02, 0.02);
+                let (with, profile) = crate::test_support::inserted(&doc, section, tol);
+                let (with, block) = crate::test_support::inserted(
+                    &with,
+                    Node::Extrude {
+                        profile: profile.into(),
+                        distance: crate::test_support::len(0.01),
+                    },
+                    tol,
+                );
+                first.get_or_insert(block);
+                doc = crate::test_support::placed(&with, block, tol).0;
+            }
+            app.session = crate::session::DocSession::inline(doc, tol)
+                .with_checker(Box::new(withheld.clone()));
+        });
+        driven.settle();
+        withheld.job().let_go = false;
+        (driven, withheld, first.expect("two blocks"))
+    }
+
+    /// The generation of the picture drawn.
+    fn drawn_generation(app: &ViewerApp) -> Option<crate::generation::Generation> {
+        app.scene_key
+            .as_ref()
+            .map(crate::pickindex::PictureKey::generation)
+    }
+
+    /// **Every run of a drag is drawn while the checks are held back**: as
+    /// many pictures as steps, over an overlap whose checks never come in,
+    /// and the badge says that they run. They come in once let go.
+    #[test]
+    fn every_step_of_a_drag_is_drawn_while_the_checks_run() {
+        let (mut driven, withheld, node) = overlapping_and_withheld();
+        let slot = SlotId::Distance;
+        driven
+            .app
+            .perform_batch(vec![SessionOp::BeginGesture { node, slot }]);
+        let mut drawn = std::collections::BTreeSet::new();
+        let steps: u16 = 8;
+        for step in 1..=steps {
+            driven.app.perform_batch(vec![SessionOp::PreviewGesture {
+                node,
+                slot,
+                value: 0.01 + 0.0005 * f64::from(step),
+            }]);
+            let wanted = driven.app.session.generation();
+            let painted = driven.settled(
+                |app| drawn_generation(app) == Some(wanted),
+                Some(Driven::ELSEWHERE),
+            );
+            assert!(driven.app.session.checking(), "step {step}");
+            Driven::only(&painted, crate::frame::CHECKS_PENDING);
+            drawn.insert(wanted);
+        }
+        assert_eq!(drawn.len(), usize::from(steps), "one picture for each step");
+        driven
+            .app
+            .perform_batch(vec![SessionOp::CommitGesture { node, slot }]);
+        withheld.job().let_go = true;
+        let painted = driven.quiet();
+        assert!(
+            !painted
+                .iter()
+                .any(|(run, _)| run == crate::frame::CHECKS_PENDING),
+            "the checks are in"
+        );
+        assert_eq!(
+            driven
+                .app
+                .session
+                .checks()
+                .expect("the registry ran")
+                .findings
+                .len(),
+            1
+        );
+    }
+
+    /// **The checks badge keeps its place while the checks run, and so
+    /// does what follows it**, under a resting pointer: the at-rest badge
+    /// before it says nothing meanwhile, and its room stands.
+    #[test]
+    fn the_checks_badge_and_what_follows_it_keep_their_place_while_the_checks_run() {
+        let (mut driven, withheld, node) = overlapping_and_withheld();
+        let before = driven.quiet();
+        let badge = before
+            .iter()
+            .find(|(run, _)| run.starts_with("checks:"))
+            .expect("the checks badge")
+            .clone();
+        let at = badge.1.center();
+        let before = driven.hovered(at);
+        // The runs of the badge's line from its left edge on.
+        let after = |painted: &[(String, egui::Rect)]| -> Vec<(String, egui::Rect)> {
+            painted
+                .iter()
+                .filter(|(_, rect)| {
+                    (rect.center().y - at.y).abs() < 4.0 && rect.left() > badge.1.left() + 1.0
+                })
+                .cloned()
+                .collect()
+        };
+        let stood = after(&before);
+        assert!(!stood.is_empty(), "something follows the badge: {before:?}");
+        driven.app.perform_batch(vec![SessionOp::SetSlot {
+            node,
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(0.011),
+        }]);
+        let wanted = driven.app.session.generation();
+        driven.settled(|app| drawn_generation(app) == Some(wanted), Some(at));
+        let during = driven.hovered(at);
+        assert!(driven.app.session.checking(), "the premise");
+        let (_, now) = during
+            .iter()
+            .find(|(run, _)| run == crate::frame::CHECKS_PENDING)
+            .expect("the badge says that they run");
+        assert_eq!(now.left(), badge.1.left(), "the badge's place");
+        assert_eq!(after(&during), stood, "and what follows it");
+        withheld.job().let_go = true;
+        driven.settled(quiescent, Some(at));
+        assert_eq!(after(&driven.hovered(at)), stood, "once they are in");
+    }
+
+    /// **A document that opens with no product to gather keeps its display
+    /// budget for the landing that has one**, though the fit is asked
+    /// before the checks say so.
+    #[test]
+    fn a_fit_refused_for_want_of_a_product_is_asked_again_of_the_next_landing() {
+        let (mut driven, withheld, node) = overlapping_and_withheld();
+        let slot = SlotId::Distance;
+        let set = |to: f64| SessionOp::SetSlot {
+            node,
+            slot,
+            value: crate::props::SlotValue::Continuous(to),
+        };
+        driven.app.derived = DocumentDerived::owed();
+        driven.app.perform_batch(vec![set(0.0)]);
+        let fitted = |app: &ViewerApp| !app.fit.busy() && !app.session.busy();
+        driven.settled(fitted, Some(Driven::ELSEWHERE));
+        let derived = driven.app.derived;
+        assert!(
+            derived.fit_delta && derived.fit_asked == driven.app.session.landed_generation(),
+            "asked of a landing that has none, and owed still: {derived:?}"
+        );
+        driven.app.perform_batch(vec![set(0.01)]);
+        driven.settled(fitted, Some(Driven::ELSEWHERE));
+        assert!(!driven.app.derived.fit_delta, "the next landing spends it");
+        drop(withheld);
     }
 
     /// Two blocks 10 mm apart, `clearance(left, right) ≥ 20 mm` asked of

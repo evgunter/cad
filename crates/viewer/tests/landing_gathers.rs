@@ -1,15 +1,16 @@
-//! **One gather per landing, and none of it on the window's thread**, and
+//! **One gather per landing, and none of it in the landing itself**, and
 //! the landing's observables around it.
 //!
-//! A run ends by reading the document's product once
-//! (`evalseam::ProductRead`), for four readers: the product's own verdict
-//! reads its refusal, the advisory registry borrows it, the at-rest badge
-//! reads the registry's report, and the session keeps the body for the
-//! display fit. `DocSession::land` takes what was read. An order is not a
-//! thing a reader can see holding, so it is counted: the gather carries a
-//! debug-only counter and these rows read the DIFFERENCE across one such
-//! reading, across one `land`, or across a read that must not gather at
-//! all.
+//! The document's product has four readers: its own verdict reads the
+//! gather's refusal, the advisory registry borrows the product, the
+//! at-rest badge reads the registry's report, and the session keeps the
+//! body for the display fit. One job of the check seam
+//! (`evalseam::CheckService`) gathers for all four, after
+//! `DocSession::land`, which runs on the window's thread and gathers
+//! nothing. An order is not a thing a reader can see holding, so it is
+//! counted: the gather carries a debug-only counter and these rows read
+//! the DIFFERENCE across one `land`, across the job that follows it, or
+//! across a read that must not gather at all.
 //!
 //! The counter is `cfg(debug_assertions)` and so is this suite, so
 //! these rows are evidence only where assertions are on. That is every
@@ -28,8 +29,8 @@ use crate::common;
 use std::sync::Arc;
 
 use pncad::document::{
-    CancelToken, Doc, DocumentId, Formula, MeasurePrimitive, Node, NodeStanding, ProductError,
-    ProfileDoc, ProfileProgram, SitedRef, gathers_on_this_thread,
+    Doc, DocumentId, Formula, MeasurePrimitive, Node, NodeStanding, ProductError, ProfileDoc,
+    ProfileProgram, SitedRef, gathers_on_this_thread,
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
@@ -37,41 +38,37 @@ use viewer::evalseam::EvalDone;
 use viewer::nodes::RowStatus;
 use viewer::session::{AtRestBadge, DocSession, Landing, SessionOp};
 
-/// Read the product of the result a session already holds and land it
-/// again, as a run ends, and answer how many times the gather ran while
-/// it did. The landing itself gathers nothing: it runs on the window's
-/// thread, and the reading before it where the evaluation runs.
+/// Re-land the result a session already holds, which gathers nothing,
+/// and answer how many times the gather ran in the check that follows.
 ///
 /// Landing a result the session has already landed is the same call on
-/// the same inputs, so the count is one run's last stage and its landing.
-/// Counting across `pump` instead would fold in the EVALUATION's gathers,
-/// and the evaluation of a document of instances gathers each part's own
-/// product at the seam, which is a different document's and not this
-/// claim.
-fn gathers_of_one_landing(session: &mut DocSession, tol: Tol) -> u64 {
-    let answers = session
-        .landed_pair()
-        .expect("a result has already landed")
-        .0
-        .clone();
-    let evaluation = Arc::clone(session.evaluation_arc().expect("the pair's own"));
+/// the same inputs, and no evaluation is outstanding, so the pump after
+/// it runs the inline check seam and no evaluation: a run's own gathers,
+/// of each part's product, are a different document's and not this claim.
+fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
+    let evaluation = Arc::clone(
+        session
+            .evaluation_arc()
+            .expect("a result has already landed"),
+    );
     let generation = session
         .landed_generation()
         .expect("and the session knows its generation");
     let before = gathers_on_this_thread();
-    let done = EvalDone::of(generation, &answers, evaluation, &CancelToken::new(), tol);
-    let read = gathers_on_this_thread();
     assert_eq!(
-        session.land(done),
+        session.land(EvalDone {
+            generation,
+            evaluation,
+        }),
         Landing::Landed,
         "the re-land is a landing"
     );
-    assert_eq!(
-        gathers_on_this_thread(),
-        read,
-        "the landing gathers nothing"
-    );
-    read - before
+    let landed = gathers_on_this_thread();
+    assert_eq!(landed, before, "the landing gathers nothing");
+    assert!(session.checking(), "and owes its checks");
+    assert_eq!(session.pump(), Vec::new(), "no run is outstanding");
+    assert!(!session.checking(), "the check settled");
+    gathers_on_this_thread() - landed
 }
 
 /// **A1 — a part document lands on one gather**, and carries all three
@@ -84,7 +81,7 @@ fn a_part_document_lands_on_one_gather() {
     let mut session = DocSession::inline(doc, tol);
     assert_eq!(session.pump(), vec![Landing::Landed]);
 
-    assert_eq!(gathers_of_one_landing(&mut session, tol), 1);
+    assert_eq!(gathers_of_one_landing(&mut session), 1);
     assert!(session.product_fault().is_none(), "the product gathers");
     assert!(session.checks().is_some(), "and the registry reports");
     assert_eq!(
@@ -107,7 +104,7 @@ fn a_document_of_instances_lands_on_one_gather() {
     let bench = common::asm::bench("docm5-one-gather", tol);
     let mut session = common::asm::open_bench(&bench, tol);
 
-    assert_eq!(gathers_of_one_landing(&mut session, tol), 1);
+    assert_eq!(gathers_of_one_landing(&mut session), 1);
     assert!(session.product_fault().is_none(), "the product gathers");
     assert!(session.checks().is_some(), "the registry reports");
     assert!(
@@ -213,7 +210,7 @@ fn a_gather_refusal_lands_with_a_fault_and_no_report() {
     let mut session = DocSession::inline(doc, tol);
     assert_eq!(session.pump(), vec![Landing::Landed]);
 
-    assert_eq!(gathers_of_one_landing(&mut session, tol), 1);
+    assert_eq!(gathers_of_one_landing(&mut session), 1);
     assert!(
         session.product_fault().is_some(),
         "a placement that did not evaluate is a gather refusal"
@@ -263,7 +260,7 @@ fn a_stranded_product_lands_with_a_fault_and_no_report() {
     let mut session = DocSession::inline(doc, tol);
     assert_eq!(session.pump(), vec![Landing::Landed]);
 
-    assert_eq!(gathers_of_one_landing(&mut session, tol), 1);
+    assert_eq!(gathers_of_one_landing(&mut session), 1);
     assert!(
         matches!(
             session.product_fault(),
@@ -299,7 +296,7 @@ fn a_document_with_no_body_lands_a_clean_report() {
     let mut session = DocSession::inline(doc, tol);
     assert_eq!(session.pump(), vec![Landing::Landed]);
 
-    assert_eq!(gathers_of_one_landing(&mut session, tol), 1);
+    assert_eq!(gathers_of_one_landing(&mut session), 1);
     assert!(
         matches!(session.product_fault(), Some(ProductError::EmptyProduct)),
         "the gather's own answer: {:?}",
