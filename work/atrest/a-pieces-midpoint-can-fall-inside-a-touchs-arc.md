@@ -1,40 +1,39 @@
 ---
 id: a-pieces-midpoint-can-fall-inside-a-touchs-arc
 kind: issue
-title: A boundary piece's midpoint, probed for the other face, can fall inside a touch's arc
+title: The overlap witness reads a boundary piece's midpoint by its tangents where it falls inside a touch's arc
 status: open
 opened: 2026-12-24
+priority: P0
 ---
 
 Found by OVOID's `ovoid/meeting-kind` lane (2026-12-24), in its audit of
-the readers of `curve_pair::meet`. Read in the code, with no pose that
-shows it.
+the readers of `curve_pair::meet`. Read in the code at this site. The
+census had the same reading, where its reviewers showed it wrong at
+ordinary sizes: a kiss read as shared material.
 
-Two readings cut a boundary edge at its meetings with the other face's
-edges and ask about each piece at its **midpoint**:
-`arc_interiors_meet` (`crates/topo/src/census.rs`) and `edge_witness` with
-`piece_witness` (`crates/topo/src/boolean/overlap.rs`). A touch gives one
-cut, at the one point that the meeting reports. The two edges stay in the
-band over the whole arc about it, about `√(2z/κ)` either way. Where another
-cut stands within about twice that of the touch, the piece between them
-has its midpoint inside the arc. There the midpoint places on the other
-face's boundary and the corner reading takes the edges' tangents at it,
-which part by about `√(2zκ)`. Two faces that kiss then read as sharing
-material: a false `Ok(true)`. Which point of the arc the meeting reports
-moves the midpoint, so it can move the verdict.
+`edge_witness` (`crates/topo/src/boolean/overlap.rs`) cuts a boundary edge
+at its meetings with the other face's edges, and asks `piece_witness`
+about each piece at its **midpoint**. A touch gives one cut, at the one
+point that the meeting reports. The two edges stay in the band over the
+whole arc about it, about `√(2z/κ)` either way. Where another cut stands
+within about twice that of the touch, the piece between them has its
+midpoint inside the arc. There the midpoint places on the other face's
+boundary and `corners_meet` takes the edges' tangents at it, which part by
+about `√(2zκ)`. Two faces that kiss then read as sharing material: a false
+witness. Which point of the arc the meeting reports moves the midpoint, so
+it can move the verdict.
 
-This is not a reading at the meeting's own point, which that lane's row
-covers (`a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point`).
+**What a fix can use.** The census's reading of the same question is
+`touch_answers` (`crates/topo/src/census.rs`): a midpoint within a touch's
+arc (`curve_pair::Parting::inside_first_by`) answers as the touch does, by
+the side of each edge that the other runs on, and not by its tangents. The
+row that holds it is `a_midpoint_within_a_touchs_arc_answers_as_the_touch`.
+This site reads its meetings through `face_boundary::located`, which hands
+on cuts and not kinds, so the kind has to come through there first.
+Cutting at the arc's ends as well is **not** a fix by itself: two cuts
+closer than the band can order then refuse, where today they read.
 
-**What a fix can use.** A touch now carries its arc
-(`curve_pair::MeetingKind::Touch`), with its two ends where the curves
-have parted by twice the escalation. A piece whose midpoint lies between
-those ends is not evidence and can be passed over. Its neighbours past the
-arc's ends say what the faces share, and the arc's own sides are read by
-`touch_shares`. Cutting at the arc's ends as well is **not** a fix by
-itself: two cuts closer than the band can order then refuse, where today
-they read.
-
-**Done when** a row stands another cut inside twice a touch's arc and both
-readings answer as they do with the cut far away, for a kiss and for two
-faces on one side.
+**Done when** a row stands another cut inside twice a touch's arc and
+`edge_witness` answers as it does with the cut far away, for a kiss and
+for two faces on one side.

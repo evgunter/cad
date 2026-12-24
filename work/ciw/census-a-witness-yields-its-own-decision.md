@@ -86,7 +86,10 @@ A live instance found on the way is filed:
 ## The survey (2026-12-23)
 
 Every production site under `crates/topo/src/boolean` that raises a
-`BooleanError::Escalated` was read (about 110). None is converted. Until
+`BooleanError::Escalated` was read (about 110), before any was
+converted. Converted since: `zip.rs`, `insert.rs`,
+`ops/interior_cuts.rs`, `node.rs`, `factored_crossing.rs`, `fate.rs`,
+`slit.rs`, `vtxfac.rs`, `sectors.rs`, `join.rs` and `fan.rs`. Until
 this unit lands, `BooleanError::Escalated { decision, diag }` has public
 fields, so a Boolean site can raise a reading under any
 `BooleanDecision`: the typed `Escalation<D>` guarantees its key only
@@ -102,15 +105,72 @@ enum to the question, with no lower change: `factored_crossing.rs`
 (`VertexGlueRead`), `zip.rs` (`ZipRead`), `ops/interior_cuts.rs`
 (`InteriorCutRead`).
 
+In four of these the escalation is erased below the site, so the helper
+is retyped with the module. The doors that read at a lever's two bounds
+(`geom_brep::decide_at_lever` and its kin, `decide_levered`,
+`star::corner::corner_holds`) and `ops/interior_cuts.rs`'s helpers
+return the typed escalation. Two lower doors wait for step 4, and their
+one raise each states its question in full until then: `Period::decide`'s
+`BranchMiss` in `fate.rs`, and `Variety::read_piece` (over
+`ladder::read_identity`) in `slit.rs`. `join.rs`'s
+`FootRefusal::Heading` carries the typed one.
+
 **2. One variant, two questions**: each is split before its enum can map.
-- `ReduceRead::VertexFaceSide`: `VertexOnCurvedFace` and
+- `ReduceRead::VertexFaceSide`: `VertexOnFace`, `VertexOnCurvedFace` and
   `VertexOnCoveredFace`.
 - `FanRead::Parallel`: `CornerCrossing` for two unglued planes, otherwise
-  `Sectors`.
-- `FanRead::ShareApex` (`fan::cones_share_apex`): `Sectors` in the fan,
-  `Section` in `join::segment_arm`.
+  `Sectors`. Split: the second is `FanRead::SheetsParallel`, chosen where
+  the pair is, at the decide call.
+- `FanRead::ShareApex` (`fan::cones_share_apex`): `Section` in `join.rs`'s
+  arm and its straight lane, `Join` in its `two_rulings`. Split: the door
+  takes its caller's reading, and the second is `GermJoinRead::ShareApex`.
 - `star::germ_line`'s reading: `SelfCheck::GermLine` in `insert.rs`,
   `Sectors` in `vtxfac.rs`.
+
+**2a. The question also carries the declaration the site read**, which the
+reading does not determine. The family's map names the coincidence
+(`refusal_routes::CoincidenceQuestion`), and the raise takes the typed
+`Option<DeclarationRead>` (`BooleanError::with_read`), never a
+`BooleanDecision`; `None` is a site that takes no declaration. A reading of
+the family with no such question is split off.
+- `FactoredCrossingRead::{EndOnPartner, PlaneSide}`: `VertexOnCurvedFace`.
+  `PlaneSide` has the caller's read in `factored_crossing.rs`, and none at
+  the node's landing there and in `node.rs`. `InBisector`:
+  `EdgeOnCurvedFace`.
+- `DeclaredSectorRead::{LumpSenses, BoundSideOfLocus}`: `TangentSide`;
+  `{JunctionSite, JunctionBoundRidesRim}`: `Rim`, each with the pair's read.
+- `FanNappeRead::Nappe`: `Sectors`, with the caller's read or none.
+- `ReduceRead::VertexFaceSide`, each of its three.
+
+`ReduceRead::VertexFaceSide` waited on two erasures below its site:
+`VertexRefusal`, which now carries it typed, and `MintedRefusal::InBand`,
+which is retyped with the split.
+
+**2b. Readings no site raises.** They move to an enum with no question, so
+`?` on one does not compile. What an undecided one becomes today:
+
+| Reading | Undecided becomes |
+|---|---|
+| `NodeRead::Ray` (now `NodeUnraisedRead`) | not the ray looked for; no single match is a desync |
+| `NodeRead::Side` (now `NodeUnraisedRead`) | `ClassificationInvariant` |
+| `VertexGlueRead::HeldCarrierDatum` (now `VertexGlueUnraisedRead`) | the two carriers are not one |
+| `VertexGlueRead::PierceApexPlane` (now `VertexGlueUnraisedRead`) | `ClassificationInvariant` |
+| `SectorPairRead::DividerSection` (now `SectorUnaskedRead`) | no bound curve |
+| `SectorPairRead::EntersRise` (now `SectorUnaskedRead`) | quoted by the arm's gate, raised under the arm's question |
+| `GermJoinRead::PlaneNormal`, `ConeApexPlane` (now `GermJoinUnraisedRead`, as the next two) | a desync |
+| `GermJoinRead::SeamGermSide` | no side code |
+| `GermJoinRead::SeamGermOnPlane` | the refusal is carried (`HoldingUnread`) |
+| `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
+
+Four of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
+`DividerSection` and `SeamGermSide`. `Ray`'s site argues it: in the bisector
+pose a node's four rays are two square pairs of opposite ones, so one at most
+is along the ray, and no one match refuses. `HeldCarrierDatum`'s
+argues it too: an undecided carrier is "not this one", which reads the
+face rather than passing it over. `DividerSection`'s falls back: a divider
+with no section is read by the side reading charged for the face's bend.
+`SeamGermSide`'s site argues nothing, and the open row
+`work/standing/value-discards-read-a-refusal-as-nothing-found.md` lists it.
 
 **3. The reading is a lower home's and arrives as a bare
 `Indeterminate`.** These errors are retyped first, each to carry the
@@ -124,8 +184,13 @@ escalation of the family that decided it.
 - topo's root: `TangentVerdict::InBand`, `RimUnread::InBand` and `rim_wedge`'s readings
   (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
   `GermLineFault::Undecided`, `OrderFault`, `same_sense`,
-  `StarFault::Cut`, `BoundSideFault` and `ReadFault`,
-  `VertexRefusal`, `link::Unread`, `census::WedgeRefusal::Undecided` and
+  `StarFault::Cut`, `BoundSideFault` (and `VertexRefusal::Side`, which
+  carries it) and `ReadFault`,
+  `ApexSectorRead::Within` (decided in `fan.rs` and `sectors.rs`, which
+  erase it and state `Sectors` with the caller's read; its family is the
+  root's, and its other readings are raised under a rung's question, so
+  `Within` needs a family of its own),
+  `link::Unread`, `census::WedgeRefusal::Undecided` and
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
 
@@ -148,8 +213,49 @@ it, and about 70 test sites in topo, sweep and editor-core match
 `Escalated { decision, diag }`. They need accessors once the fields are
 private.
 
-**The order.** (a) geom-brep's and geom's errors in group 3; (b) topo
-root's; (c) the splits in group 2; (d) the token with private fields,
-minted from group 1's enums and groups 3 and 4's maps, and the literals
-and key-taking helpers go; (e) `DeclarationRead` (item 4 of the design).
-(a) and (b) each land on their own; (c) and (d) are one PR.
+**The order, in small PRs.** Each touches a few files, compiles by
+itself, moves no margin, and is one row here. A PR of steps 2 and 3 lists
+each site it converts with its reading and its question before and after.
+Under way: steps 1 to 3.
+
+1. *Readers first.* `BooleanError` gets an accessor for its question and
+   its reading, and the matches on `Escalated { decision, diag }` outside
+   `boolean/` move to it: topo's tests, then sweep's, then editor-core's
+   (three PRs, about 70 sites).
+2. *Group 1, one module a PR*: a total map from the enum to
+   `BooleanDecision` beside the enum, and the module's raises become `?`.
+   A family whose readings each ask one question whatever the site is a
+   `refusal_routes::OneQuestion`; one of 2a's takes the read, its readings
+   split off where that is small; 2b's have no map.
+   The one-enum modules first (`zip.rs`, `ops/interior_cuts.rs`,
+   `node.rs`, `factored_crossing.rs`, `fate.rs`), then `insert.rs`,
+   `slit.rs`, `vtxfac.rs`, `sectors.rs`, and `join.rs`'s own readings.
+3. *Group 2, one split a PR*, each before its module's map: the
+   `VertexFaceSide` split with `reduce.rs`; `Parallel` and `ShareApex`
+   with `fan.rs`; `star::germ_line` with `insert.rs` and `vtxfac.rs`.
+4. *Group 3, one error type a PR*, producer and its readers together. The
+   narrow ones first: `DepartureRefusal`, `RimUnread` with `rim_wedge`'s
+   readings, `StarFault`, `BoundSideFault`, `VertexRefusal` (done but for its `Side`),
+   `link::Unread`, `WedgeRefusal`, `DescribeRefusal`. Then the ones read
+   in ten files or more: `TangentLocusError`, `JoinError`, `OrderFault`,
+   `MeetKind`, `PoseRefusal`, `ReadFault`, and `SectionError` last (40
+   files name it, tests included, so its tests move in a PR before it).
+   With them go the three sites that choose a question by comparing a key.
+5. *`DeclarationRead`* (item 4 of the design), in `recl.rs`, `vtxfac.rs`,
+   `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
+   an argument, so this step narrows that argument's type and which
+   questions keep it, and no map is undone. The site still names the
+   coincidence once, to look the declaration up; a lookup under another
+   coincidence loses its offer silently. `recl.rs` and `vtxfac.rs` look up
+   under `TangentSide` a read `junction_lump` raises under `Rim`, harmless
+   while those doors admit no class. This step has the reading name it for
+   the lookup too.
+6. *The close*: `Escalated` holds the token with private fields,
+   `BooleanError::coincidence` and the key-taking helpers go, and
+   `decision_words` with them. By then no literal is left, so this is
+   `mod.rs`, `ops.rs` and `refusal_routes.rs`.
+
+Steps 2 to 5 do not depend on one another except where a split precedes
+its module's map, and `reduce.rs` follows `VertexRefusal`. geom-core's README and the row
+`census-decided-names-are-a-closed-type` say a Boolean site can still
+mis-key an escalation; step 6 removes both sentences.

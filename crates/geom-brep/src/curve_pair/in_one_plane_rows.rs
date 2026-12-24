@@ -23,7 +23,7 @@ use geom_core::{Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, S
 use super::on_surface::Charted;
 use super::pose::{Candidate, Coplanarity, EdgePairPose, Pose, Root};
 use super::{
-    Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, MeetingKind, Meetings, Method,
+    Flank, Found, Hit, InOnePlane, MeetFault, MeetRead, MeetRefusal, MeetingKind, Meetings, Method,
     PlanePairRefusal, SketchSpan, SketchSpanRefusal, Span, SpanEnd, meet, method, walk,
 };
 use crate::SketchLine;
@@ -236,7 +236,9 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
         Ok(m) => m,
         Err(r) => {
             let said = Err(match r.fault {
-                MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.unwrap_or("unnamed"),
+                MeetFault::Escalated(i) | MeetFault::Touch(i) => {
+                    i.predicate.map_or("unnamed", |p| p.name())
+                }
                 MeetFault::Unsettled(_) => "unsettled",
                 other => panic!("{other:?}"),
             });
@@ -656,8 +658,8 @@ fn a_joint_is_a_meeting_at_its_ends() {
     );
 }
 
-/// **Two spans of one curve share a run**, met at each end of it and along
-/// it.
+/// **Two spans of one curve share a run**: two arcs meet at each end of it and
+/// along it, and two lines say it by one place on it.
 #[test]
 fn spans_of_one_curve_share_a_run() {
     let run = meets(true, &["on on along", "on start end", "stop on end"]);
@@ -673,7 +675,7 @@ fn spans_of_one_curve_share_a_run() {
                 Flat::Line(O, [1.0, 0.5]),
                 Flat::Line([0.5, 0.25], [2.0, 1.0]),
             ],
-            &run,
+            &meets(true, &["on on along"]),
         ),
         ("two ellipses", [wide(0.0, 1.0), wide(0.5, 1.5)], &run),
         (
@@ -692,6 +694,59 @@ fn spans_of_one_curve_share_a_run() {
     ];
     for (label, pair, want) in pairs {
         all_read(label, pair, want);
+    }
+}
+
+/// **A touch says how the two part, on the caller's own spans**: about the
+/// record's own normal, and on the flat record and the tilted one alike each
+/// curve is on the side of the other, and clear of it from the parameters,
+/// that `meet` gives on the flat one.
+#[test]
+fn a_touch_parts_on_the_edges_as_the_reader_in_space_has_it() {
+    let line = Flat::Line([-1.0, 1.0], [1.0, 1.0]);
+    let round = Flat::Arc(O, 1.0, 0.5, 2.0);
+    let (small, half) = ([0.0, 1.5], (FRAC_PI_2 - 1.0, FRAC_PI_2 + 1.0));
+    let touch = |label: &str, got: Meetings<f64>| {
+        let [m] = got.points[..] else {
+            panic!("{label}: {got:?}");
+        };
+        let MeetingKind::Touch { parting } = m.kind else {
+            panic!("{label}: {m:?}");
+        };
+        parting
+    };
+    for (label, pair) in [
+        ("a line and a circle", [line, round]),
+        (
+            "two circles",
+            [round, Flat::Arc(small, 0.5, -FRAC_PI_2 - 1.0, 2.0)],
+        ),
+        ("one run back", [round, Flat::Back(small, 0.5, 0.0, half)]),
+        ("a line and an ellipse", [line, wide(0.5, 2.5)]),
+        (
+            "a circle in an ellipse",
+            [Flat::Arc(O, 1.0, 0.5, 2.0), wide(0.5, 2.5)],
+        ),
+    ] {
+        for pair in [pair, [pair[1], pair[0]]] {
+            let flat = edges(Place::Flat, pair);
+            let lifted = meet(&flat.span(0), &flat.span(1), band());
+            let lifted = touch(label, lifted.unwrap());
+            for place in [Place::Flat, Place::Tilted] {
+                let held = edges(place, pair).in_one_plane().meet(band());
+                let held = touch(label, held.unwrap());
+                let what = format!("{label}, {place:?}: {held:?}, and {lifted:?} in space");
+                let side = held.normal.dot(place.frame().axis());
+                assert!((side.abs() - 1.0).abs() < 1e-12, "{what}");
+                let same = side * lifted.normal.z > 0.0;
+                let sided = |f: Flank| if same { f } else { f.other() };
+                assert_eq!(held.of_first, sided(lifted.of_first), "{what}");
+                assert_eq!(held.of_second, sided(lifted.of_second), "{what}");
+                for ((s, t), (s1, t1)) in held.ends.into_iter().zip(lifted.ends) {
+                    assert!((s - s1).abs().max((t - t1).abs()) < 1e-6, "{what}");
+                }
+            }
+        }
     }
 }
 

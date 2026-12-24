@@ -45,7 +45,9 @@ fn read<T: StoresFoot>(
     let shape = |m: Meetings<T>| (m.points.len(), m.shared.is_some());
     let got = meet(&Span::new(a.0, a.1), &Span::new(b.0, b.1), band());
     let got = got.map(shape).map_err(|r| match r.fault {
-        MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.unwrap_or("unnamed"),
+        MeetFault::Escalated(i) | MeetFault::Touch(i) => {
+            i.predicate.map_or("unnamed", |p| p.name())
+        }
         other => panic!("{order}: {other:?}"),
     });
     (order.to_owned(), got)
