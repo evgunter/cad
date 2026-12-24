@@ -2370,3 +2370,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **PR 10241**'s author reports its suites green on the frozen head; the second review is running.
 - **Units 2 and 3 of the caps' row** are dispatched together (`briefs/no-cap-picks-an-answer.md`): the list of every cap with what the code does when it is spent, the suites at half and at twice every cap, and the sites where a spent cap picks an answer. They need nothing of unit 1.
 - **Eight rows had no priority** and have one now, none above P2. One is a red of main's since 2026-12-03 (`the-vertex-table-census-reads-a-multi-line-attribute-as-the-end-of-the-run`, E, and GREEN's row on the same red); I am mending it.
+
+## 2026-12-24 06:32Z: PR 10435, the loop reader, goes to its two reviews; the comparison that we recorded under has ended
+
+- **PR 10435** (unit 2 of `a-mean-width-or-thickness-is-not-a-distance-margin`) is frozen at `518a6847c02`. **Letter H, tier DUAL**, as logged at the unit's dispatch: every operation that builds a face goes by this reader, and a wrong turn builds the face inside out. A concurrent pair under `docs/OPUS-FIRST-PROTOCOL.md` @ `1a8bbd36424`; the draw follows this entry.
+- **The reviewer comparison ended at 02:46Z (PR 10317), and I read that only now.** What was dispatched under it finishes as drawn and records no row: PR 10173 and PR 10241 carry none, and PR 10159's, which I committed three hours after the end, comes out again with PR 10173's landing. Single reviews run without a draw or a row from here.
