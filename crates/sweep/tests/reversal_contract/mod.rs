@@ -9,7 +9,7 @@
 //! through `super::`, so they are in scope here.
 
 use geom::NurbsSurface;
-use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::{Interval, Point3, Real};
 
 #[path = "../../../geom/tests/reversal_contract/mod.rs"]
 mod shared;

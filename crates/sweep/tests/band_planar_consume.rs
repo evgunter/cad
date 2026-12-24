@@ -22,6 +22,7 @@ use core::f64::consts::PI;
 
 use crate::common::interval::iv;
 use geom_core::RigidMotion;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Interval, Point2, Point3, Real, Tol, Vec3};
 use profile::{ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::blend::build::{Blended, chamfer_edges, fillet_edges};

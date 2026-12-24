@@ -9,7 +9,8 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 
 use geom_core::scalar_map::{Included, Reads};
-use geom_core::{Bounds, Interval, Point3, UnitVec3, Vec3};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, UnitVec3, Vec3};
 
 // The probe `probe_a_named_read_carries_a_searched_proposal_to_another_scalar`
 // is now compile-fail pins on `Proposal`'s map (`curve_face::cross`): no

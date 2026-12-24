@@ -107,7 +107,7 @@ impl<T: Decide> Past<T> {
     /// The whole periods from `from` to `x`, to the nearest.
     fn turns_from(&self, x: T, from: T, band: Band) -> Result<i32, WalkStop> {
         self.period().decide(
-            "pcurve_chart_placement",
+            crate::PlacementRead::ChartPlacement,
             x - from,
             |g| Margin::metered(g, InfSpeed::new(self.arm.get())),
             band,

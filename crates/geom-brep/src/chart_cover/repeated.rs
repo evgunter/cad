@@ -10,23 +10,23 @@
 
 use geom::NurbsSurface;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point3};
+use geom_core::{Band, Bounds, Decide, Point3};
 
 use super::laps::{Laps, laps};
 use crate::ssi::ChartAxis;
 
 /// The most laps one face is read over (D9): a boundary that touches more is
 /// no face's.
-pub(crate) const COVER_LAPS: i32 = 16;
+const COVER_LAPS: i32 = 16;
 
 /// The laps the coordinates `[lo, hi]` touch, first and last, less one they
 /// only graze: they end on that lap's line, or past it by a run `within`
-/// holds.
+/// holds. `None` over more laps than [`COVER_LAPS`].
 pub(crate) fn touched(
     laps: Laps,
     (lo, hi): (f64, f64),
     within: impl Fn(f64) -> bool,
-) -> (i32, i32) {
+) -> Option<(i32, i32)> {
     let grazes = |over: f64| over <= 0.0 || within(over);
     let (mut from, mut to) = (laps.lap(lo), laps.lap(hi));
     if from < to && grazes(laps.line(from + 1) - lo) {
@@ -35,7 +35,30 @@ pub(crate) fn touched(
     if from < to && grazes(hi - laps.line(to)) {
         to -= 1;
     }
-    (from, to)
+    (to.saturating_sub(from) < COVER_LAPS).then_some((from, to))
+}
+
+/// The metres a run along `axis` of `chart` covers, at most.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the volume lane's and the
+// mesher's one meter of a run past a lap, never formed at a dual
+pub(crate) fn metres_along<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    axis: ChartAxis,
+) -> impl Fn(f64) -> f64 {
+    let metres = crate::ssi::certify::escape_meter(chart);
+    move |run| match axis {
+        ChartAxis::U => metres((run, 0.0)),
+        ChartAxis::V => metres((0.0, run)),
+    }
+}
+
+/// Why a net is not repeated ([`repeat_rows`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoRepeat {
+    /// The seam's two rows differ in weight.
+    SeamWeights,
+    /// The repeated knots are no knot vector.
+    Knots,
 }
 
 /// A net repeated along its first channel: that channel's knots, and the
@@ -43,18 +66,27 @@ pub(crate) fn touched(
 type Repeated<P, W> = (KnotVector, Vec<P>, Vec<W>);
 
 /// The net of first-channel degree and knot runs, clamps included, and rows of
-/// `nv` points, repeated over
-/// the laps `from ..= to` of `laps`, `seam` the row that stands for a lap's
-/// last and the next one's first. `None` where the repeated knots are no knot
-/// vector.
+/// `nv` points, repeated over the laps `from ..= to` of `laps`: `seam` the
+/// point that stands for a lap's last and the next one's first, `same`
+/// whether their two weights are one.
+///
+/// # Errors
+///
+/// [`NoRepeat`].
 pub(crate) fn repeat_rows<P: Copy, W: Copy>(
     (degree, runs, nv): (usize, &[(f64, usize)], usize),
     (net, net_weights): (&[P], &[W]),
     (laps, from, to): (Laps, i32, i32),
-    seam: impl Fn(P, P) -> P,
-) -> Option<Repeated<P, W>> {
-    let inner = runs.get(1..runs.len().checked_sub(1)?)?;
+    (seam, same): (impl Fn(P, P) -> P, impl Fn(W, W) -> bool),
+) -> Result<Repeated<P, W>, NoRepeat> {
+    let [_, inner @ .., _] = runs else {
+        return Err(NoRepeat::Knots);
+    };
     let end = net.len() - nv;
+    let mut ends = net_weights[..nv].iter().zip(&net_weights[end..]);
+    if !ends.all(|(&a, &b)| same(a, b)) {
+        return Err(NoRepeat::SeamWeights);
+    }
     let mut knots = vec![laps.line(from); degree + 1];
     let mut control = net[..nv].to_vec();
     let mut weights = net_weights[..nv].to_vec();
@@ -70,7 +102,8 @@ pub(crate) fn repeat_rows<P: Copy, W: Copy>(
         let held = if n == to { degree + 1 } else { degree };
         knots.extend(core::iter::repeat_n(laps.line(n + 1), held));
     }
-    Some((KnotVector::clamped(knots, degree).ok()?, control, weights))
+    let knots = KnotVector::clamped(knots, degree).map_err(|_| NoRepeat::Knots)?;
+    Ok((knots, control, weights))
 }
 
 /// **A closed chart over the laps a face touches** ([`chart_over`]): its net
@@ -114,7 +147,10 @@ impl ChartOver {
 /// band's zero past a seam. An open channel is left as it is.
 ///
 /// The seam's row is the middle of the two boundary rows, so the surface is
-/// the chart's to half the seam's gap, which is under the band's zero.
+/// the chart's to half the seam's gap, which is under the band's zero. A knot
+/// moved a lap on rounds, and the net is not cut for it as the volume lane's
+/// is, so beside such a knot the surface is off by rounding too, about 1e-15
+/// of its size. A mesher that reads this net charges neither.
 ///
 /// # Errors
 ///
@@ -137,20 +173,11 @@ pub fn chart_over(
         let Some(laps) = laps(chart, axis, band) else {
             continue;
         };
-        let metres = crate::ssi::certify::escape_meter(chart);
-        let within = |x: f64| {
-            let run = match axis {
-                ChartAxis::U => (x, 0.0),
-                ChartAxis::V => (0.0, x),
-            };
-            metres(run) <= band.zero()
-        };
-        let (from, to) = touched(laps, reach, within);
+        let metres = metres_along(chart, axis);
+        let (from, to) = touched(laps, reach, |over| metres(over) <= band.zero())
+            .ok_or("a face over more laps of its closed chart than a face has")?;
         if (from, to) == (0, 0) {
             continue;
-        }
-        if to.saturating_sub(from) >= COVER_LAPS {
-            return Err("a face over more laps of its closed chart than a face has");
         }
         let net = over.as_ref().map_or(chart, ChartOver::net);
         let laps = (laps, from, to);
@@ -172,11 +199,7 @@ fn repeated_u(
     net: &NurbsSurface<f64>,
     laps: (Laps, i32, i32),
 ) -> Result<NurbsSurface<f64>, &'static str> {
-    let nv = net.control_counts().1;
-    let weights = net.weights();
-    if weights[..nv] != weights[weights.len() - nv..] {
-        return Err("a closed chart whose seam's two rows differ in weight, past its seam");
-    }
+    const KNOTS: &str = "a closed chart whose knots do not repeat past its seam";
     let middle = |a: Point3<f64>, b: Point3<f64>| {
         Point3::new(
             geom::mid_param(a.x, b.x),
@@ -186,16 +209,19 @@ fn repeated_u(
     };
     let ku = net.knot_values_u();
     let runs: Vec<_> = ku.runs().collect();
-    repeat_rows(
-        (ku.degree(), &runs, nv),
-        (net.control(), weights),
+    let (knots, control, weights) = repeat_rows(
+        (ku.degree(), &runs, net.control_counts().1),
+        (net.control(), net.weights()),
         laps,
-        middle,
+        (middle, |a: f64, b: f64| a.to_bits() == b.to_bits()),
     )
-    .and_then(|(knots, control, weights)| {
-        NurbsSurface::new(knots, net.knot_values_v().clone(), control, weights).ok()
-    })
-    .ok_or("a closed chart whose knots do not repeat past its seam")
+    .map_err(|why| match why {
+        NoRepeat::SeamWeights => {
+            "a closed chart whose seam's two rows differ in weight, past its seam"
+        }
+        NoRepeat::Knots => KNOTS,
+    })?;
+    NurbsSurface::new(knots, net.knot_values_v().clone(), control, weights).map_err(|_| KNOTS)
 }
 
 #[cfg(test)]
@@ -275,8 +301,9 @@ mod tests {
             assert_eq!(got.is_some(), laid, "{over:e} past");
         }
     }
-    /// **A seam's row is the middle of the two that close.** *Breaks if* it is
-    /// one side's, which is off the other by the whole gap.
+
+    /// **A seam's row is the middle of the two that close, at every seam laid.**
+    /// *Breaks if* one is one side's, which is off the other by the whole gap.
     #[test]
     fn a_seams_row_is_the_middle_of_its_two() {
         let chart = ring(1.0);
@@ -288,10 +315,31 @@ mod tests {
         }
         let (ku, kv) = (chart.knot_values_u().clone(), chart.knot_values_v().clone());
         let parted = NurbsSurface::new(ku, kv, control, chart.weights().to_vec()).unwrap();
-        let over = chart_over(&parted, [(0.9, 1.1), (0.0, 0.1)], band()).unwrap();
-        let seam = over.unwrap().net().eval(1.0, 0.0).x;
+        let over = chart_over(&parted, [(-0.1, 1.1), (0.0, 0.1)], band()).unwrap();
+        let over = over.unwrap();
         let sides = (chart.eval(0.0, 0.0).x, parted.eval(1.0, 0.0).x);
-        let off = seam - 0.5 * (sides.0 + sides.1);
-        assert!(off.abs() < 1e-3 * gap, "{seam} between {sides:?}");
+        for u in [0.0, 1.0] {
+            let seam = over.net().eval(u, 0.0).x;
+            let off = seam - 0.5 * (sides.0 + sides.1);
+            // At ε 1e-12 the gap is two thousand ulps of the seam's place.
+            assert!(off.abs() < 1e-2 * gap, "{u}: {seam} between {sides:?}");
+        }
+    }
+
+    /// **A chart whose seam's two rows close with unequal weights is not
+    /// repeated.** *Breaks if* one row's weights stand for both.
+    #[test]
+    fn a_seam_whose_rows_differ_in_weight_is_not_repeated() {
+        let chart = ring(1.0);
+        let mut weights = chart.weights().to_vec();
+        let last = weights.len() - chart.control_counts().1;
+        weights[last..].fill(2.0);
+        let (ku, kv) = (chart.knot_values_u().clone(), chart.knot_values_v().clone());
+        let parted = NurbsSurface::new(ku, kv, chart.control().to_vec(), weights).unwrap();
+        let over = chart_over(&parted, [(0.9, 1.1), (0.0, 0.1)], band());
+        assert!(
+            over.is_err_and(|why| why.contains("differ in weight")),
+            "repeated"
+        );
     }
 }

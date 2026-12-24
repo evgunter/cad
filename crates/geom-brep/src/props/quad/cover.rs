@@ -24,14 +24,14 @@
 //! read on the boundary cell and its run is charged to its chord.
 
 use geom::{NurbsCurve3, NurbsSurface};
-use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification as _;
+use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Point3};
+use geom_core::{Band, Bounds, CertifiedEnclosure, Decide, Ends, Point3};
 
 use super::TrimChord;
 use crate::chart_cover::laps::{Laps, laps};
-use crate::chart_cover::repeated::{COVER_LAPS, repeat_rows, touched};
+use crate::chart_cover::repeated::{NoRepeat, metres_along, repeat_rows, touched};
 use crate::props::PropsError;
 use crate::ssi::ChartAxis;
 
@@ -85,9 +85,14 @@ fn celled_u(net: &NurbsSurface<Interval>, runs: &[(f64, usize)]) -> Option<Nurbs
 /// A knot vector's runs, each knot a single number, or `None`.
 fn runs(knots: &Knots<Interval>) -> Option<Vec<(f64, usize)>> {
     (knots.runs())
-        .map(|(k, m)| (k.lo() == k.hi()).then_some((k.lo(), m)))
+        .map(|(k, m)| Some((k.ends().and_then(Ends::point)?, m)))
         .collect()
 }
+
+/// The refusal a net that is not repeated earns.
+const UNREPEATED: &str = "a face across the seam of a closed chart with unequal weights, whose \
+                          seam's two rows differ in weight or whose knots do not move a whole \
+                          lap exactly — its net is not repeated past the seam";
 
 /// `net` repeated in `u` over the laps `from ..= to` of `laps`, and how far a
 /// moved knot stands from where it belongs, at most.
@@ -108,16 +113,8 @@ fn repeated_u(
     };
     let moved = own.iter().map(|&(k, _)| drift(k)).fold(0.0, f64::max);
     let nv = net.control_counts().1;
-    let weights = net.weights();
-    let same_ends = (weights[..nv].iter())
-        .zip(&weights[weights.len() - nv..])
-        .all(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi());
-    if !same_ends || (moved > 0.0 && net.constant_weight().is_none()) {
-        return Err(refuse(
-            "a face across the seam of a closed chart with unequal weights, whose \
-             seam's two rows differ in weight or whose knots do not move a whole lap \
-             exactly — its net is not repeated past the seam",
-        ));
+    if moved > 0.0 && net.constant_weight().is_none() {
+        return Err(refuse(UNREPEATED));
     }
     let celled;
     let net = if moved > 0.0 {
@@ -135,31 +132,43 @@ fn repeated_u(
         )
     };
     let own = runs(net.knot_values_u()).ok_or(refuse(DEFECT))?;
-    let repeated = repeat_rows(
+    let same = |a: Interval, b: Interval| a.ends().is_some() && a.ends() == b.ends();
+    let (ku, control, weights) = repeat_rows(
         (net.knot_values_u().degree(), &own, nv),
         (net.control(), net.weights()),
         (laps, from, to),
-        hull,
+        (hull, same),
     )
-    .and_then(|(ku, control, weights)| {
-        let ku = Knots::from(ku).map(Interval::point).ok()?;
-        NurbsSurface::new(ku, net.knot_values_v().clone(), control, weights).ok()
-    });
-    Ok((repeated.ok_or(refuse(DEFECT))?, moved))
+    .map_err(|why| {
+        refuse(match why {
+            NoRepeat::SeamWeights => UNREPEATED,
+            NoRepeat::Knots => DEFECT,
+        })
+    })?;
+    let ku = Knots::from(ku)
+        .map(Interval::point)
+        .map_err(|_| refuse(DEFECT))?;
+    let repeated = NurbsSurface::new(ku, net.knot_values_v().clone(), control, weights);
+    Ok((repeated.map_err(|_| refuse(DEFECT))?, moved))
 }
 
-/// The chart coordinates a chord touches along `axis`, at most.
+/// The chart coordinates a chord touches along `axis`, at most: `NaN` where
+/// one does not certify.
 fn reach(chord: &TrimChord, axis: ChartAxis) -> (f64, f64) {
     let along = |p: &(Interval, Interval)| match axis {
         ChartAxis::U => p.0,
         ChartAxis::V => p.1,
     };
     let net = chord.piece.iter().flat_map(|p| p.control());
-    net.chain([&chord.a, &chord.b])
-        .map(along)
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
-            (lo.min(x.lo()), hi.max(x.hi()))
-        })
+    net.chain([&chord.a, &chord.b]).map(along).fold(
+        (f64::INFINITY, f64::NEG_INFINITY),
+        |(lo, hi), x| {
+            (
+                min_bound(lo, certified_lo(x)),
+                max_bound(hi, certified_hi(x)),
+            )
+        },
+    )
 }
 
 /// **A trim's chords beside the net they are read on**, in certification
@@ -178,7 +187,7 @@ fn reach(chord: &TrimChord, axis: ChartAxis) -> (f64, f64) {
 /// # Errors
 ///
 /// [`PropsError::QuadratureUnsupported`] for an image with no certified
-/// enclosure, one over more than [`COVER_LAPS`] laps, and a chart with
+/// enclosure, one over more laps than a face has, and a chart with
 /// unequal weights whose net does not repeat.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: reached only through topo's
 // quad_lane, and never formed at a dual
@@ -204,27 +213,20 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
         return Ok((chords, net));
     }
 
-    let metres = crate::ssi::certify::escape_meter(chart);
-    let on = |axis: ChartAxis, x: f64| match axis {
-        ChartAxis::U => metres((x, 0.0)),
-        ChartAxis::V => metres((0.0, x)),
-    };
     for axis in [ChartAxis::U, ChartAxis::V] {
         let Some(laps) = laps(chart, axis, band) else {
             continue;
         };
+        let metres = metres_along(chart, axis);
         let ranges: Vec<(f64, f64)> = chords.iter().map(|c| reach(c, axis)).collect();
         let (lo, hi) = ranges
             .iter()
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), r| {
                 (lo.min(r.0), hi.max(r.1))
             });
-        let (from, to) = touched(laps, (lo, hi), |over| on(axis, over) <= band.zero());
-        if to.saturating_sub(from) >= COVER_LAPS {
-            return Err(refuse(
-                "a NURBS-face boundary over more laps of its closed chart than a face has",
-            ));
-        }
+        let (from, to) = touched(laps, (lo, hi), |over| metres(over) <= band.zero()).ok_or(
+            refuse("a NURBS-face boundary over more laps of its closed chart than a face has"),
+        )?;
         let mut drift = 0.0;
         if (from, to) != (0, 0) {
             (net, drift) = match axis {
@@ -239,10 +241,10 @@ pub fn trim_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
         for (chord, (lo, hi)) in chords.iter_mut().zip(ranges) {
             let over = (first - lo).max(hi - last).max(0.0);
             if drift > 0.0 {
-                chord.env = chord.env + Interval::point(on(axis, drift));
+                chord.env = chord.env + Interval::point(metres(drift));
             }
             if over > 0.0 {
-                charge(chord, on(axis, over));
+                charge(chord, metres(over));
             }
         }
     }
@@ -288,6 +290,7 @@ fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Tol, spline};
 
     /// A wall closed in `u` over `[0, period]` and curved up `v`: a square's
@@ -332,6 +335,12 @@ mod tests {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// The knot domain of `net` in `u`.
+    fn laid(net: &NurbsSurface<Interval>) -> (f64, f64) {
+        let (lo, hi) = net.knot_values_u().domain();
+        (lo.lo(), hi.hi())
+    }
+
     /// The net's own point at `(u, v)`, its polynomial basis summed in
     /// certification arithmetic.
     fn point(net: &NurbsSurface<Interval>, (u, v): (f64, f64)) -> [Interval; 3] {
@@ -363,6 +372,7 @@ mod tests {
                 trim_in_cover(vec![chord(0.9 * period, over)], &wall, band()).unwrap();
             let (net, env) = (net, chords[0].env.hi());
             assert_eq!(env > 0.0, rounds, "period {period}: {env:e} charged");
+            assert!(env < 1e-13, "period {period}: {env:e} for a rounding");
             // Where a knot rounds, each cell is a patch of its own, which its
             // two knots' rounding does not bend.
             let cut = net.knot_values_u().structure().multiplicities()[1..]
@@ -376,6 +386,8 @@ mod tests {
                 let back = if u > period { u - period } else { u };
                 let (got, want) = (point(&net, (u, 0.3)), wall.eval(back, 0.3));
                 for (g, w) in got.iter().zip([want.x, want.y, want.z]) {
+                    let wide = g.hi() - g.lo();
+                    assert!(wide < 1e-13, "period {period}, u {u}: {wide:e} wide");
                     let (lo, hi) = (g.lo() - env - 1e-15, g.hi() + env + 1e-15);
                     assert!(
                         (lo..=hi).contains(&w),
@@ -384,15 +396,68 @@ mod tests {
                 }
             }
         }
+        // Three laps, a seam between each two: over `[-1, 2]`, the chart's own
+        // ends at 0 and 1.
         let gap = 0.25 * band().zero();
         let wall = wall(1.0, gap, 1.0);
-        let (_, net) = trim_in_cover(vec![chord(0.9, 1.4)], &wall, band()).unwrap();
-        let seam = point(&net, (1.0, 0.0));
-        assert!(
-            seam[0].lo() <= 1.0 && 1.0 + gap <= seam[0].hi(),
-            "the seam's row is {:?}",
-            seam[0]
+        let (chords, net) = trim_in_cover(vec![chord(-0.4, 1.4)], &wall, band()).unwrap();
+        assert_eq!(laid(&net), (-1.0, 2.0));
+        assert_eq!(chords[0].env.hi(), 0.0, "the gap is in the net");
+        for u in [0.0, 1.0] {
+            let seam = point(&net, (u, 0.0))[0];
+            assert!(
+                seam.lo() <= 1.0 && 1.0 + gap <= seam.hi() && seam.hi() - seam.lo() < 2.0 * gap,
+                "the seam's row at {u} is {seam:?}"
+            );
+        }
+        for (u, back) in [(-0.3, 0.7), (0.4, 0.4), (1.3, 0.3)] {
+            let (got, want) = (point(&net, (u, 0.3)), wall.eval(back, 0.3));
+            for (g, w) in got.iter().zip([want.x, want.y, want.z]) {
+                let near = g.lo() - gap - 1e-13 <= w && w <= g.hi() + gap + 1e-13;
+                assert!(near, "u {u}: {w} past {g:?}");
+            }
+        }
+    }
+
+    /// **A bent image lays the laps its curve runs over**, its two ends in
+    /// the knot domain. *Breaks if* an image's reach is its ends'.
+    #[test]
+    fn an_image_bent_past_a_seam_between_its_ends_lays_the_lap() {
+        let mut bent = chord(0.8, 0.9);
+        bent.piece = Some(
+            super::super::TrimPiece::new(
+                spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                [0.8, 1.6, 0.9]
+                    .map(|u| (Interval::point(u), Interval::point(0.5)))
+                    .to_vec(),
+                vec![1.0; 3],
+            )
+            .unwrap(),
         );
+        let (chords, net) = trim_in_cover(vec![bent], &wall(1.0, 0.0, 1.0), band()).unwrap();
+        assert_eq!(laid(&net), (0.0, 2.0));
+        assert_eq!(chords[0].env.hi(), 0.0, "nothing is off it");
+    }
+
+    /// **A run past the first or last lap's line by no more than the band's
+    /// zero is charged where laps are laid**: twice the run, to the chord it
+    /// is of alone. *Breaks if* a graze beside laid laps charges nothing.
+    #[test]
+    fn a_graze_beside_laid_laps_is_charged_to_its_chord() {
+        let wall = wall(1.0, 0.0, 1.0);
+        let metres = metres_along(&wall, ChartAxis::U);
+        let run = 0.7 * band().zero() / metres(1.0);
+        for (across, graze) in [
+            (chord(0.9, 1.4), chord(-run, 0.3)),
+            (chord(-0.4, 0.2), chord(0.7, 1.0 + run)),
+        ] {
+            let (chords, net) = trim_in_cover(vec![across, graze], &wall, band()).unwrap();
+            let (lo, hi) = laid(&net);
+            assert_eq!(hi - lo, 2.0, "the graze lays no lap");
+            assert_eq!(chords[0].env.hi(), 0.0);
+            let share = chords[1].env.hi() / band().zero();
+            assert!((1.39..1.41).contains(&share), "{share} of the band charged");
+        }
     }
 
     /// **A run past two seams is charged in each**, where it is past the
@@ -424,8 +489,9 @@ mod tests {
     }
 
     /// **A wall with unequal weights is repeated where its knots move
-    /// exactly, and refuses where they round.** *Breaks if* its weights are
-    /// dropped by the cut into cells.
+    /// exactly, and refuses where they round, or where its seam's two rows
+    /// differ in weight.** *Breaks if* its weights are dropped by the cut
+    /// into cells, or one side's weights are taken for the other's.
     #[test]
     fn a_weighted_wall_whose_knots_round_refuses() {
         let read = |period: f64| {
@@ -437,9 +503,27 @@ mod tests {
         };
         let (_, net) = read(1.0).unwrap();
         assert!(net.constant_weight().is_none());
-        assert!(matches!(
-            read(1.1),
-            Err(PropsError::QuadratureUnsupported { what }) if what.contains("unequal weights")
-        ));
+        let refused = |read: Result<_, PropsError>| {
+            matches!(
+                read,
+                Err(PropsError::QuadratureUnsupported { what }) if what.contains("unequal weights")
+            )
+        };
+        assert!(refused(read(1.1)));
+        let even = wall(1.0, 0.0, 1.0);
+        let mut weights = even.weights().to_vec();
+        weights[16] = 2.0;
+        let parted = NurbsSurface::new(
+            even.knot_values_u().clone(),
+            even.knot_values_v().clone(),
+            even.control().to_vec(),
+            weights,
+        )
+        .unwrap();
+        assert!(refused(trim_in_cover(
+            vec![chord(0.9, 1.4)],
+            &parted,
+            band()
+        )));
     }
 }

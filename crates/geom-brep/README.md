@@ -663,9 +663,11 @@ So certification arithmetic itself never relies on a library's sine.
 
 - **It runs on `geom_core::Interval`**, the same type as the evaluation
   scalar. It is always compiled, and no build has a copyleft dependency.
-- **A bracket that may not certify still has ordinary endpoints.** So a
-  consumer asks for the refusal by name (`is_certified`), and the
-  certification doors refuse the bracket whatever its endpoints say.
+- **A bracket that may not certify still has ordinary endpoints.** So the
+  read of its ends answers the refusal: `Bounds::ends` gives the ends of
+  a value that certifies and nothing otherwise, and the certification
+  doors refuse the bracket whatever its endpoints say. The one read that
+  does not ask (`unasked_ends`) carries its reason at each use.
 - **Certification code cannot reach evaluation's operations by
   mistake.** The doors are the `Certification` trait's, sealed to
   `Interval`. A file that imports it has no `Real` in its production
@@ -675,7 +677,7 @@ So certification arithmetic itself never relies on a library's sine.
   lane's scalar is evaluation, and still can. A value crosses from an
   evaluation lane through one function, `Interval::from_certified`,
   which carries its verdict along.
-- Such code reads brackets through `Bounds`, and asks for admission
+- Such code reads ends through `Bounds::ends`, and asks for admission
   through `CertifiedEnclosure`.
 
 **C10 — The box tree may only drop pairs that cannot meet.** Then every
@@ -742,6 +744,11 @@ numbers are cited from code.
    repeated over the laps that its boundary touches. The seam's row there
    is the hull of the two rows that close, so the gap between them is in
    the enclosure, and so is the rounding of a knot moved a lap on.
+   *Not yet*: a wall with unequal weights whose knots do not move a lap
+   exactly, or whose seam's two rows differ in weight, which refuses
+   `QuadratureUnsupported`
+   (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
    (D9).
@@ -861,7 +868,7 @@ torus's radius grows by `d`, and a cone's apex slides along its axis by
   surface that crosses itself.
 - **A cone always has an offset**, since none of its numbers
   degenerates. Whether the *face* reaches the moved apex is asked by the
-  one who holds the face (`offset_apex_window`), and so is which way
+  one who holds the face (`ReplaceFaceRead::ApexWindow`), and so is which way
   "outward" turns the distance on a cone's other nappe
   (`offset_nappe::face_nappe`).
 - **A NURBS refuses** `NotClosedUnderOffset`, and goes to O2.
@@ -937,11 +944,42 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). The closed shell is made first. Then the
-cavity's side of each chosen face is moved back out to that face, and
-the pair becomes one ring, in which the wall's thickness shows. The
-result is as closed as any body. What opens is the shape, and not the
-topology.
+*Opened* (`shell_open`). **A shell is the walls of the faces that are
+kept.** An opened face is one that has none, so what an opening looks
+like follows from what a wall is:
+
+- **The wall of a set of faces** is those faces thickened by `t` along
+  their inward normals. At an edge between two of them it is found again
+  where the moved surfaces meet, as in the closed shell. At an edge that
+  only one of them has, it ends on that face's normals there: square.
+- **`shell(B, t, open)` is the wall of the faces of `B` that are not
+  opened.** With none opened, that is the closed shell.
+
+An opened face is not read at all, so nothing asks whether two faces meet
+smoothly, or at what angle:
+
+- The rim is always at right angles to its wall. It lies in the opened
+  face only where the two faces meet at 90°. Where a mouth narrows, its
+  inner edge lies below the opened face, and where a mouth widens, above
+  it, outside `B`. A flat rim is a second step, a cut by a plane.
+- Where two walls that lean differently meet at the rim, their ends stand
+  at different heights, and a small face along the joint between the two
+  closes the step.
+- An edge between two opened faces bounds no wall, and is gone from the
+  result.
+
+**One routine makes a set of faces thick**, and shell is its caller. Any
+other operation that thickens faces calls the same one. The result is as
+closed as any body. What opens is the shape, and not the topology.
+
+*Not yet*: the square end. The cavity is made closed first, and the
+opened face's side of it is moved back out to that face, so every rim
+lies in the opened face, one that has no such rim refuses, and an opened
+face still needs an offset of its own. An opening of several faces that
+share an edge refuses too. A square end along an edge that is neither
+straight nor a circle, and one that would run into another part of the
+body, will refuse at first
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, two parallel planar walls closer than `2t`
