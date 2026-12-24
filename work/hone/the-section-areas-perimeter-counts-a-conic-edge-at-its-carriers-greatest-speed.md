@@ -57,12 +57,13 @@ within a piece of the carrier's speed. It moves verdicts only toward
 
 The refusal goes, and the over-stated perimeter with it. The split's join
 no longer sums a section's area: it asks topology alone whether a section
-bounds anything (`section_kind`, `readable_loops`), and which way the section's loops turn
-is read by the one reader (`section_loops::loop_sense`). The plate above is
-sectioned at both of its planes, and each section's area is the triangle's
-to a part in ten thousand
-(`a_corner_cut_on_a_far_wall_reads_its_sections_width.rs`). The split goes
-on to the corner it cuts off, a tetrahedron of about 1e-24 m³ with one
-curved face, and at ε = 1e-9 refuses that: a curved face's quadrature does
-not read the sign of so small a volume
-(`ValidationError::VolumeSignUnresolved`), and the refusal says so.
+bounds anything (`section_kind`, `readable_loops`), and which way the
+section's loops turn is read by the one reader
+(`section_loops::loop_sense`). The plate above is sectioned at both of its
+planes, and each section's area is the triangle's to a part in ten thousand
+(`a_corner_cut_on_a_far_wall_reads_its_sections_width.rs`). The split goes on
+to the corner that it cuts off, a tetrahedron of a cube of a few ε with one
+curved face. At ε = 1e-9 it cuts the flatter corner, and refuses the steeper:
+a curved face's quadrature does not read the sign of so small a volume
+(`ValidationError::VolumeSignUnresolved`), and the split says to move the
+plane so that the piece is larger. At ε = 1e-6 it refuses both.

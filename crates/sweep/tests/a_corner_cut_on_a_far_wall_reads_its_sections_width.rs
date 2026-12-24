@@ -48,7 +48,10 @@ fn a_corners_section_is_measured_at_its_own_area() {
         Vec3::new(0.0, -1.0, 0.0),
         Vec3::new(-rise / FAR, 5.0 / FAR, 0.0),
     ];
-    for normal in [Vec3::new(1.0, 1.0, 1.0), Vec3::new(0.05, 1.0, 1.0)] {
+    for (normal, read) in [
+        (Vec3::new(1.0, 1.0, 1.0), false),
+        (Vec3::new(0.05, 1.0, 1.0), eps < 1.0e-8),
+    ] {
         let n = normal / normal.norm();
         let d = 12.0 * eps;
         let [a, b, c] = edges.map(|e| corner + e * (-d / n.dot(e)));
@@ -67,28 +70,29 @@ fn a_corners_section_is_measured_at_its_own_area() {
         };
         let off = region.area() / (0.5 * twice_area) - 1.0;
         assert!(off.abs() < 1.0e-4, "{what}: its area is off by {off:e}");
-        // The corner's volume is a cube of a few ε, under what a curved
-        // face's quadrature reads the sign of, so the finish may refuse it.
-        eprintln!(
-            "SEEN {eps:e} {normal:?} {}",
-            split(&plate, &plane, tol).is_ok()
-        );
+        // The corner's volume is a cube of a few ε, and a curved face's
+        // quadrature reads the sign of the flatter corner's alone, at the
+        // finer ε.
         match split(&plate, &plane, tol) {
-            Ok(cut) => assert!(
-                matches!(
-                    (&cut.above, &cut.below),
-                    (SplitPart::Body(_), SplitPart::Body(_))
-                ),
-                "{what}: a side is empty"
-            ),
+            Ok(cut) => {
+                assert!(read, "{what}: the corner's volume was read");
+                assert!(
+                    matches!(
+                        (&cut.above, &cut.below),
+                        (SplitPart::Body(_), SplitPart::Body(_))
+                    ),
+                    "{what}: a side is empty"
+                );
+            }
             Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
                 findings,
                 ..
             })) => assert!(
-                matches!(
-                    findings.as_slice(),
-                    [topo::ValidationError::VolumeSignUnresolved { .. }]
-                ),
+                !read
+                    && matches!(
+                        findings.as_slice(),
+                        [topo::ValidationError::VolumeSignUnresolved { .. }]
+                    ),
                 "{what}: {findings:?}"
             ),
             Err(e) => panic!("{what}: {e}"),
