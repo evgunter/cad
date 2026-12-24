@@ -71892,15 +71892,20 @@ mod focal_rows {
         let mut back = seam.edges[6].uses[0].clone();
         back.plus = !back.plus;
         seam.edges[6].uses.push(back);
-        // A wrap seam up to the apex half a turn round, as a wall has it.
+        // A wall the whole turn round but for the notch, its wrap seam up to
+        // the apex across from it.
+        let half = core::f64::consts::PI;
         let mut wrapped = open.clone();
-        for (r, u) in wrapped.edges[3..].iter_mut().zip([2.0, 0.0, -2.0]) {
-            if u != 0.0 {
-                let mut back = r.uses[0].clone();
-                back.plus = !back.plus;
-                r.uses.push(back);
-            }
-        }
+        let mut wrap_seam = line_rim(13, [1, 4], Axis::U, (half, 0.0), (half, 2.0));
+        let mut back = line_rim(13, [4, 1], Axis::U, (-half, 2.0), (-half, 0.0));
+        wrap_seam.uses.append(&mut back.uses);
+        wrapped.edges.truncate(3);
+        wrapped.edges.push(wrap_seam);
+        wrapped
+            .edges
+            .push(line_rim(14, [4, 4], Axis::V, (half, 2.0), (-half, 2.0)));
+        wrapped.vertices.insert(vertex(4), on_cone(half, 2.0));
+        wrapped.extent = Some([(-half, half), (0.0, 2.0)]);
         let (mid, up) = ((-0.6, -0.5), (0.0, 0.1));
         for turn in [0.0, TURN, -TURN] {
             for (b, u, v, empty, what) in [
@@ -71909,7 +71914,7 @@ mod focal_rows {
                 (&open, (-0.9, 0.9), up, true, "most of the notch"),
                 (&open, (-0.1, 0.1), (0.0, 1e-7), true, "small"),
                 (&one, mid, up, true, "one ruling covers it"),
-                (&wrapped, mid, up, true, "with seams clear of it"),
+                (&wrapped, mid, up, true, "with a seam across from it"),
                 (&open, mid, (0.4, 0.5), false, "clear of the apex"),
                 (&open, (-1.4, -1.3), up, false, "the face's own"),
                 (&none, mid, up, false, "both rulings end short"),
