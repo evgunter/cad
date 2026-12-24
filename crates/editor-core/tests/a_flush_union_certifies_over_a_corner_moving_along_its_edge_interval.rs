@@ -164,3 +164,15 @@ fn a_union_across_a_slanted_wall_certifies_over_a_corner_sliding_along_it() {
     ];
     certifies(profile, (1.0, 1e-4), ((1.0, 3.0), (2.5, 3.0)));
 }
+
+/// Review row of PR 10873. **The inner block's side slides, and its corner on
+/// the outer block's stays**: the sliding edges start at their moving ends.
+/// Main certifies it; red where the pair is read along the sliding edge too.
+#[test]
+fn a_union_inside_a_corner_certifies_over_the_inner_blocks_sliding_side() {
+    let corners = [(1.625, 0.25), (2.0, 0.25), (2.0, 1.0), (1.625, 1.0)];
+    let y = |i: usize, y| if i < 2 { moving() } else { len(y) };
+    let corners = corners.into_iter().enumerate();
+    let profile = corners.map(|(i, (x, at))| [len(x), y(i, at)]).collect();
+    certifies(profile, (0.25, 1e-3), ((0.0, 2.0), (0.0, 1.0)));
+}

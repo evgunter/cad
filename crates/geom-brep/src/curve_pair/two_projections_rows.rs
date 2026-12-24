@@ -204,3 +204,30 @@ fn the_two_anchors_read_one_number_on_leaning_pairs() {
     }
     assert!(answered > 100, "boxes answered: {answered}");
 }
+
+/// Review row of PR 10873. **A post that stops short of a rail's end by a few
+/// escalations is apart by the gap along the post alone**: the rail's gap is
+/// zero, and neither parallel margin clears the band. Red with the second
+/// line's gap not asked, which `either_order_gives_one_answer` sees at one
+/// seed in many.
+#[test]
+fn a_post_just_short_of_a_rails_end_is_apart_by_its_own_gap() {
+    let rail = (point(0.0, 0.0, 0.0), point(1.0, 0.0, 0.0));
+    let post = (point(1.0, 2e-8, 0.0), point(1.0, 1.0, 0.0));
+    for (x, y) in [(rail, post), (post, rail)] {
+        assert_eq!(stands_apart(x, y), (Some(Sign::Positive), 0));
+    }
+}
+
+/// Review row of PR 10873. **A right corner whose one leg starts at its
+/// sliding end leaves nothing open**, the still leg first. Main holds it in
+/// this order.
+#[test]
+fn a_corner_whose_leg_starts_at_its_sliding_end_leaves_nothing_open() {
+    let still = (up(point(-1.0, 0.0, 0.0)), up(point(0.0, 0.0, 0.0)));
+    let mut far = up(point(0.0, -1.0, 0.0));
+    far.y = Interval::from_bounds(-1.001, -0.999);
+    let leg = (far, up(point(0.0, 0.0, 0.0)));
+    let yes = [Some(Sign::Zero), Some(Sign::Positive)];
+    assert_eq!(answers(still, leg), (yes, 0));
+}
