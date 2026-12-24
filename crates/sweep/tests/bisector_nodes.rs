@@ -692,7 +692,7 @@ fn a_rim_near_a_node_answers_alike_in_either_operand_order() {
                             let standing = e.refusal();
                             assert!(
                                 if in_band {
-                                    matches!(standing, Ok(Refusal::Margin(_)))
+                                    matches!(standing, Ok(Refusal::Margin(_) | Refusal::InBand))
                                 } else {
                                     standing == Ok(Refusal::Limit)
                                 },
@@ -806,7 +806,9 @@ enum Owes {
     /// `B ∖ A` keep it and refuse; `A ∩ B`, `B ∩ A` and `A ∖ B` do not and
     /// build. The refusal stands as the lune's width reads: Zero, which no
     /// act built reads, stands unbuilt (`Refusal::Limit`), and in band it
-    /// is the operands' ill-conditioning, ranked by its margin.
+    /// is the operands' ill-conditioning: ranked by its margin, or
+    /// `Refusal::InBand` where the gate's other findings on the same lune
+    /// carry none.
     Lune,
     /// *One cap past the station* at `2·√escalate`: every cell builds, but
     /// where the volume's quadrature does not resolve the cap's sliver at
