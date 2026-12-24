@@ -49,14 +49,14 @@ One predicate states it (`census::ties::cuttable`, replacing `line_between_plane
   - its sense is the half-edge's, as for the whole rim.
 
 **What builds.** With the crossing unit, two kinds of tie now build:
-- a decided meeting, crossing at first order, whose edges bound cylinders, such as a line crossing a drum's rim circle at a point (it then refuses at the question's shared-vertex departure: `work/embedgate/the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc.md`);
+- a decided meeting, crossing at first order, whose edges bound cylinders, such as a line crossing a drum's rim circle at a point (the question then certifies it: `record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_embedded`);
 - a vertex resting on a circle rim.
 
 The `face_face_touch` bodies' line–arc touch is tangent, and ties by how its two edges part each way (`tied_vertex::read_meeting`).
 
 **Pins.**
 - A drum and a wedge whose edge is tangent to the drum's top rim circle at a point inside both, one solid: tier 3′ refuses the decided meeting `EdgeMeetingTangent` (a pin `embedgate/tangent-tie` replaced by `record_ties::a_tangent_on_a_drums_rim_is_tied_by_its_parting_each_way`, where it ties); the square crossing on the same rim ties.
-- A wedge whose edge crosses the rim square to it, asked of the question with the meeting kept: tied, refused `Departure` at the shared vertex (the known refusal); untied `Crosses` (`record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`). With a block through the wall beside either tie: `Crosses` on the wall at the block (`record_ties::a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim`).
+- A wedge whose edge crosses the rim square to it, asked of the question with the meeting kept: tied, `Embedded`; untied `Crosses` (`record_ties::a_line_crossing_a_drums_rim_is_cut_there_and_embedded`). A wedge that leans into the drum past the tie is never `Embedded` (`record_ties::a_wedge_leaning_into_the_drum_past_a_tied_crossing_is_never_embedded`). With a block through the wall beside either tie: `Crosses` on the wall at the block (`record_ties::a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim`).
 - A part's corner resting inside the drum's rim circle: tied `Embedded` at nine angles about the axis, untied `Crosses`. `kind_rows`' drum row, which refused `VertexEdgeOffPlanes`, now ties, its sides refusing the vertex off the circle.
 - A cut piece's chart ends on the cylinder equal the row's values at the cut parameters.
 - A circle bounding a sphere or a cone is not cuttable (`kind_rows`).

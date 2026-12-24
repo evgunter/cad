@@ -398,8 +398,8 @@ impl ChartFrame {
 ///
 /// The Newell cross-sum is the cyclic sum translated to the walk's first
 /// point, in a fixed left-to-right evaluation order (D9), where
-/// `geom_brep::newell_plane` meets a Kahan-crossed fan about the first
-/// vertex with the cyclic sum about the centroid (module docs: the
+/// `geom_brep::newell_plane` meets the cyclic sum about the centroid with
+/// a Kahan-crossed fan about the first vertex (module docs: the
 /// coordinate floor argument); certification is deliberately absent —
 /// tessellation does not re-validate (crate docs), and the in-plane
 /// axis is this lane's own extent-aligned composition, not the

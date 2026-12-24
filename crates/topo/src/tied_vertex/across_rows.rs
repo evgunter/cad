@@ -384,8 +384,18 @@ fn asked(
     body: &Body<f64>,
     pairs: &[[VertexKey; 2]],
     read: bool,
-    (a, b): (FaceKey, FaceKey),
+    faces: (FaceKey, FaceKey),
 ) -> crate::clearance::Embedding {
+    walked(body, pairs, read, faces).verdict
+}
+
+/// [`asked`], with what the walk spent.
+fn walked(
+    body: &Body<f64>,
+    pairs: &[[VertexKey; 2]],
+    read: bool,
+    (a, b): (FaceKey, FaceKey),
+) -> crate::clearance::EmbeddingReport {
     let of = crate::Geometric::new(body, std::sync::Arc::new(facts(body, pairs, read)));
     let solid = body.solids().map(|(s, _)| s).next().unwrap();
     let faces = body.faces_of_solid(solid).unwrap();
@@ -400,7 +410,6 @@ fn asked(
             CONTROL
         },
     )
-    .verdict
 }
 
 /// What a pair with no tie is asked on: ten times the cell pairs any of the
@@ -416,7 +425,12 @@ fn beside(body: &Body<f64>, v: VertexKey) -> [FaceKey; 2] {
     let he = side(body, v).he;
     let mate = crate::validate::mate(body, he).unwrap();
     let mut faces = [he, mate].map(|he| body.face_of_half_edge(he).unwrap());
-    let round = |f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. }));
+    let round = |f| {
+        matches!(
+            body.proven_face(f).surface(),
+            Ok(geom::Surface::Cylinder { .. })
+        )
+    };
     faces.sort_by_key(|&f| round(f));
     assert!(!round(faces[0]) && round(faces[1]));
     faces
@@ -677,10 +691,11 @@ fn faces_that_overlap_at_a_recorded_pair_are_not_embedded() {
 /// `outside`. The body, the pair of vertices there, the block's top outside
 /// the circle and the drum's floor: two faces of one plane, clear of each
 /// other only where the drum is the narrower and inside. The disc the
-/// imprint cuts lies under the floor, so only the two are asked.
+/// imprint cuts lies under the floor, so only the two are asked. The floor's
+/// rim is one closed edge, or `arcs`, two halves that meet at the touch.
 fn boss_over_a_rim(
     boss: f64,
-    outside: bool,
+    (outside, arcs): (bool, bool),
     map: Option<&Affine3<f64>>,
 ) -> (Body<f64>, [VertexKey; 2], (FaceKey, FaceKey)) {
     let mut block =
@@ -727,7 +742,17 @@ fn boss_over_a_rim(
             tol(),
         )
         .unwrap();
-    let part = seamless_drum::<f64>(boss, 1.0, tol());
+    let mut part = seamless_drum::<f64>(boss, 1.0, tol());
+    if arcs {
+        let low = |e| {
+            let p = part
+                .get_vertex(crate::query::edge_ends(&part, e).0)
+                .unwrap();
+            part.get_point(p.point).unwrap().z == 0.0
+        };
+        let rim = part.edges().map(|(e, _)| e).find(|&e| low(e)).unwrap();
+        part.split_edge(rim, core::f64::consts::PI, tol()).unwrap();
+    }
     let turn = if outside { core::f64::consts::PI } else { 0.0 };
     let turned = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), turn);
     let x = if outside { 1.0 + boss } else { 1.0 - boss };
@@ -745,8 +770,8 @@ fn boss_over_a_rim(
 /// thousandth wider, a hair wider or narrower that the band does not tell
 /// from it, and a disc outside the rim. In one plane an overlap crosses no
 /// surface of either face, so only the sides of the rims tell them apart, at
-/// each ε a row is run at. Red if the two faces' sides of a rim's cylinder
-/// are not asked to be opposite, or either is taken and not read.
+/// each ε a row is run at. Red if the side a rim's cylinder reads either face
+/// on is taken and not read, or not held to the ties.
 #[test]
 fn a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else() {
     let turn = Affine3::rotation_about_axis(
@@ -764,7 +789,7 @@ fn a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else() {
         ("a hair narrower", 1.0 - hair, false, None, false),
         ("outside", 0.8, true, None, false),
     ] {
-        let (body, pair, faces) = boss_over_a_rim(boss, outside, map);
+        let (body, pair, faces) = boss_over_a_rim(boss, (outside, false), map);
         let got = asked(&body, &[pair], true, faces);
         assert_eq!(
             matches!(got, crate::clearance::Embedding::Embedded),
@@ -774,22 +799,24 @@ fn a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else() {
     }
 }
 
+/// **A disc a little narrower than its hole costs the walk no more than one
+/// much narrower** ([`boss_over_a_rim`]): a tenth, a hundredth and a thousandth
+/// under the rim, and a hundredth under it with its own rim two arcs that meet
+/// at the touch, each embedded in under 300 splits. Between two rims of nearly
+/// one bend the gap is that much smaller than the arc beside it, so cells that
+/// have to be clear of each other by distance number tens of thousands. Red if
+/// the bend is read off the cell's box alone (`Trig::about_axis`), a pair beside
+/// the vertex is not grown to hold it (`injective::vertex_strip`), or one away
+/// from it is not read against the cylinder (`injective::beyond_a_rim`).
 #[test]
-fn zz_probe_narrow() {
-    for boss in [0.5, 0.9, 0.95, 0.98, 0.99, 0.999, 0.9999, 1.001] {
-        let (body, pair, faces) = boss_over_a_rim(boss, false, None);
-        let t = std::time::Instant::now();
-        let of = crate::Geometric::new(&body, std::sync::Arc::new(facts(&body, &[pair], true)));
-        let solid = body.solids().map(|(s, _)| s).next().unwrap();
-        let all = body.faces_of_solid(solid).unwrap();
-        let (a, b) = faces;
-        let got = crate::clearance::embedded_at_rest(
-            &of,
-            all,
-            crate::clearance::Asked::These([(a.min(b), a.max(b))].into()),
-            band(),
-            crate::clearance::GATE_BUDGETS,
+fn a_disc_a_little_narrower_than_its_hole_costs_the_walk_no_more() {
+    for (boss, arcs) in [(0.9, false), (0.99, false), (0.999, false), (0.99, true)] {
+        let (body, pair, faces) = boss_over_a_rim(boss, (false, arcs), None);
+        let got = walked(&body, &[pair], true, faces);
+        assert!(
+            matches!(got.verdict, crate::clearance::Embedding::Embedded),
+            "{boss}, arcs {arcs}: {got:?}"
         );
-        println!("PROBE {boss} {:?} {:?} {:?}", t.elapsed(), got.verdict, got);
+        assert!(got.receipt.splits < 300, "{boss}, arcs {arcs}: {got:?}");
     }
 }

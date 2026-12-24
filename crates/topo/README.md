@@ -735,12 +735,19 @@ of both faces:
   cavity, has the vertex untied, and the question refuses.
 - **Two line edges between planar faces** are one edge over the span that
   they share. Each is cut where the other ends inside it.
+- **Two arcs of one curve** are one edge where they run over the same
+  stretch of it between the same two ends, whichever way each runs. Any
+  other overlap along one curve refuses. Their sides are read at a point
+  inside both and at each end; between those points the question alone
+  decides.
 - **A line edge along a planar face's interior** is a slit of that face:
   a rim on no loop, used once each way. An edge that lies in the face
   over more than one cell refuses. Each end is a vertex inside the face, a
-  corner of the face, or a vertex resting inside an edge of its rim, and it
-  has to be where the edge enters the face. A point where the edge only
-  touches the rim ends no slit, and is read by its own tie. An edge may be a
+  corner of the face, a vertex resting inside an edge of its rim, or the
+  recorded point where the edge crosses one, and it has to be where the
+  edge enters the face. A point where the edge only touches the rim ends no
+  slit, and is read by its own tie. A crossing elsewhere on the edge, inside
+  a slit of it or away from every slit, refuses. An edge may be a
   slit along one part and tied to another edge along the next, since each
   piece is named by one tie. A piece in both refuses, whether or not the
   other edge has a record of its own on the face, where it would lie too. A
@@ -763,9 +770,9 @@ of both faces:
     the faces. That their materials lie on opposite sides is the gate's
     reading, and that they stay apart is the question's.
   - *Two rims of one plane* that are tangent tie too. No surface of either
-    face parts the two faces there. The cylinder that one circular rim
-    sweeps along its axis does, held to the ties, where the faces lie on
-    its two sides.
+    face parts the two faces there. Where one rim is a circle and the
+    faces lie on the two sides of the cylinder that it sweeps along its
+    axis, that cylinder is tried, held to the ties.
 
 A record or a key names each end of a shared span, and never where it
 lies. Edges tied in pairs are one edge only where every pair has a record
@@ -816,7 +823,10 @@ surface run on. It is refined until it answers.
 - *Split*, where a smaller cell could show either. Where none could, it
   refuses at once, and names the reading that it lacks. More budget
   would not help. The budget stops the rest: a touch from one side away
-  from both boundaries, and a crossing no deeper than the band.
+  from both boundaries, a crossing no deeper than the band, and some valid
+  pairs that open at a shallow angle from a vertex they share alone. *Not
+  yet*: a reading of the cells beside such a vertex
+  (`work/embedgate/two-faces-opening-at-a-shallow-angle-from-a-vertex-spend-the-pair-budget-beside-it.md`).
 
 **A side is read at the order of contact.** The proof parts two pieces
 by a *separator*: a surface, a plane, or a curve run on past its end.

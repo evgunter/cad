@@ -6193,6 +6193,16 @@ impl RegionMemo {
         if c.capped {
             return CellRegion::Undecided;
         }
+        #[cfg(test)]
+        if let Some(off) =
+            OFF_POSED_FACE.with_borrow(|off| off.as_ref().map(|f| f(w.face, (c.u, c.v))))
+        {
+            return if off {
+                CellRegion::Outside
+            } else {
+                CellRegion::Undecided
+            };
+        }
         let region = match w.region {
             Region::Whole => CellRegion::Inside,
             Region::Trimmed => match w.body.face(w.face).map(|f| f.surface()) {
@@ -7097,8 +7107,8 @@ impl Named {
 /// **A solid's ties, each named as one cell** (`[topology.tiers]`, the
 /// finished body): each vertex that shares its point key with another
 /// vertex of its solid, or that a confirmed record ties to one, mapped to
-/// the least of its class; and each line edge a confirmed record ties end
-/// to end to another, mapped to the lesser with whether it runs the other
+/// the least of its class; and each edge a confirmed record ties end to
+/// end to another, mapped to the lesser with whether it runs the other
 /// way. The injectivity question reads a tie as it reads a shared vertex
 /// or edge, so a face's lifted boundary names each cell by its class
 /// ([`boundary_of`]). The classes are the body's own and its records':
@@ -7135,7 +7145,7 @@ pub(crate) struct PointTies<T: Real> {
     /// the two vertices that end their shared span.
     spans: Vec<crate::rest_facts::SpanTie>,
     /// Each line edge a record ties along part of a planar face's
-    /// interior, with the face and the two vertices that end the overlap.
+    /// interior, with the face and the two points that end the overlap.
     slits: Vec<crate::rest_facts::SlitTie>,
     /// Each line edge a record ties at a point inside it to another, with
     /// each such meeting: its place among the record ties' meetings and
@@ -7547,6 +7557,26 @@ impl Pieces {
     }
 }
 
+/// **Whether two edges run over one parameter**: one carrier, every value
+/// that states it the same, over one span. A point of either then has one
+/// parameter on both, so a row over the one's is a row over the other's.
+/// Two carriers of one curve stated otherwise (another seam, run back) are
+/// not read here: `false`.
+///
+/// Asked of any two edges a record ties end to end, lines too: two lines
+/// stored on one carrier over one span carry each other's row for the same
+/// reason, and two stated otherwise carry none, as before arcs could be tied.
+fn one_parameter<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey) -> bool {
+    let curve = |e: EdgeKey| body.edge(e)?.certified();
+    let (Some(a), Some(b)) = (curve(a), curve(b)) else {
+        return false;
+    };
+    let ((a0, a1), (b0, b1)) = (a.params(), b.params());
+    a0.same_value(b0)
+        && a1.same_value(b1)
+        && a.carrier().same_content_by(b.carrier(), T::same_value)
+}
+
 /// The face's boundary region, and the boundary itself lifted.
 ///
 /// The region is the hull of every boundary edge's region — its
@@ -7846,7 +7876,8 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                         .any(|&e| open(e)));
             // A half of an edge tied to `ek` is read on `ek`'s carrier: its
             // sense against `ek`'s, its image's ends in `ek`'s order. Its
-            // row is on its own edge's parameter, so it carries none.
+            // row is on its own edge's parameter, so it is carried only
+            // where that is `ek`'s ([`one_parameter`]).
             let uses = hes
                 .iter()
                 .map(|he| {
@@ -7863,7 +7894,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                             }
                         }),
                         curve: found
-                            .filter(|_| own == ek)
+                            .filter(|_| own == ek || one_parameter(body, own, ek))
                             .and_then(|(.., c)| c.clone())
                             .and_then(|(row, span)| {
                                 injective::ChartCurve::of(row, span, ends[0] == ends[1])
@@ -8017,14 +8048,20 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         // its interior, read as rims of no loop, one piece of the edge each,
         // with a use each way, one for each side of the face along it
         // ([`PointTies::slits`]). Each end is a vertex the face already
-        // names, a puncture or a vertex of its rim, and any cut between them
+        // names, a puncture, a vertex of its rim or a cut of it, and any cut between them
         // is one too. A slit from rim to rim divides nothing: the body keeps
         // the face whole, and the question reads the face on both sides of
         // the slit as one face, sharing the slit's pieces with the edge's
         // own faces as it shares a rim.
         for slit in &slits {
             let line = pieces.lined.get(&slit.edge)?;
-            let at = |v: VertexKey| line.names.iter().position(|&n| n == ties.class(v));
+            let at = |end: crate::rest_facts::TiePoint| {
+                let name = match end {
+                    crate::rest_facts::TiePoint::Vertex(v) => ties.class(v),
+                    crate::rest_facts::TiePoint::Meeting(_) => end.key(body)?,
+                };
+                line.names.iter().position(|&n| n == name)
+            };
             let (x, y) = (at(slit.ends[0])?, at(slit.ends[1])?);
             let (x, y) = (x.min(y), x.max(y));
             // Each end a vertex the lift already holds: a rim never ends
@@ -9774,7 +9811,8 @@ fn turn_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// least `1/LEAN` of the other's across, and the larger cell past that,
 /// so a failure no smaller cell of its own side clears never starves
 /// the other side of its halvings. Not where that side's face is
-/// bounded by one closed edge ([`Refine::disc`]). The rule is measured,
+/// bounded by one closed edge and the cell is one to be presented
+/// ([`Refine::disc`]). The rule is measured,
 /// not derived: no halving of the other side changes a `Local` failure
 /// on any face, a disc's or not, but leaning past the bound on every
 /// face turns the notched rod below red (turned, at the default ε and
@@ -9936,8 +9974,8 @@ const SHARED_TURN: f64 = 3.0 * core::f64::consts::FRAC_PI_8;
 /// to that fallback, the larger cell, which may be the leaned cell
 /// itself, then on its own default axis. A cell at the depth floor
 /// `floor` is refused, not moved to the other cell ([`halves`]). A side
-/// whose face is bounded by one closed edge ([`Refine::disc`]) is halved
-/// past [`LEAN`]. `near`, a touching pair's shared features and its band,
+/// whose face is bounded by one closed edge, and whose cell is one to be
+/// presented ([`Refine::disc`]), is halved past [`LEAN`]. `near`, a touching pair's shared features and its band,
 /// places a cut ([`shared_cut`]).
 fn split_by<T: Real>(
     pair: CellPair,
@@ -11761,6 +11799,75 @@ mod image_end_rows {
             "and is the hull of the joint's three values, no wider"
         );
     }
+}
+
+/// Whether a chart rectangle holds no point of a posed face ([`walked`]).
+#[cfg(test)]
+type OffFace = Box<dyn Fn(FaceKey, ParamRect) -> bool>;
+
+#[cfg(test)]
+thread_local! {
+    /// What [`walked`] reads its posed faces' regions off, in place of the
+    /// body they have none of.
+    static OFF_POSED_FACE: core::cell::RefCell<Option<OffFace>> =
+        const { core::cell::RefCell::new(None) };
+}
+
+/// Clears [`OFF_POSED_FACE`] as [`walked`] ends, by a panic too.
+#[cfg(test)]
+struct PosedFacesOff;
+
+#[cfg(test)]
+impl Drop for PosedFacesOff {
+    fn drop(&mut self) {
+        OFF_POSED_FACE.set(None);
+    }
+}
+
+/// **The gate's walk over one pair of posed faces of one body**, each its
+/// carrier, its boundary and its window: the injectivity question under
+/// `budgets` and the gate's stall policy. No body stands behind them, so `off`
+/// says which rectangles hold no point of a face, as the region reader would
+/// of a body.
+#[cfg(test)]
+pub(crate) fn walked(
+    faces: [(FaceKey, Surface<Interval>, Boundary, ParamRect); 2],
+    off: OffFace,
+    budgets: Budgets,
+    band: Band,
+) -> BoundReport<()> {
+    OFF_POSED_FACE.set(Some(off));
+    let _cleared = PosedFacesOff;
+    let body = Body::<f64>::default();
+    let pair = (faces[0].0, faces[1].0);
+    let of = faces
+        .into_iter()
+        .map(|(face, surface, boundary, (u, v))| Window {
+            face,
+            record: crate::SurfaceKey::default(),
+            cap: None,
+            region: Region::Trimmed,
+            surface: surface.with_rect_memo(),
+            placed: None,
+            u,
+            v,
+            singular: Vec::new(),
+            body: &body,
+            boundary,
+            named: Named::default(),
+            allowance: crate::cover::RowAllowance::none(),
+            poses: injective::FacePoses::default(),
+        })
+        .collect();
+    let windows = Windows { of, asked: None }.asking([pair]);
+    let sweep = Sweep {
+        bound: ClearanceBound::StrictlyPositive,
+        band,
+        budgets,
+    };
+    sweep.run_at(AtStall::Walks, &windows, &windows, true, |_| {
+        Err("no witness is sought".into())
+    })
 }
 
 #[cfg(test)]
