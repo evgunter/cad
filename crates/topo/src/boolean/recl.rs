@@ -3525,6 +3525,191 @@ mod tests {
         );
     }
 
+    /// What the glue's record puts A's wall's edge on
+    /// ([`recorded_wall_edge`]).
+    #[derive(Clone, Copy, Debug)]
+    enum OnRecord {
+        /// B's wall, and B's wall's edge on A's: the walls are glued one
+        /// carrier.
+        TheWall,
+        /// Another face of B.
+        AnotherFace,
+        /// Nothing.
+        Nothing,
+    }
+
+    /// A's wedge about `+z` from `a.0` to `a.1` rad against B's from
+    /// `b.0` to `b.1`, each convex and counterclockwise and starting at
+    /// its wall, both walls on the plane `y = 0`. The tangent of A's
+    /// wall's edge stands `tilt` rad past the plane, and so does A's wall
+    /// where the record does not put it on B's.
+
+    fn recorded_wall_edge(
+        a: (f64, f64),
+        tilt: f64,
+        b: (f64, f64),
+        record: OnRecord,
+    ) -> Result<(EdgeEdge, FlankRead), BooleanError> {
+        use crate::boolean::{Glue, GluedPair, GluedPairs};
+        use crate::bound_side::{BoundCarriers, BoundCurve};
+        use crate::test_support_fixtures::prism_z;
+        use geom_brep::OutwardNormal;
+        use geom_core::{Point3, Tol};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let o = Point3::origin();
+        let square =
+            |w: f64| prism_z::<f64>(&[(0.0, 0.0), (w, 0.0), (w, 1.0), (0.0, 1.0)], 0.0, 1.0, tol);
+        let (pa, pb) = (square(1.0), square(2.0));
+        let (wall_a, wall_b) = (pa.side_faces[0], pb.side_faces[0]);
+        let z = Vec3::unit_z();
+        let ray = |t: f64| Vec3::new(t.cos(), t.sin(), 0.0);
+        let chord = |d: Vec3<f64>| BoundSupport::Chord {
+            base: o,
+            far: o + d,
+        };
+        let sector = |start: Vec3<f64>, end: Vec3<f64>, he, face| BoolSector {
+            carried: None,
+            he,
+            start,
+            end,
+            start_reach: chord(start),
+            end_reach: chord(end),
+            face,
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                start.cross(end).normalize(),
+                geom_brep::FaceSense::ALONG,
+            )),
+            arm: geom_core::test_support::fixture_lever(1.0),
+            bend: crate::bound_side::FaceBend::Plane,
+        };
+        // Each wedge's faces, its far one and the one it starts at.
+        let wedge =
+            |(from, to): (f64, f64), p: &crate::test_support_fixtures::Prism<f64>, near, far| {
+                let he = p.body.half_edges.keys().next().expect("a half-edge");
+                [sector(z, ray(to), he, far), sector(ray(from), z, he, near)]
+            };
+        // An unrecorded wall is a wall of its own, standing where its edge
+        // does; the recorded one is on the plane, its edge's tangent alone
+        // off it.
+        let stands = match record {
+            OnRecord::TheWall => a.0,
+            OnRecord::AnotherFace | OnRecord::Nothing => a.0 + tilt,
+        };
+        let mut sa = wedge((stands, a.1), &pa, wall_a, pa.side_faces[2]);
+        let mut sb = wedge(b, &pb, wall_b, pb.side_faces[2]);
+        sa[1].start = ray(a.0 + tilt);
+        sa[1].start_reach = chord(sa[1].start);
+        let (on_b, on_a) = match record {
+            OnRecord::TheWall => (vec![(Operand::B, wall_b)], vec![(Operand::A, wall_a)]),
+            OnRecord::AnotherFace => (vec![(Operand::B, pb.top_face)], Vec::new()),
+            OnRecord::Nothing => (Vec::new(), Vec::new()),
+        };
+        let carry = |s: &mut BoolSector<f64>, operand, recorded: Option<Vec<_>>| {
+            s.carried = Some(std::sync::Arc::new(BoundCarriers {
+                start: recorded.map(|recorded| BoundCurve {
+                    carrier: geom::Curve3::line(o, geom_core::UnitVec3::squared(s.start)),
+                    params: (0.0, 1.0),
+                    from: geom_brep::curve_pair::SpanEnd::Start,
+                    recorded,
+                }),
+                end: None,
+                face: None,
+                at: o,
+                arm: None,
+                who: (operand, s.face),
+            }));
+        };
+        carry(&mut sa[0], Operand::A, None);
+        carry(&mut sa[1], Operand::A, Some(on_b));
+        carry(&mut sb[0], Operand::B, None);
+        carry(&mut sb[1], Operand::B, Some(on_a));
+        let decls = Glue {
+            pairs: vec![GluedPair::read(
+                (&pa.body, wall_a),
+                (&pb.body, wall_b),
+                GlueClass::Continuation,
+                band,
+            )],
+            ..Glue::none()
+        };
+        let declared = GluedPairs::of_one_carrier(&decls, [(wall_a, wall_b)].into_iter().collect());
+        resolve_edge_edge(
+            &sa,
+            &sb,
+            &pa.body,
+            &pb.body,
+            BooleanOp::Union,
+            &declared,
+            band,
+            [None, None],
+            [&[], &[]],
+            Wedge::at_bound(&sa, 0),
+            Wedge::at_bound(&sb, 0),
+            None,
+        )
+    }
+
+    /// **An edge the glue's record puts on a wall is on it, whatever its
+    /// tangent measures** (`crates/topo/README.md`, C4): A's wall's edge
+    /// along B's wall, its tangent `±29 ε` off the wall's plane over its
+    /// reach, reads as the edge that lies on the plane does. The record
+    /// vouches for the wall it names alone: with the record naming another
+    /// face of B, or none, the same edge is measured, and lies on the side
+    /// it is on.
+    #[test]
+    fn an_edge_recorded_on_a_wall_is_on_it_whatever_its_tangent_measures() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let tilt = 2.9 * band.escalate();
+        let (a, b) = ((0.0, 1.0), (0.0, 1.5));
+        let on = recorded_wall_edge(a, 0.0, b, OnRecord::TheWall).expect("the exact edge reads");
+        let mut sides = Vec::new();
+        for t in [tilt, -tilt] {
+            let got = recorded_wall_edge(a, t, b, OnRecord::TheWall).expect("on the wall");
+            assert_eq!(
+                format!("{got:?}"),
+                format!("{on:?}"),
+                "tilted {t:e} and recorded on the wall"
+            );
+            for record in [OnRecord::AnotherFace, OnRecord::Nothing] {
+                let (_, [a_in, _]) = recorded_wall_edge(a, t, b, record)
+                    .unwrap_or_else(|e| panic!("{record:?} at {t:e} is measured: {e:?}"));
+                assert_eq!(a_in[1], t > 0.0, "{record:?} at {t:e}: the side it is on");
+                sides.push(a_in[1]);
+            }
+        }
+        assert!(sides.contains(&true) && sides.contains(&false), "{sides:?}");
+    }
+
+    /// **A recorded edge is not ordered against a sheet nearer its wall
+    /// than its tangent's error**: B's far face stands `25 ε` short of the
+    /// wall's plane, half a turn round, where A's wall goes on. The edge
+    /// lies on the plane, outside B. Its tangent `60 ε` off, on B's side,
+    /// measures inside B, `35 ε` past that face, and the site refuses.
+    /// Exact, it reads outside.
+    #[test]
+    fn a_recorded_edge_is_not_ordered_past_a_sheet_within_its_tangents_error() {
+        use std::f64::consts::PI;
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let (short, tilt) = (2.5 * band.escalate(), 6.0 * band.escalate());
+        let b = (0.0, PI - short);
+        let read = |t: f64, record| recorded_wall_edge((PI, PI + 1.0), t, b, record);
+        let (_, [a_in, _]) = read(0.0, OnRecord::TheWall).expect("the exact edge reads");
+        assert!(!a_in[1], "on the plane, past B's far face");
+        let (_, [a_in, _]) = read(-tilt, OnRecord::Nothing).expect("the tilted edge is measured");
+        assert!(a_in[1], "the premise: its tangent measures inside B");
+        let got = read(-tilt, OnRecord::TheWall);
+        assert!(
+            got.is_err(),
+            "within its tangent's error of the face: {got:?}"
+        );
+        // The same error with the face well clear of it decides.
+        let (_, [a_in, _]) =
+            recorded_wall_edge((PI, PI + 1.0), -tilt, (0.0, PI - 0.5), OnRecord::TheWall)
+                .expect("clear of its tangent's error");
+        assert!(!a_in[1], "outside B");
+    }
+
     fn rec(a: usize, b: usize, sa: (SideCode, SideCode), sb: (SideCode, SideCode)) -> PairRecord {
         PairRecord {
             a,

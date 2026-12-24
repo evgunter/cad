@@ -2473,9 +2473,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
     pub(crate) fn recorded_off(&self, q: Dir<T>, recorded: &[usize]) -> Distance<T> {
         recorded
             .iter()
-            .map(|&k| {
-                Distance::of_dir(q, self.sectors[k].outward, geom_brep::LeverSide::Above)
-            })
+            .map(|&k| Distance::of_dir(q, self.sectors[k].outward, geom_brep::LeverSide::Above))
             .fold(Distance::none(), Distance::farther)
     }
 
@@ -7171,6 +7169,62 @@ mod tests {
             .ok(),
             Some(0),
             "given behind the plane, the stretch to w misses the sector"
+        );
+    }
+
+    /// **What a recorded direction stands off its sheet is charged to
+    /// where it lies in the sheet** ([`Cone::recorded_off`]): a quarter of
+    /// space behind a floor (`z = 0`) and a wall (`x = 0`), the direction
+    /// recorded on the floor and `29 ε` off it. Given on the floor and not
+    /// charged, it is contradicted. Charged, it is on the floor where it
+    /// lies well inside the floor's sector, and nothing is read where it
+    /// lies `20 ε` inside the sector's bound, which `20 ε` inside with no
+    /// error reads as inside.
+    #[test]
+    fn a_recorded_directions_error_is_charged_to_its_place_in_the_sheet() {
+        let band = band();
+        let r = 0.25;
+        let cone = Cone::gathered(
+            O,
+            [
+                Fan {
+                    outward: v(0.0, 0.0, 1.0),
+                    apex: O,
+                    rays: point_rays(O, vec![p(0.0, r, 0.0), p(-r, 0.0, 0.0), p(0.0, -r, 0.0)]),
+                },
+                Fan {
+                    outward: v(1.0, 0.0, 0.0),
+                    apex: O,
+                    rays: point_rays(O, vec![p(0.0, -r, 0.0), p(0.0, 0.0, -r), p(0.0, r, 0.0)]),
+                },
+            ],
+            Vec::new(),
+        )
+        .expect("a cone");
+        let (tilt, inside) = (2.9 * band.escalate(), 2.0 * band.escalate());
+        let read = |at: Point3<f64>, charged: bool| {
+            let q = point_ray(O, at);
+            let off = if charged {
+                cone.recorded_off(q, &[0])
+            } else {
+                Distance::none()
+            };
+            cone.reads_tied_departed(q, &[(0, Sign::Zero)], (&[], &[]), off, band)
+        };
+        for h in [tilt, -tilt] {
+            let deep = p(-0.2, 0.1, h);
+            assert!(
+                read(deep, false).is_err_and(|why| why.contradicted()),
+                "{h:e} off and not charged"
+            );
+            assert_eq!(read(deep, true).ok(), Some(Material::On(0)), "{h:e} off");
+            let near = read(p(-inside, 0.2, h), true);
+            assert!(near.is_err(), "{h:e} off, by the bound: {near:?}");
+        }
+        assert_eq!(
+            read(p(-inside, 0.2, 0.0), true).ok(),
+            Some(Material::On(0)),
+            "on the floor, by the bound"
         );
     }
 
