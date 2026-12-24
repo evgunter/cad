@@ -16,27 +16,52 @@ every loop that winds round a point ε or farther from each of its edges.
 `topo::spline_trim::side` reads a spline face's side at such a point, and
 `topo::clear_point` searches for it. **The search is not proved to find one
 wherever there is one.** A face that it misses reads
-`ChartSideUnread::Thin`, which today passes check 6 unread.
+`ChartSideUnread::NotFound`, as a face that is too thin does, and today
+passes check 6 unread. With a ring it is refused a volume
+(`loops_bound_a_region`).
 
-**None is known.** Seeded thin faces of seven families, each holding a disc
-over ε, all read (`side_rows`' `seeded_thin_faces_are_read`), as do the
-pockets where 4 to 40 corridors meet and the stars of 5, 9 and 40 points
-that `the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge`
-names for the planar reader (`a_spot_that_only_corners_touch_is_found`).
+## The miss that is known
 
-## Where one could be missed
+**A spot that only corners touch, on a loop of more than 1,024 edges.** Four
+corridors 1.9ε wide and 0.2 m long meet in one spot, whose middle stands
+1.34ε off the four corners about it. Nothing else of the face is clear. With
+the walls cut into this many edges, stated from 12 different corners:
 
-A disc is grown from places on the edges: sixteenths of an edge at the
-finest, and three ways out of each corner. The widest four are then moved
-along their edges.
+| edges | not found from |
+|---|---|
+| 504, 1,004, 1,504 | none |
+| 2,004 | 2 of 12 |
+| 3,004 | 1 of 12 |
+| 5,004 | 7 of 12 |
 
-- **A wide spot whose touching places all fall between those looked from**,
-  on edges whose best discs are not among the four that are moved.
-- **Past 256 places at a level** (`LOOKED`) they are spread evenly over the
-  edges, so on a loop of many edges a spot that few edges bound may have
-  none of them looked from.
-- **An edge that bends more than its sixteen chords show** can put the
-  search's distance off. The certificate is not misled by it, and refuses.
+Corners are looked from 256 at a level, over four levels, so past 1,024 some
+are never looked from, and which ones moves with the corner that the loop is
+stated from. Before this reader the side was read off a mean width, which is
+about 1.9ε here at any number of edges. So by arithmetic main read it (not
+run).
+
+A spot of any shape whose touching places all fall between those looked from
+is missed the same way: sixteenths of an edge, and of each smooth piece of
+an edge that has several. Beyond them only the four widest discs are moved
+along their edges. None of that kind has been met. An edge that bends more
+than its sixteen chords show can also put the search's distance off. The
+certificate is not misled by it, and refuses.
+
+## What is found
+
+- Seeded thin faces of seven families that hold a disc over ε: all of them,
+  over six seeds at 1,120 cases each, at ε 1e-9 and 1e-6 (`side_rows`'
+  `seeded_thin_faces_are_read`, which runs 56).
+- The pockets where 4 to 40 corridors meet and the stars of 5, 9 and 40
+  points that
+  `the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge`
+  names for the planar reader (`a_spot_that_only_corners_touch_is_found`).
+- Three shapes that earlier forms of this search missed, each now a row: a
+  room off a long strip whose sides are one edge each
+  (`a_room_off_a_strip_is_found`), a gear of 150 inward teeth stated from a
+  valley (`a_gear_reads_whichever_corner_it_is_stated_from`), and a pocket
+  opposite an edge of 2,000 pieces
+  (`a_pocket_is_found_beside_an_edge_of_many_pieces`).
 
 ## What would close it
 
