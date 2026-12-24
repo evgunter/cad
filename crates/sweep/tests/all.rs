@@ -1746,3 +1746,7 @@ mod the_walk_cuts_where_its_cells_read;
 mod two_curved_rims_tangent_at_a_vertex_alone;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
+#[path = "review_spheroid_v1.rs"]
+mod review_spheroid_v1;
+#[path = "review_spheroid_v1_corpus.rs"]
+mod review_spheroid_v1_corpus;

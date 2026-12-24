@@ -16773,6 +16773,8 @@ mod placement_rows;
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod radial_pair_rows;
 #[cfg(test)]
+mod review_spheroid_v1;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod radial_reader_rows;
 #[cfg(test)]
