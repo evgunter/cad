@@ -2,10 +2,11 @@
 id: covered-endpoint-arms-read-a-non-convex-touch-at-the-ends-only
 kind: issue
 title: The covered endpoint arms read a torus line or an arc at its ends only, though either can touch twice
-status: dispatched
+status: closed
 opened: 2026-10-02
 priority: P1
 cost: M
+closed: 2026-12-24
 branch: reachhold/covered-touch-inside
 ---
 
@@ -97,3 +98,51 @@ shares the gap rather than adding to it.
   with no refusal, and `crates/topo/README.md` C4 states the gap beside its rule.
 - 2026-12-23 — dispatched (REACHHOLD orchestrator). Tier single, FULL, since
   the defect is a touch left unrecorded with no refusal. Difficulty M.
+
+## Closed (`reachhold/covered-touch-inside`, 2026-12-24)
+
+The second shape. `boolean/reduce.rs` `touch_inside` runs before the
+covered arms place an end. It reads the edge against the curve the two
+carriers are tangent along, and splits the edge at the first meeting
+inside it that the face holds, however near an end that meeting stands.
+It refuses where a stretch of the edge in the band of the surface has no
+end on the surface, holds no meeting and is not known to be off the face.
+A line against a cylinder or a sphere is left alone, since its residual
+is convex.
+
+What this row had wrong, checked on the tree:
+
+- **A torus line does not reach the arms through a boolean.** The glue
+  door leaves a coaxial circle unglued where an edge crosses it, so the
+  pair arrives uncovered and refuses. The sphere and cone poses tried
+  refuse as well. Of the poses tried through the operations, only an arc
+  against a cylinder reached the silent reading. The others have rows at
+  the arm (`boolean/inside_touch_rows.rs`).
+- **The fixture's own pose was never silent here.** Its union already
+  refused `CensusUnsupported` on a meeting the census does not read. With
+  the puck's arc starting or ending on the ruling and the rod running
+  past both touches, ∪ built two solids with no record at `(−1, 0, 0)`.
+- The arms' line numbers above are old.
+
+What is still refused:
+
+- That union now records the touch and refuses at the census's confirm of
+  the record
+  (`work/reachhold/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`),
+  as the same rod on a puck with no vertex at either touch already did.
+- **A rim arc that starts beside the ruling, near the edge of the strip
+  that is in band of the rod's wall.** The strip is `√(2rε)` to either
+  side of the ruling, for a rod of radius `r`. Where the arc starts short
+  of the ruling by about 0.7 to 1 of that, and so crosses it just after
+  its start, it now has a vertex at the crossing as well as its own
+  start. The sector reading escalates there
+  (`Coincidence(SectorSide)`, `EntersRead::Enters`), and ∖ and ∩ refuse
+  with ∪. They built right before, and ∪ built with the far touch
+  unrecorded. How far the chord rises over the ruling does not matter:
+  rods at 0.3 to 0.97 of the puck's radius refuse alike, at each `ε`.
+- A circle or an ellipse in a torus's tangent plane, one end on the
+  tangent circle, refuses at the arm wherever it is in band on the face.
+  An ellipse there can come near the circle without meeting it, and the
+  crossing reading can run that approach together with another in one
+  stretch. A conic on a torus refuses alike. No boolean tried hands the
+  arm those poses.

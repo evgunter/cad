@@ -794,7 +794,7 @@ pub(crate) fn reach_of<T: geom_brep::ScalarLanes>(
 /// **The farthest a region's cover stands from `origin`**: the one
 /// reading of a reach, a face's ([`reach_of`]) or a profile's loop's.
 pub(crate) fn far_from<T: geom_core::Real>(cover: &geom::cover::Cover<T>, origin: Point3<T>) -> T {
-    cover.distance_range(&geom::cover::Site::Point(origin)).1
+    cover.farthest_from(&geom::cover::Site::Point(origin))
 }
 
 /// `distance(a, b)` -> Length. Unsigned throughout: a distance is a

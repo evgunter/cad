@@ -751,7 +751,7 @@ fn sort_params<T: Decide>(
     span: &Span<'_, T>,
     band: Band,
 ) -> Result<(), OverlapRefusal> {
-    let speed = span.speeds().1;
+    let speed = span.speed_sup();
     let mut out: Vec<T> = Vec::with_capacity(params.len());
     'next: for &p in params.iter() {
         let mut at = out.len();

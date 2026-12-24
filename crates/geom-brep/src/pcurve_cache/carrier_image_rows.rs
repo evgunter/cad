@@ -1756,10 +1756,9 @@ fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
 /// above, the carrier is within the band's zero of the ridge, which the
 /// reading door reads as a foot on that alone
 /// ([`crate::stopped_foot::foot`]): the path follows the ridge, and the
-/// image still misses it at its cap. On the `1e-12` tolerance row the
-/// entry's inversion leaves the ridge unsettled (the row reads it), and
-/// the image refuses there as a foot not read, as a half above does. On
-/// [`apex_wall`], a line from the
+/// image still misses it at its cap. At the least ε that carrier is
+/// `7e-13` m up and is imaged, as it is owed, within the band's zero of
+/// itself all along. On [`apex_wall`], a line from the
 /// apex up the triangle's middle is refused beside the apex, where every
 /// `v` is the one point.
 ///
@@ -1780,8 +1779,8 @@ fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
     let on = carrier_image(&ridge(0.0), (0.0, 0.8), &tent, band());
     assert!(on.is_ok(), "on the ridge: {on:?}");
     let within = carrier_image(&ridge(0.05 * e), (0.0, 0.8), &tent, band());
-    // The entry's inversion: at 1e-12 it leaves the ridge unsettled, at
-    // the other rows it settles and the path is followed to its cap.
+    // The entry's inversion settles, and the path is followed along the
+    // ridge.
     let entry = tent
         .invert_within(
             ridge(0.05 * e).eval(0.4),
@@ -1789,20 +1788,23 @@ fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
             crate::carrier_image::wall_foot(band(), WallFoot::Image),
         )
         .unwrap_or_else(|e| panic!("the entry's inversion answers: {e:?}"));
-    if test_utils::kernel_limit::at_row(geom_core::Tol::witness().eps(), &[1e-12]) {
-        assert!(
-            !entry.unsettled.is_empty(),
-            "the entry's inversion leaves the ridge unsettled"
-        );
-        assert!(
-            matches!(within, Err(ImageRefusal::Foot { t, .. }) if t == 0.4),
-            "a twentieth of the band's far edge above the ridge, its entry unsettled: {within:?}"
-        );
+    assert!(
+        entry.unsettled.is_empty(),
+        "the entry's inversion settles: {entry:?}"
+    );
+    if test_utils::kernel_limit::at_row(geom_core::Tol::witness().eps(), &[test_utils::least_eps()])
+    {
+        let image = within.unwrap_or_else(|e| panic!("at the least ε it is imaged: {e:?}"));
+        for i in 0..=64 {
+            let t = 0.8 * f64::from(i) / 64.0;
+            let p = image.eval(t);
+            let off = tent.eval(p.x, p.y).distance(ridge(0.05 * e).eval(t));
+            assert!(
+                off <= band().zero(),
+                "the image stands on the carrier at {t}: {off:e} m off"
+            );
+        }
     } else {
-        assert!(
-            entry.unsettled.is_empty(),
-            "the entry's inversion settles: {entry:?}"
-        );
         assert!(
             matches!(within, Err(ImageRefusal::Miss(_))),
             "a twentieth of the band's far edge above the ridge: {within:?}"

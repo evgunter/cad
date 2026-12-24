@@ -89,6 +89,18 @@ finishing at `4(1 + d)` the same way. The other producers named above
 (the twisted loft's NURBS × NURBS section, `split_cache`'s carried
 `General` rows) are not level rows and are untouched.
 
+## 2026-12-23: what the gap costs a section's chords (SECT)
+
+A chord of a carried section is its component's whole carrier and a span,
+but for a chord on a spline wall, which holds the net cut to its span
+(`chord_join::cut_arc`), this refusal being one reason. Stored whole there, a
+cone across a lofted wall and a lofted cylinder less a ball stopped at it
+(three rows of
+`a_cone_across_a_lofted_wall_is_joined_on_its_section_value`, one of
+`a_lofted_cylinder_less_a_ball_holds_its_volume`). What is left of the
+cut is
+`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`'s.
+
 ## Closed
 
 The lane splits a stored image at its edge's ends, in certification

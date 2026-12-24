@@ -585,7 +585,7 @@ fn at_k(k: &str, arm_factor: &str) -> String {
 /// least the extrusion's height, which the gate decides past `K·ε`: at
 /// K = 2.1 and at K = 3 this body — the worst admitted tilt on the
 /// shortest admitted arm — builds with every cap rim `Intersection` and
-/// is valid at rest. (At ε = 1e-12 the K = 2.1 child lacks the headroom
+/// is valid at rest. (At the least ε the K = 2.1 child lacks the headroom
 /// and runs at the default ε.)
 #[test]
 fn every_cap_rim_is_transverse_near_ks_floor() {

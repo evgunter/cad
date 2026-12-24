@@ -236,7 +236,7 @@ fn a_pinned_corners_wall_is_embedded_at_its_collapsed_side_at_interval() {
     let says: Vec<&str> = says.iter().map(String::as_str).collect();
     test_utils::pinned_red::row(
         tol().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &test_utils::pinned_red::every_row(),
         "a pinned corner's wall at Interval",
         &says,
         || {

@@ -20,17 +20,17 @@
 //! turned and mirrored copies, and one refused elsewhere is not asked, no
 //! door handing on its body. At `Interval` it is asked all the same,
 //! through `ConstructionFacts::geometric_but_self_near`, but where it is
-//! placed at `ε = 1e-12`.
+//! placed at the least `ε`.
 //!
 //! **What "turned" is, slab by slab** ([`Pose::ExtrudedTurned`],
 //! [`Pose::Turned`]). Past the band at `f64` the slab is extruded in the
 //! turned frame, at every `ε` row. The others are the finished as-built
 //! slab turned, because a door refuses the turned extrusion at some row:
 //! - at the band's edge, the extrude door: the height in the turned frame
-//!   rounds to `9.999999999999998e-12` at `ε = 1e-12` and `f64`, under the
-//!   band, and its enclosure straddles the band at `Interval` at every
-//!   `ε`. Where the door does take it, at `f64` and the two other `ε`
-//!   rows, its finish refuses it
+//!   is the band to a rounding, which at `f64` lands under it at some `ε`
+//!   (at `1e-12`, `9.999999999999998e-12`), and its enclosure straddles
+//!   the band at `Interval` at every `ε`. Where the door does take it, at
+//!   `f64`, its finish refuses it
 //!   ([`a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish`]);
 //! - past the band at `Interval`, the finish, which does not decide the
 //!   sign of its volume (the row
@@ -289,9 +289,9 @@ macro_rules! placed {
                         Some(to) => LeafBody::moved_by(&built.body, &to, tol).expect("it moves"),
                         None => built.body,
                     };
-                    // At `ε = 1e-12` a placed slab's enclosures are a five-hundredth
+                    // At the least `ε` a placed slab's enclosures are a five-hundredth
                     // of the band wide: how near a wall stands itself is not told.
-                    let told = pose == Pose::AsBuilt || tol.eps() > 1e-12;
+                    let told = pose == Pose::AsBuilt || tol.eps() > test_utils::least_eps();
                     refused(told.then(|| LeafBody::into_body(leaf)), findings)
                 }
             }),
@@ -413,10 +413,10 @@ impl Slab {
     }
 
     /// The faces a slab at the band's edge may refuse its finish on: the
-    /// long walls. A hundred units out at `ε = 1e-12`, where a position's
+    /// long walls. A hundred units out at the least `ε`, where a position's
     /// rounding is a thousandth of the band, the caps too, `1.002·Kε` wide.
     fn may_refuse(&self, pose: Pose) -> Vec<FaceKey> {
-        let coarse = pose == Pose::Far && Tol::witness().eps() == 1e-12;
+        let coarse = pose == Pose::Far && Tol::witness().eps() == test_utils::least_eps();
         let caps = self.caps.into_iter().filter(|_| coarse);
         self.walls.into_iter().chain(caps).collect()
     }
@@ -529,11 +529,12 @@ fn hold(got: &[Reading<'_>], row: &Row) {
             // Turned generically, a bracket a few ulps wide holds the band's
             // edge at every `ε`, and the reading that brackets it is the
             // part's: the walk alone reads the caps, or nothing. At
-            // `ε = 1e-12` its finish may refuse it unasked.
+            // the least `ε` its finish may refuse it unasked.
             if [Pose::Turned, Pose::Mirrored].contains(pose) {
                 assert!(
                     read == Some(Reads::BandGap)
-                        || (Tol::witness().eps() == 1e-12 && read == Some(Reads::Unfinished)),
+                        || (Tol::witness().eps() == test_utils::least_eps()
+                            && read == Some(Reads::Unfinished)),
                     "the part is asked: {what}"
                 );
             }
@@ -551,7 +552,7 @@ fn hold(got: &[Reading<'_>], row: &Row) {
 /// Red where a straight edge is read as its box: the pair then stalls with
 /// its low end at the edge's height, or spends its cuts.
 ///
-/// At `ε = 1e-12` a slab whose finish refuses is not asked.
+/// At the least `ε` a slab whose finish refuses is not asked.
 fn the_slant_pairs(got: &[(f64, Pose, usize, Option<Embedding>)]) {
     assert_eq!(
         got.len(),
@@ -559,7 +560,7 @@ fn the_slant_pairs(got: &[(f64, Pose, usize, Option<Embedding>)]) {
         "two pairs of each slab at the band's edge, in two poses"
     );
     for (width, pose, which, verdict) in got {
-        let unasked = Tol::witness().eps() == 1e-12;
+        let unasked = Tol::witness().eps() == test_utils::least_eps();
         assert!(
             matches!(verdict, Some(Embedding::Embedded)) || (unasked && verdict.is_none()),
             "slant pair {which} of the slab {width} wide, {pose:?}, reads {verdict:?}"
@@ -627,21 +628,29 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval() {
 /// **A slab at the band's edge extruded in the turned frame refuses at the
 /// door's finish**, a long wall undecided against itself: its long edges
 /// stand the band's edge apart, which the turned frame's rounding leaves
-/// under it. At `ε = 1e-12` the extrude door refuses this height first,
-/// rounded under the band.
+/// under it. The height is `Kε` turned, so the digits of `ε` alone
+/// say on which side of the band it rounds: where it rounds under, the
+/// extrude door refuses it first, and the row holds that refusal to a
+/// rounding of the band.
 #[test]
 fn a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish() {
     let slab = SLABS[0];
     let faces = Slab::of(slab);
     let built = placed!(f64, |x: f64| x, (slab.0, slab.1), Pose::ExtrudedTurned);
-    if Tol::witness().eps() == 1e-12 {
-        assert!(
-            matches!(built, Err(ExtrudeError::ExtrusionEscalated { .. })),
-            "the height is refused in the band"
-        );
-        return;
-    }
-    let built = built.unwrap_or_else(|e| panic!("it extrudes: {e:?}"));
+    let built = match built {
+        Ok(built) => built,
+        Err(ExtrudeError::ExtrusionEscalated { source }) => {
+            let edge = Tol::witness().k() * Tol::witness().eps();
+            let height = source.margin.diagnostic_f64_for_error_text().value();
+            let height = height.expect("an f64 height is a point");
+            assert!(
+                height < edge && edge - height <= 4.0 * f64::EPSILON * edge,
+                "the door refuses a height only a rounding under the band's edge {edge:e}: {height:e}"
+            );
+            return;
+        }
+        Err(e) => panic!("it extrudes, or its height rounds under the band: {e:?}"),
+    };
     let found = built.found();
     assert!(refused_on(&faces.walls, found), "{found:?}");
 }

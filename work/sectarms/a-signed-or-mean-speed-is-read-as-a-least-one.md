@@ -15,7 +15,7 @@ are read and none is driven.
 - `geom-core/src/period.rs`, `Bounded::new` takes the magnitude of its
   least speed, so a floor of `-F`, which bounds nothing, reads as the
   bound `F`. **Its callers do not answer wrong by it.** An ellipse's and
-  a spiric's floors are positive (`geom::carrier_speed::window_speed`),
+  a spiric's floors are positive (`geom::carrier_speed::speed_inf_between`),
   and a chart's is held at zero or more (`pcurve_cache.rs`,
   `azimuth_lever_inf`). A closed cubic's may be negative, but
   certification asks first that its span run forward

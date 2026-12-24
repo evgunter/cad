@@ -2003,7 +2003,13 @@ impl NotFinished {
     /// 1. any definite finding aborts, whatever stands beside it;
     /// 2. else any finding unbuilt or at a limit makes the refusal a limit:
     ///    no tolerance clears it, so none is offered for the rest;
-    /// 3. else, where any finding is in band, the refusal offers a
+    /// 3. else any finding whose allowed work ran out makes it a reached
+    ///    cap: more work changes nothing in the body or the tolerance, so
+    ///    it is offered before a lever that does. It stands behind a limit
+    ///    here, where a ladder ranks it ahead: a ladder needs one reading
+    ///    to answer, and a gate needs every finding cleared, which more
+    ///    work cannot do beside a limit;
+    /// 4. else, where any finding is in band, the refusal offers a
     ///    tolerance only where every finding left (in band, or at the
     ///    kernel's limit) offers one, and then the binding one, the
     ///    smallest, which decides every other margin too. Where any offers
@@ -2013,7 +2019,7 @@ impl NotFinished {
     ///    the kernel's limit no tolerance clears both, since tightening
     ///    does not settle that limit and loosening, its last resort, widens
     ///    the band the margins sit in;
-    /// 4. else the kernel's limit ([`Refusal::Unsettled`]).
+    /// 5. else the kernel's limit ([`Refusal::Unsettled`]).
     ///
     /// The ladder's [`geom_core::ladder::Evidence`] keeps the first reading
     /// of each kind, which is a climb's order; a gate's findings are in
@@ -2035,6 +2041,9 @@ impl NotFinished {
         if standings.contains(&Refusal::Limit) {
             return Ok(Refusal::Limit);
         }
+        if let Some(capped) = standings.iter().find(|s| matches!(s, Refusal::Capped(_))) {
+            return Ok(*capped);
+        }
         if !standings
             .iter()
             .any(|s| matches!(s, Refusal::Margin(_) | Refusal::InBand))
@@ -2045,7 +2054,7 @@ impl NotFinished {
             .iter()
             .map(|s| match s {
                 Refusal::Margin(cause) => cause.offered_band().map(|band| (*cause, band.zero())),
-                Refusal::InBand | Refusal::Limit | Refusal::Unsettled => None,
+                Refusal::InBand | Refusal::Limit | Refusal::Unsettled | Refusal::Capped(_) => None,
             })
             .collect();
         Ok(offers
@@ -2063,6 +2072,16 @@ impl NotFinished {
                 })
             })
             .map_or(Refusal::InBand, |(binding, _)| Refusal::Margin(binding)))
+    }
+
+    /// **The cap the findings reached**, or `None` where more work is not
+    /// what they lack ([`Self::refusal`]).
+    #[must_use]
+    pub fn capped(&self) -> Option<geom_core::descent::Capped> {
+        match self.refusal() {
+            Ok(geom_core::ladder::Refusal::Capped(capped)) => Some(capped),
+            _ => None,
+        }
     }
 }
 
@@ -2490,11 +2509,13 @@ impl ValidationError {
             // box's finding, read at its first door: whether the edge
             // stands in the box is no fact of the shape up to isometry.
             Self::OutsideSessionBox { .. }
+            | Self::PastRoundingReach { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::SessionBoxUncovered { .. }
             | Self::EdgeCertification {
                 error:
                     geom_brep::CertifyError::OutsideSessionBox { .. }
+                    | geom_brep::CertifyError::PastRoundingReach { .. }
                     | geom_brep::CertifyError::SessionBoxUnshown { .. }
                     | geom_brep::CertifyError::SessionBoxUncovered { .. },
                 ..
@@ -2794,6 +2815,7 @@ mod tests {
             let is_boxed = matches!(
                 error,
                 C::OutsideSessionBox { .. }
+                    | C::PastRoundingReach { .. }
                     | C::SessionBoxUnshown { .. }
                     | C::SessionBoxUncovered { .. }
             );
@@ -2806,7 +2828,7 @@ mod tests {
             assert_eq!(finding.family(), want, "{label}");
             assert_eq!(finding.family().up_to_isometry(), !is_boxed, "{label}");
         }
-        assert_eq!(boxed, 5, "the samples hold each box refusal and cause");
+        assert_eq!(boxed, 6, "the samples hold each box refusal and cause");
     }
 
     /// **Only the session box is asked again of a moved body**.
@@ -3210,6 +3232,10 @@ pub(crate) mod standing_tests {
             "a cover the session box cannot show; the geometry moves inward",
         ),
         (
+            "PastRoundingReach",
+            "a stored extent past what the kernel reads at ε; the geometry moves inward",
+        ),
+        (
             "SheetApexReached",
             "no lane reads a spindle face's side at an apex; end the face there",
         ),
@@ -3318,14 +3344,15 @@ pub(crate) mod standing_tests {
     /// **The class of ending a standing offers**: an abort a defect, and
     /// a typed standing the ending its own recourse names
     /// ([`Refusal::recourse`]): a margin a sized tolerance, in band a
-    /// move, unsettled the last resort, a limit "not yet".
+    /// move, unsettled the last resort, a limit "not yet", a cap reached
+    /// a lever.
     fn standing_ends(standing: Result<Refusal, Aborts>) -> Ends {
         use geom_core::ladder::Ending;
         match standing {
             Err(Aborts) => Ends::Defect,
             Ok(refusal) => match refusal.recourse() {
                 Ending::Sized(_) => Ends::Sized,
-                Ending::Move => Ends::Lever,
+                Ending::Move | Ending::MoreWork(_) => Ends::Lever,
                 Ending::KernelLimit => Ends::KernelLimit,
                 Ending::NotYet => Ends::NotYet,
             },

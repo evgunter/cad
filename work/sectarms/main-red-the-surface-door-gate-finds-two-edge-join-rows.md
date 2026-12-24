@@ -2,10 +2,12 @@
 id: main-red-the-surface-door-gate-finds-two-edge-join-rows
 kind: issue
 title: Main red (slow set): topo's surface-door gate names two rows of edge_join.rs since PR 10296
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P2
 cost: E
+pr: 10351
 ---
 
 
@@ -21,3 +23,6 @@ not run it.
 
 **What done is.** The two rows read the face through its view, as the rest
 of the crate does, and the gate passes.
+
+**Done (PR 10351).** Both rows read the face through its view
+(`Body::face`), and the gate passes.
