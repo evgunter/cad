@@ -1,0 +1,9 @@
+
+running 4 tests
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... ok
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... ok
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... ok
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 5623 filtered out; finished in 52.21s
+

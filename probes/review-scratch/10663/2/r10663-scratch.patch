@@ -1,0 +1,240 @@
+diff --git a/crates/topo/src/boolean/holdings_rows.rs b/crates/topo/src/boolean/holdings_rows.rs
+index 8d765b0cb8c..ff02f788f16 100644
+--- a/crates/topo/src/boolean/holdings_rows.rs
++++ b/crates/topo/src/boolean/holdings_rows.rs
+@@ -609,7 +609,13 @@ fn every_brick_booleans_face_holds_only_member_faces_on_its_plane() {
+                 for z in [(0.5, 1.5), (0.25, 1.5)] {
+                     let tool = finished("tool", brick::<f64>(x, y, z, t), t);
+                     for (op_name, op) in ops {
+-                        let Ok(BooleanResult::Body(out)) = op(base, &tool, t) else {
++                        let t0 = std::time::Instant::now();
++                        let r0 = op(base, &tool, t);
++                        let l0 = crate::injective::r10663::take();
++                        if !l0.contains("two 0 ") || r0.is_err() {
++                            eprintln!("R {base_name} {op_name} {x:?}{y:?}{z:?} ok={} {:.0}ms {l0}", r0.is_ok(), t0.elapsed().as_secs_f64()*1e3);
++                        }
++                        let Ok(BooleanResult::Body(out)) = r0 else {
+                             continue;
+                         };
+                         let at = format!("{base_name} {op_name} brick {x:?}x{y:?}x{z:?}");
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 4220884cca2..ab687141775 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -26726,6 +26726,61 @@ fn first_order(
+ /// where a side may lie on an edge by the chart and not by its line; no
+ /// such pair has been read this way.
+ fn parted_edge_by_edge(
++    x: &Piece<'_>,
++    y: &Piece<'_>,
++    near: &Near,
++    qs: (&[&Presented<'_>], &[&Presented<'_>]),
++    extent: Option<Lever<Interval>>,
++    band: Band,
++) -> Option<bool> {
++    let t = std::time::Instant::now();
++    let out = parted_edge_by_edge_of(x, y, near, qs, extent, band);
++    r10663::log(near.edges.len(), out, t.elapsed());
++    out
++}
++
++/// Scratch.
++pub(crate) mod r10663 {
++    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
++    pub(crate) static CALLS: AtomicU64 = AtomicU64::new(0);
++    pub(crate) static TWO: AtomicU64 = AtomicU64::new(0);
++    pub(crate) static FIRED: AtomicU64 = AtomicU64::new(0);
++    pub(crate) static NANOS: AtomicU64 = AtomicU64::new(0);
++    pub(crate) static ENDS: AtomicU64 = AtomicU64::new(0);
++    pub(crate) static SAMECUT: AtomicU64 = AtomicU64::new(0);
++    static LIVE: AtomicU64 = AtomicU64::new(99);
++    pub(crate) fn set(n: u64) {
++        LIVE.store(n, Relaxed);
++    }
++    pub(crate) fn mutant() -> u64 {
++        let n = LIVE.load(Relaxed);
++        if n != 99 {
++            return n;
++        }
++        let n = std::env::var("R10663").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
++        LIVE.store(n, Relaxed);
++        n
++    }
++    pub(crate) fn log(edges: usize, out: Option<bool>, t: core::time::Duration) {
++        CALLS.fetch_add(1, Relaxed);
++        if edges >= 2 {
++            TWO.fetch_add(1, Relaxed);
++        }
++        if out.is_some() {
++            FIRED.fetch_add(1, Relaxed);
++        }
++        NANOS.fetch_add(u64::try_from(t.as_nanos()).unwrap_or(0), Relaxed);
++    }
++    pub(crate) fn take() -> String {
++        let g = |a: &AtomicU64| a.swap(0, Relaxed);
++        format!(
++            "calls {} two {} fired {} ends-refused {} ms {:.2}",
++            g(&CALLS), g(&TWO), g(&FIRED), g(&ENDS), g(&NANOS) as f64 / 1e6
++        )
++    }
++}
++
++fn parted_edge_by_edge_of(
+     x: &Piece<'_>,
+     y: &Piece<'_>,
+     near: &Near,
+@@ -26734,7 +26789,8 @@ fn parted_edge_by_edge(
+     band: Band,
+ ) -> Option<bool> {
+     let plane = |p: &Piece<'_>| matches!(p.surface, Surface::Plane { .. });
+-    if near.edges.len() < 2 || !plane(x) || !plane(y) {
++    let mutant = r10663::mutant();
++    if near.edges.len() < 2 || mutant == 1 || (mutant != 3 && (!plane(x) || !plane(y))) {
+         return None;
+     }
+     let unposed = FacePoses::default();
+@@ -26760,7 +26816,8 @@ fn parted_edge_by_edge(
+                 .zip(at(y))
+                 .is_some_and(|(p, q)| is_zero((p - q).norm(), band))
+         };
+-        if !rim.ends.iter().all(one_point) {
++        if mutant != 2 && !rim.ends.iter().all(one_point) {
++            r10663::ENDS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+             return None;
+         }
+         let ends = near.vertices.iter().filter(|v| rim.ends.contains(v));
+@@ -26773,9 +26830,17 @@ fn parted_edge_by_edge(
+         let first = matches!(which, Which::First);
+         let (mine, other) = if first { (qxs, y) } else { (qys, x) };
+         let cornered = each_piece(mine, |q| {
+-            let one = own(q)?;
++            let one = match own(q) {
++                Some(one) => one,
++                None if mutant == 4 && !matches!(&q.zero, Zero::Side(..)) => return Some(false),
++                None => return None,
++            };
+             let theirs = present(other, &one.side(first), &one.vertices, band, &unposed).ok()?;
+-            let theirs = theirs.pieces();
++            let theirs = if mutant == 5 {
++                if first { qys.to_vec() } else { qxs.to_vec() }
++            } else {
++                theirs.pieces()
++            };
+             every_piece(&theirs, |r| {
+                 let (a, b) = if first { (q, r) } else { (r, q) };
+                 pieces_parted(x, y, &one, a, b, extent, band)
+@@ -26784,7 +26849,7 @@ fn parted_edge_by_edge(
+         })?;
+         Some(cornered.contains(&true))
+     };
+-    by_edge(Which::First).or_else(|| by_edge(Which::Second))
++    by_edge(Which::First).or_else(|| if mutant == 6 { None } else { by_edge(Which::Second) })
+ }
+ 
+ /// **What a pencil's reading at the node `v` makes of the pair**, `None`
+@@ -71086,6 +71151,8 @@ mod presentation_rows {
+     #[cfg(test)]
+     mod filled_corner_rows;
+     #[cfg(test)]
++    mod r10663_rows;
++    #[cfg(test)]
+     mod shared_run_rows;
+     #[cfg(test)]
+     mod sphere_run_rows;
+diff --git a/crates/topo/src/record_ties.rs b/crates/topo/src/record_ties.rs
+index a5bdc831692..6565e0005e0 100644
+--- a/crates/topo/src/record_ties.rs
++++ b/crates/topo/src/record_ties.rs
+@@ -6098,3 +6098,92 @@ fn a_union_filling_a_notchs_corner_in_its_faces_plane_finishes() {
+         }
+     }
+ }
++
++/// Scratch: a filler tied along part of the notch's flat edge, or longer.
++#[test]
++fn r10663_partial() {
++    let e = tol().eps();
++    let block = notched(0.0);
++    for (what, xf) in [("shorter", -0.7), ("longer", -2.0), ("whole", -1.3)] {
++        let body_of = |c: (f64, f64), far: (f64, f64)| {
++            let fills = [(0.0, 1.0), c, far, (far.0, 1.0)];
++            a_filled_notch(&block, &block[3..], &fills, None).0
++        };
++        let exact = body_of((0.0, 0.0), (xf, 0.0));
++        let at = |b: &Body<f64>, on_top: bool, p: (f64, f64)| {
++            // the block's own vertices are above, the filler's below: told by key order
++            let mut all: Vec<_> = b
++                .vertex_points()
++                .filter(|(_, q)| (q.x - p.0).hypot(q.y - p.1).hypot(q.z) < 1e-3)
++                .map(|(v, _)| v)
++                .collect();
++            all.sort();
++            if on_top { all[0] } else { *all.last().unwrap() }
++        };
++        let records_of = |b: &Body<f64>| {
++            use crate::Cell::{Edge, Vertex};
++            let (bu, bc, bf) = (at(b, true, (0.0, 1.0)), at(b, true, (0.0, 0.0)), at(b, true, (-1.3, 0.0)));
++            let (fu, fc, ff) = (at(b, false, (0.0, 1.0)), at(b, false, (0.0, 0.0)), at(b, false, (xf, 0.0)));
++            let (be, fe) = (edge_between(b, bc, bf), edge_between(b, fc, ff));
++            let mut r = vec![
++                (Vertex(bu), Vertex(fu)),
++                (Vertex(bc), Vertex(fc)),
++                (Edge(edge_between(b, bu, bc)), Edge(edge_between(b, fu, fc))),
++                (Edge(be), Edge(fe)),
++            ];
++            r.push(match what {
++                "shorter" => (Vertex(ff), Edge(be)),
++                "longer" => (Vertex(bf), Edge(fe)),
++                _ => (Vertex(bf), Vertex(ff)),
++            });
++            decided(&r)
++        };
++        let ties = crate::census::self_ties(&exact, &records_of(&exact), false, band());
++        println!("{what} exact: unread {} sides {} spans {} edges {}", ties.unread.len(), ties.sides.len(), ties.ties.spans.len(), ties.ties.edges.len());
++        for (how, k) in [("exact", 0.0), ("far", 0.5), ("far", 0.99), ("far", 1.5), ("far", 2.5), ("far", 3.0), ("far", 9.0), ("far", 30.0), ("far", 1e4), ("far", 1e6), ("corner", 1.5), ("corner", 30.0), ("up", 30.0)] {
++            let d = k * e;
++            let moved = match how {
++                "corner" => body_of((0.0, -d), (xf, 0.0)),
++                "far" => body_of((0.0, 0.0), (xf, -d)),
++                "up" => body_of((d, 0.0), (xf, 0.0)),
++                _ => body_of((0.0, 0.0), (xf, 0.0)),
++            };
++            let told = |v: &Embedding| { let s = format!("{v:?}"); s.chars().take(90).collect::<String>() };
++            let budgets = crate::clearance::Budgets { max_cell_pairs: 4096, ..GATE_BUDGETS };
++            crate::injective::r10663::take();
++            let kept = verdict_within(&moved, ties.ties.clone(), budgets);
++            let l1 = crate::injective::r10663::take();
++            let own = crate::census::self_ties(&moved, &records_of(&moved), false, band());
++            let gate = told_over(&moved, 4096, &records_of(&moved));
++            crate::injective::r10663::take();
++            println!("{what} {how} {k}: true-body ties -> {} [{l1}] | own: unread {} sides {} spans {} -> {}", told(&kept), own.unread.len(), own.sides.len(), own.ties.spans.len(), told(&gate.1));
++        }
++    }
++}
++
++/// Scratch: cost.
++#[test]
++fn r10663_cost() {
++    use crate::injective::r10663::{set, take};
++    let e = tol().eps();
++    let block = notched(0.0);
++    let quadrant = |[a, c, b]: [(f64, f64); 3]| vec![a, c, b, (-1.3, 1.0)];
++    for (what, met) in [
++        ("exact", [(0.0, 1.0), (0.0, 0.0), (-1.3, 0.0)]),
++        ("corner 30", [(0.0, 1.0), (30.0 * e, -30.0 * e), (-1.3, 0.0)]),
++        ("corner 1e4", [(0.0, 1.0), (1e4 * e, -1e4 * e), (-1.3, 0.0)]),
++    ] {
++        let (body, records) = a_filled_notch(&block, &block[3..], &quadrant(met), None);
++        for (body, pose) in [(turned(&body), "turned"), (body, "as built")] {
++            for m in [1, 0, 2] {
++                set(m);
++                take();
++                let t = std::time::Instant::now();
++                let (r, v) = told_over(&body, 4096, &records);
++                let ms = t.elapsed().as_secs_f64() * 1e3;
++                println!("{what} {pose} mutant {m}: {ms:.1} ms refused {r} {:.60} [{}]", format!("{v:?}"), take());
++            }
++        }
++    }
++    set(0);
++}

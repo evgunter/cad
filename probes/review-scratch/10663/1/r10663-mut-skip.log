@@ -1,0 +1,35 @@
+
+running 4 tests
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... FAILED
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... FAILED
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... FAILED
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... ok
+
+failures:
+
+---- injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none stdout ----
+
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none' (31459) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:81:13:
+over by 4.297183463481175e-8° at 8°
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge stdout ----
+
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge' (31460) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:141:9:
+assertion `left == right` failed: edge 0 alone
+  left: Some(false)
+ right: None
+
+---- record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there stdout ----
+
+thread 'record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there' (31461) panicked at crates/topo/src/record_ties.rs:6063:13:
+over the corner alone by 30ε, turned: true Embedded
+
+
+failures:
+    injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none
+    injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge
+    record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there
+
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 5623 filtered out; finished in 24.56s
+

@@ -1,0 +1,1096 @@
+diff --git a/.config/nextest.toml b/.config/nextest.toml
+index aedbb14b4d4..a429f7d7fef 100644
+--- a/.config/nextest.toml
++++ b/.config/nextest.toml
+@@ -3711,7 +3711,7 @@ not (
+   (binary_id(sweep::all) & (test(=edges_lying_in_a_face_part_wherever_they_lie::an_edge_lying_in_a_wall_away_from_its_midpoint_parts_in_every_op) | test(=edges_lying_in_a_face_part_wherever_they_lie::a_tunnel_apex_crossing_a_pocket_floors_arcs_parts_in_every_op) | test(=edges_lying_in_a_face_part_wherever_they_lie::a_keel_along_a_cylinder_floors_ruling_divides_its_face) | test(=edges_lying_in_a_face_part_wherever_they_lie::an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_its_slit))) |
+   (binary_id(sweep::all) & (test(=degree1_loft_slabs::every_square_loft_the_row_measured_meshes) | test(=degree1_loft_slabs::every_circle_loft_the_row_measured_meshes) | test(=degree1_loft_slabs::a_degree_one_loft_that_changes_scale_is_its_frusta) | test(=degree1_loft_slabs::the_output_stage_merge_keeps_every_slab_wall) | test(=degree1_loft_slabs::a_degree_one_path_sweep_is_one_wall_per_slab) | test(=degree1_loft_slabs::an_interior_arc_refined_by_its_neighbours_lofts) | test(=m6_loft_body::shape_iii_volume_matches_the_derived_closed_form) | test(=r1_area_gauge_probes::r1_e2e_gauge_is_silent_on_an_honest_body_through_the_public_door))) |
+   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_deep_keels_joint_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_cone_cut_through_its_axis_holds_at_its_apex_in_every_pose) | test(=self_intersection_proves_injectivity::a_stepped_ring_holds_in_every_pose_on_its_carried_facts) | test(=self_intersection_proves_injectivity::bodies_built_off_the_dyadic_grid_hold_in_every_pose) | test(=self_intersection_proves_injectivity::the_walk_reads_its_charts_and_edges_through_their_memos) | test(=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints) | test(=self_intersection_proves_injectivity::a_support_face_c1_through_a_vertex_at_interval) | test(=self_intersection_proves_injectivity::a_four_arc_barrel_holds_at_both_scalars_in_every_pose) | test(=self_intersection_proves_injectivity::the_rounded_octagon_holds_at_both_scalars_in_every_pose) | test(=self_intersection_proves_injectivity::one_uneven_plate_is_embedded_in_every_rigid_pose_and_its_axis_mirror) | test(=self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds) | test(=self_intersection_proves_injectivity::a_filleted_drum_certifies_across_its_fillet) | test(=self_intersection_proves_injectivity::a_three_arc_discs_filleted_rim_holds_across_its_joints) | test(=self_intersection_proves_injectivity::near_parallel_walls_cost_the_same_pairs_turned_45_degrees) | test(=self_intersection_proves_injectivity::the_support_at_depth_never_separates_a_pair_closer_than_the_bound) | test(=self_intersection_proves_injectivity::arc_spine_walls_with_knots_ulps_off_their_splits_hold_against_themselves) | test(=self_intersection_proves_injectivity::the_s_duct_walls_hold_against_themselves) | test(=self_intersection_proves_injectivity::a_twisted_loft_holds_along_its_seams_at_both_scalars) | test(=self_intersection_proves_injectivity::the_half_turn_helixs_caps_hold_against_its_walls_at_both_scalars) | test(=self_intersection_proves_injectivity::a_cylinder_cylinder_tee_builds_and_its_injectivity_holds_where_two_arcs_of_its_ellipse_meet) | test(=self_intersection_proves_injectivity::a_drum_cavitys_cap_disc_on_two_half_circles_holds) | test(=self_intersection_proves_injectivity::the_collinear_cap_drum_itself_runs_out_of_depth_off_its_half_circle) | test(=self_intersection_proves_injectivity::a_drum_whose_ring_is_tangent_to_its_discs_window_holds_in_every_pose) | test(=self_intersection_proves_injectivity::every_drum_of_the_ring_family_holds_in_every_pose) | test(=self_intersection_proves_injectivity::the_corpus_pot_holds_at_both_scalars) | test(=self_intersection_proves_injectivity::the_klein_elbows_cavity_holds_across_its_spiric_caps) | test(=self_intersection_proves_injectivity::a_torus_cut_off_its_axis_holds_across_its_spiric_caps) | test(=self_intersection_proves_injectivity::a_one_face_torus_cut_is_embedded_on_both_sides) | test(=self_intersection_proves_injectivity::a_folded_torus_cut_reads_violated_off_its_spiric_edges) | test(=self_intersection_proves_injectivity::a_cone_frustum_and_its_cavity_hold_at_both_scalars) | test(=self_intersection_proves_injectivity::a_rod_taller_than_a_turn_less_a_tilted_slab_holds) | test(=self_intersection_proves_injectivity::a_full_torus_certifies_by_kind) | test(=self_intersection_proves_injectivity::a_two_ball_union_holds_with_its_poles_read) | test(=self_intersection_proves_injectivity::a_windowed_tubes_caps_hold_against_its_walls_at_both_scalars) | test(=self_intersection_proves_injectivity::a_filleted_corners_ball_holds_against_a_face_at_its_pole) | test(=self_intersection_proves_injectivity::a_stepped_rings_floor_holds_against_its_end_caps) | test(=self_intersection_proves_injectivity::a_stepped_ring_is_embedded_with_its_thin_cells_read_in_every_pose) | test(=self_intersection_proves_injectivity::a_big_thin_walled_cylinder_shell_certifies_within_the_default_budget) | test(=self_intersection_proves_injectivity::a_conical_and_a_toroidal_wall_hold_within_the_default_budget) | test(=self_intersection_proves_injectivity::two_nested_tori_a_thin_gap_apart_hold_at_their_roots) | test(=self_intersection_proves_injectivity::a_long_helical_sweep_certifies_within_the_default_budget) | test(=self_intersection_proves_injectivity::an_arc_spine_past_a_full_turn_reads_violated) | test(=self_intersection_proves_injectivity::an_arc_spine_short_of_a_full_turn_holds) | test(=self_intersection_proves_injectivity::a_370_degree_flat_ribbon_reads_violated) | test(=self_intersection_proves_injectivity::a_folded_oblique_cut_reads_violated_off_its_corners) | test(=self_intersection_proves_injectivity::a_kernel_built_oblique_cut_holds_across_its_curved_corners) | test(=self_intersection_proves_injectivity::a_rod_less_a_tilted_slab_holds_across_its_curved_corners) | test(=self_intersection_proves_injectivity::a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap) | test(=self_intersection_proves_injectivity::the_ring_and_the_block_hold_mirrored_across_a_generic_plane) | test(=self_intersection_proves_injectivity::a_flap_through_the_mirrored_rings_wall_never_holds) | test(=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_ruling) | test(=shell_cavity_embedded::the_vessel_holds) | test(=shell_cavity_embedded::valid_bodies_shell_at_both_certifying_scalars) | test(=shell_cavity_embedded::a_void_dilated_through_the_curved_wall_refuses_with_a_witness) | test(=shell_cavity_embedded::a_cavity_crossing_its_own_piece_refuses_whichever_piece_is_grafted_first) | test(=shell_cavity_embedded::a_one_face_torus_cuts_cavity_holds_across_its_meridian) | test(=torax_interval::interval_the_klein_elbow_hollows_to_its_measured_volume) | test(=self_intersection_proves_injectivity::cones_far_from_the_origin_hold_across_their_apexes) | test(=self_intersection_proves_injectivity::singular_points_hold_far_from_the_origin_and_in_turned_frames) | test(=self_intersection_proves_injectivity::a_metric_bound_reads_a_violation_past_a_refusal) | test(=self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame) | test(=self_intersection_proves_injectivity::a_cut_rod_and_a_right_angle_stub_are_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_wall_holds_against_a_face_at_a_vertex_mid_circle) | test(=self_intersection_proves_injectivity::a_hole_a_millimetre_from_a_fillet_strip_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_nodes_corners_hold) | test(=self_intersection_proves_injectivity::a_nodes_lens_is_parted_by_its_pencil) | test(=self_intersection_proves_injectivity::a_quarter_balls_lens_caps_hold_read_at_each_pole))) |
+-  (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex) | test(=self_intersection_proves_injectivity::a_band_across_a_rods_seam_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_thin_tube_whose_halves_share_both_seams_is_embedded) | test(=self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned) | test(=self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded) | test(=self_intersection_proves_injectivity::a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::the_vase_with_its_cap_moved_onto_a_wall_row_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_thin_tube_turned_off_its_stored_pose_is_embedded))) |
++  (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_cone_wedge_past_a_half_turn_is_embedded_at_its_apex) | test(=self_intersection_proves_injectivity::a_band_across_a_rods_seam_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_thin_tube_whose_halves_share_both_seams_is_embedded) | test(=self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned) | test(=self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::the_vase_with_its_cap_moved_onto_a_wall_row_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose) | test(=self_intersection_proves_injectivity::a_thin_tube_turned_off_its_stored_pose_is_embedded))) |
+   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone)) |
+   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_cone_cut_through_its_apex_past_a_graze_is_embedded_where_its_plane_holds_both_rulings) | test(=self_intersection_proves_injectivity::a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose))) |
+   (binary_id(topo) & test(=injective::presentation_rows::every_sampled_face_point_lies_in_its_quadrant)) |
+@@ -3832,6 +3832,7 @@ not (
+   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches)) |
+   (binary_id(geom-brep) & test(=ssi::pair::tests::a_loop_from_a_seam_back_to_it_is_one_branch_round_the_tube)) |
+   (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_ruling_in_band_of_the_wall_but_not_on_it_is_not_on)) |
++  (binary_id(sweep::all) & test(=a_ruling_lying_on_a_wall::a_half_rod_and_a_rod_on_its_wall_are_embedded)) |
+   (binary_id(topo) & (test(=injective::quadric::rows::a_curved_edge_off_the_quadric_past_eps_is_left_to_a_smaller_cell) | test(=injective::quadric::rows::a_relative_curvature_in_the_band_is_read_at_no_depth) | test(=injective::quadric::rows::the_depth_of_a_rate_is_conceded_within_eps_and_not_past_it) | test(=injective::quadric::rows::the_separator_is_chosen_at_a_point_both_cells_hold) | test(=injective::quadric::rows::two_walls_at_a_cusp_are_parted_by_the_quadric_between_them) | test(=injective::quadric::rows::walls_known_to_within_a_box_are_parted_by_what_the_box_leaves_decided) | test(=injective::quadric::rows::walls_of_one_curvature_are_read_at_no_depth) | test(=injective::quadric::rows::walls_that_change_sides_along_the_edge_are_parted_only_beside_the_change) | test(=injective::quadric::rows::walls_that_cross_off_the_edge_are_parted_only_short_of_the_crossing) | test(=injective::quadric::rows::the_edge_is_read_on_any_side_of_either_rectangle) | test(=injective::quadric::rows::a_relative_curvature_is_read_per_metre_square_to_the_separator) | test(=injective::quadric::rows::a_pair_is_conceded_one_eps_however_its_faces_share_it) | test(=injective::quadric::rows::an_edges_height_is_read_from_where_the_separator_was_chosen) | test(=injective::quadric::rows::the_depth_is_read_off_the_least_bend) | test(=injective::quadric::rows::a_rate_that_grows_along_the_edge_is_read_at_its_ends) | test(=injective::quadric::rows::walls_that_cross_near_a_creases_end_are_never_parted_over_the_crossing) | test(=injective::quadric::rows::a_rate_toward_the_bend_is_no_depth) | test(=injective::quadric::rows::walls_that_open_the_wrong_way_are_parted_only_while_they_cross_within_eps))) |
+   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls) | test(=a_swept_cusp_is_legal_at_rest::a_crease_closing_to_a_cusp_between_two_lofted_walls_is_embedded))) |
+   (binary_id(sweep::all) & (test(=wedge_end_doors::a_box_over_the_cusp_line_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_hole_answers_every_op) | test(=wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars) | test(=wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt) | test(=self_intersection_proves_injectivity::a_declared_wedge_0_kiss_holds_by_the_second_order_arm) | test(=wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image) | test(=a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order) | test(=a_tied_vertex_is_kept_as_a_fact::a_bore_rims_cap_and_wall_asked_alone_are_embedded_at_their_touch))) |
+diff --git a/crates/sweep/tests/a_ruling_lying_on_a_wall.rs b/crates/sweep/tests/a_ruling_lying_on_a_wall.rs
+index e55d5c48e3e..3275dab7faa 100644
+--- a/crates/sweep/tests/a_ruling_lying_on_a_wall.rs
++++ b/crates/sweep/tests/a_ruling_lying_on_a_wall.rs
+@@ -30,6 +30,7 @@ use geom_brep::EdgeDescription;
+ use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+ use sweep::test_support::{brick, corners, finished, prism_at};
+ use sweep::{ExtrudeSide, Extrusion, extrude};
++use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+ use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, Coincide, DeclarationRead};
+ 
+ /// The tube's radius and height.
+@@ -655,6 +656,124 @@ fn holds(kinds: &[(CurveKind, Point3<f64>)], kind: CurveKind) -> bool {
+     kinds.iter().any(|&(k, _)| k == kind)
+ }
+ 
++/// The rod's turn about `z` in [`half_rod_and_rod`].
++const SPIN: f64 = 1.3;
++
++/// The half rod `y ≥ 0` on `z ∈ [0, 2]`, and a coaxial rod of the same
++/// radius on `z ∈ [1, 3]`, turned [`SPIN`] rad so its seam rulings miss the
++/// flat face's corners.
++fn half_rod_and_rod() -> (AtRestBody<f64>, AtRestBody<f64>) {
++    let tol = Tol::witness();
++    let under = finished(
++        "the half-space under y = 0",
++        brick::<f64>((-50.0, 50.0), (-50.0, 0.0), (-50.0, 50.0), tol),
++        tol,
++    );
++    let half = match topo::subtract(&rod_z(0.0, 2.0), &under, tol) {
++        Ok(BooleanResult::Body(b)) => b.body,
++        other => panic!("the half rod builds: {other:?}"),
++    };
++    let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), SPIN);
++    let rod = finished(
++        "the rod",
++        topo::transform_rigid(
++            &rod_z(1.0, 2.0),
++            &geom_core::test_support::rigid(&spin, tol),
++        )
++        .unwrap(),
++        tol,
++    );
++    (half, rod)
++}
++
++/// How many of `body`'s faces on the cylinder of radius [`R`] about `z` hold
++/// its point at `(turn, z)`, off every edge: a face holds it where an odd
++/// number of the face's rim arcs stand over it. Read off the arcs' own
++/// carriers, with no door of the kernel's that places a point in a face.
++fn walls_over(body: &topo::Body<f64>, turn: f64, z: f64) -> usize {
++    let mut over = std::collections::BTreeMap::new();
++    for (_, edge) in body.edges() {
++        let c = body
++            .get_curve_geom(edge.curve)
++            .and_then(topo::CurveGeom::certified)
++            .unwrap();
++        if c.carrier().kind() != CurveKind::Circle {
++            continue;
++        }
++        let (t0, t1) = c.params();
++        let angle = |t: f64| {
++            let p = c.carrier().eval(t);
++            p.y.atan2(p.x)
++        };
++        let rising = {
++            let (p, d) = (c.carrier().eval(t0), c.carrier().deriv(t0));
++            p.x * d.y - p.y * d.x > 0.0
++        };
++        let from = angle(if rising { t0 } else { t1 });
++        let covers = (turn - from).rem_euclid(2.0 * PI) < (t1 - t0).abs();
++        if c.carrier().eval(t0).z > z && covers {
++            for he in [edge.he_plus, edge.he_minus] {
++                *over.entry(body.face_of_half_edge(he).unwrap()).or_insert(0) += 1;
++            }
++        }
++    }
++    let on_wall = |f| {
++        let surface = body.get_face(f).unwrap().surface;
++        matches!(body.get_surface(surface), Ok(Surface::Cylinder { .. }))
++    };
++    over.into_iter()
++        .filter(|&(f, n)| on_wall(f) && n % 2 == 1)
++        .count()
++}
++
++/// **A half rod and a rod on its wall unite into a body that is `Embedded`**,
++/// in both orders. Its walls are pieces of one cylinder, and at a corner of
++/// the kept wall two of them share the rim's arc and a ruling, which no one
++/// plane holds and off which neither's carrier is any use. That the body is
++/// valid is read apart from the question: one wall, and one alone, lies over
++/// each cell of the cylinder that the members' rims and rulings cut, and none
++/// over the missing half. Red if a pair near two shared edges is asked near
++/// both alone (`injective::parted_at_one_edge`).
++#[test]
++fn a_half_rod_and_a_rod_on_its_wall_are_embedded() {
++    let tol = Tol::witness();
++    let (half, rod) = half_rod_and_rod();
++    // Each cell's middle turn, between the seams at 0, SPIN, π and π + SPIN.
++    let turns = [
++        0.5 * SPIN,
++        0.5 * (SPIN + PI),
++        PI + 0.5 * SPIN,
++        1.5 * PI + 0.5 * SPIN,
++    ];
++    for (op, res) in [
++        ("rod ∪ half", topo::union(&rod, &half, tol)),
++        ("half ∪ rod", topo::union(&half, &rod, tol)),
++    ] {
++        let Ok(BooleanResult::Body(bb)) = res else {
++            panic!("{op}: builds: {res:?}");
++        };
++        for turn in turns {
++            for z in [0.5, 1.5, 2.5] {
++                let want = usize::from(z > 1.0 || turn < PI);
++                let got = walls_over(&bb.body, turn, z);
++                assert_eq!(got, want, "{op}: walls over the cell at ({turn}, {z})");
++            }
++        }
++        let of = bb.body.geometric();
++        let solids: Vec<_> = of.body().solids().map(|(k, _)| k).collect();
++        let &[solid] = solids.as_slice() else {
++            panic!("{op}: one solid, not {}", solids.len());
++        };
++        let faces = of.body().faces_of_solid(solid).unwrap();
++        let budgets = Budgets {
++            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
++            max_cell_pairs: 1 << 16,
++        };
++        let verdict = embedded(&of, faces, geom_core::Band::linear(tol).unwrap(), budgets).verdict;
++        assert!(matches!(verdict, Embedding::Embedded), "{op}: {verdict:?}");
++    }
++}
++
+ /// **A half rod's rim across a rod's wall moves with the half rod's
+ /// flat face.** The half rod `y ≥ 0` on `z ∈ [0, 2]` and a coaxial rod
+ /// of the same radius on `z ∈ [1, 3]`, turned `1.3` rad so its seam
+@@ -678,25 +797,7 @@ fn holds(kinds: &[(CurveKind, Point3<f64>)], kind: CurveKind) -> bool {
+ #[test]
+ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
+     let tol = Tol::witness();
+-    let under = finished(
+-        "the half-space under y = 0",
+-        brick::<f64>((-50.0, 50.0), (-50.0, 0.0), (-50.0, 50.0), tol),
+-        tol,
+-    );
+-    let half = match topo::subtract(&rod_z(0.0, 2.0), &under, tol) {
+-        Ok(BooleanResult::Body(b)) => b.body,
+-        other => panic!("the half rod builds: {other:?}"),
+-    };
+-    let spin = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), 1.3);
+-    let rod = finished(
+-        "the rod",
+-        topo::transform_rigid(
+-            &rod_z(1.0, 2.0),
+-            &geom_core::test_support::rigid(&spin, tol),
+-        )
+-        .unwrap(),
+-        tol,
+-    );
++    let (half, rod) = half_rod_and_rod();
+     for (op, res, rulings, moves) in [
+         ("rod ∪ half", topo::union(&rod, &half, tol), 0, true),
+         ("half ∪ rod", topo::union(&half, &rod, tol), 2, false),
+diff --git a/crates/sweep/tests/self_intersection_proves_injectivity.rs b/crates/sweep/tests/self_intersection_proves_injectivity.rs
+index 829487a9a25..4ef07cd4259 100644
+--- a/crates/sweep/tests/self_intersection_proves_injectivity.rs
++++ b/crates/sweep/tests/self_intersection_proves_injectivity.rs
+@@ -8811,29 +8811,30 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
+     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
+ }
+ 
+-/// **A cone cut a millionth past a graze runs out of pairs, and a
+-/// hundred-thousandth past one is embedded in every pose**:
++/// **A cone cut a millionth past a graze is embedded in every pose**:
+ /// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one off
+-/// the grid, at f64, in every [`SLIVER_POSES`] pose. The sliver is about `0.003`
+-/// wide in azimuth at `δ = 10⁻⁶` and `0.009` at `10⁻⁵`, so the cone's
+-/// cells hold both of the plane's rulings as opposite sides, which no
+-/// presentation reads (`topo::injective`'s `zero_of`); the reading names
+-/// the axis between them, and the walk halves that axis
+-/// (`topo::clearance`'s `split_by`). Pinned: at `10⁻⁵` every pose is
+-/// `Embedded`; at `10⁻⁶` every pose refuses `Budget(Pairs)` between the
+-/// cone and the plane, the walk spending the whole pair budget (65,530
+-/// splits). The depth floor is each cell's own
+-/// (`topo::clearance`'s `at_floor`), so a pair beside the apex that
+-/// no halving signs is split until the pair budget stops it rather than
+-/// refused `Uncertified` on the departure arm when the two cells'
+-/// halvings together reach forty, as they did in 1,404 to 1,840 splits;
+-/// typing such a pair early is
+-/// `work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`'s.
+-/// At `Interval` the split refuses ([`the_apex_window`]). Red if an exit
+-/// moves: re-pin it.
+-#[test]
+-fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded() {
++/// the grid, `δ` of `10⁻⁶` and `10⁻⁵`, at f64, `Embedded` in every
++/// [`SLIVER_POSES`] pose, each in under a thousand splits (measured: 379
++/// at most).
++///
++/// The body is valid. A ruling at azimuth `t` from the sliver's middle
++/// stands off the plane by `r·sin φ·cos t − h·cos φ` at the rim (`φ` the
++/// plane's tilt) and in proportion nearer the apex, so the two faces meet
++/// on two rulings and nowhere else. At `δ = 10⁻⁶` the wall stands
++/// `1.1·10⁻⁶` or more off the plane at the middle of the rim.
++///
++/// The sliver is about `0.004` wide in azimuth at `δ = 10⁻⁶` and `0.013`
++/// at `10⁻⁵`, so the cone's cells hold both of the plane's rulings as
++/// opposite sides, which no one presentation reads (`topo::injective`'s
++/// `zero_of`). Such a pair is parted at one ruling at a time
++/// (`topo::injective`'s `parted_at_one_edge`); red, `Budget(Pairs)` after
++/// 65,530 splits in every `10⁻⁶` pose, without it. At `Interval` the
++/// split refuses ([`the_apex_window`]).
++#[test]
++fn a_cone_cut_a_millionth_past_a_graze_is_embedded_in_every_pose() {
+     use topo::clearance::Embedding;
++    /// The most splits a pose may spend.
++    const SPLITS: usize = 1_000;
+     let mut failed = Vec::new();
+     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
+         for delta in [1e-6, 1e-5] {
+@@ -8846,21 +8847,7 @@ fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandt
+                     "[apex planes] {what}: {:?} {:?}",
+                     report.verdict, report.receipt
+                 );
+-                let read = match report.verdict {
+-                    Embedding::Embedded => delta == 1e-5,
+-                    Embedding::Refused(EngineRefusal::Budget {
+-                        stop: CellBudget::Pairs { .. },
+-                        a,
+-                        b,
+-                    }) => {
+-                        let kinds = [a, b].map(|f| surface(&float, f));
+-                        delta == 1e-6
+-                            && kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
+-                            && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
+-                    }
+-                    _ => false,
+-                };
+-                if !read {
++                if report.verdict != Embedding::Embedded || report.receipt.splits >= SPLITS {
+                     failed.push(format!("{what}: {:?} {:?}", report.verdict, report.receipt));
+                 }
+                 if !try_split_cone::<Interval>(cut, pose).is_err_and(|e| the_apex_window(&e)) {
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 0968db08f1a..5594558a31b 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -24027,6 +24027,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
+ ///   ([`parted_at_its_vertex`]), and a face at a notch in two pieces
+ ///   ([`notch_apart`]).
+ ///
++/// Where the pair is near two shared edges and none of these parts it, they
++/// are tried near each edge alone ([`parted_at_one_edge`]).
++///
+ /// Across a wedge-0/2π edge none of these runs: the second-order arm
+ /// reads it alone ([`second_order_edge`]).
+ ///
+@@ -24099,6 +24102,14 @@ fn departure_of(
+     if !matches!(got, Outcome::Split { .. }) {
+         return got;
+     }
++    // On one of two shared edges alone, before any of the refusals below:
++    // a certificate there is the pair's.
++    if let Some(certified) = two
++        .then(|| parted_at_one_edge(x, y, near, band, faces, kept))
++        .flatten()
++    {
++        return certified;
++    }
+     let tied = |v: &VertexKey| {
+         [x, y].iter().any(|p| {
+             p.boundary
+@@ -24127,6 +24138,84 @@ fn departure_of(
+     }
+ }
+ 
++/// **A pair near two shared edges, certified near one of them alone**, each
++/// tried in turn by [`first_order`].
++///
++/// **Why it proves the pair.** A certificate says the two faces' parts of
++/// the cells meet only on a shared cell it was asked near ([`strip`]'s "What
++/// a certificate claims"). Asked near one edge it says they meet on that
++/// edge alone, which is more than was asked. The other edge is then no
++/// shared cell to any reading: no separator, class, tie or extent is read
++/// off it ([`Near`] is all they are read off), and it bounds its face as any
++/// unshared edge does. So two cells that both hold a point of it do meet off
++/// the one edge, and no separator parts them.
++///
++/// **Where the two edges end at one vertex `V`** nothing more is needed. `V`
++/// is on the edge asked near. Beside it both cells may hold the other edge's
++/// first points, within the ε a corner there is conceded: those are points of
++/// a shared edge, on which the pair may meet.
++///
++/// **One arm finds a second shared edge by the faces' own loops**: the lens's
++/// ([`lens`]), whose pencil parts the pair off both arcs of a node. Asked near
++/// one of them, its certificate says the faces meet on the two arcs alone,
++/// which the pair shares, so it is the pair's too. Only the other arc's turn
++/// is not held to tier 3's there, a check of the body's senses and no premise
++/// of the parting.
++///
++/// **What it is for.** A cell is near what its ball reaches, and a cell is
++/// often far longer than a narrow face is wide. A plane strip whose two long
++/// sides are both shared with one partner, as a flat on a cylinder shares
++/// its two edges with the rest of the wall, is near both in every cell longer
++/// than the strip is wide, though the partner's cell stands on one of them.
++/// Near both the strip has two opposite zero sides, which no presentation
++/// holds ([`present_plane`]); near one it is a strip's middle, on that edge
++/// and capped at the other.
++///
++/// Two faces of one cylinder that share the ruling and the rim's arc of a
++/// corner are the other case: no one plane holds both, and each face's
++/// carrier is the other's. The plane through the ruling parts the cells that
++/// meet along it, and the arc's plane those that meet along the arc.
++fn parted_at_one_edge(
++    x: &Piece<'_>,
++    y: &Piece<'_>,
++    near: &Near,
++    band: Band,
++    faces: (&FacePoses, &FacePoses),
++    kept: Option<[&kept::KeptCells; 2]>,
++) -> Option<Outcome> {
++    let &[e, f] = near.edges.as_slice() else {
++        return None;
++    };
++    [e, f]
++        .into_iter()
++        .find_map(|edge| parted_near_one(x, y, near, edge, band, faces, kept))
++}
++
++/// **The pair certified near its shared edge `edge` alone**, with those of
++/// the vertices it is near that end it ([`parted_at_one_edge`]).
++fn parted_near_one(
++    x: &Piece<'_>,
++    y: &Piece<'_>,
++    near: &Near,
++    edge: (usize, usize),
++    band: Band,
++    faces: (&FacePoses, &FacePoses),
++    kept: Option<[&kept::KeptCells; 2]>,
++) -> Option<Outcome> {
++    let ends = x.boundary.edges.get(edge.0)?.ends;
++    let alone = Near {
++        edges: vec![edge],
++        vertices: near
++            .vertices
++            .iter()
++            .copied()
++            .filter(|v| ends.contains(v))
++            .collect(),
++    };
++    let read = first_order(x, y, &alone, band, true, faces, kept);
++    matches!(read, Outcome::Certified { .. }).then_some(read)
++}
++
+ /// **A corner that opens within the band at every lever a pair below it
+ /// reads** ([`EngineRefusal::OpensWithinBand`]). At a vertex `V` whose
+ /// point is decided inside both cells' closed rectangles, two plane
+@@ -67306,6 +67395,10 @@ mod presentation_rows {
+     mod shared_run_rows;
+     #[cfg(test)]
+     mod sphere_run_rows;
++    #[cfg(test)]
++    mod two_edges_of_a_corner_rows;
++    #[cfg(test)]
++    mod two_shared_sides_rows;
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/topo/src/injective/kept.rs b/crates/topo/src/injective/kept.rs
+index dd325384f17..1784bbbd805 100644
+--- a/crates/topo/src/injective/kept.rs
++++ b/crates/topo/src/injective/kept.rs
+@@ -42,8 +42,10 @@ use super::{
+ /// parent did, on the last one, unless the split made it, so what is
+ /// dropped is asked again only where an older cell comes back near another
+ /// partner. A cell is presented once for each set of edges and vertices it
+-/// is near, which its partners choose, so what is kept is at most one
+-/// presentation for each side of each pair over two levels.
++/// is asked near, which its partners choose: a pair's own set, and, for a
++/// pair near two shared edges, each of the two alone
++/// ([`super::parted_at_one_edge`]). So what is kept is at most three
++/// presentations for each side of each pair over two levels.
+ #[derive(Default)]
+ pub(crate) struct KeptCells {
+     of: OnceCell<Of>,
+diff --git a/crates/topo/src/injective/presentation_rows/two_edges_of_a_corner_rows.rs b/crates/topo/src/injective/presentation_rows/two_edges_of_a_corner_rows.rs
+new file mode 100644
+index 00000000000..1d19f1652ba
+--- /dev/null
++++ b/crates/topo/src/injective/presentation_rows/two_edges_of_a_corner_rows.rs
+@@ -0,0 +1,328 @@
++//! **Two faces of one surface sharing two edges that meet at a corner**
++//! ([`parted_at_one_edge`]): a patch in a quarter of the vertex's chart, and
++//! a wall over the other three, which runs round the patch's corner. Each face
++//! lies on the other's carrier. On a cylinder the edges are a ruling and a
++//! rim's arc, which no plane holds. On a plane, where they are two lines, the
++//! rows ask only what must not be parted: a wall read as the half-plane of the
++//! one edge asked near still holds its part of the other.
++
++use super::*;
++
++type P = (f64, f64);
++type Cell = (P, P);
++
++/// The surface the two faces lie on.
++#[derive(Clone, Copy, Debug, PartialEq)]
++enum On {
++    Cylinder,
++    Plane,
++}
++
++const EVERY: [On; 2] = [On::Cylinder, On::Plane];
++
++/// How far the faces run from the corner, which is at `(0, 0)`.
++const FAR: f64 = 0.4;
++
++/// The shared ruling, or line, `u = 0` below the corner, and the shared arc,
++/// or line, `v = 0` past it.
++const RULING: u64 = 1;
++const ARC: u64 = 2;
++/// The corner.
++const V: u64 = 1;
++
++/// A face of `on` on the chart polygon `pts`, its loop counter-clockwise,
++/// each side along a chart axis: `keys` its edges' keys, the side `k` from
++/// `pts[k]`, and `names` its corners' keys.
++fn wall(on: On, pts: &[P], keys: &[u64], names: &[u64]) -> Boundary {
++    let b = match on {
++        On::Cylinder => on_the_cylinder(pts, keys, names),
++        On::Plane => {
++            let (_, b) = polygon_face(pts);
++            let n = pts.len();
++            let edges = (b.edges.into_iter().enumerate())
++                .map(|(k, e)| Rim {
++                    key: edge(keys[k]),
++                    ends: [names[k], names[(k + 1) % n]].map(vertex),
++                    ..e
++                })
++                .collect();
++            let at = |(u, v): P| Point3::new(iv0(u), iv0(v), iv0(0.0));
++            let vertices = (names.iter().zip(pts))
++                .map(|(&k, &p)| (vertex(k), at(p)))
++                .collect();
++            Boundary {
++                edges,
++                vertices,
++                facts: None,
++                ..b
++            }
++        }
++    };
++    let shared: Vec<VertexKey> = (names.iter().copied())
++        .filter(|&k| k <= 3)
++        .map(vertex)
++        .collect();
++    b.with_runs()
++        .with_vertex_runs(&shared)
++        .with_class(edge(RULING), crate::EdgeClass::Seam)
++        .with_class(edge(ARC), crate::EdgeClass::Seam)
++}
++
++/// [`wall`] on [`cylinder`], each side a ruling or a parallel's arc, no fact
++/// kept.
++fn on_the_cylinder(pts: &[P], keys: &[u64], names: &[u64]) -> Boundary {
++    let n = pts.len();
++    let edges = (0..n)
++        .map(|k| {
++            let (a, b) = (pts[k], pts[(k + 1) % n]);
++            let ends = [names[k], names[(k + 1) % n]];
++            let ruling = a.0 == b.0;
++            // Stored up its axis, and used down it where the loop runs so.
++            let (from, to) = if ruling { (a.1, b.1) } else { (a.0, b.0) };
++            let plus = from < to;
++            let (lo, hi) = (from.min(to), from.max(to));
++            let carrier = if ruling {
++                Curve3::line(on_cyl(a.0, 0.0), geom_core::UnitVec3::exact_z())
++            } else {
++                Curve3::circle(
++                    Point3::new(iv0(0.0), iv0(0.0), iv0(a.1)),
++                    ez(),
++                    geom_core::Size::fixture(iv0(1.0)),
++                    ex(),
++                )
++            };
++            let up = |[x, y]: [u64; 2]| if plus { [x, y] } else { [y, x] };
++            Rim {
++                key: edge(keys[k]),
++                arc: Some(RunEdge::new(carrier, (iv0(lo), iv0(hi)))),
++                ends: up(ends).map(vertex),
++                uses: vec![Use {
++                    plus,
++                    image: Some(if plus { [p2(a), p2(b)] } else { [p2(b), p2(a)] }),
++                    iso: Some(Iso {
++                        held: if ruling { Axis::U } else { Axis::V },
++                        at: iv0(if ruling { a.0 } else { a.1 }),
++                        full: false,
++                    }),
++                    curve: None,
++                }],
++                ..Rim::bare()
++            }
++        })
++        .collect();
++    let span = |f: fn(&P) -> f64| {
++        pts.iter()
++            .map(f)
++            .fold((f64::MAX, f64::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
++    };
++    Boundary {
++        sense: geom_brep::FaceSense::ALONG,
++        edges,
++        vertices: names
++            .iter()
++            .zip(pts)
++            .map(|(&k, &(u, v))| (vertex(k), on_cyl(u, v)))
++            .collect(),
++        extent: Some([span(|p| p.0), span(|p| p.1)]),
++        walk: Some(Walk::ringless((0..n).map(|i| (i, true)).collect())),
++        ..Boundary::default()
++    }
++}
++
++/// The patch below the arc and past the ruling: `u > 0`, `v < 0`.
++fn patch(on: On) -> Boundary {
++    wall(
++        on,
++        &[(0.0, 0.0), (0.0, -FAR), (FAR, -FAR), (FAR, 0.0)],
++        &[RULING, 10, 11, ARC],
++        &[V, 2, 12, 3],
++    )
++}
++
++/// The wall round it: every other quarter about the corner.
++fn round(on: On) -> Boundary {
++    wall(
++        on,
++        &[
++            (0.0, -FAR),
++            (0.0, 0.0),
++            (FAR, 0.0),
++            (FAR, FAR),
++            (-FAR, FAR),
++            (-FAR, -FAR),
++        ],
++        &[RULING, ARC, 20, 21, 22, 23],
++        &[2, V, 3, 21, 22, 23],
++    )
++}
++
++/// `(a, b)` in their cells near `at` of the two shared edges and the corner,
++/// in both orders: whether one edge alone parts them, and the pair's answer.
++fn asked(
++    on: On,
++    (a, ca): (&Boundary, Cell),
++    (b, cb): (&Boundary, Cell),
++    at: &[u64],
++) -> [(bool, Outcome); 2] {
++    let s = match on {
++        On::Cylinder => cylinder(),
++        On::Plane => polygon_face(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).0,
++    };
++    let own = [a, b].map(|f| {
++        let slot = |k: u64| f.index(edge(k)).expect("a shared edge");
++        Local {
++            edges: vec![slot(RULING), slot(ARC)],
++            vertices: vec![vertex(V)],
++        }
++    });
++    let piece = |n: u64, boundary, (u, v): Cell, local| Piece {
++        toward: None,
++        face: face(n),
++        surface: &s,
++        whole: false,
++        boundary,
++        u,
++        v,
++        local,
++        ball: chart_ball(&s, u, v),
++    };
++    let (x, y) = (piece(1, a, ca, &own[0]), piece(2, b, cb, &own[1]));
++    let ask = |x: &Piece<'_>, y: &Piece<'_>| {
++        let slot = |p: &Piece<'_>, k: u64| p.boundary.index(edge(k)).expect("a shared edge");
++        let near = Near {
++            edges: at.iter().map(|&k| (slot(x, k), slot(y, k))).collect(),
++            vertices: vec![vertex(V)],
++        };
++        let fresh = (FacePoses::default(), FacePoses::default());
++        let poses = (&fresh.0, &fresh.1);
++        let alone = match near.edges[..] {
++            [one] => parted_near_one(x, y, &near, one, band(), poses, None),
++            _ => parted_at_one_edge(x, y, &near, band(), poses, None),
++        }
++        .is_some();
++        (alone, certify_pair(x, y, &near, band()))
++    };
++    [ask(&x, &y), ask(&y, &x)]
++}
++
++const BOTH: [u64; 2] = [RULING, ARC];
++
++/// Each surface with each of the sizes `of`.
++fn cells(of: &[f64]) -> impl Iterator<Item = (On, f64)> {
++    EVERY
++        .into_iter()
++        .flat_map(move |on| of.iter().map(move |&s| (on, s)))
++}
++
++fn certified(got: &Outcome) -> bool {
++    matches!(got, Outcome::Certified { .. })
++}
++
++/// **Cells that meet along one of a corner's two shared edges are parted
++/// there**: the patch's cell at the corner against the wall's cell across
++/// the ruling, and against its cell across the arc, from a tenth of the face
++/// down to thirty ε. Red where the pair is asked near both edges alone, or
++/// where edges that share an end are left out.
++#[test]
++fn two_faces_of_one_cylinder_are_parted_at_the_edge_their_cells_meet_on() {
++    let on = On::Cylinder;
++    for s in [4e-2, 1e-3, 1e-5, 30.0 * Tol::witness().eps()] {
++        let (patch, round) = (patch(on), round(on));
++        let mine = ((0.0, s), (-s, 0.0));
++        for (across, theirs) in [
++            ("the ruling", ((-s, 0.0), (-s, 0.0))),
++            ("the arc", ((0.0, s), (0.0, s))),
++        ] {
++            for (alone, got) in asked(on, (&patch, mine), (&round, theirs), &BOTH) {
++                assert!(alone, "{s}, {across}: one edge alone parts it");
++                assert!(certified(&got), "{s}, {across}: {got:?}");
++            }
++        }
++    }
++}
++
++/// **Cells that both hold a stretch of each shared edge are never parted at
++/// one**: the patch's cell at the corner against the wall's cell about it, of
++/// several lengths along each edge. The points of the other edge they both
++/// hold are common points off the one asked. Red where the other edge is
++/// still read as shared near one alone.
++#[test]
++fn cells_that_hold_both_edges_of_a_corner_are_never_parted_at_one() {
++    for (on, s) in cells(&[1e-1, 1e-3, 1e-5]) {
++        let (patch, round) = (patch(on), round(on));
++        for (du, dv) in [(s, s), (0.1 * s, s), (s, 0.1 * s)] {
++            let (mine, theirs) = (((0.0, du), (-dv, 0.0)), ((-s, du), (-dv, s)));
++            for (alone, got) in asked(on, (&patch, mine), (&round, theirs), &BOTH) {
++                assert!(
++                    !alone && !certified(&got),
++                    "{on:?}, {s}, {du}, {dv}: {got:?}"
++                );
++            }
++        }
++    }
++}
++
++/// **A patch that runs on past the shared arc, over the wall, is never parted
++/// near the ruling where both cells hold a point of the overlap.** The two
++/// share the ruling's line, and past the corner the patch covers what the
++/// wall covers. It is told that the arc bounds it, which is false, so nothing
++/// is asked near the arc. Cells drawn at random about the overlap's corner,
++/// each pair holding a common point off the ruling. Red where a certificate
++/// near one edge says nothing of the rest of the two cells.
++#[test]
++fn a_patch_run_past_its_shared_arc_is_never_parted_at_the_ruling() {
++    let mut rng = test_utils::fuzz::pinned_sweep("two_edges_of_a_corner", 0x5eed_2512_2300_0001);
++    for (on, over) in cells(&[1e-1, 1e-2, 1e-4]) {
++        let round = round(on);
++        let past = wall(
++            on,
++            &[
++                (0.0, over),
++                (0.0, 0.0),
++                (0.0, -FAR),
++                (FAR, -FAR),
++                (FAR, over),
++            ],
++            &[30, RULING, 10, 11, ARC],
++            &[31, V, 2, 12, 3],
++        );
++        for _ in 0..25 {
++            // A point of both faces off the ruling, and a cell of each about it.
++            let at = (over * (0.1 + 0.9 * rng.unit()), over * rng.unit());
++            let mut about = |by: f64| {
++                let mut r = |x: f64| (x - by * rng.unit(), x + by * rng.unit());
++                (r(at.0), r(at.1))
++            };
++            let (mine, theirs) = (about(over), about(over));
++            for (alone, got) in asked(on, (&past, mine), (&round, theirs), &[RULING]) {
++                assert!(
++                    !alone && !certified(&got),
++                    "{on:?}, {over}, {mine:?}, {theirs:?}: {got:?}"
++                );
++            }
++        }
++    }
++}
++
++/// **A patch folded back over the wall from the shared ruling is never
++/// parted**: both leave the ruling to one side, `u < 0`, so they cover one
++/// region of the surface. Near the ruling alone and near both edges, in
++/// cells at the corner. Red where a separator stands the two on two sides.
++#[test]
++fn a_patch_folded_over_the_wall_from_the_ruling_is_never_parted() {
++    for (on, s) in cells(&[4e-2, 1e-3, 1e-5]) {
++        let round = round(on);
++        let folded = wall(
++            on,
++            &[(0.0, -FAR), (0.0, 0.0), (-FAR, 0.0), (-FAR, -FAR)],
++            &[RULING, ARC, 11, 10],
++            &[2, V, 3, 12],
++        );
++        let cell = ((-s, 0.0), (-s, 0.0));
++        for at in [&BOTH[..], &[RULING]] {
++            for (alone, got) in asked(on, (&folded, cell), (&round, cell), at) {
++                assert!(!alone && !certified(&got), "{on:?}, {s}, {at:?}: {got:?}");
++            }
++        }
++    }
++}
+diff --git a/crates/topo/src/injective/presentation_rows/two_shared_sides_rows.rs b/crates/topo/src/injective/presentation_rows/two_shared_sides_rows.rs
+new file mode 100644
+index 00000000000..2e206b6fd0e
+--- /dev/null
++++ b/crates/topo/src/injective/presentation_rows/two_shared_sides_rows.rs
+@@ -0,0 +1,260 @@
++//! **A plane strip sharing both its long sides with one cylinder wall**
++//! ([`parted_at_one_edge`]): `z = 0` between `y = 0` and `y = w`, a metre
++//! along `x`, whose two sides are rulings of the wall over the rest of the
++//! cylinder's turn, or of the short wall over the strip.
++
++use super::*;
++
++/// The strip's length and the cylinder's radius.
++const LONG: f64 = 1.0;
++const R: f64 = 0.3;
++
++/// Which of the cylinder's two walls between the strip's sides.
++#[derive(Clone, Copy, Debug, PartialEq)]
++enum Wall {
++    /// The rest of the turn, which leaves each side away from the strip.
++    Rest,
++    /// The short one, over the strip.
++    Short,
++}
++
++/// The strip, `w` across, its sides the edges 1 (`y = 0`) and 3 (`y = w`),
++/// and `wall` between the same two edges. The cylinder's axis runs along
++/// `x`, under the strip's middle; its chart's `u` turns from straight up
++/// toward `y = 0`, and `v` is `x`. Where `over` is not zero the second side
++/// is no common line: the strip runs `over` past `y = w` and the wall
++/// begins `over` short of it, each told it ends on edge 3, so the two
++/// cross along `y = w`.
++struct Pair {
++    plane: Surface<Interval>,
++    strip: Boundary,
++    cylinder: Surface<Interval>,
++    wall: Boundary,
++    /// Half the turn over the strip.
++    half: f64,
++}
++
++fn pair(w: f64, wall: Wall, over: f64) -> Pair {
++    let half = (0.5 * w / R).asin();
++    let down = -R * half.cos();
++    let end = w + over;
++    let (plane, strip) = polygon_face(&[(0.0, 0.0), (LONG, 0.0), (LONG, end), (0.0, end)]);
++    let cylinder = Surface::Cylinder {
++        frame: geom::Frame::new(
++            Point3::new(iv0(0.0), iv0(0.5 * w), iv0(down)),
++            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
++            Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
++        ),
++        radius: geom::Radius::fixture(iv0(R), Tol::witness()),
++    };
++    // The chart turns from `z` toward `x × z = −y`, so `y = w` is at `−half`.
++    let short = ((0.5 * w - over) / R).asin();
++    let (lo, hi) = match wall {
++        Wall::Rest => (half, core::f64::consts::TAU - short),
++        Wall::Short => (-half, half),
++    };
++    let ruling = |of: &Rim, from: (f64, f64), u: f64, plus: bool| {
++        let at = |v: f64| {
++            let (sin, cos) = u.sin_cos();
++            Point3::new(iv0(v), iv0(0.5 * w - R * sin), iv0(down + R * cos))
++        };
++        Rim {
++            arc: Some(run_edge(chord_segment(at(from.0), at(from.1)))),
++            uses: vec![Use {
++                plus,
++                image: Some([p2((u, from.0)), p2((u, from.1))]),
++                iso: Some(Iso {
++                    held: Axis::U,
++                    at: iv0(u),
++                    full: false,
++                }),
++                curve: None,
++            }],
++            ..of.clone()
++        }
++    };
++    // Edge 1 runs up `x` and edge 3 down it; each is used the way that
++    // leaves the wall on its left, up at the greater turn.
++    let (first, second) = match wall {
++        Wall::Rest => (lo, hi),
++        Wall::Short => (hi, lo),
++    };
++    let up = |u: f64| u == hi;
++    let wall = Boundary {
++        extent: Some([(lo, hi), (0.0, LONG)]),
++        edges: vec![
++            ruling(&strip.edges[0], (0.0, LONG), first, up(first)),
++            ruling(&strip.edges[2], (LONG, 0.0), second, !up(second)),
++        ],
++        vertices: strip.vertices.clone(),
++        walk: None,
++        facts: None,
++        ..strip.clone()
++    };
++    let class = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
++    let facts = |b: Boundary| {
++        b.with_runs()
++            .with_vertex_runs(&[1, 2, 3, 4].map(vertex))
++            .with_class(edge(1), class)
++            .with_class(edge(3), class)
++    };
++    Pair {
++        plane,
++        strip: facts(strip),
++        cylinder,
++        wall: facts(wall),
++        half,
++    }
++}
++
++type Rect = ((f64, f64), (f64, f64));
++
++impl Pair {
++    /// The pair's cells read near both its sides, in both orders: whether
++    /// one side alone parts them, and the pair's own answer.
++    fn read(&self, strip: Rect, wall: Rect) -> [(bool, Outcome); 2] {
++        self.asked(strip, wall, &[(0, 0), (2, 1)])
++    }
++
++    /// [`Self::read`] near the edges `at`, each its place on the strip and
++    /// on the wall.
++    fn asked(&self, strip: Rect, wall: Rect, at: &[(usize, usize)]) -> [(bool, Outcome); 2] {
++        let (sl, wl) = (holding(&[0, 2], &[]), holding(&[0, 1], &[]));
++        let piece = |n: u64, surface, boundary, local, (u, v): Rect| Piece {
++            toward: None,
++            face: face(n),
++            surface,
++            whole: false,
++            boundary,
++            u,
++            v,
++            local,
++            ball: chart_ball(surface, u, v),
++        };
++        let a = piece(1, &self.plane, &self.strip, &sl, strip);
++        let b = piece(2, &self.cylinder, &self.wall, &wl, wall);
++        let fresh = (FacePoses::default(), FacePoses::default());
++        let ask = |x: &Piece<'_>, y: &Piece<'_>, edges| {
++            let near = Near {
++                edges,
++                vertices: Vec::new(),
++            };
++            let poses = (&fresh.0, &fresh.1);
++            let alone = match near.edges[..] {
++                [one] => parted_near_one(x, y, &near, one, band(), poses, None),
++                _ => parted_at_one_edge(x, y, &near, band(), poses, None),
++            }
++            .is_some();
++            (alone, certify_pair(x, y, &near, band()))
++        };
++        [
++            ask(&a, &b, at.to_vec()),
++            ask(&b, &a, at.iter().map(|&(s, w)| (w, s)).collect()),
++        ]
++    }
++}
++
++/// **A strip beside the rest of its cylinder is parted at the side its
++/// partner's cell stands on**: in cells across the whole strip, against a
++/// cell of the wall ending on either side, `w` or a millimetre long, for a
++/// strip from a millimetre across to thirty ε. Red where the pair is asked
++/// near both sides alone ([`parted_at_one_edge`] answering nothing).
++#[test]
++fn a_strip_between_two_sides_of_one_wall_is_parted_at_the_side_it_meets() {
++    for w in [1e-3, 1e-5, 30.0 * Tol::witness().eps()] {
++        let p = pair(w, Wall::Rest, 0.0);
++        let across = ((0.4, 0.4 + 2.0 * w), (-w, 2.0 * w));
++        for long in [w, 1e-3] {
++            let turn = long / R;
++            let whole = core::f64::consts::TAU - p.half;
++            for u in [(p.half, p.half + turn), (whole - turn, whole)] {
++                for (alone, got) in p.read(across, (u, (0.4, 0.4 + 2.0 * w))) {
++                    assert!(alone, "{w}, {long}, {u:?}: one side alone parts it");
++                    assert!(
++                        matches!(got, Outcome::Certified { .. }),
++                        "{w}, {long}, {u:?}: {got:?}"
++                    );
++                }
++            }
++        }
++    }
++}
++
++/// **Cells that hold a point of both sides are never parted at one**: the
++/// strip whole across, against the wall's whole turn, in cells of every
++/// length along. The point of the other side they both hold is a common
++/// point off the one asked. Red where the other side is still read as
++/// shared.
++#[test]
++fn cells_that_hold_both_sides_are_never_parted_at_one() {
++    for w in [1e-1, 1e-3, 1e-5] {
++        let p = pair(w, Wall::Rest, 0.0);
++        let whole = core::f64::consts::TAU - p.half;
++        for long in [1.0, 1e-2, w] {
++            let along = (0.0, long);
++            for (alone, got) in p.read((along, (0.0, w)), ((p.half, whole), along)) {
++                assert!(!alone, "{w}, {long}: {got:?}");
++                assert!(
++                    !matches!(got, Outcome::Certified { .. }),
++                    "{w}, {long}: {got:?}"
++                );
++            }
++        }
++    }
++}
++
++/// **A strip within the band of the short wall over it is never parted**:
++/// the wall stands `w²/8R` over the strip's middle at most, and leaves each
++/// side to the strip's own side. Cells whole across, half across from
++/// either side, and past the sides. Red where a separator stands the two
++/// on two sides of it.
++#[test]
++fn a_strip_under_its_own_short_wall_is_never_parted() {
++    for part in [0.05, 5.0] {
++        let w = (8.0 * R * part * band().zero()).sqrt();
++        let p = pair(w, Wall::Short, 0.0);
++        let along = (0.4, 0.4 + w);
++        let (h, m) = (p.half, 0.5 * w);
++        let strips = [(0.0, w), (0.0, m), (m, w), (-w, 2.0 * w)];
++        let walls = [(-h, h), (-h, 0.0), (0.0, h)];
++        for v in strips {
++            for u in walls {
++                for (alone, got) in p.read((along, v), (u, along)) {
++                    assert!(
++                        !alone && !matches!(got, Outcome::Certified { .. }),
++                        "{w}, {v:?}, {u:?}: {got:?}"
++                    );
++                }
++            }
++        }
++    }
++}
++
++/// **A crossing beside one side is never hidden by asking near the other
++/// alone**: the two run through each other along `y = w`, a fiftieth to a
++/// fifth of the width from where each is told its second side is. Cells
++/// drawn at random that both hold a point of it are never parted near the
++/// first side, a line both hold. The second is a line of neither's partner,
++/// so nothing is asked near it. Red where a certificate near one side says
++/// nothing of the rest of the two cells.
++#[test]
++fn a_crossing_beside_a_side_is_never_parted_at_the_other() {
++    let mut rng = test_utils::fuzz::pinned_sweep("two_shared_sides", 0x5eed_2510_e500_0001);
++    for (w, part) in [(1e-1, 0.2), (1e-1, 0.02), (1e-2, 0.2), (1e-2, 0.02)] {
++        let p = pair(w, Wall::Rest, part * w);
++        let u = core::f64::consts::TAU - p.half;
++        for _ in 0..40 {
++            let mut span = |x: f64, by: f64| {
++                let (a, b) = (rng.unit(), rng.unit());
++                (x - by * a * a, x + by * b * b)
++            };
++            let (along, across, turn) = (span(0.5, 0.1), span(w, w), span(u, 4.0 * w / R));
++            for (alone, got) in p.asked((along, across), (turn, along), &[(0, 0)]) {
++                assert!(
++                    !alone && !matches!(got, Outcome::Certified { .. }),
++                    "{w}, {part}, {along:?} {across:?} {turn:?}: {got:?}"
++                );
++            }
++        }
++    }
++}
+diff --git a/work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md b/work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md
+index aec2ab7c7ed..52595a4e7f8 100644
+--- a/work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md
++++ b/work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md
+@@ -33,7 +33,7 @@ crossing no deeper than the band), and what no reading presents:
+ 
+ | row | verdict | time (gate profile, ε 1e-9) |
+ |---|---|---|
+-| sweep `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded` (a valid sliver beside an apex) | `Budget{Pairs}` at 10⁻⁶, every pose | 1,817 s (main 2,568 s) |
++| sweep `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_is_embedded_in_every_pose` (a valid sliver beside an apex; was `…_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`) | `Embedded` at 10⁻⁶ in every pose, in 379 splits at most, since a pair sharing two edges is parted at one of them (PR 10264, 2026-12-24) | 20 s for all twenty bodies (was 1,817 s) |
+ | topo `tongue_rows::…::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded` (a corner within the band) | refused | 424 / 427 s |
+ | topo `tongue_rows::…::the_control_tongue_is_never_told_it_crosses` (valid, uncertified) | refused | 76 to 78 s |
+ | sweep `self_intersection_proves_injectivity::a_flat_cone_on_its_base_holds_in_every_pose` (valid; was `…_is_never_told_it_crosses`) | holds in every pose since `embed/flat-cone-routed` (2026-12-20): the root certifies once the rate is read in the carrier's frame, so the routed cells are never made; at 100ε since main's contact reader refuses the 25ε revolve turned at Interval | 0.95 s at 100ε (1.2 s at 25ε; was 80 s) |
+diff --git a/work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md b/work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md
+index 8394902c3f8..ffc4669e35e 100644
+--- a/work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md
++++ b/work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md
+@@ -32,6 +32,10 @@ against the unit's head; run ids in PR 8930's body):
+ - `sweep` `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`:
+   every `10⁻⁶` pose spends the pair budget (65,530 splits) where it
+   refused at the apex in 1,404 to 1,840.
++  Since PR 10264 (2026-12-24) every pose is `Embedded`, in 379 splits at
++  most, and the row is
++  `a_cone_cut_a_millionth_past_a_graze_is_embedded_in_every_pose`:
++  no witness of this row any more.
+ - `review_5956_r1_probes::r1_other_half_angles` and `r1_apex_down`: 4
+   refusals each, now `Budget(Pairs)`.
+ 
+diff --git a/work/embedcorner/a-strip-sharing-both-long-sides-with-one-partner-is-read-by-no-presentation.md b/work/embedcorner/a-strip-sharing-both-long-sides-with-one-partner-is-read-by-no-presentation.md
+index f7e6a6cc7e9..fc43b7f701a 100644
+--- a/work/embedcorner/a-strip-sharing-both-long-sides-with-one-partner-is-read-by-no-presentation.md
++++ b/work/embedcorner/a-strip-sharing-both-long-sides-with-one-partner-is-read-by-no-presentation.md
+@@ -47,3 +47,17 @@ tangent to it there is
+ `embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`'s
+ shape. So this row is that row's ground first: decide there whether
+ the pair parts at all before a two-sided zero is built.
++
++## Correction and what reads it (2026-12-23)
++
++The `1.5e-11` above is the strip's distance to the whole cylinder. The
++partner face is the rest of the turn, not the short piece over the strip, so
++the strip is clear of it but at the two shared edges, and leaves each at
++nearly a straight angle. No two-sided zero is needed: near one edge alone the
++strip is a strip's middle, on that edge and capped at the other, and the
++pair is parted there. `injective::parted_at_one_edge` asks so
++(`embedgate/two-shared-sides`).
++
++That passes the tests' operand. The bodies the tests build from it still
++refuse, on other pairs not yet traced: `7v1`/`8v1`, `11v1`/`12v1`,
++`12v1`/`13v1`, `9v3`/`12v1`.
+diff --git a/work/embedgate/two-faces-of-one-cylinder-sharing-a-corners-arc-and-ruling-are-parted-by-no-plane.md b/work/embedgate/two-faces-of-one-cylinder-sharing-a-corners-arc-and-ruling-are-parted-by-no-plane.md
+new file mode 100644
+index 00000000000..a13dfbebf21
+--- /dev/null
++++ b/work/embedgate/two-faces-of-one-cylinder-sharing-a-corners-arc-and-ruling-are-parted-by-no-plane.md
+@@ -0,0 +1,34 @@
++---
++id: two-faces-of-one-cylinder-sharing-a-corners-arc-and-ruling-are-parted-by-no-plane
++kind: issue
++title: Two faces of one cylinder that share a corner's arc and ruling are parted by no separator near both, so a half rod on a rod is refused at rest
++status: open
++opened: 2026-12-23
++priority: P1
++cost: M
++branch: embedgate/two-shared-sides
++---
++
++## Finding
++
++`sweep::all a_ruling_lying_on_a_wall::a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face`,
++at the at-rest gate: `half ∪ rod` refuses `Uncertified { Vertex, Departure }`
++on `1v3`/`3v1` at `9v1`, and on `3v1`/`7v11` at `2v5`. The body is valid. Its
++walls are pieces of one cylinder that do not overlap.
++
++At each vertex the two walls share two edges, the rim's arc and a ruling, one
++wall holding a quarter of the vertex's chart and the other the other three. The
++cells there are near both edges. No plane holds an arc and a ruling, and each
++wall's carrier is the other's, so no separator reads the pair at any depth.
++
++This is cause 12 of
++`fourteen-bodies-refused-where-two-faces-meet-at-one-vertex` on
++`embedgate/tangent-at-a-vertex`, which has the walls sharing the vertex alone.
++They share both edges.
++
++## Fix
++
++A pair near two shared edges that nothing parts is asked near each edge alone
++(`injective::parted_at_one_edge`), where the edges share an end as well. A
++certificate near one edge says the cells meet on it alone, which is more than
++was asked.

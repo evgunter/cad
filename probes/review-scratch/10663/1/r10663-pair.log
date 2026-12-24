@@ -1,0 +1,30 @@
+
+running 1 test
+test record_ties::r10663_bodies::cut_pair ... pair whole3 false 0e: faces 2 unread 0 sides 0 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] asked 2 fired 2 0.50ms Embedded [noends] asked 2 fired 2 0.52ms Embedded
+pair whole3 false 0.9e: faces 2 unread 0 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] asked 2 fired 2 0.55ms Embedded [noends] asked 2 fired 2 0.53ms Embedded
+pair whole3 false 1.1e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] asked 2 fired 2 0.77ms Embedded [noends] asked 2 fired 2 0.90ms Embedded
+pair whole3 false 1.5e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] asked 2 fired 2 0.60ms Embedded [noends] asked 2 fired 2 0.54ms Embedded
+pair whole3 false 1.9e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] asked 2 fired 2 0.69ms Embedded [noends] asked 2 fired 2 0.52ms Embedded
+pair whole3 false 2.5e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] asked 2 fired 2 0.60ms Embedded [noends] asked 2 fired 2 0.54ms Embedded
+pair whole3 false 3e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] asked 2 fired 2 0.59ms Embedded [noends] asked 2 fired 2 0.55ms Embedded
+pair whole3 false 30e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] asked 2 fired 2 0.57ms Embedded [noends] asked 2 fired 2 0.54ms Embedded
+pair whole3 false 10000e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 2 fired 2 0.53ms Embedded [noends] asked 2 fired 2 0.56ms Embedded
+pair whole3 false 1000000e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 2 fired 2 0.54ms Embedded [noends] asked 2 fired 2 0.52ms Embedded
+pair whole3 true 0e: faces 2 unread 0 sides 0 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 0.88ms Embedded [noends] asked 4 fired 4 0.86ms Embedded
+pair whole3 true 0.9e: faces 2 unread 0 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 0.94ms Embedded [noends] asked 4 fired 4 0.91ms Embedded
+pair whole3 true 1.1e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 1.03ms Embedded [noends] asked 4 fired 4 0.95ms Embedded
+pair whole3 true 1.5e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 0.82ms Embedded [noends] asked 4 fired 4 0.92ms Embedded
+pair whole3 true 1.9e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 0.84ms Embedded [noends] asked 4 fired 4 0.86ms Embedded
+pair whole3 true 2.5e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 1.36ms Embedded [noends] asked 4 fired 4 0.83ms Embedded
+pair whole3 true 3e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 0.87ms Embedded [noends] asked 4 fired 4 1.04ms Embedded
+pair whole3 true 30e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 1.17ms Embedded [noends] asked 4 fired 4 1.35ms Embedded
+pair whole3 true 10000e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 1.38ms Embedded [noends] asked 4 fired 4 0.97ms Embedded
+pair whole3 true 1000000e: faces 2 unread 1 sides 2 [off] asked 0 fired 0 0.00ms Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] asked 4 fired 4 0.92ms Embedded [noends] asked 4 fired 4 0.97ms Embedded
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5627 filtered out; finished in 16.13s
+
+
+real	0m16.144s
+user	0m15.763s
+sys	0m0.039s

@@ -1,0 +1,48 @@
+
+running 1 test
+test record_ties::r10663_bodies::one_edge ... one edge whole, over all along 0e            [off   ] gate-refuses false (unread 0 sides 0) question Embedded | asked 0 fired 0 0.00ms of 117ms
+one edge whole, over all along 0e            [      ] gate-refuses false (unread 0 sides 0) question Embedded | asked 0 fired 0 0.00ms of 65ms
+one edge whole, over all along 0e            [noends] gate-refuses false (unread 0 sides 0) question Embedded | asked 0 fired 0 0.00ms of 64ms
+one edge whole, over at an end 0e            [off   ] gate-refuses false (unread 0 sides 0) question Embedded | asked 0 fired 0 0.00ms of 58ms
+one edge whole, over at an end 0e            [      ] gate-refuses false (unread 0 sides 0) question Embedded | asked 0 fired 0 0.00ms of 89ms
+one edge whole, over at an end 0e            [noends] gate-refuses false (unread 0 sides 0) question Embedded | asked 0 fired 0 0.00ms of 143ms
+one edge whole, over all along 3e            [off   ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1961ms
+one edge whole, over all along 3e            [      ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 2174ms
+one edge whole, over all along 3e            [noends] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1761ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 1.0, 0.0)", why: InBand }
+one edge whole, over at an end 3e            [off   ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 746ms
+one edge whole, over at an end 3e            [      ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 766ms
+one edge whole, over at an end 3e            [noends] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 688ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 1.0, 0.0)", why: InBand }
+one edge whole, over all along 30e           [off   ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1595ms
+one edge whole, over all along 30e           [      ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1718ms
+one edge whole, over all along 30e           [noends] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 2028ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 1.0, 0.0)", why: InBand }
+one edge whole, over at an end 30e           [off   ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 961ms
+one edge whole, over at an end 30e           [      ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1212ms
+one edge whole, over at an end 30e           [noends] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 953ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 1.0, 0.0)", why: InBand }
+one edge whole, over all along 10000e        [off   ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(11v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 3391ms
+one edge whole, over all along 10000e        [      ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(11v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 3516ms
+one edge whole, over all along 10000e        [noends] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(4v1), b: FaceKey(11v1), shared: Vertex(VertexKey(2v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 3252ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 1.0, 0.0)", why: InBand }
+one edge whole, over at an end 10000e        [off   ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(11v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1961ms
+one edge whole, over at an end 10000e        [      ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(11v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1817ms
+one edge whole, over at an end 10000e        [noends] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(6v1), b: FaceKey(11v1), shared: Vertex(VertexKey(1v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1844ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 1.0, 0.0)", why: InBand }
+one edge whole, over all along 1000000e      [off   ] gate-refuses true (unread 0 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(10v1) }) | asked 0 fired 0 0.00ms of 18817ms
+one edge whole, over all along 1000000e      [      ] gate-refuses true (unread 0 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(10v1) }) | asked 0 fired 0 0.00ms of 15576ms
+one edge whole, over all along 1000000e      [noends] gate-refuses true (unread 0 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(10v1) }) | asked 0 fired 0 0.00ms of 17379ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 1.0, 0.0)", why: InBand }
+one edge whole, over at an end 1000000e      [off   ] gate-refuses true (unread 0 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(12v1) }) | asked 0 fired 0 0.00ms of 19503ms
+one edge whole, over at an end 1000000e      [      ] gate-refuses true (unread 0 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(12v1) }) | asked 0 fired 0 0.00ms of 17697ms
+one edge whole, over at an end 1000000e      [noends] gate-refuses true (unread 0 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(12v1) }) | asked 0 fired 0 0.00ms of 20363ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 1.0, 0.0)", why: InBand }
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5626 filtered out; finished in 142.57s
+
+
+real	2m22.580s
+user	2m7.962s
+sys	0m0.064s

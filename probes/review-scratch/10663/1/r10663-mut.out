@@ -1,0 +1,87 @@
+== 
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... ok
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... ok
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... ok
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... ok
+
+== off
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... FAILED
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... FAILED
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... FAILED
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... FAILED
+
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none' (31081) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:78:9:
+filled at 8°
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge' (31082) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:130:5
+assertion `left == right` failed
+thread 'record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there' (31083) panicked at crates/topo/src/record_ties.rs:6016:13:
+lean 0, turned: false Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure })
+thread 'record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes' (31084) panicked at crates/topo/src/record_ties.rs:208:19:
+the union builds: ResultInvalid { findings: NotFinished { findings: [EmbeddingUncertified { refusal: Uncertified { a: FaceKey(11v3), b: FaceKey(12v3), shared: Vertex(VertexKey(5v1)), arm: Departure }, width: Cell }] } }
+== noends
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... FAILED
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... ok
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... FAILED
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... ok
+
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none' (31093) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:81:13:
+over by 4.297183463481175e-8° at 8°
+thread 'record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there' (31095) panicked at crates/topo/src/record_ties.rs:6063:13:
+over the corner alone by 30ε, turned: true Embedded
+== nearends
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... FAILED
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... ok
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... FAILED
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... ok
+
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none' (31118) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:81:13:
+over by 4.297183463481175e-8° at 8°
+thread 'record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there' (31120) panicked at crates/topo/src/record_ties.rs:6063:13:
+over the corner alone by 10000ε, turned: true Embedded
+== curved
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... ok
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... FAILED
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... ok
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... ok
+
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge' (31183) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:134:9
+assertion `left == right` failed: face 1 a cylinder's
+== skip
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... FAILED
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... FAILED
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... FAILED
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... ok
+
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none' (31459) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:81:13:
+over by 4.297183463481175e-8° at 8°
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge' (31460) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:141:9
+assertion `left == right` failed: edge 0 alone
+thread 'record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there' (31461) panicked at crates/topo/src/record_ties.rs:6063:13:
+over the corner alone by 30ε, turned: true Embedded
+== again
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... FAILED
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... FAILED
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... FAILED
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... FAILED
+
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none' (31631) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:78:9:
+filled at 8°
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge' (31632) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:130:5
+assertion `left == right` failed
+thread 'record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there' (31633) panicked at crates/topo/src/record_ties.rs:6016:13:
+lean 0, turned: false Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure })
+thread 'record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes' (31651) panicked at crates/topo/src/record_ties.rs:208:19:
+the union builds: ResultInvalid { findings: NotFinished { findings: [EmbeddingUncertified { refusal: Uncertified { a: FaceKey(11v3), b: FaceKey(12v3), shared: Vertex(VertexKey(5v1)), arm: Departure }, width: Cell }] } }
+== first
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none ... FAILED
+test injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge ... FAILED
+test record_ties::a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there ... ok
+test record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes ... FAILED
+
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none' (31668) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:61:5:
+assertion `left == right` failed: either face first
+thread 'injective::presentation_rows::filled_corner_rows::a_filled_corner_is_read_on_planes_with_every_piece_on_one_shared_edge' (31669) panicked at crates/topo/src/injective/presentation_rows/filled_corner_rows.rs:130:5
+assertion `left == right` failed
+thread 'record_ties::a_union_filling_a_notchs_corner_in_its_faces_plane_finishes' (31900) panicked at crates/topo/src/record_ties.rs:208:19:
+the union builds: ResultInvalid { findings: NotFinished { findings: [EmbeddingUncertified { refusal: Uncertified { a: FaceKey(1v1), b: FaceKey(17v1), shared: Vertex(VertexKey(5v1)), arm: Departure }, width: Cell }] } }
+ALLDONE

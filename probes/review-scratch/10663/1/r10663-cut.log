@@ -1,0 +1,178 @@
+
+running 2 tests
+test record_ties::r10663_bodies::cut_ends ... turned over, both edges in part, 0e          [off   ] gate-refuses false (unread 0 sides 0) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 952ms
+turned over, both edges in part, 0e          [      ] gate-refuses false (unread 0 sides 0) question Embedded | asked 2 fired 2 0.57ms of 204ms
+turned over, both edges in part, 0e          [noends] gate-refuses false (unread 0 sides 0) question Embedded | asked 2 fired 2 0.63ms of 197ms
+one in part, one whole, 0e                   [off   ] gate-refuses false (unread 0 sides 0) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1695ms
+one in part, one whole, 0e                   [      ] gate-refuses false (unread 0 sides 0) question Embedded | asked 4 fired 4 0.90ms of 184ms
+one in part, one whole, 0e                   [noends] gate-refuses false (unread 0 sides 0) question Embedded | asked 4 fired 4 0.94ms of 264ms
+  same, turned, 0e                           [off   ] gate-refuses false (unread 0 sides 0) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 2172ms
+  same, turned, 0e                           [      ] gate-refuses false (unread 0 sides 0) question Embedded | asked 6 fired 4 9.63ms of 365ms
+  same, turned, 0e                           [noends] gate-refuses false (unread 0 sides 0) question Embedded | asked 6 fired 4 1.42ms of 235ms
+rigidly turned about the corner 0e rad       [off   ] gate-refuses false (unread 0 sides 0) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 643ms
+rigidly turned about the corner 0e rad       [      ] gate-refuses false (unread 0 sides 0) question Embedded | asked 2 fired 2 0.55ms of 152ms
+rigidly turned about the corner 0e rad       [noends] gate-refuses false (unread 0 sides 0) question Embedded | asked 2 fired 2 0.57ms of 126ms
+turned over, both edges in part, 0.5e        [off   ] gate-refuses false (unread 0 sides 0) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 739ms
+turned over, both edges in part, 0.5e        [      ] gate-refuses false (unread 0 sides 0) question Embedded | asked 2 fired 2 0.54ms of 169ms
+turned over, both edges in part, 0.5e        [noends] gate-refuses false (unread 0 sides 0) question Embedded | asked 2 fired 2 0.59ms of 139ms
+one in part, one whole, 0.5e                 [off   ] gate-refuses false (unread 0 sides 0) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 968ms
+one in part, one whole, 0.5e                 [      ] gate-refuses false (unread 0 sides 0) question Embedded | asked 4 fired 4 0.87ms of 200ms
+one in part, one whole, 0.5e                 [noends] gate-refuses false (unread 0 sides 0) question Embedded | asked 4 fired 4 0.89ms of 177ms
+  same, turned, 0.5e                         [off   ] gate-refuses true (unread 0 sides 1) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 1260ms
+  same, turned, 0.5e                         [      ] gate-refuses true (unread 0 sides 1) question Embedded | asked 6 fired 4 1.29ms of 222ms
+  same, turned, 0.5e                         [noends] gate-refuses true (unread 0 sides 1) question Embedded | asked 6 fired 4 1.67ms of 278ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(-0.49185836851860165, 0.21004556339331742, 0.6380313799592547)", why: InBand }
+rigidly turned about the corner 0.5e rad     [off   ] gate-refuses true (unread 0 sides 2) question Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) | asked 0 fired 0 0.00ms of 610ms
+rigidly turned about the corner 0.5e rad     [      ] gate-refuses true (unread 0 sides 2) question Embedded | asked 2 fired 2 0.54ms of 138ms
+rigidly turned about the corner 0.5e rad     [noends] gate-refuses true (unread 0 sides 2) question Embedded | asked 2 fired 2 0.51ms of 134ms
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: InBand }
+turned over, both edges in part, 3e          [off   ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 2810ms
+turned over, both edges in part, 3e          [      ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 3440ms
+turned over, both edges in part, 3e          [noends] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 3304ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: InBand }
+one in part, one whole, 3e                   [off   ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 3490ms
+one in part, one whole, 3e                   [      ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 4001ms
+one in part, one whole, 3e                   [noends] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 3987ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: InBand }
+  same, turned, 3e                           [off   ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(6v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 4736ms
+  same, turned, 3e                           [      ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(6v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 4339ms
+  same, turned, 3e                           [noends] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(6v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 3949ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.15235931871908936, 0.08004752205100185, -0.11568214698402776)", why: InBand }
+rigidly turned about the corner 3e rad       [off   ] gate-refuses true (unread 2 sides 3) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 3135ms
+rigidly turned about the corner 3e rad       [      ] gate-refuses true (unread 2 sides 3) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 3068ms
+rigidly turned about the corner 3e rad       [noends] gate-refuses true (unread 2 sides 3) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 3210ms
+      unread [EdgeMeetingUnread, EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: InBand }
+turned over, both edges in part, 30e         [off   ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(6v1), b: FaceKey(9v1) }) | asked 0 fired 0 0.00ms of 5067ms
+turned over, both edges in part, 30e         [      ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(6v1), b: FaceKey(9v1) }) | asked 0 fired 0 0.00ms of 5188ms
+turned over, both edges in part, 30e         [noends] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(6v1), b: FaceKey(9v1) }) | asked 0 fired 0 0.00ms of 3625ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+one in part, one whole, 30e                  [off   ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(9v1) }) | asked 0 fired 0 0.00ms of 4175ms
+one in part, one whole, 30e                  [      ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(9v1) }) | asked 0 fired 0 0.00ms of 4401ms
+one in part, one whole, 30e                  [noends] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(9v1) }) | asked 0 fired 0 0.00ms of 4733ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+  same, turned, 30e                          [off   ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 5258ms
+  same, turned, 30e                          [      ] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 6089ms
+  same, turned, 30e                          [noends] gate-refuses true (unread 1 sides 2) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) | asked 0 fired 0 0.00ms of 5438ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.15235931871908936, 0.08004752205100185, -0.11568214698402776)", why: Degenerate }
+rigidly turned about the corner 30e rad      [off   ] gate-refuses true (unread 2 sides 3) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(9v1) }) | asked 0 fired 0 0.00ms of 4064ms
+rigidly turned about the corner 30e rad      [      ] gate-refuses true (unread 2 sides 3) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(9v1) }) | asked 0 fired 0 0.00ms of 4272ms
+rigidly turned about the corner 30e rad      [noends] gate-refuses true (unread 2 sides 3) question Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(9v1) }) | asked 0 fired 0 0.00ms of 4031ms
+      unread [EdgeMeetingUnread, EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+turned over, both edges in part, 10000e      [off   ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 111ms
+turned over, both edges in part, 10000e      [      ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 119ms
+turned over, both edges in part, 10000e      [noends] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 129ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+one in part, one whole, 10000e               [off   ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 141ms
+one in part, one whole, 10000e               [      ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 121ms
+one in part, one whole, 10000e               [noends] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 112ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+  same, turned, 10000e                       [off   ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 274ms
+  same, turned, 10000e                       [      ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 133ms
+  same, turned, 10000e                       [noends] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 116ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.15235931871908936, 0.08004752205100185, -0.11568214698402776)", why: Degenerate }
+rigidly turned about the corner 10000e rad   [off   ] gate-refuses true (unread 2 sides 3) question Refused(TangencyUnread { a: FaceKey(7v1), b: FaceKey(9v1), vertex: VertexKey(6v1), edge: EdgeKey(5v1), of: Fir | asked 0 fired 0 0.00ms of 54ms
+rigidly turned about the corner 10000e rad   [      ] gate-refuses true (unread 2 sides 3) question Refused(TangencyUnread { a: FaceKey(7v1), b: FaceKey(9v1), vertex: VertexKey(6v1), edge: EdgeKey(5v1), of: Fir | asked 0 fired 0 0.00ms of 73ms
+rigidly turned about the corner 10000e rad   [noends] gate-refuses true (unread 2 sides 3) question Refused(TangencyUnread { a: FaceKey(7v1), b: FaceKey(9v1), vertex: VertexKey(6v1), edge: EdgeKey(5v1), of: Fir | asked 0 fired 0 0.00ms of 85ms
+      unread [EdgeMeetingUnread, EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+turned over, both edges in part, 1000000e    [off   ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 119ms
+turned over, both edges in part, 1000000e    [      ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 104ms
+turned over, both edges in part, 1000000e    [noends] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 78ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+one in part, one whole, 1000000e             [off   ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 107ms
+one in part, one whole, 1000000e             [      ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 77ms
+one in part, one whole, 1000000e             [noends] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 92ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+  same, turned, 1000000e                     [off   ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 123ms
+  same, turned, 1000000e                     [      ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 126ms
+  same, turned, 1000000e                     [noends] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 153ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.15235931871908936, 0.08004752205100185, -0.11568214698402776)", why: Degenerate }
+rigidly turned about the corner 1000000e rad [off   ] gate-refuses true (unread 2 sides 3) question Refused(TangencyUnread { a: FaceKey(7v1), b: FaceKey(9v1), vertex: VertexKey(6v1), edge: EdgeKey(5v1), of: Fir | asked 0 fired 0 0.00ms of 63ms
+rigidly turned about the corner 1000000e rad [      ] gate-refuses true (unread 2 sides 3) question Refused(TangencyUnread { a: FaceKey(7v1), b: FaceKey(9v1), vertex: VertexKey(6v1), edge: EdgeKey(5v1), of: Fir | asked 0 fired 0 0.00ms of 63ms
+rigidly turned about the corner 1000000e rad [noends] gate-refuses true (unread 2 sides 3) question Refused(TangencyUnread { a: FaceKey(7v1), b: FaceKey(9v1), vertex: VertexKey(6v1), edge: EdgeKey(5v1), of: Fir | asked 0 fired 0 0.00ms of 90ms
+      unread [EdgeMeetingUnread, EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+turned over, both edges in part, 10000000e   [off   ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 169ms
+turned over, both edges in part, 10000000e   [      ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 159ms
+turned over, both edges in part, 10000000e   [noends] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 109ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+one in part, one whole, 10000000e            [off   ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 137ms
+one in part, one whole, 10000000e            [      ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 175ms
+one in part, one whole, 10000000e            [noends] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 119ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+  same, turned, 10000000e                    [off   ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 195ms
+  same, turned, 10000000e                    [      ] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 244ms
+  same, turned, 10000000e                    [noends] gate-refuses true (unread 1 sides 2) question Refused(TangencyUnread { a: FaceKey(2v1), b: FaceKey(13v1), vertex: VertexKey(5v1), edge: EdgeKey(2147485504v1 | asked 0 fired 0 0.00ms of 157ms
+      unread [EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.15235931871908936, 0.08004752205100185, -0.11568214698402776)", why: Degenerate }
+rigidly turned about the corner 10000000e rad [off   ] gate-refuses true (unread 2 sides 3) question Refused(TangencyUnread { a: FaceKey(7v1), b: FaceKey(9v1), vertex: VertexKey(6v1), edge: EdgeKey(5v1), of: Fir | asked 0 fired 0 0.00ms of 91ms
+rigidly turned about the corner 10000000e rad [      ] gate-refuses true (unread 2 sides 3) question Refused(TangencyUnread { a: FaceKey(7v1), b: FaceKey(9v1), vertex: VertexKey(6v1), edge: EdgeKey(5v1), of: Fir | asked 0 fired 0 0.00ms of 134ms
+rigidly turned about the corner 10000000e rad [noends] gate-refuses true (unread 2 sides 3) question Refused(TangencyUnread { a: FaceKey(7v1), b: FaceKey(9v1), vertex: VertexKey(6v1), edge: EdgeKey(5v1), of: Fir | asked 0 fired 0 0.00ms of 132ms
+      unread [EdgeMeetingUnread, EdgeMeetingUnread]
+      side BoundaryCrossesItselfUndecided { solid: SolidKey(1v1), witness: "(0.0, 0.0, 0.0)", why: Degenerate }
+ok
+test record_ties::r10663_bodies::cut_ends_planted ... both in part: spans 2 edges 0 on_edges 2
+both in part over at the resting corner by 0e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] Embedded [noends] Embedded
+both in part over at the resting corner by 0e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] Embedded [noends] Embedded
+both in part over at the resting corner by 0.5e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] Embedded [noends] Embedded
+both in part over at the resting corner by 0.5e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] Embedded [noends] Embedded
+both in part over at the resting corner by 1.5e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] Embedded [noends] Embedded
+both in part over at the resting corner by 1.5e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483968v1)), arm: Departure }) [] Embedded [noends] Embedded
+both in part over at the resting corner by 3e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+both in part over at the resting corner by 3e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+both in part over at the resting corner by 30e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+both in part over at the resting corner by 30e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+both in part over at the resting corner by 10000e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+both in part over at the resting corner by 10000e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+both in part over at the resting corner by 1000000e turned: [off] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [noends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) })
+both in part over at the resting corner by 1000000e as built: [off] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [noends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) })
+both in part over at the resting corner by 10000000e turned: [off] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [noends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) })
+both in part over at the resting corner by 10000000e as built: [off] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [noends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) })
+one in part: spans 1 edges 1 on_edges 1
+one in part over at the resting corner by 0e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [] Embedded [noends] Embedded
+one in part over at the resting corner by 0e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] Embedded [noends] Embedded
+one in part over at the resting corner by 0.5e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [] Embedded [noends] Embedded
+one in part over at the resting corner by 0.5e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] Embedded [noends] Embedded
+one in part over at the resting corner by 1.5e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [] Embedded [noends] Embedded
+one in part over at the resting corner by 1.5e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] Embedded [noends] Embedded
+one in part over at the resting corner by 3e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+one in part over at the resting corner by 3e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+one in part over at the resting corner by 30e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+one in part over at the resting corner by 30e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+one in part over at the resting corner by 10000e turned: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+one in part over at the resting corner by 10000e as built: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }) [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure } [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(13v1), shared: Edge(EdgeKey(2147483904v1)), arm: Departure }
+one in part over at the resting corner by 1000000e turned: [off] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [noends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) })
+one in part over at the resting corner by 1000000e as built: [off] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [noends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) })
+one in part over at the resting corner by 10000000e turned: [off] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [noends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) })
+one in part over at the resting corner by 10000000e as built: [off] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) }) [noends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(13v1) })
+end to end, over at the far corner by 0e: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [] Embedded [noends] Embedded [nearends] Embedded
+end to end, over at the far corner by 0.5e: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [] Embedded [noends] Embedded [nearends] Embedded
+end to end, over at the far corner by 1.5e: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Vertex(VertexKey(4v1)), arm: Departure }) [nearends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Vertex(VertexKey(4v1)), arm: Departure })
+end to end, over at the far corner by 3e: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Vertex(VertexKey(4v1)), arm: Departure }) [nearends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Vertex(VertexKey(4v1)), arm: Departure })
+end to end, over at the far corner by 30e: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Vertex(VertexKey(4v1)), arm: Departure }) [nearends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Vertex(VertexKey(4v1)), arm: Departure })
+end to end, over at the far corner by 10000e: [off] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v1), shared: Edge(EdgeKey(5v1)), arm: Departure }) [noends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Vertex(VertexKey(4v1)), arm: Departure }) [nearends] Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Vertex(VertexKey(4v1)), arm: Departure })
+end to end, over at the far corner by 1000000e: [off] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(14v1) }) [] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(2v1), b: FaceKey(14v1) }) [noends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(5v1), b: FaceKey(14v1) }) [nearends] Refused(Budget { stop: Pairs { max_cell_pairs: 4096 }, a: FaceKey(5v1), b: FaceKey(14v1) })
+ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 5625 filtered out; finished in 636.40s
+
+
+real	10m36.419s
+user	9m13.438s
+sys	0m0.135s

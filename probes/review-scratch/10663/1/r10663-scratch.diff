@@ -1,0 +1,151 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 4220884cca2..95b1fd133cb 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -26733,10 +26733,22 @@ fn parted_edge_by_edge(
+     extent: Option<Lever<Interval>>,
+     band: Band,
+ ) -> Option<bool> {
+-    let plane = |p: &Piece<'_>| matches!(p.surface, Surface::Plane { .. });
++    #[cfg(test)]
++    if r10663::is("off") {
++        return None;
++    }
++    let plane = |p: &Piece<'_>| {
++        #[cfg(test)]
++        if r10663::is("curved") {
++            return true;
++        }
++        matches!(p.surface, Surface::Plane { .. })
++    };
+     if near.edges.len() < 2 || !plane(x) || !plane(y) {
+         return None;
+     }
++    #[cfg(test)]
++    let _t = r10663::Timed::new();
+     let unposed = FacePoses::default();
+     let unposed = Poses::none(&unposed);
+     // The one shared edge `q` rests on, with its shared ends.
+@@ -26760,7 +26772,17 @@ fn parted_edge_by_edge(
+                 .zip(at(y))
+                 .is_some_and(|(p, q)| is_zero((p - q).norm(), band))
+         };
+-        if !rim.ends.iter().all(one_point) {
++        #[cfg(test)]
++        let skip = r10663::is("noends")
++            || (r10663::is("nearends")
++                && rim
++                    .ends
++                    .iter()
++                    .filter(|v| near.vertices.contains(v))
++                    .all(one_point));
++        #[cfg(not(test))]
++        let skip = false;
++        if !skip && !rim.ends.iter().all(one_point) {
+             return None;
+         }
+         let ends = near.vertices.iter().filter(|v| rim.ends.contains(v));
+@@ -26773,6 +26795,20 @@ fn parted_edge_by_edge(
+         let first = matches!(which, Which::First);
+         let (mine, other) = if first { (qxs, y) } else { (qys, x) };
+         let cornered = each_piece(mine, |q| {
++            #[cfg(test)]
++            if r10663::is("skip") && own(q).is_none() {
++                return Some(false);
++            }
++            #[cfg(test)]
++            if r10663::is("again") {
++                let one = own(q)?;
++                let theirs = if first { qys } else { qxs };
++                return every_piece(theirs, |r| {
++                    let (a, b) = if first { (q, r) } else { (r, q) };
++                    pieces_parted(x, y, &one, a, b, extent, band)
++                })
++                .then(|| q.corner || theirs.iter().any(|r| r.corner));
++            }
+             let one = own(q)?;
+             let theirs = present(other, &one.side(first), &one.vertices, band, &unposed).ok()?;
+             let theirs = theirs.pieces();
+@@ -26784,9 +26820,61 @@ fn parted_edge_by_edge(
+         })?;
+         Some(cornered.contains(&true))
+     };
++    #[cfg(test)]
++    {
++        let got = by_edge(Which::First).or_else(|| {
++            if r10663::is("first") {
++                None
++            } else {
++                by_edge(Which::Second)
++            }
++        });
++        if got.is_some() {
++            r10663::FIRED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        }
++        return got;
++    }
++    #[cfg(not(test))]
+     by_edge(Which::First).or_else(|| by_edge(Which::Second))
+ }
+ 
++#[cfg(test)]
++pub(crate) mod r10663 {
++    use std::sync::RwLock;
++    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++    pub(crate) static OVR: RwLock<Option<&'static str>> = RwLock::new(None);
++    pub(crate) static FIRED: AtomicU64 = AtomicU64::new(0);
++    pub(crate) static ASKED: AtomicU64 = AtomicU64::new(0);
++    pub(crate) static NANOS: AtomicU64 = AtomicU64::new(0);
++    static ENV: std::sync::LazyLock<String> =
++        std::sync::LazyLock::new(|| std::env::var("R10663").unwrap_or_default());
++    pub(crate) fn is(m: &str) -> bool {
++        OVR.read().unwrap().map_or(ENV.as_str() == m, |o| o == m)
++    }
++    pub(crate) fn set(m: &'static str) {
++        *OVR.write().unwrap() = Some(m);
++    }
++    pub(crate) fn take() -> (u64, u64, f64) {
++        (
++            ASKED.swap(0, Relaxed),
++            FIRED.swap(0, Relaxed),
++            NANOS.swap(0, Relaxed) as f64 * 1e-6,
++        )
++    }
++    pub(crate) struct Timed(std::time::Instant);
++    impl Timed {
++        pub(crate) fn new() -> Self {
++            Self(std::time::Instant::now())
++        }
++    }
++    impl Drop for Timed {
++        fn drop(&mut self) {
++            ASKED.fetch_add(1, Relaxed);
++            NANOS.fetch_add(self.0.elapsed().as_nanos() as u64, Relaxed);
++        }
++    }
++}
++
+ /// **What a pencil's reading at the node `v` makes of the pair**, `None`
+ /// where a smaller cell may be read.
+ fn node_outcome(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, read: Pencil) -> Option<Outcome> {
+@@ -71086,6 +71174,9 @@ mod presentation_rows {
+     #[cfg(test)]
+     mod filled_corner_rows;
+     #[cfg(test)]
++    #[path = "../../../../../r10663-oracle.rs"]
++    mod r10663_oracle;
++    #[cfg(test)]
+     mod shared_run_rows;
+     #[cfg(test)]
+     mod sphere_run_rows;
+diff --git a/crates/topo/src/record_ties.rs b/crates/topo/src/record_ties.rs
+index a5bdc831692..b69a5824d0a 100644
+--- a/crates/topo/src/record_ties.rs
++++ b/crates/topo/src/record_ties.rs
+@@ -6098,3 +6098,6 @@ fn a_union_filling_a_notchs_corner_in_its_faces_plane_finishes() {
+         }
+     }
+ }
++
++#[path = "../../../r10663-bodies.rs"]
++mod r10663_bodies;
