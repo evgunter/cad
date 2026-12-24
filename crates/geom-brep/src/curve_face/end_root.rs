@@ -251,8 +251,8 @@ pub(super) fn local<T: Decide>(
 
 /// The surface's canonical form composed along `local`, and its
 /// gradient's norm at the end. A torus is posed at the end itself
-/// ([`CanonicalSurface::pose`]): the coefficients are read there, and the
-/// end lies by the tube.
+/// ([`geom_core::canonical_form::CanonicalSurface::pose`]): the
+/// coefficients are read there, and the end lies by the tube.
 pub(super) fn composite<T: Decide>(
     surface: &Surface<T>,
     local: &Local<T>,

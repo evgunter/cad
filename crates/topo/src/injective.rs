@@ -11916,8 +11916,9 @@ fn harmonic_product(p: [Interval; 5], q: [Interval; 5]) -> [Interval; 9] {
     ]
 }
 
-/// **A trigonometric polynomial along a [`Trig`]**, `k0 + Σ (k(2n−1)·cos nt
-/// + k(2n)·sin nt)`, to the second or the fourth harmonic: what a carrier's
+/// **A trigonometric polynomial along a [`Trig`]**, to the second or the
+/// fourth harmonic, `[k0, k1, k2, …]` for `k0 + k1·cos t + k2·sin t +
+/// k3·cos 2t + …`: what a carrier's
 /// form is written over there ([`geom_core::canonical_form`]), each
 /// coefficient formed before any `t` is read. A sum pads the shorter
 /// operand with zeros; a product takes operands of the second harmonic.

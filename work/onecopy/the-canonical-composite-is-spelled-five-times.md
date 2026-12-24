@@ -111,7 +111,8 @@ Apart, each with its reason:
 - `conic_distance.rs`'s `step_jet` forms the torus's step by its two
   factors, read off the distance, which is what keeps its value from
   cancelling. Only its derivatives have the expanded form's shape, and they
-  drop its constant.
+  drop its constant. `the_conic_distances_step_is_the_forms_jet` holds
+  its value and all three to the conic form's.
 - `contact.rs`'s `gradient` is a positive multiple of the form's in world
   coordinates, along the carrier's homogeneous row, of a lower degree than
   the form's own and with a lemon's signed major radius. Its `Bern<T>` is
