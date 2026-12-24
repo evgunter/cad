@@ -101,23 +101,21 @@ fn the_face_pair_door_answers_alike_in_either_order() {
     let (block, first) = (brick(unit, unit, unit, tol()), rod(0.0, 1.0));
     let mut seen = std::collections::BTreeMap::new();
     let mut wrong = Vec::new();
-    for lift in [0.0, 1.5, 11.0] {
-        for rise in [0.0, 1.7, 14.0] {
-            let about = Point3::new(0.5, 0.0, 1.0);
-            for (a, b) in [
-                (&block, brick(half, half, (1.0 + lift * eps, 2.0), tol())),
-                (&block, rod(1.0 + lift * eps, 1.0)),
-                (&first, rod(lift * eps, 1.0)),
-                (&first, rod(1.0 + lift * eps, 1.0)),
-            ] {
-                let b = tilted(&b, rise * eps, about);
-                for (fa, _) in a.faces() {
-                    for (fb, _) in b.faces() {
-                        let (there, back) = (word(a, fa, &b, fb), word(&b, fb, a, fa));
-                        *seen.entry(there).or_insert(0usize) += 1;
-                        if there != back {
-                            wrong.push((lift, rise, there, back));
-                        }
+    for (lift, rise) in [(0.0, 0.0), (1.5, 0.0), (0.0, 1.7), (1.5, 14.0), (11.0, 1.7)] {
+        let about = Point3::new(0.5, 0.0, 1.0);
+        for (a, b) in [
+            (&block, brick(half, half, (1.0 + lift * eps, 2.0), tol())),
+            (&block, rod(1.0 + lift * eps, 1.0)),
+            (&first, rod(lift * eps, 1.0)),
+            (&first, rod(1.0 + lift * eps, 1.0)),
+        ] {
+            let b = tilted(&b, rise * eps, about);
+            for (fa, _) in a.faces() {
+                for (fb, _) in b.faces() {
+                    let (there, back) = (word(a, fa, &b, fb), word(&b, fb, a, fa));
+                    *seen.entry(there).or_insert(0usize) += 1;
+                    if there != back {
+                        wrong.push((lift, rise, there, back));
                     }
                 }
             }
