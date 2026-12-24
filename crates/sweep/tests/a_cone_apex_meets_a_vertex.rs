@@ -772,3 +772,103 @@ fn the_body_two_tipped_cones_share_is_embedded() {
         );
     }
 }
+
+/// **A cone's cavity that shares its apex is no crossing**: a cone less a
+/// narrower one of the same height through the same apex, on one axis. The
+/// cavity's cone lies inside the other, their rulings apart by the difference
+/// of the two half-angles, so the two walls meet at the apex alone. The result
+/// is one solid whose walls share no edge and no vertex: each holds an apex
+/// vertex of its own, the two on one point, and the operation records them as
+/// touching.
+///
+/// The finish reads the record as one shared vertex, and the body finishes: the
+/// volume between the two cones, tier 3′ over its record, and embedded. Red,
+/// `BoundaryMeetsItself` at the apex, if the record is not read so: two points
+/// of faces that share nothing stand there on one place.
+#[test]
+fn a_cavity_that_shares_its_cones_apex_is_no_crossing() {
+    for (wide, narrow) in [(50.0_f64, 20.0_f64), (45.0, 30.0)] {
+        let what = format!("{wide} less {narrow}");
+        let built = cavity_at_the_apex(wide, narrow, 0.0).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let read = topo::test_support::pinned_volume(&what, &built.body, tol()).volume;
+        let want = volume(wide) - volume(narrow);
+        assert!(
+            (read - want).abs() < 1e-6 * want,
+            "{what}: {read} against {want}"
+        );
+        meets_itself_at_the_apex_alone(&what, &built);
+    }
+}
+
+/// **Nor is one that leans**: the bodies of
+/// [`a_cavity_that_shares_its_cones_apex_is_no_crossing`], the cavity turned
+/// `0.02` about the apex, no ruling of one cone within 13° of the other's.
+/// Each finishes as those do or is refused for a pair the question does not
+/// certify, and is never said to meet itself.
+#[test]
+fn a_leaning_cavity_that_shares_its_cones_apex_is_no_crossing() {
+    for (wide, narrow) in [(50.0_f64, 20.0_f64), (45.0, 30.0)] {
+        let what = format!("{wide} less {narrow}, leaning");
+        assert!((wide - narrow).to_radians() - 0.02 > 13_f64.to_radians());
+        match cavity_at_the_apex(wide, narrow, 0.02) {
+            Ok(built) => meets_itself_at_the_apex_alone(&what, &built),
+            Err(refused) => assert!(
+                refused.contains("EmbeddingUncertified")
+                    && !refused.contains("BoundaryMeetsItself"),
+                "{what}: {refused}"
+            ),
+        }
+    }
+}
+
+/// The cone of half-angle `wide` less the one of `narrow` turned `turn` about
+/// their apex, or what refused it.
+fn cavity_at_the_apex(wide: f64, narrow: f64, turn: f64) -> Result<topo::BooleanBody<f64>, String> {
+    let [outer, inner] = [wide, narrow].map(|half| one_wrap_edge(cone(half), true).0);
+    let turned = Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), turn);
+    match subtract(
+        &finished("the cone", outer, tol()),
+        &moved(&inner, turned),
+        tol(),
+    ) {
+        Ok(BooleanResult::Body(built)) => Ok(built),
+        other => Err(format!("{other:?}")),
+    }
+}
+
+/// Holds `built` to one solid with two vertices at the apex and the one record
+/// between them, tier 3′ over it, and embedded.
+fn meets_itself_at_the_apex_alone(what: &str, built: &topo::BooleanBody<f64>) {
+    use topo::clearance::{Embedding, GATE_BUDGETS};
+    let body = &built.body;
+    let apexes: Vec<_> = body
+        .vertex_points()
+        .filter(|&(_, p)| (p - NORTH).norm() <= tol().eps())
+        .map(|(v, _)| v)
+        .collect();
+    assert_eq!((body.solids().count(), apexes.len()), (1, 2), "{what}");
+    let touches: Vec<_> = built.contacts().vertex_vertex().collect();
+    assert!(
+        built.contacts().len() == 1
+            && matches!(touches.as_slice(), [(a, b)] if a != b && apexes.contains(a) && apexes.contains(b)),
+        "{what}: the touch at the apex and no other: {:?}",
+        built.contacts()
+    );
+    assert_eq!(
+        topo::validate_pseudomanifold(body, built.contacts(), tol()),
+        Ok(()),
+        "{what}"
+    );
+    let report = topo::clearance::embedded(
+        &body.geometric(),
+        body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).expect("a band"),
+        GATE_BUDGETS,
+    );
+    assert_eq!(
+        report.verdict,
+        Embedding::Embedded,
+        "{what}: {:?}",
+        report.receipt
+    );
+}
