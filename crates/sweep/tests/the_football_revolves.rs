@@ -1446,7 +1446,10 @@ fn the_needles_disc_moved_into_its_sheet_is_never_embedded() {
         let verdict = topo::test_support::embedded_with_a_face_moved(
             &of,
             faces.clone(),
-            (disc, geom_core::Vec3::new(0.0, -h, 0.0)),
+            (
+                disc,
+                geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, -h, 0.0)).unwrap(),
+            ),
             band,
             topo::clearance::Budgets {
                 max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
@@ -1514,60 +1517,155 @@ fn a_disc_of_another_solid_crossing_the_needles_sheet_is_never_embedded() {
     );
 }
 
-/// **A horn's lune revolved part way is refused at rest, never told it
-/// crosses**: the needle's lune from above, revolved through `θ = 2`
-/// ([`a_horns_cusp_turns_on_the_faces_side_from_above_and_below`]), its
-/// construction asked directly at a pair budget of 4096. Its two caps
-/// meet the sheet at the cusp, where the sheet is unread (`Structural` at
-/// the cusp) and the caps are presented, so every cell pair holding the
-/// cusp is split until the budget is spent: refused, at any budget, until
-/// the cusp is read
-/// (`work/embed/a-horns-cusp-is-a-zero-angle-apex-no-certificate-parts.md`;
-/// at the finish's budget of 65,536 pairs about 340 s). Its rim, the disc's
-/// tangency to the sheet, is read: the end arm splits it where the sheet
-/// is stuck only at its cusp, off the rim
-/// (`work/embedgate/the-end-arm-refuses-a-rim-at-once-for-a-face-stuck-at-a-vertex-off-the-rim.md`).
-/// The body is valid, so a refusal is the most it may read. Red if it is
-/// told it crosses, if it is refused other than on the pair budget (the
-/// rim's refusal at the root was one), or if it is embedded (then this row
-/// and the cusp's rows are stale).
-#[test]
-fn a_horns_lune_revolved_part_way_is_refused_at_rest_never_told_it_crosses() {
-    let tol = Tol::witness();
-    let lp = bulge_loop(vec![
-        (Point2::new(0.0, 0.0), -(PI / 8.0).tan()),
-        (Point2::new(1.0, 1.0), 0.0),
-        (Point2::new(0.0, 1.0), 0.0),
-    ]);
+/// A profile `lp`'s part-way construction, turned by `theta`, its rows
+/// completed: what tier 3 and the embedding question are asked of below.
+fn part_way(lp: profile::ProfileLoop<f64>, theta: f64, tol: Tol) -> topo::Body<f64> {
     let built = sweep::test_support::revolve_construction(
         &validated(vec![lp]),
         y_axis(),
-        Revolution::Partial(2.0),
+        Revolution::Partial(theta),
         tol,
     )
-    .expect("the part-way lune's construction");
-    let body = topo::test_support::completed(built.body, tol).expect("the lune's rows complete");
-    let of = topo::geometric(&body, tol).expect("tier 3 passes the lune");
-    let verdict = topo::clearance::embedded(
+    .expect("the part-way construction");
+    topo::test_support::completed(built.body, tol).expect("the rows complete")
+}
+
+/// The embedding question of the face pairs `pairs` alone, at 4096 cell
+/// pairs.
+fn asked_alone(
+    body: &topo::Body<f64>,
+    pairs: impl IntoIterator<Item = (topo::FaceKey, topo::FaceKey)>,
+    tol: Tol,
+) -> topo::clearance::Embedding {
+    let of = topo::geometric(body, tol).expect("tier 3 passes the body");
+    topo::clearance::embedded_asking(
         &of,
         body.faces().map(|(k, _)| k).collect(),
+        topo::clearance::Asked::These(pairs.into_iter().collect()),
         geom_core::Band::linear(tol).unwrap(),
-        topo::clearance::Budgets {
-            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-            max_cell_pairs: 4096,
-            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
-        },
+        small_budget(),
     )
-    .verdict;
-    assert!(
-        matches!(
-            verdict,
-            topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Budget {
-                stop: topo::clearance::CellBudget::Pairs { .. },
-                ..
-            })
+    .verdict
+}
+
+fn small_budget() -> topo::clearance::Budgets {
+    topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 4096,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
+    }
+}
+
+/// The two caps of a part-way horn and its sheet: the planes through the
+/// `y` axis, and the spindle face.
+fn caps_and_sheet(body: &topo::Body<f64>) -> ([topo::FaceKey; 2], topo::FaceKey) {
+    let mut caps = Vec::new();
+    let mut sheets = Vec::new();
+    for (f, _) in body.faces() {
+        match body.face_surface(f) {
+            Ok(geom::Surface::Plane { frame }) if frame.axis().y.abs() < 0.5 => caps.push(f),
+            Ok(geom::Surface::Spindle { .. }) => sheets.push(f),
+            _ => {}
+        }
+    }
+    let (&[a, b], &[sheet]) = (caps.as_slice(), sheets.as_slice()) else {
+        panic!("two caps and one sheet: {caps:?}, {sheets:?}");
+    };
+    ([a, b], sheet)
+}
+
+/// The horn's circle in quarters: its one sheet comes to the cusp from each
+/// side.
+fn horns_circle() -> profile::ProfileLoop<f64> {
+    let quarter = -(PI / 8.0).tan();
+    bulge_loop(vec![
+        (Point2::new(0.0, 0.0), quarter),
+        (Point2::new(1.0, 1.0), quarter),
+        (Point2::new(2.0, 0.0), quarter),
+        (Point2::new(1.0, -1.0), quarter),
+    ])
+}
+
+/// The horn's part-way profiles that reach its cusp: two needle tips, the
+/// lower needle, and the horn's circle.
+fn cusp_profiles() -> [(&'static str, profile::ProfileLoop<f64>); 4] {
+    let quarter = -(PI / 8.0).tan();
+    [
+        ("the needle", crate::revolve_common::needle_tip(PI / 2.0)),
+        (
+            "the needle through 1.2",
+            crate::revolve_common::needle_tip(1.2),
         ),
-        "the part-way lune spends its pair budget at the cusp, never told it crosses: {verdict:?}"
-    );
-    println!("the part-way lune: {verdict:?}");
+        (
+            "the lower needle",
+            bulge_loop(vec![
+                (Point2::new(0.0, -1.0), 0.0),
+                (Point2::new(1.0, -1.0), quarter),
+                (Point2::new(0.0, 0.0), 0.0),
+            ]),
+        ),
+        ("the horn's circle", horns_circle()),
+    ]
+}
+
+/// **A part-way horn's cap is parted from its sheet at the cusp, short of
+/// half a turn**: each cap against the sheet asked alone, on the needles
+/// from above and below, the needle through 1.2 and the horn's circle,
+/// whose one sheet face comes to the cusp from each side. The cap's plane
+/// holds the axis, and the sheet stands off it by `ρ(v)·sin(u − u₀)`, which
+/// is one sign short of `u₀ + π` and zero only on their meridian and at the
+/// cusp. The needles' rim at `v = π/2` is where the sheet's window halves,
+/// so a cell there overlaps the face by a rounding. Red if the sheet is not
+/// presented at its cusp, if its side there is read by a derivative that
+/// vanishes at the cusp, or if that cell reads the meridian as reaching it.
+#[test]
+fn a_cap_is_parted_from_the_sheet_at_a_horns_cusp_short_of_half_a_turn() {
+    let tol = Tol::witness();
+    for theta in [0.5, 2.0, 3.0] {
+        for (what, lp) in cusp_profiles() {
+            let body = part_way(lp, theta, tol);
+            let (caps, sheet) = caps_and_sheet(&body);
+            for cap in caps {
+                let verdict = asked_alone(&body, [(cap.min(sheet), cap.max(sheet))], tol);
+                assert!(
+                    matches!(verdict, topo::clearance::Embedding::Embedded),
+                    "{what} turned by {theta}, cap {cap:?}: {verdict:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **Past half a turn the sheet is not parted from a cap**: it comes round
+/// to the far side of the axis from the cap, `u₀ ± π`, where the cap's
+/// plane has it on both sides, and near the cusp the two are within ε of
+/// each other. The bodies are valid, so a refusal is the most they may
+/// read until another plane through the axis is
+/// (`work/embed/past-half-a-turn-a-horns-sheet-is-behind-its-cap-at-the-cusp-and-no-reading-parts-them.md`).
+/// Asked of the needle through 1.2 and the horn's circle, turned by 3.6.
+/// Refused for the pair budget: the sheet's other meridian is behind the
+/// plane, so tier 3's tie holds no cell at the cusp to the side the sheet
+/// starts on, and each is split. Red if one is told it crosses, is refused
+/// otherwise, or is embedded (then that row is stale).
+#[test]
+fn a_sheet_past_half_a_turn_from_its_cap_spends_its_budget_at_the_cusp() {
+    let tol = Tol::witness();
+    for (what, lp) in [
+        ("the needle", crate::revolve_common::needle_tip(1.2)),
+        ("the horn's circle", horns_circle()),
+    ] {
+        let body = part_way(lp, 3.6, tol);
+        let ([cap, _], sheet) = caps_and_sheet(&body);
+        let verdict = asked_alone(&body, [(cap.min(sheet), cap.max(sheet))], tol);
+        assert!(
+            matches!(
+                verdict,
+                topo::clearance::Embedding::Refused(topo::clearance::EngineRefusal::Budget {
+                    stop: topo::clearance::CellBudget::Pairs { .. },
+                    ..
+                })
+            ),
+            "{what} turned by 3.6: {verdict:?}"
+        );
+    }
 }
