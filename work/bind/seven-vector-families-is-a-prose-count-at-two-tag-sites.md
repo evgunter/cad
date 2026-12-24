@@ -2,10 +2,12 @@
 id: seven-vector-families-is-a-prose-count-at-two-tag-sites
 kind: issue
 title: the seven vector families is an unforced prose count at two pncad-py tag sites
-status: open
+status: closed
 opened: 2026-09-12
 priority: P4
 cost: E
+closed: 2026-12-24
+pr: 10323
 ---
 
 
