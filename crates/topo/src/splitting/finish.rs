@@ -4529,9 +4529,10 @@ mod half_space_rows {
 
     /// **A spline between two ON ends is held by its cover**: a cubic
     /// arch whose ends lie on the plane `y = 0` and which bulges above it
-    /// holds above and refuses below, and one whose middle is above and whose cover reaches below refuses on both sides, where its
-    /// midpoint would hold it above. A circle arc is read at its midpoint.
-    /// Red where a spline is read there too.
+    /// holds above and refuses below, and one whose middle is above and
+    /// whose cover reaches below refuses on both sides, where its midpoint
+    /// would hold it above. A circle arc is read at its midpoint. Red
+    /// where a spline is read there too.
     #[test]
     fn a_spline_with_both_ends_on_is_held_by_its_cover() {
         let tol = Tol::witness();
