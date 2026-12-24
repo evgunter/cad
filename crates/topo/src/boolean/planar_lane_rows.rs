@@ -290,51 +290,47 @@ fn a_cubic_prism_crossing_a_face_half_a_band_over_its_trim_edge_builds() {
     }
 }
 
-/// **Where the run from a cubic fragment's start to its root is not read
-/// against the trim, the refusal says why, and blames no operand**: both
-/// solids are sound.
+/// **And wherever the cubic's root stands against the trim**: eight to ten
+/// zero bands from it at a sine of `5·10⁻³`, and at `10⁻⁴`, where the root
+/// is thousands of them along. The fragment past the trim starts on the edge
+/// and is read from there, so where its root stands moves nothing. Each
+/// result holds what the straight prism's does, and the three volumes add up.
 ///
-/// - At a sine of `5·10⁻³`, the root eight to ten zero bands along from the
-///   trim, the run's foot stands within the band's gap of it: that decision's
-///   escalation, with its margin.
-/// - At `10⁻⁴` the root's bracket leaves the zero band of the face beside
-///   the trim, and the walk of the run ends at its floor: unsettled.
-///
-/// Mutants, each red: a held run, and a run no piece of which places, read
-/// as a pose with no reading.
+/// Red where the root's own foot is placed against the trim: in band at
+/// some of the first, and unsettled at the last.
 #[test]
-fn a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand() {
-    use crate::boolean::BooleanError;
-    let read = |sine, over| {
-        let [a, b] = prism_over_a_trim_edge(sine, over, true);
-        [
-            crate::union(&a, &b, Tol::witness()),
-            crate::subtract(&a, &b, Tol::witness()),
-            crate::intersect(&a, &b, Tol::witness()),
-        ]
-        .map(|got| got.map(|_| ()))
-    };
-    // Rounding decides which of these poses the placement reads in band.
-    let near: Vec<_> = [8.0, 8.5, 9.0, 9.5, 10.0]
-        .into_iter()
-        .flat_map(|along| read(5e-3, 5e-3 * along))
-        .collect();
-    let in_band = |got: &Result<(), _>| matches!(got, Err(BooleanError::Escalated { .. }));
-    assert!(near.iter().any(in_band), "{near:?}");
-    assert!(
-        near.iter().all(|got| got.is_ok() || in_band(got)),
-        "{near:?}"
-    );
-    for got in read(1e-4, 0.5) {
+fn a_cubic_prism_builds_wherever_its_root_stands_against_the_trim() {
+    let volumes = |sine, over, cubic| {
+        let [a, b] = prism_over_a_trim_edge(sine, over, cubic);
+        let tol = Tol::witness();
+        let volume = |body: &Body<f64>| {
+            let to = crate::test_support::resolution(1e-6);
+            let read = crate::mass_properties(body, tol, to).unwrap();
+            read.met().unwrap().volume
+        };
+        let of = |got: Result<crate::BooleanResult<f64>, crate::BooleanError>| match got {
+            Ok(crate::BooleanResult::Body(got)) => volume(&got.body),
+            got => panic!("sine {sine}, {over} over, cubic {cubic}: {:?}", got.err()),
+        };
+        let [union, less, common] = [
+            of(crate::union(&a, &b, tol)),
+            of(crate::subtract(&a, &b, tol)),
+            of(crate::intersect(&a, &b, tol)),
+        ];
+        let (a, b) = (volume(&a), volume(&b));
         assert!(
-            matches!(
-                got,
-                Err(BooleanError::SplineCrossingUnsettled {
-                    why: geom_brep::roots::Unsettled::Floor,
-                    ..
-                })
-            ),
-            "at the floor: {got:?}"
+            (union + common - a - b).abs() < 1e-6,
+            "sine {sine}: the union"
+        );
+        assert!((less + common - a).abs() < 1e-6, "sine {sine}: the rest");
+        common
+    };
+    let near = [8.0, 8.5, 9.0, 9.5, 10.0].map(|along| (5e-3, 5e-3 * along));
+    for (sine, over) in near.into_iter().chain([(1e-4, 0.5)]) {
+        let (cubic, straight) = (volumes(sine, over, true), volumes(sine, over, false));
+        assert!(
+            (cubic - straight).abs() < 1e-6,
+            "sine {sine}, {over} over: {cubic} {straight}"
         );
     }
 }

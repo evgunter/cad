@@ -544,7 +544,8 @@ The fourth has one question and one answer, for every reader:
   boundary on the run between such a root and its end, apart from the
   end, it meets that member there and is split there, and each piece's
   end owns what its own run joins. Which side of the boundary the root
-  falls on changes nothing. Today `Stored::part_about` gives the part of
+  falls on changes nothing. Today such a stretch is read from the end
+  (`Stored::at_end`), whose place needs no search. `Stored::part_about` gives the part of
   the span to read, `Stored::until` decides what lies in between, and
   `stored_beside` gives the point's parameter the tangent of the
   equation that it solves.
@@ -561,16 +562,9 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
-- a boundary meeting on the run that joins a root to its end is not yet
-  read as the span's meeting with that member: with the root on the
-  face the reading refuses, and with the end on it the meeting is not
-  seen
-  (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
-- a run that joins several roots
-  (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own
   (`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`,
   `work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).

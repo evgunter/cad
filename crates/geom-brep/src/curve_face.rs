@@ -808,7 +808,7 @@ pub fn cross<T: crate::ScalarLanes>(
 pub(crate) use cross::Held;
 pub use cross::{
     Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, Meeting, MeetingKind, OnChart,
-    OnSpan, Place, Proposal, Selection, Shared, ends_agree,
+    OnSpan, Place, Proposal, Selection, ends_agree,
 };
 pub use pose::{Form, Pose, PoseMargin, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{

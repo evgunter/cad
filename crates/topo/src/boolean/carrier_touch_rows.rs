@@ -1222,17 +1222,29 @@ fn a_span_leaving_a_straight_edge_at_a_grazing_slope() {
         // What held the run: the pass's own refusal by its predicate, the
         // walk's floor, or nothing.
         let why = match run {
-            Ok(RunOutcome::Unread(BoundaryRefusal::Met(MeetKind::Escalated(diag)))) => {
-                if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
-                    geom_brep::MeetRead::Stretch.key()
-                } else if diag.predicate == Some(geom_brep::MeetRead::Window.erased()) {
-                    geom_brep::MeetRead::Window.key()
-                } else {
-                    "another predicate"
+            Ok(RunOutcome::Unread) => {
+                let boundary = crate::face_boundary::face_boundary(&body, face)
+                    .unwrap()
+                    .unwrap();
+                let (edges, lone) = (boundary.courses(), boundary.lone_points());
+                let pass = geom_brep::curve_face::located_stretched(&span, &edges, &lone, band());
+                match pass
+                    .undecided_over(&span, (0.0, 1.0), band())
+                    .map(|u| u.why)
+                {
+                    Some(BoundaryRefusal::Met(MeetKind::Escalated(diag))) => {
+                        if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased()) {
+                            geom_brep::MeetRead::Stretch.key()
+                        } else if diag.predicate == Some(geom_brep::MeetRead::Window.erased()) {
+                            geom_brep::MeetRead::Window.key()
+                        } else {
+                            "another predicate"
+                        }
+                    }
+                    _ => "an unread member",
                 }
             }
-            Ok(RunOutcome::Unread(_)) => "an unread member",
-            Ok(RunOutcome::Held(_)) => "held",
+            Ok(RunOutcome::Held) => "held",
             Ok(RunOutcome::Read(_)) => "read",
             Err(_) => "an error",
         };
@@ -1537,7 +1549,7 @@ fn a_run_shared_with_a_boundary_edge_takes_no_side() {
             };
             for t in [0.001, 0.01, 0.019] {
                 assert!(
-                    matches!(run.at(t), At::On(Side::Unplaced(_))),
+                    matches!(run.at(t), At::On(Side::Unplaced)),
                     "along the edge at {t}, from {x}, {off} ε off: {:?}",
                     run.at(t)
                 );

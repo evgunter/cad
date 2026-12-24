@@ -238,31 +238,32 @@ fn a_block_whose_edge_passes_the_rim_beside_its_crossing_builds_clear_of_it() {
     }
 }
 
-/// **The rim between the edge's end and its crossing refuses the block less
-/// the frustum**: the crossing is on the wall's face, fifty zero bands short
-/// of the edge's end, and the end's past the rim by as much. The event is
-/// the rim's meeting with the edge, which the face reading does not place
-/// (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`),
-/// so the operation refuses as unbuilt.
+/// **An edge that passes the rim between its end and its line's crossing of
+/// the wall meets the rim there**: the end half a zero band outside the wall
+/// or inside it, and as far past the rim as it runs from the crossing. The
+/// four operations build and hold what they owe, on a cone and, the wall
+/// leaning by nothing, on a cylinder.
+///
+/// Red (`B ∖ A`) where the rim on the way is not read as the edge's meeting.
 #[test]
-fn a_rim_between_the_crossing_and_the_edges_end_refuses_typed() {
-    let at = Stand {
-        lean: 0.7,
-        past: 1.0,
-        sine: 1e-2,
-        yaw: 0.0,
-        over: 0.5,
-        turn: 1,
-    };
-    let tol = Tol::witness();
-    let [frustum, block] = operands(at, tol);
-    let less = topo::subtract(&block, &frustum, tol);
-    assert!(
-        matches!(
-            less,
-            Err(BooleanError::CurvedPierceUnsupported { trim: None, .. })
-        ),
-        "{:?}",
-        less.err()
-    );
+fn a_rim_between_the_crossing_and_the_edges_end_is_met() {
+    for (lean, sine) in [
+        (0.0, 1e-2),
+        (0.0, 1e-3),
+        (0.2, 1e-3),
+        (0.7, 1e-2),
+        (0.7, 1e-3),
+    ] {
+        for (over, turn) in [(0.5, 1), (-0.5, 3)] {
+            let at = Stand {
+                lean,
+                past: 1.0,
+                sine,
+                yaw: 0.0,
+                over,
+                turn,
+            };
+            assert_all_four_build(at, Tol::witness());
+        }
+    }
 }

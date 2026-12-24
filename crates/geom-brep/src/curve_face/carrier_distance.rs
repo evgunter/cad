@@ -324,8 +324,8 @@ pub fn run_reading<T: Decide>(
 }
 
 /// Whether a reader holds a run's root on the surface, or reads it.
-#[derive(Clone, Copy, PartialEq)]
-enum Root {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Root {
     Held,
     Read,
 }
@@ -1315,8 +1315,8 @@ pub enum Between {
 }
 
 /// **[`Between`] for the run of `carrier` between two parameters**, the
-/// first where the reader holds the carrier on the surface ([`Run`]'s
-/// root). The run's two ends are read first (`EndRunRead::At`), and
+/// first where the reader has the carrier on the surface ([`Run`]'s
+/// root), held there or read there within the band (`on`). The run's two ends are read first (`EndRunRead::At`), and
 /// an end decided off answers `Leaves`, whichever way the run is given.
 /// Else what lies between them answers ([`between_ends`]), and of a conic or
 /// a spline on a cone by the reach over the run ([`reach_over`]). So `Stays` is a certificate, and
@@ -1337,6 +1337,7 @@ pub(super) fn between<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     (root, end): (T, T),
+    on: Root,
     band: Band,
 ) -> Between {
     let run = Run { root, end };
@@ -1356,7 +1357,7 @@ pub(super) fn between<T: Decide>(
             let rho = reach_over(surface, carrier, (root, end), band);
             walk_within(dist, rho, carrier, run, band)
         };
-        between_ends(line, (run, Root::Held), pieces, open, band)
+        between_ends(line, (run, on), pieces, open, band)
     };
     recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
 }

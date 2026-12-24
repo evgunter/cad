@@ -1558,6 +1558,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
                 let answer = geom_brep::curve_face::cross(&span, &surface, band);
                 agree(&span, &answer)?;
+                let (crossed, _) = inside_crossings(&answer);
                 // A line's offset is affine: both ends decided past the band
                 // on opposite sides put a crossing strictly inside the span.
                 let straddle = matches!(
@@ -1595,6 +1596,28 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         )?;
                         contacts.line_side((x_is, edge_key), (w, false), face, d1.sign);
                         contacts.line_side((x_is, child), (w, true), face, d2.sign);
+                        break 'faces;
+                    }
+                    // **The face's boundary on the stretch of an end on the
+                    // plane** (`face_reading::past_an_end`): the end's root
+                    // is one of the two pieces' again, and either may meet
+                    // more of the boundary, so both are read against this
+                    // face again.
+                    SpanVerdict::Pierce { t, p, at } if crossed == 0 => {
+                        if let Some(tr) = trace.as_deref_mut() {
+                            tr.accept_last();
+                        }
+                        split_at_crossing(
+                            &mut worklist,
+                            (x, tips, x_is, edge_key, &edge),
+                            (y, face),
+                            (t, p, at),
+                            j,
+                            (&lying_in, declared),
+                            contacts,
+                            band,
+                            tol,
+                        )?;
                         break 'faces;
                     }
                     // **A crossing strictly inside a line whose ends do not
@@ -12320,19 +12343,27 @@ mod end_rule_rows {
         assert_eq!(quoted, [Some(geom_brep::EndRunRead::Off.erased()); 3]);
     }
 
+    /// A crossing read at `x = 0`, on an edge of the face, whatever else it
+    /// is.
+    fn at_the_edge<T: geom_core::Real<Value = f64>>(got: &SpanVerdict<T>, zero: f64) -> bool {
+        matches!(
+            got,
+            SpanVerdict::Pierce { p, at: super::StandsOn::OnEdge(..), .. }
+                if p.x.without_tangent().abs() < 0.1 * zero
+        )
+    }
+
     /// **A joined run the face's boundary cuts between a root on the face
-    /// and its end refuses typed**: the line starts `0.5ε` outside the
+    /// and its end reads the boundary's meeting**: the line starts `0.5ε` outside the
     /// sphere `25ε` above the cap's rim, off the face, and enters the ball
     /// `50ε` along, `25ε` below the rim, in the face. The run is decided on
     /// the sphere, so the root is the start's meeting (C5's end rule), and
-    /// the rim cuts the run between the root, which the face holds, and the
-    /// start, which it does not: the event is the rim's meeting, which the
-    /// face reading does not place, so the reading refuses, the typed
-    /// frontier (`Unsettled`). Red where a joined end is the vertex's
-    /// whatever the trim (`NoInterior`, the crossing lost), and where the
-    /// root is split at its own place (a `Pierce` `50ε` along).
+    /// the line passes over the rim between the two: it meets the rim there,
+    /// `25ε` along, at the rim's one vertex. Red where a joined end is the vertex's whatever the trim
+    /// (`NoInterior`), and where the root is split at its own place, `50ε`
+    /// along.
     #[test]
-    fn a_joined_run_the_faces_boundary_reaches_refuses_typed() {
+    fn a_joined_run_the_faces_boundary_reaches_reads_the_rim() {
         let zero = Band::linear(Tol::witness()).unwrap().zero();
         // Down the meridian through the rim's point at `y = 0`, `x > 0`.
         let phi = f64::asin(0.5) - 25.0 * zero;
@@ -12343,7 +12374,18 @@ mod end_rule_rows {
         );
         let sin: f64 = 0.01;
         let got = read(at, down * f64::sqrt(1.0 - sin * sin) + inward * sin, 50.0);
-        assert!(matches!(got, Ok(SpanVerdict::Unsettled)), "{got:?}");
+        let Ok(SpanVerdict::Pierce {
+            t,
+            at: super::StandsOn::OnVertex(..),
+            ..
+        }) = got
+        else {
+            panic!("{got:?}");
+        };
+        assert!(
+            (t - 25.0 * zero).abs() < 0.5 * zero,
+            "the rim's point: {t:e}"
+        );
     }
 
     /// **A root joined to an end by a run past the span is that end's
@@ -12382,14 +12424,12 @@ mod end_rule_rows {
     /// `20K·ε` along, then dives into the brick. Started well inside the
     /// face, the crossing is the start's and the span reads no interior.
     /// Started `18K·ε` outside the face's edge at `x = 0`, the crossing is
-    /// still the start's (C5's end rule), but the edge cuts the run between
-    /// the cubic's zero, inside the edge, and the start, off the face: the
-    /// event is the edge's meeting, which the face reading does not place
-    /// ([`super::face_reading::joined_on_face`]), and the spline lane
-    /// refuses typed. Its mirror, the zero `2K·ε` outside the edge, is
-    /// [`a_joined_ends_searched_root_past_the_trim_is_the_end_vertexs`].
-    /// Red where the reading passes every end meeting by (`NoInterior`, the
-    /// crossing lost), and where the root is split at its own place.
+    /// still the start's (C5's end rule), and the cubic passes over the edge
+    /// between the start, off the face, and its zero, inside: it meets the
+    /// edge there. Its mirror, the zero `2K·ε` outside the edge, is
+    /// [`a_joined_ends_searched_root_past_the_trim_reads_the_edge`].
+    /// Red where the reading passes every end meeting by (`NoInterior`), and
+    /// where the root is split at its own place.
     #[test]
     fn the_spline_count_reads_a_joined_end_through_the_trim() {
         use geom_core::spline::KnotVector;
@@ -12476,15 +12516,9 @@ mod end_rule_rows {
         );
         let across = read(x0);
         assert!(
-            matches!(
-                &across,
-                Ok((
-                    SpanVerdict::Unsettled,
-                    Some(BooleanError::SplineCrossingUnsettled { .. })
-                ))
-            ),
-            "started outside the edge, the run the edge cuts between the cubic's zero \
-             {crossing} and the start refuses typed: {across:?}"
+            matches!(&across, Ok((read, None)) if at_the_edge(read, zero)),
+            "started outside the edge, the cubic meets it on the way to its zero {crossing}: \
+             {across:?}"
         );
     }
 
@@ -12583,7 +12617,7 @@ mod end_rule_rows {
     /// pierce wherever the part stands.** The row above, with the brick
     /// and the cubic moved along `y`: the model's crossing is the same
     /// place on the same face, `2K·ε` inside its edge, at every offset, so
-    /// every offset pierces the face there, or refuses. An answer of no
+    /// every offset meets that edge on the way there, or refuses. An answer of no
     /// interior is the crossing lost.
     #[test]
     fn r1_a_joined_end_through_the_trim_keeps_its_pierce_wherever_the_part_stands() {
@@ -12593,10 +12627,7 @@ mod end_rule_rows {
             let (crossing, read) = r1_joined_cubic_at(y);
             println!("R1TRIM|y={y}|crossing={crossing:e}|{read:?}");
             let kept = match &read {
-                Ok((SpanVerdict::Pierce { p, at, .. }, None)) => {
-                    (p.x - crossing).abs() < band.zero()
-                        && matches!(at, super::StandsOn::In(_) | super::StandsOn::OnEdge(..))
-                }
+                Ok((read @ SpanVerdict::Pierce { .. }, None)) => at_the_edge(read, band.zero()),
                 // A typed refusal is honest.
                 Ok((_, Some(_))) | Err(_) => true,
                 Ok(_) => false,
@@ -12680,14 +12711,35 @@ mod end_rule_rows {
         .map(|read| (read.verdict, read.refusal))
     }
 
+    /// The cubic of [`joined_cubic_read`] from `x0` along `dir` meets the
+    /// face's edge, at `f64` and at `Dual64` at one value.
+    fn both_read_the_edge(x0: f64, dir: f64) {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let base = joined_cubic_verdict(joined_cubic_read::<f64>(x0, dir, &|x| x));
+        let dual = |x: f64| geom_core::Dual64::constant(x);
+        let lifted = joined_cubic_verdict(joined_cubic_read(x0, dir, &dual));
+        assert!(
+            at_the_edge(&base, zero) && at_the_edge(&lifted, zero),
+            "the edge's meeting: {base:?} {lifted:?}"
+        );
+        let (SpanVerdict::Pierce { t, .. }, SpanVerdict::Pierce { t: at_dual, .. }) =
+            (&base, &lifted)
+        else {
+            unreachable!("both are crossings on the edge")
+        };
+        assert_eq!(
+            t.to_bits(),
+            geom_core::Real::without_tangent(*at_dual).to_bits()
+        );
+    }
+
     /// **A joined end's searched root reads at a dual as at its base
-    /// build** ([`super::face_reading::joined_on_face`]'s door): the
+    /// build** ([`super::face_reading::past_an_end`]'s door): the
     /// fixture of [`the_spline_count_reads_a_joined_end_through_the_trim`]
     /// at `Dual64`, every datum a constant. The cubic's crossing is the
-    /// composite's, a proposal, and from outside the edge its run is
-    /// walked through the place's door ([`Place::decide`]) on the
-    /// search's own parameter. The dual reads no interior from inside the
-    /// face, and from outside it refuses as its base build does.
+    /// composite's, a proposal, which nothing stores: from outside the edge
+    /// the cubic is split where it meets the edge, at the value its base
+    /// build splits it at.
     #[test]
     fn a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -12698,40 +12750,22 @@ mod end_rule_rows {
             matches!(inside, SpanVerdict::NoInterior),
             "at a dual, started inside the face, none is inside: {inside:?}"
         );
-        fn unsettled<T: geom_core::Real>(
-            read: &Result<(SpanVerdict<T>, Option<BooleanError>), BooleanError>,
-        ) -> bool {
-            matches!(
-                read,
-                Ok((
-                    SpanVerdict::Unsettled,
-                    Some(BooleanError::SplineCrossingUnsettled { .. })
-                ))
-            )
-        }
-        let base = joined_cubic_read::<f64>(x0, 1.0, &|x| x);
-        let lifted = joined_cubic_read(x0, 1.0, &dual);
-        assert!(
-            unsettled(&base) && unsettled(&lifted),
-            "the dual build refuses where its base does: {base:?} {lifted:?}"
-        );
+        both_read_the_edge(x0, 1.0);
     }
 
-    /// **A joined end's searched root past the trim is the end vertex's**:
-    /// the cubic of [`the_spline_count_reads_a_joined_end_through_the_trim`]
+    /// **A joined end's searched root past the trim reads the edge
+    /// between**: the cubic of
+    /// [`the_spline_count_reads_a_joined_end_through_the_trim`]
     /// run the other way, started inside the face's edge at `x = 0` so
     /// that its own zero lies `2K·ε` past the edge, off the face: that
     /// row's mirror. The start is placed from the crossing an oracle finds,
     /// bisecting the cubic's Bernstein heights: the crossing stands about
-    /// `√(ε/3)` along the cubic, not a fixed multiple of `ε`. The edge cuts
-    /// the run, so the ball guard does not clear it, and the stretch
-    /// reading reads the root at every scalar of the bracket the walk
-    /// closed on: off the face, so the joined end is the end vertex's and
-    /// the span reads no interior, at `f64` and at `Dual64` alike. (With
-    /// the ON stretch as its reach, its candidates stood on both sides of
-    /// the edge and the reading refused.)
+    /// `√(ε/3)` along the cubic, not a fixed multiple of `ε`. The cubic
+    /// passes over the edge within the band on the way to its zero, and
+    /// meets it there, at `f64` and at `Dual64` alike. Red where the root's
+    /// side of the edge decides (`NoInterior`).
     #[test]
-    fn a_joined_ends_searched_root_past_the_trim_is_the_end_vertexs() {
+    fn a_joined_ends_searched_root_past_the_trim_reads_the_edge() {
         let band = Band::linear(Tol::witness()).unwrap();
         let (zero, k) = (band.zero(), band.k());
         // The oracle: the cubic's height along its parameter `s`, bisected
@@ -12756,48 +12790,36 @@ mod end_rule_rows {
             x0 > 2.0 * band.escalate(),
             "the start is inside the face, clear of its edge: {x0}"
         );
-        let base = joined_cubic_verdict(joined_cubic_read::<f64>(x0, -1.0, &|x| x));
-        assert!(
-            matches!(base, SpanVerdict::NoInterior),
-            "the root is off the face: the end vertex's: {base:?}"
-        );
-        let dual = joined_cubic_verdict(joined_cubic_read(x0, -1.0, &|x| {
-            geom_core::Dual64::constant(x)
-        }));
-        assert!(
-            matches!(dual, SpanVerdict::NoInterior),
-            "at a dual too: {dual:?}"
-        );
+        both_read_the_edge(x0, -1.0);
     }
 
-    /// **The guard's ball holds the whole run, on a plane face too**: a
-    /// brick's top face, and a line that starts `0.5ε` above its plane
-    /// `18K·ε` outside the face's edge at `x = 0` and enters the brick
-    /// `20K·ε` along, `2K·ε` inside that edge. The edge crosses the run
-    /// near its far end, `8K·ε` from its middle: the start is off the
-    /// face and the root in it, so the event is the edge's meeting, which
-    /// the face reading does not place, and the reading refuses, the typed
-    /// frontier (`Unsettled`). Red where the ball is the middle's own, of
-    /// the band's reach and not the run's (`NoInterior`, the crossing
-    /// lost), where the planar face is read with no guard, and where the
-    /// root is split at its own place.
-    #[test]
-    fn a_joined_run_a_plane_faces_edge_cuts_near_its_far_end_refuses_typed() {
+    /// How a line reads against a brick's top face, whose edge stands at
+    /// `x = 0` with the face past it: it starts `high` zero bands over the
+    /// face's plane at `x = from` zero bands and crosses the plane at
+    /// `x = root`, or, where `root` is `from`, starts on it and heads
+    /// `toward` at a sine of `10⁻²`.
+    fn over_the_edge(
+        from: f64,
+        root: f64,
+        high: f64,
+        toward: f64,
+    ) -> Result<SpanVerdict<f64>, BooleanError> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
-        let (zero, k) = (band.zero(), band.k());
+        let zero = band.zero();
         let body =
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         let top = crate::test_support_fixtures::face_facing(&body, 1.0);
         let plane = body.face(top).unwrap().surface().unwrap().clone();
-        let along = 20.0 * k * zero;
-        let sin = 0.5 * zero / along;
-        let d = Vec3::new(f64::sqrt(1.0 - sin * sin), 0.0, -sin);
-        let line = geom::Curve3::line(
-            Point3::new(2.0 * k * zero, 0.5, 1.0) - d * along,
-            geom_core::UnitVec3::squared(d),
-        );
-        let got = wall_crossing(
+        let sin = if root == from {
+            0.01
+        } else {
+            high / (root - from).abs()
+        };
+        let d = Vec3::new(toward * f64::sqrt(1.0 - sin * sin), 0.0, -sin);
+        let start = Point3::new(from * zero, 0.5, 1.0 + high * zero);
+        let line = geom::Curve3::line(start, geom_core::UnitVec3::squared(d));
+        wall_crossing(
             &body,
             top,
             crate::boolean::Operand::B,
@@ -12807,8 +12829,117 @@ mod end_rule_rows {
             0.5,
             band,
             &super::door_escalates,
+        )
+    }
+
+    /// **Where a line passes over the face's edge within the band of its
+    /// plane, on the stretch of an end on the plane, it meets the edge
+    /// there** (C5's crossing-side clause), whichever side of the edge its
+    /// start and its crossing of the plane stand on:
+    ///
+    /// - the edge between the two, near the crossing's end of the run too;
+    /// - the edge past the crossing, away from the start;
+    /// - the crossing in the edge's own window;
+    /// - the crossing the start itself.
+    ///
+    /// Where the line has left the band of the plane before the edge, no
+    /// edge is met; and where it passes the edge in the band's gap, whether
+    /// it meets it escalates, as it does for a crossing strictly inside.
+    ///
+    /// Red, one orientation or the other, where the root's side of the edge
+    /// decides; red past the crossing where only the run between it and its
+    /// end is read.
+    #[test]
+    fn an_ends_stretch_over_the_faces_edge_meets_it_in_either_orientation() {
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        let mut wrong = Vec::new();
+        for (what, from, root, high, toward) in [
+            ("into the face between", -180.0, 20.0, 0.5, 1.0),
+            ("out of it between", 180.0, -20.0, 0.5, -1.0),
+            ("into it past the crossing", -100.0, -50.0, 0.5, 1.0),
+            ("out of it past the crossing", 100.0, 50.0, 0.5, -1.0),
+            ("the crossing 3ε over, from outside", -180.0, 3.0, 0.5, 1.0),
+            (
+                "the crossing 3ε short, from outside",
+                -180.0,
+                -3.0,
+                0.5,
+                1.0,
+            ),
+            ("the crossing 3ε over, from inside", 180.0, -3.0, 0.5, -1.0),
+            ("the crossing 3ε short, from inside", 180.0, 3.0, 0.5, -1.0),
+            ("the start the crossing, outside", -40.0, -40.0, 0.0, 1.0),
+            ("the start the crossing, inside", 40.0, 40.0, 0.0, -1.0),
+        ] {
+            let got = over_the_edge(from, root, high, toward);
+            if !matches!(&got, Ok(read) if at_the_edge(read, zero)) {
+                wrong.push(format!("{what}: {got:?}"));
+            }
+        }
+        let clear = over_the_edge(180.0, 175.0, 0.5, -1.0);
+        if !matches!(clear, Ok(SpanVerdict::NoInterior)) {
+            wrong.push(format!("clear of the plane before the edge: {clear:?}"));
+        }
+        let gap = over_the_edge(180.0, 160.0, 0.5, -1.0);
+        if !matches!(
+            gap,
+            Err(BooleanError::Escalated {
+                decision: crate::boolean::BooleanDecision::BoundaryMeeting,
+                ..
+            })
+        ) {
+            wrong.push(format!("past the edge in the gap: {gap:?}"));
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// **Of two edges an end's stretch passes over, it meets the nearest**:
+    /// a brick `60ε` across, and a line that starts `180ε` outside its top
+    /// face, crosses the plane `20ε` inside and is still on the plane past
+    /// the far edge. The rest of the line is read again from there. Red where
+    /// two places refuse, as they do a crossing strictly inside the span.
+    #[test]
+    fn an_ends_stretch_over_two_edges_meets_the_nearest() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let zero = band.zero();
+        let body = crate::test_support_fixtures::brick::<f64>(
+            (0.0, 60.0 * zero),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            tol,
         );
-        assert!(matches!(got, Ok(SpanVerdict::Unsettled)), "{got:?}");
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let sin = 0.5 / 200.0;
+        for toward in [1.0, -1.0] {
+            let d = Vec3::new(toward * f64::sqrt(1.0 - sin * sin), 0.0, -sin);
+            let near = if toward > 0.0 { 0.0 } else { 60.0 * zero };
+            let line = geom::Curve3::line(
+                Point3::new(near - toward * 180.0 * zero, 0.5, 1.0 + 0.5 * zero),
+                geom_core::UnitVec3::squared(d),
+            );
+            let got = wall_crossing(
+                &body,
+                top,
+                crate::boolean::Operand::B,
+                &plane,
+                &line,
+                0.0,
+                0.5,
+                band,
+                &super::door_escalates,
+            );
+            let Ok(SpanVerdict::Pierce {
+                p,
+                at: super::StandsOn::OnEdge(..),
+                ..
+            }) = got
+            else {
+                panic!("{toward}: {got:?}");
+            };
+            assert!((p.x - near).abs() < 0.1 * zero, "{toward}: {p:?}");
+        }
     }
 }
 
