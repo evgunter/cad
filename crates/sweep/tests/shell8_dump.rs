@@ -97,6 +97,7 @@ fn opened(label: &str, body: &Body<f64>, t: f64, faces: &[FaceKey]) {
         t,
         faces,
         tol(),
+        geom_core::WorkAllowance::ONE,
     ) {
         Ok(s) => dump(label, &s.body),
         Err(e) => println!(
@@ -155,6 +156,7 @@ fn shell8_dump_hollow_and_opened_corpus() {
         &finished("the operand", vessel(1.0, 2.0), tol()),
         0.1,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .expect("the vessel hollows")
     .body;
