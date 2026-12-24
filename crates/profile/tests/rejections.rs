@@ -31,7 +31,10 @@ const KNOWN: plane::Known = &[
     ),
     (
         "a_cusp_on_near_concentric_carriers_refuses_its_crossing",
-        plane::Shows::These(&["StretchAsAPoint"]),
+        plane::Shows::These(&[
+            "InstanceRefuses geom_brep::MeetRead::PairGap",
+            "InstanceRefuses geom_brep::MeetRead::Stretch",
+        ]),
     ),
     (
         "a_cusp_whose_crossing_one_arc_reads_in_band_escalates",

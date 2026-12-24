@@ -1526,8 +1526,7 @@ fn a_leg_folded_back_over_its_neighbour_is_not_the_joint_alone() {
                     // An ellipse's shallow crossing beside the joint is left
                     // open, and refuses.
                     let round = host == "circle" && leg != "ellipse";
-                    let open =
-                        !round && leg != "line" && !matches!(&met, Ok(m) if m.joined.is_empty());
+                    let open = !round && leg != "line" && met.is_err();
                     assert!(excused || open, "{} {met:?}", of(away));
                 }
             }
@@ -1623,4 +1622,33 @@ fn three_arcs_doubled_back_are_not_their_joints_alone() {
         )
     });
     assert!(!alone);
+}
+
+/// **Two legs between the same two vertices are not those alone where they
+/// cross beside each**: circles whose centres are near, fifty zeros apart
+/// between their crossings, and the legs' ends within the zero past each
+/// crossing.
+///
+/// Red where the ends, one on each side of the extremes, are read as the two
+/// crossings.
+#[test]
+fn a_two_leg_loop_that_crosses_beside_each_vertex_is_not_its_vertices_alone() {
+    let vertices = [
+        (SpanEnd::Stop, SpanEnd::Stop),
+        (SpanEnd::Start, SpanEnd::Start),
+    ];
+    let (d, g) = (1e5 * Z, 50.0 * Z);
+    // The circles are `d(1 − cos θ) − g` apart at `θ`.
+    let at = |off: f64| (1.0 - (g + off * Z) / d).acos();
+    for (off, sound) in [(0.0, true), (0.9, false), (-0.9, true)] {
+        let t = at(off);
+        // The first leg's ends, seen from the second's centre.
+        let u = t.sin().atan2(t.cos() - d);
+        let legs = [
+            Flat::Arc([0.0, 0.0], 1.0, -t, 2.0 * t),
+            Flat::Arc([d, 0.0], 1.0 - d + g, -u, 2.0 * u),
+        ];
+        let label = format!("ends {off}ε past the crossings");
+        assert_eq!(excused(&label, legs, &vertices), sound, "{label}");
+    }
 }
