@@ -3967,8 +3967,8 @@ fn short_head(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<CellBudget> {
-    // from_f64: concrete — parameters of the edge the reading chose, exact f64 places
     let carrier = rest.edge.carrier();
+    // from_f64: concrete — parameters of the edge the reading chose, exact f64 places
     let at = |t: f64| carrier.eval(Interval::from_f64(t));
     heads.into_iter().find_map(|(end, last, stop)| {
         let stop = stop?;
