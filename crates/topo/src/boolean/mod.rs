@@ -103,7 +103,7 @@ pub use sectors::SectorPairRead;
 pub use spline_known::SplineKnownRead;
 pub use stretch_reading::StretchReadingRead;
 pub use trace::TraceRead;
-pub use vtxfac::VertexGlueRead;
+pub use vtxfac::{VertexGlueRead, VertexGlueUnraisedRead};
 pub use zip::ZipRead;
 
 geom_core::decisions! {
@@ -705,17 +705,12 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
-        use crate::boolean::vtxfac::VertexGlueRead as R;
+        use crate::boolean::vtxfac::VertexGlueUnraisedRead as R;
         return Some(match read {
             R::HeldCarrierDatum => {
                 "whether a face lies on the carrier of a face its pierce point's vertex bounds"
             }
-            R::NodeCapLine
-            | R::NodeEdgeSector
-            | R::NodeRimWedge
-            | R::GermLine
-            | R::HeldPierceCurved
-            | R::PierceApexPlane => return None,
+            R::PierceApexPlane => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
