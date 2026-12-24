@@ -16,7 +16,8 @@
 //! 2. **Carriers.** Each description's carrier is constructed at the run's
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
 //!    the pair section for the pairs it serves), the tangent locus
-//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`]),
+//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle`],
+//!    [`geom_brep::shared_section_circle`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
 //!    over its trim ([`description_gap`]): certified by locus where an arm
@@ -70,6 +71,9 @@ pub(crate) enum Description {
     Intersection,
     /// The tangential contact of the two surfaces.
     Tangent,
+    /// The section circle two tube walls share, a row of both their
+    /// charts ([`geom_brep::shared_section_circle`]).
+    SharedRow,
     /// A spline wall's iso, a boundary column or row or an interior row
     /// a plane holds ([`level_iso`]): its chart image on the built
     /// carrier's parameter.
@@ -1066,8 +1070,10 @@ fn served_pair(
 }
 
 /// A tangency read at the file band: the tangent locus at the run, a
-/// ruling of a plane and a cylinder or of two parallel cylinders, or the
-/// parallel of a coaxial pair. A pair the run reads apart where the file
+/// ruling of a plane and a cylinder or of two parallel cylinders, the
+/// parallel of a coaxial pair, or the section circle two legs of a pipe
+/// share. No pair is of the last two kinds at once
+/// ([`geom_brep::shared_section_circle`]). A pair the run reads apart where the file
 /// reads it tangent is one the snap catalogue (`crate::snap`), run before
 /// this, has no construction for.
 fn tangent(
@@ -1078,9 +1084,11 @@ fn tangent(
     extent: geom_brep::LeverBounds<f64>,
     (file, eps_band): (FileBand, geom_core::Band),
 ) -> Result<Chosen, StepImportError> {
-    let locus = if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
+    let (description, locus) = if geom_brep::tangent_locus_kinds(sa.kind(), sb.kind()) {
         match geom_brep::tangent_locus(sa, sb, region.ball(), eps_band) {
-            Ok(geom_brep::TangentLocus::Line { line, .. }) => Curve3::Line(line),
+            Ok(geom_brep::TangentLocus::Line { line, .. }) => {
+                (Description::Tangent, Curve3::Line(line))
+            }
             Err(geom_brep::TangentLocusError::NotTangent { .. }) => {
                 return Err(unbuilt(
                     file,
@@ -1110,15 +1118,19 @@ fn tangent(
         // pose: from above. A plane the file read tangent along a parallel
         // stands normal to that axis, where the row is Positive at any
         // extent past the band, so no import's outcome turns on the bound.
-        let coaxial = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band) {
-            Ok(circle) => Ok(circle),
+        let circle_at = |band| match geom_brep::coaxial_tangent_circle(sa, sb, extent.above(), band)
+        {
+            Ok(Some(circle)) => Ok(Some((Description::Tangent, circle))),
+            Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
+                .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))
+                .map_err(Err),
             Err(geom_brep::SectionError::Escalated(source)) => Err(Err(source)),
             Err(e) => Err(Ok(e)),
         };
-        match coaxial(eps_band) {
-            Ok(Some(circle)) => circle,
+        match circle_at(eps_band) {
+            Ok(Some(found)) => found,
             Ok(None) => {
-                let at_file = match coaxial(file.band()) {
+                let at_file = match circle_at(file.band()) {
                     Ok(circle) => circle.is_some(),
                     Err(Err(source)) => return Err(ambiguous(id, &source, file)),
                     Err(Ok(_)) => false,
@@ -1126,7 +1138,7 @@ fn tangent(
                 let (what, lane) = if at_file {
                     (
                         format!(
-                            "{} read coaxial and tangent at the file's band and not at the run's",
+                            "{} read tangent along a circle at the file's band and not at the run's",
                             pair_names(sa, sb)
                         ),
                         crate::snap::UNCATALOGUED_LANE,
@@ -1155,7 +1167,7 @@ fn tangent(
     };
     let carrier = running_with(id, locus, spec, file)?;
     on_description(id, spec, &carrier, file)?;
-    Ok(Chosen::built(Description::Tangent, carrier))
+    Ok(Chosen::built(description, carrier))
 }
 
 /// **One surface record on both sides** (a closed spline patch's seam is
