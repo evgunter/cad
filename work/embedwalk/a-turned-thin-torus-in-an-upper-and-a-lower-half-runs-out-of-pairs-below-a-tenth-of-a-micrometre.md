@@ -10,7 +10,7 @@ priority: P2
 
 A valid body refused. `self_intersection_proves_injectivity`'s
 `tube_torus_at` (ring 2, its halves sharing the two equators), turned about
-`(1, 2, 3)` by `0.7`, measured 2026-12-24 at `2ee18d582d`; `f64` and
+`(1, 2, 3)` by `0.7`, measured 2026-12-24 at `e5803ddd2e`; `f64` and
 `Interval` read alike:
 
 | tube radius | ε | turned |
