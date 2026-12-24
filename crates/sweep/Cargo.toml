@@ -128,3 +128,7 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+[[test]]
+name = "probe_r2"
+path = "tests/probe_r2.rs"
