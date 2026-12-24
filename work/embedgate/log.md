@@ -1832,3 +1832,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 07:31Z **PR 10301 merged into main** (671d94e611d): hosted kernel tests all green at three ε (its red was the far corner's time, fixed on main), compiled on 16d5c191828.
 
 2026-12-24 07:35Z **On 10438 + 10151 + 10383 (torus line, runs still going):** 51 of the 54 pose bodies read so far are `Embedded` at 1e-9 (general pose 25 of 26, 45° plane 12 of 12, bars 13 of 13, `every_op_refuses…` 1 of 3). **A gap in 10438, ruled in before its reviews:** a corner's first reading says no smaller cell helps when the second only declined this cell; with that mended, ring ∪ is `Embedded` whole at 2,311 splits. PR 10151 may not need 10210; asked.
+
+2026-12-24 07:38Z **PR 10248 accepted:** its wide slow rows end at topo 370 of 373 and sweep 351 of 356, all eight reds main's own. I merged main in (a9eaac3f913; both sides' notes in `nextest.toml`); merges on hosted kernel and a compile. **The crossing read as a touch:** the lane is building two whole bodies; straight edges alone are refused by the pierce records. Table in the row by PR 10457.
