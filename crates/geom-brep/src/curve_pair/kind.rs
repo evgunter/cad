@@ -240,7 +240,7 @@ pub(super) fn of<T: geom::StoresFoot>(
         Root::Own => MeetingKind::Along,
         Root::Crossing => MeetingKind::Crossing,
         Root::Contact(parting) => MeetingKind::Touch {
-            parting: parting.about((s, t), (a.carrier().period(), b.carrier().period())),
+            parting: if super::w9_mut() == 2 { parting } else { parting.about((s, t), (a.carrier().period(), b.carrier().period())) },
         },
         Root::Unread | Root::Beside => {
             if super::walk::crosses(a, b, (s, t), band) {

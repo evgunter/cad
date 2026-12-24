@@ -2713,7 +2713,7 @@ fn touch_shares<T: Decide>(
         half_of(body, x, ea).map_err(unbuilt)?,
         half_of(body, y, eb).map_err(unbuilt)?,
     ) else {
-        return Ok(true);
+        return Ok(geom_brep::curve_pair::w9_mut() != 7);
     };
     let cosine = axis.normalize().dot(parting.normal);
     let past = |cosine: T| {
@@ -2737,7 +2737,8 @@ fn touch_shares<T: Decide>(
             Flank::Right
         }
     };
-    Ok(filled(x_along, plus_x) == parting.of_first || filled(y_along, plus_y) == parting.of_second)
+    let (one, two) = (filled(x_along, plus_x) == parting.of_first, filled(y_along, plus_y) == parting.of_second);
+    Ok(match geom_brep::curve_pair::w9_mut() { 5 => one, 6 => two, _ => one || two })
 }
 
 /// Why [`materials_meet`] read no answer.
@@ -7406,7 +7407,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     };
     let cells = (EntityId::Edge(a), EntityId::Edge(b));
     let sides = (&[sides_a.0, sides_a.1][..], &[sides_b.0, sides_b.1][..]);
-    let spot = Spot::of_edges((a, b), &met);
+    let spot = if geom_brep::curve_pair::w9_mut() == 4 { Spot::Corner(met.point) } else { Spot::of_edges((a, b), &met) };
     let recorded = declared.ee_recorded(a, b);
     let answered = !recorded
         && declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
@@ -16046,7 +16047,7 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
                     // A touch is no witness here. Two faces that share
                     // material beside one share it up to a crossing or a
                     // vertex too, which is a probe of its own.
-                    Some(Some(m)) if matches!(m.kind, MeetingKind::Crossing) => {
+                    Some(Some(m)) if matches!(m.kind, MeetingKind::Crossing) || geom_brep::curve_pair::w9_mut() == 8 => {
                         let pair = [
                             (fa, FaceContainment::OnEdge(ea)),
                             (fb, FaceContainment::OnEdge(eb)),
@@ -16402,6 +16403,8 @@ fn meets_at<T: geom_brep::ScalarLanes>(
     cones_meet(body, geo, pair, q, axis, facing, band, read).map_err(InteriorsUnread::from)
 }
 
+thread_local! { static W9_CONES: core::cell::Cell<bool> = const { core::cell::Cell::new(false) }; }
+
 /// **What a touch of two edges says of a point of its arc**: the first
 /// edge's at `t`, a point read to lie on the second too. Within the arc the
 /// two edges' tangents part by an angle that says nothing of the faces, so
@@ -16425,6 +16428,9 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
     band: Band,
     read: &mut Vec<ValidationError>,
 ) -> Option<Result<bool, InteriorsUnread>> {
+    if W9_CONES.with(|x| x.get()) {
+        return None; // review instrument: main's reading of a midpoint
+    }
     if ea == eb {
         return None;
     }
@@ -16436,7 +16442,7 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
         .proven_edge(ea)
         .certified()
         .and_then(|curve| curve.carrier().period());
-    let mut unread = !settled;
+    let mut unread = !settled && geom_brep::curve_pair::w9_mut() != 11;
     for m in &met {
         match m.kind {
             MeetingKind::Touch { parting } => {
@@ -16454,9 +16460,9 @@ fn touch_answers<T: geom_brep::ScalarLanes>(
                     let share = materials_meet(body, geo, pair, spot, axis, facing, band, read);
                     return Some(share.map_err(InteriorsUnread::from));
                 }
-                unread |= !proved(-inside);
+                unread |= !proved(-inside) && geom_brep::curve_pair::w9_mut() != 9;
             }
-            MeetingKind::Undecided => unread = true,
+            MeetingKind::Undecided => unread = geom_brep::curve_pair::w9_mut() != 10,
             MeetingKind::Crossing | MeetingKind::Along | MeetingKind::AtEnd => {}
         }
     }
@@ -27280,6 +27286,310 @@ mod arc_interiors {
             matches!(errors[..], [ValidationError::CensusUndecidable { .. }]),
             "{errors:?}"
         );
+    }
+
+    // ---- Review probes (second read), not for merge ----
+    struct W9(u64);
+    impl W9 {
+        fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
+        fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
+        fn lg(&mut self, a: f64, b: f64) -> f64 { self.r(a.ln(), b.ln()).exp() }
+        fn sg(&mut self) -> f64 { if self.u() < 0.5 { -1.0 } else { 1.0 } }
+    }
+    /// A piece in the frame's plane: a conic about `(x, y)`, semi-axes `(a, b)`, `a` along `phi`,
+    /// over a span, closed by its chord: a convex region.
+    #[derive(Clone, Copy, Debug)]
+    struct W9P { x: f64, y: f64, a: f64, b: f64, phi: f64, t0: f64, t1: f64 }
+    impl W9P {
+        fn at(&self, t: f64) -> (f64, f64) {
+            let (u, v) = (self.a * t.cos(), self.b * t.sin());
+            (self.x + u * self.phi.cos() - v * self.phi.sin(), self.y + u * self.phi.sin() + v * self.phi.cos())
+        }
+        /// How far inside, concave.
+        fn slack(&self, (x, y): (f64, f64)) -> f64 {
+            let (dx, dy) = (x - self.x, y - self.y);
+            let (u, v) = (dx * self.phi.cos() + dy * self.phi.sin(), dy * self.phi.cos() - dx * self.phi.sin());
+            let conic = self.b * (1.0 - ((u / self.a).powi(2) + (v / self.b).powi(2)).sqrt());
+            let (p, q) = (self.at(self.t0), self.at(self.t1));
+            let (ex, ey) = (q.0 - p.0, q.1 - p.1);
+            let l = (ex * ex + ey * ey).sqrt();
+            // the arc runs counter-clockwise, so the piece is right of the chord p -> q
+            let chord = ((x - p.0) * ey - (y - p.1) * ex) / l;
+            conic.min(chord)
+        }
+        fn put(&self, body: &mut Body<f64>) -> FaceKey {
+            let (c, n, u, v) = frame();
+            let center = c + u * self.x + v * self.y;
+            let size = geom_core::Size::fixture;
+            let along = u * self.phi.cos() + v * self.phi.sin();
+            let conic = if self.a == self.b { Curve3::circle(center, n, size(self.a), along) } else { Curve3::ellipse(center, n, size(self.a), size(self.b), along).unwrap() };
+            add_piece_on(body, conic, None, (self.t0, self.t1))
+        }
+    }
+    /// The depth of the two pieces' overlap, negative where they stand apart (a concave maximum).
+    fn w9_depth(p: &W9P, q: &W9P) -> f64 {
+        let small = if p.a < q.a { p } else { q };
+        let best = |f: &dyn Fn(f64) -> f64, lo: f64, hi: f64| {
+            let (mut lo, mut hi) = (lo, hi);
+            for _ in 0..90 { let (a, b) = (lo + (hi - lo) * 0.45, lo + (hi - lo) * 0.55); if f(a) < f(b) { lo = a } else { hi = b } }
+            f(0.5 * (lo + hi))
+        };
+        let r = small.a * 1.01;
+        best(&|dx| best(&|dy| { let at = (small.x + dx, small.y + dy); p.slack(at).min(q.slack(at)) }, -r, r), -r, r)
+    }
+    /// Two pieces that touch near each other's arcs, every size and span: what the readings say
+    /// against the overlap's depth.
+    fn w9_sweep(seed: u64, cases: usize) {
+        let mut g = W9(seed);
+        let eps = Tol::witness().eps();
+        let mut n: std::collections::BTreeMap<String, usize> = Default::default();
+        for _ in 0..cases {
+            let small = g.u() < 0.35;
+            let size = |g: &mut W9, small: bool| if small { g.lg(11.0 * eps, 300.0 * eps) } else { g.lg(0.05, 2.0) };
+            let a = { let s = small && g.u() < 0.4; size(&mut g, s) };
+            let b = if g.u() < 0.5 { a } else { a * g.lg(0.2, 0.95) };
+            let th = if g.u() < 0.5 { [0.0, 0.5 * PI, PI, 1.5 * PI][(g.u() * 4.0) as usize] } else { g.r(0.0, 2.0 * PI) };
+            let whole = W9P { x: 0.0, y: 0.0, a, b, phi: 0.0, t0: 0.0, t1: 1.0 };
+            let at = whole.at(th);
+            let grad = { let (x, y) = (at.0 / (a * a), at.1 / (b * b)); let l = (x * x + y * y).sqrt(); (x / l, y / l) };
+            let out = g.sg();
+            let c = { let s = small && g.u() < 0.7; size(&mut g, s) };
+            let d = if g.u() < 0.5 { c } else { c * g.lg(0.2, 0.95) };
+            let along = g.u() < 0.5;
+            let reach = if along { d } else { c };
+            let gn = grad.1.atan2(grad.0);
+            let phi = if along { gn + 0.5 * PI } else { gn };
+            let depth = match (g.u() * 4.0) as usize { 0 => 0.0, 1 => g.r(-0.9, 0.9) * eps, 2 => g.r(-0.9, 0.9) * 0.01 * eps, _ => g.sg() * g.lg(20.0 * eps, 1e3 * eps) };
+            let o = (at.0 + grad.0 * (reach * out - depth), at.1 + grad.1 * (reach * out - depth));
+            // the second's own angle at the touch
+            let there = { let w = (-grad.0 * out, -grad.1 * out); (w.1 * phi.cos() - w.0 * phi.sin()).atan2(w.0 * phi.cos() + w.1 * phi.sin()) };
+            let span = |g: &mut W9, about: f64, r: f64| {
+                let len = g.r(0.5, 5.5);
+                // where on its own arc the touch lies: its middle within a few of the touch's arcs, or anywhere
+                let mid = if g.u() < 0.5 { about + g.r(-3.0, 3.0) * (eps / r).sqrt().min(0.2) } else { about + g.r(-0.45, 0.45) * len };
+                (mid - 0.5 * len, mid + 0.5 * len)
+            };
+            let (t0, t1) = span(&mut g, th, a);
+            let p = W9P { t0, t1, ..whole };
+            let mut q = W9P { x: o.0, y: o.1, a: c, b: d, phi, t0: 0.0, t1: 1.0 };
+            (q.t0, q.t1) = span(&mut g, there, c);
+            let depth_m = w9_depth(&p, &q);
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut body = Body::<f64>::new();
+                let (fa, fb) = (p.put(&mut body), q.put(&mut body));
+                (body, fa, fb)
+            }));
+            let Ok((body, fa, fb)) = made else { *n.entry("not built".into()).or_default() += 1; continue };
+            let geo = snapshot(&body);
+            let truth = if depth_m > 10.0 * eps { "SHARED" } else if depth_m > 1e-3 * eps { "in band" } else { "apart" };
+            let (ea, eb) = (arc_of(&body, fa), arc_of(&body, fb));
+            let kinds: Vec<String> = curved::interior_meetings(&body, ea, eb, band(), &mut Vec::new()).map_or(vec!["refused".into()], |(m, s)| m.iter().map(|m| format!("{:?}", m.kind).split([' ', '{']).next().unwrap().to_owned()).chain((!s).then(|| "cut short".into())).collect());
+            for (x, y) in [(fa, fb), (fb, fa)] {
+                let faces = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| face_interiors_meet(&body, &geo, x, y, Facing::Same, band())));
+                let Ok(faces) = faces else { println!("PANIC {p:?} {q:?}"); *n.entry("PANIC".into()).or_default() += 1; continue };
+                let wit = shared_interior_witness(&body, &geo, x, y, Facing::Same, band()).is_ok();
+                let arcs = arc_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                let bad = |r: &Result<bool, InteriorsUnread>| matches!((truth, r), ("SHARED", Ok(false)) | ("apart", Ok(true)));
+                let touch = if kinds.iter().any(|k| k == "Touch") { "touch" } else { "no touch" };
+                let tag = format!("{truth}, {touch}: faces {faces:?} witness {wit} arcs {arcs:?}{}", if bad(&faces) || bad(&arcs) || (truth == "apart" && wit) { "  <<< WRONG" } else { "" });
+                W9_CONES.with(|c| c.set(true));
+                let main = face_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                W9_CONES.with(|c| c.set(false));
+                if main != faces { let c = n.entry(format!("MOVED {truth}, {touch}: by cones {main:?} now {faces:?}")).or_default(); *c += 1; if *c <= 2 { println!("MOVED {truth} {main:?} -> {faces:?} kinds {kinds:?}\n    {p:?}\n    {q:?}"); } }
+                let count = n.entry(tag.clone()).or_default();
+                *count += 1;
+                if tag.contains("WRONG") && *count <= 4 || (truth == "SHARED" && !wit && *count <= 2) { println!("{tag}\n    depth {:.4}eps kinds {kinds:?}\n    {p:?}\n    {q:?}", depth_m / eps); }
+            }
+        }
+        println!("{n:#?}");
+    }
+    #[test]
+    fn w9_sweep_a() { w9_sweep(0x9E3779B97F4A7C15, 1500) }
+    #[test]
+    fn w9_sweep_b() { w9_sweep(0x1234567, 1500) }
+    #[test]
+    fn w9_sweep_c() { w9_sweep(0xABCDEF0123, 1500) }
+
+    /// The whole census, and pass 5' with a confirmed pair, over small kisses and nested pairs.
+    #[test]
+    fn w9_whole_census_again() {
+        let (c, _, _, v) = frame();
+        let eps = Tol::witness().eps();
+        println!("eps {eps:e}");
+        let census = |body: &Body<f64>| {
+            let got = census_with(body, &ContactRecords::default(), band(), Tol::witness(), Some(RegionLane::certified()), CensusStrategy::Realized, None, None);
+            let mut names: Vec<String> = got.iter().map(|e| format!("{e:?}").split([' ', '{']).next().unwrap().to_owned()).collect();
+            names.sort();
+            names
+        };
+        for k in [1.2, 2.0, 5.0, 8.0, 10.5, 12.0, 14.0, 17.0, 19.7, 20.2, 21.0, 25.0, 30.0, 40.0, 60.0, 1e3, 1e6] {
+            for (what, second) in [("equal", 1.0), ("1.7", 1.7), ("against 1", 1.0 / (k * eps))] {
+                let (r1, r2) = (k * eps, second * k * eps);
+                for first in [true, false] {
+                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let mut body = Body::<f64>::new();
+                        let (ra, rb) = if first { (r1, r2) } else { (r2, r1) };
+                        let fa = add_piece(&mut body, c, ra, (0.0, PI));
+                        let fb = add_piece(&mut body, c + v * (ra + rb), rb, (PI, 2.0 * PI));
+                        (body, fa, fb)
+                    }));
+                    let Ok((body, fa, fb)) = made else { println!("{k}eps {what} {first}: not built"); continue };
+                    let edges = (arc_of(&body, fa), arc_of(&body, fb));
+                    let geo = snapshot(&body);
+                    println!("{k}eps {what} small first {first}: census {:?}; pass 5' answers {:?}; faces {:?}", census(&body), pass_answers(&body, (fa, fb), edges), face_interiors_meet(&body, &geo, fa, fb, Facing::Same, band()));
+                }
+            }
+        }
+        for z in [0.0, 0.01, 0.1, 0.5, 0.9, 1.5, 5.0, 9.0, 11.0, 30.0, 50.0] {
+            for (what, y, base) in [("kiss", 1.4, PI), ("inside", 0.6, 0.0)] {
+                let bend = if what == "kiss" { 3.5 } else { 1.5 };
+                let d = (2.0 * z * eps / bend).sqrt() / 0.4;
+                let mut body = Body::<f64>::new();
+                let fa = add_piece(&mut body, c, 1.0, (0.3, PI - 0.4));
+                let fb = add_piece(&mut body, c + v * y, 0.4, (base + 0.2 + d, base + PI - 0.2 + d));
+                let geo = snapshot(&body);
+                let f = |x, y| face_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                println!("midpoint {z}eps off, {what}: census {:?} faces {:?} {:?}", census(&body), f(fa, fb), f(fb, fa));
+            }
+        }
+    }
+
+    /// A midpoint of the LARGE edge `x` along from a touch with a small conic: in the band there,
+    /// but is it within the touch's arc on the large carrier?
+    #[test]
+    fn w9_the_large_edges_midpoint_by_a_small_touch() {
+        let (c, _, _, _) = frame();
+        let _ = c;
+        let eps = Tol::witness().eps();
+        println!("eps {eps:e}");
+        let mut n: std::collections::BTreeMap<String, usize> = Default::default();
+        for k in [3.0, 5.0, 8.0, 10.0, 10.05, 10.5, 11.0, 12.0, 15.0, 20.0, 40.0, 200.0, 1e4] {
+            let r = k * eps;
+            for (what, out) in [("kiss", 1.0), ("inside", -1.0)] {
+                for z in [0.02, 0.3, 0.9] {
+                    // the offset at which the large edge stands `z` eps off the small circle
+                    let off = (2.0 * z * eps * r).sqrt();
+                    for sign in [-1.0, 1.0] {
+                        let mid = 0.5 * PI + sign * off;
+                        let big = W9P { x: 0.0, y: 0.0, a: 1.0, b: 1.0, phi: 0.0, t0: mid - 1.2, t1: mid + 1.2 };
+                        let t = if out > 0.0 { 1.5 * PI } else { 0.5 * PI };
+                        // the small one's own middle well off the touch
+                        let small = W9P { x: 0.0, y: 1.0 + out * r, a: r, b: r, phi: 0.0, t0: t - 1.0, t1: t + 1.8 };
+                        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            let mut body = Body::<f64>::new();
+                            let (fa, fb) = (big.put(&mut body), small.put(&mut body));
+                            (body, fa, fb)
+                        }));
+                        let Ok((body, fa, fb)) = made else { *n.entry(format!("{k:>6} {what}: not built")).or_default() += 1; continue };
+                        let geo = snapshot(&body);
+                        let got = [(fa, fb), (fb, fa)].map(|(x, y)| face_interiors_meet(&body, &geo, x, y, Facing::Same, band()));
+                        let census = census_with(&body, &ContactRecords::default(), band(), Tol::witness(), Some(RegionLane::certified()), CensusStrategy::Realized, None, None);
+                        let mut names: Vec<String> = census.iter().map(|e| format!("{e:?}").split([' ', '{']).next().unwrap().to_owned()).collect();
+                        names.sort();
+                        let wrong = got.iter().any(|g| matches!(g, Ok(v) if *v == (out > 0.0)));
+                        *n.entry(format!("{k:>6} {what} z {z}: {got:?} {}{names:?}", if wrong { "WRONG " } else { "" })).or_default() += 1;
+                    }
+                }
+            }
+        }
+        println!("{n:#?}");
+    }
+
+    /// A line's midpoint by a touch with a small slanted ellipse.
+    #[test]
+    fn w9_a_chords_midpoint_by_a_small_ellipse() {
+        let mut g = W9(0xBEEF);
+        let eps = Tol::witness().eps();
+        let mut n: std::collections::BTreeMap<String, usize> = Default::default();
+        for _ in 0..1500 {
+            let a = g.lg(12.0 * eps, 4000.0 * eps);
+            let b = a * g.lg(0.02, 0.9);
+            if b < 5.0 * eps { continue; }
+            let th = g.r(0.0, 2.0 * PI);
+            let e0 = W9P { x: 0.0, y: 0.0, a, b, phi: 0.0, t0: 0.0, t1: 1.0 };
+            let at = e0.at(th);
+            let grad = { let (x, y) = (at.0 / (a * a), at.1 / (b * b)); let l = (x * x + y * y).sqrt(); (x / l, y / l) };
+            let speed = ((a * th.sin()).powi(2) + (b * th.cos()).powi(2)).sqrt();
+            let rad = speed.powi(3) / (a * b);
+            // turn it so that the touch faces +y, at the origin of a chord that runs along x, the
+            // big piece above the chord
+            let phi = 0.5 * PI - grad.1.atan2(grad.0);
+            let turned = W9P { phi, ..e0 };
+            let q = turned.at(th);
+            let z = g.r(0.05, 0.9);
+            let off = g.sg() * (2.0 * z * eps * rad).sqrt().min(0.3 * a);
+            let depth = 0.0;
+            let small = W9P { x: -q.0 - off, y: -q.1 - depth, a, b, phi, t0: th - 1.0, t1: th + 1.9 };
+            // chord p -> q with the region on its right... built as an arc from pi+x to 2pi-x below? take the upper half circle
+            let big = W9P { x: 0.0, y: 0.0, a: 1.0, b: 1.0, phi: 0.0, t0: 0.0, t1: PI };
+            let depth_m = w9_depth(&big, &small);
+            let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut body = Body::<f64>::new();
+                let (fa, fb) = (big.put(&mut body), small.put(&mut body));
+                (body, fa, fb)
+            }));
+            let Ok((body, fa, fb)) = made else { *n.entry("not built".into()).or_default() += 1; continue };
+            let geo = snapshot(&body);
+            let got = [(fa, fb), (fb, fa)].map(|(x, y)| face_interiors_meet(&body, &geo, x, y, Facing::Same, band()));
+            let kind = curved::interiors_meeting(&body, chord_of(&body, fa), arc_of(&body, fb), band(), &mut Vec::new()).flatten().map_or("none".into(), |m| format!("{:?}", m.kind).split([' ', '{']).next().unwrap().to_owned());
+            let tag = format!("apart {} {kind}: {got:?}", depth_m <= 1e-2 * eps);
+            let count = { let c = n.entry(tag.clone()).or_default(); *c += 1; *c };
+            if got.iter().any(|g| *g == Ok(true)) {
+                let (ec, es) = (chord_of(&body, fa), arc_of(&body, fb));
+                let m = curved::interiors_meeting(&body, ec, es, band(), &mut Vec::new()).flatten().unwrap();
+                let (t0, t1) = body.proven_edge(ec).certified().unwrap().params();
+                let mid = 0.5 * (t0 + t1);
+                if let MeetingKind::Touch { parting } = m.kind {
+                    let ends = parting.ends.map(|(l, _)| (l - m.params.0) / eps);
+                    let straddle = ends[0] <= 0.0 && ends[1] >= 0.0;
+                    let hold = parting.inside_first_by(mid, None) > 0.0;
+                    let census = census_with(&body, &ContactRecords::default(), band(), Tol::witness(), Some(RegionLane::certified()), CensusStrategy::Realized, None, None);
+                    let ssi = census.iter().any(|e| matches!(e, ValidationError::SameSideInterference { .. }));
+                    *n.entry(format!("  wrong: ends straddle the touch on the line {straddle}, hold the midpoint {hold}, census says interference {ssi}")).or_default() += 1;
+                    if count <= 6 { println!("  ends on the line, from the touch: {ends:?} eps; the midpoint {:.3}eps; a {:.0}eps b {:.0}eps", (mid - m.params.0) / eps, a / eps, b / eps); }
+                    if a / eps > 390.0 || b / eps > 40.0 { println!("  BIG a {:.0} b {:.0}", a / eps, b / eps); }
+                }
+            }
+            if tag.starts_with("apart true") && got.iter().any(|g| *g == Ok(true)) && count <= 3 { println!("WRONG {tag} depth {:.4}eps a {:.1}eps b {:.1}eps th {th} off {:.3}eps z {z:.2}", depth_m / eps, a / eps, b / eps, off / eps); }
+        }
+        println!("{n:#?}");
+    }
+
+    /// Item 3: faces whose arcs touch and cross twice elsewhere, the touch first or not; and a disc
+    /// that touches a face's sides at its own vertex and its own middle.
+    #[test]
+    fn w9_only_witness_is_a_touch() {
+        let mut g = W9(0xF00D);
+        let eps = Tol::witness().eps();
+        let mut n: std::collections::BTreeMap<String, usize> = Default::default();
+        for _ in 0..2500 {
+            // an ellipse, flat side up, and a circle tangent to it from inside at its top,
+            // of radius between b and a^2/b, so that it leaves the ellipse at two crossings
+            let (a, b) = (1.0, g.r(0.3, 0.8));
+            let r = g.lg(b * 1.02, a * a / b * 0.98);
+            let depth = g.r(-0.5, 0.5) * eps * if g.u() < 0.5 { 0.0 } else { 1.0 };
+            let span = |g: &mut W9, about: f64| { let (l, h) = (g.r(0.05, 2.9), g.r(0.05, 2.9)); (about - l, about + h) };
+            let (t0, t1) = span(&mut g, 0.5 * PI);
+            let p = W9P { x: 0.0, y: 0.0, a, b, phi: 0.0, t0, t1 };
+            let (s0, s1) = span(&mut g, 0.5 * PI);
+            let q = W9P { x: 0.0, y: b - r - depth, a: r, b: r, phi: 0.0, t0: s0, t1: s1 };
+            let depth_m = w9_depth(&p, &q);
+            let mut body = Body::<f64>::new();
+            let (fa, fb) = (p.put(&mut body), q.put(&mut body));
+            let geo = snapshot(&body);
+            let (ea, eb) = (arc_of(&body, fa), arc_of(&body, fb));
+            for (x, y, ex, ey) in [(fa, fb, ea, eb), (fb, fa, eb, ea)] {
+                let first = curved::interiors_meeting(&body, ex, ey, band(), &mut Vec::new()).flatten().map_or("none".into(), |m| format!("{:?}", m.kind).split([' ', '{']).next().unwrap().to_owned());
+                let count = curved::interior_meetings(&body, ex, ey, band(), &mut Vec::new()).map(|(m, s)| (m.len(), s));
+                let wit = shared_interior_witness(&body, &geo, x, y, Facing::Same, band()).is_ok();
+                let faces = face_interiors_meet(&body, &geo, x, y, Facing::Same, band());
+                let tag = format!("shared {}: first {first} of {count:?}, witness {wit}, faces {faces:?}", depth_m > 10.0 * eps);
+                let c = n.entry(tag.clone()).or_default();
+                *c += 1;
+                if (!wit || faces != Ok(true)) && *c <= 2 { println!("{tag}\n   depth {depth_m:e} {p:?}\n   {q:?}"); }
+            }
+        }
+        println!("{n:#?}");
     }
 
     /// Two pieces, each its own lamina, read both ways by both readings.

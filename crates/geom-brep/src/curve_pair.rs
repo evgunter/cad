@@ -61,6 +61,13 @@ pub mod span;
 mod tangent;
 mod walk;
 
+/// Review instrument: the mutant asked for (`W9_MUT`), none by default.
+#[must_use]
+pub fn w9_mut() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("W9_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
+}
+
 pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
 pub use polish::PolishRead;
@@ -1059,7 +1066,7 @@ impl<T: Decide> Found<T> {
     /// crossing and no touch ([`MeetingKind::Undecided`]).
     fn stands_for(&mut self, at: usize, root: Root<T>) {
         if let (Root::Crossing, Some(found)) = (root, self.points.get_mut(at))
-            && matches!(found.kind, MeetingKind::Crossing)
+            && matches!(found.kind, MeetingKind::Crossing) && w9_mut() != 3
         {
             found.kind = MeetingKind::Undecided;
         }
@@ -1601,6 +1608,8 @@ pub(crate) mod far_graze_rows;
 mod found_meeting_rows;
 #[cfg(test)]
 mod kind_rows;
+#[cfg(test)]
+mod review_w9;
 #[cfg(test)]
 mod ladder_rows;
 #[cfg(test)]

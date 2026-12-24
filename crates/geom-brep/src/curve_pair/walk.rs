@@ -613,7 +613,7 @@ pub(super) fn crosses<T: Decide>(
     let (ra, rb) = (Read::of(a), Read::of(b));
     let along = super::polish::Along::two_sided(ra.curve().ders1(s), rb.curve().ders1(t));
     let e = band.escalate_width().at::<T>();
-    let r = T::from_f64(4.0) * along.excess(e) / along.sine();
+    let r = T::from_f64(4.0) * (if super::w9_mut() == 1 { e } else { along.excess(e) }) / along.sine();
     let curvature = ra.curvature_near(s, r, Arcs::Around) + rb.curvature_near(t, r, Arcs::Around);
     super::polish::bound((PairWalkRead::Crosses, None), along, curvature, (e, r))
         .is_some_and(|window| geom_core::is_finite_length(window.reach))
