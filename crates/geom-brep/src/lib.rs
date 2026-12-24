@@ -131,6 +131,7 @@ pub(crate) mod memo;
 #[cfg(any(test, feature = "test-support"))]
 pub mod newell;
 pub mod nurbs_iso;
+pub mod off_by;
 pub mod offset;
 pub mod offset_fit;
 pub mod offset_fit_lane;
@@ -299,6 +300,7 @@ pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
+pub use off_by::{OffBy, SpanBound, image_off};
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
 };

@@ -15829,14 +15829,16 @@ enum Declined {
 ///    across the columns, one run from `V` ([`leaves_line`]).
 ///
 /// **Why `E` in `R` is one graph over the columns, whatever it does past
-/// them.** From `V` to `t₁` it is within `R`'s reach along the columns, so it
-/// is in `R` until it first meets the far column, at `t*`. The pieces that
-/// meet `R` are one run from `V`, over which it advances, so past `t*` it is
-/// past the column, and out of `R`, as far as the run goes; and after the run
-/// no piece meets `R`. So `E` in `R` is `E` from `V` to `t*`, once in every
-/// column. Which crossing `t₁` is does not matter: had `E` come back into `R`
-/// before it or after it, there would be a second run or a retreat, and the
-/// corner is not read.
+/// them.** Step 3's run is of `E`'s pieces over the edge's whole span, and not
+/// only up to `t₁`; it starts at `V`; and a piece not decided off `R` counts
+/// as meeting it ([`walk_from_vertex`]). From `V` to `t₁` `E` is within `R`'s
+/// reach along the columns, so it is in `R` until it first meets the far
+/// column, at `t*`. The pieces that meet `R` are one run from `V`, over which
+/// it advances, so past `t*` it is past the column, and out of `R`, as far as
+/// the run goes; and after the run no piece meets `R`. So `E` in `R` is `E`
+/// from `V` to `t*`, once in every column. Which crossing `t₁` is does not
+/// matter: had `E` come back into `R` before it or after it, there would be a
+/// second run or a retreat, and the corner is not read.
 ///
 /// **Why the region holds the face's part of the cell.** Take a point `p`
 /// of the face in `R`, which is convex and holds `V`, and the segment from
@@ -42276,9 +42278,14 @@ mod presentation_rows {
     /// through it at `u ≈ 1.03`. The face is left of it going up and right of
     /// it coming down, so the cell holds face points past the returning
     /// branch, on the wrong side of the first: a region over the first
-    /// crossing alone would hide a partner that crosses the face there. With
-    /// the returning branch outside the cell's reach the corner is read. Red
-    /// if the curve past its first crossing is not looked at.
+    /// crossing alone would not hold them. With the returning branch outside
+    /// the cell the corner is read. Red if step 3 is asked up to the crossing
+    /// and not over the whole span.
+    ///
+    /// It asserts that the corner is not read, and not that a pair with a
+    /// crossing in the pocket is refused: two analytic faces meet only along
+    /// their section, which here is the shared curve itself, so no simple
+    /// partner crosses the face there.
     #[test]
     fn a_shared_curve_that_comes_back_into_the_cell_is_not_read() {
         for (back, read) in [(1.03, false), (1.5, true)] {

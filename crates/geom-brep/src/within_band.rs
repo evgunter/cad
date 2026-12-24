@@ -37,10 +37,10 @@ use geom_core::{
     SpanLocate as _,
 };
 
-use crate::AnalyticRung3Refusal;
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
+use crate::{AnalyticRung3Refusal, OffBy};
 
 geom_core::decisions! {
     /// Whether an edge's span lies on a surface within the band.
@@ -91,12 +91,11 @@ pub enum BandReading {
         /// The margin of the stage that decided it: the worst of a closed
         /// form's Zeros, or the enclosure's decided bound.
         margin: MarginDiag,
-        /// The enclosure's certified upper bound, in metres, on the
-        /// carrier's distance from the surface over the whole span: `0`
-        /// where the symbolic tier proved it zero. `None` where a closed
-        /// form or a line's two ends answered: a closed form bounds the
-        /// surface's residual and not the distance ([`distance_within`]).
-        bound: Option<f64>,
+        /// The carrier's distance from the surface over the whole span, as
+        /// the deciding stage read it: the enclosure's certified bound, zero
+        /// where the symbolic tier proved it so, and a pass where a closed
+        /// form or a line's two ends answered.
+        off: OffBy,
     },
     /// A point of the carrier over the span lies past the band's
     /// escalation, decided on its distance from the surface.
@@ -189,7 +188,7 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     if let Some(margin) = lies {
         return Ok(BandReading::Within {
             margin,
-            bound: None,
+            off: OffBy::Pass,
         });
     }
     // Stage (b) reads the span's middle, ends and quarters.
@@ -220,10 +219,12 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     match enclosure {
         Ok(margin) => Ok(BandReading::Within {
             margin,
-            bound: if margin.proven() {
-                Some(0.0)
+            off: if margin.proven() {
+                OffBy::enclosed(Interval::zero())
             } else {
-                upper.filter(|b| b.is_finite())
+                upper.map_or(OffBy::Pass, |b| {
+                    OffBy::enclosed(Interval::from_bounds(0.0, b))
+                })
             },
         }),
         Err(AnalyticRung3Refusal::Limb { margin, .. }) => Ok(BandReading::Off { margin }),
@@ -238,8 +239,8 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// **The reader's answer in the edge certificate's vocabulary**
 /// against `operand`: *within* passes, *off* is limb 2's measured miss,
-/// the gap its escalation on the measured value. A pass hands on the
-/// distance's bound, where the stage that decided it has one
+/// the gap its escalation on the measured value. A pass hands on
+/// the distance as the stage that decided it read it
 /// ([`BandReading::Within`]).
 ///
 /// # Errors
@@ -248,9 +249,9 @@ fn stages<T: Decide + Bounds + CertifiedEnclosure>(
 pub(crate) fn as_limb(
     operand: geom::SurfaceKind,
     read: Result<BandReading, BandRefusal>,
-) -> Result<Option<f64>, AnalyticRung3Refusal> {
+) -> Result<OffBy, AnalyticRung3Refusal> {
     match read {
-        Ok(BandReading::Within { bound, .. }) => Ok(bound),
+        Ok(BandReading::Within { off, .. }) => Ok(off),
         Ok(BandReading::Off { margin }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(BandRefusal::Gap(cause)) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),

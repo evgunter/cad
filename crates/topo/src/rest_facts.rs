@@ -203,13 +203,14 @@ pub struct Tier3Facts<T: geom_core::Real> {
     on_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
     /// **Each face's edges whose image on the other face check 2 decided on
     /// this one's surface**: within ε of it over the whole span, as one
-    /// distance. That is the image's from the edge's carrier (its row's
-    /// certificate, or the projection onto a plane) and the carrier's from
-    /// this surface (limb 2 of the edge's certificate, `geom_brep`'s README,
-    /// C2), each a bound over the span, summed and decided once
-    /// ([`geom_brep::Certificate::image_within`]). Each is within ε alone, so
-    /// an edge whose sum is not is a sound edge and keeps no fact here, nor
-    /// does one whose limb passed on a closed form, which bounds no distance.
+    /// distance. That is the image's from the edge's carrier (its row
+    /// certified at `Interval`, or the projection onto a plane) and the
+    /// carrier's from this surface (limb 2 of the edge's certificate,
+    /// `geom_brep`'s README, C2), each a bound over the span, summed and decided
+    /// once ([`geom_brep::Certificate::image_within`]). Each is within ε alone,
+    /// so an edge whose sum is not is a sound edge and keeps no fact here, nor
+    /// does one where either was passed with no bound handed on
+    /// ([`geom_brep::OffBy`]).
     ///
     /// Held where the scalar certifies, and only of an edge described as its
     /// two surfaces' [`geom_brep::EdgeDescription::Intersection`], whose limbs

@@ -2256,12 +2256,10 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
     !matches!(surface, Surface::Nurbs(_) | Surface::Approx(_))
 }
 
-/// **How far a carrier lies from each of its two surfaces**, in metres and
-/// from above, over the whole edge: limb 2's certified bound against each
-/// operand, in the operands' order. `None` where the limb passed on a closed
-/// form or on a line's two ends, which decide the claim and hand on no
-/// distance ([`crate::BandReading::Within`]).
-pub type CarrierOff = [Option<f64>; 2];
+/// **How far a carrier lies from each of its two surfaces** over the whole
+/// edge, as limb 2 read it against each operand ([`crate::BandReading`]), in
+/// the operands' order.
+pub type CarrierOff = [crate::OffBy; 2];
 
 /// **The between-samples certificate of a rung-3 carrier between two
 /// ANALYTIC surfaces** — C2's limbs, the edge certificate's own (C2:

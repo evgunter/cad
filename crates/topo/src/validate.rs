@@ -9226,23 +9226,26 @@ fn end_pins<T: geom_core::Real>(
 /// ([`crate::Tier3Facts::on_surface`]), held as the body's scalar holds a
 /// certificate: the image's distance from the edge's carrier and the
 /// carrier's from surface `on` of its pair, summed and decided once
-/// ([`geom_brep::Certificate::image_within`]). Nothing at a dual, which holds
-/// no certificate.
+/// ([`geom_brep::Certificate::image_within`]). `row` is the image, and the
+/// surface of the face it is on; `None` for a plane's, which stores none.
+/// Nothing at a dual, which holds no certificate.
 ///
 /// # Errors
 ///
-/// [`PastTheBand`] where the sum is not within ε, or where a limb decided
-/// without a distance. It is no finding: each distance alone is within ε.
+/// [`PastTheBand`] where the sum is not within ε, or where either distance is
+/// a pass that hands no bound on. It is no finding: each alone is within ε.
 fn image_on_surface<T: geom_core::Real>(
+    curve: &geom_brep::EdgeCurve<T>,
     certificate: &T::Carries<geom_brep::Certificate<T>>,
     on: usize,
-    image: Option<&geom_brep::PcurveCache<T>>,
+    row: Option<(&geom_brep::Pcurve<T>, &Surface<T>)>,
     band: Band,
 ) -> Result<T::Carries<()>, PastTheBand> {
     struct Image<'a, T: geom_core::Real> {
+        curve: &'a geom_brep::EdgeCurve<T>,
         certificate: &'a T::Carries<geom_brep::Certificate<T>>,
         on: usize,
-        image: Option<&'a geom_brep::PcurveCache<T>>,
+        row: Option<(&'a geom_brep::Pcurve<T>, &'a Surface<T>)>,
         band: Band,
     }
     impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Image<'_, T> {
@@ -9255,7 +9258,16 @@ fn image_on_surface<T: geom_core::Real>(
             T: geom_core::Certifies + geom_core::CertifiedBounds,
         {
             let certificate = <T as geom_core::CertifiedEnclosure>::held(self.certificate);
-            let image = self.image.map(geom_brep::PcurveCache::certificate);
+            // A carrier's pass leaves the image nothing, so its is not read.
+            let bounded =
+                |off: geom_brep::CarrierOff| matches!(off[self.on], geom_brep::OffBy::Bound(_));
+            if !certificate.carrier_off().is_some_and(bounded) {
+                return Err(PastTheBand);
+            }
+            let (span, carrier) = (self.curve.params(), self.curve.carrier());
+            let image = self
+                .row
+                .map(|(row, chart)| geom_brep::image_off(row, span, carrier, chart, self.band));
             if certificate.image_within(self.on, image, self.band) {
                 Ok(())
             } else {
@@ -9264,9 +9276,10 @@ fn image_on_surface<T: geom_core::Real>(
         }
     }
     let on_it = T::certified(Image {
+        curve,
         certificate,
         on,
-        image,
+        row,
         band,
     })?;
     Ok(on_it)
@@ -9553,14 +9566,15 @@ pub(crate) fn tier3_local_checks_marked<
                         // approximated one's against its fit.
                         let analytic = kind(of.face).is_some_and(|s| s.spline_chart().is_none());
                         let on = pair.keys().iter().position(|&k| k == of.surface);
-                        let image = body.pcurve(by.half_edge);
+                        let chart = kind(by.face);
+                        let row = body.pcurve(by.half_edge).map(|row| row.pcurve()).zip(chart);
                         // A plane owes no row: its image is the projection.
-                        let owed = image.is_none()
-                            && !matches!(kind(by.face), Some(Surface::Plane { .. }));
+                        let owed = row.is_none() && !matches!(chart, Some(Surface::Plane { .. }));
                         let Some(on) = on.filter(|_| analytic && !owed) else {
                             continue;
                         };
-                        if let Ok(held) = image_on_surface::<T>(&certificate, on, image, band) {
+                        if let Ok(held) = image_on_surface::<T>(curve, &certificate, on, row, band)
+                        {
                             facts.keep_on_surface(of.face, edge_key, held);
                         }
                     }

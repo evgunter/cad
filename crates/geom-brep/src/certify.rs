@@ -2716,10 +2716,10 @@ pub struct Certificate<T: Real> {
     /// the `Debug` form, whose bytes the replay pins read: they are
     /// folded into [`Self::max_residual`].
     ends: [crate::Recorded<T>; 2],
-    /// Limb 2's bound on the carrier's distance from each surface
+    /// The carrier's distance from each surface
     /// ([`Self::carrier_off`]). Not in the `Debug` form, whose bytes the
     /// replay pins read.
-    carrier_off: crate::CarrierOff,
+    carrier_off: Option<crate::CarrierOff>,
     /// The locus part of the certificate with its support
     /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
     /// description.
@@ -2766,50 +2766,34 @@ impl<T: Real> Certificate<T> {
     }
 
     /// **How far the carrier lies from each surface of an `Intersection`'s
-    /// pair**, in metres and from above over the whole edge, in the pair's
-    /// key order ([`SurfacePair::keys`]): what limb 2 left against each.
-    /// `None` where the limb passed on a closed form, which bounds no
-    /// distance, and on every other description.
+    /// pair** over the whole edge, in the pair's key order
+    /// ([`SurfacePair::keys`]), as the limb that decided it read it
+    /// ([`crate::OffBy`]). `None` on every other description.
     #[must_use]
-    pub fn carrier_off(&self) -> crate::CarrierOff {
+    pub fn carrier_off(&self) -> Option<crate::CarrierOff> {
         self.carrier_off
     }
-}
 
-impl<T: geom_core::CertifiedEnclosure> Certificate<T> {
     /// **Whether the edge's image on one face lies within ε of the other
-    /// face's surface**, the two distances summed and decided once: the
-    /// `image`'s from the carrier over the whole span
-    /// ([`crate::PcurveCertificate::limbs`]), and the carrier's from surface
-    /// `on` of the pair ([`Self::carrier_off`]). With no `image`, the edge's
-    /// on a plane, which is the carrier's projection onto it: as far from the
-    /// carrier as the carrier is from the pair's other surface.
+    /// face's surface**, as one distance decided once
+    /// ([`crate::OffBy::sum_within`]): the `image`'s from the carrier over the
+    /// whole span ([`crate::image_off`]), and the carrier's from surface `on`
+    /// of the pair ([`Self::carrier_off`]). With no `image`, the edge's on a
+    /// plane that stores no row, which is the carrier's projection onto it: as
+    /// far from the carrier as the carrier is from the pair's other surface.
     ///
-    /// Each distance is an upper bound over the whole span and counts as
-    /// itself, at every scalar: neither is a point's rounded reading, which
-    /// counts the band ([`crate::DecidedBy::Band`]). A sum past ε is no
-    /// finding, since either distance alone is within it.
+    /// **Why each counts as itself and not as the band.** A pass at a point
+    /// scalar says a distance is within ε and no more, so a sum counts it at
+    /// ε ([`crate::DecidedBy::Band`]). These two are upper ends of enclosures
+    /// taken in interval arithmetic over the whole span, whatever scalar the
+    /// body is at, so the distance is nowhere past them. A distance that has
+    /// no such bound is a pass, and no sum holding one is within ε.
+    ///
+    /// `false` is no finding, since each distance alone is within ε.
     #[must_use]
-    pub fn image_within(
-        &self,
-        on: usize,
-        image: Option<&crate::PcurveCertificate<T>>,
-        band: Band,
-    ) -> bool {
-        let at = |x: f64| geom_core::Interval::from_bounds(x, x);
-        let image = match image {
-            Some(image) => {
-                let (sampled, envelope) = image.limbs();
-                Some(crate::carrier_net::widest(
-                    certified_ends(sampled).1,
-                    certified_ends(envelope).1,
-                ))
-            }
-            None => self.carrier_off[1 - on],
-        };
-        image.zip(self.carrier_off[on]).is_some_and(|(a, b)| {
-            crate::ssi::certify::clears(certified_ends(at(a) + at(b)).1, band)
-        })
+    pub fn image_within(&self, on: usize, image: Option<crate::OffBy>, band: Band) -> bool {
+        self.carrier_off
+            .is_some_and(|off| image.unwrap_or(off[1 - on]).sum_within(off[on], band))
     }
 }
 
@@ -6571,6 +6555,12 @@ impl<T: Real> ReadSpec<T> {
     }
 }
 
+/// A distance from a lane's sup bound, the upper end of its composites'
+/// enclosures ([`crate::PlaneNurbsLimbs::hull_sup`]).
+fn hull_off(sup: f64) -> crate::OffBy {
+    crate::OffBy::enclosed(geom_core::Interval::from_bounds(0.0, sup))
+}
+
 /// **Check 0**: the session box of `spec`'s carrier over its stated span
 /// with its two ends ([`crate::session_box::edge_in_box`]).
 fn in_the_box<T: Decide>(
@@ -6622,7 +6612,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let mut limb_sup = 0.0_f64;
     // The carrier's distance from each surface of an `Intersection`'s pair,
     // in the pair's key order ([`Certificate::carrier_off`]).
-    let mut carrier_off: crate::CarrierOff = [None; 2];
+    let mut carrier_off: Option<crate::CarrierOff> = None;
     let mut record_limb = |x: f64| limb_sup = crate::carrier_net::widest(limb_sup, x);
     let (t0, t1) = (spec.param_start, spec.param_end);
 
@@ -7100,8 +7090,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             .map_err(from_plane_nurbs)?;
         record_limb(limbs.on_locus_max);
         record_limb(limbs.hull_sup);
-        // One bound over both operands.
-        carrier_off = [Some(limbs.hull_sup); 2];
+        // One bound over both operands, off the composites' enclosures.
+        carrier_off = Some([hull_off(limbs.hull_sup); 2]);
     }
 
     // ---- OnPair, plane × NURBS, over a carrier of any kind: the lane's
@@ -7140,7 +7130,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             .map_err(from_plane_nurbs)?;
         record_limb(limbs.on_locus_max);
         record_limb(limbs.hull_sup);
-        carrier_off = [Some(limbs.hull_sup); 2];
+        carrier_off = Some([hull_off(limbs.hull_sup); 2]);
     }
 
     // ---- Intersection under a shared row (D2's structural selector):
@@ -7161,7 +7151,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 crate::row_contact::row_clear_of_singularities(*key, wall, image, (t0, t1), band)?;
             }
         }
-        for ((key, wall, image), off) in walls.iter().zip(&mut carrier_off) {
+        for (key, wall, image) in walls {
             let cache = crate::pcurve_cache::PcurveCache::certify(
                 image.clone(),
                 t0,
@@ -7173,12 +7163,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             .map_err(|e| row_image_refusal(*key, e))?;
             let (on_locus, hull) = cache.certificate().limbs();
             max_residual = max_residual.max(on_locus.abs());
-            let hull = certified_ends(hull).1;
-            record_limb(hull);
-            // The row's image is on the wall, so its miss bounds the
-            // carrier's distance from it.
-            *off = Some(hull);
+            record_limb(certified_ends(hull).1);
         }
+        // The image's envelope is computed at the body's scalar.
+        carrier_off = Some([crate::OffBy::Pass; 2]);
         let [(_, a, image_a), (_, b, image_b)] = walls;
         let read = crate::row_contact::row_contact(
             [(a, image_a), (b, image_b)],
@@ -7306,7 +7294,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 }
             };
             let [a, b] = locus.off();
-            carrier_off = if turned { [b, a] } else { [a, b] };
+            carrier_off = Some(if turned { [b, a] } else { [a, b] });
             Some(locus)
         }
         _ => None,
@@ -12723,8 +12711,7 @@ mod a_locus_is_compared_by_its_numbers {
     /// against an image 0.5 of the band off the carrier, and against a
     /// plane's projection, which is as far off as the carrier is from the
     /// other surface. Red if the two are not summed, if the other surface's
-    /// bound is read, if the lesser of the image's two limbs is, or if a limb
-    /// with no bound passes.
+    /// bound is read, or if a limb that is a pass counts as a number.
     #[test]
     fn an_image_is_on_a_surface_by_the_sum_of_its_two_distances() {
         let band = Band::linear(geom_core::Tol::witness()).expect("a band");
@@ -12740,32 +12727,25 @@ mod a_locus_is_compared_by_its_numbers {
             NurbsLane::certified(),
         )
         .expect("the chord certifies");
+        let by = |x: f64| crate::OffBy::enclosed(geom_core::Interval::from_bounds(0.0, x * eps));
         let off = |off: [Option<f64>; 2]| Certificate {
-            carrier_off: off.map(|x| x.map(|x| x * eps)),
+            carrier_off: Some(off.map(|x| x.map_or(crate::OffBy::Pass, by))),
             ..edge.certificate().clone()
         };
-        let image = |sampled: f64, envelope: f64| crate::PcurveCertificate {
-            samples: CERT_SAMPLES,
-            max_residual: sampled * eps,
-            envelope: envelope * eps,
-            statement: crate::EnvelopeStatement::MapResidualProjected,
-        };
         let of = off([Some(0.2), Some(0.9)]);
-        for (row, on) in [
-            (image(0.1, 0.5), [true, false]),
-            (image(0.5, 0.1), [true, false]),
-            (image(0.08, 0.05), [true, true]),
-            (image(0.1, 0.9), [false, false]),
+        for (image, on) in [
+            (0.5, [true, false]),
+            (0.08, [true, true]),
+            (0.9, [false, false]),
         ] {
-            let got = [0, 1].map(|k| of.image_within(k, Some(&row), band));
-            assert_eq!(got, on, "{row:?}");
+            let got = [0, 1].map(|k| of.image_within(k, Some(by(image)), band));
+            assert_eq!(got, on, "{image} of the band");
         }
         let projected = |c: &Certificate<f64>| [0, 1].map(|k| c.image_within(k, None, band));
         assert_eq!(projected(&of), [false; 2], "a plane's image");
         assert_eq!(projected(&off([Some(0.2), Some(0.7)])), [true; 2]);
         let unread = off([None, Some(0.2)]);
-        let row = image(0.1, 0.1);
-        let got = [0, 1].map(|k| unread.image_within(k, Some(&row), band));
+        let got = [0, 1].map(|k| unread.image_within(k, Some(by(0.1)), band));
         assert_eq!(got, [false, true], "a limb with no bound");
         assert_eq!(projected(&unread), [false; 2], "nor a plane's image");
     }
@@ -12798,7 +12778,7 @@ mod a_locus_is_compared_by_its_numbers {
                 edge.params(),
                 [plane, &other],
                 band,
-                [None; 2],
+                [crate::OffBy::Pass; 2],
                 Default::default(),
             )
         };

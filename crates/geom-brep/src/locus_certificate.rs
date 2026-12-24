@@ -65,7 +65,7 @@ struct Support<T: Real> {
     params: (T, T),
     pair: [Surface<T>; 2],
     band: Band,
-    /// Limb 2's bound against each surface of `pair`, in its order.
+    /// Limb 2's reading against each surface of `pair`, in its order.
     off: CarrierOff,
     /// The decisions the limbs recorded, which a read replays.
     recorded: Replayable,
@@ -97,7 +97,7 @@ impl<T: Real> LocusCertificate<T> {
 
 impl<T: Real> LocusCertificate<T> {
     /// The certificate of the limbs that just returned on this support,
-    /// with the bounds they left (`off`, in `pair`'s order) and the
+    /// with the distances they read (`off`, in `pair`'s order) and the
     /// decisions they `recorded`.
     pub(crate) fn derived(
         carrier: &Curve3<T>,
@@ -124,7 +124,7 @@ impl<T: Real> LocusCertificate<T> {
     }
 
     /// **How far its carrier lies from each surface of [`Self::pair`]**, as
-    /// limb 2 bounded it over the whole interval ([`CarrierOff`]).
+    /// limb 2 read it over the whole interval ([`CarrierOff`]).
     #[must_use]
     pub fn off(&self) -> CarrierOff {
         self.0.off
@@ -299,7 +299,7 @@ mod tests {
             params,
             [&p, &c],
             band(),
-            [None; 2],
+            [crate::OffBy::Pass; 2],
             Default::default(),
         );
         assert!(
@@ -349,7 +349,7 @@ mod tests {
             params,
             [&p, &c],
             band(),
-            [None; 2],
+            [crate::OffBy::Pass; 2],
             Default::default(),
         );
         assert!(
@@ -387,7 +387,7 @@ mod tests {
                 params,
                 [&p, &c],
                 band(),
-                [None; 2],
+                [crate::OffBy::Pass; 2],
                 Default::default(),
             );
             held.reads(&carrier, params, [&p, &c], band())
@@ -399,7 +399,7 @@ mod tests {
             (0.0, 1.0),
             [&p, &c],
             band(),
-            [None; 2],
+            [crate::OffBy::Pass; 2],
             Default::default(),
         );
         assert!(
