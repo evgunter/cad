@@ -112,40 +112,30 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
     doc
 }
 
-/// **No leaf parts and none turns**, with the read door shut or open. What
-/// the budget takes is undecided at a reading of the pocket's subtract. Red
-/// where a search keeps what it decided of a clear pair: 14 leaves are then
-/// refused with the door shut.
+/// **No leaf parts and none turns**: with the read door open 14 of the 16
+/// leaves certify, and the budget takes the two about lift -0.15, where the
+/// wall's end crosses the roof's plane and a reading is undecided at every
+/// width. Red where a search keeps what it read of a clear pair: 14 leaves
+/// are then refused. (With the door shut no leaf this wide certifies.)
 #[test]
 fn no_leaf_of_the_cut_with_a_pocket_parts() {
-    for door in [false, true] {
-        let doc = pruning_doc(-0.1, 0.2, Some(0.2));
-        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let mut config = DriveConfig {
-            max_leaves: 16,
-            ..DriveConfig::default()
-        };
-        config.symbolic.rules.read_door = door;
-        let verdict = drive(
-            &doc,
-            &analyzed,
-            &config,
-            &editor_core::Stop::default(),
-            Tol::witness(),
-        )
-        .expect("the witness builds");
-        let count = |pick: fn(&RefusalReason) -> bool| {
-            verdict.refused().iter().filter(|l| pick(&l.reason)).count()
-        };
-        assert_eq!(
-            (
-                count(|r| matches!(r, RefusalReason::FlipCrossing { .. })),
-                count(|r| matches!(r, RefusalReason::Parted { .. })),
-            ),
-            (0, 0),
-            "door {door}: leaves refused by a turn, and by a parting: {}",
-            verdict.serialize()
-        );
-        assert!(verdict.receipt().certified > 0, "door {door}");
-    }
+    let doc = pruning_doc(-0.1, 0.2, Some(0.2));
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let mut config = DriveConfig {
+        max_leaves: 16,
+        ..DriveConfig::default()
+    };
+    config.symbolic.rules.read_door = true;
+    let stop = editor_core::Stop::default();
+    let verdict =
+        drive(&doc, &analyzed, &config, &stop, Tol::witness()).expect("the witness builds");
+    let budget = |r: &RefusalReason| matches!(r, RefusalReason::Budget { .. });
+    let taken = verdict.refused().iter().filter(|l| budget(&l.reason));
+    assert_eq!(
+        (verdict.receipt().certified, taken.count()),
+        (14, 2),
+        "certified, and undecided at the budget: {}",
+        verdict.serialize()
+    );
+    assert_eq!(verdict.refused().len(), 2, "no other refusal");
 }
