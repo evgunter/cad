@@ -9,3 +9,5 @@
 - Review B (R2): served by Fable 5.2, 16:23:28Z to 17:17:29Z. Tokens: input 62, output 70,561, cache write 181,726, cache read 5,890,423. APPROVE-WITH-FIXES, MAJOR 1, MINOR 5, NOTE 4.
 - Fix pass: sent about 17:20Z, reported 2026-12-24T00:26:20Z, head `ac2a95da0`, 13 files, +3,054 −498 (production +954 −450). The implementer's session (Opus 5.6) at that report, implementation and fix pass together: input 34,948, output 653,957, cache write 2,487,211, cache read 97,527,381; of that, to its step-1 report: input 1,788, output 42,552, cache write 432,703, cache read 5,957,260. Its split between implementation and fix pass was not read at the time.
 - Re-review of the fix pass by review A's session (same arm), sent 2026-12-24T00:27Z.
+- Re-review (R1, Opus 5.6): 2026-12-24T00:27Z to 01:00:13Z. Session total then: input 1,836, output 119,333, cache write 660,445, cache read 10,656,665; the re-review is that less the first review's. APPROVE-WITH-FIXES, MAJOR 0, MINOR 4, NOTE 1; the four earlier MAJORs closed. Report: `reports/PR-10121-review-A-2.md`.
+- Blind coding of the two first reviews: byte 14: coder's X = review A, Y = review B.
