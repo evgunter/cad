@@ -466,8 +466,10 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
             (true, false) if stored_to > zero => Ok(Some(Difference::MeetsPastAFineBand)),
             (true, false) => wrong("seg reads two that meet apart"),
             (false, true) => {
-                // Past the other's end too, by the band's zero.
-                if clear && (apart - zero) * kept <= zero * 1.001 + slack {
+                // Three times the band's zero: past the arc's end, off its
+                // circle inward, which the margin reads as less far past the
+                // end, and past the other's end.
+                if clear && (apart - zero) * kept <= 2.0 * zero * 1.001 + slack {
                     Ok(Some(Difference::SegTouchesPastAnArcsEnd))
                 } else {
                     wrong("the instance reads two that meet apart")
