@@ -11,6 +11,7 @@
 //! joined the two.
 
 use geom_brep::EdgeDescriptionSpec;
+use geom_core::period::Period;
 use geom_core::{Band, Decide, Real, Tol, Vec3};
 use profile::SketchPlane;
 use topo::construction::Construct;
@@ -265,13 +266,15 @@ impl<T: Decide> Sections<'_, T> {
             (0..n).map(|wall| self.runs(i, l, wall)).collect()
         };
         let (near, far) = (walk(pair)?, walk(pair + 1)?);
-        // Each way as an angle about the near section's own axis.
+        // Turns are read about the near section's own axis.
         let (zero, one) = (T::zero(), T::one());
-        let (x, y) = (
-            self.world(pair, [one, zero])?,
-            self.world(pair, [zero, one])?,
-        );
-        let angle = |v: Vec3<f64>| v.dot(y).atan2(v.dot(x));
+        let axis = self
+            .world(pair, [one, zero])?
+            .cross(self.world(pair, [zero, one])?);
+        let turned = |from: Vec3<f64>, to: Vec3<f64>| {
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
+            Real::atan2(axis.dot(from.cross(to)), from.dot(to))
+        };
         // The widest gap between the ways round a strut, past a half turn.
         let room = |shift: usize| {
             (0..n)
@@ -283,12 +286,12 @@ impl<T: Decide> Sections<'_, T> {
                         far[(j + n - 1) % n][1],
                         far[j][0],
                     ]
-                    .map(angle);
+                    .map(|way| turned(near[k][0], way));
                     ways.sort_by(f64::total_cmp);
-                    let turn = 2.0 * core::f64::consts::PI;
-                    (0..4)
-                        .map(|i| (ways[(i + 1) % 4] - ways[i]).rem_euclid(turn))
-                        .fold(0.0, f64::max)
+                    let round = Period::<f64>::angle().length() + ways[0] - ways[3];
+                    ways.windows(2)
+                        .map(|two| two[1] - two[0])
+                        .fold(round, f64::max)
                         - core::f64::consts::PI
                 })
                 .fold(f64::INFINITY, f64::min)

@@ -656,7 +656,8 @@ macro_rules! the_reader {
                 span: (Self, Self),
                 reach: geom_core::Lever<Self>,
             ) -> Option<geom_core::Lever<Self>> {
-                certified_arm_over(chart, carrier, span, reach)
+                let read = crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified());
+                crate::curvature_arm::chart_arm_over(read, chart, carrier, span, reach)
             }
         }
     )*};
@@ -710,20 +711,9 @@ where
         span: (Self, Self),
         reach: geom_core::Lever<Self>,
     ) -> Option<geom_core::Lever<Self>> {
-        certified_arm_over(chart, carrier, span, reach)
+        let read = crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified());
+        crate::curvature_arm::chart_arm_over(read, chart, carrier, span, reach)
     }
-}
-
-/// [`ScalarLanes::chart_arm_over`] at a scalar that certifies, through
-/// the lane's own reader.
-fn certified_arm_over<T: Decide + geom_core::Certifies + geom_core::CertifiedBounds>(
-    chart: &geom::NurbsSurface<T>,
-    carrier: &Curve3<T>,
-    span: (T, T),
-    reach: geom_core::Lever<T>,
-) -> Option<geom_core::Lever<T>> {
-    let read = crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<T>::certified());
-    crate::curvature_arm::chart_arm_over(read, chart, carrier, span, reach)
 }
 
 /// A dual's method is its base scalar's, on its value part.

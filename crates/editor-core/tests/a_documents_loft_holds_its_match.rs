@@ -1058,7 +1058,7 @@ fn a_turned_seams_pieces_have_names_that_hold() {
                 let table = ev.table_at(loft).expect("a table");
                 let lowest = |name: &StableName| {
                     let Some(Entry::Unique(EntityRef {
-                        entity: EntityKey::Edge(e),
+                        key: EntityKey::Edge(e),
                         ..
                     })) = table.lookup(name)
                     else {

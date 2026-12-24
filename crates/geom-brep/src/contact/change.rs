@@ -243,7 +243,7 @@ impl<T: Decide> Directions<T> {
                 let normal = vec_at(normal, x);
                 NormalThere {
                     normal: normal.normalize(),
-                    run: Some(normal.norm() / along / (weight * weight)),
+                    run: Some(normal.norm() / along / weight.powi(2)),
                 }
             }
         })
