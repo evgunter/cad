@@ -484,6 +484,7 @@ fn a_candidate_in_an_open_ring_is_held_or_off() {
                     bend: k(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
+                root: crate::curve_pair::Root::Own,
             };
             posed(&mut found, &a, &b, c, band());
             (found.points.len(), found.held.is_empty())
@@ -539,6 +540,7 @@ fn an_open_ring_passed_leaves_no_escalation() {
                     bend: k(f64::INFINITY),
                     spans: WindowSpans::Held,
                 }),
+                root: crate::curve_pair::Root::Own,
             };
             let bracket = Bracket::open();
             posed(&mut found, &a, &b, c, band());
@@ -877,7 +879,8 @@ fn two_circles_through_a_gap_leave_their_other_crossing_owed() {
 /// to where it crosses the arc again far off. The two ends lie either side of
 /// the touch at the near member and on one side of the extreme at the far one.
 /// A box of turns alike lists the crossing. Red where an open side is taken to
-/// account for the other root, which answers the wide box with two.
+/// account for the other root, which answers the wide box with two, and where
+/// the open side stays on the log beside the reading that decides past it.
 #[test]
 fn a_root_of_an_open_side_is_offered_over_a_box() {
     fn read<T: StoresFoot>(turn: T) -> [(Met<T>, Vec<&'static str>); 2] {
@@ -892,11 +895,14 @@ fn a_root_of_an_open_side_is_offered_over_a_box() {
         both(&arc, &Span::new(&l, (f(-0.2), f(0.2))))
     }
     let told = |turn: f64, half: f64| over_a_box(turn, half, read);
-    for (met, _) in told(5e-3, 5e-3 - 1e-12) {
+    for (met, open) in told(5e-3, 5e-3 - 1e-12) {
         assert!(met.is_err(), "from a touch to a crossing: {met:?}");
+        assert!(!open.is_empty(), "the refusal says what it left open");
+        assert!(!open.contains(&EdgePairPose::RootSide.key()), "{open:?}");
     }
-    for (met, _) in told(0.03, 1e-8) {
+    for (met, open) in told(0.03, 1e-8) {
         assert_eq!(met.unwrap().points.len(), 3, "crossings alike");
+        assert_eq!(open, [""; 0], "nothing left undecided");
     }
 }
 
@@ -934,10 +940,10 @@ fn a_touch_beside_two_found_ends_leaves_nothing_owed() {
 
 /// **A reflection past a span's end is not owed**: a line that crosses an arc
 /// at the arc's start and stops a little inside it, short of where it would
-/// cross again, in the arc's plane or leaning out of it past the zero over the
-/// circle's radius. What the pair has about that root shows at the line's end.
-/// Red where the reflection's window is read there: it reaches the line's end,
-/// and refuses.
+/// cross again, in the arc's plane or leaning out of it, so that at that root it
+/// is within the zero of the circle or in the band's gap. What the pair has about that root shows at the line's end. Red where the
+/// reflection's window is read there, whatever its gap, which reaches the
+/// line's end and refuses.
 #[test]
 fn a_reflection_past_a_lines_end_is_not_owed() {
     let r = 0.5;
@@ -945,13 +951,12 @@ fn a_reflection_past_a_lines_end_is_not_owed() {
     for sag in [2.0, 5.0, 9.0] {
         let turn = (2.0 * sag * band().zero() / r).sqrt();
         let arc = Span::new(&c, (0.0, 1.0));
-        for lean in [0.0, 0.2 * band().zero() / (r * turn)] {
+        // How far over the plane the line is at that root, in zeros.
+        for over in [0.0, 0.4, 1.5] {
+            let lean = 0.5 * over * band().zero() / (r * turn);
             let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), lean]);
             let own = Span::new(&l, (-2.0 * r * turn, 22e-9));
-            for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
-                let points = met.unwrap().points.len();
-                assert_eq!(points, 1, "{sag} ε deep, leaning {lean:e}");
-            }
+            assert_eq!(counts(&arc, &own), [Some(1); 2], "{sag} deep, {over} over");
         }
     }
 }
@@ -998,4 +1003,167 @@ fn two_ends_at_two_roots_leave_none_owed() {
     for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
         assert_eq!(met.unwrap().points.len(), 2);
     }
+}
+
+/// **A root past a span's end leaves what reaches the spans to that end**, with
+/// nothing found: a line runs toward an arc and stops `0.3 K·ε` and `0.6 K·ε`
+/// short of it, its crossing with the circle past its stop. The pair is near on the
+/// spans, and no root on them says so. The line's end reads in the band's gap,
+/// and the pair refuses, in either order. Red where that end is let read clear,
+/// which answers the pair apart.
+#[test]
+fn a_root_past_an_end_leaves_the_near_miss_to_the_end() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    let arc = Span::new(&c, (-1.0, 1.0));
+    let ratio = band().escalate() / band().zero();
+    for turn in [1e-3_f64, 0.05] {
+        let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), 0.0]);
+        for off in [0.3 * ratio, 0.6 * ratio] {
+            let own = Span::new(&l, (-0.1, -off * band().zero() / turn));
+            for met in [meet(&arc, &own, band()), meet(&own, &arc, band())] {
+                let refused = met.unwrap_err();
+                assert!(refused.found.is_empty(), "{:?}", refused.found);
+                let fault = refused.fault;
+                let held = matches!(fault, super::MeetFault::Escalated(_));
+                assert!(held, "turn {turn}, {off} ε short: {fault:?}");
+            }
+        }
+    }
+}
+
+/// How many meetings each order lists, `None` where it refuses.
+fn counts(a: &Span<'_, f64>, b: &Span<'_, f64>) -> [Option<usize>; 2] {
+    [meet(a, b, band()), meet(b, a, band())].map(|m| m.ok().map(|m| m.points.len()))
+}
+
+/// **Nor is a reflection past the arc's end**: a line crosses an arc at the
+/// arc's stop, or `22 nm` before it, and would cross the circle again past it.
+/// Red where only the line's end is asked: the reflection's window reaches the
+/// arc's stop, and the pair refuses.
+#[test]
+fn a_reflection_past_an_arcs_end_is_not_owed() {
+    let r = 0.5;
+    let c = circle(0.0, 0.0, r);
+    for sag in [2.0, 5.0, 9.0] {
+        let turn = (2.0 * sag * Z / r).sqrt();
+        let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), 0.0]);
+        let own = Span::new(&l, (-0.2, 0.2));
+        for stop in [0.0, 22e-9 / r] {
+            let arc = Span::new(&c, (-1.0, stop));
+            assert_eq!(counts(&arc, &own), [Some(1); 2], "{sag} deep, to {stop:e}");
+        }
+    }
+}
+
+/// **A near miss short of a line's end is not passed over** where the end reads
+/// clear, at a band whose escalation is `2.335` zeros: the line leans, passes
+/// the arc `2.31 ε` off just short of its own end, and ends `2.37 ε` off. That
+/// near miss is on a stretch that no end reads, so the pair refuses. Red where a
+/// reflection past an end is dropped without asking how each end reads.
+#[test]
+fn a_near_miss_short_of_a_lines_end_is_not_passed_over() {
+    let band = Band::new(Z, 2.335 * Z).unwrap();
+    let (r, sag) = (0.5, 2.42 * Z);
+    let turn = (2.0 * sag / r).sqrt();
+    let chord = 2.0 * r * turn.sin();
+    let c = circle(0.0, 0.0, r);
+    let l = line(
+        Point3::new(r, 0.0, 0.38 * Z),
+        [-turn.sin(), turn.cos(), 1.99 * Z / chord],
+    );
+    let (arc, own) = (
+        Span::new(&c, (-0.5, 0.5)),
+        Span::new(&l, (0.0, chord - 6e-9)),
+    );
+    for met in [meet(&arc, &own, band), meet(&own, &arc, band)] {
+        assert!(met.is_err(), "{met:?}");
+    }
+}
+
+/// **A line that touches at the residual's crest leaves nothing owed**, as one
+/// that touches at its trough does: turned end for end, its normal in the plane
+/// turns too, and the touch is at the other extreme. Red where either extreme
+/// alone is asked: the reflection is offered, and the pair refuses.
+#[test]
+fn a_line_touching_at_either_extreme_leaves_nothing_owed() {
+    let r = 0.375;
+    let c = circle(0.0, 0.0, r);
+    let from = -(1.8 * Z * r).sqrt() / r;
+    let arc = Span::new(&c, (from, from + TAU - 30.0 * Z / r));
+    for dir in [1.0, -1.0] {
+        let l = line(Point3::new(r, 0.0, 0.0), [0.0, dir, 0.0]);
+        let own = Span::new(&l, (-0.2, 0.2));
+        assert_eq!(counts(&arc, &own), [Some(2); 2], "toward {dir}");
+    }
+}
+
+/// **Two circles' touch is read at the touch**: a circle leans about the
+/// tangent it shares with another, so they part by nothing there and by
+/// `1.6 ε` across. Red where the touch takes the most that one lies over the
+/// other's plane: the reflection is offered, and the pair refuses.
+#[test]
+fn a_leaning_circles_touch_beside_two_found_ends_leaves_nothing_owed() {
+    let (r, q) = (0.25, 1.5);
+    let lean = 0.8 * Z / r;
+    let c = Curve3::Circle(Circle::new(
+        Frame::new(
+            Point3::new(r - r * lean.cos(), 0.0, -r * lean.sin()),
+            v([-lean.sin(), 0.0, lean.cos()]),
+            v([lean.cos(), 0.0, lean.sin()]),
+        ),
+        Size::fixture(r),
+    ));
+    for (cx, mid, bend) in [
+        (r + q, PI, 1.0 / r + 1.0 / q),
+        (r - q, 0.0, 1.0 / r - 1.0 / q),
+    ] {
+        let other = circle(cx, 0.0, q);
+        let own = Span::new(&other, (mid - 0.1, mid + 0.1));
+        let from = -(1.6 * Z / bend).sqrt() / r;
+        let arc = Span::new(&c, (from, from + TAU - 30.0 * Z / r));
+        assert_eq!(counts(&arc, &own), [Some(2); 2], "bend {bend}");
+    }
+}
+
+/// **And counts how far one lies over the other there.** A circle holds a
+/// smaller one but for a sliver `0.9 ε` deep, and lies `0.9 ε` over its plane,
+/// so between their two crossings they are `1.27 ε` apart: in the band's gap,
+/// and one meeting or two is undecided. The small circle's arc comes round to a
+/// gap at one crossing. Red where the touch is read in the plane alone, which
+/// answers with the arc's ends.
+#[test]
+fn two_circles_touch_counts_the_height_of_one_over_the_other() {
+    let (r, q) = (0.5, 1.5);
+    let c = circle(0.0, 0.0, r);
+    let d = q - r + 0.9 * Z;
+    let at = ((q * q - r * r - d * d) / (2.0 * r * d)).acos();
+    let half = 15.0 * Z / r;
+    let arc = Span::new(&c, (at + half, at + TAU - half));
+    let over = |up: f64| {
+        let frame = Frame::new(
+            Point3::new(-d, 0.0, up),
+            v([0.0, 0.0, 1.0]),
+            v([1.0, 0.0, 0.0]),
+        );
+        Curve3::Circle(Circle::new(frame, Size::fixture(q)))
+    };
+    let own = |c: &Curve3<f64>| counts(&arc, &Span::new(c, (-0.5, 0.5)));
+    assert_eq!(own(&over(0.9 * Z)), [None; 2], "over the plane");
+    let flat = own(&over(0.0));
+    assert!(flat.iter().all(Option::is_some), "in it: {flat:?}");
+}
+
+/// **Three found ends, two at one root and the third at the other, leave none
+/// owed.** Red where the first is compared with the second alone: the line's end
+/// stands `ε/sin` from its root, and the reflection lands beside it.
+#[test]
+fn three_ends_at_two_roots_leave_none_owed() {
+    let (r, turn) = (0.5, 3e-3_f64);
+    let c = circle(0.0, 0.0, r);
+    let l = line(Point3::new(r, 0.0, 0.0), [-turn.sin(), turn.cos(), 0.0]);
+    let half = 15.0 * Z / r;
+    let gapped = Span::new(&c, (half, TAU - half));
+    let ends = Span::new(&l, (-0.2, 2.0 * r * turn.sin() + 0.8 * Z / turn));
+    assert_eq!(counts(&gapped, &ends), [Some(3); 2]);
 }

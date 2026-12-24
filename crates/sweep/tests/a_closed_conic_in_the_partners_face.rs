@@ -2488,7 +2488,7 @@ fn a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip() {
 /// **Review 3 (PR 5993): the meeting's text does not put the edge on
 /// the face's carrier when it is not.** [`short_arcs_at_a_crescents_tip`]'s
 /// "the boss's only" pose at the default ε, with the plate first, escalates
-/// `CurvedPierceEscalated { CurveMeeting }` at the boss's `r = 0.3` rim
+/// `CurvedPierceEscalated { BoundaryMeeting }` at the boss's `r = 0.3` rim
 /// against the hole's `r = 0.1` wall about `(0.2, 0)`: the rim touches
 /// that cylinder at one point and does not lie on it, yet the text's
 /// subject reads "where an edge on a curved face's carrier meets a

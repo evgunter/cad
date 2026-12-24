@@ -19,3 +19,19 @@ The lily's wall 2 weld (`union(lant, arch)`) builds at ε 1e-6, so the walls run
 - 2026-12-22 — (cross-program sitting) Folded PR 9764's review: a walk certified again during area refinement reads only where its area clears at winding 0, and is `None` (`Unread::Loop`) otherwise, as on main; a geom-brep row pins a sliver through a pole that spends its budget. The sweep row asserts each part turn's 1e-12 refusal.
 
 - 2026-12-23 — (survey session, on request in chat) Ten rows went P0: `the-lily-bud-is-an-ovoid-and-wall-4-is-deleted` (lily wall 4) and the units it waits on. The volume and plane-cut units and the umbrella stay P1, since the wall does not wait on them.
+
+## 2026-12-24 — orchestrator in; units 1 and 2 dispatched
+
+Both open P0 units go out at once, each in a cloud session of its own,
+since two cold builds of the workspace do not fit on one machine. Their
+specs gained a "Corrected at dispatch" section: the surface kinds now
+hold a `Frame` and a decided witness, and PR 7384 has merged.
+
+Tiers, as specified: unit 1 (`a-spheroid-is-a-surface-kind-that-nothing-mints-yet`)
+is **dual**, letter H, because every later lane builds on the kind and
+on the census's classification. Unit 2 (`a-profile-segment-is-an-ellipse-arc`)
+is **single, FULL**, letter L, because the format's consistency
+conditions and the refusal at the band take more than reading.
+
+The critical path after them is PLANAR's: unit 4 waits on four P0 rows
+in a line there, and PLANAR has no orchestrator.

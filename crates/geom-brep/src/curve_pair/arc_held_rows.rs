@@ -893,58 +893,6 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-9,
-            "line through",
-            1e6,
-            false,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-9,
-            "line through",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-9,
-            "line through",
-            1e9,
-            false,
-            0.3,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
-            1e-9,
-            "line through",
-            1e9,
-            false,
-            5.0,
-            "Interval",
-            false,
-            EdgePairPose::LevelArc.key(),
-        ),
-        LEVEL_ARC,
-    ),
-    (
-        (
             1e-6,
             "line through",
             1e9,
