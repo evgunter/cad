@@ -348,7 +348,7 @@ pub fn lune(tol: Tol) -> ProfileLoop<f64> {
 /// **Whether a blend read a requested edge as tangent**: the edge's
 /// wedge fold read some requested edge's faces meeting smoothly — a
 /// smooth seam the verbs leave silently, a knife (a cusp or slit) whose
-/// link's convexity is the end the fold read (`material_cusp_side`)
+/// link's convexity is the end the fold read (`geom_brep::WedgeRead::CuspSide`)
 /// rather than a corner's sign, or a lamina the blend refuses — or the
 /// request (`outcome`) refused at a knife's room or at a lamina. A row
 /// that guards a transverse corner against a false tangency asks this
@@ -483,7 +483,7 @@ pub fn assert_blends_as_without(
 /// the battery at `size`, which must leave it as a smooth seam, and of
 /// the fillet door, which must return `body` as it is, key for key (a
 /// silent no-op). The margin its class was decided smooth on
-/// (`dihedral_wedge`) is handed back for the row to pin: `None` where the
+/// (`geom_brep::WedgeRead::Wedge`) is handed back for the row to pin: `None` where the
 /// fold read the seam by its faces' identity, as it reads a seam whose
 /// two sides are one surface.
 ///

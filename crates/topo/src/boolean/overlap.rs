@@ -52,6 +52,16 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::face_normal::NormalAtError;
 use crate::star::corner::{Holds, Leaving};
 
+geom_core::decisions! {
+    /// How two faces on one carrier overlap.
+    pub enum OverlapRead {
+        /// The two face one way.
+        Senses,
+        /// Which of two cuts along an edge comes first.
+        CutOrder,
+    }
+}
+
 /// **Why [`overlap`] gave no answer.**
 #[derive(Clone, Debug)]
 pub enum OverlapRefusal {
@@ -355,15 +365,11 @@ fn one_sense<T: Decide>(
     })?;
     let na = normal_at(a, p, band)?;
     let nb = turned(normal_at(b, p, band)?, reversed);
-    match crate::validate::decide(
-        "bool_overlap_senses",
-        Margin::levered(na.dot(nb), arm),
-        band,
-    ) {
+    match crate::validate::decide(OverlapRead::Senses, Margin::levered(na.dot(nb), arm), band) {
         Ok(Sign::Positive) => Ok(()),
         Ok(Sign::Negative) => Err(OverlapRefusal::OppositeSenses),
         Ok(Sign::Zero) => Err(OverlapRefusal::Unread(OverlapUnread::SquareNormals)),
-        Err(diag) => Err(OverlapRefusal::Senses(diag)),
+        Err(diag) => Err(OverlapRefusal::Senses(diag.erased())),
     }
 }
 
@@ -740,11 +746,8 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(
     'next: for &p in params.iter() {
         let mut at = out.len();
         for (i, &q) in out.iter().enumerate() {
-            match crate::validate::decide(
-                "bool_overlap_cut_order",
-                Margin::of((p - q) * speed),
-                band,
-            ) {
+            match crate::validate::decide(OverlapRead::CutOrder, Margin::of((p - q) * speed), band)
+            {
                 Ok(Sign::Negative) => {
                     at = i;
                     break;
@@ -752,7 +755,9 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(
                 Ok(Sign::Zero) => continue 'next,
                 Ok(Sign::Positive) => {}
                 Err(diag) => {
-                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(diag)));
+                    return Err(OverlapRefusal::Meeting(BoundaryRefusal::Escalated(
+                        diag.erased(),
+                    )));
                 }
             }
         }

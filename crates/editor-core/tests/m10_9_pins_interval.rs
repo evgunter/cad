@@ -12,7 +12,7 @@
 //! identities (the rim `‖q − c‖ = r` and the span
 //! `carrier.eval(param_end) = q_to`), both discharge outright, and what
 //! bounds every measured document but the pad is
-//! `carrier_matches_mapped_source` — the carrier against the scaffold
+//! `geom_brep::CertifyRead::MappedSource` — the carrier against the scaffold
 //! pushforward, an identity between two independently built objects —
 //! door open and door SHUT alike
 //! (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`). The pad
@@ -128,7 +128,7 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // zero and X reads `2w / |2w|`, a sign the tier does not
             // hold. The rim identity the arc registers sits inside a
             // frozen compound, the mapped-source residual is read
-            // numerically (`carrier_matches_mapped_source`), and it leaves
+            // numerically (`geom_brep::CertifyRead::MappedSource`), and it leaves
             // the band first at 4.395e2·ε, door open or shut; the bracket's
             // certifying end measures 4.393e2.
             certifies_at: 3.029e2,

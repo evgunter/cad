@@ -6,7 +6,7 @@
 //! escalation renders the band it was judged against. Red if two shapes
 //! collapse into one rendering (the #925 conflation, one layer up).
 //!
-//! The interval-lane `ssi_hull_sup` escalation's own payload is held by
+//! The interval-lane `geom_brep::SectionLimbRead::HullSup` escalation's own payload is held by
 //! `review_ssiflat_r2_probes` at an explicit band.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

@@ -31,6 +31,27 @@ pub(crate) use row_allowance::RowAllowance;
 
 use crate::live::{BoundaryMember, EdgeView, FaceView, linked, proven};
 
+geom_core::decisions! {
+    /// What a face's cover is built on.
+    pub enum CoverRead {
+        /// The plane's nearest point to a site is on the face.
+        ///
+        /// The point where a plane face's distance from a site is
+        /// least (a line's pierce, a point's foot) against the
+        /// face's plane, the point placement's on-plane read before
+        /// it places the point ([`face_nearest`]).
+        NearestFoot,
+        /// A cover holds a point of its face.
+        ///
+        /// Whether a cover holds a point of its face, asked of a
+        /// cover that does not hold the face's stored points by its
+        /// construction (a surface's whole cover): the nearest the
+        /// cover stands from the point, definitely past the band
+        /// where it does not.
+        HoldsPoint,
+    }
+}
+
 /// **Why a face has no cover** ([`face_cover`]): its carrier's own
 /// refusal (a plane, a cylinder and a cone are unbounded whole; a net
 /// can carry poison) or the face's having no surface yet, and each
@@ -170,12 +191,6 @@ fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
     }
 }
 
-/// K name: the point where a plane face's distance from a site is least
-/// (a line's pierce, a point's foot) against the face's plane, the
-/// point placement's on-plane read before it places the point
-/// ([`face_nearest`]).
-pub(crate) const NEAREST_FOOT: &str = "cover_face_nearest_foot";
-
 /// **The nearest a face stands from `site`**: a lower bound on the
 /// distance of any of its points, topo's reading of it.
 ///
@@ -218,7 +233,8 @@ pub fn face_nearest<T: geom_brep::ScalarLanes>(
         .all(geom_core::is_finite_length);
     let out = finite
         && constraint(|| {
-            let read = crate::contain::face_placement(body, face, least, band, NEAREST_FOOT);
+            let read =
+                crate::contain::face_placement(body, face, least, band, CoverRead::NearestFoot);
             (on_face(&read) == Some(false)).then_some(()).ok_or(())
         })
         .is_some();
@@ -2548,14 +2564,8 @@ pub(crate) fn minted_face_cover<T: Decide>(
     }
 }
 
-/// K name: whether a cover holds a point of its face, asked of a cover
-/// that does not hold the face's stored points by its construction (a
-/// surface's whole cover): the nearest the cover stands from the point,
-/// definitely past the band where it does not.
-pub const COVER_HOLDS_POINT: &str = "cover_holds_point";
-
 /// **Whether `cover` holds every one of `points`**, one-sided: a point
-/// the cover stands definitely off ([`COVER_HOLDS_POINT`]) is not held;
+/// the cover stands definitely off (`CoverRead::HoldsPoint`) is not held;
 /// a held point stands zero off.
 ///
 /// The nearest distance is computed in floating point from the point's
@@ -2592,7 +2602,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let near = geom_core::running::distance_toward_zero(near, scale);
         let (read, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(
-                COVER_HOLDS_POINT,
+                CoverRead::HoldsPoint,
                 geom_core::Margin::of(near),
                 band,
             )
