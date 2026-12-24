@@ -382,11 +382,24 @@ type Part = (Vec<(f64, f64)>, f64, [f64; 3]);
 /// place, and the last of them slid along `axis` by the variable `slide`
 /// (`at`, uniform over `at + span`), gathered and taken by a union.
 fn slid(parts: &[Part], axis: TargetAxis, at: f64, span: (f64, f64)) -> (ProfileDoc, RecipeNodeId) {
-    moved(parts, parts.len() - 1, axis, at, span)
+    let mut parts = parts.to_vec();
+    let last = parts.len() - 1;
+    // The slide alone places the last part along its axis.
+    parts[last].2[along(axis)] = 0.0;
+    moved(&parts, last, axis, at, span)
 }
 
-/// `parts` as [`slid`] takes them, each from the `first` on moved along
-/// `axis` by `slide`, off its place by `slide` less `at`.
+/// The place's coordinate along `axis`.
+fn along(axis: TargetAxis) -> usize {
+    match axis {
+        TargetAxis::X => 0,
+        TargetAxis::Y => 1,
+        TargetAxis::Z => 2,
+    }
+}
+
+/// `parts` as [`slid`] takes them, each from the `first` on carried along
+/// `axis` by the variable `slide`, from its place.
 fn moved(
     parts: &[Part],
     first: usize,
@@ -420,7 +433,13 @@ fn moved(
         if k >= first {
             for (c, by) in &mut placed {
                 if *c == Coord::slide(axis) {
-                    *by = Formula::named(name(), Dimension::Length);
+                    let slide = Formula::named(name(), Dimension::Length);
+                    let off = place[along(axis)];
+                    *by = if off == 0.0 {
+                        slide
+                    } else {
+                        Formula::add(slide, len(off)).expect("two lengths")
+                    };
                 }
             }
         }
