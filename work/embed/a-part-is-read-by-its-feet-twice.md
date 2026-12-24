@@ -42,28 +42,42 @@ the trim, or else by the ball about the piece's middle, or else by a near run
 (`clears_every_stop`), so a piece takes the cheapest that does. `StopsBy` and
 `Reach::runs` are gone.
 
-**Nothing either reading cleared is lost.** Off a plane, and beside a plane for
-a curve, both read one set, and the one reading has every way to clear it that
-either had. A straight stretch beside a plane was read by its own set in the
-first and by its projection in the second. It is now read by its projection
-alone: each foot is within the stretch's greatest carrier distance of its
-point, so the projection stands off every stop by the part's distance less
-that, which is what the first asked of its own set, up to rounding.
+**No set that either reading cleared is lost.** Off a plane, and beside a
+plane for a curve, both read one set, and the one reading has every way to
+clear it that either had. A straight stretch beside a plane was read by its own
+set in the first and by its projection in the second. It is now read by its
+projection alone: each foot is within the stretch's greatest carrier distance
+of its point, so the projection stands off every stop by the part's distance
+less that, which is what the first asked of its own set, up to rounding.
 
-**The pieces parts take**, each part read three ways in one build:
+**The budget is by price** (`FEET_BUDGET`, 2,048). A piece costs one, and three
+where its stops are read to clear it. Where they clear a piece that the held
+distance does not, the first reading had to cut it, and spent three at least.
+So no part costs more than by the first reading, and the budget holds
+whatever that could finish in its 2,048 pieces. One count for both prices does
+not do: at 256 a tube circle 65 nm past the side of a torus's patch, tube radius
+half a millimetre, which the first reading cleared in 1,019 pieces, went to the
+cells, which refuse it (`BracketBudget`); at 2,048 unpriced a hopeless part is
+read to its end. Whether what is left will do (`will_fit`) is an estimate, made
+at other places than the first reading's, so that is held by counts and not by
+the argument:
 
-| | parts | first / second / one | most pieces of the one |
+| the first two readings beside the one, in one build | parts | lost | newly cleared |
 |---|---|---|---|
-| the tour's 84 bodies, rests asked | 1,902 | 1,496 none / clear / clear; 248 clear by all; 158 by none | 67 |
-| `topo`'s lib rows, rests asked | 333,071 | 327,749 refused by all; 4,022 clear by all; 1,268 none / clear / clear; 18 none / refused / refused; 14 by none | 83 |
-| the three elbows | 72 | all clear by the one | 49 |
+| tube circles beside a patch, tube radius 0.02 mm to 50 m, eps 1e-9 and 1e-12 | 208 | 0 | 22 |
+| random segments beside a cube's top, 1 mm to 100 m | 30,632 | 0 | 0 |
+| random arcs and cubics beside a disc's rim, 1 mm and 1 m | 753 | 0 | 2 |
+| `topo`'s lib rows, no rest asked | 304,478 | 0 | 0 |
+| the elbows, the drum pair and a scalloped plate, rests asked | 840 | 0 | 0 |
 
-No answer moves, and the only parts the first decided past 256 pieces are the
-elbows' 16 at 2,047, which the one reads in 31. So the budget is the second's
-256.
+The dearest parts cost more than they did: a tube circle that takes 2,043
+pieces takes 2 to 3 s where it took 1, as each piece that is cut is first asked
+of its stops.
 
 **After**, both forms in one build (with PR 10325's change in each; rests
-asked, but in the last line):
+asked, but in the last line). Taken with the budget at 256 pieces unpriced; with
+the price the elbows take 0.78, 0.61 and 0.26 s, and the drum 26.7 s against
+30.0 for two readings in the same run:
 
 | | two readings | one |
 |---|---|---|
@@ -79,3 +93,7 @@ asked, but in the last line):
 Row: `feet_rows::an_edge_leaving_a_trim_along_the_carrier_is_read_in_growing_pieces`
 counts what is asked of the face's door for an edge like the elbows': at most
 150 asks, where the two readings made 550.
+`a_part_of_a_thousand_pieces_is_read_to_its_end` holds the budget from below,
+`a_part_of_too_many_pieces_is_handed_on_by_its_first_few` from above, and
+`a_straight_part_far_past_a_planes_trim_reads_no_stop` what is known of a
+projection.

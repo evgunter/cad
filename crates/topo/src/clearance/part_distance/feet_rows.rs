@@ -139,13 +139,10 @@ fn read(body: &Body<f64>, face: FaceKey, part: &Part, pose: &RigidMotion<f64>) -
     })
 }
 
-/// The poses each row is read in: at rest, and turned and `1e11 ε` out, a
-/// hundred metres at most. Farther out a cubic's near run to the trim reads
-/// nothing
-/// (`a-splines-rate-over-a-span-is-read-off-its-control-points-where-they-stand`),
-/// and there is no trim distance to hand on.
+/// The poses each row is read in: at rest, and turned and `1e11 ε` out, as
+/// far as a body may stand at the most (a kilometre, the session box).
 fn poses() -> [(&'static str, RigidMotion<f64>); 2] {
-    let out = (1e11 * band().zero()).min(100.0);
+    let out = (1e11 * band().zero()).min(geom_core::tolerance::SESSION_BOX_EXTENT);
     let turned = RigidMotion::rotation_about_normalized_axis(
         Point3::origin(),
         Vec3::new(2.0, 3.0, 6.0).normalize(),
@@ -878,8 +875,7 @@ fn feet_a_band_off_a_corner_are_read_by_their_box() {
 /// that grow as it goes.** A tube circle of a thin bent rod, the ring torus
 /// `R = 1e-2, r = 1e-4`, on it, from 1.09 bands past a patch's side. The
 /// part's own distance to the trim is 1.09 bands all along it, and clears
-/// only a piece whose reach reads less than that, five hundred of them or
-/// more. Red where the part is read to its end by that distance before the
+/// only a piece whose reach reads less than that, hundreds of them. Red where the part is read to its end by that distance before the
 /// stops are asked: the face's door is then asked of each.
 #[test]
 fn an_edge_leaving_a_trim_along_the_carrier_is_read_in_growing_pieces() {

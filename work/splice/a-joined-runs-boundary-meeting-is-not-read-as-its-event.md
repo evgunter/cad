@@ -2,11 +2,12 @@
 id: a-joined-runs-boundary-meeting-is-not-read-as-its-event
 kind: issue
 title: a joined run the face's boundary cuts between a root on the face and its end refuses: the boundary meeting's on-edge event is not read
-status: open
+status: parked
 opened: 2026-12-21
 priority: P1
 cost: M
 design: true
+blocked_on: [10433]
 ---
 
 
