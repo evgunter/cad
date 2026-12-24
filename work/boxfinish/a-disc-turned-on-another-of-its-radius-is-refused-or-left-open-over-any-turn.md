@@ -23,14 +23,34 @@ halves, the second's as below, its seams at `phase`.
 | quarters, 0.5 rad | both refuse `RegionRayExhausted` | both refuse, `[0, 7.4e-6]`, `[0, 7.5e-4]` |
 | quarters, an eighth turn | both refuse on containment, ±1e-6 | both refuse, `[0, 8.7e-6]`, `[0, 8.8e-4]` |
 
-Two of the poses have seams that line up with the other rim's middles or ends at
-the nominal, and two (1 rad and 0.5 rad) do not, so lining up is not the cause.
+**The 1 rad pose is a special one**, which this row first took for an ordinary
+one: the first disc's seam then lies at -1 rad in the second's chart, and -1 is
+where the angle window is cut (`geom::azimuth::ANGLE_WINDOW_START`). All 26
+decisions left open there are `AzimuthCut::Chart`.
 
-**A lead, inferred.** The margins past ±1e-6 go as the square of the box. So does
-the gap of a point of a circle from its own circle, where the point is at a boxed
-parameter: `SpanRead::On` reads `[0, 3.3e-6]` at ±1e-3 and `[0, 3.4e-4]` at
-±1e-2 on one circle of radius 1, and zero at ±1e-6. That gap is zero at every
-member. `work/cpair/two-arcs-of-one-circle-find-their-shared-run-through-each-others-feet`
-has a cheaper reading of the same question for two arcs.
+**At 0.7 rad**, which lines up with nothing, the union (traced 2026-12-24):
 
-**Done** when the 1 rad pose holds the `f64` record over ±1e-3.
+| box | read |
+|---|---|
+| ±1e-6 | builds with nothing open, and its record parts from the `f64` build's: 20416 decisions and 20383, first at entry 18960. Not traced |
+| ±1e-4, ±1e-3, ±1e-2 | refuses on `CarrierRead::Gap`, `[0, 8.5e-8]`, `[0, 8.5e-6]`, `[0, 8.7e-4]` |
+
+**Who asks.** The first refusal is a vertex of one disc placed against the rim of
+the other (`reduce::vertex_on_face`, through `contain::cycles_pre_pass` to
+`containment.rs`'s `hit`). It is another body's point, so nothing gives its place
+on that rim beforehand, and the question is needed. What is wrong is how the gap is formed: as
+the distance from the point to the circle evaluated at the point's own angle. The
+angle is an `atan2` and the circle a `cos` and a `sin` of it, which the forms do
+not reduce. That is
+`work/conic/a-circles-closed-foot-leaves-a-second-order-remainder-in-its-gap-over-a-box`.
+
+**The gap's closed form alone does not cure it** (tried in a scratch build:
+`circle_clearance` for a circle's gap). Containment then passes, and the union
+refuses where the vertex splits the rim: `certify`'s `EndpointEnd` compares the
+vertex with the circle at the split's angle, which is the same expression, and
+reads the same `[0, 8.5e-8]` at ±1e-4.
+
+The quarters at 0.3 rad refuse `RegionRayExhausted` at ±1e-6 and on the gap at
+±1e-3.
+
+**Done** when the 0.7 rad pose holds the `f64` record over ±1e-3.

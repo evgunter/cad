@@ -32,3 +32,17 @@ last two cases. It does not where the radius is boxed: it reads
 
 No document measured needs it: the pin, the placed copies and
 `kitchen_sink` read every gap once the closed foot carries no bound.
+
+## A document needs it (2026-12-24)
+
+A disc standing on another of its radius and turned about their axis refuses on
+this gap at every box tried from ±1e-4 up
+(`work/boxfinish/a-disc-turned-on-another-of-its-radius-is-refused-or-left-open-over-any-turn`,
+which has the numbers and the callers). `Curve3::clearance` for the gap is not
+enough there: a vertex that splits the rim is then held against the circle at the
+split's angle (`EndpointEnd`), the same `cos` and `sin` of an `atan2`, with the
+same remainder. So what is owed is that composition itself: `cos(atan2(y, x))` is
+`x/√(x² + y²)` and `sin` of it `y/√(x² + y²)`, wherever the direction has a
+length. Inferred, not built. The angle also carries whole and half turns
+(`stable_azimuth_as` adds `π`, `Period::near` a multiple of `τ`), which a rule
+would have to see through.
