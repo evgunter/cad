@@ -1,0 +1,150 @@
+diff --git a/crates/profile/src/path.rs b/crates/profile/src/path.rs
+index 2b24e7279..3f63843ff 100644
+--- a/crates/profile/src/path.rs
++++ b/crates/profile/src/path.rs
+@@ -6713,6 +6713,30 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
+         Ok((pos.at, ang.dir))
+     }
+ 
++    /// PROBE: a self-aiming arc from a bound bearing, its departure checked
++    /// against that bearing, then drawn as from a point.
++    fn probe_checked(
++        self,
++        c: Point2<T>,
++        w: ArcSweep,
++        to: Option<Point2<T>>,
++        tol: Tol,
++    ) -> Result<PartialPath<T, HasPos<Plain>, NoAng>, PathError<T>> {
++        let (at, ang) = self.dep()?;
++        let end = to.or(self.core.start_pos).unwrap();
++        let bare: PartialPath<T, HasPos<Plain>, NoAng> = in_state(
++            self.core,
++            Tip { pos: Some(PosData { at, incoming: None }), ang: None },
++        );
++        let leg = bare.arc_center(c, end, w, tol)?;
++        let g = PartialPath::<T, HasPos<Plain>, NoAng>::arc_angles(at, end, leg)?;
++        match junction_check(&Incoming::fresh(ang, g.arm), g.start, g.arm, false, tol) {
++            Err(PathError::JunctionTurnWithinTolerance { .. }) => Ok(bare),
++            Err(e) => Err(e),
++            Ok(()) => Err(PathError::UnderdeterminedLeg { site: "DepartureOffDirection" }),
++        }
++    }
++
+     /// The kernel behind the table's straight-leg row (recording is the
+     /// row's, not the kernel's).
+     fn line_kernel(
+diff --git a/crates/profile/src/path/program.rs b/crates/profile/src/path/program.rs
+index 6ba07b43f..2075fd77e 100644
+--- a/crates/profile/src/path/program.rs
++++ b/crates/profile/src/path/program.rs
+@@ -3116,8 +3116,18 @@ spec_dispatch! {
+         ArcLen { r, side, len } => Ok(Applied::Tip(DynTip::DirectedPoint(
+             p.arc_to(super::ArcLen { r, side, len }, tol)?,
+         ))),
++        Center { c, winding } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
++            p.probe_checked(c, winding, Some(t), tol)?.arc_to(Center { c, winding, p: t }, tol)?,
++        ))),
++        Center { c, winding } @ Start => Ok(Applied::Closed(
++            p.probe_checked(c, winding, None, tol)?.arc_to(Center { c, winding, p: Start }, tol)?,
++        )),
++        Center { c, winding } @ StartArriving => Ok(Applied::Closed(
++            p.probe_checked(c, winding, None, tol)?
++                .arc_to(Center { c, winding, p: Start.arrives_tangent() }, tol)?,
++        )),
+     }
+-    refuse { Radius, Bulge, Via, Center }
++    refuse { Radius, Bulge, Via }
+ }
+ 
+ /// **A row that lowers through another verb's kernel records its own
+diff --git a/crates/profile/tests/all.rs b/crates/profile/tests/all.rs
+index 2489abb16..2d0b1d2f6 100644
+--- a/crates/profile/tests/all.rs
++++ b/crates/profile/tests/all.rs
+@@ -263,3 +263,4 @@ mod a_one_circle_loop_is_read_as_its_disc_only_when_simple;
+ mod a_recorded_radial_points_at_its_own_vertex;
+ #[path = "circle_disc_containment_review.rs"]
+ mod circle_disc_containment_review;
++mod zz_ellipse_design_probe;
+diff --git a/crates/profile/tests/zz_ellipse_design_probe.rs b/crates/profile/tests/zz_ellipse_design_probe.rs
+new file mode 100644
+index 000000000..b8283f431
+--- /dev/null
++++ b/crates/profile/tests/zz_ellipse_design_probe.rs
+@@ -0,0 +1,76 @@
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
++//! THROWAWAY: which outlines that hold ellipse arcs can be written. Circle
++//! `Center` arcs stand in for `ellipse_to`: a joint reads only tangents and arms.
++use crate::common::{tol, try_replay_at};
++use geom_core::{Interval, Point2, Real};
++use profile::{ArcData, ArcSweep, ConstructedProfile, SketchPlane, Step, Target};
++type S = Step<f64>;
++fn pt(x: f64, y: f64) -> Point2<f64> { Point2::new(x, y) }
++fn at(x: f64, y: f64) -> S { Step::At(pt(x, y)) }
++fn to(x: f64, y: f64) -> S { Step::LineTo(Target::Point(pt(x, y))) }
++fn home() -> S { Step::LineTo(Target::Start) }
++fn arc(c: (f64, f64), t: Target<f64>) -> S {
++    Step::ArcTo(ArcData::Center { c: pt(c.0, c.1), winding: ArcSweep::Ccw, target: t })
++}
++fn p(x: f64, y: f64) -> Target<f64> { Target::Point(pt(x, y)) }
++fn run(name: &str, steps: Vec<S>) {
++    let f = try_replay_at::<f64>(&steps);
++    let i = try_replay_at::<Interval>(&steps);
++    let say = match &f {
++        Ok(l) => {
++            let v = ConstructedProfile::new(SketchPlane::xy(), vec![l.clone()]).validate(tol());
++            format!("builds, {} segs, joints {:?}, validates {}", l.constructed_joints().len(), l.constructed_joints(), v.is_ok())
++        }
++        Err(e) => { let s = format!("{e}"); format!("REFUSED: {}", s.chars().take(170).collect::<String>()) }
++    };
++    println!("{name}\n    {say}; interval ok {}", i.is_ok());
++}
++#[test]
++fn table() {
++    use Target::{Start, StartArriving};
++    let o = (0.0, 0.0);
++    let t = || Step::Tangent;
++    println!("== as the verb is specified (from a Point only)");
++    run("whole, one leg", vec![at(1., 0.), arc(o, Start)]);
++    run("whole, two legs, plain", vec![at(1., 0.), arc(o, p(-1., 0.)), arc(o, Start)]);
++    run("half and chord", vec![at(1., 0.), arc(o, p(-1., 0.)), home()]);
++    run("wall then head (half section)", vec![at(0., 0.), to(1., 0.), to(1., 2.), arc((0., 2.), p(0., 3.)), home()]);
++    run("head then wall", vec![at(0., 3.), arc((0., 2.), p(-1., 2.)), t(), Step::Line(2.), to(0., 0.), home()]);
++    run("two heads, half section, from the axis", vec![at(0., -1.), arc(o, p(1., 0.)), t(), Step::Line(2.), arc((0., 2.), p(0., 3.)), home()]);
++    run("two heads, from wall/head joint", vec![at(1., 2.), arc((0., 2.), p(0., 3.)), to(0., -1.), arc(o, p(1., 0.)), Step::ContinueTo(StartArriving)]);
++    run("slot, from a wall start", vec![at(-1., 0.), arc(o, p(1., 0.)), t(), Step::Line(2.), arc((0., 2.), p(-1., 2.)), Step::ContinueTo(StartArriving)]);
++    println!("== with a self-aiming arc checked from a bound bearing (PR 8631)");
++    run("whole, one leg", vec![at(1., 0.), arc(o, Start)]);
++    run("whole, two legs", vec![at(1., 0.), arc(o, p(-1., 0.)), t(), arc(o, StartArriving)]);
++    run("wall then head", vec![at(0., 0.), to(1., 0.), to(1., 2.), t(), arc((0., 2.), p(0., 3.)), home()]);
++    run("two heads, from the axis", vec![at(0., -1.), arc(o, p(1., 0.)), t(), Step::Line(2.), t(), arc((0., 2.), p(0., 3.)), home()]);
++    run("slot", vec![at(-1., 0.), arc(o, p(1., 0.)), t(), Step::Line(2.), t(), arc((0., 2.), p(-1., 2.)), Step::ContinueTo(StartArriving)]);
++    run("slot, started mid-wall", vec![at(1., 1.), to(1., 2.), t(), arc((0., 2.), p(-1., 2.)), t(), Step::Line(2.), t(), arc(o, p(1., 0.)), Step::ContinueTo(StartArriving)]);
++    run("hollow vessel half section", vec![at(0., -1.), arc(o, p(1., 0.)), t(), Step::Line(2.), t(), arc((0., 2.), p(0., 3.)), to(0., 2.8),
++        Step::ArcTo(ArcData::Center { c: pt(0., 2.), winding: ArcSweep::Cw, target: p(0.8, 2.) }), t(), Step::Line(2.), t(),
++        Step::ArcTo(ArcData::Center { c: pt(0., 0.), winding: ArcSweep::Cw, target: p(0., -0.8) }), home()]);
++    run("off-direction (declared smooth, centre off the wall's square)", vec![at(0., 0.), to(1., 0.), to(1., 2.), t(), arc((0., 1.9), p(0., 1.9 + 1.01f64.sqrt())), home()]);
++}
++
++/// A wall of length `h` then its head, `h` a box of half-width `w`: the
++/// head about its centre (bare after a corner, or checked after the
++/// wall), against the head that takes the wall's bearing.
++#[test]
++fn over_a_box() {
++    for w in [0.0, 1e-10, 1e-8, 1e-4, 1e-2] {
++        let i = |v: f64| Interval::from_f64(v);
++        let h = Interval::from_bounds(2.0 - w, 2.0 + w);
++        let q = |x: Interval, y: Interval| Point2::new(x, y);
++        let lead = |lean: f64| vec![Step::At(q(i(1.0), i(0.0))), Step::Toward { dx: i(lean), dy: i(1.0) }, Step::Line(h)];
++        let head = |t| Step::ArcTo(ArcData::Center { c: q(i(0.0), h), winding: ArcSweep::Ccw, target: t });
++        let top = q(i(0.0), h + i(1.0));
++        let say = |n: &str, mut s: Vec<Step<Interval>>| {
++            s.push(Step::LineTo(Target::Point(q(i(0.0), i(0.0))))); s.push(Step::LineTo(Target::Start));
++            let r = profile::replay(&s, tol());
++            println!("w={w:e} {n}: {}", match r { Ok(_) => "builds".into(), Err(e) => format!("step {:?} {}", e.step(), format!("{e}").chars().take(150).collect::<String>()) });
++        };
++        let mut a = vec![Step::At(q(i(0.5), i(0.0))), Step::LineTo(Target::Point(q(i(1.0), h)))]; a.push(head(Target::Point(top))); say("corner, about a centre", a);
++        let mut a = lead(0.0); a.push(Step::Tangent); a.push(head(Target::Point(top))); say("smooth, checked", a);
++        let mut a = lead(0.0); a.push(Step::Tangent); a.push(Step::TangentArcTo(Target::Point(top))); say("smooth, bearing taken", a);
++    }
++}
