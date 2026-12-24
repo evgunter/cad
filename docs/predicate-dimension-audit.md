@@ -819,7 +819,7 @@ which is what actually moves the number.
 | pcurves/decision.rs (`half_turn_off`) | pcurve_singular_sheet | (the unit direction an edge's carrier leaves the singular point along, its chord over an eighth of the span taken across the chart's axis) · (the unit direction of its image's azimuth there) × the faces' extent (`JointSides::lever`) | m | OK |
 | pcurves/decision.rs (`apex_nappe`) | pcurve_singular_nappe | an edge's height off the apex's normal plane, at its far end or mid-span | m | OK |
 | geom-brep chart_singularity.rs (`sheet_apex_copy`, read by `pcurves/decision.rs`'s `apex_side` and by props' sheet arm) | pcurve_sheet_apex_copy | a chart end's `v` at a spindle sheet's apex (a joint's, or a stored lift's end) × the polar radius (`v_meter`; props: the sheet's minor radius) | m | OK |
-| splitting/join.rs:377 | split_section_area | 2·\|A\|/P mean width | m | FIXED (factor-2 doc/code mismatch; dimension was already m) |
+| splitting/join.rs (`certify_section_area`, retired) | split_section_area (retired: the join asks topology alone what a section bounds, `bounds_a_region`, and which way its loops turn is read by `splitting/section_loops.rs`'s `loop_sense`, the `LoopTurnRead` rows) | — | — | retired |
 | splitting/join.rs (`spur_tips`, retired) | split_section_spur (retired: a slit is read from topology, by its halves' point keys, `Tree::slit`) | — | — | retired |
 | splitting/finish.rs:414 | classify_dihedral arm | edge extents (m) | m | OK |
 
@@ -830,8 +830,7 @@ which is what actually moves the number.
 > per rung became ONE each — the boolean planar-side chord was a
 > hand-copy of the split lane's S9 block and now calls it. The
 > dimensions and the verdicts are unchanged; only the address and the
-> site count are. `split_section_area` stayed in `splitting/join.rs`,
-> which is now the split sweep alone.
+> site count are. `splitting/join.rs` is now the split sweep alone.
 
 | ray_walk.rs (via `chart_region.rs`'s `ROWS`) | chart_region_segment | a closed segment's own length — the degeneracy gate, through the `Margin::norm2` door | m | OK (split off `chart_region_boundary` by #712, with the door corrected from `Margin::of` in the same pass) |
 | ray_walk.rs (via `chart_region.rs`'s `ROWS`) | chart_region_boundary/side/advance | the point_in_loop rows on METRED chart coordinates (plane 1 and cylinder r exactly; every other kind's certified INF arm, `chart_region_arm_inf`): distances; m²/m advance. Since #712 these decide in the SAME shared walk as the 3-D rows, under their own names. The 3-D `point_in_loop_arm` row is derived away — a fixed 2-D schedule member is in-plane by construction, so no projected-length predicate exists | m | OK (new in M9-2) |
@@ -839,7 +838,7 @@ which is what actually moves the number.
 | chart_region.rs (M9-2) | chart_region_cross_span | crossing fraction (dimensionless) × its own segment's length — the crossing point's clearance from a segment endpoint | m | OK (new in M9-2) |
 | chart_region.rs (M9-2) | chart_region_collinear_overlap | shared-span length of collinear segments (difference of metre projections) | m | OK (new in M9-2) |
 | chart_region.rs (M9-2) | chart_region_cross_order | same-edge crossing-pair advance-fraction difference (dimensionless) × the edge's own length — the crossing points' separation along the boundary (the clip walk's order certificate, union fix U2) | m | OK (new in M9-2 fix pass) |
-| chart_region.rs (M9-2) | chart_region_orientation / chart_region_area | signed loop shoelace 2A (m²) / perimeter — the loop's (resp. intersection region's) mean width, through the same `Margin::over_lever` door as `split_section_area` two dimensions up (separate accumulators — the reasons are at `chart_region.rs`'s area margin) | m | OK (new in M9-2) |
+| chart_region.rs (M9-2) | chart_region_orientation / chart_region_area | signed loop shoelace 2A (m²) / perimeter — the loop's (resp. intersection region's) mean width, through the `Margin::over_lever` door | m | OK (new in M9-2) |
 | outline_apart.rs (geom-brep; via `chart_region.rs`'s `outlines_area`) | outline_side | the signed distance of one edge's end from the other edge's line, by the line's own home (`Line2::side`) | m | OK |
 | outline_apart.rs (geom-brep; via `chart_region.rs`'s `outlines_area`) | outline_along | a distance along an edge: a point from either end, the length two edges run together, a shared run's length signed by whether they walk it one way, or two cuts apart | m | OK |
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
@@ -1015,8 +1014,7 @@ Fixed in this unit. Live-pin coverage, honestly (review MINOR-2):
 - `bool_join_facing` (×2 files), `pm_census_ee_parallel`,
   `point_in_loop_arm` — live in the boolean scale-twin pin
   (`crates/topo/tests/rim_dim_boolean_twins.rs`).
-- `plane_eq_orient` (×2 rungs), `split_join_frame_arm`,
-  `split_section_area` (factor-2 aligned to its documented spec) —
+- `plane_eq_orient` (×2 rungs), `split_join_frame_arm` —
   live in the adopted review probes' flush-subtract + oblique-split
   linearity test (`crates/topo/tests/rim_dim_review_probes.rs`).
 - `germ_order` (then `bool_strut_order`) — CODE-READ + suites-green only; the rare
@@ -1087,11 +1085,12 @@ speculative — each row below states what it measured):
   area B), so it flags the plate's 3 mm cube at 1e-9 and 1e-12 and not
   at 1e-6 (`test_support_volume`'s module docs; its
   `the_slack_is_eps_over_the_operands_boundary` pins the slack).
-- **F4** `LoopTurnRead::Turn` (one reading, six readers: the boolean join's ring
+- **F4** `LoopTurnRead::Turn` (one reading, seven readers: the boolean join's ring
   lane `ring_run_turn`, the fate cut's ring (`boolean/fate.rs`, `chord`
   and `circular`), the merge's role assigner `merged_outline_ring`, tier
-  3's check 6 planar arm, the splitter's `section_loops::loop_sense` and
-  the chord joiner's `loop_holds_outer`; one home,
+  3's check 6 planar arm, the splitter's `section_loops::loop_sense`,
+  the chord joiner's `loop_holds_outer` and, from `sweep`, the contact
+  cap's `which_is_the_ring`; one home,
   `crate::loop_winding::turn`, whose module docs hold the proofs). The
   sites decided first on a bare Newell AREA, and then on that area over
   the loop's perimeter, `2A/P`, a mean width that is no distance

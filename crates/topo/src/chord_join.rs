@@ -50,9 +50,8 @@
 //! **Role resolution and side-specific certification are the callers'**
 //! — that is what makes this core side-agnostic. The split lane
 //! resolves roles by membership of its null edges' above-end set, reads
-//! a slit trace from the loops' topology, and certifies every other
-//! section's area (`SplitJoinRead::SectionArea`, refusing a zero-area polygon
-//! as [`JoinError::DegenerateSection`]); the
+//! a slit trace and a polygon that bounds nothing
+//! ([`JoinError::DegenerateSection`]) from the loops' topology; the
 //! boolean lane resolves them from its own germ records.
 //!
 //! The [`JoinLane::BoolPlanar`] arm exists because the planar side of a
@@ -305,15 +304,17 @@ pub enum JoinError {
         /// Diagnostics (named predicate inside).
         diag: Indeterminate,
     },
-    /// The section-area or containment machinery escalated.
+    /// The machinery that pairs a section's ends, or places a ring by
+    /// containment, escalated.
     Escalated {
         /// The site face (the null face or the ring's face).
         face: FaceKey,
         /// Diagnostics.
         diag: Indeterminate,
     },
-    /// A completed section polygon bounds zero area: no degenerate body
-    /// is ever emitted.
+    /// A completed section polygon bounds nothing, read from its topology
+    /// (`splitting::join`'s `bounds_a_region`): no degenerate body is ever
+    /// emitted. How thin a section is does not reach it.
     ///
     /// A section loop that closes on one vertex bounds nothing however
     /// large the section it should be
@@ -323,7 +324,7 @@ pub enum JoinError {
     /// meeting there do not share one. A pinch along an edge in the
     /// plane, wrapped round at both ends by the other side's material,
     /// would: its trace is a polygon of its own, which the split reads as
-    /// a slit trace from its topology before its area, and builds. A
+    /// a slit trace from its topology first, and builds. A
     /// plane tangent to a curved wall does not reach it either: rule (b)
     /// classifies a convex graze with its material, and rule (a) refuses
     /// a concave one ([`crate::SplitReduceError::KnifeEdge`]).
@@ -615,11 +616,12 @@ pub enum JoinError {
     /// An edge on a section's loop is a spiric or a spline, which the
     /// join has no row for: a run edge between two chords on a plane
     /// face, whether it lies in the cut's plane (its midpoint's side says
-    /// nothing of the rest); a section edge, the area it bounds past its
-    /// chord.
+    /// nothing of the rest); a section edge, the finish and the section
+    /// query, which decide no contact of a section's loops with one and
+    /// state no polygon with one.
     RunEdgeCarrierUnsupported {
         /// The face whose loop holds the edge: the plane face the run is
-        /// on, or the section face whose area is certified.
+        /// on, or the section face whose loop it is on.
         face: FaceKey,
         /// The edge: its split pieces' root.
         edge: EdgeKey,
@@ -956,7 +958,7 @@ impl JoinError {
             // reaches it, so its ending is the kernel's, not a lever.
             Self::DegenerateSection { .. } => write!(
                 f,
-                "a section is degenerate: it bounds zero area, which no section the \
+                "a section is degenerate: its loops bound nothing, which no section the \
                  reduction admits does. {}",
                 geom_core::KERNEL_DEFECT_ENDING
             ),
@@ -1180,8 +1182,8 @@ impl JoinError {
             Self::RunEdgeCarrierUnsupported { .. } => write!(
                 f,
                 "a cut meets a spiric or spline (NURBS) edge on a face's boundary, and the \
-                 join cannot yet read such an edge there: whether it lies in the cut, or the \
-                 area it bounds in the section. Recourse: {}",
+                 kernel cannot yet read such an edge there: whether it lies in the cut, or \
+                 how the section's loops lie beside it. Recourse: {}",
                 crate::meeting::CONIC_EDGES_RECOURSE
             ),
             Self::TangentChordEscalated { diag, .. } => write!(

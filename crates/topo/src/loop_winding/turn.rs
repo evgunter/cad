@@ -232,7 +232,7 @@ impl LoopTurnWhy {
 impl LoopTurnUnread {
     /// The refusal's sentence, read at `at`, with the door's `lever`
     /// ([`LoopTurnWhy::ending`]).
-    pub(crate) fn written(
+    pub fn written(
         &self,
         lever: Option<&'static str>,
         at: Option<ReadAt>,

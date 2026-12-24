@@ -39,10 +39,11 @@
 //! shell is a typed kernel-bug error; a shell with NO section face
 //! (an uncut component) reads its own side (`shell_side`): its
 //! vertices' cached sides, then its curved edges'.
-//! A shell consisting **only** of section faces bounds no volume. The
-//! join's zero-area check refuses every area section that could make
-//! one, so such a shell is a kernel defect, refused loudly
-//! ([`SplitFinishError::DegenerateSide`]).
+//! A shell consisting **only** of section faces bounds no volume. No
+//! area section makes one: the join keeps the sections whose loops bound
+//! something, and each such loop's turn is read before the sweep
+//! ([`section_loops::loop_sense`]). So such a shell is a kernel defect,
+//! refused loudly ([`SplitFinishError::DegenerateSide`]).
 //!
 //! # Each side's half-space
 //!

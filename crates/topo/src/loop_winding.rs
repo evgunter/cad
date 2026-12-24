@@ -5,8 +5,11 @@
 //!   `merged_outline_ring`), which assigns outer and ring roles by it;
 //!   tier 3's check 6 planar arm (`validate`), which falsifies a stored
 //!   role and sense by it; the splitter's
-//!   `splitting::section_loops::loop_sense`; and the chord joiner's
-//!   `loop_holds_outer`;
+//!   `splitting::section_loops::loop_sense`; the chord joiner's
+//!   `loop_holds_outer`; and, through
+//!   [`Construct::planar_loop_winding`](crate::Construct::planar_loop_winding),
+//!   the sweep's contact cap (`blend::open::contact`), which tells the
+//!   cap from the ring by the turns of its two loops;
 //! - of an open run closed by the chord an operation will mint: the
 //!   boolean join's ring lane (`boolean::join::ring_run_turn`) and the
 //!   fate cut's ring (`boolean::fate`); and of the one closed curve such
@@ -21,8 +24,8 @@
 //! The reader takes a loop to wind round no point twice and round none
 //! the other way ([`turn`], "What a loop is held to"). What makes it so:
 //!
-//! - *a stored loop of a face*, for the merge, check 6 and the chord
-//!   joiner: a face's loops bound it, and the operators and the merge
+//! - *a stored loop of a face*, for the merge, check 6, the chord
+//!   joiner and the contact cap: a face's loops bound it, and the operators and the merge
 //!   keep them from crossing. Check 6 is asked of a body that may break
 //!   this. There a loop with one turn too many reads as its area does,
 //!   and one with no one turn is not read;
@@ -150,7 +153,7 @@ pub(crate) struct RunMissesEnd;
 
 /// What is read of a loop.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum LoopWinding {
+pub enum LoopWinding {
     /// It encloses nothing: a point loop ([`crate::live`]), or a loop with
     /// no edge left once those it runs both ways are dropped (module
     /// docs).
@@ -164,7 +167,7 @@ pub(crate) enum LoopWinding {
 
 /// **Why a cycle has no winding here** (module docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Unwound {
+pub enum Unwound {
     /// An edge read by its enclosure alone (a spiric, a rational
     /// spline, a non-rational one past the exact rule's degrees) that
     /// has none: at a scalar that does not certify

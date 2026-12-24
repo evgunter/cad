@@ -94,7 +94,7 @@
 //! The intersection region's chart-space shoelace (IsoArc segments
 //! exact) crosses to model space through the chart's lever arms, and
 //! the resulting margin is `over_lever(2·A, P)` — the **mean width**
-//! of the METRED CHART region, the `SplitJoinRead::SectionArea` precedent.
+//! of the METRED CHART region.
 //! On the exact-arm charts that is the model region's own mean
 //! width; on a bounded-arm chart it is a reading on a contracted
 //! copy, and the claim is written to the AREA positivity that
@@ -3346,8 +3346,7 @@ pub(crate) fn seam_span_over<T: Decide>(
 }
 
 /// Shoelace + perimeter of a chart polygon (evaluation lane): `2A`
-/// signed about the first vertex (the `SplitJoinRead::SectionArea`
-/// conditioning trick), `P` the segment-length sum.
+/// signed about the first vertex, for its conditioning, `P` the segment-length sum.
 fn loop_measures<T: Decide>(poly: &[Point2<T>]) -> (T, T) {
     let o = poly[0];
     let mut twice_area = T::zero();
@@ -4398,17 +4397,6 @@ fn shared_width<T: Decide>(
     // constant-width strip with this area and boundary length.
     // `net_2a` IS the shoelace sum, not half of it, so the divisor is
     // the FULL perimeter.
-    //
-    // `SplitJoinRead::SectionArea` asks the same question in 3-D through the
-    // same door, and that is where the sharing ends. The accumulator
-    // could be shared ONE way — embedding these `Point2`s as
-    // `(x, y, 0)` with `n̂ = ẑ` makes `a×b·n̂` reduce to `perp_dot`
-    // bit for bit — but not the other, which would need the in-plane
-    // basis the 3-D form exists to avoid. Past the accumulator
-    // nothing lines up: conic excess there against the conservative
-    // ring deduction here, `|2A|` there against a signed `net_2a`
-    // here (a ring deduction may legitimately drive this one
-    // negative), and one K row each.
     //
     // Positive certifies; a band-decided Zero or a definite Negative after
     // the conservative ring deduction cannot certify EITHER direction

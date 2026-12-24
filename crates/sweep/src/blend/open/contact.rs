@@ -86,11 +86,13 @@ use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
-use topo::construction::{Construct, FaceSurface, MefCreated, MefSite, MevSite};
+use geom_core::{Band, Decide, NonzeroSign, Point3, Real, Tol, Vec3};
+use topo::construction::{
+    Construct, FaceSurface, LoopWinding, MefCreated, MefSite, MevSite, Unwound,
+};
 use topo::{Body, Cell, Contact, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
-use crate::blend::battery::CHAIN_SAMPLES;
+use crate::blend::BlendError;
 use crate::blend::chain::{ContactEnd, ContactLink, Crescent, Meet};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
@@ -98,7 +100,6 @@ use crate::blend::surgery::{
     open_trimline, point_of, unbuilt_geometry, unresolved,
 };
 use crate::blend::trihedron::faces_of;
-use crate::blend::{BlendDecision, BlendError};
 
 /// **The axis of `face`'s surface where it is a cylinder**, else `None`.
 fn cylinder_axis<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Vec3<T>> {
@@ -1264,116 +1265,82 @@ impl<T: Decide> ContactPlan<'_, T> {
         })
     }
 
-    /// **Which of two faces a self-touching cap leaves is the cap**, and
-    /// which the loop round the void it enclosed (`BlendDecision::ContactCapRing`):
-    /// the cap's outer loop turns about the plane's normal as the source
-    /// cap's did, the void's the other way.
-    ///
-    /// Not structural: a cap pinched at the line into a lobe round a void
-    /// and one pinched into two lobes of material are one topology, told
-    /// apart only by the way each lobe turns in the plane. So each turn is
-    /// decided, as a length ([`loop_turn`]); a loop thinner than the
-    /// tolerance (decided Zero) refuses as geometry the surgery does not
-    /// build, and a pair that does not split one each way is a defect.
+    /// [`which_is_the_ring`] of the faces `a` and `b` that this contact's
+    /// end arcs leave of `source`'s `cap`.
     fn cap_and_ring(
         &self,
         body: &Body<T>,
         source: &Body<T>,
         cap: FaceKey,
         [a, b]: [FaceKey; 2],
-    ) -> Result<(FaceKey, FaceKey), BlendError> {
-        let at = Meet::Contact(self.contact);
-        let Ok(Surface::Plane { frame, .. }) = source.face_surface(cap) else {
-            return Err(disagrees(at.entity(), "a contact's cap is a plane"));
-        };
-        let n = frame.axis();
-        let site = self.links[0].blend_site();
-        let turn_of = |b: &Body<T>, f: FaceKey| -> Result<Sign, BlendError> {
-            let sign = crate::blend::classify(
-                site,
-                BlendDecision::ContactCapRing,
-                Margin::of(loop_turn(b, f, n, (site, self.band))?),
-                self.band,
-            )?;
-            if sign == Sign::Zero {
-                return Err(unbuilt_geometry(
-                    EntityId::Face(f),
-                    "a self-touching cap's loop turns about its plane by less than the tolerance",
-                ));
-            }
-            Ok(sign)
-        };
-        let source_turn = turn_of(source, cap)?;
-        match (turn_of(body, a)?, turn_of(body, b)?) {
-            (x, y) if x == source_turn && y == source_turn.flip() => Ok((a, b)),
-            (x, y) if y == source_turn && x == source_turn.flip() => Ok((b, a)),
-            _ => Err(disagrees(
-                at.entity(),
-                "a self-touching cap's two faces turn one each way about its plane",
-            )),
-        }
+    ) -> Result<(FaceKey, FaceKey), BlendError>
+    where
+        T: topo::AtRestPolicy,
+    {
+        which_is_the_ring(self.contact, (source, cap), (body, [a, b]), self.band)
     }
 }
 
-/// **How `face`'s outer loop turns about `n`, as a length**: twice the
-/// signed area it encloses about `n` over its length, both read off the
-/// polygon through the certification schedule's places along each
-/// half-edge's own curve ([`CHAIN_SAMPLES`], the places the battery reads
-/// a link at), in the half-edge's direction. Sampling each curve, not
-/// only its vertices, reads a loop of two arcs; dividing by the length
-/// makes the margin metres, so it decides on the linear tolerance at any
-/// scale. The length is decided positive first, on the same decision's
-/// band: a loop shorter than the tolerance refuses as geometry the
-/// surgery does not build, and nothing divides by an undecided length.
-fn loop_turn<T: Decide>(
-    body: &Body<T>,
-    face: FaceKey,
-    n: Vec3<T>,
-    (site, band): (crate::blend::BlendSite, Band),
-) -> Result<T, BlendError> {
-    let unread = || unresolved(EntityId::Face(face), "a cap face's outer loop");
-    let first = body
-        .get_face(face)
-        .and_then(|f| body.get_loop(f.outer))
-        .and_then(|l| match l.boundary {
-            topo::LoopBoundary::Cycle { first } => Some(first),
-            topo::LoopBoundary::Empty { .. } => None,
-        })
-        .ok_or_else(unread)?;
-    let mut points: Vec<Point3<T>> = Vec::new();
-    for h in body.loop_cycle(first).ok_or_else(unread)? {
-        let e = edge_of(body, h)?;
-        let plus = body.get_edge(e).ok_or_else(unread)?.he_plus == h;
-        let (carrier, t0, t1) = crate::blend::battery::carrier_of(body, e)?;
-        // The schedule's places run 0..CHAIN_SAMPLES, both ends included;
-        // each half-edge contributes all but its last, the next one's first.
-        for i in 0..CHAIN_SAMPLES - 1 {
-            let k = if plus { i } else { CHAIN_SAMPLES - 1 - i };
-            points.push(carrier.eval(geom_brep::schedule_param(t0, t1, k, CHAIN_SAMPLES)));
-        }
-    }
-    let Some(&o) = points.first() else {
-        return Err(unread());
+/// **Which of two faces a self-touching cap leaves is the cap**, and
+/// which the loop round the void it enclosed, in that order: the cap's
+/// outer loop turns about the plane's normal as the source cap's did, the
+/// void's the other way.
+///
+/// Not structural: a cap pinched at the line into a lobe round a void
+/// and one pinched into two lobes of material are one topology, told
+/// apart only by the way each lobe turns in the plane. So each turn is
+/// read, by the one reader of a planar loop's
+/// ([`Construct::planar_loop_winding`]).
+///
+/// # Errors
+///
+/// [`BlendError::CapTurnUnread`] where a turn is not read;
+/// [`BlendError::BodyNotIntact`] where the source's cap is no plane, a
+/// loop encloses nothing, or the two do not turn one each way;
+/// [`BlendError::UnsupportedGeometry`] where a loop holds an edge that the
+/// reader has no reading of.
+fn which_is_the_ring<T: Decide + topo::AtRestPolicy>(
+    contact: Contact,
+    (source, cap): (&Body<T>, FaceKey),
+    (body, [a, b]): (&Body<T>, [FaceKey; 2]),
+    band: Band,
+) -> Result<(FaceKey, FaceKey), BlendError> {
+    let at = Meet::Contact(contact).entity();
+    let Ok(Surface::Plane { frame, .. }) = source.face_surface(cap) else {
+        return Err(disagrees(at, "a contact's cap is a plane"));
     };
-    let (mut twice, mut length) = (T::zero(), T::zero());
-    for (i, &p) in points.iter().enumerate() {
-        let q = points[(i + 1) % points.len()];
-        twice = twice + (p - o).cross(q - o).dot(n);
-        length = length + (q - p).norm();
+    let n = frame.axis();
+    let turn_of = |b: &Body<T>, f: FaceKey| -> Result<NonzeroSign, BlendError> {
+        let outer = b
+            .get_face(f)
+            .map(|face| face.outer)
+            .ok_or_else(|| unresolved(EntityId::Face(f), "a cap face's outer loop"))?;
+        match b.planar_loop_winding(outer, n, band) {
+            LoopWinding::Wound(turn) => {
+                turn.map_err(|unread| BlendError::CapTurnUnread { contact, unread })
+            }
+            LoopWinding::EnclosesNothing => {
+                Err(disagrees(at, "a self-touching cap's loop encloses nothing"))
+            }
+            LoopWinding::Unsupported(Unwound::Undescribed) => Err(unresolved(
+                EntityId::Face(f),
+                "an edge of a cap face's outer loop",
+            )),
+            LoopWinding::Unsupported(Unwound::Uncertified) => Err(unbuilt_geometry(
+                EntityId::Face(f),
+                "a self-touching cap's loop has an edge whose area is not enclosed",
+            )),
+        }
+    };
+    let source_turn = turn_of(source, cap)?;
+    match (turn_of(body, a)?, turn_of(body, b)?) {
+        (x, y) if x == source_turn && y == source_turn.flip() => Ok((a, b)),
+        (x, y) if y == source_turn && x == source_turn.flip() => Ok((b, a)),
+        _ => Err(disagrees(
+            at,
+            "a self-touching cap's two faces turn one each way about its plane",
+        )),
     }
-    let decided = crate::blend::classify(
-        site,
-        BlendDecision::ContactCapRing,
-        Margin::of(length),
-        band,
-    )?;
-    if decided != Sign::Positive {
-        return Err(unbuilt_geometry(
-            EntityId::Face(face),
-            "a self-touching cap's loop is shorter than the tolerance",
-        ));
-    }
-    Ok(twice / length)
 }
 
 /// **The next edge inside `annulus` to kill**: one between two of its

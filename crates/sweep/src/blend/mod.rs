@@ -318,11 +318,6 @@ geom_core::decisions! {
         /// `BlendDecision::RingClearance`: a trimline clears a ring or edge in its
         /// support face.
         RingClearance,
-        /// `BlendDecision::ContactCapRing`: which face a contact's end arcs leave
-        /// of a self-touching cap is the cap and which the loop round the
-        /// void it encloses, each read by the turn of its outer loop about
-        /// the cap's plane against the source cap's.
-        ContactCapRing,
         /// `BlendDecision::ContactCapsOnePlane`: a line contact's two caps at an
         /// end are one plane over both their extents. One reading per end,
         /// of each cap's term: the touch's distance from the cap's plane and
@@ -453,7 +448,6 @@ impl BlendDecision {
             | Self::KnifeRoom
             | Self::BallRoom
             | Self::RingClearance
-            | Self::ContactCapRing
             | Self::ContactCapsOnePlane
             | Self::SupportCoaxiality
             | Self::CornerIndependence
@@ -511,12 +505,6 @@ impl BlendDecision {
             Self::ContactSecondOrder => "whether the faces curve apart",
             Self::CornerIndependence => {
                 "whether the three face normals at the corner are independent"
-            }
-            Self::ContactCapRing => {
-                "which face a line contact's end arcs leave of a cap that touches itself is \
-                 the cap and which the loop round the void it encloses (the margin is twice \
-                 the signed area a face's outer loop turns about the cap's plane over the \
-                 loop's length, in meters)"
             }
             Self::ContactCapsOnePlane => {
                 "whether a line contact's two caps at an end are one plane over both their \
@@ -593,7 +581,6 @@ impl BlendDecision {
             Self::ContactSecondOrder => FILLET3_CONTACT_RECOURSE,
             Self::CornerIndependence => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::CapTransverse => FILLET3_CAP_TILT_RECOURSE,
-            Self::ContactCapRing => CONTACT_CAP_RING_RECOURSE,
             Self::ContactCapsOnePlane => CONTACT_CAPS_ONE_PLANE_RECOURSE,
             Self::CutOffFeet => FILLET3_CORNER_RECOURSE,
             Self::TurnFeetGap | Self::TurnOverrunChord | Self::TurnFeet | Self::MitreSection => {
@@ -633,7 +620,6 @@ impl BlendDecision {
             | Self::ContactWedge
             | Self::ContactSpan
             | Self::CapTransverse
-            | Self::ContactCapRing
             | Self::ContactCapsOnePlane
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
@@ -1684,11 +1670,12 @@ pub const CONTACT_CAPS_ONE_PLANE_RECOURSE: &str = "end both touching pieces flus
      fillet the edge between them";
 
 /// **The recourse where a self-touching cap's two faces are not told
-/// apart** (`BlendDecision::ContactCapRing` in band): the void the touching
-/// pieces enclose at the contact's end is too thin to read which way
-/// its loop turns.
+/// apart** ([`BlendError::CapTurnUnread`]): the void the touching pieces
+/// enclose at the contact's end, or the cap round it, is so thin that
+/// which way its loop turns is not read.
 pub const CONTACT_CAP_RING_RECOURSE: &str = "widen the void the touching pieces enclose at the \
-     contact's end well past the tolerance, or join the pieces and fillet the edge between them";
+     contact's end, or the face round it, where it is thin, or join the pieces and fillet the \
+     edge between them";
 
 /// **How the body failed to hold together** where a
 /// [`BlendError::BodyNotIntact`] read it, rendered by kind so the
@@ -2022,6 +2009,18 @@ pub enum BlendError {
         decision: BlendDecision,
         /// The margin diagnosis and the predicate that produced it.
         source: Indeterminate,
+    },
+    /// **Which face a line contact's end arcs leave of a cap that touches
+    /// itself is the cap, and which the loop round the void it encloses,
+    /// is not read**: each is told by the way its outer loop turns about
+    /// the cap's plane, and one loop's turn a movement of its points by
+    /// less than the tolerance could reverse, or comes near enough to that
+    /// ([`topo::LoopTurnUnread`]).
+    CapTurnUnread {
+        /// The contact whose band ends in the cap.
+        contact: topo::Contact,
+        /// Why the turn is not read, and how near.
+        unread: topo::LoopTurnUnread,
     },
     /// The request names one edge or contact twice, so it would
     /// double a link.
@@ -2359,7 +2358,9 @@ impl BlendError {
                 site: BlendSite::Link { meet, .. },
                 ..
             } => meet.cited(),
-            Self::ContactUnbuilt { contact, .. } => Meet::Contact(*contact).cited(),
+            Self::ContactUnbuilt { contact, .. } | Self::CapTurnUnread { contact, .. } => {
+                Meet::Contact(*contact).cited()
+            }
             Self::ChainNotConnected { edge }
             | Self::ConvexitySignFlip { edge, .. }
             | Self::WedgeUnsettled { edge, .. }
@@ -3034,6 +3035,13 @@ impl BlendError {
                     door.map(|door| decision.recourse(RefusedArm::Undecided(source), door)),
                 )
             ),
+            Self::CapTurnUnread { unread, .. } => {
+                write!(
+                    f,
+                    "{}",
+                    unread.written(Some(CONTACT_CAP_RING_RECOURSE), door)
+                )
+            }
             Self::Repeated { .. } => write!(
                 f,
                 "the request names one edge or contact twice. Recourse: request each edge or \
