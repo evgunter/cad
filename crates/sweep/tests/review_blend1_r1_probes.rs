@@ -217,7 +217,7 @@ fn r1_the_coaxiality_predicate_is_the_first_to_speak_on_the_tilted_cap() {
         }) => {
             assert_eq!(
                 source.predicate,
-                Some(sweep::blend::BlendDecision::SupportCoaxiality.key())
+                Some(sweep::blend::BlendDecision::SupportCoaxiality.erased())
             );
             let geom_core::ErrorTextReading::Value(v) =
                 source.margin.diagnostic_f64_for_error_text()
@@ -366,7 +366,7 @@ fn r1_in_band_convexity_sign_renders_the_tangential_sentence() {
     let text = escalated.render(geom_brep::recourse::Reading::Build);
     assert_eq!(
         escalation.diag().predicate,
-        Some(geom_brep::WedgeRead::Wedge.key()),
+        Some(geom_brep::WedgeRead::Wedge.erased()),
         "{escalation:?}"
     );
     assert!(
@@ -521,7 +521,7 @@ fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_refuses_definitely
     let escalated = whole(in_band()).unwrap_err();
     assert!(
         matches!(&escalated, BlendError::Escalated { site: BlendSite::Chain, decision: sweep::blend::BlendDecision::SupportCoaxiality, source }
-            if source.predicate == Some(sweep::blend::BlendDecision::SupportCoaxiality.key())),
+            if source.predicate == Some(sweep::blend::BlendDecision::SupportCoaxiality.erased())),
         "{escalated:?}"
     );
     let definite = whole(1e-3).unwrap_err();

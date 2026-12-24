@@ -54,7 +54,7 @@ impl SpaceIndex {
         let mut index = BTreeMap::new();
         let mut alike: BTreeMap<Option<String>, Vec<VarId>> = BTreeMap::new();
         for id in doc.ids() {
-            let made = matches!(doc.node(id), Some(Node::Space));
+            let made = doc.node(id).is_some_and(Node::is_new_space);
             let space = if made {
                 doc.outputs(id).first().copied()
             } else {

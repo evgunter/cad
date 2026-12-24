@@ -1895,6 +1895,12 @@ impl Evaluation {
         self.inner.built(node.0).is_ok()
     }
 
+    /// Whether the node is an outline that is only unfinished and that
+    /// nothing reads (`Evaluation::unfinished`).
+    fn unfinished(&self, node: &NodeId) -> bool {
+        self.inner.unfinished(node.0)
+    }
+
     /// The evaluation order: every node the evaluation ran or would
     /// run, the world (`Doc.world`) among them.
     fn order(&self) -> Vec<NodeId> {

@@ -3,9 +3,10 @@
 //! path a sweep reads.
 //!
 //! A `Node::Sweep`'s path is a `Node::Path`: one OPEN chain. A closed
-//! loop is a profile's, and a path node holding one is refused at the
-//! edit door, so no closed loop reaches the sweep; these rows pin that
-//! door and the body a well-formed sweep builds.
+//! loop is a profile's: a complete curve is refused as a path at the
+//! edit door, and a chain that closes gives a path node no value, so no
+//! closed loop reaches the sweep. These rows pin both, and the body a
+//! well-formed sweep builds.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -19,22 +20,13 @@ use geom_core::Tol;
 
 #[test]
 fn review_a_closed_loop_is_no_path() {
-    // The loops a profile closes are refused as a path's program, each
-    // named by what makes it no path: a chain whose last step returns to
-    // its start closes the loop, and a circle is a complete curve.
-    let paths: Vec<(&str, editor_core::LoopProgram<Formula>, PathFault)> = vec![
-        (
-            "rectangle path",
-            editor_core::LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0)])
-                .unwrap(),
-            PathFault::Closes,
-        ),
-        (
-            "circle path",
-            editor_core::LoopProgram::circle(1.5, 0.0, 1.5).unwrap(),
-            PathFault::CompleteLoop,
-        ),
-    ];
+    // A circle is a complete curve, which the door refuses as a path's
+    // program.
+    let paths: Vec<(&str, editor_core::LoopProgram<Formula>, PathFault)> = vec![(
+        "circle path",
+        editor_core::LoopProgram::circle(1.5, 0.0, 1.5).unwrap(),
+        PathFault::CompleteLoop,
+    )];
     for (name, path_loop, want) in paths {
         let doc = ProfileDoc::empty_derived("review_m5_pr10_sweep_node", Tol::witness());
         let refusal = fixture::insert_refused(
@@ -52,6 +44,57 @@ fn review_a_closed_loop_is_no_path() {
             other => panic!("{name}: expected the path door's refusal, got {other:?}"),
         }
     }
+}
+
+/// **A chain that closes reaches no sweep**: its path node has no value,
+/// and the sweep reading it is poisoned by it. Red if the closed chain
+/// evaluates to a path.
+#[test]
+fn review_a_closed_chain_gives_a_sweep_no_path() {
+    let doc = ProfileDoc::empty_derived("review_m5_pr10_sweep_node", Tol::witness());
+    let (doc, profile) = on_frame(
+        doc,
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]],
+    );
+    let rectangle =
+        editor_core::LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 2.0), (0.0, 2.0)])
+            .unwrap();
+    let (doc, path) = insert(
+        doc,
+        Node::Path(editor_core::ProfileProgram {
+            loops: vec![rectangle],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, sweep) = insert(
+        doc,
+        Node::Sweep {
+            profile: profile.into(),
+            path: path.into(),
+            heading: fixture::ang(0.0),
+        },
+    );
+    let ev = crate::corpus::eval::<f64>(&doc);
+    assert!(
+        matches!(
+            fixture::own_failure(&ev, path).map(|e| &e.kind),
+            Some(editor_core::NodeErrorKind::ProfileReplay { error, .. }) if !error.is_unfinished()
+        ),
+        "{:?}",
+        ev.stand(path)
+    );
+    assert!(
+        matches!(
+            ev.usable(sweep),
+            Err(editor_core::NodeStanding::Poisoned { .. })
+        ),
+        "{:?}",
+        ev.stand(sweep)
+    );
 }
 
 /// **A well-formed sweep builds**: a sweep of a square along an open

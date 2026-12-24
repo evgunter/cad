@@ -1390,13 +1390,7 @@ fn reading(
     expr: &ExprTree<impl LeafSet>,
     dimension: Dimension,
 ) -> Result<Reading, SlotFault> {
-    let at = |env: &VarEnv<f64>| {
-        if dimension == Dimension::Count {
-            eval_count(expr, env).map(SlotValue::Count)
-        } else {
-            eval::<f64>(expr, env).map(SlotValue::Continuous)
-        }
-    };
+    let at = |env: &VarEnv<f64>| evaluated(expr, dimension, env);
     let chain = match doc.expr_reach(expr) {
         Reached::Chain(chain) if chain.is_empty() => {
             return at(doc.nominal_env())
@@ -2392,10 +2386,20 @@ pub fn variable_value(doc: &Doc<ProfileProgram>, var: VarId) -> Option<SlotValue
 fn value_in(doc: &Doc<ProfileProgram>, env: &VarEnv<f64>, var: VarId) -> Option<SlotValue> {
     let dimension = doc.var(var)?.kind().dimension()?;
     let expr = Expr::var(var, dimension);
+    evaluated(&expr, dimension, env).ok()
+}
+
+/// **What `expr`, of `dimension`, holds in `env`**: a count is evaluated
+/// exactly, as an integer, and anything else as a continuous value.
+pub(crate) fn evaluated(
+    expr: &ExprTree<impl LeafSet>,
+    dimension: Dimension,
+    env: &VarEnv<f64>,
+) -> Result<SlotValue, EvalError> {
     if dimension == Dimension::Count {
-        eval_count(&expr, env).ok().map(SlotValue::Count)
+        eval_count(expr, env).map(SlotValue::Count)
     } else {
-        eval(&expr, env).ok().map(SlotValue::Continuous)
+        eval(expr, env).map(SlotValue::Continuous)
     }
 }
 
