@@ -2492,7 +2492,12 @@ Flagged, NOT fixed here (dispositions):
   line edges on different plane records (`topo/src/census.rs`
   `lines_meeting`) the same reading (`segments_meeting`) serves pass 5's
   sweep, the confirm of a record of the two, and the interiors of two
-  planar faces (`planar_interiors_meet`).
+  planar faces (`planar_interiors_meet`). Whether two such edges overlap
+  along a length (`census.rs` `edges_overlap`: `collinear_overlaps`,
+  `line_holds_another_edge`, `line_overlap`) is read under a scope of its
+  own, since it takes the pose of the two lines alone
+  (`segments_share_a_run`) and the overlap chain where that refuses. Its
+  refusal is the escalation that its caller returns, and is forwarded.
 
   **What keeps the verdicts off the log**: the meeting's route is the
   scalar's. A closed-form arm's pose polishes its roots and asks which
