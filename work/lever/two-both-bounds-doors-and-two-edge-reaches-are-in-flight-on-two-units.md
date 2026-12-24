@@ -76,3 +76,5 @@ The slack rule's Zero is not always a decided coincidence. Under `topo::link::me
 - 2026-12-23: parked on the design question itself, `a-sign-between-two-directions-out-of-a-corner-names-no-claim-on-curved-edges`, in place of the umbrella.
 
 - 2026-12-24: opened, the item it was parked on being closed. No corner in `topo` reads `EdgeReach::placed_at` or `PlacedReach` any more (`geom_brep/src/extent.rs`), and nothing else in `topo` does; `EdgeReach` itself is still what a departure carries.
+
+- 2026-12-24: `decide_at_lever_off` and `decide_at_levers` are deleted with `PlacedReach`, their one reader, so the gap rule for a Zero at one length is gone and the slack rule of `topo::link::metric` is the one left beside the band alone. `geom_core::k_stats::decide_across_served` has no reader outside its own rows. What this row still owes is one both-bounds door, one bounds type and two names for the two reaches.

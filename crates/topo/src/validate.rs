@@ -405,7 +405,7 @@ use geom_brep::claim::edge::{EdgeRun, EdgeSideRefusal};
 use geom_brep::recourse::{
     Reading, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass, Standing,
 };
-use geom_brep::{CertCheck, CertifyError, SideLength};
+use geom_brep::{CertCheck, CertifyError};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::one_line::on_one_line;
 use geom_core::tolerance::SESSION_BOX_EXTENT;
@@ -10686,10 +10686,10 @@ pub(crate) fn wedge_holds_named<T: Decide>(
     names: &WedgeNames,
     n: geom_core::Vec3<T>,
     [a, b, d]: [UnitVec3<T>; 3],
-    length: SideLength<T>,
+    length: geom_brep::LeverBounds<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let read = |name, x: T| length.decide_levered(length, (name, names.straddle()), x, band);
+    let read = |name, x: T| decide_levered((name, names.straddle()), x, length, band);
     let off = |x: UnitVec3<T>, y: UnitVec3<T>| n.dot(x.get().cross(y.get()));
     let after_a = read(names.after_leaving(), off(a, d)).map(|s| s == Sign::Positive);
     let before_b = read(names.before_arriving(), off(d, b)).map(|s| s == Sign::Positive);
@@ -17065,7 +17065,7 @@ mod tests {
             &crate::rows::LINE_WEDGE,
             n,
             [a, b, d].map(UnitVec3::squared),
-            SideLength::of_bounds(length),
+            length,
             band,
         )
     }

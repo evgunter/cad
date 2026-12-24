@@ -3044,7 +3044,7 @@ fn strictly_inside<T: Decide>(w: &Wedge<T>, v: Vec3<T>, band: Band) -> Result<bo
     // Every direction is levered at the wedge's arm, the edge's length. The
     // two sheets leave the edge's start; `v` is a direction alone, which can
     // come from another edge's wedge, and is read as leaving there too.
-    let length = geom_brep::SideLength::from(w.length).unplaced();
+    let length = w.length.outside_the_arm();
     let sides = [w.next, w.own, v].map(UnitVec3::squared);
     crate::validate::wedge_holds_named(&LINE_WEDGE, w.axis, sides, length, band)
         .map_err(WedgeRefusal::Undecided)
