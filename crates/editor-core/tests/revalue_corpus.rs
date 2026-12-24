@@ -58,7 +58,9 @@ use crate::corpus;
 /// move fixed in meters would sit inside a wide band at a coarse ε (an
 /// exact zero moved by it no longer flips) and outside a narrow one at a
 /// fine ε. So what flips, and where two builds part, is the same at every
-/// ε; how many margins change their bits under the move is not
+/// ε, but for a margin that stands on a mark to its last place and turns
+/// on the rounding of the moved lengths ([`holds`]'s `ties`); how many
+/// margins change their bits under the move is not
 /// ([`holds_until_parting`]'s floors).
 fn step() -> f64 {
     1.0e-7 * (Tol::witness().eps() / geom_core::tolerance::DEFAULT_EPS)
@@ -399,6 +401,13 @@ fn compare_moved(doc: &ProfileDoc, mode: Move, until: Until<'_>) -> Option<Found
 /// (past a flip `p1` builds on the other branch, and a rounding-level
 /// margin there matches `p1`'s bits or not as [`step`], and so ε, moves);
 /// an unnamed one fails.
+///
+/// `ties` names the predicates that may flip off a margin of exactly 0 at
+/// `p0`, each with the page that argues no answer rests on which side of
+/// the zero is read. It is an upper bound as `after` is: whether the moved
+/// lengths round the margin off its zero depends on [`step`], and so on ε.
+/// An answer that did turn would move the margins read off it, and those
+/// fail as `after`'s do.
 fn holds(
     name: &str,
     mode: Move,
@@ -406,6 +415,7 @@ fn holds(
     owed: &[(&str, &str)],
     flips: &[(&str, &str)],
     after: &[&str],
+    ties: &[(&str, &str)],
 ) {
     let cd = corpus::documents()
         .into_iter()
@@ -442,7 +452,7 @@ fn holds(
         "{name}: the predicates whose margin re-values away from the p1 build (laundered: a \
          computed value re-entered as a constant) — {found:?}"
     );
-    for (_, item) in flips {
+    for (_, item) in flips.iter().chain(ties) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
             .join(item);
@@ -451,7 +461,11 @@ fn holds(
             "{name}: the owed flip's item {item} is no file"
         );
     }
-    let got: Vec<&str> = found.flips.iter().map(|(_, p, _, _)| *p).collect();
+    let tied = |p: &str, at_p0: f64| at_p0 == 0.0 && ties.iter().any(|(t, _)| *t == p);
+    let got: Vec<&str> = (found.flips.iter())
+        .filter(|(_, p, at_p0, _)| !tied(p, *at_p0))
+        .map(|(_, p, _, _)| *p)
+        .collect();
     let want: Vec<&str> = flips.iter().map(|(p, _)| *p).collect();
     assert_eq!(
         got, want,
@@ -711,6 +725,7 @@ macro_rules! rows {
                 &[$($owed),*],
                 &[$($($flip),*)?],
                 &[$($($after),*)?],
+                &[],
             );
         }
     )*};
@@ -751,7 +766,7 @@ fn revalue_cut_cylinder() {
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],
-        || holds("cut_cylinder", Move::Apart, 1302, &[], &[], &[]),
+        || holds("cut_cylinder", Move::Apart, 1302, &[], &[], &[], &[]),
     );
 }
 
@@ -761,23 +776,30 @@ fn revalue_cut_cylinder() {
 /// (`work/inlane/under-the-guided-lift-boss-unions-bool-pair-gap-decisions-swap-order-under-the-apart-move.md`,
 /// which this row does not pin).
 ///
-/// In step it is a pinned red at 1e-6 and 1e-12: the builds answer two
-/// `period_near_mark` decisions with different signs, each on a margin
-/// of exactly 0 against `8.9e-16`, where the row owes no flip
-/// (`work/onecopy/main-red-revalue-boss-union-answers-two-period-near-mark-decisions-on-either-side-since-6482.md`).
+/// Its two ties are one reading on two faces: whether a point is on the
+/// boss rim's arc over `(0, 2π/3)`, asked of a point opposite the arc's
+/// middle (three equal arcs put a rim vertex there, at `4π/3`). The
+/// point's angle is an `atan2` of the moved lengths, and the arc's
+/// middle less half a turn is a mark of `Period::near`. At the nominal
+/// the angle's rounding stands on the mark. The moved one keeps it at
+/// some steps and is one place off at others: off it at 1e-6 and 1e-12,
+/// on it at the default ε. No answer rests on it (`F31`): the tie and
+/// the positive side name one copy, the negative side names the copy a
+/// turn down, and `Span::read` names either again on the turn from the
+/// arc's start before it reads an end.
 #[test]
 fn revalue_boss_union() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6, 1e-12],
-        "boss_union in step",
-        &[
-            "boss_union: the decisions the builds answered with different signs are not the owed ones",
-            "\"geom_core::PeriodRow::NearMark\", 0.0, 8.881784197001252e-16), (",
-            "\"geom_core::PeriodRow::NearMark\", 0.0, 8.881784197001252e-16)], mode: Some(InStep), seen: {",
-            "left: [\"geom_core::PeriodRow::NearMark\", \"geom_core::PeriodRow::NearMark\"]\n right: []",
-        ],
-        || holds("boss_union", Move::InStep, 3236, &[], &[], &[]),
+    holds(
+        "boss_union",
+        Move::InStep,
+        3236,
+        &[],
+        &[],
+        &[],
+        &[(
+            geom_core::PeriodRow::NearMark.key(),
+            "docs/predicate-dimension-audit.md",
+        )],
     );
 }
 
@@ -798,7 +820,7 @@ fn revalue_loft_prism() {
             "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
             "left: Some(InStep)\n right: Some(Apart)",
         ],
-        || holds("loft_prism", Move::Apart, 259, &[], &[], &[]),
+        || holds("loft_prism", Move::Apart, 259, &[], &[], &[], &[]),
     );
 }
 
@@ -818,7 +840,7 @@ fn revalue_heat_sink_fins() {
             "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
             "left: Some(InStep)\n right: Some(Apart)",
         ],
-        || holds("heat_sink_fins", Move::Apart, 1353, &[], &[], &[]),
+        || holds("heat_sink_fins", Move::Apart, 1353, &[], &[], &[], &[]),
     );
 }
 
