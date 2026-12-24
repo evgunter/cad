@@ -51,9 +51,8 @@ ratified page, apart from its first item.
   - a slot with elliptic ends, and a hollow vessel's half section with a head at each
     end: every joint into an ellipse arc is `.tangent()` before the leg, and the
     seam is `p: Start.arrives_tangent()`.
-- **What the issue is evidence of.** A whole closed curve has no tip, so no leg can
-  say it, and the ellipse lacks the form the circle has. And a unit was specified
-  against a page that has since moved.
+- **What the issue is evidence of.** A whole closed curve has no tip, so no leg says
+  it; and a unit was specified against a page that has since moved.
 
 ## Why the whole loop, and why these four data
 
@@ -102,13 +101,11 @@ not build it. `ellipse_to` takes a spec, so a second mode is an addition.
 ## The alternatives, and why each lost
 
 - **Leave it: the leg at point tips only.** Coherent only if the page's checked rows
-  were withdrawn for arcs as well. Otherwise `ellipse_to` would be the one self-aiming
-  leg that a bound bearing does not admit, with no reason to give.
+  were withdrawn for arcs too; otherwise this leg alone would refuse a bound bearing.
 - **A bearing-taking ellipse mode in place of the checked row.** It constructs where
-  the check only verifies, which §1 prefers ("an intended tangency is exact, because a
-  verb constructs it"). It lost because it cannot replace `Stretched` from a point tip
-  (the bud's own leg), so there would be two modes, and the common joints are then
-  spelled two ways: with the centre and checked, or without it and constructed.
+  the check verifies, which §1 prefers. It lost because it cannot replace `Stretched`
+  from a point tip (the bud's leg), so there would be two modes, and the common joints
+  would be spelled two ways: with the centre and checked, or without and constructed.
 - **A stretch as a wrapper over every arc spec**, `Stretched { along, factor, arc }`.
   It is the general form. It lost on `[unrepresentable]`'s one sentence per admitted
   type: `Sweep`, `ArcLen` and `Bulge` would mean an angle or a length in the
@@ -119,9 +116,8 @@ not build it. `ellipse_to` takes a spec, so a second mode is an addition.
   `r·factor` is then derived and does not reproduce a written one bit for bit (937 of
   10000 draws in the probe), and because drawings give an ellipse by its two axes.
   This is the closest call (unsure), and it is cheap to reverse.
-- **`start(p).ellipse_to(… p: Start)` made legal.** One verb would then mean an open
-  leg or a whole loop by whether two values coincide, the comparison of coordinates
-  that `Start` exists to avoid.
+- **`start(p).ellipse_to(… p: Start)` made legal.** One verb would mean a leg or a
+  whole loop by whether two values coincide, the comparison `Start` exists to avoid.
 - **The leg by its centre, an axis direction and its two ends, with no factor.**
   Nothing in it is redundant, but it is singular whenever the ends are mirror images
   in an axis, and a half ellipse is that case.
@@ -139,19 +135,17 @@ cites are restated against today's page: a tracker file, and yours.
 - Its data are `(c, along, a, b)` and not `(c, r, along, factor)`: **likely**, close.
 - The page already admits the checked joint, and `ellipse_to` falls under it:
   **likely**. I read the rule and its PR; I did not find Ev's own words naming arcs.
-- No bearing-taking mode now: **likely**. It rests on my list of outlines, and one
-  counter-example with an unknown centre would move it.
+- No bearing-taking mode now: **likely**. One real outline whose ellipse has an
+  unknown centre would move it.
 
 ## For the orchestrator
 
-- **Sequencing, not design:** the checked row can be built with `ellipse_to` now, on
-  the tip states the code has, or wait for REPEAT's walk unit. Until one of them,
-  the page's *Not yet* table owes a row for it, and vessels drawn wall-first refuse.
+- **Sequencing, not design:** the checked row is built with `ellipse_to` now, or with
+  REPEAT's walk unit. Until then the page's *Not yet* table owes a row for it.
 - **Off the question, not filed:** `circle_kernel` (`crates/profile/src/path.rs`)
-  lowers a circle to two semicircles, where PATHS-DESIGN §2a says "one full turn at
-  one vertex". The *Not yet* table does not list it. It belongs to PROFILE, and
-  `ellipse` should follow the page.
+  lowers a circle to two semicircles, where §2a says "one full turn at one vertex",
+  and the *Not yet* table does not list it. PROFILE's; `ellipse` follows the page.
 - **Not checked:** I ran no kernel code. That `.tangent()` then `Center` refuses today
-  is read from the transition table and the row. `design/probe.py` is plain arithmetic:
-  the stretch's reading does not depend on where it is centred, and the derived
+  is read from the transition table and the row. `design/probe.py` is arithmetic: the
+  stretch's reading does not depend on where it is centred, and the derived
   departures of the head and of two half ellipses equal the bearings they meet.
