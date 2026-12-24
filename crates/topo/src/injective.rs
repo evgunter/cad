@@ -40218,6 +40218,30 @@ mod presentation_rows {
         read(present_plane(&piece, &[0], &[], band()))
     }
 
+    /// [`on_floor`], the corner read over the chart's own axes alone
+    /// ([`curved_walls`]), with no turned one asked ([`turned`]).
+    fn on_floor_by_its_chart(b: &Boundary, u: (f64, f64), v: (f64, f64)) -> Read {
+        let s = floor();
+        let local = Local {
+            edges: (0..b.edges.len()).collect(),
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            toward: None,
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        let walls = in_reach(&piece);
+        let sheet = [Sheet::Free; 2];
+        read(curved_walls(&piece, &walls, sheet, &[0], &[], band()).expect("a curved wall"))
+    }
+
     /// **A convex corner of a curved shared edge is read through its
     /// vertex** ([`present_corner`]): the quarter disc's arc meets the
     /// line from the origin at `(1, 0)`, which leaves the vertex into
@@ -40916,32 +40940,28 @@ mod presentation_rows {
         );
     }
 
-    /// **A reflex corner is read by no presentation**: the line reaches
-    /// `(1, 0)` from `(2, 0)`, so it leaves the vertex outside the
-    /// circle, on the arc's other side, and the face is the three
-    /// quarters about the vertex the region inside the circle does not
-    /// hold. Red if [`leaving`] admits a decided `Negative`.
+    /// **A reflex corner that the chart's own axes do not read is read over a
+    /// turned one**: the line reaches `(1, 0)` from `(2, 0)`, so it leaves the
+    /// vertex outside the circle, on the arc's other side, and the face is the
+    /// three quarters about the vertex that the region inside the circle does not
+    /// hold.
     ///
-    /// **It reads `Local`, not `Structural`, though it is stuck.** Over
-    /// `v` the arc and the line are no run at any depth (the line runs
-    /// along `v = 0`, a column of its own), which that axis decides. Over
-    /// `u` the circle is tangent to the columns at `(1, 0)`, so it is
-    /// graphed over `u` in no cell holding the vertex; but that axis
-    /// answers only that it is not graphed HERE. A part is typed stuck
-    /// where both axes are out at any depth
-    /// ([`a_run_out_on_one_axis_is_stuck_only_with_the_other`]), so the
-    /// cell cannot say this corner is, and a pair holding it is split to
-    /// the depth floor
-    /// (`work/embed/a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell.md`).
-    /// Red if one axis's answer is taken for the corner's.
+    /// Over `v` the arc and the line are no run at any depth: the line runs
+    /// along `v = 0`, a column of its own. Over `u` the circle is tangent to the
+    /// columns at `(1, 0)`, so it is graphed in no cell holding the vertex. That
+    /// axis answers only that it is not graphed HERE, so the chart alone reads
+    /// `Local`, and never says that the corner is stuck. Red if [`leaving`]
+    /// admits a decided `Negative`, or one axis's answer is taken for the
+    /// corner's. What is read is held to the face's points in
+    /// [`turned_corner_rows::a_reflex_corner_of_an_arc_and_a_line_square_to_it_is_read_whole`].
     #[test]
-    fn a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck() {
+    fn a_reflex_corner_of_a_curved_shared_edge_is_read_over_a_turned_axis_alone() {
         let b = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
-        assert_eq!(
-            on_floor(&b, vec![0, 1], vec![vertex(1)], (0.98, 1.02), (-0.02, 0.02)),
-            Read::Local,
-            "the reflex corner at (1, 0)"
-        );
+        let (u, v) = ((0.98, 1.02), (-0.02, 0.02));
+        let by_the_chart = on_floor_by_its_chart(&b, u, v);
+        assert_eq!(by_the_chart, Read::Local, "over the chart's own axes");
+        let got = on_floor(&b, vec![0, 1], vec![vertex(1)], u, v);
+        assert!(matches!(got, Read::Of(..)), "over a turned axis: {got:?}");
     }
 
     /// **A run that is out on one axis is stuck only together with the
@@ -40959,7 +40979,9 @@ mod presentation_rows {
     ///   at any other, and a part typed stuck on one axis's word would be
     ///   typed stuck at a vertex a smaller cell reads.
     /// - At 100° the line runs back over the arc's columns on both axes:
-    ///   both are out at any depth, and the part is stuck at the vertex.
+    ///   both are out at any depth, and over the chart's axes the part is stuck at
+    ///   the vertex. A turned axis reads it in a cell 0.01 about the vertex, so a
+    ///   cell 0.1 about it, too wide for that axis too, is `Local`.
     ///
     /// Red if one axis's `Structural` stands for the part's while the
     /// other answers `Local`.
@@ -41021,11 +41043,17 @@ mod presentation_rows {
         let back = corner(100.0);
         for h in [0.1, 0.01] {
             assert_eq!(
-                about(&back, h, h).err(),
-                Some(Unpresented::Structural(Stuck::at(vertex(1)))),
+                on_floor_by_its_chart(&back, (c - h, c + h), (sn - h, sn + h)),
+                Read::Structural,
                 "out over both axes, a cell {h} about the vertex"
             );
         }
+        assert_eq!(
+            about(&back, 0.1, 0.1).err(),
+            Some(Unpresented::Local(None)),
+            "too wide for the turned axis too"
+        );
+        assert_eq!(about(&back, 0.01, 0.01), Ok(true), "over the turned axis");
     }
 
     /// **A corner of a spline edge on [`floor`]**: the edge (0) the
@@ -41246,19 +41274,38 @@ mod presentation_rows {
     /// vertex is refused there at once, not split** ([`first_order`],
     /// [`unsigned_by_row`]). Two faces on [`SPLINE`]'s curve: one with the
     /// line along `v = 0`, which reads the row alone, up to the vertex; the
-    /// other with a line leaving the vertex steeply up, a reflex corner no
-    /// reading takes, so it is stuck there. No arm reads a cell holding the
+    /// other with an edge leaving the vertex steeply up that bulges off the
+    /// plane, so the plane has no image of it and no reading takes the corner, over
+    /// any axis: it is stuck there. No arm reads a cell holding the
     /// vertex at any depth, and the pair is refused in both orders. Away
     /// from the stuck corner, at a partner that is not stuck, it is not.
     ///
     /// Red, a split, where the walk does not type the row's part stuck
     /// against the partner's.
+    ///
+    /// With a line in place of that edge the corner is read over a turned axis
+    /// ([`turned`]), and the pair is not refused at once. It is not certified: the
+    /// two faces lie on one side of their edge.
     #[test]
     fn a_row_read_alone_beside_a_part_stuck_at_its_vertex_is_refused_at_once() {
         let corner = |from: (f64, f64)| {
             spline_corner(&SPLINE, segment(20, [3, 1], from, (1.0, 0.0)), Vec::new())
         };
-        let (alone, stuck) = (corner((0.0, 0.0)), corner((0.9, 1.0)));
+        let (alone, turned) = (corner((0.0, 0.0)), corner((0.9, 1.0)));
+        let mut stuck = corner((0.9, 1.0));
+        let bulge = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                .expect("knots"),
+            vec![
+                Point3::new(0.9, 1.0, 0.0),
+                Point3::new(0.95, 0.5, 0.1),
+                Point3::new(1.0, 0.0, 0.0),
+            ],
+            vec![1.0; 3],
+        )
+        .expect("the bulging edge");
+        let bulge = Curve3::Nurbs(std::sync::Arc::new(bulge)).fixture_at(geom_core::lift::Embed);
+        stuck.edges[1].arc = Some(RunEdge::new(bulge, (iv0(0.0), iv0(1.0))));
         let s = floor();
         let local = Local {
             edges: vec![0, 1],
@@ -41306,6 +41353,15 @@ mod presentation_rows {
             !matches!(got, Outcome::Refuse(_)),
             "two rows read alone, neither stuck: {got:?}"
         );
+        for (order, got) in [
+            ("the row first", ask(&alone, &turned)),
+            ("the turned corner first", ask(&turned, &alone)),
+        ] {
+            assert!(
+                !matches!(got, Outcome::Certified { .. }),
+                "beside a corner read over a turned axis, {order}: {got:?}"
+            );
+        }
     }
 
     /// **A row run on along its next edge is not typed unsigned**
@@ -41405,11 +41461,11 @@ mod presentation_rows {
     }
 
     /// **A row with no form past its vertex, at a reflex corner turning
-    /// back, refuses `Structural`.** [`SPLINE`]'s corner with a line
-    /// leaving the vertex steeply up, on the curve's side away from the
-    /// face: it does not advance past the vertex's column on either axis,
-    /// and the face is the three quarters about the vertex. No reading
-    /// holds at any depth.
+    /// back, refuses `Structural` over the chart's axes.** [`SPLINE`]'s corner
+    /// with a line leaving the vertex steeply up, on the curve's side away from
+    /// the face: it does not advance past the vertex's column on either axis,
+    /// and the face is the three quarters about the vertex. No reading over the
+    /// chart's own axes holds at any depth; a turned one does.
     ///
     /// Red if the fold-back drops its "onto the face's side" test: it would
     /// present `R` stopped at the vertex's column, where the face runs on.
@@ -41421,10 +41477,16 @@ mod presentation_rows {
             Vec::new(),
         );
         for h in [0.02, 0.002] {
+            let (u, v) = ((1.0 - h, 1.0 + h), (-h, h));
             assert_eq!(
-                at_spline_corner(&b, (1.0 - h, 1.0 + h), (-h, h), |p| p.err()),
-                Some(Unpresented::Structural(Stuck::at(vertex(1)))),
-                "the cell {h} about the vertex"
+                on_floor_by_its_chart(&b, u, v),
+                Read::Structural,
+                "over the chart's axes, the cell {h} about the vertex"
+            );
+            assert_eq!(
+                at_spline_corner(&b, u, v, |p| p.err()),
+                None,
+                "over a turned one, the cell {h} about the vertex"
             );
         }
     }
@@ -43092,9 +43154,9 @@ mod presentation_rows {
     /// holding the vertex is presented by the line's face side, whether
     /// it reaches past the vertex or stops short of it. Where the line
     /// leaves the vertex the other way, along `u`, the corner is reflex,
-    /// no run over `v` and graphed over `u` in no cell, which no
-    /// presentation reads and the cell cannot type stuck
-    /// ([`a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck`]);
+    /// no run over `v` and graphed over `u` in no cell, and is read over a
+    /// turned axis
+    /// ([`a_reflex_corner_of_a_curved_shared_edge_is_read_over_a_turned_axis_alone`]);
     /// where it runs along the arc's tangent, the arc's departure is
     /// second order and bends onto the line's face side, so the line's face
     /// side is presented there too ([`leaves_line`] at order two); its
@@ -43118,10 +43180,10 @@ mod presentation_rows {
             );
         }
         let reflex = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
-        assert_eq!(
-            on_floor_by_line(&reflex, (0.98, 1.02), (-0.02, 0.02)),
-            Read::Local,
-            "the reflex corner at (1, 0)"
+        let got = on_floor_by_line(&reflex, (0.98, 1.02), (-0.02, 0.02));
+        assert!(
+            matches!(got, Read::Of(..)),
+            "the reflex corner at (1, 0): {got:?}"
         );
         let tangent = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
         assert!(
@@ -44828,8 +44890,13 @@ mod presentation_rows {
     /// the cell's columns, `v ∈ (−0.002, 0.002)`, the line runs out to
     /// `u = 1.02`, far past the cell's `u ∈ (0.999, 1.001)`. A wall
     /// `u = 1.01` across the line there, out of the cell's reach, is in
-    /// the run's: the run is not read. Red if the walls beside the run's
-    /// reach are not asked.
+    /// the run's: the run is not read over the chart's axes. Red if the walls
+    /// beside the run's reach are not asked.
+    ///
+    /// Over a turned axis the run reaches no farther than some thrice the cell,
+    /// short of the wall, and is read; a wall it does reach is never in what is
+    /// read
+    /// ([`turned_corner_rows::a_wall_across_the_run_is_never_in_what_is_read`]).
     #[test]
     fn a_run_reads_no_wall_its_own_reach_brings_in() {
         let other = |end: (f64, f64)| segment(20, [1, 3], (1.0, 0.0), end);
@@ -44847,10 +44914,15 @@ mod presentation_rows {
             "the arc run on along the line past the vertex"
         );
         let crossed = quarter(other(end), vec![across]);
-        let got = on_floor(&crossed, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
+        let got = on_floor_by_its_chart(&crossed, cell.0, cell.1);
         assert!(
             !matches!(got, Read::Of(..)),
             "a wall across the run's reach: {got:?}"
+        );
+        let got = on_floor(&crossed, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
+        assert!(
+            matches!(got, Read::Of(..)),
+            "short of the wall over a turned axis: {got:?}"
         );
     }
 
@@ -54324,17 +54396,17 @@ mod presentation_rows {
     }
 
     /// **A reflex corner whose curve runs backward along its column is
-    /// read by none**: the arc from `(1, 0)` clockwise to `(0, −1)`, its
+    /// read over neither axis of the chart, and over a turned one**: the arc from `(1, 0)` clockwise to `(0, −1)`, its
     /// face inside the circle, the loop reaching the vertex along it and
     /// leaving along the line to `(2, 0)`, outside the circle — the
     /// quarter disc's reflex corner mirrored, its curve falling along
     /// `v`. Red if [`leaving`] drops the sign of the column's rate.
-    /// `Local`, not `Structural`, for the reason
-    /// [`a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck`]
+    /// The chart alone reads `Local`, not `Structural`, for the reason
+    /// [`a_reflex_corner_of_a_curved_shared_edge_is_read_over_a_turned_axis_alone`]
     /// gives: one axis is out at any depth and the other never graphs a
     /// curve tangent to its columns at the vertex, which it cannot say.
     #[test]
-    fn a_reflex_corner_whose_curve_falls_along_its_column_is_read_by_no_cell_and_not_typed_stuck() {
+    fn a_reflex_corner_whose_curve_falls_along_its_column_is_read_over_a_turned_axis_alone() {
         let mut b = quarter(segment(20, [1, 3], (1.0, 0.0), (2.0, 0.0)), Vec::new());
         b.edges[0].arc = Some(RunEdge::new(
             Curve3::circle(
@@ -54348,10 +54420,13 @@ mod presentation_rows {
         b.edges[0].uses[0].plus = false;
         b.vertices
             .insert(vertex(2), Point3::new(iv0(0.0), iv0(-1.0), iv0(0.0)));
-        assert_eq!(
-            on_floor(&b, vec![0, 1], vec![vertex(1)], (0.98, 1.02), (-0.02, 0.02)),
-            Read::Local,
-            "the mirrored reflex corner"
+        let (u, v) = ((0.98, 1.02), (-0.02, 0.02));
+        let by_the_chart = on_floor_by_its_chart(&b, u, v);
+        assert_eq!(by_the_chart, Read::Local, "over the chart's own axes");
+        let got = on_floor(&b, vec![0, 1], vec![vertex(1)], u, v);
+        assert!(
+            matches!(got, Read::Of(..)),
+            "the mirrored reflex corner: {got:?}"
         );
     }
 
@@ -64202,17 +64277,24 @@ mod presentation_rows {
     /// reaches `(1, 0)` from `(1.3, 0.5)`: outside the circle (reflex),
     /// and over `v` on the arc's own columns, so the two are two points
     /// to a column. Red if [`line_onward`] takes the way the line runs
-    /// for the way the run must go: the corner is then presented. It
-    /// reads `Local`: over `v` no run at any depth, over `u` not graphed
+    /// for the way the run must go: the corner is then presented. The chart
+    /// alone reads `Local`: over `v` no run at any depth, over `u` not graphed
     /// in this cell or any
-    /// ([`a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck`]).
+    /// ([`a_reflex_corner_of_a_curved_shared_edge_is_read_over_a_turned_axis_alone`]).
+    ///
+    /// Over an axis across the spike between the two each runs on the way the
+    /// other came, one point to a column, and there they are a run
+    /// ([`turned_corner_rows::a_hairpin_is_one_point_to_a_column_across_its_spike`]).
     #[test]
     fn a_line_that_runs_back_over_the_columns_is_not_a_run() {
         let b = quarter(segment(20, [3, 1], (1.3, 0.5), (1.0, 0.0)), Vec::new());
-        assert_eq!(
-            on_floor(&b, vec![0, 1], vec![vertex(1)], (0.98, 1.02), (-0.02, 0.02)),
-            Read::Local,
-            "a hairpin reflex corner"
+        let (u, v) = ((0.98, 1.02), (-0.02, 0.02));
+        let by_the_chart = on_floor_by_its_chart(&b, u, v);
+        assert_eq!(by_the_chart, Read::Local, "no run over the chart's axes");
+        let got = on_floor(&b, vec![0, 1], vec![vertex(1)], u, v);
+        assert!(
+            matches!(got, Read::Of(..)),
+            "a run across its spike: {got:?}"
         );
     }
 

@@ -1,7 +1,7 @@
 ---
 id: a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell
 kind: issue
-title: A curve tangent to an axis's columns at a vertex is graphed over that axis in no cell holding it, and nothing decides that: four truly stuck reflex corners walk
+title: A curve tangent to an axis's columns at a vertex is graphed over that axis in no cell holding it, and nothing decides that: a reflex corner on a curved face that is stuck so walks to the depth floor
 status: open
 opened: 2026-12-01
 priority: P3
@@ -9,6 +9,11 @@ cost: M
 design: true
 ---
 
+
+**Narrowed 2026-12-24 (EMBEDGATE, `embedgate/a-planes-corner-over-a-turned-axis`):**
+a plane's corner is read over a turned axis (`injective/turned.rs`), so the four
+fixtures below are read, and are not stuck. What is left is a curved face's
+corner, whose chart has no such turn. No fixture of one is known.
 
 ## Finding
 
@@ -32,8 +37,8 @@ sizes 0.5 to 1e-6, four reflex lines). With the other axis out at any
 depth the corner is stuck at every depth, and the code says `Local`,
 "maybe smaller", forever. The four unit fixtures:
 
-- `a_reflex_corner_of_a_curved_shared_edge_is_read_by_no_cell_and_not_typed_stuck`
-- `a_reflex_corner_whose_curve_falls_along_its_column_is_read_by_no_cell_and_not_typed_stuck`
+- `a_reflex_corner_of_a_curved_shared_edge_is_read_over_a_turned_axis_alone`
+- `a_reflex_corner_whose_curve_falls_along_its_column_is_read_over_a_turned_axis_alone`
 - `a_line_that_runs_back_over_the_columns_is_not_a_run` (its hairpin leg)
 - `a_planes_line_edge_is_read_through_its_corner_with_an_arc` (its reflex leg)
 
