@@ -90,7 +90,7 @@ Lengths 1 mm, 60 mm, 2 m and 60 m; seven sets of four unequal drafts, from -9 to
 | sharp floor, equal and unequal corner radii | 672 | 286 | 663 |
 | sharp floor, some corners left sharp | 1008 | 498 | 993 |
 | rounded floor, all or some corners | 1008 | 514 | 945 |
-| upright walls with toroidal corners, 1 mm and 60 mm only | 96 | 96 | 96 |
+| upright walls with toroidal corners, 1 mm to 60 m (run stopped early) | 153 | 153 | 153 |
 
 - **None that main shells is lost, and no wrong body.** Three 1 mm cups at 0.01 degrees missed my volume limit by 8e-17 m³ on main and here alike, which is well under ε over their walls. I count it as my limit being too tight. They are in neither column.
 - The refusals left in the first two rows are all 1 mm cups at drafts of 0.01 to 1 degrees, on main too, and none is about a touch.
