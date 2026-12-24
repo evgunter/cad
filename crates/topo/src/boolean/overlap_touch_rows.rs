@@ -143,7 +143,7 @@ fn other_side((body, face): &(Body<f64>, FaceKey)) -> (Body<f64>, FaceKey) {
 /// the rest.
 #[test]
 fn a_touch_beside_an_unread_windows_end_is_no_witness() {
-    no_witness_beside_a_window(&[3.0], &[(None, 0.5), (None, 6.0), (Some(0.5), 0.2)]);
+    no_witness_beside_a_window(&[3.0], &[(None, 0.5), (None, 6.0), (Some(0.9), 0.2)]);
 }
 
 /// [`a_touch_beside_an_unread_windows_end_is_no_witness`], over both lobes
