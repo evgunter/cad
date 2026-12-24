@@ -5,13 +5,14 @@ title: A thorn of material that fits inside a void lune's gap reads as a crossin
 status: closed
 opened: 2026-12-24
 closed: 2026-12-24
-priority: P1
+priority: P2
 cost: M
 ---
 
 Found by EMBEDGATE's steep-foot lane, while pinning the direction of a
-pair's wedge. Priority P1: a wrong verdict on a body ("A body" below).
-Nothing bad passes: a good touch is called a crossing.
+pair's wedge. Priority P2: a wrong name on a body put together by hand ("A
+body" below), which no operation tried reaches. Nothing bad passes: a good
+touch is called a crossing.
 
 ## What
 
@@ -75,7 +76,15 @@ body was not tried.
 the remainder and refuses in band, unless the rest is a crossing without it.
 The argument is in `crates/topo/src/link/README.md`, "A ring of horns on `W`".
 A thorn that pokes through a sheet there was rightly a crossing and is
-refused now too: nothing reads the two apart. Rows:
+refused now too: nothing reads the two apart.
+
+So a valid body, the thorn in the cavity's gap, is refused as undecided. What
+would read it is one order down, at the ring's ray: each of its edges' bends
+against both sheets' bends there. All decidedly between the two, the ring
+stands in the gap and may rest; one decidedly past a sheet, it is a crossing.
+That is unbuilt, and wants a row of its own once a body needs it.
+
+Rows:
 `a_thorn_standing_in_a_cavitys_gap_is_no_crossing` (the bodies),
 `a_ring_of_horns_on_a_lunes_wedge_is_no_crossing` and
 `a_ring_between_a_mouth_on_each_sheet_refuses`.

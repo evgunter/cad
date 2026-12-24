@@ -33,7 +33,7 @@
   `a-thorn-inside-a-voids-gap-is-called-a-crossing`, a wrong verdict on main,
   on links built by hand; no body is known to reach it.
 - 2026-12-24 (from EMBEDGATE, `embedgate/a-thorn-on-a-lens-wedge`):
-  `a-thorn-inside-a-voids-gap-is-called-a-crossing` is P1, since a body
-  reaches it, and is fixed and closed. `rest::lensed` reads the remainder
+  `a-thorn-inside-a-voids-gap-is-called-a-crossing` (P2) is fixed and closed;
+  a body put together by hand reaches it. `rest::lensed` reads the remainder
   without a ring of horns that lies on a pair's wedge.
   `census/self_touch_curved.rs` gains the bodies.

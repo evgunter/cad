@@ -30,6 +30,11 @@ zero's edge, joins them):
 The sweep reads A's edges first in one order and B's in the other, and
 the first reading to meet the crowding refuses.
 
+At ε 1.37e-12 the same row is red at one more angle, `θ = 0.2`, `k = 1`: the
+union refuses `CurvedPierceUnsupported` in one order and `Containment` in the
+other (main `e6fb68a695c`, 2026-12-24; found by EMBEDGATE).
+At 1e-12 it passed.
+
 **Pinned** as the listed exception of
 `bisector_nodes::a_seam_near_a_node_answers_alike_in_either_operand_order`
 (`crates/sweep/tests/bisector_nodes.rs`), which asserts the kinds agree
