@@ -16755,10 +16755,10 @@ fn line_edge(r: &Rim) -> bool {
 impl Presented<'_> {
     /// How far the chart point stands outside this rectangle, in the frame of its
     /// affine map, none where it is in it; its nearest copy by whole turns, where
-    /// `turns`.
+    /// `turns`. Without bound where the map is no affine one.
     fn past_affine(&self, (u, v): (f64, f64), turns: bool) -> f64 {
         let Map::Affine { o, a, b } = self.map else {
-            panic!("a quadrant's map is affine");
+            return f64::INFINITY;
         };
         let mid = |x: Interval| 0.5 * (certified_lo(x) + certified_hi(x));
         let (o, a, b) = (o.map(mid), a.map(mid), b.map(mid));

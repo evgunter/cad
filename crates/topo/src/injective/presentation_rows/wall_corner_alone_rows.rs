@@ -140,7 +140,7 @@ impl Corner {
     }
 
     /// [`Self::face`], its sense the one that puts it on the convex side.
-    pub(super) fn face_convex(self) -> Boundary {
+    fn face_convex(self) -> Boundary {
         let mut b = self.face();
         b.sense = geom_brep::FaceSense::of_same_sense(self.turns() < PI);
         b
@@ -342,7 +342,7 @@ fn a_wall_that_turns_back_in_the_cell_is_not_read_there() {
 /// A corner whose wall leaves up its tube from just short of the inner equator,
 /// turns there and comes back past the continuation of the meridian, which leaves
 /// down: no end of either edge is near.
-pub(super) fn comes_back() -> Corner {
+fn comes_back() -> Corner {
     Corner {
         cut: Cut {
             turn: 0.4,
