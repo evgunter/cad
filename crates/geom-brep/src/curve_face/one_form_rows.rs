@@ -26,6 +26,11 @@ use crate::ssi::residual::ImplicitForm;
 const RUN: (f64, f64) = (0.0, 0.75);
 const AT: [f64; 5] = [0.0, 0.125, 0.375, 0.5, 0.75];
 
+/// A run of the line that ends short of its nearest approach to every
+/// axis here: a line door expands its quadratic about the run's end there,
+/// where the slope is not zero, so its middle coefficient is read.
+const SHORT: (f64, f64) = (-3.0, -2.0);
+
 /// A tilted frame off the origin, so that no coordinate or axis part
 /// vanishes.
 fn frame() -> geom::Frame<f64> {
@@ -272,7 +277,7 @@ fn world_form(s: &Surface<f64>) -> ImplicitSurface {
 }
 
 /// The line doors' polynomials at `t`, where the kind has one.
-fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, t: f64) -> Option<f64> {
+fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, run: (f64, f64), t: f64) -> Option<f64> {
     let frame = s.frame().unwrap();
     let axis = geom::Line {
         origin: frame.origin(),
@@ -286,7 +291,7 @@ fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, t: f64) -> Option<f64> {
         Surface::Cylinder { radius, .. } => Some(quadratic(line_quadric::wall_quadratic(
             line,
             (axis, radius.get()),
-            RUN,
+            run,
         ))),
         Surface::Sphere { radius, .. } => Some(quadratic(line_quadric::sphere_quadratic(
             line,
@@ -294,7 +299,7 @@ fn on_a_line(s: &Surface<f64>, line: geom::Line<f64>, t: f64) -> Option<f64> {
         ))),
         // The door's cone is negated.
         Surface::Cone { half_angle, .. } => Some(-quadratic(
-            line_quadric::line_cone_quadratic(line, axis, half_angle.get(), RUN).0,
+            line_quadric::line_cone_quadratic(line, axis, half_angle.get(), run).0,
         )),
         Surface::Torus { ring, .. } => {
             let q = LineTorusQuartic::of(line, axis, ring.major_radius(), ring.minor_radius());
@@ -370,7 +375,9 @@ fn the_canonical_forms_spellings_read_one_number() {
                 (t - RUN.0) / (RUN.1 - RUN.0),
                 &mut on_line,
             );
-            on_line.extend(on_a_line(s, line, t).map(|f| ("line_quadric", f)));
+            for (name, run) in [("line_quadric", RUN), ("line_quadric, short", SHORT)] {
+                on_line.extend(on_a_line(s, line, run, t).map(|f| (name, f)));
+            }
             let mut on_circle = Vec::new();
             at_a_point(s, circle.eval(t), &mut on_circle);
             on_circle.extend(on_a_conic(s, &circle, t).map(|f| ("conic form", f)));
@@ -387,6 +394,39 @@ fn the_canonical_forms_spellings_read_one_number() {
                     );
                 }
             }
+        }
+    }
+}
+
+/// **The end-root door's gradient is its composite's**: along a line the
+/// composite's first coefficient is the form's derivative in the line's
+/// direction, so over three orthogonal lines through one point the norm of
+/// the three is the gradient's.
+#[test]
+fn an_ends_gradient_is_its_composites_slopes() {
+    let at = Point3::new(0.9, 0.2, -0.4);
+    for s in &surfaces() {
+        let ways = [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+        ];
+        let reads = ways.map(|way| {
+            let line = Curve3::Line(geom::Line {
+                origin: at,
+                dir: UnitVec3::squared(way),
+            });
+            let local = end_root::local(&line, RUN, SpanEnd::Start).unwrap();
+            let (n, gradient) = end_root::composite(s, &local).unwrap();
+            (n.at(1), gradient)
+        });
+        let slopes = Vec3::new(reads[0].0, reads[1].0, reads[2].0).norm();
+        for (_, gradient) in reads {
+            assert!(
+                (gradient - slopes).abs() < 1e-13 * slopes.max(1.0),
+                "{:?}: the gradient {gradient} of slopes {slopes}",
+                s.kind(),
+            );
         }
     }
 }

@@ -55,9 +55,11 @@
 //! sphere, a cone or a torus. Anything else is [`EndRootRefusal::NoLane`].
 
 use geom::{Curve3, Surface};
-use geom_core::canonical_form::{Along, CanonicalSurface, Powers};
+use geom_core::canonical_form::{CanonicalSurface, FormTerm, Powers};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+
+use crate::pcurve_cache::projected::{Locus, Meters};
 
 geom_core::decisions! {
     /// Whether a crossing beside an edge's end is the end's own.
@@ -255,27 +257,13 @@ pub(super) fn composite<T: Decide>(
     surface: &Surface<T>,
     local: &Local<T>,
 ) -> Option<(Powers<T>, T)> {
-    let form = match *surface {
-        Surface::Plane { .. } => CanonicalSurface::Plane,
-        Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder {
-            radius: radius.get(),
-        },
-        Surface::Sphere { radius, .. } => CanonicalSurface::Sphere {
-            radius: radius.get(),
-        },
-        Surface::Cone { half_angle, .. } => {
-            let (sin, cos) = half_angle.sin_cos();
-            CanonicalSurface::Cone {
-                cos2: cos.powi(2),
-                sin2: sin.powi(2),
-            }
-        }
-        Surface::Torus { ring, .. } => CanonicalSurface::Torus {
-            major: ring.major_radius(),
-            minor: ring.minor_radius(),
-        },
-        _ => return None,
-    };
+    let meters = Meters::of(surface, Locus::Carrier, |x| x)?;
+    // A sheet's form is its whole torus's, whose zeros are not all the
+    // sheet's.
+    if matches!(meters, Meters::Spindle { .. }) {
+        return None;
+    }
+    let form = meters.form();
     let (o, e) = crate::pcurve_cache::projected::chart_frame(surface)?;
     let [x, y, z] = &local.x;
     let rel = [(x, o.x), (y, o.y), (z, o.z)].map(|(x, o)| x.minus(&local.w.scaled(o)));

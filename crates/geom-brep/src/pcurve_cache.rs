@@ -4554,38 +4554,9 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     let Some(meters) = projected::Meters::of(twin, locus, cross) else {
         return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
     };
-    let form = match *twin {
-        Surface::Plane { .. } => CanonicalSurface::Plane,
-        Surface::Cylinder { radius, .. } => CanonicalSurface::Cylinder {
-            radius: cross(radius.get()),
-        },
-        Surface::Sphere { radius, .. } => CanonicalSurface::Sphere {
-            radius: cross(radius.get()),
-        },
-        // The form's coefficients are the conversion's own sine and
-        // cosine, crossed once.
-        Surface::Cone { .. } => {
-            let projected::Meters::Cone { sin, cos, .. } = meters else {
-                unreachable!("a cone's conversion is the cone's")
-            };
-            CanonicalSurface::Cone {
-                cos2: cos.powi(2),
-                sin2: sin.powi(2),
-            }
-        }
-        // A sheet's form is its whole torus's: the conversion reads the
-        // sheet's factor of it (`projected::Meters::over`).
-        Surface::Torus { .. } | Surface::Spindle { .. } => {
-            let (major_radius, minor_radius) = twin.revolved_radii();
-            CanonicalSurface::Torus {
-                major: cross(major_radius),
-                minor: cross(minor_radius),
-            }
-        }
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            return Err(PcurveCertifyError::UnsupportedChart { chart: twin.kind() });
-        }
-    };
+    // A sheet's form is its whole torus's: the conversion reads the
+    // sheet's factor of it (`projected::Meters::over`).
+    let form = meters.form();
     // The parts read the controls through their brackets, as the
     // composite does (`certified_coords`), and the knots and weights on
     // their value channel. The net is at `Interval`, where the bracket

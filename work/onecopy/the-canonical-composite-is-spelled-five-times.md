@@ -44,7 +44,7 @@ pose per kind until they are one.
 ## The home, and what is left (PR 10360)
 
 The forms are written once in `geom_core::canonical_form`, over a small
-trait (`Along`) that each basis implements. Its readers:
+trait (`FormTerm`) that each basis implements. Its readers:
 `canonical_composite`, `CanonicalSurface::piece_rows`,
 `canonical_patch_composite` (and through it
 `pair_section/spline_implicit/curved.rs`'s `hull`), `end_root`'s

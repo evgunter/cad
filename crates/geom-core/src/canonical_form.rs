@@ -4,12 +4,12 @@
 //!
 //! A form is a polynomial in the point `q`, and a carrier's coordinates
 //! are functions of its parameter in whatever basis the reader holds them
-//! ([`Along`]): Bernstein rows, a patch's cells, powers of a parameter. A
+//! ([`FormTerm`]): Bernstein rows, a patch's cells, powers of a parameter. A
 //! reader brings its carrier's channels to [`CanonicalSurface::along`], or
 //! the squares a form is made of to the form's own function
 //! ([`torus_by_centre`]). How those inputs are formed is the reader's,
 //! since that is where its conditioning lies: an offset taken from a
-//! near point, a sum taken in one order, a square read without dependence.
+//! near point, a square read without dependence.
 //!
 //! # Weights
 //!
@@ -55,7 +55,7 @@ use crate::real::Real;
 /// The operands of a sum or a difference are of one degree in the weight
 /// (module docs), so a basis whose rows are as long as their degree adds
 /// rows of one length.
-pub trait Along<S>: Clone {
+pub trait FormTerm<S>: Clone {
     /// `self + other`.
     #[must_use]
     fn plus(&self, other: &Self) -> Self;
@@ -176,25 +176,31 @@ impl TorusPose {
 }
 
 /// `radial − R²·W²`, `radial = x² + y²`.
-fn cylinder<S: Real, P: Along<S>>(radius: S, radial: &P, w2: &P) -> P {
+fn cylinder<S: Real, P: FormTerm<S>>(radius: S, radial: &P, w2: &P) -> P {
     radial.minus(&w2.scaled(radius.powi(2)))
 }
 
 /// `norm2 − r²·W²`, `norm2 = |q|²`.
-fn sphere<S: Real, P: Along<S>>(radius: S, norm2: &P, w2: &P) -> P {
+fn sphere<S: Real, P: FormTerm<S>>(radius: S, norm2: &P, w2: &P) -> P {
     norm2.minus(&w2.scaled(radius.powi(2)))
 }
 
 /// `cos²α·radial − sin²α·z2`, `radial = x² + y²` and `z2 = z²`.
-fn cone<S: Real, P: Along<S>>((cos2, sin2): (S, S), radial: &P, z2: &P) -> P {
+fn cone<S: Real, P: FormTerm<S>>((cos2, sin2): (S, S), radial: &P, z2: &P) -> P {
     radial.scaled(cos2).minus(&z2.scaled(sin2))
 }
 
 /// **The torus's form by its centre** (module docs):
-/// `shifted² − 4R²·radial·W²`, of `shifted = |q|² + (R² − r²)·W²`,
+/// `(norm2 + (R² − r²)·W²)² − 4R²·radial·W²`, of `norm2 = |q|²`,
 /// `radial = x² + y²` and the weight's square.
 #[must_use]
-pub fn torus_by_centre<S: Real, P: Along<S>>(major: S, shifted: &P, radial: &P, w2: &P) -> P {
+pub fn torus_by_centre<S: Real, P: FormTerm<S>>(
+    (major, minor): (S, S),
+    norm2: &P,
+    radial: &P,
+    w2: &P,
+) -> P {
+    let shifted = norm2.plus(&w2.scaled(major.powi(2) - minor.powi(2)));
     shifted
         .squared()
         .minus(&radial.times(w2).scaled(four_major2(major)))
@@ -203,7 +209,7 @@ pub fn torus_by_centre<S: Real, P: Along<S>>(major: S, shifted: &P, radial: &P, 
 /// **The torus's form by its tube** (module docs):
 /// `A² + 4R²·(z² − r²·W²)·W²`, of `excess = A = |q|² − (R² + r²)·W²`,
 /// `z2 = z²` and the weight's square.
-fn torus_by_tube<S: Real, P: Along<S>>((major, minor): (S, S), excess: &P, z2: &P, w2: &P) -> P {
+fn torus_by_tube<S: Real, P: FormTerm<S>>((major, minor): (S, S), excess: &P, z2: &P, w2: &P) -> P {
     let axial = z2.minus(&w2.scaled(minor.powi(2)));
     excess
         .squared()
@@ -215,12 +221,27 @@ fn four_major2<S: Real>(major: S) -> S {
 }
 
 impl<S: Real> CanonicalSurface<S> {
+    /// **The pose [`Self::along`] reads a carrier in**, from the carrier's
+    /// own `f64` data (`g`, `w` as [`TorusPose::of`] takes them) and
+    /// `value`, the `f64` a radius of this form is read at:
+    /// [`TorusPose::of`] on the torus, and [`TorusPose::Centre`], which no
+    /// other form reads, elsewhere.
+    #[must_use]
+    pub fn pose(&self, g: [&[f64]; 3], w: &[f64], value: impl Fn(S) -> f64) -> TorusPose {
+        match *self {
+            Self::Torus { major, minor } => TorusPose::of(g, w, (value(major), value(minor))),
+            Self::Plane | Self::Cylinder { .. } | Self::Sphere { .. } | Self::Cone { .. } => {
+                TorusPose::Centre
+            }
+        }
+    }
+
     /// **The form along a carrier**, as its numerator and its denominator
     /// (module docs): `[x, y, z]` the carrier's homogeneous channels in
     /// the chart frame and `w` its weight, all of one degree. Only a torus
     /// reads `pose`.
     #[must_use]
-    pub fn along<P: Along<S>>(&self, [x, y, z]: [&P; 3], w: &P, pose: TorusPose) -> (P, P) {
+    pub fn along<P: FormTerm<S>>(&self, [x, y, z]: [&P; 3], w: &P, pose: TorusPose) -> (P, P) {
         let radial = || x.squared().plus(&y.squared());
         match *self {
             Self::Plane => (z.clone(), w.clone()),
@@ -239,9 +260,7 @@ impl<S: Real> CanonicalSurface<S> {
                 let num = match pose {
                     TorusPose::Centre => {
                         let radial = radial();
-                        let apart = major.powi(2) - minor.powi(2);
-                        let shifted = radial.plus(&z2).plus(&w2.scaled(apart));
-                        torus_by_centre(major, &shifted, &radial, &w2)
+                        torus_by_centre(radii, &radial.plus(&z2), &radial, &w2)
                     }
                     TorusPose::Tube => {
                         let sum = major.powi(2) + minor.powi(2);
@@ -251,8 +270,9 @@ impl<S: Real> CanonicalSurface<S> {
                     TorusPose::Core(k) => {
                         // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
                         //   selection: the torus pose's core anchor (TorusPose::Core), an exact
-                        //   point the caller read from the carrier's f64 data; the form is the
-                        //   same polynomial about any point, at every valuation
+                        //   point every caller reads from f64 data (TorusPose::of) and never
+                        //   from S; the form is the same polynomial about any point, at every
+                        //   valuation, so the anchor owes S no tangent and no symbol
                         let [kx, ky] = [S::from_f64(k[0]), S::from_f64(k[1])];
                         let (px, py) = (x.minus(&w.scaled(kx)), y.minus(&w.scaled(ky)));
                         let two = S::from_f64(2.0);
@@ -291,7 +311,7 @@ impl<T: Real> Powers<T> {
 
 /// Each coefficient is the scalar's own: a real at `f64`, an enclosure of
 /// the Taylor coefficient at an interval scalar.
-impl<T: Real> Along<T> for Powers<T> {
+impl<T: Real> FormTerm<T> for Powers<T> {
     fn plus(&self, other: &Self) -> Self {
         self.zip(other, |a, b| a + b)
     }
