@@ -86,6 +86,8 @@ mod a_boxed_fillets_joints_are_read_by_the_census;
 mod a_boxed_lofts_finish_reads_every_crease;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
+#[path = "a_chord_on_a_spline_wall_reads_its_sections_proof.rs"]
+mod a_chord_on_a_spline_wall_reads_its_sections_proof;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]
 mod a_circle_of_one_radius_elsewhere_is_no_rim;
 #[path = "a_claim_on_a_volume_states_its_tolerance.rs"]

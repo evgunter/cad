@@ -3030,6 +3030,14 @@ failure-output = "immediate-final"
 # and a ball's difference with a stub (a lane's machine, alone, where the
 # union beside it reads 24.5 s):
 #   16.9 s  sweep::all a_ball_and_rod_boolean_reads_what_its_doors_keep::the_unit_ball_less_the_stub_bounds_each_certified_curve_once
+# and one proof on a spline wall read by every piece of its net, and a trimmed
+# spline face with a side an ulp off a knot (local debug run, alone):
+#   0.32 s  geom-brep locus_certificate::tests::one_proof_on_a_spline_wall_serves_every_piece_of_its_net
+#   22.2 s  geom-brep props::quad::trimmed::tests::a_side_an_ulp_off_a_knot_is_read_as_a_side_on_it
+# and a loft's wall cut by a ball and by a rod, its chords read (local debug
+# run, alone):
+#   17.4 s  sweep::all a_chord_on_a_spline_wall_reads_its_sections_proof::a_lofted_cylinder_less_a_ball_proves_no_edge_again
+#    9.2 s  sweep::all a_chord_on_a_spline_wall_reads_its_sections_proof::two_chords_of_one_section_on_a_spline_wall_join_into_one_edge
 # Rows in files PR 10147 edits, timed by its gate (hosted runner, alone, on
 # the bar's scale):
 #    0.41 s  sweep::all reach_cone_split::cuts_through_a_cap_and_the_apex_region
@@ -3155,6 +3163,8 @@ not (
   (binary_id(geom-brep::all) & test(=analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars)) |
   (binary_id(geom-brep::all) & test(=implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs)) |
   (binary_id(sweep::all) & test(=a_ball_and_rod_boolean_reads_what_its_doors_keep::a_cone_and_a_balls_arcs_are_proved_by_one_operand_alone)) |
+  (binary_id(geom-brep) & (test(=locus_certificate::tests::one_proof_on_a_spline_wall_serves_every_piece_of_its_net) | test(=props::quad::trimmed::tests::a_side_an_ulp_off_a_knot_is_read_as_a_side_on_it))) |
+  (binary_id(sweep::all) & (test(=a_chord_on_a_spline_wall_reads_its_sections_proof::a_lofted_cylinder_less_a_ball_proves_no_edge_again) | test(=a_chord_on_a_spline_wall_reads_its_sections_proof::two_chords_of_one_section_on_a_spline_wall_join_into_one_edge))) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
   (binary_id(topo) & (test(=chord_join::sphere_island_rows::a_re_homing_no_path_decides_escalates_with_the_first_reading) | test(=link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between))) |
