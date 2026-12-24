@@ -7958,7 +7958,7 @@ mod standing_rows {
         );
         let origin = Point3::new(0.0, 0.0, 0.0);
         let zero = Unsettled::Zero(
-            crate::rows::LinkRead::Arc,
+            LinkRead::Arc,
             Distance::of(origin, origin, Vec3::new(0.0, 0.0, 1.0)),
         );
         assert_eq!(zero.refusal(), Ok(Refusal::InBand));
