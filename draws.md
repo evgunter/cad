@@ -11,3 +11,4 @@
 - Re-review of the fix pass by review A's session (same arm), sent 2026-12-24T00:27Z.
 - Re-review (R1, Opus 5.6): 2026-12-24T00:27Z to 01:00:13Z. Session total then: input 1,836, output 119,333, cache write 660,445, cache read 10,656,665; the re-review is that less the first review's. APPROVE-WITH-FIXES, MAJOR 0, MINOR 4, NOTE 1; the four earlier MAJORs closed. Report: `reports/PR-10121-review-A-2.md`.
 - Blind coding of the two first reviews: byte 14: coder's X = review A, Y = review B.
+- Blind coding result: bilateral 12; unilateral X 11 (MAJOR 2), Y 18 (MAJOR 0). Tally candidates: X 2 (range 1 to 3), Y 0. `reports/PR-10121-coding.md`.
