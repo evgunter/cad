@@ -22,6 +22,8 @@ Most readings meet it, because one face lies on the separator and only the other
 
 The rim's cylinder (`rim_cylinder_read`, PR 10468) had the same defect, fixed there.
 
+**The tie's plane is fixed on main** (`sides_parted`): how far one tied side lies past the other off the plane, and the depth their slopes leave, are one distance decided within ε. No body changed.
+
 ## Fix
 
 Add the two distances and decide the sum within ε once, for the first two. Both are values already read, and the change only certifies less. For the collapsed side, prove the case of one heading if it is to be read apart.

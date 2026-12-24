@@ -3180,8 +3180,10 @@ fn parts(
 /// no more than ε, and the rate left over carries the face past it by no more
 /// than `ε/(4K)`, since tier 3 decided that rate zero and the second order
 /// past the band at one lever
-/// (`geom_brep::dihedral::folded_lever_arm`), at its stations. The two are not
-/// summed: the zero is the shared edge, whose own error is held within ε
+/// (`geom_brep::dihedral::folded_lever_arm`). *Not yet*: it read both at its
+/// stations, and nothing bounds the depth between them
+/// (`work/embed/the-certificate-proves-no-depth-for-the-conceded-crossing-between-an-ends-stations.md`).
+/// The two are not summed: the zero is the shared edge, whose own error is held within ε
 /// separately, and the depth is the one distance by which the rest can win
 /// (`crates/topo/README.md`, "A side is read at the order of contact").
 fn curving(psi: &Psi, p: &Presented<'_>, band: Band) -> Option<Interval> {
