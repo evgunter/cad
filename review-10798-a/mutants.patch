@@ -1,0 +1,191 @@
+diff --git a/crates/geom-brep/src/curve_pair/walk.rs b/crates/geom-brep/src/curve_pair/walk.rs
+index 969bbc47c..73d4f7fa6 100644
+--- a/crates/geom-brep/src/curve_pair/walk.rs
++++ b/crates/geom-brep/src/curve_pair/walk.rs
+@@ -225,12 +225,14 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
+     /// A bound on `|C″|` over the piece `p`
+     /// ([`geom::carrier_speed::accel_hi_over`]).
+     fn accel_over(&self, p: Piece<T>) -> T {
++        if geom::m10798("accel-whole") { return geom::carrier_speed::accel_hi(self.curve()); }
+         geom::carrier_speed::accel_hi_over(self.curve(), p.run())
+     }
+ 
+     /// A bound on the curvature over the piece `p`
+     /// ([`geom::carrier_speed::curvature_hi_over`]).
+     fn curvature_over(&self, p: Piece<T>) -> T {
++        if geom::m10798("floor-whole") { return self.curvature; }
+         geom::carrier_speed::curvature_hi_over(self.curve(), p.run())
+     }
+ 
+@@ -481,7 +483,7 @@ fn stops<N: geom_core::decision::Names, T: Decide>(
+         )
+     };
+     match floor {
+-        Some(f) if geom_core::is_finite_length(f) => within_as(reach - f),
++        Some(f) if geom_core::is_finite_length(f) => within_as(reach - f) || (geom::m10798("stop-band") && within_as(reach)),
+         Some(_) | None => within_as(reach),
+     }
+ }
+@@ -662,12 +664,13 @@ fn window<T: Decide>(
+     band: Band,
+ ) -> super::WindowBound<T> {
+     let run = |r: &Read<'_, '_, T>, p: Piece<T>, u: T| {
+-        Margin::metered_sup(u - p.mid(), r.hi_over(p.out_to(u)))
++        Margin::metered_sup(u - p.mid(), r.hi_over(if geom::m10798("window-piece") { p } else { p.out_to(u) }))
+             .value()
+             .abs()
+             + r.reach(p)
+     };
+     let span = run(ra, pa, s).max(run(rb, pb, t));
++    let span = if geom::m10798("window-tenth") { span * T::from_f64(0.1) } else { span };
+     let e = band.escalate_width().at::<T>();
+     let pair = PairAt::of((ra, s), (rb, t));
+     let two = super::polish::bound(
+@@ -1673,6 +1676,7 @@ fn walked<T: geom::StoresFoot>(
+             let stop_a = stops(PairWalkRead::Piece, reach_a, floor, band);
+             let stop_b = stops(PairWalkRead::Piece, reach_b, floor, band);
+             if stop_a && stop_b {
++                if geom::m10798("trace") { eprintln!("STOP {:?} {:?}", reach_a, reach_b); }
+                 let (ma, mb) = (pa.mid(), pb.mid());
+                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm() + reach_a + reach_b;
+                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
+@@ -1688,7 +1692,9 @@ fn walked<T: geom::StoresFoot>(
+                 read_polished(&mut found, (&ra, pa), (&rb, pb), polished, band);
+                 return Step::Settled;
+             }
++            if geom::m10798("trace") { eprintln!("V {:?} {:?} {:?} {:?} reach {:?} {:?} floor {:?} stop {} {}", pa.a, pa.b, pb.a, pb.b, reach_a, reach_b, floor, stop_a, stop_b); }
+             let shorter = super::compare(PairWalkRead::Piece, reach_a, reach_b);
++            let shorter = if geom::m10798("order-turn") { Some(if pa.depth <= pb.depth { Sign::Zero } else { Sign::Negative }) } else if geom::m10798("order-shorter") { Some(if shorter == Some(Sign::Negative) { Sign::Zero } else { Sign::Negative }) } else { shorter };
+             if !stop_a && (stop_b || shorter != Some(Sign::Negative)) {
+                 Step::Halve(pa.halves().map(|h| (h, pb)))
+             } else {
+diff --git a/crates/geom-brep/src/intersect/section_bounds.rs b/crates/geom-brep/src/intersect/section_bounds.rs
+index 7f976cc56..6920e9436 100644
+--- a/crates/geom-brep/src/intersect/section_bounds.rs
++++ b/crates/geom-brep/src/intersect/section_bounds.rs
+@@ -453,6 +453,8 @@ impl Floors {
+ 
+     /// Whether every floor is at least half of `o`'s.
+     fn half_of(&self, o: &Self) -> bool {
++        if geom::m10798("settle-any") { return true; }
++        if geom::m10798("settle-tenth") { return self.sin >= 0.1 * o.sin && (self.m.iter().zip(o.m)).all(|(&m, o)| m >= 0.1 * o); }
+         self.sin >= 0.5 * o.sin && (self.m.iter().zip(o.m)).all(|(&m, o)| m >= 0.5 * o)
+     }
+ 
+@@ -514,7 +516,7 @@ fn floors(a: Quadric, b: Quadric, region: Box3, pair: Unstated) -> Result<Floors
+             let height = z * side;
+             let c = normal.dot(axis);
+             let s = normal.cross(axis).norm_squared().sqrt();
+-            anywhere = (s * sin_a - c.sqr().sqrt() * cos_a).sqr();
++            anywhere = if geom::m10798("no-anywhere") { zero } else if geom::m10798("anywhere-wrong") { (s * sin_a + c.sqr().sqrt() * cos_a).sqr() } else { (s * sin_a - c.sqr().sqrt() * cos_a).sqr() };
+             (
+                 zero - (delta * cos_a.sqr() / height + side * c) / sin_a,
+                 [one, two * Interval::point(certified_lo(height)) * sin_a],
+@@ -737,11 +739,12 @@ impl Span {
+             };
+             match over(hull) {
+                 Ok(read) if read.half_of(&at_middle) => {
+-                    least = least.min(&read);
++                    least = least.min(if geom::m10798("floor-middle") { &at_middle } else { &read });
+                     Step::Settled
+                 }
+                 read => {
+                     refused = read.err().unwrap_or(refused);
++                    if geom::m10798("half-lost") { return Step::Halve([second.clone(), second]); }
+                     Step::Halve([first, second])
+                 }
+             }
+@@ -749,6 +752,7 @@ impl Span {
+         match walk {
+             Ok(None) => Ok(least),
+             Ok(Some(why)) => Err(why),
++            Err(Exhausted) if geom::m10798("answer-spent") => Ok(least),
+             Err(Exhausted) => Err(refused),
+         }
+     }
+diff --git a/crates/geom/src/curves/nurbs.rs b/crates/geom/src/curves/nurbs.rs
+index eb692b3c7..ae09e5e97 100644
+--- a/crates/geom/src/curves/nurbs.rs
++++ b/crates/geom/src/curves/nurbs.rs
+@@ -226,6 +226,8 @@ pub fn spans_met<S, T: SpanLocate>(
+ ) -> &[S] {
+     let from = spans.partition_point(|s| proved_below(ends(s).1, a));
+     let to = spans.partition_point(|s| !proved_below(b, ends(s).0));
++    let from = if crate::m10798("drop-first") && to > from + 1 { from + 1 } else { from };
++    let to = if crate::m10798("drop-last") && to > from + 1 { to - 1 } else { to };
+     spans.get(from..to).unwrap_or_default()
+ }
+ 
+@@ -1610,6 +1612,7 @@ macro_rules! nurbs_curve {
+             /// reader of one half cuts for itself there
+             /// ([`Self::span_sups`], [`Self::span_infs`]).
+             fn span_speeds(&self, (index, cell): &(usize, SpeedCell<T>)) -> Option<SpanSpeeds<T>> {
++                if crate::m10798("cells-unheld") { let pieces = self.cut_span(*index)?; return Some(SpanSpeeds { sups: pieces.iter().map(spline::QuotientPiece::sup_norm).collect(), infs: pieces.iter().map(spline::QuotientPiece::inf_norm).collect() }); }
+                 session_memo(cell, || {
+                     let pieces = self.cut_span(*index)?;
+                     Some(SpanSpeeds {
+@@ -2443,11 +2446,12 @@ impl<T: SpanLocate> NurbsCurve3<T> {
+     /// a curve is evaluated there by its end span's own quotient.)
+     pub(crate) fn speed_lower_bound_over(&self, run: (T, T)) -> T {
+         let whole = self.speed_lower_bound().get();
++        if crate::m10798("inf-whole") { return whole; }
+         let held = self.knots.values();
+         let cells = &self.speed_spans().cells;
+         let own = (spans_met(cells, |(i, _)| (held[*i], held[*i + 1]), run).iter())
+             .map(|span| self.span_infs(span)?.iter().copied().reduce(Real::min))
+-            .reduce(|x, y| Some(x?.min(y?)));
++            .reduce(|x, y| Some(if crate::m10798("inf-greatest") { x?.max(y?) } else { x?.min(y?) }));
+         match own.flatten() {
+             Some(own) if whole.is_poison() => own,
+             Some(own) if !own.is_poison() => own.max(whole),
+@@ -2460,6 +2464,7 @@ impl<T: SpanLocate> NurbsCurve3<T> {
+     /// (`span_sups`), and no other span read; the whole curve's for a run
+     /// proved clear of them all.
+     pub(crate) fn speed_upper_bound_over(&self, run: (T, T)) -> T {
++        if crate::m10798("sup-whole") { return self.speed_upper_bound().get(); }
+         let held = self.knots.values();
+         let cells = &self.speed_spans().cells;
+         (spans_met(cells, |(i, _)| (held[*i], held[*i + 1]), run).iter())
+@@ -2491,10 +2496,12 @@ impl<T: SpanLocate> NurbsCurve3<T> {
+         let table = self.accel_spans();
+         let spans = match run {
+             None => &table.spans[..],
++            Some(run) if crate::m10798("kappa-neighbour") => { let met = spans_met(&table.spans, |s| s.ends, run); let at = met.first().map_or(0, |f| table.spans.iter().position(|s| s.span == f.span).unwrap_or(0)); if met.len() == 1 && at + 1 < table.spans.len() { &table.spans[at + 1..at + 2] } else { met } }
+             Some(run) => spans_met(&table.spans, |s| s.ends, run),
+         };
+         let over = |floor: T| accel / floor.max(T::zero()).powi(2);
+         let whole = self.speed_lower_bound().get();
++        if crate::m10798("kappa-whole") { return over(whole); }
+         match (spans.iter().map(|s| self.span_curvature(s))).reduce(Real::max) {
+             // Under the quotient of the run's own floor already, as each
+             // of its pieces is, so the whole curve's floor is what is left.
+diff --git a/crates/geom/src/curves/on_carrier.rs b/crates/geom/src/curves/on_carrier.rs
+index f9b526ebb..027f57f5a 100644
+--- a/crates/geom/src/curves/on_carrier.rs
++++ b/crates/geom/src/curves/on_carrier.rs
+@@ -849,6 +849,7 @@ impl<T: Decide> Curve3<T> {
+             let hi = (crate::spans_met(&spans, |&(ends, _)| ends, run).iter())
+                 .map(|&(_, sup)| sup)
+                 .reduce(T::max)
++                .filter(|_| !crate::m10798("point-whole"))
+                 .map_or(hi, |own| SupSpeed::new(hi.get().min(own)));
+             let read = PieceRead {
+                 span: (a, b),
+diff --git a/crates/geom/src/lib.rs b/crates/geom/src/lib.rs
+index 8386f8838..2b4c11511 100644
+--- a/crates/geom/src/lib.rs
++++ b/crates/geom/src/lib.rs
+@@ -179,6 +179,13 @@ pub use curves::one_foot::{self, FootRead, StoresFoot};
+ pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
+ #[cfg(any(test, feature = "test-support"))]
+ pub use curves::stated_direction;
++/// Review mutants, one named by `M10798`.
++#[doc(hidden)]
++#[allow(missing_docs)]
++pub fn m10798(name: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("M10798").unwrap_or_default()) == name
++}
+ pub use curves::{
+     CarrierEscalation, CarrierRead, CarrierRefusal, Centre, Circle, Clearance, Collocation,
+     ComposeError, ComposeSeam, Conic, ConicPoly, ConicRead, Curve3, CurveData, CurveDatum,
