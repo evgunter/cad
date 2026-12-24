@@ -95,7 +95,7 @@ pub(crate) const PIECE_VISITS: usize = 1 << 14;
 /// How many times the window round a point is halved for its arms: a
 /// work bound, read as `Near` where no window's arms gate positive.
 pub(crate) const HALVINGS: u32 = 6;
-/// The first window round a point is this share of the reach in each
+/// The widest window round a point is this share of the reach in each
 /// channel.
 pub(crate) const WINDOW_SHARE: f64 = 16.0;
 

@@ -3,7 +3,9 @@
 //! along every iso line (degree 1 both ways), so a face's sides are
 //! straight edges whose images are iso lines.
 
-use super::{Caps, Reading, Side, Trim, bezier_cells, read, read_capped};
+use super::{
+    Caps, ChartBands, Reading, Side, Trim, bezier_cells, read, read_capped, spline_chart_placement,
+};
 use crate::body::Body;
 use crate::chain_parity::{ChainSideStop, ChainSideUnread};
 use crate::contain::{CurvedPlacement, FaceContainment, curved_face_placement};
@@ -312,6 +314,17 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     assert!(matches!(past, Side::Out), "past the band outside: {past:?}");
 }
 
+/// The `u` of the point of `chart` on `v = ½` inside the side `u = ¾` by `off`
+/// metres as a trim meters them there: by the chart's speed along `u`, less
+/// what its two directions' skew may take off a way across
+/// (`chart_region::spline_chart_arms`). Read over a window of the point's own
+/// neighbourhood it is under a hundredth less.
+fn inside_the_side(chart: &NurbsSurface<f64>, off: f64) -> f64 {
+    let j = chart.ders(0.75, 0.5);
+    let skew = j.du.normalize().dot(j.dv.normalize()).abs();
+    0.75 - off / (j.du.norm() * (1.0 - skew).sqrt())
+}
+
 /// **A trim a fit bounds is read clear of the boundary the fit stands
 /// for** (DL5.2): a chart point just past the band inside reads `In` where
 /// the trim's pieces are the boundary itself, and near where a fit's are,
@@ -327,9 +340,8 @@ fn a_trim_a_fit_bounds_reads_clear_of_its_allowance() {
     let b = band();
     let cells = bezier_cells(&chart).unwrap();
     let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
-    // Past the band's escalation less the read's own charges, within it
-    // once padded by its zero.
-    let u = 0.75 - (b.escalate() + 1.8 * b.zero());
+    // Past the band's escalation, and within it once padded by its zero.
+    let u = inside_the_side(&chart, b.escalate() + 0.5 * b.zero());
     let exact = trim.place(&cells, super::Rect::point(u, 0.5), b);
     assert!(matches!(exact, Side::In), "past the band inside: {exact:?}");
     // The ring door reads the cover charged by a fit on the ring as on
@@ -383,7 +395,8 @@ fn a_fits_ring_in_a_fits_trim_carries_both_allowances() {
     let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
     // One allowance further in than the point a stated trim places and a
     // fit's does not (`a_trim_a_fit_bounds_reads_clear_of_its_allowance`).
-    let start = super::Rect::point(0.75 - (b.escalate() + 2.8 * b.zero()), 0.5);
+    let off = b.escalate() + 1.5 * b.zero();
+    let start = super::Rect::point(inside_the_side(&chart, off), 0.5);
     let fit = Some(geom_brep::FitAllowance::of(b));
     let ring = trim.ring_shift(&cells, (start, fit), b);
     assert!(ring.is_ok(), "past the ring's allowance: {ring:?}");
@@ -997,8 +1010,8 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
 }
 
 /// **A trim's step in band leaves the record where something decided past
-/// it**: a window's arm, at a narrower window's, on a chart that narrows to
-/// a point at `v = 1`; and a copy of the query, half a band above one shelf
+/// it**: a window's way out, at a wider window's, on a chart a few hundred
+/// bands long; and a copy of the query, half a band above one shelf
 /// of an outline longer than a period, at the copy a period on, which is
 /// inside.
 #[test]
@@ -1024,31 +1037,12 @@ fn a_trims_step_in_band_is_decided_past() {
         assert_eq!((log.verdicts.len(), log.escalations.len()), (1, 0));
     };
 
-    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let control = vec![
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(0.5, 1.0, 0.0),
-        Point3::new(1.0, 0.0, 0.0),
-        Point3::new(0.5, 1.0, 0.0),
-    ];
-    let point = NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap();
-    let cells = bezier_cells(&point).unwrap();
-    // The first window is a sixteenth of the domain round the query.
-    let room = 1.0 / 16.0;
-    let v = 1.0 - room - 0.5 * b.escalate();
-    let window = super::Rect {
-        u: (0.5 - room, 0.5 + room),
-        v: (v - room, v + room),
-    };
-    assert!(
-        matches!(
-            crate::spline_trim::window_arms(&cells, window, b),
-            Err(Some(_))
-        ),
-        "the first window's arm is in band"
-    );
-    let square = trim(&[[0.1, 0.1], [0.9, 0.1], [0.9, 0.98], [0.1, 0.98]], None);
-    read(&square, &cells, (0.5, v));
+    // The narrowest window is a five hundred and twelfth of the domain round the
+    // query: three quarters of the band long in `v`, and the next twice that.
+    let short = 0.75 * 512.0 * b.escalate();
+    let cells = bezier_cells(&ruled(&[(0.0, 0.0), (short, 0.0)])).unwrap();
+    let square = trim(&[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]], None);
+    read(&square, &cells, (0.5, 0.5));
 
     let cells = bezier_cells(&ruled(&[(0.0, 0.0), (1.0, 0.0)])).unwrap();
     let shelves = trim(
@@ -1066,10 +1060,36 @@ fn a_trims_step_in_band_is_decided_past() {
     read(&shelves, &cells, (0.2, 0.4 + 0.5 * b.escalate()));
 }
 
+/// **A point's window reads the cells beside the point, and not a share of the
+/// chart's**: one of a net's 199 at a cell's middle and two at a knot, whether
+/// the point is in the trim or outside it.
+///
+/// Red where the widest window is tried first: it reads twenty-five.
+#[test]
+fn a_points_window_reads_the_cells_beside_it() {
+    let rows: Vec<_> = (0..200).map(|k| (f64::from(k) / 199.0, 0.0)).collect();
+    let chart = ruled(&rows);
+    let (body, face) = sheet(&chart, &rect((0.1, 0.9), (0.1, 0.9)));
+    let bands = ChartBands {
+        chart: band(),
+        clear: None,
+    };
+    let cell = |k: f64| k / 199.0;
+    for (v, want, cells) in [
+        (cell(99.5), FaceContainment::In, 1),
+        (cell(100.0), FaceContainment::In, 2),
+        (cell(5.5), FaceContainment::Out, 1),
+    ] {
+        let read = || spline_chart_placement(&body, face, (0.5, v), bands);
+        let (got, read) = crate::spline_trim::probe::cells_read_by(read);
+        assert_eq!((got.unwrap(), read), (Some(want), cells), "at v = {v}");
+    }
+}
+
 /// **A query off the chart is undecided on the arm in band its wider
-/// window met**, and not on having no window: the first window round it
-/// reaches the chart, where the `u` arm is half a band long, and the next
-/// does not.
+/// window met**, and not on having no window: the widest window round it
+/// reaches the chart, where the `u` arm is half a band long, and no narrower
+/// one does.
 #[test]
 fn a_query_off_the_chart_keeps_the_arm_its_wider_window_met() {
     let b = band();
