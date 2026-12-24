@@ -134,3 +134,15 @@ EMBEDGATE gave up a place at 04:22Z, so the volume's lane moved to a cloud
 session, by a hand-off on its branch. A session that is refused a machine
 still answers "delivered" to a message: its `env_manager_log` events say
 whether it has one.
+
+## 2026-12-24 — the coaxial arms' review: not mergeable as it is
+
+The closed forms hold. Two MAJORs, both taken. (1) The reach reads a
+support's side from the mean of the edge point and the feet, which in a
+thin wedge between a support that curves toward it and one that curves
+away can lie outside the wedge: the bound is reversed, and an invalid body
+is built that tier 3 and the mesh check pass. It is older than the PR,
+which opens it to every torus pair and chamfer. (2) `SetbackDoesNotFit` is
+given at gentle crests where the growth has not stopped. The first is a
+class: no side is read off a sampled or averaged point. The growth and the
+reach lanes are told of both.
