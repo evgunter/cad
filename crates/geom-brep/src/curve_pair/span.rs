@@ -223,8 +223,6 @@ geom_core::decisions! {
         At,
         /// The parameter a point is read on at is a restart's.
         Restarted,
-        /// The question ended where a walk could not run.
-        Unwalked,
         /// The span is proved near a point.
         Near,
         /// The whole span stands off a point.
@@ -1256,8 +1254,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// so a box that proves it by another reading than its witness records
     /// alike. A refusal is the one `readings` gives, ranked by `refused`,
     /// and the record holds one escalation, `name`'s, on its margin, or
-    /// says that a walk could not run (`SpanRead::Unwalked`).
-    fn asked<A: Answer, V: k_stats::Value, E>(
+    /// says that a walk could not run ([`k_stats::unanswered`]).
+    pub(super) fn asked<A: Answer, V: k_stats::Value, E>(
         name: SpanRead,
         readings: impl FnOnce() -> Result<Answered<A, V>, E>,
         refused: impl Fn(&E) -> CarrierRefusal,
@@ -1266,12 +1264,6 @@ impl<'a, T: Decide> Span<'a, T> {
             refused(refusal)
                 .escalation()
                 .map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided)
-        })
-        .map_err(|k_stats::Refused { refusal, escalated }| {
-            if !escalated {
-                k_stats::answered(SpanRead::Unwalked, Sign::Zero);
-            }
-            refusal
         })
     }
 

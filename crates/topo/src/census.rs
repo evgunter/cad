@@ -7883,9 +7883,8 @@ fn both_enclose<T: Real>([lo_a, hi_a]: [T; 2], [lo_b, hi_b]: [T; 2]) -> [T; 2] {
 
 /// The point of `ea`'s line nearest `eb`'s, for a reader that has two edges
 /// known to cross and no reading of where: the touch analysis of a crossing
-/// named by its edges alone ([`TouchSite::EdgeCross`]), and
-/// [`segment_cross_point`]. A reader that has the crossing
-/// ([`Meeting::Cross`]) takes its point from it.
+/// named by its edges alone ([`TouchSite::EdgeCross`]). A reader that has
+/// the crossing ([`Meeting::Cross`]) takes its point from it.
 fn ee_cross_point<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> Point3<T> {
     ee_lines_closest(ea, eb).point
 }
@@ -7980,7 +7979,7 @@ fn enclosure_reading<N: geom_core::Names, T: Decide>(
 /// The magnitude door under the row `name`, as a sign
 /// [`enclosure_reading`] reads: `Zero` at most ε, `Positive` past `Kε`.
 /// Its margins are nonnegative, the door's precondition.
-fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
+pub(crate) fn magnitude_door<N: geom_core::decision::Names, T: Decide>(
     name: N,
     band: Band,
 ) -> impl Fn(T) -> Result<geom_core::Decided, N::Escalation> {
@@ -8201,7 +8200,7 @@ fn collinear_overlap<T: Decide>(
     match read {
         Ok(answered) => Some(answered.value),
         Err(unread) => {
-            errors.extend(unread.refusal);
+            errors.extend(unread);
             None
         }
     }
@@ -10928,13 +10927,15 @@ enum Recorded {
 
 mod confirm_only;
 mod curved;
-pub(crate) use curved::{MeetingAsked, meet_unlogged, meet_unlogged_past, meeting_unread};
+pub(crate) use curved::{
+    MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past, meeting_unread,
+};
 use pair_reads::PairReads;
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
 pub(crate) use confirm_only::{Confirmation, RecordedPairs, confirm_only, unbacked};
-pub(crate) use curved::{EdgeSpan, edge_span};
+pub(crate) use curved::{EdgeSpan, edge_span, runs_along_whole};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
 mod face_pair;
@@ -15862,16 +15863,6 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
         }
     }
     interiors_meet(&ea, &eb, band, &mut errors).ok_or_else(|| escalation_pushed(errors))
-}
-
-/// The point of `a`'s line nearest `b`'s, for two segments whose lines
-/// are not parallel: where they cross, once they are decided to meet
-/// ([`ee_cross_point`]).
-pub(crate) fn segment_cross_point<T: Real>(
-    a: (Point3<T>, Point3<T>),
-    b: (Point3<T>, Point3<T>),
-) -> Point3<T> {
-    ee_cross_point(&segment(a), &segment(b))
 }
 
 /// **Door 1 of a recorded face pair at rest**: carrier identity and

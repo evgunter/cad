@@ -862,10 +862,8 @@ tiers".
   crosses itself. It does not ask how thin the loop is: the finished
   body's pairs are asked that ([topology.census]). *Not yet:* the search
   misses such a point in some thin loops, which are then refused
-  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`);
-  on a curved face's chart the turn is read off the loop's mean width;
-  `certify_section_area` and the sweep's `loop_turn` keep copies of the
-  sum; and check 6 passes a loop whose turn is not read
+  (`work/scalar/the-search-for-a-loops-point-misses-pockets-and-moves-with-the-first-edge.md`),
+  and on a curved face's chart the turn is read off the loop's mean width
   (`work/scalar/a-mean-width-or-thickness-is-not-a-distance-margin.md`).
 
 **Validity tiers.** `[topology.tiers]` Each tier is what a body at it
@@ -953,12 +951,13 @@ tier 3 kept takes the bundle, never the bare body.
   everything of both faces but the tie itself, so a tie excuses no pair
   of faces from being read.
 - **Two solids of one body share no material, and their boundaries meet
-  only at the ties between them.** Taking the ties out of a solid's
-  boundary leaves pieces, none of which meets the other solid, so each
-  lies wholly outside it or wholly inside. Every piece of either is
-  decided outside the other, and where the two share an area their
-  materials lie on opposite sides of it. A solid whose side cannot be
-  decided refuses, naming both.
+  only at the ties between them,** except where the pieces of a `⊔`
+  overlap: that is a finding and no refusal ([assertions]). Taking the
+  ties out of a solid's boundary leaves pieces, none of which meets the
+  other solid, so each lies wholly outside it or wholly inside. Every
+  piece of either is decided outside the other, and where the two share
+  an area their materials lie on opposite sides of it. A solid whose side
+  cannot be decided refuses, naming both.
 - **An op answers only for what it made.** Between solids that descend
   from different pieces of one operand, the cells a door carried
   unchanged keep the meeting they arrived with, and the gate does not
@@ -1060,6 +1059,13 @@ changes their cells, never re-derived at the gate.
   stated by an assertion over `solids(x)` ([assertions]). Which solids
   are one part is recipe structure, never body state
   (`crates/editor-core/ASSEMBLY.md`, A2).
+- **An amount is a sum over solids.** `[topology.amounts]` How much of
+  something a body has (today its volume, its area and its moments) is
+  the sum of what each of its solids has by itself, so ∅ has none.
+  Solids that touch or overlap are still separate pieces, and each counts
+  whole: material that two of them share counts in both, and so does a
+  wall. The amount of the merged material is a measurement of their
+  union ([operations.operators]).
 - **Every cavity is born through one door**, `topo::insert_void`: its
   boundary is a disconnected interior shell whose orientation, census
   participation and containment evidence have that one home.
@@ -1513,16 +1519,17 @@ operand stays a first-class value after a boolean reads it.
 **An operation answers for what it changed.** `[operations.local]` A
 result is its operand except where the operation changed it: the cells it
 made, divided, trimmed or removed. Everything else that the result holds
-is the operand's (its cells, and the facts that its finish kept), and is
-neither computed nor decided again. So an operation's work grows with
-what it changes and with what lies near that, and not with the body that
-it is applied to, and a run of small operations costs the sum of them. A
-first finish, and an operation that alters the whole body, cost the whole
-body. The means:
+is the operand's (its cells, its names, and the facts that its finish
+kept), and is neither computed nor decided again. So an operation's work
+grows with what it changes and with what lies near that, and not with the
+body that it is applied to, and a run of small operations costs the sum of
+them. A first finish, and an operation that alters the whole body, cost
+the whole body. The means:
 
 - a fact is kept with its support ([one-way.places]);
 - a finished body carries a spatial index, so that a search starts at
-  the change.
+  the change;
+- a name is passed on (`crates/editor-core/src/names/README.md`, N1).
 
 *Not yet:* there is no such index, and most stages of an operation still
 walk the whole body
@@ -2097,10 +2104,11 @@ The rules here bind every component. How `editor-core` keeps them is
 - **Split and inline are pure.** `[assemblies.split]` Moving content
   into a document of its own, and back, is a pair of refactors that
   compute no frame and return values plus edit lists.
-  Split-then-evaluate equals the unsplit evaluation at structural and
-  name-resolution identity. Inline-of-split, with the identity placement
-  it lands flattened into its target, returns the document split was
-  given, up to minted ids and order.
+  Split-then-evaluate equals the unsplit evaluation at structural
+  identity, and at name-resolution identity up to the instance's mark.
+  Inline-of-split, with the identity placement it lands flattened into
+  its target, returns the document split was given, up to minted ids and
+  order.
 
 ### Units `[units]`
 
