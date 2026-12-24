@@ -763,3 +763,180 @@ fn a_split_carries_the_match() {
         .collect();
     assert_eq!(names(&out.part, there), carried);
 }
+
+/// The profile of `outer` and `holes`, and each loop's step ids.
+fn drawn_loops(
+    doc: ProfileDoc,
+    label: &str,
+    loops: Vec<LoopProgram<Formula>>,
+) -> (ProfileDoc, RecipeNodeId, Vec<Vec<StepId>>) {
+    let (doc, id) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            on: None,
+            loops,
+            ids: Vec::new(),
+        }),
+    );
+    let label = Some(Label::new(label).unwrap());
+    let doc = step(doc, DocEdit::SetLabel { node: id, label }).0;
+    let ids = match doc.node(id) {
+        Some(Node::Profile(program)) => program.ids.clone(),
+        other => panic!("a profile, got {other:?}"),
+    };
+    (doc, id, ids)
+}
+
+/// **A bar whose square hole ends as a triangle, over a hexagon that ends
+/// as a triangle**, from a document: the corners of either loop hold
+/// their struts and names through a save, a load, and a move of the
+/// sections' points, and the volume is the slices'.
+#[test]
+fn corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file() {
+    type P = (f64, f64);
+    let regular = |n: usize, r: f64, from: f64| -> Vec<P> {
+        (0..n)
+            .map(|k| {
+                #[allow(clippy::cast_precision_loss)]
+                let (s, c) = (std::f64::consts::TAU * (from + k as f64 / n as f64)).sin_cos();
+                (r * c, r * s)
+            })
+            .collect()
+    };
+    let reversed = |mut p: Vec<P>| {
+        p.reverse();
+        p
+    };
+    let outlines = |r: f64| {
+        [
+            [regular(6, r, 0.0), reversed(regular(4, 1.5, 0.0))],
+            [
+                regular(3, 0.8 * r, 1.0 / 12.0),
+                reversed(regular(3, 0.8, 0.05)),
+            ],
+        ]
+    };
+    let programs = |of: &[Vec<P>; 2]| -> Vec<LoopProgram<Formula>> {
+        of.iter()
+            .map(|p| LoopProgram::polygon(p.iter().copied()).unwrap())
+            .collect()
+    };
+    // Every strut by its vertices: two sides of the hexagon to a corner.
+    let outer: [(usize, usize); 9] = [
+        (0, 0),
+        (1, 0),
+        (2, 0),
+        (2, 1),
+        (3, 1),
+        (4, 1),
+        (4, 2),
+        (5, 2),
+        (6, 2),
+    ];
+    let inner: [(usize, usize); 4] = [(0, 0), (1, 1), (2, 2), (3, 2)];
+    let first = outlines(6.0);
+    let (doc, a, sa) = drawn_loops(empty("loft-match-holes"), "Hex", programs(&first[0]));
+    let (doc, b, sb) = drawn_loops(doc, "Tri", programs(&first[1]));
+    let at = |ids: &[StepId], k: usize| -> End {
+        // A polygon's first step moves the pen and draws no piece.
+        LoftStrutEnd::Vertex {
+            piece: DrawnPiece {
+                step: ids[k + 1],
+                role: PieceRole::Leg,
+                member: Vec::new(),
+            },
+        }
+    };
+    let ends = [(&outer[..], 0, [6, 3]), (&inner[..], 1, [4, 3])]
+        .into_iter()
+        .flat_map(|(at_both, l, [n, m])| {
+            let (sa, sb) = (&sa, &sb);
+            at_both
+                .iter()
+                .map(move |&(i, j)| [at(&sa[l], i % n), at(&sb[l], j % m)])
+        })
+        .collect();
+    let (doc, loft) = insert(doc, lofted(a, b, 5.0, struts(ends)));
+    let holds = |doc: &ProfileDoc, r: f64| {
+        let ev = run(doc, &EvalOptions::default());
+        let of = outlines(r);
+        let slice = |t: f64| -> f64 {
+            [&outer[..], &inner[..]]
+                .iter()
+                .enumerate()
+                .map(|(l, at)| {
+                    let p: Vec<P> = at
+                        .iter()
+                        .map(|&(i, j)| {
+                            let (p, q) = (&of[0][l], &of[1][l]);
+                            let (p, q) = (p[i % p.len()], q[j % q.len()]);
+                            (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)
+                        })
+                        .collect();
+                    (0..p.len())
+                        .map(|k| {
+                            let q = p[(k + 1) % p.len()];
+                            (p[k].0 * q.1 - q.0 * p[k].1) / 2.0
+                        })
+                        .sum::<f64>()
+                })
+                .sum()
+        };
+        let want = 5.0 / 6.0 * (slice(0.0) + 4.0 * slice(0.5) + slice(1.0));
+        let (v, pad) = volume(&ev, loft);
+        assert!(
+            (v - want).abs() <= pad + 1e-9 * want,
+            "r {r}: {v} ± {pad}, {want}"
+        );
+        names_in(&ev, loft)
+    };
+    let before = holds(&doc, 6.0);
+    let faces = before
+        .iter()
+        .filter(|n| n.kind == editor_core::EntityKind::Face)
+        .count();
+    assert_eq!(faces, 9 + 4 + 2, "each wall and cap has a name of its own");
+    let text = editor_core::save(&doc, Tol::witness()).unwrap();
+    let back = editor_core::load(&text, Tol::witness()).unwrap();
+    assert_eq!(names(&back, loft), before, "a file renames nothing");
+    let mut wider = doc;
+    for (node, of, ids) in [(a, 0, &sa), (b, 1, &sb)] {
+        wider = step(
+            wider,
+            DocEdit::SetProgram {
+                node,
+                loops: programs(&outlines(8.0)[of]),
+                ids: ids
+                    .iter()
+                    .map(|l| l.iter().copied().map(Some).collect())
+                    .collect(),
+                fresh: Vec::new(),
+            },
+        )
+        .0;
+    }
+    assert_eq!(holds(&wider, 8.0), before, "the edit renames nothing");
+}
+
+/// **What the match cannot decide says so in the author's words** where
+/// struts share points: one written twice, and struts that all share the
+/// one circle's two points with a lens of two.
+#[test]
+fn struts_that_share_too_much_refuse_in_the_authors_words() {
+    let circle = |r: f64| LoopProgram::circle(0.0, 0.0, r).unwrap();
+    let (doc, a) = drawn(empty("loft-match-shared"), "Base", circle(4.0));
+    let (doc, b) = drawn(doc, "Neck", circle(3.0));
+    let (p, q) = (steps(&doc, a)[0], steps(&doc, b)[0]);
+    for (at, want) in [
+        (vec![(0, 0), (1, 1), (1, 1)], "one strut"),
+        (vec![(0, 0), (0, 1), (1, 1), (1, 0)], "more than one order"),
+    ] {
+        let ends = at
+            .iter()
+            .map(|&(i, j)| [vertex(p, i), vertex(q, j)])
+            .collect();
+        let (doc, loft) = insert(doc.clone(), lofted(a, b, 5.0, struts(ends)));
+        let (_, text) = said(&doc, loft);
+        assert!(text.contains(want), "{text}");
+    }
+}

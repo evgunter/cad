@@ -628,3 +628,149 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
         "the class's digests at δ = 1e-2, in `the_class` order: {got:#x?}"
     );
 }
+
+/// **Every wall the loft rules from an arc to a corner takes the
+/// development**, whatever the arc's width and radius: the lane asks the
+/// certified bound for an exact zero second `v` partial, so a net whose
+/// bound reads a rounding there falls back to the chart's lattice, which
+/// joins the apex to two points of one ruling.
+#[test]
+fn every_arc_to_a_corner_reads_affine_across_its_rulings() {
+    use geom_core::Point2;
+    use profile::{ProfileLoop, RawLoop};
+    let mut missed = Vec::new();
+    let mut walls = 0;
+    for turned in [false, true] {
+        for step in (1..=60).step_by(12) {
+            let half = f64::from(step) * 0.05;
+            let r = 1.0 + 0.37 * f64::from(step);
+            let (s, c) = half.sin_cos();
+            let dee = profile::test_support::bulge_loop(vec![
+                (Point2::new(r * s, -r * c), (half / 2.0).tan()),
+                (Point2::new(-r * s, -r * c), 0.0),
+            ]);
+            let roof = ProfileLoop::polygon([
+                Point2::new(0.0, r * (0.8 - 0.2 * c)),
+                Point2::new(-0.2 * r * s, r * (0.2 - 0.8 * c)),
+                Point2::new(0.2 * r * s, r * (0.2 - 0.8 * c)),
+            ]);
+            let (mut sections, mut table) = (
+                vec![vec![dee], vec![roof]],
+                [(2, &[0usize, 1, 1, 2][..]), (3, &[0, 0, 1, 2][..])],
+            );
+            if turned {
+                sections.reverse();
+                table.reverse();
+            }
+            let Ok(l) = sweep::loft_body::<f64>(
+                &sections,
+                &sweep::test_support::stacked_at(&[0.0, 0.7 * r]),
+                &sweep::test_support::vertex_struts(&[&table]),
+                1,
+                Tol::witness(),
+            ) else {
+                continue;
+            };
+            for fk in collapsed(&l.body) {
+                walls += 1;
+                let net = l
+                    .body
+                    .face_surface(fk)
+                    .unwrap()
+                    .spline_chart()
+                    .unwrap()
+                    .clone();
+                let grid = crate::nurbs_cert::nurbs_cell_grid(&net, None, fk).unwrap();
+                if grid.patch().mvv != 0.0 {
+                    missed.push((turned, step, grid.patch().mvv));
+                }
+            }
+        }
+    }
+    println!(
+        "{walls} walls, {} not read affine: {:?}",
+        missed.len(),
+        missed.first()
+    );
+    assert!(walls > 30 && missed.is_empty(), "{walls}: {missed:?}");
+}
+
+/// **A corner beside an arc that another section's joints cut** meshes as
+/// any other: a triangle, a slab with an arc of one sub-arc, and one with
+/// an arc of two, whose joint cuts the first arc into pieces of unequal
+/// end weights.
+#[test]
+fn a_corner_beside_an_arc_cut_by_another_sections_joint_meshes() {
+    use geom_core::Point2;
+    use profile::{ProfileLoop, RawLoop};
+    let arched = |half: f64, r: f64| {
+        let s = half.sin();
+        profile::test_support::bulge_loop(vec![
+            (Point2::new(r * s, 0.0), (half / 2.0).tan()),
+            (Point2::new(-r * s, 0.0), 0.0),
+            (Point2::new(-r * s - 0.8, -1.9), 0.0),
+            (Point2::new(r * s + 0.8, -1.9), 0.0),
+        ])
+    };
+    let mut rows = Vec::new();
+    for (a, b) in [
+        (0.5, 1.0),
+        (0.61, 0.9),
+        (0.7, 1.1),
+        (0.33, 0.95),
+        (0.77, 0.85),
+    ] {
+        for turned in [false, true] {
+            let roof = ProfileLoop::polygon([
+                Point2::new(0.0, 0.4),
+                Point2::new(-0.8, -1.5),
+                Point2::new(0.8, -1.5),
+            ]);
+            let mut sections = vec![vec![roof], vec![arched(a, 2.0)], vec![arched(b, 1.5)]];
+            let four: &[usize] = &[0, 1, 2, 3];
+            let mut table = [(3, &[0usize, 0, 1, 2][..]), (4, four), (4, four)];
+            if turned {
+                sections.reverse();
+                table.reverse();
+            }
+            let what = format!("arcs of {a} and {b}, turned {turned}");
+            let l = match sweep::loft_body::<f64>(
+                &sections,
+                &sweep::test_support::stacked_at(&[0.0, 2.0, 4.0]),
+                &sweep::test_support::vertex_struts(&[&table]),
+                1,
+                Tol::witness(),
+            ) {
+                Ok(l) => l,
+                // Some pairs of arcs refuse for the crease between them.
+                Err(e) => {
+                    println!("no body, {what}: {e}");
+                    continue;
+                }
+            };
+            for fk in collapsed(&l.body) {
+                let net = l
+                    .body
+                    .face_surface(fk)
+                    .unwrap()
+                    .spline_chart()
+                    .unwrap()
+                    .clone();
+                let grid = crate::nurbs_cert::nurbs_cell_grid(&net, None, fk).unwrap();
+                rows.push((what.clone(), grid.patch().mvv, net.weights().to_vec()));
+            }
+            for delta in [1e-1, 1e-2, 3e-3] {
+                match crate::tessellate(&l.body, delta, Tol::witness()) {
+                    Ok(m) => crate::validate::check_mesh(&m).unwrap(),
+                    Err(e) => panic!("{what} at δ = {delta}: {e}"),
+                }
+            }
+        }
+    }
+    let off: Vec<_> = rows.iter().filter(|r| r.1 != 0.0).collect();
+    assert!(
+        rows.len() > 4 && off.is_empty(),
+        "{} walls: {off:?}",
+        rows.len()
+    );
+}

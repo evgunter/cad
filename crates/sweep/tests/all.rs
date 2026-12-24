@@ -116,6 +116,8 @@ mod a_continuation_spends_its_budget_past_the_gates_rounds;
 mod a_corner_between_ellipse_arcs_is_held;
 #[path = "a_corner_cut_on_a_far_wall_reads_its_sections_width.rs"]
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
+#[path = "a_corner_walls_slices_stay_simple.rs"]
+mod a_corner_walls_slices_stay_simple;
 #[path = "a_covered_curve_touching_twice.rs"]
 mod a_covered_curve_touching_twice;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
