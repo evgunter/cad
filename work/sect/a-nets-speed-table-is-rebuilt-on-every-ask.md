@@ -2,12 +2,13 @@
 id: a-nets-speed-table-is-rebuilt-on-every-ask
 kind: issue
 title: a projected net's per-span speed table is rebuilt on every ask, where the second order's is memoised
-status: review
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: M
 branch: sect/span-speeds-held
 pr: 10528
+closed: 2026-12-24
 ---
 
 Filed by the unit `a-sphere-or-torus-face-a-spline-section-bounds-meshes`

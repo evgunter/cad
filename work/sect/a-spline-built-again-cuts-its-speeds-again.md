@@ -17,14 +17,14 @@ A `NurbsCurve3` holds its speeds by knot span, for itself and its clones,
 at one scalar. Another curve value on the same knots, weights and control
 points has cells of its own, and cuts each span again. Every cut of one
 operation was keyed by what it read, on every thread. Costs are
-callgrind's, `--release`, at `7c5e071377`: 0.16 × 10⁶ instructions a cut
+callgrind's, `--release`, at `8f10e18f97`: 0.16 × 10⁶ instructions a cut
 at `f64` and 0.78 × 10⁶ at `Interval`.
 
 | | cuts | again | 10⁹ instructions again | of |
 |---|---|---|---|---|
-| ball ∪ rod, `f64` | 6,264 | 1,782 | 0.28 | 29.7 |
+| ball ∪ rod, `f64` | 6,264 | 1,782 | 0.28 | 26.0 |
 | ball ∪ rod, `Interval` | 1,994 | 0 | 0 | |
-| cone ∪ rod, `f64` | 18,810 | 14,630 | 2.4 | 54.4 |
+| cone ∪ rod, `f64` | 18,810 | 14,630 | 2.4 | 52.4 |
 | cone ∪ rod, `Interval` | 6,270 | 2,090 | 1.6 | |
 
 Who builds the second value:
