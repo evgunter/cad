@@ -97,6 +97,8 @@ failure-output = "immediate-final"
 # Three-body unions whose tile shows only in a corner (this box, dev, alone):
 #    2.8 s  sweep::all a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held
 #    0.35 s  topo boolean::holdings_rows::a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge
+# Twenty spans of a cubic against a spline patch from a crossing where it is slow (this box, dev, beside other runs):
+#    2.9 s  geom-brep curve_face::spline_face::past_end_rows::a_crossing_at_a_slow_end_is_found_or_refused
 # A cylinder's notch, asked of 2,268 pairs with a closed-form answer, and of a tee's walls (this box, the gate's build, beside another run):
 #   21 s    topo injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room
 #    1.1 s  sweep::all a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes
@@ -4026,6 +4028,7 @@ not (
   (binary_id(topo) & test(=injective::presentation_rows::cylinder_notch_rows::a_cylinders_notch_is_certified_wherever_its_partner_has_room)) |
   (binary_id(sweep::all) & test(=a_rods_wall_at_a_node_is_read_as_a_notch::a_tees_walls_are_parted_at_its_nodes)) |
   (binary_id(sweep::all) & test(=a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held)) |
+  (binary_id(geom-brep) & test(=curve_face::spline_face::past_end_rows::a_crossing_at_a_slow_end_is_found_or_refused)) |
   (binary_id(topo) & test(=ruled_region::ruled_region_rows::a_cones_circle_legs_read_no_chart_frame_at_the_escalation)) |
   (binary_id(topo) & test(=injective::presentation_rows::a_corner_at_a_vertex_mid_circle_never_certifies_where_it_crosses_the_wall)) |
   (binary_id(topo) & (test(=boolean::face_reading::face_reading_rows::an_interval_crossing_is_read_against_the_trim_or_refused_as_unread) | test(=boolean::face_reading::face_reading_rows::the_face_reading_never_sets_aside_a_window_a_face_point_stands_in_on_a_cap_or_a_wall) | test(=boolean::face_reading::face_reading_rows::the_tiled_reading_never_sets_aside_a_window_a_face_point_stands_in))) |
