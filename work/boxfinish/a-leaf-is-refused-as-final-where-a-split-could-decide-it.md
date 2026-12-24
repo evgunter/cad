@@ -20,7 +20,8 @@ recorded as final though the reach shrinks with the box. For example, at
 is final, where the same number as an `f64` bound is split. Its callers:
 `topo::region` (`spread`, and the read beside it), `topo::ray_walk`
 (`closest`), `geom_brep::curve_pair::on_surface` (`of_its_own` and the
-chart's section).
+chart's section). `topo::link` `settle_reported` has the same shape: it
+decides a distance moved by its slack, a `T`, as a plain margin.
 
 What shows the fix: `value`'s own reading says it. Every smaller reach
 puts the margin between the reading here and `value`'s, so the refusal is
