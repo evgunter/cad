@@ -73,7 +73,8 @@
 //! reruns to confirm what it recorded, at most four passes), so every
 //! gather door pays it, and the
 //! gather, not the registry above it, is what a landing pays for, which
-//! is why a caller gathers ONCE. The terms are measured over that heat
+//! is why a caller gathers ONCE, and why the value keeps the gather for
+//! the run that serves it again ([`KeptGather`]). The terms are measured over that heat
 //! sink, not stated here: the `registry split` row of
 //! `crates/editor-core/tests/m4_pr8_latency.rs` appends
 //! `registry_split.gather_ms` (the census included), `checks_ms` (the

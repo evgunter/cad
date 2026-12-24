@@ -1,0 +1,40 @@
+---
+id: a-cheap-result-waits-for-the-slow-one-beside-it
+kind: issue
+title: A result that is ready is not drawn until the slowest operation beside it has finished
+status: open
+opened: 2026-12-24
+priority: P1
+---
+
+## What a person sees
+
+With a slow boolean still running, an extrude of a separate profile is not drawn until the boolean
+has finished, though the extrude itself takes milliseconds. Ev's **Wanted** line on
+`work/ux/an-expensive-operation-makes-unrelated-actions-slow.md` asks for it: "whether the
+expensive node has finished or is still running".
+
+NUMBERS
+
+## Where it is
+
+`DocSession::land` (`crates/viewer/src/session.rs`) takes only a run that completed, and
+`evaluate` answers once, at its end. An operation cannot be stopped part-way
+(`work/doctail/a-long-operation-reports-no-progress-and-cannot-be-cancelled.md`), so the edit's own
+run starts after the slow operation of the one before it has finished.
+
+## What it has to decide
+
+It changes what a landing is, so it wants a design first. While part of the document is still
+running:
+
+- **The picture** draws bodies of two moments: the new extrude, and either the slow node's last
+  body or nothing in its place. The page rule is that a result is "current or absent, never
+  behind" (`crates/viewer/GUI-DESIGN.md`), and an older body is behind.
+- **The product** is every copy together, so it has no value until the slow one has: no gather, no
+  at-rest answer and no export. The badge would have to say it is pending, as it does for the
+  coincidence door.
+- **The tree and the forms** read one evaluation. A node that has not run yet reads the same today
+  as one the run was cancelled before.
+- **Order**: the schedule runs in levels, so an unrelated cheap node in a later level waits for a
+  slow one in an earlier level even inside one run.
