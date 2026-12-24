@@ -130,23 +130,29 @@ fn a_spline_touch_across_planes_refuses_on_its_spread() {
     }
 }
 
-/// **The walk's budget gives a touch no place either.** At radius `320ε` the
-/// two orders' witnesses stand `11ε` apart, and the walk runs out of pieces
-/// about the touch before it finishes. The refusal is the budget's, and it
-/// says that the two meet.
+/// **The walk's budget gives a meeting no place either.** One arc on two
+/// nets, the second with a knot put in, is no run the reader knows as one,
+/// and the walk runs out of pieces along it. The refusal is the budget's,
+/// it says that the two meet, and it places no meeting inside both.
 ///
-/// Red where only a finished walk is held: `found` holds the witness.
+/// Red where only a finished walk is held: `found` holds the witnesses.
 #[test]
-fn a_touch_the_walks_budget_ends_at_has_no_place() {
+fn a_meeting_the_walks_budget_ends_at_has_no_place() {
     let eps = 1e-6;
-    let [x, y] = touching(320.0 * eps);
-    let (x, y) = (Span::new(&x, (0.0, 1.0)), Span::new(&y, (0.0, 1.0)));
+    let [p, q, r] = [(0.0, 0.0), (0.5, 0.0), (1.0, 0.5)].map(|(x, y)| Point3::new(x, y, 0.0));
+    let one = spline(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2, vec![p, q, r]);
+    let two = spline(
+        vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
+        2,
+        vec![p, p.lerp(q, 0.5), q.lerp(r, 0.5), r],
+    );
+    let (x, y) = (Span::new(&one, (0.0, 1.0)), Span::new(&two, (0.0, 1.0)));
     for (a, b) in [(&x, &y), (&y, &x)] {
         let refusal = meet(a, b, admitted(eps)).unwrap_err();
         assert!(
             matches!(refusal.fault, MeetFault::Unsettled(Unsettled::Exhausted))
                 && refusal.unplaced
-                && refusal.found.is_empty(),
+                && !refusal.found.iter().any(Meeting::inside_both),
             "{refusal:?}"
         );
     }

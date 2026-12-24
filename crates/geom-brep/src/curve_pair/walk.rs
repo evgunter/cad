@@ -41,7 +41,8 @@
 //! summed curvature bound (`PairWalkRead::Piece`). Where that bound is not
 //! finite (a spline with a crease, or whose speed floor certifies nothing)
 //! the floor is zero, poison, or at `Interval` an enclosure reaching zero,
-//! and a piece stops only once its reach is within the band. A pair that
+//! and a piece stops only once its reach is within the band, as it does
+//! where a floor in the band's gap leaves it open. A pair that
 //! stops is polished toward the meeting by Gauss–Newton held to the two spans
 //! (`polish::pair_held`; an endless span holds nothing), and the polished
 //! pair is read as that pair (`Found::read_pair`): its own gap and each
@@ -441,23 +442,24 @@ fn step_taken<T: Decide>(moved: T, slack: T) -> bool {
 
 /// Whether a piece of reach `reach` is small enough to stop at, decided on
 /// `row`: within the floor, or within the band where there is no finite
-/// floor.
+/// floor or the floor leaves it open. A floor in the band's gap leaves a
+/// piece of no reach open, and only the band ends its halving.
 fn stops<N: geom_core::decision::Names, T: Decide>(
     row: N,
     reach: T,
     floor: Option<T>,
     band: Band,
 ) -> bool {
-    let within_as = |margin: T| {
-        matches!(
-            decide(row, Margin::of(margin), band),
-            Ok(Sign::Negative | Sign::Zero)
-        )
+    let within = |margin: T| {
+        decide(row, Margin::of(margin), band)
+            .ok()
+            .map(|sign| matches!(sign, Sign::Negative | Sign::Zero))
     };
-    match floor {
-        Some(f) if geom_core::is_finite_length(f) => within_as(reach - f),
-        Some(_) | None => within_as(reach),
-    }
+    floor
+        .filter(|&f| geom_core::is_finite_length(f))
+        .and_then(|f| within(reach - f))
+        .or_else(|| within(reach))
+        .unwrap_or(false)
 }
 
 /// The middle of the first piece of each run `q` may rest on
@@ -1672,6 +1674,34 @@ mod tests {
         witnesses,
     };
     use crate::curve_pair::Span;
+
+    /// **A walk whose floor lies in the band's gap ends**: a rim of a torus
+    /// and the section arc that leaves it at a corner, square to it, meet
+    /// there alone. The floor is 7.7 µm here, between the band's two widths,
+    /// so no piece's reach is ever decided to be within it.
+    #[test]
+    fn a_floor_in_the_bands_gap_ends_the_walk() {
+        let frame = |y, axis, u_ref| geom::Frame::new(Point3::new(0.0, y, 0.0), axis, u_ref);
+        let (big, small, off, height) = (0.09375, 0.0703125, 0.0078125, 0.0546875);
+        let rho = big + f64::sqrt(small * small - height * height);
+        let rim = Curve3::Circle(geom::Circle::new(
+            frame(height, Vec3::unit_y(), Vec3::unit_x()),
+            geom_core::Size::fixture(rho),
+        ));
+        let arc = Curve3::Spiric {
+            frame: frame(0.0, -Vec3::unit_y(), -Vec3::unit_z()),
+            ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+            offset: off,
+        };
+        let (turn, tilt) = (f64::asin(off / rho), f64::asin(height / small));
+        let rim = Span::new(&rim, (turn, 1.5));
+        let arc = Span::new(&arc, (-tilt, tilt));
+        let gap = (rim.carrier().eval(turn) - arc.carrier().eval(-tilt)).norm();
+        assert!(gap < 1e-12, "the two leave one corner, off by {gap}");
+        let met = super::super::meet(&rim, &arc, Band::new(1e-6, 1e-5).unwrap());
+        let met = met.unwrap_or_else(|refusal| panic!("{:?}", refusal.fault));
+        assert_eq!(met.points.len(), 1, "{:?}", met.points);
+    }
 
     /// **Where neither the least speed nor the speed at the parameter covers
     /// a length, the whole carrier's curvature is read**, which nothing
