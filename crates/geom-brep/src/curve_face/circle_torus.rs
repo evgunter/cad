@@ -170,7 +170,7 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
         Ok(Pose::Isolated(form)) => torus_method(&span, torus, form.0, band)
             .map_err(DoorRefusal::Invariant)
             .and_then(|walked| super::circle_roots::door_shape(&span, &walked, band)),
-        Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag)),
+        Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag.reading())),
         Err(PoseRefusal::Meter { row, .. }) => Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),
         // The reader's kernel limit: nothing decides whether the span

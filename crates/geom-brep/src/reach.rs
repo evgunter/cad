@@ -146,6 +146,17 @@ impl<'r, T: Real> ReachBounds<'r, T> {
         Self { cap, ..self }
     }
 
+    /// The greater of two folds of one reach, as [`Self::least`] is the
+    /// lesser: no longer capped where either is not. It is the side a Zero
+    /// over both is decided at: a reading that is a Zero at the greater
+    /// lever is one at each, where the lesser would let a fold with the
+    /// longer lever stand off zero unread.
+    #[must_use]
+    pub(crate) fn greatest(self, other: Self) -> Self {
+        let cap = self.cap.zip(other.cap).map(|(a, b)| a.max(b));
+        Self { cap, ..self }
+    }
+
     /// The bound from below: the points' reach, folded. The length a
     /// gate that passes only a definite sign is levered at
     /// ([`gate_at_reach`]), and the one a refusal quotes.
@@ -545,6 +556,36 @@ mod reach_rows {
             "a definite sign at the bound from below"
         );
         assert_eq!(above.1.get(), 0, "no cover is read for a definite sign");
+    }
+
+    /// **The greater of two folds holds each of them**: two caps give the
+    /// greater, and a fold with none gives none, whichever comes first. A
+    /// reading that is a Zero at the shorter cap alone is refused there.
+    /// Red where the lesser is taken, which serves it.
+    #[test]
+    fn the_greater_of_two_folds_is_no_shorter_than_either() {
+        let (reach, short, long) = (
+            ReachBounds::exact(fixture_lever(1e3)),
+            fixture_lever(1.0),
+            fixture_lever(1e2),
+        );
+        let (a, b) = (reach.folded(short), reach.folded(long));
+        for (x, y, held) in [(a, b, 1e2), (b, a, 1e2), (a, reach, 1e3), (reach, a, 1e3)] {
+            let both = x.greatest(y);
+            assert_eq!(both.below().length(), held, "from below");
+            let above = both.above(band()).expect("the reach is exact");
+            assert_eq!(above.length(), held, "from above");
+        }
+        let read =
+            |reach| decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(small()), reach, band());
+        assert!(
+            read(a).is_ok_and(|d| d.sign == Sign::Zero),
+            "at the shorter"
+        );
+        assert!(
+            !read(a.greatest(reach)).is_ok_and(|d| d.sign == Sign::Zero),
+            "at both"
+        );
     }
 
     #[test]

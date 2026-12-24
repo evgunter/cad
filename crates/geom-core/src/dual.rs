@@ -954,6 +954,30 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         }
     }
 
+    /// The value `T`'s ([`Real::nearest_rotation`]); the derivative
+    /// `m`'s: `m` is a rotation at every value of its inputs, so its
+    /// derivative is already tangent to the rotations, and the step owes it
+    /// nothing.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        let value = T::nearest_rotation(m.map(|c| c.map(|x| x.value)));
+        core::array::from_fn(|c| {
+            core::array::from_fn(|r| Self {
+                value: value[c][r],
+                ..m[c][r]
+            })
+        })
+    }
+
+    /// The value `T`'s ([`Real::nearest_unit`]); the derivative `v`'s,
+    /// which is square to a `v` unit at every value of its inputs.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        let value = T::nearest_unit(v.map(|x| x.value));
+        core::array::from_fn(|r| Self {
+            value: value[r],
+            ..v[r]
+        })
+    }
+
     /// The value `T`'s ([`Real::axis_foot`]); the derivative the plain
     /// formulas' chain rule.
     fn axis_foot(

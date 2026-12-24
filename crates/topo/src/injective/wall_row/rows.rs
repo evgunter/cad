@@ -178,7 +178,7 @@ impl Asked {
             let (surface, boundary, plane) = self.built(&pose);
             let p = self.presented(&surface);
             departs(&plane, &p, &boundary, band()).map(|d| match d {
-                Departs::At(side, _) | Departs::Clear(side) => side,
+                Departs::At(side) | Departs::Clear(side) => side,
             })
         })
     }

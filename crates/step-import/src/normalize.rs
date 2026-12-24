@@ -20,7 +20,7 @@
 //!   edge ([`geom::pole_form`]); the [`singularity`] pass mints it. A
 //!   wrap tip the file states (Open CASCADE's full cone and its sphere
 //!   cap, a seam ending at the point) already is that form.
-//! - **The seamless band** (M7-5). A cylinder or torus lateral face
+//! - **The seamless band.** A cylinder, cone, sphere or torus face
 //!   stated as its two full-period rim bounds with NO seam generator
 //!   at all. The kernel's face model is one outer loop plus rings,
 //!   and a ring that winds the chart's period is a loop whose chart
@@ -46,8 +46,8 @@
 //! file states, or of the surface's own meridian at the azimuth of the
 //! face's boundary point nearest the singularity;
 //! the band's seam generator is a
-//! NEW carrier — the surface's own `u_ref` ruling (cylinder) or
-//! `u_ref` meridian arc (torus), the same license under which the
+//! NEW carrier — the surface's own ruling (cylinder, cone) or
+//! meridian arc (sphere, torus), the same license under which the
 //! edge-free sphere's re-mint ([`crate::entities`]) states its one
 //! meridian from nothing but the surface's own fields. In
 //! every case the minted curve lies ON the file's stated surface by
@@ -75,7 +75,7 @@
 //! form reads the winding off the loop's cyclic order, which is where
 //! a fundamental polygon's winding lives.
 //!
-//! [`band_seam`] (M7-5) reads its winding the same way — each rim's
+//! [`band_seam`] reads its winding the same way — each rim's
 //! chart-u direction against `same_sense` — before it re-mints: an
 //! inverted cylinder band refuses typed pre-body, and a torus band's
 //! reading selects which of the two v-intervals between its rims the
@@ -85,8 +85,9 @@ use std::collections::BTreeMap;
 
 use geom::Curve3;
 use geom::Surface;
+use geom_core::interval::max_bound;
 
-use crate::entities::{EdgeSpec, EdgeUse, LoopSpec, SolidSpec};
+use crate::entities::{BoundRole, EdgeSpec, EdgeUse, LoopSpec, SolidSpec};
 use crate::error::StepImportError;
 use crate::interpret::Reading;
 use crate::interpret::{FileBand, Read};
@@ -156,18 +157,18 @@ pub(crate) fn normalize_shell(
     singularity::singularity_vertices(solid, file, mint, sink)
 }
 
-/// **The seamless periodic band** (M7-5): a cylinder/torus face whose
-/// two bounds each wrap the chart's full u period with no seam
-/// generator between them, tagged by detection at
-/// [`crate::entities`]'s face gate. Re-minted as ONE single-loop face
-/// whose loop walks one rim, the minted seam generator, the other
-/// rim, and the generator again reversed — the seam edge used twice,
-/// the shape a natively revolved wall carries.
+/// **The seamless periodic band**: a cylinder, cone, sphere or torus face
+/// two of whose bounds each wrap the chart's full u period with no seam
+/// generator between them, its rims ([`BoundRole::Rim`]) by detection at
+/// [`crate::entities`]'s face gate. Re-minted as ONE face, its interior
+/// rings kept, whose outer loop walks one rim, the minted seam generator,
+/// the other rim, and the generator again reversed — the seam edge used
+/// twice, the shape a natively revolved wall carries.
 ///
-/// The seam azimuth is the surface's own `u_ref` azimuth: a wrap
-/// edge may sit at any azimuth (D1), and cutting at `u_ref` keeps the
-/// imported surface as stated, where re-charting `u_ref` to dodge a
-/// split would mutate imported geometry beyond need. Where a rim
+/// The seam azimuth is the surface's own `u_ref` azimuth where that reads
+/// clear of every interior ring, and else the clearest middle of a gap
+/// the rings leave ([`band_seam_azimuth`]): a wrap edge
+/// may sit at any azimuth (D1), and it may not cross a ring. Where a rim
 /// has no vertex at that azimuth, the rim is split there
 /// ([`split_at_point`]) and the split propagates to EVERY face
 /// sharing the rim — load-bearing for shared
@@ -179,7 +180,7 @@ pub(crate) fn normalize_shell(
 /// (every coherent band boundary's property). Against `same_sense`
 /// they determine the face:
 ///
-/// - **Cylinder** — `v` is not periodic, so exactly one region lies
+/// - **Cylinder, cone, sphere** — `v` is not periodic, so exactly one region lies
 ///   between the rims and the winding is a pure cross-check: the CCW
 ///   boundary of the chart rectangle traverses its low-`v` rim in
 ///   `+u`, so a face whose derived winding disagrees with its stated
@@ -199,10 +200,10 @@ pub(crate) fn normalize_shell(
 ///   the oracle volume row catch. What DOES refuse here, typed, is
 ///   every unreadable winding: nothing is guessed.
 ///
-/// The minted seam generator is the cylinder's `u_ref` ruling (a
-/// Line segment) or the torus's `u_ref` meridian (a minor-circle
-/// arc): NEW carriers, not sub-arcs of file-stated ones — the same
-/// license as the edge-free sphere's minted meridians (module docs).
+/// The minted seam generator is a ruling of the cylinder or the cone (a
+/// line segment) or a meridian of the sphere or the torus (an arc): NEW
+/// carriers, not sub-arcs of file-stated ones — the same license as the
+/// edge-free sphere's minted meridians (module docs).
 fn band_seam(
     solid: &mut SolidSpec,
     file: FileBand,
@@ -210,9 +211,12 @@ fn band_seam(
     sink: &mut Vec<StructureNormalization>,
 ) -> Result<(), StepImportError> {
     for fi in 0..solid.faces.len() {
-        if solid.faces[fi].band {
+        let rims = solid.faces[fi]
+            .loops
+            .iter()
+            .filter(|l| l.role == BoundRole::Rim);
+        if rims.count() > 0 {
             mint_band(solid, fi, file, mint, sink)?;
-            solid.faces[fi].band = false;
         }
     }
     Ok(())
@@ -234,39 +238,24 @@ fn mint_band(
     let face_id = solid.faces[fi].id;
     let surface = solid.surface(fi).clone();
     let sense = solid.faces[fi].sense;
-    // Detection tagged only these two chart kinds (spec D3).
-    let (s_axis, s_u_ref, axis_point, torus) = match surface {
-        Surface::Cylinder { frame, .. } => {
-            let (origin, axis, u_ref) = (frame.origin(), frame.axis_unit(), frame.u_ref());
-            (axis, u_ref, origin, None)
-        }
-        Surface::Torus { frame, ring } => {
-            let major_radius = ring.major_radius();
-            let minor_radius = ring.minor();
-            let (axis, u_ref, center) = (frame.axis_unit(), frame.u_ref(), frame.origin());
-            (
-                axis,
-                u_ref,
-                center,
-                Some((frame, major_radius, minor_radius)),
-            )
-        }
-        _ => {
-            return Err(StepImportError::Topology {
-                id: face_id,
-                what: "internal: a face tagged as a periodic band on a chart the band \
-                       detection does not recognize",
-            });
-        }
-    };
-    let (entry_edges, entry_vertices) = boundary_census(solid, &[fi]);
-    if solid.faces[fi].loops.len() != 2 {
+    let Some(frame) = band_frame(&surface) else {
         return Err(StepImportError::Topology {
             id: face_id,
-            what: "internal: a face tagged as a periodic band without exactly two \
-                   bounds",
+            what: "internal: a face tagged as a periodic band on a chart the band \
+                   detection does not recognize",
         });
-    }
+    };
+    let (s_axis, axis_point) = (frame.axis_unit(), frame.origin());
+    let (entry_edges, entry_vertices) = boundary_census(solid, &[fi]);
+    let rims: Vec<usize> = (0..solid.faces[fi].loops.len())
+        .filter(|&li| solid.faces[fi].loops[li].role == BoundRole::Rim)
+        .collect();
+    let Ok(rims) = <[usize; 2]>::try_from(rims) else {
+        return Err(StepImportError::Topology {
+            id: face_id,
+            what: "internal: a face tagged as a periodic band without its two rims",
+        });
+    };
     let undecidable = || StepImportError::Topology {
         id: face_id,
         what: "a seamless periodic band whose winding its own geometry cannot state \
@@ -298,7 +287,7 @@ fn mint_band(
     // Villarceau-tilted rim takes the typed band refusal here rather
     // than a generic certification message downstream.
     let mut rim = Vec::with_capacity(2);
-    for li in 0..2 {
+    for li in rims {
         let lp = &solid.faces[fi].loops[li];
         let mut raises = None;
         for (ui, u) in lp.uses.iter().enumerate() {
@@ -322,7 +311,7 @@ fn mint_band(
                     // band and apart take the general lane, which is not
                     // written, so both refuse below with the closed
                     // form's pose as the lever and no tolerance offer.
-                    file.read(Reading::BandRimCoaxial, tilt.max(off_axis)) == Read::Zero
+                    file.read(Reading::BandRimCoaxial, max_bound(tilt, off_axis)) == Read::Zero
                 }
                 _ => false,
             };
@@ -362,15 +351,22 @@ fn mint_band(
     // allowed).
     let ls = usize::from(rim[0].0 != sense);
     let le = 1 - ls;
-    if torus.is_none() {
-        let (v_s, v_e) = (rim[ls].1, rim[le].1);
+    let (v_s, v_e) = (rim[ls].1, rim[le].1);
+    if matches!(surface, Surface::Cone { .. }) && v_s * v_e <= 0.0 {
+        return Err(StepImportError::Topology {
+            id: face_id,
+            what: "a seamless cone band whose two rims lie on either side of the apex: \
+                   the wall between them passes through the apex, where it is no surface",
+        });
+    }
+    if !matches!(surface, Surface::Torus { .. }) {
         if v_s == v_e {
             return Err(undecidable());
         }
         if v_s > v_e {
             return Err(StepImportError::Topology {
                 id: face_id,
-                what: "an ORIENTATION-INVERTED cylinder band face: its stated \
+                what: "an ORIENTATION-INVERTED periodic band face: its stated \
                        same_sense and the derived winding of its rims (their chart-u \
                        directions against their levels) disagree, so the solid it \
                        describes is inside out. The re-mint will not re-tessellate it \
@@ -381,12 +377,19 @@ fn mint_band(
             });
         }
     }
+    // A cone's chart azimuth on its negative nappe is the one opposite.
+    let nappe = if matches!(surface, Surface::Cone { .. }) {
+        v_s.signum()
+    } else {
+        1.0
+    };
+    let u_seam = band_seam_azimuth(solid, fi, frame, nappe, file)?;
     // Note which rims already carry a vertex at the seam azimuth
     // BEFORE any surgery, then ensure both do.
     let mut splits = 0usize;
     let mut seam_v = [0u64; 2];
     for li in [ls, le] {
-        seam_v[li] = seam_vertex_on_loop(solid, fi, li, &surface, file, mint, &mut splits)?;
+        seam_v[li] = seam_vertex_on_loop(solid, fi, rims[li], u_seam, file, mint, &mut splits)?;
     }
     let (p_start, p_end) = (solid.vertices[&seam_v[ls]], solid.vertices[&seam_v[le]]);
     // The minted seam generator's length: a positive length, which the
@@ -400,20 +403,38 @@ fn mint_band(
     )?;
     // ---- The minted seam generator (band_seam docs) ---------------
     let gen_id = mint();
-    let carrier = match torus {
-        None => Curve3::Line(geom::Line {
-            origin: p_start,
-            dir: s_axis,
-        }),
+    let turned = seam_frame(frame, u_seam);
+    let carrier = match surface {
+        Surface::Cone { half_angle, .. } => crate::signed_zero::plus_zero_curve(
+            geom::pole_form::cone_generator(turned.motion(), half_angle.get()),
+        ),
+        // The meridian's parameter starts at the pole its axis points to, so
+        // about the axis run back it grows with `v`, as every other arm's
+        // carrier does: the seam runs from the low rim to the high one
+        // through no pole.
+        Surface::Sphere { radius, .. } => {
+            crate::signed_zero::plus_zero_curve(geom::pole_form::sphere_meridian(
+                axis_point,
+                radius.size(),
+                -s_axis,
+                turned.u_ref_unit(),
+            ))
+        }
         // The tube circle at the seam: the torus frame rolled a quarter
         // turn about its seam (its axes permuted, one reversed), standing
         // at the tube's centre there, so nothing is decided or re-squared.
-        Some((frame, major_radius, minor_radius)) => Curve3::Circle(geom::Circle::new(
-            geom::Frame::of_motion(&frame.motion().rolled().with_origin(
-                crate::signed_zero::plus_zero_point(frame.origin() + s_u_ref * major_radius),
+        Surface::Torus { ring, .. } => Curve3::Circle(geom::Circle::new(
+            geom::Frame::of_motion(&turned.motion().rolled().with_origin(
+                crate::signed_zero::plus_zero_point(
+                    axis_point + turned.u_ref() * ring.major_radius(),
+                ),
             )),
-            minor_radius,
+            ring.minor(),
         )),
+        _ => Curve3::Line(geom::Line {
+            origin: p_start,
+            dir: s_axis,
+        }),
     };
     let (t0, t1) = crate::geometry::endpoint_params(gen_id, &carrier, p_start, p_end, false)?;
     solid.edges.insert(
@@ -446,7 +467,7 @@ fn mint_band(
     // the seam ([`surgery::relink`]), traced from the start rim's seam
     // vertex.
     let leaving = |li: usize| -> Result<(usize, usize), StepImportError> {
-        let uses = &solid.faces[fi].loops[li].uses;
+        let uses = &solid.faces[fi].loops[rims[li]].uses;
         let k = uses
             .iter()
             .position(|u| use_start(solid, *u) == seam_v[li])
@@ -457,11 +478,9 @@ fn mint_band(
         Ok((li, k))
     };
     let (at_s, at_e) = (leaving(ls)?, leaving(le)?);
-    let loops: Vec<Vec<EdgeUse>> = solid.faces[fi]
-        .loops
-        .iter()
-        .map(|l| l.uses.clone())
-        .collect();
+    let loops = std::mem::take(&mut solid.faces[fi].loops);
+    let (rims, rings): (Vec<_>, Vec<_>) = loops.into_iter().partition(|l| l.role == BoundRole::Rim);
+    let rims: Vec<Vec<EdgeUse>> = rims.into_iter().map(|l| l.uses).collect();
     let seam = CutLine {
         first: EdgeUse {
             edge: gen_id,
@@ -470,14 +489,19 @@ fn mint_band(
         ends: [Some(at_s), Some(at_e)],
     };
     let Ok(Ok([uses])) =
-        surgery::relink(solid, &loops, &[seam], &[at_s]).map(<[Vec<EdgeUse>; 1]>::try_from)
+        surgery::relink(solid, &rims, &[seam], &[at_s]).map(<[Vec<EdgeUse>; 1]>::try_from)
     else {
         return Err(StepImportError::Topology {
             id: face_id,
             what: "internal: a band's rims and seam did not close into one loop",
         });
     };
-    solid.faces[fi].loops = vec![LoopSpec { outer: true, uses }];
+    solid.faces[fi].loops = std::iter::once(LoopSpec {
+        role: crate::entities::BoundRole::Outer,
+        uses,
+    })
+    .chain(rings)
+    .collect();
     sink.push(StructureNormalization {
         face: face_id,
         kind: NormalizationKind::SeamlessPeriodicBand,
@@ -498,8 +522,84 @@ fn mint_band(
     Ok(())
 }
 
-/// The vertex of loop `li` of face `fi` at the surface's u_ref (seam)
-/// azimuth — an existing rim vertex when one sits in the u_ref
+/// The frame of a surface a periodic band is minted on.
+fn band_frame(surface: &Surface<f64>) -> Option<geom::Frame<f64>> {
+    match *surface {
+        Surface::Cylinder { frame, .. }
+        | Surface::Cone { frame, .. }
+        | Surface::Sphere { frame, .. }
+        | Surface::Torus { frame, .. } => Some(frame),
+        _ => None,
+    }
+}
+
+/// `frame` turned about its axis onto azimuth `u`, itself at zero: the
+/// chart's own seam is kept bit for bit.
+fn seam_frame(frame: geom::Frame<f64>, u: f64) -> geom::Frame<f64> {
+    if u == 0.0 {
+        frame
+    } else {
+        frame.turned_onto(frame.radial(u))
+    }
+}
+
+/// What the rings of face `fi` sweep about the axis of `frame`
+/// ([`crate::chart::Swept`]), on the nappe `nappe` of a cone (`1.0` on any
+/// other surface).
+pub(crate) fn ring_sweeps(
+    solid: &SolidSpec,
+    fi: usize,
+    frame: geom::Frame<f64>,
+    nappe: f64,
+) -> Result<Vec<crate::chart::Swept>, StepImportError> {
+    let mut out = Vec::new();
+    let rings = solid.faces[fi]
+        .loops
+        .iter()
+        .filter(|l| l.role == BoundRole::Ring);
+    for u in rings.flat_map(|l| &l.uses) {
+        let spec = &solid.edges[&u.edge];
+        let swept = crate::chart::swept(frame, nappe, (&spec.carrier, (spec.t0, spec.t1)));
+        out.extend(swept.ok_or(StepImportError::Topology {
+            id: u.edge,
+            what: "an edge of a ring in a periodic face whose range of azimuth about the \
+                   face's axis is not bounded (it runs to the axis, or its carrier has no \
+                   bound there): the edge the import adds to such a face must keep clear \
+                   of every ring, and beside this one that is not known. Recourse: state \
+                   the face with a seam edge",
+        })?);
+    }
+    Ok(out)
+}
+
+/// The azimuth band face `fi`'s seam takes: the surface's own `u_ref`
+/// where it reads clear of every ring, and otherwise the clearest middle
+/// of a gap between them, so the seam meets the rims alone.
+fn band_seam_azimuth(
+    solid: &SolidSpec,
+    fi: usize,
+    frame: geom::Frame<f64>,
+    nappe: f64,
+    file: FileBand,
+) -> Result<f64, StepImportError> {
+    use crate::chart::NoClearAzimuth;
+    let rings = ring_sweeps(solid, fi, frame, nappe)?;
+    let id = solid.faces[fi].id;
+    crate::chart::clear_azimuth(0.0, &rings, file).map_err(|none| match none {
+        NoClearAzimuth::Close(refusal) => file.refused(id, refusal),
+        NoClearAzimuth::NoGap => StepImportError::Topology {
+            id,
+            what: "a seamless periodic band whose interior rings leave no azimuth the import \
+                   reads clear of them all: the seam the re-mint adds runs straight from rim \
+                   to rim, and would cross a ring, or come nearer one than its range of \
+                   azimuth is read. Recourse: state the wall with a seam edge, or as two \
+                   faces",
+        },
+    })
+}
+
+/// The vertex of loop `li` of face `fi` at the seam azimuth `u_seam` —
+/// an existing rim vertex when one sits in that
 /// half-plane within ε_in (spec D1: the file's own interpretation
 /// budget), else minted by splitting the rim arc that crosses the
 /// azimuth, propagating the split to every sharing face.
@@ -512,33 +612,35 @@ fn seam_vertex_on_loop(
     solid: &mut SolidSpec,
     fi: usize,
     li: usize,
-    surface: &Surface<f64>,
+    u_seam: f64,
     file: FileBand,
     mint: &mut dyn FnMut() -> u64,
     splits: &mut usize,
 ) -> Result<u64, StepImportError> {
     let face_id = solid.faces[fi].id;
-    let s_u_ref = match *surface {
-        Surface::Cylinder { frame, .. } | Surface::Torus { frame, .. } => frame.u_ref(),
-        _ => {
-            return Err(StepImportError::Topology {
-                id: face_id,
-                what: "internal: a band seam-vertex walk on a chart the band \
-                       detection does not recognize",
-            });
-        }
+    let surface = solid.surface(fi).clone();
+    let Some(frame) = band_frame(&surface) else {
+        return Err(StepImportError::Topology {
+            id: face_id,
+            what: "internal: a band seam-vertex walk on a chart the band \
+                   detection does not recognize",
+        });
     };
     // An existing vertex already in the half-plane: measured
     // SPATIALLY, as certification will meter it — the distance from
-    // the vertex to the surface's own u = 0 locus at the vertex's v. One
+    // the vertex to the surface's seam locus at the vertex's v. One
     // that reads there decides it, wherever the loop states another the
     // band leaves undecided.
+    let mut nappe = 1.0;
     let mut undecided = None;
     for u in &solid.faces[fi].loops[li].uses {
         let vid = use_start(solid, *u);
         let p = solid.vertices[&vid];
-        if let Some(uv) = crate::chart::uv_of(surface, p, Some(file.band())) {
-            let gap = (surface.eval(0.0, uv.y) - p).norm();
+        if let Some(uv) = crate::chart::uv_of(&surface, p, Some(file.band())) {
+            if matches!(surface, Surface::Cone { .. }) {
+                nappe = uv.y.signum();
+            }
+            let gap = (surface.eval(u_seam, uv.y) - p).norm();
             match file.read(Reading::BandSeamVertex, gap) {
                 Read::Zero => return Ok(vid),
                 Read::InBand => {
@@ -553,10 +655,12 @@ fn seam_vertex_on_loop(
     }
     // No vertex there: split the rim arc whose parameter interval
     // crosses the azimuth. The crossing point is EXACT — the rim is a
-    // coaxial circle (the caller checked), so the u_ref half-plane
-    // meets it at `rim center + rim radius · u_ref`, and the carrier
+    // coaxial circle (the caller checked), so the seam half-plane
+    // meets it at `rim center + rim radius · d`, `d` the seam azimuth's
+    // radial (a cone's negative nappe lies opposite it), and the carrier
     // parameter of that point comes from the same angle convention as
     // [`crate::geometry::endpoint_params`].
+    let toward = seam_frame(frame, u_seam).u_ref() * nappe;
     let mut crossing = None;
     for u in &solid.faces[fi].loops[li].uses {
         let spec = &solid.edges[&u.edge];
@@ -565,9 +669,8 @@ fn seam_vertex_on_loop(
             // circle; anything else lands in the typed refusal below.
             continue;
         };
-        let q = crate::signed_zero::plus_zero_point(
-            circle.frame().origin() + s_u_ref * circle.radius(),
-        );
+        let q =
+            crate::signed_zero::plus_zero_point(circle.frame().origin() + toward * circle.radius());
         let t = circle
             .period()
             .above(geom::Conic::azimuth(circle, q).near(0.0), spec.t0);
@@ -577,8 +680,7 @@ fn seam_vertex_on_loop(
         }
     }
     if let Some((edge, t, q)) = crossing {
-        // The split vertex is the EXACT crossing point `q` (rim centre
-        // + radius · u_ref, no trigonometry), and both halves' intervals
+        // The split vertex is the EXACT crossing point `q`, and both halves' intervals
         // are re-derived from their endpoints as a re-import derives
         // them: the writer round-trip must be a fixed point. The split
         // reaches EVERY face, this band's own loops included (the rim may
@@ -638,7 +740,8 @@ fn wall_inversion(
             continue;
         };
         let axis = frame.axis();
-        let [lp] = face.loops.as_slice() else {
+        // A ring says nothing of which way the wall between the rims faces.
+        let Some(lp) = face.outer() else {
             continue;
         };
         // The rims: circle uses whose carrier axis is the surface axis
@@ -746,10 +849,9 @@ mod tests {
                     record: 20,
                     sense: true,
                     loops: vec![LoopSpec {
-                        outer: true,
+                        role: crate::entities::BoundRole::Outer,
                         uses: order.iter().map(forward).collect(),
                     }],
-                    band: false,
                 }],
                 edges: BTreeMap::from([
                     (10, arc(1, 2, 0.0, PAST)),
@@ -764,7 +866,7 @@ mod tests {
                 &mut solid,
                 0,
                 0,
-                &surface,
+                0.0,
                 FileBand::test(1e-6),
                 &mut || 99,
                 &mut 0,
@@ -842,10 +944,9 @@ mod tests {
                 record: 900,
                 sense: true,
                 loops: vec![LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: vec![fwd(seam_e), fwd(circle_e), fwd(seam_e)],
                 }],
-                band: false,
             }],
             edges,
             vertices,

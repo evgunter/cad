@@ -107,7 +107,8 @@ impl<T: Decide> PlanePair<T> {
     /// poisoned, or decided zero.
     pub fn facing(&self, band: Band) -> Result<MaterialPairing, Indeterminate> {
         let [a, b] = self.outward;
-        crate::dihedral::normals_alignment(PoseRead::PlanesFacing, a, b, self.arm, band)?
+        crate::dihedral::normals_alignment(PoseRead::PlanesFacing, a, b, self.arm, band)
+            .map_err(|why| why.erased(geom_core::decision::Escalation::erased))?
             .pairing()
             .map_err(geom_core::decision::Escalation::erased)
     }

@@ -32,14 +32,22 @@ use crate::validate::AtRestRead;
 /// read against a period under, and the straddle row an ellipse's span
 /// escalation carries where its two readings straddle the band. Read as
 /// a [`geom_core::period::TurnRows`] ([`Self::rows`]); minted only here.
+/// The two are the attempt's of one question, whether the arc winds past a
+/// whole turn, which has a row of its own ([`Self::wound`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct ConicRows<N>(geom_core::period::TurnRows<N, N>);
+pub(crate) struct ConicRows<N> {
+    turn: geom_core::period::TurnRows<N, N>,
+    wound: N,
+}
 
 impl<N: geom_core::Decision> ConicRows<N> {
-    /// The rows for the span's turn and its straddle. Private: a reader
-    /// names its rows at a const below.
-    const fn bounded(turn: N, straddle: N) -> Self {
-        Self(geom_core::period::TurnRows::straddling(turn, straddle))
+    /// The rows for the span's turn, its straddle and the question the two
+    /// answer. Private: a reader names its rows at a const below.
+    const fn bounded(turn: N, straddle: N, wound: N) -> Self {
+        Self {
+            turn: geom_core::period::TurnRows::straddling(turn, straddle),
+            wound,
+        }
     }
 }
 
@@ -47,7 +55,13 @@ impl<N: Copy> ConicRows<N> {
     /// The rows, as the period door reads them.
     #[must_use]
     pub(crate) const fn rows(self) -> geom_core::period::TurnRows<N, N> {
-        self.0
+        self.turn
+    }
+
+    /// The question's row: whether the arc winds past a whole turn.
+    #[must_use]
+    pub(crate) const fn wound(self) -> N {
+        self.wound
     }
 }
 
@@ -414,7 +428,11 @@ pub(crate) const RULED_REGION_LINE: SegmentRows<RuledRegionRead> = SegmentRows {
 /// The point-in-arc-loop walk's boundary rows (`containment`).
 pub(crate) const ARC_LOOP_WALK: BoundaryRows<LoopRead> = BoundaryRows {
     line: &ARC_LOOP,
-    conic: ConicRows::bounded(LoopRead::ConicSpan, LoopRead::ConicStraddle),
+    conic: ConicRows::bounded(
+        LoopRead::ConicSpan,
+        LoopRead::ConicStraddle,
+        LoopRead::ConicWound,
+    ),
     spiric: ArcRows {
         end: LoopRead::SpiricEnd,
         clear: LoopRead::SpiricClear,
@@ -432,7 +450,11 @@ pub(crate) const ARC_LOOP_WALK: BoundaryRows<LoopRead> = BoundaryRows {
 /// The Boolean's contact pre-pass's boundary rows (`contain`).
 pub(crate) const CONTACT: BoundaryRows<ContainRead> = BoundaryRows {
     line: &CONTACT_EDGE,
-    conic: ConicRows::bounded(ContainRead::ArcSpan, ContainRead::ArcStraddle),
+    conic: ConicRows::bounded(
+        ContainRead::ArcSpan,
+        ContainRead::ArcStraddle,
+        ContainRead::ArcWound,
+    ),
     spiric: ArcRows {
         end: ContainRead::SpiricEnd,
         clear: ContainRead::SpiricClear,
@@ -456,12 +478,18 @@ pub(crate) const TORUS_REGION_SPIRIC: ArcRows<TorusRegionRead> = ArcRows {
 };
 
 /// A torus region's circle edge (`torus_region`).
-pub(crate) const TORUS_REGION_CONIC: ConicRows<TorusRegionRead> =
-    ConicRows::bounded(TorusRegionRead::ArcSpan, TorusRegionRead::ArcStraddle);
+pub(crate) const TORUS_REGION_CONIC: ConicRows<TorusRegionRead> = ConicRows::bounded(
+    TorusRegionRead::ArcSpan,
+    TorusRegionRead::ArcStraddle,
+    TorusRegionRead::ArcWound,
+);
 
 /// A sphere region's boundary reading (`sphere_region`).
-pub(crate) const SPHERE_REGION_CONIC: ConicRows<SphereRegionRead> =
-    ConicRows::bounded(SphereRegionRead::ArcSpan, SphereRegionRead::ArcStraddle);
+pub(crate) const SPHERE_REGION_CONIC: ConicRows<SphereRegionRead> = ConicRows::bounded(
+    SphereRegionRead::ArcSpan,
+    SphereRegionRead::ArcStraddle,
+    SphereRegionRead::ArcWound,
+);
 
 /// A sphere region's spline edge (`sphere_region`).
 pub(crate) const SPHERE_REGION_SPLINE: ArcRows<SphereRegionRead> = ArcRows {
@@ -488,13 +516,19 @@ pub(crate) const RULED_REGION_SPLINE: ArcRows<RuledRegionRead> = ArcRows {
 };
 
 /// A ruled region's conic edge (`ruled_region`).
-pub(crate) const RULED_REGION_CONIC: ConicRows<RuledRegionRead> =
-    ConicRows::bounded(RuledRegionRead::ArcSpan, RuledRegionRead::ArcStraddle);
+pub(crate) const RULED_REGION_CONIC: ConicRows<RuledRegionRead> = ConicRows::bounded(
+    RuledRegionRead::ArcSpan,
+    RuledRegionRead::ArcStraddle,
+    RuledRegionRead::ArcWound,
+);
 
 /// The census's edge-face crossing, a conic arc's span read by
 /// `containment::carrier_loop` (`census`).
-pub(crate) const EF_CROSS_CONIC: ConicRows<CensusRead> =
-    ConicRows::bounded(CensusRead::CrossArcSpan, CensusRead::CrossArcStraddle);
+pub(crate) const EF_CROSS_CONIC: ConicRows<CensusRead> = ConicRows::bounded(
+    CensusRead::CrossArcSpan,
+    CensusRead::CrossArcStraddle,
+    CensusRead::CrossArcWound,
+);
 
 // ------------------------------------------------- wedges
 

@@ -2321,7 +2321,9 @@ fn carrier_pose<T: geom_brep::ScalarLanes>(
 ) -> Result<Placed, BooleanError> {
     use geom_brep::curve_face::{Pose, PoseRefusal};
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-    let escalated = |diag| BooleanError::coincidence(coincide, DeclarationRead::Moot, diag);
+    let escalated = |margin: geom_brep::curve_face::PoseMargin| {
+        BooleanError::coincidence(coincide, DeclarationRead::Moot, margin.reading())
+    };
     match geom_brep::curve_face::pose(&span, surface, band).map_err(|u| u.why) {
         Ok(Pose::Lies(margin)) => Ok(Placed::On(margin)),
         Ok(Pose::Apart | Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_)) => {

@@ -2,8 +2,10 @@
 id: no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question
 kind: unit
 title: no run gates a cell's certificate, and tier 3 keeps no run for the embedding question
-status: dispatched
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
+pr: 8537
 priority: P0
 cost: H
 blocked_on: [the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band]
@@ -13,7 +15,9 @@ branch: embed/no-run-gate
 
 ## Ruling
 
-Ev on PR 8452 (2026-12-06), `docs/DESIGN.md` `[topology.tiers]`: "A
+Ev on PR 8452 (2026-12-06), then in `docs/DESIGN.md`
+`[topology.tiers]`, whose words on it are now `crates/topo/README.md`'s,
+"The embedding question": "A
 certified pair of cells is proved to meet only on what the cells
 share: no length gates that proof, and it answers for no part of a
 boundary." The two things the lever stood in for are asked as
@@ -112,3 +116,37 @@ Review tier: dual, letter H (the certificate's proof obligation changes; a misse
 ## P0 since 2026-12-23: the at-rest gate waits on it
 
 EMBEDGATE measured that five of the six slow tests its landing census could not finish need this unit (`a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run`, the tables). A blocker takes the band of what waits on it, so this row and the rest ask that it waits on are P0. The order stays: without the rest ask, an edge that comes back into the band would be certified. A lane brings PRs 8537 and 8634 up to main meanwhile, so that they land soon after it.
+
+## 2026-12-23: brought up to main, and what it lets the gate ask
+
+PRs 8537 and 8634 hold main `e0bf0052da`. The gate's bodies with a face
+bounded by one closed spline edge read `Embedded` with both in, as
+`a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` tables.
+Its ball against a cone face gave no answer there. With the rest ask and
+main `06a35bbd0a` merged in, all eight such bodies read `Embedded`.
+
+## 2026-12-23: the bodies that newly certify, what refused them, and the neighbour that still refuses
+
+What "What the unit does", third bullet, asks for. "The length" is each
+face's sine off the separator, the two summed, times the lesser of the
+two faces' runs, held past the band.
+
+| valid body | on main `e0bf0052da` | with 8537 and 8634 | a neighbour that still refuses |
+|---|---|---|---|
+| **the lid**, a plane body shallow at both ends of a shared edge, clear by 2.2 bands (`near_run_bodies` `no_lever::the_lid`, five bands open) | `Budget(Pairs)` on `S`, `P` at 65,536 pairs, `f64` and `Interval`: the length is 0.87 of a band at both ends of the edge, and no split moves it | `Embedded`, every pose, both scalars | the same lid two bands open: its near corner is 0.87 of a band off, and tier 3's check 9 names it in the two outer walls' loops (main `54d6d501f9a`; the part ask named it before) |
+| the control tongue (`tongue_rows`) | the length at `A`, `F` and at `B`, `G`: `OpensWithinBand`, which names it early, and `Budget(Pairs)` on `A`, `F` at `f64` | `Embedded` | the tongue half a band over `A`: the part ask names it (`a_part_within_the_band_of_the_other_face_refuses_by_name`) |
+| the cone cut `10⁻⁶` past a graze (`sweep`, `f64`) | `Budget(Pairs)` on the cone and the plane | `Embedded`, every pose | none pinned |
+| the 100° sector of the rod of radius `10⁻⁶`, a hundred units out (`sweep`) | `Budget(Pairs)` on a cap and the wall | `Embedded`, both scalars | none pinned |
+| a cone frustum whose top disc has a radius of 1.6 bands, turned (`rev-tip w=1.6` of the review's probe on `embed/rest-ask-review-ebeaf1`; main `54d6d501f9a`) | `Budget(Pairs)` on the cone and the disc: the sines sum to 0.7 and more, and the run is `6e-17` m, a rounding | `Embedded`, as main reads it as built, where the run is the disc's radius | the same frustum cut to a wedge of 2 rad, as built: `Uncertified { Departure }`, on main as well; a narrower whole disc is refused at the profile door |
+| two bosses, or two holes, their rims tangent at a vertex and both leaning along the tangent (`sweep`, `two_rods_leaning_along_the_rims_tangent_are_embedded`) | `Uncertified`: the lean along the tie's ray, times the tie's arm, is past the band | `Embedded` | the bosses whose walls cross from the vertex (`two_bosses_crossing_from_a_common_vertex_are_not_embedded`) |
+
+Both the lid and the control tongue go red with the length back at both
+arms, with main's own receipts: the lid's pair, and the tongue's `A`, `F`
+at `f64` (2,045 splits and 9 cells certified of a budget of 2,048, on
+main and under the mutant alike). They differ at one arm: the length at
+the carrier arm alone refuses the lid, and the tongue is refused by it at
+both or not at all. What the two `sweep` rows read on main
+is the unit's author's measurement. With the length back at both arms
+neither had answered in 19 minutes, where the two take 21 s together
+without it on the same unoptimised binary: a long walk, and no verdict
+read.

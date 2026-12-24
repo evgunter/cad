@@ -49,16 +49,17 @@
 //! it, joined to that end ([`Closing::Joined`]).
 //!
 //! **A span end within the band** is read once, here, on the monotone
-//! piece that holds it ([`near_end`]), by `f`'s sign there proved
+//! stretch that holds it ([`near_end`]), by `f`'s sign there proved
 //! against the piece's far side:
 //!
 //! - **opposite**: the crossing between is located, a crossing like any
 //!   other, or the end's meeting where the end reads ON and the crossing
 //!   is bracketed within the band's zero of it along the carrier. Where
 //!   the residual, which closes the bracket, reads the far side's sign at
-//!   the end too, it has no change on the piece and `f`'s parts from it
-//!   by rounding alone: the end's point read ON is the end's meeting,
-//!   read off no meeting, and in the gap a window over the end's run;
+//!   the end too, or no proved sign there, it shows no change on the
+//!   piece, and `f`'s parts from it by rounding alone: the end's point
+//!   read ON is the end's meeting, read off no meeting, and in the gap a
+//!   window over the end's run;
 //! - **zero**: the end is `f`'s root and the meeting, standing for its
 //!   run inward;
 //! - **the same side**: the piece holds no crossing, so a meeting is
@@ -76,7 +77,18 @@
 //!   window otherwise (a tangency past the band, a meeting in band
 //!   within its gap).
 //!
-//! **The end's run** ([`end_run`]) is the end's monotone piece from the
+//! **An end's run passes knots** ([`EndRun`]). A piece within the band at
+//! both ends says nothing alone, and one that starts or stops the span at
+//! a knot's side can be a float step long. Where such pieces follow one
+//! another from the end to one that leaves the band, and each goes the way
+//! that one does ([`way`]), `f` is monotone over all of them and the end is
+//! read on them as on one piece. The same holds at a knot inside the span,
+//! between the piece that comes into the band and the one that leaves it.
+//! Each piece's way is proved on its own rows, or, where an end of the span
+//! cut it, on its whole knot span's; none is joined for being short, so a
+//! carrier that turns back past the knot is a window as before.
+//!
+//! **The end's run** ([`end_run`]) is the end's monotone stretch from the
 //! end to where `f` is decided past the band: every meeting an end's
 //! reading stands for or refuses lies on it, the meeting the form's
 //! rounding moves across the end among them, so it is the window of
@@ -92,6 +104,8 @@
 //! operand.
 
 use crate::pcurve_cache::projected::Meters;
+use std::sync::Arc;
+
 use geom::{NurbsCurve3, Surface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
@@ -181,6 +195,10 @@ struct Piece<T> {
     /// combinations of its parent's, so their rounding is the parent's.
     terms: T,
     carrier: [Vec<T>; 4],
+    /// The whole knot span the piece is a part of, where an end of the
+    /// span read cut it: what a piece too short for its own rows is read
+    /// off ([`way`], [`top_speed`], [`outward`]).
+    whole: Option<Arc<Self>>,
 }
 
 /// An end of a piece, read: definitely past the band on a side, or not,
@@ -198,6 +216,142 @@ impl Reading {
             Self::Near(gap) => touch_or_tangency(gap, CompositeRefusal::Escalated),
             Self::Past(_) => Unsettled::Tangency.into(),
         }
+    }
+}
+
+impl<T> Piece<T> {
+    /// The rows the piece is known by however short it is: the whole knot
+    /// span it is a part of, where an end of the span read cut it, else its
+    /// own.
+    fn known(&self) -> &Self {
+        self.whole.as_deref().unwrap_or(self)
+    }
+}
+
+/// **A run within the band the walk has not left**: the piece before it,
+/// past the band at its start on `side`, and the pieces after that one
+/// that are within the band whole and go on the way it goes ([`way`]).
+struct Open<T> {
+    before: Piece<T>,
+    past: Vec<Piece<T>>,
+    side: Sign,
+}
+
+impl<T> Open<T> {
+    /// The run's last piece.
+    fn last(&self) -> &Piece<T> {
+        self.past.last().unwrap_or(&self.before)
+    }
+
+    /// Where the run has come to, its shadow.
+    fn end(&self) -> f64 {
+        self.last().shadow.1
+    }
+}
+
+/// Whether the last of `held` ends at the shadow `at`.
+fn ends_at<T>(held: &[Piece<T>], at: f64) -> bool {
+    held.last().is_some_and(|p| p.shadow.1 == at)
+}
+
+/// **A span end's stretch**: from the end, over the pieces `near` it that
+/// are within the band whole, to the far end of `piece`, which reads past
+/// the band. Every piece of it goes one way, each by its own reading
+/// ([`way`]), so `f` is monotone over the whole of it and holds one meeting
+/// at most, whatever knots it passes: a knot is where the carrier's rows
+/// change and no place on the curve.
+struct EndRun<'a, T> {
+    piece: &'a Piece<T>,
+    near: &'a [Piece<T>],
+    at_start: bool,
+}
+
+impl<'a, T: Decide> EndRun<'a, T> {
+    /// The stretch of one piece, the end's own.
+    fn of(piece: &'a Piece<T>, at_start: bool) -> Self {
+        Self {
+            piece,
+            near: &[],
+            at_start,
+        }
+    }
+
+    /// The piece the end is on.
+    fn outer(&self) -> &Piece<T> {
+        if self.at_start {
+            self.near.first()
+        } else {
+            self.near.last()
+        }
+        .unwrap_or(self.piece)
+    }
+
+    /// The end's parameter.
+    fn end(&self) -> T {
+        let outer = self.outer();
+        if self.at_start { outer.a } else { outer.b }
+    }
+
+    /// The stretch's parameters, ascending.
+    fn whole(&self) -> (T, T) {
+        if self.at_start {
+            (self.end(), self.piece.b)
+        } else {
+            (self.piece.a, self.end())
+        }
+    }
+
+    /// An upper bound on the carrier's speed over it ([`top_speed`]).
+    fn speed(&self) -> Result<T, CompositeRefusal> {
+        self.near
+            .iter()
+            .map(top_speed)
+            .try_fold(sup_speed(self.piece), |most, speed| {
+                Some(most.zip(speed).map(|(a, b)| a.max(b)))
+            })
+            .flatten()
+            .ok_or_else(|| Unsettled::Reach.into())
+    }
+
+    /// Whether a crossing on it is shallow on any piece of it.
+    fn shallow(
+        &self,
+        left: Sign,
+        shallow: &impl Fn(Sign, &Piece<T>) -> Result<bool, CompositeRefusal>,
+    ) -> Result<bool, CompositeRefusal> {
+        let mut any = shallow(left, self.piece)?;
+        for part in self.near {
+            any = any || shallow(left, part.known())?;
+        }
+        Ok(any)
+    }
+
+    /// From the end to where `f` is decided past the band ([`end_run`]).
+    fn within(&self, read: &impl Fn(T) -> Reading) -> (T, T) {
+        end_run(self.piece, (self.end(), self.at_start), read)
+    }
+
+    /// From the end, the parameter past which `f` is `proved` on the far
+    /// side: on the first piece whose far end is.
+    fn until(&self, proved: impl Fn(T) -> bool) -> T {
+        let past = |p: &&Piece<T>| proved(end_value(p, !self.at_start));
+        let first = if self.at_start {
+            self.near.iter().find(past)
+        } else {
+            self.near.iter().rev().find(past)
+        };
+        stretched(first.unwrap_or(self.piece), self.at_start, proved)
+    }
+
+    /// How far past the end the crossing can stand ([`outward`]), read off
+    /// the end's knot span where a piece within the band whole is too short
+    /// to say ([`outward_on_span`]).
+    fn outward(&self, far: Sign, past: &impl Fn(T, &Piece<T>, T) -> Option<Sign>) -> Option<T> {
+        let outer = self.outer();
+        outward(outer, self.at_start, far, past).or_else(|| {
+            let span = outer.whole.as_deref().filter(|_| !self.near.is_empty())?;
+            outward_on_span(span, (self.end(), self.at_start), far, past)
+        })
     }
 }
 
@@ -296,9 +450,12 @@ fn read<T: crate::ScalarLanes>(
         let p = net.eval(t);
         (p, Margin::of(crate::implicit_residual(surface, p)))
     };
-    // The knot at which a piece ended within the band, that piece, and
-    // its other end's side: read with the piece that starts there.
-    let mut open: Option<(f64, Piece<T>, Sign)> = None;
+    // A piece that ended within the band at a knot, and those after it
+    // within the band whole: read with the piece that leaves the band.
+    let mut open: Option<Open<T>> = None;
+    // The pieces from the span's start that are within the band whole, and
+    // the one way they run: read with the piece that leaves the band.
+    let mut lead: Option<(Vec<Piece<T>>, Sign)> = None;
     let mut meetings: Vec<Meeting<T>> = Vec::new();
     // The pieces the walk could not settle, each a window: every other
     // piece is settled on its own closed interval, so the meetings
@@ -309,7 +466,7 @@ fn read<T: crate::ScalarLanes>(
         // Whether the piece before is open at this piece's start. One this
         // piece does not read stays open, and is a window where the next
         // piece opens or the walk ends.
-        let pending = open.as_ref().is_some_and(|o| o.0 == piece.shadow.0);
+        let pending = open.as_ref().is_some_and(|o| o.end() == piece.shadow.0);
         // The window a refusal holds: the piece, or the stretch of the
         // pieces an arm read with it.
         let window = std::cell::Cell::new((piece.a, piece.b));
@@ -317,19 +474,21 @@ fn read<T: crate::ScalarLanes>(
             if clear(&piece, &read) {
                 return Ok(Step::Settled);
             }
-            let Some(slope) =
-                slope_row(&piece.num, &piece.den).filter(|row| one_signed(row).is_some())
-            else {
-                return cut(piece, floor, &read).map(Step::Halve);
-            };
-            // The monotone verdict is read only where its own pose holds.
-            if !posed(slope_lever(&piece, &slope)) {
-                return Err(Unsettled::Meter {
-                    row: CompositeRead::Posed.erased(),
+            // The monotone verdict, off the piece's own rows, and only where
+            // its pose holds; off the knot span it is a part of where it is
+            // too short for its own ([`way`]).
+            match slope_row(&piece.num, &piece.den).filter(|row| one_signed(row).is_some()) {
+                Some(slope) if posed(slope_lever(&piece, &slope)) => {}
+                Some(_) => {
+                    return Err(Unsettled::Meter {
+                        row: CompositeRead::Posed.erased(),
+                    }
+                    .into());
                 }
-                .into());
+                None if way(&piece).is_some() => {}
+                None => return cut(piece, floor, &read).map(Step::Halve),
             }
-            let shallow = |left: Sign, part: &Piece<T>| -> Result<bool, CompositeRefusal> {
+            let is_shallow = |left: Sign, part: &Piece<T>| -> Result<bool, CompositeRefusal> {
                 // Where `L` itself passes the box, a sign decided past the
                 // band is read on numbers that round past the headroom,
                 // and is not the model's: no pose reads there.
@@ -349,48 +508,126 @@ fn read<T: crate::ScalarLanes>(
                 (Reading::Past(l), Reading::Past(r)) if l == r => {}
                 (Reading::Past(l), Reading::Past(_)) => {
                     let speed = sup_speed(&piece).ok_or(Unsettled::Reach)?;
-                    let shallow = shallow(l, &piece)?;
+                    let shallow = is_shallow(l, &piece)?;
                     let whole = (piece.a, piece.b);
                     let (t, bracket) =
                         closed(net, surface, band, (whole, whole), (speed, shallow, None))?;
                     meetings.push(Meeting::Crossing(t, bracket));
                 }
                 (Reading::Near(_), Reading::Near(_)) => {
+                    // Monotone and within the band at both ends, the piece
+                    // is within it whole, and no cut of it reads past. It
+                    // joins the run at an end of the span, or at a knot,
+                    // that it carries on the way that run goes.
+                    let (from_start, to_stop) =
+                        (piece.shadow.0 == shadow.0, piece.shadow.1 == shadow.1);
+                    let Some(goes) = way(&piece) else {
+                        return cut(piece, floor, &read).map(Step::Halve);
+                    };
+                    // No row reds without this check of the way, nor
+                    // without `lead`'s below: a carrier with a crease at
+                    // the knot is refused before, and on every other pose
+                    // driven the end's own reading refuses the run after.
+                    if pending && open.as_ref().is_some_and(|o| o.side == goes.flip()) {
+                        let Some(mut run) = open.take() else {
+                            unreachable!("a pending run is open")
+                        };
+                        run.past.push(piece);
+                        if !to_stop {
+                            open = Some(run);
+                            return Ok(Step::Settled);
+                        }
+                        let held = EndRun {
+                            piece: &run.before,
+                            near: &run.past,
+                            at_start: false,
+                        };
+                        window.set(held.whole());
+                        meetings.push(near_end(
+                            &held,
+                            run.side,
+                            (&off, &read),
+                            (net, surface),
+                            (band, &is_shallow, &past),
+                        )?);
+                        return Ok(Step::Settled);
+                    }
+                    if from_start && !to_stop {
+                        lead = Some((vec![piece], goes));
+                        return Ok(Step::Settled);
+                    }
+                    if !to_stop
+                        && let Some((held, way)) = lead.as_mut()
+                        && *way == goes
+                        && ends_at(held, piece.shadow.0)
+                    {
+                        held.push(piece);
+                        return Ok(Step::Settled);
+                    }
                     return cut(piece, floor, &read).map(Step::Halve);
                 }
-                (Reading::Near(_), Reading::Past(far)) if piece.shadow.0 == shadow.0 => {
+                (Reading::Near(_), Reading::Past(far))
+                    if lead.as_ref().is_some_and(|(held, way)| {
+                        *way == far && ends_at(held, piece.shadow.0)
+                    }) =>
+                {
+                    let Some((near, _)) = lead.take() else {
+                        unreachable!("the run at the span's start is held")
+                    };
+                    let held = EndRun {
+                        piece: &piece,
+                        near: &near,
+                        at_start: true,
+                    };
+                    window.set(held.whole());
                     meetings.push(near_end(
-                        &piece,
-                        true,
+                        &held,
                         far,
                         (&off, &read),
                         (net, surface),
-                        (band, &shallow, &past),
+                        (band, &is_shallow, &past),
+                    )?);
+                }
+                (Reading::Near(_), Reading::Past(far)) if piece.shadow.0 == shadow.0 => {
+                    meetings.push(near_end(
+                        &EndRun::of(&piece, true),
+                        far,
+                        (&off, &read),
+                        (net, surface),
+                        (band, &is_shallow, &past),
                     )?);
                 }
                 (Reading::Past(far), Reading::Near(_)) if piece.shadow.1 == shadow.1 => {
                     meetings.push(near_end(
-                        &piece,
-                        false,
+                        &EndRun::of(&piece, false),
                         far,
                         (&off, &read),
                         (net, surface),
-                        (band, &shallow, &past),
+                        (band, &is_shallow, &past),
                     )?);
                 }
                 (Reading::Past(far), Reading::Near(_)) => {
                     // A piece still open was read by none: its run at its
                     // knot is a window. This one opens in its turn.
-                    if let Some((_, before, _)) = open.take() {
+                    if let Some(run) = open.take() {
                         windows.push((
-                            (near_run(&before, false, &read), before.b),
+                            (near_run(&run.before, false, &read), run.last().b),
                             MeetFault::Unsettled(Unsettled::Tangency),
                         ));
                     }
-                    open = Some((piece.shadow.1, piece, far));
+                    open = Some(Open {
+                        before: piece,
+                        past: Vec::new(),
+                        side: far,
+                    });
                 }
                 (Reading::Near(_), Reading::Past(far)) => {
-                    let Some((_, before, l)) = (if pending { open.take() } else { None }) else {
+                    let Some(Open {
+                        before,
+                        past: between,
+                        side: l,
+                    }) = (if pending { open.take() } else { None })
+                    else {
                         // The piece before this knot read definitely
                         // past the band there, and this one not: they
                         // part only by their rows' rounding.
@@ -403,8 +640,9 @@ fn read<T: crate::ScalarLanes>(
                     // Whatever the arm refuses, its window holds the run
                     // it read: both pieces.
                     window.set((before.a, piece.b));
-                    // Every point of the two pieces within the band lies
-                    // between their runs at the knot.
+                    // Every point of the two pieces within the band, and
+                    // the pieces between them whole, lie between their runs
+                    // at the knots.
                     let run = (
                         near_run(&before, false, &read),
                         near_run(&piece, true, &read),
@@ -412,19 +650,26 @@ fn read<T: crate::ScalarLanes>(
                     meetings.push(if l == far {
                         Meeting::Touch(piece.a, run, ra.refused())
                     } else {
-                        // The bracket spans the knot, so the larger of the
-                        // two pieces' bounds is one over all of it.
+                        // The bracket spans the knots, so the largest of
+                        // the pieces' bounds is one over all of it.
                         let (Some(first), Some(second)) = (sup_speed(&before), sup_speed(&piece))
                         else {
                             return Err(Unsettled::Reach.into());
                         };
-                        let shallow = shallow(l, &before)? || shallow(l, &piece)?;
+                        let (mut speed, mut shallow) = (
+                            first.max(second),
+                            is_shallow(l, &before)? || is_shallow(l, &piece)?,
+                        );
+                        for part in &between {
+                            speed = speed.max(top_speed(part).ok_or(Unsettled::Reach)?);
+                            shallow = shallow || is_shallow(l, part.known())?;
+                        }
                         let (t, bracket) = closed(
                             net,
                             surface,
                             band,
                             (run, (before.a, piece.b)),
-                            (first.max(second), shallow, None),
+                            (speed, shallow, None),
                         )?;
                         Meeting::Crossing(t, bracket)
                     });
@@ -447,10 +692,19 @@ fn read<T: crate::ScalarLanes>(
         Ok(Some(refusal)) => return Err(refusal),
         Ok(None) => {}
     }
-    if let Some((_, piece, _)) = open {
+    if let Some(run) = open {
         windows.push((
-            (near_run(&piece, false, &read), piece.b),
-            read(end_value(&piece, false)).refused().fault(),
+            (near_run(&run.before, false, &read), run.last().b),
+            read(end_value(run.last(), false)).refused().fault(),
+        ));
+    }
+    // A run at the span's start that no piece carried past the band.
+    if let Some((held, _)) = lead
+        && let (Some(first), Some(last)) = (held.first(), held.last())
+    {
+        windows.push((
+            (first.a, last.b),
+            read(end_value(last, false)).refused().fault(),
         ));
     }
     // Both ends past the band: the crossings' count has the parity of
@@ -543,8 +797,9 @@ fn pieces<T: Decide>(
         if !(v1 > s0 && v0 < s1) {
             continue;
         }
-        let mut rows: [Vec<T>; 4] =
+        let whole: [Vec<T>; 4] =
             core::array::from_fn(|c| row[j * p..=j * p + p].iter().map(|h| h[c]).collect());
+        let mut rows = whole.clone();
         let (mut a, mut b, mut shadow) = (k0, k1, (v0, v1));
         if v0 < s0 {
             let s = (t0 - a) / (b - a);
@@ -562,32 +817,39 @@ fn pieces<T: Decide>(
         // The slope row `N′D − ND′` is the widest product the walk
         // forms, of degree `2d − 1` on a composite of degree `d`: past the
         // exact binomials no product weight is a constant.
-        let shadows = rows
-            .each_ref()
-            .map(|r| r.iter().map(|v| v.value_channel()).collect::<Vec<f64>>());
-        let pose = form.pose(
-            [&shadows[0], &shadows[1], &shadows[2]],
-            &shadows[3],
-            |v: T| v.value_channel(),
-        );
-        let geom_core::spline::canonical_rows::PieceRows { num, den, terms } = form
-            .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
-            .filter(|rows| {
-                2 * rows.num.len().saturating_sub(1)
-                    <= geom_core::spline::derivative::QUOTIENT_MAX_DEGREE + 1
+        let composed = |a: T, b: T, shadow: (f64, f64), rows: [Vec<T>; 4]| {
+            let shadows = rows
+                .each_ref()
+                .map(|r| r.iter().map(|v| v.value_channel()).collect::<Vec<f64>>());
+            let pose = form.pose(
+                [&shadows[0], &shadows[1], &shadows[2]],
+                &shadows[3],
+                |v: T| v.value_channel(),
+            );
+            let geom_core::spline::canonical_rows::PieceRows { num, den, terms } = form
+                .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
+                .filter(|rows| {
+                    2 * rows.num.len().saturating_sub(1)
+                        <= geom_core::spline::derivative::QUOTIENT_MAX_DEGREE + 1
+                })?;
+            Some(Piece {
+                a,
+                b,
+                shadow,
+                num,
+                den,
+                terms,
+                carrier: rows,
+                whole: None,
             })
-            .ok_or(unread(
-                "the composite's degree passes the exact binomials' degree",
-            ))?;
-        out.push(Piece {
-            a,
-            b,
-            shadow,
-            num,
-            den,
-            terms,
-            carrier: rows,
-        });
+        };
+        let mut piece = composed(a, b, shadow, rows).ok_or(unread(
+            "the composite's degree passes the exact binomials' degree",
+        ))?;
+        if v0 < s0 || v1 > s1 {
+            piece.whole = composed(k0, k1, (v0, v1), whole).map(Arc::new);
+        }
+        out.push(piece);
     }
     if out.is_empty() {
         return Err(unread("the span holds no piece"));
@@ -677,6 +939,38 @@ fn slope_sign<T: Decide>(v: T) -> Option<Sign> {
     }
 }
 
+/// **Which way `f` goes over the piece**: the sign its slope is proved to
+/// keep, read off the knot span the piece is a part of ([`Piece::known`])
+/// and cut to it. The slope row of a piece an ulp long, formed from its own
+/// rows, is their rounding alone. `None` where no one sign is proved, or
+/// the verdict's lever ([`slope_lever`]) is past the session box.
+fn way<T: crate::ScalarLanes>(piece: &Piece<T>) -> Option<Sign> {
+    let known = piece.known();
+    let row = slope_row(&known.num, &known.den)?;
+    let row = if piece.whole.is_some() {
+        let width = known.b - known.a;
+        part_of(
+            &row,
+            ((piece.a - known.a) / width, (piece.b - known.a) / width),
+        )
+    } else {
+        row
+    };
+    one_signed(&row).filter(|_| posed(slope_lever(known, &row)))
+}
+
+/// A row over a piece, over the shares `(sa, sb)` of it.
+fn part_of<T: Decide>(row: &[T], (sa, sb): (T, T)) -> Vec<T> {
+    let left = split_row(row, sb).0;
+    split_row(&left, sa / sb).1
+}
+
+/// [`sup_speed`] over a piece of any length: over the knot span it is a part
+/// of, whose bound holds on it.
+fn top_speed<T: Decide>(piece: &Piece<T>) -> Option<T> {
+    sup_speed(piece.known())
+}
+
 /// `f` at the piece's start (`at_start`) or end: the ratio of the rows'
 /// end coefficients, which a Bernstein row interpolates.
 fn end_value<T: Decide>(piece: &Piece<T>, at_start: bool) -> T {
@@ -742,6 +1036,7 @@ fn split<T: Decide>(piece: &Piece<T>, k: geom_core::Lit) -> [Piece<T>; 2] {
             den: den_l,
             terms: piece.terms,
             carrier: halves.clone().map(|h| h.0),
+            whole: piece.whole.clone(),
         },
         Piece {
             a: c,
@@ -751,6 +1046,7 @@ fn split<T: Decide>(piece: &Piece<T>, k: geom_core::Lit) -> [Piece<T>; 2] {
             den: den_r,
             terms: piece.terms,
             carrier: halves.map(|h| h.1),
+            whole: piece.whole.clone(),
         },
     ]
 }
@@ -1226,7 +1522,7 @@ enum Keep {
 
 /// **The one halving loop**: `piece` cut at its middle, and the half
 /// `keep` names kept, until `keep` names neither or the shadow closes on
-/// adjacent `f64`s, at most [`BISECTIONS`] times. A near end's stretch ([`stretch`]) and
+/// adjacent `f64`s, at most [`BISECTIONS`] times. A near end's stretch ([`stretched`]) and
 /// the part of a monotone piece within the band ([`within_the_band`])
 /// each say what a halving keeps; the loop is theirs alike.
 fn halved<T: Decide>(piece: &Piece<T>, keep: impl Fn(&Piece<T>) -> Keep) -> Piece<T> {
@@ -1251,30 +1547,41 @@ fn halved<T: Decide>(piece: &Piece<T>, keep: impl Fn(&Piece<T>) -> Keep) -> Piec
 /// **An end's meeting with the window and the arc it stands for**
 /// ([`Meeting::End`]), both read off one run: `window`, from the end into
 /// the span, holding every crossing the end stands for there, and the
-/// arc, the carrier's length over that window at the `piece`'s top speed
+/// arc, the carrier's length over that window at the `stretch`'s top speed
 /// joined with `outward`, how far past the end along the carrier the
 /// crossing can stand. The one site an end meeting is made with an arc,
 /// so its window and its reach cannot part.
 ///
 /// # Errors
 ///
-/// [`Unsettled::Reach`] where the piece's speed has no bound.
+/// [`Unsettled::Reach`] where the stretch's speed has no bound.
 fn end_meeting<T: Decide>(
-    piece: &Piece<T>,
-    (end, window): (T, (T, T)),
+    stretch: &EndRun<'_, T>,
+    window: (T, T),
     outward: T,
 ) -> Result<Meeting<T>, CompositeRefusal> {
-    let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
+    let (end, speed) = (stretch.end(), stretch.speed()?);
     let inward = speed * (window.1 - window.0).abs();
     Ok(Meeting::End(end, window, inward + outward))
 }
 
-/// **A span end within the band**, read on the monotone `piece` that
+/// Whether a steep bracket was refused for its ends' proved sides
+/// ([`closed`]): both on one side, or one of no proved sign.
+fn side_unshown(refusal: &CompositeRefusal) -> bool {
+    let row = CompositeRead::BracketSide.erased();
+    match refusal {
+        CompositeRefusal::Unsettled(Unsettled::Meter { row: read }) => *read == row,
+        CompositeRefusal::Escalated(diag) => diag.predicate == Some(row),
+        _ => false,
+    }
+}
+
+/// **A span end within the band**, read on the monotone `stretch` that
 /// starts (`at_start`) or ends at it, its far end past the band on the
-/// side `far` (the module docs).
+/// side `far` (the module docs). A stretch that passes knots is read as one
+/// piece is: the arm's `piece` is the whole of it.
 fn near_end<T: Decide>(
-    piece: &Piece<T>,
-    at_start: bool,
+    stretch: &EndRun<'_, T>,
     far: Sign,
     (off, read): (
         &impl Fn(T) -> (Point3<T>, Margin<T>),
@@ -1287,16 +1594,16 @@ fn near_end<T: Decide>(
         &impl Fn(T, &Piece<T>, T) -> Option<Sign>,
     ),
 ) -> Result<Meeting<T>, CompositeRefusal> {
-    let end = if at_start { piece.a } else { piece.b };
-    let run = || end_run(piece, at_start, read);
+    let (end, at_start) = (stretch.end(), stretch.at_start);
+    let run = || stretch.within(read);
     match prove(
         CompositeRead::Side,
-        Margin::sign_of(end_value(piece, at_start)),
+        Margin::sign_of(end_value(stretch.outer(), at_start)),
     ) {
         Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {
-            let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
-            let shallow = shallow(if at_start { s } else { far }, piece)?;
-            let whole = (piece.a, piece.b);
+            let speed = stretch.speed()?;
+            let shallow = stretch.shallow(if at_start { s } else { far }, shallow)?;
+            let whole = stretch.whole();
             let (t, bracket) = match closed(
                 net,
                 surface,
@@ -1311,16 +1618,18 @@ fn near_end<T: Decide>(
                 // from it by rounding alone. The crossing is the end's own,
                 // where the end reads ON, and may stand anywhere on the run
                 // from the end over which `f` reads within the band
-                // ([`near_run`]); an end read off is no meeting.
-                Err(CompositeRefusal::Unsettled(Unsettled::Meter { row }))
-                    if row == CompositeRead::BracketSide.erased() =>
-                {
+                // ([`near_run`]); an end read off is no meeting. A residual
+                // there of no proved sign says no more: `f`'s own signs
+                // hold the crossing to the run either way.
+                Err(refusal) if side_unshown(&refusal) => {
                     // Reached, at any scalar, by a steep crossing within the
                     // band of the piece's end whose residual at the end
-                    // itself rounds to the far side's sign (above).
+                    // itself rounds to the far side's sign (above), and at
+                    // an enclosure by one whose residual there straddles
+                    // zero.
                     return Ok(match decide(CompositeRead::RootOn, off(end).1, band) {
                         Ok(Sign::Zero) => {
-                            end_or_window(piece, (end, run()), outward(piece, at_start, far, past))?
+                            end_or_window(stretch, run(), stretch.outward(far, past))?
                         }
                         Ok(Sign::Positive | Sign::Negative) => Meeting::Past,
                         // No row reaches this refusal.
@@ -1372,19 +1681,19 @@ fn near_end<T: Decide>(
                 // on the form's rows: the end's run holds both. The bracket
                 // holds the sign change inward, so nothing stands past.
                 let (a, b) = run();
-                return end_meeting(piece, (end, (a.min(lo), b.max(hi))), T::zero());
+                return end_meeting(stretch, (a.min(lo), b.max(hi)), T::zero());
             }
             Ok(Meeting::Crossing(t, bracket))
         }
         // The end is `f`'s root, so nothing stands past it. At `f64` the
         // zero may be rounding, which a shallow crossing's sine carries
         // along the curve (DL5.2), so the meeting stands for its run.
-        Ok(Sign::Zero) => end_meeting(piece, (end, run()), T::zero()),
-        Ok(_) => past_the_end(piece, at_start, far, (off, &run), (band, past)),
+        Ok(Sign::Zero) => end_meeting(stretch, run(), T::zero()),
+        Ok(_) => past_the_end(stretch, far, (off, &run), (band, past)),
         Err(_) => {
             let proved =
                 |v: T| matches!(prove(CompositeRead::Side, Margin::sign_of(v)), Ok(s) if s == far);
-            let until = stretch(piece, at_start, proved);
+            let until = stretch.until(proved);
             let window = if at_start { (end, until) } else { (until, end) };
             match decide(
                 CompositeRead::EndStretch,
@@ -1399,9 +1708,7 @@ fn near_end<T: Decide>(
                 // `prove` leaves only where an enclosure straddles zero: an
                 // `Interval` piece within the band of its end over a
                 // stretch the band's zero long.
-                Ok(Sign::Zero) => {
-                    end_or_window(piece, (end, window), outward(piece, at_start, far, past))
-                }
+                Ok(Sign::Zero) => end_or_window(stretch, window, stretch.outward(far, past)),
                 Ok(_) => Ok(Meeting::Stretch(
                     window,
                     MeetFault::Unsettled(Unsettled::Tangency),
@@ -1442,20 +1749,17 @@ const HALF: geom_core::Lit = geom_core::lit!(0.5);
 ///   by [`outward`]'s bound; where that has none, the end is a window
 ///   over its run ([`end_or_window`]).
 fn past_the_end<T: Decide>(
-    piece: &Piece<T>,
-    at_start: bool,
+    stretch: &EndRun<'_, T>,
     far: Sign,
     (off, run): (&impl Fn(T) -> (Point3<T>, Margin<T>), &impl Fn() -> (T, T)),
     (band, past): (Band, &impl Fn(T, &Piece<T>, T) -> Option<Sign>),
 ) -> Result<Meeting<T>, CompositeRefusal> {
-    let end = if at_start { piece.a } else { piece.b };
-    match decide(CompositeRead::RootOn, off(end).1, band) {
+    match decide(CompositeRead::RootOn, off(stretch.end()).1, band) {
         Ok(Sign::Positive | Sign::Negative) => return Ok(Meeting::Past),
         Ok(Sign::Zero) => {}
         Err(diag) => return Ok(Meeting::Stretch(run(), MeetFault::Escalated(diag.erased()))),
     }
-    let reach = outward(piece, at_start, far, past);
-    end_or_window(piece, (end, run()), reach)
+    end_or_window(stretch, run(), stretch.outward(far, past))
 }
 
 /// [`end_meeting`] where the crossing's reach past the end is bounded
@@ -1466,12 +1770,12 @@ fn past_the_end<T: Decide>(
 ///
 /// [`end_meeting`]'s.
 fn end_or_window<T: Decide>(
-    piece: &Piece<T>,
-    (end, run): (T, (T, T)),
+    stretch: &EndRun<'_, T>,
+    run: (T, T),
     outward: Option<T>,
 ) -> Result<Meeting<T>, CompositeRefusal> {
     match outward {
-        Some(reach) => end_meeting(piece, (end, run), reach),
+        Some(reach) => end_meeting(stretch, run, reach),
         None => Ok(Meeting::Stretch(
             run,
             MeetFault::Unsettled(Unsettled::Tangency),
@@ -1533,6 +1837,60 @@ fn outward<T: Decide>(
     })
 }
 
+/// **An upper bound on the length past an end inside a knot span to a
+/// crossing**, as [`outward`]'s and read on the carrier itself: past such
+/// an end the carrier goes on along the rest of its `span`. The nearest
+/// point of the rest, in doublings out from the end, that reads on the
+/// other side than `far` has a crossing between it and the stretch's far
+/// end, one at the end or past it. `None` where none reads.
+fn outward_on_span<T: Decide>(
+    span: &Piece<T>,
+    (end, at_start): (T, bool),
+    far: Sign,
+    past: &impl Fn(T, &Piece<T>, T) -> Option<Sign>,
+) -> Option<T> {
+    let share = (end - span.a) / (span.b - span.a);
+    let shares = if at_start {
+        (T::zero(), share)
+    } else {
+        (share, T::one())
+    };
+    // The shares' ends are the span's own, or the end's.
+    let whole = |s: T| span.a * (T::one() - s) + span.b * s;
+    let ends = (whole(shares.0), whole(shares.1));
+    // No rest where the end is the span's own.
+    let (from, to) = (ends.0.value_channel(), ends.1.value_channel());
+    if from.partial_cmp(&to) != Some(core::cmp::Ordering::Less) {
+        return None;
+    }
+    let part = |row: &[T]| {
+        if at_start {
+            split_row(row, share).0
+        } else {
+            split_row(row, share).1
+        }
+    };
+    let rest = Piece {
+        a: ends.0,
+        b: ends.1,
+        shadow: (ends.0.value_channel(), ends.1.value_channel()),
+        num: part(&span.num),
+        den: part(&span.den),
+        terms: span.terms,
+        carrier: span.carrier.each_ref().map(|r| part(r)),
+        whole: None,
+    };
+    let length = sup_speed(span)? * (rest.b - rest.a);
+    let half = T::lit(HALF);
+    (0..=BISECTIONS).rev().find_map(|k| {
+        let out = half.powi(k as i32);
+        let value = value_at(&rest, if at_start { T::one() - out } else { out });
+        past(value, &rest, T::one())
+            .filter(|side| *side != far)
+            .map(|_| out * length)
+    })
+}
+
 /// **The piece's polynomial continued past its start (`at_start`) or its
 /// end** by the share `k` of its width: every row over
 /// `[a − k·(b − a), a]` or `[b, b + k·(b − a)]`, by de Casteljau's split
@@ -1569,6 +1927,7 @@ fn continued<T: Decide>(piece: &Piece<T>, at_start: bool, kk: T) -> Piece<T> {
         den: rows(&piece.den),
         terms: piece.terms,
         carrier: piece.carrier.each_ref().map(|r| rows(r)),
+        whole: None,
     }
 }
 
@@ -1617,7 +1976,7 @@ fn positive<T: Decide>(row: &[T]) -> bool {
 /// that starts (`at_start`) or ends at it: the parameter, found by
 /// halving, past which `f` is proved on its far side (`proved`). `f` is
 /// monotone over the piece, so every meeting of it lies on the stretch.
-fn stretch<T: Decide>(piece: &Piece<T>, at_start: bool, proved: impl Fn(T) -> bool) -> T {
+fn stretched<T: Decide>(piece: &Piece<T>, at_start: bool, proved: impl Fn(T) -> bool) -> T {
     let run = halved(piece, |p| {
         if proved(value_at(p, T::lit(HALF))) == at_start {
             Keep::Left
@@ -1630,21 +1989,24 @@ fn stretch<T: Decide>(piece: &Piece<T>, at_start: bool, proved: impl Fn(T) -> bo
 
 /// **A monotone piece's run within the band at its start (`at_start`) or
 /// its end**, whose other end reads past the band: the parameter, found
-/// by halving ([`stretch`]), from which on towards that other end `f` is
+/// by halving ([`stretched`]), from which on towards that other end `f` is
 /// decided past the band. `f` is monotone over the piece, so every point
 /// of it within the band, and every meeting, lies on the run.
 fn near_run<T: Decide>(piece: &Piece<T>, at_start: bool, read: &impl Fn(T) -> Reading) -> T {
-    stretch(piece, at_start, |v| matches!(read(v), Reading::Past(_)))
+    stretched(piece, at_start, |v| matches!(read(v), Reading::Past(_)))
 }
 
-/// **A span end's run** on the monotone `piece` that starts (`at_start`)
-/// or ends at it: from the end to where `f` is decided past the band
+/// **A span end's run** on the stretch whose `piece` leaves the band
+/// ([`EndRun`]): from the `end` to where `f` is decided past the band
 /// ([`near_run`]), ascending. Every crossing inside the span the end's
 /// reading stands for or refuses lies on it, so it is the window of
 /// every such refusal. It is about K÷sine bands long, and never within
 /// the band of the end: `f` passes the band's escalation on it.
-fn end_run<T: Decide>(piece: &Piece<T>, at_start: bool, read: &impl Fn(T) -> Reading) -> (T, T) {
-    let end = if at_start { piece.a } else { piece.b };
+fn end_run<T: Decide>(
+    piece: &Piece<T>,
+    (end, at_start): (T, bool),
+    read: &impl Fn(T) -> Reading,
+) -> (T, T) {
     if POINT_WINDOW {
         return (end, end);
     }

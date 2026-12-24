@@ -1,10 +1,10 @@
 ---
 id: a-newton-toward-a-touch-reads-a-crossing-at-a-tight-tolerance
 kind: issue
-title: At a tolerance of 1e-12, a prism with some bottom edges rounded cannot be shelled: a touch of the floor is read as a crossing, 1e-10 m short of the corner
+title: A cup 600 mm long with leaning rounded corners often cannot be shelled, and one 2 m long never, because a touch of two moved faces is read as a crossing short of the corner
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open]
 ---
@@ -25,6 +25,20 @@ The gaps run from 1.2e-11 to 1.4e-10 m. At 1e-9 and at 1e-6 every one builds
 to the right volume. With every bottom edge rounded they build at 1e-12 too,
 and so does an L with a right-angled pair rounded. Main at `5b746cae8`
 refuses the same 24, to the same digits.
+
+The size of the part against the tolerance is what counts, so the default 1e-9
+is not safe either. A cup with four leaning corners, 1.5 times as long as wide,
+walls drafted by 2, 5 or 15 degrees either way, corners rounded at a fifteenth
+of its length, floor sharp and rounded, opened at its flat mouth at two
+thicknesses, 24 cups for each length, `f64`, default tolerance:
+
+| length | cups that shell |
+|---|---|
+| 60 mm, 200 mm | 24 |
+| 600 mm | 12 |
+| 2 m, 6 m, 20 m, 60 m | 0 |
+
+At 60 m the two readings of the corner part by 1.4e-8 to 7.0e-6 m.
 
 ## Where it comes from
 
