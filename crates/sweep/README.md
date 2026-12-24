@@ -137,6 +137,13 @@ within the certified bound of the sections' curves.
 - The choice reads the sections alone, and never ε, a time or the next
   operation. The degree is today's means and rises with the readers;
   raising it moves a wall by at most the fit's bound.
+- **Which form a wall has must not decide whether a body builds.** Both
+  forms are within ε of one surface, so what the kernel proves of the body
+  they agree on, and what can differ is where a reader runs out of work. So
+  the limit stands at a degree where the exact form and the fit are both
+  read, with room on each side of it. Today's means is a set of lofts at
+  and about the limit, each built, cut and measured in both forms, whose
+  verdicts have to agree. *Not yet*: neither the limit nor the set is built.
 - Whether two arcs have the same angle only saves degree. Taking equal
   angles for different ones is always right, so up to that degree no
   rounding, and no width of a parameter, changes the kind of a wall.
