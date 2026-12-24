@@ -112,18 +112,35 @@ fn carry(body: &mut Body<f64>, e: EdgeKey, carrier: Curve3<f64>, (t0, t1): (f64,
 /// The pocket as a solid of its own: keel along x through the origin, its
 /// two floors rising at 45° on cylinders that let it sag (`down`) or arch.
 fn pocket(k: Keel, down: bool, slope: f64) -> Body<f64> {
+    keeled(k, down, slope, true)
+}
+
+/// The solid over the two floors, the pocket (`over`), or the one under
+/// them.
+fn keeled(k: Keel, down: bool, slope: f64, over: bool) -> Body<f64> {
     let r2 = core::f64::consts::FRAC_1_SQRT_2;
     let sign = if down { 1.0 } else { -1.0 };
     let radius = HALF / (k.angle * r2);
     let chord = |x: f64| (radius * radius - x * x).sqrt();
     let mut body = Body::<f64>::new();
-    let profile = [
-        (0.0, 0.0),
-        (WIDE, WIDE),
-        (WIDE, 1.0),
-        (-WIDE, 1.0),
-        (-WIDE, WIDE),
-    ];
+    let profile = if over {
+        [
+            (0.0, 0.0),
+            (WIDE, WIDE),
+            (WIDE, 1.0),
+            (-WIDE, 1.0),
+            (-WIDE, WIDE),
+        ]
+    } else {
+        [
+            (0.0, 0.0),
+            (-WIDE, WIDE),
+            (-WIDE, -1.0),
+            (WIDE, -1.0),
+            (WIDE, WIDE),
+        ]
+    };
+    let out = if over { -1.0 } else { 1.0 };
     prism_ops(
         &mut body,
         &profile,
@@ -140,7 +157,7 @@ fn pocket(k: Keel, down: bool, slope: f64) -> Body<f64> {
             let face = body
                 .faces()
                 .map(|(f, _)| f)
-                .find(|&f| faces(&body, f, -up))
+                .find(|&f| faces(&body, f, up * out))
                 .unwrap();
             let surface = geom::Surface::Cylinder {
                 frame: geom::Frame::new(
@@ -150,7 +167,7 @@ fn pocket(k: Keel, down: bool, slope: f64) -> Body<f64> {
                 ),
                 radius: geom::Radius::fixture_at(radius, tol()),
             };
-            let sense = if down {
+            let sense = if down == over {
                 FaceSense::ALONG
             } else {
                 FaceSense::ALONG.reversed()
@@ -329,6 +346,76 @@ fn a_pocket_that_arches_inside_its_block_passes() {
             let (body, records) = block(k, false, slope, &motion);
             if let Err(found) = validate_pseudomanifold(&body, &records, tol()) {
                 wrong.push((pose, slope, found));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{k:?}: {wrong:?}");
+}
+
+/// **Two solids that meet along a spline edge are read there by their faces**
+/// (`curved_edge_at`): the solid over the two floors and the one under them
+/// share the keel and rest along it, and the solid over them with a copy of
+/// itself overlaps, whatever slope either keel's spline has at its ends. The
+/// steep slopes, 45° off, are held by a first stretch of a few ε.
+///
+/// Red where the edge is left undecided for being a spline, and where a
+/// sheet is turned by the spline's slope.
+#[test]
+fn two_solids_that_meet_along_a_spline_edge_are_read_there() {
+    use crate::census::confirm_only;
+    use crate::props::AtRestPolicy as _;
+    let k = keel();
+    let fitted = |slope: f64| Keel {
+        slope,
+        // A fifth of the pocket rows', so the two keels are one curve
+        // to the band wherever they are read.
+        fit: 0.2 * k.fit * k.slope / slope.abs(),
+        ..k
+    };
+    let band = Band::linear(tol()).unwrap();
+    let ends = [P::new(-HALF, 0.0, 0.0), P::new(HALF, 0.0, 0.0)];
+    let mut wrong = Vec::new();
+    for (a, b) in [(0.0, 0.0), (k.slope, -k.slope), (1.0, -1.0)] {
+        let solid = |slope: f64, over: bool| {
+            let keel = if slope == 0.0 { k } else { fitted(slope) };
+            keeled(keel, true, slope, over)
+        };
+        for rests in [true, false] {
+            let mut body = solid(a, true);
+            let first = edge(&body, ends[0], ends[1]).0;
+            let other = solid(b, !rests);
+            let before: Vec<EdgeKey> = body.edges().map(|(e, _)| e).collect();
+            crate::boolean::combine::graft_solids_minted(&mut body, &other).unwrap();
+            let second = body
+                .edges()
+                .map(|(e, _)| e)
+                .filter(|e| !before.contains(e))
+                .find(|&e| {
+                    let (u, v) = body.edge_vertices(e).unwrap();
+                    let (u, v) = (at(&body, u), at(&body, v));
+                    (near(u, ends[0]) && near(v, ends[1])) || (near(u, ends[1]) && near(v, ends[0]))
+                })
+                .unwrap();
+            let meet = crate::census::RecordConfirm::of(&body, band, f64::region_lane())
+                .edges_meet(first, second)
+                .map(|read| read.meeting);
+            assert!(
+                matches!(meet, Ok(crate::census::EdgesMeeting::Along { .. })),
+                "slopes {a:e}, {b:e}: the two keels run together"
+            );
+            let pair = crate::Contact::of(crate::Cell::Edge(first), crate::Cell::Edge(second));
+            let record: ContactRecords =
+                [crate::Cited::new(pair.unwrap(), crate::Cites::decided(0))]
+                    .into_iter()
+                    .collect();
+            let said = confirm_only(&body, &record, band, f64::region_lane()).refused;
+            let right = match said[..] {
+                [] => rests,
+                [ValidationError::CoincidentWedgesOverlap { .. }] => !rests,
+                _ => false,
+            };
+            if !right {
+                wrong.push((a, b, rests, said));
             }
         }
     }

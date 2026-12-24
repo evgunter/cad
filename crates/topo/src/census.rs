@@ -3039,12 +3039,67 @@ pub(crate) const WEDGE_UNREAD: [TouchUnread; 6] = [
 /// direction it turns about, an interior direction, and the edge's
 /// length its readings are levered at, as a reach and as a length.
 struct Wedge<T: Real> {
+    key: EdgeKey,
     axis: Vec3<T>,
     own: Vec3<T>,
     next: Vec3<T>,
     inside: Vec3<T>,
     length: geom_brep::EdgeReach<T>,
     arm: T,
+    /// How far the edge's direction can stand from the true one: what a
+    /// reading against another wedge charges ([`turned_band`]).
+    error: Option<T>,
+}
+
+/// **`band` with what an error in the edges' directions moves a wedge's
+/// readings by drawn in from both its ends**, so a sign and a zero read in
+/// it hold in `band` of the true directions. `None` where that leaves no
+/// band.
+///
+/// `e` (`error`) is how far a unit direction `t̂` read for an edge can stand
+/// from the true one `t`, as a distance between unit vectors
+/// ([`ground::Grounded::error`]), the greater of the two edges'. `l` is the
+/// length the reading is levered at, the wedge's edge's reach, at its bound
+/// from above. A reading is `R = t·(x × y)·l` over two sheets `x = n × t`,
+/// `y = m × t`, `n` and `m` two faces' unit normals at the point, both square
+/// to `t`: `l` times the sine of the angle between the two sheets about the
+/// edge.
+///
+/// **The first order drops out.** Write `t̂ = t + δ`, `|δ| ≤ e`. Both are
+/// units, so `δ` is square to `t` but for `e²/2`. Take it square, in the plane
+/// that `x` and `n` span: `δ = β·x + γ·n`. The sheet read is `n × t̂ = x + n × δ`,
+/// and `n × δ = β·(n × x) = −β·t`, since `x = n × t`: the sheet slides along
+/// the edge and does not turn about it. So of the three first-order terms
+/// of `R`, `t·((n × δ) × y)` and `t·(x × (m × δ))` are each a triple product
+/// with `t` twice, and `δ·(x × y)` is zero as `x × y` lies along `t`.
+///
+/// **What is left** is at most, over `l·e²`: `1/2` for the part of `δ` along
+/// `t`, in each of the three factors (`3/2`); `1` for each of the three
+/// products of two moved factors (`3`), and `e ≤ 1` for the one of all three
+/// (`1`); and `1/2` for each of the two sheets made a unit again (`1`). That
+/// is under `8e²·l`. The interior probe is the two sheets' unit bisector, and
+/// moves as they do.
+///
+/// **An error in `n` itself is of the first order, and is not charged here.**
+/// Turned by `ν` about the edge, `n` turns its sheet by `ν` and moves `R` by
+/// `ν·l`. `n` is the face's exact normal at the foot of the point read,
+/// which stands off the edge by at most the `ρ` that the direction's own
+/// error is made of, so `ν ≤ κ·ρ` (`link/README.md`, "A spline edge's
+/// direction"). This is so for an edge on any curve, a line or a circle
+/// too: the wedge read is that of the faces at their feet, and the band
+/// has always stood for the rest. Through `t̂ = n × m`, the same `ν` is
+/// already in `e`.
+fn turned_band<T: Decide>(
+    band: Band,
+    error: Option<T>,
+    length: geom_brep::EdgeReach<T>,
+) -> Option<Band> {
+    let Some(e) = error else {
+        return Some(band);
+    };
+    let far = length.outside_the_arm().above().length();
+    let moved = (e * e * T::from_f64(8.0) * far).structure_ends()?.hi();
+    Band::new(band.zero() - moved, band.escalate() + moved).ok()
 }
 
 /// What a wedge test of coincident pairs read ([`wedges_overlap`]).
@@ -3133,8 +3188,19 @@ fn wedges_overlap_at<P, T: Decide>(
             let (e, q) = at(pair, side)?;
             wedge(body, &e, q, band)
         },
-        |w| [w.own, w.next, w.inside],
-        |w, v| strictly_inside(w, v, band),
+        |w| [w.own, w.next, w.inside].map(|v| (v, w.error)),
+        |w, (v, error)| {
+            // The worse known of the two edges' directions stands for both.
+            let error = match (w.error, error) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (a, b) => a.or(b),
+            };
+            let band = turned_band(band, error, w.length).ok_or(WedgeRefusal::Unread(
+                w.key,
+                TouchUnread::Curved(CurvedUnread::Unreadable),
+            ))?;
+            strictly_inside(w, v, band)
+        },
     )
 }
 
@@ -3208,6 +3274,8 @@ struct EdgeAt<T: Real> {
     f_plus: FaceKey,
     f_minus: FaceKey,
     dir: Vec3<T>,
+    /// How far `dir` can stand from the true one ([`ground::Grounded`]).
+    error: Option<T>,
     from: Point3<T>,
     arm: T,
 }
@@ -3220,6 +3288,7 @@ impl<T: Real> EdgeAt<T> {
             f_plus: e.f_plus,
             f_minus: e.f_minus,
             dir: e.dir.get(),
+            error: None,
             from: e.p0,
             arm: e.len,
         }
@@ -3269,6 +3338,10 @@ fn wedge<T: Decide>(
         .edge(e.key)
         .and_then(|edge| crate::cover::departure_reach(body, edge, e.from))
         .ok_or(WedgeRefusal::Unread(e.key, TouchUnread::Corrupt))?;
+    let band = turned_band(band, e.error, length).ok_or(WedgeRefusal::Unread(
+        e.key,
+        TouchUnread::Curved(CurvedUnread::Unreadable),
+    ))?;
     let arm = geom_brep::sector_shape::CornerArm::of_one(length);
     let shape = geom_brep::sector_shape::edge_wedge_shape((own, next), arm, e.dir, band).map_err(
         |fault| match fault {
@@ -3289,6 +3362,7 @@ fn wedge<T: Decide>(
     )?;
     let (own, next) = (shape.unit_own.get(), shape.unit_next.get());
     Ok(Wedge {
+        key: e.key,
         axis: e.dir,
         own,
         next,
@@ -3297,6 +3371,7 @@ fn wedge<T: Decide>(
             .map_or_else(|| (own + next).normalize(), UnitVec3::get),
         length,
         arm: e.arm,
+        error: e.error,
     })
 }
 
@@ -8285,7 +8360,7 @@ fn curved_overlap_sides<T: geom::StoresFoot>(
     let read = wedges_overlap_at(body, &points, band, |point, side| {
         let &(q, (ta, tb)) = point.as_ref().map_err(|refused| *refused)?;
         let (edge, t) = if side == 0 { (a, ta) } else { (b, tb) };
-        Ok((curved_edge_at(body, edge, t)?, q))
+        Ok((curved_edge_at(body, edge, (q, t))?, q))
     });
     sides_finding(ordered(a, b), met.point, read)
 }
@@ -8314,12 +8389,12 @@ fn side_points<T: geom::StoresFoot>(
 /// along (the carrier's parameters run `he_plus` forward), and its
 /// extent from below as the arm. An edge with no certified curve, or a
 /// tangent with no direction (a zero or out-of-format speed), has no
-/// wedge here. Nor has a spline: its slope is no evidence of its
-/// direction ([`ground`]), and the wedge's readings charge no error.
+/// wedge here. A spline's direction at `q`, its point there, is its two
+/// faces', with its error ([`ground::spline_direction_inside`]).
 fn curved_edge_at<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
-    t: T,
+    (q, t): (Point3<T>, T),
 ) -> Result<EdgeAt<T>, WedgeRefusal> {
     let unread = WedgeRefusal::Unread(edge, TouchUnread::Curved(CurvedUnread::Unreadable));
     let (Ok(sides), Some(curve)) = (
@@ -8331,15 +8406,15 @@ fn curved_edge_at<T: Decide>(
     ) else {
         return Err(unread);
     };
-    if matches!(
-        curve.carrier(),
-        geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_)
-    ) {
-        return Err(unread);
-    }
     let (f_plus, f_minus) = sides.faces();
-    let Ok((dir, _)) = curve.carrier().deriv(t).checked_direction() else {
-        return Err(unread);
+    let own = ground::spline_direction_inside(body, edge, q, t)
+        .map_err(|why| WedgeRefusal::Unread(edge, why))?;
+    let (dir, error) = match own {
+        Some(own) => (own.dir.get(), Some(own.error)),
+        None => match curve.carrier().deriv(t).checked_direction() {
+            Ok((dir, _)) => (dir, None),
+            Err(_) => return Err(unread),
+        },
     };
     let (t0, t1) = curve.params();
     Ok(EdgeAt {
@@ -8347,6 +8422,7 @@ fn curved_edge_at<T: Decide>(
         f_plus,
         f_minus,
         dir,
+        error,
         from: curve.carrier().eval(t0),
         arm: geom_brep::edge_extent_inf(curve.carrier(), t0, t1).length(),
     })
@@ -12545,21 +12621,10 @@ fn half_edge_tangent<T: geom::StoresFoot>(
     };
     let line = matches!(tangent, curved::EdgeTangent::Straight(_));
     let turned = |d: Vec3<T>| if he == edge.he_plus { d } else { -d };
-    if let curved::EdgeTangent::Curved { t, .. } = tangent {
-        let certified = body
-            .edge(half.edge)
-            .and_then(crate::live::EdgeView::certified);
-        let (t0, t1) = certified.ok_or(TouchUnread::Corrupt)?.params();
-        // Read toward the plus half's end, or, where that is too near to
-        // tell, away from its start.
-        let own = match ground::spline_direction(body, half.edge, p, (t, t1)) {
-            Err(_) => ground::spline_direction(body, half.edge, p, (t, t0))?
-                .map(|own| (-own.dir.get(), own.error)),
-            Ok(own) => own.map(|own| (own.dir.get(), own.error)),
-        };
-        if let Some((d, error)) = own {
-            return Ok((turned(d), Some(error), false, no_bend()));
-        }
+    if let curved::EdgeTangent::Curved { t, .. } = tangent
+        && let Some(own) = ground::spline_direction_inside(body, half.edge, p, t)?
+    {
+        return Ok((turned(own.dir.get()), Some(own.error), false, no_bend()));
     }
     Ok((turned(tangent.dir()), None, line, tangent.bend()))
 }
@@ -25275,8 +25340,12 @@ mod curved_edge_edge {
     #[test]
     fn a_curved_edge_is_read_about_its_plus_tangent_at_its_extent() {
         let (body, arc) = half_disc_cap();
-        let at =
-            super::curved_edge_at(&body, arc, std::f64::consts::FRAC_PI_2).expect("the arc reads");
+        let at = super::curved_edge_at(
+            &body,
+            arc,
+            (Point3::new(0.0, 1.0, 0.0), std::f64::consts::FRAC_PI_2),
+        )
+        .expect("the arc reads");
         assert!(
             (at.dir - Vec3::new(-1.0, 0.0, 0.0)).norm() < 1e-12,
             "the plus half's tangent: {:?}",

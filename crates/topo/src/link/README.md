@@ -97,6 +97,13 @@ moved by that, and so is a zero, since the coincidence it claims is
 the true edge's. A reading that the error could change is undecided. So a
 verdict given is one that the true direction gives too.
 
+**Two edges on one spline** are read by the wedge of material at each
+(`census::turned_band`). An error in the edge's direction barely moves that
+reading. A sheet is `n × t`, so an error `δ` in `t`, square to it, moves the
+sheet along `t`, to first order, and the angle between two sheets about the
+edge is that between their faces. What is left is of the second order, under
+`8e²·l`, and the band is drawn in by it from both ends.
+
 A spline has no bend to give, so no reading at the second order takes one:
 its certificate says how far it strays and not how it curves.
 

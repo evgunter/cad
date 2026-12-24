@@ -117,6 +117,31 @@ pub(super) fn spline_direction<T: Decide>(
         .ok_or(unread)
 }
 
+/// [`spline_direction`] at a point inside the edge, along its plus half:
+/// read toward the edge's end, or, where that does not tell, away from its
+/// start.
+///
+/// # Errors
+///
+/// As [`spline_direction`].
+pub(super) fn spline_direction_inside<T: Decide>(
+    body: &Body<T>,
+    e: EdgeKey,
+    p: Point3<T>,
+    t: T,
+) -> Result<Option<Grounded<T>>, TouchUnread> {
+    let edge = body.edge(e).ok_or(TouchUnread::Corrupt)?;
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    let (t0, t1) = edge.certified().ok_or(unread)?.params();
+    match spline_direction(body, e, p, (t, t1)) {
+        Err(_) => Ok(spline_direction(body, e, p, (t, t0))?.map(|back| Grounded {
+            dir: back.dir.reversed(),
+            error: back.error,
+        })),
+        ahead => ahead,
+    }
+}
+
 /// [`spline_direction`] of a spline `carrier` between two `faces`; `None`
 /// where they do not say.
 fn along_faces<T: Decide>(
