@@ -550,6 +550,12 @@ impl<T: Real> Cell<T> {
     fn width(&self) -> f64 {
         self.hi - self.lo
     }
+
+    /// Half the angle between the cell's two ends, which are places: a
+    /// lever that an enclosure scalar rounds outward.
+    fn half_width(&self) -> T {
+        (T::from_place(self.hi) - T::from_place(self.lo)) * T::from_f64(0.5)
+    }
 }
 
 /// **The two sheets of meetings**: the quadratic's roots by the sign `σ`
@@ -1284,10 +1290,7 @@ impl<T: Real> RuledCone<T> {
         let two = T::from_f64(2.0);
         let q = self.quadratic(cell);
         let mid = self.quadratic(&Cell::at(cell.mid()));
-        // from_computed: owed(bounds-re-enter-t-through-from-computed-with-no-row) — form_ceiling:
-        //   a cell's half width as a T lever of the ceiling, a bound
-        let half = T::from_computed(0.5 * cell.width());
-        let e = mid.e.size() + q.de.size() * half;
+        let e = mid.e.size() + q.de.size() * cell.half_width();
         let value = e / (T::from_f64(4.0) * q.p2.abs().lo);
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let value = value + rounding_charge(value);
@@ -3155,9 +3158,8 @@ pub(crate) fn coverage(
     // period: owed — should read its carrier's or chart's period; filed in
     // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let unread = [0.0, core::f64::consts::TAU];
-    // from_computed: owed(constants-spelled-through-from-computed) — coverage: exact f64 rulings
-    //   lifted to concrete Interval, a constant embed spelled as computed
-    let lift = Interval::from_computed;
+    // from_f64: concrete — a radius or a half-angle the f64 surfaces store, exact as it is stored
+    let lift = Interval::from_f64;
     // A frame at `Interval` is the enclosure of the rotation it holds
     // (its inclusion, `geom_core::scalar_map::Included`), the one lift;
     // its axes are read off that.

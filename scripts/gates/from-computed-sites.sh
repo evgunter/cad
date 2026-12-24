@@ -274,6 +274,7 @@ FROM_PLACE_STEPS=(
   crates/geom-brep/src/curve_face/line_patch.rs:cut_width
   crates/geom-brep/src/curve_pair/plane.rs:stood
   crates/geom-brep/src/extent.rs:anchor_step
+  crates/geom-brep/src/pair_section/ruling.rs:half_width
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:read_about
   crates/geom-brep/src/pcurve_cache/spline_incidence.rs:split_at
   crates/topo/src/cover.rs:whole

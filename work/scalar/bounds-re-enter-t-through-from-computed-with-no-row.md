@@ -57,7 +57,7 @@ no entry in the gate.
 Still owed here: `form_ceiling`, the two `from_f64` sites, and
 `PeriodicChartWindow::finish`.
 
-## Three more are done (2026-12-24, `scalar/the-easy-owed-re-entries`)
+## The last four are done (2026-12-24, `scalar/the-easy-owed-re-entries`)
 
 - `closed_bound::centre`'s half-width is the wider half of the span's own
   `T` ends about the middle, so it is a length of the span and no bound: at
@@ -69,5 +69,9 @@ Still owed here: `form_ceiling`, the two `from_f64` sites, and
   `PeriodicChartWindow::finish`) are places by its own argument, a start
   chosen freely: they enter by `Real::from_place`, and `whole` is on the
   gate's list of place steps. Same value.
+- `form_ceiling`'s half-width is half the distance between the cell's two
+  ends, which are places (`Cell::half_width`, on the same list). Same value
+  at `f64`; an enclosure rounds the subtraction outward, where the `f64`
+  width was rounded to nearest.
 
-Still owed: `form_ceiling`, which waits for PR 10672's rebuild of `ruling.rs`.
+Nothing is left here.
