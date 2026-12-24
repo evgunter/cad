@@ -1209,14 +1209,15 @@ geom_core::decisions! {
 pub fn first_by_coordinates<T: Decide>(p: Point3<T>, q: Point3<T>) -> Option<bool> {
     k_stats::unlogged("F70", || {
         for d in [p.x - q.x, p.y - q.y, p.z - q.z] {
-            match k_stats::prove(PointOrder::Coordinate, Margin::sign_of(d)).ok()? {
-                Sign::Negative => return Some(true),
-                Sign::Positive => return Some(false),
+            match k_stats::prove(PointOrder::Coordinate, Margin::sign_of(d))? {
+                Sign::Negative => return Ok(true),
+                Sign::Positive => return Ok(false),
                 Sign::Zero => {}
             }
         }
-        Some(false)
+        Ok::<_, geom_core::Escalation<PointOrder>>(false)
     })
+    .ok()
 }
 
 /// The flux and area of a **planar** face from its loops (outer +
