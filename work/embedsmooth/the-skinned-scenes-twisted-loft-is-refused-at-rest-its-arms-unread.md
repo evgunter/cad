@@ -2,11 +2,13 @@
 id: the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread
 kind: issue
 title: The skinned scene's twisted loft has unread creases: its walls' cells bound no arm near the top rim
-status: dispatched
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: M
 branch: embedsmooth/corner-arms
+closed: 2026-12-24
+pr: 10554
 ---
 
 

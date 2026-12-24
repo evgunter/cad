@@ -2,11 +2,13 @@
 id: a-ruled-walls-collapsed-corner-reads-no-crossing-arm
 kind: issue
 title: A ruled wall's collapsed corner bounds no curvature in its chart's cells, so its rims' crossings are unread
-status: dispatched
+status: closed
 opened: 2026-12-20
 priority: P1
 cost: M
 branch: embedsmooth/corner-arms
+closed: 2026-12-24
+pr: 10554
 ---
 
 
