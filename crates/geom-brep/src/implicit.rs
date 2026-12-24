@@ -2408,3 +2408,9 @@ mod conic_tests {
         }
     }
 }
+#[cfg(test)]
+pub(crate) fn review_parts<T: Real>(f: geom::Frame<T>, r: geom::SpheroidRadii<T>, p: Point3<T>) -> [T; 4] {
+    let s = SpheroidForm::at(f, r, p);
+    let (h, w) = axial_radial(p, f.origin(), f.axis());
+    [s.g, s.grad.norm(), w.norm(), h]
+}

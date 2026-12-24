@@ -2612,3 +2612,16 @@ mod unplaced_rows {
         }
     }
 }
+
+/// Review probe (not for merge): the shared rim's routing of two analytic faces, as words.
+#[cfg(test)]
+pub(crate) fn review_shared_rim(a: &geom::Surface<f64>, b: &geom::Surface<f64>, circle: geom::Circle<f64>, band: Band) -> String {
+    let side = |surface| geom_brep::SideFace { surface, sense: geom_brep::FaceSense::ALONG };
+    let rim = rim_of(&geom::Curve3::Circle(circle)).expect("a rim");
+    match classify_shared_rim(side(a), side(b), rim, [None, None], None::<geom_core::NoLane>, geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(2.0)), band) {
+        Ok(RimRouting::Transverse) => "Transverse".into(),
+        Ok(RimRouting::ChartUnread) => "ChartUnread".into(),
+        Ok(_) => "another routing".into(),
+        Err(diag) => format!("Err: {diag}"),
+    }
+}
