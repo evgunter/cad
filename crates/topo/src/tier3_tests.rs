@@ -1830,12 +1830,21 @@ pub(crate) fn cusp_prism(tol: Tol) -> crate::fixtures::RawPrism {
 /// and the inner arc running `phi` from the kiss to its far end, where
 /// the flat cut meets it (`π`: its far point).
 fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
+    cusp_prism_leaning(r, phi, 0.0, tol)
+}
+
+/// [`cusp_prism_of`] with the outer circle turned by `lean` about the
+/// kiss, toward the inner one: past zero it leaves the kiss inside the
+/// inner circle and crosses it again about `2·lean / (1 − 1/r)` on.
+fn cusp_prism_leaning(r: f64, phi: f64, lean: f64, tol: Tol) -> crate::fixtures::RawPrism {
+    let outer_centre = (-r * lean.sin(), r * lean.cos());
     let mut p = crate::fixtures::raw_prism(3, tol);
     let inner_far = (phi.sin(), 1.0 - phi.cos());
     // Cross-section corners, in the winding the fixture's caps expect
     // (counterclockwise from +z): the kiss, the outer circle's far
     // point, the inner circle's far point.
-    let xy = [(0.0, 0.0), (0.0, 2.0 * r), inner_far];
+    let outer_far = (2.0 * outer_centre.0, 2.0 * outer_centre.1);
+    let xy = [(0.0, 0.0), outer_far, inner_far];
     for (i, (x, y)) in xy.into_iter().enumerate() {
         for (v, z) in [(p.t[i], 1.0), (p.u[i], 0.0)] {
             let point = p.body.get_vertex(v).unwrap().point;
@@ -1847,15 +1856,19 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let outer = Surface::Cylinder {
-        frame: geom::Frame::new(Point3::new(0.0, r, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        frame: geom::Frame::new(
+            Point3::new(outer_centre.0, outer_centre.1, 0.0),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
         radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
     };
     // The flat cut through the outer arc's far point and the inner's,
     // its outward normal to the cut's left (`−x` for a cut along `x = 0`).
-    let cut = Vec3::new(inner_far.0, inner_far.1 - 2.0 * r, 0.0).normalize();
+    let cut = Vec3::new(inner_far.0 - outer_far.0, inner_far.1 - outer_far.1, 0.0).normalize();
     let flat = Surface::Plane {
         frame: geom::Frame::new(
-            Point3::new(0.0, 2.0 * r, 0.0),
+            Point3::new(outer_far.0, outer_far.1, 0.0),
             Vec3::new(cut.y, -cut.x, 0.0),
             cut,
         ),
@@ -1883,6 +1896,12 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
             )
             .unwrap();
     }
+    // Leaning, the two walls cross at the kiss and are not tangent there.
+    let kiss = if lean == 0.0 {
+        Carrier::Segment
+    } else {
+        Carrier::Crease
+    };
     // The inner wall's material is OUTSIDE its cylinder, so its outward
     // normal is the chart normal reversed — the one sense bit this
     // body needs, and the reason the kissing edge is a cusp rather
@@ -1891,13 +1910,13 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
         .set_face_sense(p.face_side[2], geom_brep::FaceSense::AGAINST)
         .unwrap();
     for (e, kind) in [
-        (p.et[0], Carrier::Arc(r)),
+        (p.et[0], Carrier::Arc(outer_centre, r)),
         (p.et[1], Carrier::Segment),
-        (p.et[2], Carrier::Arc(1.0)),
-        (p.eb[0], Carrier::Arc(r)),
+        (p.et[2], Carrier::Arc((0.0, 1.0), 1.0)),
+        (p.eb[0], Carrier::Arc(outer_centre, r)),
         (p.eb[1], Carrier::Segment),
-        (p.eb[2], Carrier::Arc(1.0)),
-        (p.ev[0], Carrier::Segment),
+        (p.eb[2], Carrier::Arc((0.0, 1.0), 1.0)),
+        (p.ev[0], kiss),
         (p.ev[1], Carrier::Segment),
         (p.ev[2], Carrier::Segment),
     ] {
@@ -1916,7 +1935,10 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
 #[derive(Clone, Copy)]
 enum Carrier {
     Segment,
-    Arc(f64),
+    /// The kiss of a leaning prism: straight, its two walls crossing.
+    Crease,
+    /// The circle's centre in the section, and its radius.
+    Arc((f64, f64), f64),
 }
 
 /// The carrier and description for one edge of [`cusp_prism`], read off
@@ -1932,7 +1954,7 @@ fn edge_spec(body: &Body<f64>, edge: crate::entity::EdgeKey, kind: Carrier) -> E
         .unwrap();
     let (s1, s2) = adjacent_surfaces(body, edge);
     let (carrier, t0, t1) = match kind {
-        Carrier::Segment => {
+        Carrier::Segment | Carrier::Crease => {
             let len = p0.distance(p1);
             (
                 geom::Curve3::line(p0, geom::stated_direction((p1 - p0) / len)),
@@ -1943,8 +1965,8 @@ fn edge_spec(body: &Body<f64>, edge: crate::entity::EdgeKey, kind: Carrier) -> E
         // θ = 0 is placed at the start point and the axis is chosen so
         // that `v_ref = axis × u_ref` points at +x: the half turn from
         // θ = 0 to θ = π is then the lip's arc, never its mirror.
-        Carrier::Arc(radius) => {
-            let center = Point3::new(0.0, radius, p0.z);
+        Carrier::Arc((cx, cy), radius) => {
+            let center = Point3::new(cx, cy, p0.z);
             let u_ref = (p0 - center) / radius;
             let lip = if u_ref.y < 0.0 {
                 Vec3::unit_z()
@@ -1986,17 +2008,18 @@ fn edge_spec(body: &Body<f64>, edge: crate::entity::EdgeKey, kind: Carrier) -> E
     let witness = carrier.eval(0.5 * (t0 + t1));
     // The kissing edge is the one whose two faces are the two
     // cylinders; every other edge here is a definite corner.
-    let description = if adjacent_are_the_two_cylinders(body, edge) {
-        geom_brep::EdgeDescriptionSpec::TangentIntersection {
-            pair: geom_brep::SurfacePair::new(s1, s2),
-            witness,
-        }
-    } else {
-        geom_brep::EdgeDescriptionSpec::Intersection {
-            pair: geom_brep::SurfacePair::new(s1, s2),
-            selector: geom_brep::CurveSelector::Witness(witness),
-        }
-    };
+    let description =
+        if adjacent_are_the_two_cylinders(body, edge) && !matches!(kind, Carrier::Crease) {
+            geom_brep::EdgeDescriptionSpec::TangentIntersection {
+                pair: geom_brep::SurfacePair::new(s1, s2),
+                witness,
+            }
+        } else {
+            geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(s1, s2),
+                selector: geom_brep::CurveSelector::Witness(witness),
+            }
+        };
     EdgeCurveSpec {
         description,
         carrier,
@@ -2251,6 +2274,37 @@ fn a_horn_whose_arcs_curve_alike_within_the_band_refuses_typed() {
     want.sort();
     got.sort();
     assert_eq!(got, want, "{errs:?}");
+}
+
+/// **Row: a horn whose arcs cross again beside its vertex is refused.**
+/// The cusp prism with its outer circle leaning `1e-2` toward the inner
+/// one: it leaves the kiss inside the inner circle and crosses it again
+/// `4e-2` on, `1e-4` deep, so each cap's boundary crosses itself and the
+/// two walls run through each other. Its finish refuses at every ε; the
+/// same prism with no lean finishes.
+///
+/// A control on the body, not the guard of the horn's reading: this lean is
+/// decided at first order, so tier 3 keeps no tie and the prism refuses
+/// without the reading too. No lean of this prism can be the guard: its two
+/// walls meet along the kiss edge at the arcs' own angle, so a lean inside the
+/// band is refused as that edge's description before any tie is read. The
+/// guards are the readings' rows (`injective`'s
+/// `a_plane_horn_whose_arcs_cross_again_is_read_only_within_eps` and
+/// `a_horns_dip_at_a_vertex_alone_is_conceded_only_within_eps`).
+#[test]
+fn a_horn_whose_arcs_cross_again_beside_its_vertex_refuses() {
+    let tol = Tol::witness();
+    let finish = |lean: f64| {
+        let p = cusp_prism_leaning(2.0, std::f64::consts::PI, lean, tol);
+        crate::test_support::validate_completed(&p.body, tol)
+    };
+    assert_eq!(finish(0.0), Ok(()), "tangent at the kiss");
+    let errs = finish(1e-2).expect_err("the caps' arcs cross again");
+    assert!(
+        errs.iter()
+            .any(|e| matches!(e, ValidationError::EmbeddingUncertified { .. })),
+        "the embedding question refuses it: {errs:?}"
+    );
 }
 
 /// **Row: wedge 0, legal because jet-determinate.** The ruling's own
@@ -4465,6 +4519,63 @@ fn tier_three_and_tier_two_record_every_decision_as_a_check() {
             .collect();
         assert!(choices.is_empty(), "{what} recorded choices: {choices:?}");
     }
+}
+
+/// **Every caller of the embedding question asks it as a check**: the
+/// finish, a `⊔`'s finish that derives its tier 3, and the shell of its
+/// cavity. Each answer but `Embedded` refuses the body, so another sign
+/// inside the walk can only refuse it.
+///
+/// Read off the symbolic recorder, since the verdict log holds none of
+/// the walk's decisions (ledger row F41): the row above passes with the
+/// question asked outside `scope::checking`, and this one is red.
+#[test]
+fn every_caller_of_the_embedding_question_asks_it_as_a_check() {
+    use crate::revalue_pin::S;
+    use geom_core::scope::Role;
+    use geom_core::sym::{revalue::record, with_session};
+    let tol = Tol::witness();
+    // Which role a decision is recorded in rests on no proof of it.
+    let budget = geom_core::SymBudget {
+        max_terms: 0,
+        max_degree: 0,
+    };
+    let asked_as_a_check = |what: &str, build: &dyn Fn()| {
+        let ((), decisions) = record(build);
+        let walk: Vec<_> = decisions
+            .iter()
+            .filter(|d| d.unlogged.is_some_and(|run| run.row == "F41"))
+            .collect();
+        assert!(!walk.is_empty(), "{what}: the question decided nothing");
+        let choices: std::collections::BTreeSet<_> = walk
+            .iter()
+            .filter(|d| d.role == Role::Choice)
+            .map(|d| d.predicate)
+            .collect();
+        assert!(
+            choices.is_empty(),
+            "{what}: the question recorded choices: {choices:?}"
+        );
+    };
+    with_session(budget, || {
+        // Curved, since the walk decides nothing on a brick.
+        let drum = crate::test_support_fixtures::seamless_drum::<S>(1.0, 2.0, tol);
+        asked_as_a_check("the finish", &|| {
+            let built = crate::Built::of(drum.clone());
+            assert!(crate::AtRestBody::validate(built, tol).is_ok());
+        });
+        asked_as_a_check("a ⊔'s finish", &|| {
+            let graft = crate::Assembled::of_solids(drum.clone());
+            assert!(!graft.carries_its_arrivals(), "the gate asks its solids");
+            assert!(<S as crate::AtRestPolicy>::finish_assembled(graft, tol).is_ok());
+        });
+        let operand = crate::AtRestBody::validate(crate::Built::of(drum.clone()), tol)
+            .expect("the drum finishes");
+        asked_as_a_check("the shell", &|| {
+            let shelled = crate::shell(&operand, geom_core::Real::from_f64(0.1), tol);
+            assert!(shelled.is_ok(), "the drum shells: {:?}", shelled.err());
+        });
+    });
 }
 
 /// **The gate confirms a body's records as checks**: a bolt on a plate,

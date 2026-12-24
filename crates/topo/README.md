@@ -788,14 +788,23 @@ it.
 - **The body's**: the two cells leave along a common direction, so every
   separator is tangent there. This happens at a cusp edge, where two
   edges leave a vertex along one ray, where an edge leaves inside a
-  face's corner, and where two faces' corners overlap in one plane. Tier
-  3 decided that they part. The question reads how deep they could still
-  cross. If tier 3 has no such fact, it refuses.
+  face's corner, where two faces' corners overlap in one plane, and at a
+  surface's cusp (below). Tier 3 decided that they part. The question
+  reads how deep they could still cross. If tier 3 has no such fact, it
+  refuses.
 - **The proof's**: a cell happens to be tangent to a separator that the
   proof chose, as where two edges of a face meet in a straight line. The
   body is fine either way. So the proof reads the cell another way, as
   one curve through the vertex, and a failure is never reported as a
   tangent contact.
+
+**At a surface's cusp no derivative is needed.** That is the point where
+a horn's revolved arc closes on its axis. A face has no tangent plane
+there and leaves along the axis, as a part-way horn's flat cap does. The
+sheet's distance off a plane through the axis is its radius times a
+factor that depends on the turn alone, and the radius is positive
+everywhere but the cusp. So the factor's sign is the side, and the depth
+is how far the axis stands off the plane, decided within ε.
 
 **Two solids are each outside the other.** The question goes shell by
 shell.
