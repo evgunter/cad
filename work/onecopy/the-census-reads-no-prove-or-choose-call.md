@@ -21,3 +21,5 @@ geom-core's roster lists `prove`'s own forwarding site under `PROVE_DOOR`, citin
 **The fix:** the census reads `prove(` and `choose(` as funnel sites, whole-word, alongside `decide*`. Each roster then lists the sites that appear: names read at literal calls, and indirect sites keyed by their `fn`.
 
 **Done** when both are funnel sites, `PROVE_DOOR` is gone, and a literal handed to `prove` in a test fixture resolves on the coverage row.
+
+**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. `k_stats::prove` and `k_stats::choose` take a decision as `decide` does.

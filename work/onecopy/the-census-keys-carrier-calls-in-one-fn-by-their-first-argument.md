@@ -27,3 +27,5 @@ It keys as the listed `props.rs: <fn>: e`, so `"planted"` is read nowhere and th
 - key each such site by its ordinal within its `fn`.
 
 **Done** when the plant reds its roster.
+
+**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. The plant above does not compile, since `"planted"` is not a decision.

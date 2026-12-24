@@ -18,3 +18,5 @@ Filed from the review of #6793 (census-tables): findings S5, S6 and S8. That PR 
 **Done** when a table's impl match is by its self type, a declared table's non-literal arm is reported or pinned in every declaring roster, and each `CLOSED_TYPE` entry names the declared table that answers it, held by `roster_violations`.
 
 **Also (6793 delta review):** a call handed two separate top-level tuples, `two_as(("tup_lit", m), (name, n))`, reads `tup_lit` and drops `name` with no site. That is the cost of "a value pair beside a literal is no batch". No such call exists today; every funnel takes one tuple or an array.
+
+**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. No table of names is declared to a reader: a type that answers with a decision returns the variant or its erased `geom_core::Predicate`.

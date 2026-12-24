@@ -16,3 +16,5 @@ A second shape, closed by PR 8161 where it met it and still open in general: a c
 `k_stats::param_order` is the same: its names (`pcurve_span_covered`, `curve_pair_span_held_end`, and the fix pass's `curve_face_bracket_scalar_order` in `curve_face/cross.rs`) are read by no roster.
 
 What it needs: `prove(` read as a site beside `decide(` (and the rosters' lists grown by what that finds), and a tuple argument either read through or refused by the census as a shape it cannot read.
+
+**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. `prove(` and `k_stats::param_order` take a decision as `decide` does, and a tuple that carries one carries a variant.

@@ -27,3 +27,5 @@ Its site folds into `checks/at_rest.rs: constant_pairing: name`, which is alread
 **The fix is in `source_scope`, the tree's scope home.** It reports each `let NAME = <closure>` binding with its span, and the census keys a site inside one as `<fn>::<NAME>: <head>`. Then `CLOSURE_FORWARDS` lines become `FORWARDS` lines, which the cross-check holds to the closure's declared carrier. A second scope reader in `test_utils::source` is what `crates/test-utils/tests/reader_census.rs` forbids, and a site key that resolves through a binding is resolving a name. A hand-rolled `closure_bindings` was tried in #6755 and reverted for that reason.
 
 **Done** when the census keys bound closures through `source_scope`, the `pos_planted` plant reds editor-core's roster, and no `CLOSURE_FORWARDS` line remains.
+
+**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. The plant above does not compile: a closure that forwards a decision is handed a variant, and `"planted"` is not one.

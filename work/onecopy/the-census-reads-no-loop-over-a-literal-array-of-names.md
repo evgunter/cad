@@ -20,3 +20,5 @@ Production sites listed this way today (geom-brep's roster, `LOOP_ROWS`):
 geom-core's `LOOP_ROWS` entries are test-only loops of the same shape.
 
 **Done** when the census reads the heads of a literal array a `for` pattern destructures, wherever the pattern's first binding is a `decide*` site's first argument in the loop body. The two entries above, and any other `LOOP_ROWS` entry it then reads, go from the rosters.
+
+**2026-12-24:** a decide door takes a variant of a closed enum (`geom_core::decisions!`) and never text (PR 9460), and the census this row is about, `test_utils::source::predicate_census`, is deleted with every roster that ran it. A loop over rows of decisions holds variants, and one that is not declared does not compile.
