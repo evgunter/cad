@@ -119,3 +119,11 @@ No boolean was made to finish wrong by a dropped window, so that fault
 alone would be P1. The second row
 is what was driven and no proof: both refusals are other gates' and
 neither reads the dropped window.
+
+## A second witness, by degree
+
+PR 10431's review met the same fault apart from this row, on a cubic that
+touches the plane `z = 0`, raised in degree: `cross` lost the touch at
+degrees 3, 20 and 28 on main before PR 10377. With PR 10377 it is kept at
+each, and at 29 and 40, which PR 10431 lets the speed's floor reach. The rows
+are `crates/geom-brep/tests/a_refused_window_survives_a_signed_speed_floor.rs`.

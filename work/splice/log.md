@@ -2751,7 +2751,7 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
-- 2026-12-24 — **From LATHE:** PR 10431 closed `the-line-patch-arms-binomial-weights-pass-2-53-on-a-high-degree-patch` with enclosed weights, and the composite arm answers past carrier degree 7 against a torus, where it refused for the binomials' degree. Filed here: `the-composite-arms-slope-lever-admits-sixteen-units-at-any-degree` (P3, E).
+- 2026-12-24 — **From LATHE:** PR 10431 closed `the-line-patch-arms-binomial-weights-pass-2-53-on-a-high-degree-patch` with enclosed weights, and the composite arm answers past carrier degree 7 against a torus, where it refused for the binomials' degree. Filed here and closed by the same PR: `the-composite-arms-slope-lever-admits-sixteen-units-at-any-degree`; past carrier degree 128 against a torus the arm refuses, typed.
 
 2026-12-24 — **PR 9793 lands the gap-band P0** (`splice/gap-end-escalates`, Ev's ruling on PR 9733: an end the band reads in its gap owns no meeting; it is owed one that holds it or lies within the escalation width, and otherwise escalates).
 - **Tier:** dual by the second-reviewer experiment's letter M (draw byte 65, arm FF), run sequentially: a first review on the frozen head raised a MAJOR, so a second review ran on the fix pass's head. The experiment concluded on 2026-12-22 after this unit's reviews were dispatched, so the unit finished them as drawn and records no row.
