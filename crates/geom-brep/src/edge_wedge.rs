@@ -3969,12 +3969,7 @@ mod a_crease_beside_its_ends {
         closes: Option<CreaseCloses>,
         what: &str,
     ) {
-        let scalar = core::any::type_name::<T>();
-        assert_eq!(
-            creases::<T>(&pair, span),
-            ([crease; 3], closes),
-            "{what} at {scalar}"
-        );
+        assert_eq!(creases::<T>(&pair, span), ([crease; 3], closes), "{what}");
     }
 
     const CLOSES: Option<CreaseCloses> = Some(CreaseCloses {
