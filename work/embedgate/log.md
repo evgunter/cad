@@ -2573,3 +2573,9 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 20:19Z **Merged into main: PR 10683** (two sheets that touch and each run on past the other).
 
 2026-12-24 20:22Z **PR 10699 reviewed twice** (blind coding on the draws branch): approve with fixes both, no MAJOR; no tie on a wrong side or end, no crossing deeper than ε certified. One list sent. The reviewers built the body `a-cut-rims-minted-key-is-compared-with-a-ties-body-edges` had no witness for: a drum touched at its rim's own vertex and once more elsewhere on the rim, refused.
+
+2026-12-24 20:23Z **What the trial of several lanes in one cloud session showed** (for the `[ev]` PR on `memories/orchestration-model.md`). One session with 4 cores and 15 GB ran up to three reviews at once from 05:25Z, more than 30 in all.
+- Most reviews took 40 to 100 minutes; the slowest took 150. Each waited up to 54 minutes for the one compile slot, usually 5 to 30, and held it 2 to 48.
+- One compile of `topo`'s tests holds about 7 GB, so two at once don't fit; free memory fell to 3.4 GB with one compile and two readers.
+- Three finished reviews' build directories came to about 25 GB; one reviewer's incremental caches alone took 17 GB.
+- Two accidents: a reviewer stopped another's queued build by a guessed process id, and a compile was killed for memory when the orchestrator built beside it without the lock. Neither lost work.
