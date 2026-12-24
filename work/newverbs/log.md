@@ -298,3 +298,24 @@ Nothing dispatched.
   the times taken again. **New:** peak memory while an assembly is
   evaluated and gathered grows as about n^1.9, for a plain bolt too:
   0.7 GB at 1,000 and 5.9 GB at 3,000.
+- 2026-12-24 — **The screw prototype has reported** (`newverbs/screw-prototype`
+  at 56d907ee9, `prototypes/screw/results/`; it never merges). **One
+  thread is fast enough**: at 20 turns a tapped hole takes 0.89 s to cut
+  and 0.36 s to finish, a die 1.18 s and 0.74 s, a rod built whole 0.45 s,
+  and from 1 to 40 turns the tap's cut goes from 0.23 to 1.21 s. It built
+  at 24 of 24 start angles for each case. **Many holes in one part are
+  not**: 50 tapped holes take 250 s one at a time and 95 s as one gathered
+  tool, where 50 plain ones take 8.0 s and 4.2 s. The time is the finish
+  and the gate reading the whole plate again.
+  **What I checked in the tracker:** a fitted wall in a boolean needs no
+  ruling, since `crates/geom-brep/README.md` C5 already has an operand read
+  as its fit (`boolean-arm-exists-cites-a-retired-approx-composition-rule`).
+  Reading untouched faces again is
+  `a-unions-fold-gates-the-whole-accumulation-at-every-step` (P2) and
+  EMBEDGATE's carry. That program's gate will ask every finished body
+  whether it crosses itself, so a screw needs its answer to that (its flat
+  section's) before threads ship, or the gate undoes the gain. The cone
+  fuzz red that the lane met is already filed on GREEN.
+  **For the build:** a guard that fails when a screw takes the general
+  route comes first, since a missed place is slow and right. Not shown:
+  the certificate, other scalars, a chamfered or countersunk thread.
