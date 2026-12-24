@@ -2122,3 +2122,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 11:48Z **PR 10363 on real bodies:** every pair the narrow-cell ask lets through is embedded in under 0.5 s (leaning bosses and holes to 0.5°). One body, an oblique cut rod at 1e-6, goes from a refusal in 0.8 s to over 280 s, on two other walls that burn alike with the ask off (cylinders across a shared ellipse arc). Ruled: push, not held; a P1 row for the two walls, and the `arc_pencil` unit takes that rod.
 
 2026-12-24 11:50Z **`Crosses(Coincidence)` on cones, first facts:** the four equal-angle differences read it on the gate without any open PR (1e-12). The two near-coaxial ones are still open; the trace on 2d1d2417a8 and on main is building. 10264 and 10438 stay held for that.
+
+2026-12-24 11:53Z **PR 10466: both reviews in, coded, one list out.** Both approve with fixes; no false certificate in some 20,000 oracle cases at three ε. The fixes are rows: with the derivative read at a stretch's middle only, every row stays green, and one reviewer's tent wall is then held 29 ε off its plane. PR 10468's local pair starts.
