@@ -1594,6 +1594,8 @@ mod order_rows;
 #[cfg(test)]
 mod parallel_margin_rows;
 #[cfg(test)]
+mod placed_rows;
+#[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
 mod section_side_oracle_rows;

@@ -62,6 +62,10 @@
 //! docs). A walk past [`geom_core::bisect::PIECE_BUDGET`] refuses typed
 //! ([`Unsettled::Exhausted`]).
 //!
+//! **What is answered is held.** A meeting at no proved angle
+//! ([`crosses`]) may be any point of a touch's arc, so it is answered only
+//! where its closest pair is proved within the band of it ([`placed`]).
+//!
 //! # The reach and the run, past a span
 //!
 //! The walk's pair reads its window's reach and run past a span
@@ -110,7 +114,7 @@
 use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
-use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
+use geom_core::k_stats::{Pick, choose, decide, decide_reported, prove, straddle};
 use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
 
 use super::span::Span;
@@ -134,6 +138,10 @@ geom_core::decisions! {
         Basin,
         /// The least point stays where the span holds it.
         BasinHeld,
+        /// A carrier's least speed is above zero.
+        SpeedFloor,
+        /// The speed about a parameter stays past half what it is there.
+        SpeedNear,
         /// Two curves leave the band before they could turn parallel.
         Crosses,
         /// Which of a span's ends is nearer.
@@ -228,21 +236,39 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     /// window held at a span end, which all lie on the span's side of the
     /// end; a crease exactly at `u` is clear of that run
     /// ([`geom::NurbsCurve3::accel_upper_bound_over`]), so a window held at
-    /// a creased end reads the curvature of its own side. A least speed
-    /// not above zero covers every parameter, and reads the whole
-    /// carrier's bound.
+    /// a creased end reads the curvature of its own side.
+    ///
+    /// A spline's least speed is its net's over the whole carrier, so one
+    /// place where it all but stops leaves none proved above zero anywhere.
+    /// There the arcs are read from the speed at `u`, `v`: over the
+    /// parameters `W = 2·reach/v` either side the speed changes by at most
+    /// `A·W`, `A` the bound on `|C″|` over them. Where that is under `v/2`
+    /// (`PairWalkRead::SpeedNear`) the speed is past `v/2` there, so they
+    /// cover `reach` metres, and the curvature is at most `A/(v/2)²`. Where
+    /// neither speed is proved, it reads the whole carrier's bound.
     fn curvature_near(&self, u: T, reach: T, arcs: Arcs) -> T {
         let lo = geom::carrier_speed::speed_range(self.curve()).0.get();
-        let width = reach / lo.max(T::zero());
-        if !geom_core::is_finite_length(width) {
-            return self.curvature;
-        }
-        let run = match arcs {
+        let run = |width: T| match arcs {
             Arcs::Around => (u - width, u + width),
             Arcs::Toward(ParamSide::Above) => (u, u + width),
             Arcs::Toward(ParamSide::Below) => (u - width, u),
         };
-        geom::carrier_speed::curvature_hi_over(self.curve(), run)
+        if prove(PairWalkRead::SpeedFloor, Margin::of(lo)) == Ok(Sign::Positive) {
+            let width = reach / lo;
+            return if geom_core::is_finite_length(width) {
+                geom::carrier_speed::curvature_hi_over(self.curve(), run(width))
+            } else {
+                self.curvature
+            };
+        }
+        let half = geom::carrier_speed::speed_at_any(self.curve(), u) * T::from_f64(0.5);
+        let width = reach / half;
+        let bend = geom::carrier_speed::accel_hi_over(self.curve(), run(width));
+        if prove(PairWalkRead::SpeedNear, Margin::of(half - bend * width)) == Ok(Sign::Positive) {
+            bend / half.powi(2)
+        } else {
+            self.curvature
+        }
     }
 }
 
