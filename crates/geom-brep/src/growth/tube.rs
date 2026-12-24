@@ -395,7 +395,7 @@ impl Cell {
                 return None;
             }
             let (f, by_s, by_q) = self.drift(pair, all);
-            let moved = f * rise;
+            let moved = rise * f;
             if within(moved, room.ends()?.hi()) {
                 let s0 = Interval::point(middle_of(s));
                 let at = jets(pair, self.over(pair, s0, Interval::zero()));
