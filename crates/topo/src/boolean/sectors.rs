@@ -2492,17 +2492,17 @@ fn span_of<T: Decide>(edge: &geom_brep::EdgeCurve<T>) -> geom_brep::curve_pair::
     geom_brep::curve_pair::Span::new(edge.carrier(), edge.params())
 }
 
-/// **Whether two edges with their ends paired are one curve from end to
-/// end**: they read as one curve sharing a run of positive length
-/// ([`geom_brep::curve_pair::Meetings::shares_a_run`]) and as meeting
-/// nowhere beside it ([`geom_brep::curve_pair::Meetings::beside`]).
+/// **Whether two edges are one curve from end to end**: they read as one
+/// curve sharing a run of positive length
+/// ([`geom_brep::curve_pair::Meetings::shares_a_run`]), each end of the
+/// one is at the end of the other that the run brings it to, and they meet
+/// nowhere beside the run ([`geom_brep::curve_pair::Meetings::beside`]).
 ///
-/// Both halves are needed. The run alone may be a part of either edge: a
-/// curve that crosses itself holds two edges with one pair of ends that
-/// share only a part. But an edge that goes on past the run has its own
-/// end outside it, and that end is paired with an end of the other edge,
-/// so the two meet there beside the run. With none beside it the run
-/// reaches every end, and the two edges are the run.
+/// All three are needed. The run alone may be a part of either edge, whose
+/// ends are then apart. And a curve that crosses itself holds two edges
+/// with one pair of ends that share only a part: the longer one's end is
+/// outside the run and at an end of the other, where the two meet beside
+/// the run.
 ///
 /// Which way each edge runs is not asked: two halves of one cut hold
 /// their edge on one net, each running its own way.
@@ -2518,18 +2518,40 @@ fn one_run<T: geom::StoresFoot>(
     b: &geom_brep::curve_pair::Span<'_, T>,
     band: Band,
 ) -> Result<bool, BooleanError> {
-    use geom_brep::curve_pair::{MeetKind, meet};
-    match meet(a, b, band) {
-        Ok(met) => Ok(met.shares_a_run() && met.beside.is_empty()),
-        Err(refusal) => match refusal.fault.kind() {
-            MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Err(BooleanError::Escalated {
-                decision: BooleanDecision::CurveMeeting,
-                diag,
-            }),
-            MeetKind::Unread(_) => Ok(false),
-            MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
-        },
+    use geom_brep::curve_pair::{MeetKind, MeetRead, Sense, meet};
+    let escalated = |diag| BooleanError::Escalated {
+        decision: BooleanDecision::CurveMeeting,
+        diag,
+    };
+    let met = match meet(a, b, band) {
+        Ok(met) => met,
+        Err(refusal) => {
+            return match refusal.fault.kind() {
+                MeetKind::Escalated(diag) | MeetKind::Touch(diag) => Err(escalated(diag)),
+                MeetKind::Unread(_) => Ok(false),
+                MeetKind::Fault { what } => Err(BooleanError::ClassificationInvariant { what }),
+            };
+        }
+    };
+    let Some(sense) = met.shared else {
+        return Ok(false);
+    };
+    if !met.shares_a_run() || !met.beside.is_empty() {
+        return Ok(false);
     }
+    let mut across: Vec<_> = b.ends().map(|(_, p)| p).collect();
+    if sense == Sense::Opposite {
+        across.reverse();
+    }
+    for ((_, p), q) in a.ends().zip(across) {
+        match decide(MeetRead::Same, Margin::norm3(p - q), band)
+            .map_err(|diag| escalated(diag.erased()))?
+        {
+            Sign::Zero => {}
+            Sign::Positive | Sign::Negative => return Ok(false),
+        }
+    }
+    Ok(true)
 }
 
 /// Whether the faces either side of `ea` and of `eb` pair crosswise

@@ -6,14 +6,15 @@
 //! could order the germs. They reduce a box stacked on a box, or a drum on
 //! a drum, whose rims' germs run along edges of both, and restate those
 //! edges on splines of the same points between the reduction and the join
-//! ([`super::super::on_splines`]), so that the join alone reads them. The
+//! ([`super::super::spline_join_fixtures::on_splines`]), so that the join alone reads them. The
 //! curved arcs' rows are `sweep`'s (`germs_along_a_spline_edge`), and a
 //! union of solids with such edges is
 //! `one_run_rows::two_solids_unite_along_the_spline_edges_they_share`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::super::{BooleanError, BooleanOp, BooleanReduction, on_splines};
+use super::super::spline_join_fixtures::{boolean_join_on_splines, on_splines};
+use super::super::{BooleanError, BooleanOp, BooleanReduction};
 use super::{
     Ahead, EdgeEnd, PartnerDistance, along_sign, edges_of_both, ends_facing, locus_end,
     matched_records, nearest_of,
@@ -45,13 +46,17 @@ fn stacked() -> BooleanReduction<f64> {
     red
 }
 
-/// The segments' sites on A, each pair and the list sorted.
+/// The segments' sites on A, each pair and the list sorted: every germ of
+/// every record ends one of them.
 fn sites(red: &BooleanReduction<f64>) -> Result<Vec<[[i64; 3]; 2]>, BooleanError> {
     let (segments, open) = matched_records(red, band())?;
-    assert!(
-        open.iter().all(|r| r.a.iter().all(|&(_, used)| used)) || segments.len() < open.len(),
-        "a germ is dropped in silence"
-    );
+    for (k, record) in open.iter().enumerate() {
+        for slot in 0..record.a.len() {
+            let ending = segments.iter().flat_map(|seg| seg.ends);
+            let held = ending.filter(|&end| end == (k, slot)).count();
+            assert_eq!(held, 1, "record {k}'s germ {slot} ends one segment");
+        }
+    }
     let mut out: Vec<_> = segments
         .iter()
         .map(|seg| {
@@ -233,8 +238,8 @@ fn a_closed_spline_edge_is_a_one_site_loop() {
     let upper = crate::transform_rigid(&drum, &up).unwrap();
     let want = BooleanError::from(JoinError::SingleSiteSectionLoop { count: 1 });
     for skew in [1.0, 3.0] {
-        let got = super::super::join_on_splines(BooleanOp::Union, &drum, &upper, Some(skew), tol())
-            .unwrap();
+        let got =
+            boolean_join_on_splines(BooleanOp::Union, &drum, &upper, Some(skew), tol()).unwrap();
         assert_eq!(got.restated, [1, 1], "the rims");
         let refused = got.polygons.expect_err("no joiner copies a closed spline");
         assert_eq!(format!("{refused:?}"), format!("{want:?}"), "at {skew}");

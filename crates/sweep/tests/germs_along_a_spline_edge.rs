@@ -4,12 +4,14 @@
 //! arcs. The arcs are restated on rational splines of the same points
 //! between the reduction and the join
 //! (`topo::test_support::boolean_join_on_splines`), so that the join alone
-//! reads them, and the prisms' level walls need no merging.
+//! reads them, and the prisms' level walls need no merging. And a whole
+//! union along an ellipse edge of both, which needs no restating.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use geom_core::{Point2, Point3, Tol};
-use topo::{Body, BooleanOp};
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use sweep::test_support::{brick, finished, prism_at};
+use topo::{Body, BooleanOp, BooleanResult};
 
 /// The edges of `body` in millionths: whether each is a spline, its ends
 /// sorted, which the splines' uneven pace does not move.
@@ -38,7 +40,7 @@ fn the_join_along_spline_arcs_leaves_what_it_leaves_along_circles() {
     let q = (core::f64::consts::PI / 8.0).tan();
     let on = |z: f64, corners: &[(f64, f64, f64)]| {
         let corners = corners.iter().map(|&(x, y, b)| (Point2::new(x, y), b));
-        sweep::test_support::prism_at(corners.collect(), z, 1.0, tol)
+        prism_at(corners.collect(), z, 1.0, tol)
     };
     let drum = [(1.0, 0.0, q), (0.0, 1.0, q), (-1.0, 0.0, q), (0.0, -1.0, q)];
     let half = [(1.0, 0.0, q), (0.0, 1.0, q), (-1.0, 0.0, 0.0)];
@@ -79,6 +81,60 @@ fn the_join_along_spline_arcs_leaves_what_it_leaves_along_circles() {
                     assert_eq!(splines, 2 * arcs, "{what}: the chords copy the splines");
                 }
             }
+        }
+    }
+}
+
+/// **The halves of a drum cut by a tilted plane unite to its volume**, in
+/// either order, and a quarter drum's to the quarter drum: the germs run
+/// along the cut's rim, whose curved edges are arcs of one ellipse on both
+/// halves. The drum's own walls stay parted along the ellipse, being one
+/// cylinder all the way round, which no merge closes.
+#[test]
+fn two_halves_unite_along_the_ellipse_they_share() {
+    let tol = Tol::witness();
+    let q = (core::f64::consts::PI / 8.0).tan();
+    let tilt =
+        Affine3::rotation_about_axis(Point3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0), 0.3);
+    let above = brick::<f64>((-9.0, 9.0), (-9.0, 9.0), (1.0, 9.0), tol);
+    let tilt = geom_core::test_support::rigid(&tilt, tol);
+    let above = topo::transform_rigid(&above, &tilt).unwrap();
+    let above = finished("the half space", above, tol);
+    let built = |r: Result<BooleanResult<f64>, _>| match r {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("the operation builds: {other:?}"),
+    };
+    let volume = |body: &topo::AtRestBody<f64>| {
+        let resolution = topo::test_support::pinned_resolution(tol);
+        topo::mass_properties(body, tol, resolution)
+            .unwrap()
+            .enclosure
+            .volume
+    };
+    let drum = [(1.0, 0.0, q), (0.0, 1.0, q), (-1.0, 0.0, q), (0.0, -1.0, q)];
+    let quarter = [(1.0, 0.0, q), (0.0, 1.0, 0.0), (0.0, 0.0, 0.0)];
+    for (name, corners, arcs, counts) in [
+        ("drum", &drum[..], 4, (10, 20)),
+        ("quarter", &quarter[..], 1, (5, 9)),
+    ] {
+        let corners = corners.iter().map(|&(x, y, b)| (Point2::new(x, y), b));
+        let whole = finished(name, prism_at(corners.collect(), 0.0, 2.0, tol), tol);
+        let below = built(topo::subtract(&whole, &above, tol));
+        let top = built(topo::intersect(&whole, &above, tol));
+        for half in [&below, &top] {
+            let on_ellipse = half
+                .edges()
+                .filter_map(|(_, e)| half.get_curve_geom(e.curve)?.certified())
+                .filter(|c| matches!(c.carrier(), geom::Curve3::Ellipse(_)))
+                .count();
+            assert_eq!(on_ellipse, arcs, "{name}: a half's rim");
+        }
+        for (a, b) in [(&below, &top), (&top, &below)] {
+            let united = built(topo::union(a, b, tol));
+            let off = volume(&united) - volume(&whole);
+            assert!(off.abs() < 1e-9, "{name}: {off:e}");
+            let got = (united.faces().count(), united.edges().count());
+            assert_eq!(got, counts, "{name}");
         }
     }
 }

@@ -13,9 +13,15 @@ use topo::{AtRestBody, BooleanError, BooleanResult};
 /// The square barrel: squares of half-width 1, 1.2 and 1 at `z` 0, 1 and
 /// 2, lofted at degree 2.
 fn barrel(tol: Tol) -> AtRestBody<f64> {
-    let sections: Vec<_> = [1.0, 1.2, 1.0]
-        .into_iter()
-        .map(|w: f64| {
+    lofted(&[1.0, 1.2, 1.0], tol)
+}
+
+/// Squares of half-widths `widths` at `z` 0, 1 and on, lofted as one
+/// polynomial span.
+fn lofted(widths: &[f64], tol: Tol) -> AtRestBody<f64> {
+    let sections: Vec<_> = widths
+        .iter()
+        .map(|&w| {
             let corner = |x: f64, y: f64| (Point2::new(w * x, w * y), 0.0);
             vec![profile::test_support::bulge_loop(vec![
                 corner(-1.0, -1.0),
@@ -25,8 +31,10 @@ fn barrel(tol: Tol) -> AtRestBody<f64> {
             ])]
         })
         .collect();
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol);
-    finished("the barrel", built.unwrap().body.into_body(), tol)
+    let heights: Vec<_> = (0u32..).map(f64::from).take(widths.len()).collect();
+    let degree = widths.len() - 1;
+    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&heights), degree, tol);
+    finished("the loft", built.unwrap().body.into_body(), tol)
 }
 
 /// Holds `body` to the volume `want`, a closed form: within the reading's
@@ -177,5 +185,54 @@ fn a_point_on_a_cut_walls_carrier_reads_by_the_wall() {
         assert!(got.is_err(), "{below} eps below the cut: {got:?}");
     }
     is(at(0.3, 1.0, 1.4, 0.0), OnBoundary, "on the wall");
+    // Over the wall in the band's gap, no ray is let answer for it.
+    for out in [-7.0, -3.0, 3.0, 7.0] {
+        let got = topo::point_in_solid(&top, at(0.3, 1.0, 1.4, out * eps), band, tol);
+        assert!(got.is_err(), "{out} eps off the wall: {got:?}");
+    }
     is(at(0.3, 0.5, 1.4, 0.0), In, "inside");
+}
+
+/// **A ray that touches a cut wall's carrier past the cut still crosses the
+/// wall**: a loft whose walls wave as a cubic, cut above the first wave and
+/// laid so that the first ray of the schedule touches a wall's carrier at
+/// that wave, comes in through the wall and goes out by the end. The
+/// stretch at the touch holds no point of the face, and the crossing the
+/// door found past it does. Red where that crossing goes with the stretch:
+/// the ray then only goes out, and a point well outside reads inside.
+#[test]
+fn a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses() {
+    use geom_core::{Affine3, Point3, Vec3};
+    let tol = Tol::witness();
+    let far = 5.0;
+    let above = finished(
+        "the half space",
+        brick::<f64>((-far, far), (-far, far), (2.0, far), tol),
+        tol,
+    );
+    let waved = lofted(&[0.9, 1.1, 0.9, 1.1], tol);
+    let top = built(topo::intersect(&waved, &above, tol));
+    // The half-width at `1.5 + s`, and the line touching it at `s = −0.6`,
+    // which is out past it up to `s = 1.2` and in past that.
+    let k = 0.1 / 0.75;
+    let half_width = |s: f64| 1.0 + k * (s.powi(3) - 1.75 * s);
+    let slope = k * (3.0 * 0.36 - 1.75);
+    let on_line = |s: f64| half_width(-0.6) + slope * (s + 0.6);
+    assert!((on_line(1.2) - half_width(1.2)).abs() < 1e-14);
+    // That line to `z`, and `z` to `x`.
+    let origin = Point3::origin();
+    let up = Affine3::rotation_about_axis(origin, Vec3::unit_x(), slope.atan());
+    let diagonal = Vec3::new(1.0, 1.0, 1.0);
+    let lay = Affine3::rotation_about_axis(origin, diagonal, core::f64::consts::TAU / 3.0) * up;
+    let laid = topo::transform_rigid(&top, &geom_core::test_support::rigid(&lay, tol)).unwrap();
+    let laid = finished("the laid end", laid, tol);
+    let band = geom_core::Band::linear(tol).unwrap();
+    for (s, x) in [(-1.0, 0.2), (-1.3, -0.4)] {
+        let q = lay.transform_point(Point3::new(x, on_line(s), 1.5 + s));
+        let got = topo::point_in_solid(&laid, q, band, tol);
+        assert!(
+            matches!(got, Ok(topo::SolidContainment::Out)),
+            "from {s} at {x}: {got:?}"
+        );
+    }
 }

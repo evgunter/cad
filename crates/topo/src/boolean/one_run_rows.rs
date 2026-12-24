@@ -6,9 +6,9 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
+use super::super::spline_join_fixtures::{on_splines, restate};
 use super::super::{
     BooleanDecision, BooleanError, BooleanOp, GluedPairs, Locus, Operand, SideCode, join,
-    on_splines, restate,
 };
 use super::{Along, GermSide, one_run, one_segment};
 use geom::{Curve3, NurbsCurve3};
@@ -142,6 +142,35 @@ fn a_run_that_is_a_part_of_one_edge_is_not_one_run() {
     }
 }
 
+/// **Two spans of one spline whose ends are apart are not one run**, though
+/// they share a part of it and meet nowhere beside it: each goes on past
+/// the other, one lies inside the other, and, on a spline that crosses
+/// itself, one ends where the other starts and stops. Red where a shared run
+/// with nothing beside it is enough.
+#[test]
+fn a_run_short_of_an_end_is_not_one_run() {
+    let looped = [
+        [0.0, 0.0, 0.0],
+        [3.0, 2.0, 0.0],
+        [-2.0, 2.0, 0.0],
+        [1.0, 0.0, 0.0],
+    ];
+    let r = 0.1875_f64.sqrt();
+    let (early, late) = (0.5 - r, 0.5 + r);
+    for (net, weights, s, t) in [
+        (ARC, WEIGHTS, (0.0, 0.7), (0.3, 1.0)),
+        (ARC, WEIGHTS, WHOLE, (0.3, 0.7)),
+        (looped, [1.0; 4], (0.0, late), (early, late)),
+    ] {
+        let (c, copy) = (cubic(net, weights), cubic(net, weights));
+        let met = geom_brep::curve_pair::meet(&Span::new(&c, s), &Span::new(&copy, t), band());
+        let met = met.unwrap();
+        assert!(met.shares_a_run(), "{s:?} {t:?}: a run");
+        assert!(met.beside.is_empty(), "{s:?} {t:?}: nothing beside it");
+        assert!(!read((&c, s), (&copy, t)).unwrap(), "{s:?} {t:?}");
+    }
+}
+
 /// **An ellipse's arc is one run with itself, and not with the rest of
 /// its ellipse**, which has the same two ends.
 #[test]
@@ -165,8 +194,10 @@ fn an_ellipses_arc_is_one_run_with_itself_and_not_with_the_rest() {
 /// refuse where nothing says so**: the rims of two stacked triangles, on
 /// one spline each. Then with the lower rims' weights uneven, the same
 /// points at another pace, which is not read as one curve: refused, naming
-/// A's edge. Red where [`one_segment`] does not ask [`one_run`], or takes
-/// its `false` for a segment.
+/// A's edge. And with either rim on splines and the other on its lines:
+/// refused, naming the spline. Red where [`one_segment`] does not ask
+/// [`one_run`], takes its `false` for a segment, or takes a line's say for
+/// the pair's.
 #[test]
 fn two_solids_spline_edges_are_one_segment_where_they_are_one_run() {
     let tol = Tol::witness();
@@ -176,19 +207,21 @@ fn two_solids_spline_edges_are_one_segment_where_they_are_one_run() {
     };
     let (below, above) = (at(0.0), at(1.0));
     // The rims' edges on lines, then each solid's on splines of its skew.
-    let reduced = |skews: Option<[f64; 2]>| {
+    let reduced = |[skew_a, skew_b]: [Option<f64>; 2]| {
         let (mut red, met) = on_splines(BooleanOp::Union, &below, &above, None, tol).unwrap();
         assert_eq!(met, [3, 3], "the rims' edges");
         let [on_a, on_b] = join::edges_of_both(&red).unwrap();
-        if let Some([skew_a, skew_b]) = skews {
-            red.enter_join_surgery();
-            restate(&mut red.a, &on_a, skew_a, tol);
-            restate(&mut red.b, &on_b, skew_b, tol);
-            red.leave_join_surgery(true);
+        red.enter_join_surgery();
+        if let Some(skew) = skew_a {
+            restate(&mut red.a, &on_a, skew, tol);
         }
+        if let Some(skew) = skew_b {
+            restate(&mut red.b, &on_b, skew, tol);
+        }
+        red.leave_join_surgery(true);
         red
     };
-    let red = reduced(None);
+    let red = reduced([None; 2]);
     let [on_a, on_b] = join::edges_of_both(&red).unwrap();
     let middle = |body: &crate::Body<f64>, e| body.proven_edge(e).certified().unwrap().mid_point();
     let pairs: Vec<_> = on_a
@@ -215,24 +248,32 @@ fn two_solids_spline_edges_are_one_segment_where_they_are_one_run() {
         let ((a, ea), (b, eb)) = (side(&red.a, Operand::A, ea), side(&red.b, Operand::B, eb));
         one_segment(a, ea, b, eb, &GluedPairs::default(), band())
     };
-    let (even, uneven) = (reduced(Some([1.0, 1.0])), reduced(Some([30.0, 1.0])));
+    let even = reduced([Some(1.0); 2]);
     for &(ea, eb) in &pairs {
         let got = read(&even, (ea, eb)).unwrap();
         assert_eq!(got, (Locus::OnEdge(ea), Locus::OnEdge(eb)));
     }
-    for &(ea, eb) in &pairs {
-        let got = read(&uneven, (ea, eb));
-        assert!(
-            matches!(
-                got,
-                Err(BooleanError::GermEdgeCarrierUnsupported {
-                    operand: Operand::A,
-                    edge,
-                    closed: false,
-                }) if edge == ea
-            ),
-            "{got:?}"
-        );
+    for (skews, on) in [
+        ([Some(30.0), Some(1.0)], Operand::A),
+        ([Some(30.0), None], Operand::A),
+        ([None, Some(30.0)], Operand::B),
+    ] {
+        let red = reduced(skews);
+        for &(ea, eb) in &pairs {
+            let got = read(&red, (ea, eb));
+            let named = if on == Operand::A { ea } else { eb };
+            assert!(
+                matches!(
+                    got,
+                    Err(BooleanError::GermEdgeCarrierUnsupported {
+                        operand,
+                        edge,
+                        closed: false,
+                    }) if (operand, edge) == (on, named)
+                ),
+                "{skews:?}: {got:?}"
+            );
+        }
     }
 }
 

@@ -2463,9 +2463,24 @@ fn partners<T: crate::props::AtRestPolicy>(
             (&ega, p_e),
             band,
         )?,
-        Some(_) => {
+        // The edge lies on the component, so the component's own reading of
+        // the pair must say what the edge's ends say.
+        Some(section) => {
             ends_facing(cand_ends, entry_ends)?;
-            Faced::End(p_e)
+            match along_facing(
+                (&red.sections, &red.a, &red.b),
+                section,
+                (&rga, p_c),
+                (&ega, p_e),
+                band,
+            )? {
+                Faced::Along(_) => Faced::End(p_e),
+                Faced::Apart | Faced::Line(_) | Faced::End(_) => {
+                    return Err(desync(
+                        "the germs at an edge's two ends do not face along its section",
+                    ));
+                }
+            }
         }
         None => match germ_locus(&red.sections, (&red.a, &red.b), &rga, band)? {
             GermLocus::Edge(_) => {
@@ -2657,17 +2672,23 @@ fn locus_end<T: Decide>(
 
 /// **Two germs along one edge, at sites decided apart, stand at its two
 /// ends**, each given by the end its site is on each solid
-/// ([`locus_end`], `None` for a solid whose face they run inside). Each
-/// leaves its end into the edge, the one way the edge leaves it, so the
-/// two face each other along the edge whatever its carrier: nothing here
-/// reads a parameter, a foot or a tangent.
+/// ([`locus_end`], `None` for a solid whose face they run inside), and so
+/// face each other along the edge whatever its carrier: nothing here
+/// reads a parameter, a foot or a tangent. That each leaves its end into
+/// the edge is a premise, the locus's own: a germ is minted on an edge
+/// from the bound that leaves the site along it. Where the germs lie on a
+/// carried component as well, [`partners`] checks it against their
+/// headings there.
 ///
 /// # Errors
 ///
 /// `JoinDesync` where a solid whose edge they run along does not have the
 /// two sites at opposite ends, or neither solid has such an edge: one end
 /// is one site, and a closed edge has one site, so neither holds two
-/// sites apart.
+/// sites apart. No body reaches it while [`locus_end`] reads each site
+/// right: an end's vertex is at one site, so two sites apart that each
+/// hold an end hold the two. It is a check on that reading, and its row is
+/// synthetic (`join_ends_rows`).
 fn ends_facing(one: [Option<EdgeEnd>; 2], two: [Option<EdgeEnd>; 2]) -> Result<(), BooleanError> {
     let along = one.iter().any(Option::is_some);
     let opposite = along

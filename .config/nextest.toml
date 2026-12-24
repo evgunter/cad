@@ -3162,6 +3162,10 @@ failure-output = "immediate-final"
 #   0.3 s    topo spline_region::rows::a_ball_that_reaches_a_spline_face_is_not_clear_of_it
 # Rays from ten points on or beside a cut loft's walls (the same):
 #   7 s      sweep::all a_cut_loft_unites_again::a_point_on_a_cut_walls_carrier_reads_by_the_wall
+# A ray along a cubic loft's touch, the loft cut and laid (the same):
+#   7 s      sweep::all a_cut_loft_unites_again::a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses
+# A drum and a quarter drum, each cut by a tilted plane and united (the same):
+#   1.3 s    sweep::all germs_along_a_spline_edge::two_halves_unite_along_the_ellipse_they_share
 # Two splines that are not one, walked in four orders (the same):
 #   0.9 s    topo boolean::sectors::one_run_rows::a_copy_near_the_band_is_one_run_or_refuses
 #   1.0 s    topo boolean::sectors::one_run_rows::two_splines_with_one_pair_of_ends_are_not_one_run
@@ -3187,6 +3191,7 @@ failure-output = "immediate-final"
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles)) |
+  (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses) | test(=germs_along_a_spline_edge::two_halves_unite_along_the_ellipse_they_share))) |
   (binary_id(topo) & test(=boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired)) |
   (binary_id(topo) & test(=spline_region::rows::a_ball_that_reaches_a_spline_face_is_not_clear_of_it)) |
   (binary_id(topo) & (test(=boolean::sectors::one_run_rows::a_copy_near_the_band_is_one_run_or_refuses) | test(=boolean::sectors::one_run_rows::two_splines_with_one_pair_of_ends_are_not_one_run) | test(=boolean::sectors::one_run_rows::two_solids_unite_along_the_spline_edges_they_share))) |

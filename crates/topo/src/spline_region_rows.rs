@@ -2511,3 +2511,35 @@ fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
     }
     assert!(clear(0.3, 0.2, 0.1), "over the face, past the ball");
 }
+
+/// **A ball whose visits run out is not shown clear**: a flat face in more
+/// cells than a walk may visit, asked of a ball at the cell the walk comes
+/// to last. Asked far off every cell it is not shown clear either, and with
+/// visits to spare the same ball is. The walk is asked alone, its cells cut
+/// by hand: no solid of the tests has a spline wall of so many. Red where
+/// the visits spent read as clear.
+#[test]
+fn a_ball_whose_visits_run_out_is_not_shown_clear() {
+    let chart = ruled(&[(0.0, 0.0), (1.0, 0.0)]);
+    let (body, face) = sheet(&chart, &rect((0.0, 0.9), (0.0, 1.0)));
+    let clear = |cuts: usize, q: Point3<f64>| {
+        let mut cells = bezier_cells(&chart).unwrap();
+        for _ in 0..cuts {
+            let quarters = cells.iter().map(super::Patch::quartered);
+            cells = quarters.flat_map(|((a, b), (c, d))| [a, b, c, d]).collect();
+        }
+        let first = cells[0].rect.centre();
+        let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, band()).unwrap();
+        let ball = chart.eval_at(first.0, first.1) + (q - Point3::origin());
+        (
+            cells.len(),
+            super::none_within(&cells, &trim, (ball, 0.0), band()),
+        )
+    };
+    let (on, off) = (Point3::origin(), Point3::new(0.0, 0.0, 1.0));
+    let (many, reached) = clear(6, on);
+    assert!(many > super::BALL_VISITS);
+    assert!(!reached, "on the first cell, visited last");
+    assert!(!clear(6, off).1, "off every cell, the visits spent");
+    assert!(clear(3, off).1, "off every cell, with visits to spare");
+}
