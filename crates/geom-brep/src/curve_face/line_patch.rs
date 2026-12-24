@@ -434,10 +434,9 @@ impl<T: Real> Form<T> {
             }
         }
         let (ou, ov) = (row(du), row(dv));
-        for i in 0..=du {
-            for j in 0..=dv {
-                let at = i * (dv + 1) + j;
-                c[at] = c[at] / (ou[i] * ov[j]);
+        for (line, u) in c.chunks_exact_mut(dv + 1).zip(&ou) {
+            for (x, v) in line.iter_mut().zip(&ov) {
+                *x = *x / (*u * *v);
             }
         }
         Self { du, dv, c }

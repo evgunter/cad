@@ -1189,7 +1189,7 @@ impl Parts {
     /// # Errors
     ///
     /// [`PatchBoundError::DegreeZero`], [`PatchBoundError::NonPositiveWeight`],
-    /// [`PatchBoundError::DegreeAboveCeiling`], [`PatchBoundError::WideKnots`].
+    /// [`PatchBoundError::WideKnots`].
     pub(crate) fn of(n: &NurbsSurface<Interval>) -> Result<Self, PatchBoundError> {
         let (ku, kv) = (n.knot_values_u(), n.knot_values_v());
         if [ku, kv].iter().any(|k| k.degree() == 0) {

@@ -2930,9 +2930,9 @@ failure-output = "immediate-final"
 # A rational wall raised to degree 13 and 21: the solid finished and its
 # volume read at `f64` and at `Interval`, and the lane's first round on the
 # quarter cylinder (alone, a local run, 4 vCPUs):
-#   T1 s     topo::all a_spline_walls_volume_holds_at_every_degree::a_degree_13_and_a_degree_21_walls_solids_hold_their_volume
-#   T2 s     topo::all a_spline_walls_volume_holds_at_every_degree::at_interval_a_degree_13_and_a_degree_21_walls_solids_hold_their_volume
-#   T3 s     geom-brep props::quad::rational::tests::a_raised_quarter_cylinder_brackets_the_closed_form
+#   53.8 s   topo::all a_spline_walls_volume_holds_at_every_degree::a_degree_13_and_a_degree_21_walls_solids_hold_their_volume
+#   65.8 s   topo::all a_spline_walls_volume_holds_at_every_degree::at_interval_a_degree_13_and_a_degree_21_walls_solids_hold_their_volume
+#    5.0 s   geom-brep props::quad::rational::tests::a_raised_quarter_cylinder_brackets_the_closed_form
 default-filter = """
 not (
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
