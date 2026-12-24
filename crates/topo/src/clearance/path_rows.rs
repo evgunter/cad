@@ -813,9 +813,9 @@ fn a_heads_stop_says_whether_it_ended_past_the_band() {
 /// (`super::read_to_face`): straight edges off two sides of the wall
 /// `z = 0.6·x·y`, from the side or 20 `ε` inside it, square off it in the
 /// wall's tangent plane or rising from that, whose heads end within a level
-/// of the side. Red where a spline face's stop is cleared at the band: the cells beside the side stay
-/// undecided within a band past it, where the rest starts, and the reading
-/// stalls there.
+/// of the side. Red where a spline face's stop is cleared at the band: the
+/// cells beside the side stay undecided within a band past it, where the
+/// rest starts, and the reading stalls there.
 ///
 /// **At `ε = 1e-12` only the steep ones clear**: the others stop at the
 /// cutter's floor, their low end about 0.95 of the band, since the rest

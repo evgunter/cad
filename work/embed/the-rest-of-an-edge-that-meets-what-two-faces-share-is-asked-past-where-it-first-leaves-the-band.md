@@ -210,7 +210,10 @@ on a moved body, the feet read as they run, and no ask after a held refusal
     is all head
     (`an-edge-lying-along-a-face-it-meets-refuses-though-the-census-reads-it-in-the-face`);
   - a lens prism 0.2 micron thick
-    (`a-lens-prism-under-a-micron-thick-refuses-in-some-poses-with-its-rests-asked`).
+    (`a-lens-prism-under-a-micron-thick-refuses-in-some-poses-with-its-rests-asked`);
+  - at eps 1e-12, an edge that starts beside a spline face's side and leaves
+    it square: its rest stops at the cutter's floor
+    (`a-rest-that-starts-beside-a-spline-faces-side-does-not-clear`).
 - **How widely that was looked for**: about 40 families of ordinary bodies
   (turned parts, fillets, rods, holes, pipes, wedges), 1 mm to 1 m, as built
   and turned, at eps 1e-9, and some of them at 1e-6 and 1e-12, each with the
