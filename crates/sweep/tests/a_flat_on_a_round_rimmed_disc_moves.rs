@@ -3,7 +3,8 @@
 //! flat is the outer half of one, its middle on the oval's axis of symmetry.
 //! Which oval an end follows is plain (the far one stands a diameter off),
 //! though a search for the far one's foot started on that axis can stop at
-//! its farthest point.
+//! its farthest point. Whether it stops there turns on the last bit of the
+//! flat's place, so the flat is cut at two places an ulp apart.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -14,10 +15,9 @@ use sweep::test_support::finished;
 use sweep::{Revolution, RevolveAxis, revolve};
 
 /// The disc: its rim's arc centres on the circle of radius `R`, of radius
-/// `RIM`, and the flat `CUT` off the axis.
+/// `RIM`.
 const R: f64 = 0.05;
 const RIM: f64 = 0.005;
-const CUT: f64 = 0.036;
 
 /// The volume of the disc on the axis's side of a flat `cut` off it: at each
 /// height a disc less its segment, summed over the rim's angle.
@@ -37,6 +37,12 @@ fn cut_disc(cut: f64) -> f64 {
 /// Red where the section refuses because the far oval's foot is not found.
 #[test]
 fn the_flat_on_a_round_rimmed_disc_moves_either_way() {
+    for cut in [0.036, 0.036_f64.next_up()] {
+        the_flat_moves(cut);
+    }
+}
+
+fn the_flat_moves(at: f64) {
     let tol = Tol::witness();
     let section = bulge_loop(vec![
         (Point2::new(0.0, -RIM), 0.0),
@@ -52,7 +58,7 @@ fn the_flat_on_a_round_rimmed_disc_moves_either_way() {
         dir: Vec2::new(0.0, 1.0),
     };
     let disc = revolve(&profile, axis, Revolution::Full, tol).unwrap().body;
-    let block = topo::test_support::brick::<f64>((-0.2, 0.2), (-0.2, 0.2), (CUT, 0.2), tol);
+    let block = topo::test_support::brick::<f64>((-0.2, 0.2), (-0.2, 0.2), (at, 0.2), tol);
     let block = finished("the block", block, tol);
     let cut = topo::subtract(&disc, &block, tol).unwrap();
     let cut = &cut.body().unwrap().body;
@@ -66,15 +72,15 @@ fn the_flat_on_a_round_rimmed_disc_moves_either_way() {
     for d in [-5e-4, 5e-5, 5e-4] {
         let mut moved = cut.clone().into_body();
         topo::replace_faces_offset(&mut moved, &flat, d, tol)
-            .unwrap_or_else(|e| panic!("the flat moves by {d}: {e:?}"));
+            .unwrap_or_else(|e| panic!("the flat at {at:?} moves by {d}: {e:?}"));
         let moved = finished("the moved disc", moved, tol);
         let got = topo::mass_properties(&moved, tol, topo::test_support::pinned_resolution(tol))
             .unwrap()
             .enclosure;
-        let want = cut_disc(CUT + d);
+        let want = cut_disc(at + d);
         assert!(
             (got.volume - want).abs() <= got.volume_pad + 1e-6 * want,
-            "by {d}: {} ± {}, for {want}",
+            "at {at:?} by {d}: {} ± {}, for {want}",
             got.volume,
             got.volume_pad
         );
