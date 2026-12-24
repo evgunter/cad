@@ -840,6 +840,17 @@ fn depth_sweep<T: Decide>(
     }
 }
 
+/// Whether every segment of the profile, holes included, is a line, so
+/// that every wall is a plane whichever way the sweep leans. Structure,
+/// read off the segments' kinds.
+fn sweeps_planes_alone<T: Real>(profile: &ValidatedProfile<T>) -> bool {
+    profile
+        .loops()
+        .iter()
+        .flat_map(ValidatedLoop::segments)
+        .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
+}
+
 /// **Each loop's swept traversal with its wall runs collapsed** to one
 /// segment per run (`swept::collapse_runs`: a station inside a run has
 /// no entity), decided up front from the segments alone, before
@@ -1097,28 +1108,33 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
                 Sign::Positive => false,
                 Sign::Negative => true,
             };
-            // In-plane component: must be coincident with zero (normal
-            // extrusion only at M2 — crate docs). It is read as the
-            // vector's sketch coordinates, so no part of `v` along the
-            // normal is subtracted back out of it, and a coordinate its
-            // expression proves zero is spelled zero: over a box the
-            // products of a boxed rise with the frame's components cancel
-            // in the expression and not in the value.
+            // In-plane component: read as the vector's sketch
+            // coordinates, so no part of `v` along the normal is
+            // subtracted back out of it, and a coordinate its expression
+            // proves zero is spelled zero: over a box the products of a
+            // boxed rise with the frame's components cancel in the
+            // expression and not in the value.
             let (su, sv) = (place.u().get(), place.v().get());
             let spelled = |c: T| match c.expression().and_then(Expression::proves_zero) {
                 Some(_) => T::zero(),
                 None => c,
             };
             let (a, b) = (spelled(v.dot(su)), spelled(v.dot(sv)));
-            match decide(
-                ExtrusionRead::Obliquity,
-                Margin::norm2(Vec2::new(a, b)),
-                band,
-            )
-            .map_err(extrusion_escalated)?
-            {
-                Sign::Zero => {}
-                Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
+            // Only an arc's wall asks whether the vector leans: a line's
+            // is the plane holding the line and the vector at any lean,
+            // the shallowest included, so an all-line profile decides
+            // nothing here.
+            if !sweeps_planes_alone(profile) {
+                match decide(
+                    ExtrusionRead::Obliquity,
+                    Margin::norm2(Vec2::new(a, b)),
+                    band,
+                )
+                .map_err(extrusion_escalated)?
+                {
+                    Sign::Zero => {}
+                    Sign::Positive | Sign::Negative => return Err(ExtrudeError::ObliqueExtrusion),
+                }
             }
             // The travel along the signed normal, decided positive above:
             // the one length divided by, and only to lean the direction.
