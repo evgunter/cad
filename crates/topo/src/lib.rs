@@ -1451,6 +1451,24 @@ pub mod test_support {
         }
     }
 
+    /// **The body `op` builds, its finish not asking the embedding
+    /// question** and every other check of the finish standing: for a row
+    /// that asks the question itself of a body the at-rest gate refuses, so
+    /// that no boolean returns it. It hands back a bare [`Body`]: nothing
+    /// here is a finished body, since its embedding was not read.
+    ///
+    /// # Errors
+    ///
+    /// `op`'s own.
+    pub fn built_unasked<T, E>(
+        op: impl FnOnce() -> Result<crate::AtRestBody<T>, E>,
+    ) -> Result<Body<T>, E>
+    where
+        T: crate::AtRestPolicy,
+    {
+        crate::validate::unasked::during(op).map(crate::AtRestBody::into_body)
+    }
+
     /// **`body` with its rows completed**, the finish's first act
     /// ([`crate::AtRestPolicy::finish`]) without its verdict: for a row
     /// that reads the rows a construction door left for the finish on a
