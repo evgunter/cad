@@ -1096,11 +1096,17 @@ impl<'a, T: Decide> Span<'a, T> {
         if !self.ended {
             return vec![mid];
         }
-        let _ = band;
-        let mut ts = vec![mid];
+        let mut ts = vec![mid, self.t0, self.t1];
         for t in feet {
-            let t = self.hold(self.branch(t));
-            ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
+            let place = k_stats::step(
+                "a run that a foot in the band's gap would witness is read by its ends",
+                || self.place_param(t, band),
+                Result::is_err,
+            );
+            if place == Ok(Place::Inside) {
+                let t = self.branch(t);
+                ts.extend([geom::mid_param(self.t0, t), geom::mid_param(t, self.t1)]);
+            }
         }
         ts
     }
