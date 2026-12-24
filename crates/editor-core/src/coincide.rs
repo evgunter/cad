@@ -273,7 +273,7 @@ pub enum Proof {
     /// whether it holds across the family the door has not shown.
     Unproven {
         /// What separates the cells' constructions.
-        residual: Residual,
+        residual: Box<Residual>,
         /// What would make the coincidence structural.
         recourse: Recourse,
     },
@@ -1382,12 +1382,12 @@ pub fn prove<P: crate::program::ProfilePayload>(
                     }
                 };
                 answers.push(Proof::Unproven {
-                    residual: Residual {
+                    residual: Box::new(Residual {
                         constructions: constructions.clone(),
                         replay,
                         axes,
                         untried,
-                    },
+                    }),
                     recourse,
                 });
             }

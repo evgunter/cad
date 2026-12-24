@@ -13,7 +13,7 @@ use std::f64::consts::PI;
 
 use crate::line_contact_support::{circle, close, report, tol, volume};
 
-use geom_core::{Decision as _, Point3, Predicate, Vec3};
+use geom_core::{Point3, Predicate, Vec3};
 use profile::SketchPlane;
 use sweep::test_support::{assert_legal_operand, extruded, finished, sketch_from_axes};
 use topo::{AtRestBody, BooleanResult};
@@ -84,7 +84,8 @@ enum Want {
 /// walls' tilt in band and the curve meeting the face grazes its belly in
 /// band; about y the pierce is a kind the curved lane does not read. At
 /// the least ε the bisector's side (about x) and the material's entry (about
-/// y) escalate. `None` at any other ε: there the row asks only for a body
+/// y; at `1e-6`, the bend of the edge that reads it) escalate. `None` at any
+/// other ε: there the row asks only for a body
 /// at the closed form or a typed refusal.
 fn pinned_at_eps(theta: f64, about: About) -> Option<Want> {
     let eps = geom_core::Band::linear(tol())
@@ -101,7 +102,10 @@ fn pinned_at_eps(theta: f64, about: About) -> Option<Want> {
         (1e-9, 1e-6, About::Y) => entry,
         // The least ε the rows run at (`.config/least-eps`).
         (eps, 1e-6 | 1e-8, About::X) if eps < 1e-11 => bisector,
-        (eps, 1e-6 | 1e-8, About::Y) if eps < 1e-11 => entry,
+        (eps, 1e-8, About::Y) if eps < 1e-11 => entry,
+        (eps, 1e-6, About::Y) if eps < 1e-11 => {
+            Want::Escalates(geom_brep::ConicBendRead::Bend.erased())
+        }
         _ => return None,
     })
 }

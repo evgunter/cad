@@ -1971,7 +1971,7 @@ fn left_in_a_part(
     instance: RecipeNodeId,
 ) -> crate::coincide::Proof {
     crate::coincide::Proof::Unproven {
-        residual: crate::coincide::Residual {
+        residual: Box::new(crate::coincide::Residual {
             constructions: row
                 .cells
                 .iter()
@@ -1980,7 +1980,7 @@ fn left_in_a_part(
             replay: crate::coincide::Unreplayed::ThroughAPart,
             axes: None,
             untried: Vec::new(),
-        },
+        }),
         recourse: crate::coincide::Recourse::Assert,
     }
 }
@@ -2093,7 +2093,7 @@ fn door_findings<P: crate::program::ProfilePayload>(
                 subject: subject.clone(),
                 evidence: CheckEvidence::UnprovenCoincidence {
                     row: Box::new((*row).clone()),
-                    residual: Box::new(residual.clone()),
+                    residual: residual.clone(),
                     recourse: recourse.clone(),
                     restated: Vec::new(),
                     quieting: asked.quieting.clone(),
@@ -2109,7 +2109,7 @@ fn door_findings<P: crate::program::ProfilePayload>(
             else {
                 unreachable!("a fold row's parent is a judged row reported as its own finding")
             };
-            restated.push(((*row).clone(), residual.clone(), recourse.clone()));
+            restated.push(((*row).clone(), (**residual).clone(), recourse.clone()));
         }
     }
     Ok(findings)
