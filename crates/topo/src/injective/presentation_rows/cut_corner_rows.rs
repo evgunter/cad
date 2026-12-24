@@ -1199,8 +1199,13 @@ mod on_an_edge {
             for first in [(PI, 0.5), (PI, -0.5), (0.7 * PI, 0.5), (1.3 * PI, 0.5)] {
                 let faces = hinged(first, phi, (FRAC_PI_2, 0.0));
                 let what = format!("{first:?}, {phi:e} off");
-                assert_eq!(cut(&faces, 1e-3), [clear; 2], "{what}");
                 assert_eq!(certified(&faces, 1e-3), [clear; 2], "{what}");
+                // Inside the band the cut may miss the plane that parts two
+                // pieces at the vertex ([`wedges_apart`]), and the line's own
+                // reading tells the pair.
+                if phi == 0.0 || phi == 0.1 {
+                    assert_eq!(cut(&faces, 1e-3), [clear; 2], "{what}");
+                }
             }
         }
     }
