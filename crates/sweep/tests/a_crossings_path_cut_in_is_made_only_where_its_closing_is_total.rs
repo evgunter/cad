@@ -349,7 +349,7 @@ fn inclusion_exclusion(
 /// where the pole box does. Each cut turns off that plane
 /// (`interior_cuts::closing_meridians`), and every op but the cap box's
 /// intersection (two parts,
-/// [`the_cap_and_pole_boxes_meet_the_ball_in_two_parts_the_census_cannot_tell_apart`])
+/// [`the_cap_and_pole_boxes_meet_the_ball_in_two_parts`])
 /// builds a body passing tier 3′, a union or an intersection at one
 /// volume in either order. Before the turn, the join's chord along the
 /// cut left a piece between faces on two surfaces (`JoinDesync`), so the
@@ -378,23 +378,16 @@ fn a_cut_turns_off_a_first_pass_section_in_its_own_meridian_plane_and_builds() {
     }
 }
 
-/// **The cap box and the pole box meet the ball in two parts, which tier
-/// 3′'s census cannot tell apart, and the body is right.** The boxes are
-/// disjoint (`z ≥ 0.6` and `z ∈ [0.05, 0.25]`), so the ball's
-/// intersection with their union is the ball's cap and a sliver beside
-/// its pole. In either order it builds, passing tier 2 and the
-/// certificate, at the volume of the ball's intersection with each box
-/// alone, summed, each of which builds sound (the cap at its closed
-/// form). Tier 3′ refuses only with the census's
-/// `CensusUndecidable { MayOverlap }`: a curved face of one part within
-/// reach of the other, and the pair it leaves unchecked
-/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
-/// Red when the census tells the two parts apart (flip it to sound), or
-/// when either order refuses or builds another body. Before the cut
-/// turned off the pole box's plane `x = 0`, the ball-first order desynced
-/// at the closing and the other built this body.
+/// **The cap box and the pole box meet the ball in two parts, and the
+/// body is sound.** The boxes are disjoint (`z ≥ 0.6` and
+/// `z ∈ [0.05, 0.25]`), so the ball's intersection with their union is the
+/// ball's cap and a sliver beside its pole. In either order it builds, at
+/// the volume of the ball's intersection with each box alone, summed, each
+/// of which builds sound (the cap at its closed form). Tier 3′'s census
+/// parts the two by their faces' covers. Red when a part's ball face covers
+/// its whole ball: the census then leaves the pair undecided.
 #[test]
-fn the_cap_and_pole_boxes_meet_the_ball_in_two_parts_the_census_cannot_tell_apart() {
+fn the_cap_and_pole_boxes_meet_the_ball_in_two_parts() {
     let ball = ball();
     let alone =
         |b: &AtRestBody<f64>, what: &str| sound(what, &run(what, BooleanOp::Intersect, &ball, b));
@@ -419,22 +412,10 @@ fn the_cap_and_pole_boxes_meet_the_ball_in_two_parts_the_census_cannot_tell_apar
             run("ball second", BooleanOp::Intersect, &other, &ball),
         ),
     ] {
-        let Got::Body(v, Err(findings)) = got else {
-            panic!("{order}: a body tier 3′'s census leaves undecided, not {got:?}")
-        };
-        same_volume(&format!("{order}: the two parts"), v, parts);
-        assert!(
-            !findings.is_empty()
-                && findings.iter().all(|f| matches!(
-                    f,
-                    topo::ValidationError::CensusUndecidable {
-                        reason: topo::Undecidable::MayOverlap,
-                        what,
-                        ..
-                    } if what.starts_with("a curved face of one is within reach of the other")
-                        || what.starts_with("another finding left their boundaries unchecked")
-                )),
-            "{order}: only the census's two curved parts: {findings:?}"
+        same_volume(
+            &format!("{order}: the two parts"),
+            sound(order, &got),
+            parts,
         );
     }
 }
