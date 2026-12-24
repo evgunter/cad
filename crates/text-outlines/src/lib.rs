@@ -103,9 +103,9 @@ pub fn outlines(reader: ReaderId, font: &[u8], text: &str) -> Result<Line, Refus
 pub mod probe {
     use crate::{Line, Refusal, answer, run};
     /// Runs any module.
-    pub fn module(file: &[u8], request: &[u8], steps: u64, memory: usize) -> Result<Vec<u8>, Refusal> {
+    pub fn module(file: &[u8], request: &[u8], steps: u64, memory: usize, text: usize) -> Result<Vec<u8>, Refusal> {
         let m = run::translate(file)?;
-        run::answer_to(&m, run::Caps { steps, memory }, request)
+        run::answer_to(&m, run::Caps { steps, steps_for_a_byte: 4_000_000, memory, table: 10_000, answer: 64 << 20 }, request, text)
     }
     /// Reads any answer.
     pub fn read(bytes: &[u8], text: &str) -> Result<Line, Refusal> { answer::read(bytes, text) }

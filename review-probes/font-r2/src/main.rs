@@ -12,7 +12,7 @@ fn main() {
         let text = String::from_utf8(bytes).unwrap();
         let font = std::fs::read(font).unwrap();
         let t = Instant::now();
-        let r = outlines(&newest(), &font, &text);
+        let r = outlines(newest(), &font, &text);
         let ms = t.elapsed().as_millis();
         match r {
             Err(e) => writeln!(out, "{{\"ms\":{ms},\"err\":{:?},\"say\":{:?}}}", format!("{e:?}").replace('\\', "/").replace('"', "'").replace('\'', "~"), e.to_string().replace('\\', "/").replace('"', "~").replace('\'', "~")).unwrap(),

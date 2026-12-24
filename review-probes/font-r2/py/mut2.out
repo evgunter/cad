@@ -1,0 +1,70 @@
+with-build-slot: waiting for a slot (0s; holding: slot-1: pid 19268 since 04:01:35 (@1798084895): shared, budget 7200s [held 10m59s of a 120m budget]; express: pid 21269 since 03:57:09 (@1798084629): express(560s) [held 15m25s] [record is stale (pid 21269 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (60s; holding: slot-1: pid 19268 since 04:01:35 (@1798084895): shared, budget 7200s [held 11m59s of a 120m budget]; express: pid 21269 since 03:57:09 (@1798084629): express(560s) [held 16m25s] [record is stale (pid 21269 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (120s; holding: slot-1: pid 19268 since 04:01:35 (@1798084895): shared, budget 7200s [held 12m59s of a 120m budget]; express: pid 21269 since 03:57:09 (@1798084629): express(560s) [held 17m25s] [record is stale (pid 21269 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (180s; holding: slot-1: pid 19268 since 04:01:35 (@1798084895): shared, budget 7200s [held 14m0s of a 120m budget]; express: pid 21269 since 03:57:09 (@1798084629): express(560s) [held 18m26s] [record is stale (pid 21269 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (240s; holding: slot-1: pid 19268 since 04:01:35 (@1798084895): shared, budget 7200s [held 15m0s of a 120m budget]; express: pid 21269 since 03:57:09 (@1798084629): express(560s) [held 19m26s] [record is stale (pid 21269 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (300s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 0m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 0m3s] [not a slot this shared request polls — not what blocks it])
+with-build-slot: waiting for a slot (360s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 1m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 1m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (420s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 2m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 2m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (480s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 3m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 3m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (540s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 4m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 4m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (600s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 5m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 5m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (660s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 6m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 6m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (720s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 7m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 7m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (780s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 8m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 8m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (840s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 9m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 9m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (900s; holding: slot-1: pid 29562 since 04:17:15 (@1798085835): shared, budget 7200s [held 10m20s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 10m3s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (960s; holding: slot-1: pid 5886 since 04:28:14 (@1798086494): shared, budget 7200s [held 0m22s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 11m4s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1020s; holding: slot-1: pid 5886 since 04:28:14 (@1798086494): shared, budget 7200s [held 1m22s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 12m4s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1080s; holding: slot-1: pid 8312 since 04:30:25 (@1798086625): shared, budget 7200s [held 0m11s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 13m4s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1140s; holding: slot-1: pid 8312 since 04:30:25 (@1798086625): shared, budget 7200s [held 1m11s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 14m4s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1200s; holding: slot-1: pid 8312 since 04:30:25 (@1798086625): shared, budget 7200s [held 2m11s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 15m4s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1260s; holding: slot-1: pid 8312 since 04:30:25 (@1798086625): shared, budget 7200s [held 3m11s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 16m4s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1320s; holding: slot-1: pid 8312 since 04:30:25 (@1798086625): shared, budget 7200s [held 4m11s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 17m4s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1380s; holding: slot-1: pid 8312 since 04:30:25 (@1798086625): shared, budget 7200s [held 5m11s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 18m4s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1440s; holding: slot-1: pid 8312 since 04:30:25 (@1798086625): shared, budget 7200s [held 6m12s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 19m5s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+with-build-slot: waiting for a slot (1500s; holding: slot-1: pid 8312 since 04:30:25 (@1798086625): shared, budget 7200s [held 7m12s of a 120m budget]; express: pid 29704 since 04:17:32 (@1798085852): express(590s) [held 20m5s] [record is stale (pid 29704 dead); this shared request never polls express at width 1])
+sha published bb1601b3178c
+build harfrust-0.16.2 bb1601b3178c2b53
+build harfrust-0.12.0 df4a77872c581f90
+repo config: bb1601b3178c
+own CARGO_HOME, no config: bb1601b3178c | with opt-level 2: ab586c3cbe4f
+baseline SURVIVES
+run.rs | .tables(1) ->  | killed: tests::a_file_that_is_no_reader_is_told_from_a_bad_font
+run.rs | .table_elements(caps.table) ->  | killed: tests::a_file_that_is_no_reader_is_told_from_a_bad_font, tests::a_reader_is_stopped_at_each_cap
+run.rs | if len > caps.answer { -> if false { | killed: tests::a_reader_is_stopped_at_each_cap
+run.rs | caps.memory - HEADS -> caps.memory * 2 | killed: tests::a_reader_is_stopped_at_each_cap
+run.rs | .compilation_mode(CompilationMode::Eager) -> .compilation_mode(CompilationMode::Lazy) | killed: tests::a_file_that_is_no_reader_is_told_from_a_bad_font, tests::a_longer_text_is_given_more_steps_and_translation_takes_none
+run.rs | steps_for_a_byte: 4_000_000 -> steps_for_a_byte: 4_000_000_000 | SURVIVES
+run.rs | answer: 64 << 20 -> answer: 1 << 14 | SURVIVES
+run.rs | table: 10_000 -> table: 10 | killed: tests::a_damaged_font_never_panics_and_never_drops_a_letter, tests::a_font_whose_outlines_are_gone_refuses, tests::a_line_says_what_the_font_says, tests::each_refusal_says_what_and_where, tests::letters_that_join_and_move_say_where_they_came_from, tests::rules::a_letter_with_no_shape_refuses, tests::rules::a_request_that_departs_from_the_call_is_refused, tests::rules::an_outline_shows_by_what_it_encloses, tests::rules::capitals_are_as_high_as_the_font_says_or_else_as_its_h, tests::rules::each_script_is_shaped_by_its_own_rules, tests::rules::numbers_between_whole_units_are_the_fonts_own, tests::rules::the_newest_reader_says_what_harfbuzz_says, tests::rules::what_a_fonts_rules_leave_out_is_served, tests::rules::what_gives_no_glyph_is_in_a_range, tests::two_readers_run_side_by_side
+run.rs | table: 10_000 -> table: 1_000_000_000 | SURVIVES
+answer.rs | from.reverse(); ->  | killed: tests::a_damaged_font_never_panics_and_never_drops_a_letter, tests::an_answer_that_departs_from_the_call_is_refused, tests::letters_that_join_and_move_say_where_they_came_from, tests::rules::each_script_is_shaped_by_its_own_rules, tests::rules::the_newest_reader_says_what_harfbuzz_says, tests::rules::what_a_fonts_rules_leave_out_is_served, tests::two_readers_run_side_by_side
+answer.rs | next == last || next.start -> next.start | killed: tests::a_damaged_font_never_panics_and_never_drops_a_letter, tests::an_answer_that_departs_from_the_call_is_refused, tests::letters_that_join_and_move_say_where_they_came_from, tests::rules::the_newest_reader_says_what_harfbuzz_says, tests::rules::what_a_fonts_rules_leave_out_is_served, tests::rules::what_gives_no_glyph_is_in_a_range, tests::two_readers_run_side_by_side
+answer.rs | && last.end == text.len() ->  | killed: tests::an_answer_that_departs_from_the_call_is_refused
+answer.rs | fraction > 32 -> fraction > 40 | killed: tests::an_answer_that_departs_from_the_call_is_refused
+answer.rs | | '\u{1c}'..='\u{1e}' ->  | killed: tests::each_refusal_says_what_and_where
+answer.rs | '\u{a}'..='\u{d}' -> '\u{a}'..='\u{b}' | killed: tests::each_refusal_says_what_and_where
+readers.rs | hex.len() != 64 -> hex.len() < 64 | SURVIVES
+readers.rs | b'a'..=b'f' => Some(c - b'a' + 10) -> b'a'..=b'g' => Some(c - b'a' + 10) | SURVIVES
+Cargo.toml | "portable-dispatch", "deterministic"] -> "portable-dispatch"] | SURVIVES
+read.rs | letters.iter().any(itself) -> false | killed: tests::rules::a_letter_with_no_shape_refuses
+read.rs | letters.iter().any(|&c| own.is_blank(c)) -> false | killed: tests::rules::a_letter_with_no_shape_refuses
+read.rs | letters.len() > 1 && !shown(at, &joined) -> false | killed: tests::rules::a_letter_with_no_shape_refuses
+read.rs | left + usize::from(after) -> left | killed: tests::rules::the_newest_reader_says_what_harfbuzz_says, tests::rules::what_a_fonts_rules_leave_out_is_served
+read.rs | !letters.is_empty() && !shown(at, &one_letter) -> !letters.is_empty() | killed: tests::rules::the_newest_reader_says_what_harfbuzz_says, tests::rules::what_a_fonts_rules_leave_out_is_served
+read.rs | if after == 1 { 0 } -> if after == 0 { 0 } | killed: tests::rules::what_gives_no_glyph_is_in_a_range
+read.rs | gone.min_by_key(|(_, from)| from.start) -> gone.last() | SURVIVES
+outline.rs | .with_path_style(PathStyle::HarfBuzz) ->  | killed: tests::rules::numbers_between_whole_units_are_the_fonts_own, tests::rules::the_newest_reader_says_what_harfbuzz_says, tests::two_readers_run_side_by_side
+outline.rs | (1 << 21) -> 0 | SURVIVES
+answer.rs | bits.trailing_zeros().min(FINEST) -> 0 | killed: tests::rules::numbers_between_whole_units_are_the_fonts_own
+outline.rs | let open = |contour: &&Contour| !on_one_line(&left(pieces(co -> let open = |_: &&Contour| true; | killed: tests::rules::a_letter_with_no_shape_refuses
+outline.rs | times.retain(|_, times| *times != 0); ->  | killed: tests::rules::a_letter_with_no_shape_refuses
+outline.rs | None => self.fault = Some(Fault::None), -> None => (), | SURVIVES
+text.rs | | '\u{1c}'..='\u{1e}' ->  | killed: tests::each_refusal_says_what_and_where
+text.rs |                 | '\u{1d159}' ->  | killed: tests::rules::what_gives_no_glyph_is_in_a_range
+outline.rs | CffFontRef::new_cff2(bytes, upem).ok() -> None | SURVIVES
+read.rs | .filter(|top| (1..1 << (FINEST + 20)).contains(top)) -> .filter(|top| *top > 0) | SURVIVES
+outline.rs | .round() -> .floor() | SURVIVES
+library.rs | own.is_none() || ->  | SURVIVES
+done

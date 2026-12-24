@@ -4,7 +4,7 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let font = std::fs::read(&a[1]).unwrap();
     let text = &a[2];
-    match outlines(&newest(), &font, text) {
+    match outlines(newest(), &font, text) {
         Err(e) => println!("cannot engrave {text:?}: {e}"),
         Ok(line) => {
             // sized by capital height, in mm
