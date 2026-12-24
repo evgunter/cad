@@ -2443,7 +2443,7 @@ fn first_readers(doc: &Doc<ProfileProgram>, vars: &[VarId]) -> BTreeMap<VarId, S
         .filter(|&var| doc.var_name(var).is_none())
         .collect();
     let mut readers = BTreeMap::new();
-    for &id in doc.ids() {
+    for id in doc.ids() {
         if unread.is_empty() {
             break;
         }
