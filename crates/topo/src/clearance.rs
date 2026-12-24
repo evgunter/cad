@@ -17646,25 +17646,17 @@ mod floor_rows {
     }
 
     /// **A better direction is searched for only at a cell's own floor**:
-    /// two cylinder walls a thousandth apart along their nearest rulings
-    /// are parted by splits. At a dial the pairs' splits pass while no cell
-    /// is halved that often, nothing is searched for; at one the cells
-    /// reach, the search is made. Red where the search goes by the pair's
+    /// the two crossing walls of
+    /// [`the_walk_probes_a_pair_with_a_cell_at_the_floor`], asked for few
+    /// enough pairs that the walk stops with every cell above a floor of
+    /// ten halvings, though pairs have been split ten times and more.
+    /// Nothing is searched for there, and at a floor of three, which the
+    /// cells reach, the search is made. Red where it goes by the pair's
     /// count of splits.
     #[test]
     fn a_direction_is_searched_for_only_at_a_cells_own_floor() {
-        let mut body = crate::Body::<f64>::new();
-        let mut wall =
-            |frame| cyl_wall_sheet(&mut body, frame, (-0.6, 0.6), (0.0, 1.0), Tol::witness());
-        let fa = wall(CylFrame::canonical(1.0));
-        let fb = wall(CylFrame {
-            origin: geom_core::Point3::new(-0.499, 0.0, 0.0),
-            ..CylFrame::canonical(1.5)
-        });
-        let side = Side {
-            body: &body,
-            faces: vec![fa, fb],
-        };
+        let (body, faces) = crossing_walls();
+        let side = Side { body: &body, faces };
         let windows = side.windows(Which::First).expect("each wall has a window");
         let asked = |max_cell_depth: u32| {
             let sweep = Sweep {
@@ -17672,18 +17664,40 @@ mod floor_rows {
                 band: Band::linear(Tol::witness()).unwrap(),
                 budgets: Budgets {
                     max_cell_depth,
-                    max_cell_pairs: 1 << 16,
+                    max_cell_pairs: 512,
                 },
             };
+            let mut deepest = [0; 2];
             let before = super::SEARCHES.with(std::cell::Cell::get);
-            let report = sweep.run(&windows, &windows, true, |_| Err::<(), _>(String::new()));
+            let report = sweep.run(&windows, &windows, true, |c| {
+                let of = [
+                    halvings(&c.ca, (c.x.u, c.x.v)),
+                    halvings(&c.cb, (c.y.u, c.y.v)),
+                ];
+                deepest = [0, 1].map(|k| deepest[k].max(of[k]));
+                Err::<(), _>(String::new())
+            });
             let made = super::SEARCHES.with(std::cell::Cell::get) - before;
-            println!("dial {max_cell_depth}: {made} searches, {:?} {:?}", report.receipt, report.verdict);
-            made
+            println!("dial {max_cell_depth}: {made} searches, {} deep, offered {deepest:?}, {:?}", report.widths.deepest, report.receipt);
+            (made, report.widths.deepest)
         };
-        for d in 1..=16 {
+        for d in 1..=14 {
             asked(d);
         }
+    }
+
+    /// Two walls on cylinders of one radius, their axes a tenth apart, that
+    /// cross along a ruling.
+    fn crossing_walls() -> (crate::Body<f64>, Vec<crate::FaceKey>) {
+        let mut body = crate::Body::<f64>::new();
+        let mut wall =
+            |frame| cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), Tol::witness());
+        let fa = wall(CylFrame::canonical(1.0));
+        let fb = wall(CylFrame {
+            origin: geom_core::Point3::new(0.0718, -0.0696, 0.0),
+            ..CylFrame::canonical(1.0)
+        });
+        (body, vec![fa, fb])
     }
 
     /// **The walk probes a pair with a cell at the floor**: two
@@ -17695,18 +17709,8 @@ mod floor_rows {
     /// three splits.
     #[test]
     fn the_walk_probes_a_pair_with_a_cell_at_the_floor() {
-        let mut body = crate::Body::<f64>::new();
-        let mut wall =
-            |frame| cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), Tol::witness());
-        let fa = wall(CylFrame::canonical(1.0));
-        let fb = wall(CylFrame {
-            origin: geom_core::Point3::new(0.0718, -0.0696, 0.0),
-            ..CylFrame::canonical(1.0)
-        });
-        let side = Side {
-            body: &body,
-            faces: vec![fa, fb],
-        };
+        let (body, faces) = crossing_walls();
+        let side = Side { body: &body, faces };
         let windows = side.windows(Which::First).expect("each wall has a window");
         let floor = 3;
         let sweep = Sweep {
