@@ -6727,6 +6727,44 @@ mod spline_crossing_rows {
         );
     }
 
+    /// The plane `x = 1.375` as a spline face, one cell.
+    fn flat() -> Surface<f64> {
+        let k = geom_core::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let k = geom_core::spline::Knots::from(k);
+        let mut control = Vec::new();
+        for y in [-1.0, 1.0] {
+            for z in [0.0, 2.0] {
+                control.push(Point3::new(1.375, y, z));
+            }
+        }
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(k.clone(), k, control, vec![1.0; 4]).unwrap(),
+        ))
+    }
+
+    /// **A touch decided at every member is a graze that leaves nothing
+    /// undecided**, at a point and over a box, so the leaf is refused at
+    /// once: a ray in the face's own plane is no search that stopped short.
+    #[test]
+    fn a_ray_in_a_flat_spline_face_grazes_at_every_member() {
+        fn row<T: geom_brep::ScalarLanes>(x: T) {
+            let band = Band::new(1e-6, 1.01e-6).unwrap();
+            let at = |v: f64| T::from_f64(v);
+            let ray = geom::Ray::new(
+                Point3::new(x, at(0.3), at(-1.0)),
+                geom_core::UnitVec3::exact_z(),
+            );
+            let wall = flat().fixture_at(geom_core::lift::Embed);
+            let (got, left) = geom_core::k_stats::detached(|| {
+                spline_crossings(&ray, &wall, at(4.0), band, FaceKey::default()).map(|c| c.len())
+            });
+            assert!(matches!(got, Err(RayFault::Graze)), "{got:?}");
+            assert!(left.recorded().escalations.is_empty(), "{left:?}");
+        }
+        row::<f64>(1.375);
+        row(geom_core::Interval::from_bounds(1.375 - 1e-9, 1.375 + 1e-9));
+    }
+
     /// **A spline face's crossing reads at a dual as its base build's.**
     /// The arm's crossing is a proposal: the walk takes its candidate and
     /// bracket on the value channel, so a ray across [`wall`] at `Dual64`,
@@ -6836,6 +6874,15 @@ mod spline_crossing_rows {
         };
         let kept = |open| unread_crossing(open, |()| face).unwrap_err();
         assert!(terminal(kept(vec![((), sliver()), ((), None)])));
+        // A graze claims nothing at every member no more beside one either.
+        let graze = || ((), Some(RayFault::Graze));
+        assert!(matches!(kept(vec![graze(), ((), None)]), RayFault::Graze));
+        for open in [
+            vec![graze(), ((), Some(RayFault::Unsettled))],
+            vec![((), Some(RayFault::Unsettled)), graze()],
+        ] {
+            assert!(matches!(kept(open), RayFault::Unsettled));
+        }
         for open in [
             vec![((), sliver()), ((), Some(RayFault::Unsettled))],
             vec![((), Some(RayFault::Unsettled)), ((), sliver())],
@@ -6957,7 +7004,8 @@ mod boxed_query_rows {
     ) -> (Option<SolidContainment>, Recorded) {
         let tol = Tol::witness();
         let frame = Bracket::open();
-        let got = point_in_solid(body, q, Band::linear(tol).unwrap(), tol).ok();
+        let band = Band::linear(tol).unwrap_or_else(|e| panic!("{e:?}"));
+        let got = point_in_solid(body, q, band, tol).ok();
         (got, frame.finish())
     }
 
