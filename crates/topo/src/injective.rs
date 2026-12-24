@@ -3564,10 +3564,9 @@ fn tied_rims(
 /// **A face's corner at the vertex `v` the pair shares alone, read from its
 /// edge of the tie, a curve run on past `v` along its own conic**: `None`
 /// where that edge is straight in the chart or closed, or the corner is not
-/// one of two edges the curve's reading takes ([`present_curved`]), or it
-/// takes them only as one run ([`Curved::run`]): the other edge is then not
-/// decided onto the curve's face side, and the argument below is of a corner
-/// where it is.
+/// one of two edges the curve's reading takes ([`As::Past`]). It does not take
+/// them as one run ([`Curved::run`]): the other edge is then not decided onto
+/// the curve's face side, and the argument below is of a corner where it is.
 ///
 /// **The region holds the face's part of the cell.** [`present_corner`]
 /// argues that for a corner read from its shared curve, the other edge decided
@@ -3610,12 +3609,7 @@ fn tied_rim<'a>(
         on: OnShared::Alone,
         lens: false,
     };
-    let read = present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Tied).ok()?;
-    let alone = matches!(
-        &read,
-        Presentation::Of(q) if matches!(&q.zero, Zero::Curve(_, c) if c.run.is_none())
-    );
-    alone.then_some(read)
+    present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Past).ok()
 }
 
 /// **The vertex the pair shares alone, both cells holding it, and the tie
@@ -12931,10 +12925,10 @@ enum As {
     Run(StraightRun),
     /// The curve, over this column axis alone ([`across_the_line`]).
     Over(Axis),
-    /// The curve alone at a vertex the pair shares alone, its zero run on
-    /// past the vertex along its own conic, for the tied-vertex arm and no
-    /// other ([`tied_rim`]).
-    Tied,
+    /// The curve run on past a vertex the pair shares alone, its other edge
+    /// on the face's side, for the tied-vertex arm and no other
+    /// ([`tied_rim`]).
+    Past,
 }
 
 /// [`present_curved`], its corner read as `how` says.
@@ -12950,7 +12944,7 @@ fn present_curved_as<'a>(
     let notch = matches!(how, As::Notch);
     let one_run = match how {
         As::Run(run) => Some(run),
-        As::Curve | As::Notch | As::Over(_) | As::Tied => None,
+        As::Curve | As::Notch | As::Over(_) | As::Past => None,
     };
     let e = piece
         .boundary
@@ -12998,6 +12992,11 @@ fn present_curved_as<'a>(
     if notch && (through.is_none() || !zeroed) {
         return Err(Unpresented::Local(None));
     }
+    // Read past the vertex by its own form, or not at all.
+    let read_on = matches!(how, As::Past);
+    if read_on && through.as_ref().is_none_or(|th| th.stops) {
+        return Err(Unpresented::Local(None));
+    }
     let read = |through: Option<Through>| -> Result<Presentation<'a>, Unpresented> {
         // Why no axis so far gave a graph: the first's answer, then the two
         // together. Stuck only where both are, at the common part of their
@@ -13034,7 +13033,9 @@ fn present_curved_as<'a>(
                 }
                 Err(e) => return Err(e),
             };
-            if notch && !matches!(run, GraphRun::Notch) {
+            if notch && !matches!(run, GraphRun::Notch)
+                || read_on && !matches!(run, GraphRun::Alone)
+            {
                 unread = Some(Unpresented::Local(None));
                 continue;
             }
@@ -13125,8 +13126,7 @@ fn present_curved_as<'a>(
             let past = through
                 .as_ref()
                 .filter(|th| {
-                    let tied = matches!(how, As::Tied);
-                    (th.conic || run.is_some() || tied) && th.corner.on != OnShared::Both
+                    (th.conic || run.is_some() || read_on) && th.corner.on != OnShared::Both
                 })
                 .map(|th| th.corner.vertex);
             if corner.is_some_and(|c| c.on == OnShared::Alone) && past.is_none() {
