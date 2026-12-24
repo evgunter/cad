@@ -2609,7 +2609,7 @@ impl Pcurve<f64> {
     ///
     /// [`NoSpeedBound`]: a rational or out-of-domain net image (fitted
     /// or general: the bound reads the held net), a net whose derivative bound does not
-    /// certify, an arc rim with no sub-arc, a closed form outside its
+    /// certify on a knot span that `[t₀, t₁]` meets, at one knot or more, an arc rim with no sub-arc, a closed form outside its
     /// regime, a projected image through its chart's singular set.
     pub fn speed_bound(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
         if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {
@@ -2641,56 +2641,7 @@ impl Pcurve<f64> {
                 image,
             } => speed::spiric_speeds((*major, *minor, *offset), image, (t0, t1)),
             Pcurve::FocalSection(image) => speed::focal_section_speeds(image),
-            Pcurve::Projected(image) => speed::projected_speeds(image, (t0, t1), None),
-        }
-    }
-
-    /// **The image's speed bound, read over many spans**: a reader whose
-    /// [`SpeedReader::bound`] answers [`Pcurve::speed_bound`] bit for bit,
-    /// with what a projected net's bound reads whatever the span (its
-    /// knot spans' `sup|C′|`) read once here rather than at every span.
-    ///
-    /// # Errors
-    ///
-    /// [`NoSpeedBound::NetUnbounded`]: a projected net whose derivative
-    /// bound does not certify, which every span's bound refuses too.
-    pub fn speed_reader(&self) -> Result<SpeedReader<'_>, NoSpeedBound> {
-        let net = match self {
-            Pcurve::Projected(image) => match image.carrier() {
-                FramedCarrier::Net(net) if speed::finite_input(self) => {
-                    Some(speed::NetSpans::of(net)?)
-                }
-                _ => None,
-            },
-            _ => None,
-        };
-        Ok(SpeedReader { image: self, net })
-    }
-}
-
-/// [`Pcurve::speed_bound`] over many spans of one image
-/// ([`Pcurve::speed_reader`]).
-#[derive(Debug)]
-pub struct SpeedReader<'a> {
-    image: &'a Pcurve<f64>,
-    net: Option<speed::NetSpans>,
-}
-
-impl SpeedReader<'_> {
-    /// [`Pcurve::speed_bound`] over `[t0, t1]`, bit for bit.
-    ///
-    /// # Errors
-    ///
-    /// As [`Pcurve::speed_bound`].
-    pub fn bound(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
-        match (self.image, &self.net) {
-            (Pcurve::Projected(image), Some(net)) => {
-                if !(t0.is_finite() && t1.is_finite() && t0 <= t1) {
-                    return Err(NoSpeedBound::NotASpan);
-                }
-                speed::projected_speeds(image, (t0, t1), Some(net))
-            }
-            _ => self.image.speed_bound(t0, t1),
+            Pcurve::Projected(image) => speed::projected_speeds(image, (t0, t1)),
         }
     }
 }

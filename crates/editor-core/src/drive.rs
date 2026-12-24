@@ -1465,10 +1465,8 @@ pub(crate) fn witness_build(
         resolver: resolver.cloned(),
         ..witness_options(analyzed, stop)
     };
-    let witness: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
-    if let Some(stopped) = crate::Stopped::of(witness.outcome) {
-        return Err(DriveRefusal::Stopped(stopped));
-    }
+    let witness: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol)
+        .map_err(|run| DriveRefusal::Stopped(run.into()))?;
     match does_not_build(doc, &witness) {
         Some(refusal) => Err(refusal),
         None => Ok(witness),
@@ -1599,10 +1597,7 @@ impl DriveMemos {
                 evaluate(doc, None, &stop.cancel, &opts, tol)
             }
         };
-        match crate::Stopped::of(leaf.outcome) {
-            Some(stopped) => Err(stopped),
-            None => Ok(leaf),
-        }
+        leaf.map_err(crate::Stopped::from)
     }
 
     /// Held entries answered as duplicates (test support, [`Schedule`]).
@@ -2154,11 +2149,9 @@ fn rests<T: topo::AtRestPolicy + geom_core::Decide>(
                 let e = own_failure(leaf, *id);
                 (e.keys, &e.sym)
             }
-            // A poisoned node never ran, and one the run did not reach holds
-            // nothing: neither decided anything to read.
+            // A poisoned node never ran, so it decided nothing to read.
             Err(
                 NodeStanding::Poisoned { .. }
-                | NodeStanding::NotEvaluated { .. }
                 | NodeStanding::NotInDocument { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
@@ -2319,11 +2312,9 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                 let e = own_failure(leaf, node);
                 (&e.escalations, Some(e))
             }
-            // A poisoned node never ran, and one the run did not reach holds
-            // nothing: neither decided anything to read.
+            // A poisoned node never ran, so it decided nothing to read.
             Err(
                 NodeStanding::Poisoned { .. }
-                | NodeStanding::NotEvaluated { .. }
                 | NodeStanding::NotInDocument { .. }
                 | NodeStanding::Members { .. },
             ) => continue,
@@ -2741,9 +2732,9 @@ fn probe_midpoint(
         symbolic.rules,
         symbolic.retry,
         || {
-            let ev: Evaluation<Sym<geom_core::Probe>> =
+            let ran: Result<Evaluation<Sym<geom_core::Probe>>, _> =
                 evaluate(doc, None, &stop.cancel, &opts, tol);
-            ev
+            ran
         },
     );
 }
@@ -2911,11 +2902,8 @@ pub fn assertion_at(
             ..crate::eval::LeafRequest::default()
         },
         tol,
-    );
-    match readback.stopped {
-        Some(stopped) => Err(stopped),
-        None => Ok(readback.assertion),
-    }
+    )?;
+    Ok(readback.assertion)
 }
 
 #[cfg(test)]
@@ -3069,7 +3057,7 @@ mod tests {
         let analyzed =
             crate::analysis::analyzed_box(&slab.doc, &crate::analysis::AnalysisPolicy::default());
         let opts = witness_options(&analyzed, &crate::Stop::default());
-        let mut built: Evaluation<f64> = evaluate(
+        let mut built: Evaluation<f64> = crate::test_support::evaluate(
             &slab.doc,
             None,
             &crate::CancelToken::new(),
@@ -3993,7 +3981,7 @@ mod tests {
             Tol::witness(),
         );
         let run = |parallel: bool| {
-            let ev: Evaluation<f64> = evaluate(
+            let ev: Evaluation<f64> = crate::test_support::evaluate(
                 &slab.doc,
                 None,
                 &crate::CancelToken::new(),
