@@ -146,16 +146,6 @@ pub(crate) mod metric {
             Self((p - q).norm())
         }
 
-        /// No distance.
-        pub(crate) fn none() -> Self {
-            Self(T::zero())
-        }
-
-        /// The greater of two distances, their signs dropped.
-        pub(crate) fn farther(self, other: Self) -> Self {
-            Self(self.0.abs().max(other.0.abs()))
-        }
-
         /// The distance itself, for rows that pin a constructor's value.
         #[cfg(test)]
         pub(crate) fn metres(self) -> T {
@@ -2454,7 +2444,13 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// at the point, so its distance is nothing, but for the width of a
     /// point known to a box, which over-charges.
     pub(crate) fn given_reading(&self, k: usize, band: Band) -> Reading<T> {
-        Reading::apart(band, (self.sectors[k].apex - self.p).norm())
+        self.charged_reading(k, T::zero(), band)
+    }
+
+    /// [`Cone::given_reading`] for a bound whose direction stands `off`
+    /// metres off the sheets it is recorded on ([`Cone::recorded_off`]).
+    pub(crate) fn charged_reading(&self, k: usize, off: T, band: Band) -> Reading<T> {
+        Reading::apart(band, (self.sectors[k].apex - self.p).norm() + off)
     }
 
     /// **How far the direction `q` stands off the sheets its bound is
@@ -2465,16 +2461,20 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// distance is an error of the direction, and not a side: a curve
     /// fitted within ε of a sheet may leave it at a slope of ε over one
     /// span of the fit, and the reach is many spans long. Every reading of
-    /// `q` is charged it ([`Cone::given_reading`]'s reading by its caller,
+    /// `q` is charged it ([`Cone::charged_reading`] by its caller,
     /// the cone's in [`Cone::reads_tied_departed`]). So the cone cannot
     /// decide `q` off a sheet the record puts it on, and decides where `q`
     /// lies in that sheet, or on which side of a sheet beside it, only
     /// where the answer holds for a direction on the recorded sheets.
-    pub(crate) fn recorded_off(&self, q: Dir<T>, recorded: &[usize]) -> Distance<T> {
-        recorded
-            .iter()
-            .map(|&k| Distance::of_dir(q, self.sectors[k].outward, geom_brep::LeverSide::Above))
-            .fold(Distance::none(), Distance::farther)
+    ///
+    /// Where the reach is known to bounds, this is the distance at the
+    /// lower one: a sign is taken only where it holds at both
+    /// ([`Dir::side`]), and at the lower one it holds with this moved
+    /// against it.
+    pub(crate) fn recorded_off(&self, q: Dir<T>, recorded: &[usize]) -> T {
+        recorded.iter().fold(T::zero(), |most, &k| {
+            most.max(q.off_reach(self.p, self.sectors[k].outward, T::zero()))
+        })
     }
 
     /// **Where the direction to `q` lies against a gathered cone's
@@ -2497,7 +2497,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
         given: &[(usize, Sign)],
         band: Band,
     ) -> Result<Material, Unread<T>> {
-        self.reads_tied_departed(q, given, (&[], &[]), Distance::none(), band)
+        self.reads_tied_departed(q, given, (&[], &[]), T::zero(), band)
     }
 
     /// [`Cone::reads_tied`], the sides of the sectors `departed` given
@@ -2510,10 +2510,10 @@ impl<T: Decide> Cone<T, Dir<T>> {
         q: Dir<T>,
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
-        off: Distance<T>,
+        off: T,
         band: Band,
     ) -> Result<Material, Unread<T>> {
-        let rd = ConeReading::ByApexesOff(band, off.metres_of());
+        let rd = ConeReading::ByApexesOff(band, off);
         debug_assert_ne!(
             self.closes(ConeReading::ByApexes(band)),
             Some(false),
@@ -7207,7 +7207,7 @@ mod tests {
             let off = if charged {
                 cone.recorded_off(q, &[0])
             } else {
-                Distance::none()
+                0.0
             };
             cone.reads_tied_departed(q, &[(0, Sign::Zero)], (&[], &[]), off, band)
         };

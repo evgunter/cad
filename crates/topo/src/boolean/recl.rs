@@ -1912,7 +1912,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // by the cone's parity as every sheet is, never its reference.
         let mut abstained = Vec::new();
         for (k, sheet) in from.iter().enumerate() {
-            let rd = cone.given_reading(k, band).charged(off);
+            let rd = cone.charged_reading(k, off, band);
             let side = match sheet {
                 Sheet::Sector(oi) => {
                     let sheet = &secs_of(other)[*oi];
