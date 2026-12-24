@@ -546,7 +546,7 @@ fn no_line_about_a_pick_cuts_a_control() {
     };
     // A top and a wall beside it have no gap.
     let mut driver = blocks("narrow-refused");
-    pick(&mut driver, |name| name.contains("Cap(End)"));
+    pick(&mut driver, |name| name.contains("Cap(End, "));
     pick(&mut driver, |name| !name.contains("Cap("));
     let gap = driver.find("gap", 0).expect("the measure");
     assert!(driver.disabled_at(gap), "{}", driver.dump());
