@@ -12,8 +12,7 @@ refs: [the-second-order-arm-certifies-a-declared-wedge-0-edge, a-closing-creases
 ## Finding
 
 Where a crease's faces close toward an end of its edge, tier 3 keeps that
-end and the order they close at (`geom_brep::contact::CreaseCloses`,
-`Tier3Facts::closes`). It keeps it only between two analytic faces along a
+end (`geom_brep::contact::CreaseCloses`, `Tier3Facts::closes`). It keeps it only between two analytic faces along a
 line or a conic: a spline face's cover may run against the edge, so its
 ends are not named (`crates/geom-brep/src/contact.rs`, `CreaseCloses`).
 
