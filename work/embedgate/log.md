@@ -2399,3 +2399,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 16:33Z **PR 10576 (barrel PR 1): both reviews in and coded** (14 findings, 7 bilateral, the same two MAJORs in both). No crossing passed. A false `Crosses` stays (1) on a face beside the seam where its loop is anchored at the seam's generator, (2) on a wall with no cut at all between two rims. List sent; 10690 waits for the fixes.
 
 2026-12-24 16:34Z **PR 10683 on a main with PR 10220:** its self-touch families hold at 1e-6 and 1.37e-12; the reds are main's (new to the list: `bisector_nodes::a_seam_near_a_node_answers_alike_in_either_operand_order` at 1.37e-12). The thorn's fix is built, stacked on it; no boolean tried makes such a solid, so its row goes to P2. PR 10663's first review started (OO).
+
+2026-12-24 16:34Z **P0 fix changed before its draft:** two parts mated along a spline rim would have become undecided at `curved_edge_at` (STEP import, assemblies), so there too the direction is read off the faces and its error charged (`8e²·l` on the wedge: a point for the reviewers). New head to come.
