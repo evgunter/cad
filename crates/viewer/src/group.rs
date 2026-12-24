@@ -481,10 +481,13 @@ pub fn body_picked(
             })?;
             let (node, port) = doc.defined_by(drawn_as(doc, read)?)?;
             if !matches!(doc.node(node), Some(Node::Assemble { .. })) {
-                return Some((
-                    node,
-                    Some(member_named(doc, node, of).unwrap_or(port.into())),
-                ));
+                let split = matches!(doc.node(node), Some(Node::Split { .. }));
+                let body = match member_named(doc, node, of) {
+                    Some(member) if split => crate::world::half_body(member, port),
+                    Some(member) => member,
+                    None => u32::from(port),
+                };
+                return Some((node, Some(body)));
             }
             (at, name) = (node, of);
         }
@@ -543,8 +546,7 @@ pub(crate) fn member_said(
     var: VarId,
     body: Option<u32>,
 ) -> Option<String> {
-    let at = usize::try_from(body?).ok()?;
-    crate::lists::members_shown(doc, (RecipeNodeId::WORLD, &[]), var, &|_| false)?;
+    let at = usize::try_from(crate::lists::member_at(doc, var, body?)?).ok()?;
     let family = doc.operation_of(doc.through_sources(var).read)?;
     let key = crate::world::members_of(doc, family)?.into_iter().nth(at)?;
     let read = crate::combine::member_read(Operand::Var(var), &key);
@@ -1247,7 +1249,9 @@ fn takers(
                 .into_iter()
                 .filter(|&(at, _)| at == node)
                 .filter_map(move |(_, covers)| match covers {
-                    covers if split => covers.covers(u32::from(port)).then_some((id, None)),
+                    covers if split => {
+                        crate::world::covers_half(&covers, port).then_some((id, None))
+                    }
                     covers => {
                         let some = family.filter(|_| covers != Covers::all());
                         let members = some

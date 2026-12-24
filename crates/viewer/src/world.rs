@@ -41,7 +41,9 @@ use crate::seatclass::{self, SeatClass};
 
 /// **Which of a node's bodies a read takes, or a drawing covers**, by
 /// the body index the node's value holds them at (a family's members in
-/// index order, a split's halves by `SplitHalf::output_body`).
+/// index order, a split's halves by `SplitHalf::output_body`, and of a
+/// split of each member of a family, each member's halves in turn:
+/// [`half_body`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Covers {
     /// Every body of the value but these.
@@ -122,10 +124,6 @@ pub struct ReadBody {
     pub node: RecipeNodeId,
     /// Which of its bodies.
     pub covers: Covers,
-    /// Which members of a half are read, by member, where `node` is a split
-    /// of each member of a family and the read names some: `covers` says
-    /// the half. `None` for every one, and for any other node.
-    pub of_half: Option<BTreeSet<u32>>,
     /// The piece of `node`'s copy read, where the read is a pick. The
     /// picture draws the copy as one body, so `covers` does not say it.
     pub piece: Option<pncad::document::Pick>,
@@ -145,21 +143,24 @@ pub(crate) fn shown_by(
 ) -> Option<ReadBody> {
     match doc.var(var)?.def() {
         VarDef::Output { node, port } => {
+            let members = || match at {
+                [] => None,
+                at => members_read(doc, reader, *node, at),
+            };
             let covers = if matches!(doc.node(*node)?, Node::Split { .. }) {
-                Covers::Only(BTreeSet::from([u32::from(*port)]))
-            } else if at.is_empty() {
-                Covers::all()
+                let half = |member| half_body(member, *port);
+                match members().or_else(|| every_member(doc, *node)) {
+                    Some(members) => Covers::Only(members.into_iter().map(half).collect()),
+                    None => Covers::all(),
+                }
             } else {
-                members_read(doc, reader, *node, at).map_or_else(Covers::all, |members| {
+                members().map_or_else(Covers::all, |members| {
                     Covers::Only(members.into_iter().collect())
                 })
             };
-            let half = matches!(doc.node(*node)?, Node::Split { .. }) && !at.is_empty();
-            let of_half = half.then(|| members_read(doc, reader, *node, at)).flatten();
             Some(ReadBody {
                 node: *node,
                 covers,
-                of_half: of_half.map(|members| members.into_iter().collect()),
                 piece: None,
             })
         }
@@ -177,6 +178,37 @@ pub(crate) fn shown_by(
         }
         _ => None,
     }
+}
+
+/// **The body index of the half at `port` of a split's member `member`**,
+/// member 0 for a split evaluated once: the member's two halves in turn.
+pub fn half_body(member: u32, port: u8) -> u32 {
+    member * 2 + u32::from(port)
+}
+
+/// **The port that body `body` of `node` is read by**: for a split its
+/// half ([`half_body`]).
+fn port_of_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> Option<u8> {
+    let split = matches!(doc.node(node), Some(Node::Split { .. }));
+    u8::try_from(if split { body % 2 } else { body }).ok()
+}
+
+/// Whether `covers`, of a split's bodies, covers a half at `port`.
+pub(crate) fn covers_half(covers: &Covers, port: u8) -> bool {
+    match covers {
+        Covers::Only(bodies) => bodies.iter().any(|body| body % 2 == u32::from(port)),
+        Covers::AllBut(_) => true,
+    }
+}
+
+/// Every member of `node` by its place, the one of a node evaluated once;
+/// `None` where a count does not evaluate.
+fn every_member(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<Vec<u32>> {
+    if doc.node_reach(node).chain()?.is_empty() {
+        return Some(vec![0]);
+    }
+    let count = u32::try_from(doc.members(node)?.len()).ok()?;
+    Some((0..count).collect())
 }
 
 /// [`shown_by`], as the bodies the picture draws.
@@ -232,23 +264,43 @@ pub fn members_of(doc: &Doc<ProfileProgram>, family: RecipeNodeId) -> Option<Vec
     Some(members.map(|member| member.at.clone()).collect())
 }
 
-/// **How many bodies `node` builds**, read off the recipe: a split's
-/// two halves, a family's members ([`Doc::members`]), one body
-/// otherwise. `None` where a count does not evaluate, which refuses the
-/// node at evaluation.
+/// **How many bodies `node` builds**, read off the recipe: a family's
+/// members ([`Doc::members`]), one body otherwise, and a split's two halves
+/// of each. `None` where a count does not evaluate, which refuses the node
+/// at evaluation.
 pub(crate) fn body_count(doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Option<u32> {
-    if matches!(doc.node(node)?, Node::Split { .. }) {
-        return Some(2);
-    }
-    if doc.node_reach(node).chain()?.is_empty() {
-        return Some(1);
-    }
-    u32::try_from(doc.members(node)?.len()).ok()
+    let members = u32::try_from(every_member(doc, node)?.len()).ok()?;
+    let split = matches!(doc.node(node)?, Node::Split { .. });
+    Some(if split { members * 2 } else { members })
 }
 
 /// **The reads the node `id` takes bodies by**, each resolved to what
 /// it takes ([`taken_by`]), in field order.
 pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeNodeId, Covers)> {
+    reads(doc, id, |_| true)
+        .into_iter()
+        .map(|read| (read.node, read.covers))
+        .collect()
+}
+
+/// **What the value of `id` is made of**, one step down: the entries of a
+/// `⊔`, the body a copy copies, a feature's input, each operand of a union
+/// or an intersection, and the body a subtract cuts. A tool is read and is
+/// not in the result. The one step of every walk that asks what a list or
+/// the product holds ([`crate::lists`]).
+pub fn made_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<ReadBody> {
+    use pncad::document::OperandSlot;
+    reads(doc, id, |seat| {
+        !matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
+    })
+}
+
+/// The bodies `id` reads at the seats that `of` admits.
+fn reads(
+    doc: &Doc<ProfileProgram>,
+    id: RecipeNodeId,
+    of: impl Fn(pncad::document::OperandSlot) -> bool,
+) -> Vec<ReadBody> {
     let Some(node) = doc.node(id) else {
         return Vec::new();
     };
@@ -257,12 +309,11 @@ pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeN
             .entries()
             .iter()
             .filter_map(|entry| crate::lists::shows(doc, id, entry))
-            .map(|shown| (shown.node, shown.covers))
             .collect();
     }
     node.operand_rows()
         .into_iter()
-        .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material)
+        .filter(|&(seat, _)| seatclass::class(seat) == SeatClass::Material && of(seat))
         .filter_map(|(seat, var)| {
             let read = node
                 .body_read(seat)
@@ -274,7 +325,6 @@ pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeN
             };
             crate::lists::shows(doc, id, &entry)
         })
-        .map(|shown| (shown.node, shown.covers))
         .collect()
 }
 
@@ -1442,7 +1492,7 @@ pub fn seat_read(
     node: RecipeNodeId,
     body: Option<u32>,
 ) -> (RecipeNodeId, Option<u8>) {
-    let port = body.and_then(|b| u8::try_from(b).ok());
+    let port = body.and_then(|body| port_of_body(doc, node, body));
     (node, port.filter(|_| names_a_port(doc, node)))
 }
 
@@ -1456,9 +1506,11 @@ pub fn seat_member(
     body: u32,
 ) -> Option<(RecipeNodeId, Vec<i64>)> {
     let (family, _) = seat_read(doc, node, Some(body));
+    let split = matches!(doc.node(family), Some(Node::Split { .. }));
+    let place = if split { body / 2 } else { body };
     let at = members_of(doc, family)?
         .into_iter()
-        .nth(usize::try_from(body).ok()?)?;
+        .nth(usize::try_from(place).ok()?)?;
     Some((family, at))
 }
 
@@ -1569,7 +1621,10 @@ pub fn body_read(
         .collect();
     let port = match (ports.as_slice(), body) {
         ([one], _) => *one,
-        (several, Some(body)) => *several.iter().find(|&&port| u32::from(port) == body)?,
+        (several, Some(body)) => {
+            let of_body = port_of_body(doc, node, body)?;
+            *several.iter().find(|&&port| port == of_body)?
+        }
         (_, None) => return None,
     };
     doc.output(node, port)?;

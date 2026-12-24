@@ -385,12 +385,22 @@ impl Bench {
                     });
                 }
                 let read = read_of(doc, *node, *body)?;
-                let absent = self.absent(read, *body);
-                if !absent.is_empty() {
+                if let Some((list, absent)) = self.absent(read, *body) {
                     return self.staged_edits(|run| {
-                        let product = lists::product(run.doc());
-                        let list = lists::with_members(run.doc(), product, read, &absent);
-                        lists::write_product(run, list).map_err(refused)
+                        let doc = run.doc();
+                        let of = (read, &absent);
+                        if list == RecipeNodeId::WORLD {
+                            let is_it = |held| world::same_body(doc, held, read);
+                            let was = (list, lists::product(doc));
+                            let product = lists::with_members(doc, was, of, &is_it);
+                            return lists::write_product(run, product).map_err(refused);
+                        }
+                        let drawn = group::drawn_as(doc, read);
+                        let is_it = |held| group::drawn_as(doc, held) == drawn;
+                        let was = (list, lists::entries(doc, list));
+                        let members = lists::with_members(doc, was, of, &is_it);
+                        let members = members.into_iter().map(|entry| entry.kept).collect();
+                        lists::set_list(run, list, members).map_err(refused)
                     });
                 }
                 let mut read = Some(read);
@@ -431,29 +441,39 @@ impl Bench {
     }
 
     /// **The members of the family `read` that an add asked of body `body`
-    /// brings back**, where the product lists some of them and not others:
-    /// the one named, or every one no feature has taken alone. Empty for
-    /// anything else, which is the door's ([`Door::of`]).
-    fn absent(&self, read: VarId, body: Option<u32>) -> BTreeSet<u32> {
+    /// brings back**, and the list they come back to, the world for the
+    /// product's own: where the product, or a group it holds, lists some of
+    /// them and not others. The one named, or every one no feature has
+    /// taken alone. `None` for anything else, which is the door's
+    /// ([`Door::of`]).
+    fn absent(&self, read: VarId, body: Option<u32>) -> Option<(RecipeNodeId, BTreeSet<u32>)> {
         let doc = &*self.doc;
-        if doc.space_of(read) != Some(VarId::WORLD) {
-            return BTreeSet::new();
-        }
-        let product = lists::product(doc);
-        let is_it = |held| world::same_body(doc, held, read);
-        if !product.iter().any(|entry| is_it(entry.var())) {
-            return BTreeSet::new();
-        }
-        let of = (RecipeNodeId::WORLD, &product[..]);
-        let Some((count, shown)) = lists::members_shown(doc, of, read, &is_it) else {
-            return BTreeSet::new();
+        let (list, shown) = if doc.space_of(read) == Some(VarId::WORLD) {
+            let product = lists::product(doc);
+            let is_it = |held| world::same_body(doc, held, read);
+            if !product.iter().any(|entry| is_it(entry.var())) {
+                return None;
+            }
+            let of = (RecipeNodeId::WORLD, &product[..]);
+            (of.0, lists::members_shown(doc, of, read, &is_it)?)
+        } else {
+            let (list, _) = group::listed_in_product(doc, read)?;
+            let entries = lists::entries(doc, list);
+            let drawn = group::drawn_as(doc, read);
+            let is_it = |held| group::drawn_as(doc, held) == drawn;
+            (
+                list,
+                lists::members_shown(doc, (list, &entries), read, &is_it)?,
+            )
         };
-        let taken = || group::members_taken(doc, &self.standing, read);
-        let asked: BTreeSet<u32> = match body {
-            Some(at) => (0..count).filter(|&member| member == at).collect(),
-            None => &(0..count).collect::<BTreeSet<u32>>() - &taken(),
+        let (count, shown) = shown;
+        let every: BTreeSet<u32> = (0..count).collect();
+        let asked = match body {
+            Some(body) => lists::member_at(doc, read, body).into_iter().collect(),
+            None => &every - &group::members_taken(doc, &self.standing, read),
         };
-        &asked - &shown
+        let absent = &asked - &shown;
+        (!absent.is_empty()).then_some((list, absent))
     }
 
     /// The product door on each body `next` names, given the document and
@@ -704,7 +724,7 @@ impl Bench {
     fn door(&self, (node, body): BodyAsked, press: Press<'_>) -> Option<ProductAct> {
         let doc = &*self.doc;
         let read = read_of(doc, node, body).ok()?;
-        if !self.absent(read, body).is_empty() {
+        if self.absent(read, body).is_some() {
             let of = group::member_said(doc, read, body)
                 .unwrap_or_else(|| format!("the rest of {}", group::named(doc, &[read])));
             let held = self.recordable(&SessionOp::AddToProduct { node, body }, press);
@@ -1376,7 +1396,7 @@ fn taken_out(
         product
     };
     if let Some(read) = world::product_read_of(doc, var) {
-        let member = body.filter(|_| group::member_said(doc, var, body).is_some());
+        let member = body.and_then(|body| lists::member_at(doc, var, body));
         let Some(member) = member else {
             return product_written(run, without(read));
         };
@@ -1386,7 +1406,7 @@ fn taken_out(
         return lists::write_product(run, left).map_err(refused);
     }
     // A `⊔` left with nothing goes out of the one that lists it.
-    let member = body.filter(|_| group::member_said(doc, var, body).is_some());
+    let member = body.and_then(|body| lists::member_at(doc, var, body));
     let mut out = var;
     let (list, left) = loop {
         let Some((list, copy)) = group::listed_in_product(doc, out) else {
