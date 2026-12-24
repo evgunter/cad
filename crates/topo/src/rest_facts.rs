@@ -222,7 +222,7 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// separator.
     ///
     /// Carried as every fact of a key is ([`Self::moved`],
-    /// [`Self::grafted_into`]): never decided again on the image.
+    /// [`Self::graft_in`]): never decided again on the image.
     on_surface: SecondaryMap<FaceKey, BTreeMap<EdgeKey, T::Carries<()>>>,
     /// **Each plane face's vertices check 3 read on its plane**
     /// (`crate::validate::vertex_on_plane`): each within ε of the plane, at

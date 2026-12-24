@@ -16314,26 +16314,33 @@ fn in_columns<'a>(
     if !reach_holds_only(piece, &reach, &[ei, oi], &[v], band) {
         return Err(Declined::Here);
     }
-    // Step 3, and a curved next edge's place in the columns.
-    let zero = [at(0.0), at(0.0)];
+    // The next edge's end at `V`, which is the shared edge's own. The gap is
+    // read on the chart and not in the frame: a corner near a straight angle
+    // shears the frame, so a gap a few roundings wide there encloses to more
+    // than the band, in a cell of any size.
+    let raw = next.chart.at(next.t_v);
+    let own = shifted(raw, turns_to(periodic, raw, vc));
+    let on_chart = Presented::corner_rect(surface, Map::Chart, footprint);
+    if !on_vertex(own, vc, on_chart.jet(), band) {
+        return Err(Declined::Always);
+    }
+    // Step 3, and a curved next edge's place in the columns. Each starts at
+    // `V`, and its other copies are off the footprint ([`only_copy_through`]).
     let advances = |l: &Leg, h: &ChartCurve| {
-        leaves_line(
+        let one_copy = ([false; 2], [0.0; 2]);
+        grows_off_line(
             v,
             &reach,
-            true,
+            one_copy,
             h,
             l.span,
             l.end,
             (Axis::U, 1.0),
             None,
-            zero,
             band,
         )
         .is_ok()
     };
-    if straight && !on_vertex(beside.at(next.t_v), zero, reach.jet(), band) {
-        return Err(Declined::Always);
-    }
     if !(advances(shared, &curve) && (straight || advances(next, &beside))) {
         return Err(Declined::Here);
     }
@@ -20144,13 +20151,42 @@ fn leaves_line(
         Map::Affine { .. } if copies_read || chart_periodic == [false; 2] => [false; 2],
         Map::Affine { .. } => return Err(Unpresented::Local(None)),
     };
-    let (r, speed) = ((reach.x, reach.y), reach.speeds());
     let t_v = end.pick((t0, t1));
     let start = h.at(at(t_v));
     let k = turns_to(periodic, start, vertex);
     if !on_vertex(shifted(start, k), vertex, reach.jet(), band) {
         return Err(Unpresented::Local(None));
     }
+    grows_off_line(
+        corner,
+        reach,
+        (periodic, k),
+        h,
+        (t0, t1),
+        end,
+        (held, sigma),
+        line_away,
+        band,
+    )
+}
+
+/// [`leaves_line`]'s walk, for a curve `h` whose start is at the vertex
+/// already: `periodic` the axes on which `reach`'s frame has copies by whole
+/// turns, and `k` the turns that bring `h` to the vertex.
+#[allow(clippy::too_many_arguments)]
+fn grows_off_line(
+    corner: VertexKey,
+    reach: &Presented<'_>,
+    (periodic, k): ([bool; 2], [f64; 2]),
+    h: &ChartCurve,
+    (t0, t1): (f64, f64),
+    end: End,
+    (held, sigma): (Axis, f64),
+    line_away: Option<Sign>,
+    band: Band,
+) -> Result<(), Unpresented> {
+    let (r, speed) = ((reach.x, reach.y), reach.speeds());
+    let t_v = end.pick((t0, t1));
     let span = t1 - t0;
     if !(span.is_finite() && span > 0.0) {
         return Err(Unpresented::Local(None));
@@ -24512,7 +24548,7 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// to 5 of a face presented another way:
 /// - a corner at a vertex shared alone in pieces, before the faces are read
 ///   as stuck there ([`cut_apart`]);
-/// - a corner's curve over its other axis ([`across_the_line`]);
+/// - a corner's curve over its other axis ([`up_to_the_vertex`]);
 /// - a piece whose zero is a shared vertex alone, parted there
 ///   ([`parted_at_its_vertex`]), and a face at a notch in two pieces
 ///   ([`notch_apart`]).
