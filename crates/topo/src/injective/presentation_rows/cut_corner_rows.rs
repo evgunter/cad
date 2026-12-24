@@ -1177,18 +1177,19 @@ mod on_an_edge {
         }
     }
 
-    /// **A partner that turns back over the line onto the face is not
-    /// certified**: the two lie on one side of it, in one plane, half of ε
-    /// apart a metre off, and 3 ε, inside the escalation band. Stood a tenth
-    /// of a radian off, the pair is certified. Red where the two pieces on
-    /// the line are parted with no departure decided between the faces.
+    /// **A partner that turns back over the line in the face's own plane is not
+    /// certified**: the two lie on one side of it and overlap. Turned off that
+    /// plane by half of ε in a metre, or 3 ε, inside the band, the two meet on
+    /// the line alone and are certified so: that they stand within the band of
+    /// each other is the asks' to refuse, as at any shared edge. Red where the
+    /// two pieces on the line are parted with no side read of the faces.
     #[test]
-    fn a_partner_turned_back_over_the_shared_line_is_not_certified() {
+    fn a_partner_turned_back_in_the_faces_own_plane_is_not_certified() {
         let eps = Tol::witness().eps();
         for (phi, clear) in [
             (0.0, false),
-            (0.5 * eps, false),
-            (3.0 * eps, false),
+            (0.5 * eps, true),
+            (3.0 * eps, true),
             (0.1, true),
         ] {
             for first in [(PI, 0.5), (PI, -0.5), (0.7 * PI, 0.5), (1.3 * PI, 0.5)] {
