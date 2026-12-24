@@ -87,7 +87,7 @@ fn twin(doc: ProfileDoc, extrude: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     };
     let mut doc = doc;
     for id in [profile, extrude] {
-        let slots = doc.node(id).expect("held").slots();
+        let slots = doc.node(id).expect("held").own_slots();
         for slot in slots {
             let var = doc.slot(id, slot).expect("a slot reads a variable");
             if doc.var_name(var).is_none() {

@@ -16,3 +16,7 @@ Split out of `document-seam-no-in-session-change-detection` §3 (2026-11-22, VSE
 - that a pick pulls in a whole tree.
 
 Both facts can be derived from the documents themselves: a document is an assembly if it holds an `InstantiatePart` node, and the depth is the longest chain of such references. So the chooser needs a derived label, not anything stored.
+
+## Merged from `the-part-chooser-does-not-say-which-entries-are-assemblies` (2026-12-24, tracker clean-up)
+
+One thing more: `viewer::parts::StoreRead` already holds each referenced head, so a listing that names an entry's own references would answer it.
