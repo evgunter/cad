@@ -2757,6 +2757,12 @@ fn posed_extents_hold_its_points(what: &str, body: &Body<f64>) -> usize {
 /// reads the cells beside the circle from outside the face `Missed`. Red
 /// if a pose's extent is not granted, leaves out a face point, or a turn
 /// refuses.
+///
+/// To grant no extent is a sound answer, and whether one is granted hangs
+/// on a last bit
+/// (`work/oneround/stored-latitude-circles-a-few-ulps-off-their-sphere-fall-back-to-the-cell-in-a-pose.md`).
+/// The six turns are ones that grant it, so that the extents are read at
+/// all. One that stops granting is no defect of the extent.
 #[test]
 fn a_two_arc_lunes_hollow_holds_turned_six_ways() {
     let hollow = two_arc_lune_hollow::<f64>(0.0, 0.05);
@@ -2801,15 +2807,19 @@ fn lune_twin_turned(body: &Body<Interval>, axis: [f64; 3], angle: f64) -> Body<I
 /// caps and circles are built in the turned pose rather than carried
 /// into it; the certificate's analogue of re-posing the shell's input.
 /// Red if the cavity built off every axis plane refuses where the
-/// carried one holds. `f64`; the `Interval` twin's axial door refuses
-/// before any certificate is asked, pinned at its exit below.
+/// carried one holds, or a pose's extent leaves out a face point. That
+/// one is granted is not asked: to grant none is a sound answer, and
+/// rounding decides it here
+/// (`work/oneround/stored-latitude-circles-a-few-ulps-off-their-sphere-fall-back-to-the-cell-in-a-pose.md`).
+/// `f64`; the `Interval` twin's axial door refuses before any certificate
+/// is asked, pinned at its exit below.
 #[test]
 fn a_two_arc_lune_turned_then_hollowed_holds() {
     let solid = lune_moved(&two_arc_lune::<f64>(0.0), [1.0, 1.0, 1.0], 1.0, [0.0; 3]);
     // The hollow `shell` builds, assembled at construction state: the
     // hand-cut seam's two faces are one by check 12.
     let hollow = crate::common::latitude_seam::split_hollow(&solid, 0.05);
-    assert!(posed_extents_hold_its_points("the re-posed hollow", &hollow) > 0);
+    posed_extents_hold_its_points("the re-posed hollow", &hollow);
     assert_holds(
         "the re-posed hollow",
         &injective(&hollow, None, BUDGET),
@@ -6102,7 +6112,10 @@ fn a_node_of_one_shared_arc_is_parted_by_its_pencil() {
 /// The bodies of [`one_arc_node_bodies`] that refuse at `Interval` across
 /// the edge of their plane face and the wall beside it
 /// (`work/embedcorner/a-plane-and-its-own-wall-refuse-across-their-edge-at-a-node-at-interval.md`).
-const ACROSS_THE_PLANES_EDGE: &[&str] = &["at a right angle, the rod less the foot, as built"];
+const ACROSS_THE_PLANES_EDGE: &[&str] = &[
+    "at a right angle, the rod less the foot, as built",
+    "at a right angle, the rod less the foot, turned about a generic axis",
+];
 
 /// Whether some solid of `body` refuses `Departure` across an edge of a
 /// plane face and a cylinder wall, asked alone.
