@@ -425,7 +425,11 @@ fn struts_that_do_not_decide_the_walls_refuse() {
             vertex: 0
         }
     );
-    for fraction in [0.0, 1.0, -0.5, 1.5, 1e-12] {
+    let eps = Tol::witness().eps();
+    // The side is half the circle, `5π` long, so the last is a tenth of ε
+    // along it.
+    let hair = 0.1 * eps / (5.0 * core::f64::consts::PI);
+    for fraction in [0.0, 1.0, -0.5, 1.5, hair] {
         assert_eq!(
             with(3, 1, at(0, fraction)),
             MatchError::EndNotWithin {
@@ -437,7 +441,6 @@ fn struts_that_do_not_decide_the_walls_refuse() {
             "{fraction}"
         );
     }
-    let eps = Tol::witness().eps();
     assert!(matches!(
         with(3, 1, at(0, 2.0 * eps / (5.0 * core::f64::consts::PI))),
         MatchError::EndUndecided {

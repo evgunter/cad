@@ -70,6 +70,10 @@ failure-output = "immediate-final"
 # A loft's wall clipped to two edges, and cut twice (this box, opt 1, four at
 # a time; at ε 1e-12 several times that):
 #   10 to 200 s  sweep::all a_lofts_wall_clipped_or_cut_twice_has_a_volume (ten rows)
+# Two rows that PR 10667 edits, over the bar for an edited test (the hosted
+# gate, alone, scaled to the median runner):
+#   0.38 s  sweep::all review_copy_out_differential::a_smooth_junction_loft_copies_out_at_dual64
+#   0.35 s  step-import::all rw2_probes::probe_dense_isoarc_residuals_at_joins
 # A disc turned on another, united over a box (the hosted gate, alone, scaled
 # to the median runner):
 #   4.1 s  editor-core::all a_flush_pair_unions_over_a_box_interval::a_disc_standing_on_another_unions_over_a_box_on_its_turn
@@ -3536,6 +3540,8 @@ failure-output = "immediate-final"
 default-filter = """
 not (
   (binary_id(sweep::all) & (test(=a_section_a_few_eps_wide_is_cut::a_strip_too_thin_to_read_refuses_with_the_readers_reason) | test(=a_section_a_few_eps_wide_is_cut::a_strip_too_thin_to_read_refuses_with_the_readers_reason_at_interval) | test(=a_section_a_few_eps_wide_is_cut::a_strips_pieces_hold_at_rest) | test(=a_section_a_few_eps_wide_is_cut::a_strips_pieces_hold_at_rest_at_interval) | test(=a_section_a_few_eps_wide_is_cut::a_strips_section_is_measured) | test(=a_section_a_few_eps_wide_is_cut::a_strips_section_is_measured_at_interval) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_corner_12_eps_wide_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_corner_9_eps_wide_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_wall_12_eps_thick_hold) | test(=a_section_a_few_eps_wide_is_cut::the_pieces_of_a_wall_14_eps_thick_hold))) |
+  (binary_id(step-import::all) & test(=rw2_probes::probe_dense_isoarc_residuals_at_joins)) |
+  (binary_id(sweep::all) & test(=review_copy_out_differential::a_smooth_junction_loft_copies_out_at_dual64)) |
   (binary_id(sweep::all) & test(=germs_along_a_spline_edge::the_join_along_spline_arcs_leaves_what_it_leaves_along_circles)) |
   (binary_id(sweep::all) & (test(=a_cut_loft_unites_again::a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses) | test(=germs_along_a_spline_edge::two_halves_unite_along_the_ellipse_they_share))) |
   (binary_id(topo) & test(=boolean::join::join_ends_rows::ends_within_the_band_of_each_other_are_not_paired)) |
