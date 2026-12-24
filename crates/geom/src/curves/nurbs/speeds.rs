@@ -52,10 +52,10 @@ pub(crate) mod speed_cuts {
     use std::cell::{Cell, RefCell};
     use std::collections::HashSet;
 
-    /// What a cut reads, value for value: the scalar, the arm, then each
-    /// knot, weight and control coordinate of the span's window as its
-    /// bracket's bits.
-    type Window = (&'static str, bool, Vec<Option<[u64; 2]>>);
+    /// What a cut reads, value for value: whether its scalar proves, the
+    /// arm, then each knot, weight and control coordinate of the span's
+    /// window as its bracket's bits.
+    type Window = (bool, bool, Vec<Option<[u64; 2]>>);
 
     /// The knot spans one run cut.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -98,7 +98,7 @@ pub(crate) mod speed_cuts {
                         .map(|e| [e.lo().to_bits(), e.hi().to_bits()])
                 };
                 let window = (
-                    std::any::type_name::<T>(),
+                    T::WITNESS == geom_core::Witness::Exact,
                     rational,
                     values.map(bits).collect(),
                 );
@@ -210,7 +210,7 @@ impl<T: SpanLocate> NurbsCurve3<T> {
 mod tests {
     use super::super::SPEED_PIECE_SPLITS;
     use super::{NurbsCurve3, speed_cuts};
-    use geom_core::spline::{self, KnotVector, SpanLocate};
+    use geom_core::spline::{self, KnotVector, Knots, SpanLocate};
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Dual, Interval, Point3, Real};
 
@@ -266,11 +266,11 @@ mod tests {
         let whole = long_net(12, true);
         let _ = whole.span_speed_upper_bounds();
         let (kv, p, w) = (
-            whole.knots_f64_interim().clone(),
+            whole.knot_values().clone(),
             whole.control().to_vec(),
             whole.weights().to_vec(),
         );
-        let cuts = |kv: &KnotVector, p: &[Point3<f64>], w: &[f64]| {
+        let cuts = |kv: &Knots<f64>, p: &[Point3<f64>], w: &[f64]| {
             let of = NurbsCurve3::new(kv.clone(), p.to_vec(), w.to_vec()).unwrap();
             let of = of.sharing_speeds(|| whole.clone());
             let own = NurbsCurve3::new(kv.clone(), p.to_vec(), w.to_vec()).unwrap();
@@ -294,7 +294,7 @@ mod tests {
         }
         let mut knots = whole.knot_values().values().to_vec();
         knots[8] += 0.05;
-        let moved = KnotVector::clamped(knots, 3).unwrap();
+        let moved = Knots::from(KnotVector::clamped(knots, 3).unwrap());
         assert_eq!(cuts(&moved, &p, &w), 6, "a knot moved");
         // On a net whose weights are one but for the first, the spans past
         // it read windows a polynomial net has too, on the other arm.
@@ -353,7 +353,7 @@ mod tests {
         let near = long_net(12, false);
         let mut points = near.control().to_vec();
         points[14].x = 1e200;
-        let far = NurbsCurve3::new(near.knots_f64_interim().clone(), points, vec![1.0; 15]);
+        let far = NurbsCurve3::new(near.knot_values().clone(), points, vec![1.0; 15]);
         let (near, far): (NurbsCurve3<Interval>, NurbsCurve3<Interval>) =
             (near.included(), far.unwrap().included());
         assert!(!far.speed_upper_bound().get().is_bounded(), "the fixture");

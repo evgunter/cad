@@ -1456,14 +1456,14 @@ mod tests {
         ]
     }
 
-    /// Reads every cell a loop run back holds.
-    fn read_all<T: SpanLocate + geom_core::CertifiedEnclosure>(c: &PeriodicNurbs3<T>) {
+    /// Reads every cell a loop run back holds but its brackets.
+    fn read_all<T: SpanLocate>(c: &PeriodicNurbs3<T>) {
         assert!(
             c.flipped,
             "a loop the stored way round holds no turned opening"
         );
         let _ = (c.base_opening(), c.run_opening());
-        let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
+        let _ = (c.held_scale(|| 2.0), c.held_projection());
     }
 
     /// **A loop's memo is its clones' and no other loop's**: a clone taken
@@ -1481,6 +1481,7 @@ mod tests {
             .reversed();
         let early = c.clone();
         read_all(&c);
+        let _ = c.held_brackets();
         for (cell, filled) in filled(&early).into_iter().chain(turned(&early)) {
             assert!(filled, "a clone does not share {cell}");
         }
@@ -1511,11 +1512,15 @@ mod tests {
             max_terms: 64,
             max_degree: 8,
         };
-        geom_core::sym::with_session(budget, || read_all(&c));
+        geom_core::sym::with_session(budget, || {
+            read_all(&c);
+            let _ = c.held_brackets();
+        });
         for (cell, filled) in filled(&c).into_iter().chain(turned(&c)) {
             assert!(!filled, "a session's read filled {cell}");
         }
         read_all(&c);
+        let _ = c.held_brackets();
         for (cell, filled) in filled(&c).into_iter().chain(turned(&c)) {
             assert!(filled, "a read outside a session left {cell} empty");
         }
