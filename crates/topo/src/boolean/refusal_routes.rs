@@ -1036,8 +1036,8 @@ pub enum SelfCheck {
     /// Whether a crossing record's two faces cross along a line
     /// (`germ_line` at `insert::germ_dir`): the pair was sent down
     /// the crossing path because this same margin read definitely
-    /// positive upstream (`sectors::pair_search`'s
-    /// `FanRead::Parallel`), and a zero one is a
+    /// positive upstream (`sectors::pair_search`'s `fan::meeting`, under
+    /// `FanRead::Parallel` or `FanRead::SheetsParallel`), and a zero one is a
     /// `ClassificationInvariant`. (`vtxfac::pierce_germ_dir` reads its
     /// margin at another arm than the transition reading that sent it,
     /// so its in-band arm is the corners' overlap undecided.)

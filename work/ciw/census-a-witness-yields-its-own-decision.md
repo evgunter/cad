@@ -184,6 +184,10 @@ escalation of the family that decided it.
   (`rim_exists`, `shared_rim`, `on_rim`, `circle_is_rim`),
   `GermLineFault::Undecided`, `OrderFault`, `same_sense`,
   `StarFault::Cut`, `BoundSideFault` and `ReadFault`,
+  `ApexSectorRead::Within` (decided in `fan.rs` and `sectors.rs`, which
+  erase it and state `Sectors` with the caller's read; its family is the
+  root's, and its other readings are raised under a rung's question, so
+  `Within` needs a family of its own),
   `VertexRefusal`, `link::Unread`, `census::WedgeRefusal::Undecided` and
   `collinear_overlaps`, `JoinError::{Escalated, SectionEndEscalated}`,
   `DescribeRefusal::OffFace`, and `vertex_at` / `one_vertex_at`.
@@ -210,8 +214,7 @@ private.
 **The order, in small PRs.** Each touches a few files, compiles by
 itself, moves no margin, and is one row here. A PR of steps 2 and 3 lists
 each site it converts with its reading and its question before and after.
-Under way: step 1, and `zip.rs`, `insert.rs`,
-`ops/interior_cuts.rs`, `node.rs` and `factored_crossing.rs` of step 2.
+Under way: steps 1 to 3.
 
 1. *Readers first.* `BooleanError` gets an accessor for its question and
    its reading, and the matches on `Escalated { decision, diag }` outside
