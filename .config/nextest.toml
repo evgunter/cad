@@ -2961,8 +2961,27 @@ failure-output = "immediate-final"
 #    1.5 s  editor-core::all review_10323::every_state_the_doors_reach_opens_again
 #   56.5 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_clearance_is_decided_over_a_toleranced_slide
 #    8.8 s  editor-core::all a_revolve_turns_about_a_line_of_its_profile::a_toleranced_slide_is_sampled_and_stacked_up
+# Sections swept along a screw (this box, opt 1, alone; the long ones take up to
+# 35 s at ε 1e-12 and 140 s at 1e-6, a ray reading every turn):
+#    4.5 s  sweep::all sections_swept_along_a_screw::a_long_rod_stands_through_every_stage
+#   12.9 s  sweep::all sections_swept_along_a_screw::a_long_spring_stands_through_every_stage
+#    6.3 s  sweep::all sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third
+#    5.1 s  sweep::all sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third
+#    3.8 s  sweep::all sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third
+#    1.1 s  sweep::all sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis
+#    0.6 s  sweep::all sections_swept_along_a_screw::a_section_of_arcs_is_swept
+#    0.6 s  sweep::all sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies
+#    0.5 s  sweep::all sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage
+#    0.5 s  sweep::all sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread
+#    0.4 s  sweep::all sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it
+#    0.3 s  sweep::all sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions
+#    1.1 s  geom surfaces::screw_fit::tests::a_wall_measures_what_its_net_does
+#    0.4 s  geom surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much
+#    0.4 s  geom surfaces::screw_fit::tests::one_span_bounds_every_span
 default-filter = """
 not (
+  (binary_id(geom) & (test(=surfaces::screw_fit::tests::a_wall_measures_what_its_net_does) | test(=surfaces::screw_fit::tests::a_fit_keeps_to_its_screw_and_the_certificate_says_by_how_much) | test(=surfaces::screw_fit::tests::one_span_bounds_every_span))) |
+  (binary_id(sweep::all) & (test(=sections_swept_along_a_screw::a_long_rod_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_long_spring_stands_through_every_stage) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_first_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_second_third) | test(=sections_swept_along_a_screw::a_rod_of_twenty_turns_starts_at_any_angle_of_the_last_third) | test(=sections_swept_along_a_screw::either_hand_and_either_side_of_a_leaning_axis) | test(=sections_swept_along_a_screw::a_section_of_arcs_is_swept) | test(=sections_swept_along_a_screw::a_spring_builds_at_every_scalar_that_certifies) | test(=sections_swept_along_a_screw::a_rod_and_a_spring_of_a_turn_stand_through_every_stage) | test(=sections_swept_along_a_screw::an_outline_starts_anywhere_on_its_thread) | test(=sections_swept_along_a_screw::a_bar_twists_about_an_axis_across_it) | test(=sections_swept_along_a_screw::a_longer_screw_is_decided_by_no_more_questions))) |
   (binary_id(text-outlines) & (test(=tests::a_damaged_font_never_panics) | test(=tests::rules::the_newest_reader_says_what_harfbuzz_says) | test(=tests::the_real_caps_stop_a_reader) | test(=tests::rules::what_gives_no_glyph_is_in_a_range))) |
   (binary_id(topo) & (test(=clearance::part_distance::spline_rows::a_part_across_a_closed_splines_seam_is_read_on_both_its_sides) | test(=clearance::part_distance::spline_rows::a_part_beside_a_cylinder_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::the_gap_of_a_piece_and_a_cell_is_never_more_than_their_distance) | test(=clearance::part_distance::spline_rows::a_part_beside_a_folded_spline_is_read_against_every_sheet) | test(=clearance::part_distance::spline_rows::a_line_beside_a_plane_spline_is_read_to_its_distance) | test(=clearance::part_distance::spline_rows::a_part_on_the_carrier_past_an_inner_trim_clears) | test(=clearance::part_distance::spline_rows::a_line_over_a_saddles_middle_is_read_to_its_distance))) |
   (binary_id(topo) & (test(=chord_join::sphere_island_rows::a_re_homing_no_path_decides_escalates_with_the_first_reading) | test(=link::dir_fuzz::a_decision_at_both_bounds_holds_at_every_length_between))) |
