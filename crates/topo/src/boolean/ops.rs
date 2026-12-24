@@ -10697,6 +10697,75 @@ mod tests {
         );
     }
 
+    /// **A vertex a merge took into an edge of a piece's boundary rests on
+    /// no piece, and nothing more is read to say so.** A cube's face stands
+    /// for the piece a cut left of a face, one of whose sides is the edge
+    /// the vertex went into; the cut's other piece was discarded. The row
+    /// is structure, and it is consumed before the two operands are put in
+    /// one body to read the discarded piece ([`super::Clones::joint`]).
+    ///
+    /// The second vertex is the control: on no boundary of the piece, so
+    /// its row does read the discarded one.
+    ///
+    /// Red where only a vertex the result still holds is read as on the
+    /// boundary. The bodies that reach this are balls the op cuts along a
+    /// meridian itself (`sweep`'s `two_pips_cut_under_the_group_arm`, which
+    /// counts the grafts).
+    #[test]
+    fn a_vertex_merged_into_a_pieces_edge_rests_on_none_without_a_graft() {
+        use super::{Cell, Clones, Descendants, KeyView, Operand, place_found};
+        use crate::entity::{FaceKey, VertexKey};
+        use std::collections::BTreeSet;
+
+        let body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
+        let piece = body.faces().map(|(f, _)| f).next().unwrap();
+        let bounds = |c| crate::boolean::incident(&body, [c, Cell::Face(piece)]);
+        let side = body
+            .edges()
+            .map(|(e, _)| Cell::Edge(e))
+            .find(|&e| bounds(e))
+            .unwrap();
+        let off = body
+            .vertices()
+            .map(|(v, _)| Cell::Vertex(v))
+            .find(|&v| !bounds(v))
+            .unwrap();
+        // The null keys, which no arena holds: the discarded piece, and the
+        // vertex the merge took into `side`.
+        let (gone, merged) = (FaceKey::default(), VertexKey::default());
+        let mut desc = Descendants::default();
+        desc.fragments[0].push((gone, piece)).unwrap();
+        desc.cells.push((Cell::Vertex(merged), side)).unwrap();
+        let (discarded, none) = (BTreeSet::from([gone]), BTreeSet::new());
+        let grafted = |vertex: Cell| {
+            let (joint, mints) = (std::cell::OnceCell::new(), crate::boolean::Mints::default());
+            let clones = Clones {
+                bodies: [&body, &body],
+                mints: &mints,
+                joint: &joint,
+            };
+            let landed = place_found(
+                &body,
+                (&desc, &Default::default(), [&discarded, &none]),
+                [&KeyView::Direct; 2],
+                [(Operand::B, vertex), (Operand::A, Cell::Face(piece))],
+                (Some(0), Some(clones)),
+                &mut crate::boolean::records::Confirms::new(1),
+                band(),
+            );
+            (landed.ok(), joint.get().is_some())
+        };
+        assert_eq!(
+            grafted(Cell::Vertex(merged)),
+            (Some(Vec::new()), false),
+            "the merged vertex: no landing, and no graft"
+        );
+        assert!(
+            grafted(off).1,
+            "a vertex off the piece reads the discarded one"
+        );
+    }
+
     #[test]
     fn a_record_citing_a_pruned_free_end_lands_on_the_face_that_swallowed_it() {
         use super::{Cell, Descendants, KeyView, Operand};
