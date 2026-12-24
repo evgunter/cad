@@ -2141,3 +2141,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 12:03Z **PR 10284's fix pass is done (6d393aefe6), and I've read it.** The one change beyond the ruling is right: where the tie can concede in a smaller cell, the refusal is `Local` and not `Structural`; it changes no certificate. The ridge body passes at the three ε, where the gate refuses it. Its merge with the gate's tip 2d1d2417a8 is built here, with sweep's fast set, which wasn't run; then it merges. PR 10600 conflicts with it in nextest.toml alone.
 
 2026-12-24 12:04Z **PR 10376's fix is ready (25e69f08b9a, pushed now):** 16 of 16 breaks red; no new red at three ε; over topo at 1e-9, 19,158 asks with the fix on and off, no verdict or split moved. Its fresh reviewer goes to the host; the merge waits for sweep's comparison and 1e-12's.
+
+2026-12-24 12:04Z **Merge 5 (e3995c3746): no red outside the known lists** at the default ε, nor at 1e-12 so far (sweep running); topo's time is unchanged (19.5 min). `flagged_census::every_shipped_site_cites_a_ledger_row_that_exists` is main's (9275293ec2, filed there).
