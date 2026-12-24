@@ -2,8 +2,9 @@
 id: the-census-escalates-in-band-on-curved-pairs-doors-build
 kind: issue
 title: The census escalates in band on curved pairs the doors build (curve-pair span, pose and carrier-gap predicates), so the flipped gate refuses rows that build today
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -19,9 +20,12 @@ on a curved pair, where today's gate (`census::confirm_only`) reads
 nothing and they build or refuse as they pin. By predicate, variant
 (ii), every ε measured:
 
-- `pm_census_ef_curved_residual` (2 rows, 1e-6 and 1e-12):
-  `a_lune_on_a_cap_reads_at_its_width` ×2 (`crates/sweep/tests/`), found behind
-  the straddle below when that was cured.
+- `curve_pair_span_past_reach_straddle` (11 rows, 1e-6 and 1e-12):
+  `a_lune_on_a_cap_reads_at_its_width` ×2, `a_shallow_dome_holds_at_its_circle`
+  ×2, `band_open_mixed_chain_shapes::a_kinked_junction_refuses_chain_not_g1`,
+  `bisector_nodes` ×3, `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root`
+  (all `crates/sweep/tests/`). One shape of it is held by
+  `work/onehome/a-level-root-past-a-span-on-a-shared-stretch-escalates-the-census.md`.
 - `curve_pair_pose_root_gap` (6 rows, 1e-6):
   `self_intersection_proves_injectivity`'s cut-cone rows
   (`a_cone_cut_out_through_its_base_holds_in_every_placement` and five
@@ -51,15 +55,6 @@ band for these shapes, or the escalation is the right answer and the
 row that pins a build is rewritten (an in-band body refuses typed). The
 flip waits on it.
 
-## 2026-12-24: the span's straddle is cured
+## Closed (2026-12-24, tracker clean-up): moot
 
-`curve_pair_span_past_reach_straddle` was the first cause here, 11 rows at 1e-6
-and 1e-12: the two lune rows, `a_shallow_dome_holds_at_its_circle` ×2,
-`a_kinked_junction_refuses_chain_not_g1`, `bisector_nodes` ×3 and
-`a_dome_short_of_tangent_shells_at_its_upper_root`. Each was a line and a conic's
-root past a span's end (`crates/geom-brep/src/curve_pair/pose.rs`, "A root past a
-span's end").
-
-Measured in variant (ii) over those files' rows, main and the fix: 86 findings on
-that reading to none at 1e-6, and 70 to none at 1e-12. The nine rows that are not
-the lunes' answer as they do with the gate as it is.
+Its evidence is what the census refuses inside one solid under the flip's variant (ii). Ev's PR 9621 and PR 9881 rule that the flip is not built through the census: `finish` asks the embedding question (`work/embedgate/the-at-rest-gate-certifies-embedding.md`), and the census's in-solid sweeps go. The findings between two solids are `work/censusread/an-escalated-census-finding-names-no-pair.md`'s.

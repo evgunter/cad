@@ -115,11 +115,10 @@
 //! The width that certifies is the driver's, not this module's. The
 //! plate's `hole_r` certifies at about `ε/4` and no wider (an arc rim's
 //! endpoint pinning): 47 replays from a seed of `±1e-6`, where a
-//! level-by-level subdivision of that seed needs 2¹³ leaves. A field
-//! feeding a PARAMETRIC POLYGON VERTEX certifies at about `10 ε`
-//! (`work/nurbs/parametric-polygon-loop-certifies-nothing`); what
+//! level-by-level subdivision of that seed needs 2¹³ leaves. What
 //! certifies over a macroscopic interval is straight geometry whose
-//! identities the symbolic tier cancels.
+//! identities the symbolic tier cancels, a polygon loop with the field
+//! in a vertex included.
 //!
 //! # The budget
 //!
@@ -193,7 +192,7 @@ use crate::part::PartResolver;
 use crate::program::ProfileProgram;
 use crate::spoken::SpokenNode;
 use crate::spoken::SpokenVar;
-use crate::var::VarId;
+use crate::var::{VarDef, VarId};
 
 /// The field a range is asked about: one document parameter, or one
 /// node slot.
@@ -596,6 +595,12 @@ pub enum RangeRefusal {
         /// The variable asked for.
         param: SpokenVar,
     },
+    /// The variable is DEFINED by a formula: its value is a function of
+    /// other variables, so it has no interval of its own to certify over.
+    ParamIsDefined {
+        /// The variable asked for.
+        param: SpokenVar,
+    },
     /// The document has no such node.
     UnknownNode {
         /// The id asked for, which the document does not hold
@@ -657,6 +662,10 @@ pub enum RangeRefusal {
     Drive(Box<DriveRefusal>),
 }
 
+/// The recourse where the field asked for is defined by a formula.
+const CERTIFY_ITS_READS: crate::sentence::Recourse<&str> =
+    crate::sentence::Recourse("certify the variables that formula reads instead");
+
 impl crate::Say for RangeRefusal {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
@@ -670,6 +679,14 @@ impl crate::Say for RangeRefusal {
                 by.var(param),
                 " is not a continuous parameter of this document — there is no axis to \
                  certify over"
+            ),
+            Self::ParamIsDefined { param } => say!(
+                f,
+                by.var(param),
+                format_args!(
+                    " is defined by a formula, which has no interval of its own. {}",
+                    CERTIFY_ITS_READS
+                )
             ),
             Self::UnknownNode { node } => {
                 say!(f, "this document has no ", by.mention(node))
@@ -685,8 +702,11 @@ impl crate::Say for RangeRefusal {
                 f,
                 format_args!("the {} slot of ", by.slot(node.id(), *slot)),
                 by.mention(node),
-                " holds a count, which steps between whole numbers and has \
-                 no interval to certify over"
+                format_args!(
+                    " holds a count, which steps between whole numbers and has \
+                     no interval to certify over. {}",
+                    crate::sentence::Recourse("certify a length, an angle or a scalar instead")
+                )
             ),
             Self::SlotIsDefined { node, slot } => say!(
                 f,
@@ -695,7 +715,7 @@ impl crate::Say for RangeRefusal {
                 format_args!(
                     " reads a variable defined by a formula, which has no \
                  interval of its own. {}",
-                    crate::sentence::Recourse("certify the variables that formula reads instead")
+                    CERTIFY_ITS_READS
                 )
             ),
             // Every derived edit re-writes a value the document already
@@ -828,25 +848,27 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
     match field {
         RangeField::Param(var) => {
             let Some(FreeVar::Continuous { value, .. }) = doc.free(*var) else {
-                return Err(RangeRefusal::NotAContinuousParam {
-                    param: doc.spoken_var(*var),
+                let param = doc.spoken_var(*var);
+                return Err(match doc.var(*var).map(crate::Var::def) {
+                    Some(VarDef::Defined(_)) => RangeRefusal::ParamIsDefined { param },
+                    _ => RangeRefusal::NotAContinuousParam { param },
                 });
             };
             Ok((*var, *value))
         }
         RangeField::Slot { node, slot } => {
-            let Some(n) = doc.node(*node) else {
+            if doc.node(*node).is_none() {
                 return Err(RangeRefusal::UnknownNode {
                     node: SpokenNode::absent(*node),
                 });
-            };
+            }
             // Whether THIS node carries the slot is asked first: a slot
             // id is a vocabulary-wide name, so `Count` holds a count
             // whatever node it is aimed at, and "the count slot of node
             // N holds a count" about a node with no count slot states
             // the vocabulary's fact where the caller asked about this
             // document's.
-            let Some(var) = n.expr(*slot) else {
+            let Some(var) = doc.slot(*node, *slot) else {
                 return Err(RangeRefusal::UnknownSlot {
                     node: doc.spoken(*node),
                     slot: *slot,
@@ -858,13 +880,13 @@ fn axis_of(doc: &Doc<ProfileProgram>, field: &RangeField) -> Result<(VarId, f64)
                     slot: *slot,
                 });
             }
-            let Some(FreeVar::Continuous { value, .. }) = doc.free(*var) else {
+            let Some(FreeVar::Continuous { value, .. }) = doc.free(var) else {
                 return Err(RangeRefusal::SlotIsDefined {
                     node: doc.spoken(*node),
                     slot: *slot,
                 });
             };
-            Ok((*var, *value))
+            Ok((var, *value))
         }
     }
 }

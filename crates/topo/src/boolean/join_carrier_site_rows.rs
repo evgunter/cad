@@ -152,7 +152,12 @@ fn a_ring_run_along_a_spline_edge_refuses_at_the_ring_run() {
             "wall",
             IslandClosing::Wall((
                 Point3::new(0.0, 0.0, 0.0),
-                UnitVec3::new(Vec3::new(0.0, 1.0, 0.0), "ring_run_rows", band()).unwrap(),
+                UnitVec3::new(
+                    Vec3::new(0.0, 1.0, 0.0),
+                    geom_core::test_support::StandIn::Reading,
+                    band(),
+                )
+                .unwrap(),
             )),
         ),
     ];

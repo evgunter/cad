@@ -5,6 +5,7 @@ title: A convex corner of two curves is presented about one curve's end, and the
 status: open
 opened: 2026-12-23
 priority: P2
+cost: M
 ---
 
 
