@@ -646,22 +646,19 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
         (1, &ky, &kx, &fx, (y.face, x.face)),
     ] {
         for rest in mine.rests_beside(theirs) {
-            let span = (rest.span.0.lo(), rest.span.1.hi());
+            let (carrier, span) = rest.edge.parts();
+            let span = (span.0.lo(), span.1.hi());
             let start = std::time::Instant::now();
-            let (split, heads) = part_distance::split(
-                rest.carrier,
-                span,
-                rest.on,
-                face,
-                theirs,
-                &mut regions,
-                band,
-            );
+            let (split, heads) =
+                part_distance::split(carrier, span, rest.on, face, theirs, &mut regions, band);
             let head_secs = start.elapsed().as_secs_f64();
             let start = std::time::Instant::now();
             let read = match split {
                 Split::Rest { span: (a, b), .. } => Some(part_distance::read_to_face(
-                    &PartAt::Edge(rest.carrier, (Interval::from_f64(a), Interval::from_f64(b))),
+                    &PartAt::Edge(&geom_brep::RunEdge::new(
+                        carrier.clone(),
+                        (Interval::from_f64(a), Interval::from_f64(b)),
+                    )),
                     face,
                     theirs,
                     &mut regions,
@@ -673,7 +670,7 @@ fn rest_reads<T: geom_brep::ScalarLanes + CertifiedBounds>(
             out[k].push(RestLine {
                 faces: of,
                 edge: rest.key,
-                carrier: rest.carrier.clone(),
+                carrier: carrier.clone(),
                 span,
                 heads,
                 split,
@@ -1282,7 +1279,7 @@ impl<T: Real> Windows<'_, T> {
             .of
             .iter()
             .flat_map(|w| &w.boundary.edges)
-            .filter_map(|rim| match rim.arc.as_ref()? {
+            .filter_map(|rim| match rim.over()? {
                 (geom::Curve3::Nurbs(n), _) => Some(n.memo_entries()),
                 _ => None,
             })
@@ -6860,9 +6857,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let curve = e.certified()?;
             let (t0, t1) = curve.params();
             let span = (lift.of(t0), lift.of(t1));
-            let carrier = lift.brackets(curve.carrier()).with_span_memo();
+            let arc =
+                geom_brep::RunEdge::new(lift.brackets(curve.carrier()).with_span_memo(), span);
             // cover-reader: refuses — each edge's cover over its span is a piece of the face's boundary region, whose supports along the chart's directions its carrier window is read off: a bigger cover widens the window, still a superset of the face, so it never grants a pair; but a window even an ulp wider moves every halving off the points it lands on and can turn a holding body into a refusal (a cell a rounding off a curved edge, measured on the tour's budfillet), and an unbounded one refuses as not a finite rectangle; a smaller one leaves part of the face outside its window
-            arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
+            arcs.push(crate::cover::run_edge_cover(&arc)?.clone());
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek));
             let uses = hes
                 .iter()
@@ -6891,7 +6889,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
                     .then(|| curve.carrier().stated_lower_ends())
                     .flatten(),
-                arc: Some((carrier, span)),
+                arc: Some(arc),
                 ends,
                 uses,
             });
@@ -15245,7 +15243,7 @@ mod lens_pencil_rows {
     fn carried_across(b: &mut injective::Boundary) {
         let below: Vec<usize> = (0..b.edges.len())
             .filter(|&k| {
-                b.edges[k].arc.as_ref().is_some_and(|(c, (t0, t1))| {
+                b.edges[k].over().is_some_and(|(c, (t0, t1))| {
                     let m = c.eval(geom_core::interval::Interval::from_bounds(
                         geom::mid_param(t0.lo(), t1.hi()),
                         geom::mid_param(t0.lo(), t1.hi()),
