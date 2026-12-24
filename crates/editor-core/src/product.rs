@@ -1349,6 +1349,37 @@ impl<T: Decide + AtRestPolicy> Census<T> {
         }
     }
 
+    /// **Test support: this census, its last piece carried past the
+    /// session box**, so that its gather refuses: a door asks the box of
+    /// what it assembles, and no document is known whose door stands and
+    /// whose census refuses.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_a_piece_past_the_box(&self) -> Self {
+        let past = T::from_f64(4.0 * geom_core::tolerance::SESSION_BOX_EXTENT);
+        let motion =
+            geom_core::RigidMotion::translation(geom_core::Vec3::new(past, T::zero(), T::zero()))
+                .unwrap_or_else(|e| unreachable!("a finite translation is a motion: {e:?}"));
+        let mut pieces = crate::eval::Pieces::clone(&self.pieces);
+        for body in pieces
+            .pieces
+            .iter_mut()
+            .rev()
+            .take(1)
+            .flat_map(|p| &mut p.bodies)
+        {
+            *body = body.as_ref().map(|body| {
+                body.moved(&motion)
+                    .unwrap_or_else(|e| unreachable!("two finite motions compose: {e:?}"))
+            });
+        }
+        let census = Self::new(self.node, Arc::new(pieces), None);
+        if let Some(record) = self.record.get() {
+            census.door_closed(record);
+        }
+        census
+    }
+
     /// **The door has closed with `record`**: its node's record, which
     /// the census's gather reads as the record of the value its pieces
     /// are pieces of. Written once, by the evaluator, on every census

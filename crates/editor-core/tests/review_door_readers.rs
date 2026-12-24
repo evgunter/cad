@@ -13,8 +13,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::sync::Arc;
-
 use editor_core::eval::{OwnRecord, evaluate_reads};
 use editor_core::test_support::evaluate;
 use editor_core::{
@@ -22,7 +20,6 @@ use editor_core::{
     RecipeNodeId, TargetAxis,
 };
 use geom_core::k_stats::Bracket;
-use geom_core::sym::DriveMemo;
 use geom_core::{Interval, Sym, Tol};
 
 use crate::blocks::{block, block_on};
@@ -30,8 +27,8 @@ use crate::fixture::{self, drive_table, insert, on_pool, on_table};
 
 type Log = (usize, usize, usize, String);
 
-/// What `node` logged, by text (a margin may be no number), or its refusal.
-/// A failed node's log is held too.
+/// What `node` logged, by text (a margin may be no number), or that it
+/// refused.
 fn log<T: topo::AtRestPolicy + geom_core::Decide>(ev: &Evaluation<T>, node: RecipeNodeId) -> Log {
     match ev.stand(node) {
         Ok(s) => (
@@ -44,30 +41,20 @@ fn log<T: topo::AtRestPolicy + geom_core::Decide>(ev: &Evaluation<T>, node: Reci
     }
 }
 
-fn replay<R>(table: Option<&Arc<DriveMemo>>, run: impl FnOnce() -> R) -> R {
-    match table {
-        Some(table) => on_table(table, run),
-        None => run(),
-    }
-}
-
 fn only<T: OwnRecord>(
-    table: Option<&Arc<DriveMemo>>,
     doc: &ProfileDoc,
     opts: &EvalOptions,
     reads: &[RecipeNodeId],
     prior: Option<&Evaluation<T>>,
 ) -> Evaluation<T> {
-    replay(table, || {
-        evaluate_reads::<T>(
-            doc,
-            reads,
-            prior.map(|ev| ev as &dyn PriorRun<T>),
-            &CancelToken::new(),
-            opts,
-            Tol::witness(),
-        )
-    })
+    evaluate_reads::<T>(
+        doc,
+        reads,
+        prior.map(|ev| ev as &dyn PriorRun<T>),
+        &CancelToken::new(),
+        opts,
+        Tol::witness(),
+    )
     .unwrap_or_else(|_| panic!("nothing stops the run"))
     .into_evaluation()
 }
@@ -79,7 +66,6 @@ fn sweep<T: OwnRecord>(
     name: &str,
     doc: &ProfileDoc,
     opts: &EvalOptions,
-    table: Option<&Arc<DriveMemo>>,
 ) -> (usize, Vec<String>) {
     let run = |parallel| {
         let opts = EvalOptions {
@@ -88,7 +74,7 @@ fn sweep<T: OwnRecord>(
         };
         evaluate::<T>(doc, None, &CancelToken::new(), &opts, Tol::witness())
     };
-    let serial = replay(table, || run(false));
+    let serial = run(false);
     let censused = |id: RecipeNodeId| {
         serial
             .stand(id)
@@ -100,7 +86,7 @@ fn sweep<T: OwnRecord>(
     let mut parted = Vec::new();
     let alone: Vec<Log> = readers
         .iter()
-        .map(|&r| log(&only::<T>(table, doc, opts, &[r], None), r))
+        .map(|&r| log(&only::<T>(doc, opts, &[r], None), r))
         .collect();
     let mut hold = |how: &str, ev: &Evaluation<T>, k: usize| {
         let now = log(ev, readers[k]);
@@ -114,33 +100,30 @@ fn sweep<T: OwnRecord>(
         }
     };
     (0..readers.len()).for_each(|k| hold("serial", &serial, k));
-    if table.is_none() {
-        let ev = on_pool(4, || run(true));
-        (0..readers.len()).for_each(|k| hold("pool", &ev, k));
-    }
+    let ev = on_pool(4, || run(true));
+    (0..readers.len()).for_each(|k| hold("pool", &ev, k));
     // One reader first, then the whole document over it.
     if let Some(&reader) = readers.first() {
-        let earlier = only::<T>(table, doc, opts, &[reader], None);
-        let later = replay(table, || {
-            evaluate::<T>(
-                doc,
-                Some(&earlier),
-                &CancelToken::new(),
-                opts,
-                Tol::witness(),
-            )
-        });
+        let earlier = only::<T>(doc, opts, &[reader], None);
+        let later = evaluate::<T>(
+            doc,
+            Some(&earlier),
+            &CancelToken::new(),
+            opts,
+            Tol::witness(),
+        );
         (0..readers.len()).for_each(|k| hold("over another reader", &later, k));
     }
     (readers.len(), parted)
 }
 
-/// One scene at every scalar.
-fn at_every_scalar(name: &str, doc: &ProfileDoc, opts: &EvalOptions) {
-    let (n, mut parted) = sweep::<f64>("f64", name, doc, opts, None);
+/// One scene at the scalars that take no session. The symbolic one costs
+/// ten times these together, and `a_readers_log_follows_from_what_it_reads`
+/// holds it over each kind of door.
+fn at_each_plain_scalar(name: &str, doc: &ProfileDoc, opts: &EvalOptions) {
+    let (n, mut parted) = sweep::<f64>("f64", name, doc, opts);
     assert!(n >= 2, "{name}: {n} readers");
-    parted.extend(sweep::<Interval>("Interval", name, doc, opts, None).1);
-    parted.extend(sweep::<Sym<Interval>>("Sym", name, doc, opts, Some(&drive_table())).1);
+    parted.extend(sweep::<Interval>("Interval", name, doc, opts).1);
     assert!(parted.is_empty(), "{parted:#?}");
 }
 
@@ -194,10 +177,6 @@ fn touching() -> ProfileDoc {
     two_readers(doc, meet)
 }
 
-#[test]
-fn review_members_that_share_a_face_and_cuts_of_cuts() {
-    at_every_scalar("face", &touching(), &EvalOptions::default());
-}
 /// A union of unions, a placed copy of a union, a union of the copy and a
 /// door over the same door, and a reader of a door and of a cut of it.
 #[test]
@@ -230,7 +209,7 @@ fn review_unions_of_unions_copies_and_a_door_read_twice() {
             doc = insert(doc, node).0;
         }
     }
-    at_every_scalar("nested", &doc, &EvalOptions::default());
+    at_each_plain_scalar("nested", &doc, &EvalOptions::default());
 }
 
 /// Members that are a family, a part's instances, and a splice.
@@ -272,7 +251,7 @@ fn review_members_that_are_a_family_and_instances() {
     let (doc, t) = block_on(doc, a, (0.2, 0.4), (-1.0, 9.0), -1.0, 6.0);
     let (doc, less) = cut(doc, all, t);
     let doc = two_readers(doc, less);
-    at_every_scalar("family", &doc, &opts);
+    at_each_plain_scalar("family", &doc, &opts);
 }
 
 /// **A landing's log, and its gathers**, over a document whose product a

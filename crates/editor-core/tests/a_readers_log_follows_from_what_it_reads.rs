@@ -399,109 +399,47 @@ fn a_kept_gather_is_logged_at_every_landing() {
     lands_alike::<Interval>("Interval");
 }
 
-/// Two blocks that touch only at the middle of a box: the lower one's top
-/// is at `1 + h`, `h` in `±half`, and the upper one stands at `1`. A union
-/// of them, and two readers of it.
-fn touching_in_band(half: f64) -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
-    use editor_core::{
-        Dimension, Distribution, DocEdit, Formula, FreeVar, UnitSym, VarDecl, VarName,
-    };
-    let tol = Tol::witness();
-    let doc = ProfileDoc::empty(editor_core::DocumentId::derive("touching-in-band"), tol);
-    let (doc, _) = crate::fixture::step(
-        doc,
-        DocEdit::DeclareVar {
-            name: VarName::from_static("h"),
-            def: VarDecl::Free(FreeVar::Continuous {
-                dim: Dimension::Length,
-                value: 1.0,
-                display_unit: UnitSym::canonical_for(Dimension::Length),
-                distribution: Some(Distribution::Uniform {
-                    lo: -half,
-                    hi: half,
-                }),
-            }),
-        },
-    );
-    let (doc, profile) = insert(
-        doc,
-        Node::Profile(crate::fixture::desc(vec![vec![
-            (0.0, 0.0),
-            (2.0, 0.0),
-            (2.0, 2.0),
-            (0.0, 2.0),
-        ]])),
-    );
-    let (doc, a) = insert(
-        doc,
-        Node::Extrude {
-            profile: profile.into(),
-            distance: Formula::named(VarName::from_static("h"), Dimension::Length),
-        },
-    );
-    let (doc, b) = block_on(doc, a, (0.5, 1.5), (0.5, 1.5), 1.0, 1.0);
-    let (doc, door) = insert(
-        doc,
-        Node::Assemble {
-            members: Bodies::spelled(vec![a.into(), b.into()]),
-        },
-    );
-    let members = || Bodies::spelled(vec![door.into()]);
-    let (doc, joined) = insert(doc, Node::Union { members: members() });
-    let (doc, met) = insert(doc, Node::Intersect { members: members() });
-    (doc, door, [joined, met])
-}
-
-/// **A counting that refuses is every reader's refusal**: over a box in
-/// which the two members may touch or not, the union's own value stands
-/// and its counting refuses. Nothing is kept, and each reader refuses with
-/// the words, the log and the symbolic record that it has evaluated alone,
-/// whichever asked first.
+/// **A counting that refuses is every reader's refusal**: nothing is kept,
+/// so each of three readers runs it, and each is refused in the same words
+/// with one log and one symbolic record, whoever asked first.
 #[test]
 fn a_counting_that_refuses_is_every_readers() {
     fn hold<T: editor_core::eval::OwnRecord>(lane: &str, table: Option<&Arc<DriveMemo>>) {
         let tol = Tol::witness();
-        let (doc, door, readers) = touching_in_band(20.0 * tol.eps());
-        let opts = EvalOptions {
-            param_box: Some(Arc::new(editor_core::ParamBox::of(
-                &editor_core::analyzed_box(&doc, &editor_core::AnalysisPolicy::default()),
-            ))),
-            ..EvalOptions::default()
+        let (doc, at, _) = read_twice(Door::Join);
+        let ask = |census: &editor_core::product::Census<T>| {
+            let gathers = editor_core::gathers_on_this_thread();
+            let log = geom_core::k_stats::Bracket::open();
+            let (refused, sym) = geom_core::sym::apart(|| {
+                census
+                    .verdict(&doc, tol)
+                    .map(|_| ())
+                    .expect_err("its counting refuses")
+                    .to_string()
+            });
+            let ran = editor_core::gathers_on_this_thread() - gathers;
+            (refused, log.finish(), sym, ran)
         };
-        let run = |reads: &[RecipeNodeId]| {
-            replay(table, || {
-                evaluate_reads::<T>(&doc, reads, None, &CancelToken::new(), &opts, tol)
-            })
-            .unwrap_or_else(|_| panic!("nothing stops the run"))
-            .into_evaluation()
-        };
-        let refused = |ev: &Evaluation<T>, node| {
-            let e = ev.node_error(node).expect("the reader refuses");
-            (
-                e.kind.to_string(),
-                Left {
-                    verdicts: e.verdicts.to_vec(),
-                    escalations: e.escalations.to_vec(),
-                    marks: e.marks.to_vec(),
-                    sym: Arc::clone(&e.sym),
-                },
-            )
-        };
-        let both = run(&readers);
-        let census = both.stand(door).expect("the union stands").carry();
-        let census = census.census.clone().expect("the union counts");
-        assert!(
-            replay(table, || census.verdict(&doc, tol).is_err()),
-            "{lane}: premise: its counting refuses"
-        );
-        for reader in readers {
-            assert_eq!(
-                refused(&both, reader),
-                refused(&run(&[reader]), reader),
-                "{lane}: {reader:?}"
+        let asked = replay(table, || {
+            let ev = evaluate::<T>(
+                &doc,
+                None,
+                &CancelToken::new(),
+                &EvalOptions::default(),
+                tol,
             );
+            let census = ev.stand(at).unwrap().carry().census.clone();
+            let census = census.expect("the door counts").with_a_piece_past_the_box();
+            [(); 3].map(|()| ask(&census))
+        });
+        let [first, later @ ..] = &asked;
+        assert!(!first.1.verdicts.is_empty(), "{lane}: it logs");
+        assert_eq!(first.3, 1, "{lane}: it is run");
+        for (k, reader) in later.iter().enumerate() {
+            assert_eq!(reader, first, "{lane}: reader {}", k + 1);
         }
     }
+    hold::<f64>("f64", None);
     hold::<Interval>("Interval", None);
     hold::<Sym<Interval>>("Sym", Some(&drive_table()));
 }
