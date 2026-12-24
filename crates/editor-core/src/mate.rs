@@ -1443,36 +1443,6 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         MATE_POINT_HELD,
         "whether a pose the copy could stand at leaves a mated point where the mate holds it",
     ),
-    // The `f64` door's rigidity margins (`geom_core::RigidMotion::
-    // check_rigid`), asked of a frame a layout or a gesture hands in.
-    (
-        geom_core::RigidCheck::Col0Unit.key(),
-        "whether the map keeps its first axis's length",
-    ),
-    (
-        geom_core::RigidCheck::Col1Unit.key(),
-        "whether the map keeps its second axis's length",
-    ),
-    (
-        geom_core::RigidCheck::Col2Unit.key(),
-        "whether the map keeps its third axis's length",
-    ),
-    (
-        geom_core::RigidCheck::Col01Orth.key(),
-        "whether the map keeps its first two axes square",
-    ),
-    (
-        geom_core::RigidCheck::Col12Orth.key(),
-        "whether the map keeps its last two axes square",
-    ),
-    (
-        geom_core::RigidCheck::Col02Orth.key(),
-        "whether the map keeps its first and third axes square",
-    ),
-    (
-        geom_core::RigidCheck::DetPlusOne.key(),
-        "whether the map keeps its handedness",
-    ),
     (
         "mate_chart_pole",
         "whether the mated direction lies opposite to where the orientation puts the copy's",

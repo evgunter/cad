@@ -2315,25 +2315,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         "let a sketch profile lean out of its plane in one step",
     );
 
-    // 4. A bud is an OVOID, not a ball: a sphere scaled along its own
-    //    axis. There is no ellipsoid surface and no non-uniform map —
-    //    a body moves only by a `RigidMotion`, and a matrix becomes one
-    //    only through the door that decides its rigidity.
-    let stretch = Affine3::from_parts(
-        Mat3::from_cols(v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.6)),
-        v3(0.0, 0.0, 0.0),
-    );
-    wall(
-        4,
-        "stretch a lantern into an ovoid bud (non-uniform scale)",
-        // The door is `f64`'s: a matrix becomes a motion there or nowhere,
-        // so a stretch refused there reaches no lane's body door.
-        RigidMotion::check_rigid(&stretch).map(|_| lant),
-        // The NAMED predicate matters: a unit-norm failure on the
-        // scaled column, not a determinant or orthogonality failure.
-        |e| matches!(e, RigidMotionError::NotRigid { check } if *check == pncad::geom_core::RigidCheck::Col2Unit),
-        "model buds as spheroids",
-    );
+    // Wall 4 — an ABSENCE rather than a refusal. A bud is an OVOID, not a
+    //    ball: a sphere scaled along its own axis. There is no ellipsoid
+    //    surface and no non-uniform map: a body moves only by a
+    //    `RigidMotion`, which no constructor makes of a stretch, so there
+    //    is nothing to call and nothing to refuse.
+    println!("   (wall 4 — a lantern stretched into an ovoid bud — has no spelling to refuse)");
 
     // Wall 5 — RETIRED. A mirror is a construction now
     //    (`topo::mirror_body`): a leaf mirrored across the plant's plane

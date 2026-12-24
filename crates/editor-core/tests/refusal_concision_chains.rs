@@ -3249,11 +3249,9 @@ fn transform() -> Vec<(String, NodeErrorKind)> {
     .collect()
 }
 
-/// A placement's motion: each mint's non-finite part, and the decided
-/// door's four refusals.
+/// A placement's motion: each mint's non-finite part.
 fn motion() -> Vec<(String, NodeErrorKind)> {
-    use geom_core::{Band, Indeterminate, MarginDiag, MotionPart, RigidMotionError as E};
-    let band = Band::new(1.0e-9, 1.0e-8).expect("a fixed, ordered band");
+    use geom_core::{MotionPart, RigidMotionError as E};
     [
         ("NonFinite/Angle", E::NonFinite(MotionPart::Angle)),
         (
@@ -3263,36 +3261,6 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
         ("NonFinite/Anchor", E::NonFinite(MotionPart::Anchor)),
         ("NonFinite/Product", E::NonFinite(MotionPart::Product)),
         ("NonFinite/Inverse", E::NonFinite(MotionPart::Inverse)),
-        (
-            "NotRigid/scale",
-            E::NotRigid {
-                check: geom_core::RigidCheck::Col0Unit,
-            },
-        ),
-        (
-            "NotRigid/shear",
-            E::NotRigid {
-                check: geom_core::RigidCheck::Col01Orth,
-            },
-        ),
-        (
-            "NotRigid/mirror",
-            E::NotRigid {
-                check: geom_core::RigidCheck::DetPlusOne,
-            },
-        ),
-        (
-            "Undecided",
-            E::Undecided {
-                check: geom_core::RigidCheck::Col01Orth,
-                source: Indeterminate {
-                    margin: MarginDiag::value(5.0e-9),
-                    band,
-                    predicate: Some(geom_core::RigidCheck::Col01Orth.key()),
-                    terminal_sliver: false,
-                },
-            },
-        ),
     ]
     .into_iter()
     .map(|(n, e)| row(&format!("Motion/{n}"), NodeErrorKind::Motion(e)))

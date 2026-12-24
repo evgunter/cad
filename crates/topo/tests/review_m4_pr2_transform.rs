@@ -1,7 +1,6 @@
 //! Adversarial review of `topo::transform_rigid` (M4 PR 2, R1):
-//! certificate honesty under rotation composition, the decided rigidity
-//! door's band behavior (including non-finite translations, which the
-//! linear rigidity checks cannot see), bit-level key/topology
+//! certificate honesty under rotation composition, non-finite
+//! translations, bit-level key/topology
 //! stability, and determinism.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -21,8 +20,7 @@ fn tiers_ok(b: &Body<f64>) {
 }
 
 /// R1b: a NaN or infinite TRANSLATION never reaches the body door: the
-/// translation mint refuses it by name, and so does the decided door
-/// for a raw map carrying it — never a motion with poisoned points.
+/// translation mint refuses it by name — never a motion with poisoned points.
 #[test]
 fn non_finite_translation_is_refused_not_laundered() {
     for t in [
@@ -35,56 +33,6 @@ fn non_finite_translation_is_refused_not_laundered() {
             Err(RigidMotionError::NonFinite(MotionPart::Translation)),
             "the mint names the translation {t:?}"
         );
-        assert_eq!(
-            RigidMotion::check_rigid(&Affine3::translation(t)).map(|_| ()),
-            Err(RigidMotionError::NonFinite(MotionPart::Translation)),
-            "the decided door names the translation {t:?}"
-        );
-    }
-}
-
-/// R1b: near-rigid maps at the `f64` door, around its one edge: the
-/// rounding each rigidity margin's own arithmetic carries. A defect
-/// within it is a real rotation matrix's noise and passes with its bits;
-/// any defect beyond it is refused as not rigid, naming the margin —
-/// there is no band to straddle, so nothing is undecided.
-#[test]
-fn near_rigid_door_rounding_behavior() {
-    let b = brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), Tol::witness());
-    let with_c0x = |s: f64| {
-        Affine3::from_parts(
-            Mat3::from_cols(
-                Vec3::new(s, 0.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
-                Vec3::new(0.0, 0.0, 1.0),
-            ),
-            Vec3::zero(),
-        )
-    };
-    // Rounding-level defect: col0's norm² two ulps off — within the
-    // margin's rounding, so it must PASS, and the admitted motion
-    // moves the body.
-    let admitted = RigidMotion::check_rigid(&with_c0x(1.0 + f64::EPSILON))
-        .expect("rounding-level orthonormality noise must not refuse");
-    assert!(transform_rigid(&b, &admitted).is_ok());
-    // Beyond rounding, however small against any length: refused.
-    for defect in [1e-12, 1e-6] {
-        match RigidMotion::check_rigid(&with_c0x(1.0 + defect)) {
-            Err(RigidMotionError::NotRigid {
-                check: geom_core::RigidCheck::Col0Unit,
-            }) => {}
-            other => panic!("a {defect:e} defect: expected NotRigid, got {other:?}"),
-        }
-    }
-    // Improper rotation built from an honest axis-angle then negated
-    // column: det −1 with perfect columns.
-    let r = Mat3::rotation_about(Vec3::new(0.0, 0.0, 1.0), FRAC_PI_3);
-    let refl = Mat3::from_cols(r.c0, r.c1, Vec3::zero() - r.c2);
-    match RigidMotion::check_rigid(&Affine3::from_parts(refl, Vec3::zero())) {
-        Err(RigidMotionError::NotRigid { check }) => {
-            assert_eq!(check, geom_core::RigidCheck::DetPlusOne);
-        }
-        other => panic!("reflection: expected NotRigid(det), got {other:?}"),
     }
 }
 

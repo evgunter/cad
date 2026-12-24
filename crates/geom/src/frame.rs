@@ -298,20 +298,20 @@ impl Frame<f64> {
 
 #[cfg(any(test, feature = "test-support"))]
 impl Frame<f64> {
-    /// **A stated frame admitted as it is, at `f64`**: `axis` and `u_ref`
-    /// kept bit for bit where the basis `(u_ref, axis × u_ref, axis)` is
-    /// rigid within its own rounding ([`RigidMotion::check_rigid`]), and
-    /// `None` where it is not. The door for a caller whose `f64` entries
-    /// are a frame already, and whose readings are pinned to those very
-    /// bits (an oracle computed off them); [`Frame::new`] squares instead.
-    /// Test builds only: a production frame is minted by its construction.
+    /// **A stated frame taken as the rotation nearest it, at `f64`**:
+    /// the basis `(u_ref, axis × u_ref, axis)` where the suites' door
+    /// ([`geom_core::test_support::admitted_at`]) admits it at the least
+    /// band, `None` where it does not. The door for a row whose `f64`
+    /// entries are a frame already; [`Frame::new`] squares instead. Test
+    /// builds only: a production frame is minted by its construction.
     #[must_use]
     pub fn admitted(origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Option<Self> {
         let map = geom_core::Affine3 {
             linear: geom_core::Mat3::from_cols(u_ref, axis.cross(u_ref), axis),
             translation: origin - Point3::origin(),
         };
-        geom_core::test_support::admitted_within_its_rounding(&map)
+        geom_core::test_support::admitted_at(&map, geom_core::Band::least())
+            .ok()
             .map(|motion| Self::of_motion(&motion))
     }
 }

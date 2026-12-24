@@ -3110,8 +3110,11 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["param"],
     );
     let band = pncad::geom_core::Band::linear(Tol::witness()).expect("the witness band");
-    let axis = pncad::document::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band)
-        .expect_err("a zero axis has no definite direction");
+    let refused =
+        pncad::document::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band);
+    let Err(pncad::document::PlacementRefusal::Axis(axis)) = refused else {
+        panic!("a zero axis has no definite direction: {refused:?}");
+    };
     carries(&E::from(axis), &[]);
     carries(&E::EmptyWitnessBulk, &[]);
     // Two DOCUMENTS, which no attribute of this record carries — the

@@ -1,8 +1,8 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
 use crate::{
-    Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
-    Told,
+    Affine3, Band, Decide, ErrorTextReading, Indeterminate, Margin, MarginDiag, MotionPart, Point3,
+    Real, RigidMotion, Sign, Tol, Told, Vec3,
 };
 
 /// The upper end of a reporting margin: the point margin, or the
@@ -183,18 +183,53 @@ pub fn fixture<T: Real>(x: f64) -> T {
     T::from_f64(x)
 }
 
-/// **A matrix a suite holds, admitted as the rigid motion it is** at
+crate::decisions! {
+    /// **The seven rigidity margins** of a matrix, in the order the
+    /// suites' door ([`rigid`]) asks them.
+    pub enum RigidCheck {
+        /// The first column's squared length less one.
+        Col0Unit,
+        /// The second column's squared length less one.
+        Col1Unit,
+        /// The third column's squared length less one.
+        Col2Unit,
+        /// The first two columns' dot product.
+        Col01Orth,
+        /// The last two columns' dot product.
+        Col12Orth,
+        /// The first and third columns' dot product.
+        Col02Orth,
+        /// The determinant less one.
+        DetPlusOne,
+    }
+}
+
+/// Why the suites' door ([`admitted`]) refuses a matrix.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NotAdmitted {
+    /// An entry is not a finite number, or its square overflows.
+    NonFinite(MotionPart),
+    /// A margin decided nonzero: the map scales an axis, shears or
+    /// mirrors.
+    NotRigid(RigidCheck),
+    /// A margin the band does not decide.
+    Undecided(RigidCheck, Indeterminate),
+}
+
+/// **A matrix a suite holds, taken as the rigid motion it states** at
 /// `tol`'s linear band: the question a suite that builds its map as
-/// twelve numbers, at any scalar, asks before it moves a body by it. Its
-/// columns are kept as given when each rigidity margin is within its own
-/// rounding ([`RigidMotion::check_rigid`]'s rule) or, beyond it, levered
-/// by the session box and decided `Zero` at the band. A test door: no
-/// production door re-derives rigidity from entries at a box scalar.
-/// Panics, naming the refusal, when the map is not admitted.
+/// twelve numbers, at any scalar, asks before it moves a body by it. Each
+/// rigidity margin is read as the distance it moves a point a metre from
+/// the map's origin, and must be `Zero` at the band; what is stored is
+/// the rotation nearest the columns, as every mint stores one, so the
+/// motion is rigid however far inside the band the numbers stood. A test
+/// door: production makes a motion by a construction. Panics, naming the
+/// refusal, when the map is not admitted.
 #[must_use]
 #[allow(clippy::panic)]
 pub fn rigid<T: Decide>(map: &Affine3<T>, tol: Tol) -> RigidMotion<T> {
-    admitted(map, tol).unwrap_or_else(|e| panic!("the map is not admitted as a rigid motion: {e}"))
+    admitted(map, tol)
+        .unwrap_or_else(|e| panic!("the map is not admitted as a rigid motion: {e:?}"))
 }
 
 /// [`rigid`]'s answer, the refusal returned rather than panicked on: for
@@ -204,22 +239,55 @@ pub fn rigid<T: Decide>(map: &Affine3<T>, tol: Tol) -> RigidMotion<T> {
 ///
 /// The refusal, naming the margin.
 #[allow(clippy::panic)]
-pub fn admitted<T: Decide>(
-    map: &Affine3<T>,
-    tol: Tol,
-) -> Result<RigidMotion<T>, crate::RigidMotionError> {
+pub fn admitted<T: Decide>(map: &Affine3<T>, tol: Tol) -> Result<RigidMotion<T>, NotAdmitted> {
     let band =
         Band::linear(tol).unwrap_or_else(|e| panic!("the run's tolerance forms no band: {e}"));
-    RigidMotion::admitted_for_a_suite(map, band)
+    admitted_at(map, band)
 }
 
-/// **[`admitted`] with no band to decide by**: the motion `map` states,
-/// its columns as given, where they are rigid within their own rounding
-/// ([`RigidMotion::check_rigid`]), and `None` where they are not.
-#[must_use]
-pub fn admitted_within_its_rounding(map: &Affine3<f64>) -> Option<RigidMotion<f64>> {
-    RigidMotion::check_rigid(map).ok()?;
-    RigidMotion::admitted_for_a_suite(map, Band::least()).ok()
+/// [`admitted`] at a band the suite states.
+///
+/// # Errors
+///
+/// The refusal, naming the margin.
+pub fn admitted_at<T: Decide>(map: &Affine3<T>, band: Band) -> Result<RigidMotion<T>, NotAdmitted> {
+    let finite = |v: Vec3<T>, part| {
+        if v.to_array().iter().all(|x| x.is_bounded()) {
+            Ok(())
+        } else {
+            Err(NotAdmitted::NonFinite(part))
+        }
+    };
+    let l = map.linear;
+    let one = T::one();
+    let margins = [
+        (RigidCheck::Col0Unit, l.c0.dot(l.c0) - one),
+        (RigidCheck::Col1Unit, l.c1.dot(l.c1) - one),
+        (RigidCheck::Col2Unit, l.c2.dot(l.c2) - one),
+        (RigidCheck::Col01Orth, l.c0.dot(l.c1)),
+        (RigidCheck::Col12Orth, l.c1.dot(l.c2)),
+        (RigidCheck::Col02Orth, l.c0.dot(l.c2)),
+        (RigidCheck::DetPlusOne, l.determinant() - one),
+    ];
+    for column in [l.c0, l.c1, l.c2] {
+        finite(column, MotionPart::Linear)?;
+    }
+    for (check, margin) in margins {
+        if !margin.is_bounded() {
+            return Err(NotAdmitted::NonFinite(MotionPart::Linear));
+        }
+        let at_a_metre = Margin::levered(margin, crate::predicate::fixture_lever(one));
+        match crate::k_stats::decide(check, at_a_metre, band) {
+            Ok(Sign::Zero) => {}
+            Ok(Sign::Positive | Sign::Negative) => return Err(NotAdmitted::NotRigid(check)),
+            Err(source) => return Err(NotAdmitted::Undecided(check, source.erased())),
+        }
+    }
+    finite(map.translation, MotionPart::Translation)?;
+    Ok(RigidMotion::decided_for_a_suite(
+        l,
+        Point3::origin() + map.translation,
+    ))
 }
 
 /// The Bernstein row on `[a, b] ⊆ [0, 1]` of a `[0, 1]` row, by the

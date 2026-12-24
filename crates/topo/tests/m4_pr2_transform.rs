@@ -172,8 +172,8 @@ fn non_rigid_maps_are_refused_at_the_door() {
         Vec3::zero(),
     );
     for (name, m) in [("scale", scale), ("shear", shear), ("mirror", mirror)] {
-        match geom_core::RigidMotion::check_rigid(&m) {
-            Err(geom_core::RigidMotionError::NotRigid { .. }) => {}
+        match geom_core::test_support::admitted(&m, Tol::witness()) {
+            Err(geom_core::test_support::NotAdmitted::NotRigid(_)) => {}
             other => panic!("{name}: expected NotRigid refusal, got {other:?}"),
         }
     }

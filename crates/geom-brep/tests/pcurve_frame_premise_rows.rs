@@ -144,11 +144,10 @@ fn a_rim_far_up_a_composed_frames_axis_is_never_contradicted_between_lanes() {
     );
     let axis = linear.c2;
     let at = |h: f64| {
-        let m = geom_core::RigidMotion::check_rigid(&geom_core::Affine3::from_parts(
-            linear,
-            Vec3::new(3.0, -2.0, 1.0) + axis * h,
-        ))
-        .expect("the stored numbers are a rigid motion within rounding");
+        let m = geom_core::test_support::rigid(
+            &geom_core::Affine3::from_parts(linear, Vec3::new(3.0, -2.0, 1.0) + axis * h),
+            geom_core::Tol::witness(),
+        );
         geom::Frame::of_motion(&m)
     };
     let (lever, radius) = (1200.0_f64, 1.0_f64);

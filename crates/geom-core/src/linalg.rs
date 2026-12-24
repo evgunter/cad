@@ -150,8 +150,8 @@ pub use mat::Mat3;
 pub use point::{Point2, Point3};
 pub use reflection::Reflection;
 pub use rigid_motion::{
-    LeastTurn, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidCheck, RigidMotion,
-    RigidMotionError, TurnError, not_rigid_reading,
+    LeastTurn, MotionPart, Negated, OrthoAxis, OrthonormalizeError, RigidMotion, RigidMotionError,
+    TurnError,
 };
 pub use svd::{Svd, Svd2x3, Svd3x4};
 pub use unit_vec::{

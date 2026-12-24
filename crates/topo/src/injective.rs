@@ -54129,9 +54129,10 @@ mod presentation_rows {
                 linear: geom_core::Mat3::from_cols(u, v, w),
                 translation: o - Point3::origin(),
             };
-            geom::Frame::of_motion(
-                &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
-            )
+            geom::Frame::of_motion(&geom_core::test_support::rigid(
+                &map,
+                geom_core::Tol::witness(),
+            ))
         };
         let rim = |f: geom::Frame<f64>, stated: bool| {
             let c = Curve3::Circle(geom::Circle::new(f, geom_core::Size::fixture(1.0)));
@@ -54261,9 +54262,10 @@ mod presentation_rows {
                 linear: geom_core::Mat3::from_cols(x, v, z),
                 translation: Vec3::new(0.3, -1.1, 2.9),
             };
-            geom::Frame::of_motion(
-                &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
-            )
+            geom::Frame::of_motion(&geom_core::test_support::rigid(
+                &map,
+                geom_core::Tol::witness(),
+            ))
         };
         let tilted_v = Vec3::new(y.x, y.y, y.z + 1e-17);
         assert!(
@@ -54486,9 +54488,10 @@ mod presentation_rows {
                 translation: Vec3::new(0.3, -1.1, 2.9),
             };
             geom::Ellipse::new(
-                geom::Frame::of_motion(
-                    &geom_core::RigidMotion::check_rigid(&map).expect("rigid within its rounding"),
-                ),
+                geom::Frame::of_motion(&geom_core::test_support::rigid(
+                    &map,
+                    geom_core::Tol::witness(),
+                )),
                 geom_core::Size::fixture(2.0),
                 geom_core::Size::fixture(1.0),
             )

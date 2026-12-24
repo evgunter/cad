@@ -12,9 +12,8 @@
 //! # Contract
 //!
 //! The map is an [`Isometry`], exact apart from rounding: a
-//! [`RigidMotion`] (rigidity carried by the witness it was minted as,
-//! or admitted within rounding at the `f64` door,
-//! [`RigidMotion::check_rigid`]) or a [`crate::Reflection`] (a
+//! [`RigidMotion`] (rigidity carried by the witness it was minted as)
+//! or a [`crate::Reflection`] (a
 //! Householder matrix decided at its own door). A scale has no spelling
 //! as either; a uniform one is affinely self-consistent, so no check on
 //! the image would catch it, and the type is what keeps it out.
@@ -203,8 +202,7 @@ pub(crate) enum Hand {
 /// length the gate compares against ε.
 ///
 /// Each arm is exact apart from rounding at its door: a motion is
-/// minted by its own constructors, or admitted within rounding as the
-/// nearest rotation ([`RigidMotion::check_rigid`]); a reflection is decided at
+/// minted by its own constructors; a reflection is decided at
 /// [`crate::Reflection::across`].
 #[derive(Clone, Copy, Debug)]
 pub enum Isometry<T: Real> {
@@ -1473,10 +1471,10 @@ mod chain_rows {
     /// **A brick moved a thousand times by a map stated a little off rigid
     /// keeps its frames and lines rigid and its ends on its vertices**:
     /// the map is a rotation whose columns are scaled by `1 + 4ε`, which
-    /// [`RigidMotion::check_rigid`] admits as the rotation nearest it,
+    /// the suites' door takes as the rotation nearest it,
     /// applied a thousand times to a `2 m` brick. Applied as given, it
     /// would stretch the brick by about `4ε` a move. Each surface's frame
-    /// stays within the door's rounding, each line unit to its rounding,
+    /// stays within the mint invariant, each line unit to its rounding,
     /// each line edge's ends within `2e-13 m` of its vertices, and the
     /// body valid at tier 3. Red with the frames' images stored as
     /// computed (they drift until they fail the door), and under the line
@@ -1485,15 +1483,14 @@ mod chain_rows {
     fn a_brick_moved_by_a_motion_off_rigid_keeps_its_frames_and_its_ends() {
         // Each move translates the brick; a small step keeps a thousand
         // of them inside the session box.
-        use super::{Curve3, CurveGeom, RigidMotion, transform_rigid};
+        use super::{Curve3, CurveGeom, transform_rigid};
         use geom_core::{Affine3, Point3, UnitVec3};
         let tol = Tol::witness();
         let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.3, -0.7, 0.64), 0.83);
         let off = 1.0 + 4.0 * f64::EPSILON;
         let scaled =
             Affine3::from_parts(turn.linear.map(|x| x * off), Vec3::new(0.01, -0.02, 0.03));
-        let motion =
-            RigidMotion::check_rigid(&scaled).expect("the door admits a column 8ε off unit");
+        let motion = geom_core::test_support::rigid(&scaled, tol);
         let mut body =
             crate::test_support_fixtures::brick::<f64>((-1.0, 1.0), (-0.5, 0.5), (0.0, 0.5), tol);
         for _ in 0..1000 {
@@ -1501,9 +1498,10 @@ mod chain_rows {
         }
         for (_, s) in body.described_surfaces() {
             if let Some(frame) = s.frame() {
+                let (axis, seam) = geom_core::test_support::polar_distance(&frame.motion());
                 assert!(
-                    RigidMotion::check_rigid(&frame.motion().to_affine()).is_ok(),
-                    "a surface's frame stays within the door's rounding: {frame:?}"
+                    axis.max(seam) <= 8.0 * geom_core::UNIT_ROUNDOFF,
+                    "a surface's frame stays within the mint invariant: {frame:?}"
                 );
             }
         }

@@ -1596,7 +1596,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         named::<&Option<u64>>(&instance.occurrence);
         named::<&Option<u64>>(&instance.relationship);
         named::<&Option<u64>>(&instance.transform);
-        named::<&Option<pncad::geom_core::Affine3<f64>>>(&instance.placement);
+        named::<&Option<pncad::geom_core::RigidMotion<f64>>>(&instance.placement);
     }
     for record in &normalizations {
         named::<&u64>(&record.face);
@@ -5667,15 +5667,13 @@ fn asm2a_pin(
     at: &pncad::geom_core::RigidMotion<f64>,
 ) -> pncad::document::ProfileDoc {
     use pncad::document::{Coord, Placed, TargetAxis};
-    assert_eq!(
-        at.columns,
-        pncad::geom_core::RigidMotion::identity().columns,
-        "a pin slides only"
-    );
+    let by = at.to_affine().translation;
+    let slide = pncad::geom_core::RigidMotion::translation(by).expect("a finite slide");
+    assert!(at.bit_eq(&slide), "a pin slides only: {at:?}");
     let placed = Placed::unmated(
         TargetAxis::ALL
             .into_iter()
-            .zip(at.translation)
+            .zip(by.to_array())
             .map(|(axis, by)| (Coord::slide(axis), len(by)))
             .collect(),
     );
@@ -6347,7 +6345,7 @@ fn asm_r2a_child_mated_probe() {
         format!(
             "{}\n{:?}\n{}",
             v.to_bits(),
-            placed.translation,
+            placed.to_affine().translation.to_array(),
             pncad::document::content_pin(&doc, Tol::witness()).expect("the pin computes")
         ),
     )
