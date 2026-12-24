@@ -1016,18 +1016,6 @@ mod on_an_edge {
         ]
     }
 
-    /// The same face on a chart turned by `by`.
-    fn on_a_chart_turned(f: Face, by: f64) -> Face {
-        let (u, w) = f.heading(by);
-        Face {
-            u,
-            w,
-            out: (f.out.0 - by, f.out.1),
-            into: (f.into.0 - by, f.into.1),
-            ..f
-        }
-    }
-
     /// `read` of the cells about the vertex, `half` across each way, and the
     /// shared edge's index in each face.
     fn asked<R>(
