@@ -14095,7 +14095,13 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     let on_line = [sides.he_plus, sides.he_minus]
         .into_iter()
         .filter_map(|h| body.face_of_half_edge(h))
-        .filter(|&wall| if crate::tangent_line::r2("anyff") { beside.faces().iter().any(|p| p.1 == face) } else { beside.faces().contains(&(wall, face)) })
+        .filter(|&wall| {
+            if crate::tangent_line::r2("anyff") {
+                beside.faces().iter().any(|p| p.1 == face)
+            } else {
+                beside.faces().contains(&(wall, face))
+            }
+        })
         .filter(|_| !crate::tangent_line::r2("off"))
         .find_map(|wall| point::edge_on_tangent_line(body, edge, (wall, face), band, errors));
     let touch = on_line.unwrap_or_else(|| point::edge_face(body, edge, face, band, errors));

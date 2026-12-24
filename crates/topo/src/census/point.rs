@@ -559,7 +559,10 @@ pub(super) fn edge_on_tangent_line<T: geom_brep::ScalarLanes>(
             fault.what,
         )
     });
-    let LocusMeetings::Points { inside, at_an_end, .. } = met else {
+    let LocusMeetings::Points {
+        inside, at_an_end, ..
+    } = met
+    else {
         return None;
     };
     if at_an_end && crate::tangent_line::r2("end") {

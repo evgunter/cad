@@ -936,7 +936,15 @@ fn faces_beside(
     rows.iter()
         .filter(|row| matches!(row, [Cell::Face(_), Cell::Face(_)]))
         .flat_map(|&[a, b]| faces(a).flat_map(move |a| faces(b).map(move |b| (a, b))))
-        .flat_map(|(a, b)| if crate::tangent_line::r2("ab") { [(a, b), (a, b)] } else if crate::tangent_line::r2("ba") { [(b, a), (b, a)] } else { [(a, b), (b, a)] })
+        .flat_map(|(a, b)| {
+            if crate::tangent_line::r2("ab") {
+                [(a, b), (a, b)]
+            } else if crate::tangent_line::r2("ba") {
+                [(b, a), (b, a)]
+            } else {
+                [(a, b), (b, a)]
+            }
+        })
         .collect()
 }
 
