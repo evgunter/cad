@@ -169,7 +169,7 @@ pub use editor_core::clearance::{
 /// carrier of a sealed key.
 pub use editor_core::clearance::{
     CellBudget, CellFloor, CellReceipt, CertificateArm, DischargeWidths, EngineRefusal, NearPart,
-    SelectionRefusal, SharedCell, StrangerPart, Which,
+    SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
 };
 
 /// **The last certified run**, which [`clearances_at_nominal`] keeps

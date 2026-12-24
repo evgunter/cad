@@ -9246,14 +9246,15 @@ mod pattern_presets_are_recognised_as_themselves {
 /// closure property): each refusal a [`pncad::analysis::ClearanceReport`]
 /// can carry is matched, and what each arm holds is handed to a sink
 /// whose signature spells its type by its `pncad::analysis` path — the
-/// engine's refusal and its budget, floor, shared cell, certificate arm and
-/// side, and a sliver's near part and its stranger; the selection's refusal; the receipt and the widths. If one
+/// engine's refusal and its budget, floor, shared cell, certificate arm
+/// and side, a sliver's near part and its stranger, and the tangent reading
+/// that failed; the selection's refusal; the receipt and the widths. If one
 /// stops being nameable that way, this stops compiling.
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
-        CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths,
-        EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart, Which,
+        CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
+        NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")
@@ -9269,6 +9270,9 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     }
     fn side(w: &Which) -> &'static str {
         w.name()
+    }
+    fn reading(r: &TangentReading) -> &'static str {
+        r.name()
     }
     fn stranger(s: &StrangerPart) -> &'static str {
         match s {
@@ -9307,6 +9311,11 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                     format!("{} {}", shared(c), arm(a))
                 }
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
+                EngineRefusal::TangentContact {
+                    shared: c,
+                    failed: r,
+                    ..
+                } => format!("{} {}", shared(c), reading(r)),
                 EngineRefusal::Sliver { near: Some(p), .. } => near(p),
                 other => other.name().to_owned(),
             },
