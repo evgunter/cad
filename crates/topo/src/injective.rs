@@ -26676,6 +26676,50 @@ fn first_order(
     }
 }
 
+/// **`near` with the shared edge `edge` alone**, and those of the vertices
+/// the pair is near that end it.
+///
+/// Where a record makes two edges one by name, each face's side is zero as
+/// a side on that name, wherever its own edge lies. So the two faces' own
+/// points at each end are decided one point at the band, as the record says
+/// of them, and the two sides are within ε of each other all along. `None`
+/// where an end is not.
+///
+/// Nothing is asked where each face owns one edge under the name and it is
+/// the one edge of the body, by its own key: its ends are its ends on both
+/// faces. Asked there, a vertex that moves over a box would not be decided
+/// one point with itself: a box less itself is as wide as twice the box. A
+/// name that stands for several edges of either face is checked, though one
+/// of them be common to both, and so is a face that holds no facts.
+fn near_one_edge(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    edge: (usize, usize),
+    band: Band,
+) -> Option<Near> {
+    let rim = x.boundary.edges.get(edge.0)?;
+    let own = |p: &Piece<'_>| match &p.boundary.facts {
+        Some(f) => own_edges(&f.owns, rim.key),
+        None => Vec::new(),
+    };
+    let one_edge = matches!((own(x).as_slice(), own(y).as_slice()), ([a], [b]) if a == b);
+    let one_point = |v: &VertexKey| {
+        let at = |p: &Piece<'_>| p.boundary.vertices.get(v).copied();
+        at(x)
+            .zip(at(y))
+            .is_some_and(|(p, q)| is_zero((p - q).norm(), band))
+    };
+    if !one_edge && !rim.ends.iter().all(one_point) {
+        return None;
+    }
+    let ends = near.vertices.iter().filter(|v| rim.ends.contains(v));
+    Some(Near {
+        edges: vec![edge],
+        vertices: ends.copied().collect(),
+    })
+}
+
 /// **Two plane faces near more than one shared edge, parted one edge at a
 /// time.** Each piece of one face rests on one shared edge; the whole
 /// partner is presented again against that edge and its shared ends
@@ -26707,13 +26751,10 @@ fn first_order(
 ///   to the same edge and its ends: a side of it run on past an end
 ///   ([`Zero::Past`]) is read only against a zero on the shared cell
 ///   ([`past_read`]), which the piece's is.
-/// - *The edge is one edge.* Where a record ties two edges, each face's
-///   side is zero as a side on the edge they are named by, wherever its own
-///   lies. So the two faces' own points at each end are decided one point
-///   at the band, as the record says of them, and the two sides are within
-///   ε of each other all along. Without it the filling corner moved over
-///   the other face, its edges still named as tied, is parted here, and no
-///   other pair of the solid's faces need find it.
+/// - *The edge is one edge*, by its key or, where a record ties two, by
+///   their ends ([`near_one_edge`]). Without it the filling corner moved
+///   over the other face, its edges still named as tied, is parted here,
+///   and no other pair of the solid's faces need find it.
 /// - *What is conceded is conceded once.* Each piece pair is certified
 ///   under its own separator, with that reading's own concession, a slab
 ///   within ε of the separator at a corner. A common point left unread
@@ -26747,27 +26788,13 @@ fn parted_edge_by_edge(
         let ([key], true) = (along.edges.as_slice(), along.on_edges) else {
             return None;
         };
-        let mut on = near.edges.iter().filter_map(|&(i, j)| {
-            let rim = x.boundary.edges.get(i)?;
-            (rim.key == *key).then_some(((i, j), rim))
-        });
-        let (Some((edge, rim)), None) = (on.next(), on.next()) else {
+        let named =
+            |&&(i, _): &&(usize, usize)| x.boundary.edges.get(i).is_some_and(|rim| rim.key == *key);
+        let mut on = near.edges.iter().filter(named);
+        let (Some(&edge), None) = (on.next(), on.next()) else {
             return None;
         };
-        let one_point = |v: &VertexKey| {
-            let at = |p: &Piece<'_>| p.boundary.vertices.get(v).copied();
-            at(x)
-                .zip(at(y))
-                .is_some_and(|(p, q)| is_zero((p - q).norm(), band))
-        };
-        if !rim.ends.iter().all(one_point) {
-            return None;
-        }
-        let ends = near.vertices.iter().filter(|v| rim.ends.contains(v));
-        Some(Near {
-            edges: vec![edge],
-            vertices: ends.copied().collect(),
-        })
+        near_one_edge(x, y, near, edge, band)
     };
     let by_edge = |which: Which| -> Option<bool> {
         let first = matches!(which, Which::First);

@@ -24,6 +24,20 @@ fn filled(turn: f64, over: f64) -> [Sector; 2] {
     ]
 }
 
+/// `pair` with its shared edges tied by a record: each name stands for
+/// `own` of the first face's edges and one of the second's.
+fn tied(mut pair: [Sector; 2], own: impl Fn(u64) -> Vec<u64>) -> [Sector; 2] {
+    for (at, (_, b)) in pair.iter_mut().enumerate() {
+        let facts = b.facts.as_mut().expect("the sectors hold facts");
+        for name in [1, 2] {
+            let owned = if at == 0 { own(name) } else { vec![name] };
+            let owned = owned.into_iter().map(edge).collect();
+            facts.owns.insert(edge(name), owned);
+        }
+    }
+    pair
+}
+
 /// The degrees that part two rims' far ends by `eps` bands' zero.
 fn over_by(eps: f64) -> f64 {
     (eps * Tol::witness().eps() / 4.0).asin().to_degrees()
@@ -67,21 +81,25 @@ fn certified(pair: &[Sector; 2]) -> bool {
 /// round, the filler convex, straight to a rounding and reflex. Over the
 /// other face by half an ε at the edge's far end, the two edges are one as
 /// a record holds them, and the pair is certified; by 3ε, 30ε and a degree
-/// they are not. A sector laid on the first, on the same edges, is not
-/// certified either.
+/// they are not, and no more where the first face owns the second's edge
+/// under the name beside its own. A sector laid on the first, on the same
+/// edges, is not certified either.
 ///
 /// Red where the reading is left out, or where an edge the two faces name
-/// alike is read as one wherever each face's own lies.
+/// alike is read as one wherever each face's own lies, or read as one for
+/// the sake of an edge they have in common among others.
 #[test]
 fn a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none() {
     for turn in [8.0, 30.0, 90.0, 123.0, 179.0, 200.0, 270.0, 352.0] {
         assert!(certified(&filled(turn, 0.0)), "filled at {turn}°");
-        assert!(certified(&filled(turn, over_by(0.5))), "ε/2 at {turn}°");
+        let by_a_record = |over| tied(filled(turn, over), |name| vec![name + 10]);
+        assert!(certified(&by_a_record(0.0)), "tied at {turn}°");
+        assert!(certified(&by_a_record(over_by(0.5))), "ε/2 at {turn}°");
         for over in [over_by(3.0), over_by(30.0), 1.0] {
-            assert!(
-                !certified(&filled(turn, over)),
-                "over by {over:e}° at {turn}°"
-            );
+            let among_others = tied(filled(turn, over), |name| vec![name, name + 10]);
+            for pair in [by_a_record(over), among_others] {
+                assert!(!certified(&pair), "over by {over:e}° at {turn}°");
+            }
         }
         let [f, _] = filled(turn, 0.0);
         let laid = sector_at_vertex_1(PZ, PX, heading(turn), (2, 1));
@@ -93,6 +111,37 @@ fn a_filled_corner_is_parted_at_every_turn_and_an_overlap_at_none() {
             },
         );
         assert!(!certified(&[f, laid]), "laid on the face at {turn}°");
+    }
+}
+
+/// **A filled corner whose vertices move over a box is parted where its
+/// edges are the body's own**, and not where a record ties them, whose two
+/// ends are then not decided one point. Each vertex over a box a millionth
+/// and a thousandth of a metre to a side, alone and all three.
+///
+/// Red where a vertex is asked to be one point with itself.
+#[test]
+fn a_filled_corner_whose_vertices_move_is_parted_along_edges_of_its_own() {
+    for moved in [&[1][..], &[101], &[102], &[1, 101, 102]] {
+        for by in [1e-6, 1e-3] {
+            for turn in [90.0, 200.0] {
+                let mut pair = filled(turn, 0.0);
+                for (_, b) in &mut pair {
+                    for &k in moved {
+                        let p = b
+                            .vertices
+                            .get_mut(&vertex(k))
+                            .expect("a vertex of the face");
+                        let wide = |x: Interval| Interval::from_bounds(x.lo() - by, x.hi() + by);
+                        *p = Point3::new(wide(p.x), wide(p.y), wide(p.z));
+                    }
+                }
+                let what = format!("{moved:?} by {by:e} at {turn}°");
+                assert!(certified(&pair), "{what}");
+                let pair = tied(pair, |name| vec![name + 10]);
+                assert!(!certified(&pair), "{what}, tied");
+            }
+        }
     }
 }
 
