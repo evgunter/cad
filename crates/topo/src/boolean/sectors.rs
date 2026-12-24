@@ -657,10 +657,11 @@ impl SectorFaceError {
 
 /// The refusal for a bisector reading On between two bounds definitely
 /// on one side (`vtxfac`'s on-edge resolution,
-/// `recl::resolve_bisector_graze`): reachable only when K ≤ 2, where the
-/// Zero is the band's and does not decide. The side is read off a sign,
-/// so `on`, the Zero the bisector's code was decided on, is the nonzero
-/// gate's rejection, on the log under the predicate that decided it.
+/// `recl::resolve_bisector_graze`): reachable only at a band of K ≤ 2,
+/// which no run's is, where the Zero is the band's and does not decide.
+/// The side is read off a sign, so `on`, the Zero the bisector's code was
+/// decided on, is the nonzero gate's rejection, on the log under the
+/// predicate that decided it.
 ///
 /// A tie a reading's slack made carries the sign the band decided, which
 /// the nonzero gate passes: that sign is refused as the gate that admits

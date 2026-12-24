@@ -2410,7 +2410,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
         band,
     )?;
     // Both outer keys definitely on one side: the grazing bisector
-    // cannot read Zero when K > 2 (the argument at `vtxfac`'s on-edge
+    // cannot read Zero at an admitted K (the argument at `vtxfac`'s on-edge
     // resolution — the keys are the physical sector's own bounds, read
     // at their far vertices, and the bisector at the sector's arm), and
     // a reflex sector with both bounds on one side does cross the
@@ -3279,8 +3279,9 @@ mod tests {
     }
 
     /// A grazing bisector between keys read Out is the band's Zero
-    /// (reachable only at K ≤ 2), and it refuses rather than read "not
-    /// crossed"; between keys In and Out it is a crossing.
+    /// (reachable only at K ≤ 2, which no run admits), and it refuses
+    /// rather than read "not crossed"; between keys In and Out it is a
+    /// crossing.
     #[test]
     fn a_grazing_bisector_between_one_sided_keys_refuses() {
         use super::super::sectors::BoundSupport;
