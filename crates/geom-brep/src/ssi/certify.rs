@@ -4155,8 +4155,11 @@ impl Tally {
 /// read off whole chains, from the narrowest passed by up to the first
 /// that answers. A rung passed by is never proved, so a proof and a refusal
 /// alike are what reading every rung whole gives (but for the count of
-/// rungs, which is of those read whole). A ladder that proves nothing
-/// costs a part of each rung's chain and one whole one, and another whole
+/// rungs, which is of those read whole). For an error of the probe's own
+/// that rests on one raised at a rung being raised at every narrower one
+/// ([`probe_tube_chart`]): a rung cut short may stop before the window that
+/// raises it, and a narrower one read whole raises it then. A ladder that
+/// proves nothing costs a part of each rung's chain and one whole one, and another whole
 /// one for each narrower rung whose whole chain answers nothing.
 ///
 /// # Errors
