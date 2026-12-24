@@ -4693,3 +4693,35 @@ review of each of its two parts, and my own read of the fixes).
   `die_composed_tour`, for the sake of one fillet's form. It opens a small
   rounded box now. A new slow row is run once at CI's own opt levels before its
   PR lands.
+
+**2026-12-24 04:49Z. Main did not compile for a few minutes after PR 10160** (the
+viewer's test binary only): the PR called a test helper that another PR had
+taken out while the last check of the merge ran.
+
+- **Class: a merge checked against one main and landed on a later one.** A merge
+  without a conflict still broke. Before a landing that skips the hosted run,
+  what main gained since the check is searched for the names that it removes.
+
+**2026-12-24 05:06Z. A Combine commit is live only where the press lands** (PR 10272, one
+full review, and my own read of the fixes).
+
+- **Class: a tool that offers a commit without asking the door.** The five tools
+  of the Combine menu ask now. Blend, shell, loft, assertion and a profile on a
+  face do not yet: `a-tool-outside-the-combine-menu-offers-a-commit-the-door-refuses`.
+- **Class: a wanted change of words that left an expectation behind.** A slow
+  row of `range_reading` was red on main since the day before. A change of a
+  sentence searches the slow rows for it too.
+
+**2026-12-24 05:31Z. An edit beside a slow boolean costs what it changes** (PR 10305, a dual
+review, and my own read of the fixes and of the one conflict with PR 10160).
+
+- **Class: a memo that keeps a value and not what is read off it.** The boolean
+  was served from the memo; its gather and its pieces' count were made again at
+  each landing. Both are kept with the value now.
+- **Class: an answer kept under a scalar that logs as it decides.** A gather
+  handed over writes no receipt, so under a symbolic session each is made where
+  it is read. borders'
+  `a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first` holds
+  the rest of the class.
+- Next: `ux/checks-off-the-window` (the checks leave the window's thread). The
+  two other P1 rows that this PR opens want a design first.

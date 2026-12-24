@@ -1018,8 +1018,10 @@ fn row_crossing_verdict<T: Decide>(
 /// the certificate's samples read, `tangency` or a crease, checked
 /// against the one reading of the faces' contact over the edge
 /// ([`crate::dihedral::pair_contact_class`]). A reading that does not
-/// decide the class over the whole edge refutes nothing, and the certificate stands on its samples as an
-/// unread edge does.
+/// decide the class over the whole edge refutes nothing, and the
+/// certificate stands on its samples as an unread edge does. The undecided
+/// reading's escalation is on the log all the same, so a drive certifies no
+/// leaf on such an edge.
 ///
 /// # Errors
 ///
