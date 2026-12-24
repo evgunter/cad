@@ -3468,12 +3468,11 @@ pub(crate) mod face_support_rows {
             let (body, cap) = sphere_cap_framed(z, frame, Tol::witness());
             let cover = face_cover(&body, cap, band());
             let past = cover.as_ref().expect("covered").support(axis);
-            let Some(geom_brep::FaceEnds::Axial(ends)) =
-                super::face_ends(&body, cap, &cover, band())
-            else {
-                panic!("a sphere face ends along its axis");
+            let ends = match super::face_ends(&body, cap, &cover, band()) {
+                Some(geom_brep::FaceEnds::Axial(ends)) => Some(ends),
+                _ => None,
             };
-            (ends, past)
+            (ends.expect("a sphere face ends along its axis"), past)
         };
         for (z, axis, (lo, hi), at) in [
             (0.0, Vec3::unit_z(), (-1.0, 0.0), "the rim"),
