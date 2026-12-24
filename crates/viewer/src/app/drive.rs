@@ -601,8 +601,9 @@ pub(crate) fn index_answered(app: &ViewerApp) -> bool {
 /// **Nothing the toolbar's progress read names can change before the
 /// next op**: every key and click that arrived is done, no wait is
 /// outstanding (so the document landed, and its evaluation is current or
-/// stopped for good), the index attempt is answered, and every act a
-/// control offers has been tried.
+/// stopped for good), the landing's product is gathered and checked, the
+/// index attempt is answered, and every act a control offers has been
+/// tried.
 pub(crate) fn quiescent(app: &ViewerApp) -> bool {
     use crate::frame::Progress;
     use crate::pickcache::IndexSeam::Idle;
@@ -613,6 +614,7 @@ pub(crate) fn quiescent(app: &ViewerApp) -> bool {
                 Progress::Canceled { index: Idle } | Progress::Exhausted { index: Idle, .. }
             )
         )
+        && !app.session.checking()
         && index_answered(app)
         && !app.session.trying()
 }
@@ -620,7 +622,7 @@ pub(crate) fn quiescent(app: &ViewerApp) -> bool {
 /// **[`quiescent`], and no check is still running at rest** — the
 /// toolbar's checks badge says neither "pending" nor "more pending"
 /// ([`crate::frame::checks_badge`]). The coincidence door runs on a
-/// worker after the evaluation lands, so a driven step read only to
+/// worker after the landing's other checks, so a driven step read only to
 /// [`quiescent`] can see the findings before the door has answered.
 /// A clearance requirement's certified answer is waited for too, which
 /// its row reads `pending` until it lands.
@@ -664,11 +666,12 @@ fn settled<T>(
 fn unsettled(app: &ViewerApp) -> String {
     format!(
         "the app did not settle in {SETTLE_FRAMES} frames: keys done {}, progress {:?}, \
-         index held {}, refusal held {}, checks pending {:?}",
+         index held {}, refusal held {}, checking {}, checks pending {:?}",
         app.pressed.is_done(),
         app.progress(),
         app.picks.index().is_some(),
         app.picks.error().is_some(),
+        app.session.checking(),
         app.session.checks().map(|report| &report.pending),
     )
 }
