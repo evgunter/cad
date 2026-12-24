@@ -1340,7 +1340,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         &geo,
         contacts,
         band,
-        (region, Reading::Record, Some(&declared)),
+        (region, Reading::Record, Among::Records(&declared)),
         &mut errors,
     );
     errors
@@ -1377,7 +1377,7 @@ struct Declared {
     /// orientations: what the conformal arms ask before reporting a
     /// pair as unrecorded. The record's own confirmation is the confirm
     /// pass's.
-    faces: BTreeSet<(FaceKey, FaceKey)>,
+    faces: TouchingFaces,
     /// **The confirmed face pairs**, both orientations: each recorded
     /// pair that confirms ([`Declared::confirm`]), and each planar pair
     /// the face-pair arm found ([`planar_face_pairs`]). A confirmed
@@ -14696,14 +14696,13 @@ pub(crate) const TRIM_OUTSIDE_THE_CONTAINMENT_DOOR: crate::contact::ContactReach
 /// declaration must have a geometric witness — dead keys, equal keys,
 /// and coincidence-free records are stale, typed.
 /// `reading` says what each record is read for ([`Reading`]), and
-/// `beside` the records it stands among, which bound a curve touch's ends
-/// (none for a pair asked alone, [`RecordConfirm::meets`]).
+/// `beside` the records it stands among ([`Among`]).
 fn confirm_records<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     contacts: &ContactRecords,
     band: Band,
-    (region, reading, beside): (Option<T::RegionLane>, Reading, Option<&Declared>),
+    (region, reading, beside): (Option<T::RegionLane>, Reading, Among<'_>),
     errors: &mut Vec<ValidationError>,
 ) {
     for kind in contacts.kinds() {
@@ -14770,6 +14769,10 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   whose bounds that pass reads).
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
 ///   own line ([`confirm_line_in_curved_face`]).
+/// - **An edge whose wall a face–face record beside this one holds
+///   against the face** is read where it meets the line the two are
+///   tangent along ([`point::edge_on_tangent_line`]), where they derive
+///   one and it meets it.
 /// - **Otherwise** the touch is read where the record holds a point of
 ///   the edge's interior: a conventional vertex, inside the face
 ///   ([`confirm_vertex_on_face`]'s two readings), or else the point
@@ -14786,7 +14789,7 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     (edge, face): (EdgeKey, FaceKey),
-    (band, reading, beside): (Band, Reading, Option<&Declared>),
+    (band, reading, beside): (Band, Reading, Among<'_>),
     errors: &mut Vec<ValidationError>,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
@@ -14843,9 +14846,17 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
             return;
         }
     }
-    let read = match (point::edge_face(body, edge, face, band, errors), line) {
+    let sides = body.proven_edge(edge).record();
+    let on_line = [sides.he_plus, sides.he_minus]
+        .into_iter()
+        .filter_map(|h| body.face_of_half_edge(h))
+        .filter(|&wall| beside.faces().contains(&(wall, face)))
+        .find_map(|wall| point::edge_on_tangent_line(body, edge, (wall, face), band, errors));
+    let touch = on_line.unwrap_or_else(|| point::edge_face(body, edge, face, band, errors));
+    let read = match (touch, line) {
         (point::Read::Lies, Some(e)) => {
-            confirm_line_in_curved_face(body, geo, e, face, (band, reading, beside), errors)
+            let among = (band, reading, beside.records());
+            confirm_line_in_curved_face(body, geo, e, face, among, errors)
         }
         (point::Read::Lies, None) => point::lies_in_face(body, edge, face, band, errors),
         (read, _) => read,
@@ -15002,6 +15013,39 @@ fn walls_stand_still<T: Real>(body: &Body<T>, e: &EdgeGeo<T>) -> bool {
                 | geom::Surface::Cone { .. }))
         )
     })
+}
+
+/// The face pairs that face–face records name, each in both orders.
+pub(crate) type TouchingFaces = BTreeSet<(FaceKey, FaceKey)>;
+
+/// **What a record is confirmed beside.**
+#[derive(Clone, Copy)]
+enum Among<'r> {
+    /// Every record its body holds. They bound a curve touch's ends.
+    Records(&'r Declared),
+    /// For a pair asked alone ([`RecordConfirm::meets`]), the face pairs
+    /// recorded as touching. A curve touch's ends are not asked for: the
+    /// other records are not placed yet, and the gate that reads the
+    /// finished list asks ([`confirm_records`]).
+    Faces(&'r TouchingFaces),
+}
+
+impl<'r> Among<'r> {
+    /// The face pairs recorded as touching.
+    fn faces(self) -> &'r TouchingFaces {
+        match self {
+            Self::Records(declared) => &declared.faces,
+            Self::Faces(faces) => faces,
+        }
+    }
+
+    /// The records that bound a curve touch's ends, where they are known.
+    fn records(self) -> Option<&'r Declared> {
+        match self {
+            Self::Records(declared) => Some(declared),
+            Self::Faces(_) => None,
+        }
+    }
 }
 
 /// **What a record's confirm asks**: whether a record's claim holds,
@@ -15544,8 +15588,11 @@ pub(crate) fn line_passes<T: Real>(
 
 /// **A record's confirm pass, one pair at a time**: whether two cells'
 /// interiors meet in `body`, decided as [`confirm_records`]
-/// decides a record of them, so a record placed by this answer is one
-/// the census confirms. The body is read once, at [`Self::of`]. The
+/// decides a record of them, beside the face pairs it is handed
+/// ([`TouchingFaces`]). The carry hands it every pair of two faces'
+/// pieces, more than it records, so the gate, which reads beside the
+/// records themselves, may still refuse a record placed by this answer.
+/// The body is read once, at [`Self::of`]. The
 /// chart-region door is the caller's, as at every census door: without
 /// it a face–face pair is outside the confirm's lanes.
 pub(crate) struct RecordConfirm<'b, T: crate::props::AtRestPolicy> {
@@ -15589,14 +15636,18 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         read_of(errors)
     }
 
-    /// Whether a record of `pair` is confirmed: `Ok(false)` where the
-    /// census reads it stale.
+    /// Whether a record of `pair` is confirmed beside records of `faces`
+    /// touching: `Ok(false)` where the census reads it stale.
     ///
     /// # Errors
     ///
     /// The first finding that is not staleness: an escalated decision,
     /// or a pair outside the census's lanes.
-    pub(crate) fn meets(&self, pair: crate::Contact) -> Result<bool, ValidationError> {
+    pub(crate) fn meets(
+        &self,
+        pair: crate::Contact,
+        faces: &TouchingFaces,
+    ) -> Result<bool, ValidationError> {
         let one: ContactRecords = core::iter::once(crate::coincidence::Cited::new(
             pair,
             crate::coincidence::Cites::decided(0),
@@ -15608,9 +15659,26 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             &self.geo,
             &one,
             self.band,
-            (self.region, Reading::Record, None),
+            (self.region, Reading::Record, Among::Faces(faces)),
             &mut errors,
         );
+        read_of(errors)
+    }
+
+    /// [`Self::meets`] of `edge` and `face`, for a row that asks it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::meets`].
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn edge_face_meets(
+        &self,
+        at: (EdgeKey, FaceKey),
+        faces: &TouchingFaces,
+    ) -> Result<bool, ValidationError> {
+        let mut errors = Vec::new();
+        let among = (self.band, Reading::Record, Among::Faces(faces));
+        confirm_edge_face(self.body, &self.geo, at, among, &mut errors);
         read_of(errors)
     }
 
@@ -25862,8 +25930,10 @@ mod point_touch {
             })
             .and_then(|(k, _)| keys.face(k))
             .expect("the brick's face x = x");
-        RecordConfirm::of(&body, Band::linear(tol).unwrap(), None)
-            .meets(crate::Contact::new(&body, Cell::Edge(rim), Cell::Face(side)).unwrap())
+        RecordConfirm::of(&body, Band::linear(tol).unwrap(), None).meets(
+            crate::Contact::new(&body, Cell::Edge(rim), Cell::Face(side)).unwrap(),
+            &TouchingFaces::new(),
+        )
     }
 
     /// Touching at a point of the arc's interior, inside the face: the
