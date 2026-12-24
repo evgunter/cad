@@ -104,10 +104,11 @@ shares the gap rather than adding to it.
 The second shape. `boolean/reduce.rs` `touch_inside` runs before the
 covered arms place an end. It reads the edge against the curve the two
 carriers are tangent along, and splits the edge at the first meeting
-inside it that the face holds. It refuses where a stretch of the edge in
-the band of the surface is not an end's, holds no meeting and is not
-known to be off the face. A line against a cylinder or a sphere is left
-alone, since its residual is convex.
+inside it that the face holds, however near an end that meeting stands.
+It refuses where a stretch of the edge in the band of the surface has no
+end on the surface, holds no meeting and is not known to be off the face.
+A line against a cylinder or a sphere is left alone, since its residual
+is convex.
 
 What this row had wrong, checked on the tree:
 
@@ -129,6 +130,15 @@ What is still refused:
   the record
   (`work/reachhold/an-edge-face-record-ending-a-glued-line-touch-is-confirmed-by-root-finding-its-double-root.md`),
   as the same rod on a puck with no vertex at either touch already did.
+- **A rod whose ruling cuts a chord of the rim that rises a few `√ε` or
+  less over it.** The rim arc is in band of the wall over the whole
+  chord. Started beside one of its touches, off the ruling, it now has a
+  vertex at each touch as well as its own start, and at some starts the
+  sector reading at one of them escalates (`Coincidence(SectorSide)`,
+  `EntersRead::Enters`). ∖ and ∩ refuse with ∪ there; they built right
+  before, and ∪ built with the far touch unrecorded.
 - A circle in a torus's tangent plane, one end on the tangent circle,
   refuses at the arm: `curve_face::cross` answers it with the whole edge,
-  which tells no stretch from another. No boolean hands the arm that pose.
+  and a conic can come near a circle without meeting it as well as meet
+  it. So does any conic short enough that its stretch by a tangent circle
+  is the whole of it. No boolean tried hands the arm those poses.
