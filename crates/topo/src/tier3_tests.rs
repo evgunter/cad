@@ -3473,7 +3473,7 @@ fn a_shell_selection_reads_the_material_that_shell_alone_bounds() {
     let band = geom_core::Band::linear(tol).expect("a band");
     let probe = |shell, p: Point3<f64>| {
         let sel = SolidFaces::of_shell(&body, shell);
-        point_in_solid_faces(&body, &sel, p, band, tol).expect("the walk answers")
+        point_in_solid_faces(&sel, p, band, tol).expect("the walk answers")
     };
     let in_cavity = Point3::new(0.43, 0.41, 0.47);
     let in_wall = Point3::new(0.1, 0.13, 0.11);
@@ -3573,7 +3573,7 @@ fn check_10_reads_past_a_witness_where_two_shells_touch() {
         })
         .expect("the cube has vertices");
     assert_eq!(
-        point_in_solid_faces(&body, &sel, first, band, tol).expect("the walk answers"),
+        point_in_solid_faces(&sel, first, band, tol).expect("the walk answers"),
         SolidContainment::OnBoundary,
         "the premise: the first witness {first:?} touches the larger cavity"
     );

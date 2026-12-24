@@ -5,9 +5,10 @@ title: Two meetings the ends find at one root are taken for both roots: a line t
 status: closed
 opened: 2026-12-23
 closed: 2026-12-24
-branch: boxfinish/a-found-meeting-accounts-for-one-root
 priority: P0
 cost: M
+branch: boxfinish/a-found-meeting-accounts-for-one-root
+pr: 10287
 ---
 
 

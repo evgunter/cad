@@ -5,9 +5,10 @@ title: A Level root past a span, on one stretch with a found end meeting, escala
 status: closed
 opened: 2026-11-20
 closed: 2026-12-24
-branch: boxfinish/a-found-meeting-accounts-for-one-root
 priority: P2
 cost: M
+pr: 10287
+branch: boxfinish/a-found-meeting-accounts-for-one-root
 ---
 
 
