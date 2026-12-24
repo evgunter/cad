@@ -1,4 +1,4 @@
-//! **The certificate's `tangent_gap_hull_sup` reads the pair's SIGNED
+//! **The certificate's `geom_brep::CertifyRead::TangentGapHullSup` reads the pair's SIGNED
 //! separation** `r₁ − σ·r₂` between samples, on one partition both
 //! surfaces share, never the two surfaces' distances summed. Two
 //! fixtures, a unit sphere and a unit cylinder about one axis:

@@ -1,7 +1,7 @@
 //! **A rotation about the origin moves a plane × NURBS edge certified
 //! near ε.**
 //!
-//! The lane's limb 2 (`ssi_hull_sup_chart`) bounds the residual
+//! The lane's limb 2 (`geom_brep::SectionLimbRead::HullSupChart`) bounds the residual
 //! composite `S(P(t)) − C(t)` from the norms of its vector Bernstein
 //! coefficients, which a rigid map leaves unchanged up to rounding, so
 //! an edge certified a few percent under ε re-derives under it in every
