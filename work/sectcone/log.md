@@ -447,4 +447,6 @@ Single tier, FULL (Fable), letter M.
   - `a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it` now names cone × torus's `tangent_component` and cylinder × sphere's coaxial tangent circle and figure-eight loop.
   - One helper, `pair_section::where_reached`, in place of the four spellings; the rows' escalation skip is keyed on the value's own escalation and bounded to one oblique cone pose; the cone poses gain a region reaching just past the touch; stale docs fixed.
 - Merged main `27a3ed5421`. It carries SECTARMS's mend of the cone-over-the-bump slow row (`67f31b28bc`, PR 10629), so `main-red-the-cone-over-the-bump-reads-its-loop-essential-on-the-cone` is closed.
+- Filed: `the-cone-ruled-ssi-tangency-gate-reads-the-region-and-marches-the-domain` (P3, E). The generic door's test vehicle gates on the verdict list over the caller's region, then marches the whole domain, so a touch in the domain's corner, past the region, no longer refuses at its gate.
+- Probes on `3347d4d6c3`: 51615025302 (1e-6), 51615029021 (default) and 51615033017 (least, 1.37e-12), 1361/1361 each.
 (SECTCONE implementer, tangent-ruling-clear)
