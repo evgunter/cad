@@ -1,0 +1,16 @@
+diff --git a/crates/geom-brep/src/section_circle.rs b/crates/geom-brep/src/section_circle.rs
+index 281a1f23b..f99951771 100644
+--- a/crates/geom-brep/src/section_circle.rs
++++ b/crates/geom-brep/src/section_circle.rs
+@@ -468,7 +468,10 @@ fn flares<T: Real>(a: &Bend<T>, b: &Bend<T>, meets: Meets) -> Vec<PlacedCircle<T
+                     circle: bend.circle(own.center, UnitVec3::squared(own.along)),
+                     miss: own.miss(&wall),
+                     outside: None,
+-                    flare: Some((height, meets)),
++                    flare: Some(({
++                        let turn = height * own.radius / flare.tube.get();
++                        (turn.abs() - height.abs()).select_le_zero(turn, height)
++                    }, meets)),
+                 }
+             })
+         })

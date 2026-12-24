@@ -1,0 +1,113 @@
+diff --git a/crates/geom-brep/tests/all.rs b/crates/geom-brep/tests/all.rs
+index b67b750fa..2328b0c54 100644
+--- a/crates/geom-brep/tests/all.rs
++++ b/crates/geom-brep/tests/all.rs
+@@ -437,3 +437,5 @@ mod torus_gap;
+ mod torus_gap_near_tangent;
+ #[path = "torus_meridian_radial.rs"]
+ mod torus_meridian_radial;
++#[path = "review_flare_fuzz.rs"]
++mod review_flare_fuzz;
+diff --git a/crates/geom-brep/tests/review_flare_fuzz.rs b/crates/geom-brep/tests/review_flare_fuzz.rs
+new file mode 100644
+index 000000000..d1f0924c1
+--- /dev/null
++++ b/crates/geom-brep/tests/review_flare_fuzz.rs
+@@ -0,0 +1,97 @@
++//! Review probes, PR 10659: the two flare readings against exact distances.
++#![allow(clippy::all, clippy::pedantic, clippy::unwrap_used, clippy::print_stdout, clippy::panic, clippy::expect_used)]
++use geom::{Curve3, Frame, RingTorus, Surface};
++use geom_brep::{PlacedCircle, coaxial_tangent_circle, crossing_section_circles, flare_section_circles, shared_section_circle};
++use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3, test_support::fixture_lever};
++
++struct Rng(u64);
++impl Rng {
++    fn u(&mut self) -> f64 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 11) as f64 / (1u64 << 53) as f64 }
++    fn r(&mut self, a: f64, b: f64) -> f64 { a + (b - a) * self.u() }
++    fn lg(&mut self, a: f64, b: f64) -> f64 { (self.r(a.ln(), b.ln())).exp() }
++    fn dir(&mut self) -> Vec3<f64> { loop { let v = Vec3::new(self.r(-1., 1.), self.r(-1., 1.), self.r(-1., 1.)); let n = v.norm(); if n > 0.1 && n < 1.0 { return v * (1.0 / n) } } }
++}
++#[derive(Clone, Copy, Debug)]
++struct T { c: Vec3<f64>, a: Vec3<f64>, ring: f64, tube: f64 }
++impl T {
++    fn s(&self) -> Surface<f64> {
++        let a = UnitVec3::squared(self.a); let t = if a.get().x.abs() < 0.9 { Vec3::unit_x() } else { Vec3::unit_y() };
++        Surface::Torus { frame: Frame::of_motion(&RigidMotion::squared_about_stated(Point3::origin() + self.c, a, t)), ring: RingTorus::fixture(self.ring, self.tube, Tol::witness()) }
++    }
++    fn d(&self, p: Vec3<f64>) -> f64 { let q = p - self.c; let a = self.a * (1.0 / self.a.norm()); let z = q.dot(a); let rho = (q - a * z).norm(); (z.hypot(rho - self.ring) - self.tube).abs() }
++    fn n(&self, p: Vec3<f64>) -> Vec3<f64> { let q = p - self.c; let a = self.a * (1.0 / self.a.norm()); let z = q.dot(a); let rad = q - a * z; let v = q - rad * (self.ring / rad.norm()); v * (1.0 / v.norm()) }
++}
++/// circles answered, with (max miss over both, min sine, max sine); undecided count
++fn ask(f: fn(&Surface<f64>, &Surface<f64>) -> Vec<PlacedCircle<f64>>, a: &T, b: &T, band: Band) -> (Vec<(Vec3<f64>, f64, f64, f64)>, usize) {
++    let mut un = 0; let mut out = Vec::new();
++    for c in f(&a.s(), &b.s()) { match c.shared(band) { Err(_) => un += 1, Ok(None) => {}, Ok(Some(c)) => {
++        let (mut m, mut lo, mut hi) = (0.0f64, 1.0f64, 0.0f64);
++        for i in 0..48 { let p = c.eval(i as f64 * 0.1309) - Point3::origin(); m = m.max(a.d(p)).max(b.d(p)); let s = a.n(p).cross(b.n(p)).norm(); lo = lo.min(s); hi = hi.max(s); }
++        let Curve3::Circle(c) = c else { panic!() }; out.push((c.frame().origin() - Point3::origin(), m, lo, hi));
++    } } }
++    (out, un)
++}
++fn key(x: &(Vec<(Vec3<f64>, f64, f64, f64)>, usize), at: Vec3<f64>) -> (usize, usize, bool) { (x.0.len(), x.1, x.0.iter().any(|c| (c.0 - at).norm() < 1e-6)) }
++
++#[test]
++fn r59_fuzz() {
++    let band = Band::linear(Tol::witness()).unwrap(); let e = band.zero(); let mut g = Rng(0x9e3779b97f4a7c15);
++    println!("eps {e:e}");
++    for (far, reach) in [("near", 1.0), ("far", 550.0)] { for (what, k) in [("exact", 0.0), ("0.3 eps", 0.3), ("0.9 eps", 0.9), ("3 eps", 3.0), ("1e4 eps", 1e4)] { for sloped in [false, true] { for equal in [false, true] {
++        let (mut n, mut found, mut other, mut un, mut worst, mut both, mut order, mut wrong, mut shared_too, mut coax_too, mut sinworst) = (0, 0, 0, 0, 0.0f64, 0, 0, 0, 0, 0, 0.0f64);
++        let mut sinmin = 1.0f64;
++        for _ in 0..4000 {
++            let z = g.dir(); let at = g.dir() * g.r(0.0, reach);
++            let d = z.cross(g.dir()); let d = d * (1.0 / d.norm());
++            let tube = g.lg(0.005, 1.0); let ring = tube * (1.0 + g.lg(0.01, 50.0));
++            let bend = T { c: at + d * ring, a: z.cross(d), ring, tube };
++            let f = if equal { tube * (1.0 + if g.u() < 0.5 { 0.0 } else { g.lg(1e-12, 1e-3) }) } else { g.lg(0.005, 10.0) };
++            let bulb = g.u() < 0.5; let s = if bulb { 1.0 } else { -1.0 };
++            let ang: f64 = if sloped { g.lg(1e-6, 1.4) * if g.u() < 0.5 { 1.0 } else { -1.0 } } else { 0.0 };
++            let fr = tube - s * f * ang.cos(); if fr <= f * 1.01 { continue }
++            if sloped && (f * ang.sin()).abs() < 20.0 * e { continue }
++            let mut fl = T { c: at - z * (f * ang.sin()), a: z, ring: fr, tube: f };
++            // move the flare square to its axis or in width: what moves the wall at the rim
++            match (g.u() * 3.0) as u8 { 0 => fl.c = fl.c + d * (k * e), 1 => fl.c = fl.c + z.cross(d) * (k * e), _ => fl.ring += k * e }
++            n += 1;
++            let (t1, t2) = (ask(flare_section_circles, &bend, &fl, band), ask(flare_section_circles, &fl, &bend, band));
++            let (x1, x2) = (ask(crossing_section_circles, &bend, &fl, band), ask(crossing_section_circles, &fl, &bend, band));
++            if key(&t1, at) != key(&t2, at) || key(&x1, at) != key(&x2, at) { order += 1 }
++            let (want, not) = if sloped { (&x1, &t1) } else { (&t1, &x1) };
++            if want.0.iter().any(|c| (c.0 - at).norm() < 1e-6) { found += 1 } else if want.1 > 0 { un += 1 }
++            for c in &want.0 { if (c.0 - at).norm() >= 1e-6 { other += 1 } }
++            if !not.0.is_empty() { wrong += 1 }
++            for c in &t1.0 { if x1.0.iter().any(|x| (x.0 - c.0).norm() < 1e-6) { both += 1 } worst = worst.max(c.1); sinworst = sinworst.max(c.3) }
++            for c in &x1.0 { worst = worst.max(c.1); sinmin = sinmin.min(c.2) }
++            if t1.0.len() + x1.0.len() > 0 {
++                if matches!(shared_section_circle(&bend.s(), &fl.s(), band), Ok(Some(_))) { shared_too += 1 }
++                if matches!(coaxial_tangent_circle(&bend.s(), &fl.s(), fixture_lever(10.0), band), Ok(Some(_))) { coax_too += 1 }
++            }
++        }
++        println!("{far} {what} sloped {sloped} equal {equal}: n {n} found {found} undecided {un} elsewhere {other} wrongkind {wrong} both {both} order {order} worst {:.2} eps ({worst:.1e}) tangent max sine {sinworst:.1e} crossing min sine {sinmin:.1e} shared_too {shared_too} coax_too {coax_too}", worst / e);
++    }}}}
++    // unrelated, nested, coaxial, parallel, linked pairs
++    for kind in 0..6 { 
++        let (mut n, mut ans, mut un, mut worst, mut order, mut tsin) = (0, 0, 0, 0.0f64, 0, 0.0f64);
++        for _ in 0..40000 {
++            let a = T { c: g.dir() * g.r(0.0, if kind == 5 { 500.0 } else { 1.0 }), a: g.dir(), ring: 0.0, tube: g.lg(0.01, 1.0) }; let a = T { ring: a.tube * (1.0 + g.lg(0.01, 10.0)), ..a };
++            let u = a.a.cross(g.dir()); let u = u * (1.0 / u.norm());
++            let small = |g: &mut Rng| if g.u() < 0.8 { 0.0 } else { g.lg(1e-12, 1e-2) };
++            let mut b = match kind {
++                0 => T { c: a.c + g.dir() * g.r(0.0, 2.0), a: g.dir(), ring: 0.0, tube: g.lg(0.01, 1.0) },
++                1 => T { c: a.c + g.dir() * small(&mut g), a: a.a + g.dir() * small(&mut g), ring: 0.0, tube: a.tube * g.r(0.2, 1.0) }, // nested, coaxial nearly
++                2 => T { c: a.c + u * a.ring, a: a.a.cross(u) + g.dir() * small(&mut g), ring: a.ring, tube: a.tube * (1.0 + small(&mut g)) }, // flare in same tube
++                3 => T { c: a.c + u * g.r(0.0, 2.0), a: a.a, ring: 0.0, tube: a.tube },
++                4 => T { c: a.c + u * (a.ring + small(&mut g)), a: a.a.cross(u), ring: 0.0, tube: g.lg(0.01, 1.0) },
++                _ => T { c: a.c + u * (a.ring + small(&mut g)), a: a.a.cross(u), ring: 0.0, tube: a.tube * (1.0 + small(&mut g)) },
++            };
++            if kind == 5 || kind == 2 { b.ring = a.tube + b.tube + small(&mut g) } // on the tube, or nearly
++            if b.ring == 0.0 { b.ring = b.tube * (1.0 + g.lg(0.01, 10.0)) } 
++            if b.ring <= b.tube * 1.001 || a.ring <= a.tube * 1.001 { continue }
++            n += 1;
++            let r = [flare_section_circles as fn(&_, &_) -> _, crossing_section_circles].map(|f| (ask(f, &a, &b, band), ask(f, &b, &a, band)));
++            for (i, (p, q)) in r.iter().enumerate() { if (p.0.len(), p.1) != (q.0.len(), q.1) { order += 1 } ans += p.0.len(); un += p.1; for c in &p.0 { worst = worst.max(c.1); if i == 0 { tsin = tsin.max(c.3) } } }
++        }
++        println!("kind {kind}: n {n} answered {ans} undecided {un} worst {:.2} eps ({worst:.1e}) order {order} tangent max sine {tsin:.1e}", worst / e);
++    }
++}
