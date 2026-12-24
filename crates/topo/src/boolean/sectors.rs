@@ -79,7 +79,7 @@
 //! (a spline's) reads none there, and non-plane faces never reach that
 //! reading. The faces' senses play no part.
 
-use crate::sector_shape::ApexSectorRead;
+use crate::sector_shape::WithinSectorRead;
 use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
@@ -653,7 +653,7 @@ pub(super) fn star_fault(
             band,
         },
         StarFault::Shape(face, fault) => sector_fault(fault, vertex, face),
-        StarFault::Cut(_, diag) => sectors_coincide(DeclarationRead::Moot, diag),
+        StarFault::Cut(_, why) => BooleanError::with_read(why, None),
     }
 }
 
@@ -1010,6 +1010,18 @@ fn code_of(side: Side) -> SideCode {
     match side {
         Side::Below => SideCode::In,
         Side::Above => SideCode::Out,
+    }
+}
+
+/// The star's cut and the sectors' own membership read a corner alike:
+/// both ask how the two solids' corners overlap.
+impl super::refusal_routes::CoincidenceQuestion for WithinSectorRead {
+    fn coincidence(self) -> Coincide {
+        match self {
+            Self::PartnerTilt | Self::PartnerTiltStraddle | Self::Within | Self::WithinStraddle => {
+                Coincide::Sectors
+            }
+        }
     }
 }
 
@@ -2123,10 +2135,10 @@ fn within_signs<T: Decide>(
         lever(s.start_reach),
     );
     let c2 = Margin::levered(dir.cross(s.end).dot(s.tangent().vec()), lever(s.end_reach));
-    let escalate = |diag| sectors_coincide(read, diag);
+    let escalate = |why| BooleanError::with_read(why, Some(read));
     Ok((
-        decide(ApexSectorRead::Within, c1, band).map_err(|e| escalate(e.erased()))?,
-        decide(ApexSectorRead::Within, c2, band).map_err(|e| escalate(e.erased()))?,
+        decide(WithinSectorRead::Within, c1, band).map_err(escalate)?,
+        decide(WithinSectorRead::Within, c2, band).map_err(escalate)?,
     ))
 }
 
@@ -4798,7 +4810,7 @@ mod tests {
             *decision,
             BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
         );
-        assert_eq!(diag.predicate, Some(ApexSectorRead::Within.erased()));
+        assert_eq!(diag.predicate, Some(WithinSectorRead::Within.erased()));
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.starts_with("how two corners of the two solids overlap where they meet is ")
