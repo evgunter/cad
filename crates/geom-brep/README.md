@@ -565,6 +565,9 @@ The fourth has one question and one answer, for every reader:
   face the reading refuses, and with the end on it the meeting is not
   seen
   (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
+- a conic's or a spline's run on a cone, whose end is read by its chord
+  alone
+  (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
 - a run that joins several roots
   (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own
@@ -843,9 +846,11 @@ use it. *Not yet*: the intersection search (C3;
 - It inserts, refines and removes knots, raises degrees, projects points
   with a certified residual, and fits: interpolation, skinning by
   columns, and the bounded approximation loop.
-- **A loft or a sweep defines its surface.** The NURBS *is* the wall and
-  approximates nothing, so it owes no residual. Only what is derived
-  from it carries a certificate. A wall that has a kind of its own is
+- **A loft or a sweep defines its surface.** A NURBS that holds it exactly
+  *is* the wall and approximates nothing, so it owes no residual. Only what
+  is derived from it carries a certificate. A loft's wall whose exact form
+  the kernel cannot read is an `Approx` of the surface that its sections
+  define (`crates/sweep/README.md`, "What a loft's wall is"). A wall that has a kind of its own is
   stored as that kind (DESIGN [surfaces]), which the verb that builds it
   reads off its own inputs, by a margin. *Not yet*: a loft stores every
   wall as a NURBS, a flat one
