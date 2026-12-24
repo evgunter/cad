@@ -574,7 +574,7 @@ mod rows {
     /// either way: a circle that leaves the pole outside, by `1e-6` to
     /// `0.9`, and closes in the chart, its ends joined by their chord.
     ///
-    /// *Breaks if* the stretches are not halved down to the circle's
+    /// *Breaks if* the stretches are not cut down to the circle's
     /// distance from the pole, or the traversal is not read.
     #[test]
     fn a_circle_beside_a_pole_reads_its_side() {
@@ -590,9 +590,11 @@ mod rows {
     /// along `v = cos t` and back along a level line. Between the chord's
     /// level, `cos 1`, and the curve's mean, `sin 1`, the chord's polygon
     /// has the area of one sign and the loop the other. A level at the mean
-    /// bounds no area that any count of stretches decides.
+    /// bounds no area that any count of stretches decides. The curve is
+    /// read the same with no rate over its first stretch, which is then cut.
     ///
-    /// *Breaks if* the stretches' slack is dropped from the area.
+    /// *Breaks if* the stretches' slack is dropped from the area, or a
+    /// stretch with no rate is read as straight.
     #[test]
     fn a_loops_side_is_its_curves_and_not_its_chords() {
         let free = |c, a, l| geom_brep::Channel::Free { c, a, b: 0.0, l };
@@ -600,22 +602,32 @@ mod rows {
             u: free(0.0, 0.0, 1.0),
             v: free(c, a, l),
         };
-        let read = |level: f64| {
-            side(vec![
-                Some(((-1.0, 1.0), line(0.0, 1.0, 0.0), true)),
-                Some(((-1.0, 1.0), line(level, 0.0, 0.0), false)),
-            ])
+        let read = |level: f64, rated: bool| {
+            let lp = WindowLoop {
+                steps: vec![
+                    Some(((-1.0, 1.0), line(0.0, 1.0, 0.0), true)),
+                    Some(((-1.0, 1.0), line(level, 0.0, 0.0), false)),
+                ],
+                turns: Some(0),
+            };
+            let mut lp = LoopRead::of(&lp).expect("every step has an image");
+            if !rated {
+                lp.steps[0].stretches[0].rate = None;
+            }
+            area_sense(&mut [lp])
         };
         let (chord, mean) = (1.0_f64.cos(), 1.0_f64.sin());
-        for (level, sense) in [
-            (chord - 0.1, FaceSense::AGAINST),
-            (f64::midpoint(chord, mean), FaceSense::AGAINST),
-            (mean - 1e-3, FaceSense::AGAINST),
-            (mean + 1e-3, FaceSense::ALONG),
-        ] {
-            assert_eq!(read(level), Some(sense), "level {level}");
+        for rated in [true, false] {
+            for (level, sense) in [
+                (chord - 0.1, FaceSense::AGAINST),
+                (f64::midpoint(chord, mean), FaceSense::AGAINST),
+                (mean - 1e-3, FaceSense::AGAINST),
+                (mean + 1e-3, FaceSense::ALONG),
+            ] {
+                assert_eq!(read(level, rated), Some(sense), "level {level}, {rated}");
+            }
+            assert_eq!(read(mean, rated), None, "a loop round no area, {rated}");
         }
-        assert_eq!(read(mean), None, "a loop round no area");
     }
 
     /// **A tilted circle's window holds it and stands a hair past it**,

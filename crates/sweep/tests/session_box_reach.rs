@@ -589,29 +589,26 @@ fn a_body_at_the_boxs_edge_is_in_it() {
 }
 
 /// **A ring-torus face a cut leaves is in the box where its points are,
-/// though its cover is its whole tube** (reviewers r1 and r2 of PR 7225's
-/// fix pass). The bar's cut of the `R = 700`, `r = 50` torus
-/// ([`bar_cut_torus`]) is bounded by spiric edges, whose chart images
-/// are not harmonic, so its torus faces read no chart window and cover
-/// the torus whole (`topo::cover`'s torus arm). Moved 300 m along `x` the
-/// piece reaches 743.3 m and the tube 1050 m: its support toward `+x` is
-/// its boundary's, and it is admitted, at the gate and at the placing
-/// door; moved 650 m it reaches 1050 m, and is refused as past by its
-/// true 50 m. The cut's plane faces, bounded by the same spiric edges,
-/// read within the bar: a spiric edge's cover is its arc's rectangle in
-/// its section plane met with the tube, and only the torus face's cover
-/// reads the tube whole. *Breaks if* stage 2 reads a face by its cover
-/// alone (a limit), a torus face's cover comes to read a window from such
-/// edges (the last loop is the measure of it), or a plane face bounded by
-/// them reads the tube.
+/// though its cover reaches past them.** The bar's cut of the `R = 700`,
+/// `r = 50` torus ([`bar_cut_torus`]) is bounded by spiric edges, and reaches
+/// `x = 400`. Its torus face's cover is the rectangle those edges' images
+/// span, which reaches `x = 461.5`. Moved 560 m along `x` the piece reaches
+/// 960 m and that cover 1021.5 m: the piece's support toward `+x` is its
+/// boundary's, and it is admitted, at the gate and at the placing door; moved
+/// 650 m it reaches 1050 m, and is refused as past by its true 50 m. The
+/// cut's plane faces, bounded by the same spiric edges, read within the bar: a
+/// spiric edge's cover is its arc's rectangle in its section plane met with
+/// the tube. *Breaks if* stage 2 reads a face by its cover alone (a limit), a
+/// torus face bounded by such edges reads its whole tube, or a plane face
+/// bounded by them does.
 #[test]
-fn a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out() {
+fn a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_cover_pokes_out() {
     let tol = Tol::witness();
     let Some(home) = bar_cut_torus(tol) else {
         return;
     };
     let band = geom_core::Band::linear(tol).unwrap();
-    verdicts_at(&home, Vec3::new(300.0, 0.0, 0.0), ("Ok", 0.0), tol);
+    verdicts_at(&home, Vec3::new(560.0, 0.0, 0.0), ("Ok", 0.0), tol);
     verdicts_at(&home, Vec3::new(650.0, 0.0, 0.0), ("Outside", 50.0), tol);
     let x = Vec3::new(1.0, 0.0, 0.0);
     for (face, _) in home.faces() {
@@ -619,8 +616,8 @@ fn a_ring_torus_face_a_cut_leaves_is_in_the_box_though_its_tube_pokes_out() {
         let (lo, hi) = topo::face_cover(&home, face, band).unwrap().range_along(x);
         match kind {
             geom::SurfaceKind::Torus => assert!(
-                (lo + 750.0).abs() < 1e-6 && (hi - 750.0).abs() < 1e-6,
-                "the torus face reads the whole tube: [{lo}, {hi}]"
+                (80.0..=100.0).contains(&lo) && (460.0..470.0).contains(&hi),
+                "the torus face reads its edges' rectangle: [{lo}, {hi}]"
             ),
             _ => assert!(
                 lo >= 100.0 - 1e-6 && hi <= 400.0 + 1e-6,

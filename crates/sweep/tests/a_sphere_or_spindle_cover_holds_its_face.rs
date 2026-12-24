@@ -314,16 +314,21 @@ fn holds<T: geom_brep::ScalarLanes>(
 ) {
     let cover = topo::face_cover(body, face, band()).unwrap();
     let lift = |p: Point3<f64>| p.map(T::from_f64);
-    // A point of the face is read off its `f64` carrier or its edge's, so
-    // it stands a rounding off the face.
-    let round = 1e-12;
+    // A point of the face is read off its `f64` carrier, so it stands a
+    // rounding off the face; or off its edge's, which may stand off the
+    // face's carrier by what the edge certifies.
+    let whole = body.face_surface(face).unwrap().cover().unwrap();
+    let off = |cover: &geom::cover::Cover<T>, p| {
+        let near = cover.distance_range(&Site::Point(lift(p))).0;
+        near.structure_ends().unwrap().lo()
+    };
+    let round = 1e-12 + points.iter().map(|&p| off(&whole, p)).fold(0.0, f64::max);
+    assert!(
+        round <= 1e-12 + band().zero(),
+        "{what}: samples {round:e} off"
+    );
     for &p in points {
-        let near = cover
-            .distance_range(&Site::Point(lift(p)))
-            .0
-            .structure_ends()
-            .unwrap()
-            .lo();
+        let near = off(&cover, p);
         assert!(near <= round, "{what}: {p:?} stands {near:e} off the cover");
     }
     for d in directions() {
@@ -478,8 +483,8 @@ fn cut(op: Cut, operand: Body<f64>, tool: Body<f64>) -> Body<f64> {
 /// **The faces a boolean leaves**: an outline that turns back on itself
 /// (a dome with a coaxial block out of it), a cap whose one rim winds the
 /// turn with no strut, a cap past a circle tilted to the poles, holding
-/// its pole and holding none, and faces holding a ring, on a sphere and
-/// on a torus. Each holds its samples and is narrower than its carrier.
+/// its pole and holding none, and faces holding a ring, on a sphere and on a
+/// torus. Each holds its samples and is narrower than its carrier.
 ///
 /// *Breaks if* the ringed face's window is read off its ring, or a
 /// tilted rim's latitudes are read off its ends alone.
@@ -587,6 +592,33 @@ fn every_cut_face_lies_in_its_cover() {
     }
 }
 
+/// **A torus face bounded by a spiric edge**, a ring cut beside its axis,
+/// lies in its cover and is narrower than its carrier.
+///
+/// *Breaks if* a spiric image's side is read off its chord, or the whole
+/// tube is read for it.
+#[test]
+fn a_ring_cut_beside_its_axis_lies_in_its_cover() {
+    let ring = vec![((2.8, 0.0), 1.0), ((3.2, 0.0), 1.0)];
+    let body = cut(
+        Cut::Intersect,
+        built::<f64>(&shape("", ring, None, Fit::Tight)),
+        sweep::test_support::brick::<f64>((0.4, 1.7), (-1.0, 1.0), (1.7, 3.4), Tol::witness()),
+    );
+    let mut rng = test_utils::fuzz::start("a_ring_cut_beside_its_axis_lies_in_its_cover");
+    let faces = curved(&body);
+    assert!(!faces.is_empty(), "no curved face");
+    for face in faces {
+        let what = format!("{face:?}; {}", test_utils::fuzz::replay());
+        let count = test_utils::fuzz::scaled(200).max(200);
+        let points = samples(&body, face, count, &mut rng);
+        assert!(points.len() > 20, "{what}: {} samples", points.len());
+        holds(&what, &body, face, &points);
+        let narrow = narrowed(&body, face);
+        assert!(narrow > 1.0, "{what}: narrowed by {narrow}");
+    }
+}
+
 /// **The ball about the origin poled on `y`, less what lies past the
 /// planes `(tilt, turn, off)`** (`keep` false) or only that. Each plane
 /// stands `off` from the centre, square to the direction `tilt` from the
@@ -632,12 +664,14 @@ where
 /// with the ball's seam as a strut to a pole. Toward each pole of its chart
 /// the cover stops where the face does.
 ///
-/// *Breaks if* a tilted circle's side is read off its chord, its face's
-/// sense is ignored, or its latitudes are read off its ends.
+/// *Breaks if* a tilted circle's side is read off its chord, or its
+/// latitudes are read off its ends.
 #[test]
 fn a_ball_cut_at_any_tilt_lies_in_its_cover() {
-    let near = 1e4 * Tol::witness().eps().max(1e-9);
-    // The planes, and whether the ball is cut at `Interval` too.
+    let eps = Tol::witness().eps();
+    let near = 1e4 * eps.max(1e-9);
+    // The planes, and whether the ball is cut at `Interval` too: once cut,
+    // it is cut again there at no band as fine as 1e-12.
     let mut cases = Vec::new();
     for tilt in [0.4, 1.2, FRAC_PI_2, 2.5] {
         for (turn, off, boxed) in [(0.0, 0.3, true), (1.0, -0.5, false), (3.0, 0.9, false)] {
@@ -648,7 +682,7 @@ fn a_ball_cut_at_any_tilt_lies_in_its_cover() {
     for (past, boxed) in [(near, true), (-near, false)] {
         cases.push((vec![(0.7, 1.0, 0.7_f64.cos() + past)], boxed));
     }
-    cases.push((vec![(1.2, 1.0, 0.5), (2.0, 3.0, 0.4)], true));
+    cases.push((vec![(1.2, 1.0, 0.5), (2.0, 3.0, 0.4)], eps > 1e-11));
     cases.push((vec![(0.4, 0.5, 0.2), (0.9, 2.5, 0.3)], false));
     let mut rng = test_utils::fuzz::start("a_ball_cut_at_any_tilt_lies_in_its_cover");
     let mut narrower = 0;
