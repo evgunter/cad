@@ -139,6 +139,23 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
+    /// Where a paired vertex's link lies to a pierced face, asked of its
+    /// bounds together ([`partner_side`]).
+    pub enum PartnerSideRead {
+        /// The side it is on: Positive outside the face, Negative inside,
+        /// Zero neither.
+        Side,
+        /// Whether it runs along the face: Negative nowhere, Zero at a
+        /// bound, Positive so that its side is not read.
+        Along,
+        /// How it runs along where that is why its side is not read:
+        /// Positive a curved face, Negative a face on the face, Zero a face
+        /// of the touching vertex on it, or no such run.
+        AlongHow,
+    }
+}
+
+geom_core::decisions! {
     /// The pierce's readings that no site raises: an undecided one is
     /// taken as an answer or refused as the kernel's fault, so the family
     /// has no question.
@@ -462,6 +479,45 @@ pub(super) enum PartnerRead {
     Along(AlongFace),
 }
 
+/// [`PartnerRead`], with the side its bounds read: on the record, so that
+/// a link that changes sides is a turn, and in no caller's hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PartnerSaid {
+    read: PartnerRead,
+    /// Positive outside the face, Negative inside, Zero neither.
+    side: Sign,
+}
+
+/// Every answer states all three names, so any change is a turn.
+impl geom_core::k_stats::Answer for PartnerSaid {
+    fn says(self) -> geom_core::k_stats::Says {
+        let (along, how) = match self.read {
+            PartnerRead::Side { along: false } | PartnerRead::Across => {
+                (Sign::Negative, Sign::Zero)
+            }
+            PartnerRead::Side { along: true } => (Sign::Zero, Sign::Zero),
+            PartnerRead::Along(how) => (
+                Sign::Positive,
+                match how {
+                    AlongFace::Curved => Sign::Positive,
+                    AlongFace::FaceOnFace => Sign::Negative,
+                    AlongFace::Flush => Sign::Zero,
+                    AlongFace::FacesInOnePlane => {
+                        unreachable!("two faces in one plane are the caller's reading")
+                    }
+                },
+            ),
+        };
+        geom_core::k_stats::Says {
+            sign: self.side,
+            beside: [
+                Some((PartnerSideRead::Along.erased(), along)),
+                Some((PartnerSideRead::AlongHow.erased(), how)),
+            ],
+        }
+    }
+}
+
 /// **The side of a pierced face a paired vertex's link lies on**, where
 /// the piercing vertex only touches the face, read by the reading the
 /// touch itself was decided by: the side every bound of `partner`'s
@@ -498,6 +554,24 @@ pub(super) fn partner_side<T: Decide>(
     flush: bool,
     band: Band,
 ) -> Result<PartnerRead, BooleanError> {
+    geom_core::k_stats::asked_bare(PartnerSideRead::Side, || {
+        read_partner_side(partner, own_at, datum, flush, band)
+    })
+    .map(|said| said.read)
+}
+
+/// [`partner_side`]'s reading.
+fn read_partner_side<T: Decide>(
+    partner: &Partner<T>,
+    own_at: Point3<T>,
+    datum: PierceDatum<T::Value>,
+    flush: bool,
+    band: Band,
+) -> Result<PartnerSaid, BooleanError> {
+    let across = PartnerSaid {
+        read: PartnerRead::Across,
+        side: Sign::Zero,
+    };
     let rd = crate::link::metric::Reading::apart(band, (partner.at - own_at).norm());
     // Two decided bounds on opposite sides answer `Across`, a theorem
     // whatever the other bounds read, so they answer past a bound kept
@@ -512,10 +586,15 @@ pub(super) fn partner_side<T: Decide>(
         Ok(code) => Rung::Answers(Ok(code)),
         Err(e) => Rung::refused(e, BooleanError::refusal, Err),
     };
-    let across = |a: &Result<SideCode, _>, b: &Result<SideCode, _>| matches!((a, b), (Ok(x), Ok(y)) if *x != SideCode::On && *y != SideCode::On && x != y);
+    let differ = |a: &Result<SideCode, _>, b: &Result<SideCode, _>| {
+        matches!(
+            (a, b),
+            (Ok(SideCode::In), Ok(SideCode::Out)) | (Ok(SideCode::Out), Ok(SideCode::In))
+        )
+    };
     // any-climb: pin — a_partners_side_of_a_face_is_read_off_its_bounds
-    let codes: Vec<SideCode> = match climb_differing(bounds, read, across) {
-        Differing::Differ(_) => return Ok(PartnerRead::Across),
+    let codes: Vec<SideCode> = match climb_differing(bounds, read, differ) {
+        Differing::Differ(_) => return Ok(across),
         Differing::Undecided(e) => return Err(e),
         // An abort's answer is its refusal (`Rung::refused`'s `Err`),
         // read through the one `Result` channel the agreement's are.
@@ -536,11 +615,17 @@ pub(super) fn partner_side<T: Decide>(
             (along && flush).then_some(AlongFace::Flush)
         }
     });
-    Ok(match (refused, side) {
+    let read = match (refused, side) {
         (Some(how), _) => PartnerRead::Along(how),
         (None, Some(_)) => PartnerRead::Side { along },
-        (None, None) => PartnerRead::Across,
-    })
+        (None, None) => return Ok(across),
+    };
+    let side = match side {
+        Some(SideCode::Out) => Sign::Positive,
+        Some(SideCode::In) => Sign::Negative,
+        Some(SideCode::On) | None => Sign::Zero,
+    };
+    Ok(PartnerSaid { read, side })
 }
 
 /// **One partner of a vertex**: the other operand's vertex at its point,
@@ -1100,7 +1185,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // that bounds such a face, and a divider, which lies inside its
         // sector's.
         let on_glued = if s.end_edge() {
-            super::sectors::rides_face(s, super::sectors::Which::End, &(pierced_op, contact.face))
+            super::sectors::recorded_on_face(
+                s,
+                super::sectors::Which::End,
+                &(pierced_op, contact.face),
+            )
         } else {
             glued(s.face)
         };
@@ -4520,6 +4609,31 @@ impl crate::star::Member for Entry {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    /// **A partner's answer that changes turns a verdict**, whichever two
+    /// it changes between: no name comes or goes.
+    #[test]
+    fn a_partners_answer_that_changes_is_a_turn() {
+        use super::{AlongFace, PartnerRead, PartnerSaid, Sign};
+        let mut all = vec![PartnerSaid {
+            read: PartnerRead::Across,
+            side: Sign::Zero,
+        }];
+        for side in [Sign::Positive, Sign::Negative] {
+            all.extend([false, true].map(|along| PartnerSaid {
+                read: PartnerRead::Side { along },
+                side,
+            }));
+        }
+        for side in [Sign::Positive, Sign::Negative, Sign::Zero] {
+            let hows = [AlongFace::Curved, AlongFace::FaceOnFace, AlongFace::Flush];
+            all.extend(hows.map(|how| PartnerSaid {
+                read: PartnerRead::Along(how),
+                side,
+            }));
+        }
+        assert_eq!(geom_core::test_support::first_parting(&all), None);
+    }
+
     use super::*;
     use crate::bound_side::BoundSideRead;
     use crate::link::LinkRead;
