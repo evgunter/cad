@@ -110,7 +110,8 @@ it does not move when the selection changes.
   front of its tabs. So do a tool opened from anywhere else, one that
   was open already included, and the field that a failure's button
   opens. The **View** tab can be put over it again, and stays there: a
-  pick, an undo and a redo ask for nothing.
+  pick, an undo and a redo ask for nothing. A new profile or path leaves
+  the open tool, which would stand in front of its editor.
 - **A file dropped on the window is opened**, as **Open…** opens one:
   asked about where work would be lost, and refused in the same words.
   While it is held there, the picture says so, by name where the name
