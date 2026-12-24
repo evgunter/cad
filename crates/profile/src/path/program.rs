@@ -303,7 +303,7 @@ impl<T: Real> ArcData<T> {
     ///
     /// A read-back door rather than a convenience: a census over the
     /// mode x target matrix has to be able to ASK a spec what it
-    /// targets, and matching the endpoint-full variants at every
+    /// targets, and matching the variants that hold one at every
     /// such site is how a new mode goes missing from one of them.
     #[must_use]
     pub fn target(&self) -> Option<&Target<T>> {
@@ -1371,7 +1371,7 @@ transition_table! {
         bind (spec) rows {
         row {
             /// **§2c**: the SHARP arc leg from a point tip — one verb over the
-            /// endpoint-full `ArcData` modes (`Bulge{p, b}` chord-relative,
+            /// self-aiming `ArcData` modes (`Bulge{p, b}` chord-relative,
             /// `Via{q, p}` through a point, `Center{c, winding, p}` about a
             /// centre). `p: Start` is the sharp arc seam.
             ///
@@ -1722,7 +1722,7 @@ transition_table! {
         }
         row {
             /// **§2c**: fused arc incoming from a PLAIN point tip — the
-            /// endpoint-full modes author the incoming side's carrier and its
+            /// self-aiming modes author the incoming side's carrier and its
             /// anchor `p` in one act. Line arrival.
             on [T: ArcCarrierScalar] PartialPath<T, HasPos<Plain>, NoAng>;
             fn arc_fillet [<S: super::family::PointIncoming<T>>(
@@ -1750,7 +1750,7 @@ transition_table! {
         }
         row {
             /// **§2c**: fused arc incoming from a DIRECTED POINT — the
-            /// endpoint-full modes (junction-checked at the tip, as the sharp
+            /// self-aiming modes (junction-checked at the tip, as the sharp
             /// legs check theirs) plus `Radius`: ARC EXTENSION, the arc analog
             /// of ray extension (see [`LegEndIncoming`](super::LegEndIncoming)). Line arrival.
             on [T: ArcCarrierScalar] PartialPath<T, HasPos<WithIncoming>, NoAng>;
@@ -3190,8 +3190,8 @@ macro_rules! spec_target {
 /// match spec refuse <refusal expr>;          // scrutinee; what a
 ///                                            // refused form raises
 /// admit {
-///     Mode { fields } @ Form(binding) => expr,   // endpoint-full
-///     Mode { fields } => expr,                   // endpoint-free
+///     Mode { fields } @ Form(binding) => expr,   // a mode with a target
+///     Mode { fields } => expr,                   // a mode with none
 /// }
 /// refuse { Mode @ Form, Mode, … }
 /// ```
@@ -3233,14 +3233,14 @@ macro_rules! spec_dispatch {
 }
 
 // A declared seam ARRIVAL (`StartArriving`) rides the closing verbs'
-// TARGET (PATHS-DESIGN §6's revised PQ4), so every endpoint-full leg
-// takes it: their data fix the end direction, and the token CHECKS it.
+// TARGET (PATHS-DESIGN §6's revised PQ4), so every leg whose mode
+// names a target takes it: its data fix the end direction, and the token CHECKS it.
 // Of the arrivals, `Center` fixes its end direction and is checked;
 // `Via` leaves it to the director, which the token SUPPLIES, so that
 // close completes at the verb.
 
 spec_dispatch! {
-    /// The sharp arc leg from a Point tip: the endpoint-full modes.
+    /// The sharp arc leg from a Point tip: the self-aiming modes.
     forms ARC_TO_POINT;
     fn do_arc_to_point [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, NoAng>,
@@ -3394,7 +3394,7 @@ spec_dispatch! {
 }
 
 spec_dispatch! {
-    /// The fused incoming from a PLAIN point tip: the endpoint-full
+    /// The fused incoming from a PLAIN point tip: the self-aiming
     /// modes, to an interior anchor.
     forms FUSED_POINT;
     fn do_fused_point [<T: ArcCarrierScalar>(
@@ -3423,7 +3423,7 @@ spec_dispatch! {
 
 spec_dispatch! {
     /// The fused incoming from a DIRECTED POINT (leg end): the
-    /// endpoint-full modes plus `Radius` — arc extension (§2c
+    /// self-aiming modes plus `Radius` — arc extension (§2c
     /// dissolution).
     forms FUSED_LEG_END;
     fn do_fused_leg_end [<T: ArcCarrierScalar>(

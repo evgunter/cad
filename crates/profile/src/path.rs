@@ -234,7 +234,7 @@
 //! let p = Open.at(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0).unwrap().toward(0.0, 1.0);
 //! ```
 //!
-//! The endpoint-FULL modes are legs from a Point, so they are
+//! The self-aiming modes are legs from a Point, so they are
 //! ill-typed on a Directed tip (the departure is already bound, and
 //! the mode would have to value-match it):
 //!
@@ -552,8 +552,8 @@ impl Start {
     /// 2026-09-02; D1), so there is nothing else to construct and no
     /// sibling token. Every closing verb takes it — `line_to`,
     /// `continue_to`, `tangent_arc_to`, `arc_onto`, `arc_to` in every
-    /// mode that names its endpoint, and the closing `Center` and `Via` arrivals —
-    /// because what it classifies is the JOINT, not the shape of the
+    /// mode that names its endpoint, and the closing `Center` and `Via`
+    /// arrivals — because what it classifies is the JOINT, not the shape of the
     /// leg reaching it. The lowered loop constructs joint 0, which
     /// validation verifies.
     ///
@@ -7642,7 +7642,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     }
 
     /// The SHARP arc seam. `seam` is what the spec's target said
-    /// ([`seam_joint`]): every endpoint-full mode fixes the arc's end
+    /// ([`seam_joint`]): every self-aiming mode fixes the arc's end
     /// tangent, so a declared arrival is the CHECK form — one end is
     /// authored, the other is checked.
     fn arc_to_start(

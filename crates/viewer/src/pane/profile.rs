@@ -8,7 +8,7 @@
 use eframe::egui;
 use pncad::document::{Formula, RecipeNodeId, SlotId, StepArg, StepId};
 use pncad::geom_core::{Tell, Tol};
-use pncad::profile::{Step, Target, TipState, Verb};
+use pncad::profile::{ArcData, Step, Target, TipState, Verb};
 use pncad::quantity::{AngleUnit, LengthUnit};
 
 use crate::app::{GLYPH_HANDLE, ViewerBehavior};
@@ -4584,6 +4584,42 @@ mod tests {
         );
         assert_eq!(session.history().current(), state, "in one undo");
         assert!(session.committed_doc().bit_eq(&before), "the plate is back");
+    }
+
+    /// **An `End` back to where its chain began is offered the close**:
+    /// the same arc, its end the start itself. Ended anywhere else, it is
+    /// not.
+    #[test]
+    fn an_end_arc_back_to_the_start_offers_the_close() {
+        use super::{StepRow, closing_row};
+        use pncad::geom_core::Point2;
+        use pncad::profile::{ArcData, Step, Target};
+        let ending = |x, y| {
+            [
+                Step::At(Point2::new(0.0, 0.0)),
+                Step::LineTo(Target::Point(Point2::new(0.02, 0.0))),
+                Step::Toward { dx: 0.0, dy: 1.0 },
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(Point2::new(x, y)),
+                }),
+            ]
+            .map(StepRow::Step)
+        };
+        let offered = closing_row(&ending(0.0, 0.0));
+        assert!(
+            matches!(
+                offered,
+                Some((
+                    3,
+                    Step::ArcTo(ArcData::End {
+                        target: Target::Start
+                    })
+                ))
+            ),
+            "{offered:?}"
+        );
+        let elsewhere = closing_row(&ending(0.0, 0.01));
+        assert!(elsewhere.is_none(), "{elsewhere:?}");
     }
 
     /// The square's closing row moved up past its last corner: a chain
