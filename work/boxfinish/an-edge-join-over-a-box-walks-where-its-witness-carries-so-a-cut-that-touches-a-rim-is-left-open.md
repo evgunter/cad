@@ -34,7 +34,14 @@ reads. Both arcs come from one section, and end at that section's own reading
 of the point (`Period::run_end`), so the box holds the very values it cannot
 compare.
 
-**What may cure it.** The join asks whether two values are one value at their
+**First to weigh** (BOXFINISH's orchestrator): the join holds the fact, and
+measures nothing. The two arcs are chords the split minted from one reading of
+the wall's section, which its pairing hands to each (`Pair::section`,
+`crates/topo/src/splitting/join.rs`). If the edges kept that they are arcs of
+one section, the witness and the box would join by the same fact. An edge a
+cut divided has its parent for the same purpose.
+
+**What else may cure it.** The join asks whether two values are one value at their
 scalar: at the symbolic scalar, whether they are one node.
 `Real::same_value` is not that question. It answers no at `Sym` on purpose,
 since what it guards would drop a derivation's record
