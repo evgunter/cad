@@ -308,6 +308,8 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
+#[path = "a_thin_curved_wedge_meets_what_stands_in_its_band.rs"]
+mod a_thin_curved_wedge_meets_what_stands_in_its_band;
 #[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
 mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
 #[path = "a_tied_vertex_is_kept_as_a_fact.rs"]

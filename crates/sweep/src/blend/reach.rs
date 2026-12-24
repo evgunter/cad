@@ -104,7 +104,8 @@ use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, Ver
 use super::arms::{EdgeBlend, chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    SupportPairs, ball_side, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
+    SupportPairs, ball_side, carrier_of, classified, face_clearance_margin, junction_pairs,
+    outward, sided,
 };
 use super::build::corner_missed;
 use super::chain::{Chain, ContactLink, Link, LinkSite, Meet};
@@ -974,14 +975,29 @@ fn centroid<T: Real>(pts: &[Point3<T>]) -> Point3<T> {
     Point3::origin() + sum / T::integer(pts.len())
 }
 
-/// The side bound of one support in space: its signed distance, signed
-/// so that the reference point `q` (inside the band's cross-section) is
-/// on the inside. A plane's is affine, so it is exact over a cell.
-// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
-// meter, deciding only the meter's own question
-fn side<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
-    let fq = surface_distance(s, q)?;
-    let w = -sign(fq);
+/// **The side of a link's support its band lies on**, of the support's
+/// own chart: the ball's, which is the material's on a convex link and the
+/// void's on a concave one ([`ball_side`]). It is read off the link's
+/// verdict and the face's stored sense, never off a sampled point: a wedge
+/// between two curved supports may be thinner than either bends, and the
+/// mean of points of its band then lies outside it.
+fn support_side<T: Decide>(
+    body: &Body<T>,
+    convexity: Convexity,
+    face: FaceKey,
+) -> Result<geom_brep::SurfaceSide, BlendError> {
+    let sense = body
+        .get_face(face)
+        .map(|d| d.sense)
+        .ok_or_else(|| unresolved(EntityId::Face(face), "a band's support"))?;
+    Ok(ball_side(convexity, sense))
+}
+
+/// The side bound of one support in space: its signed distance, negative
+/// on the `side` the band lies on. A plane's is affine, so it is exact
+/// over a cell.
+fn side<T: Decide>(s: &Surface<T>, side: geom_brep::SurfaceSide) -> Option<Bound<T>> {
+    let w = sided(side, T::one());
     Some(match s {
         Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -991,6 +1007,7 @@ fn side<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
                 d: (origin - Point3::origin()).dot(n),
             }
         }
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
         _ => Bound::Side { s: s.clone(), w },
     })
 }
@@ -1084,9 +1101,11 @@ struct Station<T: Real> {
 }
 
 impl<T: Real> Station<T> {
-    /// A point inside the band's cross-section: the mean of the edge
-    /// point and the two feet.
-    fn inside(&self) -> Point3<T> {
+    /// The mean of the edge point and the two feet: inside every
+    /// half-space the three lie in, and so what orients a plane the band
+    /// ends at. It is not inside a curved support's side
+    /// ([`support_side`]).
+    fn middle(&self) -> Point3<T> {
         centroid(&[self.p, self.fa, self.fb])
     }
 }
@@ -1168,14 +1187,14 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     };
     let (start, end) = (point(&ends_at[0])?, point(&ends_at[1])?);
     let tau = UnitVec3::squared(end - start);
-    let q = st.inside();
+    let q = st.middle();
     let mut cross = Vec::new();
     let mut sides = Vec::new();
     let mut exact = true;
     for f in [link.face_a, link.face_b] {
         let s = surface_of(body, f)?;
         exact &= matches!(s, Surface::Plane { .. });
-        if let Some(b) = side(&s, q) {
+        if let Some(b) = side(&s, support_side(body, link.convexity, f)?) {
             cross.push((Role::Side(f), b));
             sides.push(surface_key(body, f)?);
         }
@@ -1598,15 +1617,14 @@ fn circular_reach<T: Decide + Bounds>(
     };
     let mut bounds = Vec::new();
     // The supports, read about the band's axis.
-    let (qr, qz) = sheet(st.inside());
     let mut exact = link.start() == link.end();
     let mut sides = Vec::new();
     for f in [link.face_a, link.face_b] {
         let s = surface_of(body, f)?;
         exact &= matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
         if let Some((g, slack)) = sheet_fn(&s, meridian, (lo, hi)) {
-            let at = g.at(qr, qz);
-            bounds.push((Role::Side(f), in_sheet(g.scaled(-sign(at)), slack)));
+            let w = sided(support_side(body, link.convexity, f)?, T::one());
+            bounds.push((Role::Side(f), in_sheet(g.scaled(w), slack)));
             sides.push(surface_key(body, f)?);
         }
     }
@@ -1672,11 +1690,8 @@ fn circular_reach<T: Decide + Bounds>(
                     surface_of(body, f)?,
                     Surface::Sphere { .. } | Surface::Torus { .. }
                 );
-                let sense = body
-                    .get_face(f)
-                    .map(|d| d.sense)
-                    .ok_or_else(|| unresolved(EntityId::Face(f), "a chamfer's support"))?;
-                if round && ball_side(link.convexity, sense) == geom_brep::SurfaceSide::Outer {
+                if round && support_side(body, link.convexity, f)? == geom_brep::SurfaceSide::Outer
+                {
                     bounds.push((Role::Other, half(ps, foot, other)));
                 }
             }
@@ -1918,7 +1933,7 @@ fn corner_reach<T: Decide + Bounds>(
     }
     let mut bounds = Vec::new();
     let mut confine = None;
-    let (q, anchors, surface) = match kind {
+    let (anchors, surface) = match kind {
         BlendKind::Fillet => {
             let ball = corner_ball([pv; 3], normals, ball, links[0].convexity, band)
                 .map_err(corner_missed(v))?;
@@ -1955,7 +1970,7 @@ fn corner_reach<T: Decide + Bounds>(
                 frame: ball.frame,
                 radius: super::arms::ball_radius(ball.radius, EntityId::Vertex(v), band)?,
             };
-            (pv + (c - pv) * T::from_f64(0.25), vec![c], sphere)
+            (vec![c], sphere)
         }
         BlendKind::Chamfer => {
             // Each support's foot: where the two trimlines on it cross.
@@ -1999,15 +2014,12 @@ fn corner_reach<T: Decide + Bounds>(
                     })
                     .collect::<Vec<_>>(),
             );
-            (
-                centroid(&[pv, feet[0], feet[1], feet[2]]),
-                vec![pv, feet[0], feet[1], feet[2]],
-                patch,
-            )
+            (vec![pv, feet[0], feet[1], feet[2]], patch)
         }
     };
     for (f, s) in faces.iter().zip(&surfaces) {
-        bounds.extend(side(s, q).map(|b| (Role::Side(*f), b)));
+        let on = support_side(body, links[0].convexity, *f)?;
+        bounds.extend(side(s, on).map(|b| (Role::Side(*f), b)));
     }
     let kept: Vec<Bound<T>> = bounds
         .iter()
