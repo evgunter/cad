@@ -3853,6 +3853,7 @@ pub(in crate::boolean) mod tests {
         ));
         raises::<crate::FateRead>(sectors);
         raises::<crate::LineWedgeRead>(BooleanDecision::LineWedges);
+        raises::<geom_brep::ConicBendRead>(BooleanDecision::ConicBend);
         raises::<crate::ArcOrderRead>(BooleanDecision::Coincidence(
             Coincide::EdgeOnCurvedFace,
             DeclarationRead::Moot,
@@ -4259,11 +4260,10 @@ pub(in crate::boolean) mod tests {
         }
     }
 
-    /// A conic bound's bend and a touch's overlap raise under one question
-    /// each.
+    /// A touch's overlap raises under its locus's coincidence, with the read
+    /// its site hands over.
     #[test]
-    fn a_bend_and_a_touchs_overlap_raise_under_their_own_question() {
-        raises::<geom_brep::ConicBendRead>(BooleanDecision::ConicBend);
+    fn a_touchs_overlap_raises_under_its_locus() {
         let b = band();
         let mid = f64::midpoint(b.zero(), b.escalate());
         let spent = DeclarationRead::Spent(crate::contact::GlueClass::Tangent);
