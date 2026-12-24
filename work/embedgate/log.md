@@ -2583,3 +2583,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 20:28Z **PR 10518 read and accepted** (its row filled). It merges cleanly with the gate's tip by text; the merge is built and its rows run here before it goes in. **`[ev]` PR 10820** asks Ev for the note on several lanes in one session.
 
 2026-12-24 20:29Z **The cone's window frees `rounded_outlines…`** (cones lane's trial on main): `Embedded` in 158 splits and 0.4 s, where main refuses after 65,386 and 25 s. The unit is EMBEDWALK's row, on `embedwalk/cone-window`.
+
+2026-12-24 20:31Z **PR 10578 is on main** (387dce551ac), by hand: its hosted tests passed, and lint was red on main's dead doc link alone, which SCALAR has mended (3177e5434cf).
