@@ -2441,3 +2441,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 17:26Z **Thin rings, one row for two lanes:** the torus meridian lane met the same family (two halves, out of pairs) and filed it; the torus line lane traces the cause. Part C holds main with 8634 locally with no change to its argument; counts being taken again.
 
 2026-12-24 17:31Z **Two unions of crossed cones main's rest asks refuse are valid** (a seam leaving the other cone at 58 and 65 degrees, never within 10 ε beyond its head; the low end of the distance reading falls short). P2 on EMBED, brought to main by a tracker PR.
+
+2026-12-24 17:33Z **PR 10210 on the main with 8634:** by reading, no one certificate concedes a strip and a depth at one point, since the second-order readings take heights by value over the whole side. Where no cell holds the strip (the two *Not yet* places), two certificates can concede at neighbouring points; overrun-strip closes that for the curved readings, the pose's unit for the pose.
