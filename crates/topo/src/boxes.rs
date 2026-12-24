@@ -280,7 +280,7 @@ use crate::entity::{EdgeKey, FaceKey};
 /// against the sweep's accept conditions in `reduce`):
 ///
 /// - an event point classifies ON the face plane / boundary only
-///   within `band.zero()` (`ReduceRead::VertexFaceSide`, `contfp`'s
+///   within `band.zero()` (`VertexFaceRead`, `contfp`'s
 ///   `bool_contact_*` sites) — one `zero` for the point-to-face gap;
 /// - vertices sit on their carriers only up to attachment-time
 ///   certification (`Certificate::max_residual` and `limb_sup` ≤ ε, the same run
@@ -5031,7 +5031,7 @@ pub(crate) mod sphere_rect_rows {
         // (`work/pcert/a-km-sphere-zones-pcurve-envelope-escalates-its-radius-term-at-1e-12.md`).
         test_utils::pinned_red::row(
             geom_core::Tol::witness().eps(),
-            &[1e-12],
+            &[test_utils::least_eps()],
             "a_zone_axis_near_a_box_row_keeps_its_radial_share",
             &[
                 geom_brep::EnvelopeRead::Envelope.key(),

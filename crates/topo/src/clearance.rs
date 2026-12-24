@@ -356,6 +356,8 @@ struct FaceRead<'a> {
     face: FaceKey,
     surface: &'a Surface<Interval>,
     boundary: &'a Boundary,
+    /// The carrier's singular set ([`Window::singular`]).
+    singular: &'a [SingularLine],
     root: Cell,
     posed: bool,
     side_b: bool,
@@ -769,6 +771,7 @@ impl<'w, T: Real> Window<'w, T> {
             face: self.face,
             surface: &self.surface,
             boundary: &self.boundary,
+            singular: &self.singular,
             root: Cell::of(self),
             posed: self.placed.is_some(),
             side_b,
@@ -5845,7 +5848,7 @@ struct Window<'b, T: Real> {
     /// touching split reads a collapse off ([`Axes::Metric`]). It is the
     /// carrier's, not clipped to the window: a line outside the window
     /// meets none of its cells.
-    singular: Vec<(Axis, (f64, f64))>,
+    singular: Vec<SingularLine>,
     /// **The body the face is read from**, which [`cell_region`](crate::cell_region::cell_region) reads
     /// the face's region off: a cell the door decides
     /// [`CellRegion::Outside`] holds no point of the FACE, so
@@ -6485,6 +6488,10 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     })
 }
 
+/// A chart line that a carrier sends to one point ([`singular_lines`]): the
+/// axis square to it, and its enclosed coordinate there.
+type SingularLine = (Axis, (f64, f64));
+
 /// **A carrier's singular set as chart lines**, each enclosed: every
 /// point [`geom_brep::chart_singularity::singular_points`] places on the
 /// carrier, as the iso of the window `(u, v)` it is the whole of. A
@@ -6503,7 +6510,7 @@ fn singular_lines<T: Real>(
     stored: &Surface<T>,
     chart: &Surface<Interval>,
     (u, v): ParamRect,
-) -> Vec<(Axis, (f64, f64))> {
+) -> Vec<SingularLine> {
     use core::f64::consts::FRAC_PI_2;
     use geom_brep::chart_singularity::Singularity;
     use geom_brep::ssi::ChartEnd;
@@ -7555,7 +7562,7 @@ fn past_line(
         (Interval::from_bounds(a, a), Interval::from_bounds(b, b)),
     )
     .ok()?;
-    let (_, far) = piece.distance_range(&geom::cover::Site::Point(v));
+    let far = piece.farthest_from(&geom::cover::Site::Point(v));
     far.ends()?;
     Some(Past { rest: kept, far })
 }
@@ -8892,7 +8899,7 @@ fn meets_singular_set<T: Real>(cell: Cell, root: &Window<'_, T>) -> bool {
 
 /// Whether `cell` meets any of `lines`: a closed cell and an enclosed
 /// line meet where their ranges on the line's axis overlap.
-fn meets(lines: &[(Axis, (f64, f64))], cell: Cell) -> bool {
+fn meets(lines: &[SingularLine], cell: Cell) -> bool {
     lines.iter().any(|&(axis, (lo, hi))| {
         let (a, b) = cell.along(axis);
         a <= hi && lo <= b

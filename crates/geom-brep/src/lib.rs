@@ -54,6 +54,8 @@
 //! `Dual<f64>`, `Interval`, and `Dual<Interval>`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+#[cfg(test)]
+mod admission_family_rows;
 pub mod boundary_move;
 pub mod carrier_eq;
 mod carrier_image;
@@ -390,10 +392,12 @@ pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{
     RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
 };
-pub use section_circle::{SectionCircleRead, shared_section_circle};
+pub use section_circle::{
+    CrossingCircle, SectionCircleRead, crossing_section_circles, shared_section_circle,
+};
 pub use sector_shape::SectorRead;
 pub use session_box::SessionBoxRead;
-pub use shared_ruling::{SharedRulingRead, may_cross_on_a_ruling, shared_ruling};
+pub use shared_ruling::{SharedRulingRead, TouchingRuling, may_cross_on_a_ruling, shared_ruling};
 pub use shared_run::SharedRunRead;
 pub use shared_run::{
     AlongDomain, ChartBoundary, ChartPiece, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm,

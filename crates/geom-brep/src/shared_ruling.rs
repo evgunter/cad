@@ -141,10 +141,56 @@ impl<T: Real> Wall<T> {
     }
 }
 
-/// **The ruling a cone and a plane, a cylinder or a cone are tangent
-/// along** (module docs), the pair in either order; `Ok(None)` where the
-/// reading finds none, and for any pair without a cone, whose rulings are
-/// [`crate::tangent_locus`]'s. So no pair is answered by both.
+/// **The ruling a cone and its partner touch along if they touch along any
+/// there** ([`shared_ruling`]): the cone's own, placed and not yet read. A
+/// reader that holds an edge asks first whether the edge lies on it, so
+/// that a pair in the band refuses no edge that runs elsewhere, and only
+/// then whether the walls share it ([`Self::shared`]).
+#[derive(Clone, Copy, Debug)]
+pub struct TouchingRuling<T: Real> {
+    line: Line<T>,
+    /// How well the meridian plane that places it is named.
+    plane: T,
+    /// How far the two walls' rulings stand apart, at most.
+    miss: T,
+}
+
+impl<T: Real> TouchingRuling<T> {
+    /// The line, which the cone holds.
+    #[must_use]
+    pub const fn line(&self) -> Line<T> {
+        self.line
+    }
+
+    /// The line where the walls are tangent along it; `None` where the
+    /// reading finds that they are not.
+    ///
+    /// # Errors
+    ///
+    /// A reading in the band.
+    pub fn shared(self, band: Band) -> Result<Option<Line<T>>, Indeterminate>
+    where
+        T: Decide,
+    {
+        let plane = Margin::of(self.plane);
+        match decide(SharedRulingRead::MeridianPlane, plane, band).map_err(|e| e.erased())? {
+            Sign::Positive => {}
+            Sign::Zero | Sign::Negative => return Ok(None),
+        }
+        match decide(SharedRulingRead::Rulings, Margin::of(self.miss), band)
+            .map_err(|e| e.erased())?
+        {
+            Sign::Zero => Ok(Some(self.line)),
+            Sign::Positive | Sign::Negative => Ok(None),
+        }
+    }
+}
+
+/// **The ruling a cone and a plane, a cylinder or a cone may be tangent
+/// along** (module docs), the pair in either order; `None` for any pair
+/// without a cone, whose rulings are [`crate::tangent_locus`]'s. So no pair
+/// is answered by both. It is placed and not read: whether the walls share
+/// it is [`TouchingRuling::shared`]'s to answer.
 ///
 /// Two walls can share two rulings (cones through one apex, their axes
 /// square and their half-angles summing to a right angle), and a point `at`
@@ -155,32 +201,24 @@ impl<T: Real> Wall<T> {
 /// The ruling is decided across `reach` as one reading
 /// (`SharedRulingRead::Rulings`): how far the two walls' rulings stand
 /// apart there, and what the lean of either out of the common meridian
-/// plane turns the wall by.
-///
-/// The sum bounds the walls' gap along the line and can stand far above
-/// it, since the plane is named by directions that a tilt within the band
-/// may turn by much more. So a line given lies on both walls, but walls
-/// that hold one within the band and not exactly can read undecided, or as
-/// holding none, and which of the two can turn on the operands' order
+/// plane turns the wall by. The sum bounds the walls' gap along the line and
+/// can stand far above it, since the plane is named by directions that a
+/// tilt within the band may turn by much more. So a line given lies on both
+/// walls, but walls that hold one within the band and not exactly can read
+/// undecided, or as holding none, and which of the two can turn on the
+/// operands' order
 /// (`work/importgate/walls-that-share-a-ruling-within-eps-read-undecided-or-apart.md`).
-///
-/// # Errors
-///
-/// A reading in the band.
-pub fn shared_ruling<T: Decide>(
+pub fn shared_ruling<T: Real>(
     a: &Surface<T>,
     b: &Surface<T>,
     at: Point3<T>,
     reach: ExtentBall<T>,
-    band: Band,
-) -> Result<Option<Line<T>>, Indeterminate> {
-    let (Some(one), Some(two)) = (Wall::of(a), Wall::of(b)) else {
-        return Ok(None);
-    };
+) -> Option<TouchingRuling<T>> {
+    let (one, two) = (Wall::of(a)?, Wall::of(b)?);
     let (cone, other, apex) = match (&one, &two) {
         (Wall::Cone { apex, .. }, _) => (&one, &two, *apex),
         (_, Wall::Cone { apex, .. }) => (&two, &one, *apex),
-        _ => return Ok(None),
+        _ => return None,
     };
     // The meridian plane holds both axes and what joins them, so any two
     // of those directions name it, and the longest product names it best.
@@ -197,11 +235,6 @@ pub fn shared_ruling<T: Decide>(
             longest([turned, axis.cross(*next - apex), held.cross(*next - apex)])
         }
     };
-    let plane = Margin::of(normal.norm());
-    match decide(SharedRulingRead::MeridianPlane, plane, band).map_err(|e| e.erased())? {
-        Sign::Positive => {}
-        Sign::Zero | Sign::Negative => return Ok(None),
-    }
     let m = normal.normalize();
     let ruling = cone.ruling(m, apex, at);
     let partner = other.ruling(m, apex, at);
@@ -209,14 +242,14 @@ pub fn shared_ruling<T: Decide>(
     let foot = reach.foot_on(ruling);
     let turn =
         ruling.dir.get().cross(partner.dir.get()).norm() + m.dot(axis).abs() + m.dot(held).abs();
-    let miss = partner.distance(foot) + turn * reach.lever_from(foot).length();
-    match decide(SharedRulingRead::Rulings, Margin::of(miss), band).map_err(|e| e.erased())? {
-        Sign::Zero => Ok(Some(Line {
+    Some(TouchingRuling {
+        line: Line {
             origin: ruling.foot(Point3::origin()),
             dir: ruling.dir,
-        })),
-        Sign::Positive | Sign::Negative => Ok(None),
-    }
+        },
+        plane: normal.norm(),
+        miss: partner.distance(foot) + turn * reach.lever_from(foot).length(),
+    })
 }
 
 /// **Whether a cone and its partner could cross along a straight line**:
@@ -305,6 +338,15 @@ mod tests {
         ExtentBall::of_box(at - half, at + half)
     }
 
+    fn read(
+        a: &Surface<f64>,
+        b: &Surface<f64>,
+        at: Point3<f64>,
+        reach: ExtentBall<f64>,
+    ) -> Result<Option<Line<f64>>, Indeterminate> {
+        shared_ruling(a, b, at, reach).map_or(Ok(None), |ruling| ruling.shared(band()))
+    }
+
     fn both_ways(
         a: &Surface<f64>,
         b: &Surface<f64>,
@@ -312,8 +354,8 @@ mod tests {
         // Beside the ruling, as an edge printed a little off it.
         let at = Point3::new(1e-7, -1e-7, 0.1);
         [
-            shared_ruling(a, b, at, reach(Point3::origin()), band()),
-            shared_ruling(b, a, at, reach(Point3::origin()), band()),
+            read(a, b, at, reach(Point3::origin())),
+            read(b, a, at, reach(Point3::origin())),
         ]
     }
 
@@ -360,7 +402,7 @@ mod tests {
         for side in [1.0, -1.0] {
             let want = v(1.0, 0.0, side).normalize();
             let at = Point3::origin() + want * 0.3;
-            let line = shared_ruling(&a, &b, at, reach(at), band());
+            let line = read(&a, &b, at, reach(at));
             let Ok(Some(line)) = line else {
                 panic!("{side}: {line:?}");
             };
