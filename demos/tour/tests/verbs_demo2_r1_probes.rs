@@ -172,12 +172,8 @@ fn bore_base(body: &Body<f64>) -> EdgeKey {
         .unwrap()
 }
 
-/// P3 — the grain of the one-call door, RE-CUT at #935 (BLEND-2). The
-/// probe originally pinned the ATTRIBUTION of the shared-support
-/// refusal ([mouth, lip] refused on the sharing, not the rim count);
-/// the door now SERVES shared-wall annulus pairs by re-reading the
-/// later rim's seam keys between carves, so the probe pins the two
-/// facts that replace it: the shared pair builds in one call, and it
+/// P3 — the grain of the one-call door, on
+/// two rims that share a wall: the pair builds in one call, and it
 /// builds the SAME body the sequential composition builds (volume
 /// equal to the bit). The disjoint-support fork is unchanged.
 #[test]
@@ -204,7 +200,7 @@ fn p3_the_shared_pair_builds_and_matches_the_sequential_composition() {
         ROLL,
         tol,
     )
-    .expect("mouth + lip share the pucker cone; one call serves the pair (#935)");
+    .expect("mouth + lip share the pucker cone; one call serves the pair");
     assert_eq!(one.band_faces.len(), 2, "two bands from the shared pair");
     let first = fillet_edges(&finished("sharp", sharp.clone(), tol), &[mouth], ROLL, tol)
         .expect("the mouth alone");

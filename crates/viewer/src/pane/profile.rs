@@ -1367,6 +1367,9 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
         Step::ContinueTo(end) if on_start(end) => Step::ContinueTo(Target::Start),
         Step::TangentArcTo(end) if on_start(end) => Step::TangentArcTo(Target::Start),
         Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
+        Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
+            target: Target::Start,
+        }),
         _ => return None,
     };
     Some((at, closed))
