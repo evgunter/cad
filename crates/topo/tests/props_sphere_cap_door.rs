@@ -646,7 +646,8 @@ where
     let (lo, hi) = match (south, north) {
         (false, true) => (far.min(near), 1.0),
         (true, false) => (-1.0, far.max(near)),
-        _ => (-1.0, 1.0),
+        (false, false) => (far.min(near), far.max(near)),
+        (true, true) => (-1.0, 1.0),
     };
     let (below, above) = cover.range_along(axis.map(T::from_f64));
     let slack = 1e-12 + 8.0 * Tol::witness().eps();
