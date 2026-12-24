@@ -315,7 +315,9 @@ fn blend_lever(
 /// told to a person"): per dimension, the written unit of the slot its
 /// lever edits, else the unit the failing node's own written values of
 /// that dimension share; the reader's working notation stands for the
-/// rest ([`Failure::notation`]).
+/// rest ([`Failure::notation`]). A slot that reads a variable is written
+/// in the unit that variable's value is; one that is an expression is
+/// written in none ([`Doc::slot_value`]).
 #[must_use]
 pub fn failure_notation<P: ProfilePayload>(
     doc: &Doc<P>,
@@ -323,7 +325,7 @@ pub fn failure_notation<P: ProfilePayload>(
     lever: Option<(RecipeNodeId, SlotId)>,
 ) -> WrittenUnits {
     let written = |(node, slot): (RecipeNodeId, SlotId)| -> Option<UnitDef> {
-        doc.slot_expansion(node, slot)?.display_unit()
+        Some(doc.slot_value(node, slot)?.1)
     };
     debug_assert!(
         doc.node(node).is_some(),
