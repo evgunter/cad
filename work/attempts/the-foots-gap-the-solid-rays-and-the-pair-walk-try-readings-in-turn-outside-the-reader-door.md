@@ -450,3 +450,15 @@ To check before it is built:
 - a margin that is zero by structure straddles at every width and would never
   settle (a meeting exactly at an extreme under `RootSide`);
 - what it costs, in leaves, a box whose member takes the longer road as well.
+
+- 2026-12-24 — **The pose router is behind the door** (pose-router lane):
+  `route` asks `EdgePairPose::StandsApart`, `RunsLevel` and `StandsOff`, each
+  recorded once. **Its tilt does not answer for its margins**, as "Another
+  reader of this shape" above proposed: a pair can stand apart and have a
+  definite tilt too, so over a box that straddles the parallel margin's far
+  edge a crossing would be recorded where the witness recorded "apart", and
+  the leaf refused where it bisects today. Such a box keeps the question's
+  escalation. What goes is every escalation of a reading in the gap at every
+  member, which was all of the counts above that a later read decided. Still
+  this row's: `first_road`, `containment`'s arc runs, F24, F25 and the
+  census's region callers.
