@@ -15,7 +15,7 @@
 //! `span_bit_identity.rs`, whose 1001 rows it does not repeat.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use geom::{NurbsCurve2, NurbsCurve3, NurbsSurface};
-use geom_core::spline::{CoeffWindow, KnotVector, RationalWindow, Span, SpanLocate, basis};
+use geom_core::spline::{CoeffWindow, KnotVector, Knots, RationalWindow, Span, SpanLocate, basis};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Dual64, Interval, Point2, Point3, Real, Vec3};
 
@@ -24,10 +24,14 @@ use geom_core::{Dual64, Interval, Point2, Point3, Real, Vec3};
 // `DIGEST` below, and these stay because they keep the corpus body
 // readable.
 fn bf<T: Real>(s: Span<'_>, t: T) -> Vec<T> {
-    basis::basis_funs(s, t)
+    basis::basis_funs_in(held(s).span(s.index()).unwrap(), t)
 }
 fn dbf<T: Real>(s: Span<'_>, t: T, n: usize) -> Vec<Vec<T>> {
-    basis::ders_basis_funs(s, t, n)
+    basis::ders_basis_funs_in(held(s).span(s.index()).unwrap(), t, n)
+}
+/// The span's vector, its knots held in `T`.
+fn held<T: Real>(s: Span<'_>) -> Knots<T> {
+    Knots::from(s.knots_f64_interim().clone()).fixture_at(T::from_f64)
 }
 fn sh(w: CoeffWindow<'_, f64>) -> geom_core::Interval {
     w.hull()

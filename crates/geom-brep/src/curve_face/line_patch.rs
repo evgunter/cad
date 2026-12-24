@@ -733,12 +733,7 @@ impl<T: Decide> Walk<T> {
         };
         let w = form(&|h| h[3]);
         let [u0, u1, v0, v1] = cell.rect;
-        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Walk::gradient_boxes:
-        //   a part's width scales its numerator boxes into chart parameters, a place lifted into T
-        let scale = [
-            T::from_computed(1.0 / (u1 - u0)),
-            T::from_computed(1.0 / (v1 - v0)),
-        ];
+        let width = [cut_width::<T>(u0, u1), cut_width::<T>(v0, v1)];
         let mut out = Vec::with_capacity(4);
         for n in normals {
             let r = form(&|h| n.x * h[0] + n.y * h[1] + n.z * h[2]);
@@ -747,8 +742,8 @@ impl<T: Decide> Walk<T> {
                     .times(&r.derivative(along_u))
                     .less(&r.times(&w.derivative(along_u)));
                 let (lo, hi) = hull(g.c.into_iter())?;
-                // A positive scale keeps each hull's order.
-                out.push((lo * scale[k], hi * scale[k]));
+                // A positive width keeps each hull's order.
+                out.push((lo / width[k], hi / width[k]));
             }
         }
         out.try_into().ok()
@@ -1388,6 +1383,12 @@ fn undecided<T: Decide>(
     let before = pending.all();
     stack.push((b, before));
     stack.push((a, before));
+}
+
+/// A rectangle's width between two cuts, which are places. It only scales a
+/// sign that every positive width leaves as it is.
+fn cut_width<T: Real>(lo: f64, hi: f64) -> T {
+    T::from_place(hi) - T::from_place(lo)
 }
 
 /// The rectangle cut at `fraction` along `u` (`along_u`) or `v`: the

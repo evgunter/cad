@@ -1793,14 +1793,11 @@ impl<T: SpanLocate> TurnWindow<T> {
 }
 
 impl<T: Real> TurnWindow<T> {
-    /// The whole turn off the stored `lines` ([`turn_window`]).
+    /// The whole turn off the stored `lines` ([`turn_window`]). Where it
+    /// starts is a place: a window a turn wide holds every angle from any.
     fn whole(lines: &[f64]) -> Self {
         let (lo, hi) = turn_window(lines);
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
-        //   TurnWindow::whole's turn: its low end the middle of the widest gap between the face's
-        //   stored lines (turn_window), its high end a turn and an ulp past it; a window a turn wide
-        //   holds every angle whatever its start, so the turn is a superset at every valuation
-        Self::Whole(ParamWindow::new(T::from_f64(lo), T::from_f64(hi)))
+        Self::Whole(ParamWindow::new(T::from_place(lo), T::from_place(hi)))
     }
 }
 
@@ -2879,12 +2876,10 @@ mod chart_window_slack_rows {
     /// (a parallel run in `u`, a meridian run in `v`), and its channels:
     /// every number `at(value, tangent)`.
     fn wall<T: Real>(at: impl Fn(f64, f64) -> T) -> (WindowLoop<T>, ChartChannels<T>) {
-        // Each channel swings a little, so no amplitude is the zero whose
-        // root has no tangent.
         let free = |c: T, l: T| Channel::Free {
             c,
-            a: at(0.05, 0.3),
-            b: at(0.02, -0.1),
+            a: T::zero(),
+            b: T::zero(),
             l,
         };
         let parallel = Pcurve::Harmonic {

@@ -1028,7 +1028,7 @@ macro_rules! nurbs_curve {
         impl<T: SpanLocate> $Curve<T> {
             /// A value a knot operation brings in at the caller's `f64`
             /// parameter, entered as the constant it is.
-            fn inserted(v: f64) -> T {
+            pub(super) fn inserted(v: f64) -> T {
                 // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — a
                 //   knot at a caller's f64 parameter: a value a knot operation brings in at the
                 //   caller's f64 parameter (inserted)

@@ -1353,8 +1353,8 @@ impl<T: Real> RigidMotion<T> {
         reason = "the raw door's own body: it falls back to the interval squaring where no stated read applies"
     )]
     pub fn squared(origin: Point3<T>, w: Vec3<T>, u: Vec3<T>) -> Self {
-        if let Some(stated) = Self::squared_as_stated(w, u) {
-            return Self { origin, ..stated };
+        if let Some(stated) = Self::squared_as_stated(origin, w, u) {
+            return stated;
         }
         if let Some([cu, cv, cw]) = T::square_frame([w.x, w.y, w.z], [u.x, u.y, u.z]) {
             let axis = |[x, y, z]: [T; 3]| UnitVec3::by_construction(Vec3::new(x, y, z));
@@ -1368,28 +1368,13 @@ impl<T: Real> RigidMotion<T> {
         Self::squared_about(origin, UnitVec3::squared(w), u)
     }
 
-    /// The frame two stated directions name, minted at `f64` and read into
-    /// `T` by its enclosure; `None` unless both are certified points of a
-    /// plain enclosure ([`RigidMotion::squared`]).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the stated read mints at `f64` by the raw door, which is this door's own arithmetic"
-    )]
-    fn squared_as_stated(w: Vec3<T>, u: Vec3<T>) -> Option<Self> {
-        let at = |v: Vec3<T>| {
-            Some(Vec3::new(
-                v.x.stated_point()?,
-                v.y.stated_point()?,
-                v.z.stated_point()?,
-            ))
-        };
-        let (w, u) = (at(w)?, at(u)?);
-        let minted = RigidMotion::<f64>::squared(Point3::origin(), w, u);
-        // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-        //   squared_as_stated: a frame stated by certified points is a choice (DESIGN [scalars]),
-        //   minted at f64 and read into the scalar by its polar enclosure, the read a stored frame
-        //   takes
-        Some(minted.walk_by(T::from_f64))
+    /// The frame two stated directions name, about `origin`; `None` unless
+    /// both are certified points of a plain enclosure
+    /// ([`Real::stated_frame`]).
+    fn squared_as_stated(origin: Point3<T>, w: Vec3<T>, u: Vec3<T>) -> Option<Self> {
+        let [u, v, w] = T::stated_frame([w.x, w.y, w.z], [u.x, u.y, u.z])?
+            .map(|[x, y, z]| UnitVec3::by_construction(Vec3::new(x, y, z)));
+        Some(Self { origin, u, v, w })
     }
 
     /// **[`RigidMotion::squared`] about a unit axis the caller holds**:
@@ -1480,8 +1465,8 @@ impl<T: Real> RigidMotion<T> {
         reason = "the held-stated door's own fallback where no stated read applies (at `f64`, and at a bracket)"
     )]
     pub fn squared_about_stated(origin: Point3<T>, w: UnitVec3<T>, u: Vec3<T>) -> Self {
-        if let Some(stated) = Self::squared_as_stated(w.get(), u) {
-            return Self { origin, ..stated };
+        if let Some(stated) = Self::squared_as_stated(origin, w.get(), u) {
+            return stated;
         }
         Self::squared_about(origin, w, u)
     }

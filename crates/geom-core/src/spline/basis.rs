@@ -48,8 +48,8 @@ use super::knot_values::KnotSpan;
 use super::knots::Span;
 use crate::real::Real;
 
-/// Where a basis reads its knots: the vector's `f64` values lifted
-/// ([`Span`]), or the values a [`super::Knots`] holds in the scalar
+/// Where a basis reads its knots: at `f64` the bare vector's own
+/// ([`Span`]), and at any scalar the values a [`super::Knots`] holds in the scalar
 /// ([`KnotSpan`]). The structure (`kv`) is the same `f64` vector either
 /// way, and every decision below reads it alone.
 trait KnotRead<T> {
@@ -66,21 +66,16 @@ trait KnotRead<T> {
     }
 }
 
-/// The `f64` knots lifted: each read is [`Real::from_f64`] of a stored
-/// knot.
-struct Lifted<'a>(Span<'a>);
+/// A bare vector's knots, read at `f64`: it holds no value in another
+/// scalar.
+struct Bare<'a>(Span<'a>);
 
-impl<T: Real> KnotRead<T> for Lifted<'_> {
+impl KnotRead<f64> for Bare<'_> {
     fn span(&self) -> Span<'_> {
         self.0
     }
-    fn at(&self, i: usize) -> T {
-        // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-        //   the lifted basis over a bare KnotVector, which holds no value in a scalar: its one
-        //   production caller is geom's f64 fit, where from_f64 is the identity; a carrier's
-        //   evaluation reads basis_funs_in over its held knots. KNOWN GAP: pub and generic, so a
-        //   future caller passing a carrier's channel knots at Sym adds no gate site
-        T::from_f64(self.0.knots_f64_interim().knots()[i])
+    fn at(&self, i: usize) -> f64 {
+        self.0.knots_f64_interim().knots()[i]
     }
 }
 
@@ -111,8 +106,8 @@ impl<T: Real> KnotRead<T> for KnotSpan<'_, T> {
 /// span's own gap, and at a clamped end (where those knots coincide) it
 /// is exactly zero — so folding the tail write into the loop for
 /// uniformity computes `0/0` and poisons the row.
-pub fn basis_funs<T: Real>(span: Span<'_>, t: T) -> Vec<T> {
-    basis_row(&Lifted(span), t)
+pub fn basis_funs(span: Span<'_>, t: f64) -> Vec<f64> {
+    basis_row(&Bare(span), t)
 }
 
 /// [`basis_funs`] with the knots read as the values `span`'s
@@ -179,8 +174,8 @@ fn basis_level<T: Real>(k: &impl KnotRead<T>, t: T, p: usize) -> Vec<T> {
 /// `Σ a_{k,j}·N_{i+j,p−k}` in ascending `j` and scaled by `p!/(p−k)!`.
 ///
 /// Total in the same way [`basis_funs`] is.
-pub fn ders_basis_funs<T: Real>(span: Span<'_>, t: T, n_ders: usize) -> Vec<Vec<T>> {
-    ders_rows(&Lifted(span), t, n_ders)
+pub fn ders_basis_funs(span: Span<'_>, t: f64, n_ders: usize) -> Vec<Vec<f64>> {
+    ders_rows(&Bare(span), t, n_ders)
 }
 
 /// [`ders_basis_funs`] with the knots read as the values `span`'s
@@ -329,10 +324,12 @@ mod tests {
     #[test]
     fn first_derivative_matches_dual_and_finite_difference() {
         let k = kv(&[0.0, 0.0, 0.0, 0.0, 1.0, 3.0, 3.0, 3.0, 3.0], 3);
+        let held = crate::spline::Knots::from(k.clone()).fixture_at(Dual64::constant);
         for t in [0.2, 0.99, 1.0, 2.4] {
             let span = k.span_at(t).expect("a numeric parameter");
             let ders = ders_basis_funs(span, t, 2);
-            let dual = basis_funs(span, Dual64::variable(t));
+            let dual_span = held.span(span.index()).expect("the same spans");
+            let dual = basis_funs_in(dual_span, Dual64::variable(t));
             let h = 1e-7;
             let lo = basis_funs(span, t - h);
             let hi = basis_funs(span, t + h);
@@ -387,19 +384,14 @@ mod tests {
     }
 
     /// The held read of a vector's own values is the lifted read: one
-    /// recursion over the same numbers, bit-identical at `f64` and at
-    /// `Dual<f64>` (a parameter variable), every derivative order up to
-    /// `p + 2`, at knots and between them.
+    /// recursion over the same numbers, bit-identical at `f64`, every
+    /// derivative order up to `p + 2`, at knots and between them. At a
+    /// `Dual<f64>` parameter the values are still those bits, and each
+    /// row's derivative channel is the row one order up.
     #[test]
     fn held_knots_read_bit_identically_to_the_vector() {
         let bits = |rows: &[Vec<f64>]| -> Vec<u64> {
             rows.iter().flatten().map(|x| x.to_bits()).collect()
-        };
-        let dual_bits = |rows: &[Vec<Dual64>]| -> Vec<(u64, u64)> {
-            rows.iter()
-                .flatten()
-                .map(|x| (x.value.to_bits(), x.deriv.to_bits()))
-                .collect()
         };
         let mut cases = 0;
         for k in vectors() {
@@ -425,13 +417,22 @@ mod tests {
 
                 let td = Dual64::variable(t);
                 let (dspan, _) = lifted_d.locate(td).expect("a numeric parameter");
-                let lifted = ders_basis_funs(dspan.span(), td, p + 2);
                 let read = ders_basis_funs_in(dspan, td, p + 2);
-                assert_eq!(
-                    dual_bits(&lifted),
-                    dual_bits(&read),
-                    "dual ders, p = {p}, t = {t}"
-                );
+                let values: Vec<Vec<f64>> = read
+                    .iter()
+                    .map(|row| row.iter().map(|x| x.value).collect())
+                    .collect();
+                assert_eq!(bits(&values), bits(&lifted), "dual ders, p = {p}, t = {t}");
+                for (kk, (row, next)) in read.iter().zip(&lifted[1..]).enumerate() {
+                    let scale = next.iter().fold(1.0_f64, |m, d| m.max(d.abs()));
+                    for (x, d) in row.iter().zip(next) {
+                        assert!(
+                            (x.deriv - d).abs() <= 1e-9 * scale,
+                            "order {kk}, p = {p}, t = {t}: {} vs {d}",
+                            x.deriv
+                        );
+                    }
+                }
                 cases += 1;
             }
         }
@@ -491,15 +492,16 @@ mod tests {
         let tiny = 2f64.powi(-60);
         let k = kv(&[tiny, tiny, 1.0, 1.0], 1);
         let t = Interval::from_bounds(0.5, 0.5);
-        let span = k.span_at(0.5).unwrap();
-        let ders = ders_basis_funs(span, t, 1);
+        let held = crate::spline::Knots::from(k).fixture_at(|x| Interval::from_bounds(x, x));
+        let (span, _) = held.locate(t).unwrap();
+        let ders = ders_basis_funs_in(span, t, 1);
         assert!(
             crate::test_support::RawEnds::hi(ders[1][1]) > 1.0,
             "N'_1 = [{}, {}] misses 1/(1 − 2⁻⁶⁰)",
             crate::test_support::RawEnds::lo(ders[1][1]),
             crate::test_support::RawEnds::hi(ders[1][1])
         );
-        let row = basis_funs(span, t);
+        let row = basis_funs_in(span, t);
         assert!(
             crate::test_support::RawEnds::hi(row[0]) > 0.5,
             "N_0(0.5) misses its real value above 0.5"

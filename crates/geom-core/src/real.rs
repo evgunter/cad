@@ -1059,6 +1059,18 @@ pub trait Real:
         None
     }
 
+    /// **The frame two directions that are stated choices name**: where
+    /// `w` and `u` are certified points of a plain enclosure
+    /// ([`Real::stated_point`]), the columns `[u, v, w]` of the frame
+    /// [`RigidMotion::squared`](crate::RigidMotion::squared) mints from them
+    /// at `f64`, read by [`Real::enclose_rotation`] as a stored frame is.
+    /// `None` (the default) elsewhere. Decides nothing.
+    #[must_use]
+    fn stated_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
+        let _ = (w, u);
+        None
+    }
+
     /// **The meet of two readings of one real**, where `first` and the
     /// value `second` builds enclose the same real by independent
     /// spellings, and neither bounds the other where each widens in its

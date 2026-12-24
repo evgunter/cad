@@ -898,6 +898,27 @@ impl Real for Interval {
         stated_point(self)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a stated frame is the raw door's own mint at `f64`, enclosed"
+    )]
+    fn stated_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
+        let at = |[x, y, z]: [Self; 3]| {
+            Some(crate::Vec3::new(
+                stated_point(x)?,
+                stated_point(y)?,
+                stated_point(z)?,
+            ))
+        };
+        let minted = crate::RigidMotion::<f64>::squared(crate::Point3::origin(), at(w)?, at(u)?);
+        let column = |d: crate::UnitVec3<f64>| {
+            let c = d.get();
+            // from_f64: concrete — a frame minted at f64 is a choice, held as the f64s it is
+            [c.x, c.y, c.z].map(Interval::from_f64)
+        };
+        Self::enclose_rotation([column(minted.u()), column(minted.v()), column(minted.w())])
+    }
+
     /// The exact sum enclosed where every input is a stated point
     /// ([`Real::stated_point`]) each of whose products is exact as an
     /// expansion (every nonzero input within `2^±450`, so no product's

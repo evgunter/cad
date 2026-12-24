@@ -3714,9 +3714,9 @@ fn normal_angle_sine<T: Real>(plane_normal: Vec3<T>, wall_normal: Vec3<T>) -> T 
 /// **The fitted chart image built at `T`**, the builder its admitting
 /// certificate hands [`geom_core::solved::admit_net`]: the image's knots
 /// and control net through the entry's lift (they are a fit to measured
-/// feet, so at `Sym` each is its own unknown, never a constant), its
-/// weights, the interpolation's unit weights and a constant of its form,
-/// through `from_f64`. The lift is a [`NetLift`], which only the entry
+/// feet, so at `Sym` each is its own unknown, never a constant). A weight
+/// of one is the constant one, as a polynomial net's all are by its form;
+/// any other is the fit's number as its control points are. The lift is a [`NetLift`], which only the entry
 /// constructs, so the image is built at `T` nowhere else. The image is
 /// already on the carrier's own parameter domain ([`chart_image`]). The
 /// image's end knots are the carrier's `f64` domain ends and enter with
@@ -3738,12 +3738,11 @@ pub(crate) fn entered<T: SpanLocate>(
     lift: &NetLift<'_, T>,
 ) -> NurbsCurve2<T> {
     let computed = |x: f64| lift.enter(x);
-    // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-    //   entered: the interpolation's unit weights, a constant of its form
+    let weight = |w: f64| if w == 1.0 { T::one() } else { computed(w) };
     NurbsCurve2::new(
         lift.knots(image.knot_values()),
         image.control().iter().map(|p| p.map(computed)).collect(),
-        image.weights().iter().map(|w| T::from_f64(*w)).collect(),
+        image.weights().iter().map(|w| weight(*w)).collect(),
     )
     .unwrap_or_else(|e| unreachable!("a validated net's lift is a validated net: {e:?}"))
 }
