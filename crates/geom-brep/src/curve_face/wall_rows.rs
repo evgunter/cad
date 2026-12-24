@@ -426,3 +426,79 @@ fn a_span_with_nothing_read_past_its_end_is_not_on_the_surface() {
         }
     }
 }
+
+/// **A line or a circle out of a point of a cone leaves to the side it first
+/// stands clear on**: off either nappe, at any tilt off the tangent plane,
+/// bent either way, held to its distance from the nearer generator read
+/// densely along it. A cone has no closed form for that distance past the
+/// plane through its apex, and none of its axis's.
+#[test]
+fn a_departure_off_a_cone_is_its_height_over_the_nearer_nappe() {
+    use test_utils::fuzz;
+    let mut rng = fuzz::start("a_departure_off_a_cone_is_its_height_over_the_nearer_nappe");
+    let (mut answered, mut wrong) = (0, Vec::new());
+    let cases = fuzz::scaled(400);
+    for case in 0..cases {
+        let sign = |rng: &mut fuzz::Rng| if rng.below(2) == 0 { 1.0 } else { -1.0 };
+        let alpha = rng.range(0.1, 1.4);
+        let (s, c) = alpha.sin_cos();
+        let slant = rng.log_uniform(0.05, 20.0) * sign(&mut rng);
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
+        let at = Point3::new(s * slant.abs(), 0.0, c * slant);
+        let up = Vec3::new(c, 0.0, -s * slant.signum());
+        let ruling = (at - Point3::origin()).normalize();
+        let spin = rng.range(-PI, PI);
+        let tilt = match rng.below(3) {
+            0 => 0.0,
+            1 => rng.log_uniform(1e-9, 1.0) * sign(&mut rng),
+            _ => rng.range(-1.5, 1.5),
+        };
+        let flat = ruling * spin.cos() + up.cross(ruling) * spin.sin();
+        let ahead = flat * tilt.cos() + up * tilt.sin();
+        let reach = rng.log_uniform(0.01, 3.0) * slant.abs();
+        let (carrier, params) = if rng.below(2) == 0 {
+            let dir = geom_core::UnitVec3::squared(ahead);
+            (Curve3::line(at, dir), (0.0, reach))
+        } else {
+            let r = rng.log_uniform(0.05, 20.0) * slant.abs();
+            let turn = rng.range(-PI, PI);
+            let across = ahead.cross(up).normalize();
+            let inward = across * turn.cos() + ahead.cross(across) * turn.sin();
+            let axis = (-inward).cross(ahead);
+            let carrier = Curve3::circle(at + inward * r, axis, Size::fixture(r), -inward);
+            (carrier, (0.0, (reach / r).min(6.0)))
+        };
+        let height = |t: f64| {
+            let q = carrier.eval(t);
+            q.x.hypot(q.y) * c - q.z.abs() * s
+        };
+        let first = (1..=40_000)
+            .map(|k| height(params.1 * (f64::from(k) / 40_000.0).powi(2)))
+            .find(|h| h.abs() > 10.0 * ZERO);
+        let left = departure(&Span::new(&carrier, params), SpanEnd::Start, &cone, band());
+        let side = match left {
+            Ok(Leaves::Above) => Some(1.0),
+            Ok(Leaves::Below) => Some(-1.0),
+            Ok(Leaves::On) => None,
+            Err(_) => continue,
+        };
+        answered += 1;
+        let fits = match (side, first) {
+            (Some(side), Some(first)) => side * first > 0.0,
+            // Past the band between two samples, at the far end or not at all.
+            (Some(_), None) => true,
+            (None, first) => first.is_none(),
+        };
+        if !fits {
+            wrong.push(format!(
+                "{} case {case}: {left:?}, first {first:?}, {alpha} {slant} {tilt} {carrier:?}",
+                fuzz::replay()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    assert!(10 * answered > 9 * cases, "{answered} of {cases} answered");
+}
