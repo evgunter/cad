@@ -2983,10 +2983,38 @@ pub(crate) fn ray_crossings<T: Decide>(
 
 #[cfg(test)]
 #[allow(clippy::panic)]
-mod pair_contact_tests {
+pub(crate) mod pair_contact_tests {
     use super::*;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Tol};
+
+    /// Every row here, by its name.
+    pub(crate) fn every_row() -> Vec<(&'static str, fn())> {
+        macro_rules! named {
+            ($($row:ident),* $(,)?) => { vec![$((stringify!($row), $row as fn())),*] };
+        }
+        named![
+            two_arcs_lie_along_each_other_by_their_middles,
+            two_halves_of_a_disc_are_apart_over_a_box_of_radii,
+            a_gap_read_apart_is_a_real_gap_on_points_far_from_the_origin,
+            the_collinear_arm_reads_the_old_arms_projections_and_verdict,
+            a_pair_apart_only_along_the_second_axis_is_no_contact_both_ways,
+            the_collinear_arm_keeps_its_contract_on_the_real_overlap,
+            a_collinear_pair_a_hair_inside_the_band_edge_escalates,
+            a_pair_reads_a_touch_near_its_shared_end_only_within_the_band_of_it,
+            a_shared_end_touch_is_read_only_past_the_overlaps_charge,
+            a_straight_continuation_straddling_its_overlaps_charge_still_escalates,
+            every_pair_the_shared_end_touch_rescues_escalates_at_its_joint,
+            a_far_pair_reads_apart_only_past_its_charge,
+            an_end_reads_clear_only_past_the_span_readings_reach,
+            a_crossing_read_in_band_settles_on_the_ends_inside_its_stretch,
+            arcs_crossing_at_unequal_radii_never_read_no_contact,
+            a_pair_reads_no_contact_only_off_both_segments,
+            an_end_at_the_band_edge_touches_escalates_or_clears,
+            a_tangency_reads_at_the_midpoint_of_the_nearest_points,
+            an_end_inside_answers_past_an_end_in_band,
+        ]
+    }
 
     // The readers these rows ask, each also compared with the plane
     // instance on the pair it is given (`crate::plane_differential`).

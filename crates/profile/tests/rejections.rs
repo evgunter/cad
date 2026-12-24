@@ -26,48 +26,48 @@ fn err(p: &profile::Profile<f64>) -> ProfileError {
 const KNOWN: plane::Known = &[
     (
         "a_compound_joint_escalates_only_where_its_readings_disagree",
-        &["SegEscalates", "StretchAsAPoint"],
+        plane::Shows::These(&["SegEscalates", "StretchAsAPoint"]),
     ),
     (
         "a_cusp_on_near_concentric_carriers_refuses_its_crossing",
-        &["StretchAsAPoint"],
+        plane::Shows::These(&["StretchAsAPoint"]),
     ),
     (
         "a_cusp_whose_crossing_one_arc_reads_in_band_escalates",
-        &["SegEscalates"],
+        plane::Shows::These(&["SegEscalates"]),
     ),
     (
         "a_loop_returning_to_a_vertex_along_a_straight_continuation_touches",
-        &["InstanceRefuses geom_brep::EdgePairPose::Offset"],
+        plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::Offset"]),
     ),
     (
         "a_run_end_in_band_of_a_carrier_past_its_segment_is_no_contact",
-        &["InstanceRefuses geom_brep::EdgePairPose::Offset"],
+        plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::Offset"]),
     ),
     (
         "a_short_segment_continuing_a_long_one_straight_within_eps_is_simple",
-        &["InstanceRefuses geom_brep::EdgePairPose::Offset"],
+        plane::Shows::These(&["InstanceRefuses geom_brep::EdgePairPose::Offset"]),
     ),
     (
         "a_tangent_cusps_far_end_draws_its_line",
-        &[
+        plane::Shows::These(&[
             "InstanceRefuses geom::CarrierRead::Gap",
             "InstanceRefuses geom_brep::MeetRead::Stretch",
-        ],
+        ]),
     ),
     (
         "an_adjacent_pair_through_a_joint_straight_within_the_band_escalates_only_at_its_joint",
-        &[
+        plane::Shows::These(&[
             "InstanceRefuses geom_brep::EdgePairPose::Offset",
             "InstanceRefuses geom_brep::EdgePairPose::Tilt",
-        ],
+        ]),
     ),
     (
         "near_concentric_arcs_read_their_tangency_on_each_carrier",
-        &[
+        plane::Shows::These(&[
             "InstanceRefuses geom_brep::MeetRead::Stretch",
             "InstanceRefuses geom_brep::SpanRead::EndChord",
-        ],
+        ]),
     ),
 ];
 
@@ -78,7 +78,9 @@ fn differs(p: &profile::Profile<f64>) {
         let band = geom_core::Band::linear(tol()).expect("the run's band");
         let (pairs, rays) =
             profile::test_support::pairs_and_rays_as_read(&common::lift::<T>(p), band);
-        plane::hold(KNOWN, pairs.iter().map(|pair| plane::judge_pair(pair, band)));
+        for pair in &pairs {
+            plane::hold(KNOWN, plane::judge_pair(pair, band));
+        }
         for ray in &rays {
             if let Err(wrong) = plane::judge_ray(ray, band) {
                 panic!("{wrong}");
@@ -2068,4 +2070,31 @@ fn a_small_arc_crossing_a_large_one_is_non_simple() {
             kind: ContactKind::Crossing,
         }
     );
+}
+
+/// Every row whose pairs show a difference, and every difference that it
+/// lists, still there: one that is mended comes off the list.
+#[test]
+fn every_listed_row_shows_the_differences_it_lists() {
+    macro_rules! named {
+        ($($row:ident),* $(,)?) => { [$((stringify!($row), $row as fn())),*] };
+    }
+    let rows = named![
+        a_compound_joint_escalates_only_where_its_readings_disagree,
+        a_cusp_on_near_concentric_carriers_refuses_its_crossing,
+        a_cusp_whose_crossing_one_arc_reads_in_band_escalates,
+        a_loop_returning_to_a_vertex_along_a_straight_continuation_touches,
+        a_run_end_in_band_of_a_carrier_past_its_segment_is_no_contact,
+        a_short_segment_continuing_a_long_one_straight_within_eps_is_simple,
+        a_tangent_cusps_far_end_draws_its_line,
+        an_adjacent_pair_through_a_joint_straight_within_the_band_escalates_only_at_its_joint,
+        near_concentric_arcs_read_their_tangency_on_each_carrier,
+    ];
+    assert_eq!(
+        rows.map(|(name, _)| name).to_vec(),
+        KNOWN.iter().map(|k| k.0).collect::<Vec<_>>()
+    );
+    for (row, run) in rows {
+        plane::still_there(KNOWN, row, run);
+    }
 }

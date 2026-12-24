@@ -682,7 +682,7 @@ pub(crate) fn rivals(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
 }
 
 /// What validation's pair judgement read of a joint's two arcs.
-enum Judged {
+pub(crate) enum Judged {
     /// No contact but the shared vertex's.
     Clear,
     /// A contact it refused, or an escalation.
@@ -694,7 +694,7 @@ enum Judged {
 /// Judges the arcs `s1` into the joint `v` and `s2` out of it as one
 /// loop's adjacent pair (`validate::judge_pair`, the shared-vertex
 /// discount included), the loop closed by a line.
-fn judge_joint<T: Decide>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
+pub(crate) fn judge_joint<T: Decide>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
     use crate::{ProfileLoop, RawLoop};
     let pt = |p: P| Point2::new(T::from_f64(p.0), T::from_f64(p.1));
     let arc = |s: Shape| match s {

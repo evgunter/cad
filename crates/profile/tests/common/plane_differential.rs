@@ -15,6 +15,7 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use geom::StoresFoot;
@@ -84,13 +85,21 @@ pub enum Difference {
     /// own coordinates
     /// (`work/ovoid/a-sketch-pair-far-from-the-origin-reads-a-meeting-past-a-fine-band.md`).
     MeetsPastAFineBand,
+    /// The two overlap for longer than the escalation, and `seg` gives the
+    /// overlap's two ends as touches: its charge for rounding, at ends that
+    /// stand far from the origin, is longer than the overlap. The instance
+    /// is right, and `seg`'s pass refuses either way.
+    SegTouchesAtBothEndsOfARun,
     /// `seg` reads a crossing that the instance leaves out: two ends lie at
     /// the segments' other crossing, one either side of it, and are taken
     /// for both. `seg` is right
     /// (`work/cpair/two-meetings-the-ends-find-at-one-root-are-taken-for-both-roots.md`).
     OneRootTakenForBoth,
     /// The instance reads a meeting that `seg` leaves out beside the one it
-    /// gives. The instance is right, and `seg`'s reader refuses either way.
+    /// gives: an arc's far end, come round to the other arc near their joint.
+    /// The instance is right. `seg`'s pass can read such a joint clear, and
+    /// the loop is refused all the same, by the next segment, which starts
+    /// at that end.
     SegLeavesAMeetingOut,
 }
 
@@ -120,7 +129,7 @@ fn at<T: Lane>(p: Point2<T>) -> P {
 
 /// The segment as a span of its sketch plane, from the points and the
 /// carrier that `seg` reads.
-fn lowered<T: Lane>(s: &SegmentAsRead<T>) -> SketchSpan<T> {
+pub fn lowered<T: Lane>(s: &SegmentAsRead<T>) -> SketchSpan<T> {
     let [a, b] = s.ends;
     let arc = |arc| SketchSpan::arc(a, b, arc).expect("an arc that profile built is a span");
     match s.carrier {
@@ -402,11 +411,13 @@ pub fn judge_pair<T: Lane>(
         (Said::Run, Said::Run) => Ok(None),
         (Said::Run, Said::Points(m)) if !m.is_empty() => Ok(Some(Difference::StretchAsAPoint)),
         (Said::Run, Said::Points(_)) => wrong("seg reads an overlap and the instance none"),
-        (Said::Points(c), Said::Run) => wrong(if c.is_empty() {
-            "the instance reads a run and seg reads the two apart"
-        } else {
-            "the instance reads a run and seg a contact"
-        }),
+        (Said::Points(c), Said::Run) => match points(c)[..] {
+            [] => wrong("the instance reads a run and seg reads the two apart"),
+            [p, q] if far(p, q) > escalate && stays_within(s, o, [p, q], zero + slack) => {
+                Ok(Some(Difference::SegTouchesAtBothEndsOfARun))
+            }
+            _ => wrong("the instance reads a run and seg a contact"),
+        },
         (Said::Points(c), Said::Points(m)) => match (c.is_empty(), m.is_empty()) {
             (true, true) if clear => Ok(None),
             (true, true) => wrong("both read two that meet apart"),
@@ -494,44 +505,61 @@ pub fn judge_ray<T: Lane>(r: &RayAsRead<T>, band: Band) -> Result<Option<RayDiff
     }
 }
 
-/// The differences that a corpus holds today: a test's name, and the names
-/// of all that its pairs show ([`Difference::name`]).
-pub type Known = &'static [(&'static str, &'static [&'static str])];
+/// The differences that a corpus holds today: a test's name, and what its
+/// pairs show. A test not listed shows none.
+pub type Known = &'static [(&'static str, Shows)];
+
+/// What the pairs of one test show.
+#[derive(Clone, Copy, Debug)]
+pub enum Shows {
+    /// These, by name ([`Difference::name`]), and each of them.
+    These(&'static [&'static str]),
+    /// Any that has a ruling: the pairs are drawn afresh in each run.
+    Drawn,
+}
+
+fn shows(known: Known, case: &str) -> Shows {
+    let listed = known.iter().find(|(name, _)| *name == case);
+    listed.map_or(Shows::These(&[]), |&(_, shows)| shows)
+}
 
 thread_local! {
-    /// The case whose pairs are read, where the thread is not named for it,
+    /// The test whose pairs are read, where the thread is not named for it,
     /// and the differences that they showed.
-    static CASE: std::cell::RefCell<(Option<&'static str>, BTreeSet<String>)> = const {
-        std::cell::RefCell::new((None, BTreeSet::new()))
+    static CASE: RefCell<(Option<&'static str>, BTreeSet<String>)> = const {
+        RefCell::new((None, BTreeSet::new()))
     };
 }
 
-/// **Holds `differences` to those that `known` lists for the running
-/// test.** One that is mended comes off the list by [`still_there`].
-pub fn hold(known: Known, differences: impl IntoIterator<Item = Result<Option<Difference>, String>>) {
-    let thread = std::thread::current();
-    let named = thread.name().and_then(|n| n.rsplit("::").next()).unwrap_or("");
+/// **Holds what [`judge_pair`] says of a pair to what `known` lists for the
+/// running test.**
+pub fn hold(known: Known, judged: Result<Option<Difference>, String>) {
+    let difference = judged.unwrap_or_else(|wrong| panic!("{wrong}"));
+    let Some(name) = difference.map(Difference::name) else {
+        return;
+    };
     CASE.with_borrow_mut(|(case, shown)| {
-        let case = case.unwrap_or(named);
-        let listed = known.iter().find(|(name, _)| *name == case).map_or(&[][..], |k| k.1);
-        for difference in differences {
-            let Some(name) = difference.unwrap_or_else(|wrong| panic!("{wrong}")).map(Difference::name)
-            else {
-                continue;
-            };
-            assert!(listed.contains(&&*name), "{case}: a difference it does not list: {name}");
-            shown.insert(name);
+        let thread = std::thread::current();
+        let named = thread.name().and_then(|n| n.rsplit("::").next());
+        let case = case.or(named).unwrap_or_default();
+        if let Shows::These(listed) = shows(known, case) {
+            assert!(
+                listed.contains(&&*name),
+                "{case} does not list this difference: {name}"
+            );
         }
+        shown.insert(name);
     });
 }
 
-/// **Runs a listed case and asserts that it shows every difference it
-/// lists**, so that a mend takes it off the list.
+/// **Runs `case` and asserts that it shows every difference it lists**, so
+/// that a mend takes it off the list.
 pub fn still_there(known: Known, case: &'static str, run: fn()) {
     CASE.set((Some(case), BTreeSet::new()));
     run();
     let (_, shown) = CASE.take();
-    let listed = known.iter().find(|(name, _)| *name == case).map_or(&[][..], |k| k.1);
-    let listed: BTreeSet<String> = listed.iter().map(|&name| name.to_owned()).collect();
-    assert_eq!(shown, listed, "{case}: shown against listed");
+    if let Shows::These(listed) = shows(known, case) {
+        let listed: BTreeSet<String> = listed.iter().map(|&name| name.to_owned()).collect();
+        assert_eq!(shown, listed, "{case}: shown against listed");
+    }
 }
