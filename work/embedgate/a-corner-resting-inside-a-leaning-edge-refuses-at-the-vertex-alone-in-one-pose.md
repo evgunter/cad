@@ -31,9 +31,36 @@ The same with the first block's notch starting at `-2.0123` refuses too. The
 body is embedded at rest, in the other member order, and turned by 1.234 rad
 instead.
 
-**What is known.** The refusing cells are cut `3e-16` off the vertex in the
-second's chart. Three of the pair's piece pairs are signed apart there by a
-plane through the vertex. The grown cell of PR 10395 and the 16ε floor of
-PR 10274 do not free it. What the unparted piece pair lacks is not traced.
-It is not `embedcorner/a-tied-corners-quadrant-is-presented-where-a-rounding-reads-its-side-on-the-face`,
-which is about a horn with a tied curve.
+**What was ruled out.** The grown cell of PR 10395, the 16ε floor of PR 10274
+and `embedgate/a-vertex-tied-inside-an-edge` (021a12da001) do not free it.
+
+## Cause
+
+`geom_core::linalg::min_norm::min_norm_point` finds no direction where there is
+one. The plane through a vertex that parts two corners takes its normal from it
+(`injective::parting_normal`), and at this corner the four axes can all be
+leaned from by about 30°. Three of the pair's four piece pairs are offered a
+plane and parted; the fourth is offered none, at every depth.
+
+Wolfe's iteration keeps a point of weight `5.6e-17` in its working set, zero but
+for a rounding. The next point is added, the step toward the set's nearest point
+is held to that weight, so to nothing, and the new point's weight stays under
+the `1e-14` that drops a point. Both go, the iterate has not moved, and the
+iteration ends short of the optimum.
+
+It takes a symmetric corner, where a nearest point lies on fewer of the points
+than the set holds. At a lean of 1 the four axes are missed in about 1 rotation
+in 100, and at the other leans tried in none of 20,000 each.
+
+## The fix, tried
+
+A point of weight `1e-14` or less leaves the set when a step is taken, and not
+at the next one. Against every subset solved directly, over about 85,000 sets in
+six families (this corner, symmetric and random fours, eights): none missed and
+none short, where today 168 are missed and 529 end short. In the kernel all 84
+unions are embedded at 1e-9, 1e-6 and 1e-12. Of 260 more at a lean of 1, over 65
+turns, 19 refuse today and none with it.
+
+It chooses a direction and decides nothing, so no certificate rests on it. The
+same file is on main, where a spline patch's norm cover uses it too: that is
+where the fix goes.
