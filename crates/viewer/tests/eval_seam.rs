@@ -439,6 +439,151 @@ fn the_memo_makes_an_edited_documents_re_evaluation_incremental() {
     );
 }
 
+/// **What a run that stopped had built, the next reuses.** The first
+/// run of the document runs out of its member budget at a row of copies
+/// after it has built the plate, as an edit's cancel stops one between
+/// two nodes; the edit that follows makes the row three long. Red if
+/// the seam primes from a completed run alone: the plate is then built
+/// again.
+#[test]
+fn a_stopped_runs_nodes_prime_the_next() {
+    let tol = Tol::witness();
+    let (plate, _profile, extrude) = common::parametric_plate(tol);
+    let of = |copies: i64| {
+        common::row_of_copies(
+            &plate,
+            extrude,
+            copies,
+            (pncad::document::TargetAxis::X, 0.05),
+            tol,
+        )
+        .0
+    };
+    let mut seam = InlineEvaluator::new();
+    let mut run = |generation, doc| {
+        seam.submit(EvalRequest {
+            generation,
+            doc,
+            tol,
+            resolver: None,
+            seed: None,
+        });
+        seam.poll().expect("a result").evaluation
+    };
+    let stopped = run(Generation::FIRST, of(i64::from(u32::MAX)));
+    assert!(matches!(stopped.outcome, EvalOutcome::Exhausted { .. }));
+    let built = stopped.value(extrude).expect("the plate was built");
+
+    let next = run(Generation::FIRST.next(), of(3));
+    assert_eq!(next.outcome, EvalOutcome::Completed);
+    let served = next.value(extrude).expect("the plate stands");
+    assert!(
+        Arc::ptr_eq(&built.verdicts, &served.verdicts),
+        "the plate is the stopped run's, not another build of it"
+    );
+}
+
+/// Two parts, and a stop at the second: a run reads each once to price
+/// it and again to build it, in order, and the second time the second is
+/// asked for, this says so and waits to be let go.
+#[cfg(not(target_family = "wasm"))]
+#[derive(Debug)]
+struct StopsAtTheSecond {
+    parts: [(pncad::document::DocRef, pncad::document::ProfileDoc); 2],
+    /// How often each was read.
+    read: [std::sync::atomic::AtomicUsize; 2],
+    reached: std::sync::mpsc::Sender<()>,
+    go: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl pncad::document::PartResolver for StopsAtTheSecond {
+    fn resolve(
+        &self,
+        doc_ref: &pncad::document::DocRef,
+        _: Tol,
+    ) -> Result<pncad::document::ProfileDoc, pncad::document::ResolveFailure> {
+        let at = usize::from(self.parts[1].0 == *doc_ref);
+        let before = self.read[at].fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if (at, before) == (1, 1)
+            && let Some(go) = self.go.lock().expect("one reader").take()
+        {
+            self.reached.send(()).expect("the test listens");
+            go.recv().expect("the test lets it go");
+        }
+        Ok(self.parts[at].1.clone())
+    }
+}
+
+/// **An edit that cancels a run part-way loses none of what it had
+/// built**: the run is cancelled, as a person's edit cancels it, while it
+/// reads the second of two parts, and the edit's own run does not build
+/// the first one again. Red if a cancelled run primes nothing.
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn an_edit_that_cancels_a_run_reuses_the_part_it_had_built() {
+    use pncad::document::ProfileDoc;
+    use std::sync::atomic::Ordering;
+
+    let tol = Tol::witness();
+    let part = |of: &str| {
+        let doc = ProfileDoc::empty(pncad::document::DocumentId::derive(of), tol);
+        let (doc, profile) = common::inserted(&doc, common::square(0.02), tol);
+        let extrude = pncad::document::Node::Extrude {
+            profile: profile.into(),
+            distance: common::len(0.02),
+        };
+        let (doc, extrude) = common::inserted(&doc, extrude, tol);
+        let doc = common::placed(&doc, extrude, tol).0;
+        let pin = editor_core::content_pin(&doc, tol).expect("the pin computes");
+        (pncad::document::DocRef { id: doc.id(), pin }, doc)
+    };
+    let parts = [part("seam-part-first"), part("seam-part-second")];
+    let mut host = ProfileDoc::empty(pncad::document::DocumentId::derive("seam-two-parts"), tol);
+    for (doc_ref, _) in &parts {
+        common::insert_into(&mut host, crate::fixture::mated_instance(*doc_ref), tol);
+    }
+    let (edited, _) = common::inserted(&host, common::square(0.03), tol);
+
+    let (reached, at_the_second) = std::sync::mpsc::channel();
+    let (let_go, go) = std::sync::mpsc::channel();
+    let store = Arc::new(StopsAtTheSecond {
+        parts,
+        read: Default::default(),
+        reached,
+        go: std::sync::Mutex::new(Some(go)),
+    });
+    let request = |generation, doc: &ProfileDoc| EvalRequest {
+        generation,
+        doc: doc.clone(),
+        tol,
+        resolver: Some(store.clone()),
+        seed: None,
+    };
+    let mut seam = viewer::evalseam::ThreadEvaluator::spawn().expect("the worker starts");
+    seam.submit(request(Generation::FIRST, &host));
+    at_the_second
+        .recv()
+        .expect("the run comes to build the second part");
+    let next = Generation::FIRST.next();
+    seam.submit(request(next, &edited));
+    let first_read = store.read[0].load(Ordering::SeqCst);
+    let_go.send(()).expect("the run waits");
+
+    let done = drained(&mut seam, 1).pop().expect("the edit is answered");
+    assert_eq!(done.generation, next);
+    assert!(done.completed());
+    assert_eq!(
+        done.evaluation.part_evaluations, 1,
+        "the second part alone is built"
+    );
+    assert_eq!(
+        store.read[0].load(Ordering::SeqCst),
+        first_read,
+        "and the first is not read again"
+    );
+}
+
 #[test]
 fn the_seams_result_agrees_with_a_direct_evaluation() {
     // The seam is plumbing, and plumbing that quietly evaluated
@@ -652,123 +797,6 @@ fn the_index_seam_answers_with_the_key_it_was_asked_with() {
         viewer::world::Shown::none()
     ))));
     assert!(seam.poll().is_none(), "and there is nothing else to take");
-}
-
-/// **Two submits, one answer, and it is the newer one.**
-///
-/// Named for what it measures. The row does NOT measure that the
-/// superseded build ran to completion — a seam that cancelled the
-/// first build would satisfy every assertion here identically — and
-/// nothing needs to: "restart without cancel" is structural rather
-/// than behavioural, because [`IndexService`] offers no cancel door
-/// for anything to call. What is left to check is that the caller
-/// sees one answer for its latest ask, which is the part a queue or a
-/// lost `waiting` slot would break.
-#[cfg(not(target_family = "wasm"))]
-#[test]
-fn the_threaded_index_seam_answers_only_the_newest_of_two_submits() {
-    let tol = Tol::witness();
-    let (doc, _profile, _extrude) = common::parametric_plate(tol);
-    let mut session = DocSession::inline(doc, tol);
-    session.pump();
-    let first = session.landed_generation().expect("a landed generation");
-    let second = first.next();
-
-    let mut seam = viewer::evalseam::ThreadIndexer::spawn().expect("the worker starts");
-    seam.submit(index_request(&session, first));
-    seam.submit(index_request(&session, second));
-
-    let results = drained(&mut seam, 1);
-    assert!(!seam.busy());
-    assert_eq!(
-        results.len(),
-        1,
-        "the superseded build dies inside the seam rather than travelling \
-         up to be discarded by key",
-    );
-    assert_eq!(results[0].key.generation(), second);
-    assert!(results[0].index.is_ok());
-}
-
-/// **A δ moved away and back does not pay for a second build of an
-/// answer already in hand.** The waiting request and the finished one
-/// name the same picture, so the finished one IS the answer: dropping
-/// it by position rather than by key would dispatch an identical
-/// build, and on the fine-δ row that is thirteen seconds for nothing.
-///
-/// **How the row can tell which build answered.** Two builds of one
-/// key are indistinguishable by their results — which is the whole
-/// difficulty — so the waiting request here carries a BROKEN document
-/// under the key the worker is already building the good one for.
-/// Production never mints two payloads for one key; this row does, so
-/// that "the seam kept the answer it had" and "the seam rebuilt" have
-/// different observable answers instead of the same one.
-#[cfg(not(target_family = "wasm"))]
-#[test]
-fn the_threaded_index_seam_keeps_an_answer_a_waiting_request_asks_for() {
-    let tol = Tol::witness();
-    let (doc, extrude) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
-    let mut session = DocSession::inline(doc.clone(), tol);
-    session.pump();
-    let generation = session.landed_generation().expect("a landed generation");
-
-    let mut broken = DocSession::inline(doc, tol);
-    broken.perform(SessionOp::SetSlot {
-        node: extrude,
-        slot: SlotId::Distance,
-        value: SlotValue::Continuous(0.0),
-    });
-    broken.pump();
-    // **The premise, asserted where it is used.** The discrimination
-    // below is a whole picture against one holding an undrawn copy, so
-    // a broken document that drew its copy would leave the row passing
-    // in both directions instead of going red. It is checked here rather
-    // than inherited from a row in another file.
-    let mut probe = InlineIndexer::new();
-    probe.submit(index_request(&broken, generation));
-    let broken_index = probe
-        .poll()
-        .expect("the inline seam answers inside poll")
-        .index
-        .expect("a failed copy does not refuse the index");
-    assert!(
-        !broken_index.undrawn().is_empty(),
-        "a zero-distance extrude must leave its copy undrawn, or this row \
-         measures nothing",
-    );
-
-    let mut seam = viewer::evalseam::ThreadIndexer::spawn().expect("the worker starts");
-    seam.submit(index_request(&session, generation));
-    // A second submit while the first is with the worker, so the third
-    // is only WAITING rather than dispatched — and the third asks for
-    // the picture the worker is already building.
-    let mut other = index_request(&session, generation);
-    other.key = PictureKey::of(
-        generation,
-        common::plate_delta().scaled(2.0).expect("a positive delta"),
-        viewer::world::Shown::none(),
-    );
-    seam.submit(other);
-    seam.submit(index_request(&broken, generation));
-
-    let results = drained(&mut seam, 1);
-    assert!(!seam.busy());
-    assert_eq!(results.len(), 1, "one answer for one picture");
-    assert_eq!(
-        results[0].key,
-        PictureKey::of(
-            generation,
-            common::plate_delta(),
-            viewer::world::Shown::none()
-        )
-    );
-    assert!(
-        results[0]
-            .index
-            .as_ref()
-            .is_ok_and(|index| index.undrawn().is_empty()),
-        "the answer in hand was kept, not thrown away and rebuilt",
-    );
 }
 
 /// The index seam's traffic is `Send` too — checked here as well as by

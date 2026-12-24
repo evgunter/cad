@@ -56,8 +56,6 @@ head.
 - `ssi/one_arc.rs` `norm3` / `farthest` / `nearest` (box-to-box gaps,
   then a norm; `crossing_near`, limb 3's end reach) and
   `r3_reaches_end` (a cube standing in for an ε-ball).
-- `ssi/boundary.rs` `beyond_reach` (`√Σ mig²` of `deriv_box`), which
-  settles `side_stretch`'s `false`.
 - `pair_section/spline_implicit/sweep/critical.rs` `along_line` (norms
   of jet boxes: the crease-line slope's sine; the sector lengths).
 

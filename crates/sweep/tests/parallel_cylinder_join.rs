@@ -692,9 +692,10 @@ fn cut_and_moved(
 /// `ulp(far) ≈ far·2⁻⁵²`, so a residual between two points evaluated
 /// there can read a whole ulp of rounding, and past `far ≈ 2⁵²·zero` no
 /// stored datum certifies within the zero band. At 1 km that ceiling is
-/// `2.2e-13` m, above the least ε a run admits
-/// (`geom_core::tolerance::EPS_MIN`, ≈ 2.0e-13 at K = 10), so at an
-/// admitted ε below it the 1 km pose stands down.
+/// `2.2e-13` m, below the least ε a run admits
+/// (`geom_core::tolerance::EPS_MIN`, ≈ 1.37e-12 at K = 10), so every
+/// admitted ε runs the 1 km pose; the filter stands a pose down only past
+/// that ceiling.
 #[test]
 fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings() {
     const R: f64 = 0.5;
@@ -740,8 +741,9 @@ fn a_tipped_rod_whose_origin_is_stored_far_joins_along_its_rulings() {
 /// and moved 600 m. Its wall's rims are read against the stored origin,
 /// whose kilometre charges only the axis's direction; read against an
 /// origin slid to the face, whose width along the axis a box keeps in
-/// every coordinate of an oblique one, they escalated
-/// `geom_brep::CylinderFaceRead::CircleOffAxis` at an ε of `1e-12`.
+/// every coordinate of an oblique one, the wall read up to `2.2e-12`
+/// (turned 30°) and `3.8e-12` (along `(1, 2, 3)`) off it once turned and
+/// moved, so both rods refused in band at the least ε.
 #[test]
 fn a_rod_tipped_off_the_coordinate_axes_whose_origin_is_stored_far_measures() {
     let tol = Tol::witness();
@@ -888,12 +890,10 @@ fn seams_lying_on_the_walls_read_the_axes_across_the_region() {
         let tipped = seams_on_the_walls(axis, 2.15 * zero / 3.2);
         for (op, r, _) in tipped.runs() {
             let axes_angle = matches!(
-                &r,
-                Err(e @ BooleanError::Escalated {
-                    decision: topo::BooleanDecision::CylinderAxes,
-                    diag,
-                }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
-                    && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
+                r.as_ref().err().and_then(|e| Some((e, e.escalated()?))),
+                Some((e, (topo::BooleanDecision::CylinderAxes, diag)))
+                    if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
+                        && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
             );
             assert!(
                 axes_angle || !witness && matches!(&r, Err(BooleanError::Escalated { .. })),
@@ -1041,12 +1041,10 @@ fn one_face_walls_read_their_axes_as_an_angle() {
         for (op, r, _) in tipped.runs() {
             assert!(
                 matches!(
-                    &r,
-                    Err(e @ BooleanError::Escalated {
-                        decision: topo::BooleanDecision::CylinderAxes,
-                        diag,
-                    }) if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
-                        && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
+                    r.as_ref().err().and_then(|e| Some((e, e.escalated()?))),
+                    Some((e, (topo::BooleanDecision::CylinderAxes, diag)))
+                        if diag.predicate == Some(geom_brep::CcDecision::Parallel.erased())
+                            && e.render(geom_brep::recourse::Reading::Build).ends_with(AXES_LEVER)
                 ),
                 "{} | {op}: {:?}",
                 tipped.label,

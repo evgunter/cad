@@ -1,7 +1,7 @@
 ---
 id: into-a-face-is-spelled-n-cross-t-four-times
 kind: issue
-title: The direction into a face across one of its edges is spelled four times, one an analytic copy of the dihedral side door
+title: The direction into a face across one of its edges (n x t) is spelled by hand at several sites beside stands::inward
 status: open
 opened: 2026-10-26
 priority: P3
@@ -51,3 +51,7 @@ onto `dihedral_side` if the vertex chord is an acceptable walk there.
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). ONEREAD holds the boolean questions read by two homes; id and body unchanged. (CLEAVE orchestrator)
 
 Moved from ONEREAD to HONEONE on 2026-11-20, by `git mv`, when ONEREAD merged into HONEONE: ONEREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONEONE carries.
+
+## Merged from `a-face-inward-direction-is-spelled-in-five-places` (2026-12-24, tracker clean-up)
+
+The two rows are one finding: the direction into a face across its half-edge is `N x t`, `crates/topo/src/stands.rs` `inward` is its home, and other sites spell it again. Read on 2026-12-24, the sites that remain are `crates/topo/src/boolean/slit.rs` `walls_inside` (`normal.cross(dir)`), `crates/topo/src/splitting/rules.rs` `edge_wedge`, `crates/topo/src/link.rs` (`m.cross((r - p).normalize())`, twice, on a ray) and `crates/sweep/src/blend/arms.rs` `inward_unit`. The ones in `side_reader.rs` and `chord_join.rs` are gone. A helper that takes the half-edge would hold its direction too, since each site negates the tangent for `he_minus` by hand.

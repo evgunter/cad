@@ -2,8 +2,9 @@
 id: the-edge-piece-tube-certifies-an-uncharged-f64-restriction
 kind: issue
 title: The rung-3 edge piece's tube certifies an f64 restriction of the piece, not the carrier
-status: open
+status: closed
 opened: 2026-11-04
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -31,3 +32,7 @@ Either refuse `analytic_rung3` at an inexact scalar, or widen the lifted
 net by the restriction's rounding (a per-point bound, as
 `topo/src/spline_trim.rs`'s `point_rounding` carries). First trace
 whether any production path reaches it at `f64`.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+`[simple.conditioned]` in `docs/DESIGN.md` rules that at `f64` values are treated as real numbers and nothing charges, pads or estimates float rounding. The charge that this row asks for is one of those. The piece is a de Casteljau restriction, a convex blend of the carrier's controls, which is well conditioned. The `Interval` lane is the one that certifies through rounding, and no failure was reproduced. The same reason closed its siblings `the-spline-chart-arms-read-an-uncharged-f64-cut` and `the-projected-frame-box-reads-an-uncharged-f64-restriction`.

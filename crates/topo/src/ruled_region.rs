@@ -28,7 +28,8 @@
 //!    side of the leg's plane all along the leg
 //!    ([`region::Course::clear_of`]): two rulings of a cone cross at its
 //!    apex at a small angle, where no crossing's place is told, and an edge
-//!    that stands clear crosses nothing. Every other edge meets a leg where
+//!    that stands clear crosses nothing. So is a parallel beside a parallel
+//!    leg, by the distance between the two. Every other edge meets a leg where
 //!    it crosses a surface through the leg square to the face
 //!    ([`region::meetings`]), so an edge that stands off the face is met
 //!    where its foot meets the leg. For a cylinder's parallel that is the
@@ -114,12 +115,13 @@
 //!   surface cuts from the face a root lies on, and an edge's offset from
 //!   the leg's plane: anywhere on an edge parallel to it, and beside a
 //!   ruling leg a line edge's at its two ends and at the two ends of its
-//!   stretch along the leg.
+//!   stretch along the leg; and a parallel's distance from a
+//!   parallel leg, less the band.
 //! - `curve_face_pose_*` and `curve_face_cross_*`: the roots, the
 //!   plane door's class and their places (the curve × face pose's and
 //!   crossing's rows).
-//! - `bool_ruled_region_arc_*` and `bool_ruled_region_edge{,_length}`:
-//!   the boundary readings' rows.
+//! - `RuledRegionRead::ArcSpan`, `ArcStraddle`, `Edge`, `EdgeLength` and
+//!   the `Spline*` rows but `SplineNappe`: the boundary readings' rows.
 //!
 //! # Which bound makes each verdict sound
 //!

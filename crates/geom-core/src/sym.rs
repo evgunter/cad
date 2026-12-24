@@ -192,7 +192,7 @@
 //! `MappedCurve` pushforward at the certifier's own samples, an
 //! identity between two INDEPENDENTLY BUILT objects that meet only
 //! where their trig collapses
-//! (`work/sym/plate-ceiling-is-now-the-scaffold-pushforward`). The
+//! (`work/tier/plate-ceiling-is-now-the-scaffold-pushforward`). The
 //! door reaches its `i = 0` sample and no other — until the trig is
 //! written in closed form, which is the section below: with rule D on,
 //! the door is what closes that residual at EVERY sample, and the two
@@ -279,7 +279,7 @@
 //! The plate's and the annulus's whole-certifying CEILINGS stopped
 //! scaling with ε — each is a fraction of the document's real study —
 //! and what bounds each is DEPENDENCY WIDENING of a real margin, not a
-//! flip (`work/sym/real-margin-dependency-widening`, the class E12
+//! flip (`work/tier/real-margin-dependency-widening`, the class E12
 //! hands the ceiling to). On the plate the bound is the study's own web
 //! assertion, whose margin `web − floor = 1e-4 + 2·Δhs − Δr_a − Δr_b`
 //! is AFFINE: its true range at scale `s` of the study is `1e-4 ±
@@ -316,7 +316,7 @@
 //! both reviews, by execution). What they wait on is the scaffold
 //! residual's retirement for arc carriers (PCURVE/D3). On the pad the
 //! fillet's identity-shaped `profile::Gate::LineSpan` is a `Min` over frozen
-//! 60-term, degree-16 products (`work/sym/symbolic-tier-census`).
+//! 60-term, degree-16 products.
 //! And the reach was measured at the UNIT bulge: a parameter bulge was
 //! outside the mechanism while the carrier's span was spelled `atan|b|`
 //! (R2's D-tab, `3.52e2 · ε` on and off alike; the span now shares the
@@ -877,10 +877,12 @@
 //! Two greps over `crates/` and `demos/` — one for the names handed to a
 //! funnel door, one for identity/gap-shaped string literals — and their
 //! union minus the bare filter words and the test-harness names. **106
-//! names** at M10-7, **104** since two retired. The rule is written out in
-//! `work/tier/symbolic-tier-census.md`, which also carries the full
-//! table: one row per name, with its bucket, its evidence and its site.
-//! Only the counts and the two families that matter are here.
+//! names** at M10-7, **104** when two had retired. It is that sweep's
+//! reading and nobody keeps it up: the K names are typed enums now, some
+//! 480 of them, and the greps no longer match. Which identity still
+//! bounds a document is
+//! `work/tier/plate-ceiling-is-now-the-scaffold-pushforward.md`. Only the
+//! counts and the two families that matter are here.
 //!
 //! | bucket | count |
 //! | --- | --- |
@@ -947,7 +949,7 @@
 //! name, which says the instrument answers "which identity-shaped
 //! predicates does the tier reach" and NOT "which predicates bound
 //! certification". Those are different populations and the second one is
-//! `work/sym/real-margin-dependency-widening.md`.
+//! `work/tier/real-margin-dependency-widening.md`.
 //!
 //! # No session, no tier — and what that does NOT mean
 //!
@@ -973,7 +975,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::predicate::{Band, Decide, Decided, Indeterminate, Sign};
+use crate::predicate::{Against, Decide, Decided, Indeterminate, Sign};
 use crate::real::{Bounds, CertifiedEnclosure, Real};
 use crate::spline::{KnotVector, SpanLocate, SpanSet};
 use crate::tolerance::Tol;
@@ -1178,16 +1180,15 @@ enum SymOp {
     /// keying by bits would re-introduce the false theorem this op
     /// exists to prevent.
     Opaque,
-    /// **A place** ([`Real::from_place`]): a number the code chose to
-    /// evaluate at, minted under a name as an opaque value is and
-    /// carrying its number beside the name ([`SymNode::place`]). It is a
-    /// constant of the run that chose it, so a read over that run's box
-    /// takes its number as its enclosure; it is not a function of the
-    /// parameters, since a build at other values would choose another,
-    /// so the normal form keeps it an indeterminate of its own (the
-    /// node's id, which hashes its name and number together) and the
-    /// re-valuation instrument reads no value for it.
-    Place,
+    /// **One number for the whole box** ([`Numbered`]), minted under a
+    /// name as an opaque value is and carrying its number beside the name
+    /// ([`SymNode::numbered`]). A read over the run's box takes its number
+    /// as its enclosure; it is not a function of the parameters, since a
+    /// build at other values would take another, so the normal form keeps
+    /// it an indeterminate of its own (the node's id, which hashes its
+    /// name and number together) and the re-valuation instrument reads no
+    /// value for it.
+    Numbered(Numbered),
     Lit,
     Pi,
     Add,
@@ -1260,6 +1261,19 @@ enum SymOp {
     Group,
 }
 
+/// Which number a [`SymOp::Numbered`] node holds. One walk alone tells
+/// them apart: what a Zero that did not discharge kept
+/// ([`deferred::Undischarged`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Numbered {
+    /// **A place** ([`Real::from_place`]): a number the code chose to
+    /// evaluate at. A reading may turn on which number was chosen.
+    Place,
+    /// **A margin's bound** ([`Real::from_bound`]), formed for one
+    /// decision. A Zero that keeps one was not read at a choice.
+    Bound,
+}
+
 impl SymOp {
     /// The op's tag in the content hash — an explicit number per
     /// variant, so reordering the enum cannot silently re-key a DAG.
@@ -1294,7 +1308,8 @@ impl SymOp {
             Self::Quotient => 28,
             Self::Reading => 29,
             Self::Group => 30,
-            Self::Place => 31,
+            Self::Numbered(Numbered::Place) => 31,
+            Self::Numbered(Numbered::Bound) => 32,
         }
     }
 
@@ -1303,7 +1318,7 @@ impl SymOp {
         match self {
             Self::Param
             | Self::Opaque
-            | Self::Place
+            | Self::Numbered(_)
             | Self::Lit
             | Self::Pi
             | Self::Free
@@ -1385,11 +1400,12 @@ impl SymNode {
         indet_opaque(self.kids[0].0, self.payload)
     }
 
-    /// A place's node: its name in an opaque node's layout, and its
-    /// number's bits in the second child slot, which holds no node.
-    fn place(scope: u128, ordinal: u64, x: f64) -> Self {
+    /// A [`SymOp::Numbered`] node: its name in an opaque node's layout,
+    /// and its number's bits in the second child slot, which holds no
+    /// node.
+    fn numbered(of: Numbered, scope: u128, ordinal: u64, x: f64) -> Self {
         SymNode {
-            op: SymOp::Place,
+            op: SymOp::Numbered(of),
             payload: ordinal,
             kids: [
                 SymId(scope),
@@ -1399,23 +1415,23 @@ impl SymNode {
         }
     }
 
-    /// The number a [`SymOp::Lit`] or [`SymOp::Place`] node holds; `None`
-    /// for any other node.
+    /// The number a [`SymOp::Lit`] or [`SymOp::Numbered`] node holds;
+    /// `None` for any other node.
     fn held_number(&self) -> Option<f64> {
         match self.op {
             SymOp::Lit => Some(f64::from_bits(self.payload)),
-            SymOp::Place => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
+            SymOp::Numbered(_) => u64::try_from(self.kids[1].0).ok().map(f64::from_bits),
             _ => None,
         }
     }
 
-    /// The indeterminate a [`SymOp::Place`] node is: the node's own id,
-    /// which hashes its name and its number together, so it is this
+    /// The indeterminate a [`SymOp::Numbered`] node is: the node's own
+    /// id, which hashes its name and its number together, so it is this
     /// node's alone and a reader holding the indeterminate finds the node
-    /// (and its number) in the expression table. Two places are two
+    /// (and its number) in the expression table. Two of them are two
     /// unknowns whatever their numbers, and one name that two sessions
     /// bound to two numbers is two unknowns too.
-    fn place_indet(&self) -> u128 {
+    fn numbered_indet(&self) -> u128 {
         self.id().bits()
     }
 
@@ -1492,6 +1508,12 @@ impl SymBudget {
 
 /// What one session's decisions came to — the E12 receipt (`symbolic`
 /// against `numeric`) and the honesty column beside it (`frozen`).
+///
+/// **It counts the decisions the session took, not the ones its results
+/// stand on**: a value kept from its derivation and replayed
+/// (`k_stats::replay_or_derive`) puts its decisions on the frame again
+/// and in no count, since none was taken again. So two runs of one record
+/// may count differently.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SymCounts {
     /// **Decisions the symbolic tier answered `Zero`**: the margin's
@@ -1761,11 +1783,11 @@ pub struct SymRules {
     /// that once.
     ///
     /// It has a dial of its own because it is the half of rule G whose
-    /// trade is MEASURED apart: on R2's link it buys 52 decisions of
-    /// `geom_brep::CertifyRead::OnSurface2` and costs 10, by opening the square of
-    /// an `abs` node the document wrote into an expansion that does
-    /// not cancel where the closed atom did
-    /// (`work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`).
+    /// trade was MEASURED apart: on R2's link it bought 52 decisions of
+    /// `geom_brep::CertifyRead::OnSurface2` and cost 10, by opening the square of
+    /// an `abs` node the document wrote into an expansion that did
+    /// not cancel where the closed atom did (with the normal form in
+    /// lowest terms neither shows there).
     /// That is the kept-atom RETRY's first shape, and a retry needs a
     /// mask bit to turn off.
     pub abs_square: bool,
@@ -2188,9 +2210,8 @@ impl SymRules {
 /// therefore matches ITSELF on both sides of an identity, so opening it
 /// — by a wider ring, or by a rule that folds the atom — can LOSE a
 /// discharge the frozen node gave. R1's boss loses ten decisions to an
-/// `abs` fold at 256 bits; R2's link loses sixteen theorems of one
-/// predicate to rule G
-/// (`work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`).
+/// `abs` fold at 256 bits; R2's link lost sixteen theorems of one
+/// predicate to rule G until the normal form was in lowest terms.
 /// A ladder cannot lose one, because the first attempt has already
 /// answered wherever it can and the second is asked only into its
 /// silence.
@@ -2250,9 +2271,7 @@ pub struct SymRetry {
     /// the link: the working hypothesis is that the twelve close
     /// through rule A's `sqrt(X)² = X` once rule G has stopped
     /// re-keying the atom, and what would confirm it is the render of
-    /// those residuals under both masks with their atom keys read off
-    /// (`work/decide/rule-g-trades-sixteen-of-the-links-carrier-on-surface-2`,
-    /// shape 2).
+    /// those residuals under both masks with their atom keys read off.
     pub without: [Option<SymRules>; MASKS],
     /// **The GROWTH GUARD** — the most forms ONE attempt's two memos may
     /// hold, for one node, before the ladder stops offering that
@@ -3726,6 +3745,20 @@ pub fn session_installed() -> bool {
     SESSION.with(|s| s.borrow().is_some())
 }
 
+/// **Whether this thread keeps every decision its `Sym` lanes take**: the
+/// shape report ([`reports_decisions`]), or under `sym-revalue-testing`
+/// the re-valuation recorder. A decision that a held value stands for is
+/// on neither list, so nothing held is replayed while one is kept
+/// (`k_stats::Replayable::here`).
+#[must_use]
+pub fn decisions_listed() -> bool {
+    #[cfg(feature = "sym-revalue-testing")]
+    if revalue::mark().is_some() {
+        return true;
+    }
+    reports_decisions()
+}
+
 /// **A run whose decision logs can be set aside**: `work`'s value, and
 /// a mark of this thread's per-decision `Sym` logs as they stood before
 /// it (the shape report's decisions, and under `sym-revalue-testing`
@@ -4076,10 +4109,10 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
         // the node carries (`SymOp::Opaque`'s docs).
         SymOp::Opaque => Some(Form::poly(Poly::indet(node.opaque_indet()))),
         // A place: its OWN indeterminate too, so no identity is proved
-        // through the number this run chose (`SymOp::Place`'s docs). The
+        // through the number this run chose (`Numbered::Place`'s docs). The
         // indeterminate is the node's id, through which the read door's
         // form enclosure alone finds its number (`signed::enclose_form`).
-        SymOp::Place => Some(Form::poly(Poly::indet(node.place_indet()))),
+        SymOp::Numbered(_) => Some(Form::poly(Poly::indet(node.numbered_indet()))),
         SymOp::Lit => {
             Rat::of_f64(f64::from_bits(node.payload)).map(|c| Form::poly(Poly::constant(c)))
         }
@@ -5125,12 +5158,13 @@ fn reaches(id: SymId, hit: impl FnMut(SymOp) -> bool) -> bool {
 }
 
 /// **Whether the early form of `id` keeps a node of `op`**, an
-/// [`SymOp::Opaque`] value (computed apart from the parameter symbols)
-/// or a [`SymOp::Place`] (a number the code chose), each of which the
-/// tier keeps as an unknown of its own. Read off the form's
-/// indeterminates, through every atom's arguments; where the walk froze
-/// a node on its budget, or poisoned the form, the form says nothing
-/// past that node, and the node's DAG is read for such a node instead.
+/// [`SymOp::Opaque`] value (computed apart from the parameter symbols),
+/// a [`Numbered::Place`] (a number the code chose) or a
+/// [`Numbered::Bound`] (a margin's), each of which the tier keeps as an
+/// unknown of its own. Read off the form's indeterminates, through every
+/// atom's arguments; where the walk froze a node on its budget, or poisoned
+/// the form, the form says nothing past that node, and the node's DAG is
+/// read for such a node instead.
 /// A frozen node over the parameter symbols alone keeps none: it is a
 /// form too big for this budget. `None` outside a session.
 fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
@@ -5142,7 +5176,7 @@ fn keeps_a(id: SymId, op: SymOp) -> Option<bool> {
             .values()
             .filter(|n| n.op == op)
             .map(|n| match op {
-                SymOp::Place => n.place_indet(),
+                SymOp::Numbered(_) => n.numbered_indet(),
                 _ => n.opaque_indet(),
             })
             .collect();
@@ -5736,6 +5770,10 @@ impl<T: Real> Real for Sym<T> {
         Self::place(T::from_place(x), x)
     }
 
+    fn from_bound(b: crate::predicate::HeldBound) -> Self {
+        Self::bound(T::from_bound(b), b.get())
+    }
+
     /// The lane scalar's.
     fn told_reading(&self) -> crate::told::Reading {
         self.own_number().told_reading()
@@ -5788,6 +5826,27 @@ impl<T: Real> Real for Sym<T> {
         Self::posed_axis_foot(at, by, o, k, r)
     }
 
+    fn cone_foot(
+        at: [Self; 3],
+        by: [Self; 3],
+        apex: [Self; 3],
+        k: [Self; 3],
+        half_angle: Self,
+    ) -> crate::ConeFoot<Self> {
+        Self::posed_cone_foot(at, by, apex, k, half_angle)
+    }
+
+    fn tube_stand(
+        rho: Self,
+        at: [Self; 3],
+        o: [Self; 3],
+        k: [Self; 3],
+        major: Self,
+        minor: Self,
+    ) -> Self {
+        Self::posed_tube_stand(rho, at, o, k, major, minor)
+    }
+
     fn abs(self) -> Self {
         Self::of(SymOp::Abs, 0, [self])
     }
@@ -5813,6 +5872,11 @@ impl<T: Real> Real for Sym<T> {
 
     fn sin_cos(self) -> (Self, Self) {
         self.sin_cos_pair()
+    }
+
+    /// Opaque: a remainder is no function of its bound.
+    fn left_out(self) -> Self {
+        Self::opaque(self.own_number().left_out())
     }
 
     fn less_sin(self) -> Self {
@@ -5988,14 +6052,14 @@ impl<T: Decide> Sym<T> {
     /// [`Decide::sign_within`]'s body, apart so the re-valuation hook
     /// can read the outcome it returns; and [`Decide::hull_bound_within`]'s,
     /// at [`Asks::HullBound`].
-    fn decide_sign(self, asks: Asks, band: Band) -> Result<Decided, Indeterminate> {
+    fn decide_sign(self, asks: Asks, against: Against) -> Result<Decided, Indeterminate> {
         // Where this decision's own K sample will land, read before the
         // base scalar records it (`k_stats::sink_mark`).
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
-        let numeric = self.own_number().sign_within(band);
+        let numeric = self.own_number().sign_within(against);
         if let Some(deferred) = deferred::defer(
             self.node(),
             self.rests(),
@@ -6024,7 +6088,7 @@ impl<T: Decide> Sym<T> {
         } else if asks == Asks::HullBound {
             self.own_number()
                 .over_a_box()
-                .and_then(|over| read::read_first_order(self.node(), over, band))
+                .and_then(|over| read::read_first_order(self.node(), over, against))
         } else {
             None
         };
@@ -6073,7 +6137,7 @@ impl<T: Decide> Sym<T> {
         // invalid (`sym::read`'s `an_invalid_value_read_defined_and_straddling_is_undecided`).
         let outcome = if numeric.is_err()
             && let Some(over) = self.own_number().over_a_box()
-            && let Some(read) = read::read(self.node(), over, band)
+            && let Some(read) = read::read(self.node(), over, against)
         {
             let read = read.map(unasked);
             if read.is_ok() {
@@ -6110,7 +6174,7 @@ mod bracket_rows;
 mod tests {
     use super::*;
     use crate::interval::Interval;
-    use crate::predicate::Margin;
+    use crate::predicate::{Band, Margin};
     use crate::tolerance::Tol;
 
     crate::decisions! {
@@ -8592,7 +8656,7 @@ mod reading_rows {
     //! form, the walks and the registry read a reading as its child.
 
     use super::*;
-    use crate::predicate::Margin;
+    use crate::predicate::{Band, Margin};
     use crate::tolerance::Tol;
 
     fn budget() -> SymBudget {

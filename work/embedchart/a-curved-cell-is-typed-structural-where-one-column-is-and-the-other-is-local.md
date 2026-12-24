@@ -2,8 +2,9 @@
 id: a-curved-cell-is-typed-structural-where-one-column-is-and-the-other-is-local
 kind: issue
 title: present_curved types a cell Structural where one column axis reads no graph at any depth and the other is only unread at this depth, so a wall/parallel run whose u column a smaller cell reads reads stuck
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -65,3 +66,7 @@ All 6 donut refusals are `Uncertified { Departure }` across an edge:
 4 on `4v1` × `5v5` across `3v1`, and 2 on `8v5` × `12v3` across `1v3`.
 They are not stamped, so whether any of them is this row's column typing
 is not known.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`present_curved_as` (`crates/topo/src/injective.rs`) now types a cell stuck only where both columns answer `Structural`, at the common part of their loci (`Stuck::meet`). One column `Structural` and the other `Local` is `Local`, which is what this row asked for.

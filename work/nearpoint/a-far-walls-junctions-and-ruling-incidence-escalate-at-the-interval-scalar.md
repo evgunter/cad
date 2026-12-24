@@ -34,7 +34,10 @@ The setup is the same as that row's: hand-built legal walls through
   narrower at every one of the ladder's junctions, and wider at none. At
   6 arcs that closes the first junction, which the older reading refuses
   at `1.05e-12`, and the wall refuses at its second, which that reading
-  would put at `2.88e-12`.
+  would put at `2.88e-12`. At `1.37e-12`, the least ε a run now admits,
+  the wall of 1 arc closes its junctions and refuses at its whole turn
+  (`a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar`),
+  and those of 6 and 40 refuse at `2.19e-12` / `2.00e-12`.
 - **`props_meridian_fit`:** torus major 990, every arc count,
   `[0, 1.48e-12]`.
 

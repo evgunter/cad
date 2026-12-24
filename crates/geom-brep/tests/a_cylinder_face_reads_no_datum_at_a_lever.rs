@@ -22,7 +22,7 @@ use core::f64::consts::PI;
 use geom::{Curve3, Surface};
 use geom_brep::FaceSense;
 use geom_brep::props::{
-    FaceContribution, LoopEdge, PropsError, curved_face_loops, cylinder_face_about, face_anchor,
+    FaceContribution, LoopEdge, PropsError, curved_face_about, curved_face_loops, face_anchor,
     loop_vector_area, state_vertex_points,
 };
 use geom_core::test_support::RawEnds as _;
@@ -745,18 +745,23 @@ fn read_rod(
     band: Band,
 ) -> Result<(FaceContribution<f64>, FaceContribution<Interval>), PropsError> {
     let about = edges[0].traversal_start();
-    let at_f64 = cylinder_face_about(surface, &[edges.to_vec()], about, band)?;
+    let stored = "a cylinder's record is read as stored";
+    let at_f64 =
+        curved_face_about(surface, &[edges], &[], FaceSense::ALONG, band, about).expect(stored)?;
     let lifted: Vec<LoopEdge<Interval>> = edges
         .iter()
         .map(geom_core::scalar_map::Reads::read_brackets)
         .collect();
     let about = about.map(<Interval as geom_core::Real>::from_f64);
-    let at_interval = cylinder_face_about(
+    let at_interval = curved_face_about(
         &surface.fixture_at(geom_core::lift::Embed),
-        core::slice::from_ref(&lifted),
-        about,
+        &[&lifted],
+        &[],
+        FaceSense::ALONG,
         band,
-    )?;
+        about,
+    )
+    .expect(stored)?;
     Ok((at_f64, at_interval))
 }
 
