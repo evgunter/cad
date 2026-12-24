@@ -1551,6 +1551,8 @@ impl crate::spline::SpanLocate for Interval {
 ///   [`Sign::Zero`];
 /// - `lo ≥ escalate` — every enclosed value has full clearance —
 ///   [`Sign::Positive`]; mirrored for [`Sign::Negative`];
+/// - of what is left, against a claim's band ([`Against`]),
+///   `lo ≥ −zero` — no enclosed value is past the bound — [`Sign::Zero`];
 /// - anything else is [`Indeterminate`] with
 ///   [`MarginKind::Enclosure`](crate::MarginKind::Enclosure) carrying the exact bounds.
 ///

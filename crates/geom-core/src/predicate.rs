@@ -479,10 +479,10 @@ impl crate::scalar_map::HoldsNoScalar for Band {}
 /// alone, and where it leaves a two-sided reading open on the allowed
 /// side the classifier answers [`Sign::Zero`]: *not past the bound*, and
 /// not *within `zero` of it*. Nothing outside this crate builds that one
-/// (the constructor is this crate's, and
-/// [`decide_bound`](crate::k_stats::decide_bound)'s body is its one
-/// caller), so no such reading reaches a door whose Zero means a
-/// coincidence. The refusal it ends in carries the plain [`Band`].
+/// (the constructor is this crate's, and its one caller is the body that
+/// [`decide_bound`](crate::k_stats::decide_bound) and
+/// [`decide_bound_flagged`](crate::k_stats::decide_bound_flagged) share),
+/// so no such reading reaches a door whose Zero means a coincidence. The refusal it ends in carries the plain [`Band`].
 #[derive(Debug, Clone, Copy)]
 pub struct Against {
     band: Band,
