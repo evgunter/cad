@@ -961,9 +961,14 @@ pub(super) fn normal_partials(
     )
 }
 
+/// `|v|` (2-norm) of a bracketed 3-vector.
+pub(super) fn norm(v: RVec3) -> Interval {
+    (v[0].sqr() + v[1].sqr() + v[2].sqr()).sqrt()
+}
+
 /// An upper bound on `|v|` (2-norm) of a bracketed 3-vector.
 pub(super) fn norm_hi(v: RVec3) -> f64 {
-    certified_hi((v[0].sqr() + v[1].sqr() + v[2].sqr()).sqrt())
+    certified_hi(norm(v))
 }
 
 /// Componentwise sum of two bracketed 3-vectors.
