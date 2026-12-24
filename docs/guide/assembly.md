@@ -332,7 +332,9 @@ assert {post_a, shelf_i, post_b} <= set(component)
 
 # The product slot says what this document IS: here the `⊔` of the
 # three copies, side by side, the census run between them. A mate is
-# no body, so it is never in the product.
+# no body, so it is never in the product. Its volume is the sum of the
+# copies' own: where two overlap, the overlap counts in both, and
+# `run_checks` (section 4) reports it. To merge them, take their union.
 assert stand.placements() == [post_a, shelf_i, post_b]
 assert [stand.node_kind(n) for n in stand.placements()] == ["instantiate_part"] * 3
 stand.set_product(stand.assemble([post_a, shelf_i, post_b]))

@@ -24,9 +24,6 @@ it shows a document that holds one is not tested.
   draw one.
 - The placement editor's rows for the one value each leaves: a flag's
   slide along its line, a pivot's spin.
-- The way out of an overconstrained pair (`crates/viewer/src/one_mate.rs`):
-  an axis and a plane, or an axis and a point, are offered as one frame
-  mate, which also fixes the spin. A pivot mate says the two and leaves it.
 - "This side level with that side" from two picked faces, which is a flag
   cut from two planes (`PoseDef::Cut`).
 

@@ -41,3 +41,11 @@ Each through the document door, as a user writes it.
 - a bolt pivot-mated to a hole has no finding: the coaxial fit and the
   head's seat are both the mate's;
 - a drafted wall through a mated flag's edge gives no flush pair.
+
+## The two walls' angles (2026-12-24, PR 10787)
+
+The composition proves the flush pair only where both parts build their
+walls at one angle to the flag *by construction*. Two walls whose angles
+are equal at today's values alone (90 degrees typed in one part, a
+variable that happens to be 90 degrees in the other) are a finding. It
+needs a row of its own beside the drafted wall's.
