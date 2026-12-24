@@ -493,6 +493,30 @@ The whole step-import set, slow rows included, passes on that merge with the
 importer's line stored where its surfaces alone fix it, at 1e-9 and 1.37e-12
 (552 of 552); at 1e-6 one row is red, and red on main alone
 (`work/green/main-red-a-section-edge-in-either-sense-misses-its-volume-pad-at-1e-6.md`).
+The same on `53017dd329`, after the change below.
+
+**The slow set's decision counts, on `eacb689e54`.** The stored extent's
+bound now enters the margin as the band's own width
+(`Band::stored_extent_width`), a literal at `Sym`, where an `f64` allowance
+was an unknown. So the decision re-values with the scale, as the session
+box's does: topo's interior witness keeps 1652 decisions (1616) with 117
+opaque, as before. The washers of
+`a_revolves_latitude_identity_is_symbolic_without_a_registration` read 590
+and 896 numeric (570 and 872), one ask for each certification of an edge.
+Both rows pass at the three ε, and the fast sets of geom-core, geom-brep,
+topo, step-import and sweep at 1e-9 (14,671 of 14,671). Red there at every
+ε, and on main:
+
+- eight rows of `revalue_corpus`, whose `ContactRead` margins do not
+  re-value (main's row
+  `work/embedsmooth/revalue-declared-tangency-reads-a-contacts-touch-that-does-not-re-value.md`,
+  with the table of the eight);
+- `sym_9_the_drive_writes_the_ladders_receipt`, its symbolic count 1574
+  for 1638.
+
+On `b2cf6aaf74`, which merges the pins the slow set found at the least ε,
+the slow and fast rows of the six files they are in pass at 1e-9 and at
+1.37e-12 (64 of 64).
 
 ## The rows keyed to 1e-12, and what stands down
 
