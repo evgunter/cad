@@ -14190,8 +14190,9 @@ impl ChartCurve {
     /// ([`Form::Row`]) where no closed form reads it first: one
     /// [`Self::is_enclosed_only`] names, on any chart, or a section
     /// ellipse's focal image on its cone. A spiric's cap is one, read as a
-    /// [`Form::Cap`] wherever [`CapImage::of`] reads it ([`Form::of`]
-    /// asks that first); this answers for the caps it refuses.
+    /// [`Form::Cap`] wherever [`CapImage::of`] reads it, and the focal image
+    /// a [`Form::Focal`] wherever [`FocalTrig::of`] does ([`Form::of`]
+    /// asks those first); this answers for the ones they refuse.
     fn enclosed_on(&self, surface: &Surface<Interval>) -> bool {
         self.is_enclosed_only() || (self.is_focal() && matches!(surface, Surface::Cone { .. }))
     }
