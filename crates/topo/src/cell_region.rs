@@ -1039,7 +1039,8 @@ pub(crate) struct Near {
 /// **How far a set read about a piece reaches, and how far the trim is
 /// known to stand from that piece** ([`clears_every_stop`]), both in metres.
 /// The two are of ONE piece: a distance known of some other piece (an edge,
-/// where the set is read about its projection) bounds nothing here.
+/// where the set is read about its projection) is one from this piece only
+/// less the way between the two.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Reach {
     /// Every point of the set lies this near the piece.
@@ -1047,19 +1048,12 @@ pub(crate) struct Reach {
     /// A distance from the piece to every stop of the trim, from below,
     /// that the caller already holds: zero where it holds none.
     pub(crate) apart: f64,
-    /// Whether a stop that `apart` does not clear is read by a near run of
-    /// its own. Without it a set is cleared for the price of a comparison.
-    pub(crate) runs: bool,
 }
 
 impl Reach {
     /// A set within `within` of its piece, nothing known of the trim.
     pub(crate) fn of(within: f64) -> Self {
-        Self {
-            within,
-            apart: 0.0,
-            runs: true,
-        }
+        Self { within, apart: 0.0 }
     }
 }
 
@@ -1151,8 +1145,7 @@ pub(crate) fn near_is_free(
 /// and within that reach, is the caller's ([`near_is_free`]).
 ///
 /// A stop is read by the cheapest of three that clears it: `reach.apart`;
-/// then, where `reach.runs`, the ball that holds all of the set
-/// ([`NearPiece::ball`]), which any stop farther from the piece's middle than
+/// then the ball that holds all of the set ([`NearPiece::ball`]), which any stop farther from the piece's middle than
 /// the piece is long is clear of; and a near run to it, which so starts only
 /// at a stop beside the piece. An edge with the face on both its
 /// sides (a seam, a slit's edge, a strut) changes no side and is no stop; its
@@ -1165,11 +1158,7 @@ pub(crate) fn near_is_free(
 pub(crate) fn clears_every_stop(
     piece: &NearPiece,
     boundary: &[BoundaryStop],
-    Reach {
-        within,
-        apart,
-        runs,
-    }: Reach,
+    Reach { within, apart }: Reach,
     band: Band,
 ) -> bool {
     use geom_brep::{NearRun, RunPart};
@@ -1182,12 +1171,6 @@ pub(crate) fn clears_every_stop(
             BoundaryStop::Arc(edge, error) => (RunPart::Edge(edge), *error),
             BoundaryStop::Unreadable => return false,
         };
-        if stop_clear(CellRegionRead::NearGap, apart, reach, error, band) {
-            return true;
-        }
-        if !runs {
-            return false;
-        }
         if ball
             .get_or_init(|| piece.ball(reach))
             .is_some_and(|ball| clear_of_stop(stop, ball, band))
@@ -1211,18 +1194,23 @@ pub(crate) fn clears_every_stop(
             }
         }
     };
+    // The stops that the caller's own distance does not clear.
+    let left = || {
+        boundary.iter().filter(|stop| match stop {
+            BoundaryStop::Vertex(_, error) | BoundaryStop::Arc(_, error) => {
+                !stop_clear(CellRegionRead::NearGap, apart, reach, *error, band)
+            }
+            BoundaryStop::Unreadable => true,
+        })
+    };
     // A vertex too near the piece's middle clears by no reading: read first,
     // for it is what most sets that do not clear hold.
     let middle = piece.middle();
-    let held = runs
-        && boundary.iter().any(|stop| {
-            matches!(stop, BoundaryStop::Vertex(p, error)
-                if !stop_clear(CellRegionRead::NearGap, (*p - middle).norm(), reach, *error, band))
-        });
-    if held {
-        return false;
-    }
-    boundary.iter().all(clear)
+    let held = left().any(|stop| {
+        matches!(stop, BoundaryStop::Vertex(p, error)
+            if !stop_clear(CellRegionRead::NearGap, (*p - middle).norm(), reach, *error, band))
+    });
+    !held && left().all(clear)
 }
 
 /// **A path of a face's chart**: the image `p = S ∘ q` of the segment `q`
@@ -1899,32 +1887,24 @@ pub(crate) mod margin_rows {
             };
             edge.is_started()
         };
-        let clears = |piece: &NearPiece, apart, runs| {
+        let clears = |piece: &NearPiece, apart| {
             let reach = super::Reach {
                 within: 1e-9,
                 apart,
-                runs,
             };
             super::clears_every_stop(piece, &boundary, reach, band())
         };
         let long = segment([0.2, 0.2, 1.0], [0.8, 0.2, 1.0]);
-        assert!(clears(&long, 0.2, true), "every stop is 0.2 off");
-        assert!(
-            !clears(&long, 0.0, false),
-            "nothing known, and no run asked"
-        );
+        assert!(clears(&long, 0.2), "every stop is 0.2 off");
         let short = segment([0.4, 0.5, 1.0], [0.6, 0.5, 1.0]);
-        assert!(
-            clears(&short, 0.0, true),
-            "0.5 off from a middle 0.1 to each end"
-        );
+        assert!(clears(&short, 0.0), "0.5 off from a middle 0.1 to each end");
         assert_eq!(started(&boundary), 0, "no run was made");
         assert!(
             !is_started(&long) && !is_started(&short),
             "nor one from a piece"
         );
         assert!(
-            clears(&long, 0.0, true),
+            clears(&long, 0.0),
             "the run finds what the ball does not say"
         );
         assert_eq!(started(&boundary), 1, "the edge it runs beside, alone");
