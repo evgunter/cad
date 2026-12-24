@@ -450,3 +450,9 @@ Single tier, FULL (Fable), letter M.
 - Filed: `the-cone-ruled-ssi-tangency-gate-reads-the-region-and-marches-the-domain` (P3, E). The generic door's test vehicle gates on the verdict list over the caller's region, then marches the whole domain, so a touch in the domain's corner, past the region, no longer refuses at its gate.
 - Probes on `3347d4d6c3`: 51615025302 (1e-6), 51615029021 (default) and 51615033017 (least, 1.37e-12), 1361/1361 each.
 (SECTCONE implementer, tangent-ruling-clear)
+
+## 2026-12-24 — ninth batch (orchestrator)
+- Closed `a-tangent-ruling-clear-of-the-region-keeps-its-tangency` (PR 10545, merged 2026-12-24 after a single STYLE review, APPROVE-WITH-FIXES with no MAJOR, and its fix pass).
+- The virtual-apex reach's designers (A, B) agreed on one reading per surface pair over a domain from that pair's own faces, which rewrites C3's second bullet; that answer is Ev's (PR 6127 decided the bullet), so it is `[ev]` PR 10628, opened 2026-12-24 with the fork row's recommendation half. The item waits on Ev's answer there.
+- `a-tangent-circle-listed-whatever-the-region-reads-r-tan-past-it` (P2, E, PR 10545's remainder) dispatched (branch `sectcone/tangent-circle-clear`). Tier single STYLE (Fable), letter S. The torus arms are SECTTORUS ground and the door is the program's own (PR 10139): seam notes go on SECTTORUS's log.
+- `a-torus-less-a-coaxial-cone-refuses-edge-in-face` waits: its gap is a parting not built in the floors' ground (HELDRECORDS), not this program's.
