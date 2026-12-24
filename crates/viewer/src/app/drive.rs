@@ -2751,6 +2751,20 @@ mod axis_pick_review {
         );
     }
 
+    /// A press at `at` while the seam is held, when nothing settles: a
+    /// [`Driver::click_at`] there would run out its frames.
+    fn press_held(driver: &mut Driver, at: egui::Pos2) {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        driver.move_to(at);
+        driver.step(vec![button(true), button(false)]);
+        driver.step(Vec::new());
+    }
+
     /// **Nothing is taken off a profile that is no longer the one drawn**:
     /// while the run of an edit is awaited, a press on a line that the edit
     /// bent makes no revolve that fails.
@@ -2779,7 +2793,7 @@ mod axis_pick_review {
         driver.step(Vec::new());
         driver.step(Vec::new());
         let said = hovering(&mut driver, spot);
-        let _ = driver.click_at(spot, egui::PointerButton::Primary, egui::Modifiers::NONE, 1);
+        press_held(&mut driver, spot);
         gate.store(true, Ordering::SeqCst);
         driver.settle().expect("settles");
         assert!(revolves(&driver).is_empty(), "{said:?}");
@@ -2810,16 +2824,7 @@ mod axis_pick_review {
             "the hover: {}",
             driver.dump()
         );
-        // The seam is held, so nothing settles here: the press by hand.
-        let button = |pressed| egui::Event::PointerButton {
-            pos: spot,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        driver.move_to(spot);
-        driver.step(vec![button(true), button(false)]);
-        driver.step(Vec::new());
+        press_held(&mut driver, spot);
         assert!(
             driver.shows(&format!("Revolve: {waits} — nothing picked")),
             "the press: {}",

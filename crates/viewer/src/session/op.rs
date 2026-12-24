@@ -182,7 +182,7 @@ pub enum SessionOp {
         /// The expression source.
         text: String,
     },
-    /// **Negate what a slot reads** ([`props::negated_text`]), as one text
+    /// **Negate what a slot reads** ([`crate::props::negated_text`]), as one text
     /// entered there: what it reads when this is carried out, so a value
     /// typed before the press that asks for it is the one negated.
     NegateSlot {
