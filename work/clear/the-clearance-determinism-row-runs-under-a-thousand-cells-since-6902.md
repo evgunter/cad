@@ -2,8 +2,9 @@
 id: the-clearance-determinism-row-runs-under-a-thousand-cells-since-6902
 kind: issue
 title: The clearance determinism row runs on 992 cells since PR 6902, under the thousands it wants: pinned at 992
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P3
 cost: C
 ---
@@ -29,3 +30,7 @@ Reproduce: `cargo nextest run -p editor-core -E 'test(the_answer_is_deterministi
   stored value the subdivision reads differently is not traced); the
   answer and the repeats' bit-equality hold. Re-pinned at 978; the ask is
   unchanged.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`the_answer_is_deterministic_across_repeats` now asks a bound that runs to a 4,096-pair budget and asserts `splits > 1_000`. The pinned count is gone.

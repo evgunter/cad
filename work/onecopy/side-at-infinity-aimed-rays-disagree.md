@@ -96,4 +96,18 @@ Ev asked on 6592 what the change does to simplicity and speed, given that the ex
   - The gate is unchanged for one shell, and an n-shell solid saves one read.
   - Point queries from outside run about 1.8× faster: 40 queries take 2.0→1.0, 30→16, 131→72 and 821→468 ms.
   - Booleans save under 1%.
-- **Sequencing:** part 2 needs the following named. The census's instance containment (`census.rs`, `SolidFaces::of(body, outer)`) runs at the gate, before the solid's roles are known, so its selection cannot carry `Out` from a constructor. Either the census runs behind the per-shell role reads and takes the side from them, or its selection reads the side once and caches it (`work/onecopy/a-selections-aimed-side-read-is-repeated-on-every-missed-query.md`).
+- **Sequencing:** part 2 needs the following named. The census's instance containment (`census.rs`, `SolidFaces::of(body, outer)`) runs at the gate, before the solid's roles are known, so its selection cannot carry `Out` from a constructor. Either the census runs behind the per-shell role reads and takes the side from them, or its selection reads the side once and caches it (`a-selections-aimed-side-read-is-repeated-on-every-missed-query`, merged below).
+
+## Merged from `a-selections-aimed-side-read-is-repeated-on-every-missed-query` (2026-12-24)
+
+Two comments say a selection's side at infinity is read once
+(`crates/topo/src/census.rs`, "its side at infinity is read once"; and
+`solid_contain.rs`, on `point_in_solid`). Only the volume fallback is
+cached; the aimed rays are cast again on every query whose ray misses.
+On n-gon prisms 34 of 40 outside queries repeated the read, and forty
+queries cost 2.0, 30, 131 and 821 ms at 6, 66, 258 and 1,026 faces,
+against 1.0, 16, 72 and 468 ms with the side read once (main
+`0be17a13e`). A selection that carries its side fixes this; a cache on
+the selection would fix it alone. Done when a count over a selection
+shows one aimed read however many queries miss, and both comments are
+true.
