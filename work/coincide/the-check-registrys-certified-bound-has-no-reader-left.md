@@ -4,6 +4,8 @@ kind: issue
 title: run_checks asks for a certifying scalar, though no check reads a bracket any more
 status: open
 opened: 2026-12-24
+priority: P3
+cost: E
 ---
 
 Found while the connectedness check stopped classifying shells
