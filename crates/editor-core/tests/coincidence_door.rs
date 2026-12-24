@@ -11,10 +11,10 @@ use crate::emit_shared_rim_several::{construction, own_name};
 use crate::fixture::{fname, insert, len, len2, on_frame, out, table};
 
 use editor_core::{
-    Advisory, CapEnd, CheckEvidence, CheckId, ChecksConfig, EntityKey, EntityKind, Entry,
-    EvalOptions, Evaluation, FindingSubject, Formula, LoopProgram, NamedCell, NamedCoincidence,
-    Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Proof,
-    RecipeNodeId, RoleSeg, Rung, Severity, SplitHalf, StableName, ValuePayload, VarId, coincide,
+    Advisory, CapEnd, CheckEvidence, CheckId, ChecksConfig, EntityKind, EvalOptions, Evaluation,
+    FindingSubject, Formula, LoopProgram, NamedCell, NamedCoincidence, Node, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, Proof, RecipeNodeId, RoleSeg, Rung,
+    Severity, SplitHalf, StableName, ValuePayload, VarId, coincide, names::EntityKey, names::Entry,
 };
 use geom_core::{MarginDiag, Point3, Tol};
 use topo::{DecisionSite, Relation};
@@ -22,11 +22,10 @@ use topo::{DecisionSite, Relation};
 /// The `unproven-coincidence` check alone, over `ev`.
 fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFinding> {
     let cfg = ChecksConfig {
-        connectedness: Severity::Off,
+        connectedness: Advisory::Off,
         at_rest: Severity::Off,
         unproven_coincidence: Advisory::Warn,
         unused: Advisory::Off,
-        ..ChecksConfig::default()
     };
     let report =
         editor_core::run_checks(doc, ev, &cfg, &editor_core::Stop::default(), Tol::witness())
@@ -44,8 +43,8 @@ fn unproven(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<editor_core::CheckFin
 fn rows(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<NamedCoincidence> {
     ev.value(node)
         .unwrap_or_else(|| {
-            let root = match ev.nodes.get(&node) {
-                Some(editor_core::NodeResult::Poisoned { through }) => *through,
+            let root = match ev.usable(node) {
+                Err(editor_core::NodeStanding::Poisoned { through, .. }) => through,
                 _ => node,
             };
             panic!("{node:?} evaluated: {root:?} {:?}", failure(ev, root))
@@ -185,7 +184,8 @@ fn a_glued_rest_and_its_corners_are_unproven_rows_named_by_their_operands() {
     }
     let said = findings[0].to_string();
     assert!(
-        said.contains("is not proven structural: the two cells are two constructions")
+        said.contains("at the current values; not proven for others: decided from values (")
+            && said.contains("the two cells are two constructions")
             && said.contains("Recourse:"),
         "{said}"
     );
@@ -1773,7 +1773,7 @@ fn measure_the_filleted_disc_at_sym() {
 #[test]
 fn two_variables_typed_equal_are_one_constant_to_the_analysis_lane_and_two_symbols_to_the_door() {
     use editor_core::analysis::{ParamBox, var_env_over, var_env_symbolic};
-    use editor_core::{FreeVar, ParamValue};
+    use editor_core::{FreeVar, expr::ParamValue};
     use geom_core::{Band, Decide, Sym, SymBudget};
     let doc = ProfileDoc::empty_derived("coincide-two-metres", Tol::witness());
     let (doc, base) = block(doc, (0.0, 2.0), (0.0, 2.0), 1.0);
@@ -2004,8 +2004,8 @@ fn census_the_door_per_row_over_the_corpus() {
         .chain(crate::corpus::stage6_beside_the_registry())
     {
         let ev = run(&cd.doc);
-        for (node, result) in &ev.nodes {
-            if let editor_core::NodeResult::Failed(e) = result {
+        for (node, _) in ev.stands() {
+            if let Some(e) = crate::fixture::own_failure(&ev, node) {
                 let kind = match &e.kind {
                     editor_core::NodeErrorKind::Boolean { error: b, .. } => {
                         format!(
@@ -2109,8 +2109,8 @@ fn at_rest_rows(doc: &ProfileDoc, ev: &Evaluation<f64>) -> Vec<(RecipeNodeId, Na
 
 /// **What the door proves on the corpus**: every document's rows, by
 /// the rung that proved each or why none did, and what the door costs:
-/// the replay at `Sym` alone, and the whole door, whose difference is
-/// the discharge. A census for the PR that changes a rung, not a gate.
+/// the replay at `Sym` alone, of the rows' nodes and what they read, and
+/// the whole door, whose difference is the discharge. A census for the PR that changes a rung, not a gate.
 #[test]
 #[ignore = "a census: run in release with --nocapture"]
 fn census_the_door_over_the_corpus() {
@@ -2131,8 +2131,15 @@ fn census_the_door_over_the_corpus() {
                     ..editor_core::EvalOptions::default()
                 },
                 |opts| {
-                    let _: Evaluation<geom_core::Sym<f64>> = editor_core::evaluate(
+                    let mut read: Vec<RecipeNodeId> = Vec::new();
+                    for &(node, rows) in &nodes {
+                        for row in rows {
+                            read.extend(coincide::reads_of(&cd.doc, node, row));
+                        }
+                    }
+                    let _ = editor_core::eval::evaluate_reads::<geom_core::Sym<f64>>(
                         &cd.doc,
+                        &read,
                         None,
                         &editor_core::CancelToken::new(),
                         opts,
@@ -2265,7 +2272,7 @@ fn the_door_proves_no_composed_die_joint_since_each_pip_rim_is_one_chain() {
 /// parameter box too, it refuses every node, typed.
 #[test]
 fn a_symbolic_run_over_a_box_refuses_every_node() {
-    use editor_core::{NodeErrorKind, NodeResult, ParamBox, ParamBoxError};
+    use editor_core::{NodeErrorKind, ParamBox, ParamBoxError};
     let doc = ProfileDoc::empty_derived("coincide-symbols-box", Tol::witness());
     let (doc, _) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let opts = editor_core::EvalOptions {
@@ -2286,14 +2293,14 @@ fn a_symbolic_run_over_a_box_refuses_every_node() {
     for id in &ev.order {
         assert!(
             matches!(
-                ev.result(*id),
-                Some(NodeResult::Failed(e)) if matches!(
+                crate::fixture::own_failure(&ev, *id),
+                Some(e) if matches!(
                     e.kind,
                     NodeErrorKind::ParamBox { source: ParamBoxError::SymbolsOverABox }
                 )
             ),
             "{:?}",
-            ev.result(*id)
+            ev.stand(*id)
         );
     }
 }
@@ -2311,8 +2318,8 @@ fn a_symbolic_run_over_a_box_refuses_every_node() {
 #[test]
 fn two_documents_variables_are_two_symbols() {
     use editor_core::ContentPin;
-    use editor_core::ParamValue;
     use editor_core::analysis::{var_env_symbolic, var_env_symbolic_pinned};
+    use editor_core::expr::ParamValue;
     use geom_core::{Band, Decide, Sym, SymBudget};
     let built = |seed: &str| {
         let doc = ProfileDoc::empty_derived(seed, Tol::witness());
@@ -2466,8 +2473,8 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
 /// **The door enters a report one way.** On a filleted corpus document,
 /// the registry split at rest reads the door pending and holds none of
 /// its findings; its job, run and settled, gives back the synchronous
-/// report exactly, findings in the same places. An expectation about a
-/// subject the document lacks is a connectedness finding, which the
+/// report exactly, findings in the same places. A body in more pieces
+/// than the document states is a connectedness finding, which the
 /// registry runs before the door: it stays first in both reports. Reds
 /// if the door's findings go anywhere but after the residents before it.
 #[test]
@@ -2476,13 +2483,21 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
         .into_iter()
         .find(|cd| cd.name == "die_composed")
         .expect("a corpus document");
-    let ev = run(&cd.doc);
     let tol = Tol::witness();
-    let mut cfg = ChecksConfig::default();
-    cfg.expected_components.insert((ev.order[0], 99), 1);
-    let gathered = editor_core::product_recorded(&cd.doc, &ev, tol).expect("the product gathers");
+    let (doc, a) = block(cd.doc, (50.0, 51.0), (50.0, 51.0), 1.0);
+    let (doc, b) = block_on(doc, a, (60.0, 61.0), (50.0, 51.0), 0.0, 1.0);
+    let (doc, apart) = insert(
+        doc,
+        Node::Union {
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
+        },
+    );
+    let (doc, _) = crate::fixture::place(doc, apart);
+    let ev = run(&doc);
+    let cfg = ChecksConfig::default();
+    let gathered = editor_core::product_recorded(&doc, &ev, tol).expect("the product gathers");
     let sync = editor_core::run_checks_on(
-        &cd.doc,
+        &doc,
         &ev,
         editor_core::Subject::Product(&gathered),
         &cfg,
@@ -2497,10 +2512,10 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     assert_eq!(
         sync.findings.iter().map(|f| f.check).collect::<Vec<_>>()[..2],
         [CheckId::Connectedness, CheckId::UnprovenCoincidence],
-        "the stale expectation, then the composed die's unproven row: {sync}"
+        "the two blocks apart, then the composed die's unproven row: {sync}"
     );
     let (mut at_rest, job) = editor_core::run_checks_at_rest_on(
-        &cd.doc,
+        &doc,
         &ev,
         editor_core::Subject::Product(&gathered),
         &cfg,
@@ -2517,7 +2532,7 @@ fn a_report_settled_at_rest_is_the_synchronous_report() {
     );
     let job = job.expect("a row asks for the door");
     at_rest.settle(
-        job.run(&cd.doc, &editor_core::Stop::default())
+        job.run(&doc, &editor_core::Stop::default())
             .expect("an uncanceled door"),
     );
     assert_eq!(at_rest, sync);
@@ -2860,11 +2875,9 @@ fn door_lines(cd: &crate::corpus::CorpusDoc) -> (Vec<NamedCoincidence>, Vec<Stri
 fn certifies_at_interval(cd: &crate::corpus::CorpusDoc) {
     let ev = crate::corpus::eval::<geom_core::Interval>(&cd.doc);
     let union = cd.result.expect("the scene's head is its union");
-    match ev.nodes.get(&union) {
-        Some(editor_core::NodeResult::Ok(v)) => matches_f64(cd, v),
-        Some(editor_core::NodeResult::Failed(e))
-            if Tol::witness().eps() != geom_core::tolerance::DEFAULT_EPS =>
-        {
+    match (ev.usable(union), crate::fixture::own_failure(&ev, union)) {
+        (Ok(v), _) => matches_f64(cd, v),
+        (_, Some(e)) if Tol::witness().eps() != geom_core::tolerance::DEFAULT_EPS => {
             assert!(
                 matches!(&e.kind, editor_core::NodeErrorKind::Boolean { error: b, .. } if format!("{b:?}").contains("Escalated")),
                 "{}'s union certifies at Interval, or escalates off the default ε: {:?}",
@@ -2872,7 +2885,7 @@ fn certifies_at_interval(cd: &crate::corpus::CorpusDoc) {
                 e.kind
             );
         }
-        other => panic!("{}'s union certifies at Interval: {other:?}", cd.name),
+        (other, _) => panic!("{}'s union certifies at Interval: {other:?}", cd.name),
     }
 }
 
@@ -2887,7 +2900,7 @@ fn matches_f64(cd: &crate::corpus::CorpusDoc, iv: &editor_core::NodeValue<geom_c
     let tol = Tol::witness();
     let union = cd.result.expect("the scene's head is its union");
     let ev = run(&cd.doc);
-    let Some(editor_core::NodeResult::Ok(fv)) = ev.nodes.get(&union) else {
+    let Ok(fv) = ev.usable(union) else {
         panic!("{}: the union builds at f64", cd.name);
     };
     fn counts<T: geom_core::Real>(b: &topo::Body<T>) -> (usize, usize, usize) {
@@ -3007,7 +3020,7 @@ fn pin_in_bore_cannot_be_looked_at(cd: &crate::corpus::CorpusDoc) {
     // The pairs the census cannot clear, each face as its revolve and
     // the step its wall sweeps.
     let wall = |f| {
-        let mut name = product.names.name_of(&editor_core::EntityRef {
+        let mut name = product.names.name_of(&editor_core::names::EntityRef {
             body: 0,
             key: EntityKey::Face(f),
         })?;
@@ -3143,7 +3156,7 @@ fn two_copies_on_one_axis_glue_their_walls_on_one_axis() {
     let words: Vec<String> = unproven(&cd.doc, &ev)
         .iter()
         .map(ToString::to_string)
-        .filter(|f| f.contains("rests on one carrier against"))
+        .filter(|f| f.contains("rests against"))
         .collect();
     assert!(
         !words.is_empty()
@@ -3383,8 +3396,8 @@ fn the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows() {
         let name = cd.name;
         let union = cd.result.expect("a scene's head is its union");
         let ev = run(&cd.doc);
-        let got = match ev.nodes.get(&union) {
-            Some(editor_core::NodeResult::Ok(v)) => {
+        let got = match ev.usable(union) {
+            Ok(v) => {
                 let b = v.payload.output_body(0).expect("one body").body();
                 let measured = topo::test_support::finished(name, b.clone(), Tol::witness());
                 topo::test_support::pinned_volume(name, &measured, Tol::witness()).volume
@@ -3406,8 +3419,8 @@ fn the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows() {
             "{name}: the door's coaxial rows: {lines:?}"
         );
         let ev = crate::corpus::eval::<geom_core::Interval>(&cd.doc);
-        match ev.nodes.get(&union) {
-            Some(editor_core::NodeResult::Ok(v)) => matches_f64(&cd, v),
+        match ev.usable(union) {
+            Ok(v) => matches_f64(&cd, v),
             other => panic!("{name}: the union certifies at Interval: {other:?}"),
         }
     }
@@ -3433,11 +3446,8 @@ fn the_balls_interval_union_encloses_its_closed_form_under_a_bounded_pad() {
     let lens = 4.0 * PI / 3.0 * (r.powi(3) - (r * r - a * a).powf(1.5));
     let want = (0.75 + 0.875 + 0.5625) * PI - lens;
     let ev = crate::corpus::eval::<geom_core::Interval>(&cd.doc);
-    let Some(editor_core::NodeResult::Ok(iv)) = ev.nodes.get(&union) else {
-        panic!(
-            "the ball's union builds at Interval: {:?}",
-            ev.nodes.get(&union)
-        );
+    let Ok(iv) = ev.usable(union) else {
+        panic!("the ball's union builds at Interval: {:?}", ev.stand(union));
     };
     let i = topo::test_support::finished(
         cd.name,
@@ -4399,7 +4409,7 @@ fn every_band_a_revolve_mints_is_about_its_axis_output_at_sym() {
                     if !about {
                         continue;
                     }
-                    let Entry::Unique(editor_core::EntityRef { body, key }) = entry else {
+                    let Entry::Unique(editor_core::names::EntityRef { body, key }) = entry else {
                         continue;
                     };
                     let framed = ev

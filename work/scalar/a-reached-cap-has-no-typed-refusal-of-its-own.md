@@ -4,7 +4,7 @@ kind: issue
 title: A cap reached has no typed refusal of its own: each cap types its own, some stand as Limit (the not-yet class), and the caps are fixed constants
 status: open
 opened: 2026-12-11
-priority: P2
+priority: P1
 cost: H
 design: true
 ---
@@ -39,3 +39,7 @@ Every cap but the measurement door's is a fixed constant.
 - A census of the kernel's caps, moved onto it.
 
 The first user is SSIEDGE's follow-on to PR 8918: on a spline chart, an image whose refinement reaches its cap ends with this refusal and never refuses the edge.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  Ev decided on PR 8918 that there is one way to say it, and each new
+  cap adds another.

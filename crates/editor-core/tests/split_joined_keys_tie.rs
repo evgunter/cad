@@ -13,8 +13,8 @@
 use crate::fixture;
 
 use editor_core::{
-    Bodies, EntityKind, Entry, EvalOptions, NameTable, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    SplitHalf, StableName,
+    Bodies, EntityKind, EvalOptions, NameTable, Node, ProfileDoc, RecipeNodeId, RoleSeg, SplitHalf,
+    StableName, names::Entry,
 };
 use fixture::{insert, plane_on_frame, prism, slid, table};
 use geom_core::Tol;

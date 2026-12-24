@@ -4,7 +4,7 @@ kind: unit
 title: The revolve mints a Spheroid wall from an ellipse arc centred on its axis with a principal direction along it, full and partial, and the body is at rest
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 parent: an-ovoid-cannot-be-authored
 blocked_on: [a-spheroid-is-a-surface-kind-that-nothing-mints-yet, profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader]
@@ -86,3 +86,5 @@ the sphere's), **stop and report**.
 - Review: **dual**: it mints a new kind through a public door and puts
   a new kind's bodies at rest, the widest correctness surface of the
   build. Difficulty **H**.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

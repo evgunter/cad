@@ -623,7 +623,7 @@ fn an_in_band_reading_is_offered_the_tolerance_exactly_where_its_sign_passes() {
 /// sentence ends the refusal there.
 #[test]
 fn a_decided_zero_chain_arm_ends_as_its_in_band_sibling_does() {
-    use sweep::blend::battery::chain_g1;
+    use sweep::blend::chain_g1;
     let b = Band::linear(Tol::witness()).expect("the run's band forms");
     let k = b.k();
     let v = topo::VertexKey::default();

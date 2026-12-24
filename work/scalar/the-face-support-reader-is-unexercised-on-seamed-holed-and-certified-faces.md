@@ -36,3 +36,10 @@ No row or probe exercises these cases:
 
 A row per case, each against a closed-form or sampled extreme, with a
 control that can fail.
+
+## Note (2026-12-23)
+
+`sweep session_box_reach` now reads the support on seamed full-turn faces
+(the lemon and the barrel, both ways about their seam), against closed
+forms. A face with an inner loop, `Interval` and a dual are still not
+exercised by a row of their own.

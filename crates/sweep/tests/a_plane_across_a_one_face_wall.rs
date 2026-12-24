@@ -233,24 +233,23 @@ fn a_far_points_side_on_the_wall_piece_is_read_by_an_aimed_ray() {
     let piece = topo::intersect(&a, &b, tol()).expect("A ∩ B builds");
     let piece = &piece.body().expect("not empty").body;
     let band = geom_core::Band::linear(tol()).expect("the run's band");
-    let bracket = geom_core::scope::Bracket::open();
+    let watch = geom_core::k_stats::door_watch::watch();
     let side = topo::point_in_solid(piece, Point3::new(50.0, 50.0, 50.0), band, tol());
-    let recorded = bracket.finish();
+    let answered = watch.finish();
     assert_eq!(
         side,
         Ok(topo::SolidContainment::Out),
         "the far point's side"
     );
-    let certified = recorded
-        .verdicts
+    // The side reader's attempts are its faces' rays, then the volume.
+    let read: Vec<_> = answered
         .iter()
-        .filter(|v| v.predicate == "bool_point_in_solid_infinity_enclosure")
-        .map(|v| v.sign)
-        .collect::<Vec<_>>();
-    assert_eq!(
-        certified,
-        [],
-        "an aimed ray reads the side, and the enclosure is not asked: {recorded:?}"
+        .filter(|a| a.name == topo::SIDE_AT_INFINITY)
+        .map(|a| a.at)
+        .collect();
+    assert!(
+        matches!(read[..], [aim] if aim < piece.faces().count()),
+        "an aimed ray reads the side, and the volume is not asked: {answered:?}"
     );
 }
 

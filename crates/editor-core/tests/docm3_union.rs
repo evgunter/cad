@@ -251,13 +251,13 @@ fn a_repeated_input_glues_at_the_insert_door() {
             body_of(&ev, id).faces().count(),
             body_of(&ev, x).faces().count(),
             "{what} is X: {:?}",
-            ev.nodes.get(&id)
+            ev.stand(id)
         );
     }
     assert!(
         is_empty_body(&ev, cut),
         "Subtract {{ X, X }} is the typed empty body: {:?}",
-        ev.nodes.get(&cut)
+        ev.stand(cut)
     );
 }
 
@@ -448,14 +448,14 @@ fn set_members_accepts_one_member_and_none() {
         body_of(&ev, u).faces().count(),
         6,
         "a union of one is its member's body: {:?}",
-        ev.nodes.get(&u)
+        ev.stand(u)
     );
     let none = set(Vec::new());
     let ev = run(&none);
     assert!(
         is_empty_body(&ev, u),
         "a union of none is the typed empty body: {:?}",
-        ev.nodes.get(&u)
+        ev.stand(u)
     );
 }
 
@@ -735,7 +735,7 @@ fn removing_any_pip_leaves_both_die_fillets_resolving() {
         // member edge in the name and by nothing positional.
         let doomed: Vec<StableName> = rims
             .iter()
-            .filter(|n| editor_core::derivation_reads(n).contains(&member_reads[k]))
+            .filter(|n| editor_core::resolve::derivation_reads(n).contains(&member_reads[k]))
             .cloned()
             .collect();
         assert_eq!(
@@ -770,10 +770,8 @@ fn removing_any_pip_leaves_both_die_fillets_resolving() {
             tol,
         );
         for (what, node) in [("box-edge", blends[0]), ("rim", rim)] {
-            let failure = after.nodes.get(&node).and_then(|r| match r {
-                editor_core::NodeResult::Failed(e) => Some(format!("{:?}", e.kind)),
-                _ => None,
-            });
+            let failure =
+                crate::fixture::own_failure(&after, node).map(|e| format!("{:?}", e.kind));
             assert!(
                 failure.is_none(),
                 "dropping the {label} pip broke the {what} fillet: {failure:?}"
@@ -938,7 +936,7 @@ fn a_union_is_one_body_at_an_operand_seat() {
     assert!(
         ev.value(downstream).is_some(),
         "the union fed a body seat: {:?}",
-        ev.nodes.get(&downstream)
+        ev.stand(downstream)
     );
     assert_eq!(
         all_faces(&ev, u)
@@ -974,10 +972,7 @@ fn boxed(doc: ProfileDoc, x: (f64, f64), y: (f64, f64), h: f64) -> (ProfileDoc, 
 }
 
 fn failure(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<String> {
-    match ev.nodes.get(&id) {
-        Some(editor_core::NodeResult::Failed(e)) => Some(format!("{:?}", e.kind)),
-        _ => None,
-    }
+    crate::fixture::own_failure(ev, id).map(|e| format!("{:?}", e.kind))
 }
 
 /// **A union whose LATER fold step meets a flush member builds, as the
@@ -1118,7 +1113,7 @@ fn a_snapshot_carrying_a_loft_the_doors_refuse_loads() {
     assert!(
         ev.value(loft).is_none(),
         "degree 2 through two sections refuses at evaluation: {:?}",
-        ev.nodes.get(&loft)
+        ev.stand(loft)
     );
 }
 

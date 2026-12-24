@@ -516,7 +516,11 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
         "the far point is between the three: {sampled} {three}"
     );
     let (t0, t1) = (arc.t0, arc.t1);
-    let cover = crate::cover::edge_cover_over(&arc.carrier, (t0, t1), (arc.at(t0), arc.at(t1)));
+    let cover = crate::cover::edge_cover_over(
+        &arc.carrier,
+        geom::cover::ParamWindow::new(t0, t1),
+        (arc.at(t0), arc.at(t1)),
+    );
     let scale = reach_bound(&cone_surface(), &[cover]).scale();
     assert!(scale >= sampled, "scale {scale} under the reach {sampled}");
 }
@@ -908,31 +912,37 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// is one number only where both are the same bits on every platform.
 /// With the fixture's points and frames built on the workspace's
 /// pure-Rust `libm` ([`sin_cos`]) and the belly's `hypot` taken from it
-/// too, 33, still none answering against another. What is left is the
+/// too, 33, still none answering against another. With a line edge read
+/// for standing clear of a ruling leg ([`region::Course::clear_of`]), 44:
+/// twelve queries off a generator that every frame refused are answered in
+/// some, and one that some answered is answered in all. Every answer on
+/// every frame is also the window's own by its closed form, so a count that
+/// moves by an answer on the wrong side is red for that. What is left is the
 /// rulings, whose origin is their locus, and the frame a curve carries
 /// in its section
 /// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
 #[test]
 fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
-    let us = (0.4, 2.9);
+    let (us, vs) = ((0.4, 2.9), CONE_VS);
     let cones: Vec<_> = charts(&cone_z())
         .iter()
-        .map(|surface| cone_window(surface, us, CONE_VS))
+        .map(|surface| cone_window(surface, us, vs))
         .collect();
     let by_frame: Vec<_> = cone_edge_queries(us, &[-1e-8, 1e-8])
         .into_iter()
         .filter_map(|(name, p)| {
             let all: Vec<_> = cones.iter().map(|r| class(r.contains(p, b()))).collect();
+            let (u, v) = (p.y.atan2(p.x), (p - Point3::origin()).norm());
+            let holds = us.0 < u && u < us.1 && vs.0 < v && v < vs.1;
+            for (k, got) in all.iter().enumerate() {
+                assert!(
+                    got.as_ref().map_or(true, |got| *got == Some(holds)),
+                    "{name}: frame {k} answers {got:?}, and the window holds it: {holds}"
+                );
+            }
             all.iter().any(|c| *c != all[0]).then_some((name, all))
         })
         .collect();
-    for (name, all) in &by_frame {
-        let answers: Vec<_> = all.iter().filter_map(|c| c.as_ref().ok()).collect();
-        assert!(
-            answers.iter().all(|a| *a == answers[0]),
-            "{name}: a frame answers against another: {all:?}"
-        );
-    }
     assert_eq!(
         by_frame.len(),
         KEPT_CONE,
@@ -966,7 +976,7 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
 }
 
 /// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
-const KEPT_CONE: usize = 33;
+const KEPT_CONE: usize = 44;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),
@@ -1702,7 +1712,7 @@ fn a_crossing_the_kernel_could_not_place_blocks_the_path_on_its_edge() {
 /// **A crossing the ring composite reads as its edge's end carries the
 /// arc it stands for**: a steep crossing `10⁻¹⁰` of the edge's parameter
 /// short of the edge's end (bracketed within the band's zero of it), or
-/// the same past it (its continuation crossing within that of the end),
+/// the same past it,
 /// lands at the end with a reach that covers the model's crossing,
 /// `2.83e-10` m from the end's point. Mutant: the walk's end handed on
 /// with no arc.
@@ -1732,9 +1742,12 @@ fn a_crossing_the_composite_reads_as_the_edges_end_carries_its_arc() {
 /// [`a_crossing_read_as_the_edges_end_carries_its_reach`]'s, ending
 /// `5e-10` m short of its crossing of the plane at a sine of `10⁻³`,
 /// `10⁻⁴` or `10⁻⁵`, lands at its end with a reach covering the model's
-/// crossing past it (the continuation's chord bound); ending `5e-7`,
-/// `5e-6` or `5e-5` m short, its end grazes the path, never a landing read
-/// at the end alone. Mutant: the walk's past-the-end arc dropped.
+/// crossing past it. Ending `5e-7`,
+/// `5e-6` or `5e-5` m short, its end stands `5e-10` m off the plane,
+/// within the band, so the end and the crossing are one meeting (DL5.2):
+/// it lands at the end too, with a reach covering the crossing `5e-10/s`
+/// past it, never a landing read at the end alone. Mutant: the walk's
+/// past-the-end arc dropped.
 #[test]
 fn a_crossing_just_past_the_edges_end_is_read_with_its_reach() {
     for s in [1e-3, 1e-4, 1e-5] {
@@ -1746,24 +1759,21 @@ fn a_crossing_just_past_the_edges_end_is_read_with_its_reach() {
                 .expect("the leg builds");
             crate::region::landings(&region, &spline, &leg, b())
         };
-        let near = read(-5e-10);
-        let Ok(landed) = &near else {
-            panic!("sine {s:e}: {near:?}")
-        };
-        let [(at, t, true)] = &landed[..] else {
-            panic!("sine {s:e}: one landing at the end: {near:?}")
-        };
-        assert_eq!(*t, 1.0, "sine {s:e}");
-        let reach = at.into_parts().1;
-        assert!(
-            reach.is_some_and(|r| r >= 5e-10),
-            "sine {s:e}: the reach covers the crossing past the end: {reach:?}"
-        );
-        let far = read(-5e-10 / s);
-        assert!(
-            matches!(far, Err(crate::ray_walk::RayFault::Graze)),
-            "sine {s:e}: {far:?}"
-        );
+        for past in [5e-10, 5e-10 / s] {
+            let got = read(-past);
+            let Ok(landed) = &got else {
+                panic!("sine {s:e}, {past:e} m past: {got:?}")
+            };
+            let [(at, t, true)] = &landed[..] else {
+                panic!("sine {s:e}, {past:e} m past: one landing at the end: {got:?}")
+            };
+            assert_eq!(*t, 1.0, "sine {s:e}, {past:e} m past");
+            let reach = at.into_parts().1;
+            assert!(
+                reach.is_some_and(|r| r >= past),
+                "sine {s:e}: the reach covers the crossing {past:e} m past the end: {reach:?}"
+            );
+        }
     }
 }
 
@@ -1929,5 +1939,43 @@ fn a_joined_ends_section_side_is_read_with_its_reach() {
                 if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
         ),
         "{got:?}"
+    );
+}
+
+/// **An end read ON whose edge flattens toward it lands with a reach that
+/// holds the crossing it stands for.** A quintic edge along the ruling,
+/// flat `0.0125` m past its start, crosses the ruling's plane at height
+/// `0.8`, its span starting `0.025` m past that, `0.95` of the band's zero
+/// off the plane. Its run inward is half that long. The contract is
+/// [`no_end_read_crossing_carries_a_reach_short_of_the_exact_crossing`]'s.
+#[test]
+fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
+    let truth = wall(0.0, 0.8);
+    let (r0, t0, len) = (0.45, 0.5, 0.5);
+    let net = geom_brep::curve_face::composite::test_support_end_window::power(
+        5,
+        (0.475, r0),
+        (t0, 0.95 * b().zero()),
+        |t, y| truth + Vec3::new(0.0, y, len * (t - r0)),
+    );
+    let spline = edge(
+        7,
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (t0, 1.0),
+        true,
+    );
+    let region = cylinder(vec![spline.clone()]);
+    let leg = region
+        .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+        .expect("the leg builds");
+    let got = crate::region::landings(&region, &spline, &leg, b());
+    let Ok([(at, _, true)]) = got.as_deref() else {
+        panic!("one landing at the end: {got:?}")
+    };
+    let (y, reach) = at.into_parts();
+    let apart = (y - truth).norm();
+    assert!(
+        reach.is_some_and(|reach| reach >= apart),
+        "the reach {reach:?} is short of the crossing, {apart:e} away"
     );
 }

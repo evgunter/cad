@@ -9,7 +9,8 @@
 //! same ([`same_face`], which says what is compared, what is left out and
 //! what nothing holds it to). A pair of two such faces of one solid of one
 //! operand is unchanged where the two share, place for place, the edges,
-//! vertices and points they shared there, and its answer is the operand's.
+//! vertices and points they shared there, and still wear one surface record
+//! where they wore one, and its answer is the operand's.
 //!
 //! **A pair from two operands is asked.** Each face is matched within
 //! each operand alone, and a pair is carried only from the operand both
@@ -175,6 +176,13 @@ fn shares(a: &[Slot], b: &[Slot]) -> Vec<(usize, usize, [bool; 3])> {
         }
     }
     out
+}
+
+/// Whether two faces of `body` wear one surface record.
+fn one_record<T: Real>(body: &Body<T>, a: FaceKey, b: FaceKey) -> bool {
+    let surface = |f| body.get_face(f).map(|f| f.surface);
+    (surface(a).zip(surface(b)))
+        .is_some_and(|(a, b)| Body::one_surface_record((body, a), (body, b)))
 }
 
 /// One side of a face comparison: a body, its facts, a face and its
@@ -499,6 +507,15 @@ impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
                                     // at one point between them, which tier 3
                                     // refuses; no pin reaches it today.
                                     && mine == shares(&read.faces[&fi].slots, &read.faces[&fj].slots)
+                                    // Two faces on one surface record are
+                                    // read in one chart, which equal values
+                                    // on two records do not allow
+                                    // (`clearance::one_sphere`): an answer
+                                    // may rest on the record they shared.
+                                    // One way alone: an answer given
+                                    // without the record holds with it.
+                                    && (one_record(self.body, faces[i], faces[j])
+                                        || !one_record(&read.operand.body, fi, fj))
                             })
                         })
                     }
@@ -751,6 +768,29 @@ mod tests {
         body
     }
 
+    /// Asserts that the leaf door's refusal of `body`, which crosses
+    /// itself, logs the gate's one logged reading of the crossing
+    /// ([`crate::clearance::SELF_INTERSECTION_GAP`]) as a check: the log a
+    /// refused node keeps, which a verdict diff walks. Red where the
+    /// question runs outside `scope::checking`, whose log would name a
+    /// turn that built something.
+    fn assert_a_crossing_is_logged_as_a_check(body: &Body<f64>) {
+        use geom_core::scope::{Bracket, Role};
+        let bracket = Bracket::open();
+        let leaf = <f64 as crate::AtRestPolicy>::leaf(crate::Built::of(body.clone()), tol());
+        assert!(leaf.is_err(), "a body that crosses itself is no leaf");
+        let log = bracket.finish();
+        let roles: Vec<_> = (log.verdicts.iter())
+            .filter(|v| v.predicate == crate::clearance::SELF_INTERSECTION_GAP)
+            .map(|v| v.role)
+            .collect();
+        assert!(!roles.is_empty(), "the crossing is read again, logged");
+        assert!(
+            roles.iter().all(|&r| r == Role::Check),
+            "the refused log holds a choice of the question's: {roles:?}"
+        );
+    }
+
     /// Asserts that `whole` with its arm's `tip` pushed by `by` is refused
     /// as meeting itself at `crossed`, alone and beside `whole`, where only
     /// the pairs of the arm's five faces are asked. The counts are kept in a
@@ -773,6 +813,7 @@ mod tests {
         };
         let alone = crate::finish(Built::of(body.clone()), tol());
         assert!(crosses(&alone), "alone: {alone:?}");
+        assert_a_crossing_is_logged_as_a_check(&body);
         let beside = || crate::finish(Built::of(body.clone()).built_from([whole]), tol());
         #[cfg(debug_assertions)]
         let (refused, asked) = crate::test_support::asking(beside);
@@ -892,6 +933,66 @@ mod tests {
         assert_eq!(whole_rims, 1, "the base cut the lower rim, not the top one");
         let tip = plane_at(&whole, x, 1.5);
         assert_a_pushed_arm_refuses(&whole, (tip, wall), x * -1.0);
+    }
+
+    /// **Two faces that no longer wear one surface record are asked**: a
+    /// block's top, cut in two by a slot through it, beside the same body
+    /// with one half on a second record of equal values. Every face is its
+    /// operand's, and the pair alone is asked. The other way round, where
+    /// the operand's halves wore two records, nothing is: an answer given
+    /// without the record holds with it. Red if the record is left out of
+    /// [`Carry::asked`].
+    #[test]
+    fn two_faces_off_their_shared_record_are_asked() {
+        let slotted = crate::subtract(
+            &block((0.0, 3.0), (0.0, 1.0), (0.0, 1.0)),
+            &block((1.0, 2.0), (-1.0, 2.0), (0.5, 2.0)),
+            tol(),
+        )
+        .expect("the slot is cut")
+        .body()
+        .expect("a body")
+        .body
+        .clone();
+        let up = geom_core::Vec3::unit_z();
+        let halves: Vec<FaceKey> = (slotted.face_views())
+            .filter(|f| {
+                matches!(f.surface(), Ok(geom::Surface::Plane { frame })
+                    if frame.axis().dot(up) > 0.5 && frame.origin().z == 1.0)
+            })
+            .map(|f| f.key())
+            .collect();
+        let [a, b] = halves[..] else {
+            panic!("the slot parts the top in two: {halves:?}");
+        };
+        assert!(
+            super::one_record(&slotted, a, b),
+            "the cut keeps one record"
+        );
+        let mut parted: Body<f64> = (*slotted).clone();
+        let twin = parted.add_surface(parted.proven_face(b).surface().expect("a plane").clone());
+        let sense = parted.proven_face(b).record().sense.same_sense();
+        parted.rechart_in_place(b, (twin, sense));
+
+        let facts = crate::geometric(&slotted, tol()).expect("tier 3 passes it");
+        let facts = facts.facts().clone();
+        let asked = |body: &Body<f64>, operand: &Body<f64>| {
+            let operands = [FinishedOperand::of(
+                Arc::new(operand.clone()),
+                Arc::new(facts.clone()),
+            )];
+            let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
+            Carry::new(body, &facts, &operands).asked(&faces)
+        };
+        assert!(matches!(asked(&slotted, &slotted), Asked::Nothing));
+        let Asked::These(pairs) = asked(&parted, &slotted) else {
+            panic!("the halves' pair is asked, and it alone");
+        };
+        assert_eq!(
+            pairs.into_iter().collect::<Vec<_>>(),
+            [(a.min(b), a.max(b))]
+        );
+        assert!(matches!(asked(&slotted, &parted), Asked::Nothing));
     }
 
     /// **A curved face with a row or a joint changed is asked**: a drum's

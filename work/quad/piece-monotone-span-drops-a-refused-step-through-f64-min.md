@@ -2,8 +2,9 @@
 id: piece-monotone-span-drops-a-refused-step-through-f64-min
 kind: issue
 title: props/quad/ piece_monotone: the span fold's f64::min drops a refused step's NaN, so the span is the other steps' minimum
-status: open
+status: closed
 opened: 2026-10-09
+closed: 2026-12-22
 priority: P3
 cost: E
 ---
@@ -48,3 +49,7 @@ refused step refuses the span.
 (FLUX orchestrator) FLUX measured 125.5 budget points against 30 and was cut on its priority seam: FLUX kept the curved closed-form arms. FLUXTAIL collects the curved arms' numeric honesty rows: rim levels, chord lengths, span folds and bounds that cancel, drop a refusal or depend on the frame, under FLUX's closed forms. The id and the body above are unchanged; the move may have set `priority`, `cost` or `status` in the header.
 
 Moved from SPANFOLD to QUAD on 2026-11-20, by `git mv`, when SPANFOLD merged into QUAD: SPANFOLD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
+
+## Closed (2026-12-22, PR 9889)
+
+The span fold this row is about went with `piece_monotone` (Ev's decision on PR 9765). Its replacement, `PolyBlock::lune_winding`, reads each leg's bracketed advance and certifies the block one-way only where every advance has `lo > 0`. A NaN or a straddle reads as not positive and takes the ⌈p/2⌉ winding pad instead (`a_trv_block_is_not_certified_one_way`). No fold over the legs can drop a refused one.

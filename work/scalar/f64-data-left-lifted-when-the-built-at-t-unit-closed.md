@@ -59,3 +59,7 @@ The closure doors these sites called (`map_scalar`) are gone, and no door embeds
 - demos/tour: `klein` `swept_loop` (2); `lily` `tube_arc` (2), `lantern` (3), `roll_the_mouth` (2), `bud` (3), `leaf` (3), `blade_station` (3), `ball`; `projectbox` `spring` (2). These are this row's tour demos.
 - Into a dual by name: editor-core `analysis` `axis` (`Dual::constant`).
 - Test-support code in `src`, not shipped: profile `validate` `lift` (4) and sweep `loft` `f64_body_held_as_points`, both through `test_support::fixture`.
+
+## The tour's sites are done (2026-12-23, PR 10030)
+
+The scenes build their frames at their own scalar, and no scene calls `from_computed`. What still enters by `from_f64` is owed to other rows, each marked at its site: a path's start in `klein` and `projectbox` (`work/lathe/sweep-body-makes-every-caller-derive-its-start-frame.md`), and the blade's eased share in `lily` (`an-eased-roll-has-no-power-at-the-scalar`). The kernel's sites above stand.

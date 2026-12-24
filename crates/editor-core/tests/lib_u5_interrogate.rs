@@ -53,10 +53,12 @@ use crate::fixture;
 
 use crate::fixture::len;
 use editor_core::NodeStanding;
+use editor_core::pose::{PoseDef, PoseRole, PoseValue, RoleRead};
 use editor_core::{
-    CancelToken, EntityKind, EvalOptions, InterrogateError, Node, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, all_edges, all_faces, all_vertices, denotation, edge_carrier_kind,
-    edge_frame, evaluate, face_carrier_kind, face_frame, vertex_position,
+    CancelToken, EntityKind, EvalOptions, InterrogateError, Node, Operand, OperandSlot, ProfileDoc,
+    RecipeNodeId, RoleSeg, StableName, VarKind, all_edges, all_faces, all_vertices, denotation,
+    edge_carrier_kind, edge_frame, entity_pose, evaluate, face_carrier_kind, face_frame,
+    vertex_position,
 };
 use geom_core::Tol;
 
@@ -232,6 +234,136 @@ fn every_materialized_name_denotes_uniquely_and_answers() {
     }
 }
 
+/// **`entity_pose` answers with the pose the definition reading the
+/// entity evaluates to**, for a box's planes, a ring's axis and centre and
+/// a box's edges and corners, and with none for a pose the entity does
+/// not have.
+///
+/// Red if the door reads the entity by a rule of its own (a face's plane
+/// facing into the solid, a torus's axis elsewhere than its centre's).
+#[test]
+fn entity_pose_is_the_pose_a_definition_reads() {
+    let (doc, block) = box_doc();
+    let (doc, ring) = fixture::insert(
+        doc,
+        Node::Tube {
+            major_radius: len(2.0),
+            window: editor_core::TubeWindow::Full,
+            minor_radius: len(0.5),
+        },
+    );
+    let tol = Tol::witness();
+    // Each face and edge read by an operation's definition of it: a flat
+    // face as a split's plane, the rest as a ring's axis.
+    let named = eval(&doc);
+    let mut reads = Vec::new();
+    let mut doc = doc;
+    let faces = all_faces(&named, block).into_iter();
+    let edges = all_edges(&named, block).into_iter();
+    let round = all_faces(&named, ring).into_iter();
+    for (node, name, kind) in faces
+        .map(|name| (block, name, VarKind::Plane))
+        .chain(edges.map(|name| (block, name, VarKind::Axis)))
+        .chain(round.map(|name| (ring, name, VarKind::Axis)))
+    {
+        let of = Operand::select(Operand::output(node, 0), vec![name.clone()]);
+        let slot = if kind == VarKind::Plane {
+            let tool = RoleRead::plain(Operand::Pose(Box::new(PoseDef::Plane { face: of })));
+            let target = Operand::output(node, 0).into();
+            let (with, split) = fixture::insert(doc, Node::Split { target, tool });
+            let Some(Node::Split { tool, .. }) = with.node(split) else {
+                panic!("the split");
+            };
+            let read = (OperandSlot::Tool, *tool);
+            doc = with;
+            read
+        } else {
+            // The axis is bound as a part of a frame through it.
+            let before: Vec<_> = doc.vars().keys().copied().collect();
+            let of_point = if node == block {
+                all_vertices(&named, block)[0].clone()
+            } else {
+                name.clone()
+            };
+            let point = Operand::select(Operand::output(node, 0), vec![of_point]);
+            let tool = Operand::Pose(Box::new(PoseDef::Through {
+                axis: RoleRead::plain(fixture::axis(of)),
+                point: RoleRead::plain(fixture::point_of(point)),
+            }));
+            let tool = RoleRead::through(tool, PoseRole::Xy);
+            let target = Operand::output(node, 0).into();
+            let (with, _) = fixture::insert(doc, Node::Split { target, tool });
+            let axis = with
+                .vars()
+                .iter()
+                .find(|(id, held)| held.kind() == VarKind::Axis && !before.contains(id))
+                .map(|(&id, _)| id)
+                .expect("the frame's axis");
+            let read = (OperandSlot::Axis, RoleRead::plain(axis));
+            doc = with;
+            read
+        };
+        reads.push((node, name, kind, slot));
+    }
+    let ev = eval(&doc);
+    let gives = |node, name: &StableName, kind| entity_pose(&ev, node, name, kind, tol);
+    assert!(
+        reads.len() > 6 + 12,
+        "the box's faces and edges and the ring's: {}",
+        reads.len()
+    );
+    for (node, name, kind, (slot, read)) in reads {
+        let got = gives(node, &name, kind)
+            .expect("the name reads")
+            .expect("a pose the evaluator reads");
+        let want =
+            editor_core::eval::bound_pose(&doc, &ev, slot, read, tol).expect("the read binds");
+        assert_eq!(format!("{got:?}"), format!("{:?}", Some(want)), "{name:?}");
+    }
+
+    let corner = all_vertices(&ev, block)[0].clone();
+    let at = vertex_position(&ev, block, &corner).expect("a corner");
+    let Ok(Ok(Some(PoseValue::Point { position }))) = gives(block, &corner, VarKind::Point) else {
+        panic!("a corner gives its point");
+    };
+    assert_eq!([position.x, position.y, position.z], [at.x, at.y, at.z]);
+
+    let flat = all_faces(&ev, block)[0].clone();
+    let tube = all_faces(&ev, ring)[0].clone();
+    for (node, name, kind) in [
+        (block, &flat, VarKind::Axis),
+        (block, &flat, VarKind::Point),
+        (ring, &tube, VarKind::Plane),
+        (block, &corner, VarKind::Plane),
+        (block, &corner, VarKind::Axis),
+        (block, &flat, VarKind::Frame),
+    ] {
+        assert!(
+            matches!(gives(node, name, kind), Ok(Ok(None))),
+            "{kind:?} of {name:?}"
+        );
+    }
+
+    // A direction is the normal of a face that has a plane, and the
+    // direction of the axis of any other.
+    let answer = |node, name, kind| gives(node, name, kind).expect("reads").expect("decided");
+    let (Some(PoseValue::Plane { normal, .. }), Some(PoseValue::Direction { dir })) = (
+        answer(block, &flat, VarKind::Plane),
+        answer(block, &flat, VarKind::Direction),
+    ) else {
+        panic!("a flat face gives a plane and a direction");
+    };
+    assert_eq!(format!("{normal:?}"), format!("{dir:?}"));
+    let (Some(PoseValue::Axis(line)), Some(PoseValue::Direction { dir })) = (
+        answer(ring, &tube, VarKind::Axis),
+        answer(ring, &tube, VarKind::Direction),
+    ) else {
+        panic!("a tube gives an axis and a direction");
+    };
+    assert_eq!(format!("{:?}", line.dir()), format!("{dir:?}"));
+    assert!(answer(block, &corner, VarKind::Direction).is_none());
+}
+
 /// The symmetric U cutter's N2 tie, evaluated once: the subtract node,
 /// the tied FACE name with its candidate count, and a unique FACE name
 /// of the same node to compare it against.
@@ -280,7 +412,7 @@ fn u_cutter_tie(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 /// Build and evaluate that fixture. `label` is the derived document's
 /// id, so two rows of this file do not share one.
 fn u_cutter_tied_face(label: &str) -> UCutterTie {
-    use editor_core::Entry;
+    use editor_core::names::Entry;
 
     let (doc, sub) = u_cutter_tie(ProfileDoc::empty_derived(label, Tol::witness()));
     let ev = eval(&doc);
@@ -413,7 +545,7 @@ fn a_frameless_carrier(
     ev: &editor_core::Evaluation<f64>,
     kind: EntityKind,
 ) -> (RecipeNodeId, StableName) {
-    let nodes: Vec<RecipeNodeId> = ev.nodes.keys().copied().collect();
+    let nodes: Vec<RecipeNodeId> = ev.stands().map(|(id, _)| id).collect();
     nodes
         .into_iter()
         .flat_map(|node| {
@@ -497,7 +629,7 @@ struct BodyIndexSweep {
 /// pinned is that the two rungs stay at zero and that the sweep is not
 /// vacuous.
 fn sweep_the_corpus_for_body_index_rungs() -> BodyIndexSweep {
-    use editor_core::{EntityRef, Entry};
+    use editor_core::{names::EntityRef, names::Entry};
 
     let mut out = BodyIndexSweep {
         reached: Vec::new(),
@@ -506,7 +638,7 @@ fn sweep_the_corpus_for_body_index_rungs() -> BodyIndexSweep {
     };
     for doc in crate::corpus::documents() {
         let ev = eval(&doc.doc);
-        let nodes: Vec<RecipeNodeId> = ev.nodes.keys().copied().collect();
+        let nodes: Vec<RecipeNodeId> = ev.stands().map(|(id, _)| id).collect();
         // Each output variable's table (NAMES N1), a split's halves two.
         let reads = nodes.into_iter().flat_map(|node| {
             ev.named_outputs(node)
@@ -578,9 +710,9 @@ fn sweep_the_corpus_for_body_index_rungs() -> BodyIndexSweep {
 /// rung is welded, the enum inside it is not.
 ///
 /// **The two rungs this does not drive, measured rather than argued**
-/// (`memories/refusal-text-is-not-cause.md`: "the arm looks
-/// unreachable" is a claim about a call graph, so the doors were run
-/// and their payloads read rather than their callers grepped).
+/// ("the arm looks unreachable" is a claim about a call graph, so the
+/// doors were run and their payloads read rather than their callers
+/// grepped).
 ///
 /// Both are raised by `interrogate::output_body`, and a read door
 /// reaches it with the NAME TABLE's own body index — emission's, never

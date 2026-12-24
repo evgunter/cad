@@ -80,7 +80,7 @@ fn described(session: &DocSession, node: RecipeNodeId, tol: Tol) -> String {
     if let Some(err) = eval.node_error(node) {
         return format!("ERROR {:?}", err.kind);
     }
-    if let Some(editor_core::NodeResult::Members(family)) = eval.result(node) {
+    if let Ok(editor_core::Stand::Family(family)) = eval.stand(node) {
         if !family.of_bodies() {
             return "Family".into();
         }
@@ -123,7 +123,10 @@ fn a_pattern_read_whole_at_the_boolean_seats() {
     let pattern = w.pattern;
     let run = |spec: BooleanSpec| {
         let mut s = common::inline_without_door(w.doc.clone(), tol);
-        let out = s.perform(SessionOp::AddBoolean { spec });
+        let out = s.perform(SessionOp::AddBoolean {
+            spec,
+            relates: Vec::new(),
+        });
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let made = out.made.expect("a boolean");
         s.pump();

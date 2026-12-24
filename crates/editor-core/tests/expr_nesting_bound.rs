@@ -27,9 +27,9 @@ use std::sync::Arc;
 
 use editor_core::{
     DimensionError, DocEdit, EditError, EvalOptions, ExprPath, Formula, LoopProgram, Node,
-    NodeResult, ParseError, PersistError, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, SlotId, ValuePayload, VarEnv, content_pin, eval, eval_count,
-    parse_formula, unparse,
+    ParseError, PersistError, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    RecipeNodeId, SlotId, ValuePayload, VarEnv, content_pin, eval, eval_count, parse_formula,
+    unparse,
 };
 use fixture::{Recorder, len, run, scl};
 use geom_core::{Interval, Tol};
@@ -230,7 +230,7 @@ fn a_long_pose_chain_evaluates_on_the_smallest_stack() {
         let placed = *doc.ids().last().expect("the chain's document inserts");
         let ev = run(&doc, &EvalOptions::default());
         assert!(
-            matches!(ev.result(placed), Some(NodeResult::Ok(_))),
+            ev.usable(placed).is_ok(),
             "the copy the chain places evaluates"
         );
     });
@@ -260,8 +260,8 @@ fn saved(r: &Recorder) -> String {
 
 /// The value an assertion compared.
 fn measured(ev: &editor_core::Evaluation<f64>, id: RecipeNodeId) -> f64 {
-    match ev.result(id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Assertion(
                 editor_core::AssertionVerdict::Holds { measured, .. }
                 | editor_core::AssertionVerdict::Violated { measured, .. },
@@ -385,7 +385,7 @@ fn every_door_takes_an_expression_at_the_bound_on_the_smallest_stack() {
         let (r, extrude, measure) = deep_document(BOUND);
         let ev = run(&r.doc, &EvalOptions::default());
         assert!(
-            matches!(ev.result(extrude), Some(NodeResult::Ok(_))),
+            ev.usable(extrude).is_ok(),
             "the extrude over the deep profile evaluates"
         );
         let expected = 0.5 + 0.25 * f64::from(u32::try_from(BOUND / 2 - 1).unwrap());

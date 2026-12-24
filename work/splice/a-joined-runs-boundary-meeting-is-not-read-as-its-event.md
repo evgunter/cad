@@ -4,7 +4,7 @@ kind: issue
 title: a joined run the face's boundary cuts between a root on the face and its end refuses: the boundary meeting's on-edge event is not read
 status: open
 opened: 2026-12-21
-priority: P2
+priority: P1
 cost: M
 design: true
 ---
@@ -41,3 +41,6 @@ The same unread event stands in the other orientation and does not refuse. A roo
 ## What to decide
 
 Whether the boundary meeting between the root and the end can be handed back from the stretch reading with its member and place, and read as an on-edge event of the span (split there, `OnEdge` of that member), so the piece from it to the root reads the face again with an end on its boundary; or whether the boundary's own sweep (that edge against the other operand's faces) already owns it, in which case the end's meeting may be the end vertex's here.
+
+- 2026-12-23 — P1, from P2: measured poses refuse, and
+  `crates/geom-brep/README.md` C5 states the gap beside its rule.

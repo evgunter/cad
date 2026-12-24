@@ -4,7 +4,7 @@ kind: issue
 title: A recorded tangency past the tangent certifier's set is held on its citation at tier 3: the census has no lane that confirms it
 status: open
 opened: 2026-11-22
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -169,3 +169,7 @@ So `Bar::Tier3` on a held record stays, for these kinds only.
 ## 2026-12-07 — PR 8476 merged; re-banded P2 (HELDRECORDS orchestrator)
 
 The case a suite reached is built. The census reads a face pair's touch over the two faces' meet (Ev's PR 8582), and the TRUE record over editor-core's 298-long merged face confirms at tier 3′. A plane across a cylinder's axis is contradicted. Skew cylinders read on a point lane. An edge on a carrier is read outside the face. What stays held unread is the list `crates/topo/README.md` gives, each kind owing the census a lane; no suite reaches those today, hence P2. The door's own use of the union extent is P1 `a-glued-tangency-is-decided-and-consumed-over-both-faces-union-at-the-door`. Follow-ups from the delta review are P2: `two-constructions-of-where-two-faces-covers-meet`, `a-meets-ball-at-interval-holds-both-centres-where-two-radii-are-equal` and `the-point-lanes-kappa-reorder-has-no-pin-on-the-sphere-arms`.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  the at-rest gate passes a record it could not confirm, on a measured
+  body.

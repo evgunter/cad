@@ -49,3 +49,12 @@ row pins a pose where the two readings would disagree.
 
 `boolean::sectors::bounds_overlap` now reads a coplanar pair's curved bounds through the same wall reading (`within_curve_signs`), so the second-order side of a tangent bound is read in three places: `wall_side` / `charged_side`, `runs_into`'s parting loop, and `crescent`'s ladder (left for bounds with no wall). The later general form folds the second-order descent into one side reader that answers past a first-order tie on any bound, wall or none; that retires `crescent`'s ladder and `runs_into`'s parting loop together. Not built in that PR.
 
+
+## 2026-12-23: LEVER builds this
+
+LEVER's corners unit (`lever/corner-side`, on PR 9905's approved reading)
+folds `curve_side`, `charged_side`, `crescent`'s ladder and `runs_into`'s
+parting loop into one side reading, in its second PR, and pins the
+disagreeing pose. It also found that `wall_side` steps over a stretch where
+the tilt's side peaks in band, and returns the far side, for an ellipse or
+spline against a line or circle bound. The first PR fixes that.

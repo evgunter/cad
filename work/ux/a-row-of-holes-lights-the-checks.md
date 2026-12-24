@@ -2,11 +2,13 @@
 id: a-row-of-holes-lights-the-checks
 kind: issue
 title: a row of holes made with the Pattern and Boolean tools lights one warning and eight cautions, in kernel words, on a correct part
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
 branch: ux/connectedness
+pr: 9816
+closed: 2026-12-23
 ---
 
 
@@ -169,3 +171,76 @@ part.
 ## 2026-12-21 — the bottom-plane cautions are gone (COINCIDE)
 
 `work/coincide/two-caps-flush-on-one-constant-plane-are-not-shown-identically-zero.md` closed on `coincide/flush-caps-on-one-plane`: the door now proves a cap flush with another on one plane where one is bounded by a circle. The item 1 script, re-run through `crates/viewer/examples/drive.rs` on that branch, reads `checks: 1 warning, 4 cautions, 1 note`. The four cautions left are member 3 grazing the plate's side wall (item 4); the warning is unchanged. (COINCIDE, cross-program sitting)
+
+## Design (PR 9153)
+
+Weighed by two designers in seven rounds, the last three after Ev's
+first answer (2026-12-14). They agree. The decision document is the
+PR's body.
+
+**What the drive's part should read** once this is built, with the four
+bottom-plane cautions already gone (below): the fourth pin grazing the
+plate's side, and the note that the result is not in the product.
+
+**The changes.**
+- **Connectedness reads what the document says is separate**
+  (`crates/editor-core/CHECKS.md` DS6). Approved by Ev on 2026-12-14 and
+  built in its own PR from `ux/connectedness`, which carries the text.
+  It reads one way: only more pieces than the inputs state is a finding,
+  and fewer, or none, is not.
+- **The piece-count finding offers the assertion that quiets it**,
+  `solids(x) = n`, by one press, through the door the coincidence
+  findings use (`checks::quieting::Quieting`,
+  `SessionOp::AssertQuieting`). DESIGN `[assertions.quiet]` has to admit
+  a count. Approved by Ev on 2026-12-22; `ux/connectedness` builds it.
+- **A relation between two spaces is written only by a press whose
+  control names it** (viewer README, the Place paragraph). Approved by
+  Ev on 2026-12-22 and built on this PR's branch.
+- **One selection rule at every seat that takes a family** (viewer
+  README, "Each operand is the body read the pick reached"): the
+  intersect exception PR 9212 added goes.
+- **An operation whose result is empty says why** on its status ("empty:
+  its operands share no material", "empty: the tool removes all of it"),
+  and the toolbar's `product:` entry says when the product is empty.
+
+**Rejected.**
+- A finding for an operand that contributes nothing. That two bodies
+  stand apart is a definite verdict, and a lint on those has no edge.
+  For a row over a plate of variable width the honest answer is "it may
+  miss", which no assertion records.
+- A finding for an empty result. CHECKS.md DS6 keeps a legitimate ∅
+  clean, and DESIGN `[topology.conventions]` makes existence the
+  author's claim.
+- A combine that moves an operand's placement by itself. PR 6600 had
+  already ruled it out.
+- Narrowing which bodies the check reads, which would keep the per-run
+  expected count.
+- One count per outer loop as a construction's count: it reads an island
+  in a hole as 1 where the sweep builds 2.
+
+**Build notes.**
+- `Escalated`, `Unsupported` and `NotAtRest` evidence rides the
+  connectedness resident. Give it a home, or move it with the resident.
+- `SessionOp::AddBoolean` and `SessionOp::EachMember`'s subtract should
+  carry the placements they write, as `SessionOp::Place` carries its
+  target, so the door refuses what no control named.
+- A body dragged by free-move is drawn away from where the model has it.
+  Placing it by the identity would jump it, so the offer says so or is
+  not made (`a-combine-drops-a-free-moved-operand-back-where-the-model-has-it`).
+- `SessionOp::AddBoolean`'s doc still says a copy placed by values alone
+  is re-targeted in place. The code refuses it.
+
+## Built so far
+
+- 2026-12-23, PR 9153: decisions 3 and 4, and why an empty result is empty. The
+  Boolean tool places or moves a body only by a press that names it.
+- Left: decisions 1 and 2, connectedness as an advisory and the count
+  asserted in one press, PR 9816. This row closes with it.
+
+## Closed
+
+PR 9816, the last of the four decisions; PR 9153 built the others. The plate
+less its row of pins lights nothing. The connectedness check counts each `⊔`'s
+arrivals and the product, reads the count it expects off the document, and
+where a body comes out in more pieces than that it says so, as a caution, at
+the earliest operation that did it, beside a button that asserts the count.

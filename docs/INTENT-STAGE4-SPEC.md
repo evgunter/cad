@@ -278,7 +278,6 @@ This is the build order the zip row states (`work/intent/the-declared-rest-zip-r
 
 - The residual of `prove` is the two forms' difference.
 - A residual that is `v − w`, over two free variables of one kind and equal value, recourses "make the slot reading `v` read `w`". That is the GUI's offer (`typing-a-value-mints-or-offers-a-variable`) in edit form.
-- A residual in two pose atoms recourses "place one relative to the other". Until H that names the two placements.
 - Anything else names the residual and the assertion at its site.
 
 **Before stage 3.** A placement chain (`Transform`, an instance's gauge and offset, a mate's solved pose) is one opaque `PoseForm` atom keyed by its placer node and its slots' forms. Two carriers through one placer over one base compare equal. That is exactly what `GeomSource::Placed` proves, so C proves at least what B did. H replaces the atom.
@@ -642,7 +641,7 @@ Each changes ratified text or turns on a choice D10 does not make. None is resol
 
 1. **What B records that the kernel decides by structure today.** **Recommendation:** nothing. A same-key or same-source pair is not decided from values. E moves the source rung out of the kernel, and the margin then decides it Zero; E records it then.
 2. **The lint's setting** (Ev, part 3: "if the lint is turned off, the user can always just use numbers"). **Recommendation:** the check set is a per-run selection, as today's checks are; there is no document flag. Turning the lint off removes reports, never changes a body (DS3).
-3. **The recourse.** **Recommendation:** C's residual decides it (§4). The forms of the recourse are one substitution edit, "place one relative to the other", or the assertion at the site (D1: "its recourse is one construction or an assertion at its site"). A recourse that names an edit must be one the edit door accepts: test 8 applies it and re-proves.
+3. **The recourse.** **Recommendation:** C's residual decides it (§4). The forms of the recourse are one substitution edit or the assertion at the site (D1: "its recourse is one construction or an assertion at its site"). A recourse that names an edit must be one the edit door accepts: test 8 applies it and re-proves.
 4. **Which description a glued face keeps** (D10: "keeping one fixed operand's description"). **Recommendation:** operand A's, a union's earliest member's, as `outermost_survivor` (`merge_faces.rs:2030`) already picks the arena-first face. Test 17 pins it.
 5. **Pre-F files.** **Recommendation:** a file with `"declare": []` loads under a one-release tolerance only if the wire version says so. Otherwise it refuses `Unreadable` with the regenerate recourse, as stage 2's pre-B files do. The three fixtures holding it are regenerated in F.
 6. **Tangency in stage 4.** A Zero-decided tangency is proven only by rung 3 or (stage 6) a construction. **Recommendation:** record it in G and E, and let D's rung try it. Stage 6's tangency constructions shrink these findings, and nothing in stage 4 builds a tangency rung.

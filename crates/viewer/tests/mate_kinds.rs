@@ -772,7 +772,7 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
 /// **A landed frame mate stands through reconcile and its
 /// line says each seat as itself, and each side's copy apart**: the
 /// frame of `a_frame_mated_on_a_frame_coincides`, landed, loaded,
-/// reconciled, then read by `PlacementEditor::line`.
+/// reconciled, then read by `PlacementEditor::seats`.
 #[test]
 fn a_landed_frame_mate_says_each_seat_and_each_side() {
     use viewer::placement::PlacementEditor;
@@ -841,7 +841,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     eprintln!("frame, picked: {picked}");
     eprintln!("frame, landed: {line}");
     eprintln!("frame, written to: {:?}", tool.rows()[0].side(MateSide::To));
-    let text = viewer::tree::said(&line);
+    let text = viewer::nodes::said(&line);
     let said: Vec<&str> = text.split("; ").collect();
     let seat = |role: &str| {
         said.iter()
@@ -857,15 +857,15 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
     // post_a. (Two unlabelled copies are said alike in plain text, the
     // pick line's words as well, so the copies are told apart here by
     // what each seat holds.)
-    use viewer::placement::{MateSideDraft, SeatReads, WrittenReads};
-    let bodies = |side: MateSide| match tool.rows()[0].side(side) {
+    use viewer::placement::{MateSideDraft, SeatHold, SeatReads, WrittenReads};
+    let bodies = |side: MateSide| match tool.rows()[0].side(side).given() {
         MateSideDraft::Written {
             reads: WrittenReads::Seats(seats),
             ..
         } => seats
             .iter()
-            .map(|(_, reads)| match reads {
-                SeatReads::Entities(_, on) => on.map(|on| on.node()),
+            .map(|seat| match seat {
+                SeatHold::Written(_, SeatReads::Entities(_, on, _), _) => on.map(|on| on.node()),
                 other => panic!("{side:?}: a seat reads an entity: {other:?}"),
             })
             .collect::<Vec<_>>(),
@@ -882,7 +882,7 @@ fn a_landed_frame_mate_says_each_seat_and_each_side() {
 
     // One seat of the loaded `to` picked again: the other stays as
     // written, and the mate still proposes.
-    use viewer::placement::{MateSeat, SeatHold};
+    use viewer::placement::MateSeat;
     tool.focus(0);
     let viewer::session::Selection::Edge(edge) = picks[2].selection() else {
         panic!("the third pick is an edge")
@@ -997,7 +997,7 @@ fn a_struck_first_mate_renumbers_the_second_as_written() {
         point_row.side(MateSide::To),
         "mate 1's to is the point mate's"
     );
-    assert!(!tool.differs_from_base() && tool.pending().is_none());
+    assert!(tool.closing_loses().is_none() && tool.pending().is_none());
     assert_eq!(line, point_line, "mate 1 reads as the point mate read");
 }
 

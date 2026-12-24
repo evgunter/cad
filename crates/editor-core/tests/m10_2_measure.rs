@@ -19,8 +19,8 @@ use editor_core::UnitSym;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, Dimension, DocEdit, DocumentId, EvalOptions,
     Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node, NodeErrorKind,
-    NodeResult, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, SitedRef,
-    SlotId, SplitHalf, StableName, ValuePayload, VarName, apply, evaluate,
+    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, SitedRef, SlotId,
+    SplitHalf, StableName, ValuePayload, VarName, apply, evaluate,
 };
 use fixture::{ang, len};
 use geom_core::{Point3, Tol};
@@ -332,8 +332,8 @@ fn last(doc: &ProfileDoc) -> RecipeNodeId {
 }
 
 fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> (f64, Dimension) {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, dim } => (*value, *dim),
             other => panic!("node {id:?} is a {}", other.kind_name()),
         },
@@ -342,8 +342,8 @@ fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> (f64, Dimension) {
 }
 
 fn verdict(ev: &Evaluation<f64>, id: RecipeNodeId) -> AssertionVerdict<f64> {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Assertion(verdict) => verdict.clone(),
             other => panic!("node {id:?} is a {}", other.kind_name()),
         },
@@ -355,9 +355,9 @@ fn verdict(ev: &Evaluation<f64>, id: RecipeNodeId) -> AssertionVerdict<f64> {
 /// kind is not `Clone`, so rows match on it through a borrow and this
 /// helper only asserts that the node failed at all.
 fn failed_kind(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(e)) => &e.kind,
-        other => panic!("node {id:?} was expected to fail, got {other:?}"),
+    match crate::fixture::own_failure(ev, id) {
+        Some(e) => &e.kind,
+        None => panic!("node {id:?} was expected to fail, got {:?}", ev.stand(id)),
     }
 }
 
@@ -482,12 +482,9 @@ fn a_violated_assertion_changes_no_downstream_outcome() {
     // Every node the two documents share evaluates identically, keys
     // included — the memo currency is what a gate would have to move.
     for id in [with_assertion.ids()[0], with_assertion.ids()[1], measure] {
-        let (x, y) = (
-            a.nodes.get(&id).expect("live"),
-            b.nodes.get(&id).expect("live"),
-        );
+        let (x, y) = (a.usable(id), b.usable(id));
         match (x, y) {
-            (NodeResult::Ok(x), NodeResult::Ok(y)) => {
+            (Ok(x), Ok(y)) => {
                 assert_eq!(
                     x.content_key, y.content_key,
                     "node {id:?} content key moved"
@@ -518,8 +515,8 @@ fn a_document_without_measures_is_untouched() {
     let (measured_doc, _, _) = plate_with_web();
     let (a, b) = (eval(&plain), eval(&measured_doc));
     for id in [plain.ids()[0], body, holes[0], holes[1]] {
-        match (a.nodes.get(&id), b.nodes.get(&id)) {
-            (Some(NodeResult::Ok(x)), Some(NodeResult::Ok(y))) => {
+        match (a.usable(id), b.usable(id)) {
+            (Ok(x), Ok(y)) => {
                 assert_eq!(x.content_key, y.content_key);
                 assert_eq!(x.naming_key, y.naming_key);
             }
@@ -1072,13 +1069,19 @@ fn an_assertion_over_a_failed_measure_is_poisoned() {
     let assertion = last(&doc);
     let ev = eval(&doc);
     assert!(
-        matches!(ev.nodes.get(&measure), Some(NodeResult::Failed(_))),
+        matches!(
+            ev.usable(measure),
+            Err(editor_core::NodeStanding::Failed { .. })
+        ),
         "the measure must fail for this probe to mean anything"
     );
     assert!(
-        matches!(ev.nodes.get(&assertion), Some(NodeResult::Poisoned { .. })),
+        matches!(
+            ev.usable(assertion),
+            Err(editor_core::NodeStanding::Poisoned { .. })
+        ),
         "the assertion must be poisoned, got {:?}",
-        ev.nodes.get(&assertion)
+        ev.stand(assertion)
     );
 }
 
@@ -1152,12 +1155,9 @@ fn gathers_placing(
     let doc = &fixture::place_all(doc.clone(), bodies);
     let ev = eval(doc);
     assert!(
-        matches!(
-            ev.result(node),
-            Some(NodeResult::Ok(_) | NodeResult::Members(_))
-        ),
+        ev.stand(node).is_ok(),
         "{node:?} evaluates: {:?}",
-        ev.result(node)
+        ev.stand(node)
     );
     editor_core::product(doc, &ev, Tol::witness())
         .unwrap_or_else(|e| panic!("the product gathers: {e:?}"))
@@ -1254,15 +1254,16 @@ fn a_cusp_revolve_document_gathers_at_the_product_gate() {
     );
 }
 
-/// A `.cusp()` lune LOFTED between two sections gathers — but this row
-/// is **not a validation of the cusp**: loft walls are NURBS, and tier 3
-/// reads a spline face's wedge at its stations. The seam at the cusp
-/// joint reads a cusp at every station, and a tangency beside a spline
-/// face is not carried across the spans between them, so the seam earns
-/// no mark and no class (`geom_brep::WedgeRung::Span`,
-/// `work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`):
-/// it is unjudged, and the product passes because nothing about that
-/// seam was certified.
+/// A `.cusp()` lune LOFTED between two sections gathers, and its seam is
+/// judged a cusp. Loft walls are NURBS. Until PR 9514 tier 3 read a
+/// spline face's wedge only at its stations, and a tangency beside a
+/// spline face was not carried across the spans between them, so the seam
+/// earned no mark and no class and the row pinned that (its name is from
+/// then). Since PR 9514 one reader decides an edge's contact class over
+/// the whole edge (C7): the seam is marked `SmoothUnderdetermined` and
+/// classed a cusp end, as sweep's
+/// `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged`
+/// reads the same seam.
 #[test]
 fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged() {
     let mut doc = ProfileDoc::empty(DocumentId::derive("cusp-loft-lune"), Tol::witness());
@@ -1319,13 +1320,13 @@ fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged() {
     assert_eq!(seams.len(), 1, "the cusp strut is one seam: {seams:?}");
     assert_eq!(
         marks.get(seams[0]),
-        Some(&topo::ContactMark::Unmarked),
-        "the cusp seam is unjudged"
+        Some(&topo::ContactMark::SmoothUnderdetermined),
+        "the cusp seam is marked a smooth, underdetermined contact"
     );
     assert_eq!(
-        rest.facts().class(seams[0]),
-        None,
-        "the cusp seam earns no class"
+        format!("{:?}", rest.facts().class(seams[0])),
+        "Some(End(Cusp))",
+        "the cusp seam is classed a cusp end"
     );
 }
 
@@ -1412,9 +1413,9 @@ fn a_split_half_of_a_cusp_extrude_gathers() {
     );
     let ev = eval(&doc);
     assert!(
-        matches!(ev.result(split), Some(NodeResult::Ok(_))),
+        ev.usable(split).is_ok(),
         "the split evaluates: {:?}",
-        ev.result(split)
+        ev.stand(split)
     );
     let body = editor_core::product(&doc, &ev, Tol::witness())
         .unwrap_or_else(|e| panic!("the product gathers: {e:?}"));

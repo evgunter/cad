@@ -1,6 +1,6 @@
 //! **The boundary pass of a spline wall against an implicit partner**:
 //! the wall's knot rectangle decided against the partner before any
-//! march (C3): a plane, cylinder, sphere or ring torus, on the 1×2 trace
+//! march (C3): a plane, cylinder, cone, sphere or ring torus, on the 1×2 trace
 //! and in the NURBS × implicit pair's classification (C5). `φ` is the
 //! partner's canonical form `f` ([`super::residual`]), the plane's
 //! distance `z` in its frame; the pass reads `φ` along each

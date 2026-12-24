@@ -19,10 +19,15 @@
 //!   it claims nothing.
 //! - **the floating windows**, last in the frame: they close on an
 //!   Escape none of the above took ([`unclaimed`]).
+//! - **the question whether the document may go**, ahead of all of them
+//!   but an open popup, a drag and a label's selection
+//!   ([`take_for_the_question`]): it is answered no, and nothing else
+//!   closes. It takes the key out of the input between frames, before
+//!   any reader, a field with the keyboard included.
 //!
-//! No reader removes the key from the input: a consumed key is gone for
-//! every reader drawn later in the frame, egui's included, and an
-//! abandoned edit would then be written. A taker records a CLAIM for
+//! No reader in a frame removes the key from the input: a consumed key is
+//! gone for every reader drawn later in the frame, egui's included, and
+//! an abandoned edit would then be written. A taker records a CLAIM for
 //! the frame instead. A frame's Escape is one, however many presses it
 //! holds: any claim takes it.
 //!
@@ -30,7 +35,7 @@
 
 use eframe::egui;
 
-/// Where this module keeps its two records, one per type.
+/// Where this module keeps its three records, one per type.
 fn home() -> egui::Id {
     egui::Id::new("viewer::widgets::escape")
 }
@@ -68,6 +73,10 @@ struct Claim {
     pass: u64,
 }
 
+/// The Escape key is down.
+#[derive(Clone, Copy, Debug)]
+struct Held;
+
 fn pressed(ctx: &egui::Context) -> bool {
     ctx.input(|input| input.key_pressed(egui::Key::Escape))
 }
@@ -103,6 +112,62 @@ pub(crate) fn between_frames(ctx: &egui::Context) {
             .unwrap_or(false),
     };
     ctx.data_mut(|data| data.insert_temp(home(), now));
+}
+
+/// **Take an Escape for the question on screen**, before the frame
+/// `input` begins: answers whether one was pressed, and takes every key
+/// event of it out, so that a field keeps the keyboard and its text,
+/// and nothing else acts on it. Not where a popup, a drag or a label's
+/// selection stands ([`between_frames`], called before this): the
+/// Escape ends that.
+pub(crate) fn take_for_the_question(ctx: &egui::Context, input: &mut egui::RawInput) -> bool {
+    if before(ctx).holds_beside_typing() {
+        return false;
+    }
+    let mut pressed = false;
+    input.events.retain(|event| match event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed: down,
+            ..
+        } => {
+            pressed |= down;
+            false
+        }
+        _ => true,
+    });
+    pressed
+}
+
+/// **Drop the repeats of a held Escape** from the frame `input` begins,
+/// for every reader: egui counts each as a press, and one press does one
+/// thing. Whether the key is down is recorded here, since a press the
+/// question takes never reaches egui's own record.
+pub(crate) fn drop_repeats(ctx: &egui::Context, input: &mut egui::RawInput) {
+    let mut held = ctx.data(|data| data.get_temp::<Held>(home()));
+    input.events.retain(|event| match event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed,
+            ..
+        } => {
+            let repeat = *pressed && held.is_some();
+            held = pressed.then_some(Held);
+            !repeat
+        }
+        // Its release goes elsewhere.
+        egui::Event::WindowFocused(false) => {
+            held = None;
+            true
+        }
+        _ => true,
+    });
+    ctx.data_mut(|data| match held {
+        Some(held) => {
+            data.insert_temp(home(), held);
+        }
+        None => data.remove::<Held>(home()),
+    });
 }
 
 /// **Whether Escape ended a drag this frame**: the one reader that acts

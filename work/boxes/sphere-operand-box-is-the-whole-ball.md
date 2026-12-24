@@ -7,6 +7,7 @@ opened: 2026-09-06
 refs: [1907]
 priority: P1
 cost: H
+parent: sphere-and-spindle-faces-read-the-one-chart-window
 ---
 
 

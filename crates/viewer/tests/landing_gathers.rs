@@ -35,8 +35,8 @@ use pncad::document::{
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::evalseam::EvalDone;
+use viewer::nodes::RowStatus;
 use viewer::session::{AtRestBadge, DocSession, Landing, SessionOp};
-use viewer::tree::RowStatus;
 
 /// Re-land the result a session already holds, and answer how many
 /// times the gather ran while it did.
@@ -374,7 +374,7 @@ fn a_document_of_instances_with_nothing_in_the_world_takes_no_at_rest_badge() {
 /// The badge's absence is the type's doing, so the row witnesses the
 /// whole path rather than guarding one arm: the gather refuses, the
 /// session says nothing at rest, and the refusal is still loud where
-/// it belongs — the extrude's tree row reads `Failed`.
+/// it belongs — the extrude's node row reads `Failed`.
 #[test]
 fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
     let tol = Tol::witness();
@@ -416,10 +416,10 @@ fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
         None,
         "and the at-rest badge takes no verdict on a product the check never saw"
     );
-    let rows = session.tree_rows();
+    let rows = session.node_rows();
     assert!(
         matches!(common::status_of(&rows, extrude), RowStatus::Failed { .. }),
-        "not silent everywhere: the failed extrude reads Failed at its tree row, got {:?}",
+        "not silent everywhere: the failed extrude reads Failed at its node row, got {:?}",
         common::status_of(&rows, extrude)
     );
 }

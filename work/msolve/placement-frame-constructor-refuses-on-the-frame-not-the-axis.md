@@ -18,7 +18,7 @@ own doc says what happens: a zero or non-finite axis normalizes to NaN,
 the frame is non-finite, and `DocEdit::SetPlacement` refuses typed on
 `Frame::is_finite`. So nothing is silent — but the refusal names the
 FRAME the constructor built, not the axis the caller passed, which is
-`memories/refusal-text-is-not-cause.md`'s shape at the placement
+a false cause at the placement
 registry's door: the raising site and the cause disagree. The
 transform node's map (`transform_map` in `eval/wire.rs`, MSOLVE-1's
 one home) decides the axis first and refuses

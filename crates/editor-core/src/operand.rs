@@ -191,14 +191,7 @@ impl core::fmt::Display for Operand {
     }
 }
 
-/// **A position as a reader counts it**, from one: widened before the
-/// `+ 1`, so the last position a `usize` holds is said, not wrapped.
-pub(crate) fn ordinal(position: usize) -> u128 {
-    let Ok(wide) = u128::try_from(position) else {
-        unreachable!("a usize of at most 64 bits fits a u128")
-    };
-    wide + 1
-}
+pub(crate) use geom_core::ordinal;
 
 /// **An operand field's address** (spec Q7: named by field, never by
 /// position): the operand half of a node's slot vocabulary, addressed

@@ -395,6 +395,30 @@ fn undecided_symmetry(diag: Indeterminate) -> TorusPoseRefusal {
     }
 }
 
+impl SectionError {
+    /// **Whether this is a crossing's side of a line left undecided**, and
+    /// the side's reading: [`Self::Unordered`]'s question with its margin in
+    /// the band's gap, which stands as an escalation ([`Self::refusal`]).
+    /// The carriers cross there all the same, so it is no tangency.
+    #[must_use]
+    pub fn crossing_side_undecided(&self) -> Option<&'static str> {
+        use super::cones::{CROSSING_SIDE, CROSSING_TURN};
+        use super::torus_arms::{SQUARE_EDGE_OVER, SQUARE_FOLD_HALF};
+        let Self::Escalated(diag) = self else {
+            return None;
+        };
+        diag.predicate.filter(|p| {
+            [
+                SQUARE_FOLD_HALF,
+                SQUARE_EDGE_OVER,
+                CROSSING_TURN,
+                CROSSING_SIDE,
+            ]
+            .contains(p)
+        })
+    }
+}
+
 /// An arm's refusal as the value's.
 fn arm_refused(refusal: ArmRefusal) -> SectionError {
     match refusal {
@@ -1341,7 +1365,7 @@ pub(super) fn torus_torus<T: Decide>(
 #[cfg(test)]
 mod unordered_rows {
     use super::{SectionError, arm_refused};
-    use crate::pair_section::torus_arms::ordered_side_as;
+    use crate::pair_section::torus_arms::{SQUARE_EDGE_OVER, SQUARE_FOLD_HALF, ordered_side_as};
     use geom_core::Band;
 
     /// **An unordered crossing reads by its side's margin**: decided
@@ -1367,5 +1391,26 @@ mod unordered_rows {
             "a side in band escalates on its margin: {:?}",
             read(5e-9)
         );
+    }
+
+    /// **An undecided side says whose question it was**, and no other
+    /// escalation does. Red if a reader of it cannot tell a crossing from
+    /// an undecided tangency.
+    #[test]
+    fn an_undecided_side_is_named_as_a_crossings() {
+        let band = Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!("a valid band"));
+        let named = |predicate, margin: f64| {
+            ordered_side_as(predicate, margin, band)
+                .map_err(arm_refused)
+                .err()
+                .and_then(|e| e.crossing_side_undecided())
+        };
+        for predicate in [SQUARE_FOLD_HALF, SQUARE_EDGE_OVER] {
+            for margin in [5e-9, -5e-9] {
+                assert_eq!(named(predicate, margin), Some(predicate), "{margin:e}");
+            }
+            assert_eq!(named(predicate, 1.0), None, "a decided side");
+        }
+        assert_eq!(named("section_torus_square_wall_tube", 5e-9), None);
     }
 }

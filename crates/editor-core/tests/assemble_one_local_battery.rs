@@ -65,7 +65,7 @@ fn the_census_at_the_gather_and_the_members_own_tier_3_pay_tier_3_prime_once() {
     let (product, gather) = recorded(|| product_recorded(&doc, &ev, tol));
     let product = product.expect("the union gathers");
     let at_rest_only = editor_core::ChecksConfig {
-        connectedness: editor_core::Severity::Off,
+        connectedness: editor_core::Advisory::Off,
         unproven_coincidence: editor_core::Advisory::Off,
         ..editor_core::ChecksConfig::default()
     };

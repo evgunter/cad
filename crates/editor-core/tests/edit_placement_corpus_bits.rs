@@ -145,20 +145,23 @@ const PINNED: &[(&str, u32, u64)] = &[
     ("tube_ring", 13, 0xe368bae2d2d3a790),
     ("tube_arc", 15, 0x9eafa4ac86440422),
     ("hollow_tube_elbow", 16, 0x8816821ca6acd21b),
-    ("hollow_tube_ring", 14, 0x8b217b2f615476e6),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points, so the same points, bit for bit, land in another arena order.
+    ("hollow_tube_ring", 14, 0x9968a61c2c469842),
     ("reshaped_rod", 56, 0x8d8279a5f7a0a723),
     ("pin_in_bore", 58, 0x4e30de7fb1cc68d2),
     ("pin_in_bore", 73, 0xf1dc6b7a5b3a6f62),
     ("pin_in_bore", 149, 0x2bf1e550c1c3452c),
     ("pin_in_bore", 166, 0x928336c4331b2fb9),
     ("axis_projection", 39, 0xa813ae577a8d13af),
-    ("axis_projection", 53, 0x2b7f3260d977f7d0),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points, so the same points, bit for bit, land in another arena order.
+    ("axis_projection", 53, 0x6fd065ed5992c7d0),
     ("blocks_on_one_floor", 46, 0x14e5f356936d20f2),
     ("blocks_on_one_floor", 91, 0x5ddfbabd7f54d52f),
     ("blocks_on_one_floor", 119, 0xc4fd22eca56d5f37),
     ("blocks_on_one_floor", 134, 0x5ee6689eb3df8813),
     ("revolves_on_one_axis", 52, 0x68dd9580280b9b70),
-    ("revolves_on_one_axis", 69, 0x9adda604796f1eb8),
+    // Re-cut: PR 9413 mints a full revolve's copied vertices on their originals' points, so the same points, bit for bit, land in another arena order.
+    ("revolves_on_one_axis", 69, 0xd6e7211bf41fe6d8),
     ("path_sweeps", 82, 0x5118eb981f1cde34),
     ("path_sweeps", 97, 0xa735970d1285ec7c),
 ];

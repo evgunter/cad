@@ -158,6 +158,7 @@ use crate::region::{
     circle_edge_hit, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::stands::Strict;
 use crate::validate::decide;
 
 /// A circle arc's boundary reading's rows (module docs).
@@ -309,29 +310,33 @@ impl<T: Decide> SphereFaceRegion<T> {
             )
         });
         ray_walk::walk(
+            <Self as region::Legs<T>>::READ,
             rays.chain(paths),
-            |probe| match probe {
-                Probe::Ray(toward) => {
-                    let raw = toward - a * a.dot(toward);
-                    let arm = Margin::levered(
-                        raw.norm() / toward.norm(),
-                        geom_brep::uniform_curvature_arm(self.charted.surface()),
-                    );
-                    match decide("bool_sphere_region_arm", arm, band) {
-                        Ok(Sign::Positive) => self
-                            .ray(foot, tangent(a, raw))
-                            .and_then(|leg| region::read_leg(self, &leg, band)),
-                        // Along the normal, or aimed at `p` or its antipode:
-                        // no tangent direction to cast.
-                        Ok(Sign::Zero | Sign::Negative) => Err(RayFault::Unread),
-                        Err(diag) => Err(RayFault::InBand(RegionRefusal::Escalated(diag))),
+            |probe| {
+                match probe {
+                    Probe::Ray(toward) => {
+                        let raw = toward - a * a.dot(toward);
+                        let arm = Margin::levered(
+                            raw.norm() / toward.norm(),
+                            geom_brep::uniform_curvature_arm(self.charted.surface()),
+                        );
+                        match decide("bool_sphere_region_arm", arm, band) {
+                            Ok(Sign::Positive) => self
+                                .ray(foot, tangent(a, raw))
+                                .and_then(|leg| region::read_leg(self, &leg, band)),
+                            // Along the normal, or aimed at `p` or its antipode:
+                            // no tangent direction to cast.
+                            Ok(Sign::Zero | Sign::Negative) => Err(RayFault::Unread),
+                            Err(diag) => Err(RayFault::InBand(RegionRefusal::Escalated(diag))),
+                        }
                     }
+                    Probe::Path(path) => region::read_path(self, foot, path, band),
                 }
-                Probe::Path(path) => region::read_path(self, foot, path, band),
+                .map(Strict::of_inside)
             },
             || RegionRefusal::RayExhausted,
         )
-        .map(Some)
+        .map(|side| Some(side == Strict::In))
     }
 
     /// A point of the face the side-at-infinity reader may aim at, found
@@ -552,6 +557,7 @@ impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
 
     const COMPONENT: &'static str = "bool_sphere_region_component";
 
+    const READ: &'static str = "bool_sphere_region_read";
     const SIDE_ROWS: (&'static str, &'static str) =
         ("bool_sphere_region_order", "bool_sphere_region_cross");
 

@@ -82,12 +82,8 @@ fn boss_on(session: &mut DocSession, face: FaceSelection) -> (RecipeNodeId, Reci
 
 /// `body` and `boss` combined: the union.
 fn combined(session: &mut DocSession, body: Operand, boss: RecipeNodeId) -> RecipeNodeId {
-    common::session_insert(
-        session,
-        SessionOp::AddBoolean {
-            spec: BooleanSpec::Union(vec![body.into(), boss.into()]),
-        },
-    )
+    let combine = common::named(session, BooleanSpec::Union(vec![body.into(), boss.into()]));
+    common::session_insert(session, combine)
 }
 
 /// **Drawing on a face, extruding and combining writes no placement**
@@ -228,7 +224,7 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
     assert!(
         ev.value(boss).is_some(),
         "the boss on the shrunk flat evaluated: {:?}",
-        ev.result(boss)
+        ev.stand(boss)
     );
 }
 

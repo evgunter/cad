@@ -4,7 +4,7 @@ kind: issue
 title: An escalated at-rest census finding names no pair, so it cannot be carried or matched to the pair it is about
 status: open
 opened: 2026-10-16
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -54,3 +54,7 @@ of `intent_part_census_seam` read `ThinInBand` since #5782.
 **Re-read 2026-10-29 (INTENT, D10 hold):** released. Stage 5 made the census a check (`the-at-rest-census-is-a-check`, evidence above). `ValidationError::CensusEscalated` still carries only `cause` (`crates/topo/src/validate.rs:1967`), so the finding shape this row changes is settled and still owed.
 
 Moved from `work/contacthold/` to `work/censusread/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+- 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
+  the reader is not told which two cells are meant, and a host reports
+  the finding again beside its part's.

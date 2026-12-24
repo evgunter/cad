@@ -79,7 +79,7 @@ The residue, why a red census reached main four times, is CIW's: the census
 is in the slow set (`.config/nextest.toml`'s `ci` filter names
 `certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned`),
 so a PR that moves a read without editing the census does not run it. That
-class is `work/ciw/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`
+class is `work/vigil/a-stored-data-change-runs-none-of-the-slow-rows-that-read-it.md`
 (the canary of recurrently red pins and censuses) and
 `work/ciw/census-and-digest-pins-cost-a-fix-a-day-and-caught-eight-real-defects-in-a-month.md`;
 `work/ciw/tree-wide-source-censuses-in-the-slow-set-run-on-no-pr-that-moves-a-site.md`

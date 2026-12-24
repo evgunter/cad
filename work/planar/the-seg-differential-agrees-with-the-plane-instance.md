@@ -4,7 +4,7 @@ kind: unit
 title: a differential of profile::seg against the plane instance agrees over profile's rejection rows, pair-contact rows and reach fuzz
 status: parked
 opened: 2026-11-22
-priority: P1
+priority: P0
 cost: H
 blocked_on: [two-curves-in-one-plane-meet-by-the-in-plane-arms, a-touchs-crossing-or-side-is-re-decided-from-tangents-at-its-one-point]
 ---
@@ -99,3 +99,5 @@ disagreement is fixed in the reader: CPAIR and ONECOPY.
 **Single FULL**, difficulty **H**: the harness is plain, but each
 disagreement it finds is a geometry judgement, and the cost and `Sym`
 measurements decide whether unit 6 can land at all.
+
+- 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.

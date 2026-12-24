@@ -34,3 +34,9 @@ Interop on an everyday shape (a ball with a hole, from FreeCAD): P3 by
 the band definitions, though it is the commonest way this state arrives.
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
+
+## Third-party files (2026-12-23)
+
+Found by a sweep of 101 third-party STEP files (2026-12-23, PR 9928's importer, ε 1e-9, optimised build): 47 imported and 54 refused. One states a cone's apex as a `VERTEX_LOOP` beside its rim, which refuses at the same check:
+
+- `usnistgov/engineering-design-models` @ `dc4ed1c352bf`, `models/Parasolid/NIST/Tom_Kramer/ptsex/ptsex.step` (EDS - UNIGRAPHICS 10.5; US-Gov PD as asserted by NIST; sha256 `c5fe8b89fd13`)

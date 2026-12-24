@@ -142,12 +142,10 @@ impl CheckEvidencePayload<'_> {
 pub fn check_payload(evidence: &CheckEvidence) -> CheckEvidencePayload<'_> {
     let none = CheckEvidencePayload::NONE;
     match evidence {
-        CheckEvidence::Connectedness { actual, expected } => CheckEvidencePayload {
+        CheckEvidence::Connectedness {
+            actual, expected, ..
+        } => CheckEvidencePayload {
             actual: Some(*actual),
-            expected: Some(*expected),
-            ..none
-        },
-        CheckEvidence::StaleExpectation { expected } => CheckEvidencePayload {
             expected: Some(*expected),
             ..none
         },
