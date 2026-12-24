@@ -24,7 +24,7 @@
 //! left out: its number is a measured bound, not its expression's value,
 //! so a definite sign beside a zero form is the door working. The
 //! decision says which it is
-//! ([`Decision::apart`](crate::sym::revalue::Decision::apart)).
+//! ([`Decision::bounds_another_real`](crate::sym::revalue::Decision::bounds_another_real)).
 //!
 //! **What a report with no contradiction speaks for nothing about**:
 //!
@@ -192,7 +192,7 @@ pub fn check(decisions: &[Decision]) -> Option<Report> {
                         }
                         None => None,
                     });
-            if found.is_some() && d.apart {
+            if found.is_some() && d.bounds_another_real {
                 report.free += 1;
             } else if let Some((event, (rung, attempt))) = found {
                 report.contradictions.push(Contradiction {

@@ -7,7 +7,7 @@ use crate::within_band::WithinBandRead;
 use geom::{Curve3, Surface};
 use geom_core::{Band, Dual64, Interval, Point3, Real, Sign, Tol, Vec3};
 
-use super::{BandReading, read};
+use super::{BandReading, BandRefusal, read};
 use crate::AnalyticRung3Refusal;
 use crate::curve_face::{Pose, pose};
 use crate::curve_pair::Span;
@@ -586,7 +586,10 @@ fn a_line_off_its_plane_over_a_box_ending_on_it_is_not_read_within() {
             crate::within_band::read(&line, span, &plane, Limb2Locus::Carrier, band)
         });
         assert!(
-            !matches!(got, Ok(BandReading::Within { .. })),
+            matches!(
+                got,
+                Err(BandRefusal::Limit(AnalyticRung3Refusal::Stalled { .. }))
+            ),
             "{lo}..{hi}: {got:?}"
         );
     }
