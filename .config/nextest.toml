@@ -2576,6 +2576,7 @@ failure-output = "immediate-final"
 #    0.319 s geom-brep curve_pair::meet_oracle::the_closed_forms_decide_most_draws
 #    1.885 s geom-brep curve_pair::meet_rows::spans_near_a_turn_stand_apart_past_their_end (run 51484662472, alone, scaled)
 #    0.522 s topo loop_crossing_rows::a_corners_two_arcs_meeting_again_at_f64 (as above)
+#    0.457 s topo loop_crossing_rows::a_spline_side_against_its_loop_at_interval (local, topo at opt 0, the fastest of three alone)
 #    0.320 s geom-brep curve_pair::meet_rows::two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart (run 51508987568, alone, scaled)
 #    0.275 s geom-brep curve_pair::meet_rows::two_spans_stand_apart_past_a_shared_end (as above)
 #    0.395 s topo rest_rows::{at_f64,at_interval}::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width (as above)
@@ -2839,6 +2840,7 @@ failure-output = "immediate-final"
 #   0.326 s  geom-brep curvature_arm::tests::a_crease_on_the_reachs_upper_end_or_under_infinity_refuses
 #   0.403 s  geom-brep curve_pair::meet_rows::a_crossing_before_an_end_is_met_though_the_carriers_cross_again
 #   0.472 s  geom-brep curve_pair::one_spline_rows::a_loop_near_a_narrow_bands_edge_is_no_contradiction
+#   0.451 s  geom-brep curve_pair::apart::rows::the_door_reads_two_spans_side_by_side_by_their_nets (local, the fastest of three alone)
 #   0.475 s  topo clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box
 #   0.250 s  geom-brep curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set
 #   0.260 s  geom::all curves_n3r2_probes::n3r2_interval_box_dominates_every_realization_ascending
@@ -3208,6 +3210,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_boxed_rail_meets_the_edge_it_ends_on_at_a_cost_its_pieces_set)) |
   (binary_id(topo) & test(=clearance::part_distance::feet_rows::feet_a_band_off_a_corner_are_read_by_their_box)) |
   (binary_id(geom-brep) & test(=curve_pair::one_spline_rows::a_loop_near_a_narrow_bands_edge_is_no_contradiction)) |
+  (binary_id(geom-brep) & test(=curve_pair::apart::rows::the_door_reads_two_spans_side_by_side_by_their_nets)) |
   (binary_id(geom-brep) & test(=curve_pair::meet_rows::a_crossing_before_an_end_is_met_though_the_carriers_cross_again)) |
   (binary_id(geom-brep) & test(=curvature_arm::tests::a_crease_on_the_reachs_upper_end_or_under_infinity_refuses)) |
   (binary_id(topo) & test(=surface_stratum_rows::door_rows::no_station_beside_a_ruling_is_placed_on_the_wrong_side)) |
@@ -3259,7 +3262,7 @@ not (
   (binary_id(topo::all) & test(=a_decided_overlap_decides_its_pair::a_crossing_touch_outranks_an_escalation_read_before_it)) |
   (binary_id(topo::all) & test(=a_doubled_line_does_not_revert::the_slit_keel_handed_no_record_refuses_unrecorded_at_the_gate)) |
   (binary_id(topo::all) & test(=a_doubled_line_does_not_revert::a_wrong_side_pair_beside_a_confirmed_record_refuses_unrecorded_at_the_gate)) |
-  (binary_id(topo) & (test(=rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=loop_crossing_rows::a_corners_two_arcs_meeting_again_at_f64) | test(=loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval) | test(=loop_crossing_rows::a_far_end_in_band_at_f64) | test(=loop_crossing_rows::a_far_end_in_band_at_interval) | test(=share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair))) |
+  (binary_id(topo) & (test(=rest_rows::at_f64::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=rest_rows::at_interval::rows::every_rest_of_the_slotted_pyramid_clears_at_every_slot_width) | test(=loop_crossing_rows::a_corners_two_arcs_meeting_again_at_f64) | test(=loop_crossing_rows::a_corners_two_arcs_meeting_again_at_interval) | test(=loop_crossing_rows::a_far_end_in_band_at_f64) | test(=loop_crossing_rows::a_far_end_in_band_at_interval) | test(=loop_crossing_rows::a_spline_side_against_its_loop_at_interval) | test(=share_nothing_rows::a_slit_ring_reads_its_slit_by_one_bracket_per_pair))) |
   (binary_id(geom-brep) & (test(=curve_pair::meet_oracle::the_closed_forms_decide_most_draws) | test(=curve_pair::plane_rows::two_meetings_across_a_whole_turns_seam_in_a_narrow_window_are_both_read) | test(=curve_pair::walk::tests::every_stop_polishes_to_its_pieces_least_distance))) |
   (binary_id(topo) & test(=census::pierce_fuzz::rows::a_grazing_edge_far_inside_a_far_origined_face_is_read_pierced_at_both_scalars)) |
   (binary_id(sweep::all) & (test(=face_face_touch::a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes) | test(=face_face_touch::the_void_and_material_pinches_read_alike_at_every_pose))) |
