@@ -2697,3 +2697,16 @@ runs are in (`sweep` 3,101 of 3,101; `editor-core`, `pncad` and `viewer` 5,302 o
 5,304, the two being GREEN's row), and the doc gate and two slow rows go on.
 
 Part T (`topo`) starts once PR 10765 and PR 10817 are merged, as they move the same files.
+
+## 2026-12-24 21:11Z: PR 10765 (a bound whose spending picks says so) is merged
+
+As `311ca60da2c`, 21:10Z, on its own runs (`geom-brep` 3,994 fast and 32 slow, clippy
+with every feature, gates) and my reading of the fix pass's delta; no constant moved. Its
+row stays open. Both MAJORs are taken, and the class behind the first
+found four more bounds that are spent per seed or per rung. What is not settled is on the
+row by name: among them `IMAGE_ROUNDS` and `IMAGE_KNOTS`, which send a branch from the
+Hermite candidate to the march, so that a spent cap there may pick the stored carrier.
+
+PR 10833 meets it at `CLOSE_DEPTH`, `CELL_DEPTH` and the gap's two orders, and its lane
+is told. PR 10833's freeze moved to `b3eabcd589b`: a torus placed at a number that is none
+was told as a spent cap, which its own fast set found.
