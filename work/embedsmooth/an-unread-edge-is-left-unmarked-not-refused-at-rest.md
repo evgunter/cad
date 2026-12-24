@@ -2,10 +2,11 @@
 id: an-unread-edge-is-left-unmarked-not-refused-at-rest
 kind: issue
 title: An edge no means reads is left unmarked, not refused at rest
-status: open
+status: parked
 opened: 2026-12-20
 priority: P1
 cost: H
+blocked_on: [a-ruled-walls-collapsed-corner-reads-no-crossing-arm, the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex, rational-lens-walls-crossings-are-unread-at-interval, a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6, the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest, the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread]
 ---
 
 Ev's answer to PR 9374's question 2: an edge the whole-edge contact
@@ -38,14 +39,12 @@ breaks, or at most two, each filed P0 (Ev's threshold on 9374).
   spline carrier, read per knot span, and a chart's arc rows.
 
 The refusal itself is kept as a patch,
-`/root/.local/share/cad-work/unread-refusal/refusal-at-rest-v2.patch`
+`/root/.local/share/cad-work/unread-refusal/refusal-at-rest-v3.patch`
 (the inverse of PR 9707's commit `f8b260f538`).
 
 **Blocked on** these rows, each red under the refusal:
 - `a-ruled-walls-collapsed-corner-reads-no-crossing-arm` (the ruled
   collapsed corner, and the same corner at `Interval`)
-- `two-walls-rows-held-in-enclosures-read-no-one-net` (an `Interval`
-  loft's struts)
 - `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`
 - `rational-lens-walls-crossings-are-unread-at-interval`
 - `a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6`
