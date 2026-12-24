@@ -218,10 +218,10 @@ fn a_cavity_between_two_spheres_is_met() {
 
 /// **Behind a gentle crest the band leaves its support's circle, and what
 /// stands there is met.** A post's straight wall runs into a convex round
-/// 40 degrees off smooth. The chamfer's generator runs under the round,
-/// and past the point where the round's circle would come back through the
-/// wall had the round gone on below the edge. A cavity just inside the
-/// wall there is in the band and outside the circle.
+/// 40 degrees off smooth, whose circle comes back through the wall 0.77
+/// below the edge. The chamfer's foot on the wall is lower, so by it the
+/// band is outside the circle, where the round has long ended at the edge.
+/// A cavity just inside the wall there is in the band.
 #[test]
 fn a_cavity_behind_a_gentle_crest_is_met() {
     let (r, off, turn) = (0.6f64, 40f64.to_radians(), 2.2f64);
@@ -236,7 +236,7 @@ fn a_cavity_behind_a_gentle_crest_is_met() {
         (0.5, end.1, 0.0),
     ];
     let make = |deep: f64| {
-        let (x, y, h) = (2.0 - deep, 1.7, 0.02);
+        let (x, y, h) = (2.0 - deep, 1.1, 0.02);
         let cavity = vec![
             (x - h, y - h, 0.0),
             (x + h, y - h, 0.0),
@@ -247,10 +247,8 @@ fn a_cavity_behind_a_gentle_crest_is_met() {
         let edge = part.one_edge_rim(0, 2);
         (part.body, edge)
     };
-    let beyond = 2.0 * r * off.sin();
-    for size in [beyond * 1.05, 1.0] {
-        meets_and_clears("a crest", make, (&[0.05, 0.1], 1.2), Verb::Chamfer, size);
-    }
+    let met = &[0.05, 0.08, 0.11];
+    meets_and_clears("a crest", make, (met, 1.2), Verb::Chamfer, 1.0);
 }
 
 /// Two cylinders along a ruling, and a cavity between them: the straight
