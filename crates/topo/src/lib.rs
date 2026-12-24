@@ -130,7 +130,7 @@
 // doc comment merges into the module's own `//!` docs and makes rustdoc
 // resolve their intra-doc links in this file's scope instead of theirs.
 /// The seal of the lane traits (`QuadLaneOf`, `RegionLaneOf`,
-/// `ClearanceLaneOf`, `SectionLaneOf`, `ShellDoorOf`): each is
+/// `ClearanceLaneOf`, `SectionLaneOf`, `ShellDoorOf`, `DraftDoorOf`): each is
 /// implemented by its lane and by [`geom_core::NoLane`], and by nothing
 /// else.
 mod lane_seal {
@@ -157,6 +157,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::ClearanceLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SectionLane<T> {}
     impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::ShellDoor<T> {}
+    impl<T: geom_core::Certifies + crate::AtRestPolicy> Sealed for crate::DraftDoor<T> {}
 }
 
 #[cfg(test)]
@@ -348,6 +349,7 @@ pub mod split;
 pub mod splitting;
 pub(crate) mod stands;
 pub(crate) mod star;
+mod straight_edge;
 pub(crate) mod strut;
 pub mod surface_boundary;
 mod surface_group;
@@ -1894,11 +1896,11 @@ pub fn mint_pcurves_of<T: AtRestPolicy>(
     pcurves::mint_pcurves_of(body, faces, tol)
 }
 pub use props::{
-    AtRestPolicy, Budget, CertifiedPolicy, HoldsAt, MassMeasurement, MassProperties,
-    MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict, ShellClassification,
-    ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf, ShellRole, SignCertificate,
-    SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells, classify_shells_of,
-    classify_shells_structural, mass_properties, mass_properties_structural,
+    AtRestPolicy, Budget, CertifiedPolicy, DraftDoor, DraftDoorOf, HoldsAt, MassMeasurement,
+    MassProperties, MassPropsError, QuadLane, QuadLaneOf, Question, Settle, SettleVerdict,
+    ShellClassification, ShellClassifyError, ShellClassifyPayload, ShellDoor, ShellDoorOf,
+    ShellRole, SignCertificate, SignLimit, Stop, Unmet, VolumeEnclosure, classify_shells,
+    classify_shells_of, classify_shells_structural, mass_properties, mass_properties_structural,
 };
 pub use provenance::{Provenance, SplitLineageCycle, split_lineage_root};
 // The query VOCABULARY rides at the root like every other type;
@@ -1936,7 +1938,8 @@ pub use containment::{
 };
 pub use cover::CoverRead;
 pub use draft::{
-    CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeutralPlane, draft_faces,
+    CornerFault, Draft, DraftError, DraftQuestion, DraftRead, Drafted, NeutralPlane, SayCell,
+    draft_faces,
 };
 pub use euler::VertexJoinRead;
 pub use face_boxes::{FaceBox, FaceBoxes};

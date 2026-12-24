@@ -404,7 +404,7 @@ fn a_cap_and_a_split_beside_a_rings_slice_clear_its_torus_patch() {
         panic!("one patch: {patches:?}")
     };
     let cover = topo::face_cover(&slice, patch, band).unwrap();
-    let (least, _) = cover.range_along(Vec3::unit_x());
+    let (least, _) = cover.range_along(Point3::origin(), Vec3::unit_x());
     assert!((3.0..3.1).contains(&least), "the cover reaches {least}");
     let [_, (name, cap)] = caps();
     let built = union_of(&slice, &stood_at(name, &cap, 4.9));
