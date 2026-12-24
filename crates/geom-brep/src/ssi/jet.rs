@@ -273,11 +273,11 @@ pub(crate) fn implicit_path_jet(
         }
         Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            // The pair `implicit_residual` reads, by the same route.
-            let (s_a, c_a) = slope.sin_cos();
             let (h, w) = axial_radial(r, apex, axis);
             let rho = w.dot(w).sqrt();
-            rho.scale(c_a).sub(h.abs_stable().scale(s_a))
+            // `implicit_residual`'s own form.
+            rho.sub(h.abs_stable().scale(slope.get()))
+                .scale(slope.cos())
         }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();

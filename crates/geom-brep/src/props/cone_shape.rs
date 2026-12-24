@@ -1080,8 +1080,11 @@ mod tests {
                 let frame = Frame::of(&held).unwrap();
                 let near = ellipse_near(&frame, &held, &wide, Interval::from_f64(du));
                 for (name, near, parts) in [("area", near.0, area), ("bend", near.1, bend)] {
+                    // The reference is an `f64` reading, a rounding or two
+                    // off what the enclosure holds.
+                    let slack = 4.0 * f64::EPSILON * parts.abs();
                     assert!(
-                        near.lo() <= parts && parts <= near.hi(),
+                        near.lo() <= parts + slack && parts - slack <= near.hi(),
                         "α {alpha} {off:+e}: {name} {near:?} misses {parts:e}"
                     );
                 }

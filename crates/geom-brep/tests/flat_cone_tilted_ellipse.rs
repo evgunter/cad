@@ -106,7 +106,7 @@ impl Pose {
         let cut = ConeCut::new(
             p(self.apex),
             w(self.axis),
-            self.alpha,
+            self.alpha.tan(),
             (p(origin), w(normal)),
         );
         let miss = cut.ellipse_miss(p(center), w(axis), semi_u, semi_v, w(u_ref));

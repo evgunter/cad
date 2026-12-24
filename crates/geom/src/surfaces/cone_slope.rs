@@ -4,7 +4,7 @@
 //!
 //! The slope and not the half-angle `α`, because a producer has the
 //! ratio (a wall's `|Δr|/|Δz|`) and every reader wants one: `cos α` is
-//! `1/√(1 + k²)` and `sin α` is `k·cos α`, so no reader of a cone takes a
+//! `1/√(1 + k²)` and `sin α` is `k/√(1 + k²)`, so no reader of a cone takes a
 //! sine, and the cone's form `ρ² − k²h²` is a polynomial in what is
 //! stored. An angle comes in by [`ConeSlope::from_half_angle`], and goes
 //! out by [`ConeSlope::half_angle`].
@@ -210,15 +210,15 @@ enum End {
     Past,
 }
 
-/// **`(sin α, cos α)` at the slope `k = tan α`**, `(k·c, c)` with
-/// `c = 1/√(1 + k²)`: the one home of that algebra. A reader that holds
+/// **`(sin α, cos α)` at the slope `k = tan α`**, `k` and `1` over
+/// `√(1 + k²)`: the one home of that algebra. A reader that holds
 /// a [`ConeSlope`] asks it; this is for one that has crossed the slope's
 /// number into certification arithmetic, where a refused crossing is
 /// poison and no slope.
 #[must_use]
 pub fn slope_sin_cos<T: Real>(slope: T) -> (T, T) {
-    let cos = T::one() / (T::one() + slope.powi(2)).sqrt();
-    (slope * cos, cos)
+    let secant = (T::one() + slope.powi(2)).sqrt();
+    (slope / secant, T::one() / secant)
 }
 
 impl<T: Real> ConeSlope<T> {

@@ -903,17 +903,17 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
 fn a_section_turned_at_interval_certifies_at_its_enclosures_width() {
     let f = <Interval as Real>::from_f64;
     let band = geom_core::Band::new(1e-12, 1e-11).unwrap();
-    let alpha = (f(0.7) - f(0.31)) / f(0.9);
+    let slope = (f(0.7) - f(0.31)) / f(0.9);
     let up = Vec3::<Interval>::unit_y();
     let cone = |motion: Option<&geom_core::RigidMotion<Interval>>| {
         let frame = geom::Frame::new(
-            Point3::new(f(0.0), f(0.7) / alpha, f(0.0)),
+            Point3::new(f(0.0), f(0.7) / slope, f(0.0)),
             up,
             Vec3::unit_x(),
         );
         Surface::Cone {
             frame: motion.map_or(frame, |m| frame.moved(m)),
-            slope: geom::ConeSlope::fixture_half_angle(alpha.atan()),
+            slope: geom::ConeSlope::fixture(slope),
         }
     };
     let (tilt, toward) = (f(0.3), f(0.7));

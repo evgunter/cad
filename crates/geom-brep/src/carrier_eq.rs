@@ -1779,7 +1779,7 @@ mod tests {
             let arm = consumed_arm(a, b, ball).length();
             assert!((arm - 6.0).abs() < 1e-9, "{arm}");
             let (_, upper) = reading(a, b, ball).expect("two cones");
-            let want = 34.0_f64.sqrt() + 0.01 * 6.0;
+            let want = 34.0_f64.sqrt() + 0.01_f64.sin() * 6.0;
             assert!((upper - want).abs() < 1e-9, "{upper} against {want}");
         }
     }

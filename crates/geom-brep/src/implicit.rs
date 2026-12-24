@@ -122,14 +122,13 @@ pub fn cone_elevation<T: Real>(
         origin: apex,
         dir: axis,
     } = axis;
-    let (s_a, c_a) = slope.sin_cos();
     let (h, w) = axial_radial(p, apex, axis.get());
     let s = match nappe {
         None => h.abs(),
         Some(crate::Nappe::Opening) => h,
         Some(crate::Nappe::Mirror) => T::zero() - h,
     };
-    cone_offset(w.norm(), s, s_a, c_a)
+    (w.norm() - s * slope.get()) * slope.cos()
 }
 
 /// The cone residual itself, from a point's distance `rho` from the axis
