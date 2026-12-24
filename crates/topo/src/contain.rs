@@ -815,8 +815,8 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
         );
     for (v, p) in vertices {
         // question-mark: which — the answer names which vertex holds the point.
-        if let Some(margin) = one_vertex_at(q, p, band)
-            .map_err(|diag| ContainError::on(LoopDecision::Boundary, diag))?
+        if let Some(margin) = one_vertex_at(ContainRead::Vertex, q, p, band)
+            .map_err(|why| ContainError::on(LoopDecision::Boundary, why.erased()))?
         {
             return Ok(PrePass::On(FaceContainment::OnVertex(v), margin));
         }
@@ -1538,19 +1538,18 @@ fn loop_cycle_points<T: Decide>(
         .collect()
 }
 
-/// **Whether two points are one vertex** (`ContainRead::Vertex`, the
-/// distance between them): the margin that decided them one, `None`
+/// **Whether two points are one vertex** (the distance between them,
+/// under the caller's `name`): the margin that decided them one, `None`
 /// decided apart, the escalation when the band cannot say. A distance
 /// has no negative side: a magnitude.
-pub(crate) fn one_vertex_at<T: Decide>(
+pub(crate) fn one_vertex_at<N: geom_core::Names, T: Decide>(
+    name: N,
     p: Point3<T>,
     q: Point3<T>,
     band: Band,
-) -> Result<Option<MarginDiag>, Indeterminate> {
+) -> Result<Option<MarginDiag>, N::Escalation> {
     let distance = geom_core::Margin::norm3(p - q);
-    let (magnitude, margin) =
-        geom_core::k_stats::decide_magnitude_reported(ContainRead::Vertex, distance, band)
-            .map_err(geom_core::decision::Escalation::erased)?;
+    let (magnitude, margin) = geom_core::k_stats::decide_magnitude_reported(name, distance, band)?;
     Ok((magnitude == geom_core::k_stats::Magnitude::Zero).then_some(margin))
 }
 
