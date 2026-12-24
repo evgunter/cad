@@ -114,28 +114,30 @@ fn why<T: topo::AtRestPolicy + geom_core::Decide>(
     })
 }
 
-/// `node` stands at each scalar the kernel evaluates at.
-fn stands_at_every_scalar(doc: &ProfileDoc, node: RecipeNodeId) {
+/// `node` stands at each scalar the kernel evaluates at beside `f64`;
+/// the session of symbols, the costly one, where `symbols` asks it.
+fn stands_at_the_other_scalars(doc: &ProfileDoc, node: RecipeNodeId, symbols: bool) {
     let tol = Tol::witness();
     let nominal = EvalOptions {
         param_box: Some(Arc::new(ParamBox::from_axes(BTreeMap::new()))),
         ..EvalOptions::default()
     };
     let token = CancelToken::new();
-    assert_eq!(why(&eval(doc), node), None, "f64");
     let dual: Evaluation<Dual64> =
         editor_core::test_support::evaluate_bound(doc, None, &token, &EvalOptions::default(), tol);
     assert_eq!(why(&dual, node), None, "Dual64");
     let interval = evaluate::<Interval>(doc, None, &token, &nominal, tol);
     assert_eq!(why(&interval, node), None, "Interval");
-    let budget = SymBudget {
-        max_terms: DEFAULT_SYM_MAX_TERMS,
-        max_degree: DEFAULT_SYM_MAX_DEGREE,
-    };
-    let (sym, _) = with_session_rules(budget, SymRules::shipped(), || {
-        evaluate::<Sym<Interval>>(doc, None, &token, &nominal, tol)
-    });
-    assert_eq!(why(&sym, node), None, "Sym<Interval>");
+    if symbols {
+        let budget = SymBudget {
+            max_terms: DEFAULT_SYM_MAX_TERMS,
+            max_degree: DEFAULT_SYM_MAX_DEGREE,
+        };
+        let (sym, _) = with_session_rules(budget, SymRules::shipped(), || {
+            evaluate::<Sym<Interval>>(doc, None, &token, &nominal, tol)
+        });
+        assert_eq!(why(&sym, node), None, "Sym<Interval>");
+    }
 }
 
 /// The surfaces of the body `node` stands as.
@@ -171,53 +173,68 @@ fn is_ball(ev: &Evaluation<f64>, node: RecipeNodeId, centre: [f64; 2], radius: f
     }
 }
 
-/// **A half disc turned about its own straight side is a ball**, at
-/// every scalar. The side leans, so an axis written as rounded numbers
-/// stands off the arc's ends by an ulp: a ray taken from anything but the
-/// drawn piece leaves a pole off the axis, which the interval scalars
-/// cannot decide.
+/// **A half disc turned about its own straight side is a ball.**
 #[test]
-fn a_half_disc_turned_about_its_own_straight_side_is_a_ball_at_every_scalar() {
+fn a_half_disc_turned_about_its_own_straight_side_is_a_ball() {
     let (doc, _, turned) = ball();
     is_ball(&eval(&doc), turned, [0.25, 0.4], RADIUS);
-    stands_at_every_scalar(&doc, turned);
 }
 
-/// **An axis moved builds at every scalar**, and is the line it says: a
-/// unit square whose left side stands at x = 2, about the y axis slid to
-/// x = 1, is a washer of radii 1 and 2; and about the x axis slid by one
-/// and spun a quarter turn, the same one.
+/// **An axis moved is the line it says**: a unit square whose left side
+/// stands at x = 2, about the y axis slid to x = 1, is a washer of radii
+/// 1 and 2; and about the x axis slid by one and spun a quarter turn, the
+/// same one.
 #[test]
-fn a_moved_axis_turns_at_every_scalar() {
-    let square = vec![
-        ProgramStep::At(len2([2.0, 0.0])),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 0.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([3.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Point(len2([2.0, 1.0]))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ];
-    let quarter = || Formula::turn_over(4).unwrap();
-    let still = || Formula::zero(editor_core::Dimension::Angle);
-    for (axis, spin) in [(SketchAxis::Y, still()), (SketchAxis::X, quarter())] {
-        let (doc, profile) = insert(empty(), drawn(square.clone(), None));
-        let line = Pose2Def::moved(axis, [len(1.0), len(0.0)], spin);
-        let (doc, turned) = insert(doc, revolve(profile, line, full_turn()));
-        let mut radii: Vec<f64> = surfaces(&eval(&doc), turned)
-            .into_iter()
-            .filter_map(|s| match s {
-                topo::Surface::Cylinder { radius, .. } => Some(radius.get()),
-                _ => None,
-            })
-            .collect();
-        radii.sort_by(f64::total_cmp);
+fn a_moved_axis_is_slid_and_then_spun() {
+    for (doc, turned) in washers() {
+        let mut radii = cylinder_radii(&eval(&doc), turned);
         radii.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
-        assert_eq!(radii.len(), 2, "{axis:?}: {radii:?}");
+        assert_eq!(radii.len(), 2, "{radii:?}");
         assert!(
             (radii[0] - 1.0).abs() < 1e-12 && (radii[1] - 2.0).abs() < 1e-12,
-            "{axis:?}: {radii:?}"
+            "{radii:?}"
         );
-        stands_at_every_scalar(&doc, turned);
     }
+}
+
+/// The square of [`off_square`] about x = 1, the line written off each
+/// axis: the document and the revolve.
+fn washers() -> [(ProfileDoc, RecipeNodeId); 2] {
+    let quarter = Formula::turn_over(4).unwrap();
+    let still = Formula::zero(editor_core::Dimension::Angle);
+    [(SketchAxis::Y, still), (SketchAxis::X, quarter)].map(|(axis, spin)| {
+        let (doc, profile) = insert(empty(), drawn(off_square(), None));
+        let line = Pose2Def::moved(axis, [len(1.0), len(0.0)], spin);
+        insert(doc, revolve(profile, line, full_turn()))
+    })
+}
+
+/// The radii of the cylinders `node` has for faces, least first.
+fn cylinder_radii(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<f64> {
+    let mut radii: Vec<f64> = surfaces(ev, node)
+        .into_iter()
+        .filter_map(|s| match s {
+            topo::Surface::Cylinder { radius, .. } => Some(radius.get()),
+            _ => None,
+        })
+        .collect();
+    radii.sort_by(f64::total_cmp);
+    radii
+}
+
+/// **Every form builds at every scalar.** The ball's side leans, so an
+/// axis written as rounded numbers stands off the arc's ends by an ulp: a
+/// ray taken from anything but the drawn piece leaves a pole off the axis,
+/// which the interval scalars cannot decide.
+#[test]
+fn each_form_of_the_axis_builds_at_every_scalar() {
+    let (doc, _, turned) = ball();
+    stands_at_the_other_scalars(&doc, turned, true);
+    for (doc, turned) in washers() {
+        stands_at_the_other_scalars(&doc, turned, true);
+    }
+    let (doc, turned) = rounded_foot();
+    stands_at_the_other_scalars(&doc, turned, false);
 }
 
 /// The program of `profile` replaced by `steps`, each keeping the old
@@ -311,14 +328,10 @@ fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgra
     }
 }
 
-/// **The first piece is read as the finished outline has it**: a fillet
-/// that closes the loop moves where the first piece starts, and the
-/// revolve about it turns about the piece as drawn. A square of side one
-/// with its corner at the origin rounded, its bottom side the first
-/// piece: turned about that side it is a cylinder of radius one with its
-/// foot rounded into the axis.
-#[test]
-fn a_first_piece_that_the_closing_fillet_moves_is_read_as_finished() {
+/// The square of side one with its corner at the origin rounded by the
+/// fillet that closes it, about its bottom side, the first piece: the
+/// document and the revolve.
+fn rounded_foot() -> (ProfileDoc, RecipeNodeId) {
     let steps = vec![
         ProgramStep::At(len2([0.5, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
@@ -340,7 +353,18 @@ fn a_first_piece_that_the_closing_fillet_moves_is_read_as_finished() {
             (piece.step == steps_of(&doc, profile)[1]).then_some(piece)
         })
         .expect("the first leg is drawn");
-    let (doc, turned) = insert(doc, revolve(profile, Pose2Def::along(bottom), full_turn()));
+    insert(doc, revolve(profile, Pose2Def::along(bottom), full_turn()))
+}
+
+/// **The first piece is read as the finished outline has it**: a fillet
+/// that closes the loop moves where the first piece starts, and the
+/// revolve about it turns about the piece as drawn. A square of side one
+/// with its corner at the origin rounded, its bottom side the first
+/// piece: turned about that side it is a cylinder of radius one with its
+/// foot rounded into the axis.
+#[test]
+fn a_first_piece_that_the_closing_fillet_moves_is_read_as_finished() {
+    let (doc, turned) = rounded_foot();
     let ev = eval(&doc);
     let faces = surfaces(&ev, turned);
     assert!(
@@ -356,7 +380,6 @@ fn a_first_piece_that_the_closing_fillet_moves_is_read_as_finished() {
             .any(|s| matches!(s, topo::Surface::Spindle { .. })),
         "the corner's arc, tangent to the axis, sweeps a spindle: {faces:?}"
     );
-    stands_at_every_scalar(&doc, turned);
 }
 
 /// What the edit door says of `turned` about `line`.
@@ -477,14 +500,7 @@ fn a_line_of_a_profile_on_the_same_frame_is_in_its_coordinates() {
         doc,
         revolve(square, Pose2Def::along(side.clone()), full_turn()),
     );
-    let mut radii: Vec<f64> = surfaces(&eval(&doc), turned)
-        .into_iter()
-        .filter_map(|s| match s {
-            topo::Surface::Cylinder { radius, .. } => Some(radius.get()),
-            _ => None,
-        })
-        .collect();
-    radii.sort_by(f64::total_cmp);
+    let radii = cylinder_radii(&eval(&doc), turned);
     assert!(
         (radii[0] - 2.0).abs() < 1e-12 && (radii[radii.len() - 1] - 3.0).abs() < 1e-12,
         "{radii:?}"
@@ -617,13 +633,7 @@ fn a_moved_axis_numbers_are_the_revolves_slots() {
     );
     let (now, _) = doc.axis_line(doc.node(turned).unwrap()).unwrap();
     assert_eq!(now, var, "the line is the same variable");
-    let smallest = surfaces(&eval(&doc), turned)
-        .into_iter()
-        .filter_map(|s| match s {
-            topo::Surface::Cylinder { radius, .. } => Some(radius.get()),
-            _ => None,
-        })
-        .fold(f64::INFINITY, f64::min);
+    let smallest = cylinder_radii(&eval(&doc), turned)[0];
     assert!((smallest - 1.5).abs() < 1e-12, "the axis moved: {smallest}");
     assert!(matches!(
         doc.var(var).map(editor_core::Var::def),

@@ -463,6 +463,17 @@ impl<T: geom_core::Real> ProfileValue<T> {
     pub fn drawn_frame(&self) -> Option<&geom_core::RigidMotion<T>> {
         self.frame.as_ref().map(|d| &**d.map())
     }
+
+    /// **The line along `piece`**: where it starts and its ray, in the
+    /// profile's own coordinates, as a revolve about it reads them.
+    /// `None` for an arc, and for a piece the profile does not draw.
+    #[must_use]
+    pub fn line_along(
+        &self,
+        piece: &crate::DrawnPiece,
+    ) -> Option<(geom_core::Point2<T>, geom_core::UnitVec2<T>)> {
+        self.lines.along(piece)
+    }
 }
 
 impl<T: topo::AtRestPolicy + crate::mate::SolveScalar> ProfileValue<T> {
