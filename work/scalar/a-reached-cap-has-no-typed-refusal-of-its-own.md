@@ -107,6 +107,16 @@ reached, since a larger cap would not help it.
    A bound that is part of the construction says so in the one phrase that
    the gate can look for: "**Part of the construction, and no cap**
    (`docs/DESIGN.md` `[failure]`)".
+   The phrase is prose, and nothing checks it until that gate stands: a bound
+   with neither the phrase nor "A cap" looks like one that nobody has read.
+   `CLOSE_DEPTH`, `RAY_STEPS` and `RIM` were three such until a review found
+   them.
+   A cap beside a construction bound of the same size has to be a type of its
+   own, `geom_core::work::Cap`, or a reader handed the wrong one of the two
+   gives the same answer until a factor scales the caps. Still a plain number,
+   since `Cap` counts in `usize` and a depth here is a `u32` that
+   `Budget::implied_by_depth` takes too: `ssi/four.rs` `ROW_DEPTH`, beside
+   `COVER_ROW_DEPTH`. It is for the unit that hands the factor there.
    When a question under a ladder first reaches a cap, look again
    at what unit 1 left ("Left for unit 6", below).
 7. An evaluation reports the factor that its answers needed.
@@ -355,8 +365,8 @@ or a pad alone, and need nothing.
 418 bounds, each with what happens when it is spent: 106 refuse, 91 are counts
 and no caps, 84 return what they had reached, 72 leave a question undecided
 for the caller, 35 cannot be spent, 16 go on to another route, and 14 are the
-size of a format or of a cache. Each that could move what is built, stored or
-decided was then followed to the caller that decides. *Construction* below means
+size of a format or of a cache. Each that the list marks as able to move what is
+built, stored or decided is below, followed as far as its line says. *Construction* below means
 that its docs say so in the phrase, and what spending it picks. Every value is
 the one it had.
 
@@ -378,12 +388,34 @@ Construction:
   settle keeps the best state it had, where that is within ε. One not kept ends a
   branch, skips a seed or leaves a gap whole.
 - `ssi/ends::NODE_GRADES`, `SSI_TUBE_RUNGS`: another grade, layout or reading.
-- `ssi::trace_plane_nurbs_uncertified`: the last triple that the certificate
-  refused. Its steps are `UNCERTIFIED_STEPS`; `SSI_MAX_STEPS` stays a cap.
+- `SSI_MAX_STEPS`, and `ssi/ends::NODE_GRADE_LEVELS`: spent for each seed. In
+  `handle.rs` `Banked::closed_loops` a seed whose march, refinement or grading
+  is refused gives way to a later seed on the same arc, whose carrier is
+  stored. Shown by running, for a closed loop: a biquadratic dome cut by a
+  plane is refused up to 36 steps, and answers at 37, 38, 39, 40, 41 and 46
+  with six different knot vectors (`probe_the_step_budget` on the branch
+  `scalar/review-a-spent-bound-picks-nothing-r`). A larger count can refuse
+  as well: a march that now closes is certified, and a refused certificate ends
+  the section there. The last triple of `trace_plane_nurbs_uncertified` turns on
+  the steps too. On the ℝ³ lane every one of these refuses, so a factor could
+  reach them there once they are split from the chart lane's.
+- `ssi/ends::NODE_SETTLES`: the samples that a node end is fitted to.
+- `ssi/certify.rs` `ESCAPE_ROUNDS` (a refit, or the march) and
+  `NODE_END_HALVINGS` (the tube's next rung).
+- `ssi/one_arc::NARROWINGS`: where a listed witness stands.
+- `curve_face/line_patch.rs` `CLOSE_DEPTH` (a crossing's stored parameter) and
+  `ROW_DEPTH` (the region that it is found in); `spline_face.rs` `NARROWINGS` and
+  `composite/walk.rs` `BISECTIONS` (a stored parameter); `store.rs`
+  `PART_HALVINGS` (the length of a part, which the record feels).
+- `lean.rs` `RIM`: the points inside a face at one count are not among those at
+  another, so more of them can lower the bound from below. Shown by running: 43
+  of about 950 faces a few band widths across, told to lean at 16, are left in
+  the band at some count from 17 to 128 (`probe_rim`, on the same branch).
 - `pcurve_cache/speed.rs` `HALVING_DEPTH` and `PART_RESTRICTIONS`: a looser
   speed, so another count of chords.
 - `offset_derive.rs` `NEWTON_STEPS`, and the 64 of its bisection, now
-  `ROOT_HALVINGS`: all run, and the last is built.
+  `ROOT_HALVINGS`: the last is built. The Newton steps all run; the bisection
+  stops where its ends are adjacent floats.
 - `boolean/trace.rs::TAKEN_HALVINGS`: the longest prefix it reaches is built.
 - `curve_pair/pose/window::MAX_TURNS`, and the window's walks, which read
   `PIECE_BUDGET` and now read `WINDOW_PIECES`: the root is polished as one with
@@ -409,11 +441,37 @@ Caps:
 
 - `ssi/pair::WITNESS_HALVINGS`: no witness, which `section_cert` refuses.
 - `END_READINGS`: a wider interval, which can only withhold a crossing.
-- the clearance walk's depth and pairs: refuse. A violation verified elsewhere
-  outranks them.
+- the clearance walk's pairs: refuse. A violation verified elsewhere outranks
+  them.
 
 Not settled:
 
+- **`carrier_image::IMAGE_ROUNDS` and `IMAGE_KNOTS` under a section's branch.**
+  Spent, they refuse the image. But `ssi/ends.rs` `Ends::branches` marches where
+  it is the Hermite candidate that is refused, whatever refused it, so a larger
+  count can store that candidate's carrier in place of the marched one. And
+  `Banked::closed_loops` reads a refused arc's image as it does its march,
+  above. By reading alone: no input is known. Whichever cap a candidate's
+  certificate comes to refuse on is in the same place.
+- **The clearance walk's depth** (`Budgets::max_cell_depth`). It sets where a pair
+  is probed, and a probe declined as `BoxDependent` ends an upper bound's walk
+  that would have split on (`clearance.rs`, "The exhibit arm"). So another depth
+  can turn an answer into a refusal, or report another witness. One fixture run
+  at depths 0 to 13 showed neither.
+- **`spline_region.rs` `BALL_VISITS`.** Spent, it proves nothing, and a ray's
+  window that no point of the face is near is kept, which takes another ray.
+  Dropped, the walk goes on, and can meet an odd meeting that is `Fatal` and ends
+  the query. No input is known.
+- **`cover/stretches.rs` `STRETCHES`.** Near its end it sets how many parts a
+  stretch is cut in, and the parts of one count are not those of another. More of
+  them leave less slack on a smooth image, and nothing here proves that they
+  always do. Spent, the side is undecided and the cover is the carrier's.
+- **`pair_section/gap.rs` `GAP_CELLS` and `GAP_FINEST` under `torus_gap`.** Spent
+  on one order of the two tori, the other is swept, and a tangency then reports
+  the other sweep's margin.
+- **`line_patch.rs` `CELL_DEPTH`.** It refuses the walk, and stops the narrowing of
+  a found crossing, whose rectangle is placed against the trim. The band ends the
+  narrowing first, at about 40 of its 64.
 - **`contact.rs` `DEPTH` and `READS`: a larger one turns an answer into a
   refusal**, since check 4 passes a spent one without a word:
   `work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`. What the
@@ -444,14 +502,18 @@ Not settled:
   direction, but the next cut is chosen by it.
 - `spline_trim/loops.rs` `PAIR_VISITS`: a cap, loops not shown apart refuse.
   `WINDOW_VISITS` is a price on it.
-- `step-import/src/chart.rs` `SWEPT_DEPTH`: construction, the seam's azimuth.
-- Caps: `spline_region.rs` `BALL_VISITS` (nothing is proved, which refuses or takes
-  another ray), `one_net.rs` `TURNS` and `HALVINGS`, `part_distance.rs` `FEET_BUDGET`,
-  `cover/stretches.rs` `TURN_HALVINGS` and `STRETCHES`, `draft.rs`
+- `part_distance.rs` `RAY_STEPS`: construction, the nearest ray reached.
+- `step-import/src/chart.rs` `SWEPT_DEPTH`: construction, the seam's azimuth. An
+  edge still not shown clear of the axis there refuses the face.
+- `BALL_VISITS`, `STRETCHES` and `RIM`: above.
+- Caps: `one_net.rs` `TURNS` and `HALVINGS`, `part_distance.rs` `FEET_BUDGET`,
+  `cover/stretches.rs` `TURN_HALVINGS`, `draft.rs`
   `PAIR_MAX_CELL_PAIRS`, `injective.rs` `CONTACT_PIECES`, `offset_derive.rs`'s two
-  rankings, `lean.rs` `RIM` and `BALLS` (its bound from below).
+  rankings, `lean.rs` `BALLS` (it keeps the farthest reached), and
+  `text-outlines/src/run.rs` `CAPS`, `DEPTH` and `DEPTH_BYTES`, which refuse.
 - Counts, always run in full: `extent/far_points.rs`, `props/cone_shape.rs`,
-  `exact.rs` `TERMS`, `step-import/src/entities.rs` `PER_EDGE`, `lean.rs` `PIECES`.
+  `exact.rs` `TERMS`, `step-import/src/entities.rs` `PER_EDGE`, `lean.rs` `PIECES`,
+  `cover/stretches.rs` `MOST_CUTS` (the cuts of one round, a cost).
 - Cannot be spent: `loop_winding/turn.rs` `MOST_PIECES`, for want of more bits.
   Its other bounds search for a point, and every point found gives one turn.
 

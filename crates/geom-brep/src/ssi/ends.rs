@@ -67,6 +67,9 @@ pub(crate) const NODE_GRADES: usize = 512;
 /// The most samples [`Ends::enter`] settles inside a node's box, each
 /// half the last one's distance from the node (D9): from a box a
 /// sixteenth of a unit chart wide, past `√(εR)` at ε = 1e-12.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the samples it reached are the ones that the carrier is fitted to.
 pub(crate) const NODE_SETTLES: usize = 48;
 
 /// How many times the march's tolerance the section's reach across a
@@ -96,6 +99,11 @@ pub(crate) const NODE_FINE_CHORDS: f64 =
 /// The grades [`Ends::finish`] climbs at a node end while limb 3's tube
 /// straddles (D9), and the ℝ³ lane's `finish_r3` while its tube refuses:
 /// at the last, a span is about a fiftieth of its distance from the node.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// an arc between nodes that spends them gives way to a later seed on it
+/// (`super::handle::Banked::closed_loops`), whose carrier is the one stored.
+/// Everywhere else spending them refuses.
 pub const NODE_GRADE_LEVELS: u32 = 5;
 
 /// Where a march from a crossing ended ([`Ends::march_from`]).

@@ -610,10 +610,8 @@ impl<'a> PairLane<'a> {
             for k in [held_a, held_b, along_b] {
                 wide[k] = width[k];
             }
-            let (crossing, boxes) =
-                row_cover(walls, row.span, wide, (COVER_ROW_DEPTH, !last), read).map_err(
-                    |super::four::RowUnreadable(_, refusal)| SsiError::ChartSpeed(refusal),
-                )?;
+            let (crossing, boxes) = row_cover(walls, row.span, wide, COVER_ROW_DEPTH, !last, read)
+                .map_err(|super::four::RowUnreadable(_, refusal)| SsiError::ChartSpeed(refusal))?;
             match crossing {
                 RowCrossing::Clear(_) => return Ok(boxes),
                 RowCrossing::Turns => return Err(SsiError::PairRowTangent),

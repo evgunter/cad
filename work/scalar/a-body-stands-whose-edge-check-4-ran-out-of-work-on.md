@@ -29,7 +29,25 @@ the same arm, by reading alone.
 
 ## Why P2
 
-Nobody is known to need it: no input is known that parts so past `DEPTH` 10.
+Its effect was measured and is small: the bodies that the shipped depth passes
+and a deeper one refuses lie in a window about 7e-7 m high, 700ε at ε 1e-9.
+
+The loft family of the test above, the tilted D with its arc side down and its
+second section 1.2 m along, at angle 0.7 and height 0.64421715: **it builds at
+`DEPTH` 10 and refuses `MixedDihedral` at 11**. The height at which it starts to
+build, in metres:
+
+| Angle | `DEPTH` 10 | `DEPTH` 11 | `DEPTH` 20, `READS` 200000 | sin(angle) |
+|---|---|---|---|---|
+| 0.3 | 0.2955195338 | 0.2955197458 | 0.2955202060 | 0.2955202067 |
+| 0.5 | 0.4794249256 | 0.4794252689 | 0.4794255380 | 0.4794255386 |
+| 0.7 | 0.6442169823 | 0.6442174435 | 0.6442176867 | 0.6442176872 |
+| 0.9 | 0.7833261028 | 0.7833266635 | 0.7833269092 | 0.7833269096 |
+
+Below sin(angle) the rulings at the arc's crown turn down, so a body between the
+first column and the last is truly mixed, and stands. To run it, on the branch
+`scalar/review-a-spent-bound-picks-nothing-r`: `DEPTH_PROBE=11 cargo test -p sweep
+--test all probe_depth -- --nocapture`.
 
 ## What `Span` holds
 

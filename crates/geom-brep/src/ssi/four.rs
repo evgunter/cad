@@ -29,6 +29,7 @@ use geom::{NurbsCurve2, NurbsSurface};
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::certified_lo;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
 
 use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
@@ -440,14 +441,15 @@ fn face_walk<T: CertifiedBounds>(
     pair: &PairBoxes<'_, T>,
     (x, k): (Box4, usize),
     roots: &mut Vec<Box4>,
-    (pieces, deepest): (&mut Budget, u32),
+    pieces: &mut Budget,
+    deepest: usize,
     skip: &[Box4],
 ) -> Result<(), Option<Box4>> {
     let free = free_of(k);
     if !x.is_box() {
         return Err(None);
     }
-    let walked = bisect_within([(x, 0u32)], pieces, |(x, depth)| {
+    let walked = bisect_within([(x, 0)], pieces, |(x, depth)| {
         if pair
             .residual_unless(x, |r| r.iter().any(|c| sign(*c).is_some()))
             .iter()
@@ -490,7 +492,13 @@ pub(crate) const PAIR_BOUNDARY_PIECES: Budget = Budget::new(1 << 18);
 
 /// The deepest that walk cuts one face piece. A cap: spent, it refuses
 /// ([`super::PairBoundaryCause::Unresolved`]).
-const PAIR_BOUNDARY_DEPTH: u32 = 40;
+const PAIR_BOUNDARY_DEPTH: Cap = Cap::new(
+    &Counted {
+        name: "pair_boundary_depth",
+        unit: "halvings of a face piece of the pair's box",
+    },
+    40,
+);
 
 /// The solutions of `F = 0` on the boundary of `r`, each in a box that
 /// holds exactly one ([`face_walk`] on each of its eight faces), with the
@@ -503,7 +511,7 @@ pub(crate) fn face_roots<T: CertifiedBounds>(
     r: Box4,
     budget: Budget,
 ) -> Option<Vec<(Box4, usize, bool)>> {
-    walk_faces(pair, r, (budget, EXIT_DEPTH), &[]).ok()
+    walk_faces(pair, r, budget, EXIT_DEPTH, &[]).ok()
 }
 
 /// [`face_roots`] outside `skip`: a piece the boxes of `skip` cover
@@ -521,7 +529,8 @@ pub(crate) fn face_roots_outside<T: CertifiedBounds>(
     budget: Budget,
     skip: &[Box4],
 ) -> Result<Vec<(Box4, usize, bool)>, super::PairBoundaryCause> {
-    walk_faces(pair, r, (budget, PAIR_BOUNDARY_DEPTH), skip).map_err(|stopped| match stopped {
+    let deepest = Allowed::fixed(PAIR_BOUNDARY_DEPTH).limit();
+    walk_faces(pair, r, budget, deepest, skip).map_err(|stopped| match stopped {
         Some(_) => super::PairBoundaryCause::Unresolved,
         None => super::PairBoundaryCause::Budget,
     })
@@ -533,20 +542,26 @@ pub(crate) fn face_roots_outside<T: CertifiedBounds>(
 /// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
 /// a piece that spends it is read, so a solution that the cover's boxes
 /// hold together is listed as a crossing of its own.
-const SKIP_CUTS: u32 = 256;
+const SKIP_CUTS: usize = 256;
 
 /// The most cuts [`covered`] takes of a cell of the accounting
 /// (`super::exhaust`). A cap: a cell that spends it is halved, or refuses
 /// at the floor, and no branch turns on it.
-pub(crate) const ACCOUNT_CUTS: u32 = 256;
+pub(crate) const ACCOUNT_CUTS: Cap = Cap::new(
+    &Counted {
+        name: "account_cuts",
+        unit: "cuts of an accounted cell by the tubes' boxes",
+    },
+    256,
+);
 
 /// **Whether the boxes of `cover` together hold `x`**, sides included:
 /// `x` inside one of them, or cut along a side of one that meets it into
 /// pieces each held. Past `most` cuts in total it answers `false`,
 /// which only ever leaves a piece to be read.
-pub(crate) fn covered(x: Box4, cover: &[Box4], most: u32) -> bool {
-    let mut cuts = 0u32;
-    let mut reads = Budget::implied_by_halvings(1, most as usize);
+pub(crate) fn covered(x: Box4, cover: &[Box4], most: usize) -> bool {
+    let mut cuts = 0;
+    let mut reads = Budget::implied_by_halvings(1, most);
     let walked = bisect_within([x], &mut reads, |x| {
         if cover.iter().any(|c| x.contained_in(*c)) {
             return Step::Settled;
@@ -589,7 +604,8 @@ pub(crate) fn covered(x: Box4, cover: &[Box4], most: u32) -> bool {
 fn walk_faces<T: CertifiedBounds>(
     pair: &PairBoxes<'_, T>,
     r: Box4,
-    (budget, deepest): (Budget, u32),
+    budget: Budget,
+    deepest: usize,
     skip: &[Box4],
 ) -> Result<Vec<(Box4, usize, bool)>, Option<Box4>> {
     let mut out = Vec::new();
@@ -601,7 +617,8 @@ fn walk_faces<T: CertifiedBounds>(
                 pair,
                 (r.holding(k, c), k),
                 &mut roots,
-                (&mut pieces, deepest),
+                &mut pieces,
+                deepest,
                 skip,
             )?;
             out.extend(roots.into_iter().map(|q| (q, k, high)));
@@ -664,7 +681,8 @@ fn reaches_end<T: CertifiedBounds>(
         pair,
         (r.holding(k, c), k),
         &mut on_slice,
-        (&mut pieces, EXIT_DEPTH),
+        &mut pieces,
+        EXIT_DEPTH,
         &[],
     )
     .ok();
@@ -758,7 +776,7 @@ pub(crate) fn one_arc_pair<T: CertifiedBounds>(
         .ok_or(Shortfall::Undecided)?;
     let mut roots = Vec::with_capacity(cut.len());
     for (i, r) in cut.iter().enumerate() {
-        match walk_faces(pair, *r, (EXIT_PIECES, EXIT_DEPTH), &[]) {
+        match walk_faces(pair, *r, EXIT_PIECES, EXIT_DEPTH, &[]) {
             Ok(v) if v.len() == 2 => roots.push(v),
             #[allow(clippy::cast_possible_truncation)]
             Ok(v) => return Err(Shortfall::Count(v.len() as u32)),
@@ -1019,7 +1037,7 @@ pub(crate) fn row_crossing<T: CertifiedBounds>(
     span: (f64, f64),
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
 ) -> Result<RowCrossing, RowUnreadable> {
-    row_cover(walls, span, [0.0; 4], (ROW_DEPTH, false), read).map(|(crossing, _)| crossing)
+    row_cover(walls, span, [0.0; 4], ROW_DEPTH, false, read).map(|(crossing, _)| crossing)
 }
 
 /// **[`row_crossing`] at a width**, with the boxes it read: each piece's
@@ -1041,7 +1059,8 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
     (a, b): (&NurbsSurface<T>, &NurbsSurface<T>),
     (t0, t1): (f64, f64),
     width: [f64; 4],
-    (deepest, give_up): (u32, bool),
+    deepest: u32,
+    give_up: bool,
     read: impl Fn(f64, f64) -> (Box4, [f64; 4]),
 ) -> Result<(RowCrossing, Vec<Box4>), RowUnreadable> {
     let ca = super::ChartedNurbs::mint(a).map_err(|e| unreadable(0, e))?;

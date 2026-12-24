@@ -1350,7 +1350,8 @@ impl SweepCell for PairCell {
     /// pointwise.
     fn covered_by(self, regions: &[Self]) -> bool {
         let boxes: Vec<Box4> = regions.iter().map(|r| r.b).collect();
-        super::four::covered(self.b, &boxes, super::four::ACCOUNT_CUTS)
+        let most = geom_core::work::Allowed::fixed(super::four::ACCOUNT_CUTS).limit();
+        super::four::covered(self.b, &boxes, most)
     }
     fn reach(self) -> f64 {
         self.b
