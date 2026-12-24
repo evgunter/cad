@@ -421,8 +421,35 @@ impl Cup {
         let mut body = sharp.body;
         let foot = [[-a, -b], [a, -b], [a, b], [-a, b]];
         let mut done: Vec<f64> = Vec::new();
+        if self.floor == Some(1.0) && self.draft != [0.0; 4] {
+            // Every wall edge and floor edge that has a round, in one call.
+            let at = |v| body.vertex_points().find(|(k, _)| *k == v).unwrap().1;
+            let edges: Vec<EdgeKey> = body
+                .edges()
+                .map(|(k, _)| k)
+                .filter(|&e| {
+                    let (p, q) = body.edge_vertices(e).unwrap();
+                    let (p, q) = (at(p), at(q));
+                    let low = if p.z < q.z { p } else { q };
+                    let flat = p.z.abs() < 1e-9 * h && q.z.abs() < 1e-9 * h;
+                    let corner = |i: usize, p: Point3<f64>| {
+                        (p.x - foot[i][0]).hypot(p.y - foot[i][1]) < 1e-6 * h
+                    };
+                    if flat {
+                        // A floor edge is rounded where both its corners are.
+                        (0..4).all(|i| self.round[i] > 0.0 || !(corner(i, p) || corner(i, q)))
+                    } else {
+                        (p.z - q.z).abs() > 0.5 * h
+                            && (0..4).any(|i| self.round[i] > 0.0 && corner(i, low))
+                    }
+                })
+                .collect();
+            let out = fillet_edges(&body, &edges, self.long / 15.0, tol)
+                .map_err(|e| format!("BUILD all {e}"))?;
+            return Ok(finished("the cup", topo::Body::clone(&out.body), tol));
+        }
         for r in self.round {
-            if done.contains(&r) {
+            if r == 0.0 || done.contains(&r) {
                 continue;
             }
             done.push(r);
@@ -475,6 +502,9 @@ impl Cup {
             .iter()
             .enumerate()
             .map(|(i, &(p, q))| {
+                if self.round[i] == 0.0 {
+                    return 0.0;
+                }
                 let r = self.round[i] * self.long / 15.0 - t;
                 let turn = (l[p] * l[q] / (side(l[p]) * side(l[q]))).acos();
                 let edge = (1.0 + l[p] * l[p] + l[q] * l[q]).sqrt();
@@ -497,9 +527,11 @@ fn flat_at_top(body: &topo::Body<f64>, high: f64) -> FaceKey {
 
 fn report(tally: &mut BTreeMap<String, usize>, modes: &[u8], label: &str, run: impl Fn() -> Result<String, String>) {
     let mut line = String::new();
+    let trace = std::env::var_os("TRACE").is_some();
     let mut classes = Vec::new();
     for &m in modes {
         mode(m);
+        topo::REVIEW_LOG_ON.store(trace && m == 0, Relaxed);
         let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&run))
             .unwrap_or_else(|e| {
                 Err(format!("PANIC {}", e.downcast_ref::<String>().cloned().unwrap_or_default()))
@@ -512,6 +544,16 @@ fn report(tally: &mut BTreeMap<String, usize>, modes: &[u8], label: &str, run: i
         line += &format!(" | m{m}: {}", text.chars().take(170).collect::<String>().replace('\n', " "));
     }
     mode(0);
+    topo::REVIEW_LOG_ON.store(false, Relaxed);
+    if trace {
+        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+        for l in topo::REVIEW_LOG.lock().unwrap().drain(..) {
+            *seen.entry(l).or_default() += 1;
+        }
+        for (l, n) in seen {
+            println!("    {n} {l}");
+        }
+    }
     *tally.entry(classes.join(" / ")).or_default() += 1;
     println!("{label}{line}");
 }
@@ -527,17 +569,31 @@ fn cups(modes: &[u8], which: &str) {
         [0.01, 0.5, 0.02, 1.0],
         [30.0, 25.0, 40.0, 30.0],
     ];
-    let rounds = [[1.0; 4], [1.0, 1.7, 0.6, 2.5]];
+    let rounds: &[[f64; 4]] = if which == "floor" {
+        &[[1.0; 4], [1.0, 0.0, 1.0, 1.0], [1.0, 0.0, 0.0, 0.0]]
+    } else if which == "part" {
+        &[[1.0, 0.0, 0.0, 0.0], [1.0, 0.0, 2.0, 0.0], [0.0, 1.0, 1.0, 0.0]]
+    } else if which == "torus" {
+        &[[2.0; 4], [1.0, 1.7, 0.6, 2.5], [2.0, 0.0, 0.0, 2.0]]
+    } else {
+        &[[1.0; 4], [1.0, 1.7, 0.6, 2.5]]
+    };
     let longs: &[f64] = if which == "quick" { &[0.06, 2.0] } else { &[0.001, 0.06, 2.0, 60.0] };
     let floors: &[Option<f64>] = if which == "floor" {
-        &[Some(1.0), Some(0.5), Some(2.0)]
+        &[Some(1.0)]
+    } else if which == "torus" {
+        &[Some(0.5), Some(0.3)]
     } else {
         &[None]
     };
     for &floor in floors {
         for &long in longs {
             for draft in drafts {
-                for round in rounds {
+                let draft = if which == "torus" { [0.0; 4] } else { draft };
+                if which == "torus" && draft != drafts[0].map(|_| 0.0) {
+                    continue;
+                }
+                for &round in rounds {
                     let cup = Cup { long, draft, round, floor };
                     mode(0);
                     let made = std::panic::catch_unwind(|| cup.body());
@@ -558,7 +614,7 @@ fn cups(modes: &[u8], which: &str) {
                     for pose in [0, 1, 2] {
                         let body = moved(body.clone(), pose);
                         // Thin, middling, near the least radius, past the least radius.
-                        let least = round.iter().copied().fold(f64::MAX, f64::min).min(floor.unwrap_or(9.0));
+                        let least = round.iter().copied().filter(|r| *r > 0.0).fold(f64::MAX, f64::min).min(floor.unwrap_or(9.0));
                         for f in [0.02, 0.5, 0.97] {
                             for open in [true, false] {
                                 if !open && f != 0.5 {
@@ -707,7 +763,67 @@ fn near(modes: &[u8]) {
     println!("TALLY {tally:#?}");
 }
 
+/// A box whose upright corner edge is bitten by a level cylinder, shelled
+/// at the wall where the moved edge dips into the moved bite by `dip` eps:
+/// each cavity corner there has all three of its edges near a touch.
+fn bite(modes: &[u8]) {
+    let tol = Tol::witness();
+    let eps = Band::linear(tol).unwrap().zero();
+    let mut tally = BTreeMap::new();
+    for size in [0.01, 0.1, 1.0, 10.0] {
+        for (r, s) in [(0.4, 0.02), (1.0, 0.01), (0.2, 0.05)] {
+            let (r, s) = (r * size, s * size);
+            let sq = [(0.0, 0.0), (size, 0.0), (size, size), (0.0, size)]
+                .map(|(x, y)| (Point2::new(x, y), 0.0))
+                .to_vec();
+            let block = finished("block", prism_at(sq, 0.0, size, tol), tol);
+            // The bite's axis runs along (1, -1, 0), `r - s` outside the edge.
+            let out = -(r - s) / core::f64::consts::SQRT_2;
+            let dir = Vec3::new(1.0, -1.0, 0.0) / core::f64::consts::SQRT_2;
+            let start = Point3::new(out, out, 0.5 * size) + dir * (-3.0 * size);
+            let turn = Affine3::translation(start - Point3::origin())
+                * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 1.0, 0.0), FRAC_PI_2);
+            let turn = {
+                let z = turn.transform_vec(Vec3::unit_z());
+                if z.dot(dir) > 0.0 {
+                    turn
+                } else {
+                    Affine3::translation(start - Point3::origin())
+                        * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 1.0, 0.0), -FRAC_PI_2)
+                }
+            };
+            let circle = vec![(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)];
+            let rod = finished(
+                "rod",
+                prism_on(
+                    SketchPlane::from_frame(geom_core::test_support::rigid(&turn, tol)),
+                    circle,
+                    6.0 * size,
+                    tol,
+                ),
+                tol,
+            );
+            let body = match topo::subtract(&block, &rod, tol) {
+                Ok(topo::BooleanResult::Body(b)) => b.body,
+                other => {
+                    println!("size {size} r {r}: BUILD {:?}", other.map(|_| ()).map_err(|e| e.to_string()));
+                    continue;
+                }
+            };
+            let k = core::f64::consts::SQRT_2 - 1.0;
+            for dip in [-10.0, 0.0, 0.01, 0.1, 0.5, 0.9, 1.5, 5.0, 12.0, 30.0, 100.0, 1e4] {
+                let t = (s - dip * eps) / k;
+                report(&mut tally, modes, &format!("size {size} r {r} s {s} dip {dip} t {t:.6}"), || {
+                    check(&body, t, &[], size, None)
+                });
+            }
+        }
+    }
+    println!("TALLY {tally:#?}");
+}
+
 fn time() {
+    let _ = std::panic::take_hook();
     use std::time::Instant;
     let tol = Tol::witness();
     let sq = |w: f64, d: f64| {
@@ -774,6 +890,50 @@ fn time() {
     }
 }
 
+/// The bodies the import probe writes and reads back.
+pub fn import_bodies() -> Vec<(String, AtRestBody<f64>)> {
+    let tol = Tol::witness();
+    let mut out = Vec::new();
+    for long in [0.06, 2.0, 60.0] {
+        for draft in [[2.0; 4], [2.0, 7.0, 3.0, 12.0], [-5.0, -5.0, -9.0, -2.0]] {
+            for floor in [None, Some(1.0)] {
+                for round in [[1.0; 4], [1.0, 0.0, 1.0, 1.0]] {
+                    let cup = Cup { long, draft, round, floor };
+                    if let Ok(Ok(b)) = std::panic::catch_unwind(|| cup.body()) {
+                        out.push((format!("{cup:?}"), b));
+                    }
+                }
+            }
+        }
+    }
+    for (a, r) in [(0.1, 0.04), (0.1, 0.004), (10.0, 4.0)] {
+        for dip in [0.0, 0.01, 0.1, 0.5, 0.9, 1.5, 12.0, 30.0, 100.0, 1e4] {
+            for sign in [1.0, -1.0] {
+                let th: f64 = sign * (2.0_f64 * dip * 1e-9 / r).sqrt();
+                let verts = vec![
+                    (Point2::new(0.0, 0.0), 0.0),
+                    (Point2::new(a, 0.0), 0.0),
+                    (Point2::new(a, 0.8 * a - r), ((FRAC_PI_2 - 2.0 * th) / 4.0).tan()),
+                    (Point2::new(a - r, 0.8 * a), 0.0),
+                    (Point2::new(0.0, 0.8 * a), 0.0),
+                ];
+                if let Ok(b) = std::panic::catch_unwind(|| {
+                    finished("near", prism_at(verts, 0.0, 0.6 * a, tol), tol)
+                }) {
+                    out.push((format!("near a {a} r {r} dip {dip} {sign}"), b));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The switch, for the import probe.
+pub fn set_mode(m: u8) {
+    mode(m);
+}
+
+#[allow(dead_code)]
 fn main() {
     std::panic::set_hook(Box::new(|_| {}));
     let args: Vec<String> = std::env::args().collect();
@@ -786,6 +946,7 @@ fn main() {
         "roots" => roots(arg(2).parse().unwrap(), arg(3).parse().unwrap()),
         "cups" => cups(&modes, arg(3)),
         "near" => near(&modes),
+        "bite" => bite(&modes),
         "time" => time(),
         other => panic!("{other}?"),
     }

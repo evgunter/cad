@@ -1906,6 +1906,17 @@ pub static REVIEW_LOG: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec
 pub static REVIEW_LOG_ON: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
 
+/// REVIEW PROBE: `REVIEW_MODE`, or the environment's where that is 0.
+pub(crate) fn review_mode() -> u8 {
+    static ENV: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    match REVIEW_MODE.load(core::sync::atomic::Ordering::Relaxed) {
+        0 => *ENV.get_or_init(|| {
+            std::env::var("REVIEW_ENV_MODE").map_or(0, |v| v.parse().unwrap_or(0))
+        }),
+        m => m,
+    }
+}
+
 fn review_touch<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -1914,7 +1925,7 @@ fn review_touch<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     use core::sync::atomic::Ordering::Relaxed;
-    let mode = REVIEW_MODE.load(Relaxed);
+    let mode = review_mode();
     if REVIEW_LOG_ON.load(Relaxed) {
         let half = match carrier {
             Curve3::Line(_) => reach,

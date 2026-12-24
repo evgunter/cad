@@ -5519,8 +5519,7 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                 .cloned()
                 .filter(|_| !points.is_empty())
                 .filter(|_| {
-                    crate::offset_derive::REVIEW_MODE.load(core::sync::atomic::Ordering::Relaxed)
-                        != 4
+                    crate::offset_derive::review_mode() != 4
                 })
             {
                 // A grazed surface no other candidate lies on: the corner
