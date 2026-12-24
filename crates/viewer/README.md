@@ -1503,10 +1503,12 @@ when it goes, nothing is said, unless a person has moved the part since.
   for one member of a family that a list shows whole
   (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`):
   the list stays as it is, and no member that was not read is dropped.
-  - **One result stands in for one body**, in every list that shows that
-    one: the body cut, or of several united the first that the product
-    shows. The entries of the others go, since their material is in the
-    result or is only the tool, so the result is in the product once.
+  - **The result takes the place of the first operand that the product
+    shows**, the body cut counted first; where the product shows none, of
+    the first operand that any list shows. The other operands' entries go,
+    since their material is in the result or is only the tool. So the
+    result is in the product once, and no press takes material out of the
+    product without showing the result there.
   - **An operation on each member** puts each result in the place of its
     own member, and brings in none that the list did not show. A mirror's
     images are bodies beside the family's, and take no place.

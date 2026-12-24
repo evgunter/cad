@@ -222,13 +222,12 @@ pub enum Results {
 /// **What the lists that show an operation's reads become**: the one rule
 /// of a takeover (`crates/viewer/README.md`, *Where a new body lands*).
 ///
-/// The result stands in for one body, in every list that shows that one;
-/// the other bodies read leave their lists, since their material is in the
-/// result, or is only the tool. The one is the body cut, or for a union
-/// and an intersection the first that the product shows, else the first
-/// that any list shows; a body cut that nothing shows leaves its place to
-/// the tool that something does. An operation on each member puts each
-/// result in the place of the member it changed.
+/// The result takes the place of the first operand that the product shows,
+/// the body cut counted first; where the product shows none, of the first
+/// operand that any list shows. It does so in every list that shows that
+/// one body, and the other operands' entries go. An operation on each
+/// member of that operand puts each result in the place of the member it
+/// changed.
 ///
 /// A `⊔` that is itself an operand cannot list the result. A union or a
 /// cut takes the other operands out of it, at any depth, which changes
@@ -496,22 +495,19 @@ impl Plan {
                         })
                 })
         };
-        let find = |of: &[ReadBody]| {
-            let every: Vec<Body> = of.iter().flat_map(|read| bodies(doc, read)).collect();
-            [true, false]
-                .into_iter()
-                .find_map(|only| every.iter().find(|body| shown(body, only)).copied())
-        };
-        let stands = cuts
-            .then(|| find(&first))
-            .flatten()
-            .or_else(|| find(&taken));
+        let every: Vec<Body> = taken.iter().flat_map(|read| bodies(doc, read)).collect();
+        let stands = [true, false]
+            .into_iter()
+            .find_map(|only| every.iter().find(|body| shown(body, only)).copied());
+        let by_member = makes == Makes::EachMember
+            && stands
+                .is_some_and(|body| first.iter().any(|read| bodies(doc, read).contains(&body)));
 
         let becomes = |list, entry: &Entry, given: &mut bool| -> Vec<Piece> {
             if nested(list) {
                 return Vec::new();
             }
-            if makes == Makes::EachMember && left(doc, list, entry, &first).is_some() {
+            if by_member && left(doc, list, entry, &first).is_some() {
                 return vec![member_of(doc, list, entry).map_or(Piece::Result, Piece::Member)];
             }
             let here = stands.is_some_and(|body| shown_by_entry(list, entry).contains(&body));

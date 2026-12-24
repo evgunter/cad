@@ -1174,3 +1174,87 @@ fn a_click_on_a_member_written_out_reads_that_member() {
     let session = making(&stage.doc, family.into());
     assert_eq!(spec(&session).operands()[0], family.into(), "the family");
 }
+
+/// **A cut of a body that the product does not show, by one that it does,
+/// stands in the tool's place**: whether another list shows the body or
+/// none does. Red if the tool leaves the product with the result nowhere
+/// in it.
+#[test]
+fn a_cut_by_a_body_of_the_product_stays_in_the_product() {
+    let (doc, [a, b, c, d]) = four();
+    let (doc, shown) = listing(&doc, Bodies::Spelled(vec![one(a), one(c)]));
+    let (alone, copy) = placed(&doc, shown, [0.0; 3]);
+    let (beside, unshown) = listing(&alone, Bodies::Spelled(vec![one(b), one(d)]));
+    let shared = B[0] * B[1] * A[2];
+    for (what, doc) in [("in no list", alone), ("in another list", beside)] {
+        let mut session = making(&doc, copy.into());
+        let cut = BooleanSpec::Subtract {
+            from: b.into(),
+            tool: vec![a.into()],
+        };
+        let op = combine(&session, cut);
+        let left = volume(B) - shared + volume(D);
+        pressed(&mut session, op, what, left, Out::Nothing, |doc, made| {
+            let reads = |list| -> Vec<_> {
+                let entries = viewer::lists::entries(doc, list).into_iter();
+                entries
+                    .filter_map(|entry| doc.operation_of(entry.var()))
+                    .collect()
+            };
+            assert_eq!(reads(shown), [made.expect("a cut"), c], "{what}");
+            let rest = if what == "in no list" {
+                vec![]
+            } else {
+                vec![d]
+            };
+            assert_eq!(reads(unshown), rest, "{what}: the body cut");
+        });
+    }
+}
+
+/// **One member's half taken leaves every other half in the list**, the
+/// same half of the other members among them. Red if a half is known by
+/// its side alone.
+#[test]
+fn a_half_of_one_member_taken_leaves_the_other_halves() {
+    let stage = stage();
+    let (family, beside) = (stage.family, stage.beside);
+    let entries = [0, 1, 2].map(|at| Spell::One(member(family, at)));
+    let (doc, list) = listing(&stage.doc, Bodies::Spelled(entries.to_vec()));
+    let mut session = making(&doc, list.into());
+    let plane = common::cut_across(&session, beside, A[2] / 2.0);
+    let split = SessionOp::EachMember(EachMember::Split {
+        target: family.into(),
+        plane,
+    });
+    let split = session_insert(&mut session, split);
+    session.pump();
+    let before = viewer::lists::product(session.committed_doc());
+    let half = BodyRead::indexed(Operand::output(split, 0), vec![Formula::count(1)]);
+    let taken = before.iter().position(|entry| {
+        let read = viewer::lists::shows(session.committed_doc(), RecipeNodeId::WORLD, &entry.reads);
+        let read = read.expect("a body");
+        read.covers.covers(0) && read.of_half == Some(BTreeSet::from([1]))
+    });
+    let taken = taken.expect("member 1's half is listed");
+    let op = combine(&session, BooleanSpec::Union(vec![half, beside.into()]));
+    let want = 3.0 * volume(A) + volume(D);
+    pressed(
+        &mut session,
+        op,
+        "one half",
+        want,
+        Out::Nothing,
+        |doc, made| {
+            let after = viewer::lists::product(doc);
+            assert_eq!(after.len(), before.len());
+            for (at, (was, now)) in before.iter().zip(&after).enumerate() {
+                if at == taken {
+                    assert_eq!(doc.operation_of(now.var()), made, "the union");
+                } else {
+                    assert_eq!(was.reads, now.reads, "entry {at}");
+                }
+            }
+        },
+    );
+}
