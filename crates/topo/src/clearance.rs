@@ -16210,9 +16210,9 @@ mod bracket_rows {
     use super::{
         AtRefusal, AtStall, Bound, Budgets, Candidate, Cell, CellBudget, CellPair, CellReceipt,
         ClearanceBound, DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths,
-        EngineRefusal, Floor, Hull, Least, LocalMemo, Open, Question, RegionMemo, Shared, Side, Sweep,
-        Task, Walk, Which, Window, WindowFaces, Windows, least_distance, lower_end, separation,
-        split, support_separation, window_of,
+        EngineRefusal, Floor, Hull, Least, LocalMemo, Open, Question, RegionMemo, Shared, Side,
+        Sweep, Task, Walk, Which, Window, WindowFaces, Windows, least_distance, lower_end,
+        separation, split, support_separation, window_of,
     };
     use crate::test_support_fixtures::{CylFrame, cone_cap, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
@@ -18566,17 +18566,19 @@ mod floor_rows {
                 budgets: Budgets {
                     max_cell_depth: 0,
                     max_cell_pairs: 1 << 16,
+                    max_decisions: super::DEFAULT_MAX_DECISIONS,
                 },
                 receipt: CellReceipt::default(),
                 left: 0,
                 next: Vec::new(),
+                decisions_at_start: 0,
                 fine: Some(Fine {
                     left: 2,
                     wider_than,
                 }),
             };
             [0, 1, 2].map(|k| {
-                walk.split(Task { k, ..task }, |f| {
+                walk.split(Task { k, ..task }, false, |f| {
                     split(pair, x, y, f).map(|(p, q)| [p, q])
                 })
             })
@@ -18598,6 +18600,7 @@ mod floor_rows {
             budgets: Budgets {
                 max_cell_depth,
                 max_cell_pairs: 1,
+                max_decisions: super::DEFAULT_MAX_DECISIONS,
             },
         };
         for depth in [DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_CELL_DEPTH + 8] {
