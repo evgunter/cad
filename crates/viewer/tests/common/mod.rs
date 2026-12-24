@@ -364,13 +364,6 @@ pub fn gallery_ring_at(tol: Tol) -> String {
 
 use viewer::session::{DocSession, FaceSelection, SessionOp};
 
-/// Whether the two are one document, their product slots included, which
-/// `Doc::bit_eq` does not read
-/// (`work/doctail/doc-bit-eq-does-not-read-the-product-slot.md`).
-pub fn same_document(a: &Doc<ProfileProgram>, b: &Doc<ProfileProgram>) -> bool {
-    a.product() == b.product() && a.bit_eq(b)
-}
-
 /// **The Boolean tool's commit of `spec`**: the op it offers, carrying
 /// the placements its control names
 /// ([`viewer::session::DocSession::combine_offer`]).
@@ -785,7 +778,10 @@ pub fn assert_every_row_built(session: &DocSession, what: &str) {
     use viewer::nodes::RowStatus;
     let doc = session.graph_doc();
     for row in session.node_rows() {
-        let want = if doc.node(row.id).is_some_and(viewer::graph::is_new_space) {
+        let want = if doc
+            .node(row.id)
+            .is_some_and(pncad::document::Node::is_new_space)
+        {
             RowStatus::NoResult
         } else {
             RowStatus::Ok

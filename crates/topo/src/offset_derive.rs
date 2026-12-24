@@ -1790,11 +1790,8 @@ fn level_row(
         // `net`'s height depends on its `v` alone, so the plane's root
         // along one of its columns is the row the plane holds.
         let (u0, _) = net.knots_u_f64_interim().domain();
-        let column = match geom_brep::interior_iso_u(&net, u0) {
-            Ok(c) => c,
-            // discard: not-a-search — a net with no interior iso column is no planar-offset
-            // candidate; a structural refusal, not an escalation.
-            Err(_) => continue,
+        let Some(column) = exact_iso_u(&net, u0) else {
+            continue;
         };
         let speed = certified_speed(&column);
         let roots = match geom_brep::boundary_section(
@@ -1845,10 +1842,27 @@ fn wall_row(wall: &NurbsSurface<f64>, fixed: ChartAxis, at: f64) -> Option<Nurbs
     // `transposed()` puts the `v` axis first, so `interior_iso_u` of it
     // is the row of fixed `v`.
     match fixed {
-        ChartAxis::U => geom_brep::interior_iso_u(wall, at),
-        ChartAxis::V => geom_brep::interior_iso_u(&wall.transposed(), at),
+        ChartAxis::U => exact_iso_u(wall, at),
+        ChartAxis::V => exact_iso_u(&wall.transposed(), at),
     }
-    .ok()
+}
+
+/// [`geom_brep::interior_iso_u`], `None` where the net's weights do not
+/// factor, so that no row of it is exact structure.
+///
+/// # Panics
+///
+/// On its other refusals, which a net [`NurbsSurface::new`] built does
+/// not reach.
+fn exact_iso_u(net: &NurbsSurface<f64>, at: f64) -> Option<NurbsCurve3<f64>> {
+    use geom_brep::IsoRowError as E;
+    match geom_brep::interior_iso_u(net, at) {
+        Ok(row) => Some(row),
+        Err(E::WeightsNotSeparable { .. }) => None,
+        Err(e @ (E::Structure { .. } | E::Interior { .. } | E::Escalated { .. })) => {
+            unreachable!("a built net's iso row is spline structure: {e}")
+        }
+    }
 }
 
 /// The plane distance's root inside `bracket`, to the last bit; an end
