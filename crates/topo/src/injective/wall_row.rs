@@ -88,7 +88,7 @@ fn held(psi: &Psi, p: &Presented<'_>, rim: &Rim, band: Band) -> Option<bool> {
         Vec3::new(0.0, 0.0, 1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
-    let hull = |t: Interval| -> Option<geom_brep::SplineRect> {
+    let window = |t: Interval| -> Option<geom_brep::SplineRect> {
         let [u, v] = chart.at(t).map(|x| x.ends().map(|e| (e.lo(), e.hi())));
         Some((u?, v?))
     };
@@ -96,7 +96,7 @@ fn held(psi: &Psi, p: &Presented<'_>, rim: &Rim, band: Band) -> Option<bool> {
     for piece in cuts_of(c.t, STRIPS) {
         let m = geom::mid_param(piece.0, piece.1);
         let step = iv(piece) - at(m);
-        let (here, over) = (hull(at(m))?, hull(iv(piece))?);
+        let (here, over) = (window(at(m))?, window(iv(piece))?);
         let mid = geom_brep::spline_jet(net, &world, here, here)?;
         let all = geom_brep::spline_jet(net, &world, over, over)?;
         let along =
