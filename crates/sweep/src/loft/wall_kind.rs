@@ -320,10 +320,10 @@ mod tests {
     }
 
     /// Through three sections, [`LoftRead::WallFlat`] is every control
-    /// point's height.
+    /// point's height: a net in the band and past it.
     #[test]
     fn a_bent_wall_through_three_sections_is_no_plane() {
-        for (widths, flat) in [(0.0, true), (0.5, true), (20.0, false)] {
+        for (widths, flat) in [(0.0, true), (0.5, true), (5.0, false), (20.0, false)] {
             let bow = widths * eps();
             let wall = [
                 [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]],

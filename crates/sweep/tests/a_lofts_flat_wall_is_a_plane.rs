@@ -322,6 +322,11 @@ fn flat_and_curved_walls_share_a_loft() {
         assert_eq!(why, [OneWall::BesidePlane; 2], "{pose}");
         at_rest(pose, &two.body);
 
+        // The net under the plane: their rim is the net's last row.
+        let sections = [bulged(0.4), bulged(0.0), bulged(0.0)];
+        let under = loft(pose, &sections, &stacked(&m, &[0.0, 1.0, 2.0]), 1);
+        assert_eq!(planes_and_nets(&under.body), (6, 1), "{pose}");
+
         // The side is flat, flat again, then swells: its two flat slabs are
         // one plane, whose far rim the swelling wall starts from.
         let sections = [bulged(0.0), bulged(0.0), bulged(0.4)];
