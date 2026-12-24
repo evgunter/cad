@@ -131,7 +131,7 @@ fn untied(arms: &[Arm], at: u64, stored: Stored) -> Boundary {
     let circle = Curve3::circle(origin(), ez(), geom_core::Size::fixture(iv0(1.0)), ex());
     let rim = Rim {
         key: edge(10),
-        arc: Some((circle.clone(), turn)),
+        arc: Some(RunEdge::new(circle.clone(), turn)),
         ends: match stored {
             Stored::Open => [vertex(at), vertex(9)],
             _ => [vertex(at); 2],
@@ -160,7 +160,7 @@ fn untied(arms: &[Arm], at: u64, stored: Stored) -> Boundary {
         let at = |t: f64| Point2::new(base + iv0(t), c0 + a * iv0(t).cos() + b * iv0(t).sin());
         Rim {
             key: edge(key),
-            arc: Some((circle.clone(), (iv0(t0), iv0(t1)))),
+            arc: Some(RunEdge::new(circle.clone(), (iv0(t0), iv0(t1)))),
             ends: arm.ends.map(vertex),
             uses: vec![Use {
                 plus: false,
