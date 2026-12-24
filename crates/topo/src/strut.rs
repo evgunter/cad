@@ -22,12 +22,14 @@
 //!
 //! A delete is planned, then run ([`Body::plan_strut_prune`],
 //! [`Body::prune_strut`]): the plan only reads, so a door can re-check
-//! what it proved between the two. A planar face loses any strut. A curved
-//! one loses a strut whose other end the face's boundary holds, where its
-//! chart has no singular point ([`regular`]): elsewhere the free end may be
-//! the pole or the apex the face keeps a vertex at. A strut free at both
-//! ends is a plane's alone to lose: the bridge `mekr` mints for the lone
-//! vertex is a line chord, which lies in no curved face.
+//! what it proved between the two. A planar face loses any strut. The
+//! Boolean prunes no other face. The merge also prunes a curved one
+//! ([`Body::plan_dangling_prune`]) of a strut whose other end the face's
+//! boundary holds, where its chart has no singular point ([`regular`]):
+//! elsewhere the free end may be the pole or the apex the face keeps a
+//! vertex at. A strut free at both ends is a plane's alone to lose: the
+//! bridge `mekr` mints for the lone vertex is a line chord, which lies in
+//! no curved face.
 
 use geom_core::Tol;
 
@@ -68,9 +70,8 @@ pub(crate) struct StrutPrune {
 /// Why [`Body::plan_strut_prune`] does not delete a strut.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StrutRefusal {
-    /// The face is curved, and either its chart may have a singular point
-    /// at the free end, or both ends are free and the lone ring's bridge
-    /// does not lie in it.
+    /// The face is curved, and the door asked prunes no strut like this one
+    /// from it.
     Curved,
     /// Both ends are free and the strut is the face's outline: the face
     /// would be left with a lone vertex for its outline, which bounds no
@@ -111,14 +112,13 @@ impl<T: geom_core::Real> Body<T> {
 }
 
 impl<T: crate::props::AtRestPolicy> Body<T> {
-    /// **Plans the delete of a strut of `face`** by `toward_free`, its
-    /// half running toward a free end ([`Body::toward_free_end`]). Reads
-    /// only.
+    /// **Plans the delete of a strut of the plane face `face`** by
+    /// `toward_free`, its half running toward a free end
+    /// ([`Body::toward_free_end`]). Reads only.
     ///
     /// # Errors
     ///
-    /// [`StrutRefusal::Curved`] where `face` is not a plane and its chart
-    /// is not [`regular`] or both ends are free;
+    /// [`StrutRefusal::Curved`] where `face` is not a plane;
     /// [`StrutRefusal::LoneOutline`] where both ends are free and the
     /// strut is `face`'s outline.
     ///
@@ -132,18 +132,55 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         face: FaceKey,
         toward_free: HalfEdgeKey,
     ) -> Result<StrutPrune, StrutRefusal> {
-        let view = self.proven_face(face);
-        let plane = matches!(view.surface(), Ok(geom::Surface::Plane { .. }));
-        if !plane && (self.strut_tip(toward_free) || !view.surface().is_ok_and(regular)) {
+        if !matches!(
+            self.proven_face(face).surface(),
+            Ok(geom::Surface::Plane { .. })
+        ) {
             return Err(StrutRefusal::Curved);
         }
+        self.plan_prune(face, toward_free)
+    }
+
+    /// [`Body::plan_strut_prune`] for the merge, which prunes a strut with
+    /// one free end from a curved face too, where the face's chart is
+    /// [`regular`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Body::plan_strut_prune`], [`StrutRefusal::Curved`] only where
+    /// a curved face's chart is not [`regular`] or both ends are free.
+    ///
+    /// # Panics
+    ///
+    /// As [`Body::plan_strut_prune`].
+    #[track_caller]
+    pub(crate) fn plan_dangling_prune(
+        &self,
+        face: FaceKey,
+        toward_free: HalfEdgeKey,
+    ) -> Result<StrutPrune, StrutRefusal> {
+        let surface = self.proven_face(face).surface();
+        let plane = matches!(surface, Ok(geom::Surface::Plane { .. }));
+        if !plane && (self.strut_tip(toward_free) || !surface.is_ok_and(regular)) {
+            return Err(StrutRefusal::Curved);
+        }
+        self.plan_prune(face, toward_free)
+    }
+
+    /// The plan, once the face is one the door prunes.
+    #[track_caller]
+    fn plan_prune(
+        &self,
+        face: FaceKey,
+        toward_free: HalfEdgeKey,
+    ) -> Result<StrutPrune, StrutRefusal> {
         let toward = proven(&self.half_edges, toward_free, EntityId::HalfEdge);
         let (other_end, ring) = (toward.start, toward.parent_loop);
         let free = self.half_edge_end(toward_free).unwrap_or_else(|| {
             unreachable!("strut half {toward_free:?} resolved above, and a live half has an end")
         });
         let lone = self.strut_tip(toward_free).then_some((other_end, ring));
-        if lone.is_some() && ring == view.record().outer {
+        if lone.is_some() && ring == self.proven_face(face).record().outer {
             return Err(StrutRefusal::LoneOutline);
         }
         Ok(StrutPrune {

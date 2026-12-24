@@ -197,11 +197,7 @@ fn a_planar_pair_glues_beside_pending_faces() {
         .unwrap();
     let sense = geom_brep::FaceSense::ALONG;
     let plane = geom::Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::unit_z(),
-            Vec3::unit_x(),
-        ),
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
     };
     let new = crate::euler::FaceSurface::New {
         surface: plane,

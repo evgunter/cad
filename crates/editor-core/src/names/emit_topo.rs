@@ -180,21 +180,10 @@ impl KilledSplits {
 /// piece on one side and the outer two on the other, so an outer
 /// piece's lineage can run through a key its own half does not hold.
 ///
-/// # Panics
-///
-/// As [`chase_split_lineage`].
-fn chase_split_edge_to_table<T: Decide>(
-    sides: &[Side<'_, T>],
-    table: &NameTable,
-    e: EdgeKey,
-) -> EdgeKey {
-    chase_split_lineage(sides, table, &BTreeMap::new(), e)
-}
-
-/// [`chase_split_edge_to_table`] through `lineage` too: the split
-/// records an edge its join killed with the edge it was split from
-/// (`SplitNaming::joined_lineage`), since the kill took the birth
-/// record the halves would otherwise hold.
+/// It can run through a key that no half holds too: a join or a merge
+/// of the split's own kills an edge and its birth record with it, and
+/// `lineage` holds the edge each was split from
+/// (`SplitNaming::joined_lineage`).
 ///
 /// # Panics
 ///
@@ -488,6 +477,9 @@ fn merged_of(
 /// several are qualified by `Keeps` over the boundary edges of the
 /// parent's operand faces (N2).
 ///
+/// A group whose pieces descend from one operand face merges no several:
+/// [`name_split_faces`] names it as any piece of that face.
+///
 /// The plane links the groups that hold a section as an operand face
 /// links its pieces (`SplitNaming::plane_pieces`): that parent is
 /// `Merged` of the plane, by the bare `SectionFace` once, and the
@@ -558,6 +550,11 @@ fn name_split_merges<T: Decide>(
         }
         let mut parents: Vec<Named> = Vec::new();
         for (ops, kept) in linked {
+            // Pieces of one operand face, glued: a set of one is that one
+            // (N3), so the face is a piece of it ([`name_split_faces`]).
+            if ops.len() == 1 {
+                continue;
+            }
             let (name, tied, op_names) =
                 merged_of(node, Vec::new(), &ops, target_node, target_table)?;
             let held_by = |f: FaceKey| {
@@ -1093,7 +1090,10 @@ fn name_split_edges_vertices<T: Decide>(
     let mut root_of: BTreeMap<EdgeKey, EdgeKey> = BTreeMap::new();
     for sb in sides {
         for (e, _) in sb.body.edges() {
-            root_of.insert(e, chase_split_edge_to_table(sides, target_table, e));
+            root_of.insert(
+                e,
+                chase_split_lineage(sides, target_table, &naming.joined_lineage, e),
+            );
         }
     }
     // A divided parent is collected across BOTH sides first: a
@@ -2813,9 +2813,11 @@ fn name_boolean_vertices<T: Decide>(
     // The operand edges of a joined edge's set that hold vertex `v`, each
     // with its name in its operand's table: A's where any does, else
     // B's. A vertex cites an edge it lies on, never the whole set (N2).
-    // On a spline, which places no point, the vertex is read as the end of
-    // the joined edge `e` it is ([`end_holder`]).
-    let set_holding = |v: VertexKey,
+    // On a spline, which places no point, it is the one edge of the set
+    // that the boolean classified at the vertex (`keys`, the vertex's
+    // operand keys), and where it classified none or several, the one the
+    // joined edge `e` ends on there ([`end_holder`]).
+    let set_holding = |(v, keys): (VertexKey, &BTreeSet<(topo::Operand, VertexKey)>),
                        e: EdgeKey,
                        set: &[OpSide<EdgeKey>]|
      -> Result<Vec<(OpSide<EdgeKey>, NameRef)>, NamingError> {
@@ -2824,7 +2826,22 @@ fn name_boolean_vertices<T: Decide>(
             (r, op.body, k)
         });
         let held = match EdgeCarrier::of_edge(body, e)? {
-            EdgeCarrier::Unread => vec![end_holder(body, (v, e), sources, bnd)?],
+            EdgeCarrier::Unread => {
+                let classed: Vec<OpSide<EdgeKey>> = set
+                    .iter()
+                    .copied()
+                    .filter(|r| {
+                        naming.edge_classes.iter().any(|row| {
+                            OpSide::on(row.operand, row.edge) == *r
+                                && keys.contains(&(row.operand, row.vertex))
+                        })
+                    })
+                    .collect();
+                match classed[..] {
+                    [one] => vec![one],
+                    _ => vec![end_holder(body, (v, e), sources, bnd)?],
+                }
+            }
             EdgeCarrier::Straight(_) | EdgeCarrier::Curved(_) => {
                 edges_holding(vertex_point(body, v), sources, bnd)?
             }
@@ -2988,7 +3005,7 @@ fn name_boolean_vertices<T: Decide>(
                 // A joined set, whose name is one `From` where one tied
                 // name covers all of it.
                 _ if !set.is_empty() => {
-                    let held = set_holding(v, e, set)?;
+                    let held = set_holding((v, &keys), e, set)?;
                     if held.is_empty() {
                         return Err(NamingError::BandVerdictsDisagree {
                             vertex: v,
@@ -6901,6 +6918,75 @@ mod split_carries_candidates {
 }
 
 #[cfg(test)]
+mod end_holder_rows {
+    //! **Which of a joined edge's parts holds its end** ([`end_holder`]),
+    //! on straight edges, whose ends are read as a spline's are.
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{edge_ends, end_holder, vertex_point};
+    use crate::names::emit::NamingError;
+    use geom_core::{Band, Tol};
+    use topo::{Body, EdgeKey, VertexKey};
+
+    /// A brick from `lo` to `hi` along x, its edge on the x axis, and that
+    /// edge's ends, the one at `lo` first.
+    fn along_x(lo: f64, hi: f64) -> (Body<f64>, EdgeKey, [VertexKey; 2]) {
+        let body =
+            topo::test_support::brick::<f64>((lo, hi), (0.0, 1.0), (0.0, 1.0), Tol::witness());
+        let on_axis = |v| {
+            let p = vertex_point(&body, v);
+            p.y.abs() < 1e-12 && p.z.abs() < 1e-12
+        };
+        let (edge, mut ends) = body
+            .edges()
+            .find_map(|(e, _)| {
+                let (p, q) = edge_ends(&body, e);
+                (on_axis(p) && on_axis(q)).then_some((e, [p, q]))
+            })
+            .expect("a brick has an edge on the axis");
+        if vertex_point(&body, ends[0]).x > vertex_point(&body, ends[1]).x {
+            ends.reverse();
+        }
+        (body, edge, ends)
+    }
+
+    /// The parts, by place, that hold the low and the high end of the edge
+    /// from `whole.0` to `whole.1`.
+    fn holders(whole: (f64, f64), parts: &[(f64, f64)]) -> [Result<usize, NamingError>; 2] {
+        let (body, e, ends) = along_x(whole.0, whole.1);
+        let parts: Vec<_> = parts.iter().map(|&(lo, hi)| along_x(lo, hi)).collect();
+        let band = Band::linear(Tol::witness()).unwrap();
+        ends.map(|v| {
+            let set = parts.iter().enumerate().map(|(i, (b, r, _))| (i, b, *r));
+            end_holder(&body, (v, e), set, band)
+        })
+    }
+
+    #[test]
+    fn an_end_is_held_by_the_part_that_ends_there_or_that_it_is_inside() {
+        // Each part ends where the edge does.
+        let [lo, hi] = holders((0.0, 5.0), &[(2.0, 5.0), (0.0, 2.0)]);
+        assert_eq!((lo.unwrap(), hi.unwrap()), (1, 0));
+        // The first part runs past the low end, which is inside it.
+        let [lo, hi] = holders((1.0, 5.0), &[(0.0, 2.0), (2.0, 5.0)]);
+        assert_eq!((lo.unwrap(), hi.unwrap()), (0, 1));
+        // The middle part ends at joints alone, so it holds neither end.
+        let [lo, hi] = holders((1.0, 9.0), &[(2.0, 5.0), (0.0, 2.0), (5.0, 9.0)]);
+        assert_eq!((lo.unwrap(), hi.unwrap()), (1, 2));
+    }
+
+    #[test]
+    fn an_edge_that_ends_inside_two_parts_is_refused() {
+        for end in holders((1.0, 4.0), &[(0.0, 2.0), (2.0, 5.0)]) {
+            assert!(
+                matches!(end, Err(NamingError::CarrierUnplaced { .. })),
+                "{end:?}"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
 mod split_edge_lineage {
     //! **A split's edge chase crosses halves.** The clipped cylinder
     //! (`test_support::clipped_cylinder`) crosses its start rim arc
@@ -6909,7 +6995,7 @@ mod split_edge_lineage {
     //! piece's key, which only the Above half holds.
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{Side, chase_edge_to_table, chase_split_edge_to_table};
+    use super::{Side, chase_edge_to_table, chase_split_lineage};
     use crate::eval::{CancelToken, EvalOptions, PoseValue, ValuePayload};
     use crate::names::role::SplitHalf;
     use crate::names::table::{EntityKey, EntityRef};
@@ -6983,7 +7069,7 @@ mod split_edge_lineage {
                     continue;
                 }
                 fresh += 1;
-                let root = chase_split_edge_to_table(&sides, table, e);
+                let root = chase_split_lineage(&sides, table, &out.naming.joined_lineage, e);
                 assert!(
                     named(root),
                     "{:?} edge {e:?} chases to {root:?}, which the extrude never named",
