@@ -16,7 +16,7 @@ type Said = Vec<(geom_core::Predicate, Sign)>;
 
 /// The run `[0, 4]` on `x̂` shares with `[from, to]`, walked from `from`:
 /// its bounds, and what the record says of it.
-fn shared(from: f64, to: f64) -> (Option<(f64, f64)>, Said) {
+fn run_shared_with(from: f64, to: f64) -> (Option<(f64, f64)>, Said) {
     let span = |p: f64, q: f64| {
         let (p, q) = (Point3::new(p, 0.0, 0.0), Point3::new(q, 0.0, 0.0));
         let along = geom_core::UnitVec3::exact_x();
@@ -69,11 +69,15 @@ fn a_shared_run_is_recorded_between_the_ends_that_bound_it() {
             (CensusRead::RunStart.erased(), begins),
             (CensusRead::RunStop.erased(), ends),
         ];
-        assert_eq!(shared(from, to), (Some(bounds), said), "{from} to {to}");
+        assert_eq!(
+            run_shared_with(from, to),
+            (Some(bounds), said),
+            "{from} to {to}"
+        );
     }
     for (from, to) in [(4.0, 6.0), (6.0, 4.0), (5.0, 6.0), (-3.0, 0.0)] {
         let said = vec![(CensusRead::EdgesShareRun.erased(), Sign::Zero)];
-        assert_eq!(shared(from, to), (None, said), "{from} to {to}");
+        assert_eq!(run_shared_with(from, to), (None, said), "{from} to {to}");
     }
 }
 
@@ -126,13 +130,7 @@ fn a_long_bars_census_records_alike_over_a_box_that_reads_it_charged() {
         let noise = on_one_line(a.dir.get(), ends(a), ends(b), T::zero()).noise;
         let bracket = Bracket::open();
         let tol = Tol::witness();
-        let found = census_and_certify(
-            &body,
-            &ContactRecords::default(),
-            band,
-            tol,
-            T::region_lane(),
-        );
+        let found = census_and_certify(&body, &Default::default(), band, tol, T::region_lane());
         assert!(found.is_empty(), "{found:?}");
         (span_charge(noise, band).is_some(), bracket.finish())
     }
