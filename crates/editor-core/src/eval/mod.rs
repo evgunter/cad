@@ -549,6 +549,24 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         stands_of(&self.nodes)
     }
 
+    /// **The least work factor at which every answer this evaluation
+    /// holds would have been given** ([`EvalOptions::allowance`]): the
+    /// largest need of a node with a value ([`Stand::need`], which says
+    /// one node's), and 1 for almost every document. The document records
+    /// no factor, so one that needs more than 1 is refused at the default
+    /// wherever it is opened next.
+    ///
+    /// It is of the answers alone, whatever factor each was made at. A
+    /// refused node adds nothing: it may answer at a larger factor, and
+    /// its refusal names the cap it reached ([`NodeErrorKind::capped`]).
+    #[must_use]
+    pub fn work_need(&self) -> geom_core::WorkNeed {
+        self.stands()
+            .filter_map(|(_, stand)| stand.ok())
+            .map(Stand::need)
+            .collect()
+    }
+
     /// Every node of the document has its result, so an id without one is
     /// not of it.
     ///
@@ -1373,6 +1391,17 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
+    /// The least work factor at which it would have been answered
+    /// ([`NodeValue::need`]; a family's, what its members needed
+    /// together).
+    #[must_use]
+    pub fn need(self) -> geom_core::WorkNeed {
+        match self {
+            Self::Value(v) => v.need,
+            Self::Family(f) => f.members.members.iter().map(|(_, v)| v.need).collect(),
+        }
+    }
+
     /// Its coincidences ([`NodeValue::coincidences`]).
     #[must_use]
     pub fn coincidences(self) -> &'v Arc<[crate::coincide::NamedCoincidence]> {
@@ -1451,6 +1480,14 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// placement's. A carried
     /// pose reads it ([`crate::pose::PoseDef::Carried`]).
     pub motion: Option<geom_core::RigidMotion<T>>,
+    /// **The least work factor at which the node's op would have
+    /// answered** ([`geom_core::WorkNeed`]): the op's own, and none of
+    /// what it reads. An instance's is what its part's product needed,
+    /// every operation that product was built from. A function of the
+    /// node's inputs and not of the factor the run was given, so it rides
+    /// the value: one taken from a prior or a store brings the need it was
+    /// made with. No key reads it. **Not persisted.**
+    pub need: geom_core::WorkNeed,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1555,6 +1592,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             escalations: Arc::new(Vec::new()),
             marks: Arc::default(),
             motion: None,
+            need: out.need,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
@@ -1586,6 +1624,7 @@ impl NodeValue<f64> {
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
             motion: None,
+            need: geom_core::WorkNeed::ONE,
             family: None,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
@@ -4641,7 +4680,8 @@ pub struct EvalOptions {
     /// (`geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP` and
     /// `OFFSET_FIT_WORK`). A node that reached a cap says so
     /// ([`NodeErrorKind::capped`]), and a run at a larger factor may
-    /// answer it.
+    /// answer it. What the answers needed of it is
+    /// [`Evaluation::work_need`].
     ///
     /// It decides whether a node has a value, never which, so it enters
     /// no key and the document records none: a run at one factor reads a
@@ -8238,6 +8278,7 @@ where
                     carry: out.carry,
                     coincidences: out.coincidences,
                     motion: out.motion,
+                    need: out.need,
                     family: None,
                     verdicts: Arc::new(recorded.verdicts),
                     escalations,

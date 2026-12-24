@@ -23298,7 +23298,7 @@ mod offset_fit_door_rows {
             door.fit_spec(base.clone(), 0.05 * k, tol, allowance)
         };
         assert!(fitted(1).is_err_and(|e| e.capped().is_some()));
-        let spec = fitted(2).expect("twice the cap is enough");
+        let (spec, _) = fitted(2).expect("twice the cap is enough");
         let at = geom::OffsetClassification {
             tolerance: 2.0 * tol.eps(),
             band: Band::linear(tol).unwrap(),

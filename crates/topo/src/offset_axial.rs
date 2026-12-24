@@ -667,7 +667,7 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
     let joins = offset_charts_together_staged(body, moves, band, tol, true)?;
-    Ok(crate::replace_face::OffsetOutcome::of(source, joins))
+    Ok(crate::replace_face::OffsetOutcome::of(source, joins.into()))
 }
 
 /// [`offset_charts_together`], ending with the join where `join` is set. Unset, the

@@ -128,4 +128,4 @@ pub use tolerance::{
     ToleranceReport,
 };
 pub use value_view::{OverScalar, ValueView};
-pub use work::WorkAllowance;
+pub use work::{WorkAllowance, WorkNeed};
