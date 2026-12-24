@@ -625,7 +625,9 @@ pub(crate) fn meetings<T: geom_brep::ScalarLanes, D: Legs<T>>(
 }
 
 /// [`meetings`]'s landings, or the first unread meeting's fault: one edge
-/// alone, where nothing closer can pass over it.
+/// alone, where nothing closer can pass over it. The edge is crossed
+/// whatever its cover shows: a row's edge may stand off its surface, where
+/// a cover clears it of every leg.
 #[cfg(test)]
 pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
@@ -633,10 +635,19 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     leg: &Leg<T, D::Course>,
     band: Band,
 ) -> Result<Vec<Landing<T>>, Fault> {
-    let (landings, unread) = meetings(door, edge, leg, band)?;
+    let (landings, unread) = meetings(door, &uncovered(edge), leg, band)?;
     match unread.into_iter().next() {
         Some(unread) => Err(unread.fault),
         None => Ok(landings),
+    }
+}
+
+/// `edge` with no cover to read, which every leg is crossed with.
+#[cfg(test)]
+pub(crate) fn uncovered<T: Clone + geom_core::Real>(edge: &RegionEdge<T>) -> RegionEdge<T> {
+    RegionEdge {
+        covered: None.into(),
+        ..edge.clone()
     }
 }
 
