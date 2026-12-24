@@ -2567,3 +2567,5 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-24 20:15Z **PR 10210's hosted run**: every test passed; red on main's two reds and on one row of its own over the 1 s bar (1.047 s), which goes on the slow list. It still waits for the slow sets at 1.37e-12.
 
 2026-12-24 20:17Z **PR 10411 moved two others.** 10586 met it in one line (two row modules declared side by side); I merged main in (`71451dfce4`), and it waits for its hosted run there. 10399 met it in three files; its lane has merged main locally and pushes when its rows pass.
+
+2026-12-24 20:18Z **Merged into main: PR 10603.** **PR 10663 reviewed twice** (blind coding on the draws branch): approve with fixes both, no MAJOR; one list of seven sent. What the two found alike: where a tie cuts an edge the new ends check compares a point with itself, and the tie's own reading at tier 3 is what holds there. Ruled: say so and add the row, don't decide the span again. **PR 10210** at `13222451f3`: topo's slow set at 1.37e-12 has four reds, each on a row; its lane asks main for the same rows.
