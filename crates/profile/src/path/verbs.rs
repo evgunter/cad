@@ -50,7 +50,7 @@
 //!
 //! # The spec family (§2c rounds 5–9): `ArcData` as standalone types
 //!
-//! The six modes are standalone value types so that admissibility is a
+//! The modes are standalone value types so that admissibility is a
 //! TRAIT MATRIX: an inadmissible (state, mode) pair is a missing impl —
 //! unrepresentable, not refused. The matrix (DOF-derived, state-keyed)
 //! is documented at each impl; the wire records the one unified

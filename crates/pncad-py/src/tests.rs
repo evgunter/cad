@@ -5896,6 +5896,14 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         ],
     },
     MintingItem {
+        owner: "has_debug_fields",
+        literals: 4,
+        held_by: &[Holder::Test {
+            name: "the_prose_rule_separates_a_display_from_a_debug_dump",
+            holds: "the predicate over both fingerprints",
+        }],
+    },
+    MintingItem {
         owner: "is_bare_camel_token",
         literals: 1,
         held_by: &[Holder::Test {
@@ -5919,14 +5927,6 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         held_by: &[Holder::Test {
             name: "pose_admits_tags_are_stable",
             holds: "the six words",
-        }],
-    },
-    MintingItem {
-        owner: "reads_as_prose",
-        literals: 1,
-        held_by: &[Holder::Test {
-            name: "the_prose_rule_separates_a_display_from_a_debug_dump",
-            holds: "the predicate over both fingerprints",
         }],
     },
     MintingItem {

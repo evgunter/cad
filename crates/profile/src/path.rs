@@ -234,7 +234,7 @@
 //! let p = Open.at(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0).unwrap().toward(0.0, 1.0);
 //! ```
 //!
-//! The endpoint-FULL modes are legs from a Point, so they are
+//! The self-aiming modes are legs from a Point, so they are
 //! ill-typed on a Directed tip (the departure is already bound, and
 //! the mode would have to value-match it):
 //!
@@ -7641,7 +7641,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     }
 
     /// The SHARP arc seam. `seam` is what the spec's target said
-    /// ([`seam_joint`]): every endpoint-full mode fixes the arc's end
+    /// ([`seam_joint`]): every self-aiming mode fixes the arc's end
     /// tangent, so a declared arrival is the CHECK form — one end is
     /// authored, the other is checked.
     fn arc_to_start(

@@ -10634,6 +10634,8 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
 }
 
 #[cfg(test)]
+mod arc_spec_arguments;
+#[cfg(test)]
 mod wrapped_rows;
 
 #[cfg(test)]

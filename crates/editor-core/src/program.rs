@@ -3526,7 +3526,7 @@ impl ProfileProgram {
     /// loop. A CHAIN answers one pair per recorded emission.
     ///
     /// An arc no radius argument drew — a bulge, a through-point, a
-    /// centre — is absent from the result, which is an answer and not
+    /// centre, an end along the heading — is absent from the result, which is an answer and not
     /// a gap: nothing here claims an edge is drawn at a radius, so
     /// nothing downstream attaches a spelling to an edge that is not.
     ///
