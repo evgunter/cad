@@ -32,7 +32,7 @@ the header of the module that meets it.
 | C5 curve against face | `src/curve_face.rs` (`route`, `boundary`, `pose`, `cross`), `src/curve_face/`; `crates/topo/src/boolean/{face_reading,stretch_reading}.rs`, `crates/topo/src/spline_region.rs` |
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/boolean/carrier_pair.rs` |
-| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
+| C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`, `section_circle.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
 | C8 fillets | `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
@@ -1112,9 +1112,12 @@ document stores its recipe, and an import derives its own. This is the
 rule for faces and for edges alike. A scalar with no fitting lane
 refuses `ApproxLaneUnsupported`.
 
-- *Not yet*: an edge cut from a proved curve is proved again over its
-  own span
-  (`work/sect/a-chords-locus-certificate-is-not-its-section-components-cut-to-its-span.md`).
+- *Not yet*: a section edge does not read the proof its curve was found
+  with where one of the surfaces is a cone
+  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`) or a
+  spline wall
+  (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
+  It is proved again.
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.

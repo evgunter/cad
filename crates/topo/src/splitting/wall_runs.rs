@@ -453,7 +453,7 @@ fn pair_along<T: Decide>(
     // The arc between two feet, at the carrier's speed halfway: its
     // length to second order, and a verdict is close only where the gap
     // is a few bands wide.
-    let gap = |a: T, b: T| (a - b) * component.carrier.deriv(geom::mid_param(a, b)).norm();
+    let gap = |a: T, b: T| (a - b) * component.carrier().deriv(geom::mid_param(a, b)).norm();
     let runs = super::order::sort_along_runs(feet.len(), |a, b| gap(feet[a].t, feet[b].t), band)
         .map_err(undecided)?;
     let order: Vec<usize> = runs
