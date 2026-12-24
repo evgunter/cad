@@ -1530,3 +1530,5 @@ Reviews in: PR 10239 (0/3/4, ratings 4/3/4), PR 10248 (1/3/3, ratings 3/2/4), PR
 2026-12-24 01:51Z PR 10284, the second reviewer is in and saved: no wrong certificate, no MAJOR; its list waits for the first and the blind coding. PR 10218, the first of its two reviews started.
 
 2026-12-24 01:51Z **Section twins diagnosed; go, M, one full review, after PR 10248.** A section edge's twin is its mirrored place on the null face, which the operation holds (64,121 of 64,121 edges in the fast sets); the point map goes. 32 decisions change in the fast sets, no record gained or lost; both reds gain two each. A missing twin refuses typed. PR 10248 keeps the reviewed condition ("bounds a live piece") in its new place: the weaker one recorded a pinch's two cones against each other.
+
+2026-12-24 01:54Z **PR 10301** (a line edge that holds the touch inside it runs to its own vertex each way; into main; PR 10294 stands on it) frozen at fea58470c2. M, one full review, here.
