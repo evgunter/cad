@@ -112,7 +112,7 @@ fn pmid_at([x, y, z]: [f64; 3]) -> Point3<Interval> {
 /// The cap: its plane `ω` off the unit cylinder's tangent plane at `V`, its
 /// straight edge `line` from the rim's way out, its rim `reach` long and
 /// bending `into` the cap or away, and the side of the wall tier 3 keeps of
-/// the rim.
+/// the rim, and of the straight edge where that is tangent to the wall too.
 #[derive(Clone, Copy, Debug)]
 struct Cap {
     omega: f64,
@@ -120,6 +120,7 @@ struct Cap {
     reach: f64,
     into: bool,
     outward: Option<bool>,
+    line_outward: Option<bool>,
 }
 
 const HALF: Cap = Cap {
@@ -128,6 +129,7 @@ const HALF: Cap = Cap {
     reach: 1.0,
     into: true,
     outward: Some(false),
+    line_outward: None,
 };
 
 impl Cap {
@@ -171,14 +173,18 @@ impl Cap {
             ..Rim::bare()
         };
         let mut b = cornered_at_v(vec![rim, line]);
-        let along = self.outward.map(|outward| KeptAlong {
-            edge: edge(5),
-            end: End::Start,
-            face: face(1),
-            outward,
-        });
-        b.facts.as_mut().expect("facts").along =
-            BTreeMap::from([(vertex(1), along.into_iter().collect())]);
+        let along = [(5, self.outward), (6, self.line_outward)]
+            .into_iter()
+            .filter_map(|(n, outward)| {
+                Some(KeptAlong {
+                    edge: edge(n),
+                    end: End::Start,
+                    face: face(1),
+                    outward: outward?,
+                })
+            })
+            .collect();
+        b.facts.as_mut().expect("facts").along = BTreeMap::from([(vertex(1), along)]);
         b
     }
 
@@ -257,7 +263,11 @@ fn a_cap_whose_rim_is_tangent_to_a_wall_is_parted_from_it() {
 
 /// **A cap that crosses the wall is not parted from it** ([`rim_read_on`]):
 /// - its rim bends away from it, out through the wall;
-/// - its straight edge leaves past the rim run on, out through the wall;
+/// - its straight edge starts 3° to the face's side of the rim run on, comes
+///   back over it farther out, and there leaves a rod a quarter wider than the
+///   rim, the rod's wall between the two at `V`;
+/// - its straight edge leaves past the rim run on, out through the wall. That
+///   corner turns past a straight angle, and is not read so at all;
 /// - the wall is a narrow rod square to the cap's plane, tangent to the rim at
 ///   `V` and coming into the cap from it;
 /// - the wall is a narrower one that comes in over the part of the disc the
@@ -279,6 +289,15 @@ fn a_cap_that_crosses_the_wall_is_not_parted_from_it() {
             },
             UNIT,
             0.1,
+        ),
+        (
+            "an edge out over the rim run on",
+            Cap {
+                line: 177.0_f64.to_radians(),
+                ..HALF
+            },
+            across(-0.25, 0.0),
+            0.2,
         ),
         (
             "an edge past the rim",
@@ -303,22 +322,23 @@ fn a_cap_that_crosses_the_wall_is_not_parted_from_it() {
     }
 }
 
-/// **A cap that lies along the wall is not parted from it** ([`rim_read_on`]):
-/// it leaves the wall's tangent plane by a tenth of the band, on the outside
-/// of a rod its rim bends clear of, so the rim's bend is decided and the cap
-/// stays within the band of the rod along its straight edge. Beside the same
-/// cap 5° off, which is parted. Red if the sine across the rim is not asked.
+/// **A cap tangent to the wall over its whole corner is not parted from it**
+/// ([`rim_read_on`]): it leaves the wall's tangent plane by a tenth of the
+/// band, outside a rod that both its edges bend clear of, tier 3 keeping both
+/// on that side. The two part at order two over the corner, which a reading
+/// of its rim alone does not show. Beside the same cap 5° off, which is
+/// parted. Red if the sine across the rim is not asked.
 #[test]
-fn a_cap_that_lies_along_the_wall_is_not_parted_from_it() {
+fn a_cap_tangent_to_a_wall_over_its_corner_is_not_parted_from_it() {
     let off = |omega: f64| Cap {
         omega: -omega,
+        line: FRAC_PI_2 / 3.0,
         outward: Some(true),
+        line_outward: Some(true),
         ..HALF
     };
     assert!(off(5.0_f64.to_radians()).certified(ACROSS, 0.01, true));
-    for omega in [0.0, 0.1 * band().escalate()] {
-        assert!(!off(omega).certified(ACROSS, 0.01, true), "{omega}");
-    }
+    assert!(!off(0.1 * band().escalate()).certified(ACROSS, 0.01, true));
 }
 
 /// **What no reading of the rim proves is not certified** ([`rim_read_on`]):
